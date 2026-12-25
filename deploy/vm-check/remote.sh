@@ -95,9 +95,9 @@
 #                        how often CRM's invoice evidence chain would have
 #                        something to say: per gap code, the entries or
 #                        accepted quotes that could have it and how many do,
-#                        and per read of the chain and of the evidence-gap
-#                        panel, how many workspaces are past half its limit
-#                        and past it. Counts only (ROADMAP.md, F5)
+#                        and per read of the chain, and for two reads of the
+#                        evidence-gap panel, how many workspaces are past half
+#                        its limit and past it. Counts only (ROADMAP.md, F5)
 #   backup-sizes         what continuous backup would have to copy: the
 #                        database's size, the uploaded files' size and number,
 #                        and how much of its change log the database writes in
@@ -1291,10 +1291,10 @@ SQL
 
 evidence-chain-prevalence)
     # How often CRM's invoice evidence chain would have something to say, and how
-    # close its reads and the evidence-gap panel's are to their limits (reasoning
-    # roadmap, F5). The rules are the chain's own
+    # close its reads and two of the evidence-gap panel's are to their limits
+    # (reasoning roadmap, F5). The rules are the chain's own
     # (src/lib/crm/invoice-evidence-chain.ts), written a second time in SQL and
-    # held to it by tests/integration/evidence-chain-prevalence-check.test.ts.
+    # compared with it by tests/integration/evidence-chain-prevalence-check.test.ts.
     # REVISION_NOT_RECONCILED is not counted: it re-prices each quote and compares
     # the stored PDFs, which SQL cannot do. One row per gap code and one per read:
     # no workspace, customer, quote, invoice, id, date or amount is printed.
@@ -1359,9 +1359,10 @@ LEFT JOIN (
     AND NOT EXISTS (SELECT 1 FROM "TenantModuleOptOut" x WHERE x."tenantId" = t.id AND x.module = 'CRM'))
 GROUP BY codes.place, codes.gap ORDER BY codes.place;
 SELECT limits.answer, limits.read, limits.most AS rows_it_takes,
+  count(w."tenantId") AS workspaces_looked_at,
   count(n."tenantId") AS workspaces_with_rows,
-  CASE WHEN count(n."tenantId") = 0 THEN 'NOT ASSESSED' ELSE count(*) FILTER (WHERE limits.most / 2 < n.found)::text END AS past_half,
-  CASE WHEN count(n."tenantId") = 0 THEN 'NOT ASSESSED' ELSE count(*) FILTER (WHERE limits.most < n.found)::text END AS cut
+  CASE WHEN count(w."tenantId") = 0 THEN 'NOT ASSESSED' ELSE count(*) FILTER (WHERE limits.most / 2 < n.found)::text END AS past_half,
+  CASE WHEN count(w."tenantId") = 0 THEN 'NOT ASSESSED' ELSE count(*) FILTER (WHERE limits.most < n.found)::text END AS cut
 FROM (VALUES
   (1, 'evidence chain', 'handedOff', 2000), (2, 'evidence chain', 'events', 2000), (3, 'evidence chain', 'attempts', 2000),
   (4, 'evidence chain', 'issuing', 2000), (5, 'evidence chain', 'reviewLinks', 2000), (6, 'evidence chain', 'recordLinks', 2000),
@@ -1369,6 +1370,13 @@ FROM (VALUES
   (9, 'evidence chain', 'reconcile', 200), (10, 'evidence chain', 'offers', 200),
   (11, 'evidence-gap panel', 'evidence', 5000), (12, 'evidence-gap panel', 'evidenceLinks', 10000)
 ) limits(place, answer, read, most)
+LEFT JOIN (
+  SELECT answers.answer, t.id AS "tenantId"
+  FROM "Tenant" t CROSS JOIN (VALUES ('evidence chain'), ('evidence-gap panel')) answers(answer)
+  WHERE t."deletedAt" IS NULL AND (answers.answer = 'evidence-gap panel' OR (
+    EXISTS (SELECT 1 FROM "OrganizationModuleGrant" g WHERE g."organizationId" = t."organizationId" AND g.module = 'CRM' AND g."revokedAt" IS NULL)
+    AND NOT EXISTS (SELECT 1 FROM "TenantModuleOptOut" x WHERE x."tenantId" = t.id AND x.module = 'CRM')))
+) w ON w.answer = limits.answer
 LEFT JOIN (
   SELECT r.read, r."tenantId", count(*) AS found
   FROM (
@@ -1411,15 +1419,13 @@ LEFT JOIN (
       WHERE l."tenantId" = e."tenantId" AND l."evidenceId" = e.id) k
     WHERE e.status = 'APPROVED' AND NOT e."isArchived" AND e."deletedAt" IS NULL AND (e."expiredAt" IS NULL OR now() AT TIME ZONE 'UTC' < e."expiredAt")
   ) r
-  JOIN "Tenant" t ON t.id = r."tenantId" AND t."deletedAt" IS NULL
-  WHERE r.read IN ('evidence', 'evidenceLinks') OR (
-    EXISTS (SELECT 1 FROM "OrganizationModuleGrant" g WHERE g."organizationId" = t."organizationId" AND g.module = 'CRM' AND g."revokedAt" IS NULL)
-    AND NOT EXISTS (SELECT 1 FROM "TenantModuleOptOut" x WHERE x."tenantId" = t.id AND x.module = 'CRM'))
   GROUP BY 1, 2
-) n ON n.read = limits.read
+) n ON n.read = limits.read AND n."tenantId" = w."tenantId"
 GROUP BY limits.place, limits.answer, limits.read, limits.most ORDER BY limits.place;
 SQL
-    echo "Cut: the workspaces where that read stops at its limit today. The chain then says its list is partial (reconcile, offers) or gives no list; the panel gives none."
+    echo "Cut: the workspaces where that read would stop at its limit if the answer were asked for now. The chain would then say its list is partial (reconcile, offers) or give no list; the panel would give none."
+    echo
+    echo "Looked at: for the chain, every workspace whose organization holds CRM and that did not switch it off, released to it or not; for the panel, every workspace, with the panel on or off. Here NOT ASSESSED means there was no such workspace. The panel's other reads can be cut too and are not counted."
     ;;
 
 audit-domain)

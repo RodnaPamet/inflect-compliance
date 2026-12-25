@@ -332,7 +332,7 @@ describe('the scripts it runs', () => {
         const outer = statements.map((q) => q.split(/^FROM\b/m)[0].replace(/^SELECT /, '').split(/,\n {2}|, (?=limits\.)/).map((c) => c.trim()));
         expect(outer.map((cols) => cols.map((c) => c.split(/\s+/).pop()))).toEqual([
             ['codes.gap', 'workspaces_judged', 'judged', 'workspaces_with_it', 'would_be_listed'],
-            ['limits.answer', 'limits.read', 'rows_it_takes', 'workspaces_with_rows', 'past_half', 'cut'],
+            ['limits.answer', 'limits.read', 'rows_it_takes', 'workspaces_looked_at', 'workspaces_with_rows', 'past_half', 'cut'],
         ]);
         // Every column is a literal of the statement's own lists, or a count.
         expect(outer.flat().filter((c) => !/^(CASE WHEN )?count\(/.test(c))).toEqual(['codes.gap', 'limits.answer', 'limits.read', 'limits.most AS rows_it_takes']);

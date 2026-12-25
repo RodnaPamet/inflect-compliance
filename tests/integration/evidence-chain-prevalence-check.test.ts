@@ -1,17 +1,21 @@
 /**
  * The `evidence-chain-prevalence` VM check writes the invoice evidence chain's
- * rules a second time, in SQL, so it is held to the chain here: both statements
+ * rules a second time, in SQL, so it is compared with the chain here: both statements
  * are lifted out of `deploy/vm-check/remote.sh` and run, read-only, on a
  * database where one more workspace moves the counts by exactly what
  * `getCrmInvoiceEvidenceChain` says of that workspace.
  *
  *   - PER GAP CODE: what is judged and what would be listed, over every kind of
- *     record young and old, with a fact taken back and a check corrected.
+ *     record young and old and half a day either side of its limit, with a fact
+ *     taken back, a check corrected, an attempt still being sent and a quote at
+ *     an account since made private.
  *     REVISION_NOT_RECONCILED reads NOT COUNTED: SQL cannot re-price a quote.
- *   - PER READ: a read is cut in SQL at the limit at which the chain (or the
- *     evidence-gap projection) says it was cut, and the limits are the code's.
+ *   - THE FIGURES: every interval and every read limit in the SQL is the code's.
+ *   - PER READ: SQL finds exactly as many rows as the chain (or the evidence-gap
+ *     projection) does, so it is cut, and past half, at the same limits.
  *   - A workspace that switched CRM off, whose organization lost it, or that was
- *     deleted counts for nothing; an empty population reads NOT ASSESSED.
+ *     deleted counts for nothing; an empty population reads NOT ASSESSED, and a
+ *     workspace that holds CRM with nothing in it reads 0.
  */
 jest.mock('@/lib/crm/accounting/resolve', () => jest.requireActual('../helpers/crm-finance-workspace').fixtureAccounting());
 
@@ -21,17 +25,25 @@ import type { Prisma, PrismaClient } from '@prisma/client';
 
 import { DB_AVAILABLE } from './db-helper';
 import { prismaTestClient } from '../helpers/db';
+import { FixtureCrash } from '@/lib/crm/accounting/fixture';
 import { ageEvidenceRecord, EVIDENCE_RECORD_KINDS, makeEvidenceRecord } from '../helpers/crm-evidence-chain-records';
 import { command, minutesAgo, openCrmFinanceWorkspace, type CrmFinanceWorkspace } from '../helpers/crm-finance-workspace';
 import { evidenceGapFixtures } from '../helpers/evidence-gap-fixtures';
 import { REPO_ROOT } from '../helpers/repo-files';
 import { EVIDENCE_GAP_READ_CAPS, projectEvidenceGaps } from '@/app-layer/services/evidence-gap-projection';
 import { getCrmInvoiceEvidenceChain } from '@/app-layer/usecases/crm/invoice-evidence-chain';
+import { createCrmAccount, updateCrmAccount } from '@/app-layer/usecases/crm/accounts';
+import { createCrmDeal } from '@/app-layer/usecases/crm/deals';
 import { recordCrmInvoiceBalanceCheck, recordCrmInvoiceFact } from '@/app-layer/usecases/crm/invoice-status';
+import { CRM_INVOICE_DISPATCH_GRACE_MS } from '@/lib/crm/accounting/issue-policy';
 import {
+    CRM_EVIDENCE_ACCEPTED_OFFER_DAYS,
     CRM_EVIDENCE_CHAIN_READ_CAPS,
     CRM_EVIDENCE_CHAIN_STATUSES,
     CRM_EVIDENCE_GAP_CODES,
+    CRM_EVIDENCE_HANDOFF_LINK_DAYS,
+    CRM_EVIDENCE_ISSUE_RETRY_DAYS,
+    CRM_EVIDENCE_LINK_RECORD_DAYS,
     CRM_EVIDENCE_RECONCILE_STATUSES,
     type CrmEvidenceChainReadName,
 } from '@/lib/crm/invoice-evidence-chain';
@@ -70,24 +82,30 @@ async function gapCounts(): Promise<GapCounts> {
 const moved = (after: GapCounts, before: GapCounts): GapCounts =>
     Object.fromEntries(Object.entries(after).map(([gap, counts]) => [gap, counts.map((n, i) => n - before[gap][i])])) as GapCounts;
 
-/** The reads statement with every limit lowered to `limit`: how many workspaces each read is cut for. */
-async function cutsAt(limit: number): Promise<Record<string, number>> {
+/** The reads statement with every limit set to `limit`: the workspaces each read is past half of it for, and past it. */
+type ReadCounts = Record<string, { pastHalf: number; cut: number }>;
+async function readCounts(limit: number): Promise<ReadCounts> {
     const lowered = READS.replace(/^( {2}\(\d+, '.*)$/gm, (line) => line.replace(/, \d+\)/g, `, ${limit})`));
     return Object.fromEntries((await readOnly(lowered)).map((r) => {
         expect(Number(r.rows_it_takes)).toBe(limit);
-        return [r.read, figure(r.cut)];
+        return [r.read, { pastHalf: figure(r.past_half), cut: figure(r.cut) }];
     }));
 }
-const LIMITS = [1, 2, 3, 5];
+/** More rows than this suite gives any one read. */
+const TOP = 30;
+const CHAIN_READS = Object.keys(CRM_EVIDENCE_CHAIN_READ_CAPS) as CrmEvidenceChainReadName[];
+const PANEL_READS = ['evidence', 'evidenceLinks'] as const;
 
 describeFn('the evidence-chain-prevalence VM check', () => {
     let w: CrmFinanceWorkspace;
     let gapsBefore: GapCounts;
-    const cutsBefore: Record<number, Record<string, number>> = {};
+    /** An attempt whose sender died: no answer ever came. */
+    let sending: { intentId: string };
+    const readsBefore: Record<number, ReadCounts> = {};
 
     beforeAll(async () => {
         gapsBefore = await gapCounts();
-        for (const limit of [0, ...LIMITS]) cutsBefore[limit] = await cutsAt(limit);
+        for (let limit = 0; limit <= TOP; limit++) readsBefore[limit] = await readCounts(limit);
 
         w = await openCrmFinanceWorkspace(prisma, 'ecprev');
         const finance = await w.financeCtx();
@@ -96,11 +114,31 @@ describeFn('the evidence-chain-prevalence VM check', () => {
             await makeEvidenceRecord(prisma, w, kind);
             await ageEvidenceRecord(prisma, await makeEvidenceRecord(prisma, w, kind), old);
         }
-        // Old enough for the 7 days and not for the 14, then a fact taken back and a check corrected.
-        const between = new Date(Date.now() - 10 * DAY);
-        for (const kind of ['ACCEPTED', 'HANDED_OFF', 'LINKED', 'REFUSED'] as const) {
-            await ageEvidenceRecord(prisma, await makeEvidenceRecord(prisma, w, kind), between);
+        // Half a day either side of each limit.
+        for (const [kind, days] of [
+            ['ACCEPTED', CRM_EVIDENCE_ACCEPTED_OFFER_DAYS], ['HANDED_OFF', CRM_EVIDENCE_HANDOFF_LINK_DAYS],
+            ['LINKED', CRM_EVIDENCE_LINK_RECORD_DAYS], ['REFUSED', CRM_EVIDENCE_ISSUE_RETRY_DAYS],
+        ] as const) {
+            for (const age of [days - 0.5, days + 0.5]) {
+                await ageEvidenceRecord(prisma, await makeEvidenceRecord(prisma, w, kind), new Date(Date.now() - age * DAY));
+            }
         }
+        // An accepted quote whose account its owner then made private.
+        const seller = await w.sellerCtx();
+        const account = await createCrmAccount(seller, { name: 'Частен Пример ООД' });
+        const { deal } = await createCrmDeal(seller, { accountId: account.id, title: 'Private later', amount: '7900' });
+        await ageEvidenceRecord(prisma, { revisionId: (await w.accepted(deal.id)).revisionId }, old);
+        await updateCrmAccount(seller, account.id, { version: account.version, visibility: 'PRIVATE' });
+        // Two attempts whose sender died: one long ago, one the first test puts inside the grace period.
+        const died = async () => {
+            await expect(w.issued({ afterIssue: 'CRASH' })).rejects.toBeInstanceOf(FixtureCrash);
+            const { intentId, state } = await prisma.crmInvoiceAttempt.findFirstOrThrow({ where: { tenantId: w.tenantId }, orderBy: { dispatchedAt: 'desc' } });
+            expect(state).toBe('DISPATCHING');
+            return { intentId };
+        };
+        await ageEvidenceRecord(prisma, await died(), old);
+        sending = await died();
+        // A fact taken back and a check corrected.
         const takenBack = await w.linked();
         const mistaken = await recordCrmInvoiceFact(finance, takenBack.id, { kind: 'DELIVERED', code: 'EMAIL', occurredAt: minutesAgo(1), commandId: command() });
         await recordCrmInvoiceFact(finance, takenBack.id, { kind: 'RETRACTED', code: 'ENTERED_IN_ERROR', retractsFactId: mistaken.fact.id, commandId: command() });
@@ -120,9 +158,14 @@ describeFn('the evidence-chain-prevalence VM check', () => {
         const live = [await fx.control(PANEL_TENANT, 'A', []), await fx.control(PANEL_TENANT, 'B', [])];
         const gone = await fx.control(PANEL_TENANT, 'GONE', []);
         await prisma.control.update({ where: { id: gone }, data: { deletedAt: new Date() } });
-        await fx.evidence(PANEL_TENANT, 'one', live, {});
+        await fx.evidence(PANEL_TENANT, 'one', live, { expiredAt: new Date(Date.now() + 300 * DAY) });
         await fx.evidence(PANEL_TENANT, 'two', [live[0], gone], {});
+        // Four that are no current evidence, each for one reason alone.
+        const past = new Date(Date.now() - DAY);
         await fx.evidence(PANEL_TENANT, 'a draft', live, { status: 'DRAFT' });
+        await fx.evidence(PANEL_TENANT, 'archived', live, { isArchived: true });
+        await fx.evidence(PANEL_TENANT, 'deleted', live, { deletedAt: past });
+        await fx.evidence(PANEL_TENANT, 'expired', live, { expiredAt: past });
     });
 
     afterAll(async () => {
@@ -131,7 +174,35 @@ describeFn('the evidence-chain-prevalence VM check', () => {
         await prisma.$disconnect();
     });
 
+    it('uses the day limits and the sending grace the chain uses, and no other interval', () => {
+        const interval = (sql: string, after: string) => {
+            const [, rest, more] = sql.split(after);
+            expect({ after, once: rest !== undefined && more === undefined }).toEqual({ after, once: true });
+            return /interval '([^']+)'/.exec(rest)?.[1];
+        };
+        expect({
+            sending: interval(GAPS, "('ATTEMPT_UNRESOLVED', "),
+            handedOff: interval(GAPS, "('HANDED_OFF_NO_LINK', "),
+            issuing: interval(GAPS, "('ISSUING_NO_INVOICE', "),
+            linked: interval(GAPS, "('LINKED_NO_RECORD', "),
+            accepted: interval(GAPS, "'ACCEPTED', 'ACCEPTED_NOT_OFFERED', "),
+            linkedRead: interval(READS, "SELECT 'recordLinks' AS read"),
+            acceptedRead: interval(READS, `"tenantId", 'offers' FROM`),
+            all: `${GAPS}${READS}`.split("interval '").length - 1,
+        }).toEqual({
+            sending: `${CRM_INVOICE_DISPATCH_GRACE_MS / 1000} seconds`,
+            handedOff: `${CRM_EVIDENCE_HANDOFF_LINK_DAYS} days`,
+            issuing: `${CRM_EVIDENCE_ISSUE_RETRY_DAYS} days`,
+            linked: `${CRM_EVIDENCE_LINK_RECORD_DAYS} days`,
+            accepted: `${CRM_EVIDENCE_ACCEPTED_OFFER_DAYS} days`,
+            linkedRead: `${CRM_EVIDENCE_LINK_RECORD_DAYS} days`,
+            acceptedRead: `${CRM_EVIDENCE_ACCEPTED_OFFER_DAYS} days`,
+            all: 7,
+        });
+    });
+
     it('counts per gap code what the chain lists, and what it judged', async () => {
+        await ageEvidenceRecord(prisma, sending, new Date(Date.now() - CRM_INVOICE_DISPATCH_GRACE_MS / 2));
         const chain = await getCrmInvoiceEvidenceChain(await w.financeCtx());
         if (chain.status !== 'COMPLETE') throw new Error(`expected COMPLETE, got ${chain.status}`);
         const byStatus = new Map((await prisma.crmInvoiceIntent.groupBy({
@@ -159,7 +230,7 @@ describeFn('the evidence-chain-prevalence VM check', () => {
         expect([reconciled.workspaces_with_it, reconciled.would_be_listed]).toEqual(['NOT COUNTED', 'NOT COUNTED']);
     });
 
-    it('says a read is cut exactly where the chain and the panel say so, at the limits they use', async () => {
+    it('finds the rows the chain and the panel find, so a read is cut and past half at the same limits', async () => {
         const rows = await readOnly(READS);
         const limits = (answer: string) => Object.fromEntries(rows.filter((r) => r.answer === answer).map((r) => [r.read, Number(r.rows_it_takes)]));
         expect(limits('evidence chain')).toEqual(CRM_EVIDENCE_CHAIN_READ_CAPS);
@@ -167,31 +238,44 @@ describeFn('the evidence-chain-prevalence VM check', () => {
         expect(limits('evidence-gap panel')).toEqual({ evidence, evidenceLinks });
 
         const finance = await w.financeCtx();
-        const cutOnce = new Set<string>();
-        for (const limit of LIMITS) {
-            const wanted: Record<string, number> = {};
-            for (const read of Object.keys(CRM_EVIDENCE_CHAIN_READ_CAPS) as CrmEvidenceChainReadName[]) {
-                const v = await getCrmInvoiceEvidenceChain(finance, { caps: { [read]: limit } });
-                const cut = v.status === 'INCOMPLETE' ? v.cutReads.includes(read)
-                    : v.status === 'PARTIAL' && (read === 'reconcile' ? v.reconcileCut : v.offersCut) !== null;
-                wanted[read] = cut ? 1 : 0;
-            }
-            for (const read of ['evidence', 'evidenceLinks'] as const) {
-                const p = await projectEvidenceGaps(fx.ctx(PANEL_TENANT), { horizonDays: 30, caps: { [read]: limit } });
-                wanted[read] = p.status === 'INCOMPLETE' && p.truncatedReads.includes(read) ? 1 : 0;
-            }
-            const now = await cutsAt(limit);
-            expect({ limit, cuts: Object.fromEntries(Object.keys(now).map((k) => [k, now[k] - cutsBefore[limit][k]])) }).toEqual({ limit, cuts: wanted });
-            for (const [read, cut] of Object.entries(wanted)) if (cut) cutOnce.add(read);
+        const chainIsCut = async (read: CrmEvidenceChainReadName, limit: number) => {
+            const v = await getCrmInvoiceEvidenceChain(finance, { caps: { [read]: limit } });
+            return v.status === 'INCOMPLETE' ? v.cutReads.includes(read)
+                : v.status === 'PARTIAL' && (read === 'reconcile' ? v.reconcileCut : v.offersCut) !== null;
+        };
+        const panelIsCut = async (read: (typeof PANEL_READS)[number], limit: number) => {
+            const p = await projectEvidenceGaps(fx.ctx(PANEL_TENANT), { horizonDays: 30, caps: { [read]: limit } });
+            return p.status === 'INCOMPLETE' && p.truncatedReads.includes(read);
+        };
+        // The rows a read finds: the first limit at which the code itself is not cut.
+        const found: Record<string, number> = {};
+        const count = async (read: string, isCut: (limit: number) => Promise<boolean>) => {
+            let limit = 1;
+            while (limit < TOP && (await isCut(limit))) limit++;
+            found[read] = limit;
+        };
+        for (const read of CHAIN_READS) await count(read, (limit) => chainIsCut(read, limit));
+        for (const read of PANEL_READS) await count(read, (limit) => panelIsCut(read, limit));
+        // Every read was cut at least once, and none ran past the limits compared below.
+        expect(Object.entries(found).filter(([, n]) => n < 2 || n >= TOP)).toEqual([]);
+
+        for (let limit = 0; limit <= TOP; limit++) {
+            const now = await readCounts(limit);
+            const added = Object.fromEntries(Object.entries(now).map(([read, n]) => [
+                read, { pastHalf: n.pastHalf - readsBefore[limit][read].pastHalf, cut: n.cut - readsBefore[limit][read].cut },
+            ]));
+            const wanted = Object.fromEntries(Object.entries(found).map(([read, n]) => [
+                read, { pastHalf: Math.floor(limit / 2) < n ? 1 : 0, cut: limit < n ? 1 : 0 },
+            ]));
+            expect({ limit, added }).toEqual({ limit, added: wanted });
         }
-        expect(cutOnce.size).toBe(12);
     });
 
     it('leaves out a workspace that switched CRM off, whose organization lost it, or that was deleted', async () => {
         const none = Object.fromEntries(CRM_EVIDENCE_GAP_CODES.map((gap) => [gap, [0, 0, 0, 0]]));
         const chainReads = async () => {
-            const now = await cutsAt(0);
-            return Object.keys(CRM_EVIDENCE_CHAIN_READ_CAPS).map((read) => now[read] - cutsBefore[0][read]);
+            const now = await readCounts(0);
+            return CHAIN_READS.map((read) => now[read].cut - readsBefore[0][read].cut);
         };
         const nothing = Array(10).fill(0);
         const { tenantId } = w;
@@ -210,19 +294,27 @@ describeFn('the evidence-chain-prevalence VM check', () => {
         expect((await chainReads()).every((n) => n === 1)).toBe(true);
     });
 
-    it('an empty population reads NOT ASSESSED, never zero', async () => {
+    it('an empty population reads NOT ASSESSED, and a workspace with nothing in it reads 0', async () => {
         const undo = new Error('undo');
-        let gaps: Row[] = [];
-        let reads: Row[] = [];
+        const seen: Record<'none' | 'bare', { gaps: Row[]; reads: Row[] }> = { none: { gaps: [], reads: [] }, bare: { gaps: [], reads: [] } };
         await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
+            const look = async () => ({ gaps: await tx.$queryRawUnsafe<Row[]>(GAPS), reads: await tx.$queryRawUnsafe<Row[]>(READS) });
             await tx.$executeRawUnsafe('UPDATE "Tenant" SET "deletedAt" = now() WHERE "deletedAt" IS NULL');
-            gaps = await tx.$queryRawUnsafe<Row[]>(GAPS);
-            reads = await tx.$queryRawUnsafe<Row[]>(READS);
+            seen.none = await look();
+            // The panel's workspace alone, now in an organization that holds CRM: evidence, and no finance entry.
+            await tx.$executeRawUnsafe('UPDATE "Tenant" SET "deletedAt" = NULL, "organizationId" = $1 WHERE id = $2', w.organizationId, PANEL_TENANT);
+            seen.bare = await look();
             throw undo;
         }).catch((err: unknown) => {
             if (err !== undo) throw err;
         });
-        expect(gaps.map((r) => [figure(r.judged), r.workspaces_with_it, r.would_be_listed])).toEqual(Array(7).fill([0, 'NOT ASSESSED', 'NOT ASSESSED']));
-        expect(reads.map((r) => [figure(r.workspaces_with_rows), r.past_half, r.cut])).toEqual(Array(12).fill([0, 'NOT ASSESSED', 'NOT ASSESSED']));
+        const nothingJudged = Array(7).fill([0, 'NOT ASSESSED', 'NOT ASSESSED']);
+        for (const { gaps } of [seen.none, seen.bare]) {
+            expect(gaps.map((r) => [figure(r.judged), r.workspaces_with_it, r.would_be_listed])).toEqual(nothingJudged);
+        }
+        const reads = ({ reads: rows }: { reads: Row[] }) =>
+            rows.map((r) => [figure(r.workspaces_looked_at), figure(r.workspaces_with_rows), r.past_half, r.cut]);
+        expect(reads(seen.none)).toEqual(Array(12).fill([0, 0, 'NOT ASSESSED', 'NOT ASSESSED']));
+        expect(reads(seen.bare)).toEqual([...Array(10).fill([1, 0, '0', '0']), ...Array(2).fill([1, 1, '0', '0'])]);
     });
 });
