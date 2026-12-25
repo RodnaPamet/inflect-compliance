@@ -18,17 +18,29 @@
 //                             is the only module that issues SQL against
 //                             this table (ESLint local/vector-store-single-seam).
 //
-//  Each embedding model gets ONE partial HNSW expression index,
+//  Each embedding model gets partial HNSW expression indexes,
 //  `USING hnsw (("embedding"::vector(<dims>)) vector_cosine_ops) WHERE
-//  "embeddingModel" = '<model>'`, which Prisma cannot declare — it is in
-//  the migration and signed off in prisma/fresh-db-schema-drift.expected.sql
-//  (group 2). Today: intfloat/multilingual-e5-small, 384 dimensions (D-L4-3).
+//  "embeddingModel" = '<model>' AND "sourceModule" IS NULL`, and one more for
+//  IS NOT NULL. Prisma can neither declare them nor see them, so they are in
+//  the migrations only and `prisma migrate diff` says nothing of them. Today:
+//  intfloat/multilingual-e5-small, 384 dimensions (D-L4-3). The first index,
+//  over both kinds of row, stays until every container asks for one kind
+//  (the release after 20270224110000 drops it).
 //
 //  The reference to the source is POLYMORPHIC (`sourceModel`, `sourceId`),
 //  so no foreign key removes a chunk with its source: the index pipeline
 //  (Phase 2) deletes a source's chunks, and the tenant purge removes both
 //  tables with everything else tenant-scoped. An embedding is removed with
 //  its chunk by `ON DELETE CASCADE`.
+//
+//  A row of a granted module (CRM, ERP or PM) names the module in
+//  `sourceModule` and the module's own scope in `moduleScopeId` (migration
+//  20270224110000_knowledge_module_rows); it has nothing to do with the
+//  certification scopes the product once had. NULL is a row of no module: every
+//  row written before that migration, and every source of GRC's. The
+//  RESTRICTIVE policy `module_visibility` hides a module's rows from a
+//  transaction that does not hold the module, and the two kinds of row are held
+//  in two HNSW indexes, so a search of one never reads past the other.
 //
 //  Two more tables hold a workspace's NOTES VAULT (migration
 //  20261224120000_knowledge_notes_vault), one source of chunks:
@@ -69,6 +81,11 @@ model KnowledgeChunk {
   sectionPath     String?
   /// `text` or `table` (a CHECK holds it): a table chunk is one table as Markdown.
   kind            String   @default("text")
+  /// The granted module whose source this is; NULL = no module's.
+  sourceModule    GrantedModule?
+  /// The module's own scope (for PM, a project's id): opaque here. Only with a
+  /// module (a CHECK holds it); NULL for a source the module files under none.
+  moduleScopeId   String?
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
 
@@ -105,6 +122,11 @@ model KnowledgeChunkEmbedding {
   /// Drawn from the table's sequence on every write; a rebuild deletes only
   /// rows written before it began (see pgvector-store.ts).
   writeSeq          BigInt                @default(autoincrement())
+  /// The chunk's `sourceModule`, copied on every write: a partial index and a
+  /// filter inside the vector scan can only read this table's own columns.
+  sourceModule      GrantedModule?
+  /// The chunk's `moduleScopeId`, copied on every write.
+  moduleScopeId     String?
   createdAt         DateTime              @default(now())
   updatedAt         DateTime              @updatedAt
 
@@ -113,6 +135,7 @@ model KnowledgeChunkEmbedding {
 
   @@unique([tenantId, chunkId, embeddingModel])
   @@index([tenantId, embeddingModel])
+  @@index([tenantId, embeddingModel, sourceModule, moduleScopeId])
   @@schema("public")
 }
 
