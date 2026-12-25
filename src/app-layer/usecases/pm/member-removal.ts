@@ -34,7 +34,8 @@
  * sign-offs they have not given; one they gave stays. Since A39d it also removes
  * the import sources they connected, their credentials destroyed. Since 6.3a it
  * also ends the agent sessions they started: an agent works under the authority
- * of whoever handed it the item.
+ * of whoever handed it the item. Since 7.4b it also takes their name off the
+ * status reports they were named to write; the reports stay.
  *
  * Since A35c, once the removal has committed, those who manage automation rules
  * are told that whoever made some of them left: the rules act as the workspace's
@@ -68,6 +69,7 @@ import { deletePersonalDashboardsOfRemovedMember } from './dashboard';
 import { endDelegateSessionsOfRemovedMemberInTx } from './delegate';
 import { endCalendarOfRemovedMemberInTx } from './calendar-sync-state';
 import { removeImportSourcesOfRemovedMemberInTx } from './import-source';
+import { clearStatusReportsOfRemovedMemberInTx } from './status-report-definition';
 import { stopTimerOfRemovedMemberInTx } from './time-entry';
 import { withdrawReviewerRowsOfUser } from './work-item-review-engine';
 
@@ -234,6 +236,7 @@ export const pmMemberRemovalHook: MemberRemovalHook = {
                 await endCalendarOfRemovedMemberInTx(db, ctx, member);
                 await clearSignOffsOfRemovedMemberInTx(db, ctx, member.membershipId, member.userId);
                 await removeImportSourcesOfRemovedMemberInTx(db, ctx, member);
+                await clearStatusReportsOfRemovedMemberInTx(db, ctx, member);
                 // 6.3a, last: nothing after it locks a work item, whose row comes before its session's.
                 await endDelegateSessionsOfRemovedMemberInTx(db, ctx, member);
             });
