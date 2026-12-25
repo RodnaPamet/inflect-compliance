@@ -6860,6 +6860,42 @@ As built (6.4b, it shows and links):
 - **None of this** for a sentence the server composed: what became of a proposal, an answer replaced for
   naming an invented page, a turn the guard stopped, a model that was not to be had.
 
+As built (6.4c, its suggestions can be decided):
+
+- **Who asked is on the row**: `AgentProposal.askedByUserId`, written with the row and never changed (a
+  trigger, which also refuses to name somebody on a row that names nobody), and on no row an agent, a key
+  or a run made (a CHECK). The assistant says only that it is the assistant; the queue's own use case
+  writes the person, so no caller can name somebody else. It is not `composedByUserId`: here the model
+  wrote it and the person asked, and the rule that a composer may not approve stays what it is.
+- **Every proposal of a turn** is on the answer and in its event (`proposals`), each with its own verdict.
+  The single `proposal` stays for a page from before. A turn that queued one and had another withheld used
+  to say only "Not queued".
+- **The routes** are `GET pm/suggestions?ids=` and `POST pm/suggestions/[proposalId]/approve` and
+  `/reject`. They answer the person who asked and nobody else: a suggestion of another person, of another
+  workspace, or about an item or project they do not see reads like one that never was, decided ones too.
+  The plan let whoever may open the queue decide here as well. They decide in the queue, as before: a
+  second door would show them nothing the queue does not, and ids are not a secret to rest a rule on.
+- **One way to decide.** `decideSuggestion` reads the proposal again for the person and hands it to
+  `decideModuleAgentProposal` (6.3e), which calls the queue. The window, a second approver, the second
+  scan, staleness, the change's own key, inflect's write and the audit entries are asked there.
+- **"May the person who asked approve it themselves?"** is one constant, `ASKER_DECIDES` in
+  `src/lib/pm/suggestions/types.ts`, `true` until the owner says otherwise. With `false` the card shows the
+  change and says who decides; an asker who may open the queue still decides, as they could there.
+- **A request sent twice.** Asked again for what they already did, the person gets how it stands, and
+  nothing is written. Any other late decision gets the queue's refusal. After every refusal, and after an
+  answer that was lost, the card reads the suggestion again, so it never guesses.
+- **An approval that broke off.** The queue takes the proposal before it makes the change and never gives
+  it back, so an approved row may have changed nothing. The card says "approved" only beside a change that
+  is known to be made: the queue recorded it, or the module's own row (`PmProposalResult`), written with
+  the item or the comment, proves it. Otherwise it says that this is not confirmed, and reads once more
+  after five seconds, since the write may still run.
+- **The card** (`components/pm/assistant/AnswerSuggestions.tsx`) stands on 6.3e's `ModuleProposalReview`:
+  the change, and under it the control. What came of it takes the focus the button had, and links to the
+  item. Where the card, its route or the row's asker is missing, as beside a release from before, the note
+  that leads to the review queue stands, as it did.
+- **Left**: a turn that was refused or broke off after it had queued something names no ids, so that one is
+  decided in the queue. Asking the same in words ("approve it") does nothing, by design.
+
 Plan (6.5, the knowledge index), written 2026-12-25:
 
 - **PM's text goes into the Platform's knowledge store**, not a second one: what an item and its
