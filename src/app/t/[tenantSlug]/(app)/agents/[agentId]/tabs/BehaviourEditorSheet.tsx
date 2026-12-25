@@ -52,6 +52,11 @@
  * switch can still keep a version that asks for memory from using it; the tab
  * says so beside the version.
  *
+ * HANDED A WORK ITEM (`DELEGATION`, Islestone module 6.3c2) is offered where the
+ * workspace holds that module, and to a version that names it already. Without
+ * the tool that reads the item the form says that nobody can hand it one; the
+ * save still takes it.
+ *
  * The actions sit at the end of the body, not in a `Sheet.Footer`: a footer's
  * last action must be a primary (`modal-action-order`) and the product-wide
  * primary ceiling has no slot to spend on it (`primary-secondary-ratio`), the
@@ -71,7 +76,7 @@ import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Sheet } from '@/components/ui/sheet';
 import { Textarea } from '@/components/ui/textarea';
 import { apiErrorMessage } from '@/lib/api-error';
-import { useTenantApiUrl } from '@/lib/tenant-context-provider';
+import { useModules, useTenantApiUrl } from '@/lib/tenant-context-provider';
 import {
     PROFILE_EFFORTS,
     PROFILE_MODEL_TIERS,
@@ -84,6 +89,7 @@ import {
     type ProfileSkillRef,
     type ProfileTrigger,
 } from '@/lib/agentic/agent-profile';
+import { DELEGATION_ITEM_TOOL, lacksItemTool, offeredTriggers } from '@/lib/agentic/delegation-trigger';
 import { AGENT_MEMORY_CATEGORIES, type AgentMemoryCategory } from '@/lib/agentic/memory/categories';
 import {
     PROFILE_MEMORY_MODES,
@@ -209,6 +215,10 @@ export function BehaviourEditorSheet({
     // offered or sent: the picker is over the version's own propose tools.
     const [deferredTools, setDeferredTools] = useState<string[]>(from?.deferredToolNames ?? []);
     const [triggers, setTriggers] = useState<ProfileTrigger[]>(from?.allowedTriggers ?? ['TEST_RUN']);
+    const holdsWorkItems = useModules().pm === true;
+    const triggerChoices = offeredTriggers(WRITABLE_PROFILE_TRIGGERS, { holdsWorkItems, starting: from?.allowedTriggers ?? [] });
+    // With a flow the tools are the flow's, which are the starting version's.
+    const cannotReadItem = holdsWorkItems && lacksItemTool(triggers, flow !== null ? (from?.toolNames ?? []) : toolNames);
     // The starting version's memory settings (agent memory, Step 2). A view
     // built before the field existed reads as Off.
     const [memoryMode, setMemoryMode] = useState<ProfileMemoryMode>(from?.memory?.mode ?? 'OFF');
@@ -704,21 +714,34 @@ export function BehaviourEditorSheet({
 
                     <FormField label={t('field.triggers')} description={t('editor.triggersHint')} required>
                         <div className="space-y-tight" role="group" aria-label={t('field.triggers')}>
-                            {WRITABLE_PROFILE_TRIGGERS.map((trigger) => (
-                                <label key={trigger} htmlFor={`behaviour-trigger-${trigger}`} className="flex items-center gap-compact text-sm">
-                                    <Checkbox
-                                        id={`behaviour-trigger-${trigger}`}
-                                        checked={triggers.includes(trigger)}
-                                        disabled={busy}
-                                        onCheckedChange={(checked) =>
-                                            setTriggers((prev) =>
-                                                checked === true ? [...prev.filter((x) => x !== trigger), trigger] : prev.filter((x) => x !== trigger),
-                                            )
-                                        }
-                                    />
-                                    <span>{t(`trigger.${trigger}`)}</span>
-                                </label>
+                            {triggerChoices.map((trigger) => (
+                                <div key={trigger}>
+                                    <label className="flex items-center gap-compact text-sm">
+                                        <Checkbox
+                                            id={`behaviour-trigger-${trigger}`}
+                                            aria-describedby={trigger === 'DELEGATION' ? 'behaviour-trigger-DELEGATION-hint' : undefined}
+                                            checked={triggers.includes(trigger)}
+                                            disabled={busy}
+                                            onCheckedChange={(checked) =>
+                                                setTriggers((prev) =>
+                                                    checked === true ? [...prev.filter((x) => x !== trigger), trigger] : prev.filter((x) => x !== trigger),
+                                                )
+                                            }
+                                        />
+                                        <span>{t(`trigger.${trigger}`)}</span>
+                                    </label>
+                                    {trigger === 'DELEGATION' ? (
+                                        <p id="behaviour-trigger-DELEGATION-hint" className="text-xs text-content-muted">
+                                            {t('editor.delegationHint')}
+                                        </p>
+                                    ) : null}
+                                </div>
                             ))}
+                            {cannotReadItem ? (
+                                <InlineNotice variant="warning" data-testid="behaviour-editor-delegation-lacks-tool">
+                                    {t('editor.delegationLacksTool', { tool: DELEGATION_ITEM_TOOL })}
+                                </InlineNotice>
+                            ) : null}
                         </div>
                     </FormField>
 

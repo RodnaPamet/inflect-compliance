@@ -5,11 +5,14 @@
  * agent's session: its words as text and never as markup, its question and the
  * box to answer it, stopping it, handing the item over again, and the earlier
  * sessions. Every control follows the server's `affordances`, and a write names
- * the version the person read. Queries are by role and label; jest-axe on the
- * states people meet.
+ * the version the person read. Of an agent that runs here (6.3c2): the picker and
+ * the hand-over say when it starts, and the section says what its run is doing,
+ * leads to the run, says why it did not start or how it ended, and is read again
+ * while it works. Queries are by role and label; jest-axe on the states people
+ * meet.
  */
 import * as React from 'react';
-import { fireEvent, render as renderUi, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render as renderUi, screen, waitFor, within } from '@testing-library/react';
 import { axe } from 'jest-axe';
 import { Toaster } from 'sonner';
 import { SWRConfig } from 'swr';
@@ -21,11 +24,14 @@ jest.mock('next/navigation', () => {
     return { useParams: () => ({ tenantSlug: 'acme' }), useRouter: () => router, usePathname: () => '/t/acme/pm/work-items/WEB-1', useSearchParams: () => new URLSearchParams() };
 });
 
+import { RUN_REREAD_MS } from '@/components/pm/work-items/data/use-delegate';
 import { WorkConfigProvider } from '@/components/pm/work-items/data/use-work-config';
 import { DelegatePanel } from '@/components/pm/work-items/detail/DelegatePanel';
 import { DelegateProperty } from '@/components/pm/work-items/detail/DelegateProperty';
 import { KeyboardShortcutProvider } from '@/lib/hooks/use-keyboard-shortcut';
 import { getPermissionsForRole, withModuleRoles } from '@/lib/permissions';
+import { MODULE_RUN_REFUSALS, type ModuleRunRefusal } from '@/lib/modules/agent-run-types';
+import { delegateTextMax } from '@/lib/pm/delegate/doing';
 import type { DelegateEntryDto, DelegateSessionDto, WorkItemDelegateDto } from '@/lib/pm/delegate/types';
 import type { WorkItemDetailData } from '@/lib/pm/work-items/types';
 import { TenantProvider } from '@/lib/tenant-context-provider';
@@ -37,8 +43,8 @@ const PEOPLE = [
     { id: 'u-bob', name: 'Bob Builder', email: 'bob@example.com', image: null },
 ];
 const OPTIONS = [
-    { id: 'ag-1', name: 'Helper', ownerUserId: 'u-ada' },
-    { id: 'ag-2', name: 'Second', ownerUserId: 'u-ada' },
+    { id: 'ag-1', name: 'Helper', ownerUserId: 'u-ada', runsHere: false },
+    { id: 'ag-2', name: 'Second', ownerUserId: 'u-ada', runsHere: true },
 ];
 
 const entry = (seq: number, kind: DelegateEntryDto['kind'], text: string, over: Partial<DelegateEntryDto> = {}): DelegateEntryDto => ({
@@ -64,8 +70,13 @@ const session = (over: Partial<DelegateSessionDto> = {}): DelegateSessionDto => 
     endedByUserId: null,
     entries: [],
     earlierEntries: 0,
+    runsHere: false,
+    run: null,
+    startRefusal: null,
     ...over,
 });
+/** The session of an agent that runs here, at work. */
+const here = (over: Partial<DelegateSessionDto> = {}) => session({ runsHere: true, run: { id: null, state: 'WORKING' }, ...over });
 const ended = (over: Partial<DelegateSessionDto> = {}) => session({ status: 'COMPLETE', endReason: 'FINISHED', endedAt: new Date('2026-12-04T08:00:00.000Z'), ...over });
 const answerOf = (sessions: DelegateSessionDto[], over: Partial<WorkItemDelegateDto> = {}): WorkItemDelegateDto => ({
     delegate: { id: 'ag-1', name: 'Helper', ready: true },
@@ -128,7 +139,8 @@ function render(ui: React.ReactElement, { role = 'EDITOR', assign = true }: { ro
 /** Open the agent picker and choose. */
 async function pick(name: string) {
     fireEvent.click(await screen.findByLabelText('Delegate'));
-    fireEvent.click(await screen.findByRole('option', { name }));
+    // An agent's option says in a second line where it works.
+    fireEvent.click(await screen.findByRole('option', { name: new RegExp(`^${name}`) }));
 }
 
 beforeEach(() => {
@@ -189,6 +201,30 @@ describe('the agent among the properties', () => {
         expect(await screen.findByText('Helper')).toBeInTheDocument();
         await waitFor(() => expect(closed.calls.some((c) => c.path === BASE)).toBe(true));
         expect(closed.calls.some((c) => c.path === '/pm/delegates')).toBe(false);
+    });
+
+    it('tells an agent that starts at once from one that works elsewhere, on the option and before the hand-over', async () => {
+        routes(NOBODY);
+        render(<DelegateProperty item={item({ delegate: null })} />);
+        fireEvent.click(await screen.findByLabelText('Delegate'));
+        expect(await screen.findByRole('option', { name: /^Helper/ })).toHaveTextContent('HelperWorks elsewhere, picks the work up when it looks');
+        expect(screen.getByRole('option', { name: /^No agent/ })).toHaveTextContent(/^No agent$/);
+        const starts = screen.getByRole('option', { name: /^Second/ });
+        expect(starts).toHaveTextContent('SecondStarts at once');
+        fireEvent.click(starts);
+        const dialog = await screen.findByRole('dialog', { name: 'Hand this work item to Second' });
+        expect(within(dialog).getByText('Second starts at once.')).toBeInTheDocument();
+        // What a run can be told is shorter than what an agent elsewhere reads.
+        expect(within(dialog).getByLabelText('What the agent should do')).toHaveAttribute('maxlength', String(delegateTextMax(true)));
+        expect(within(dialog).getByLabelText('What the agent should do')).toHaveAccessibleDescription(/At most 3,500 characters\.$/);
+        expect(await axe(dialog)).toHaveNoViolations();
+        fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+        await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+        await pick('Helper');
+        const elsewhere = await screen.findByRole('dialog', { name: 'Hand this work item to Helper' });
+        expect(within(elsewhere).getByText('Helper works elsewhere and picks the work up when it next looks for it.')).toBeInTheDocument();
+        expect(within(elsewhere).getByLabelText('What the agent should do')).toHaveAttribute('maxlength', String(delegateTextMax(false)));
     });
 
     it('is no row where the workspace has no agent to hand work to', async () => {
@@ -305,6 +341,157 @@ describe('the agent session', () => {
         render(<DelegatePanel item={item({ delegate: null })} />);
         await waitFor(() => expect(calls.some((c) => c.path === BASE)).toBe(true));
         expect(screen.queryByTestId('pm-delegate-panel')).toBeNull();
+    });
+
+    describe('of an agent that runs here', () => {
+        const shown = async (s: DelegateSessionDto, over: Partial<WorkItemDelegateDto> = {}) => {
+            const net = routes(answerOf([s], over));
+            const ui = render(<DelegatePanel item={item()} />);
+            await screen.findByRole('heading', { level: 2, name: 'Agent session' });
+            return { ...net, ...ui };
+        };
+
+        it.each([
+            ['STARTING', 'Starting', null],
+            ['WORKING', 'Working', null],
+            ['WAITING_FOR_APPROVAL', 'Waits for approval', 'Helper waits for somebody to approve a step before it goes on.'],
+            ['PAUSED', 'Paused', 'The run of Helper is paused. It goes on when somebody resumes it.'],
+        ] as const)('says what its run is doing: %s', async (state, word, note) => {
+            const { container } = await shown(here({ run: { id: null, state } }));
+            expect(screen.getByText(word)).toBeInTheDocument();
+            if (note) expect(screen.getByRole('status')).toHaveTextContent(note);
+            else expect(screen.queryByRole('status')).toBeNull();
+            expect(await axe(container)).toHaveNoViolations();
+        });
+
+        it('says that it waits for a free place and tries again by itself', async () => {
+            await shown(here({ status: 'PENDING', run: null, startRefusal: 'BUSY' }));
+            expect(screen.getByText('Waits for a free place')).toBeInTheDocument();
+            expect(screen.getByRole('status')).toHaveTextContent('Helper waits for a free place: as many agents are working as this workspace allows. It tries again by itself.');
+            // No run is at work, so what is written is read when it starts.
+            expect(screen.getByLabelText('Message to the agent')).toHaveAccessibleDescription('At most 3,500 characters.');
+        });
+
+        it('shows its question, not a run, while it waits for an answer', async () => {
+            await shown(here({ status: 'AWAITING_INPUT', run: null, entries: [entry(1, 'QUESTION', 'Which floor?')] }));
+            expect(screen.getByText('Has a question')).toBeInTheDocument();
+            expect(screen.getByRole('status')).toHaveTextContent('Helper is waiting for an answer.');
+            expect(screen.getByLabelText('Your answer')).toHaveAccessibleDescription('At most 3,500 characters.');
+        });
+
+        it('leads to the run whoever the server gave its id', async () => {
+            const { unmount } = await shown(here({ run: { id: 'run-7', state: 'WORKING' } }));
+            expect(screen.getByRole('link', { name: 'Open the run' })).toHaveAttribute('href', '/t/acme/agents/runs/run-7');
+            unmount();
+            await shown(here());
+            expect(screen.queryByRole('link', { name: 'Open the run' })).toBeNull();
+        });
+
+        it('takes a message while it works, and says when the agent reads it', async () => {
+            const answer = answerOf([here({ entries: [entry(1, 'PROMPT', 'Also ask for the price.')] })]);
+            const { writes } = routes(answerOf([here()]), { [`POST ${BASE}/messages`]: { body: answer } });
+            render(<DelegatePanel item={item()} />);
+            const box = await screen.findByLabelText('Message to the agent');
+            expect(box).toHaveAccessibleDescription('The agent reads your message when its current run ends. At most 3,500 characters.');
+            expect(box).toHaveAttribute('maxlength', '3500');
+            fireEvent.change(box, { target: { value: 'Also ask for the price.' } });
+            fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+            expect(await screen.findByText('Also ask for the price.', { selector: 'li p' })).toBeInTheDocument();
+            expect(writes()).toEqual([{ method: 'POST', path: `${BASE}/messages`, body: { text: 'Also ask for the price.' }, ifMatch: null }]);
+        });
+
+        const REASONS: Record<ModuleRunRefusal, RegExp> = {
+            NOT_ALLOWED: /has left the workspace or may not start agent runs/,
+            NOT_RUNNABLE: /has no approved version that a work item may start/,
+            TEXT_REFUSED: /safety check held back what was written to it/,
+            BUDGET: /agent budget for this month is used up/,
+            BUSY: /As many agents were working as this workspace allows/,
+            OTHER: /tell an administrator if it keeps happening/,
+        };
+        it.each(MODULE_RUN_REFUSALS)('says in words why it could not start: %s', async (refusal) => {
+            await shown(ended({ runsHere: true, status: 'ERROR', endReason: 'NOT_STARTED', startRefusal: refusal }));
+            const line = screen.getByText(/^Ended on .*: the agent could not start\. /);
+            expect(line).toHaveTextContent(REASONS[refusal]);
+            expect(screen.getByRole('button', { name: 'Hand over again' })).toBeInTheDocument();
+        });
+
+        it.each([
+            ['RUN_FAILED', /: the agent's run failed$/],
+            ['RUN_STOPPED', /: the agent's run was stopped$/],
+            ['ANSWER_WITHHELD', /: the workspace's AI safety check held back the agent's answer$/],
+            ['NOT_STARTED', /: the agent could not start$/],
+        ] as const)('says how it ended: %s', async (endReason, words) => {
+            await shown(ended({ runsHere: true, status: 'ERROR', endReason }));
+            expect(screen.getByText(words)).toBeInTheDocument();
+        });
+
+        it('says of handing over again where the agent runs now, not where it ran before', async () => {
+            // Helper ran here; the workspace's list says it now works elsewhere.
+            const { calls } = await shown(ended({ runsHere: true, endReason: 'FINISHED' }));
+            await waitFor(() => expect(calls.some((c) => c.path === '/pm/delegates')).toBe(true));
+            fireEvent.click(screen.getByRole('button', { name: 'Hand over again' }));
+            expect(await screen.findByText('Helper works elsewhere and picks the work up when it next looks for it.')).toBeInTheDocument();
+        });
+
+        describe('is read again while it works', () => {
+            const reads = (calls: Array<{ path: string }>) => calls.filter((c) => c.path === BASE).length;
+            const pass = (ms: number) => act(async () => void (await jest.advanceTimersByTimeAsync(ms)));
+            beforeEach(() => void jest.useFakeTimers());
+            afterEach(() => {
+                jest.useRealTimers();
+                jest.restoreAllMocks();
+            });
+            const mounted = async (s: DelegateSessionDto) => {
+                const net = routes(answerOf([s]));
+                const ui = render(<DelegatePanel item={item()} />);
+                await pass(50);
+                expect(reads(net.calls)).toBe(1);
+                return { ...net, ...ui };
+            };
+
+            it('finds a state the engine alone knows of, slows down for it, and stops when the session has ended', async () => {
+                await mounted(here());
+                expect(screen.getByText('Working')).toBeInTheDocument();
+                const waiting = routes(answerOf([here({ run: { id: null, state: 'WAITING_FOR_APPROVAL' } })]));
+                await pass(RUN_REREAD_MS.atWork + 50);
+                expect(screen.getByText('Waits for approval')).toBeInTheDocument();
+                expect(reads(waiting.calls)).toBe(1);
+                await pass(RUN_REREAD_MS.waiting - 1_000);
+                expect(reads(waiting.calls)).toBe(1);
+                const over = routes(answerOf([ended({ runsHere: true })]));
+                await pass(1_050);
+                expect(screen.getByText(/^Finished on /)).toBeInTheDocument();
+                expect(reads(over.calls)).toBe(1);
+                await pass(5 * RUN_REREAD_MS.waiting);
+                expect(reads(over.calls)).toBe(1);
+            });
+
+            it('never in a hidden tab, and never for an agent elsewhere or one that waits for an answer', async () => {
+                const hidden = jest.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+                const first = await mounted(here());
+                await pass(3 * RUN_REREAD_MS.atWork);
+                expect(reads(first.calls)).toBe(1);
+                hidden.mockReturnValue(false);
+                first.unmount();
+                for (const s of [session(), here({ status: 'AWAITING_INPUT', run: null })]) {
+                    const quiet = await mounted(s);
+                    await pass(3 * RUN_REREAD_MS.waiting);
+                    expect(reads(quiet.calls)).toBe(1);
+                    quiet.unmount();
+                }
+            });
+        });
+    });
+
+    it('speaks Bulgarian of an agent that runs here', async () => {
+        mockLocale = 'bg';
+        routes(answerOf([here({ run: { id: 'run-7', state: 'WAITING_FOR_APPROVAL' } }), ended({ id: 'se-0', runsHere: true, status: 'ERROR', endReason: 'NOT_STARTED', startRefusal: 'BUDGET' })]));
+        render(<DelegatePanel item={item()} />);
+        expect(await screen.findByText('Чака одобрение')).toBeInTheDocument();
+        expect(screen.getByRole('status')).toHaveTextContent('Helper чака някой да одобри стъпка, преди да продължи.');
+        expect(screen.getByRole('link', { name: 'Отваряне на изпълнението' })).toBeInTheDocument();
+        expect(screen.getByRole('textbox')).toHaveAccessibleDescription(/^Агентът ще прочете съобщението ви, когато текущото му изпълнение приключи\./);
+        expect(screen.getByText(/^Helper: Приключи на .*: агентът не можа да започне\. Бюджетът за агенти .* е изчерпан\.$/)).toBeInTheDocument();
     });
 
     it('speaks Bulgarian', async () => {
