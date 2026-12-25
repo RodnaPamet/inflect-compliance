@@ -40,7 +40,7 @@ export interface PlanCheckedQuery {
     maxBuffers100k: number;
     /** The read locks its rows (`FOR UPDATE`), so it runs in a writable transaction. */
     locks?: true;
-    /** The read deletes what it finds, so it runs in a writable transaction that is rolled back: the next run reads the same rows (A41a). */
+    /** The query deletes or changes what it finds, so it runs in a writable transaction that is rolled back: the next run reads the same rows (A41a). */
     deletes?: true;
     /** Why no index is required, when `indexes` is empty (a reason, never "too hard"). */
     noIndexBecause?: string;
@@ -593,6 +593,37 @@ export const PM_PLAN_CHECKED_QUERIES: readonly PlanCheckedQuery[] = [
     { name: 'inbox: a page, and the unread count', methods: ['PmInboxRepository.page', 'PmInboxRepository.unreadKeys'], indexes: ['Notification_tenantId_userId_archivedAt_idx|Notification_tenantId_userId_idx'], maxBuffers: 1900, maxBuffers100k: 8400 },
     { name: "job: the digest's unread notices", methods: ['PmInboxRepository.unreadSince'], indexes: ['Notification_tenantId_userId_archivedAt_idx|Notification_tenantId_userId_idx'], maxBuffers: 1400, maxBuffers100k: 6000 },
     { name: 'job: the notice purge page', methods: ['PmInboxRepository.purgeExpired'], indexes: ['Notification_tenantId_userId_archivedAt_idx|Notification_tenantId_userId_idx|Notification_pkey'], maxBuffers: 9600, maxBuffers100k: 10000, deletes: true },
+    // ── What the knowledge index has (6.5b2) ─────────────────────────────
+    // The 100k figures are worked out from the 10k run (a level deeper for each probe, a project's pages ten times as many), not measured.
+    { name: 'knowledge: the mark of one edit', methods: [], indexes: ['KnowledgeSource_tenantId_workItemId_pageId_commentId_key'], maxBuffers: 150, maxBuffers100k: 200, deletes: true },
+    // Some 540 rows, each in the table's five indexes again: the cost is the rows', not the search's (600 of it).
+    { name: 'knowledge: the marks of a bulk act', methods: [], indexes: ['KnowledgeSource_tenantId_workItemId_pageId_commentId_key', 'KnowledgeSource_tenantId_pageId_idx'], maxBuffers: 16_000, maxBuffers100k: 20_000, deletes: true },
+    {
+        name: "knowledge: what a move or a purge of a hundred records names, and a project's pages",
+        methods: ['KnowledgeSourceRepository.knownOn', 'KnowledgeSourceRepository.knownOnPagesOf'],
+        indexes: ['KnowledgeSource_tenantId_workItemId_pageId_commentId_key', 'KnowledgeSource_tenantId_pageId_idx'],
+        maxBuffers: 4_000,
+        maxBuffers100k: 20_000,
+    },
+    { name: "job: the knowledge index's next texts", methods: ['KnowledgeSourceRepository.listDue'], indexes: ['KnowledgeSource_tenantId_dueAt_idx'], maxBuffers: 120, maxBuffers100k: 150 },
+    // Four pages of a thousand texts, and four probes of the row of each (`behind` says why never a join).
+    {
+        name: "job: the knowledge upkeep's walk, a page of each kind",
+        methods: ['KnowledgeSourceRepository.behind', 'KnowledgeSourceRepository.known'],
+        indexes: [
+            'WorkItem_search_live_ids',
+            'Page_search_live_ids',
+            'PmComment_search_live_ids',
+            'PmComment_page_search_live_ids',
+            'KnowledgeSource_tenantId_workItemId_pageId_commentId_key',
+            'KnowledgeSource_tenantId_pageId_idx|KnowledgeSource_tenantId_workItemId_pageId_commentId_key',
+            'KnowledgeSource_tenantId_commentId_idx',
+        ],
+        maxBuffers: 18_000,
+        maxBuffers100k: 24_000,
+    },
+    // The walk again, and the rows it adds and makes due.
+    { name: "job: the knowledge upkeep's rows for what it found", methods: [], indexes: ['WorkItem_search_live_ids', 'KnowledgeSource_pkey'], maxBuffers: 21_000, maxBuffers100k: 28_000, deletes: true },
 ];
 
 /** A repository method that reads a guarded table and is not a list query, with why. */
