@@ -67,6 +67,7 @@ export const BACK_LABEL_KEYS = [
     'parentLabels.erpLedger',
     'parentLabels.erpJournals',
     'parentLabels.erpBank',
+    'parentLabels.erpTax',
     'parentLabels.crmMarketing',
     'parentLabels.erpEmployment',
     'parentLabels.externalTools',
@@ -436,6 +437,7 @@ const PARENT_MAP: Record<string, CanonicalParent> = {
     // P20.3: the bank's transactions and matches are reached from the bank overview.
     '/erp/bank/transactions': { href: '/erp/bank', labelKey: 'parentLabels.erpBank' },
     '/erp/bank/matches': { href: '/erp/bank', labelKey: 'parentLabels.erpBank' },
+    '/erp/tax/packages/[packageId]': { href: '/erp/tax', labelKey: 'parentLabels.erpTax' },
 
     // Frameworks — a subpage of Internal Audit (frameworks are the
     // standards an audit is conducted against; not a top-level section).

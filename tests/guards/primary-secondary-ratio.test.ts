@@ -776,7 +776,12 @@ const MIN_SECONDARY_TO_PRIMARY_RATIO = 1.55;
 // match" in the match-by-hand dialog, and the step dialog's confirm, its one
 // commit. The match sheet's "Approve", "Reject", "Unmatch" and the two
 // unmatch decisions are secondary; each opens its dialog.
-const MAX_PRIMARY_COUNT = 264;
+//
+// 2026-12-22 (264 -> 267): Inflect Business P17 VAT and VIES screens. Three
+// primaries are earned: the confirm button of the one frame every tax dialog
+// shares, "Record" on the documents view and "Return" on the returns view.
+// Every step on a return's page is secondary and opens its dialog.
+const MAX_PRIMARY_COUNT = 267;
 
 const SCANNED_FILES = walk(path.join(ROOT, SCAN_DIR));
 

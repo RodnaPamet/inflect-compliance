@@ -162,6 +162,7 @@ export const MAIN_PAGES: readonly string[] = [
     // P15.3b: the general ledger and its journals, rail destinations.
     '/erp/journals',
     '/erp/ledger',
+    '/erp/tax',
     // P22: the employment register, attendance, and leave.
     '/erp/hr',
     '/erp/hr/attendance',
@@ -411,6 +412,7 @@ export const SUBPAGES: readonly string[] = [
     // P20.3: the bank's transactions and matches open from the bank overview.
     '/erp/bank/transactions',
     '/erp/bank/matches',
+    '/erp/tax/packages/[packageId]',
     // P06.3c: a quote opens from its deal, never from the rail.
     '/crm/quotes/[quoteId]',
     // Islestone module A3: a PM project's work items open from the module's
