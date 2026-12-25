@@ -254,7 +254,7 @@ permissions:
 env:
   NODE_VERSION: "24"
   SKIP_ENV_VALIDATION: "1"
-  # The Jest test job runs ~1/10 of ~4300 test files per shard with
+  # The Jest test job runs ~1/14 of ~4450 test files per shard with
   # `jest --runInBand`, which holds every file's module graph in ONE
   # process for the whole shard (no worker recycling —
   # `workerIdleMemoryLimit` is inert in-band), and the coverage job runs
@@ -810,8 +810,19 @@ jobs:
         # That needs the files dealt out by folder (tests/setup/shard-sequencer.js):
         # with Jest's own split by hash the ten did 14 to 23 minutes of tests in the
         # first merge-queue run.
-        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
-        total: [10]
+        #
+        # FOURTEEN since 2026-12-25, for time once more. Shard 4/10 of #6793 was
+        # stopped at 35 minutes with 390 of its 445 files done and no red one,
+        # and #6768 lost its fourth shard the same way that hour. Of the 130
+        # shards of that morning's 13 full runs, seven took 34 minutes or more.
+        # A shard now does 20 to 25 minutes of tests on an ordinary machine: a
+        # file under `tests/integration` takes about 8 seconds, where it took
+        # 6.5 the day before. On the slowest machines everything takes 1.5 to
+        # 1.6 times as long, so a shard may do at most 20 minutes of tests. The
+        # longest of twelve would do just that; the longest of fourteen does 18,
+        # which leaves room for the suite to grow.
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]
+        total: [14]
 
     env:
       DATABASE_URL: postgresql://ci:ci_password@localhost:5432/ci_testdb?schema=public
@@ -1356,7 +1367,7 @@ jobs:
       # make the gate stricter-looking while measuring less.
       # Semantics are pinned by tests/unit/scripts/check-merged-coverage.test.ts.
       - name: "Gate: test coverage thresholds"
-        run: npx tsx scripts/check-merged-coverage.ts coverage-shards jest.thresholds.json 12
+        run: npx tsx scripts/check-merged-coverage.ts coverage-shards jest.thresholds.json 16
 
       # Only kept for post-mortem on a RED run.
       - name: Upload merged coverage inputs
