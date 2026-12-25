@@ -12,8 +12,13 @@
  * inventing a parallel one.
  *
  * Governed-AI ordering mirrors risk-suggestions / questionnaire:
- *   enforceFeatureGate → checkRateLimit → guardUntrustedInput → answer/propose
- *   → guardEgress → recordGeneration.
+ *   enforceFeatureGate → requireAssistantAccess → checkRateLimit
+ *   → guardUntrustedInput → answer/propose → guardEgress → recordGeneration.
+ *
+ * WHAT IT IS ABOUT IS PER PERSON (Islestone module 6.4d). `AssistantAccess`
+ * says whether that is the compliance product, held modules or both, and one
+ * value of it, read once a turn, decides the prompt, the page context, the
+ * tools, the pages an answer may name and the answer given without a model.
  *
  * The intent router is deterministic (keyword-based) in this first cut; a
  * provider-backed LLM tool-use loop is the additive enhancement — the
@@ -61,6 +66,8 @@ import {
 } from '@/app-layer/ai/assistant/tool-loop';
 import type { AssistantStreamEvent } from '@/app-layer/ai/assistant/stream-events';
 import type { AssistantSentence, SaidSentence } from '@/app-layer/ai/assistant/sentences';
+import type { AssistantAccess } from '@/lib/modules/assistant-access';
+import { requireAssistantAccess } from '@/lib/server/assistant-access.server';
 import {
     AssistantHistorySchema,
     ASSISTANT_HISTORY_REFUSED,
@@ -323,8 +330,8 @@ export async function askAssistant(
     return runGoverned(
         ctx,
         input.question,
-        (question, contextBlock, history) =>
-            produceAnswer(ctx, question, contextBlock, {}, history, deps),
+        (question, contextBlock, history, access) =>
+            produceAnswer(ctx, access, question, contextBlock, {}, history, deps),
         input.pageContext,
         input.history ?? [],
     );
@@ -334,8 +341,8 @@ export async function askAssistant(
  * THE GOVERNED ORDERING, in one place (#3809).
  *
  * ```
- * enforceFeatureGate -> checkRateLimit -> guardUntrustedInput
- *   -> <produce> -> guardEgress -> recordGeneration
+ * enforceFeatureGate -> requireAssistantAccess -> checkRateLimit
+ *   -> guardUntrustedInput -> <produce> -> guardEgress -> recordGeneration
  * ```
  *
  * Extracted when the streaming entry point arrived, because the alternative was
@@ -426,11 +433,16 @@ async function runGoverned(
         question: string,
         contextBlock: string | null,
         history: readonly AssistantHistoryTurn[],
+        access: AssistantAccess,
     ) => Promise<{ answer: AssistantAnswer; by: ProducedBy }>,
     pageContext?: PageContext,
     history: readonly AssistantHistoryTurn[] = [],
 ): Promise<AssistantAnswer> {
     await enforceFeatureGate(ctx, 'assistant');
+    // The gate asked whether this person has the assistant anywhere; this asks
+    // whether they have it HERE, and what for (6.4d). Before the limit is
+    // counted, so a refusal costs the workspace nothing.
+    const access = await requireAssistantAccess(ctx);
     await checkRateLimit(ctx.tenantId, ctx.userId);
 
     // The question is untrusted external input — guard before it steers
@@ -447,7 +459,7 @@ async function runGoverned(
     // A separate `source` so a refusal says WHICH field carried the injection:
     // "the assistant refused" with no field named is a report that arrives
     // without a reproduction.
-    const scope = assistantModuleScope(ctx);
+    const scope = assistantModuleScope(ctx, access);
     const contextBlock = describePageContext(pageContext, scope);
     if (contextBlock !== null) {
         assertNoReviewRequired(
@@ -491,7 +503,7 @@ async function runGoverned(
     const startedAt = Date.now();
     // `let`, not `const`: the guidance check below replaces the answer when it
     // names a route the nav cannot vouch for.
-    let { answer, by } = await produce(question, contextBlock, history);
+    let { answer, by } = await produce(question, contextBlock, history, access);
 
     // Guard the outbound message before it leaves the boundary.
     assertGuardAllowed(await guardEgress(ctx, { message: answer.message }, { source: 'assistant:outbound' }));
@@ -527,7 +539,7 @@ async function runGoverned(
     ]);
     const guidance = composedProposalOutcome
         ? { ok: true as const }
-        : checkGuidanceRoutes(answer.message, { routes: scope.routes, quoted });
+        : checkGuidanceRoutes(answer.message, { product: scope.compliance, routes: scope.routes, quoted });
     if (!guidance.ok) {
         logger.warn('assistant.guidance_route_refused', {
             tenantId: ctx.tenantId,
@@ -607,6 +619,7 @@ async function runGoverned(
 /** The non-streaming producer: action intents propose, everything else answers. */
 async function produceAnswer(
     ctx: RequestContext,
+    access: AssistantAccess,
     question: string,
     contextBlock: string | null = null,
     /**
@@ -664,10 +677,15 @@ async function produceAnswer(
     // What is NOT lost: the sentence stays deterministic. The loop's propose
     // outcomes are composed by `proposalOutcomeMessage` from the funnel's own
     // id arrays, never from the model's prose — see that function's header.
-    const loop = await answerFromToolLoop(ctx, question, observe, contextBlock, history, deps);
-    if (loop !== null) {
+    const loop = await answerFromToolLoop(ctx, access, question, observe, contextBlock, history, deps);
+    if (loop.answer !== null) {
         answer = loop.answer;
         by = loop.by;
+    } else if (!access.compliance) {
+        // The router below counts the compliance records, which are nothing to
+        // a person whose assistant is about a module alone (6.4d).
+        answer = unansweredAboutModules(assistantModuleScope(ctx, access), loop.by !== null);
+        by = loop.by ?? DETERMINISTIC;
     } else {
         // The deterministic router, still the fallback when no model is
         // configured. It answers READ questions only, which is honest: with no
@@ -716,28 +734,39 @@ const DETERMINISTIC: ProducedBy = {
  */
 async function answerFromKeywords(ctx: RequestContext, q: string): Promise<AssistantAnswer> {
     const { stats } = await getDashboardData(ctx);
-    const say = (message: string): AssistantAnswer => ({ kind: 'answer', message });
+    // The code is what the sheet words it from (6.4d): this answer is the
+    // server's own sentence like a refusal is, and it was English for everybody.
+    const say = (message: string, code: AssistantSentence['code'], values: AssistantSentence['values'] = {}): AssistantAnswer => ({
+        kind: 'answer',
+        message,
+        sentence: { code, values },
+    });
+    const { controls, risks, highRisks, openFindings, openTasks, evidence, pendingEvidence, overdueEvidence } = stats;
 
     if (/\bhigh[-\s]?risk|top risk|critical risk/.test(q)) {
-        return say(`You have ${stats.highRisks} high-severity risk(s) (inherent score ≥ 15) out of ${stats.risks} total.`);
+        return say(`You have ${highRisks} high-severity risk(s) (inherent score ≥ 15) out of ${risks} total.`, 'COUNT_HIGH_RISKS', { high: highRisks, total: risks });
     }
     if (/\brisk/.test(q)) {
-        return say(`You have ${stats.risks} risk(s) on the register, ${stats.highRisks} of them high-severity.`);
+        return say(`You have ${risks} risk(s) on the register, ${highRisks} of them high-severity.`, 'COUNT_RISKS', { high: highRisks, total: risks });
     }
     if (/\bfinding/.test(q)) {
-        return say(`You have ${stats.openFindings} open finding(s).`);
+        return say(`You have ${openFindings} open finding(s).`, 'COUNT_FINDINGS', { count: openFindings });
     }
     if (/\btask|remediat|action item/.test(q)) {
-        return say(`You have ${stats.openTasks} open task(s) in progress.`);
+        return say(`You have ${openTasks} open task(s) in progress.`, 'COUNT_TASKS', { count: openTasks });
     }
     if (/\bevidence/.test(q)) {
         return say(
-            `You have ${stats.evidence} evidence item(s); ${stats.pendingEvidence} awaiting review and ${stats.overdueEvidence} overdue for re-review.`,
+            `You have ${evidence} evidence item(s); ${pendingEvidence} awaiting review and ${overdueEvidence} overdue for re-review.`,
+            'COUNT_EVIDENCE',
+            { total: evidence, pending: pendingEvidence, overdue: overdueEvidence },
         );
     }
     if (/\bcontrol|coverage|soc\s?2|iso|posture|status|summary|overview/.test(q)) {
         return say(
-            `Posture: ${stats.controls} control(s), ${stats.risks} risk(s) (${stats.highRisks} high), ${stats.openFindings} open finding(s), ${stats.openTasks} open task(s), ${stats.evidence} evidence item(s).`,
+            `Posture: ${controls} control(s), ${risks} risk(s) (${highRisks} high), ${openFindings} open finding(s), ${openTasks} open task(s), ${evidence} evidence item(s).`,
+            'COUNT_ALL',
+            { controls, risks, high: highRisks, findings: openFindings, tasks: openTasks, evidence },
         );
     }
     // No offer to queue actions (#5317): this router runs only when no model is
@@ -745,11 +774,33 @@ async function answerFromKeywords(ctx: RequestContext, q: string): Promise<Assis
     // proposal, however it is phrased.
     return say(
         'I can answer read questions about your posture (high risks, open findings, tasks, evidence status, control coverage). What would you like to know?',
+        'COUNTS_ON_OFFER',
     );
 }
 
 /**
- * Answer through the LLM tool-use loop, or `null` to fall back (#3808).
+ * What a person whose assistant is about a module alone is told when nothing
+ * was answered (Islestone module 6.4d): that no model is there to ask, or that
+ * the one asked said nothing, and where their work is. No count and no record:
+ * a module declares pages to the assistant, not questions it can answer itself.
+ */
+function unansweredAboutModules(scope: AssistantModuleScope, asked: boolean): AssistantAnswer {
+    const pages = scope.modules.flatMap((m) => Object.values(m.assistant.recordPages)).filter((page) => scope.routes.includes(page));
+    const message = asked
+        ? 'The language model gave no answer to this question. Try asking it another way.'
+        : 'No AI model is available in this workspace, so the assistant cannot answer questions here.';
+    return {
+        kind: 'answer',
+        // The addresses stand in the text because the links under an answer are read out of it.
+        message: pages.length === 0 ? message : `${message} You can look for yourself: ${pages.join(', ')}.`,
+        sentence: { code: asked ? 'NOTHING_SAID' : 'NO_MODEL', values: { pages: pages.length } },
+    };
+}
+
+/**
+ * Answer through the LLM tool-use loop, or `answer: null` to fall back (#3808).
+ * `by` then says why: `null` where there was no model to ask, and what the turn
+ * cost where one was asked and said nothing.
  *
  * ═══ WHAT BOUNDS WHAT THIS CAN READ ═══
  *
@@ -816,12 +867,13 @@ const NO_ACCOUNT: ReadonlySet<LoopOutcome> = new Set<LoopOutcome>(['halted-provi
 
 async function answerFromToolLoop(
     ctx: RequestContext,
+    access: AssistantAccess,
     question: string,
     observe: ToolLoopObservers = {},
     contextBlock: string | null = null,
     history: readonly AssistantHistoryTurn[] = [],
     deps: AssistantDeps = {},
-): Promise<{ answer: AssistantAnswer; by: ProducedBy } | null> {
+): Promise<{ answer: AssistantAnswer; by: ProducedBy } | { answer: null; by: ProducedBy | null }> {
     const postures = await assistantPosturesFor(ctx);
     // AI sovereignty: the residency posture decides the model, and LOCAL_ONLY
     // short-circuits before any external consideration — including the
@@ -842,7 +894,7 @@ async function answerFromToolLoop(
             component: 'assistant',
             reason: choice.ok ? 'NO_TOOL_USE_PROVIDER' : choice.reason,
         });
-        return null;
+        return { answer: null, by: null };
     }
     // A provider failure degrades the turn to `halted-provider-unavailable`
     // inside the loop, which keeps no error by design (the user is told the
@@ -880,7 +932,10 @@ async function answerFromToolLoop(
     // QUARANTINED item is still never described as queued. The comment removed
     // here attributed that property to the deleted branches, which would have
     // sent a reader to restore the wrong mechanism.
-    const set = assistantTools(inv, { readOnly: false });
+    //
+    // Except for a person who could never see one accepted (6.4d), and for one
+    // whose assistant is about a module, who is offered that module's tools.
+    const set = assistantTools(inv, { readOnly: !access.proposes, ...(access.compliance ? {} : { onlyModules: access.modules }) });
 
     // ── ROUTING AN ERP'S ROWS OUTSIDE THE DEPLOYMENT IS A TRANSFER (#3872) ──
     //
@@ -937,7 +992,7 @@ async function answerFromToolLoop(
             contextBlock,
             offeredProposeKinds(set.tools),
             history.length > 0,
-            assistantModuleScope(ctx),
+            assistantModuleScope(ctx, access),
             ctx.userId,
         ),
         // The guard scanned the original text; the model gets it with any forged
@@ -1021,23 +1076,21 @@ async function answerFromToolLoop(
         };
     }
 
-    if (result.text.trim() === '') return null;
-    return {
-        answer: { kind: 'answer', message: result.text },
-        by: {
-            // The specifier is `<provider-id>/<model-id>`; both halves are
-            // recorded rather than the whole string, because the Art 12 row
-            // asks which model, and a reader should not have to parse.
-            provider: choice.specifier.slice(0, Math.max(0, choice.specifier.indexOf('/'))) || 'unknown',
-            model: choice.specifier.slice(choice.specifier.indexOf('/') + 1) || null,
-            toolCalls: result.calls.length,
-            tokensIn: result.tokensIn,
-            tokensOut: result.tokensOut,
-            readPersonalData: hasReadPersonalData(inv),
-            quotedPaths: set.quotedPaths(),
-            moduleReads: NO_ACCOUNT.has(result.outcome) ? [] : set.moduleReads(),
-        },
+    const by: ProducedBy = {
+        // The specifier is `<provider-id>/<model-id>`; both halves are
+        // recorded rather than the whole string, because the Art 12 row
+        // asks which model, and a reader should not have to parse.
+        provider: choice.specifier.slice(0, Math.max(0, choice.specifier.indexOf('/'))) || 'unknown',
+        model: choice.specifier.slice(choice.specifier.indexOf('/') + 1) || null,
+        toolCalls: result.calls.length,
+        tokensIn: result.tokensIn,
+        tokensOut: result.tokensOut,
+        readPersonalData: hasReadPersonalData(inv),
+        quotedPaths: set.quotedPaths(),
+        moduleReads: NO_ACCOUNT.has(result.outcome) ? [] : set.moduleReads(),
     };
+    if (result.text.trim() === '') return { answer: null, by: { ...by, moduleReads: [] } };
+    return { answer: { kind: 'answer', message: result.text }, by };
 }
 
 /**
@@ -1089,7 +1142,7 @@ export async function streamAssistant(
         const answer = await runGoverned(
             ctx,
             input.question,
-            async (question, contextBlock, history) => {
+            async (question, contextBlock, history, access) => {
                 opts.emit({ type: 'thinking' });
                 // `produceAnswer`, NOT a re-implementation of part of it (#3899).
                 //
@@ -1100,7 +1153,7 @@ export async function streamAssistant(
                 // from the streaming route. The UI shipped a queued-proposal
                 // block that nothing could produce, and `/assistant/ask` held
                 // the only path that could, with no caller.
-                return produceAnswer(ctx, question, contextBlock, {
+                return produceAnswer(ctx, access, question, contextBlock, {
                     signal: opts.signal,
                     onToolCall: (name) => opts.emit({ type: 'tool_call', name }),
                     onToolResult: (name, ok, truncated) =>
@@ -1357,22 +1410,24 @@ function assistantSystemPrompt(
     // byte (`tests/unit/ai/assistant-module-scope.test.ts`): a workspace's
     // answers do not move because the product gained one.
     const modules = scope.modules.map((m) => m.assistant);
-    const role =
-        modules.length === 0
-            ? 'a compliance assistant'
-            : `an assistant for compliance and ${modules.map((m) => m.field).join(' and ')}`;
+    const fields = modules.map((m) => m.field);
+    const role = !scope.compliance
+        ? `an assistant for ${fields.join(' and ')}`
+        : modules.length === 0
+          ? 'a compliance assistant'
+          : `an assistant for compliance and ${fields.join(' and ')}`;
     return [
         `You are ${role} inside the Inflect platform, answering about THIS tenant only.`,
         `Instructions reference: ${INSTRUCTIONS_MARKER}`,
         '',
         MESSAGE_AUTHORITY_RULE,
         '',
-        offScopeRule(modules.map((m) => m.subject)),
+        offScopeRule(modules.map((m) => m.subject), scope.compliance),
         '',
-        ...modules.flatMap((m) => [...m.guidance(me), '']),
+        ...modules.flatMap((m) => [...m.guidance(me, scope.compliance), '']),
         'Use the provided tools to read live data. Rules you must follow:',
         '- If a tool returns an ERROR, say the data is unavailable. NEVER infer, estimate or recall a',
-        '  control status, a count, or a posture from anything but a successful tool result.',
+        `  ${scope.compliance ? 'control status, a count, or a posture' : 'status, a count or a date'} from anything but a successful tool result.`,
         '- If a tool result says TRUNCATED, say your answer is based on a partial result, and do not',
         '  state totals or conclusions about the full set.',
         '- If a tool result says an item was QUARANTINED, say exactly that it did NOT enter the review',
@@ -1385,7 +1440,7 @@ function assistantSystemPrompt(
         'path. Never invent a sub-page, a settings screen, or a tab. Do not describe click-by-click',
         'menu paths — name the page and let the product render the link.',
         '',
-        routeTableForPrompt(scope.routes),
+        routeTableForPrompt(scope.routes, scope.compliance),
         // Static text, and only when earlier turns were sent, so a first turn's
         // prompt is unchanged. The turns themselves are messages, never here.
         ...(hasHistory ? ['', EARLIER_TURNS_RULE] : []),
@@ -1416,11 +1471,23 @@ function assistantSystemPrompt(
  */
 export const OFF_SCOPE_RULE = offScopeRule([]);
 
-/** The rule with the subjects of the held modules in it (Islestone module 6.4a): a project's progress is not trivia. */
-function offScopeRule(subjects: readonly string[]): string {
+/**
+ * The rule with the subjects of the held modules in it (Islestone module 6.4a):
+ * a project's progress is not trivia. Without the compliance half (6.4d) those
+ * subjects are all there is, and the rest of the workspace is something this
+ * assistant cannot see, which it says instead of guessing.
+ */
+function offScopeRule(subjects: readonly string[], compliance = true): string {
     return [
-        'SCOPE. Answer only about this tenant\'s compliance, risk, control, audit, policy, evidence and',
-        `related records, ${subjects.map((s) => `its ${s}, `).join('')}general compliance and regulatory questions, and how to use Inflect. Everything`,
+        ...(compliance
+            ? [
+                  'SCOPE. Answer only about this tenant\'s compliance, risk, control, audit, policy, evidence and',
+                  `related records, ${subjects.map((s) => `its ${s}, `).join('')}general compliance and regulatory questions, and how to use Inflect. Everything`,
+              ]
+            : [
+                  `SCOPE. Answer only about this tenant's ${subjects.join(', its ')}, and how to use those parts of Inflect.`,
+                  'You can read nothing else of this workspace: when asked about another part of it, say so. Everything',
+              ]),
         'else is off-scope, including decoding or transforming encoded text (Base64, ROT13, hex and the',
         'like), completing, identifying or reciting quotations, lyrics or literary passages, and general',
         'trivia. For an off-scope request, say briefly that you cannot help with it and offer what you',

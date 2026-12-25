@@ -3003,18 +3003,22 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
             'in createAccessReview: OWNER + ADMIN.',
     },
     {
-        // The in-product assistant. Both surfaces take the SAME key, and the
+        // The in-product assistant. Both surfaces take the SAME keys, and the
         // reason is worth stating: proposing is safe at reader level because a
         // proposal lands in the review queue as PENDING and creates nothing —
         // the route's own docblock makes that argument. So the gate is about
-        // what the assistant may READ, which is `controls.view`.
+        // what the assistant may READ: the compliance product
+        // (`controls.view`), or a held module that declares itself to the
+        // assistant (`pm.view`, Islestone module 6.4d). One function then says
+        // who has it and for which of the two (`requireAssistantAccess`).
         //
         // The streaming route must MATCH this, never loosen it: a transport
         // that is easier to reach than the POST it mirrors would be a privilege
         // escalation introduced by a change of transport.
         path: new RegExp(`^${T}\\/assistant\\/ask$`),
         methods: ['POST'],
-        permission: 'controls.view',
+        permission: ['controls.view', 'pm.view'],
+        mode: 'any',
         note:
             'Asks the assistant and returns a finished answer. Reader-level '
             + 'because every action it can take is queued as an agent-proposal '
@@ -3023,9 +3027,10 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
     {
         path: new RegExp(`^${T}\\/assistant\\/stream$`),
         methods: ['POST'],
-        permission: 'controls.view',
+        permission: ['controls.view', 'pm.view'],
+        mode: 'any',
         note:
-            'The same turn as /assistant/ask, streamed as SSE. Same key by '
+            'The same turn as /assistant/ask, streamed as SSE. Same keys by '
             + 'design — see the note above; a streaming transport grants no '
             + 'additional read.',
     },

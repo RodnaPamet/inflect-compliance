@@ -10,6 +10,7 @@ import bg from '../../messages/bg.json';
 
 import { WORK_ITEM_FILTER_KEYS } from '@/components/pm/work-items/filter-defs';
 import { ASSISTANT_SENTENCE_CODES } from '@/app-layer/ai/assistant/sentences';
+import { MODULE_PROPOSAL_ACTION_ENTRIES } from '@/lib/agentic/module-proposal-catalogue';
 import { MCP_MODULE_PROPOSE_TOOL_NAMES, MCP_MODULE_READ_TOOL_NAMES, MCP_OWN_RECORD_TOOL_NAMES, MCP_PROPOSE_TOOL_NAMES, MCP_READ_TOOL_NAMES } from '@/lib/mcp/tool-catalogue';
 import { MODULE_ASSISTANTS, moduleAssistantsFor, moduleStartersOn } from '@/lib/modules/assistant';
 import type { ModuleSeenRecord } from '@/lib/modules/assistant-types';
@@ -53,9 +54,17 @@ describe('the names it uses are the module\'s own', () => {
     });
 
     it('every tool its rules name is one of its tools', () => {
-        const named = PM_ASSISTANT.guidance('m').join('\n').match(/\b(?:pm|list)_[a-z_]+\b/g) ?? [];
-        expect(named.length).toBeGreaterThan(0);
-        for (const name of named) expect([...MCP_READ_TOOL_NAMES, ...MCP_MODULE_READ_TOOL_NAMES.PM]).toContain(name);
+        const named = (besideCompliance: boolean) => PM_ASSISTANT.guidance('m', besideCompliance).join('\n').match(/\b(?:pm|list)_[a-z_]+\b/g) ?? [];
+        expect(named(true)).toContain('list_tasks');
+        for (const name of named(true)) expect([...MCP_READ_TOOL_NAMES, ...MCP_MODULE_READ_TOOL_NAMES.PM]).toContain(name);
+        // Without the compliance product (6.4d), of the module's alone.
+        expect(named(false).length).toBeGreaterThan(0);
+        for (const name of named(false)) expect(MCP_MODULE_READ_TOOL_NAMES.PM).toContain(name);
+    });
+
+    it('the writes that open it are those its proposing tools ask for (6.4d)', () => {
+        const asked = MODULE_PROPOSAL_ACTION_ENTRIES.filter((e) => e.module === 'PM').map((e) => e.permissionKey);
+        expect([...PM_ASSISTANT.writes].sort()).toEqual([...new Set(asked)].sort());
     });
 
     it('every key it asks is a key of the module', () => {

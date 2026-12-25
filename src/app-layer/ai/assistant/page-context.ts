@@ -100,6 +100,9 @@ export function describePageContext(
     const place = modulePlaceOf(pc.route, scope);
     if (place !== null) return describeModulePlace(place, pc);
 
+    // A page of the product, to an assistant that is not about the product (6.4d): nothing is said of it.
+    if (!scope.compliance) return null;
+
     const base = baseRouteOf(pc.route);
     if (base === null) return null;
 

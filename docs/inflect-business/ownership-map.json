@@ -64,7 +64,7 @@
     "api:ai": {"owner": "GRC"},
     "api:ai-systems": {"owner": "GRC"},
     "api:assets": {"owner": "GRC"},
-    "api:assistant": {"owner": "GRC", "note": "Whether the in-product assistant becomes the engine's chat for every module, each module's tools offered by grant, is P11's (U25)."},
+    "api:assistant": {"owner": "PLATFORM", "note": "One assistant for every module (U25), each module's tools and pages by grant. Who has it, and whether it is about GRC, a held module or both, is one function's (src/lib/modules/assistant-access.ts, Islestone module 6.4d): in an EXPLICIT workspace it reads the held modules alone."},
     "api:audit-log": {"owner": "PLATFORM"},
     "api:audits": {"owner": "GRC", "shared": ["AUDIT"], "note": "See page:audits. Evidence requests to Clients live here."},
     "api:automation": {"owner": "PLATFORM", "note": "Platform rule engine; each module emits its own events."},

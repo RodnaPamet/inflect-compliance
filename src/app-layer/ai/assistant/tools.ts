@@ -40,7 +40,7 @@
 import { flueToolsFor } from '@/lib/agentic/flue/tools-adapter';
 import { loadableReadTools } from '@/lib/mcp/tools/registry';
 import { PROPOSE_TOOLS, loadableProposeTools } from '@/lib/mcp/tools/propose-tools';
-import { isModuleProposeTool } from '@/lib/mcp/tool-catalogue';
+import { isModuleProposeTool, moduleOfMcpTool } from '@/lib/mcp/tool-catalogue';
 import type { McpInvocation } from '@/lib/mcp/authorize';
 import type { ExternalConnectionFacts } from '@/lib/mcp/tools/types';
 import { isPersonContext } from '@/app-layer/request-context-kind';
@@ -216,7 +216,17 @@ export function parseProposalOutcome(
 /** Read + propose tools this invocation may actually call, in the loop's shape. */
 export function assistantTools(
     inv: McpInvocation,
-    opts: { readOnly?: boolean } = {},
+    opts: {
+        readOnly?: boolean;
+        /**
+         * Offer the tools of these modules and nothing else (Islestone module
+         * 6.4d), for a person who has the assistant through them alone. By the
+         * tool's owner and not by its keys: an inflect Reader holds the keys of
+         * most compliance tools, `list_tasks` asks for one every role has, and
+         * a tool that asks for none is offered to everybody.
+         */
+        onlyModules?: readonly string[];
+    } = {},
 ): AssistantToolSet {
     const set = flueToolsFor(inv, undefined, undefined, { readOnly: opts.readOnly });
 
@@ -240,6 +250,13 @@ export function assistantTools(
     const withheld = new Set(
         isPersonContext(inv.ctx) ? proposeTools.filter((t) => !canSee(inv, t.authorize.keys)).map((t) => t.name) : [],
     );
+    const { onlyModules } = opts;
+    if (onlyModules !== undefined) {
+        for (const { name } of set.tools) {
+            const owner = moduleOfMcpTool(name);
+            if (owner === null || !onlyModules.includes(owner)) withheld.add(name);
+        }
+    }
     const outcomes: ProposalOutcome[] = [];
     const quoted = new Set<string>();
     const reads = moduleReadLog();

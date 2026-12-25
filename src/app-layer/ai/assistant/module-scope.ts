@@ -10,9 +10,14 @@
  * every reader of it behaves as it did before modules existed:
  * `tests/unit/ai/assistant-module-scope.test.ts` compares the prompt byte for
  * byte.
+ *
+ * For a person who has the assistant through a module alone (6.4d) it is the
+ * other half that is empty: `compliance` is false, and each reader leaves out
+ * the compliance product, its pages included.
  */
 import type { RequestContext } from '@/app-layer/types';
 import { moduleAssistantsFor, type HeldModuleAssistant } from '@/lib/modules/assistant';
+import type { AssistantAccess } from '@/lib/modules/assistant-access';
 import type { ModuleAssistant } from '@/lib/modules/assistant-types';
 import { holdsDottedKey } from '@/lib/modules/dotted-key';
 import { moduleRail } from '@/lib/modules/navigation';
@@ -21,25 +26,29 @@ import { GRANTED_MODULE_MANIFESTS } from '@/lib/modules/registry';
 import { normaliseRoute } from './nav-routes';
 
 export interface AssistantModuleScope {
+    /** Whether the compliance product is this assistant's business (`AssistantAccess`). */
+    readonly compliance: boolean;
     readonly modules: readonly HeldModuleAssistant[];
     /** The modules' rail entries this person may open, as paths: nameable beside the product's own. */
     readonly routes: readonly string[];
     readonly tenantSlug: string | undefined;
 }
 
-export const NO_MODULE_SCOPE: AssistantModuleScope = { modules: [], routes: [], tenantSlug: undefined };
+export const NO_MODULE_SCOPE: AssistantModuleScope = { compliance: true, modules: [], routes: [], tenantSlug: undefined };
 
 export function assistantModuleScope(
-    ctx: Pick<RequestContext, 'heldModules' | 'appPermissions' | 'tenantSlug'>,
+    ctx: Pick<RequestContext, 'appPermissions' | 'tenantSlug'>,
+    { compliance, modules: open }: Pick<AssistantAccess, 'compliance' | 'modules'>,
 ): AssistantModuleScope {
     const holds = (key: string): boolean => holdsDottedKey(ctx.appPermissions, key);
-    const modules = moduleAssistantsFor(ctx.heldModules, holds);
-    if (modules.length === 0) return NO_MODULE_SCOPE;
+    const modules = moduleAssistantsFor(open, holds);
+    // Never `NO_MODULE_SCOPE` for a person without the compliance half: that one is about nothing else.
+    if (modules.length === 0 && compliance) return NO_MODULE_SCOPE;
     const routes = modules
         .flatMap(({ module }) => moduleRail(module))
         .filter((entry) => entry.permission === undefined || holds(entry.permission))
         .map((entry) => `/${entry.href}`);
-    return { modules, routes, tenantSlug: ctx.tenantSlug };
+    return { compliance, modules, routes, tenantSlug: ctx.tenantSlug };
 }
 
 /** Where in a module a person stands, in references alone. */

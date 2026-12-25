@@ -65,6 +65,12 @@ export interface ModuleAssistant {
      * the module's read tools, so nothing here is said to them or about it.
      */
     readonly permission: string;
+    /**
+     * The keys of its everyday writes, those its proposing tools ask for. A
+     * person who holds one may use the assistant for the module (Islestone
+     * module 6.4d, `assistant-access.ts`), whatever their role in inflect.
+     */
+    readonly writes: readonly string[];
     /** What the assistant is introduced for, beside compliance: `project management`. */
     readonly field: string;
     /** What the scope rule admits, as a noun phrase after "Answer only about this tenant's …". */
@@ -72,9 +78,11 @@ export interface ModuleAssistant {
     /**
      * Fixed lines of the prompt, one string a rule. Never a workspace's own
      * text: what people wrote reaches the model only as the result of a
-     * guarded read. `me` is the asking member's id.
+     * guarded read. `me` is the asking member's id, `besideCompliance` whether
+     * this assistant is about the compliance product too: a rule that tells the
+     * two apart is no use where there is only one.
      */
-    guidance(me: string): readonly string[];
+    guidance(me: string, besideCompliance: boolean): readonly string[];
     /** By the name of a parameter in the module's page templates (`workItemKey`). A page with one that is not here is not described. */
     readonly records: Readonly<Record<string, ModuleAssistantRecord>>;
     /** The one kind of record the module opens beside a page, and where that record's own page is. */
