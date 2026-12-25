@@ -85,6 +85,7 @@ import { DEFAULT_SORT_DIRECTION, isListSort, LIST_SORTS, QUESTION_ORDER, type So
 import { sanitizePlainText } from '@/lib/security/sanitize';
 import { isTenantSystemUserId } from '@/lib/tenant-system-user';
 
+import { draftedAnswersOf } from './answer-sources';
 import { recordAutomationEvent, recordWorkItemEvent } from './automation-events';
 import { ringAssigned, ringDue, ringWaitingOn, ringWatchers } from './bells';
 import { askedAgentsOf, writingAgentsOf } from './comment-agents';
@@ -497,6 +498,7 @@ export async function readWorkItem(db: PrismaTx, ctx: RequestContext, v: Project
                   mentions: answerMentions,
                   askedAgent: (await askedAgentsOf(db, ctx, [answer.id])).get(answer.id) ?? null,
                   byAgent: (await writingAgentsOf(db, ctx, [answer.id])).get(answer.id) ?? null,
+                  drafted: (await draftedAnswersOf(db, ctx, [answer.id])).get(answer.id) ?? null,
                   editedAt: answer.editedAt,
                   createdAt: answer.createdAt,
               }
