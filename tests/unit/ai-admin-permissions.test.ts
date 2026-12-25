@@ -70,7 +70,7 @@ const EXPECTED_AI_ADMIN: { [D in keyof PermissionSet]: PermissionSet[D] } = {
     // an inflect role (owner decision 802): AI_ADMIN's set holds none of them.
     pm: { view: false, export: false },
     pm_projects: { view: false, create: false, edit: false, archive: false, manage_members: false },
-    pm_work_items: { view: false, create: false, edit: false, assign: false, comment: false, delete: false },
+    pm_work_items: { view: false, create: false, edit: false, assign: false, comment: false, delete: false, delegate: false },
     pm_views: { view: false, create: false, edit: false, share: false },
     pm_cycles: { view: false, manage: false },
     pm_intake: { view: false, triage: false, manage: false },

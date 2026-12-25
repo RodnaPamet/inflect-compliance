@@ -301,9 +301,11 @@ describe('an executor that computes a refusal must report one', () => {
             // 128 since `pm-checklist-record-send` (Islestone module A33e), which carries
             // one: a record the quarter hour's run could not send is an error, tried
             // again; one whose people were told already is PASSED in words.
-            callSites: 129,
+            // 130 since `pm-delegate-session-sweep` (Islestone module 6.3a): a session
+            // that is not due to end is no refusal, and counts as skipped here.
+            callSites: 130,
             carryingASignal: 27,
-            withoutASignal: 102,
+            withoutASignal: 103,
         });
     });
 
