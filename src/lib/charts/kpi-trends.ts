@@ -31,14 +31,20 @@ import type {
 import type { TimeSeriesPoint } from '@/components/ui/charts';
 import type { MiniAreaChartVariant } from '@/components/ui/mini-area-chart';
 import { ApiClientError } from '@/lib/api-client';
+import { useOffersCompliance } from '@/lib/modules/use-offered-pages';
 
-/** Shared 30-day trends fetch — one cache entry across every KPI page. */
+/**
+ * Shared 30-day trends fetch — one cache entry across every KPI page. The trends
+ * are Compliance's, so a workspace that holds only modules, whose task list is
+ * this same page, asks nothing: the route refuses it.
+ */
 export function useKpiTrends(tenantSlug: string) {
+    const offersCompliance = useOffersCompliance();
     // Raw `useSWR` keyed by the resolved URL — tenant-scoped + shared so
     // every entity page reuses one fetch (this is a library hook taking an
     // explicit tenantSlug, not a context-bound component).
     return useSWR<TrendPayload>(
-        `/api/t/${tenantSlug}/dashboard/trends?days=30`,
+        offersCompliance ? `/api/t/${tenantSlug}/dashboard/trends?days=30` : null,
         async (url: string): Promise<TrendPayload> => {
             const res = await fetch(url);
             if (!res.ok) throw new ApiClientError('Failed to fetch KPI trends', 'fetch_failed', res.status);
