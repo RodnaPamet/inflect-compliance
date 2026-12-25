@@ -311,7 +311,7 @@ describe('the PM work-item detail', () => {
         const session = (id: string, commentId: string, over: Record<string, unknown> = {}) => ({
             id, agent: { id: 'ag-1', name: 'Helper' }, status: 'ACTIVE', startedByUserId: 'u-ana', createdAt: '2026-12-18T11:00:00.000Z', pickedUpAt: null, lastSignAt: null, endedAt: null, endReason: null, endedByUserId: null,
             entries: [{ id: `e-${id}`, seq: 1, kind: 'PROMPT', authorUserId: 'u-ana', text: `Said in ${commentId}`, proposalId: null, commentId, commentDeleted: false, createdAt: '2026-12-18T11:00:00.000Z' }],
-            earlierEntries: 0, runsHere: false, run: null, startRefusal: null, ...over,
+            earlierEntries: 0, runsHere: false, run: null, tokensUsed: null, startRefusal: null, ...over,
         });
         mockReads['/pm/work-items/w-1/delegate'] = {
             delegate: { id: 'ag-1', name: 'Helper', ready: true },

@@ -155,6 +155,13 @@ export interface DelegateSessionDto {
     runsHere: boolean;
     /** Its run that has not ended: where it stands, and its id for whoever may open agent runs. */
     run: { id: string | null; state: Exclude<ModuleRunState, 'ENDED'> } | null;
+    /**
+     * The tokens its runs here have used so far; the budgets of its agent and
+     * of the item's project count them (6.3f). `null` while there is nothing to
+     * say: it has had no run, its agent runs elsewhere, where the Platform
+     * counts nothing, or it is older than the Platform keeps its runs' requests.
+     */
+    tokensUsed: number | null;
     /** Why its run could not start: what ended the session (`NOT_STARTED`), or `BUSY` while it waits for a place. */
     startRefusal: ModuleRunRefusal | null;
 }
