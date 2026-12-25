@@ -169,3 +169,12 @@ export function concurrencyRefusalMessage(verdict: ConcurrencyVerdict): string {
         'administrator to raise the cap on the Agents page.'
     );
 }
+
+/**
+ * The refusal's code, beside its sentence: a caller that acts on it (a module
+ * waiting for a free place, `usecases/module-agent-runs.ts`) must not parse
+ * prose. A cap of 0 is its own code, because waiting does not end it.
+ */
+export function concurrencyRefusalReason(verdict: ConcurrencyVerdict): 'AGENT_RUNS_CAPPED_AT_ZERO' | 'AGENT_RUN_CAP_REACHED' {
+    return verdict.cap === 0 ? 'AGENT_RUNS_CAPPED_AT_ZERO' : 'AGENT_RUN_CAP_REACHED';
+}

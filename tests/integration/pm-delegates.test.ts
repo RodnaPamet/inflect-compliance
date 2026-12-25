@@ -283,7 +283,7 @@ describeFn('an agent as a work item’s delegate', () => {
     it('offers the agents that could work now, and hands work to no other', async () => {
         const names = async (by = olive()) => (await listDelegateOptions(by)).map((o) => o.name);
         expect(await names()).toEqual([nameOf('helper'), nameOf('second')].sort());
-        expect((await listDelegateOptions(max())).find((o) => o.id === agents.second)).toEqual({ id: agents.second, name: nameOf('second'), ownerUserId: users.max });
+        expect((await listDelegateOptions(max())).find((o) => o.id === agents.second)).toEqual({ id: agents.second, name: nameOf('second'), ownerUserId: users.max, runsHere: false });
         await expect(listDelegateOptions(vera())).rejects.toMatchObject({ status: 403 });
 
         const item = await newItem('Nobody to hand this to');

@@ -904,6 +904,17 @@ export interface Agent365TelemetryExportPayload {
 }
 
 /**
+ * `module-agent-run-results` — tell the modules how the agents' runs they asked
+ * for ended (Islestone module 6.3c). Cross-tenant; `tenantId` narrows it for an
+ * operator re-run.
+ */
+export interface ModuleAgentRunResultsPayload {
+    /** Narrow the sweep to one tenant. Absent ⇒ every tenant. */
+    tenantId?: string;
+    requestId?: string;
+}
+
+/**
  * `agent-365-message-reply` — send the replies Teams and Outlook messages are
  * owed (#6341). Cross-tenant, like the telemetry export; `tenantId` narrows it
  * for an operator re-run.
@@ -1175,6 +1186,7 @@ export interface JobPayloadMap {
     'a2a-push-delivery': A2aPushDeliveryPayload;
     'agent-365-telemetry-export': Agent365TelemetryExportPayload;
     'agent-365-message-reply': Agent365MessageReplyPayload;
+    'module-agent-run-results': ModuleAgentRunResultsPayload;
     'rule-chain-dispatch': RuleChainDispatchPayload;
     'subflow-dispatch': SubflowDispatchPayload;
     'agent-invoke-dispatch': AgentInvokeDispatchPayload;
@@ -2070,6 +2082,14 @@ export const JOB_DEFAULTS: Record<JobName, {
     // One attempt, as the telemetry export: each reply keeps its own attempt
     // count and back-off in its row, and the next sweep is the retry.
     'agent-365-message-reply': {
+        attempts: 1,
+        backoff: { type: 'fixed', delay: 0 },
+        removeOnComplete: 100,
+        removeOnFail: 500,
+    },
+    // One attempt, as the replies above: each request keeps its own attempt
+    // count and back-off in its row, and the next sweep is the retry.
+    'module-agent-run-results': {
         attempts: 1,
         backoff: { type: 'fixed', delay: 0 },
         removeOnComplete: 100,
