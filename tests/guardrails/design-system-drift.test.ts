@@ -470,8 +470,6 @@ const MIGRATED_PAGES = [
     'crm/marketing/use-marketing.ts',
     'erp/page.tsx',
     'erp/ErpOverview.tsx',
-    'erp/accounting/page.tsx',
-    'erp/accounting/AccountingClient.tsx',
     // Inflect Business P15.3b — the ledger screens: trial balance, journals,
     // one journal with its line trace, one account's ledger.
     'erp/ledger/page.tsx',

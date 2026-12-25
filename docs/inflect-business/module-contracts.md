@@ -46,16 +46,16 @@ stays isolated, and what each module may assume about the others.
   APIs, rail, permission keys, jobs, search providers), GRC and Audit as tagged
   in place by the ownership map, and the platform services once.
   `tests/unit/module-registry.test.ts` holds each manifest equal to disk.
-- **ERP's synthetic slice sits behind the gate (P01.3).** `erp` (overview,
-  `erp/accounting`, a balanced trial balance), with an access probe and a read
-  API. Every row is an invented fixture in
-  `src/app-layer/usecases/erp/preview-fixtures.ts`. CRM had the same slice
-  until P03.2b replaced it with its real records. Each usecase
-  asks the module's data gate itself (`assertTenantHoldsModule`), so a caller
-  that reached it another way still gets `MODULE_NOT_GRANTED`. The ownership
-  map gives both roots to their modules and keeps them reserved: every route
-  under one is the module's, and every legacy profile is refused every method
-  of it.
+- **ERP's home reads the books, behind the gate.** `erp` shows what is posted
+  in the company's own books, per currency, through
+  `src/app-layer/usecases/erp/overview.ts`, which totals the general ledger's
+  trial balance. The synthetic slice P01.3 started with (`erp/accounting`, its
+  read API and its invented trial balance) is gone, as CRM's went in P03.2b.
+  Each usecase asks the module's data gate itself (`assertTenantHoldsModule`),
+  so a caller that reached it another way still gets `MODULE_NOT_GRANTED`. The
+  ownership map gives both roots to their modules and keeps them reserved:
+  every route under one is the module's, and every legacy profile is refused
+  every method of it.
 - **The switcher and the rails (P01.2).** The sidebar draws a module switcher
   only for a workspace that holds CRM or ERP, so every other sidebar is
   unchanged. It lists the workspace's own product (GRC or Audit, by edition)
@@ -860,7 +860,7 @@ behaviour; the baseline test is what proves it.
 
 | Phase | Builds | Gate |
 |---|---|---|
-| P01 | Done: `src/lib/modules` manifests and the deny-by-default module gate (D3, P01.1); the switcher, rails, scoped recents and cached-render guard (D4, P01.2); synthetic `crm/accounts` and `erp/accounting` slices (P01.3); the organization console's module switcher and module pages (D4, P01.4) | Met in CI: every row under `crm` and `erp` reads `REFUSE` for every legacy profile, and no other row moved. Production proof (a direct URL and an API key against each new root) is P01.H's |
+| P01 | Done: `src/lib/modules` manifests and the deny-by-default module gate (D3, P01.1); the switcher, rails, scoped recents and cached-render guard (D4, P01.2); synthetic `crm/accounts` and `erp/accounting` slices (P01.3; since replaced by real records); the organization console's module switcher and module pages (D4, P01.4) | Met in CI: every row under `crm` and `erp` reads `REFUSE` for every legacy profile, and no other row moved. Production proof (a direct URL and an API key against each new root) is P01.H's |
 | P02 | Policy mode and grant rows given to an organization, with per-workspace opt-out and an audited grant command (D2, D14); payroll, bank and treasury keys off for OWNER and ADMIN until granted (U20, D15); task visibility by source module (D11, P02.2a), by link with the first link type; module sections in the admin console (D12); module agent tools on the shared engine (D13; offered only where the module is held, P02.2b); background jobs and job contexts that follow the module (D16, P02.3) and a transactional outbox for module events (D16, P02.3b) | The two `it.todo` cases in the baseline test pass; legacy rows unchanged; a GRC-only reader sees no CRM task through any task surface |
 | P05 | CRM follow-ups on the shared task engine (D11): account and deal link types, the daily view and reminders | One task list across CRM and GRC for a reader who holds both, and no CRM task for one who holds only GRC |
 | P10, P13 | The CRM → ERP intent contract (D8); the CRM-only release | Contract tests for both directions with each grant revoked |

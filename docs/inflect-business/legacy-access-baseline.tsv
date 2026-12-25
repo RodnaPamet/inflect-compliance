@@ -176,7 +176,6 @@ page	crm/tasks	-	REFUSE	REFUSE	REFUSE
 page	dashboard	-	ADMIT	ADMIT	ADMIT
 page	erp	-	REFUSE	REFUSE	REFUSE
 page	erp/[probe]	-	REFUSE	REFUSE	REFUSE
-page	erp/accounting	-	REFUSE	REFUSE	REFUSE
 page	erp/assets	-	REFUSE	REFUSE	REFUSE
 page	erp/assets/[assetId]	-	REFUSE	REFUSE	REFUSE
 page	erp/close	-	REFUSE	REFUSE	REFUSE
@@ -1128,7 +1127,6 @@ api	devices/report	POST	ADMIT	ADMIT	REFUSE
 api	erp/[probe]	GET	REFUSE	REFUSE	REFUSE
 api	erp/[probe]	POST	REFUSE	REFUSE	REFUSE
 api	erp/access	GET	REFUSE	REFUSE	REFUSE
-api	erp/accounting	GET	REFUSE	REFUSE	REFUSE
 api	erp/accounts/[accountId]	GET	REFUSE	REFUSE	REFUSE
 api	erp/accounts/[accountId]	PATCH	REFUSE	REFUSE	REFUSE
 api	erp/accounts/[accountId]/ledger	GET	REFUSE	REFUSE	REFUSE

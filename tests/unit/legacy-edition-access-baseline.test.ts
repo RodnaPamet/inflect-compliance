@@ -227,7 +227,7 @@ describe('the reserved CRM and ERP roots, behind the module gate (P01.1)', () =>
     });
 
     it('the first CRM and ERP slices are on disk as their own rows (P01.3)', () => {
-        for (const id of ['page:crm/accounts', 'api:crm/accounts GET', 'api:crm/access GET', 'page:erp/accounting', 'api:erp/accounting GET', 'api:erp/access GET']) {
+        for (const id of ['page:crm/accounts', 'api:crm/accounts GET', 'api:crm/access GET', 'page:erp/ledger', 'api:erp/books GET', 'api:erp/access GET']) {
             expect({ id, present: byId.has(id) }).toEqual({ id, present: true });
         }
     });
