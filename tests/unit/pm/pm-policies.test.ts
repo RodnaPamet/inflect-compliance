@@ -109,6 +109,7 @@ const TESTED_CASE_BY_CASE: ReadonlySet<string> = new Set<string>([
     'saved-view.ts mayChangeSavedView',
     'saved-view.ts savedViewDeleteBasis',
     'goal.ts assertCanSetHealth',
+    'status-report.ts writesStatusReports',
     'time.ts assertCanDecideTime',
     'workload.ts mayReadTimeOffType',
     'workload.ts assertCanWriteTimeOff',
@@ -190,6 +191,27 @@ describe("the PM module's checklists (A33)", () => {
             [false, true, true],
             [false, false, false],
         ]);
+    });
+});
+
+describe("the PM module's status reports (7.4b)", () => {
+    const reports = jest.requireActual('@/app-layer/policies/pm/status-report') as typeof import('@/app-layer/policies/pm/status-report');
+    const { assertCanReadStatusReports, assertCanWriteStatusReports, writesStatusReports } = reports;
+
+    it('whoever may see the Status page and edit the project writes them; each of the four keys counts', () => {
+        expect(['OWNER', 'ADMIN', 'MEMBER', 'VIEWER', 'GUEST'].map((r) => writesStatusReports(ctxOf(r).appPermissions))).toEqual([true, true, true, false, false]);
+        const without = (domain: 'pm_projects' | 'pm_work_items' | 'pm_analytics', action: 'view' | 'edit') => {
+            const permissions = structuredClone(ctxOf('OWNER').appPermissions);
+            (permissions[domain] as Record<string, boolean>)[action] = false;
+            return writesStatusReports(permissions);
+        };
+        expect([without('pm_projects', 'view'), without('pm_projects', 'edit'), without('pm_work_items', 'view'), without('pm_analytics', 'view')]).toEqual([false, false, false, false]);
+    });
+
+    it('an API key, an agent and a job are refused with every key held', async () => {
+        const asked = [{ apiKeyId: 'k' }, { agentId: 'a' }, { actorType: 'JOB' as const }].flatMap((who) => [assertCanReadStatusReports, assertCanWriteStatusReports].map((ask) => ask({ ...ctxOf('OWNER'), ...who })));
+        const refused = (await Promise.allSettled(asked)).map((r) => (r.status === 'rejected' ? r.reason.details?.reason : 'passed'));
+        expect(refused).toEqual(Array.from({ length: 6 }, () => 'NOT_A_PERSON'));
     });
 });
 

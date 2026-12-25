@@ -284,6 +284,14 @@ interface CompositeIndex {
 }
 
 const LIST_QUERY_INDEXES: readonly CompositeIndex[] = [
+    // ── A project's status reports (Islestone module 7.4b) ──────────
+    {
+        model: 'StatusReport',
+        fields: ['tenantId', 'projectId', 'createdAt'],
+        justification:
+            "repositories/pm/StatusReportRepository.ts::page reads one project's reports (equality on tenantId and projectId, ORDER BY "
+            + 'createdAt desc, id with a keyset cursor, take 26); the revisions around them are read by the unique [definitionId, periodFrom, periodTo, revision].',
+    },
     // ── The PM module's intake requests (Islestone module A8a) ──────
     {
         model: 'IntakeRequest',
@@ -1253,6 +1261,8 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
         "repositories/pm/PmProposalResultRepository.ts reads the agent that wrote each comment of one page by itself (equality on tenantId, commentId in a page, take the page), served by [commentId, workItemId, tenantId] (6.3e).",
     PmPlanResult:
         'repositories/pm/PmPlanResultRepository.ts asks which of a few named proposals made their plan (equality on tenantId, proposalId in them, take their count), served by the unique [tenantId, proposalId] (7.1a).',
+    StatusReportDefinition:
+        "repositories/pm/StatusReportRepository.ts reads one project's definitions by name (equality on tenantId and projectId, at most 50), served by [tenantId, projectId], and those naming a person (equality on tenantId and ownerUserId), served by [tenantId, ownerUserId] (7.4b).",
     KnowledgeSource:
         'repositories/pm/KnowledgeSourceRepository.ts lists what is due for the knowledge index (equality on tenantId, dueAt <= now, '
         + 'ORDER BY dueAt DESC, id, at most DUE_SOURCES_MAX), served by [tenantId, dueAt] (6.5b1), and asks which of at most a thousand '

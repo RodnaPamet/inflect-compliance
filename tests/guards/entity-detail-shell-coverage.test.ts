@@ -295,6 +295,10 @@ describe("EntityDetailLayout adoption — PR-4", () => {
       // Islestone module 7.4a: a PM project's status, figures and lists of its
       // items on a DashboardLayout, likewise.
       "src/app/t/[tenantSlug]/(app)/pm/projects/[projectKey]/status/page.tsx",
+      // Islestone module 7.4b: its status reports, a list, and one report, a document
+      // read from top to bottom on a DashboardLayout (one column, no tabs).
+      "src/app/t/[tenantSlug]/(app)/pm/projects/[projectKey]/status/reports/page.tsx",
+      "src/app/t/[tenantSlug]/(app)/pm/projects/[projectKey]/status/reports/[reportId]/page.tsx",
       // Islestone module A33c: a checklist's editor (a form on DashboardLayout) and one
       // record of it (a phone-first form on DashboardLayout: one column, no tabs), and a
       // PM project's own checklists and records, LISTS under [projectKey] only because
