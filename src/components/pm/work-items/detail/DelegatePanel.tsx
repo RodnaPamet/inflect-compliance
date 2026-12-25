@@ -28,17 +28,17 @@ import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useId, useRef, useState, type FormEvent } from 'react';
 
+import { useProposalQueueHref } from '@/components/agentic/use-proposal-queue-href';
 import { Button } from '@/components/ui/button';
 import { FormField } from '@/components/ui/form-field';
 import { ShadedRow } from '@/components/ui/shaded-row';
 import { TextButton } from '@/components/ui/text-link';
 import { Textarea } from '@/components/ui/textarea';
-import { mayReadAgentActivity } from '@/lib/permissions';
 import { delegateDoing, delegateTextMax } from '@/lib/pm/delegate/doing';
 import type { DelegateEntryDto, DelegateProposalDto, DelegateSessionDto, LiveDelegateStatus } from '@/lib/pm/delegate/types';
 import { isClosedCategory } from '@/lib/pm/work-items/field-sets';
 import type { WorkItemDetailData } from '@/lib/pm/work-items/types';
-import { usePermissions, useTenantHref } from '@/lib/tenant-context-provider';
+import { useTenantHref } from '@/lib/tenant-context-provider';
 
 import { DelegateMark } from '../badges';
 import { useDelegateOptions, useDelegateWrites, useRereadWhileRunning, useWorkItemDelegate, type DelegateWriteResult } from '../data/use-delegate';
@@ -71,18 +71,11 @@ function FromComment({ entry: { commentId, commentDeleted }, onOpen }: { entry: 
     );
 }
 
-/** A proposal's place in the review queue, for a reader who may open that. */
-function useQueueHref(): (proposalId: string) => string | null {
-    const tenantHref = useTenantHref();
-    const may = mayReadAgentActivity(usePermissions().admin);
-    return (proposalId) => (may ? tenantHref(`/agents/proposals?proposal=${encodeURIComponent(proposalId)}`) : null);
-}
-
 /** How what an entry proposed stands (6.3e). One this read does not answer for keeps the sentence that holds for every one. */
 function ProposalLine({ proposalId, proposal }: { proposalId: string; proposal: DelegateProposalDto | undefined }) {
     const tLine = useTranslations('modules.pm.workItems.delegate');
     const names = useNames();
-    const href = useQueueHref()(proposalId);
+    const href = useProposalQueueHref()(proposalId);
     const says = !proposal
         ? tLine('withProposal')
         : tLine(`proposal.${proposal.state}`, {
@@ -152,7 +145,7 @@ function WaitingProposals({
 }) {
     const tWaiting = useTranslations('modules.pm.workItems.delegate');
     const names = useNames();
-    const queueHref = useQueueHref();
+    const queueHref = useProposalQueueHref();
     const headingId = useId();
     const shown = waiting.flatMap(({ review, ...proposal }) => (review ? [{ ...proposal, review }] : []));
     return (
