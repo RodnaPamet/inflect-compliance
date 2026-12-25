@@ -16,7 +16,7 @@ import { useCallback, useRef, useState } from 'react';
 
 import type { AnswerRecords } from '@/app-layer/ai/assistant/records';
 import { knownSentence, type AssistantSentence } from '@/app-layer/ai/assistant/sentences';
-import type { AssistantStreamEvent } from '@/app-layer/ai/assistant/stream-events';
+import type { AnswerProposal, AssistantStreamEvent } from '@/app-layer/ai/assistant/stream-events';
 import type { AssistantHistoryTurn } from '@/app-layer/ai/assistant/limits';
 
 /** What the UI needs to render, accumulated from the event stream. */
@@ -61,14 +61,15 @@ export interface AssistantTurnState {
      */
     connectionClosed: boolean;
     /**
-     * The proposal this turn queued or quarantined, when it did (#3847).
+     * The proposals this turn queued or quarantined (#3847; every one of them
+     * since 6.4c of the PM module).
      *
      * `status` is kept verbatim from the server rather than reduced to a
      * boolean here. The UI's one hard rule is that a quarantined proposal is
      * never called queued, and collapsing the status at the edge of the
      * client is where that rule would get lost.
      */
-    proposal: { id: string; kind: string; status: string } | null;
+    proposals: readonly AnswerProposal[];
     /**
      * The person pressed Stop, or closed the sheet, before the turn finished.
      *
@@ -103,7 +104,7 @@ const IDLE: AssistantTurnState = {
     truncatedAny: false,
     error: null,
     connectionClosed: false,
-    proposal: null,
+    proposals: [],
     stopped: false,
 };
 
@@ -179,7 +180,8 @@ export function applyAssistantEvent(
                 answerSentence: knownSentence(event.sentence),
                 pages: event.pages ?? [],
                 callingTool: null,
-                proposal: event.proposal ?? null,
+                // A server of the release before names the first alone, and no module: the queue decides that one.
+                proposals: event.proposals ?? (event.proposal ? [event.proposal] : []),
             };
         case 'records':
             return { ...state, records: event.records };
