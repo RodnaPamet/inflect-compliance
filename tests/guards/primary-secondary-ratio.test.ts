@@ -777,18 +777,25 @@ const MIN_SECONDARY_TO_PRIMARY_RATIO = 1.55;
 // primary is earned: "Record invoice" in the recovery dialog, its one commit
 // and last action. The notice's trigger that opens it is secondary, and the
 // dialog's cancel is ghost.
+//
+// 2026-12-22 — Inflect Business P23 payroll: 271 -> 273. Two are earned: "Pay
+// run" on the list of pay runs, its one create, and the one next step of a pay
+// run (hand over, then approve, then enter in the ledger; never two at once).
+// Every dialog commits through the shared employment dialog counted above, and
+// the setup panels' and the person page's triggers are secondary.
+//
 // 2026-12-22 — Inflect Business P20.3c ERP bank overview and account:
-// 271 -> 278. Seven primaries are earned: "Bank account" on the overview, the
+// 273 -> 280. Seven primaries are earned: "Bank account" on the overview, the
 // page's one create; "Statement" and "Bank feed", each the one create of its
 // own tab; and the commit of each of the four dialogs (connect an account,
 // check then import a file, save a reading profile, connect a feed).
 // 2026-12-22 — Inflect Business P20.3d ERP bank transactions and matches:
-// 278 -> 281. Three primaries are earned: "Propose match" on the first
+// 280 -> 283. Three primaries are earned: "Propose match" on the first
 // suggestion a person can act on (every later one is secondary), "Propose
 // match" in the match-by-hand dialog, and the step dialog's confirm, its one
 // commit. The match sheet's "Approve", "Reject", "Unmatch" and the two
 // unmatch decisions are secondary; each opens its dialog.
-const MAX_PRIMARY_COUNT = 281;
+const MAX_PRIMARY_COUNT = 283;
 
 const SCANNED_FILES = walk(path.join(ROOT, SCAN_DIR));
 

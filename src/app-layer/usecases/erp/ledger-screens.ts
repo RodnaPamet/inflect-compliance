@@ -40,6 +40,7 @@ export interface ErpJournalAffordanceInput {
     draftedByUserId: string | null;
     reversal: { id: string } | null;
     openingReview: { matched: boolean } | null;
+    source: { documentType: string } | null;
 }
 
 export interface ErpJournalAffordances {
@@ -75,7 +76,9 @@ export function erpJournalAffordances(
     return {
         post: isDraft && postBlock === null,
         discard: isDraft && manage,
-        reverse: journal.status === 'POSTED' && journal.kind !== 'REVERSAL' && journal.reversal === null && manage && book.status === 'OPEN',
+        reverse: journal.status === 'POSTED' && journal.kind !== 'REVERSAL' && journal.reversal === null && manage && book.status === 'OPEN'
+            // A pay run's journal goes back only by a correction of the pay run.
+            && journal.source?.documentType !== 'PAY_RUN',
         postBlock: isDraft ? postBlock : null,
     };
 }
