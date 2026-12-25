@@ -6637,6 +6637,101 @@ As built (6.3d2, a rule that hands its item to an agent, saved and offered):
 - **An agent that cannot take work now** stays in the list of the rule that names it, marked, and a
   save with it is refused.
 
+Plan (6.3e, the assignee decides, and what an agent may write by itself), written 2026-12-25:
+
+Until now an agent's proposal waits in the workspace's review queue and nobody is told. Islestone's
+ADR sends it to the item's assignee, and lets a workspace Owner say that one agent may use one tool
+without asking (its sections 4, 8 and 9; decisions 8, 9 and 10).
+
+- **The assignee decides.** What an agent proposes in a session stands on the item's page, with what
+  it would change, and is approved or rejected there. The queue stays the one place that decides:
+  the page asks its routes, so a second approver, an expiry, a quarantine and the approver's own
+  keys hold as before. Whoever else may approve still may. The assignee is told once, when the
+  agent stops, how many of its proposals wait.
+- **Automatic** is off, for every agent and every tool. An Owner turns it on for one agent and one
+  proposing tool it was granted. It stands on the grant and goes with it.
+- **It never loosens the Platform's own rule.** The strictest of the policy card, the risk tier and
+  the autonomy level must already say `AUTO_APPROVAL`. An agent without a card, one that needs two
+  approvers and one nobody assessed cannot be raised, and the switch says why.
+- **Only where the item's assignee asked for it.** The write acts for the person who started the
+  live session on that item, by handing it over or by a mention, and that person is its assignee
+  now. A session somebody else or a rule started proposes, whatever the switch says.
+- **Only on that item**: a change, an assignment or a comment on it, or a new item beneath it.
+  Anything else the agent wants is a proposal.
+- **It is a proposal that was decided at once.** The row is written, guarded and kept as every
+  other, and says that no person decided it. The write is the one an approval makes, as the person
+  the session works for, and the audit entry and the Activity name the agent, the person and the
+  proposal. Where it cannot be made, the proposal waits for a person as before.
+
+| Part | Contents |
+|---|---|
+| 6.3e1 | The proposals on the item's page and the notice; the columns; everything that reads a proposal no person decided |
+| 6.3e2 | The Owner's switch, and the write |
+
+The owner's sixth choice: **whether an agent may ever write without an approval in this product.**
+Yes, off until an Owner turns it on for one agent and one tool (recommended, as decided for
+Islestone on 2026-11-18); or never here, since Inflect tells its customers that a person approves
+every write of an agent. 6.3e1 does not depend on the answer.
+
+Plan (6.3f, budgets), written 2026-12-25:
+
+- **Tokens per calendar month in UTC**, as the workspace's own budget here counts.
+- **An agent's budget** is the Platform's (`RegisteredAgent`), set on the agent's page by whoever
+  sets the workspace's, and holds for every run of that agent, a module's or not. **A project's
+  budget** is the module's, set in the project's settings by whoever may edit the project, and holds
+  for the runs that sessions on its items start. A run is charged to the project its item was in
+  when it started. Neither set means that the workspace's alone holds, as today.
+- **Reserved before the run.** The run's own row is the reservation: in the transaction that
+  creates it, under one lock, a finished run counts what it used and a live one the most it may
+  use. So two runs at once never both pass on the same remainder, there is no counter to leak, and
+  what a run did not use is free again when it ends.
+- **The hard stop** is the refusal to start. A run at work is held by its own token cap, which was
+  reserved. The session ends and says which budget is used up.
+- **Shown**: used and budget for the month beside each setting, and what a session's runs used.
+- **An agent that runs elsewhere** spends its owner's tokens, which nothing here can count. It is
+  held by the actions its policy card allows, and the pages say so.
+
+| Part | Contents |
+|---|---|
+| 6.3f1 | The columns, the reservation, the refusals read and shown, what was used; no budget can be set |
+| 6.3f2 | Setting both budgets |
+
+As built (6.3e1, the assignee decides; and what a write nobody decided will be read as):
+
+- **On the item's page** what waits for a decision stands above what the agent wrote, whichever of
+  the sessions shown it is from, with what it would change, until when it can be decided and how
+  many approvals it has of how many. Approve is under the change it approves and never inside a
+  fold. Every entry that named a proposal says how that stands: it waits, who approved or rejected
+  it and when, nobody decided in time, held back. A page opens the twenty oldest and counts the rest.
+- **Who decides there:** the item's assignee of now, also about what an ended session left, and
+  whoever may open the review queue. Everybody else who sees the item reads it. A change is made as
+  the person who approved it, as in the queue.
+- **Two routes of the item's own**, `…/delegate/proposals/:id/approve` and `/reject`, where the plan
+  let the page ask the queue's: those ask for an administrator's key, which most assignees do not
+  hold. They call the queue's own use cases, so a second approver, a closed window, a quarantine,
+  the guard's second scan and the approver's keys are asked in one place. Who may only read the
+  workspace is told so and decides nothing, whatever their role in the module.
+- **What the page withholds**, since more people read it than the queue: the contents of a proposal
+  whose run read somebody's own data outside the module (the person it ran for sees them), of one
+  that seems to carry a secret, and of one about an item the reader does not see. Those, and one the
+  guard marked, are decided in the queue, and the page says so.
+- **The notice.** When an agent stops and proposals of the session wait, the item's assignee hears how many
+  in place of how it ended: one end, one bell. It is another sentence of `PM_DELEGATE_ENDED`, so an
+  older container shows it. Whoever else is told hears how it ended.
+- **A write nobody decided has a status of its own, `AUTOMATIC`**, and is no `ACCEPTED` without a
+  reviewer. Whatever counts, samples or paces what people approve filters on the statuses a person
+  sets, so it stays true with no change: the approval rate, the reviewers, the bias signals, the
+  circuit breaker, a run's resume. The row names whom it was made for (`automaticForUserId`). The
+  database refuses one that names a reviewer, was not clean, or needs two approvers, and keeps one
+  that made something as what it is.
+- **What reads it:** the queue, a run's steps, the item's page, the approval statistics
+  (`approvals.automatic`) and the AI features page's count each say that nobody reviewed it. The
+  sample audit draws none: it asks whether an approval means anything, and there was none.
+- **Who wrote it.** A comment, a marked answer and an Activity entry an agent made by itself name the agent
+  and the person whose rights it had. What a person approved stays that person's own act.
+- Nothing of this release writes such a row or turns anything on. An item page that is open while
+  somebody decides in the queue shows that at its next read.
+
 ### Retirement of Islestone
 
 1. **The freeze** (decision 801): after 5.4b, 5.5b and the imports
