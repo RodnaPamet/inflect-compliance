@@ -111,6 +111,12 @@ export interface ToolsTabProps extends AgentTabProps {
      * assumed. Defaults to true for a caller that predates it.
      */
     canReadRegistry?: boolean;
+    /**
+     * The reader is the workspace's Owner, who alone may let the agent use a
+     * tool without an approval (Islestone module 6.3e): the three questions
+     * `letAgentToolWriteAutomatically` asks, answered on the server.
+     */
+    canWaiveApproval?: boolean;
 }
 
 /** Circuit breaker. */
