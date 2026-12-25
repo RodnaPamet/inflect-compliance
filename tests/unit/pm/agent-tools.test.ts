@@ -45,7 +45,7 @@ beforeEach(() => {
     mocked('milestones');
     mocked('cycles');
     mocked('search', { hits: [] });
-    mocked('items', { items: [], pageInfo: { hasNextPage: true, nextCursor: 'n1' } });
+    mocked('items', { items: [], pageInfo: { hasNextPage: true, nextCursor: 'bjE' } });
 });
 
 describe('the PM module’s agent tools', () => {
@@ -95,7 +95,8 @@ describe('the PM module’s agent tools', () => {
     it('hands its arguments to its usecase, the list in the list’s own names', async () => {
         const answer = await tool('pm_list_work_items').run(ctx, { statusId: 's1,s2', statusCategory: 'STARTED', due: 'overdue', limit: 5 });
         expect(calls.items).toHaveBeenCalledWith(ctx, { stateId: 's1,s2', stateCategory: 'STARTED', due: 'overdue', limit: 5, includeArchived: false });
-        expect(answer).toEqual({ items: [], pageInfo: { hasNextPage: true, nextCursor: 'n1' } });
+        // The list's cursor in the form a tool hands out (`tool-cursor.ts`), and back again below.
+        expect(answer).toEqual({ items: [], pageInfo: { hasNextPage: true, nextCursor: '6e31' } });
 
         await tool('pm_list_work_items').run(ctx, { includeArchived: true });
         expect(calls.items).toHaveBeenLastCalledWith(ctx, { includeArchived: true });
@@ -111,7 +112,7 @@ describe('the PM module’s agent tools', () => {
         expect(calls.search).toHaveBeenCalledWith(ctx, 'ledger', { perTypeLimit: 3 });
         await tool('pm_get_work_item').run(ctx, { workItem: 'ENG-12' });
         expect(calls.item).toHaveBeenCalledWith(ctx, 'ENG-12');
-        await tool('pm_list_work_item_comments').run(ctx, { workItem: 'ENG-12', limit: 2, cursor: 'c' });
-        expect(calls.comments).toHaveBeenCalledWith(ctx, 'ENG-12', { limit: 2, cursor: 'c' });
+        await tool('pm_list_work_item_comments').run(ctx, { workItem: 'ENG-12', limit: 2, cursor: '6e31' });
+        expect(calls.comments).toHaveBeenCalledWith(ctx, 'ENG-12', { limit: 2, cursor: 'bjE' });
     });
 });
