@@ -6309,10 +6309,14 @@ As built (6.2b, proposals; Islestone's ADR 0003 sections 4 and 8, decision 77), 
   comment instead.
 - **Mended on the way:** CRM's proposal asked its writing key of the agent's own key, which
   never holds one, so only a person's session could propose a CRM task. It asks `crm.view` now.
+  And the agent builder saved every version as one that only answers, which withheld from an
+  agent's runs the very propose tools it was granted there. A version given one now says it
+  proposes; one saved before does when it is saved again.
 - **Not built:** custom fields, estimate, goal, "waiting on", labels, cycle and milestone in a
   change; a request to the item's assignee rather than the workspace's reviewers; and a canvas
   edit by an agent (decision 397). A stale proposal is made again by the agent, not refreshed
-  by its reviewer.
+  by its reviewer. The item's Activity shows what was approved as the approver's own act; its
+  audit entry names the proposal.
 
 ### Retirement of Islestone
 
