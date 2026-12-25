@@ -16,9 +16,12 @@
 /**
  * The triggers a builder agent may name. A profile's `MESSAGE` trigger is
  * Agent 365's, reached through a Microsoft identity the builder does not set
- * up, so it is not offered here.
+ * up, so it is not offered here. `DELEGATION`, a work item handed to the agent
+ * (Islestone module 6.3c), is: an agent whose tools are all a module's is set
+ * up here. The form shows it where the workspace holds that module
+ * (`src/lib/agentic/delegation-trigger.ts`).
  */
-export const AGENT_TEMPLATE_TRIGGERS = ['ASK', 'AUTOMATION', 'TEST_RUN'] as const;
+export const AGENT_TEMPLATE_TRIGGERS = ['ASK', 'AUTOMATION', 'TEST_RUN', 'DELEGATION'] as const;
 export type AgentTemplateTrigger = (typeof AGENT_TEMPLATE_TRIGGERS)[number];
 
 export interface ModuleAgentTemplate {
