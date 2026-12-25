@@ -299,8 +299,9 @@ describe('the noun and the title come from the proposal, not its stored code (#5
         expect(res.message).not.toContain('Untitled');
     });
 
-    it('titlesOf prefers title, falls back to name, and drops an item with neither', () => {
+    it('titlesOf prefers title, falls back to name, then to the work item it is about, and drops an item with none', () => {
         expect(titlesOf({ items: [{ title: 'T', name: 'N' }, { name: 'N2' }, { other: 1 }] })).toEqual(['T', 'N2']);
+        expect(titlesOf({ items: [{ workItem: 'ENG-12', title: 'T' }, { workItem: 'ENG-12', comment: 'Seen' }] })).toEqual(['T', 'ENG-12']);
     });
 });
 

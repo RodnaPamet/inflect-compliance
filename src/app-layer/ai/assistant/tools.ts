@@ -159,8 +159,9 @@ export function titlesOf(args: unknown): string[] {
     if (!Array.isArray(items)) return [];
     return items
         // `title ?? name` (#5053): a process map and a control are named, not
-        // titled, and read "Untitled" in the outcome sentence otherwise.
-        .map((i) => (i as { title?: unknown })?.title ?? (i as { name?: unknown })?.name)
+        // titled, and read "Untitled" in the outcome sentence otherwise. What
+        // is proposed about a PM work item is known by that item's key (6.2b).
+        .map((i) => (i as { title?: unknown })?.title ?? (i as { name?: unknown })?.name ?? (i as { workItem?: unknown })?.workItem)
         .filter((t): t is string => typeof t === 'string');
 }
 

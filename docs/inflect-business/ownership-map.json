@@ -526,6 +526,7 @@
     "personnel.prisma": "GRC",
     "pm-calendar-sync.prisma": "PM",
     "pm-files.prisma": "PM",
+    "pm-agents.prisma": "PM",
     "pm-api.prisma": "PM",
     "pm-analytics.prisma": "PM",
     "pm-automation.prisma": "PM",

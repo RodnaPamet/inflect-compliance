@@ -370,7 +370,7 @@ export const MODULE_ACTIVITY_ENTITIES: readonly string[] = [
     'WorkItemTemplateLabel', 'ProjectTemplate', 'WorkItemRecurrence', 'WorkItemTypeField', 'ProjectIntake',
     'IntakeNotifyMember', 'IntakeForm', 'IntakeRequest', 'WorkingCalendar', 'WorkingCalendarHoliday',
     'Dashboard', 'DashboardWidget', 'ApiKeyProjectLimit', 'ApiIdempotentRequest', 'PmAutomationRule',
-    'AutomationEvent', 'PmAutomationExecution', 'AutomationCreatedWorkItem', 'AutomationReviewStepAddition',
+    'AutomationEvent', 'PmAutomationExecution', 'AutomationCreatedWorkItem', 'AutomationReviewStepAddition', 'PmProposalResult',
     'TenantAutomationSettings', 'TenantAutomationUsage', 'TenantCalendarSettings', 'CalendarConnection',
     'CalendarSyncedEvent', 'ChatConnection', 'ChatIdentity', 'ChatChannel', 'Checklist', 'ChecklistVersion',
     'ChecklistSection', 'ChecklistCheck', 'ChecklistRecord', 'CheckResult', 'ChecklistSignOff',
