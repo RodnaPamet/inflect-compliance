@@ -119,6 +119,11 @@ export function openNoticeCollector(tx: object, tenantId: string): NoticeCollect
     return collector;
 }
 
+/** Unbind a client's collector: the module's part of a transaction Platform opened has ended (`runPmPartOfTransaction`). */
+export function closeNoticeCollector(tx: object): void {
+    BOUND.delete(tx);
+}
+
 /** Bind a collector that refuses every record (`runInPmReadContext`). */
 export function refuseNotices(tx: object, tenantId: string): void {
     BOUND.set(tx, new NoticeCollector(tenantId, 'refuse'));

@@ -280,6 +280,10 @@ describe('an executor that computes a refusal must report one', () => {
             // could not be fired is an error, so the job is tried again.
             // 120 since `notes-index`, which carries its outcome as `status` and
             // reports ERROR for a run that could not cover the notes.
+            // 122 since `erp-crm-request-answer` and `crm-invoice-issued` (ERP
+            // answers a CRM invoice request), which refuse nothing: an answer
+            // already applied, one for no entry of the workspace and one a
+            // person must settle are named in `outcome`.
             // 121 since the three of comment by email (Islestone module A38a): a
             // reply that was refused is its own DROPPED or FAILED row with its
             // code, a bell to its sender, and counts as skipped here with the
@@ -301,11 +305,11 @@ describe('an executor that computes a refusal must report one', () => {
             // 128 since `pm-checklist-record-send` (Islestone module A33e), which carries
             // one: a record the quarter hour's run could not send is an error, tried
             // again; one whose people were told already is PASSED in words.
-            // 130 since `pm-delegate-session-sweep` (Islestone module 6.3a): a session
+            // 132 since `pm-delegate-session-sweep` (Islestone module 6.3a): a session
             // that is not due to end is no refusal, and counts as skipped here.
-            callSites: 130,
+            callSites: 132,
             carryingASignal: 27,
-            withoutASignal: 103,
+            withoutASignal: 105,
         });
     });
 

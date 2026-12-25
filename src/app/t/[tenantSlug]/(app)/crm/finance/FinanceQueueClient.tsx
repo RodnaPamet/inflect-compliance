@@ -10,11 +10,14 @@
  * made, and attaches the invoice each entry became. Nothing here issues an
  * invoice or sends a message: finance invoices outside Inflect. The
  * evidence chain sheet (roadmap F5) lists, read-only, the entries whose
- * record has a gap since finance took them.
+ * record has a gap since finance took them. While CRM is held after a
+ * database restore, a notice offers to record again the attempt of an
+ * invoice a book holds and the restored database does not.
  */
 import { useCallback, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useLocale, useTranslations } from 'next-intl';
+import { useSWRConfig } from 'swr';
 import { EntityListPage } from '@/components/layout/EntityListPage';
 import { FilterProvider, useFilterContext, useFilters } from '@/components/ui/filter';
 import { createColumns } from '@/components/ui/table';
@@ -26,17 +29,19 @@ import { buttonVariants } from '@/components/ui/button-variants';
 import { formatDate } from '@inflect/ui/lib/format-date';
 import { OfficeBuilding } from '@inflect/ui/components/ui/icons/glyphs/office-building';
 import { FileStack, ListChecks, Send } from 'lucide-react';
+import { useTenantApiUrl } from '@/lib/tenant-context-provider';
 import type { CrmPage } from '../_shared/crm-ui';
 import { useCrmHref, useCrmT, useMemberName } from '../_shared/use-crm-ui';
 import { useCrmList } from '../_shared/use-crm-list';
 import { LoadMoreFooter } from '../_shared/LoadMoreFooter';
 import { formatQuoteMinor } from '../quotes/quote-ui';
 import { buildCrmFinanceFilters, CRM_FINANCE_FILTER_KEYS } from './filter-defs';
-import { INTENT_STATUS_VARIANT, intentListPath, intentListQuery, type IntentWire } from './finance-ui';
+import { EVIDENCE_CHAIN_PATH, INTENT_STATUS_VARIANT, intentListPath, intentListQuery, type IntentWire } from './finance-ui';
 import { HandoffModal } from './HandoffModal';
 import { HandoffsSheet } from './HandoffsSheet';
 import { EvidenceChainSheet } from './EvidenceChainSheet';
 import { IntentSheet } from './IntentSheet';
+import { LostInvoices } from './LostInvoices';
 
 interface Props {
     initial: CrmPage<IntentWire>;
@@ -87,6 +92,16 @@ function FinanceQueueInner({ initial, initialPath, initialIntentId }: Props) {
     const path = intentListPath(query);
     const pageAfter = useCallback((cursor: string) => intentListPath(query, cursor), [query]);
     const list = useCrmList<IntentWire>(path, pageAfter, { path: initialPath, page: initial });
+
+    const { mutate } = useSWRConfig();
+    const apiUrl = useTenantApiUrl();
+    const { reload } = list;
+    // An entry changed: the list reads again, and the evidence chain's last answer
+    // is dropped, so its sheet opens on a new reading and never on the old one.
+    const entryChanged = useCallback(() => {
+        reload();
+        void mutate(apiUrl(EVIDENCE_CHAIN_PATH), undefined, { revalidate: true });
+    }, [reload, mutate, apiUrl]);
 
     const open = useCallback((id: string | null) => {
         setOpenId(id);
@@ -180,11 +195,19 @@ function FinanceQueueInner({ initial, initialPath, initialIntentId }: Props) {
             }}
             filters={{ defs: filterDefs }}
             banner={
-                list.failed ? (
-                    <InlineNotice variant="error" id="crm-finance-error">
-                        {t('crm.common.loadFailed')}
-                    </InlineNotice>
-                ) : undefined
+                <>
+                    {list.failed && (
+                        <InlineNotice variant="error" id="crm-finance-error">
+                            {t('crm.common.loadFailed')}
+                        </InlineNotice>
+                    )}
+                    <LostInvoices
+                        onRecorded={(intentId) => {
+                            list.reload();
+                            open(intentId);
+                        }}
+                    />
+                </>
             }
             table={{
                 data: list.rows,
@@ -210,7 +233,7 @@ function FinanceQueueInner({ initial, initialPath, initialIntentId }: Props) {
                     intentId={openId}
                     memberName={memberName}
                     onClose={() => open(null)}
-                    onChanged={list.reload}
+                    onChanged={entryChanged}
                     onOpenIntent={(id) => open(id)}
                 />
             )}
@@ -233,7 +256,7 @@ function FinanceQueueInner({ initial, initialPath, initialIntentId }: Props) {
                     }}
                 />
             )}
-            <HandoffModal open={handingOff} onClose={() => setHandingOff(false)} onDone={list.reload} />
+            <HandoffModal open={handingOff} onClose={() => setHandingOff(false)} onDone={entryChanged} />
         </EntityListPage>
     );
 }

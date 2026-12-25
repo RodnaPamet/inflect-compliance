@@ -6484,6 +6484,12 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   (trigger), its note encrypted and in no audit row. Nothing issues an
   invoice, sends a message or posts to a ledger, and the presentation brake
   does not stop the handoff (recovery routes errors to finance).
+  ERP's answer (`usecases/crm/invoice-issued.ts`, job `crm-invoice-issued`)
+  marks an intent nobody took LINKED with issuer `ERP`, once per ERP document
+  (command id `erp-issued/<documentId>`, asked under the row lock); one handed
+  off or linked goes IN_REVIEW (`ISSUED_BY_ERP`), other figures HOLD it, and a
+  void is a VOIDED fact. It never overwrites a reference or replays an answer
+  missed while CRM was not held.
   The screens (P06.3c) are `crm/quotes/[quoteId]`, reached from the deal
   sheet's quote list (a quote opens from its deal, never from the rail):
   the offer (buyer, seller, the stored lines and totals per tax rate, the
@@ -6711,6 +6717,12 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   (`issue-policy.ts`) is the brake on new attempts; reading and reconciling
   continue. Nothing issues a fiscal receipt or files a return, and no
   document is deleted or issued again by itself.
+  After a restore, an invoice the book holds under a tag no attempt records is
+  recorded again by finance (`usecases/crm/invoice-recovery.ts`, route
+  `crm/finance/book-recoveries`): only while CRM is held (usecase and trigger),
+  sending nothing, on the entry a person names, never by itself; the attempt
+  keeps the tag and settles ACCEPTED as `RECOVERED_FROM_BOOK`
+  (`recoveredFromBookAt`) with its link in one transaction.
 - **CRM's issued invoice standing** (P07.3b, `CrmInvoiceBalanceObservation` /
   `CrmInvoiceStatusFact`, `src/lib/crm/invoice-status.ts`,
   `usecases/crm/invoice-status{,-view}.ts`, routes
@@ -6777,16 +6789,24 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   entries HANDED_OFF, ISSUING, LINKED or IN_REVIEW: `HANDED_OFF_NO_LINK` (14
   days from the HANDED_OFF event), `LINKED_NO_RECORD` (7 days from the
   effective reference's `recordedAt`, no live observation or fact),
-  `ATTEMPT_UNRESOLVED` (at once) and `IN_REVIEW_OPEN`; an empty population is
-  NOT_ASSESSED (counted, never read row by row), a read past its cap
-  INCOMPLETE listing nobody, nothing written. Every read is the work
+  `ISSUING_NO_INVOICE` (14 days since the latest attempt settled with no
+  invoice, refused, unsent or reconciled as not issued, and none open: the
+  issuer is fixed, so nothing else can reach that entry), `ATTEMPT_UNRESOLVED`
+  (at once) and `IN_REVIEW_OPEN`; an empty population is NOT_ASSESSED
+  (counted, never read row by row), a read past its cap INCOMPLETE listing
+  nobody and logged, nothing written. Every read is the work
   OUTSTANDING, never history: a linked reference is read only with no record
   at all or with a correction or retraction (exact, by the two shape CHECKs);
   do not widen a read to all LINKED entries. The second gate,
   `REVISION_NOT_RECONCILED`, judges only entries still in flight (HANDED_OFF,
   ISSUING, IN_REVIEW) by the queue's own `reconcileWith`, at most
-  `EVIDENCE_RECONCILE_MAX` (200, one past it INCOMPLETE), their revisions and
-  stored documents read in batched statements; it is "read now", never aged.
+  `EVIDENCE_RECONCILE_MAX` (200, oldest first; one past it PARTIAL, never
+  INCOMPLETE: that read feeds this code alone, so every other gap stays listed
+  beside the warning, and a PARTIAL answer never reads "no gaps"), their
+  revisions and stored documents read in batched statements; it carries the
+  time of the reading, never an age. The sheet prints when its answer was read,
+  says when a refresh failed, and is dropped from the cache by any change to an
+  entry (`entryChanged` in `FinanceQueueClient`).
   Never re-price LINKED entries here: that is the history read; their
   reconciliation stays on each entry's sheet.
 - **CRM's mailbox and calendar connections** (P08.1a, `crm-channels.prisma`
@@ -7849,6 +7869,63 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   tenant purge keeps the ten tables. Their write-once triggers admit a re-wrap
   under a new master key as well as to the workspace's. The brakes are
   `src/lib/erp/hr/brakes.ts`.
+- **ERP's issuer routing** (P14.3, `usecases/erp/routing.ts`, trigger
+  `erp_routed_source_guard`). A source revision is bound once to the issuer in
+  force on its day, and a settled binding is final with ONE exception: a held
+  EXTERNAL_HANDOFF source a reviewer CONFIRMED takes its document's reference
+  afterwards, once, naming the version read, and stays REVIEWED
+  (`takesReferenceAfterReview`; a voided or native one never). It counts as
+  issued outside for the second-approver rule either way.
+  Issuing or voiding the invoice of a `CRM_INVOICE_REQUEST` appends ERP's own
+  event in the same transaction, whose job (`erp-crm-request-answer`) hands CRM
+  a copy in CRM's contract `crm-invoice-issued/1`; ERP never asks whether CRM
+  is held.
+- **ERP's fixed assets, month close and annual statements (P18)**
+  (`src/app-layer/usecases/erp/{assets,close,statements}`, pure rules in
+  `src/lib/erp/{assets,close,statements}`). Every write is a person's, takes the
+  book's lock (`erp-book:<id>`, `lockTaxBook`) before it reads what it decides
+  on, and four eyes are a refusal AND a CHECK.
+  The one-person setting is P18's own (`close/approver.ts`,
+  `ErpCloseApproverSetting`, per book, the workspace OWNER's alone, two people
+  by default; P17's `tax-approver.ts` does not reach here). Every self-approval
+  site asks `approvedAloneInTx` under the book's lock: `null` refuses, `true`
+  marks the record `approvedAlone` for good. The CHECK is an equality with the
+  mark, and `erp_close_one_person_guard` refuses the mark without the setting.
+  - `closeErpFiscalPeriod` closes only an EMPTY month; any other goes through
+    its `ErpCloseRun` (freeze by one person, lock by another), and
+    `erp_fiscal_period_guard` refuses the rest for every writer. Widen
+    `erp_period_needs_close_run` with every new kind of unposted document.
+  - A checklist signature holds the `watermark` of the reading it was given
+    on. A line that moved is STALE until a person signs again, even when the
+    figures move back. A source is a reading in `close/sources/`; it agrees
+    only with no blocker and every difference zero, and a source with no ERP
+    subledger (bank, payroll, stock) needs balances one person stated and
+    another approved once its accounts hold anything; it is never assumed.
+  - A refusal commits what it found: the lock stales lines, a depreciation
+    batch is DISCARDED, a statement set INVALIDATED, and the 409 is thrown
+    AFTER the transaction. Never throw inside it.
+  - An asset, batch or closing entry posts through `postErpSourceEvent` in the
+    ledger's own transaction and is stamped after. Approving again finishes a
+    half-done one (`journalToFinishInTx`); never post under a new event id.
+  - Charges are CUMULATIVE (due to date less charged), so a rerun is due
+    nothing and a late asset catches up. Tax charges are stored, never posted;
+    a rate above its cap is refused, never lowered.
+  - A freeze stops no posting. A changed freeze or a reopening calls
+    `invalidateStatementsInTx` for that year and EVERY later one: open sets go
+    back, an approved set is kept and marked `correctionRequiredAt`. Approved
+    statements and VAT packages are never edited; a correction is a revision.
+  - A set is prepared from `inputHash` and read again at submit and approval;
+    an unmapped balance or failed check blocks both. A signature and a
+    publication package name the exact `contentHash`. A signature stores a
+    reference and a SHA-256, never the signatory's name.
+  - Only the latest closed month reopens, on another person's approval; the
+    old run stays, REOPENED. P19 reads a frozen month through
+    `readProvisionalCloseInTx`, never the live ledger.
+  - `ASSET_TAX_RULESET`, the statement catalogue and the omission rules are
+    NOT_REVIEWED, the publication facts TO_BE_CONFIRMED: only an accountant's
+    recorded answer changes that. Nothing is sent to the Registry Agency;
+    `ERP_PUBLICATION_ACTIVE` stops new packages, and `ERP_POSTING_ACTIVE` stops
+    these journals with every other. No table has a DELETE for `app_user`.
 - **Change class**: the files that decide module access (edition rule, the
   files directly in `src/lib/modules/`, `app-layer/context.ts`,
   `lib/auth/guard.ts`, the `(app)` layout, the ownership map) are SIGNIFICANT,

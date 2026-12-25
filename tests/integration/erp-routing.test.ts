@@ -15,6 +15,7 @@
 import { PrismaClient, Role } from '@prisma/client';
 import { randomUUID } from 'crypto';
 import { prismaTestClient } from '../helpers/db';
+import { lockPeriodForTest } from '../helpers/erp-close';
 import { makeRequestContext } from '../helpers/make-context';
 import { deleteAuditRowsForTenants, deleteAuditRowsForUsers } from '../helpers/audit-cleanup';
 import { hashForLookup } from '@/lib/security/encryption';
@@ -361,7 +362,8 @@ describe('ERP issuer routing', () => {
         const clerk = await ctxOf(T1, user.clerk);
         const owner = await ctxOf(T1, user.owner);
         const jan = (await getErpBook(clerk, bookId)).periods.find((p) => p.periodCode === '2026-01')!;
-        await closeErpFiscalPeriod(owner, jan.id, { expectedVersion: jan.version });
+        // The book is registered for VAT, so January would ask for its return first.
+        await lockPeriodForTest(prisma, jan.id, user.owner);
         const late = await bindErpSource(clerk, source(bookId, { sourceKind: 'MANUAL_ENTRY', sourceRef: 'JE-1', documentDay: '2026-01-20' }));
         expect(late).toMatchObject({ issuer: 'EXTERNAL_HANDOFF', status: 'HELD_FOR_REVIEW', holdCode: 'LATE_PRIOR_PERIOD' });
 
@@ -370,6 +372,80 @@ describe('ERP issuer routing', () => {
         await closeErpFiscalPeriod(owner, sideJan.id, { expectedVersion: sideJan.version });
         expect(await reasonOf(createErpIssuerRoute(owner, side.id, { issuer: 'NATIVE_ERP', effectiveFrom: '2026-01-15' }))).toBe('ERP_ROUTE_IN_CLOSED_PERIOD');
         expect(await reasonOf(bindErpSource(clerk, source(side.id, { sourceRef: 'SO-9', sourceRevision: 2, documentDay: '2026-03-05' })))).toBe('ERP_SOURCE_OTHER_BOOK');
+    });
+
+    test('a held external source a reviewer confirmed takes its document reference once, and nothing else does', async () => {
+        const reader = await ctxOf(T1, user.reader);
+        const clerk = await ctxOf(T1, user.clerk);
+        const admin = await ctxOf(T1, user.admin);
+        const owner = await ctxOf(T1, user.owner);
+        // January is closed, so each of these is held on the external route.
+        const held = async (sourceRef: string, decision?: 'CONFIRMED' | 'VOIDED') => {
+            const b = await bindErpSource(clerk, source(bookId, { sourceRef, documentDay: '2026-01-21' }));
+            expect(b).toMatchObject({ issuer: 'EXTERNAL_HANDOFF', status: 'HELD_FOR_REVIEW', holdCode: 'LATE_PRIOR_PERIOD' });
+            return decision ? reviewErpRoutedSource(owner, b.id, { decision, expectedVersion: b.version }) : b;
+        };
+        const issued = (ref: string, expectedVersion: number) => ({ outcome: 'ISSUED' as const, externalDocumentRef: ref, expectedVersion });
+
+        // Not before the review decides.
+        const waiting = await held('SO-40');
+        expect(await reasonOf(recordErpExternalResult(clerk, waiting.id, issued('INV-40', waiting.version)))).toBe('ERP_SOURCE_STATE');
+        const confirmed = await reviewErpRoutedSource(owner, waiting.id, { decision: 'CONFIRMED', expectedVersion: waiting.version });
+        expect(confirmed).toMatchObject({ status: 'REVIEWED', reviewCode: 'CONFIRMED', externalDocumentRef: null });
+
+        // The same key as before the review, the version read, and an issued result only.
+        expect(await reasonOf(recordErpExternalResult(reader, waiting.id, issued('INV-40', confirmed.version)))).toBe('ERP_ACCOUNTING_MANAGE_REQUIRED');
+        expect(await reasonOf(recordErpExternalResult(clerk, waiting.id, issued('INV-40', waiting.version)))).toBe('ERP_STALE_VERSION');
+        expect(await reasonOf(recordErpExternalResult(clerk, waiting.id, { outcome: 'UNRESOLVED', expectedVersion: confirmed.version }))).toBe('ERP_SOURCE_STATE');
+        const done = await recordErpExternalResult(clerk, waiting.id, issued('INV-40', confirmed.version));
+        expect(done).toMatchObject({
+            status: 'REVIEWED', reviewCode: 'CONFIRMED', reviewedByUserId: user.owner, holdCode: 'LATE_PRIOR_PERIOD',
+            externalDocumentRef: 'INV-40', version: confirmed.version + 1, replayed: false,
+        });
+        const audits = await prisma.auditLog.findMany({ where: { tenantId: T1, action: 'ERP_SOURCE_EXTERNAL_CONFIRMED', entityId: waiting.id }, select: { detailsJson: true } });
+        expect(audits).toHaveLength(1);
+        expect(audits[0].detailsJson).toMatchObject({ afterReview: true });
+
+        // The same reference replays, whoever repeats it; another one never replaces it.
+        for (const v of [confirmed.version, done.version]) {
+            expect(await recordErpExternalResult(admin, waiting.id, issued('INV-40', v))).toMatchObject({ replayed: true, version: done.version });
+            expect(await reasonOf(recordErpExternalResult(clerk, waiting.id, issued('INV-41', v)))).toBe('ERP_EXTERNAL_RESULT_DIFFERS');
+        }
+        // Two different references at once: one is kept, the other is told so.
+        const race = await held('SO-41', 'CONFIRMED');
+        const both = await Promise.all(['INV-41A', 'INV-41B'].map((r) => reasonOf(recordErpExternalResult(clerk, race.id, issued(r, race.version)))));
+        expect(both.sort()).toEqual(['ERP_EXTERNAL_RESULT_DIFFERS', 'resolved']);
+
+        // A voided source never takes one, and ERP's own never does.
+        const voided = await held('SO-42', 'VOIDED');
+        expect(await reasonOf(recordErpExternalResult(clerk, voided.id, issued('INV-42', voided.version)))).toBe('ERP_SOURCE_STATE');
+        const native = await prisma.erpRoutedSource.findFirstOrThrow({ where: { tenantId: T1, issuer: 'NATIVE_ERP', status: 'REVIEWED', reviewCode: 'CONFIRMED' } });
+        expect(await reasonOf(recordErpExternalResult(clerk, native.id, issued('INV-43', native.version)))).toBe('ERP_SOURCE_NOT_EXTERNAL');
+
+        // It counts as issued outside: ERP's correction of it takes two people.
+        const correction = await bindErpSource(clerk, source(bookId, { sourceRef: 'SO-40', sourceRevision: 2, documentDay: '2026-03-10' }));
+        expect(correction).toMatchObject({ issuer: 'NATIVE_ERP', status: 'HELD_FOR_REVIEW', holdCode: 'CROSSES_CUTOVER' });
+        expect(await reviewErpRoutedSource(owner, correction.id, { decision: 'CONFIRMED', expectedVersion: correction.version })).toMatchObject({ status: 'HELD_FOR_REVIEW', awaitsSecondApproval: true });
+
+        // The database admits exactly that move.
+        const put = (id: string, data: Record<string, unknown>) => prisma.erpRoutedSource.update({ where: { id }, data });
+        const open = await held('SO-44', 'CONFIRMED');
+        const next = open.version + 1;
+        await expect(put(open.id, { externalDocumentRef: 'INV-44', version: next + 1 })).rejects.toThrow(/ERP_SOURCE_FIXED/);
+        await expect(put(open.id, { version: next })).rejects.toThrow(/ERP_SOURCE_FIXED/);
+        await expect(put(open.id, { externalDocumentRef: 'INV-44', version: next, status: 'EXTERNAL_CONFIRMED' })).rejects.toThrow(/ERP_SOURCE_FIXED/);
+        await expect(put(open.id, { externalDocumentRef: 'INV-44', version: next, reviewedByUserId: user.admin })).rejects.toThrow(/ERP_SOURCE_FIXED/);
+        await expect(put(open.id, { externalDocumentRef: 'INV-44', version: next, holdCode: 'CROSSES_CUTOVER' })).rejects.toThrow(/ERP_SOURCE_FIXED/);
+        await expect(put(open.id, { externalDocumentRef: 'INV-44', version: next, grossMinor: 1 })).rejects.toThrow(/ERP_SOURCE_FIXED/);
+        await expect(put(voided.id, { externalDocumentRef: 'INV-42', version: voided.version + 1 })).rejects.toThrow(/ERP_SOURCE_FIXED/);
+        await expect(put(native.id, { externalDocumentRef: 'INV-43', version: native.version + 1 })).rejects.toThrow(/ERP_SOURCE_FIXED/);
+        await expect(put(waiting.id, { externalDocumentRef: 'INV-41', version: done.version + 1 })).rejects.toThrow(/ERP_SOURCE_FIXED/);
+        await expect(put(waiting.id, { externalDocumentRef: null, version: done.version + 1 })).rejects.toThrow(/ERP_SOURCE_FIXED/);
+        const undecided = await held('SO-45');
+        await expect(put(undecided.id, {
+            status: 'REVIEWED', reviewCode: 'CONFIRMED', reviewedByUserId: user.owner, reviewedAt: new Date(), externalDocumentRef: 'INV-45', version: undecided.version + 1,
+        })).rejects.toThrow(/a review records no document reference/);
+        expect((await put(open.id, { externalDocumentRef: 'INV-44', version: next })).externalDocumentRef).toBe('INV-44');
     });
 
     test('the database refuses what the usecases refuse', async () => {

@@ -47,6 +47,16 @@ import { runInPmContext, runInPmReadContext } from '@/lib/pm/db-context';
 import { DELEGATE_TOOL_NAMES } from '@/lib/pm/delegate/types';
 import { hashForLookup } from '@/lib/security/encryption';
 
+/** Every change notice published, oldest first. */
+const mockNotices: Array<Record<string, unknown>> = [];
+jest.mock('@/lib/pm/live/publish', () => ({
+    ...jest.requireActual('@/lib/pm/live/publish'),
+    publishChangeNotices: async (_tenantId: string, notices: Array<Record<string, unknown>>) => {
+        mockNotices.push(...notices);
+        return true;
+    },
+}));
+
 const describeFn = DB_AVAILABLE ? describe : describe.skip;
 const prisma: PrismaClient = prismaTestClient();
 jest.setTimeout(180_000);
@@ -439,7 +449,10 @@ describeFn('an agent as a work item’s delegate', () => {
         await assignWorkItem(olive(), left.item.id, { assigneeId: users.olive! });
         await delegateWorkItem(leo, left.item.id, { agentId: agents.helper! });
         const membership = await prisma.tenantMembership.findUniqueOrThrow({ where: { tenantId_userId: { tenantId: A, userId: users.leo! } } });
+        mockNotices.length = 0;
         await removeTenantMember(olive(), { membershipId: membership.id });
+        // An open page of the item is told, though nothing else on the item changed.
+        expect(mockNotices).toContainEqual(expect.objectContaining({ id: left.item.id, part: 'delegate' }));
         expect(await starterContext(A, users.leo!)).toBeNull();
         expect(await lastOf(left.item.id)).toMatchObject({ status: 'ERROR', endReason: 'STARTER_NOT_AUTHORISED', startedByUserId: users.leo });
         // The item is somebody else's, so its agent stays on it.
