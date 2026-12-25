@@ -81,7 +81,7 @@ import {
     type PreparedEvidence,
 } from '@/app-layer/usecases/evidence-proposal';
 import { moduleProposalKeys } from '@/lib/agentic/module-proposal-catalogue';
-import { moduleProposalAction, type RegisteredProposalAction } from '@/lib/modules/agent-proposals';
+import { MODULE_PROPOSALS_KEY, moduleProposalAction, type RegisteredProposalAction } from '@/lib/modules/agent-proposals';
 import { modulesReadableBy, type GrantedModuleId } from '@/lib/modules/gate';
 import { assertHoldsRecordKind } from '@/lib/server/module-policy-surface.server';
 import {
@@ -103,8 +103,8 @@ import {
 import { isPersonContext } from '@/app-layer/request-context-kind';
 import type { RequestContext } from '@/app-layer/types';
 import { settleDeferralForProposal } from '@/app-layer/usecases/workflow-run-deferrals';
-import { hasPermission, type PermissionKey } from '@/lib/security/permission-key';
 import { AGENTIC_SUBJECT } from '@/lib/notifications/agentic-bodies';
+import { hasPermission } from '@/lib/security/permission-key';
 
 /**
  * The reason both PROCESS_MAP refusals carry in `details.reason` (#5053), so the
@@ -123,40 +123,27 @@ export const MODULE_PROPOSAL_UNREADABLE = 'MODULE_PROPOSAL_UNREADABLE';
 export { MODULE_PROPOSAL_APPROVER_NEEDS_KEY } from '@/app-layer/usecases/proposal-kind-approval';
 
 /**
- * The key reading a module's proposals takes beside reading its task rows,
- * where the module names one. ERP's task rows carry no key of their own, and
- * its proposals name open items and amounts of the books, so they are read by
- * whoever may read the books. A proposal stores nothing a holder of this key
- * may not read, which is why the restricted bank key is not asked here.
+ * The modules whose proposals a context may read, and propose for: the ones the
+ * workspace holds and the person may read (`modulesReadableBy`), less any whose
+ * proposals take a key the person lacks (`MODULE_PROPOSALS_KEY`). PM names
+ * one: holding the module says nothing about a person's role in it.
  */
-const MODULE_QUEUE_KEY: Partial<Record<GrantedModuleId, PermissionKey>> = {
-    ERP: 'erp_accounting.view',
-};
-
-/**
- * The modules whose proposals somebody holding `permissions` may read and make.
- * It takes what `modulesReadableBy` takes, and not the context, so that each
- * refusal still reads the permissions where it is written.
- */
-function proposalModulesReadableBy(
-    held: RequestContext['heldModules'],
-    permissions: RequestContext['appPermissions'],
-): GrantedModuleId[] {
+function modulesProposableBy(held: RequestContext['heldModules'], permissions: RequestContext['appPermissions']): GrantedModuleId[] {
     return modulesReadableBy(held, permissions).filter((id) => {
-        const key = MODULE_QUEUE_KEY[id];
-        return key === undefined || hasPermission(permissions, key);
+        const key = MODULE_PROPOSALS_KEY[id];
+        return key === null || hasPermission(permissions, key);
     });
 }
 
 /**
  * Which proposal rows a context may read: every legacy row (no module), and a
  * module's rows only where the workspace holds the module and the person may
- * read it (`proposalModulesReadableBy`: the binding the task engine's row
- * policy reads, and the module's own proposal read key). The review surfaces add it to every query of the queue, so a person
- * without CRM never sees, counts, approves or rejects a CRM proposal, however
- * they ask. It is a filter and not a row policy on purpose: the platform's own
- * passes over the table (expiry, the retirement cascade, the breaker counts)
- * act on every row whatever the acting person reads.
+ * read it (`modulesProposableBy`). The review surfaces add it to every query of
+ * the queue, so a person without CRM never sees, counts, approves or rejects a
+ * CRM proposal, however they ask, nor a person with no role in PM a PM one. It
+ * is a filter and not a row policy on purpose: the platform's own passes over
+ * the table (expiry, the retirement cascade, the breaker counts) act on every
+ * row whatever the acting person reads.
  */
 export function visibleProposalWhere(ctx: RequestContext): {
     OR: Array<{ sourceModule: null } | { sourceModule: { in: GrantedModuleId[] } }>;
@@ -164,7 +151,7 @@ export function visibleProposalWhere(ctx: RequestContext): {
     return {
         OR: [
             { sourceModule: null },
-            { sourceModule: { in: proposalModulesReadableBy(ctx.heldModules, ctx.appPermissions) } },
+            { sourceModule: { in: modulesProposableBy(ctx.heldModules, ctx.appPermissions) } },
         ],
     };
 }
@@ -1014,7 +1001,7 @@ async function prepareProposalState(
         }
         moduleAction = moduleProposalAction(input.moduleAction?.module, input.moduleAction?.action);
         if (!moduleAction) throw badRequest(`Unknown proposal kind: ${input.kind}`);
-        if (!proposalModulesReadableBy(ctx.heldModules, ctx.appPermissions).includes(moduleAction.module)) {
+        if (!modulesProposableBy(ctx.heldModules, ctx.appPermissions).includes(moduleAction.module)) {
             throw forbidden('This workspace does not offer that module to you.', { reason: MODULE_PROPOSAL_NOT_HELD });
         }
     } else if (input.moduleAction) {
@@ -2228,10 +2215,13 @@ export async function approveAgentProposal(
     // Approval runs the module's own usecase as the approver, so the approver
     // needs the key a person creating that record needs. Same place, same
     // reason: a refusal here leaves the row PENDING with no signature.
+    // Then the module says whether the proposal still stands: a record deleted
+    // or changed since is refused here, where the row stays for somebody to
+    // reject, rather than by the write, which would spend the approval on
+    // nothing (6.2b).
     if (preparedModule) {
         await assertMayApproveModuleProposal(ctx, proposal.id, moduleProposalKeys(preparedModule.action));
-        // The module's own last look, while a refusal still leaves the row PENDING.
-        await preparedModule.action.beforeApprove?.(ctx, preparedModule.stored);
+        await preparedModule.action.check(ctx, preparedModule.stored);
     }
     // ═══ AN EVIDENCE FILE'S APPROVER UPLOADS IT, AND CAN OPEN IT (Step 5) ═══
     //

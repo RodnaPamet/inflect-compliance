@@ -6244,7 +6244,7 @@ What this repository already holds for each, from the research:
 | 5.5b Jira | — | Finished in Islestone (decision 801), ported in A39 |
 | 5.5c Linear | — | Built in A40 (A40a, A40b) on the ported framework |
 | 6.1 Engine | High | Not ported: the module runs on this repository's engine (Tool Runner, static driver, Flue, caps, budgets, kill switch, the AI guard, the decision log). Islestone's 6.1 map (`docs/porting/maps/6.1.md`) and its renames (`AgentRun`, `Agent`) are superseded. |
-| 6.2 MCP and proposals | Medium–high | The MCP server, funnel and proposal queue are this repository's. The module declares its tools in `src/lib/modules/pm/agent-tools.ts`. **The read tools are built (6.2a, below).** Proposals are next: a module's propose tool exists since CRM's `crm_propose_task`, so a proposed work item takes that seam. |
+| 6.2 MCP and proposals | Medium–high | The MCP server, funnel and proposal queue are this repository's. The module declares its tools in `src/lib/modules/pm/agent-tools.ts`. **Built (6.2a, the read tools, and 6.2b, proposals; both below)**, on the seam CRM's `crm_propose_task` opened. A proposed plan is Phase 7's (7.1), a proposed schedule 7.5's. |
 | 6.3 Agents as delegates | Low–medium | Islestone's ADR 0003 (an agent works as a delegate of an accountable person; writes through proposals unless a workspace owner raises a rung and the item's assignee started the session) is module design on Platform proposals and rungs. Waiting on an agent session needs a module key into the engine's run table (decision 831). |
 | 6.4 Assistant | Medium | This repository's assistant surface, given the module's tools and context. |
 | 6.5 Knowledge | Medium | This repository's knowledge store (pgvector, `tei-embed`), with the module's pages and items as sources; its models are GRC's today (decision 831). |
@@ -6280,8 +6280,43 @@ narrows), 2026-12-25:
 - **Two starting points** in the agent builder: "Project status" and "Overdue work". They
   answer and change nothing.
 - **Not built yet:** pages, dashboards and analytics as tools. No scope of the closed list
-  (Islestone's decision 647) reads them, so a new one is the owner's choice. Proposals follow
-  as 6.2b.
+  (Islestone's decision 647) reads them, so a new one is the owner's choice.
+
+As built (6.2b, proposals; Islestone's ADR 0003 sections 4 and 8, decision 77), 2026-12-25:
+
+- **Four tools**, each queuing one pending proposal per item in the one review queue and
+  writing nothing: `pm_propose_work_item`, `pm_propose_work_item_change` (its title,
+  description, type, priority and dates; or its status, on its own), `pm_propose_assignment`
+  and `pm_propose_comment`. An agent's key needs `mcp:propose` beside `pm_work_items:read`;
+  the person it acts for must hold the write's own key.
+- **Refused to the agent, not to its reviewer:** what the write would refuse is asked when the
+  proposal is made, through the write's own checks (`src/app-layer/usecases/pm/work-item.ts`):
+  a type's required and hidden fields by name (decision 77), an archived project, a status of
+  another team, a person who is no member.
+- **The review** shows names, and a change as what the item holds beside what is proposed.
+  Only a person with a role in the module reads the module's proposals, and approving one
+  takes the key the write asks (`pm_work_items.create`, `.edit`, `.assign`, `.comment`).
+- **Approving** makes it as the approver, through the same use cases as their own action, and
+  every audit entry says `via: agent-proposal` with the proposal's id. An agent's words
+  mention nobody. What a proposal made is one row (`PmProposalResult`), so an approval retried
+  makes nothing twice.
+- **A change that no longer fits** is refused before the approval is recorded, and the
+  proposal waits to be rejected: where a value it would replace has changed since
+  (`PM_PROPOSAL_STALE`), or the item, project or person is gone. Another field changed
+  meanwhile does not matter; a change somebody already made by hand is done.
+- **A description** is replaced whole and as plain text, so one that holds formatting, a
+  picture or a mention, or more than 20,000 characters, is refused: the agent proposes a
+  comment instead.
+- **Mended on the way:** CRM's proposal asked its writing key of the agent's own key, which
+  never holds one, so only a person's session could propose a CRM task. It asks `crm.view` now.
+  And the agent builder saved every version as one that only answers, which withheld from an
+  agent's runs the very propose tools it was granted there. A version given one now says it
+  proposes; one saved before does when it is saved again.
+- **Not built:** custom fields, estimate, goal, "waiting on", labels, cycle and milestone in a
+  change; a request to the item's assignee rather than the workspace's reviewers; and a canvas
+  edit by an agent (decision 397). A stale proposal is made again by the agent, not refreshed
+  by its reviewer. The item's Activity shows what was approved as the approver's own act; its
+  audit entry names the proposal.
 
 ### Retirement of Islestone
 

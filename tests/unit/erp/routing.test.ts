@@ -13,6 +13,7 @@ import {
     priceSale,
     routeInForce,
     sourceContentHash,
+    takesReferenceAfterReview,
     vatOf,
 } from '@/lib/erp/routing';
 
@@ -106,6 +107,16 @@ describe('erp routing rules', () => {
         expect(corrects('NATIVE_ERP', rev('NATIVE_ERP', 'REVIEWED', 'CONFIRMED'), rev('EXTERNAL_HANDOFF', 'EXTERNAL_CONFIRMED'))).toBe(false);
         expect(corrects('EXTERNAL_HANDOFF', rev('EXTERNAL_HANDOFF', 'EXTERNAL_CONFIRMED'))).toBe(false);
         expect(corrects('NATIVE_ERP')).toBe(false);
+    });
+
+    test('only a confirmed external hold with no reference yet takes one after its review', () => {
+        const takes = (r: EarlierRevision, externalDocumentRef: string | null = null) => takesReferenceAfterReview({ ...r, externalDocumentRef });
+        expect(takes(rev('EXTERNAL_HANDOFF', 'REVIEWED', 'CONFIRMED'))).toBe(true);
+        expect(takes(rev('EXTERNAL_HANDOFF', 'REVIEWED', 'CONFIRMED'), 'INV-1')).toBe(false);
+        expect(takes(rev('EXTERNAL_HANDOFF', 'REVIEWED', 'VOIDED'))).toBe(false);
+        expect(takes(rev('NATIVE_ERP', 'REVIEWED', 'CONFIRMED'))).toBe(false);
+        expect(takes(rev('EXTERNAL_HANDOFF', 'HELD_FOR_REVIEW'))).toBe(false);
+        expect(takes(rev('EXTERNAL_HANDOFF', 'EXTERNAL_CONFIRMED'))).toBe(false);
     });
 
     test('the preview journal balances, and an unregistered book charges no VAT', () => {

@@ -152,7 +152,7 @@ describe('ERP’s bank match proposal', () => {
 
     it('stages a match as the approver, marked as an agent’s and keyed by the proposal', async () => {
         const approver = makeRequestContext('ADMIN', { tenantId: 't1', userId: 'u2', heldModules: ['ERP'] });
-        await action.beforeApprove!(approver, TARGET);
+        await action.check(approver, TARGET);
         expect(assertErpBankMatchProposalHolds).toHaveBeenCalledWith(approver, TARGET);
         await expect(action.apply(approver, TARGET, { proposalId: 'p1' })).resolves.toEqual({ entityId: 'match1' });
         expect(proposeErpBankMatch).toHaveBeenCalledWith(

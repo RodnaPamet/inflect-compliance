@@ -118,6 +118,19 @@ export const PROPOSAL_FIELD_NAMES = [
     'openItems',
     'total',
     'currency',
+    // A PM proposal (Islestone module 6.2b): a new work item, a change of one,
+    // who it is assigned to, or a comment on it. `title`, `description`,
+    // `type`, `status` and `dueDate` are above.
+    'workItem',
+    'project',
+    'priority',
+    'assignee',
+    'parent',
+    'labels',
+    'startDate',
+    'cycle',
+    'milestone',
+    'comment',
     // A code run's file asked to become Evidence (code execution, Step 5):
     // beside `title` and `description`, the file, its run and its controls.
     'runId',

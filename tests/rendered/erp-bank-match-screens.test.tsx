@@ -146,7 +146,7 @@ import { BankMatchesClient } from '@/app/t/[tenantSlug]/(app)/erp/bank/matches/B
 import { MatchSheet } from '@/app/t/[tenantSlug]/(app)/erp/bank/matches/MatchSheet';
 import { BankTransactionsClient } from '@/app/t/[tenantSlug]/(app)/erp/bank/transactions/BankTransactionsClient';
 import { TransactionSheet } from '@/app/t/[tenantSlug]/(app)/erp/bank/transactions/TransactionSheet';
-import { BANK_MATCH_REASONS, BANK_REJECTION_CODES, BANK_TARGET_KINDS, BANK_UNMATCH_CODES } from '@/lib/erp/bank-matching';
+import { BANK_MATCH_REASONS, BANK_REJECTION_CODES, BANK_TARGET_KINDS, BANK_UNMATCH_CODES } from '@/lib/erp/bank-match-codes';
 import {
     BANK_MATCH_FILTERS,
     BANK_WORK_STATES,

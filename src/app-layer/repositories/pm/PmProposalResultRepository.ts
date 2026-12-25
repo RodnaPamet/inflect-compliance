@@ -1,0 +1,26 @@
+/**
+ * What approving an agent's proposal made in the module (Islestone module
+ * 6.2b): one row per proposal, written in the transaction that makes the work
+ * item or the comment. Every query names the workspace on top of row-level
+ * security, and nothing changes a row once written.
+ */
+import type { RequestContext } from '@/app-layer/types';
+import type { PrismaTx } from '@/lib/db-context';
+
+export class PmProposalResultRepository {
+    /** What the proposal made, or null while it has made nothing. */
+    static async find(db: PrismaTx, ctx: RequestContext, proposalId: string): Promise<{ workItemId: string; commentId: string | null } | null> {
+        return db.pmProposalResult.findUnique({
+            where: { tenantId_proposalId: { tenantId: ctx.tenantId, proposalId } },
+            select: { workItemId: true, commentId: true },
+        });
+    }
+
+    /** A second row for the same proposal is refused by the database, and with it whatever the transaction made. */
+    static async record(db: PrismaTx, ctx: RequestContext, proposalId: string, made: { workItemId: string; commentId?: string }): Promise<void> {
+        await db.pmProposalResult.create({
+            data: { tenantId: ctx.tenantId, proposalId, workItemId: made.workItemId, commentId: made.commentId ?? null },
+            select: { id: true },
+        });
+    }
+}
