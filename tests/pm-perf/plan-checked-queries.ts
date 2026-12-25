@@ -590,6 +590,20 @@ export const PM_PLAN_CHECKED_QUERIES: readonly PlanCheckedQuery[] = [
     { name: 'webhooks: the sweep, and how many are being sent', methods: ['WebhookRepository.dueBefore', 'WebhookRepository.lapsedSending', 'WebhookRepository.countSending'], indexes: ['WebhookDelivery_due', 'WebhookDelivery_sending'], maxBuffers: 20, maxBuffers100k: 20 },
     { name: 'webhooks: the purge page', methods: ['WebhookRepository.purgePage'], indexes: ['WebhookDelivery_tenantId_createdAt_idx'], maxBuffers: 8000, maxBuffers100k: 8000, deletes: true },
     { name: "intake: a project's queue and the counts", methods: [], indexes: ['IntakeRequest_tenantId_projectId_status_createdAt_idx'], maxBuffers: 80, maxBuffers100k: 360 },
+    // 7.2a: the open requests one is compared with (the status is an enum, which row-level security keeps from being searched:
+    // the workspace's requests are read by whichever index leads with it), and the work items found for its words.
+    {
+        name: 'intake: what is like a request',
+        methods: ['WorkItemRepository.titleFullTextIds', 'SearchVectorRepository.matchItems', 'WorkItemRepository.findSearchRows', 'WorkItemRepository.searchSnippetSources'],
+        indexes: ['IntakeRequest_tenantId_status_createdAt_idx|IntakeRequest_tenantId_sourceDedupeHash_key', 'WorkItem_search_title_fts', 'SearchVector_search_lexemes'],
+        // At 100k the sum of the two searches' own budgets, not measured there.
+        maxBuffers: 7_000,
+        maxBuffers100k: 90_000,
+        conditions: [
+            { index: 'WorkItem_search_title_fts', operator: '@@' },
+            { index: 'SearchVector_search_lexemes', operator: '@@' },
+        ],
+    },
     { name: 'intake: the snoozed to wake', methods: [], indexes: ['IntakeRequest_tenantId_status_snoozedUntil_idx'], maxBuffers: 10, maxBuffers100k: 12 },
     { name: 'intake: the purge page', methods: [], indexes: ['IntakeRequest_tenantId_status_decidedAt_idx|IntakeRequest_tenantId_sourceDedupeHash_key'], maxBuffers: 300, maxBuffers100k: 2500, deletes: true },
     { name: 'weeks: to approve, and those decided', methods: [], indexes: ['Timesheet_tenantId_status_weekStart_idx'], maxBuffers: 120, maxBuffers100k: 300 },
