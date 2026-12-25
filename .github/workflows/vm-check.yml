@@ -54,6 +54,7 @@ on:
                     - image-prune
                     - knowledge-index
                     - evidence-gap-prevalence
+                    - evidence-chain-prevalence
                     - audit-domain
                     - backup-sizes
                     - continuous-backup
