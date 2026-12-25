@@ -518,6 +518,7 @@
     "erp-bank.prisma": "ERP",
     "erp-close.prisma": "ERP",
     "erp-documents.prisma": "ERP",
+    "erp-filing.prisma": "ERP",
     "erp-hr.prisma": "ERP",
     "erp-ledger.prisma": "ERP",
     "erp-payroll.prisma": "ERP",

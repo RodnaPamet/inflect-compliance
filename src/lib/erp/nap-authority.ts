@@ -126,13 +126,3 @@ export function expiryRemindersDue(a: NapAuthorityFacts, today: string): number[
     const left = daysBetween(today, a.validTo);
     return NAP_EXPIRY_REMINDER_DAYS.filter((d) => left <= d).sort((x, y) => x - y).slice(0, 1);
 }
-
-/**
- * A filing period label: `YYYY-MM` for a monthly service, `YYYY` for an
- * annual one.
- */
-export function isFilingPeriodFor(service: ErpFilingServiceCode, label: unknown): label is string {
-    if (typeof label !== 'string') return false;
-    const annual = service === 'CIT_ANNUAL_RETURN';
-    return annual ? /^\d{4}$/.test(label) : /^\d{4}-(0[1-9]|1[0-2])$/.test(label);
-}
