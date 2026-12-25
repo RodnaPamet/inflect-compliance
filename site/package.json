@@ -14,8 +14,8 @@
         "dev:developers": "npm run reference && npm run stage && ASTRO_TELEMETRY_DISABLED=1 astro dev --root developers"
     },
     "dependencies": {
-        "@astrojs/starlight": "0.43.2",
-        "astro": "7.5.0"
+        "@astrojs/starlight": "0.43.3",
+        "astro": "7.5.2"
     },
     "overrides": {
         "css-what": "^8.1.0"
