@@ -2943,7 +2943,7 @@ jobs:
           persist-credentials: false
 
       - name: Initialize CodeQL
-        uses: github/codeql-action/init@v4.39.5
+        uses: github/codeql-action/init@v4.39.7
         with:
           languages: ${{ matrix.language }}
           # `.github/codeql/codeql-config.yml` pins the language list,
@@ -2958,10 +2958,10 @@ jobs:
       # CodeQL auto-builds JavaScript/TypeScript — no manual build needed.
       # The autobuild step handles source extraction.
       - name: Autobuild
-        uses: github/codeql-action/autobuild@v4.39.5
+        uses: github/codeql-action/autobuild@v4.39.7
 
       - name: Perform CodeQL Analysis
-        uses: github/codeql-action/analyze@v4.39.5
+        uses: github/codeql-action/analyze@v4.39.7
         with:
           category: "/language:${{ matrix.language }}"
 
@@ -3365,7 +3365,7 @@ jobs:
 
       - name: Upload Trivy SARIF to GitHub Security
         if: ${{ always() && vars.CODE_SCANNING_ENABLED == 'true' }}
-        uses: github/codeql-action/upload-sarif@v4.39.5
+        uses: github/codeql-action/upload-sarif@v4.39.7
         with:
           sarif_file: "trivy-results.sarif"
           category: "trivy-container-scan"
