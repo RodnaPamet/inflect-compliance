@@ -4,15 +4,20 @@
  * The evidence chain of the finance entries (roadmap F5, first and second
  * gates): which handed-off, issuing, linked or in-review entries have a gap
  * in their record, grouped by the gap, each with its age (or, for an entry
- * that no longer reconciles with its accepted quote, "read now": that is a
- * reading of the present, not a clock) and a way to open the entry beside the
+ * that no longer reconciles with its accepted quote, when it was read: that is a
+ * reading of one instant, not a clock) and a way to open the entry beside the
  * list, whose sheet shows the reconciliation in detail. Read-only: the sheet changes nothing, and the server
  * decides every gap (`src/lib/crm/invoice-evidence-chain.ts`).
  *
- * Four answers, each worded as itself: nothing to assess (no entry has been
+ * Each answer is worded as itself: nothing to assess (no entry has been
  * taken by finance yet, never "no gaps"), a read that was cut (each one
- * named, and no entry listed, because a cut read can hide the row that
- * closes a gap), no gaps, and the gaps.
+ * named, and no entry listed), too many entries under way to compare them all
+ * with their quotes (said above whatever the other checks found, and never
+ * "no gaps"), no gaps, and the gaps.
+ *
+ * Above every answer stands WHEN it was read. The last answer stays on screen
+ * while a new one is fetched, and after a fetch that failed, so without the
+ * time an old "no gaps" would read as today's.
  */
 import { InlineNotice } from '@/components/ui/inline-notice';
 import { InlineEmptyState } from '@/components/ui/inline-empty-state';
@@ -21,7 +26,7 @@ import { Sheet } from '@/components/ui/sheet';
 import { ShadedRow } from '@/components/ui/shaded-row';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { Heading } from '@/components/ui/typography';
-import { formatDate } from '@inflect/ui/lib/format-date';
+import { formatDate, formatDateTime } from '@inflect/ui/lib/format-date';
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
 import { CRM_EVIDENCE_GAP_CODES, type CrmEvidenceGapCode } from '@/lib/crm/invoice-evidence-chain';
 import { useCrmT } from '../_shared/use-crm-ui';
@@ -51,7 +56,7 @@ export function EvidenceChainSheet({
 
 function EvidenceChainBody({ onOpenIntent }: { onOpenIntent: (intentId: string) => void }) {
     const t = useCrmT();
-    const { data, error } = useTenantSWR<EvidenceChainWire>(EVIDENCE_CHAIN_PATH);
+    const { data, error, isValidating } = useTenantSWR<EvidenceChainWire>(EVIDENCE_CHAIN_PATH);
 
     if (error && !data) {
         return (
@@ -61,6 +66,26 @@ function EvidenceChainBody({ onOpenIntent }: { onOpenIntent: (intentId: string) 
         );
     }
     if (!data) return <p className="text-sm text-content-muted">{t('crm.finance.evidenceChain.loading')}</p>;
+
+    const time = formatDateTime(data.now);
+    return (
+        <>
+            {error && (
+                <InlineNotice variant="warning" id="crm-finance-evidence-chain-refresh-failed">
+                    {t('crm.finance.evidenceChain.refreshFailed', { time })}
+                </InlineNotice>
+            )}
+            <p className="text-xs text-content-muted" id="crm-finance-evidence-chain-read-at">
+                {t('crm.finance.evidenceChain.readAt', { time })}
+                {isValidating && <> · {t('crm.finance.evidenceChain.refreshing')}</>}
+            </p>
+            <Verdict data={data} onOpenIntent={onOpenIntent} />
+        </>
+    );
+}
+
+function Verdict({ data, onOpenIntent }: { data: EvidenceChainWire; onOpenIntent: (intentId: string) => void }) {
+    const t = useCrmT();
 
     if (data.status === 'NOT_ASSESSED') {
         return (
@@ -92,13 +117,24 @@ function EvidenceChainBody({ onOpenIntent }: { onOpenIntent: (intentId: string) 
     const summary = t('crm.finance.evidenceChain.assessed', { count: data.assessed });
     const thresholds = t('crm.finance.evidenceChain.thresholds', {
         handoffDays: data.thresholds.handoffLinkDays,
+        issueDays: data.thresholds.issueRetryDays,
         linkDays: data.thresholds.linkRecordDays,
     });
+
+    const partial = data.status === 'PARTIAL' && (
+        <InlineNotice variant="warning" title={t('crm.finance.evidenceChain.partialTitle')} id="crm-finance-evidence-chain-partial">
+            {t('crm.finance.evidenceChain.partialDesc', { cap: data.reconcileCut.cap })}
+        </InlineNotice>
+    );
 
     if (data.gaps.length === 0) {
         return (
             <>
-                <InlineEmptyState title={t('crm.finance.evidenceChain.noGapsTitle')} description={summary} />
+                {partial}
+                <InlineEmptyState
+                    title={t(data.status === 'PARTIAL' ? 'crm.finance.evidenceChain.partialNoGaps' : 'crm.finance.evidenceChain.noGapsTitle')}
+                    description={summary}
+                />
                 <p className="text-xs text-content-muted">{thresholds}</p>
             </>
         );
@@ -106,12 +142,19 @@ function EvidenceChainBody({ onOpenIntent }: { onOpenIntent: (intentId: string) 
 
     return (
         <>
+            {partial}
             <p className="text-sm text-content-default" id="crm-finance-evidence-chain-summary">
                 {summary} · {t('crm.finance.evidenceChain.gapCount', { count: data.gaps.length })}
             </p>
             <p className="text-xs text-content-muted">{thresholds}</p>
             {CRM_EVIDENCE_GAP_CODES.filter((code) => data.counts[code] > 0).map((code) => (
-                <GapGroup key={code} code={code} gaps={data.gaps.filter((g) => g.code === code)} onOpenIntent={onOpenIntent} />
+                <GapGroup
+                    key={code}
+                    code={code}
+                    gaps={data.gaps.filter((g) => g.code === code)}
+                    readAt={formatDateTime(data.now)}
+                    onOpenIntent={onOpenIntent}
+                />
             ))}
         </>
     );
@@ -119,7 +162,18 @@ function EvidenceChainBody({ onOpenIntent }: { onOpenIntent: (intentId: string) 
 
 type GapWire = Extract<EvidenceChainWire, { status: 'COMPLETE' }>['gaps'][number];
 
-function GapGroup({ code, gaps, onOpenIntent }: { code: CrmEvidenceGapCode; gaps: GapWire[]; onOpenIntent: (intentId: string) => void }) {
+function GapGroup({
+    code,
+    gaps,
+    readAt,
+    onOpenIntent,
+}: {
+    code: CrmEvidenceGapCode;
+    gaps: GapWire[];
+    /** When the chain was read, printed: shown in place of an age where the gap has none. */
+    readAt: string;
+    onOpenIntent: (intentId: string) => void;
+}) {
     const t = useCrmT();
     const headingId = `crm-finance-evidence-chain-${code}`;
     return (
@@ -139,7 +193,7 @@ function GapGroup({ code, gaps, onOpenIntent }: { code: CrmEvidenceGapCode; gaps
                         </StatusBadge>
                         <span className="text-content-muted">
                             {gap.code === 'REVISION_NOT_RECONCILED'
-                                ? t('crm.finance.evidenceChain.readNow')
+                                ? t('crm.finance.evidenceChain.readAt', { time: readAt })
                                 : t('crm.finance.evidenceChain.age', { days: gap.ageDays, since: formatDate(gap.since) })}
                         </span>
                         <Button
