@@ -13,11 +13,12 @@
 import { CRM_AGENT_TEMPLATES } from './crm/agent-templates';
 import type { GrantedModuleId } from './gate';
 import type { ModuleAgentTemplate } from './agent-template-types';
+import { PM_AGENT_TEMPLATES } from './pm/agent-templates';
 
 export const MODULE_AGENT_TEMPLATES: Readonly<Record<GrantedModuleId, readonly ModuleAgentTemplate[]>> = {
     CRM: CRM_AGENT_TEMPLATES,
     ERP: [],
-    PM: [],
+    PM: PM_AGENT_TEMPLATES,
 };
 
 export interface RegisteredAgentTemplate extends ModuleAgentTemplate {
