@@ -326,7 +326,7 @@ async function act(engine: RequestContext, rule: EngineRule, event: RunEvent, li
         }
         const result = await runRuleAction(
             ctx,
-            { ruleId: rule.id, ruleName: rule.name, executionId, action, event: { ...event, at: new Date(event.at) } },
+            { ruleId: rule.id, ruleName: rule.name, executionId, action, asksAsUserId: rule.asksAsUserId, event: { ...event, at: new Date(event.at) } },
             item,
         );
         return result.status === 'FAILED' && result.hold ? { ...result, ruleHold: result.hold } : result;
@@ -371,7 +371,7 @@ async function settle(engine: RequestContext, rule: EngineRule, lineage: Lineage
                 detailsJson: { category: 'status_change', entityName: 'PmAutomationRule', fromStatus: 'ENABLED', toStatus: 'held', reason: hold },
                 metadata: { holdReason: hold, executionId },
             });
-            ringRuleHeld(db, engine, rule, hold);
+            ringRuleHeld(db, engine, rule, hold, reason);
         }
         return null;
     });

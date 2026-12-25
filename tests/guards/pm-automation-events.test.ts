@@ -138,7 +138,7 @@ const SILENT_WRITERS: Readonly<Record<string, string>> = {
     'label.ts deleteLabel': "A label's removal from the workspace is the label's change, with one entry of its own; no event, as in Islestone.",
     'member-removal.ts clearPmRowsNamingMember':
         "A member's removal, in Platform's transaction: their items lose them with a counted entry each. No event, as in Islestone.",
-    'delegate.ts delegateWorkItem': 'The agent beside the assignee: not in the catalogue (WORK_ITEM_DELEGATED). An assignee it sets is recorded where every assignment is.',
+    'delegate-ask.ts askAgentInTx': 'The agent beside the assignee: not in the catalogue (WORK_ITEM_DELEGATED). An assignee it sets is recorded where every assignment is.',
     'delegate.ts removeDelegate': 'As above (WORK_ITEM_DELEGATE_STOPPED).',
     'work-item.ts softDeleteImportedItemsInTx': 'An import undone: no rule runs on what an import wrote or took back, as in Islestone (its decision 734).',
     'work-item.ts restoreImportedItemsInTx': 'An import again: no rule runs on what an import wrote or brought back, as in Islestone (its decision 734).',
