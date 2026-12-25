@@ -71,6 +71,7 @@ import { sanitizePlainText, sanitizeUrlText } from '@/lib/security/sanitize';
 import { isTenantSystemUserId } from '@/lib/tenant-system-user';
 
 import { commentAttachmentsInTx, takeCommentUploadsInTx } from './attachment';
+import { draftedAnswersOf } from './answer-sources';
 import { recordAutomationEvent } from './automation-events';
 import { ringWatchers } from './bells';
 import { askedAgentsOf, writingAgentsOf } from './comment-agents';
@@ -110,6 +111,7 @@ export async function listComments(ctx: RequestContext, workItemId: string, quer
         const attachments = await commentAttachmentsInTx(db, ctx, onItem(item.id), page.items, (c) => mayRemoveCommentFile(ctx, c, item));
         const asked = await askedAgentsOf(db, ctx, page.items.map((c) => c.id));
         const wrote = await writingAgentsOf(db, ctx, page.items.map((c) => c.id));
+        const drafted = await draftedAnswersOf(db, ctx, page.items.map((c) => c.id));
         return {
             ...page,
             items: page.items.map(({ bodyJson, ...c }) => {
@@ -120,6 +122,7 @@ export async function listComments(ctx: RequestContext, workItemId: string, quer
                     mentions: mentioned,
                     askedAgent: asked.get(c.id) ?? null,
                     byAgent: wrote.get(c.id) ?? null,
+                    drafted: drafted.get(c.id) ?? null,
                     attachments: attachments.get(c.id) ?? [],
                     affordances: commentAffordances(ctx, c, answer),
                 };

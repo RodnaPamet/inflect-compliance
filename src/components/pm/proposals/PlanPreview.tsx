@@ -63,7 +63,7 @@ export function PlanPreview({ plan }: { plan: PlanProposal }) {
                     </ul>
                 </InlineNotice>
             )}
-            <Notes heading={tPlan('questions')} notes={plan.questions} />
+            <Notes heading={tPlan('openQuestions')} notes={plan.openQuestions} />
             <Notes heading={tPlan('assumptions')} notes={plan.assumptions} />
             <div className="space-y-default">
                 {sections.map((section, at) => (

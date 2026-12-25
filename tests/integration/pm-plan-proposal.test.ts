@@ -146,7 +146,7 @@ const launch = (projectId: string, over: Partial<PlanRequestItem> = {}): PlanReq
         item('a21', { title: 'Sign in', parent: 'a2', days: 2, estimate: '5' }),
     ],
     assumptions: ['Дизайнът е готов.'],
-    questions: ['Who signs it off?'],
+    openQuestions: ['Who signs it off?'],
     ...over,
 });
 
@@ -473,7 +473,7 @@ describeFn('a plan of a project as one proposal', () => {
             ];
         }).flat();
         const links = items.reduce((sum, i) => sum + (i.waitsFor?.length ?? 0), 0);
-        const id = await propose({ projectId, title: 'Largest', milestones: Array.from({ length: PLAN_LIMITS.milestones }, (_, m) => ({ key: `m${m}`, name: `Етап ${m + 1}` })), items, assumptions: ['Екипът е на разположение през целия период.'], questions: ['Who approves the budget?'] });
+        const id = await propose({ projectId, title: 'Largest', milestones: Array.from({ length: PLAN_LIMITS.milestones }, (_, m) => ({ key: `m${m}`, name: `Етап ${m + 1}` })), items, assumptions: ['Екипът е на разположение през целия период.'], openQuestions: ['Who approves the budget?'] });
         expect(await prisma.agentProposal.findUniqueOrThrow({ where: { id }, select: { guardVerdict: true, status: true } })).toEqual({ guardVerdict: 'CLEAN', status: 'PENDING' });
 
         const started = performance.now();

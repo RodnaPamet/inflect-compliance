@@ -140,9 +140,12 @@ export const PROPOSAL_FIELD_NAMES = [
     'items',
     'estimateUnit',
     'assumptions',
-    'questions',
+    'openQuestions',
     'reliedOn',
     'warnings',
+    // A PM answer (7.8a): beside its `workItem`, the text and what it rests on.
+    'draft',
+    'sources',
     // A code run's file asked to become Evidence (code execution, Step 5):
     // beside `title` and `description`, the file, its run and its controls.
     'runId',

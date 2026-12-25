@@ -86,7 +86,7 @@ describe.each(['en', 'bg'] as const)('in %s', (language) => {
         expect(drawn).toHaveTextContent(new RegExp(`${start(says().warnings.AFTER_WISHED_FINISH)}.*: 3\\.`));
         expect(drawn).toHaveTextContent(/[“„]Beta[”“].*: 1\.2\.1\./);
         expect(drawn).toHaveTextContent(says().alreadyThere);
-        for (const [heading, note] of [[says().questions, 'Who signs it off?'], [says().assumptions, 'Дизайнът е готов.'], [says().reliedOn, 'ENG-1 Sketch']] as const) {
+        for (const [heading, note] of [[says().openQuestions, 'Who signs it off?'], [says().assumptions, 'Дизайнът е готов.'], [says().reliedOn, 'ENG-1 Sketch']] as const) {
             expect(within(drawn).getByRole('list', { name: heading })).toHaveTextContent(note);
         }
         expect(drawn).toHaveTextContent(says().approving);
@@ -94,10 +94,10 @@ describe.each(['en', 'bg'] as const)('in %s', (language) => {
 
     it('of a small plan shows one list, with no heading, figure or notice for what it has not', async () => {
         const items = planOf().items.slice(5);
-        const { container } = show(planDiff(planOf({ milestones: [], items, estimateUnit: null, wishedFinish: null, warnings: [], assumptions: [], questions: [], reliedOn: [] })));
+        const { container } = show(planDiff(planOf({ milestones: [], items, estimateUnit: null, wishedFinish: null, warnings: [], assumptions: [], openQuestions: [], reliedOn: [] })));
         const drawn = await screen.findByTestId('pm-plan');
         expect(within(drawn).getAllByRole('list')).toHaveLength(1);
-        for (const absent of [says().withoutMilestone, says().questions, says().assumptions, says().reliedOn, says().figures.milestones, says().figures.estimate]) expect(within(drawn).queryByText(absent)).toBeNull();
+        for (const absent of [says().withoutMilestone, says().openQuestions, says().assumptions, says().reliedOn, says().figures.milestones, says().figures.estimate]) expect(within(drawn).queryByText(absent)).toBeNull();
         expect(await axe(container)).toHaveNoViolations();
     });
 

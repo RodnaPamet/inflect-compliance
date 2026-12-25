@@ -7,6 +7,7 @@
  * 2027-03-01 is a Monday.
  */
 import { drawPlan, layOutPlan, type DrawnItem, type PlanFault, type PlanSetting } from '@/app-layer/domain/pm/plan';
+import { scanInjection } from '@/app-layer/ai/guard/injection-scanner';
 import { labelsByName, namedIn } from '@/app-layer/domain/pm/by-name';
 import { fromEpochDay, toEpochDay } from '@/app-layer/domain/pm/schedule/calendar';
 import { computeSchedule } from '@/app-layer/domain/pm/schedule/engine';
@@ -112,12 +113,12 @@ describe('the tree of a plan', () => {
                     plan([item('a', { title: '' }), item('b', { title: 'x'.repeat(201), description: `${long}y` })], {
                         title: '',
                         assumptions: ['x'.repeat(301)],
-                        questions: Array.from({ length: 11 }, () => 'Who?'),
+                        openQuestions: Array.from({ length: 11 }, () => 'Who?'),
                     }),
                 ).faults,
             ),
         ).toEqual([
-            '-: the plan has 11 questions; the most is 10.',
+            '-: the plan has 11 open questions; the most is 10.',
             "-: the plan's title is empty.",
             'a: its title is empty.',
             'b: its title has 201 characters; the most is 200.',
@@ -263,7 +264,7 @@ describe('what a reviewer is shown', () => {
         ],
         estimateUnit: 'HOURS',
         assumptions: ['Екипът работи без отпуски.'],
-        questions: [],
+        openQuestions: ['Кой одобрява бюджета?'],
         reliedOn: [{ id: 'w', key: 'PRA-1', title: 'Договор' }],
         warnings: [{ code: 'AFTER_WISHED_FINISH', date: '2027-03-04', items: [3], milestone: null }],
     };
@@ -293,6 +294,12 @@ describe('what a reviewer is shown', () => {
             reliedOn: 'PRA-1 Договор',
             warnings: '2027-03-04: 2',
         });
+    });
+
+    // A workspace whose AI guard is strict refuses any finding, so no key of a plan may be one.
+    it('is clean to the content guard as it is asked for and as it is stored', () => {
+        const asked = plan([item('a')], { assumptions: ['x'], openQuestions: ['Who?'], reliedOn: ['PRA-1'], milestones: [{ key: 'm', name: 'Beta' }] });
+        for (const payload of [asked, shown]) expect(scanInjection(JSON.stringify(payload)).ruleIds).toEqual([]);
     });
 
     it('is refused where a position names nothing', () => {

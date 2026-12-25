@@ -40,7 +40,7 @@ export const PlanRequest = z
             .min(1)
             .max(MANY),
         assumptions: z.array(text).max(MANY).optional(),
-        questions: z.array(text).max(MANY).optional(),
+        openQuestions: z.array(text).max(MANY).optional(),
         reliedOn: z.array(ref).max(MANY).optional(),
     })
     .strict();

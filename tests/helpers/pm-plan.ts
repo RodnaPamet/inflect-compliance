@@ -49,7 +49,7 @@ export function planOf(over: Partial<PlanProposal> = {}): PlanProposal {
         ],
         estimateUnit: 'HOURS',
         assumptions: ['Дизайнът е готов.'],
-        questions: ['Who signs it off?'],
+        openQuestions: ['Who signs it off?'],
         reliedOn: [{ id: 'w1', key: 'ENG-1', title: 'Sketch' }],
         warnings: [
             { code: 'AFTER_WISHED_FINISH', date: '2027-03-09', items: [5], milestone: null },

@@ -105,7 +105,8 @@ export const PlanStored = z
         /** The team's unit when the plan was made; null where no item has an estimate. */
         estimateUnit: z.enum(ESTIMATE_UNITS).nullable(),
         assumptions: notes,
-        questions: notes,
+        /** Not `questions`: the content guard takes that name, as a key, for a forged envelope of its own. */
+        openQuestions: notes,
         reliedOn: z.array(z.object({ id, key: z.string().min(1).max(64), title: name }).strict()).max(PLAN_LIMITS.reliedOn),
         warnings: z.array(storedWarning).max(PLAN_LIMITS.milestones + 2),
     })

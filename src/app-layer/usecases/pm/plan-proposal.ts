@@ -107,7 +107,7 @@ function cleaned(plan: PlanRequestItem): PlanRequestItem {
         milestones: (plan.milestones ?? []).map((m) => ({ ...m, name: oneLine(m.name) })),
         items: plan.items.map((i) => ({ ...i, title: oneLine(i.title), description: plain(i.description), type: oneLine(i.type), labels: (i.labels ?? []).map(oneLine) })),
         assumptions: notes(plan.assumptions),
-        questions: notes(plan.questions),
+        openQuestions: notes(plan.openQuestions),
     };
 }
 
@@ -315,7 +315,7 @@ export async function readPlanProposal(ctx: RequestContext, sent: PlanRequestIte
             })),
             estimateUnit: [...named.values()].some((n) => n.estimate !== null) ? ground.estimateUnit : null,
             assumptions: plan.assumptions ?? [],
-            questions: plan.questions ?? [],
+            openQuestions: plan.openQuestions ?? [],
             reliedOn,
             warnings: [...layout.warnings],
         };

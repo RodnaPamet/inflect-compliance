@@ -66,14 +66,14 @@ function checkText(key: string | null, what: string, text: string, most: number,
 }
 
 function checkSizes(plan: PlanRequestItem, faults: PlanFault[]): void {
-    const { items, milestones = [], assumptions = [], questions = [], reliedOn = [] } = plan;
+    const { items, milestones = [], assumptions = [], openQuestions = [], reliedOn = [] } = plan;
     const links = items.reduce((sum, i) => sum + new Set(i.waitsFor ?? []).size, 0);
     for (const [what, count, most] of [
         ['work items', items.length, PLAN_LIMITS.items],
         ['milestones', milestones.length, PLAN_LIMITS.milestones],
         ['waitsFor links', links, PLAN_LIMITS.links],
         ['assumptions', assumptions.length, PLAN_LIMITS.notes],
-        ['questions', questions.length, PLAN_LIMITS.notes],
+        ['open questions', openQuestions.length, PLAN_LIMITS.notes],
         ['reliedOn entries', reliedOn.length, PLAN_LIMITS.reliedOn],
     ] as const) {
         if (count > most) faults.push({ key: null, says: `the plan has ${count} ${what}; the most is ${most}.` });
@@ -86,8 +86,8 @@ function checkSizes(plan: PlanRequestItem, faults: PlanFault[]): void {
         if ((i.labels?.length ?? 0) > PLAN_LIMITS.labelsPerItem) faults.push({ key: i.key, says: `it has ${i.labels!.length} labels; the most is ${PLAN_LIMITS.labelsPerItem}.` });
     }
     for (const note of assumptions) checkText(null, 'an assumption', note, PLAN_LIMITS.noteLength, faults);
-    for (const note of questions) checkText(null, 'a question', note, PLAN_LIMITS.noteLength, faults);
-    const texts = [plan.title, ...milestones.map((m) => m.name), ...items.flatMap((i) => [i.title, i.description ?? '']), ...assumptions, ...questions];
+    for (const note of openQuestions) checkText(null, 'an open question', note, PLAN_LIMITS.noteLength, faults);
+    const texts = [plan.title, ...milestones.map((m) => m.name), ...items.flatMap((i) => [i.title, i.description ?? '']), ...assumptions, ...openQuestions];
     const length = texts.reduce((sum, t) => sum + t.length, 0);
     if (length > PLAN_LIMITS.textLength) {
         faults.push({ key: null, says: `the plan's texts have ${length} characters together; the most is ${PLAN_LIMITS.textLength}. Shorten the descriptions.` });

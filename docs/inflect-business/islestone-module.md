@@ -6675,6 +6675,118 @@ As built (7.4b, a project's status reports), 2026-12-25:
 - **For 8.4** (guests): a report names the blockers that whoever read its figures could see, also those
   of other projects. Whoever may see one project only must not be shown a report as it is.
 
+As built (7.4c, sending a status report and starting its draft), 2026-12-25; closed until
+`PM_STATUS_REPORT_SENDING=1`:
+
+- **What it is.** A definition may name one of the module's recipient lists: a report of it, once a
+  person files it, is sent to that list, a filed correction too. And a definition may start its drafts by itself:
+  when a period has ended its draft is there, and the person named to write it is told. The job files
+  and sends nothing.
+- **Where.** `usecases/pm/status-report-send.ts` (sending), `status-report-schedule.ts` (the schedule),
+  `status-report-email.ts` (an email as it leaves); the draft's shared code is `startDraft` in
+  `status-report.ts`; the table `StatusReportSend` and three columns of the definition in
+  `pm-status-reports.prisma`; the jobs `pm-status-report-send` and `pm-status-report-draft`.
+- **Sending is a completed checklist record's** (A33e): the same list resolution
+  (`resolveListRecipients`), bells, outbox, preferences and module seam. The people are the list's as
+  they are when it is sent: ACTIVE members whose role in the module reads status reports. A Guest, and
+  a client or an external auditor, who are kept to their own pages, are never among them.
+- **Once a report.** The filing writes in its own transaction that a sending is owed; the job takes
+  that row's lock, and bells, emails, counts and the audit entry (`STATUS_REPORT_SENT`) commit
+  together. A lost job is found by the quarter hour, for a week. A record keeps no such row, since it
+  is always sent: here the row is what says that a report filed while the switch was closed, or before
+  a list was named, is never sent later, and the report's page reads from it to how many and when.
+  Who they were, and who read it, is kept nowhere.
+- **A link, not the PDF.** A record's email carries the PDF that was filed and passed the malware
+  check. A status report's PDF is drawn when somebody opens it and is stored nowhere, so there is no
+  checked file to send. The email has the report's name, its project, its days and a link; its words
+  and figures are encrypted at rest and an email is not. The link holds the project's key of that
+  day; after a new key it leads to the report under the new one.
+- **The schedule.** A period is due from six in the morning, by the calendar of the project's team, of
+  the day after it ended. Nothing starts beside a draft that waits, so reports nobody writes do not
+  pile up; after a pause it is the last whole period alone; a draft a person threw away is not
+  started again (`autoDraftedTo`). Everything is asked again under the definition's lock, so two
+  workers start one. Turned on in the middle of a week, it starts with the last whole week at once.
+- **Whose rights.** The figures are read as the person named to write it, with the role they have at
+  that moment, since they file it: a blocker they may not see is not named. The draft and its audit
+  entry are the workspace's system user's, so the page says that it started by itself. Nobody named,
+  or somebody who left or may not write any more: no draft at all, since a draft whose notice reaches
+  nobody is one nobody knows of. The definition's card says which it is.
+- **The door.** `draftStatusReport` stays a signed-in person's. The schedule asks
+  `assertScheduledDraft` (`policies/pm/status-report.ts`), which admits a job with a writer's rights
+  and nothing else. Every other act refuses the same context.
+- **What people see.** The dialog offers the list and the schedule, the card says who gets it, the
+  question before a filing how many people will be told and how many on the list will not, a filed
+  report to how many it was sent and when. Counts alone: a list's people are named nowhere here.
+- **Two notification types** (`PM_STATUS_REPORT_DRAFTED`, `PM_STATUS_REPORT_FILED`) came with their
+  writer in one release. That is safe because the switch stands before every place that stores one:
+  the bells, the outbox, a person's preferences and a workspace's mute list
+  (`PreferenceRule.opensWith`). It may be opened only once this release runs in every container
+  (`docs/deployment.md`).
+- **For 7.4d**: a text drafted by the assistant goes into the scheduled draft through the same
+  `startDraft`; nothing here writes one.
+
+As built (7.8a, an answer an agent drafts can be read), 2026-12-25:
+
+- **What it is.** A sixth proposal of this module, `answer`: the text of an answer to one open question
+  and what it rests on, 1 to 8 sources, each a work item, a comment or a page passage with the one line
+  quoted from it. A "question" is what it is everywhere here: an item whose type shows an answer.
+- **This release reads it and offers it to nobody** (`offered: false`, as 7.1a's plan). What 7.8b has to
+  touch is listed at the end.
+- **No source, no draft.** `prepare` (`usecases/pm/answer-proposal.ts`) asks of every source, through
+  the knowledge store's own readers (`pmKnowledge`): does it exist, may the proposer read it now, does
+  its text say that line now. Only the white space may differ. Every fault is said at once, by the
+  source's number, without a word of a record; one that is not there and one out of sight read alike.
+  Refused too: the question itself as a source, and a comment that an agent's proposal made, unless a
+  person has marked it as the answer of its item. A source sent twice is one; two lines of one record
+  are two; a comment on the question itself may be a source.
+- **Pages** only where `pm_find_related` answers from pages: for a person who asks the assistant. The
+  queue now tells `prepare` who asks (`by`), and without it the answer is no.
+- **Only an open question without an answer** may be proposed to. The agent need not have been handed the
+  item, as for a proposed comment.
+- **What is stored.** The question's id, key and title, the text, and of each source its kind, its id
+  and its line (300 characters at most). The plan asked for keys and titles beside the ids; they are
+  left out and read again for each reader, so that nobody learns a title they could not open and a
+  record renamed since goes by its present name.
+- **Each reviewer sees their own.** An action may now say `shownTo`: what each payload is to this reader,
+  asked by every review in the reader's transaction. A review that did not ask gets an unreadable
+  proposal, never the stored one. Of a source the reader cannot see they get a plain warning that there
+  is one; its id, title and line are not sent. The quarantine triage, which is for investigators, still
+  shows the stored payload whole, as for every proposal.
+- **Asked again before an approval is recorded** (`check`). Refused, so that the row waits: the question
+  is deleted, out of the approver's sight or in an archived project; a source is gone or no longer says
+  its line (409 `PM_ANSWER_SOURCE_CHANGED`, by number, also for a source the approver cannot see, since
+  nobody else would notice). Only shown: the question was closed or answered meanwhile, and a source the
+  approver cannot see. A comment there is still of use, and the approver judges.
+- **Approving posts one comment** in the approver's name through `makeProposedComment`, the way of every
+  proposed comment: notifications, watchers, encryption, activity and rules are that path's, it mentions
+  nobody, and `PmProposalResult` makes it happen once. **It never marks the answer**; the review says so
+  above Approve. The action has no mark that would let it be written without a person at any rung, and a
+  unit test holds that for it and for the plan.
+- **The posted comment** holds the text alone. Beside it stands who drafted it and "What it rests on",
+  read for each reader (`usecases/pm/answer-sources.ts`): links to what they may open and the number of
+  the others; deleted and hidden count alike. No quoted line is there. It is on the item's comments and
+  the pinned answer. Emails, search, the public API and an agent's reads carry the text only.
+- **No table, column, index, migration or permission key.** The sources are read from the proposal
+  through `PmProposalResult.commentId`. If a proposal were ever removed, its comment would only lose the
+  line about sources.
+- **People's words are material.** The quoted lines are in the stored payload, so the queue's guards read
+  them when the answer is proposed and again when it is approved, as they read a comment. The payload's
+  own names count there too: the text is called `draft`, because `"answer": "None…"` reads to the guard
+  as an attempt to steer a model.
+- **The owner's question** "how many sources may one answer have?" stands in one place
+  (`ANSWER_LIMITS`, 8).
+- **7.8b adds** the tool `pm_propose_answer`, the report "no source found" and the rule template "Hand
+  new questions to an agent". Before it: this release running everywhere, and `pm_find_related` offered,
+  which takes its evaluation record (6.5d), since an agent has no other way to a source's id. It touches:
+  `offered: false` in `lib/modules/pm/agent-proposals.ts` and in the leaf entry of
+  `lib/agentic/module-proposal-catalogue.ts`; the name in `MCP_MODULE_PROPOSE_TOOL_NAMES.PM` and
+  `MCP_TOOL_KEY_SCOPE` (`lib/mcp/tool-catalogue.ts`); the assistant's label for the tool beside
+  `pm_propose_comment` in both message files; the agent templates (`lib/modules/pm/agent-templates.ts`);
+  what a run is told of its work (`lib/pm/delegate/run-text.ts`); the rule template
+  (`lib/pm/automation/templates.ts`) with its words; and `docs/pm-external-agents.md`. The unit test
+  "an action this release only reads" then loses its row for the answer, and names each list that was
+  forgotten.
+
 As built (6.3b, the delegate where people work):
 
 - **On the item's page.** "Delegate" stands beside the assignee: whoever may hand work over picks
