@@ -94,6 +94,15 @@ describe('TruncationBanner — localized copy', () => {
         expect(bannerText().trim()).toBe('Showing the first 5,000 results.');
     });
 
+    it.each([['en', en], ['bg', bg]] as const)('`lead="limit"` says a read stopped, never that results are shown: %s', (locale, messages) => {
+        mockLocale.current = locale;
+        render(<TruncationBanner truncated cap={5000} lead="limit" hint={false} />);
+        expect(bannerText().trim()).toBe(
+            messages.common.truncationBanner.limitReached.replace('{cap, number}', new Intl.NumberFormat(locale).format(5000)),
+        );
+        expect(bannerText()).not.toMatch(/results|резултат/);
+    });
+
     it('renders nothing when not truncated', () => {
         const { container } = render(<TruncationBanner truncated={false} />);
         expect(container).toBeEmptyDOMElement();

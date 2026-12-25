@@ -395,6 +395,7 @@ export function FrameworksClient({
                           <TruncationBanner
                               truncated
                               cap={INHERITED_REACH_CUT_CAP[cut]}
+                              lead="limit"
                               hint={t(INHERITED_LIST_CUT_HINT[cut])}
                           />
                       </div>
@@ -403,6 +404,7 @@ export function FrameworksClient({
                       <TruncationBanner
                           truncated={inheritedTruncated}
                           cap={MAPPING_EDGE_CAP}
+                          lead="limit"
                           hint={t('list.inheritedTruncated')}
                       />
                   )}

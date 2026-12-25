@@ -15,7 +15,8 @@
  * up `NIS2-GOV`, so as a key it would merge a control on the 72-hour
  * notification with one on the final report. Only the mapping reports read it
  * (`services/mapping-report-sources.ts`, `analyzeGaps`, `controlsOnTargets`);
- * nothing that counts coverage may.
+ * nothing that counts coverage may. `services/unaligned-mappings.ts` reads it
+ * too, only to name the mappings the coverage-side panels leave out.
  *
  * An article that is only PART of its library row is marked, because the
  * mapping then speaks about more than the article: something overlapping
@@ -61,6 +62,14 @@ const LIBRARY_ROW_BY_CATALOGUE_CODE: Readonly<Record<string, Readonly<Record<str
         'Art.23(3)': partOf('NIS2-RE'),
     },
 };
+
+/** Every family the table aligns. */
+export const ALIGNED_FAMILIES: readonly string[] = Object.keys(LIBRARY_ROW_BY_CATALOGUE_CODE);
+
+/** The catalogue codes of a family that stand for a differently coded library row. */
+export function alignedCatalogueCodes(familyId: string): string[] {
+    return Object.keys(LIBRARY_ROW_BY_CATALOGUE_CODE[familyId] ?? {});
+}
 
 /** The library row covering a catalogue requirement, when the codes alone do not say so. */
 export function alignedLibraryRow(familyId: string, code: string): AlignedLibraryRow | null {

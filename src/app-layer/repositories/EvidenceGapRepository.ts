@@ -275,37 +275,28 @@ export class EvidenceGapRepository {
     }
 
     /**
-     * Every link from a live control to one of the given requirement rows,
-     * WHATEVER its applicability: the caller collapses the framework's two
-     * representations first and only then asks which value holds.
-     *
-     *   `controlIds`          only these controls;
-     *   `withCurrentEvidence` only controls holding a coverage-qualifying
-     *                         evidence item at that instant.
+     * Every link to one of the given requirement rows from a live control that
+     * holds a coverage-qualifying evidence item at `now`, WHATEVER the link's
+     * applicability: the caller collapses the framework's two representations
+     * first and only then asks which value holds.
      */
-    static async listFrameworkLinks(
+    static async listEvidencedLinks(
         db: PrismaTx,
         ctx: RequestContext,
         requirementIds: readonly string[],
-        only: { readonly controlIds: readonly string[] } | { readonly withCurrentEvidence: Date },
+        now: Date,
         limit: number,
     ): Promise<FrameworkLinkRow[]> {
         if (requirementIds.length === 0) return [];
-        return traceRepository('evidenceGap.listFrameworkLinks', ctx, async () =>
+        return traceRepository('evidenceGap.listEvidencedLinks', ctx, async () =>
             db.controlRequirementLink.findMany({
                 where: {
                     tenantId: ctx.tenantId,
                     requirementId: { in: [...requirementIds] },
-                    ...('controlIds' in only
-                        ? { controlId: { in: [...only.controlIds] }, control: { deletedAt: null } }
-                        : {
-                              control: {
-                                  deletedAt: null,
-                                  evidenceControlLinks: {
-                                      some: { evidence: coverageQualifyingEvidenceWhere(only.withCurrentEvidence) },
-                                  },
-                              },
-                          }),
+                    control: {
+                        deletedAt: null,
+                        evidenceControlLinks: { some: { evidence: coverageQualifyingEvidenceWhere(now) } },
+                    },
                 },
                 select: {
                     requirementId: true,

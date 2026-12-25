@@ -26,7 +26,7 @@ import {
     MONTH_PREVIEW_CHANGED,
     MONTH_STATE_VARIANT,
 } from '../_time/time-ui';
-import { useDurationText, useHrSend, useHrTimeT } from '../_time/use-hr-time';
+import { useHrSend, useHrTimeT } from '../_time/use-hr-time';
 import { MonthLinesTable } from './MonthLinesTable';
 import { ReopenMonthModal } from './ReopenMonthModal';
 
@@ -73,7 +73,6 @@ export function MonthsPanel({ access, month, controls, onMonth }: { access: HrAc
 function MonthDetail({ month, approvalOpen, onChanged }: { month: string; approvalOpen: boolean; onChanged: () => void }) {
     const t = useHrTimeT();
     const send = useHrSend();
-    const duration = useDurationText();
     const { data, error, mutate } = useTenantSWR<MonthView>(hrTimePath.month(month));
     // The month as it was when approval was asked for: a fresh read behind the question is not what the person read.
     const [asking, setAsking] = useState<MonthView | null>(null);
