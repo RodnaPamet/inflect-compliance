@@ -1253,7 +1253,8 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
         "repositories/pm/PmProposalResultRepository.ts reads the agent that wrote each comment of one page by itself (equality on tenantId, commentId in a page, take the page), served by [commentId, workItemId, tenantId] (6.3e).",
     KnowledgeSource:
         'repositories/pm/KnowledgeSourceRepository.ts lists what is due for the knowledge index (equality on tenantId, dueAt <= now, '
-        + 'ORDER BY dueAt DESC, id, at most DUE_SOURCES_MAX), served by [tenantId, dueAt] (6.5b1).',
+        + 'ORDER BY dueAt DESC, id, at most DUE_SOURCES_MAX), served by [tenantId, dueAt] (6.5b1), and asks which of at most a thousand '
+        + 'named records it has a row of, served by the unique [tenantId, workItemId, pageId, commentId], [tenantId, pageId] and [tenantId, commentId] (6.5b2).',
     WorkItemRecurrence:
         "repositories/pm/RecurrenceRepository.ts reads a workspace's due repeats (equality on tenantId, nextOccurrenceOn <= a "
         + 'horizon, ORDER BY nextOccurrenceOn, id, take 1,000), served by [tenantId, nextOccurrenceOn] (A7d).',

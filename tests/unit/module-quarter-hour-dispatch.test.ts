@@ -15,6 +15,7 @@ import { GRANTED_MODULE_MANIFESTS } from '@/lib/modules/registry';
 
 const before = process.env.PM_CALENDAR_SYNC;
 const beforeComments = process.env.PM_EMAIL_COMMENTS;
+const beforeKnowledge = process.env.PM_KNOWLEDGE;
 const NOW = new Date('2026-12-22T10:07:00.000Z');
 
 beforeEach(() => {
@@ -23,8 +24,11 @@ beforeEach(() => {
     mockHolding.mockResolvedValue({ tenantIds: ['t1', 't2'], truncated: false });
     process.env.PM_CALENDAR_SYNC = '1';
     delete process.env.PM_EMAIL_COMMENTS;
+    delete process.env.PM_KNOWLEDGE;
 });
 afterAll(() => {
+    if (beforeKnowledge === undefined) delete process.env.PM_KNOWLEDGE;
+    else process.env.PM_KNOWLEDGE = beforeKnowledge;
     if (beforeComments === undefined) delete process.env.PM_EMAIL_COMMENTS;
     else process.env.PM_EMAIL_COMMENTS = beforeComments;
     if (before === undefined) delete process.env.PM_CALENDAR_SYNC;
@@ -70,6 +74,17 @@ it('comment by email open: its sweep joins, whatever calendar sync is (A38a)', a
     process.env.PM_EMAIL_COMMENTS = '1';
     await runModuleQuarterHourDispatch(NOW);
     expect(jobsQueued()).toEqual([...SWEEP, 'pm-comment-email-sweep t1', 'pm-comment-email-sweep t2'].sort());
+});
+
+it('the knowledge index open: its run joins; closed, nothing of it is queued (6.5b2)', async () => {
+    process.env.PM_CALENDAR_SYNC = '0';
+    process.env.PM_KNOWLEDGE = '1';
+    await runModuleQuarterHourDispatch(NOW);
+    expect(jobsQueued()).toEqual([...SWEEP, 'pm-knowledge-index t1', 'pm-knowledge-index t2'].sort());
+    mockEnqueue.mockClear();
+    process.env.PM_KNOWLEDGE = '0';
+    await runModuleQuarterHourDispatch(NOW);
+    expect(jobsQueued()).toEqual(SWEEP);
 });
 
 it('a pass that queued nothing it had to is a failure', async () => {

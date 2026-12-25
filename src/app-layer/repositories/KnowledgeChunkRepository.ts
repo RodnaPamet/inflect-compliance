@@ -280,6 +280,21 @@ export class KnowledgeChunkRepository {
         return db.$executeRaw(Prisma.sql`DELETE FROM "KnowledgeChunk" c WHERE ${ofSources(ctx, of)}`);
     }
 
+    /**
+     * The ids of the module's sources of one name that have a chunk, each once, in
+     * id order after `after`, at most `take`: the module's own upkeep compares them
+     * with its records.
+     */
+    static async listSourceIds(db: PrismaTx, ctx: RequestContext, of: Omit<ModuleSources, 'sourceIds'>, page: { after: string; take: number }): Promise<string[]> {
+        const rows = await db.$queryRaw<Array<{ sourceId: string }>>(Prisma.sql`
+            SELECT DISTINCT c."sourceId" FROM "KnowledgeChunk" c
+             WHERE c."tenantId" = ${ctx.tenantId} AND c."sourceModel" = ${of.sourceModel} AND c."sourceId" > ${page.after}
+               AND c."sourceModule" = ${of.module}::"GrantedModule"
+             ORDER BY c."sourceId"
+             LIMIT ${page.take}`);
+        return rows.map((r) => r.sourceId);
+    }
+
     /** Delete every chunk of the module in one scope, whatever its source. Answers how many. */
     static async deleteForScope(db: PrismaTx, ctx: RequestContext, module: GrantedModuleId, moduleScopeId: string): Promise<number> {
         const { count } = await db.knowledgeChunk.deleteMany({ where: { tenantId: ctx.tenantId, sourceModule: module, moduleScopeId } });

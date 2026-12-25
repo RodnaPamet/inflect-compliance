@@ -32,6 +32,7 @@ jest.mock('@/app-layer/jobs/queue', () => ({
 }));
 
 import { buildTenantSystemJobContext } from '@/app-layer/context-system';
+import { KnowledgeSourceRepository } from '@/app-layer/repositories/pm/KnowledgeSourceRepository';
 import { WorkItemTransitionRepository } from '@/app-layer/repositories/pm/WorkItemTransitionRepository';
 import type { RequestContext } from '@/app-layer/types';
 import { pmTenantPurgeHook } from '@/app-layer/usecases/pm/file-tenant-purge';
@@ -61,6 +62,7 @@ import type { WorkImportDto } from '@/lib/pm/import/types';
 
 import { prismaTestClient } from '../helpers/db';
 import { PmAnalyticsWorld } from '../helpers/pm-analytics-world';
+import { dueOf, withKnowledgeOpen } from '../helpers/pm-knowledge-open';
 import { DB_AVAILABLE } from './db-helper';
 
 const describeFn = DB_AVAILABLE ? describe : describe.skip;
@@ -367,6 +369,29 @@ describeFn('CSV imports into the PM module', () => {
             const again = await checked(one, mappingFor(intoNew('Alone', 'ALN'), TITLE));
             expect(again.dryRun!.counts).toEqual({ PROJECT: { RESTORED: 1 }, WORK_ITEM: { RESTORED: 1 } });
             expect((await imported(again)).outcome!.counts).toEqual(again.dryRun!.counts);
+        });
+
+        it('what an import writes, its undo deletes and its next import restores is due in the knowledge index, a chunk in one statement (6.5b2)', async () => {
+            const file = [['Summary', 'Comment'], ...Array.from({ length: 12 }, (_, i) => [`Found by meaning ${i}`, i < 3 ? `a comment of six words ${i}` : ''])];
+            const map = () => mappingFor(intoNew('Meaning', 'MNG'), [{ target: 'title' }, { target: 'comment' }]);
+            const mark = jest.spyOn(KnowledgeSourceRepository, 'markDue');
+            await withKnowledgeOpen(async () => {
+                const made = await imported(await checked(file, map()));
+                const items = await itemsOf(made.project!.id);
+                const comments = await prisma.pmComment.findMany({ where: { workItemId: { in: items.map((i) => i.id) } }, select: { id: true } });
+                const all = [...items, ...comments].map((r) => r.id).sort();
+                expect(all).toHaveLength(15);
+                expect(mark.mock.calls.length).toBeLessThanOrEqual(2);
+                const due = async () => (await prisma.knowledgeSource.findMany({ where: { workItemId: { in: items.map((i) => i.id) }, dueAt: { not: null } } })).map((r) => r.commentId ?? r.workItemId).sort();
+                expect(await due()).toEqual(all);
+                const settled = () => prisma.$executeRaw`UPDATE pm."KnowledgeSource" SET "dueAt" = NULL, "indexedAt" = now(), "revision" = 'test' WHERE "tenantId" = ${w.tenantId}`;
+                await settled();
+                await undone(made.id, 'MNG');
+                expect(await due()).toEqual(all);
+                await settled();
+                expect((await imported(await checked(file, map()))).outcome!.counts.WORK_ITEM).toEqual({ RESTORED: 12 });
+                expect(await due()).toEqual(all);
+            });
         });
 
         it("into an existing project, the file's keys take new numbers and are still found by search", async () => {

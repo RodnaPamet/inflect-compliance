@@ -267,6 +267,10 @@ const FOREIGN_APP_LAYER = {
             reason: "6.3c: a work item handed to an agent that runs here starts that agent's run, through the engine's own admission (grants, budget, caps, guard). The module keeps the request's id and touches no table of the engine.",
         },
         {
+            path: 'src/app-layer/usecases/module-knowledge',
+            reason: "6.5b2: the module's own jobs and purges index, move and delete its passages in the Platform's knowledge store. The module names a source and an id; how a text is cut, embedded and kept is the Platform's, and the module touches no table of the store.",
+        },
+        {
             path: 'src/app-layer/ai/guard/egress-scanner',
             reason: "6.3a: what an agent writes on a work item is read by everybody who sees the item, so a secret in it is refused with the egress scanner's own rules (pure pattern scan, no model call), as CRM's rule templates are.",
         },
