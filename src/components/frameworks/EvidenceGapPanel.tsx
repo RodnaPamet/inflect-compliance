@@ -41,9 +41,11 @@ import { UnalignedMappingsNotice, type UnalignedMappingsView } from './Unaligned
  * also when a later refresh fails, and it always says when it was worked out.
  *
  * The order is the server's: a requirement losing every control that evidences
- * it before one another control still supports, linked before mapped, and the
- * soonest lapse first. Each evidence item links to its own record, which asks
- * for permission afresh.
+ * it before one another control still supports, or holds until a review, linked
+ * before mapped, and the soonest lapse first. The badge names one way to reach
+ * the requirement, and a mapped control that gets there another way says so
+ * beside its name. Each evidence item links to its own record, which asks for
+ * permission afresh.
  */
 
 type Cause = 'RETENTION_SWEEP' | 'EXPIRY' | 'REVIEW_DUE';
@@ -68,17 +70,27 @@ interface GapControl {
     evidence: GapEvidence[];
 }
 
+/** How one control reaches the requirement. */
+interface GapRoute {
+    controlId: string;
+    via: 'DIRECT' | 'INHERITED';
+    mapping?: { id: string; strength: Strength };
+    linkedRequirement?: { frameworkKey: string; code: string };
+}
+
 interface GapRequirement {
     requirementId: string;
     frameworkKey: string;
     code: string;
     title: string | null;
     via: 'DIRECT' | 'INHERITED';
-    /** FULL: no other linked control holds evidence by the horizon. Never FULL through a mapping. */
+    /** FULL: no other linked control keeps its evidence or rests on evidence due for review. Never through a mapping. */
     impact: 'FULL' | 'PARTIAL';
     stillSupportedBy: number;
     othersDueForReview: number;
     controlIds: string[];
+    /** Optional on the wire: an older response has none. */
+    routes?: GapRoute[];
     witness: {
         controlId: string;
         mapping?: { id: string; strength: Strength };
@@ -148,6 +160,28 @@ function EvidenceGapPanelBody({
         SUBSET: t('strength.subset'),
         INTERSECT: t('strength.intersect'),
         RELATED: t('strength.related'),
+    };
+
+    // The badge and the line above the list name one route, the witness's. A
+    // mapped control that gets there another way must say so itself.
+    const mappedBeside = (r: GapRequirement, controlId: string): string | null => {
+        const route = r.routes?.find((x) => x.controlId === controlId);
+        if (route?.via !== 'INHERITED' || !route.mapping) return null;
+        const { mapping, linkedRequirement } = r.witness;
+        const alreadySaid =
+            r.via === 'INHERITED' &&
+            route.mapping.strength === mapping?.strength &&
+            route.linkedRequirement?.frameworkKey === linkedRequirement?.frameworkKey &&
+            route.linkedRequirement?.code === linkedRequirement?.code;
+        if (alreadySaid) return null;
+        const strength = strengthLabel[route.mapping.strength] ?? route.mapping.strength;
+        return route.linkedRequirement
+            ? t('controlMappedFrom', {
+                  strength,
+                  framework: route.linkedRequirement.frameworkKey,
+                  code: route.linkedRequirement.code,
+              })
+            : t('viaMapping', { strength });
     };
 
     return (
@@ -243,6 +277,7 @@ function EvidenceGapPanelBody({
                                         <ul className="flex flex-wrap gap-compact text-xs">
                                             {r.controlIds.map((controlId) => {
                                                 const control = data.controls.find((c) => c.controlId === controlId);
+                                                const mapped = mappedBeside(r, controlId);
                                                 return (
                                                     <li key={controlId} className="min-w-0 max-w-full">
                                                         <Link
@@ -251,6 +286,7 @@ function EvidenceGapPanelBody({
                                                         >
                                                             {control ? controlLabel(control, tc) : controlId}
                                                         </Link>
+                                                        {mapped && <span className="text-content-muted"> {mapped}</span>}
                                                     </li>
                                                 );
                                             })}

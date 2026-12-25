@@ -279,6 +279,68 @@ describe('EvidenceGapPanel', () => {
         expect(row('A.8.15').queryByText('No other linked control keeps evidence')).not.toBeInTheDocument();
     });
 
+    it('never lets "Linked directly" speak for a control that only a mapping brings', () => {
+        const [full] = gaps.requirements;
+        const both = {
+            ...full,
+            controlIds: ['c-1', 'c-2'],
+            routes: [
+                { controlId: 'c-1', via: 'DIRECT' },
+                {
+                    controlId: 'c-2',
+                    via: 'INHERITED',
+                    mapping: { id: 'm-1', strength: 'INTERSECT' },
+                    linkedRequirement: { frameworkKey: 'SOC2', code: 'CC7.2' },
+                },
+            ],
+        };
+        payload = { ...gaps, requirements: [both] };
+        const { unmount } = renderPanel();
+        const item = (name: string) => {
+            const row = screen.getByTestId('evidence-gap-requirement-A.5.18');
+            return within(row).getByRole('link', { name }).closest('li')!;
+        };
+        expect(item('Logging')).toHaveTextContent('Logging (through a mapping from SOC2 CC7.2, intersect)');
+        expect(item('AC-1 · Access reviews').textContent).toBe('AC-1 · Access reviews');
+        unmount();
+
+        // An answer from a server that does not say, yet: the list is drawn without a claim.
+        payload = { ...gaps, requirements: [{ ...both, routes: undefined }] };
+        renderPanel();
+        expect(item('Logging').textContent).toBe('Logging');
+    });
+
+    it('never lets one mapping speak for a control that another mapping brings', () => {
+        const mapped = gaps.requirements[1];
+        const via = (controlId: string, strength: string, code: string) => ({
+            controlId,
+            via: 'INHERITED',
+            mapping: { id: `m-${strength}-${code}`, strength },
+            linkedRequirement: { frameworkKey: 'SOC2', code },
+        });
+        const first = via('c-1', 'SUPERSET', 'CC7.2');
+        const beside = (second: ReturnType<typeof via>) => {
+            payload = {
+                ...gaps,
+                requirements: [{ ...mapped, controlIds: ['c-1', 'c-2'], routes: [first, second], witness: { ...mapped.witness, ...first } }],
+            };
+            const { unmount } = renderPanel();
+            const row = within(screen.getByTestId('evidence-gap-requirement-A.8.15'));
+            expect(row.getByText('Through a mapping (superset)')).toBeInTheDocument();
+            expect(row.getByText('Reached from SOC2 CC7.2')).toBeInTheDocument();
+            const said = ['AC-1 · Access reviews', 'Logging'].map((name) => row.getByRole('link', { name }).closest('li')!.textContent);
+            unmount();
+            return said;
+        };
+        const both = beside(via('c-2', 'RELATED', 'CC1.1'));
+        expect(both).toEqual(['AC-1 · Access reviews', 'Logging (through a mapping from SOC2 CC1.1, related)']);
+        // Either half alone is another way too.
+        expect(beside(via('c-2', 'RELATED', 'CC7.2'))[1]).toBe('Logging (through a mapping from SOC2 CC7.2, related)');
+        expect(beside(via('c-2', 'SUPERSET', 'CC1.1'))[1]).toBe('Logging (through a mapping from SOC2 CC1.1, superset)');
+        // The way the badge and the line already name is not said twice.
+        expect(beside(via('c-2', 'SUPERSET', 'CC7.2'))[1]).toBe('Logging');
+    });
+
     it('says when it was worked out, whatever the answer', () => {
         for (const answer of [
             gaps,
