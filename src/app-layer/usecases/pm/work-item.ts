@@ -1326,28 +1326,37 @@ export async function assignWorkItem(ctx: RequestContext, id: string, input: { a
         // The item's row first, then the person's membership (a removal's order).
         await WorkItemRepository.lockForWrite(db, ctx, [id]);
         const item = await loadWritableItem(db, ctx, v, id);
-        if (item.assigneeId === input.assigneeId) return readWorkItem(db, ctx, v, id);
-        await assertFieldWrite(db, ctx, item, { assigneeId: input.assigneeId });
-        if (input.assigneeId) await assertActiveMember(db, ctx, input.assigneeId);
-        const count = await WorkItemRepository.updateVersioned(db, ctx, v, id, expectedVersion, { assigneeId: input.assigneeId });
-        if (count === 0) await throwWriteConflict(db, ctx, v, id);
-        await logEvent(db, ctx, {
-            action: 'WORK_ITEM_ASSIGNED',
-            entityType: 'WorkItem',
-            entityId: id,
-            details: `Assigned work item ${keyOf(item)}`,
-            detailsJson: { category: 'entity_lifecycle', entityName: 'WorkItem', operation: 'updated', changedFields: ['assigneeId'] },
-            metadata: { fromAssigneeId: item.assigneeId, toAssigneeId: input.assigneeId },
-        });
-        recordWorkItemEvent(db, ctx, 'WORK_ITEM_ASSIGNED', item, { fromAssigneeId: item.assigneeId, toAssigneeId: input.assigneeId });
-        // A person never reviews their own work: the new assignee's pending reviews are withdrawn (A13a).
-        await withdrawNewAssigneeRows(db, ctx, v, [item], input.assigneeId);
-        ringAssigned(db, ctx, id, input.assigneeId);
-        if (input.assigneeId) ringDue(db, ctx, id, item.dueDate);
-        ringWatchers(db, ctx, id, 'assigned', watchPhrase(input.assigneeId ? 'assigneeChanged' : 'assigneeCleared'));
-        syncCalendars(db, ctx, { userIds: [item.assigneeId, input.assigneeId] });
+        if (item.assigneeId !== input.assigneeId) await assignLockedItem(db, ctx, v, item, input.assigneeId, expectedVersion);
         return readWorkItem(db, ctx, v, id);
     });
+}
+
+/**
+ * Give a locked, writable item another assignee, with all that follows from it:
+ * the one core of assigning by hand and of handing an unassigned item to an
+ * agent, which makes the person its assignee first (6.3a). The caller asked the
+ * key. A delegated item's agent session ends with its assignee (a trigger).
+ */
+export async function assignLockedItem(db: PrismaTx, ctx: RequestContext, v: ProjectVisibility, item: WorkItemGateRow, assigneeId: string | null, expectedVersion?: number): Promise<void> {
+    await assertFieldWrite(db, ctx, item, { assigneeId });
+    if (assigneeId) await assertActiveMember(db, ctx, assigneeId);
+    const count = await WorkItemRepository.updateVersioned(db, ctx, v, item.id, expectedVersion, { assigneeId });
+    if (count === 0) await throwWriteConflict(db, ctx, v, item.id);
+    await logEvent(db, ctx, {
+        action: 'WORK_ITEM_ASSIGNED',
+        entityType: 'WorkItem',
+        entityId: item.id,
+        details: `Assigned work item ${keyOf(item)}`,
+        detailsJson: { category: 'entity_lifecycle', entityName: 'WorkItem', operation: 'updated', changedFields: ['assigneeId'] },
+        metadata: { fromAssigneeId: item.assigneeId, toAssigneeId: assigneeId },
+    });
+    recordWorkItemEvent(db, ctx, 'WORK_ITEM_ASSIGNED', item, { fromAssigneeId: item.assigneeId, toAssigneeId: assigneeId });
+    // A person never reviews their own work: the new assignee's pending reviews are withdrawn (A13a).
+    await withdrawNewAssigneeRows(db, ctx, v, [item], assigneeId);
+    ringAssigned(db, ctx, item.id, assigneeId);
+    if (assigneeId) ringDue(db, ctx, item.id, item.dueDate);
+    ringWatchers(db, ctx, item.id, 'assigned', watchPhrase(assigneeId ? 'assigneeChanged' : 'assigneeCleared'));
+    syncCalendars(db, ctx, { userIds: [item.assigneeId, assigneeId] });
 }
 
 // ─── Waiting on ───────────────────────────────────────────────────────────
