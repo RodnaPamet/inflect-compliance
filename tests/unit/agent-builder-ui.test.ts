@@ -234,10 +234,19 @@ describe('the form', () => {
     });
 
     it('starts a revision from the version, keeping only triggers it knows', () => {
-        const form = formFromVersion(version({ allowedTriggers: ['DELEGATION', 'TEST_RUN', 'SOMETHING_ELSE'] }));
+        const form = formFromVersion(version({ allowedTriggers: ['DELEGATION', 'TEST_RUN', 'SOMETHING_ELSE'] }), []);
         expect(form.instructions).toBe('Review the open deals every Monday.');
         expect(form.allowedTriggers).toEqual(['TEST_RUN', 'DELEGATION']);
         expect(form.name).toBe('');
+    });
+
+    it('starts a revision without the tools that are offered no more, and names them', () => {
+        const offered = [{ name: 'crm_list_deals', module: 'CRM', capability: 'read' }] as const;
+        const form = formFromVersion(version({ toolNames: ['crm_gone', 'crm_list_deals'] }), offered);
+        expect(form).toMatchObject({ toolNames: ['crm_list_deals'], toolsLeftOut: ['crm_gone'] });
+        expect(behaviourBody(form)).toMatchObject({ toolNames: ['crm_list_deals'] });
+        expect(behaviourBody(form)).not.toHaveProperty('toolsLeftOut');
+        expect(formFromVersion(version({ toolNames: ['crm_list_deals'] }), offered).toolsLeftOut).toEqual([]);
     });
 
     it('refuses by field what the save refuses', () => {

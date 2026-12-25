@@ -43,6 +43,8 @@ const RECORDS: Readonly<Record<string, (result: Fields) => ModuleSeenRecord[]>> 
     pm_list_projects: (r) => listOf(r.items).flatMap((p) => project(p.id, p.keyPrefix, p.name)),
     // A hit's `subtitle` is its key, a project's its prefix.
     pm_search: (r) => listOf(r.hits).flatMap((h) => (h.type === 'workItem' ? item(h.id, h.subtitle) : h.type === 'project' ? project(h.id, h.subtitle, h.title) : [])),
+    // Passages: a page is linked where the answer names it, and not as one that was read.
+    pm_find_related: (r) => listOf(r.hits).flatMap((h) => (h.type === 'workItem' ? item(h.id, h.key) : h.type === 'page' ? page(h.id, h.title) : [])),
     pm_list_work_items: (r) => listOf(r.items).flatMap((i) => item(i.id, i.key)),
     pm_get_work_item: (r) => [
         ...item(r.id, r.key),

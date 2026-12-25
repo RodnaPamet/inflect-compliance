@@ -65,6 +65,8 @@ export interface RagHistoryView {
     readonly runs: readonly RagHistoryRun[];
     /** Runs older than the ones shown. */
     readonly olderRuns: number;
+    /** Records of a module's own search (`moduleRetrieverRevision`), which these figures are not about. */
+    readonly moduleRuns: number;
     /** Records that could not be read, each with why. Never dropped in silence. */
     readonly unreadable: readonly { readonly file: string; readonly reason: string }[];
     readonly figures: readonly RagFigureView[];
