@@ -28,6 +28,24 @@ export interface ModuleAssistantRecord {
     ref(segment: string): string | null;
 }
 
+/**
+ * A record an answer may link (Islestone module 6.4b): what the browser is
+ * told of it, and so never a title or another word somebody wrote.
+ */
+export interface ModuleAnswerRecord {
+    /** One of the module's `recordPages`. */
+    readonly kind: string;
+    readonly id: string;
+    /** What it is called in an answer and in its page's address: a key. */
+    readonly ref: string;
+}
+
+/** The same, as one read of this turn returned it. */
+export interface ModuleSeenRecord extends ModuleAnswerRecord {
+    /** The other thing an answer may call it: a project's name. Read by the server to find it in the answer, and sent nowhere. */
+    readonly name?: string;
+}
+
 /** A first question offered on an empty conversation. */
 export interface ModuleAssistantStarter {
     /** Its text: `starters.<key>` under the module's `texts`. */
@@ -63,6 +81,25 @@ export interface ModuleAssistant {
     readonly beside: { readonly kind: string; readonly page: string };
     /** A page's filters by the name the module's list tool gives them, where the two differ. */
     readonly filterNames: Readonly<Record<string, string>>;
+    /** By the kind of a record an answer may link: the page of one is this path and its `ref`. */
+    readonly recordPages: Readonly<Record<string, string>>;
+    /**
+     * The records one successful result of the module's read tool `tool`
+     * returned. Read from the fields that carry an id and a key, and never out
+     * of a text, where anybody may have written another record's key.
+     */
+    recordsIn(tool: string, result: unknown): readonly ModuleSeenRecord[];
+    /** The module's list tool, and the page that shows what one call of it read. */
+    readonly list: {
+        readonly tool: string;
+        /**
+         * The page's path after `/t/<slug>`, with its filters; `null` where an
+         * argument has no filter there, since a page that shows more than was
+         * read, or something else, is not "this list". `seen` are the records
+         * of this turn, for a page known by its record's key.
+         */
+        page(args: Readonly<Record<string, unknown>>, seen: readonly ModuleSeenRecord[]): string | null;
+    };
     readonly starters: readonly ModuleAssistantStarter[];
     /**
      * The module's words for the sheet, a path in `messages/*.json`:

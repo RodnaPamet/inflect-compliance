@@ -6836,6 +6836,34 @@ As built (6.4a, the assistant understands projects):
   never takes the Enter meant for a record. It fills the question box and sends nothing.
 - **Left for 6.4d**: the answers without a model, which are English and about compliance.
 
+As built (6.4b, it shows and links):
+
+- **What may be linked** is what the module's read tools returned in the same turn, to the person who
+  asked. The declaration reads it from the fields that carry an id with its key
+  (`src/lib/modules/pm/assistant-records.ts`), never from a text: an item called "Do WEB-7 first" does not
+  make WEB-7 a link. A refused, failed or flagged call leaves nothing, and so does a comment read, whose
+  result names its item by id alone.
+- **What goes to the browser** is one `records` event after the answer, and the same field on the JSON
+  answer: kind, id and key of the records the answer names, at most 20, in its order. A project is found
+  by its key or by its name of three letters or more; the name stays on the server.
+- **One scanner** (`src/app-layer/ai/assistant/records.ts`) finds the words on the server and in the sheet.
+  The plan named `segmentKeys`. That is the module's own code, which the Platform's sheet may not import,
+  and it knows keys but no names; two scanners could also have linked a word the server never chose.
+- **The cards** are the module's (`components/pm/assistant/AnswerRecords.tsx`), loaded with the first
+  answer that has one, through `components/assistant/module-records.tsx` and its seam. They read the routes
+  that exist (`GET pm/work-items/refs`, `GET pm/projects`, `GET pm/members`); no route changed. An item
+  that is gone and one the reader may not see are word for word the same row.
+- **Following a link** to a record closes the sheet and stays in the workspace's shell, so the
+  conversation is there when the assistant is opened again.
+- **"Open this list"** is the last list that was read, on the page that shows exactly that list. There is
+  none where an argument has no filter there: a team, a parent, a creator, archived projects, `due=soon`.
+  A search by words has none either, since the event carries no words. One status opens on its
+  project's own page, the only one with that filter, when the turn has read the project. The link loads
+  the page in full: a list takes its filters from the address when it loads, and a person who is on that
+  list already would see no change from less. The conversation ends there, as with the links to pages.
+- **None of this** for a sentence the server composed: what became of a proposal, an answer replaced for
+  naming an invented page, a turn the guard stopped, a model that was not to be had.
+
 Plan (6.5, the knowledge index), written 2026-12-25:
 
 - **PM's text goes into the Platform's knowledge store**, not a second one: what an item and its
