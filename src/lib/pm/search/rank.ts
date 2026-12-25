@@ -58,6 +58,12 @@ function normalise(s: string | null | undefined): string {
 
 // ─── Rank ─────────────────────────────────────────────────────────────
 
+/** From this score on, the query is the hit's title or key itself. */
+export const EXACT_MATCH_SCORE = 100;
+
+/** Did the query name a record by its key? Then it says nothing for a search by meaning to be near to (6.5c). */
+export const isKeyOfHit = (hits: readonly SearchHit[]): boolean => hits.some((h) => h.matchedIn === 'key' && h.score >= EXACT_MATCH_SCORE);
+
 export interface RankInput {
     type: SearchHitType;
     title: string;
@@ -76,7 +82,7 @@ export function computeRankScore(query: string, input: RankInput): number {
     let score = 0;
     // Exact match on either the code or the title — strongest signal.
     if (code === q || title === q) {
-        score += 100;
+        score += EXACT_MATCH_SCORE;
     } else if ((code !== '' && code.startsWith(q)) || title.startsWith(q)) {
         // Prefix — strong signal for "I started typing what I want".
         score += 60;

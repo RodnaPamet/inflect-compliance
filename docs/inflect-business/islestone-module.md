@@ -7060,6 +7060,53 @@ As built (6.5b2, keeping it true; no search asks for the passages yet, and `PM_K
 - **For 6.5d.** `app`, `worker`, `a2a-grpc` and `collab` all need the switch. An image without the marks, run with the
   index open, misses edits (`docs/deployment.md` says how to make every row due again).
 
+As built (6.5c, the search and what a person sees of it; `PM_KNOWLEDGE` is off, and off nothing asks for it):
+
+- **The Platform searches, the module narrows and joins.** `searchModuleKnowledge`
+  (`src/app-layer/usecases/module-knowledge-search.ts`) embeds the query, asks the store, and shows a hit
+  only where the declaration's `cite` answers for its record now. `findRelated` and `findRelatedToWorkItem`
+  (`src/app-layer/usecases/pm/related.ts`) name the caller's live projects and join the hits with the words'
+  by reciprocal rank (`src/lib/pm/search/related.ts`). An exact title or key stays first.
+- **No stored text is shown, for any record.** The plan compared hashes only for a record that is due. Every
+  passage is cut from the record as it is now instead, and dropped when its hash is not among today's. That
+  needs no mark to be right, and costs one read by id of the 50 records at most that a search cites.
+- **A person sees it in two places.** The plan named the search page, this map the item; both ask the same
+  function and show the same rows. On the search page it is a group of its own below the results, asked for
+  once the page is there, so today's results wait for nothing; a key that named its record asks nothing. On an
+  item it ends the Links tab, so opening the tab is what asks. The quick search of the header is as it was: it
+  asks at every pause in typing.
+- **The deadline is 1.5 seconds**, not 400 ms. No page waits for it, and behind one batch of the index run a
+  query takes 1.4 seconds. The database stops a statement of the search after as long (`statementTimeoutMs`,
+  new in the store: the transaction's own timeout frees the caller and leaves the statement running).
+- **30 requests a minute for one person**, over both routes. The routes ask it themselves
+  (`src/lib/pm/search/http.ts`), since `withApiErrorHandling` counts writes alone and passes over a limit that
+  a GET hands it.
+- **Not searched by meaning**: projects, which have no text here, and the names of files.
+- **Measured** on the 10k seed (9,800 items, 1,082 pages, 20,936 comments: 31,817 passages) by
+  `scripts/pm-seed-scale/measure-knowledge.ts`, 200 queries one after another, k = 50, on the shared machine
+  of four cores with everything in memory:
+
+  | 95th percentile, and recall of the ten nearest | Vectors in clusters | Random vectors |
+  | --- | --- | --- |
+  | The module, every project (31,817 passages) | 60 ms, 1.00 | 51 ms, **0.74** |
+  | One project of the ten | 32 ms, 1.00 | 31 ms, **0.85** |
+  | 1,500 passages, read one by one | 17 ms, 1.00 | 11 ms, 1.00 |
+  | GRC's search, before and beside the module's passages | 17 and 30 ms, 1.00 | 22 and 17 ms, 1.00 |
+  | The whole search but the embedding, every project | 92 ms | 73 ms |
+
+  Time is far below the plan's 300 ms. Recall is above its 0.95 where texts have neighbours, as a model's do,
+  and below it for random vectors, where nothing is near anything. Which of the two real texts resemble is
+  for 6.5d to measure with the model's own vectors. An exact scan of all 31,817 took 37 to 89 ms, and of one
+  project less than the index did, so if recall is short, `EXACT_SCAN_MAX_ROWS` (2,000) may rise; it is GRC's
+  too, and a part of its evaluated retriever, so it was left. Not shown: 100,000 items, long pages (each text
+  of the seed is one passage), a database with less memory than the index, many searches at once, and what
+  embedding a query costs. GRC's two numbers differ by the noise of the machine.
+
+- **For 6.5d.** `MIN_SIMILARITY` (`src/lib/pm/search/related.ts`) is 0.85, a cautious guess for
+  `multilingual-e5-small`; the evaluation replaces that one number. `findRelated(ctx, query)` is what
+  `pm_find_related` asks: a context without `pm_pages.view` gets items alone, and a session's project limit
+  holds without a line of its own. A hit's snippet is text somebody wrote, so the tool wraps it as it does the others'.
+
 ### Retirement of Islestone
 
 1. **The freeze** (decision 801): after 5.4b, 5.5b and the imports
