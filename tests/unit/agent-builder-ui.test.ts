@@ -234,9 +234,9 @@ describe('the form', () => {
     });
 
     it('starts a revision from the version, keeping only triggers it knows', () => {
-        const form = formFromVersion(version({ allowedTriggers: ['TEST_RUN', 'SOMETHING_ELSE'] }));
+        const form = formFromVersion(version({ allowedTriggers: ['DELEGATION', 'TEST_RUN', 'SOMETHING_ELSE'] }));
         expect(form.instructions).toBe('Review the open deals every Monday.');
-        expect(form.allowedTriggers).toEqual(['TEST_RUN']);
+        expect(form.allowedTriggers).toEqual(['TEST_RUN', 'DELEGATION']);
         expect(form.name).toBe('');
     });
 
