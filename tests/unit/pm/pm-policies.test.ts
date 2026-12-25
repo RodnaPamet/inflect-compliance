@@ -102,6 +102,7 @@ const TESTED_CASE_BY_CASE: ReadonlySet<string> = new Set<string>([
     'recipient-list.ts assertCanManageListsOf',
     'review.ts reviewStandingBasis',
     'review.ts isOwnWork',
+    'page.ts mayReadPagesByTool',
     'review.ts mayRespondToReview',
     'review.ts reviewAffordances',
     'saved-view.ts maySaveSavedView',
@@ -414,6 +415,18 @@ describe("the PM module's saved-view rules", () => {
         expect(savedViewDeleteBasis(OWNER, theirs('SHARED'))).toBe('moderation');
         expect(savedViewDeleteBasis(OWNER, theirs('PERSONAL'))).toBeNull();
         expect(savedViewDeleteBasis(ctxOf('MEMBER'), theirs('SHARED'))).toBeNull();
+    });
+});
+
+describe("the PM module's pages, read by a tool (6.4e, 6.5d)", () => {
+    const { mayReadPagesByTool } = jest.requireActual('@/app-layer/policies/pm/page') as typeof import('@/app-layer/policies/pm/page');
+    const ASSISTANT = { askedInAssistant: true } as const;
+
+    it('a person who asks the assistant and may read pages; no key, agent or job, and nobody by another way', () => {
+        for (const role of ['OWNER', 'VIEWER']) expect(mayReadPagesByTool(ctxOf(role), ASSISTANT)).toBe(true);
+        for (const role of ['GUEST', null]) expect(mayReadPagesByTool(ctxOf(role), ASSISTANT)).toBe(false);
+        expect(mayReadPagesByTool(OWNER, {})).toBe(false);
+        for (const by of [{ apiKeyId: 'k-1' }, { agentId: 'a-1' }, { actorType: 'JOB' as const }]) expect(mayReadPagesByTool({ ...OWNER, ...by }, ASSISTANT)).toBe(false);
     });
 });
 

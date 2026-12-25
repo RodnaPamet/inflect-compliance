@@ -118,6 +118,7 @@ const relevancy = (readings: RagFigureReading[], trend: RagFigureView['trend'] =
 const view = (over: Partial<RagHistoryView> = {}): RagHistoryView => ({
     runs: [run(2), run(1)],
     olderRuns: 0,
+    moduleRuns: 0,
     unreadable: [],
     figures: [relevancy([reading(2, 0.8125), reading(1, 0.65)])],
     minTrendRuns: 3,
@@ -193,6 +194,12 @@ describe('2. a missing or unreadable record is a finding', () => {
     it('says how many older runs are left out', () => {
         render(<EvaluationsTab view={view({ olderRuns: 2 })} />);
         expect(screen.getByTestId('evaluations-older')).toHaveTextContent('2 older runs are not shown.');
+        expect(screen.queryByTestId('evaluations-module-runs')).toBeNull();
+    });
+
+    it('says how many records are of a module’s own search, also where there is no other', () => {
+        render(<EvaluationsTab view={view({ runs: [], moduleRuns: 1 })} />);
+        expect(screen.getByTestId('evaluations-module-runs')).toHaveTextContent('1 record is about the search of a single module and is not shown here.');
     });
 });
 

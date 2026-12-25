@@ -178,6 +178,14 @@ export function proposalFieldValueKey(field: string, value: string | null): stri
     return field === 'priority' && PRIORITIES.has(value) ? `proposals.priority.${value}` : null;
 }
 
+/** The fields that hold a calendar day, stored as `2027-01-20`. */
+const DAY_FIELDS: ReadonlySet<string> = new Set(['startDate', 'dueDate']);
+
+/** Whether a field's stored value is a calendar day, which a reviewer reads as every other date on the page. */
+export function isProposalDay(field: string, value: string | null): value is string {
+    return DAY_FIELDS.has(field) && value !== null && /^\d{4}-\d{2}-\d{2}$/.test(value);
+}
+
 /**
  * The English noun for a proposal kind, for sentences written on the server:
  * the propose tools' result message and the assistant's outcome line. A
