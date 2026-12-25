@@ -107,7 +107,7 @@ describe.each(['en', 'bg'] as const)('in %s', (language) => {
         const { container } = show(planDiff(plan, { modulePreview: { module: 'PM', action: 'plan', payload: { ...plan, phases: [] } } }));
         const list = await screen.findByTestId('proposal-diff-content-p1');
         expect(screen.queryByTestId('pm-plan')).toBeNull();
-        const texts = [plan.title, plan.project.name, ...plan.milestones.map((m) => m.name), ...plan.items.flatMap((i) => [i.title, i.type.name, ...i.labels.map((l) => l.name)]), ...plan.assumptions, ...plan.questions, 'ENG-1 Sketch', MARKUP];
+        const texts = [plan.title, plan.project.name, ...plan.milestones.map((m) => m.name), ...plan.items.flatMap((i) => [i.title, i.type.name, ...i.labels.map((l) => l.name)]), ...plan.assumptions, ...plan.openQuestions, 'ENG-1 Sketch', MARKUP];
         for (const text of texts) expect(list).toHaveTextContent(text);
         expect(screen.getByRole('button', { name: 'Approve' })).toBeInTheDocument();
         expect(await axe(container)).toHaveNoViolations();

@@ -6567,6 +6567,9 @@ As built (7.5a, why something is late, and "what if"), 2026-12-25:
   nothing. A loop, or a project past the timeline's 5,000 items, is said only where a date has
   passed already. The panel is asked for after the page, not on focus, and again when the item, its
   relations or the milestone change; a change of another item shows on the next visit.
+- **An overdue item with nothing to walk back over**, because it or its open sub-items have no dates:
+  the panel names the deadline that has passed and how many of its open sub-items have no dates. A look
+  in a browser found it silent there.
 - **Size.** It reads the project's whole timeline once: about 125 ms for 1,000 items and 600 ms for
   4,990, of which the walk is 10 to 30, and answers with about 10 KB. A chain tells its first 8 and
   last 7 items and counts the rest. No query is new, so no plan check is.
