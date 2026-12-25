@@ -231,7 +231,7 @@ describeFn('an agent as a work item’s delegate', () => {
         const before = item.version;
         const given = await delegateWorkItem(max(), item.id, { agentId: agents.helper!, text: '<b>Order</b> what the drawing asks for' });
         expect(given.delegate).toEqual({ id: agents.helper, name: nameOf('helper'), ready: true });
-        expect(given.affordances).toEqual({ delegate: true, steer: true, decide: true });
+        expect(given.affordances).toEqual({ delegate: true, steer: true });
         const [session] = given.sessions;
         expect(session).toMatchObject({ status: 'PENDING', startedByUserId: users.max, pickedUpAt: null, endedAt: null, agent: { id: agents.helper, name: nameOf('helper') } });
         expect(session!.entries).toEqual([expect.objectContaining({ seq: 1, kind: 'PROMPT', authorUserId: users.max, text: 'Order what the drawing asks for' })]);
@@ -258,7 +258,7 @@ describeFn('an agent as a work item’s delegate', () => {
 
         const seen = await getWorkItemDelegate(vera(), item.id);
         expect(seen.delegate).toMatchObject({ id: agents.helper });
-        expect(seen.affordances).toEqual({ delegate: false, steer: false, decide: false });
+        expect(seen.affordances).toEqual({ delegate: false, steer: false });
         expect(seen.sessions[0]).toMatchObject({ status: 'COMPLETE', endReason: 'FINISHED', endedByUserId: null, earlierEntries: 0 });
         expect(seen.sessions[0]!.entries.at(-1)).toMatchObject({ kind: 'RESPONSE', text: 'Ordered, due on Friday.', authorUserId: null });
 

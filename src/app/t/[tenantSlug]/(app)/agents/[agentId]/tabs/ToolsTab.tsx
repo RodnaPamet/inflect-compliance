@@ -70,7 +70,6 @@ import {
     TOOL_MANIFEST_PATH,
     type ToolManifestState,
 } from './ToolManifestPins';
-import { ToolWithoutApproval } from './ToolWithoutApproval';
 import type { ToolsTabProps } from './types';
 
 /** One row of the `granted` array. There is no soft-delete rail: a revoke deletes. */
@@ -79,8 +78,6 @@ interface AgentToolGrant {
     toolName: string;
     grantedByUserId: string | null;
     createdAt: string;
-    /** Since when the agent uses it without an approval, where an Owner let it (Islestone module 6.3e). */
-    automaticAt?: string | null;
 }
 
 interface AgentToolsPayload {
@@ -125,12 +122,6 @@ interface AgentToolsPayload {
     autonomyCeiling?: number;
     /** The rung each catalogue tool requires, keyed by tool name. */
     requiredAutonomy?: Record<string, number>;
-    /**
-     * The tools an Owner may let the agent use without an approval, and the
-     * agent's own rules that ask for one all the same. Absent from an older
-     * payload, which then offers the choice on no row.
-     */
-    automatic?: { tools: string[]; obstacles: string[] };
 }
 
 /**
@@ -185,7 +176,7 @@ interface StaleNotice {
     verdict: GrantStaleness;
 }
 
-export function ToolsTab({ agentId, refreshToken, onChanged, canGrantTools, canReadRegistry = true, canWaiveApproval = false }: ToolsTabProps) {
+export function ToolsTab({ agentId, refreshToken, onChanged, canGrantTools, canReadRegistry = true }: ToolsTabProps) {
     const t = useTranslations('admin');
     const apiUrl = useTenantApiUrl();
     const toast = useToast();
@@ -652,16 +643,6 @@ export function ToolsTab({ agentId, refreshToken, onChanged, canGrantTools, canR
                                             <p className="max-w-prose text-xs text-content-subtle">
                                                 {t('agentDetail.tools.blockedHint')}
                                             </p>
-                                        )}
-                                        {data?.automatic?.tools.includes(row.toolName) && (
-                                            <ToolWithoutApproval
-                                                agentId={agentId}
-                                                toolName={row.toolName}
-                                                since={row.automaticAt ?? null}
-                                                obstacles={data.automatic.obstacles}
-                                                mayTurnOn={canWaiveApproval}
-                                                onChanged={() => mutate()}
-                                            />
                                         )}
                                     </div>
                                     <Button

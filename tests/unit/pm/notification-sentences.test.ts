@@ -165,8 +165,6 @@ describe('what the module stores reads back', () => {
         PM_DELEGATE_ENDED_STARTER_UNNAMED: { label: LABEL },
         PM_DELEGATE_ENDED_ASKER: { agent: 'Helper', label: LABEL },
         PM_DELEGATE_ENDED_ASKER_UNNAMED: { label: LABEL },
-        PM_DELEGATE_ENDED_PROPOSALS: { agent: 'Helper: "north"', label: LABEL, count: '12' },
-        PM_DELEGATE_ENDED_PROPOSALS_UNNAMED: { label: LABEL, count: '1' },
         // A title that says "on" itself, and a name that does.
         PM_DELEGATE_ENDED_PERSON: { who: 'Ада Лъвлейс', agent: 'Helper on call', label: recordLabel('Turn the lights on', 'WEB-13') },
         PM_DELEGATE_ENDED_PERSON_UNNAMED: { who: 'Ada', label: recordLabel('Turn on the lights', 'WEB-13') },

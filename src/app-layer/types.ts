@@ -20,8 +20,6 @@ export interface PmAutomationMark {
 export type PmViaMark =
     /** An agent's proposal, applied as the person who approved it (Islestone module 6.2b). */
     | { readonly via: 'agent-proposal'; readonly agentProposalId: string }
-    /** An agent's proposal, applied at once as the person it works for, with nobody deciding (6.3e). */
-    | { readonly via: 'agent-automatic'; readonly agentProposalId: string; readonly agentId: string }
     | { readonly via: 'email'; readonly emailCommentAddressId: string; readonly inboundCommentEmailId: string }
     | { readonly via: 'slack'; readonly chatConnectionId: string; readonly chatIdentityId: string };
 

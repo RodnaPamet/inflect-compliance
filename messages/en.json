@@ -6916,6 +6916,19 @@
         "descriptionLabel": "Description",
         "descriptionEmpty": "Not recorded",
         "availabilityHeading": "Availability",
+        "tokens": {
+          "heading": "Tokens this month",
+          "used": "{used, plural, one {# token} other {# tokens}} used by this agent's runs this month (UTC).",
+          "held": "Runs that are still open may use up to {held, plural, one {# token} other {# tokens}} more.",
+          "noBudget": "This agent has no token budget of its own. The workspace's monthly budget, where one is set, covers its runs.",
+          "budget": "Its own budget for the month is {budget, plural, one {# token} other {# tokens}}. A run is refused when it could take the month past that.",
+          "elsewhere": "Only runs in this workspace are counted. What an agent that runs elsewhere spends there is not known here; the action limits on its policy card hold it.",
+          "modeLabel": "Whether this agent has a monthly token budget of its own",
+          "hint": "A run sets its own limit aside until it ends, up to {ceiling, number} tokens, so a budget is 0 or at least that. A new budget decides whether the next run starts; a run at work goes on.",
+          "zero": "A budget of 0 refuses every new run of this agent.",
+          "save": "Save budget",
+          "saveFailed": "The budget could not be saved. Try again."
+        },
         "stateBody": {
           "DRAFT": "This agent has never been put into service. Its credentials are refused at registration until someone activates it.",
           "ACTIVE": "This agent's credentials are accepted at registration. Suspending it refuses them from the next request onward.",
@@ -7300,28 +7313,7 @@
           "PROVENANCE_WIDENED": "It now depends on a third-party supplier.",
           "MODEL_CHANGED": "The model behind it changed."
         },
-        "aboveCeilingBadge": "Above ceiling · needs {required}, capped at {ceiling}",
-        "withoutApproval": {
-          "asks": "A person approves what the agent asks for with this tool.",
-          "on": "Since {when}, what the agent asks for with this tool is made without an approval: on a work item it was handed, for the assignee who handed it over.",
-          "onlyOwner": "Only the workspace’s Owner can let it do without.",
-          "cannot": "It cannot do without yet:",
-          "stillAsks": "A person approves it all the same:",
-          "obstacle": {
-            "NO_POLICY_CARD": "the agent has no policy card",
-            "POLICY_CARD": "its policy card asks for an approval",
-            "NOT_ASSESSED": "its risk has not been assessed",
-            "RISK_TIER": "its risk tier asks for two approvers",
-            "AUTONOMY_LEVEL": "it is registered to run unattended, which asks for two approvers"
-          },
-          "turnOn": "Do without an approval",
-          "turnOff": "Ask for an approval again",
-          "confirmTitle": "Let the agent write without an approval?",
-          "confirmBody": "When the assignee of a work item hands it to this agent, what the agent asks for with {toolName} on that item, or on a new one beneath it, is made at once in the assignee’s name. Nobody sees it first. The item’s activity and the audit log say that the agent did it and that nobody approved it.",
-          "done": "{toolName} no longer asks for an approval",
-          "undone": "{toolName} asks for an approval again",
-          "failed": "This could not be changed. Try again."
-        }
+        "aboveCeilingBadge": "Above ceiling · needs {required}, capped at {ceiling}"
       },
       "coverage": {
         "summaryHeading": "Agentic risk coverage",
@@ -10477,7 +10469,6 @@
       "toolCalls": "Tool calls",
       "proposals": "Proposals",
       "proposalCounts": "{pending} waiting, {accepted} accepted, {rejected} rejected, {expired} expired",
-      "automatic": "Made without an approval: {count, plural, one {# proposal} other {# proposals}}.",
       "quarantined": "Held back by the output guard: {count, plural, one {# proposal} other {# proposals}}.",
       "module": {
         "CRM": "CRM",
@@ -14400,7 +14391,7 @@
       "accessMessage": "You do not have permission to review agent proposals. Contact your workspace administrator to request access.",
       "crumb": "Agent proposals",
       "title": "Agent proposals",
-      "description": "Proposals waiting for a person to decide: from an agent's propose tools, from Inflect's own workflow runs, from a request somebody composed, and finding proposals raised when internal audit dissents from a sampled workpaper. Approve to make the change; reject to discard it. Nothing listed here is written until a person approves.",
+      "description": "Proposals waiting for a person to decide: from an agent's propose tools, from Inflect's own workflow runs, from a request somebody composed, and finding proposals raised when internal audit dissents from a sampled workpaper. Approve to make the change; reject to discard it. Nothing is written until a person approves.",
       "approveFailed": "Failed to approve",
       "rejectFailed": "Failed to reject",
       "emptyTitle": "No pending proposals",
@@ -14480,28 +14471,12 @@
         "closed": "Review window closed",
         "closedNotice": "This proposal's review window closed on {date}, so it can no longer be approved or rejected. It leaves this queue when the overnight clean-up marks it expired, and is kept as the record that nobody decided it in time."
       },
-      "onPage": {
-        "decideBy": "Decide by {date}",
-        "approvals": "{recorded} of {required} approvals so far",
-        "approveKind": "Approve: {kind}",
-        "rejectKind": "Reject: {kind}",
-        "openInQueue": "Open it in the review queue",
-        "flagged": "The workspace's AI safety check marked this proposal, so it is decided in the review queue, which says why.",
-        "withheld": {
-          "PERSONAL_DATA": "The agent read personal data on the way to this proposal, so what it would change is shown and decided in the review queue alone.",
-          "SECRET": "This proposal seems to contain a password, a key or other confidential data, so what it would change is shown and decided in the review queue alone.",
-          "NOT_SEEN": "This proposal is about a record you cannot see. It is decided in the review queue."
-        }
-      },
       "decided": {
         "ACCEPTED": "Approved",
         "EDITED": "Approved with edits",
         "REJECTED": "Rejected",
-        "AUTOMATIC": "Made without an approval",
         "other": "Decided",
-        "notice": "This proposal has already been decided, so it can no longer be approved or rejected.",
-        "automatic": "The agent made this at once, as the person who gave it the work item. Nobody reviewed it.",
-        "automaticFor": "The agent made this at once, as {person}, who gave it the work item. Nobody reviewed it."
+        "notice": "This proposal has already been decided, so it can no longer be approved or rejected."
       },
       "truncated": "Showing the {shown} most recent pending proposals. More are waiting and are not listed here; the oldest appear as these are decided.",
       "kind": {
@@ -14675,7 +14650,7 @@
       "accessMessage": "You do not have permission to view agent runs. Contact your workspace administrator to request access.",
       "crumb": "Agent runs",
       "title": "Agent runs",
-      "description": "Multi-step agentic workflows. A change a run makes to this workspace is a proposal a person approves before it is applied, unless an Owner lets the agent use that tool without an approval. A write to a connected external system follows that connection's write mode, and at Automatic it is sent without a per-write approval.",
+      "description": "Multi-step agentic workflows. A change a run makes to this workspace is a proposal a person approves before it is applied. A write to a connected external system follows that connection's write mode, and at Automatic it is sent without a per-write approval.",
       "startWorkflow": "Start a workflow",
       "startFailed": "Failed to start",
       "resumeFailed": "Failed to resume",
@@ -14768,8 +14743,7 @@
           "REJECTED": "rejected",
           "EDITED": "accepted with edits",
           "QUARANTINED": "quarantined",
-          "EXPIRED": "expired",
-          "AUTOMATIC": "made without an approval"
+          "EXPIRED": "expired"
         },
         "scope": {
           "NONE": "no data",
@@ -16613,7 +16587,7 @@
         "effortHint": "How much the model reasons before it answers.",
         "maxTurnsHint": "The most model turns a run may take, from 1 to {max}.",
         "compactionHint": "When a run's next request would pass the threshold, the model summarises the earlier turns and the run carries on from the summary. The instructions, the skills it activated, refused calls, proposals and the last turn's results are always kept word for word. By default this happens at about {tokens} tokens. A version can turn it off or lower the threshold, never raise it.",
-        "deferralHint": "A call to a tool ticked here waits for a person: the run stops until the proposal it queued is approved or rejected in the proposals queue, then carries on with the decision. What is made without an approval stops no run. Only the version's own propose tools can wait, and a sub-agent cannot use one.",
+        "deferralHint": "A call to a tool ticked here waits for a person: the run stops until the proposal it queued is approved or rejected in the proposals queue, then carries on with the decision. Only the version's own propose tools can wait, and a sub-agent cannot use one.",
         "compactionThresholdLabel": "Threshold, in tokens",
         "compactionThresholdHint": "From {min} to {max} tokens.",
         "memoryHint": "Whether the agent recalls what it learnt in earlier runs, and keeps new things it learns. Memories belong to this agent alone. A version that uses memory also ticks recall_memory under Tools, which the agent must be granted.",
@@ -16621,7 +16595,7 @@
         "memoryRetentionHint": "A memory is deleted when this time has passed.",
         "memoryCategoriesLabel": "Kinds of memory",
         "memoryCategoriesHint": "What the agent recalls and keeps. The agent is told not to keep anything about a person’s private life or health.",
-        "outputKindHint": "A person decides each proposal, unless an Owner lets the agent use that tool without an approval.",
+        "outputKindHint": "Proposals are never applied by the agent. A person decides each one.",
         "triggersHint": "What may start a run of this profile.",
         "delegationHint": "Somebody hands it a work item in Islestone, and it starts at once.",
         "delegationLacksTool": "Without the tool {tool} the agent cannot read the work item, so nobody can hand it one.",
@@ -21500,8 +21474,6 @@
       "PM_DELEGATE_ENDED_STARTER_UNNAMED": "Agent session ended",
       "PM_DELEGATE_ENDED_ASKER": "Agent session ended",
       "PM_DELEGATE_ENDED_ASKER_UNNAMED": "Agent session ended",
-      "PM_DELEGATE_ENDED_PROPOSALS": "Agent session ended",
-      "PM_DELEGATE_ENDED_PROPOSALS_UNNAMED": "Agent session ended",
       "PM_DELEGATE_ENDED_PERSON": "Agent session ended",
       "PM_DELEGATE_ENDED_PERSON_UNNAMED": "Agent session ended",
       "PM_PAGE_MENTIONED": "You were mentioned on a page",
@@ -21678,7 +21650,6 @@
       "AGENT_PROPOSAL_APPROVAL_FAILED": "Agent proposal approval failed",
       "AGENT_PROPOSAL_APPROVAL_RECORDED": "Agent proposal approval recorded",
       "AGENT_PROPOSAL_APPROVED": "Agent proposal approved",
-      "AGENT_PROPOSAL_AUTOMATIC": "Agent proposal made without an approval",
       "AGENT_PROPOSAL_CREATED": "Agent proposal created",
       "AGENT_PROPOSAL_EXPIRED": "Agent proposal expired",
       "AGENT_PROPOSAL_QUARANTINED": "Agent proposal quarantined",
@@ -21712,8 +21683,7 @@
       "AGENT_SIGNING_DIRECTORY_VALIDITY_CHANGED": "Agent signing key directory validity changed",
       "AGENT_STARTING_FACTS_ADDED": "Agent starting facts added",
       "AGENT_SUSPENDED": "Agent suspended",
-      "AGENT_TOOL_AUTOMATIC_OFF": "Agent tool approval required again",
-      "AGENT_TOOL_AUTOMATIC_ON": "Agent tool approval waived",
+      "AGENT_TOKEN_BUDGET_SET": "Agent's own monthly token budget set",
       "AGENT_TOOL_GRANTED": "Agent tool granted",
       "AGENT_TOOL_REVOKED": "Agent tool revoked",
       "AGENT_TURN_CAPS_CHANGED": "Agent turn caps changed",
@@ -24225,8 +24195,6 @@
       "PM_DELEGATE_ENDED_STARTER_UNNAMED": "An agent stopped working on {label}: whoever handed it over may no longer hand work to agents.",
       "PM_DELEGATE_ENDED_ASKER": "The agent {agent} stopped working on {label}: the person whose rights it worked with may no longer hand work to agents.",
       "PM_DELEGATE_ENDED_ASKER_UNNAMED": "An agent stopped working on {label}: the person whose rights it worked with may no longer hand work to agents.",
-      "PM_DELEGATE_ENDED_PROPOSALS": "The agent {agent} no longer works on {label}. Its proposals that wait for a decision: {count}.",
-      "PM_DELEGATE_ENDED_PROPOSALS_UNNAMED": "An agent no longer works on {label}. Its proposals that wait for a decision: {count}.",
       "PM_DELEGATE_ENDED_PERSON": "{who} stopped the agent {agent} from working on {label}.",
       "PM_DELEGATE_ENDED_PERSON_UNNAMED": "{who} stopped an agent from working on {label}.",
       "PM_PAGE_MENTIONED": "{who} mentioned you on \"{page}\".",
@@ -24546,12 +24514,6 @@
         "population": "the signs of automation bias detected in the window",
         "includes": "bursts of bulk approvals, implausibly fast decisions, fast medians, reviewers who never reject, and second approvers that were required but not recorded",
         "excludes": "whether the proposal was ever actually read — the queue records decisions, never attention, and the report names that question as unobservable rather than guessing at it"
-      },
-      "automatic": {
-        "label": "Proposals made with no approval",
-        "population": "agent proposals made inside the window whose change was made at once, with no person deciding, because a workspace owner lets that agent use that tool so",
-        "includes": "only changes of the work item the agent was given by the person assigned to it",
-        "excludes": "every proposal a person decided: these are counted above and never here, so an approval rate says nothing about them"
       },
       "pending_now": {
         "label": "Proposals awaiting a decision",
@@ -30863,7 +30825,7 @@
           "nobody": "No agent",
           "search": "Search agents…",
           "handOverTitle": "Hand this work item to {agent}",
-          "handOverDescription": "The agent reads the item, works on it and writes back here. A person approves each change it asks for, unless the workspace’s Owner lets this agent make it at once. You can write to it and stop it at any time.",
+          "handOverDescription": "The agent reads the item, works on it and writes back here. It changes the item only by a proposal that a person approves. You can write to it and stop it at any time.",
           "replaces": "{agent} is working on this item now and will stop.",
           "becomesAssignee": "Nobody is assigned to this item, so it will be assigned to you: a person always answers for the work.",
           "ask": "What the agent should do",
@@ -30886,18 +30848,6 @@
           "earlierSessions": "Earlier agent sessions",
           "openProposal": "Open the proposal",
           "withProposal": "With a proposal that waits for approval or was decided",
-          "proposals": "Proposals that wait for a decision",
-          "proposedBy": "Proposed by {agent}",
-          "assigneeDecides": "The person this work item is assigned to decides this.",
-          "moreProposals": "{count, plural, one {# more proposal waits and is shown here once these are decided.} other {# more proposals wait and are shown here as these are decided.}}",
-          "proposal": {
-            "WAITING": "Its proposal waits for a decision",
-            "APPROVED": "Its proposal was approved by {who} on {date}",
-            "REJECTED": "Its proposal was rejected by {who} on {date}",
-            "EXPIRED": "Nobody decided its proposal in time",
-            "HELD_BACK": "Its proposal was held back by the workspace's AI safety check",
-            "AUTOMATIC": "Made at once, as {who}, and reviewed by nobody"
-          },
           "startsHere": "Starts at once",
           "worksElsewhere": "Works elsewhere, picks the work up when it looks",
           "startsAtOnce": "{agent} starts at once.",
@@ -30934,9 +30884,12 @@
             "NOT_RUNNABLE": "The agent is stopped or not active, or it has no approved version that a work item may start.",
             "TEXT_REFUSED": "The workspace's AI safety check held back what was written to it.",
             "BUDGET": "The workspace's agent budget for this month is used up.",
+            "AGENT_BUDGET": "The agent's own token budget for this month has no room for another run: it is used up, or held by runs that are still open.",
+            "GROUP_BUDGET": "The project's token budget for agents has no room for another run this month: it is used up, or held by runs that are still open.",
             "BUSY": "As many agents were working as this workspace allows.",
             "OTHER": "Something went wrong on our side. Hand the item over again, and tell an administrator if it keeps happening."
           },
+          "tokensUsed": "Used so far: {tokens, plural, one {# token} other {# tokens}}.",
           "kind": {
             "THOUGHT": "Note",
             "ACTION": "Action",
@@ -31059,14 +31012,29 @@
             "saved": "Due date saved",
             "save": "Save",
             "failed": "The due date could not be saved. Try again."
+          },
+          "tokenBudget": {
+            "open": "Agent budget",
+            "openNamed": "Agent budget of {name}",
+            "title": "Agent budget of {name}",
+            "description": "How many tokens agents may use in a month on this project's work items.",
+            "loadFailed": "The budget of this project could not be loaded.",
+            "used": "{used, plural, one {# token} other {# tokens}} used this month (UTC) by agents working on this project.",
+            "held": "Runs that are still open may use up to {held, plural, one {# token} other {# tokens}} more.",
+            "modeLabel": "Whether this project has a monthly token budget for agents",
+            "hint": "A run sets its own limit aside until it ends, up to {ceiling, number} tokens, so a budget is 0 or at least that. It counts for the project its work item was in when it started. A new budget decides whether the next run starts; a run at work goes on.",
+            "zero": "A budget of 0 refuses every new run on this project's work items.",
+            "elsewhere": "Only runs in this workspace are counted. What an agent that runs elsewhere spends there is not known here; the action limits on its policy card hold it.",
+            "save": "Save budget",
+            "saved": "Agent budget saved",
+            "failed": "The budget could not be saved. Try again."
           }
         },
         "activity": {
           "commented": "commented",
           "stateChangedFromTo": "moved this from {from} to {to}",
           "automation": "Automation: {name}",
-          "automationRuleGone": "a removed rule",
-          "byAgent": "{agent} for {person} (without an approval)"
+          "automationRuleGone": "a removed rule"
         },
         "relation": {
           "blocks": "Blocks",

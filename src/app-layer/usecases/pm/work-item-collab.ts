@@ -62,7 +62,7 @@ import { readWorkspaceLocale, workspaceTranslator } from '@/lib/i18n/workspace-t
 import { watchPhrase } from '@/lib/modules/pm/notification-sentences';
 import { commentAsRead } from '@/lib/pm/comment-email/comment-text';
 import { runInPmContext, runInPmReadContext } from '@/lib/pm/db-context';
-import type { AskedAgent, WritingAgent } from '@/lib/pm/delegate/types';
+import type { AskedAgent } from '@/lib/pm/delegate/types';
 import { agentIdsOf } from '@/lib/pm/mention-token';
 import { clampLimit, computeKeysetPage, decodeCursor, InvalidCursorError } from '@/lib/pm/pagination';
 import { isRefId } from '@/lib/pm/ref-id';
@@ -73,7 +73,7 @@ import { isTenantSystemUserId } from '@/lib/tenant-system-user';
 import { commentAttachmentsInTx, takeCommentUploadsInTx } from './attachment';
 import { recordAutomationEvent } from './automation-events';
 import { ringWatchers } from './bells';
-import { askedAgentsOf, writingAgentsOf } from './comment-agents';
+import { askedAgentsOf } from './comment-agents';
 import { askAgentInTx, cleanPrompt, followAsk, type AgentAsked } from './delegate-ask';
 import { answerShownInTx } from './field-set';
 import { itemTextFromInput, itemTextFromStored, NO_AGENTS, tokenAllowance, type AgentAllowance, type ItemText, type ItemTextInput } from './item-text';
@@ -109,7 +109,6 @@ export async function listComments(ctx: RequestContext, workItemId: string, quer
         const mentions = await MentionRepository.listForComments(db, ctx, page.items.map((c) => c.id));
         const attachments = await commentAttachmentsInTx(db, ctx, onItem(item.id), page.items, (c) => mayRemoveCommentFile(ctx, c, item));
         const asked = await askedAgentsOf(db, ctx, page.items.map((c) => c.id));
-        const wrote = await writingAgentsOf(db, ctx, page.items.map((c) => c.id));
         return {
             ...page,
             items: page.items.map(({ bodyJson, ...c }) => {
@@ -119,7 +118,6 @@ export async function listComments(ctx: RequestContext, workItemId: string, quer
                     body: itemTextFromStored(c.body, bodyJson, mentioned),
                     mentions: mentioned,
                     askedAgent: asked.get(c.id) ?? null,
-                    byAgent: wrote.get(c.id) ?? null,
                     attachments: attachments.get(c.id) ?? [],
                     affordances: commentAffordances(ctx, c, answer),
                 };
@@ -206,14 +204,13 @@ export async function addComment(
     ctx: RequestContext,
     workItemId: string,
     input: { body: ItemTextInput; uploadIds?: readonly string[] },
-    { first, inTx }: { first?: (db: PrismaTx) => Promise<void>; inTx?: (db: PrismaTx, created: { id: string }) => Promise<void> } = {},
+    { inTx }: { inTx?: (db: PrismaTx, created: { id: string }) => Promise<void> } = {},
 ) {
     await assertCanCommentOnWorkItems(ctx, workItemId);
     // An agent is picked, never spelled: its token in a plain string stays text.
     const text = cleanBody(ctx, input.body, () => typeof input.body !== 'string' && writesByHand(ctx));
     const agentId = await agentAskedBy(ctx, workItemId, text);
     const { created, mentions, attachments, ask } = await runInPmContext(ctx, async (db) => {
-        await first?.(db);
         const v = await visibleProjects(ctx, db);
         if (agentId) {
             // The item's row, as handing it over takes it: of two comments that ask, one follows the other.
@@ -520,27 +517,6 @@ async function automationsBehind(
     return new Map([...ruleOf].map(([id, ruleId]) => [id, { ruleId, name: names.get(ruleId) ?? null, linkable }]));
 }
 
-/** The agent an audit entry says made the change by itself (6.3e), or null. */
-function agentOfStamp(metadata: unknown): string | null {
-    const stamp = (metadata ?? {}) as { via?: unknown; agentId?: unknown };
-    return stamp.via === 'agent-automatic' && typeof stamp.agentId === 'string' ? stamp.agentId : null;
-}
-
-/** The agent behind each entry one wrote with nobody approving it (6.3e), by the entry's id: a change's own stamp, a comment's own row. */
-async function agentsBehind(
-    db: PrismaTx,
-    ctx: RequestContext,
-    entries: ReadonlyArray<{ kind: 'change' | 'comment'; id: string; metadataJson?: unknown }>,
-): Promise<Map<string, WritingAgent>> {
-    const wrote = await writingAgentsOf(db, ctx, entries.flatMap((e) => (e.kind === 'comment' ? [e.id] : [])));
-    const changed = entries.flatMap((e): Array<[string, string]> => {
-        const agentId = e.kind === 'change' ? agentOfStamp(e.metadataJson) : null;
-        return agentId ? [[e.id, agentId]] : [];
-    });
-    const names = await readModuleAgentNames(db, ctx, changed.map(([, agentId]) => agentId));
-    return new Map([...wrote, ...changed.map(([id, agentId]): [string, WritingAgent] => [id, { id: agentId, name: names.get(agentId) ?? null }])]);
-}
-
 /**
  * An item's Activity: its audit entries and its live comments, merged newest
  * first, one keyset page over `(createdAt, id)`. The item is checked first,
@@ -574,15 +550,13 @@ export async function getWorkItemActivity(ctx: RequestContext, workItemId: strin
         ].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime() || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0));
         const page = computeKeysetPage(merged, limit, ACTIVITY_ORDER);
         const automations = await automationsBehind(db, ctx, page.items);
-        const agents = await agentsBehind(db, ctx, page.items);
         // An agent has no name but the server's; read only where a comment on the page names one.
         const asked = await askedAgentsOf(db, ctx, page.items.flatMap((e) => (e.kind === 'comment' && agentIdsOf(e.comment.body).length > 0 ? [e.id] : [])));
         return {
             ...page,
             items: page.items.map((e) => {
                 const automation = automations.get(e.id);
-                const byAgent = agents.get(e.id);
-                const named = { ...(automation ? { automation } : {}), ...(byAgent ? { byAgent } : {}) };
+                const named = automation ? { automation } : {};
                 if (e.kind === 'comment') return { ...e, comment: { ...e.comment, askedAgent: asked.get(e.id) ?? null }, ...named };
                 const { metadataJson: _stamp, ...shown } = e; // The stamp stays here: the answer carries the rule it names.
                 void _stamp;

@@ -13,7 +13,7 @@ import { ModuleAgentUsageSection } from '@/app/t/[tenantSlug]/(app)/admin/ai-fea
 import en from '../../messages/en.json';
 
 const usage = en.admin.moduleAgentUsage;
-const ZERO = { pending: 0, accepted: 0, rejected: 0, expired: 0, quarantined: 0, automatic: 0 };
+const ZERO = { pending: 0, accepted: 0, rejected: 0, expired: 0, quarantined: 0 };
 
 afterEach(() => {
     swr.data = undefined;
@@ -41,7 +41,7 @@ it('shows each held module’s tools, agents, calls and proposals', () => {
                 toolsOffered: 4,
                 agentsGranted: 2,
                 toolCalls: 37,
-                proposals: { pending: 1, accepted: 5, rejected: 2, expired: 0, quarantined: 3, automatic: 7 },
+                proposals: { pending: 1, accepted: 5, rejected: 2, expired: 0, quarantined: 3 },
             },
             { module: 'ERP', access: 'FULL', toolsOffered: 0, agentsGranted: 0, toolCalls: 0, proposals: ZERO },
         ],
@@ -54,9 +54,6 @@ it('shows each held module’s tools, agents, calls and proposals', () => {
     expect(screen.getByTestId('module-agent-usage-calls-CRM')).toHaveTextContent('37');
     expect(screen.getByTestId('module-agent-usage-proposals-CRM')).toHaveTextContent('1 waiting, 5 accepted, 2 rejected, 0 expired');
     expect(screen.getByTestId('module-agent-usage-quarantined-CRM')).toBeInTheDocument();
-    // What was made without an approval is not among the accepted.
-    expect(screen.getByTestId('module-agent-usage-automatic-CRM')).toHaveTextContent('Made without an approval');
-    expect(screen.queryByTestId('module-agent-usage-automatic-ERP')).toBeNull();
     expect(screen.getByTestId('module-agent-usage-no-tools-ERP')).toHaveTextContent(usage.withoutToolsHint);
     expect(screen.queryByTestId('module-agent-usage-tools-ERP')).toBeNull();
 });

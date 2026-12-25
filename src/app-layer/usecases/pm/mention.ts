@@ -51,11 +51,10 @@ export interface MentionSource {
  * person's, audited with the key's id (A37b; Islestone's ADR 0020, rule 7).
  * Never an agent (nor a key bound to one, which holds nothing here), a job or
  * the workspace's system user, and not a person who approves an agent's
- * proposal: the write is theirs, its words are the agent's (6.2b). The less so
- * where nobody approved it (6.3e).
+ * proposal: the write is theirs, its words are the agent's (6.2b).
  */
 export function writesAsPerson(ctx: RequestContext): boolean {
-    if (ctx.pmVia?.via === 'agent-proposal' || ctx.pmVia?.via === 'agent-automatic') return false;
+    if (ctx.pmVia?.via === 'agent-proposal') return false;
     const ownKey = ctx.apiKeyModuleLimits?.PM !== undefined && ctx.agentId === undefined;
     return (isPersonContext(ctx) || ownKey) && !isTenantSystemUserId(ctx.userId);
 }

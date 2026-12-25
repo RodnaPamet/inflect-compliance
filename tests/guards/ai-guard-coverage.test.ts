@@ -161,13 +161,6 @@ const AI_GUARD_ENFORCEMENT: Readonly<Record<string, { symbol: string; why: strin
 };
 
 const AI_GUARD_EXEMPT: Readonly<Record<string, string>> = {
-    'src/app-layer/usecases/module-agent-proposals.ts':
-        "Imports `ai/guard`'s egress scanner to withhold a proposal that " +
-        "seems to carry a secret from the readers of a module's page " +
-        '(Islestone module 6.3e). It assembles no prompt and calls no model: ' +
-        'the text it reads was guarded when the agent proposed it, and it is ' +
-        'shown to a person or to nobody. `pm-delegate-proposals.test.ts` ' +
-        'asserts the withholding on real rows.',
     'src/app-layer/usecases/nis2-external-evaluation.ts':
         'Imports `ai/nis2-external-evaluation` only to ask whether a model is ' +
         'configured before a run is queued (#6288), and imports the feature gate ' +

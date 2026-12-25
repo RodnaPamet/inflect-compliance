@@ -557,17 +557,12 @@ export async function buildApprovalStatisticsReport(
     // `resolveProposalGuardState`, which is the rule the proposals page reads
     // row by row. Re-spelling `guardVerdict !== 'CLEAN'` here would be a second
     // copy of a rule whose whole point is that the column cannot be read alone.
-    const [pendingNow, automatic, guardTotal, guardFlagged, guardUnscanned] = await runInTenantContext(
+    const [pendingNow, guardTotal, guardFlagged, guardUnscanned] = await runInTenantContext(
         ctx,
         (db) =>
             Promise.all([
                 db.agentProposal.count({
                     where: { tenantId: ctx.tenantId, status: 'PENDING' },
-                }),
-                // What an agent wrote with nobody deciding (Islestone module
-                // 6.3e), by when it was made: the row names no review to date.
-                db.agentProposal.count({
-                    where: { tenantId: ctx.tenantId, status: 'AUTOMATIC', createdAt: { gte: window.since } },
                 }),
                 db.agentProposal.count({ where: { tenantId: ctx.tenantId } }),
                 db.agentProposal.count({
@@ -607,7 +602,6 @@ export async function buildApprovalStatisticsReport(
                     ? noPopulation('NO_DECIDED_PROPOSALS')
                     : measured(quality.reviewers.filter((r) => !r.estimates.reported).length),
             'approvals.bias_signals': measured(quality.signals.length),
-            'approvals.automatic': measured(automatic),
             'approvals.pending_now': measured(pendingNow),
             'approvals.sample_audits_answered': measured(sample.answered),
             'approvals.sample_audit_disagreement_rate':

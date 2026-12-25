@@ -391,19 +391,6 @@ export const METRIC_DEFINITIONS = {
                 'than guessing at it',
         ],
     },
-    'approvals.automatic': {
-        id: 'approvals.automatic',
-        label: 'Proposals made with no approval',
-        population:
-            'agent proposals made inside the window whose change was made at once, with no person ' +
-            'deciding, because a workspace owner lets that agent use that tool so',
-        moment: 'OVER_WINDOW',
-        includes: ['only changes of the work item the agent was given by the person assigned to it'],
-        excludes: [
-            'every proposal a person decided: these are counted above and never here, so an ' +
-                'approval rate says nothing about them',
-        ],
-    },
     'approvals.pending_now': {
         id: 'approvals.pending_now',
         label: 'Proposals awaiting a decision',

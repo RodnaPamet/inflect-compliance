@@ -7,7 +7,6 @@
  * in an agent session, asks there, and changes the item only by a proposal
  * somebody approves.
  */
-import type { ModuleProposalView } from '@/lib/modules/agent-proposal-view';
 import type { ModuleRunRefusal, ModuleRunState } from '@/lib/modules/agent-run-types';
 
 /** Where an agent session stands. The last three have ended. */
@@ -51,8 +50,6 @@ export const DELEGATE_LIMITS = {
     /** Sessions an item's read carries, newest first; a session's entries, the last ones. */
     sessionsShown: 10,
     entriesShown: 100,
-    /** Proposals of those sessions a read answers for, the newest (6.3e). */
-    proposalsShown: 500,
     /** An agent's live sessions one read of its tool carries. */
     heldShown: 50,
     /**
@@ -121,13 +118,6 @@ export interface AskedAgent {
     sessionId: string;
 }
 
-/** The agent that made a change or wrote a comment by itself, with the rights of the person named beside it and with nobody approving it (6.3e). */
-export interface WritingAgent {
-    id: string;
-    /** `null` once the agent has left the register. */
-    name: string | null;
-}
-
 export interface DelegateEntryDto {
     id: string;
     seq: number;
@@ -165,13 +155,15 @@ export interface DelegateSessionDto {
     runsHere: boolean;
     /** Its run that has not ended: where it stands, and its id for whoever may open agent runs. */
     run: { id: string | null; state: Exclude<ModuleRunState, 'ENDED'> } | null;
+    /**
+     * The tokens its runs here have used so far; the budgets of its agent and
+     * of the item's project count them (6.3f). `null` while there is nothing to
+     * say: it has had no run, its agent runs elsewhere, where the Platform
+     * counts nothing, or it is older than the Platform keeps its runs' requests.
+     */
+    tokensUsed: number | null;
     /** Why its run could not start: what ended the session (`NOT_STARTED`), or `BUSY` while it waits for a place. */
     startRefusal: ModuleRunRefusal | null;
-}
-
-/** What an agent proposed in a session (6.3e): how it stands, and, while it waits, what it would change. */
-export interface DelegateProposalDto extends ModuleProposalView {
-    sessionId: string;
 }
 
 /** What the item's page reads (`GET …/work-items/:id/delegate`). */
@@ -180,8 +172,6 @@ export interface WorkItemDelegateDto {
     delegate: { id: string; name: string | null; ready: boolean } | null;
     /** Newest first; the first is the live one while there is one. */
     sessions: DelegateSessionDto[];
-    /** What the entries of those sessions propose, in the order they were named (6.3e). */
-    proposals: DelegateProposalDto[];
-    /** What the reader may do here; `decide`: approve and reject what the item's agent proposes, as far as each proposal allows. */
-    affordances: { delegate: boolean; steer: boolean; decide: boolean };
+    /** What the reader may do here. */
+    affordances: { delegate: boolean; steer: boolean };
 }

@@ -183,37 +183,4 @@ describe('the declaration that diff expansion is unobservable rests on live fact
         // because "it appears" cannot tell a read from a leak.
         expect(usecase.match(/payloadJson/g) ?? []).toHaveLength(1);
     });
-
-    it("a module's own page renders the same diff with nothing to expand either", () => {
-        // THE THIRD MOUNT (Islestone module 6.3e): what a module's agent
-        // proposed, on the module's page. The review holds the same diff panel,
-        // and the page that mounts it folds its EARLIER SESSIONS away, so what
-        // waits for a decision has a section of its own outside that fold.
-        const review = codeOf(
-            functionBodyOf(
-                readFileSync(
-                    path.join(REPO_ROOT, 'src/components/agentic/ModuleProposalReview.tsx'),
-                    'utf8',
-                ),
-                'ModuleProposalReview',
-            ),
-        );
-        expect(review).toContain('<ProposalDiffPanel');
-        expect(review).not.toContain('JSON.stringify(payload');
-        expect(review).not.toContain('<Accordion');
-        expect(review).not.toContain('<details');
-        const page = readFileSync(
-            path.join(REPO_ROOT, 'src/components/pm/work-items/detail/DelegatePanel.tsx'),
-            'utf8',
-        );
-        const waiting = codeOf(functionBodyOf(page, 'WaitingProposals'));
-        expect(waiting).toContain('<ModuleProposalReview');
-        expect(waiting).not.toContain('<Accordion');
-        expect(waiting).not.toContain('<details');
-        // The section stands before the fold, once, and nowhere inside it.
-        const panel = codeOf(functionBodyOf(page, 'DelegatePanel'));
-        expect(panel.match(/<WaitingProposals/g) ?? []).toHaveLength(1);
-        expect(panel.indexOf('<WaitingProposals')).toBeLessThan(panel.indexOf('<details'));
-        expect(codeOf(page).match(/<ModuleProposalReview/g) ?? []).toHaveLength(1);
-    });
 });

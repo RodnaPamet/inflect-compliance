@@ -1282,19 +1282,6 @@ enum SuggestionItemStatus {
   /// widen-the-domain-not-the-behaviour trade QUARANTINED made above.
   EXPIRED
 
-  /// Reachable only on `AgentProposal`, and TERMINAL once its write is made.
-  /// The write was made at once, with no person deciding (Islestone module
-  /// 6.3e): an Owner lets this agent use this tool so, on the item its own
-  /// assignee gave it. `automaticForUserId` names that person, whom the write
-  /// was made as and who is no approver.
-  ///
-  /// A value of its own, not ACCEPTED with nobody beside it, for the reason
-  /// EXPIRED is not REJECTED: ACCEPTED says that a person said yes, and every
-  /// page, report and statistic that counts approvals goes on being true.
-  ///
-  /// Shared with `RiskSuggestionItem`, which never writes it.
-  AUTOMATIC
-
   @@schema("public")
 }
 

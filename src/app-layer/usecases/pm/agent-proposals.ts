@@ -24,12 +24,6 @@
  * What the approver makes says where it came from (`pmVia`: `agent-proposal`
  * and the proposal's id, on every audit entry), and its text mentions nobody:
  * the words are an agent's, and a mention is a person's own act.
- *
- * One nobody decided (6.3e) goes the same way, as the person the agent works
- * for: `at.automatic` names the agent, which every entry and the comment then
- * name beside them (`pmVia`: `agent-automatic`). Whether it may still be made so
- * is asked again inside each write, so an item reassigned a moment before is
- * refused and the proposal waits.
  */
 import { assertCanCommentOnWorkItems, assertCanCreateWorkItem, assertCanReadWorkItems } from '@/app-layer/policies/pm/work-item';
 import { cycleLabel } from '@/app-layer/domain/pm/cycle';
@@ -44,7 +38,6 @@ import { WorkItemTypeRepository } from '@/app-layer/repositories/pm/WorkItemType
 import type { RequestContext } from '@/app-layer/types';
 import type { PrismaTx } from '@/lib/db-context';
 import { badRequest, ConflictError, notFound } from '@/lib/errors/types';
-import type { ProposalCarriedOut } from '@/lib/modules/agent-proposal-types';
 import { DESCRIPTION_BEFORE_MAX } from '@/lib/modules/pm/agent-proposals';
 import type {
     AssignmentProposal,
@@ -64,7 +57,6 @@ import { sanitizePlainText } from '@/lib/security/sanitize';
 
 import { resolveApiWorkItemId } from './api-v1';
 import { assertCycleTakesItems } from './cycle';
-import { assertStillAutomatic } from './delegate-automatic';
 import { assertFieldWrite, checkCreate, ESTIMATE_UNIT_IF_RULED, loadFieldSet } from './field-set';
 import { assertMilestoneOfProject } from './milestone';
 import {
@@ -82,7 +74,6 @@ import {
 } from './work-item';
 import { assertReviewAllowsDone } from './work-item-review-defaults';
 import { addComment } from './work-item-collab';
-import { lockWorkItemGraph } from './work-item-graph-lock';
 import { assertProjectWritable, assertStartNotAfterDue, dateOnly, keyOf, loadWritableItem, parseDateOnly } from './work-item-shared';
 
 /** 409: a value the change was made against is no longer what the item holds. */
@@ -93,11 +84,8 @@ export const PM_DESCRIPTION_FORMATTED = 'PM_DESCRIPTION_FORMATTED' as const;
 /** 400: the description is longer than a reviewer is shown whole beside the new one. */
 export const PM_DESCRIPTION_TOO_LONG = 'PM_DESCRIPTION_TOO_LONG' as const;
 
-/** The approver's context, or that of the person the agent works for where nobody decided, marked with the proposal it carries out. */
-const carryingOut = (ctx: RequestContext, { proposalId: agentProposalId, automatic }: ProposalCarriedOut): RequestContext => ({
-    ...ctx,
-    pmVia: automatic ? { via: 'agent-automatic', agentProposalId, agentId: automatic.agentId } : { via: 'agent-proposal', agentProposalId },
-});
+/** The approver's context, marked with the proposal it carries out. */
+const carryingOut = (ctx: RequestContext, agentProposalId: string): RequestContext => ({ ...ctx, pmVia: { via: 'agent-proposal', agentProposalId } });
 
 /** A text as the queue stores it, so what an item holds now compares with what a proposal read. */
 const asStored = (text: string | null | undefined): string | null => (text ? sanitizePlainText(text) : null) || null;
@@ -195,20 +183,15 @@ export async function assertWorkItemProposalStillStands(ctx: RequestContext, p: 
 }
 
 /** Make the proposed work item as the approver, once. */
-export async function makeProposedWorkItem(ctx: RequestContext, p: WorkItemProposal, at: ProposalCarriedOut): Promise<string> {
+export async function makeProposedWorkItem(ctx: RequestContext, p: WorkItemProposal, proposalId: string): Promise<string> {
     await assertCanCreateWorkItem(ctx);
-    const as = carryingOut(ctx, at);
+    const as = carryingOut(ctx, proposalId);
     const input = createInputOf(p);
     return inCreateTurn(as, input, async (db) => {
-        const made = await PmProposalResultRepository.find(db, as, at.proposalId);
+        const made = await PmProposalResultRepository.find(db, as, proposalId);
         if (made) return made.workItemId;
-        if (at.automatic) {
-            // The graph's turn before any row, as every create beneath an item takes it.
-            if (p.parent) await lockWorkItemGraph(db, as.tenantId);
-            await assertStillAutomatic(db, as, p.parent?.id ?? null, at.automatic, { hold: true });
-        }
         const { id } = await createWorkItemInTx(db, as, input);
-        await PmProposalResultRepository.record(db, as, at.proposalId, { workItemId: id, automaticAgentId: at.automatic?.agentId });
+        await PmProposalResultRepository.record(db, as, proposalId, { workItemId: id });
         return id;
     });
 }
@@ -342,15 +325,10 @@ export async function assertWorkItemChangeStillStands(ctx: RequestContext, p: Wo
 }
 
 /** Make the change as the approver, against the version it was checked on; a change the item already shows is done. */
-export async function applyProposedWorkItemChange(ctx: RequestContext, p: WorkItemChangeProposal, at: ProposalCarriedOut): Promise<string> {
-    const as = carryingOut(ctx, at);
+export async function applyProposedWorkItemChange(ctx: RequestContext, p: WorkItemChangeProposal, proposalId: string): Promise<string> {
+    const as = carryingOut(ctx, proposalId);
     const { id } = p.workItem;
-    const { change, version } = await runInPmContext(as, async (db) => {
-        const remaining = await remainingChange(db, as, p);
-        // After the version was read: whatever changes the item from here on, its assignee too, fails the write below.
-        if (at.automatic && Object.keys(remaining.change).length > 0) await assertStillAutomatic(db, as, id, at.automatic);
-        return remaining;
-    });
+    const { change, version } = await runInPmContext(as, (db) => remainingChange(db, as, p));
     if (change.status) {
         await setWorkItemState(as, id, { stateId: change.status.to.id }, version);
     } else if (Object.keys(change).length > 0) {
@@ -408,13 +386,9 @@ export async function assertAssignmentStillStands(ctx: RequestContext, p: Assign
     });
 }
 
-export async function applyProposedAssignment(ctx: RequestContext, p: AssignmentProposal, at: ProposalCarriedOut): Promise<string> {
-    const as = carryingOut(ctx, at);
-    const { to, version } = await runInPmContext(as, async (db) => {
-        const remaining = await remainingAssignment(db, as, p);
-        if (at.automatic && remaining.version !== null) await assertStillAutomatic(db, as, p.workItem.id, at.automatic);
-        return remaining;
-    });
+export async function applyProposedAssignment(ctx: RequestContext, p: AssignmentProposal, proposalId: string): Promise<string> {
+    const as = carryingOut(ctx, proposalId);
+    const { to, version } = await runInPmContext(as, (db) => remainingAssignment(db, as, p));
     if (version !== null) await assignWorkItem(as, p.workItem.id, { assigneeId: to }, version);
     return p.workItem.id;
 }
@@ -435,15 +409,13 @@ export async function assertCommentStillStands(ctx: RequestContext, p: CommentPr
 }
 
 /** Post the comment as the approver's own, once. */
-export async function makeProposedComment(ctx: RequestContext, p: CommentProposal, at: ProposalCarriedOut): Promise<string> {
+export async function makeProposedComment(ctx: RequestContext, p: CommentProposal, proposalId: string): Promise<string> {
     await assertCanCommentOnWorkItems(ctx, p.workItem.id);
-    const as = carryingOut(ctx, at);
-    const { proposalId, automatic } = at;
+    const as = carryingOut(ctx, proposalId);
     const made = await runInPmContext(as, (db) => PmProposalResultRepository.find(db, as, proposalId));
     if (made?.commentId) return made.commentId;
     const comment = await addComment(as, p.workItem.id, { body: p.comment }, {
-        first: automatic ? (db) => assertStillAutomatic(db, as, p.workItem.id, automatic, { hold: true }) : undefined,
-        inTx: (db, created) => PmProposalResultRepository.record(db, as, proposalId, { workItemId: p.workItem.id, commentId: created.id, automaticAgentId: automatic?.agentId }),
+        inTx: (db, created) => PmProposalResultRepository.record(db, as, proposalId, { workItemId: p.workItem.id, commentId: created.id }),
     });
     return comment.id;
 }

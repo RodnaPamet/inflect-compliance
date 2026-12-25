@@ -169,13 +169,6 @@ beforeAll(async () => {
     for (const status of ['PENDING', 'PENDING', 'ACCEPTED', 'EDITED', 'REJECTED', 'EXPIRED', 'QUARANTINED'] as const) {
         await moduleProposal(status);
     }
-    // One made at once is counted by itself: nobody accepted it (Islestone module 6.3e).
-    await prisma.agentProposal.create({
-        data: {
-            tenantId: A, agentId: seller, kind: 'MODULE', sourceModule: 'CRM', moduleAction: 'task', status: 'AUTOMATIC',
-            automaticForUserId: users.eli, guardVerdict: 'CLEAN', requiredApprovals: 1, payloadJson: JSON.stringify({ title: 'made' }),
-        },
-    });
     // A legacy proposal is not CRM's.
     await prisma.agentProposal.create({
         data: { tenantId: A, agentId: seller, kind: 'RISK', status: 'PENDING', payloadJson: JSON.stringify({ title: 'risk' }) },
@@ -215,7 +208,7 @@ describe('in a workspace holding CRM', () => {
                 toolsOffered: 4,
                 agentsGranted: 2,
                 toolCalls: 3,
-                proposals: { pending: 2, accepted: 2, rejected: 1, expired: 1, quarantined: 1, automatic: 1 },
+                proposals: { pending: 2, accepted: 2, rejected: 1, expired: 1, quarantined: 1 },
             },
         ]);
         // No agent, person or tool name leaves the read.
@@ -231,7 +224,7 @@ describe('in a workspace holding CRM', () => {
                 toolCalls: 0,
                 // A grant is standing authority, not an event in the window.
                 agentsGranted: 2,
-                proposals: { pending: 0, accepted: 0, rejected: 0, expired: 0, quarantined: 0, automatic: 0 },
+                proposals: { pending: 0, accepted: 0, rejected: 0, expired: 0, quarantined: 0 },
             }),
         ]);
     });

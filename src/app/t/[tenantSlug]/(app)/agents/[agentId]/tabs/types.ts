@@ -78,6 +78,17 @@ export interface RegistryWritableTabProps extends AgentTabProps {
     canManageRegistry: boolean;
 }
 
+/** Overview, which also sets the agent's own monthly token budget. */
+export interface OverviewTabProps extends RegistryWritableTabProps {
+    /**
+     * Every gate setting a budget passes, the workspace's and an agent's alike
+     * (`agentRegisterAffordances`' `canAdminister`): the edge,
+     * `admin.agent_registry` and `assertAgentGovernanceAdmin`. Absent, the card
+     * shows the budget and offers no change.
+     */
+    canSetBudget?: boolean;
+}
+
 /** Policy card. Gated by `admin.agent_policy_card` — the GET too. */
 export interface PolicyCardTabProps extends AgentTabProps {
     /**
@@ -100,12 +111,6 @@ export interface ToolsTabProps extends AgentTabProps {
      * assumed. Defaults to true for a caller that predates it.
      */
     canReadRegistry?: boolean;
-    /**
-     * The reader is the workspace's Owner, who alone may let the agent use a
-     * tool without an approval (Islestone module 6.3e): the three questions
-     * `letAgentToolWriteAutomatically` asks, answered on the server.
-     */
-    canWaiveApproval?: boolean;
 }
 
 /** Circuit breaker. */

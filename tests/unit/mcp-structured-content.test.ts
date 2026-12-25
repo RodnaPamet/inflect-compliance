@@ -6,12 +6,11 @@
 import { READ_TOOLS } from '@/lib/mcp/tools/registry';
 import {
     conformsToOutputSchema,
-    PROPOSE_OR_MAKE_OUTPUT_SCHEMA,
     PROPOSE_OUTPUT_SCHEMA,
     READ_TOOL_OUTPUT_SCHEMAS,
     structuredResultOf,
 } from '@/lib/mcp/tool-output-schemas';
-import { PROPOSE_MADE_FIELDS, PROPOSE_RESULT_FIELDS } from '@/lib/mcp/tools/propose-tools';
+import { PROPOSE_RESULT_FIELDS } from '@/lib/mcp/tools/propose-tools';
 
 describe('every read tool of ours declares an outputSchema', () => {
     const toolNames = READ_TOOLS.map((t) => t.name).sort();
@@ -32,14 +31,6 @@ describe('every read tool of ours declares an outputSchema', () => {
     it('the propose schema names exactly the fields a propose call answers', () => {
         expect(Object.keys(PROPOSE_OUTPUT_SCHEMA.properties).sort()).toEqual([...PROPOSE_RESULT_FIELDS].sort());
         expect([...(PROPOSE_OUTPUT_SCHEMA.required ?? [])].sort()).toEqual([...PROPOSE_RESULT_FIELDS].sort());
-    });
-
-    it('and a tool that may make an item at once describes the two more, and requires neither', () => {
-        expect(Object.keys(PROPOSE_OR_MAKE_OUTPUT_SCHEMA.properties).sort()).toEqual([...PROPOSE_RESULT_FIELDS, ...PROPOSE_MADE_FIELDS].sort());
-        expect(PROPOSE_OR_MAKE_OUTPUT_SCHEMA.required).toEqual(PROPOSE_OUTPUT_SCHEMA.required);
-        const waits = { proposed: 1, quarantined: 0, kind: 'MODULE', proposalIds: ['p1'], quarantinedProposalIds: [], message: 'm' };
-        expect(conformsToOutputSchema(waits, PROPOSE_OR_MAKE_OUTPUT_SCHEMA)).toBe(true);
-        expect(conformsToOutputSchema({ ...waits, made: 1, madeProposalIds: ['p2'] }, PROPOSE_OR_MAKE_OUTPUT_SCHEMA)).toBe(true);
     });
 });
 

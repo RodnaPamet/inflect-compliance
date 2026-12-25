@@ -30,7 +30,7 @@
 import { runInTenantContext } from '@/lib/db-context';
 import { runInGlobalContext } from '@/lib/db/rls-middleware';
 import { MODULE_STOP_MESSAGE, OPERATOR_ABORT_MESSAGE } from '@/lib/agentic/drivers/run-settlement';
-import type { ModuleRunOutcome, ModuleRunResult } from '@/lib/modules/agent-run-types';
+import { MODULE_AGENT_RUN_RETENTION_DAYS, type ModuleRunOutcome, type ModuleRunResult } from '@/lib/modules/agent-run-types';
 import { MODULE_AGENT_RUN_HANDLERS } from '@/lib/modules/agent-runs';
 import { recordModuleAgentRunResult } from '@/lib/observability/integration-metrics';
 import { logger } from '@/lib/observability/logger';
@@ -55,8 +55,6 @@ export const RESULT_BACKOFF_MS: readonly number[] = [
 /** Attempts before a result is given up: the first, and one after each wait. */
 export const RESULT_MAX_ATTEMPTS = RESULT_BACKOFF_MS.length + 1;
 
-/** How long a closed request is kept: what a module may still ask about, and what an operator reads after an incident. */
-export const MODULE_AGENT_RUN_RETENTION_DAYS = 90;
 /** Closed rows one sweep deletes. */
 const DELETE_BATCH = 1000;
 /** A run queues at most this many proposals (`ENGINE_MAX_PROPOSALS_PER_RUN`). */
@@ -218,7 +216,7 @@ async function resultOf(sys: RequestContext, id: string, row: Request): Promise<
         proposals: await db.agentProposal.findMany({
             where: { tenantId: sys.tenantId, runId },
             orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
-            select: { id: true, rationale: true, status: true },
+            select: { id: true, rationale: true },
             take: PROPOSALS_MAX,
         }),
         elsewhere: (await runsWithPersonalDataBeyond(db, sys.tenantId, [runId], module)).has(runId),
@@ -232,7 +230,7 @@ async function resultOf(sys: RequestContext, id: string, row: Request): Promise<
         ...ended,
         // A reason is the agent's prose like the answer, and may repeat what the
         // answer may not. It was scanned as a tool's argument when it was written.
-        proposals: proposals.map((p) => ({ id: p.id, rationale: elsewhere ? null : p.rationale, automatic: p.status === 'AUTOMATIC' })),
+        proposals: elsewhere ? proposals.map((p) => ({ id: p.id, rationale: null })) : proposals,
     };
 }
 

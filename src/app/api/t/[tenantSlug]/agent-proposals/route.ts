@@ -34,7 +34,6 @@ function toWire(p: StoredProposal) {
         proposedBySessionRef: p.proposedBySessionRef,
         reviewedByUserId: p.reviewedByUserId,
         reviewedAt: p.reviewedAt,
-        automaticForUserId: p.automaticForUserId,
         createdEntityId: p.createdEntityId,
         agentId: p.agentId,
         policyCardVersion: p.policyCardVersion,

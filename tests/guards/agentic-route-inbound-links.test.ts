@@ -307,6 +307,9 @@ const AGENTIC_API_ROUTES: readonly string[] = [
     // #3777 — the FIRST capacity axis, the monthly token budget, which had a
     // reader and no writer. Set beside the cap on the register page.
     't/[tenantSlug]/admin/agents/budget/route.ts',
+    // Islestone module 6.3f: one agent's own monthly token budget, set in the
+    // card "Tokens this month" of its Overview tab (AgentTokensCard).
+    't/[tenantSlug]/admin/agents/[agentId]/budget/route.ts',
     // Morpheus 1.3 — the behaviour fingerprint's panel on the agent Overview
     // (BehaviourFingerprintCard) reads and posts here.
     't/[tenantSlug]/admin/agents/[agentId]/behaviour-fingerprint/route.ts',
@@ -318,12 +321,6 @@ const AGENTIC_API_ROUTES: readonly string[] = [
     't/[tenantSlug]/admin/agents/[agentId]/route.ts',
     't/[tenantSlug]/admin/agents/[agentId]/status/route.ts',
     't/[tenantSlug]/admin/agents/[agentId]/tools/route.ts',
-    // Whether the agent may use one of its proposing tools without an approval
-    // (Islestone module 6.3e). A path of its own because turning it on takes the
-    // Owner's key and turning it off the tools' key, and `ROUTE_PERMISSIONS`
-    // tells the two apart by path and method. Its buttons stand on the grant's
-    // row of the agent's Tools tab.
-    't/[tenantSlug]/admin/agents/[agentId]/tools/automatic/route.ts',
     // #3698 — the two-step agent ownership transfer. API-only until its panel on
     // the agent overview ships (propose, the pending banner, accept or decline
     // for the person named). It is the ONLY way an agent's owner moves after

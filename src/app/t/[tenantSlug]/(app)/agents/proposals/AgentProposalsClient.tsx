@@ -93,8 +93,6 @@ export interface ProposalRow {
      * Absent reads as false, for a row built before the field existed.
      */
     runWaits?: boolean;
-    /** Of a proposal made with nobody deciding: the name of the person it was made as, or null once they are gone. */
-    madeForName?: string | null;
     /**
      * The agentic output guard's verdict on this proposal's content.
      *
@@ -224,12 +222,10 @@ function isDecided(p: Pick<ProposalRow, 'status'>): boolean {
 }
 
 /** The badge a decided proposal wears, by its stored status. */
-const DECIDED_BADGE: Record<string, { variant: 'success' | 'neutral' | 'info'; key: string }> = {
+const DECIDED_BADGE: Record<string, { variant: 'success' | 'neutral'; key: string }> = {
     ACCEPTED: { variant: 'success', key: 'proposals.decided.ACCEPTED' },
     EDITED: { variant: 'success', key: 'proposals.decided.EDITED' },
     REJECTED: { variant: 'neutral', key: 'proposals.decided.REJECTED' },
-    // Not a verdict, so not a verdict's tone: nobody looked at it before it was made.
-    AUTOMATIC: { variant: 'info', key: 'proposals.decided.AUTOMATIC' },
 };
 
 function decisionBadgeFor(
@@ -932,11 +928,7 @@ export function AgentProposalsClient({
                                             data-testid={`proposal-decided-action-${p.id}`}
                                             className="text-xs text-content-subtle"
                                         >
-                                            {p.status !== 'AUTOMATIC'
-                                                ? t('proposals.decided.notice')
-                                                : p.madeForName
-                                                  ? t('proposals.decided.automaticFor', { person: p.madeForName })
-                                                  : t('proposals.decided.automatic')}
+                                            {t('proposals.decided.notice')}
                                         </span>
                                     ) : p.windowClosed ? (
                                         <span
