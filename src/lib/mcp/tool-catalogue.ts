@@ -82,6 +82,25 @@ export const MCP_MODULE_READ_TOOL_NAMES = {
  */
 export const MCP_OWN_RECORD_TOOL_NAMES: readonly string[] = ['pm_list_delegated_work', 'pm_get_delegated_work', 'pm_report_delegated_work'];
 
+/**
+ * A module's read tools for a person alone (Islestone module 6.4e), by the
+ * module that declares them: `MODULE_PERSON_TOOLS` in `registry.ts`, by name.
+ * The in-product assistant offers them to somebody signed in who asks it, and
+ * nothing else is: `mayUsePersonTools` (`person-tools.ts`) is the rule and
+ * says why.
+ *
+ * Out of `MCP_TOOL_NAMES`, so `/api/mcp` does not know them, the register
+ * grants none, no policy card or run profile names one and no API key's scope
+ * opens one. `moduleOfMcpTool` does know them: what they return is the
+ * module's, and is recorded and drawn as such.
+ */
+export const MCP_MODULE_PERSON_TOOL_NAMES = {
+    PM: ['pm_get_analytics', 'pm_get_cycle_progress', 'pm_get_forecast', 'pm_search_pages', 'pm_get_page'],
+} as const satisfies Readonly<Partial<Record<keyof typeof MCP_MODULE_READ_TOOL_NAMES, readonly string[]>>>;
+
+const MODULE_PERSON_TOOL_NAMES: Readonly<Partial<Record<string, readonly string[]>>> = MCP_MODULE_PERSON_TOOL_NAMES;
+const MODULE_PERSON_TOOL_NAME_LIST: readonly string[] = Object.values(MCP_MODULE_PERSON_TOOL_NAMES).flat();
+
 type ModuleReadToolName = (typeof MCP_MODULE_READ_TOOL_NAMES)[keyof typeof MCP_MODULE_READ_TOOL_NAMES][number];
 
 const MODULE_READ_TOOL_NAME_LIST: readonly string[] = Object.values(MCP_MODULE_READ_TOOL_NAMES).flat();
@@ -115,15 +134,15 @@ export function isModuleProposeTool(name: string): boolean {
 }
 
 /**
- * The module whose tool this is (`CRM`, `ERP`, `PM`), read or propose, or
- * `null` for one of the legacy product's tools or a name this build does not
- * know.
+ * The module whose tool this is (`CRM`, `ERP`, `PM`), read, propose or a
+ * person's alone, or `null` for one of the legacy product's tools or a name
+ * this build does not know.
  */
 export function moduleOfMcpTool(name: string): keyof typeof MCP_MODULE_READ_TOOL_NAMES | null {
     for (const moduleId of Object.keys(MCP_MODULE_READ_TOOL_NAMES) as (keyof typeof MCP_MODULE_READ_TOOL_NAMES)[]) {
         const reads: readonly string[] = MCP_MODULE_READ_TOOL_NAMES[moduleId];
         const proposes: readonly string[] = MCP_MODULE_PROPOSE_TOOL_NAMES[moduleId];
-        if (reads.includes(name) || proposes.includes(name)) return moduleId;
+        if (reads.includes(name) || proposes.includes(name) || MODULE_PERSON_TOOL_NAMES[moduleId]?.includes(name)) return moduleId;
     }
     return null;
 }
@@ -206,6 +225,7 @@ export function isGrantableAgentTool(name: string): boolean {
 export function mcpToolCapabilityClass(name: string): 'read' | 'propose' {
     return MCP_READ_TOOL_NAMES.includes(name as (typeof MCP_READ_TOOL_NAMES)[number]) ||
         MODULE_READ_TOOL_NAME_LIST.includes(name) ||
+        MODULE_PERSON_TOOL_NAME_LIST.includes(name) ||
         isRunBoundTool(name)
         ? 'read'
         : 'propose';

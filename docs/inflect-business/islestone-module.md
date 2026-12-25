@@ -6940,6 +6940,54 @@ As built (6.4d, everyone who should have it):
   settings page says who shares it and how many it is, and only an operator can raise it, for every
   workspace at once. A number of its own for each workspace, or for the module, is left.
 
+As built (6.4e, it reads figures and pages):
+
+- **Five read tools, for a person alone**: `pm_get_analytics` (counts, throughput, durations, flow, a burn-up),
+  `pm_get_cycle_progress`, `pm_get_forecast`, `pm_search_pages` and `pm_get_page`. They are ordinary tools of
+  the one funnel, with the permission keys of the pages (`pm_analytics.view`, `pm_cycles.view`,
+  `pm_pages.view`), the same guards and the same audit row.
+- **Question 4 is one function**, `mayUsePersonTools` in `src/lib/mcp/person-tools.ts`: the assistant's own
+  call, for somebody signed in. It is asked where the tools are listed and where a name is resolved, so a key,
+  a registered agent, a run (one a person started too), a schedule and `/api/mcp` neither see nor call one.
+  The names stand in a list of their own (`MCP_MODULE_PERSON_TOOL_NAMES`), so nothing that walks what an agent
+  may be given meets them, and the scopes they name are ones no key can be given. The file says what to move
+  to open one to agents.
+- **No second calculation.** `usecases/pm/assistant-analytics.ts` calls the pages' own reads and writes them
+  out: each number with its unit, its period and what it counts, "not enough history" in the pages' own words, and a
+  forecast with its chances and assumptions. The draws of a forecast follow from its filters, so it is asked as
+  the page that shows it asks it: with a cycle's team and a milestone's project where nothing else narrows it, and read
+  through `parseForecastQuery` as an address is. The dates are the page's. Of an archived project it says that its open
+  work is not counted.
+- **Decision 332 is kept by what the tools take.** No filter names a person or takes words, and the time people
+  keep others waiting is not read, so a ranking cannot be asked for one person at a time. A figure says nothing
+  of who does the work; it holds the names of records and the titles of the ten items longest in progress. The rules say it as well, to everybody the module's assistant answers.
+- **An id nobody sees is refused**, not counted as nought: nought would be an answer that looks true. The answer
+  says by name what the figures are over.
+- **A page's text** is what the export (A27c) writes, as the person may read it now: "No access" for what they may
+  not see, a canvas as its shapes' texts, items and pages named without addresses and listed beside the text
+  with their ids. The words stand as they were written (`pageToReadingText`), without the export's escapes, marks
+  and link addresses: the guard on the way to a model did not know an escaped secret or a bold letter in an order, and
+  took the id in an ordinary SharePoint link for a secret, which ended the turn. It comes in pieces under 24,000 bytes, cut after a line, each saying where the next begins.
+  A longer result would lose its end, and with it the mark that says whose words these are. The tool call
+  is audited; it is not recorded as an export, because nobody is handed a copy of the page.
+- **Links.** A page whose text was read is linked below the answer, named or not (`read` on a seen record),
+  with the title the person may see at that moment. Figures link the pages that show them (`viewsIn`, `views` in
+  the `records` event). The Analytics page takes no filters from its address, so figures over one record link
+  that record's page beside it; a forecast over filters links the work items with those filters. Two links of a
+  kind that nothing on screen would tell apart are both left out.
+- **First questions**: one about the pace on Analytics, one about the end of a cycle's work, one that sums up the
+  page a person is on, each only for a person who holds its key.
+- **What reaches the model provider** grows by the text of pages (`docs/sub-processors.md`).
+- **No switch of its own.** Who has the assistant in the module has these tools as far as their role reads the
+  pages; the daily number is the same.
+- **Left**: goals and initiatives have no list tool, so figures over one are for a person who stands on its page.
+  A dashboard is neither read nor changed.
+- **Found, and left for a change of its own**: every tool's description and schema are pinned in a workspace on
+  first use, and a changed one is refused there until an administrator approves it. The page that approves reads
+  `allToolDefinitions` (`src/lib/mcp/tool-definitions.ts`), which holds the built-in tools and no module's, these
+  five included. Until that is closed, a changed word in a module tool's description closes the tool for good in
+  each workspace that has used it.
+
 Plan (6.5, the knowledge index), written 2026-12-25:
 
 - **PM's text goes into the Platform's knowledge store**, not a second one: what an item and its

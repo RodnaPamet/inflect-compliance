@@ -17,6 +17,7 @@ import { useMayOpenProposalQueue } from '@/components/agentic/use-proposal-queue
 import { proposalKindLabelKey } from '@/lib/agentic/proposal-labels';
 import { MCP_OWN_RECORD_TOOL_NAMES, MCP_PROPOSE_TOOL_NAMES, MCP_READ_TOOL_NAMES, moduleOfMcpTool } from '@/lib/mcp/tool-catalogue';
 import { MODULE_ASSISTANTS } from '@/lib/modules/assistant';
+import type { GrantedModuleId } from '@/lib/modules/gate';
 import { useTenantContext } from '@/lib/tenant-context-provider';
 
 import type { AssistantTurnState } from './use-assistant-stream';
@@ -50,6 +51,8 @@ export interface AssistantWords {
     tool(name: string): string;
     /** The line while it runs. */
     calling(name: string): string;
+    /** The link to a page an answer's figures are on, or `null` for a page this build has no words for. */
+    view(module: GrantedModuleId, key: string): string | null;
     /** The answer, without the notice of a turn that stopped early, which `halt` says. */
     answer(state: AssistantTurnState): string;
     halt(state: AssistantTurnState): string;
@@ -91,6 +94,10 @@ export function useAssistantWords(): AssistantWords {
     return {
         tool,
         calling: (name) => (toolKey(name) ? `${tool(name)}…` : t('phaseCalling', { tool: name })),
+        view: (module, key) => {
+            const at = `${MODULE_ASSISTANTS[module]?.texts}.views.${key}` as Key;
+            return tOf.has(at) ? tOf(at) : null;
+        },
         answer: (state) => {
             const text = state.answer ?? '';
             if (state.answerSentence) return say(state.answerSentence, text);

@@ -580,6 +580,12 @@ function AssistantTurnView({
                         answer={assistant?.compliance ? state.answer : null}
                         pages={state.pages}
                         lists={state.records.flatMap((r) => r.list ?? [])}
+                        views={state.records.flatMap((r) =>
+                            (r.views ?? []).flatMap(({ key, path }) => {
+                                const text = words.view(r.module, key);
+                                return text === null ? [] : [{ path, text }];
+                            }),
+                        )}
                         tenantHref={tenantHref}
                         label={(page) => t('openPage', { page })}
                         listLabel={t('openList')}
@@ -642,12 +648,15 @@ function AssistantTurnView({
  * `lists` are pages of a held module with the filters of the list the answer
  * was read from. Plain addresses like the others, and for one more reason: a
  * list reads its filters from the address when its page loads, so a person who
- * is on that list already would see no change from anything less.
+ * is on that list already would see no change from anything less. `views` are
+ * the pages the answer's figures are on (6.4e), each in the module's words; one
+ * the answer also names by its address stands once.
  */
 function AssistantDeepLinks({
     answer,
     pages,
     lists,
+    views,
     tenantHref,
     label,
     listLabel,
@@ -655,13 +664,17 @@ function AssistantDeepLinks({
     answer: string | null;
     pages: readonly string[];
     lists: readonly string[];
+    views: readonly { path: string; text: string }[];
     tenantHref: (path: string) => string;
     label: (page: string) => string;
     listLabel: string;
 }) {
     const links = [
         ...lists.map((path) => ({ path, text: listLabel })),
-        ...[...(answer === null ? [] : extractLinkableRoutes(answer)), ...pages].map((path) => ({ path, text: label(path) })),
+        ...views,
+        ...[...(answer === null ? [] : extractLinkableRoutes(answer)), ...pages]
+            .filter((path) => !views.some((view) => view.path === path))
+            .map((path) => ({ path, text: label(path) })),
     ];
     if (links.length === 0) return null;
 
