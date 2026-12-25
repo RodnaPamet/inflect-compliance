@@ -142,6 +142,7 @@ const QUERY = z
         sourceModels: z.array(SOURCE_MODEL).min(1).max(32).optional(),
         moduleRows: MODULE_ROWS.optional(),
         strategy: z.enum(VECTOR_SEARCH_STRATEGIES).optional(),
+        statementTimeoutMs: z.number().int().min(1).max(60_000).optional(),
     })
     .strict();
 

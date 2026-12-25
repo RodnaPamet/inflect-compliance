@@ -19,6 +19,8 @@
  *      for a reader of rules (A35e).
  *  10. A comment that asked an agent and the agent's session lead to each other,
  *      with the focus (6.3d).
+ *  11. What is near in meaning is in the Links tab where the deployment opened
+ *      that search (6.5c; the list itself is `pm-related.test.tsx`).
  */
 import * as React from 'react';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -367,6 +369,21 @@ describe('the PM work-item detail', () => {
         const naming = within(await screen.findByRole('region', { name: 'Mentioned in pages and canvases' }));
         expect(within(naming.getByRole('list', { name: 'Pages' })).getByRole('link', { name: 'Release notes' })).toHaveAttribute('href', '/t/acme/pm/pages/pg-3');
         expect(within(naming.getByRole('list', { name: 'Canvases' })).getByRole('link', { name: 'Launch map' })).toHaveAttribute('href', '/t/acme/pm/pages/cv-1');
+    });
+
+    it('shows what is near in meaning in the Links tab only where the deployment opened that search (6.5c)', async () => {
+        const near = { type: 'workItem', id: 'w-7', title: 'The footer is off on phones', subtitle: 'WEB-7', href: '/t/acme/pm/work-items/WEB-7', score: 0.02, matchedIn: 'title', snippet: null, foundBy: 'meaning' };
+        mockReads['/pm/work-items/w-1/related'] = { hits: [near], meta: { byMeaning: true } };
+        const { unmount } = renderSheet({ ...ALL, related: true });
+        expect(screen.queryByRole('region', { name: 'Related by meaning' })).toBeNull();
+        fireEvent.click(screen.getByRole('radio', { name: 'Links' }));
+        const related = within(await screen.findByRole('region', { name: 'Related by meaning' }));
+        expect(related.getByRole('link', { name: 'The footer is off on phones' })).toHaveAttribute('href', '/t/acme/pm/work-items/WEB-7');
+        unmount();
+        renderSheet();
+        fireEvent.click(screen.getByRole('radio', { name: 'Links' }));
+        await screen.findByRole('region', { name: 'Mentioned in pages and canvases' });
+        expect(screen.queryByRole('region', { name: 'Related by meaning' })).toBeNull();
     });
 
     it('gives a reader no title editor, disabled pickers and no Delete', () => {
