@@ -41,11 +41,12 @@ import { randomUUID } from 'crypto';
 
 import type { RequestContext } from '@/app-layer/types';
 import { approveAgentProfileVersion, createAgentProfile, submitAgentProfileVersion } from '@/app-layer/usecases/agent-profiles';
-import { getRegisteredAgent } from '@/app-layer/usecases/agent-registry';
+import { getRegisteredAgent, setAgentMonthlyTokenBudget } from '@/app-layer/usecases/agent-registry';
 import { deliverModuleAgentRunResults } from '@/app-layer/usecases/module-agent-run-results';
 import { readModuleGroupRunUse, readModuleSubjectRunTokens, startModuleAgentRun } from '@/app-layer/usecases/module-agent-runs';
 import { delegateWorkItem, getWorkItemDelegate, promptDelegate } from '@/app-layer/usecases/pm/delegate';
 import { createProject } from '@/app-layer/usecases/pm/project';
+import { getProjectTokenBudget, setProjectTokenBudget } from '@/app-layer/usecases/pm/project-token-budget';
 import { createTeam } from '@/app-layer/usecases/pm/team';
 import { createWorkItem } from '@/app-layer/usecases/pm/work-item';
 import { moveWorkItemToProject } from '@/app-layer/usecases/pm/work-item-moves';
@@ -101,8 +102,9 @@ let n = 0;
 const newItem = (project = 'site') => createWorkItem(as('olive'), { projectId: projects[project], typeId, title: `Item ${++n}`, assigneeId: users.max } as never);
 const hand = async (itemId: string, agent = 'one') => (await delegateWorkItem(max(), itemId, { agentId: agents[agent]! })).sessions[0]!;
 const session = async (itemId: string) => (await getWorkItemDelegate(max(), itemId)).sessions[0]!;
-const agentBudget = (agent: string, monthlyTokenBudget: number | null) => prisma.registeredAgent.update({ where: { id: agents[agent] }, data: { monthlyTokenBudget } });
-const projectBudget = (project: string, agentMonthlyTokenBudget: number | null) => prisma.project.update({ where: { id: projects[project] }, data: { agentMonthlyTokenBudget } });
+// Both set as a person sets them (6.3f2): by whoever holds the register, and by whoever may edit the project.
+const agentBudget = (agent: string, budget: number | null) => setAgentMonthlyTokenBudget(as('adam'), agents[agent]!, { budget });
+const projectBudget = (project: string, budget: number | null) => setProjectTokenBudget(max(), projects[project]!, { budget });
 const runsOf = (agent: string) => prisma.workflowRun.findMany({ where: { tenantId: A, agentId: agents[agent] }, orderBy: [{ startedAt: 'asc' }, { id: 'asc' }] });
 const newest = async (agent = 'one') => (await runsOf(agent)).at(-1)!;
 /** A run's end, or where it stands, as the engines write it. */
@@ -342,12 +344,15 @@ describeFn('the monthly budgets of an agent and of a project', () => {
         it('lowered under what is used stops the next start and not the run at work', async () => {
             await agentBudget('one', 3 * CAP);
             await projectBudget('site', 3 * CAP);
-            const [item, next] = [await newItem(), await newItem()];
+            const [done, item, next] = [await newItem(), await newItem(), await newItem()];
+            await hand(done.id);
+            await settle((await newest()).id, 180_000);
             await hand(item.id);
             const run = await newest();
             await prisma.workflowRun.update({ where: { id: run.id }, data: { costTokens: 150_000 } });
-            await agentBudget('one', 100_000);
-            await projectBudget('site', 100_000);
+            await agentBudget('one', CAP);
+            await projectBudget('site', CAP);
+            expect(await getProjectTokenBudget(max(), projects.site!)).toEqual({ budget: CAP, used: 330_000, held: 50_000 });
             expect(await session(item.id)).toMatchObject({ status: 'ACTIVE', run: { state: 'WORKING' }, tokensUsed: 150_000 });
             expect(await newest()).toMatchObject({ id: run.id, status: 'RUNNING', tokenCap: CAP });
             expect((await hand(next.id)).startRefusal).toBe('AGENT_BUDGET');
