@@ -273,16 +273,23 @@ describe('what is kept, and how', () => {
 
     test('a key rotation re-wraps every encrypted column, and changes nothing else', async () => {
         await connect();
-        await moved('2026-02-01', 30000, 'K-1');
-        await prisma.erpBankStatementLine.count();
+        await importLines(await clerk(), b, { from: '2026-02-01', to: '2026-02-01', opening: '1000.00', closing: '1300.00', lines: [{ day: '2026-02-01', amount: '300,00', reference: 'K-1 rent' }] });
         for (const [table, column] of [
-            ['ErpBankStatementLine', 'originalLineText'], ['ErpBankAccount', 'bankIdentifier'], ['ErpBankFeedConnection', 'feedGrantToken'],
+            ['ErpBankStatementLine', 'originalLineText'], ['ErpBankStatementLine', 'paymentReference'], ['ErpBankMovement', 'paymentReference'], ['ErpBankAccount', 'bankIdentifier'], ['ErpBankFeedConnection', 'feedGrantToken'],
         ]) {
             const [row] = await prisma.$queryRawUnsafe<Array<{ id: string; v: string }>>(`SELECT "id", "${column}" AS v FROM "${table}" WHERE "tenantId" = $1 AND "${column}" IS NOT NULL LIMIT 1`, w.T1);
             const set = (value: string) => prisma.$executeRawUnsafe(`UPDATE "${table}" SET "${column}" = $1 WHERE "id" = $2`, value, row.id);
-            // The master-key sweep writes v1, the workspace's own v2.
+            // A row still under the master key, put there outside the triggers.
+            await prisma.$transaction(async (tx) => {
+                await tx.$executeRawUnsafe(`SET LOCAL session_replication_role = 'replica'`);
+                await tx.$executeRawUnsafe(`UPDATE "${table}" SET "${column}" = $1 WHERE "id" = $2`, encryptField('x'), row.id);
+            });
+            // The master-key sweep writes v1 over v1; the workspace's own writes v2.
             expect(await set(encryptField('x'))).toBe(1);
-            expect(await set(row.v)).toBe(1);
+            await expect(set('plain')).rejects.toThrow(/ERP_/);
+            expect(await set(row.v.replace(/^v1:/, 'v2:'))).toBe(1);
+            // Once under the workspace's own key, never back under the master key.
+            await expect(set(encryptField('x'))).rejects.toThrow(/ERP_/);
             await expect(set('plain')).rejects.toThrow(/ERP_/);
         }
     });

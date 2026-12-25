@@ -178,7 +178,7 @@ BEGIN
         RETURN NEW;
     END IF;
     -- A key-rotation sweep re-wrapping the note's ciphertext.
-    IF (to_jsonb(NEW) - 'matchNote') = (to_jsonb(OLD) - 'matchNote') AND OLD."matchNote" ~ '^v[12]:' AND NEW."matchNote" ~ '^v[12]:' THEN
+    IF (to_jsonb(NEW) - 'matchNote') = (to_jsonb(OLD) - 'matchNote') AND OLD."matchNote" ~ '^v[12]:' AND (NEW."matchNote" ~ '^v2:' OR (OLD."matchNote" ~ '^v1:' AND NEW."matchNote" ~ '^v1:')) THEN
         RETURN NEW;
     END IF;
     IF (SELECT jsonb_object_agg(k, v) FROM jsonb_each(to_jsonb(NEW)) AS e(k, v) WHERE k = ANY (frozen))
