@@ -98,6 +98,8 @@ export interface AgentDetailPermissions {
     canEditPolicyCard: boolean;
     /** `admin.agent_tool_exposure` — gates the tools GET, not only its writes. */
     canGrantTools: boolean;
+    /** The workspace's Owner, who alone may let the agent use a tool without an approval. */
+    canWaiveApproval?: boolean;
     /** `admin.agent_kill_switch` — engage and lift, independently grantable. */
     canKill: boolean;
     /**
@@ -603,6 +605,7 @@ export function AgentDetailClient({
                     onChanged={refresh}
                     canGrantTools={perms.canGrantTools}
                     canReadRegistry={perms.canReadRegistry}
+                    canWaiveApproval={perms.canWaiveApproval === true}
                 />
             )}
             {tab === 'skills' && <SkillsTab

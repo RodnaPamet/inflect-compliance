@@ -16,10 +16,21 @@ export class PmProposalResultRepository {
         });
     }
 
+    /** The agent that wrote each of these comments by itself (6.3e), at most one a comment; one a person wrote or approved is absent. */
+    static async automaticComments(db: PrismaTx, ctx: RequestContext, commentIds: readonly string[]): Promise<Array<{ commentId: string; agentId: string }>> {
+        if (commentIds.length === 0) return [];
+        const rows = await db.pmProposalResult.findMany({
+            where: { tenantId: ctx.tenantId, commentId: { in: [...commentIds] }, automaticAgentId: { not: null } },
+            select: { commentId: true, automaticAgentId: true },
+            take: commentIds.length,
+        });
+        return rows.flatMap(({ commentId, automaticAgentId }) => (commentId && automaticAgentId ? [{ commentId, agentId: automaticAgentId }] : []));
+    }
+
     /** A second row for the same proposal is refused by the database, and with it whatever the transaction made. */
-    static async record(db: PrismaTx, ctx: RequestContext, proposalId: string, made: { workItemId: string; commentId?: string }): Promise<void> {
+    static async record(db: PrismaTx, ctx: RequestContext, proposalId: string, made: { workItemId: string; commentId?: string; automaticAgentId?: string }): Promise<void> {
         await db.pmProposalResult.create({
-            data: { tenantId: ctx.tenantId, proposalId, workItemId: made.workItemId, commentId: made.commentId ?? null },
+            data: { tenantId: ctx.tenantId, proposalId, workItemId: made.workItemId, commentId: made.commentId ?? null, automaticAgentId: made.automaticAgentId ?? null },
             select: { id: true },
         });
     }

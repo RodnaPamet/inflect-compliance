@@ -100,6 +100,9 @@ export const PM_BELLS = sentences({
     // A rule handed it over (6.3d), so nobody did: the person is the one whose rights the agent had.
     PM_DELEGATE_ENDED_ASKER: { type: 'PM_DELEGATE_ENDED', title: 'Agent session ended', body: 'The agent {agent} stopped working on {label}: the person whose rights it worked with may no longer hand work to agents.' },
     PM_DELEGATE_ENDED_ASKER_UNNAMED: { type: 'PM_DELEGATE_ENDED', title: 'Agent session ended', body: 'An agent stopped working on {label}: the person whose rights it worked with may no longer hand work to agents.' },
+    // 6.3e: the assignee's own, in place of how the session ended, while what the agent proposed waits. Numbers only, so no plural to agree with.
+    PM_DELEGATE_ENDED_PROPOSALS: { type: 'PM_DELEGATE_ENDED', title: 'Agent session ended', body: 'The agent {agent} no longer works on {label}. Its proposals that wait for a decision: {count}.' },
+    PM_DELEGATE_ENDED_PROPOSALS_UNNAMED: { type: 'PM_DELEGATE_ENDED', title: 'Agent session ended', body: 'An agent no longer works on {label}. Its proposals that wait for a decision: {count}.' },
     PM_DELEGATE_ENDED_PERSON: { type: 'PM_DELEGATE_ENDED', title: 'Agent session ended', body: '{who} stopped the agent {agent} from working on {label}.' },
     PM_DELEGATE_ENDED_PERSON_UNNAMED: { type: 'PM_DELEGATE_ENDED', title: 'Agent session ended', body: '{who} stopped an agent from working on {label}.' },
     // A page (A26a): who, and which page, never its text (Islestone's decision 130).
