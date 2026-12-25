@@ -35,6 +35,7 @@ import { DELEGATE_LIMITS, DELEGATE_SILENCE, isLiveDelegateStatus, type AgentEntr
 import { sanitizePlainText } from '@/lib/security/sanitize';
 
 import { getAgentWorkItem } from './agent-reads';
+import { ringDelegateEnded, ringDelegateQuestion } from './bells';
 import { dateOnly, keyOf, loadVisibleItem } from './work-item-shared';
 
 const JOB = 'pm-delegate-session-sweep';
@@ -82,7 +83,8 @@ async function starterStands(tenantId: string, userId: string): Promise<boolean>
     return starter !== null && mayDelegateWorkItems(starter);
 }
 
-async function auditAgentEnd(db: PrismaTx, ctx: RequestContext, session: DelegateSessionRow, ending: DelegateEnding) {
+/** What follows an end the agent or the job made: its audit entry, and the people told. */
+async function followAgentEnd(db: PrismaTx, ctx: RequestContext, session: DelegateSessionRow, ending: DelegateEnding) {
     await logEvent(db, ctx, {
         action: 'WORK_ITEM_DELEGATE_SESSION_ENDED',
         entityType: 'WorkItem',
@@ -91,6 +93,7 @@ async function auditAgentEnd(db: PrismaTx, ctx: RequestContext, session: Delegat
         detailsJson: { category: 'entity_lifecycle', entityName: 'WorkItem', operation: 'updated', changedFields: ['delegateSession'] },
         metadata: { delegateAgentId: session.agentId, delegateSessionId: session.id, status: ending.status, endReason: ending.endReason },
     });
+    ringDelegateEnded(db, ctx, session, ending.endReason);
 }
 
 /**
@@ -118,7 +121,7 @@ export async function getDelegatedWork(ctx: RequestContext, sessionId: string) {
         if (stands) await DelegateRepository.sign(db, ctx, seen, now);
         else {
             const ending: DelegateEnding = { status: 'ERROR', endReason: 'STARTER_NOT_AUTHORISED' };
-            if (await DelegateRepository.end(db, ctx, seen, ending, now)) await auditAgentEnd(db, ctx, seen, ending);
+            if (await DelegateRepository.end(db, ctx, seen, ending, now)) await followAgentEnd(db, ctx, seen, ending);
         }
         const current = await DelegateRepository.ofAgent(db, ctx, agentId, sessionId);
         if (!current) throw unknownSession();
@@ -185,9 +188,11 @@ export async function reportDelegatedWork(ctx: RequestContext, input: { sessionI
         if (!(await DelegateRepository.sign(db, ctx, session, now))) throw await lost();
         const entry = await DelegateRepository.addEntry(db, ctx, session, { kind: input.kind, text, proposalId: input.proposalId }, input.kind === 'QUESTION' ? 'AWAITING_INPUT' : undefined);
         if (!entry) throw await lost();
+        // One that waits already has been told of: an agent rings again only after somebody wrote to it.
+        if (input.kind === 'QUESTION' && session.status !== 'AWAITING_INPUT') ringDelegateQuestion(db, ctx, session, entry.seq);
         if (ending) {
             await DelegateRepository.end(db, ctx, session, ending, now);
-            await auditAgentEnd(db, ctx, session, ending);
+            await followAgentEnd(db, ctx, session, ending);
         }
         const current = await DelegateRepository.ofAgent(db, ctx, agentId, session.id);
         return { sessionId: session.id, status: current?.status ?? session.status, seq: entry.seq };
@@ -238,7 +243,7 @@ export async function sweepDelegateSessions(ctx: RequestContext, now: Date = new
                     // A sign of life since the page was read keeps a silent session alive.
                     const only = ending.status === 'STALE' ? { status: session.status, lastSignAt: session.lastSignAt } : {};
                     if (!(await DelegateRepository.end(db, ctx, session, ending, now, only))) continue;
-                    await auditAgentEnd(db, ctx, session, ending);
+                    await followAgentEnd(db, ctx, session, ending);
                     count += 1;
                 }
                 return count;

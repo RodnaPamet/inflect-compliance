@@ -1547,6 +1547,7 @@ api	pm/dashboards/[dashboardId]	PATCH	REFUSE	REFUSE	REFUSE
 api	pm/dashboards/[dashboardId]	DELETE	REFUSE	REFUSE	REFUSE
 api	pm/dashboards/[dashboardId]/widgets	PUT	REFUSE	REFUSE	REFUSE
 api	pm/delegates	GET	REFUSE	REFUSE	REFUSE
+api	pm/delegates/in-use	GET	REFUSE	REFUSE	REFUSE
 api	pm/electrical-design-settings	GET	REFUSE	REFUSE	REFUSE
 api	pm/electrical-design-settings	PUT	REFUSE	REFUSE	REFUSE
 api	pm/electrical-equipment	GET	REFUSE	REFUSE	REFUSE
