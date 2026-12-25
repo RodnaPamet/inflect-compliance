@@ -21,6 +21,7 @@ import type { RequestContext } from '@/app-layer/types';
 import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
 import { PROFILE_DELEGATION_INPUT_KEY, profileRunKey } from '@/lib/agentic/agent-profile';
 import { readBreakerLatch } from '@/lib/agentic/circuit-breaker-store';
+import { RESIDENCY_SELECT, residencyTermsFrom } from '@/lib/agentic/flue/model-selection';
 import { resolveKillState } from '@/lib/agentic/kill-switch';
 import { assertSettableRunBudget, assertWithinGroupBudget, groupMonthlyUse } from '@/lib/agentic/run-budgets-policy';
 import { AppError, badRequest } from '@/lib/errors/types';
@@ -83,6 +84,21 @@ function readRequest(ctx: RequestContext, id: string): Promise<RequestRow | null
     );
 }
 
+/**
+ * Does the workspace keep its AI inside the deployment? Both engines that run a
+ * profile send what they read to Anthropic, and refuse such a workspace in their
+ * own first step (`tool-runner/client.ts`, `managed-agents/driver.ts`): by then
+ * there is a run, and all a person hears is that it failed. Asked here, no run
+ * is made and the record says why. An engine that serves such a workspace AND
+ * runs profiles would have to be asked instead (`runsProfiles`).
+ */
+async function keepsItsAiInside(ctx: RequestContext): Promise<boolean> {
+    const settings = await runInTenantContext(ctx, (db) =>
+        db.tenantSecuritySettings.findUnique({ where: { tenantId: ctx.tenantId }, select: RESIDENCY_SELECT }),
+    );
+    return residencyTermsFrom(settings).residency === 'LOCAL_ONLY';
+}
+
 /** The agent's profile key for a delegation, when the agent may run at all now; `null` when it may not. */
 async function delegationKeyOf(ctx: RequestContext, agentId: string): Promise<string | null> {
     const { tenantId } = ctx;
@@ -112,9 +128,8 @@ export async function startModuleAgentRun(ctx: RequestContext, request: ModuleRu
         throw badRequest(`module_agent_run_text: a run is started with 1 to ${MODULE_RUN_TEXT_MAX} characters.`);
     }
     const refuse = (refusal: ModuleRunRefusal, code: string): ModuleRunStart => {
-        const fields = { component: 'module-agent-runs', tenantId, module, requestId: id, agentId, refusal, code };
-        if (refusal === 'OTHER') logger.warn('module agent run refused for a reason no module knows', fields);
-        else logger.info('module agent run refused', fields);
+        logger.info('module agent run refused', { component: 'module-agent-runs', tenantId, module, requestId: id, agentId, refusal, code });
+        if (refusal === 'OTHER') logger.warn('module agent run refused for a reason no module knows', { component: 'module-agent-runs', requestId: id, code });
         return { started: false, refusal };
     };
 
@@ -145,6 +160,7 @@ export async function startModuleAgentRun(ctx: RequestContext, request: ModuleRu
     if (!member.permissions.canWrite) return release('NOT_ALLOWED', 'NO_WRITE_AUTHORITY');
     if (!member.heldModules?.includes(module)) return release('NOT_ALLOWED', 'MODULE_NOT_HELD');
 
+    if (await keepsItsAiInside(ctx)) return release('NOT_RUNNABLE', 'WORKSPACE_KEEPS_ITS_AI_INSIDE');
     const key = await delegationKeyOf(ctx, agentId);
     if (key === null) return release('NOT_RUNNABLE', 'AGENT_OR_VERSION_NOT_RUNNABLE');
 

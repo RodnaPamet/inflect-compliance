@@ -6822,7 +6822,7 @@
         "reasonLine": "Reason: {reason}",
         "liftReasonLine": "Lift reason: {reason}",
         "scopeLegend": "What should this stop?",
-        "scopeTenantWarning": "This stops every registered agent in the workspace, not just this one. It is checked at the tool boundary on every call, so a run already under way stops at its next tool call rather than continuing to the end. It is reversible, and lifting it is a separate deliberate act.",
+        "scopeTenantWarning": "This stops every registered agent in the workspace, not just this one. It is checked at the tool boundary on every call, so a run already under way stops at its next tool call rather than continuing to the end. The assistant stops with them. It is reversible, and lifting it is a separate deliberate act.",
         "scopeTypeToConfirm": "Type {slug} to confirm a workspace-wide stop"
       },
       "connect": {
@@ -21270,7 +21270,8 @@
       "wallClock": "It ran for {limit, plural, one {# second} other {# seconds}}, the most it may for one question, so this answer may be incomplete.",
       "outputLimit": "The reply reached its length limit and was cut off, so this answer may be incomplete. Ask a narrower question to get a full one.",
       "providerUnavailable": "The language model was unavailable, so this question has no answer yet. Try again shortly.",
-      "guardReview": "The content guard flagged something in what it read, and a person needs to look at it. The answer does not use the flagged material."
+      "guardReview": "The content guard flagged something in what it read, and a person needs to look at it. The answer does not use the flagged material.",
+      "agentsStopped": "AI agents are stopped in this workspace at the moment, and the assistant stops with them, so this question was not finished. An administrator can tell you more."
     }
   },
   "agentCanvas": {
@@ -35418,7 +35419,7 @@
           },
           "notStarted": {
             "NOT_ALLOWED": "The person the agent works for has left the workspace or may not start agent runs.",
-            "NOT_RUNNABLE": "The agent is stopped or not active, or it has no approved version that a work item may start.",
+            "NOT_RUNNABLE": "The agent is stopped or not active, it has no approved version that a work item may start, or this workspace keeps its AI inside the deployment, where no such agent can run.",
             "TEXT_REFUSED": "The workspace's AI safety check held back what was written to it.",
             "BUDGET": "The workspace's agent budget for this month is used up.",
             "AGENT_BUDGET": "The agent's own token budget for this month has no room for another run: it is used up, or held by runs that are still open.",
