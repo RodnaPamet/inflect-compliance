@@ -79,6 +79,9 @@ export const PM_BELLS = sentences({
     },
     PM_WORK_ITEM_WATCH_UPDATE: { type: 'PM_WORK_ITEM_WATCH_UPDATE', title: 'Watched work item updated', body: '{label}: {detail}' },
     // An agent session on an item (6.3b): which agent, on what and who, never a word either side wrote. `_UNNAMED`: the agent left the register, so it has no name to say.
+    // A rule handed it over (6.3d). These come first: a person's words would read them too.
+    PM_DELEGATE_STARTED_RULE: { type: 'PM_DELEGATE_STARTED', title: 'Your work item was handed to an agent', body: 'The rule "{rule}" handed {label} to the agent {agent}.' },
+    PM_DELEGATE_STARTED_RULE_UNNAMED: { type: 'PM_DELEGATE_STARTED', title: 'Your work item was handed to an agent', body: 'The rule "{rule}" handed {label} to an agent.' },
     PM_DELEGATE_STARTED: { type: 'PM_DELEGATE_STARTED', title: 'Your work item was handed to an agent', body: '{who} handed {label} to the agent {agent}.' },
     PM_DELEGATE_STARTED_UNNAMED: { type: 'PM_DELEGATE_STARTED', title: 'Your work item was handed to an agent', body: '{who} handed {label} to an agent.' },
     PM_DELEGATE_QUESTION: { type: 'PM_DELEGATE_QUESTION', title: 'An agent has a question', body: 'The agent {agent} asks something about {label}.' },
@@ -94,6 +97,9 @@ export const PM_BELLS = sentences({
     PM_DELEGATE_ENDED_STOPPED_UNNAMED: { type: 'PM_DELEGATE_ENDED', title: 'Agent session ended', body: 'An agent was stopped or is no longer active, so its work on {label} has ended.' },
     PM_DELEGATE_ENDED_STARTER: { type: 'PM_DELEGATE_ENDED', title: 'Agent session ended', body: 'The agent {agent} stopped working on {label}: whoever handed it over may no longer hand work to agents.' },
     PM_DELEGATE_ENDED_STARTER_UNNAMED: { type: 'PM_DELEGATE_ENDED', title: 'Agent session ended', body: 'An agent stopped working on {label}: whoever handed it over may no longer hand work to agents.' },
+    // A rule handed it over (6.3d), so nobody did: the person is the one whose rights the agent had.
+    PM_DELEGATE_ENDED_ASKER: { type: 'PM_DELEGATE_ENDED', title: 'Agent session ended', body: 'The agent {agent} stopped working on {label}: the person whose rights it worked with may no longer hand work to agents.' },
+    PM_DELEGATE_ENDED_ASKER_UNNAMED: { type: 'PM_DELEGATE_ENDED', title: 'Agent session ended', body: 'An agent stopped working on {label}: the person whose rights it worked with may no longer hand work to agents.' },
     PM_DELEGATE_ENDED_PERSON: { type: 'PM_DELEGATE_ENDED', title: 'Agent session ended', body: '{who} stopped the agent {agent} from working on {label}.' },
     PM_DELEGATE_ENDED_PERSON_UNNAMED: { type: 'PM_DELEGATE_ENDED', title: 'Agent session ended', body: '{who} stopped an agent from working on {label}.' },
     // A page (A26a): who, and which page, never its text (Islestone's decision 130).
@@ -147,6 +153,7 @@ export const PM_BELLS = sentences({
     PM_AUTOMATION_RULE_HELD_FAILURES: { type: 'PM_AUTOMATION_RULE_HELD', title: 'Automation rule on hold', body: 'The rule "{rule}" is on hold: it failed ten times in a row.' },
     PM_AUTOMATION_RULE_HELD_PROJECT: { type: 'PM_AUTOMATION_RULE_HELD', title: 'Automation rule on hold', body: 'The rule "{rule}" is on hold: its project is archived or deleted.' },
     PM_AUTOMATION_RULE_HELD_SETTING: { type: 'PM_AUTOMATION_RULE_HELD', title: 'Automation rule on hold', body: 'The rule "{rule}" is on hold: something it names is gone.' },
+    PM_AUTOMATION_RULE_HELD_ASKER: { type: 'PM_AUTOMATION_RULE_HELD', title: 'Automation rule on hold', body: 'The rule "{rule}" is on hold: the person whose rights its agent works with may no longer hand work to agents.' },
     PM_AUTOMATION_LIMIT_RULE: { type: 'PM_AUTOMATION_LIMIT_REACHED', title: 'Automation limit reached', body: 'The rule "{rule}" reached its limit for this hour. Until the next hour it does nothing.' },
     PM_AUTOMATION_LIMIT_WORKSPACE: { type: 'PM_AUTOMATION_LIMIT_REACHED', title: 'Automation limit reached', body: 'Automation rules reached the workspace limit for this hour. Until the next hour they do nothing.' },
     // Whose rules they were is not said: a person who left has no name here. The words for more than three rules come first: the others would read them too.

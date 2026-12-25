@@ -9,17 +9,17 @@
  * marked answer (A10c) is locked until it is cleared, and "Mark as answer" is
  * offered where the server says so.
  * A comment is written in the item-text editor, loaded when the person starts
- * writing, and shown with its mentions (A12d); in the Activity a mention is a
- * name, never a chip, and what an automation rule did names the rule (A35e).
- * Files are attached while a comment is written, and shown
- * under it (A31c; `comment-files.tsx`, loaded only where the deployment opened
- * attachments).
+ * writing, and shown with its mentions (A12d) and the agent it asked (6.3d); in
+ * the Activity a person's mention is a name, never a chip, and what an
+ * automation rule did names the rule (A35e). Files are attached while a comment
+ * is written, and shown under it (A31c; `comment-files.tsx`, loaded only where
+ * the deployment opened attachments).
  */
 import { Heading } from '@inflect/ui/components/ui/typography';
 import { useTranslations } from 'next-intl';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { Combobox, type ComboboxOption } from '@/components/ui/combobox';
@@ -86,6 +86,9 @@ export function CommentsPanel({
     const [draftFiles, setDraftFiles] = useState<CommentDraftFilesState>({ busy: false, uploadIds: [] });
     const [editing, setEditing] = useState<{ id: string; text: ItemTextDocument | null } | null>(null);
     const begun = says(draft) || editing !== null;
+    // The agent the comment being edited asked stays in its text by name.
+    const editedAgent = data?.items.find((c) => c.id === editing?.id)?.askedAgent;
+    const editedAgents = useMemo(() => (editedAgent ? [{ id: editedAgent.id, label: editedAgent.name ?? tComments('delegateList.removedAgent') }] : []), [editedAgent, tComments]);
     useEffect(() => {
         onWriting?.(begun);
         return () => onWriting?.(false);
@@ -144,7 +147,14 @@ export function CommentsPanel({
                             </p>
                             {editing?.id === c.id ? (
                                 <div className="space-y-tight">
-                                    <ItemTextBox initial={c.body} onChange={(text) => setEditing({ id: c.id, text })} onSubmit={() => void saveEdit()} label={tComments('detail.editComment')} autoFocus />
+                                    <ItemTextBox
+                                        initial={c.body}
+                                        onChange={(text) => setEditing({ id: c.id, text })}
+                                        onSubmit={() => void saveEdit()}
+                                        agents={editedAgents}
+                                        label={tComments('detail.editComment')}
+                                        autoFocus
+                                    />
                                     <div className="flex gap-tight">
                                         <Button
                                             variant="secondary"
@@ -157,7 +167,7 @@ export function CommentsPanel({
                                     </div>
                                 </div>
                             ) : (
-                                <ItemRichText document={c.body} mentions={c.mentions} />
+                                <ItemRichText document={c.body} mentions={c.mentions} askedAgent={c.askedAgent} />
                             )}
                             {!!c.attachments?.length && <CommentFiles workItemId={workItemId} commentId={c.id} files={c.attachments} author={nameOf(c.authorUserId)} />}
                             {isAnswer && <p className="text-xs text-content-muted">{tComments('answer.locked')}</p>}
@@ -226,7 +236,7 @@ export function ActivityPanel({ workItemId }: { workItemId: string }) {
                         <li key={`${e.kind}-${e.id}`} className="text-sm text-content-default">
                             {e.automation ? <AutomationActor automation={e.automation} /> : <span className="font-medium">{nameOf(e.actorUserId)}</span>} {phrase}
                             <span className="text-content-muted"> · {formatDateTime(e.createdAt)}</span>
-                            {e.kind === 'comment' && e.comment.body && <ItemRichText document={e.comment.body} className="mt-1" />}
+                            {e.kind === 'comment' && e.comment.body && <ItemRichText document={e.comment.body} askedAgent={e.comment.askedAgent} className="mt-1" />}
                         </li>
                     );
                 })}
