@@ -215,6 +215,15 @@ function guardRuleText(
  * proposal now. Read from the row's data, so a reload shows what a click did.
  */
 /**
+ * Whether approving would change a record that is there. A module's proposal is
+ * stored as a CREATE whatever it does, because the queue holds no target for it,
+ * so what the module compared says it.
+ */
+function changesARecord(p: Pick<ProposalRow, 'operation' | 'diff'>): boolean {
+    return p.operation === 'UPDATE' || p.diff.status === 'UPDATE' || p.diff.status === 'NO_CHANGES';
+}
+
+/**
  * A proposal that is no longer PENDING (#5764). The queue reads PENDING only,
  * but `?proposal=<id>` reads one proposal by id in any reviewable status, so a
  * reviewer sent to an approval they are auditing gets it as it was decided.
@@ -737,9 +746,9 @@ export function AgentProposalsClient({
                                         {kindLabel(p)}
                                     </StatusBadge>
                                     <StatusBadge
-                                        variant={p.operation === 'UPDATE' ? 'warning' : 'neutral'}
+                                        variant={changesARecord(p) ? 'warning' : 'neutral'}
                                     >
-                                        {p.operation === 'UPDATE'
+                                        {changesARecord(p)
                                             ? t('proposals.diff.operationUpdate')
                                             : t('proposals.diff.operationCreate')}
                                     </StatusBadge>
