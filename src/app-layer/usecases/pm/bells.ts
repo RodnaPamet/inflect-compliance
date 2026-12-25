@@ -5,7 +5,7 @@
  *
  * A usecase says what happened, inside its transaction and next to its audit
  * entry (`ringAssigned`, `ringWaitingOn`, `ringDue`, `ringMentioned`, `ringCommentNotPosted`, `ringReview…`, `ringDelegate…`,
- * `ringWatchers`, `ringPageMentioned`, `ringPageCommented`, `ringIntakeReceived`, `ringIntakeWoken`, `ringTimesheet…`, `ringTimeOffChanged`, `ringCalendarChangeNotApplied`, `ringFileHeld`, `ringSignOffs`, `tellRecordCompleted`, `ringRuleHeld`, `ringLimitReached`, `ringWebhookHeld`, `ringChatConnectionStopped`, `ringChatChannelStopped`). Nothing is written there: the
+ * `ringWatchers`, `ringPageMentioned`, `ringPageCommented`, `ringIntakeReceived`, `ringIntakeWoken`, `ringTimesheet…`, `ringTimeOffChanged`, `ringCalendarChangeNotApplied`, `ringFileHeld`, `ringSignOffs`, `tellRecordCompleted`, `tellStatusReport`, `ringRuleHeld`, `ringLimitReached`, `ringWebhookHeld`, `ringChatConnectionStopped`, `ringChatChannelStopped`). Nothing is written there: the
  * bells of one transaction are gathered and written together after it
  * commits, in a transaction of their own, so a rolled-back change rings
  * nobody and a bell that fails never undoes the change (`deferAfterCommit`
@@ -41,7 +41,7 @@ import { formatKey } from '@/app-layer/domain/pm/work-item-key';
 import { isClosedCategory } from '@/app-layer/domain/pm/workflow-state';
 import { writePmBells, type PmBell } from '@/app-layer/notifications/pm/bells';
 import { readDeliveries, type DeliveryOf } from '@/app-layer/notifications/pm/deliveries';
-import { mailAutomationNotice, mailPageMentioned, mailPmNotices, mailRecordCompleted, mailSignOffRequested, mailTimesheetReturned, pmHomeLink, type PmMailNotice } from '@/app-layer/notifications/pm/mail';
+import { mailAutomationNotice, mailPageMentioned, mailPmNotices, mailRecordCompleted, mailSignOffRequested, mailStatusReport, mailTimesheetReturned, pmHomeLink, type PmMailNotice } from '@/app-layer/notifications/pm/mail';
 import { appLink } from '@/app-layer/notifications/app-link';
 import { resolveListRecipients } from '@/app-layer/notifications/pm/recipient-list';
 import { resolveTenantSlugForLinks, tenantPageLink } from '@/app-layer/notifications/tenant-link';
@@ -75,6 +75,7 @@ import { runInPmContext } from '@/lib/pm/db-context';
 import type { DelegateEndReason } from '@/lib/pm/delegate/types';
 import { intakePath } from '@/lib/pm/intake/paths';
 import { deferAfterCommit } from '@/lib/pm/live/collector';
+import { statusReportPath, type StatusReportPeriod } from '@/lib/pm/status/report-types';
 import { TIMESHEET_LIMITS } from '@/lib/pm/time/timesheets';
 
 import { commentMailInTx, type CommentMail } from './comment-mail';
@@ -997,6 +998,45 @@ export async function tellRecordCompleted(db: PrismaTx, ctx: RequestContext, don
         const to = contacts.get(userId);
         // guardrail-allow: n+1 — one outbox row a person: a list holds a bounded number, and a record its signers.
         if (to && (await mailRecordCompleted(db, ctx, { recordId: done.recordId, userId, record, counts: done.counts, path }, to))) emails += 1;
+    }
+    return emails;
+}
+
+// ─── Status reports ───────────────────────────────────────────────────────
+
+/** A status report as a bell and an email name it: its name, its project and its days, never a person, a text or a figure of it. */
+export interface StatusReportNotice {
+    reportId: string;
+    name: string;
+    project: { name: string; keyPrefix: string };
+    period: StatusReportPeriod;
+    /** `DRAFTED`: it waits for its writer. `CORRECTED`: it replaces the one filed on this day. */
+    what: 'DRAFTED' | 'FILED' | { correctedOf: string };
+}
+
+/**
+ * Tell `people`, whom the caller resolved in this transaction, of a status report
+ * (7.4c), as a completed checklist record's are told: each once ever, in the bell and
+ * by email at once unless they chose otherwise. Answers how many emails were queued.
+ */
+export async function tellStatusReport(db: PrismaTx, ctx: RequestContext, report: StatusReportNotice, people: readonly string[]): Promise<number> {
+    if (people.length === 0) return 0;
+    const path = tenantPageLink(await resolveTenantSlugForLinks(db, ctx), statusReportPath(report.project.keyPrefix, report.reportId));
+    const corrected = typeof report.what === 'object' ? report.what.correctedOf : null;
+    const kind = corrected !== null ? 'PM_STATUS_REPORT_CORRECTED' : report.what === 'DRAFTED' ? 'PM_STATUS_REPORT_DRAFTED' : 'PM_STATUS_REPORT_FILED';
+    const type = kind === 'PM_STATUS_REPORT_DRAFTED' ? kind : 'PM_STATUS_REPORT_FILED';
+    const key = type === 'PM_STATUS_REPORT_DRAFTED' ? bellKeys.statusReportDrafted : bellKeys.statusReportFiled;
+    const params = { report: report.name, project: report.project.name, ...report.period, ...(corrected !== null ? { date: corrected } : {}) };
+    const { deliveryOf } = await writePmBells(db, ctx.tenantId, people.map((userId) => ({ kind, userId, params, linkUrl: path, dedupeKey: key(ctx.tenantId, report.reportId, userId) })));
+    const mailed = people.filter((id) => deliveryOf(id, type).email === 'IMMEDIATE');
+    if (path === null || mailed.length === 0) return 0;
+    const contacts = await PmMemberRepository.contactsOf(db, ctx, mailed);
+    const said = { label: `${report.name} (${report.project.name})`, title: PM_BELLS[kind].title, message: fillSentence(PM_BELLS[kind].body, params), path };
+    let emails = 0;
+    for (const userId of mailed) {
+        const to = contacts.get(userId);
+        // guardrail-allow: n+1 — one outbox row a person: a recipient list holds a bounded number.
+        if (to && (await mailStatusReport(db, ctx, type, { ...said, reportId: report.reportId, userId }, to))) emails += 1;
     }
     return emails;
 }

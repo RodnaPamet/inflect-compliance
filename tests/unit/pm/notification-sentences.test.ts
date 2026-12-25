@@ -141,6 +141,10 @@ describe('what the module stores reads back', () => {
         PM_FILE_UNCHECKED_RECORD_OWNERS: {},
         PM_IMPORT_COMPLETED: { created: '5', updated: '0', refused: '2' },
         PM_IMPORT_FAILED: { code: 'IMPORTER_GONE' },
+        // A report's name that says "was filed" itself, and a project named like a period.
+        PM_STATUS_REPORT_DRAFTED: { report: 'Седмичен: "отчет"', project: 'Платформа (нова)', from: '2026-12-14', to: '2026-12-20' },
+        PM_STATUS_REPORT_FILED: { report: 'What was filed: "all"', project: 'Q4 for Sales', from: '2026-12-14', to: '2026-12-20' },
+        PM_STATUS_REPORT_CORRECTED: { report: 'Weekly', project: 'Platform', from: '2026-12-14', to: '2026-12-20', date: '2026-12-21' },
         PM_WORK_ITEM_COMMENTED: { who: 'Ада Лъвлейс', label: LABEL },
         PM_EMAIL_COMMENT_NOT_POSTED_UNVERIFIED: { label: LABEL },
         PM_EMAIL_COMMENT_NOT_POSTED_NOT_ALLOWED: { label: LABEL },
@@ -249,7 +253,7 @@ describe('what the module stores reads back', () => {
 
 describe('what a workspace may switch off', () => {
     it('the held modules’ bells, each once, under a title it can word', () => {
-        const types = moduleInAppNotificationTypes(['PM']);
+        const types = moduleInAppNotificationTypes(['PM'], () => true);
         expect(types.map((t) => t.type)).toEqual([...new Set(KINDS.map((k) => PM_BELLS[k].type))]);
         // Six sentences share the due reminder's one switch, so it goes by its own name.
         expect(types.find((t) => t.type === 'PM_WORK_ITEM_DUE')?.title).toBe('Work item due');
@@ -257,9 +261,15 @@ describe('what a workspace may switch off', () => {
         for (const t of types) expect(BG.notificationTitles.stock[moduleNotificationTitleKey(t.type, t.title)!.replace('stock.', '')]).toMatch(CYRILLIC);
     });
 
+    it('no type whose writer the deployment keeps shut, so no mute list holds a value the release before cannot read (7.4c)', () => {
+        const all = moduleInAppNotificationTypes(['PM'], () => true).map((t) => t.type);
+        const closed = moduleInAppNotificationTypes(['PM'], (name) => name !== 'PM_STATUS_REPORT_SENDING').map((t) => t.type);
+        expect(all.filter((t) => !closed.includes(t))).toEqual(['PM_STATUS_REPORT_DRAFTED', 'PM_STATUS_REPORT_FILED']);
+    });
+
     it('nothing for a workspace that holds no module, and no key for a type that is no module’s', () => {
-        expect(moduleInAppNotificationTypes([])).toEqual([]);
-        expect(moduleInAppNotificationTypes(['CRM', 'ERP'])).toEqual([]);
+        expect(moduleInAppNotificationTypes([], () => true)).toEqual([]);
+        expect(moduleInAppNotificationTypes(['CRM', 'ERP'], () => true)).toEqual([]);
         expect(moduleNotificationTitleKey('TASK_ASSIGNED', 'You were assigned a task')).toBeNull();
     });
 });

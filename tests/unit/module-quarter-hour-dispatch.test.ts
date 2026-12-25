@@ -16,6 +16,7 @@ import { GRANTED_MODULE_MANIFESTS } from '@/lib/modules/registry';
 const before = process.env.PM_CALENDAR_SYNC;
 const beforeComments = process.env.PM_EMAIL_COMMENTS;
 const beforeKnowledge = process.env.PM_KNOWLEDGE;
+const beforeReports = process.env.PM_STATUS_REPORT_SENDING;
 const NOW = new Date('2026-12-22T10:07:00.000Z');
 
 beforeEach(() => {
@@ -25,8 +26,11 @@ beforeEach(() => {
     process.env.PM_CALENDAR_SYNC = '1';
     delete process.env.PM_EMAIL_COMMENTS;
     delete process.env.PM_KNOWLEDGE;
+    delete process.env.PM_STATUS_REPORT_SENDING;
 });
 afterAll(() => {
+    if (beforeReports === undefined) delete process.env.PM_STATUS_REPORT_SENDING;
+    else process.env.PM_STATUS_REPORT_SENDING = beforeReports;
     if (beforeKnowledge === undefined) delete process.env.PM_KNOWLEDGE;
     else process.env.PM_KNOWLEDGE = beforeKnowledge;
     if (beforeComments === undefined) delete process.env.PM_EMAIL_COMMENTS;
@@ -83,6 +87,17 @@ it('the knowledge index open: its run joins; closed, nothing of it is queued (6.
     expect(jobsQueued()).toEqual([...SWEEP, 'pm-knowledge-index t1', 'pm-knowledge-index t2'].sort());
     mockEnqueue.mockClear();
     process.env.PM_KNOWLEDGE = '0';
+    await runModuleQuarterHourDispatch(NOW);
+    expect(jobsQueued()).toEqual(SWEEP);
+});
+
+it('status report sending open: the drafts and the sendings join; closed, neither is queued (7.4c)', async () => {
+    process.env.PM_CALENDAR_SYNC = '0';
+    process.env.PM_STATUS_REPORT_SENDING = '1';
+    await runModuleQuarterHourDispatch(NOW);
+    expect(jobsQueued()).toEqual([...SWEEP, 'pm-status-report-draft t1', 'pm-status-report-draft t2', 'pm-status-report-send t1', 'pm-status-report-send t2'].sort());
+    mockEnqueue.mockClear();
+    process.env.PM_STATUS_REPORT_SENDING = '0';
     await runModuleQuarterHourDispatch(NOW);
     expect(jobsQueued()).toEqual(SWEEP);
 });
