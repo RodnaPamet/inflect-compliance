@@ -65,6 +65,10 @@ model ErpEmployment {
   payComponents    ErpPayComponent[]
   payslips         ErpPayslip[]
   payInstructions  ErpSalaryInstruction[]
+  insuredDetails   ErpInsuredPersonDetail[]
+  declared         ErpDeclarationRecord[]
+  sickDocuments    ErpSickDocument[]
+  noiCertificates  ErpNoiCertificate[]
 
   @@unique([tenantId, employmentNumber])
   @@unique([tenantId, createKey])
@@ -341,6 +345,7 @@ model ErpAbsence {
   employment   ErpEmployment   @relation(fields: [employmentId], references: [id], onDelete: Cascade)
   tenant       Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   leaveEntries ErpLeaveEntry[]
+  documents    ErpSickDocument[]
 
   @@unique([tenantId, commandId])
   @@index([tenantId, employmentId, startsOn])

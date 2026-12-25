@@ -118,6 +118,8 @@ const EXCLUSIONS: Record<string, string> = {
         'The instant a system stopped writing a warehouse\'s stock (Inflect Business P25.1a), stamped when the handover happens and null while the window is open. It is a record of a past handover, never set ahead as a date somebody must act by.',
     'ErpNapAuthority.validTo':
         'The last day a НАП filing authority is valid (Inflect Business P14.2b). The compliance calendar is the GRC product\'s and an ERP-only workspace does not reach it, so ERP reads the renewal where the authorities are kept: every authority read carries `remindersDue`, the nearest of the 30, 14 and 7 day thresholds crossed (`expiryRemindersDue`), and the authority reads EXPIRED from the day after, refusing every handoff. Renewal is a new authority, requested and activated by two people.',
+    'ErpNoiMandate.validTo':
+        'The last day somebody may sign and file with НОИ for an employer (Inflect Business P24), for the reasons `ErpNapAuthority.validTo` above gives: ERP shows a mandate and its state where the mandates are kept (`mandateState`), the calendar is the GRC product\'s, and from the day after no certificate is filed under it. Renewal is a new mandate, asked for and activated by two people. An entry would also tell every calendar reader that the employer certifies sickness, when mandates are read only with `erp.medical_view`.',
     'ErpNapAuthority.activationCodeExpiresAt':
         'Lifetime of a one-time activation code for a requested НАП authority (Inflect Business P14.2b), a bounded window like a link expiry. Lapsing IS the designed outcome: the authority stays requested and the remedy is a new request. Nobody is asked to act by it.',
     'ErpPaymentBatch.approvalExpiresAt':

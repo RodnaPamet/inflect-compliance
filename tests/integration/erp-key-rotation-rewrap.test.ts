@@ -142,6 +142,39 @@ const SEED: Record<string, Record<string, string | object>> = {
         varianceMinor: '0', currency: 'EUR', countedByUserId: 'erp-rewrap-user', countStatus: 'ACCEPTED', reviewedByUserId: 'erp-rewrap-approver',
         reviewedAt: NOW, commandId: 'erp-rewrap-count', commandHash: HEX,
     },
+    // P24: a filed declaration, its protocol, a closed doubt, and НОИ's papers.
+    ErpInsuredPersonDetail: {
+        employmentId: 'erp-rewrap-employment', detailKind: 'DECLARATION', detailHash: HEX, updatedByUserId: 'erp-rewrap-user', updatedAt: NOW,
+    },
+    ErpDeclarationRecord: {
+        declarationId: 'erp-rewrap-declaration', employmentId: 'erp-rewrap-employment', recordPosition: '1', recordCode: 'INITIAL', recordHash: HEX,
+        recordKeyHash: HEX, recordResult: 'ACCEPTED', resultCodes: '{}', acceptedReference: 'erp-rewrap-1', resultAt: NOW,
+    },
+    ErpDeclarationColumn: {
+        declarationId: 'erp-rewrap-declaration', columnPosition: '1', columnCode: 'REGULAR', paymentCode: '5', columnMonth: '2026-12',
+        columnDay: '2026-12-31', columnHash: HEX, columnResult: 'ACCEPTED', resultCodes: '{}', acceptedReference: 'erp-rewrap-1', resultAt: NOW,
+    },
+    ErpDeclarationDispute: {
+        bookId: 'erp-rewrap-book', declarationKind: 'CONTRIBUTIONS', periodLabel: '2026-12', openCode: 'FIGURES_DIFFER',
+        openedByUserId: 'erp-rewrap-user', closeCode: 'RECONCILED', closedByUserId: 'erp-rewrap-approver', closedAt: NOW, version: '2',
+    },
+    ErpDeclarationProtocol: {
+        attemptId: 'erp-rewrap-attempt', protocolSha256: HEX, protocolMediaType: 'application/pdf', byteLength: '10', recordedByUserId: 'erp-rewrap-user',
+    },
+    ErpSickDocument: {
+        bookId: 'erp-rewrap-book', employmentId: 'erp-rewrap-employment', documentKind: 'SICK_NOTE', documentStatus: 'ANNULLED',
+        presentedOn: '2026-12-01', dueOn: '2026-12-10', sickNumberHash: HEX, sickDocumentHash: HEX, serviceStatedByUserId: 'erp-rewrap-user',
+        serviceStatedAt: NOW, heldByUserId: 'erp-rewrap-user', heldAt: NOW, releasedByUserId: 'erp-rewrap-user', releasedAt: NOW,
+        withdrawalCode: 'ISSUER_ANNULLED', withdrawnByUserId: 'erp-rewrap-user', withdrawnAt: NOW, recordedByUserId: 'erp-rewrap-user',
+        commandId: 'erp-rewrap-sick', commandHash: HEX,
+    },
+    ErpNoiCertificate: {
+        bookId: 'erp-rewrap-book', employmentId: 'erp-rewrap-employment', documentId: 'erp-rewrap-sick', annex: 'ANNEX_9', recordCode: 'PRESENT',
+        sequence: '1', contentHash: HEX, keyHash: HEX, sourceHash: HEX, dueOn: '2026-12-10', certificateStatus: 'APPROVED', warningCodes: '{}',
+        acceptedWarnings: '{}', preparedByUserId: 'erp-rewrap-user', submittedByUserId: 'erp-rewrap-user', submittedAt: NOW,
+        decidedByUserId: 'erp-rewrap-approver', decidedAt: NOW, certificateResult: 'ACCEPTED', resultCodes: '{}', acceptedReference: 'erp-rewrap-2',
+        resultAt: NOW, commandId: 'erp-rewrap-certificate', commandHash: HEX,
+    },
 };
 
 const COLUMNS = Object.entries(ENCRYPTED_FIELDS)
