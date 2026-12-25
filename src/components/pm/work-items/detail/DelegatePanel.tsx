@@ -11,12 +11,20 @@
  * An agent's words are shown as text, never as markup, and its name stands
  * beside each. A person's words written in a comment (6.3d) lead back to it. What
  * the reader may do is the server's answer (`affordances`).
+ *
+ * What an agent proposed says beside its entry how it stands (6.3e). One that
+ * waits is shown before the entries, whichever session it is from, with what it
+ * would change: the item's assignee decides it here, and everybody else reads
+ * it. That section is always open, never inside an earlier session's fold,
+ * since the control to approve stands under what it approves.
+ *
  * An item no agent ever worked on shows nothing. `LazyDelegatePanel` in the
  * detail loads it apart from the page.
  */
 import { Heading } from '@inflect/ui/components/ui/typography';
 import { formatDateTime } from '@inflect/ui/lib/format-date';
 import { useTranslations } from 'next-intl';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useId, useRef, useState, type FormEvent } from 'react';
 
@@ -27,7 +35,7 @@ import { TextButton } from '@/components/ui/text-link';
 import { Textarea } from '@/components/ui/textarea';
 import { mayReadAgentActivity } from '@/lib/permissions';
 import { delegateDoing, delegateTextMax } from '@/lib/pm/delegate/doing';
-import type { DelegateEntryDto, DelegateSessionDto, LiveDelegateStatus } from '@/lib/pm/delegate/types';
+import type { DelegateEntryDto, DelegateProposalDto, DelegateSessionDto, LiveDelegateStatus } from '@/lib/pm/delegate/types';
 import { isClosedCategory } from '@/lib/pm/work-items/field-sets';
 import type { WorkItemDetailData } from '@/lib/pm/work-items/types';
 import { usePermissions, useTenantHref } from '@/lib/tenant-context-provider';
@@ -37,6 +45,9 @@ import { useDelegateOptions, useDelegateWrites, useRereadWhileRunning, useWorkIt
 import { memberLabel, useMembers, useWorkConfig } from '../data/use-work-config';
 import { ARRIVAL_CLASS, useArrival } from './arrive';
 import { HandOverDialog } from './HandOverDialog';
+
+/** Loaded once something waits: an item's page seldom shows one. */
+const ModuleProposalReview = dynamic(() => import('@/components/agentic/ModuleProposalReview').then((m) => m.ModuleProposalReview), { ssr: false });
 
 function useNames() {
     const tNames = useTranslations('modules.pm.workItems');
@@ -60,12 +71,42 @@ function FromComment({ entry: { commentId, commentDeleted }, onOpen }: { entry: 
     );
 }
 
+/** A proposal's place in the review queue, for a reader who may open that. */
+function useQueueHref(): (proposalId: string) => string | null {
+    const tenantHref = useTenantHref();
+    const may = mayReadAgentActivity(usePermissions().admin);
+    return (proposalId) => (may ? tenantHref(`/agents/proposals?proposal=${encodeURIComponent(proposalId)}`) : null);
+}
+
+/** How what an entry proposed stands (6.3e). One this read does not answer for keeps the sentence that holds for every one. */
+function ProposalLine({ proposalId, proposal }: { proposalId: string; proposal: DelegateProposalDto | undefined }) {
+    const tLine = useTranslations('modules.pm.workItems.delegate');
+    const names = useNames();
+    const href = useQueueHref()(proposalId);
+    const says = !proposal
+        ? tLine('withProposal')
+        : tLine(`proposal.${proposal.state}`, {
+              who: names.person(proposal.state === 'AUTOMATIC' ? proposal.madeForUserId : proposal.decidedByUserId),
+              date: formatDateTime(proposal.decidedAt),
+          });
+    return (
+        <p className="flex flex-wrap gap-tight text-xs text-content-muted">
+            <span>{says}</span>
+            {href && (
+                <Link href={href} className="underline">
+                    {tLine('openProposal')}
+                </Link>
+            )}
+        </p>
+    );
+}
+
+type Proposals = readonly DelegateProposalDto[];
+
 /** One entry: who wrote it, what it is, when, and its text. */
-function Entry({ entry, session, onOpenComment }: { entry: DelegateEntryDto; session: DelegateSessionDto; onOpenComment?: (commentId: string) => void }) {
+function Entry({ entry, session, proposals, onOpenComment }: { entry: DelegateEntryDto; session: DelegateSessionDto; proposals: Proposals; onOpenComment?: (commentId: string) => void }) {
     const tEntry = useTranslations('modules.pm.workItems.delegate');
     const names = useNames();
-    const tenantHref = useTenantHref();
-    const mayOpenProposal = mayReadAgentActivity(usePermissions().admin);
     return (
         <ShadedRow as="li" padding="sm" className="space-y-1">
             <p className="flex flex-wrap gap-tight text-xs text-content-muted">
@@ -75,19 +116,12 @@ function Entry({ entry, session, onOpenComment }: { entry: DelegateEntryDto; ses
                 <FromComment entry={entry} onOpen={onOpenComment} />
             </p>
             <p className="wrap-anywhere whitespace-pre-wrap text-sm">{entry.text}</p>
-            {entry.proposalId &&
-                (mayOpenProposal ? (
-                    <Link href={tenantHref(`/agents/proposals?proposal=${encodeURIComponent(entry.proposalId)}`)} className="text-sm underline">
-                        {tEntry('openProposal')}
-                    </Link>
-                ) : (
-                    <p className="text-xs text-content-muted">{tEntry('withProposal')}</p>
-                ))}
+            {entry.proposalId && <ProposalLine proposalId={entry.proposalId} proposal={proposals.find((p) => p.id === entry.proposalId)} />}
         </ShadedRow>
     );
 }
 
-function Entries({ session, onOpenComment }: { session: DelegateSessionDto; onOpenComment?: (commentId: string) => void }) {
+function Entries({ session, proposals, onOpenComment }: { session: DelegateSessionDto; proposals: Proposals; onOpenComment?: (commentId: string) => void }) {
     const tEntries = useTranslations('modules.pm.workItems.delegate');
     const names = useNames();
     return (
@@ -96,11 +130,53 @@ function Entries({ session, onOpenComment }: { session: DelegateSessionDto; onOp
             {session.entries.length > 0 && (
                 <ol className="space-y-tight" aria-label={tEntries('entriesOf', { agent: names.agent(session) })}>
                     {session.entries.map((entry) => (
-                        <Entry key={entry.id} entry={entry} session={session} onOpenComment={onOpenComment} />
+                        <Entry key={entry.id} entry={entry} session={session} proposals={proposals} onOpenComment={onOpenComment} />
                     ))}
                 </ol>
             )}
         </>
+    );
+}
+
+/** What waits for a person, of every session shown (6.3e): what each would change, and the item's assignee's decision on it. */
+function WaitingProposals({
+    waiting,
+    sessions,
+    mayDecide,
+    onDecide,
+}: {
+    waiting: Proposals;
+    sessions: readonly DelegateSessionDto[];
+    mayDecide: boolean;
+    onDecide: ReturnType<typeof useDelegateWrites>['decide'];
+}) {
+    const tWaiting = useTranslations('modules.pm.workItems.delegate');
+    const names = useNames();
+    const queueHref = useQueueHref();
+    const headingId = useId();
+    const shown = waiting.flatMap(({ review, ...proposal }) => (review ? [{ ...proposal, review }] : []));
+    return (
+        <section aria-labelledby={headingId} className="space-y-tight">
+            <Heading level={3} id={headingId}>
+                {tWaiting('proposals')}
+            </Heading>
+            {shown.map((p) => {
+                const session = sessions.find((s) => s.id === p.sessionId);
+                return (
+                    <ModuleProposalReview
+                        key={p.id}
+                        proposal={p}
+                        review={p.review}
+                        from={tWaiting('proposedBy', { agent: session ? names.agent(session) : '-' })}
+                        mayDecide={mayDecide}
+                        whoDecides={tWaiting('assigneeDecides')}
+                        queueHref={queueHref(p.id)}
+                        onDecide={(decision) => onDecide(p.id, decision)}
+                    />
+                );
+            })}
+            {waiting.length > shown.length && <p className="text-xs text-content-muted">{tWaiting('moreProposals', { count: waiting.length - shown.length })}</p>}
+        </section>
     );
 }
 
@@ -145,6 +221,12 @@ function HandedOver({ session }: { session: DelegateSessionDto }) {
     const by = { who: useNames().person(session.startedByUserId), date: formatDateTime(session.createdAt) };
     const rule = session.startedByRule;
     return <p className="text-xs text-content-muted">{!rule ? tHanded('handedOver', by) : rule.name ? tHanded('handedOverByRule', { rule: rule.name, ...by }) : tHanded('handedOverByARule', by)}</p>;
+}
+
+/** What the session's runs here have used of the budgets that count them (6.3f); of an agent that runs elsewhere nothing is known. */
+function TokensUsed({ session }: { session: DelegateSessionDto }) {
+    const tTokens = useTranslations('modules.pm.workItems.delegate');
+    return session.tokensUsed ? <p className="text-xs text-content-muted">{tTokens('tokensUsed', { tokens: session.tokensUsed })}</p> : null;
 }
 
 /** What a run's state means for whoever reads it, where the badge's word is not enough. */
@@ -197,6 +279,9 @@ export function DelegatePanel({
     if (!latest) return error && item.delegate ? <p role="alert">{tPanel('loadFailed')}</p> : null;
 
     const { delegate, affordances } = data!;
+    // A container of the release before answers without them.
+    const proposals = data!.proposals ?? [];
+    const waiting = proposals.filter((p) => p.state === 'WAITING');
     const live = latest.endedAt === null;
     const asks = latest.status === 'AWAITING_INPUT';
     const doing = delegateDoing(latest);
@@ -217,6 +302,7 @@ export function DelegatePanel({
                     <DelegateMark delegate={{ agentId: latest.agent.id, name: latest.agent.name, status: live ? (latest.status as LiveDelegateStatus) : null }} doing={doing} />
                 </div>
                 <HandedOver session={latest} />
+                <TokensUsed session={latest} />
                 {!live && <p className="text-sm text-content-muted">{endLine(latest)}</p>}
                 {!live && delegate && !delegate.ready && <p className="text-sm text-content-muted">{tPanel('notReady')}</p>}
                 {asks && (
@@ -237,7 +323,8 @@ export function DelegatePanel({
                     </p>
                 )}
             </div>
-            <Entries session={latest} onOpenComment={onOpenComment} />
+            {waiting.length > 0 && <WaitingProposals waiting={waiting} sessions={data!.sessions} mayDecide={affordances.decide === true} onDecide={writes.decide} />}
+            <Entries session={latest} proposals={proposals} onOpenComment={onOpenComment} />
             {live && affordances.steer && <MessageForm key={latest.id} asked={asks} session={latest} onSend={writes.send} />}
             <div className="flex flex-wrap gap-tight">
                 {live && affordances.steer && <Button id="pm-delegate-stop-btn" variant="secondary" size="sm" text={tPanel('stop')} onClick={() => void writes.stop()} />}
@@ -254,7 +341,8 @@ export function DelegatePanel({
                                 {names.agent(session)}: {endLine(session)}
                             </summary>
                             <div className="mt-2 space-y-tight">
-                                <Entries session={session} onOpenComment={onOpenComment} />
+                                <TokensUsed session={session} />
+                                <Entries session={session} proposals={proposals} onOpenComment={onOpenComment} />
                             </div>
                         </details>
                     ))}

@@ -98,6 +98,8 @@ export interface AgentDetailPermissions {
     canEditPolicyCard: boolean;
     /** `admin.agent_tool_exposure` — gates the tools GET, not only its writes. */
     canGrantTools: boolean;
+    /** The workspace's Owner, who alone may let the agent use a tool without an approval. */
+    canWaiveApproval?: boolean;
     /** `admin.agent_kill_switch` — engage and lift, independently grantable. */
     canKill: boolean;
     /**
@@ -105,6 +107,8 @@ export interface AgentDetailPermissions {
      * `assertAgentGovernanceAdmin`, asked by `agentRegisterAffordances`.
      */
     canCloseBreaker: boolean;
+    /** Setting the agent's own monthly token budget: the gates closing a breaker passes. Absent reads as no. */
+    canSetBudget?: boolean;
     /**
      * `admin.agent_kill_switch` behind the edge — the kill-switch list route
      * the breaker tab's history reads. Optional; absent reads as
@@ -548,6 +552,7 @@ export function AgentDetailClient({
                         {...props}
                         onChanged={refresh}
                         canManageRegistry={perms.canManageRegistry}
+                        canSetBudget={perms.canSetBudget}
                     />
                     {/* The register key, which the link route takes for its
                         read and its confirm alike (#3807). */}
@@ -603,6 +608,7 @@ export function AgentDetailClient({
                     onChanged={refresh}
                     canGrantTools={perms.canGrantTools}
                     canReadRegistry={perms.canReadRegistry}
+                    canWaiveApproval={perms.canWaiveApproval === true}
                 />
             )}
             {tab === 'skills' && <SkillsTab

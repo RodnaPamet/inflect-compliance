@@ -82,13 +82,15 @@ const session = (over: Partial<DelegateSessionDto> = {}): DelegateSessionDto => 
     earlierEntries: 0,
     runsHere: true,
     run: null,
+    tokensUsed: null,
     startRefusal: null,
     ...over,
 });
 const delegateOf = (sessions: DelegateSessionDto[] = [], may = true): WorkItemDelegateDto => ({
     delegate: sessions[0] ? { ...sessions[0].agent, ready: true } : null,
     sessions,
-    affordances: { delegate: may, steer: may },
+    proposals: [],
+    affordances: { delegate: may, steer: may, decide: may },
 });
 const item = (over: Partial<WorkItemDetailData> = {}) => ({ id: ITEM, key: 'WEB-1', version: 3, assigneeId: 'u-ada', stateCategory: 'STARTED', delegate: null, labelIds: [], ...over }) as unknown as WorkItemDetailData;
 

@@ -49,6 +49,7 @@ jest.mock('@/app-layer/usecases/module-agent-runs', () => ({
         for (const id of ids) if (platform.runs.has(id)) platform.runs.set(id, { ...platform.runs.get(id)!, state: 'ENDED' });
     },
     readModuleAgentRuns: async (_db: unknown, _ctx: unknown, ids: readonly string[]) => new Map([...platform.runs].filter(([id]) => ids.includes(id))),
+    readModuleSubjectRunTokens: async () => new Map(),
 }));
 jest.mock('@/app-layer/usecases/module-agents', () => {
     const actual = jest.requireActual('@/app-layer/usecases/module-agents');
@@ -241,7 +242,7 @@ describeFn('an agent session whose agent runs here', () => {
 
     it('handed over, at work, asked, answered by the assignee and finished', async () => {
         const { item, label, answer, sessionId, request } = await handed('Boards', '<b>Order</b> the boards');
-        expect(request).toEqual({ id: expect.any(String), module: 'PM', subjectId: sessionId, agentId: agents.runner, asUserId: users.max, text: expect.any(String) });
+        expect(request).toEqual({ id: expect.any(String), module: 'PM', subjectId: sessionId, agentId: agents.runner, asUserId: users.max, text: expect.any(String), group: { id: projectId, monthlyTokenBudget: null } });
         for (const said of [item.key, 'Order the boards']) expect(request.text).toContain(said);
         // The item's own words are other people's: the agent reads them through its tool.
         for (const unsaid of ['Boards\n', '"Boards"', 'xylophone']) expect(request.text).not.toContain(unsaid);
@@ -435,7 +436,7 @@ describeFn('an agent session whose agent runs here', () => {
         ['with a secret in it', { text: `QUESTION: Is ${SECRET} the key?` }, 'ANSWER_WITHHELD', 'could not finish its work on'],
     ] as Array<[string, Partial<ModuleRunResult>, string, string]>)('a run that ended %s ends the session', async (_how, over, endReason, said) => {
         const { item, label, request } = await handed('Ended otherwise');
-        await settle(request, { ...over, proposals: [{ id: 'prop-1', rationale: 'The stock list says so.' }] });
+        await settle(request, { ...over, proposals: [{ id: 'prop-1', rationale: 'The stock list says so.', automatic: false }] });
         expect(await lastOf(item.id)).toMatchObject({ status: 'ERROR', endReason, runRequestId: null });
         // What it had proposed waits for approval all the same, so it is shown.
         expect((await entriesOf(item.id)).map((e) => [e.kind, e.text, e.proposalId])).toEqual([['PROMPT', 'Order the boards', null], ['ACTION', 'The stock list says so.', 'prop-1']]);
@@ -448,16 +449,18 @@ describeFn('an agent session whose agent runs here', () => {
     it('lists what a run proposed before what it said, and cuts a long answer', async () => {
         const { item, request } = await handed('Proposals');
         const proposals = [
-            { id: 'p1', rationale: '<b>Two</b> are in stock.' },
-            { id: 'p2', rationale: null },
-            { id: 'p3', rationale: `With ${SECRET}` },
-            { id: 'p4', rationale: 'r'.repeat(DELEGATE_LIMITS.entryText + 1) },
+            { id: 'p1', rationale: '<b>Two</b> are in stock.', automatic: false },
+            { id: 'p2', rationale: null, automatic: false },
+            { id: 'p3', rationale: `With ${SECRET}`, automatic: false },
+            { id: 'p4', rationale: 'r'.repeat(DELEGATE_LIMITS.entryText + 1), automatic: false },
+            { id: 'p5', rationale: `With ${SECRET}`, automatic: true },
         ];
         await settle(request, { text: 'w'.repeat(DELEGATE_LIMITS.entryText + 500), proposals });
         const entries = await entriesOf(item.id);
-        expect(entries.map((e) => [e.seq, e.kind, e.proposalId])).toEqual([[1, 'PROMPT', null], [2, 'ACTION', 'p1'], [3, 'ACTION', 'p2'], [4, 'ACTION', 'p3'], [5, 'ACTION', 'p4'], [6, 'RESPONSE', null]]);
+        expect(entries.map((e) => [e.seq, e.kind, e.proposalId])).toEqual([[1, 'PROMPT', null], [2, 'ACTION', 'p1'], [3, 'ACTION', 'p2'], [4, 'ACTION', 'p3'], [5, 'ACTION', 'p4'], [6, 'ACTION', 'p5'], [7, 'RESPONSE', null]]);
         expect(entries.slice(1, 4).map((e) => e.text)).toEqual(['Two are in stock.', 'Proposed a change that waits for a person’s approval.', 'Proposed a change that waits for a person’s approval.']);
-        for (const e of entries.slice(4)) {
+        expect(entries[5]!.text).toBe('Made a change by itself, without an approval.');
+        for (const e of [entries[4]!, entries[6]!]) {
             expect(e.text).toHaveLength(DELEGATE_LIMITS.entryText);
             expect(e.text.endsWith(CUT_MARK)).toBe(true);
         }
@@ -468,7 +471,7 @@ describeFn('an agent session whose agent runs here', () => {
     it('a session that holds all the entries it may finishes with what its run said last', async () => {
         const { item, request, sessionId } = await handed('Full');
         await prisma.delegateSession.update({ where: { id: sessionId }, data: { lastSeq: DELEGATE_LIMITS.entries - 1 } });
-        await settle(request, { text: 'QUESTION: One more?', proposals: [{ id: 'p1', rationale: 'One' }, { id: 'p2', rationale: 'Two' }] });
+        await settle(request, { text: 'QUESTION: One more?', proposals: [{ id: 'p1', rationale: 'One', automatic: false }, { id: 'p2', rationale: 'Two', automatic: false }] });
         expect(await lastOf(item.id)).toMatchObject({ status: 'COMPLETE', endReason: 'FINISHED', lastSeq: DELEGATE_LIMITS.entries + 1 });
         expect((await entriesOf(item.id)).slice(-2).map((e) => [e.kind, e.text])).toEqual([['ACTION', 'One'], ['RESPONSE', 'One more?']]);
     });

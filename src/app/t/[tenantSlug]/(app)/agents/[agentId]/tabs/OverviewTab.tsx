@@ -26,7 +26,8 @@ import { useTenantApiUrl } from '@/lib/tenant-context-provider';
 import type { StoredAiRiskTier } from '@/lib/eu-ai-act/classification';
 
 import { AutonomyScale } from '../AutonomyScale';
-import type { RegistryWritableTabProps } from './types';
+import { AgentTokensCard, type AgentMonthlyTokens } from './AgentTokensCard';
+import type { OverviewTabProps } from './types';
 
 /**
  * `GET /admin/agents/:agentId`, as it arrives over JSON — every `Date` column
@@ -128,6 +129,8 @@ interface AgentDetail {
      * so a client fetch would 403 for exactly the operators who live here.
      */
     registrationEnforced: boolean;
+    /** Its runs of the month against its own budget. Absent from a payload an older release answered. */
+    monthlyTokens?: AgentMonthlyTokens;
 }
 
 /** The only two moves `POST ./status` accepts — RETIRED lives on DELETE. */
@@ -179,7 +182,8 @@ export function OverviewTab({
     refreshToken,
     onChanged,
     canManageRegistry,
-}: RegistryWritableTabProps) {
+    canSetBudget = false,
+}: OverviewTabProps) {
     const t = useTranslations('admin');
     const apiUrl = useTenantApiUrl();
     const toast = useToast();
@@ -554,6 +558,19 @@ export function OverviewTab({
                     </Fact>
                 </dl>
             </Card>
+
+            {agent.monthlyTokens && (
+                <AgentTokensCard
+                    agentId={agentId}
+                    tokens={agent.monthlyTokens}
+                    // A retired agent starts no more runs, and the server refuses it a budget.
+                    canSetBudget={canSetBudget && agent.status !== 'RETIRED'}
+                    onSaved={() => {
+                        void mutate();
+                        onChanged?.();
+                    }}
+                />
+            )}
 
             <Card as="section" className="space-y-default">
                 <Heading level={2}>{t('agentDetail.overview.availabilityHeading')}</Heading>

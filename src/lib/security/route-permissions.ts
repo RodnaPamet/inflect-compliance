@@ -441,6 +441,13 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
             'Read or set this tenant\'s monthly token budget for agentic runs. ' +
             'Inbound A2A refuses until it and the concurrency cap are both set.',
     },
+    {
+        path: new RegExp(`^${T}\\/admin\\/agents\\/[^/]+\\/budget$`),
+        permission: 'admin.agent_registry',
+        note:
+            "Set one agent's own monthly token budget (Islestone module 6.3f), " +
+            "under the key of the workspace's.",
+    },
     // ── Agent RUNS and agent PROPOSALS (#3472, #3710) ───────────────
     //
     // Every route under `/agent-runs` and the four proposal routes behind the
@@ -683,6 +690,24 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
             'AND the autonomy rung AND the per-run and per-day action budgets. ' +
             'Sharing admin.agent_tool_exposure would make every routine tool ' +
             "grant carry the authority to raise an agent's autonomy ceiling.",
+    },
+    {
+        path: new RegExp(`^${T}\\/admin\\/agents\\/[^/]+\\/tools\\/automatic$`),
+        methods: ['POST'],
+        permission: 'admin.owner_management',
+        note:
+            'Let an agent use a proposing tool it was granted without an ' +
+            'approval (Islestone module 6.3e). The OWNER only: it is the one ' +
+            'act that lets an agent write with nobody deciding, so whoever ' +
+            'may grant a tool may not also say this of it.',
+    },
+    {
+        path: new RegExp(`^${T}\\/admin\\/agents\\/[^/]+\\/tools\\/automatic$`),
+        methods: ['DELETE'],
+        permission: 'admin.agent_tool_exposure',
+        note:
+            'Have a person decide again: the key that grants and revokes the ' +
+            'tool. Narrowing what an agent may do never waits for the Owner.',
     },
     {
         path: new RegExp(`^${T}\\/admin\\/agents\\/[^/]+\\/tools$`),

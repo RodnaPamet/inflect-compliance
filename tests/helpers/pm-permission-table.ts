@@ -369,6 +369,7 @@ const ROUTES_BY_KEY: Readonly<Record<string, readonly string[]>> = {
         'PATCH projects/[projectId]/recipient-lists/[listId]',
         'POST projects/[projectId]/recipient-lists/[listId]/archive',
         'PUT PATCH projects/[projectId]/recipient-lists/[listId]/members',
+        'GET PUT projects/[projectId]/token-budget',
         'PUT projects/[projectId]/type-fields',
     ],
     'pm_projects.view': [
@@ -543,6 +544,8 @@ const ROUTES_BY_KEY: Readonly<Record<string, readonly string[]>> = {
         'GET work-items/[workItemId]/comments',
         'GET DELETE work-items/[workItemId]/delegate',
         'POST work-items/[workItemId]/delegate/messages',
+        'POST work-items/[workItemId]/delegate/proposals/[proposalId]/approve',
+        'POST work-items/[workItemId]/delegate/proposals/[proposalId]/reject',
         'POST work-items/[workItemId]/delegate/stop',
         'GET work-items/[workItemId]/imported-changes',
         'GET work-items/[workItemId]/links',

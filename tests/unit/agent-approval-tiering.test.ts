@@ -10,6 +10,7 @@
  * because that is the only direction a mistake here matters in.
  */
 import {
+    approvalTerms,
     approvalsRequiredFor,
     resolveApprovalRequirement,
     UNKNOWN_REQUIREMENT_APPROVALS,
@@ -153,6 +154,31 @@ describe('every absence fails toward the expensive answer', () => {
 
     it('and a requirement nobody computed reads as two', () => {
         expect(UNKNOWN_REQUIREMENT_APPROVALS).toBe(2);
+    });
+});
+
+describe('every term that asks for a person is told, not only the one that decides', () => {
+    // Read by the switch that lets an agent use a tool without an approval
+    // (Islestone module 6.3e), which names each rule that stands in the way.
+    const asking = (over: Partial<ApprovalTierInputs>) =>
+        approvalTerms(inputs(over)).filter((t) => t.rung !== 'AUTO_APPROVAL').map((t) => t.name);
+
+    it('none, one, or all three', () => {
+        expect(asking({})).toEqual([]);
+        expect(asking({ pinnedRung: 'SINGLE_APPROVER' })).toEqual(['POLICY_CARD']);
+        expect(asking({ pinState: 'NO_CARD', pinnedRung: null, agent: { riskTier: null, autonomyLevel: 9 } })).toEqual(['NO_POLICY_CARD', 'RISK_TIER', 'AUTONOMY_LEVEL']);
+    });
+
+    it('what decides is always one of them, and none asks where the requirement is AUTO_APPROVAL', () => {
+        for (const pinnedRung of ['SECOND_APPROVER', 'SINGLE_APPROVER', 'AUTO_APPROVAL', null] as const)
+            for (const riskTier of [null, 'LOW', 'HIGH'] as const)
+                for (const autonomyLevel of [2, 9])
+                    for (const pinState of ['PINNED', 'NO_CARD', 'UNPINNED'] as const) {
+                        const over = { pinnedRung, pinState, agent: { riskTier, autonomyLevel } };
+                        const { rung, decidedBy } = resolveApprovalRequirement(inputs(over));
+                        expect(asking(over).length === 0).toBe(rung === 'AUTO_APPROVAL');
+                        if (rung !== 'AUTO_APPROVAL') expect(asking(over)).toContain(decidedBy);
+                    }
     });
 });
 

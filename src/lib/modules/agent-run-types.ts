@@ -15,6 +15,9 @@ import type { RequestContext } from '@/app-layer/types';
 /** Characters of the text a run is started with: the engine's own bound for a person's words. */
 export const MODULE_RUN_TEXT_MAX = 4000;
 
+/** How many days a closed request is kept: what a module may still ask about, and what an operator reads after an incident. */
+export const MODULE_AGENT_RUN_RETENTION_DAYS = 90;
+
 /**
  * Why a run did not start, in words a module can put on a page. The engine's
  * own codes are many and change with it; the use case maps them here.
@@ -23,10 +26,12 @@ export const MODULE_RUN_TEXT_MAX = 4000;
  *   - NOT_RUNNABLE: the agent is stopped or not active, or no approved version of it may be started this way.
  *   - TEXT_REFUSED: the workspace's guard held the text back.
  *   - BUDGET: the workspace's agent budget for the month is used up.
+ *   - AGENT_BUDGET: the agent's own monthly budget has no room for another run.
+ *   - GROUP_BUDGET: the budget the module handed over with the request has none.
  *   - BUSY: as many runs as the workspace allows are at work. The one refusal that passes by itself.
  *   - OTHER: anything else, named in the log.
  */
-export const MODULE_RUN_REFUSALS = ['NOT_ALLOWED', 'NOT_RUNNABLE', 'TEXT_REFUSED', 'BUDGET', 'BUSY', 'OTHER'] as const;
+export const MODULE_RUN_REFUSALS = ['NOT_ALLOWED', 'NOT_RUNNABLE', 'TEXT_REFUSED', 'BUDGET', 'AGENT_BUDGET', 'GROUP_BUDGET', 'BUSY', 'OTHER'] as const;
 export type ModuleRunRefusal = (typeof MODULE_RUN_REFUSALS)[number];
 
 /** What a module asks for. */
@@ -41,6 +46,28 @@ export interface ModuleRunRequest {
     asUserId: string;
     /** What the agent is asked, at most {@link MODULE_RUN_TEXT_MAX} characters. */
     text: string;
+    /** What the run is charged to besides its agent; absent, to nothing. */
+    group?: ModuleRunGroup;
+}
+
+/**
+ * A group of the module's records with a monthly token budget of its own. The
+ * Platform knows the id and the number and not what the group is: it adds up
+ * the runs it was given for this id and refuses the one there is no room for. A
+ * run stays charged to the group it was started for, whatever becomes of the
+ * record. The id is handed over without a budget too, so that one set later
+ * counts the whole month.
+ */
+export interface ModuleRunGroup {
+    id: string;
+    /** Tokens per calendar month (UTC); `null` is no budget, 0 is no runs. */
+    monthlyTokenBudget: number | null;
+}
+
+/** What a month's runs come to: spent, and what the ones still open may spend on top. */
+export interface ModuleRunUse {
+    used: number;
+    held: number;
 }
 
 export type ModuleRunStart = { started: true; runId: string } | { started: false; refusal: ModuleRunRefusal };
@@ -74,8 +101,11 @@ export interface ModuleRunResult {
     outcome: ModuleRunOutcome;
     /** The run's answer, for ANSWERED alone. An agent's words: untrusted. */
     text: string | null;
-    /** What the run queued for a person to approve, in order, with the agent's own reason for each. */
-    proposals: readonly { id: string; rationale: string | null }[];
+    /**
+     * What the run asked for, in order, with the agent's own reason for each: a
+     * person decides it, or, where `automatic`, it was made with nobody deciding.
+     */
+    proposals: readonly { id: string; rationale: string | null; automatic: boolean }[];
 }
 
 /**
