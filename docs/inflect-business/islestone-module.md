@@ -6718,6 +6718,45 @@ As built (6.3e1, the assignee decides; and what a write nobody decided will be r
 - Nothing of this release writes such a row or turns anything on. An item page that is open while
   somebody decides in the queue shows that at its next read.
 
+As built (6.3e2, the Owner's switch, and the write):
+
+- **The switch** stands on the grant's row of the agent's Tools tab, only for a tool whose module lets an agent
+  write by itself: PM's four, and none of CRM's. Only the workspace's Owner turns it on, by the
+  key and the built-in role alike and never a credential, after reading what it means. Whoever may
+  give the agent its tools turns it off, at once. A tool taken back and granted again starts off.
+- **It loosens nothing.** It cannot be turned on while the agent's own rules ask for a person, and
+  the row names each of them: no policy card, a card that asks for an approval, no risk
+  assessment, a tier or an autonomy level that asks for two. Rules made stricter afterwards leave
+  the switch on and without effect, and the row says that too. An agent made with the agent builder
+  in a workspace without GRC has no policy card, so it stays with proposals.
+- **A proposal first, always.** The row is written, guarded and pinned as every other; only then is it
+  asked whether nobody has to decide it (`usecases/agent-proposal-automatic.ts`, which lists the
+  rules). Any "no" leaves it waiting, so nothing an agent asked for is lost and its call never
+  fails for this. The agent is told what was made and what waits, not which rule it met.
+- **The write is the approval's**: the same second scan, the same claim, the same `apply`, with the
+  assignee's own keys as they are now. What differs is what is said of it: status `AUTOMATIC`, no signature,
+  "no human review" in the decision log, an audit entry with the agent, the person and the Owner
+  who allowed it. A bell and its email name "Helper (Ada)" where they named Ada alone.
+- **For whom and on what is the module's to say** (`ModuleProposalAction.automatic`): the live
+  session of this agent on this item, begun by handing over or by a mention, by the person who is
+  the item's assignee now; and only in that session's own run, or through the agent's own key where
+  it works elsewhere. What somebody asks the same agent in the assistant is not that work and waits.
+  All of it is asked again inside the write, so an item reassigned or an agent stopped in between is refused.
+- **Once.** The same thing asked again in one session waits for a person, whatever became of the
+  first: made, rejected, or undone by somebody. Two calls at once make one, since the claim holds the
+  grant's row. After a hundred proposals of one kind in a session, the rest wait.
+- **A write that fails is tried once more and then handed back**, which an approval never is: the
+  module knows a proposal by its id and makes nothing twice. The nightly expiry sweep does the same
+  for a process that died in between, after a quarter of an hour.
+- **Not changed:** the tools' descriptions still say that nothing is created. A workspace pins that
+  text, and a changed one stops every agent that has it until somebody approves it again. The answer
+  to the call says what was made, and a run here is told to read it.
+- **Left as it is:** a change and an assignment are held to the item's version and not to the session, so one
+  may land in the instant after the agent was stopped. The recertification pack lists a grant without
+  saying that it writes without an approval.
+- Nothing turns itself on. The owner's sixth choice above is still open; a "never here" takes this
+  part out and leaves 6.3e1 as it is.
+
 ### Retirement of Islestone
 
 1. **The freeze** (decision 801): after 5.4b, 5.5b and the imports

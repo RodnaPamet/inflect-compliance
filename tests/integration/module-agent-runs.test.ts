@@ -525,13 +525,21 @@ describe('how it ended', () => {
         for (const rationale of ['Because of the first.', null]) {
             proposals.push((await prisma.agentProposal.create({ data: { tenantId: A, agentId: agents.helper, runId, kind: 'RISK', payloadJson: '{"title":"x"}', rationale } })).id);
         }
+        // One that nobody decided is told as that (Islestone module 6.3e).
+        proposals.push((await prisma.agentProposal.create({
+            data: { tenantId: A, agentId: agents.helper, runId, kind: 'MODULE', sourceModule: 'PM', moduleAction: 'comment', payloadJson: '{}', status: 'AUTOMATIC', automaticForUserId: users.max, guardVerdict: 'CLEAN', requiredApprovals: 1 },
+        })).id);
         await settle(runId, 'COMPLETED');
         const l = listener();
         expect(await sweep(l)).toMatchObject({ due: 1, delivered: 1, retrying: 0, closedUnheard: 0 });
         expect(l.heard).toEqual([
             {
                 id: req.id, subjectId: req.subjectId, agentId: agents.helper, asUserId: users.max, runId, outcome: 'ANSWERED', text: 'Two risks block it.',
-                proposals: [{ id: proposals[0], rationale: 'Because of the first.' }, { id: proposals[1], rationale: null }],
+                proposals: [
+                    { id: proposals[0], rationale: 'Because of the first.', automatic: false },
+                    { id: proposals[1], rationale: null, automatic: false },
+                    { id: proposals[2], rationale: null, automatic: true },
+                ],
             },
         ]);
         expect(l.contexts[0]).toMatchObject({ tenantId: A, tenantSlug: A, actorType: 'JOB', heldModules: ['PM'] });
