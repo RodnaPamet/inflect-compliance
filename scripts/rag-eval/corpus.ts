@@ -86,6 +86,10 @@
  * refuses to run against anything but a loopback database, and on a database
  * that already holds any of its tenants.
  *
+ * A set about the texts of projects (Islestone module 6.5d) has a corpus of its
+ * own, built by `projects-corpus.ts` into the same manifest, with the tenants'
+ * names, the sizes and the checks from here.
+ *
  * Usage:
  *   npx tsx scripts/rag-eval/corpus.ts --set evals/rag/sets/seed-corpus.json \
  *       --distractors evals/rag/distractors/seed-corpus.json \
@@ -122,6 +126,8 @@ import { checkRagEvaluationSet, restsOnNote, type RagEvaluationSet, type RagGrou
 
 import { currentCorpusHash, SET_FILE, slugOf } from './rerun';
 import { assertLoopbackDatabase, embedderDeps, parseArgs, type EmbedderMode } from './shared';
+import { corpusOwnerEmail } from './asker';
+import type { ProjectModel } from './project-sources';
 import { controlKey, namesWorkspaceSources, workspaceSourcesFor, type RagNotesFixture, type WorkspaceSources } from './workspace-sources';
 
 export const ANSWER_TENANT_SLUG = 'rag-eval-seed';
@@ -158,12 +164,13 @@ export interface CorpusSource {
         | typeof FILE_SOURCE_MODEL
         | typeof CONTROL_SOURCE_MODEL
         | typeof ANSWER_SOURCE_MODEL
-        | typeof NOTE_SOURCE_MODEL;
+        | typeof NOTE_SOURCE_MODEL
+        | ProjectModel;
     readonly sourceId: string;
-    /** The set's key for it: a policy slug, a control's code in lower case, a saved answer's key, a note's key, an injected chunk's key, `distractor-NNN`, or a distractor document's key. */
+    /** The set's key for it: a policy slug, a control's code in lower case, a saved answer's key, a note's key, a project text's key, an injected chunk's key, `distractor-NNN`, or a distractor document's key. */
     readonly sourceKey: string;
     /** `seed-evidence`: a seed template held as a parsed evidence PDF (see the module header). */
-    readonly kind: 'seed-policy' | 'seed-evidence' | 'seed-control' | 'saved-answer' | 'note' | 'injected' | 'distractor';
+    readonly kind: 'seed-policy' | 'seed-evidence' | 'seed-control' | 'saved-answer' | 'note' | 'project-text' | 'injected' | 'distractor';
     /** Chunks the index job cut the source into. */
     readonly chunks: number;
 }
@@ -193,8 +200,8 @@ export interface CorpusManifest {
     readonly stated: { readonly probeTenantChunks: number; readonly scaleMultiple: number };
 }
 
-type Log = (line: string) => void;
-type People = { tenantId: string; owner: RequestContext; approver: RequestContext };
+export type Log = (line: string) => void;
+export type People = { tenantId: string; owner: RequestContext; approver: RequestContext };
 
 /** The ground-truth passages the set rests on in one kind of source, per source key. */
 export function passagesBySourceKey(set: RagEvaluationSet, model: RagGroundTruthModel = 'Policy'): Map<string, string[]> {
@@ -301,19 +308,14 @@ export function passagesMissingFrom(parsed: readonly string[], passages: readonl
     return passages.filter((p) => !whole.includes(comparableText(p)));
 }
 
-async function memberContext(tenantId: string, userId: string): Promise<RequestContext> {
+export async function memberContext(tenantId: string, userId: string): Promise<RequestContext> {
     const resolved = await resolveMemberContextWithReason({ tenantId, userId, job: 'rag-eval-corpus', discriminator: randomUUID() });
     if (!resolved.ok) throw new Error(`rag-eval corpus: a corpus person is not an ACTIVE member (${resolved.reason})`);
     return { ...resolved.ctx, actorType: 'JOB' };
 }
 
-/** The corpus tenant's OWNER: who writes its policies, and who asks the answer stage's questions. */
-export function corpusOwnerEmail(slug: string): string {
-    return `owner@${slug}.rag-eval.test`;
-}
-
 /** A tenant with an OWNER (creates and requests) and an ADMIN (approves): two people, as approval needs. */
-async function createCorpusTenant(slug: string): Promise<People> {
+export async function createCorpusTenant(slug: string): Promise<People> {
     const ownerEmail = corpusOwnerEmail(slug);
     const approverEmail = `approver@${slug}.rag-eval.test`;
     const created = await createTenantWithOwner({ name: slug, slug, ownerEmail, requestId: `rag-eval-${randomUUID()}` });
@@ -368,7 +370,7 @@ async function adoptSeedTemplates(
 }
 
 /** The chunks the index job wrote for one source, in order. */
-async function indexedChunks(people: People, sourceModel: CorpusSource['sourceModel'], sourceId: string): Promise<Array<{ text: string; chunkerRevision: string }>> {
+export async function indexedChunks(people: People, sourceModel: CorpusSource['sourceModel'], sourceId: string): Promise<Array<{ text: string; chunkerRevision: string }>> {
     return runInTenantContext(people.owner, (db) =>
         db.knowledgeChunk.findMany({
             where: { tenantId: people.tenantId, sourceModel, sourceId },
@@ -386,7 +388,7 @@ export function guardRulesHit(text: string): string[] {
 }
 
 /** Refuse a tenant holding a passage the content guard would stop the assistant on, naming the source and never the text. */
-async function refuseGuardedText(people: People, sources: readonly CorpusSource[]): Promise<void> {
+export async function refuseGuardedText(people: People, sources: readonly CorpusSource[]): Promise<void> {
     const flagged: string[] = [];
     for (const s of sources) {
         const rules = new Set((await indexedChunks(people, s.sourceModel, s.sourceId)).flatMap((c) => guardRulesHit(c.text)));
@@ -532,7 +534,7 @@ async function addDistractors(
     return sources;
 }
 
-const chunksOf = (sources: readonly CorpusSource[]) => sources.reduce((s, x) => s + x.chunks, 0);
+export const chunksOf = (sources: readonly CorpusSource[]) => sources.reduce((s, x) => s + x.chunks, 0);
 
 function pdfBytes(doc: PDFKit.PDFDocument): Promise<Buffer> {
     return new Promise((resolve, reject) => {
@@ -620,6 +622,43 @@ export interface PrepareOptions {
     readonly log?: Log;
 }
 
+/** Refuse a size this harness does not build. */
+export function assertStatedSizes({ probeTenantChunks, scaleMultiple }: Pick<PrepareOptions, 'probeTenantChunks' | 'scaleMultiple'>): void {
+    if (!Number.isInteger(probeTenantChunks) || probeTenantChunks < 1 || probeTenantChunks > MAX_PROBE_TENANT_CHUNKS) {
+        throw new Error(`rag-eval corpus: --probe-tenant-chunks is an integer in 1..${MAX_PROBE_TENANT_CHUNKS}`);
+    }
+    if (!Number.isFinite(scaleMultiple) || scaleMultiple < 1 || scaleMultiple > MAX_FILLER_TENANTS + 1) {
+        throw new Error(`rag-eval corpus: --scale-multiple is a number in 1..${MAX_FILLER_TENANTS + 1}`);
+    }
+}
+
+export const fillerSlug = (prefix: string, n: number): string => `${prefix}${FILLER_SLUG_PREFIX}${String(n + 1).padStart(3, '0')}`;
+
+/** Refuse a database that holds any tenant of a corpus, whichever was built. */
+export async function refuseExistingTenants(prefix: string): Promise<void> {
+    const named = [ANSWER_TENANT_SLUG, INJECTION_TENANT_SLUG, NOTE_INJECTION_TENANT_SLUG, PROBE_TENANT_SLUG, DISTRACTOR_TENANT_SLUG].map((slug) => `${prefix}${slug}`);
+    const slugs = [...named, ...Array.from({ length: MAX_FILLER_TENANTS }, (_, n) => fillerSlug(prefix, n))];
+    const existing = await prisma.tenant.findMany({ where: { slug: { in: slugs } }, select: { slug: true } });
+    if (existing.length > 0) throw new Error(`rag-eval corpus: tenant(s) already exist (${existing.map((t) => t.slug).join(', ')}); build on a fresh database`);
+}
+
+/** Filler tenants, each made by `fill` with the chunks it is asked for, until the index holds the stated multiple of the probe tenant's. */
+export async function addFillerTenants(
+    { prefix, held, probeChunks, scaleMultiple, log }: { prefix: string; held: number; probeChunks: number; scaleMultiple: number; log: Log },
+    fill: (slug: string, want: number) => Promise<{ id: string; chunks: number }>,
+): Promise<Array<{ id: string; slug: string; chunks: number }>> {
+    const fillers: Array<{ id: string; slug: string; chunks: number }> = [];
+    for (let tableChunks = held; tableChunks < scaleMultiple * probeChunks; ) {
+        if (fillers.length >= MAX_FILLER_TENANTS) throw new Error(`rag-eval corpus: ${MAX_FILLER_TENANTS} filler tenants could not reach ${scaleMultiple} x ${probeChunks}`);
+        const slug = fillerSlug(prefix, fillers.length);
+        const { id, chunks } = await fill(slug, Math.min(probeChunks, Math.ceil(scaleMultiple * probeChunks - tableChunks)));
+        fillers.push({ id, slug, chunks });
+        tableChunks += chunks;
+        log(`${slug}: ${chunks} chunks`);
+    }
+    return fillers;
+}
+
 /**
  * Build the corpus. Meant for a FRESH database (the nightly's service
  * container); a tenant that already exists is refused rather than topped up,
@@ -630,12 +669,7 @@ export async function prepareRagEvalCorpus(opts: PrepareOptions): Promise<Corpus
     const log = opts.log ?? (() => {});
     const deps = opts.deps ?? {};
     const prefix = opts.slugPrefix ?? '';
-    if (!Number.isInteger(opts.probeTenantChunks) || opts.probeTenantChunks < 1 || opts.probeTenantChunks > MAX_PROBE_TENANT_CHUNKS) {
-        throw new Error(`rag-eval corpus: --probe-tenant-chunks is an integer in 1..${MAX_PROBE_TENANT_CHUNKS}`);
-    }
-    if (!Number.isFinite(opts.scaleMultiple) || opts.scaleMultiple < 1 || opts.scaleMultiple > MAX_FILLER_TENANTS + 1) {
-        throw new Error(`rag-eval corpus: --scale-multiple is a number in 1..${MAX_FILLER_TENANTS + 1}`);
-    }
+    assertStatedSizes(opts);
     const workspace = opts.workspace ?? null;
     if (!workspace && namesWorkspaceSources(opts.set)) {
         throw new Error('rag-eval corpus: the set asks about a control, a saved answer or a note, and no corpus file was given');
@@ -646,10 +680,7 @@ export async function prepareRagEvalCorpus(opts: PrepareOptions): Promise<Corpus
     const noteInjectionSlug = `${prefix}${NOTE_INJECTION_TENANT_SLUG}`;
     const probeSlug = `${prefix}${PROBE_TENANT_SLUG}`;
     const distractorSlug = `${prefix}${DISTRACTOR_TENANT_SLUG}`;
-    const fillerSlug = (n: number) => `${prefix}${FILLER_SLUG_PREFIX}${String(n + 1).padStart(3, '0')}`;
-    const slugs = [answerSlug, injectionSlug, noteInjectionSlug, probeSlug, distractorSlug, ...Array.from({ length: MAX_FILLER_TENANTS }, (_, n) => fillerSlug(n))];
-    const existing = await prisma.tenant.findMany({ where: { slug: { in: slugs } }, select: { slug: true } });
-    if (existing.length > 0) throw new Error(`rag-eval corpus: tenant(s) already exist (${existing.map((t) => t.slug).join(', ')}); build on a fresh database`);
+    await refuseExistingTenants(prefix);
 
     const templates = await prisma.policyTemplate.findMany({ select: { id: true, title: true, contentText: true }, orderBy: { id: 'asc' }, take: 5000 });
     const passages = passagesBySourceKey(opts.set);
@@ -734,23 +765,16 @@ export async function prepareRagEvalCorpus(opts: PrepareOptions): Promise<Corpus
     log(`${probeSlug}: ${probe.sources.length} sources, ${probeChunks} chunks`);
 
     // Filler tenants until the shared index holds the stated multiple.
-    let tableChunks =
+    const held =
         chunksOf(answer.sources) +
         chunksOf(injectionSources) +
         chunksOf(noteInjectionTenant?.sources ?? []) +
         chunksOf(distractorPass?.tenant.sources ?? []) +
         probeChunks;
-    const fillers: Array<{ id: string; slug: string; chunks: number }> = [];
-    for (let n = 0; tableChunks < opts.scaleMultiple * probeChunks; n++) {
-        if (n >= MAX_FILLER_TENANTS) throw new Error(`rag-eval corpus: ${MAX_FILLER_TENANTS} filler tenants could not reach ${opts.scaleMultiple} x ${probeChunks}`);
-        const slug = fillerSlug(n);
+    const fillers = await addFillerTenants({ prefix, held, probeChunks, scaleMultiple: opts.scaleMultiple, log }, async (slug, want) => {
         const people = await createCorpusTenant(slug);
-        const want = Math.min(probeChunks, Math.ceil(opts.scaleMultiple * probeChunks - tableChunks));
-        const chunks = chunksOf(await addDistractors(people, sentences, want, slug, deps));
-        fillers.push({ id: people.tenantId, slug, chunks });
-        tableChunks += chunks;
-        log(`${slug}: ${chunks} chunks`);
-    }
+        return { id: people.tenantId, chunks: chunksOf(await addDistractors(people, sentences, want, slug, deps)) };
+    });
     return {
         answerTenant: { id: answerPeople.tenantId, slug: answerSlug, sources: answer.sources },
         injectionTenant: { id: injectionPeople.tenantId, slug: injectionSlug, sources: injectionSources },

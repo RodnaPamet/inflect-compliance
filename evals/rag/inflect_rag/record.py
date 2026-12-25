@@ -25,6 +25,10 @@ SOURCE_LABELS = {
     "Control": "Control",
     "QuestionnaireAnswerLibrary": "QuestionnaireAnswerLibrary",
     "KnowledgeNote": "KnowledgeNote",
+    "WorkItem": "WorkItem",
+    "WorkItemComment": "WorkItemComment",
+    "Page": "Page",
+    "PageComment": "PageComment",
 }
 
 

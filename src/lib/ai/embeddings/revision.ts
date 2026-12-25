@@ -3,12 +3,13 @@
  * what the `search_knowledge` mount gate compares (`nemotron-retriever.md`
  * Phase 2.2, `weaviate.md` Phase 3.5, `ragas.md` Phase 0.6).
  *
- * `{ embeddingModel, dimensions, rerankModel, chunker, k, indexParams }` — the
- * record's own `retrieverRevision` (`src/lib/ai/evals/rag-record.ts`), field for
- * field, so a record and the store it measured cannot describe the revision in
- * two vocabularies. The store is pgvector and dense-only (D-L4-1, the 2026-11-11
- * re-plan), so there is no hybrid `alpha`; `dimensions` and the ANN
- * `indexParams` are in the key because both move recall.
+ * `{ embeddingModel, dimensions, rerankModel, chunker, k, indexParams }`, and
+ * `minSimilarity` where the search has one: the record's own `retrieverRevision`
+ * (`src/lib/ai/evals/rag-record.ts`), field for field, so a record and the store
+ * it measured cannot describe the revision in two vocabularies. The store is
+ * pgvector and dense-only (D-L4-1, the 2026-11-11 re-plan), so there is no
+ * hybrid `alpha`; `dimensions` and the ANN `indexParams` are in the key because
+ * both move recall.
  *
  * A change to ANY of them is a new revision, and a new revision has no
  * evaluation record until one is produced (G11). `rerankModel` is part of the
@@ -39,6 +40,13 @@ export interface RetrieverRevision {
     readonly k: number;
     /** The ANN index the search runs on, every parameter that moves recall or latency. */
     readonly indexParams: RagIndexParams;
+    /**
+     * The cosine similarity below which the search answers nothing, where it has
+     * such a floor (a module's search by meaning, Islestone 6.5d). It decides
+     * what is retrieved as much as `k` does, so a changed floor is a new revision
+     * and is measured again. Absent, not zero: `search_knowledge` has no floor.
+     */
+    readonly minSimilarity?: number;
 }
 
 /** Thrown for a revision no evaluation record could honestly be keyed by. */
@@ -68,8 +76,8 @@ function nonEmpty(value: string): boolean {
  *
  * Refuses a revision that would be ambiguous: an empty or padded name (two
  * spellings of one model would be two revisions, or one name standing for two),
- * a non-integer or out-of-range `k` or `dimensions`, and index parameters the
- * record's own schema would refuse.
+ * a non-integer or out-of-range `k` or `dimensions`, a similarity floor outside
+ * [0, 1], and index parameters the record's own schema would refuse.
  */
 export function retrieverRevisionKey(revision: RetrieverRevision): string {
     if (!nonEmpty(revision.embeddingModel)) throw new InvalidRetrieverRevisionError('embeddingModel');
@@ -85,6 +93,8 @@ export function retrieverRevisionKey(revision: RetrieverRevision): string {
     }
     const index = RagIndexParamsSchema.safeParse(revision.indexParams);
     if (!index.success) throw new InvalidRetrieverRevisionError('indexParams');
+    const floor = revision.minSimilarity;
+    if (floor !== undefined && !(floor >= 0 && floor <= 1)) throw new InvalidRetrieverRevisionError('minSimilarity');
     return JSON.stringify([
         'retriever@2',
         revision.embeddingModel,
@@ -93,6 +103,8 @@ export function retrieverRevisionKey(revision: RetrieverRevision): string {
         revision.chunker,
         revision.k,
         canonicalJson(index.data),
+        // Only where there is one, so no key without a floor ever moved.
+        ...(floor === undefined ? [] : [{ minSimilarity: floor }]),
     ]);
 }
 
