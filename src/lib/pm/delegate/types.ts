@@ -127,8 +127,9 @@ export interface DelegateEntryDto {
     /** Plain text. An agent's words are shown as text, never as markup. */
     text: string;
     proposalId: string | null;
-    /** The comment a PROMPT was written in (6.3d); it may have been deleted since. */
+    /** The comment a PROMPT was written in (6.3d), and whether that has been deleted since: the words stay, and lead nowhere. */
     commentId: string | null;
+    commentDeleted: boolean;
     createdAt: Date;
 }
 
