@@ -59,6 +59,7 @@ import { reassessAgentAfterChangeInTx } from './agent-risk-assessment';
 import { applyRetirementCascadeInTx, writeRetirementAuditRows } from './agent-retirement-cascade';
 import { ceilingForRiskTier, DENY_CEILING } from '@/lib/agentic/autonomy-ceiling';
 import { readMonthlyTokenBudget, spentThisMonth } from '@/lib/agentic/monthly-budget-policy';
+import { agentMonthlyUse } from '@/lib/agentic/run-budgets-policy';
 import {
     readConcurrencyCap,
     inFlightRunCount,
@@ -738,6 +739,10 @@ function hasMcpCapability(scopes: unknown): boolean {
  * the ASI02 applicability gate. It is one tenant-wide boolean keyed by
  * `ctx.tenantId`, not a row this agent's read is entitled to and another's is
  * not, so joining the same fan-out is what it costs.
+ *
+ * `monthlyTokens` is what its runs used this month (UTC) and what those still
+ * open may use on top, beside its own monthly budget (`run-budgets.ts`): one
+ * sum over the agent's runs of the month, by an index.
  */
 export async function getRegisteredAgent(ctx: RequestContext, id: string) {
     // The register's own read gate (#3710), not `assertCanRead` alone. Both
@@ -745,8 +750,11 @@ export async function getRegisteredAgent(ctx: RequestContext, id: string) {
     // inventory read, so this admits nobody new; it makes the usecase the
     // boundary for one agent's row as it already was for the list.
     assertCanReadAgentRegister(ctx);
-    const [agent, registrationEnforced, driverDecision] = await Promise.all([
-        runInTenantContext(ctx, (db) => RegisteredAgentRepository.getById(db, ctx, id)),
+    const [found, registrationEnforced, driverDecision] = await Promise.all([
+        runInTenantContext(ctx, async (db) => {
+            const agent = await RegisteredAgentRepository.getById(db, ctx, id);
+            return agent && { agent, use: await agentMonthlyUse(db, ctx.tenantId, id, new Date()) };
+        }),
         isAgentRegistrationEnforced(ctx.tenantId),
         // WHICH ENGINE this agent's runs would use, resolved the same way and in
         // the same breath as the registration flag above. Both are tenant-level
@@ -762,9 +770,11 @@ export async function getRegisteredAgent(ctx: RequestContext, id: string) {
     // AFTER the trio resolves, not before the flag reads are started: a 404 pays
     // for two extra settings lookups, and the alternative — awaiting the agent
     // first — makes every successful read a second round trip.
-    if (!agent) throw notFound('Registered agent not found');
+    if (!found) throw notFound('Registered agent not found');
+    const { monthlyTokenBudget, ...agent } = found.agent;
     return {
         ...agent,
+        monthlyTokens: { budget: monthlyTokenBudget, ...found.use },
         registrationEnforced,
         driver: driverDecision.driver,
         // WHY it is not what was configured, when it is not. `null` means the
