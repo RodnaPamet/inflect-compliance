@@ -2098,7 +2098,8 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
         + 'sourceId, chunkIndex]) is exactly that shape, read in order, and is also what makes a '
         + 'position one row. listForTenant (the rebuild, scripts/knowledge-reindex.ts): tenantId '
         + 'with an id cursor, ordered by id, take = REINDEX_PAGE_SIZE (200); the @@unique([id, '
-        + 'tenantId]) is that order with the tenant as its residual. A duplicate @@index over '
+        + 'tenantId]) is that order with the tenant and sourceModule (whose rows the rebuild is '
+        + 'of) as its residual. A duplicate @@index over '
         + 'either would be a second B-tree on a table the job rewrites to satisfy a matcher.',
     // The notes vault — at most 1,000 notes a workspace.
     KnowledgeNote:

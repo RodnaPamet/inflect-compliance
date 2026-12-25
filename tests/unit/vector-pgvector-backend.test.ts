@@ -46,7 +46,13 @@ jest.mock('@/lib/db/rls-middleware', () => ({
 
 import { createHash } from 'node:crypto';
 import { createPgvectorStore, EXACT_FALLBACK_MAX_ROWS } from '@/app-layer/repositories/vector/pgvector-store';
-import { EXACT_SCAN_MAX_ROWS, HNSW_SEARCH, VectorStoreError, type VectorRecord } from '@/app-layer/repositories/vector/types';
+import {
+    EXACT_SCAN_MAX_ROWS,
+    HNSW_SEARCH,
+    VectorStoreError,
+    type VectorModuleRows,
+    type VectorRecord,
+} from '@/app-layer/repositories/vector/types';
 import { makeRequestContext } from '../helpers/make-context';
 
 const CTX = makeRequestContext('ADMIN', { tenantId: 'tenant-under-test' });
@@ -114,6 +120,7 @@ describe('every pgvector statement is the caller’s tenant’s', () => {
             (async function* () {
                 yield [RECORD];
             })(),
+            null,
         );
 
         expect(new Set(tenantsBound)).toEqual(new Set([CTX.tenantId]));
@@ -139,7 +146,7 @@ describe('every pgvector statement is the caller’s tenant’s', () => {
             yield [RECORD];
             throw new Error('source read failed');
         }
-        await expect(store.rebuildRevision(CTX, 'test-embed@3', failing())).rejects.toThrow('source read failed');
+        await expect(store.rebuildRevision(CTX, 'test-embed@3', failing(), null)).rejects.toThrow('source read failed');
         expect(statements.some((s) => /^\s*DELETE/m.test(s.sql))).toBe(false);
     });
 });
@@ -155,7 +162,7 @@ describe('a filtered search over the shared per-revision index still finds the t
                 $queryRaw: jest.fn(async (q: Prisma.Sql) => {
                     statements.push({ sql: q.sql, values: q.values, txn });
                     if (q.sql.includes('pg_extension')) return [probe];
-                    if (q.sql.includes('DISTINCT "dimensions"')) return [{ dimensions: 3 }];
+                    if (q.sql.includes('SELECT e."dimensions"')) return [{ dimensions: 3 }];
                     if (q.sql.includes('count(*)')) return [{ n: tenantRows }];
                     if (q.sql.includes('::vector(3))) AS distance')) return indexRows;
                     return [];
@@ -203,6 +210,73 @@ describe('a filtered search over the shared per-revision index still finds the t
     });
 });
 
+describe('whose rows a statement reads (Islestone module 6.5a)', () => {
+    const NO_MODULE = 'AND e."sourceModule" IS NULL';
+    const PM = 'AND e."sourceModule" IS NOT NULL AND e."sourceModule" = ?::"GrantedModule"';
+    const SCOPED = 'e."moduleScopeId" = ANY(?::text[])';
+    const QUERY = { embeddingRevision: 'test-embed@3', embedding: [1, 0, 0], k: 5 };
+
+    /** The statements of a search over stored rows of 3 dimensions, too many for the exact scan. */
+    async function searchStatements(moduleRows?: VectorModuleRows): Promise<Statement[]> {
+        const original = jest.requireMock('@/lib/db/rls-middleware').runInTenantContext;
+        original.mockImplementationOnce(async (_ctx: unknown, fn: (tx: unknown) => Promise<unknown>) =>
+            fn({
+                $queryRaw: jest.fn(async (q: Prisma.Sql) => {
+                    statements.push({ sql: q.sql, values: q.values, txn: 1 });
+                    if (q.sql.includes('pg_extension')) return [probe];
+                    if (q.sql.includes('SELECT e."dimensions"')) return [{ dimensions: 3 }];
+                    if (q.sql.includes('count(*)')) return [{ n: EXACT_SCAN_MAX_ROWS + 1 }];
+                    return [];
+                }),
+            }),
+        );
+        await createPgvectorStore().search(CTX, { ...QUERY, ...(moduleRows ? { moduleRows } : {}) });
+        return statements.filter((s) => s.sql.includes('"KnowledgeChunkEmbedding" e'));
+    }
+
+    it.each<[string, VectorModuleRows | undefined, string]>([
+        ['of no module when none is named', undefined, NO_MODULE],
+        ['of the module in the scopes named', { module: 'PM', scopes: ['p1', 'p2'], unscoped: false }, `${PM} AND ${SCOPED}`],
+        ['of the module in no scope', { module: 'PM', scopes: [], unscoped: true }, `${PM} AND e."moduleScopeId" IS NULL`],
+        ['of the module in the scopes named and in none', { module: 'PM', scopes: ['p1'], unscoped: true }, `${PM} AND (${SCOPED} OR e."moduleScopeId" IS NULL)`],
+    ])('the dimension check, the count, the indexed and the exact search all read the rows %s', async (_label, rows, condition) => {
+        const sent = await searchStatements(rows);
+        // The dimensions, the count, the index and, since it came back empty, the exact scan.
+        expect(sent).toHaveLength(4);
+        for (const s of sent) expect(s.sql.replace(/\$\d+/g, '?')).toContain(condition);
+        // Bound, never spelled into the text.
+        for (const s of sent) for (const id of rows?.scopes ?? []) expect([s.sql.includes(id), s.values.some((v) => Array.isArray(v) && v.includes(id))]).toEqual([false, true]);
+    });
+
+    it('a search that admits no row sends nothing at all', async () => {
+        await expect(createPgvectorStore().search(CTX, { ...QUERY, moduleRows: { module: 'PM', scopes: [], unscoped: false } })).resolves.toEqual([]);
+        expect(statements).toEqual([]);
+    });
+
+    it('a write takes module and scope from the chunk it resolved, also over a stored vector', async () => {
+        chunks = [{ ...chunks[0], sourceModule: 'PM', moduleScopeId: 'p1' }];
+        await createPgvectorStore().upsert(CTX, [RECORD]);
+        const insert = statements.find((s) => s.sql.includes('INSERT INTO'));
+        expect(insert?.sql).toMatch(/"rebuildGeneration", "sourceModule", "moduleScopeId", "updatedAt"\)/);
+        expect(insert?.values).toEqual(expect.arrayContaining(['PM', 'p1']));
+        expect(insert?.sql).toMatch(/"sourceModule" = EXCLUDED\."sourceModule",\s+"moduleScopeId" = EXCLUDED\."moduleScopeId"/);
+        // Held to the dimension count of the same module's rows.
+        expect(statements.find((s) => s.sql.includes('SELECT e."dimensions"'))?.values).toContain('PM');
+    });
+
+    it.each([
+        ['no module', null, NO_MODULE],
+        ['the module', 'PM' as const, PM],
+    ])('a rebuild of %s deletes only its rows', async (_label, module, condition) => {
+        const batches = (async function* () {
+            yield [RECORD];
+        })();
+        await createPgvectorStore().rebuildRevision(CTX, 'test-embed@3', batches, module);
+        const del = statements.find((s) => /^\s*DELETE/m.test(s.sql));
+        expect(del?.sql.replace(/\$\d+/g, '?')).toContain(condition);
+    });
+});
+
 describe('a rebuild never erases a write that landed while it ran', () => {
     it('every write takes the shared (tenant, revision) lock before it touches the table', async () => {
         const store = createPgvectorStore();
@@ -221,6 +295,7 @@ describe('a rebuild never erases a write that landed while it ran', () => {
             (async function* () {
                 yield [RECORD];
             })(),
+            null,
         );
         const exclusive = statements.findIndex((s) => /pg_advisory_xact_lock\(/.test(s.sql));
         const nextval = statements.findIndex((s) => s.sql.includes('nextval'));

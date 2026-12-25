@@ -46,7 +46,7 @@ const SUITE = `vfs-${randomUUID().slice(0, 8)}`;
 const L = `tl-${SUITE}`;
 const S = `ts-${SUITE}`;
 const TENANTS = [L, S];
-/** The model the migration's partial HNSW index names, so the index really serves these searches. */
+/** The model the migrations' partial HNSW indexes name, so an index really serves these searches. */
 const MODEL = 'intfloat/multilingual-e5-small';
 const DIMS = 384;
 const LARGE = 2_400;
@@ -156,7 +156,7 @@ describeFn('a filtered search over the shared index keeps a small tenant’s rec
         let returned = 0;
         for (const q of QUERIES) {
             const { rows, plan } = await forcedIndexSearch('off', q);
-            expect(plan).toContain('KnowledgeChunkEmbedding_hnsw_multilingual_e5_small_idx');
+            expect(plan).toContain('KnowledgeChunkEmbedding_hnsw_e5_small_no_module_idx');
             returned += rows.length;
         }
         // About 40 × 24 / 2,424 ≈ 0.4 rows a query; anything near k would mean
@@ -177,7 +177,7 @@ describeFn('a filtered search over the shared index keeps a small tenant’s rec
     it('2. the small tenant gets k results through the INDEX too: the relaxed iterative scan reads past the other tenant', async () => {
         for (const q of QUERIES) {
             const { rows, plan } = await forcedIndexSearch(HNSW_SEARCH.iterativeScan, q);
-            expect(plan).toContain('KnowledgeChunkEmbedding_hnsw_multilingual_e5_small_idx');
+            expect(plan).toContain('KnowledgeChunkEmbedding_hnsw_e5_small_no_module_idx');
             expect(rows).toHaveLength(K);
             expect(rows.every((h) => h.sourceId === `pv-${S}`)).toBe(true);
             // Sorted by similarity, whatever order the relaxed scan produced them in.
@@ -209,7 +209,7 @@ describeFn('a filtered search over the shared index keeps a small tenant’s rec
                 );
                 return rows.map((r) => r['QUERY PLAN']).join('\n');
             });
-        expect(await explain('index')).toContain('KnowledgeChunkEmbedding_hnsw_multilingual_e5_small_idx');
+        expect(await explain('index')).toContain('KnowledgeChunkEmbedding_hnsw_e5_small_no_module_idx');
         expect(await explain('exact')).not.toContain('hnsw');
     });
 });

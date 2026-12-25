@@ -72,8 +72,11 @@ flowchart LR
   revision) and `KnowledgeChunkEmbedding` (the composite chunk reference
   `(chunkId, tenantId)` with `ON DELETE CASCADE`, the embedding model, the
   dimension count held to `vector_dims` by a CHECK, the content hash and an
-  untyped `vector`, never text). One partial HNSW expression index exists, for
-  `intfloat/multilingual-e5-small` at 384 dimensions (D-L4-3).
+  untyped `vector`, never text). Partial HNSW expression indexes exist for
+  `intfloat/multilingual-e5-small` at 384 dimensions (D-L4-3): one over the rows
+  of no module, which this search reads, one over a granted module's, and until
+  no older container runs the first one, over both
+  ([knowledge store](../knowledge-store.md#whose-a-chunk-is)).
   `src/app-layer/repositories/VectorRepository.ts` is the only way in, held by
   ESLint `local/vector-store-single-seam` (no other file under `src/` loads a
   backend, names `KnowledgeChunkEmbedding` in a literal or touches the

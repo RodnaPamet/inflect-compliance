@@ -25,6 +25,7 @@
  */
 
 import type { RequestContext } from '@/app-layer/types';
+import type { GrantedModuleId } from '@/lib/modules/gate';
 
 /** The identity of one chunk's vector inside a tenant, minus the tenant. */
 export interface VectorKey {
@@ -71,6 +72,23 @@ export interface StoredVectorKey extends VectorKey {
 export const VECTOR_SEARCH_STRATEGIES = ['auto', 'index', 'exact'] as const;
 export type VectorSearchStrategy = (typeof VECTOR_SEARCH_STRATEGIES)[number];
 
+/**
+ * The rows of a granted module a caller may see (Islestone module 6.5a). A row
+ * takes its module and scope from its chunk (`KnowledgeChunk.sourceModule`,
+ * `moduleScopeId`); what a scope is, only the module knows.
+ *
+ * It narrows what is read, counted and compared; it admits nothing by itself.
+ * The row policy `module_visibility` still decides whether this request holds
+ * the module, and the module still reads each hit's source again.
+ */
+export interface VectorModuleRows {
+    readonly module: GrantedModuleId;
+    /** The scopes the caller may see now. A row of any other is not read. */
+    readonly scopes: readonly string[];
+    /** Also the module's rows that stand in no scope. */
+    readonly unscoped: boolean;
+}
+
 export interface VectorSearchQuery {
     embeddingRevision: string;
     embedding: readonly number[];
@@ -78,6 +96,12 @@ export interface VectorSearchQuery {
     k: number;
     /** Restrict the search to these source models; absent = every model. */
     sourceModels?: readonly string[];
+    /**
+     * Whose rows. Absent = the rows of NO module, which is what GRC's search
+     * asks for: a caller that forgets this misses a module's rows and never
+     * reads them. No scope and `unscoped: false` admits nothing.
+     */
+    moduleRows?: VectorModuleRows;
     /** Absent = `auto`. */
     strategy?: VectorSearchStrategy;
 }
@@ -131,17 +155,20 @@ export interface VectorStoreBackend {
         limit: number,
     ): Promise<StoredVectorKey[]>;
     deleteSource(ctx: RequestContext, sourceModel: string, sourceId: string): Promise<number>;
+    /** Every vector of the tenant the context may see: a module's only while it holds the module. */
     deleteTenant(ctx: RequestContext): Promise<number>;
     /**
-     * Make the tenant's rows for `embeddingRevision` exactly the records the
-     * batches yield. Rows the batches do not yield are deleted only after the
-     * LAST batch was written: a source that throws part-way leaves a superset
-     * and deletes nothing.
+     * Make the tenant's rows for `embeddingRevision`, those of `module` (null =
+     * of no module), exactly the records the batches yield. Rows the batches do
+     * not yield are deleted only after the LAST batch was written: a source that
+     * throws part-way leaves a superset and deletes nothing. Another module's
+     * rows are not the batches' to judge and are never deleted.
      */
     rebuildRevision(
         ctx: RequestContext,
         embeddingRevision: string,
         batches: AsyncIterable<readonly VectorRecord[]>,
+        module: GrantedModuleId | null,
     ): Promise<RebuildOutcome & { seen: number }>;
 }
 
@@ -179,6 +206,8 @@ export class VectorStoreError extends Error {
 
 /** Bounds, in one place. */
 export const MAX_SEARCH_K = 50;
+/** The most scopes one search may name: more projects than a workspace is expected to hold. */
+export const MAX_SEARCH_SCOPES = 5_000;
 
 // The search and build parameters live in a leaf module outside this
 // directory, so the retriever revision (and the mount gate that keys on it) can
@@ -189,6 +218,11 @@ export const MAX_UPSERT_BATCH = 500;
 export const MAX_LIST_KEYS = 5000;
 export const MAX_DIMENSIONS = 4096;
 export const MAX_CHUNK_INDEX = 100_000;
+
+/** True when a search of these rows can return nothing, whatever is stored. */
+export function admitsNoRow(rows: VectorModuleRows | undefined): boolean {
+    return rows !== undefined && rows.scopes.length === 0 && !rows.unscoped;
+}
 
 /** The map key of one row inside a tenant. */
 export function keyOf(k: VectorKey): string {
