@@ -16,6 +16,17 @@ export class PmProposalResultRepository {
         });
     }
 
+    /** The work item each of these proposals made or commented on, by proposal; one that has made nothing is absent. */
+    static async itemsOf(db: PrismaTx, ctx: RequestContext, proposalIds: readonly string[]): Promise<ReadonlyMap<string, string>> {
+        if (proposalIds.length === 0) return new Map();
+        const rows = await db.pmProposalResult.findMany({
+            where: { tenantId: ctx.tenantId, proposalId: { in: [...proposalIds] } },
+            select: { proposalId: true, workItemId: true },
+            take: proposalIds.length,
+        });
+        return new Map(rows.map((r) => [r.proposalId, r.workItemId]));
+    }
+
     /** The agent that wrote each of these comments by itself (6.3e), at most one a comment; one a person wrote or approved is absent. */
     static async automaticComments(db: PrismaTx, ctx: RequestContext, commentIds: readonly string[]): Promise<Array<{ commentId: string; agentId: string }>> {
         if (commentIds.length === 0) return [];
