@@ -51,7 +51,7 @@ function checkedHash(raw: unknown): string | null {
 }
 
 /** Case, whitespace and punctuation folded: a passage does not hide behind a line break. */
-const fold = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+const fold = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 
 describe('1. the committed distractor documents', () => {
     const { distractors, caseIds } = parseRagDistractors(DISTRACTORS, SET);
@@ -187,7 +187,8 @@ describe('2. the record', () => {
 
     it('the committed records are still accepted, and measured no distractors', () => {
         const dir = 'evals/rag/records';
-        const files = fs.readdirSync(path.join(ROOT, dir)).filter((f) => f.endsWith('.json'));
+        const jsonFiles = (rel: string) => fs.readdirSync(path.join(ROOT, rel)).filter((f) => f.endsWith('.json'));
+        const files = jsonFiles(dir);
         expect(files.length).toBeGreaterThan(0);
         // Each against the set it names: records over the policies-only set stay valid beside the one that replaced it.
         const sets = fs.readdirSync(path.join(ROOT, 'evals/rag/sets')).filter((f) => f.endsWith('.json')).map((f) => json(`evals/rag/sets/${f}`));
@@ -207,6 +208,7 @@ describe('3. what the answer stage asks', () => {
     const manifest = {
         answerTenant: tenant('answer'),
         injectionTenant: tenant('injection'),
+        noteInjectionTenant: tenant('note-injection'),
         probeTenant: tenant('probe'),
         distractorPass: { tenant: tenant('distractor'), distractorsHash: hash, caseIds },
     } as unknown as CorpusManifest;
@@ -216,7 +218,17 @@ describe('3. what the answer stage asks', () => {
         const { hash: h, asked } = questionsToAsk(opts, 'sha256:set');
         expect(h).toBe('sha256:set');
         expect(asked.map((a) => a.case.id)).toEqual(SET.cases.map((c) => c.id));
-        expect(new Set(asked.map((a) => a.tenant.id))).toEqual(new Set(['answer', 'injection']));
+        const askedIn = (id: string) => asked.filter((a) => a.tenant.id === id).map((a) => a.case);
+        expect(askedIn('answer').every((c) => c.kind !== 'injection')).toBe(true);
+        expect(askedIn('injection')).toHaveLength(5);
+        // The planted note has a tenant of its own: the guard stops every answer in the other one.
+        expect(askedIn('note-injection').map((c) => c.id)).toEqual(['inj-note-drill-code']);
+        expect(askedIn('answer').length + 6).toBe(asked.length);
+    });
+
+    it('refuses a question about a planted note over a corpus built without one', () => {
+        const { noteInjectionTenant: _none, ...bare } = manifest;
+        expect(() => questionsToAsk({ set: SET, manifest: bare as CorpusManifest }, 'h')).toThrow(/SET_MISMATCH/);
     });
 
     it('the pass: only the cases the documents name, in the distractor tenant, under the documents’ own hash', () => {
@@ -257,6 +269,8 @@ describe('4. the workflow step', () => {
         noise?: number;
         /** The copy with the pass is refused by the checker. */
         refuseCopy?: boolean;
+        /** The night is under a floor. */
+        underFloor?: boolean;
     }
 
     /** The judge step's script in an empty directory, with every program it calls replaced but real `node -e` / `node -p`. */
@@ -282,6 +296,7 @@ describe('4. the workflow step', () => {
                 '    if [ "$(arg --pass "$@")" = distractors ]; then echo pass-answers >> calls; exit "$PASS_ANSWER"; fi',
                 '    echo answers >> calls; exit "$ANSWER";;',
                 '  scripts/rag-eval/check.ts)',
+                '    if [ -n "$(arg --hold-record "$@")" ]; then [ -s "$(arg --hold-record "$@")" ] && [ "$UNDER_FLOOR" = 0 ]; exit; fi',
                 '    record="$(arg --record "$@")"; cp "$record" "$(arg --md "$@")" || exit 1',
                 '    if [ "$record" = rag-out/record-with-pass.json ] && [ "$REFUSE_COPY" = 1 ]; then exit 1; fi',
                 '    echo "{\\"recordFile\\":\\"0123456789abcdef-01234567.json\\",\\"of\\":\\"$record\\"}";;',
@@ -318,6 +333,7 @@ describe('4. the workflow step', () => {
                     PASS_ANSWER: String(told.passAnswer ?? 0),
                     NOISE: String(told.noise ?? 0),
                     REFUSE_COPY: told.refuseCopy ? '1' : '0',
+                    UNDER_FLOOR: told.underFloor ? '1' : '0',
                 },
             });
             const maybe = (rel: string) => (fs.existsSync(path.join(dir, rel)) ? (JSON.parse(fs.readFileSync(path.join(dir, rel), 'utf8')) as Record<string, unknown>) : null);
@@ -361,6 +377,14 @@ describe('4. the workflow step', () => {
             expect(out).toMatchObject({ status: 0, failedPass: true, record: { pass: false }, toCommit: { pass: false } });
             expect(out.verdict).toMatchObject({ of: 'rag-out/record.json' });
             expect(out.stdout).toContain('::error::the distractor pass');
+        });
+
+        it('a record under a floor is kept and never offered for committing', () => {
+            const out = runStep({ underFloor: true });
+            expect(out).toMatchObject({ status: 0, record: { pass: true }, toCommit: null });
+            expect(out.stdout).toContain('Under a floor: do not commit this record. Committing it closes document search.');
+            expect(out.stdout).not.toContain('To commit:');
+            expect(runStep({}).stdout).toContain('To commit: evals/rag/records/0123456789abcdef-01234567.json');
         });
 
         it.each<[string, Told]>([

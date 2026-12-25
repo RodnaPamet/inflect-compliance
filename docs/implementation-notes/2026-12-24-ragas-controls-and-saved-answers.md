@@ -74,3 +74,7 @@ question it answers through those, without `search_knowledge`, leaves no passage
 to judge and is counted as not scored. A run fails when fewer than 95% of the
 task answers are scored, so about two such answers are tolerated. No model key
 is available where this was built, so this was not measured.
+
+**Changed later the same day:** 15 questions about notes joined this set, and a
+control question answered without a search now keeps only controls closed. See
+[Measuring notes in the weekly run](2026-12-24-notes-vault-measurement.md).

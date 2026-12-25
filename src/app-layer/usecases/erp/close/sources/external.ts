@@ -1,8 +1,9 @@
 /**
  * The bank, payroll and stock balances a system outside ERP states (Inflect
- * Business P18.2). A payroll month with a pay run in ERP is read from its runs
- * instead (`payroll.ts`). ERP keeps none of the rest itself yet, so a month
- * that holds a balance or a movement on their control accounts needs the outside
+ * Business P18.2). A bank account with statements in ERP is read from them
+ * (`bank.ts`), and a payroll month with a pay run in ERP from its runs
+ * (`payroll.ts`). ERP keeps none of the rest itself yet, so a month that holds
+ * a balance or a movement on their control accounts needs the outside
  * figures: prepared by one person, approved by another, equal to the ledger,
  * and with nothing still to be delivered.
  */
@@ -22,20 +23,28 @@ export interface ImportedPendingItem {
     readonly reference: string;
 }
 
-/** `owed` names what the month waits for when it needs a statement although the ledger holds nothing. */
+/**
+ * The stated balances of one source. `readElsewhere` names the accounts ERP
+ * reads for itself: nothing stated about them counts, and a statement about
+ * them alone is not read at all. `owed` names what the month waits for when it
+ * needs a statement although the ledger holds nothing.
+ */
 export async function readExternalSourceInTx(
-    db: PrismaTx, scope: CloseScope, code: ErpExternalCloseSourceCode, owed: string | null = null,
+    db: PrismaTx, scope: CloseScope, code: ErpExternalCloseSourceCode,
+    { readElsewhere = new Set<string>(), owed = null }: { readonly readElsewhere?: ReadonlySet<string>; readonly owed?: string | null } = {},
 ): Promise<CloseSourceReading> {
     const { tenantId, bookId, periodCode, currency } = scope;
-    const accounts = scope.ledger.filter((l) => l.controlKind === code && l.currency === currency);
-    const latest = await db.erpCloseImport.findFirst({
+    const accounts = scope.ledger.filter((l) => l.controlKind === code && l.currency === currency && !readElsewhere.has(l.accountCode));
+    const counts = <T extends { readonly balancesJson: unknown }>(row: T | null): T | null =>
+        row && (row.balancesJson as ImportedBalance[]).some((b) => !readElsewhere.has(b.accountCode)) ? row : null;
+    const latest = counts(await db.erpCloseImport.findFirst({
         where: { tenantId, bookId, periodCode, sourceCode: code, importStatus: { in: ['PENDING_REVIEW', 'APPROVED'] } },
-        orderBy: { revision: 'desc' }, select: { revision: true, importStatus: true },
-    });
-    const approved = await db.erpCloseImport.findFirst({
+        orderBy: { revision: 'desc' }, select: { revision: true, importStatus: true, balancesJson: true },
+    }));
+    const approved = counts(await db.erpCloseImport.findFirst({
         where: { tenantId, bookId, periodCode, sourceCode: code, importStatus: 'APPROVED' },
         select: { revision: true, balancesJson: true, pendingJson: true, pendingCount: true, contentHash: true },
-    });
+    }));
     const moved = accounts.some((l) => l.debitMinor !== l.creditMinor || l.monthDebitMinor !== BigInt(0) || l.monthCreditMinor !== BigInt(0));
     const applies = moved || latest !== null || owed !== null;
 
@@ -46,7 +55,8 @@ export async function readExternalSourceInTx(
         const pending = approved.pendingJson as unknown as ImportedPendingItem[];
         blockers.push(...blockersOf('ITEM_PENDING', pending.map((p) => `${p.pendingCode} ${p.reference}`), approved.pendingCount));
     }
-    const stated = new Map(((approved?.balancesJson ?? []) as unknown as ImportedBalance[]).map((b) => [b.accountCode, BigInt(b.balanceMinor)]));
+    const stated = new Map(((approved?.balancesJson ?? []) as unknown as ImportedBalance[])
+        .filter((b) => !readElsewhere.has(b.accountCode)).map((b) => [b.accountCode, BigInt(b.balanceMinor)]));
     const booked = new Map(accounts.map((l) => [l.accountCode, l.debitMinor - l.creditMinor]));
     const figures = [...new Set([...booked.keys(), ...stated.keys()])].sort()
         .map((accountCode) => closeFigure('ACCOUNT_BALANCE', currency, booked.get(accountCode) ?? BigInt(0), stated.get(accountCode) ?? BigInt(0), accountCode));
