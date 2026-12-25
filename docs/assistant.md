@@ -51,7 +51,9 @@ whether an answer recited them.
 **Tools are the asker's own.** `tools.ts` adapts the MCP read and propose
 surfaces through `flueToolsFor`, filtered by the acting context's permission
 keys, so the assistant is offered exactly the tools its asker could call and
-cannot out-read them. It inherits the review latch: once a tool result needs
+cannot out-read them. That holds for proposing too: a person is offered only the
+propose tools whose key they hold, while an agent or an API key is refused at the
+call, where the refusal is a signal worth its audit row. It inherits the review latch: once a tool result needs
 review, every later tool on either surface does. The propose tools put a
 finding, a risk or a process map ([`PROCESS_MAP`](./processes-canvas.md#proposed-maps))
 into the proposal queue as PENDING; nothing is created until a person approves.
@@ -72,6 +74,31 @@ module, the row says so (`AiDecisionLog.readPersonalData`), and the log shows
 that summary only to whoever asked; everybody else sees the row with its summary
 withheld. What the assistant sends to Anthropic is
 recorded in `docs/sub-processors.md`.
+
+## Modules
+
+A module the workspace holds adds itself to the assistant by declaring data
+(`src/lib/modules/<module>/assistant.ts`, listed in `src/lib/modules/assistant.ts`;
+the project-management module does today). `module-scope.ts` turns the
+declarations into what one person's turn carries: the module's subject in the
+scope rule, its own fixed rules, its rail among the pages an answer may name, and
+the record a page of it shows, as a key or an id. A person without the module's
+opening key gets none of it, and a workspace without a module gets the prompt it
+always had. No text of the workspace enters the prompt this way: what people
+wrote reaches the model only as the result of a guarded read.
+
+An answer that names a page which does not exist is replaced (`guidance.ts`). A
+path that stands in the person's own words, or in what a tool returned this turn,
+is a quotation and stays; it never becomes a link.
+
+## The words around an answer
+
+The model answers in the language it was asked in. What the server composes
+itself carries a code beside its English text (`sentences.ts`): the outcome of a
+proposal, a refusal, a turn that stopped early. The sheet words the code from its
+own catalogue (`use-assistant-words.ts`), and shows the text for a code it does
+not know. The English text is the record: it is sealed, logged and sent back as
+history.
 
 ## Input: the question and its history
 

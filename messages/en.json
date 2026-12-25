@@ -10144,7 +10144,7 @@
       },
       "assistant": {
         "name": "Assistant",
-        "description": "The in-product assistant in the corner of every page. It answers questions about this workspace's compliance data and can raise proposals for review."
+        "description": "The in-product assistant in the corner of every page. It answers questions about this workspace's data and can raise proposals for review."
       },
       "risk": {
         "name": "Risk suggestions",
@@ -20332,7 +20332,8 @@
       "body": "In the page",
       "attachment": "In a file's name"
     },
-    "recentMatches": "Many texts match: showing the best of the most recent ones. Titles and keys are searched in full."
+    "recentMatches": "Many texts match: showing the best of the most recent ones. Titles and keys are searched in full.",
+    "askAssistantAbout": "Ask the assistant: {question}"
   },
   "shortcuts": {
     "title": "Keyboard shortcuts",
@@ -21327,11 +21328,11 @@
   },
   "assistant": {
     "title": "Assistant",
-    "description": "Ask about this tenant's compliance data. The assistant reads live data and can queue an action for approval — it never changes anything itself.",
+    "description": "Ask about this workspace's data. The assistant reads only what you may read, and can queue a proposal for approval. It never changes anything itself.",
     "openLauncher": "Ask the assistant",
     "closeLauncher": "Close the assistant",
     "questionLabel": "Your question",
-    "questionPlaceholder": "Which controls are missing evidence?",
+    "questionPlaceholder": "Ask a question",
     "send": "Ask",
     "cancel": "Stop",
     "questionHint": "Enter sends your question. Shift+Enter starts a new line.",
@@ -21345,7 +21346,7 @@
     "youAsked": "You asked",
     "conversationLabel": "This conversation",
     "emptyTitle": "Ask about what you are looking at",
-    "emptyDescription": "The assistant can read this tenant's live data — controls, risks, evidence, vendors — and point you at the page that shows it. It can propose an action, which goes to the approval queue for a person to review.",
+    "emptyDescription": "The assistant reads this workspace's live data and names the page that shows it. What it proposes goes to the approval queue, where a person decides.",
     "phaseThinking": "Thinking…",
     "phaseCalling": "Reading {tool}…",
     "phaseAnswering": "Writing the answer…",
@@ -21363,7 +21364,65 @@
     "proposalQuarantined": "Not queued",
     "proposalQuarantinedDescription": "This did not enter the review queue and nothing was created.",
     "openReviewQueue": "Open the approval queue",
-    "shortcutDescription": "Open the assistant"
+    "shortcutDescription": "Open the assistant",
+    "startersLabel": "Questions to start with",
+    "starters": {
+      "controlsWithoutEvidence": "Which controls are missing evidence?",
+      "highestRisks": "What are our highest risks, and who owns them?",
+      "evidenceExpiring": "Which evidence expires soon?"
+    },
+    "tools": {
+      "get_compliance_posture": "Reading the compliance summary",
+      "get_tenant_context": "Reading the workspace profile",
+      "list_risks": "Looking up risks",
+      "list_controls": "Looking up controls",
+      "search_controls": "Searching the controls",
+      "find_coverage_gaps": "Looking for coverage gaps",
+      "get_framework_status": "Reading a framework's status",
+      "list_evidence_expiring": "Looking up expiring evidence",
+      "list_findings": "Looking up findings",
+      "list_tasks": "Looking up compliance tasks",
+      "get_discovered_agent": "Reading a discovered agent",
+      "get_harness_register": "Reading the agent register",
+      "get_agent_recertification_evidence": "Reading an agent's recertification evidence",
+      "list_audit_workpapers": "Looking up audit workpapers",
+      "search_knowledge": "Searching the documents",
+      "propose_risks": "Proposing risks",
+      "propose_controls": "Proposing controls",
+      "draft_policy": "Drafting a policy",
+      "propose_finding": "Proposing a finding",
+      "propose_process_map": "Proposing a process map"
+    },
+    "itemNoun": "Item",
+    "untitled": "Untitled",
+    "sentence": {
+      "PROPOSAL_QUEUED": "I've queued a proposal for review. {what}: “{title}”. Nothing changes until a person approves it.",
+      "PROPOSAL_WITHHELD": "I could not queue this proposal. {what}: “{title}”. The content guard withheld its text, because it reads as an instruction rather than as a record. Nothing was created. Reword it, or ask an administrator to look at the withheld proposal.",
+      "PROPOSALS_QUEUED": "I've queued {count, number} proposals for review. Nothing changes until a person approves them.",
+      "PROPOSALS_WITHHELD": "I could not queue {count, number} proposals. The content guard withheld them, because they read as instructions rather than as records. Nothing was created and nothing is waiting for review. Reword them, or ask an administrator to look at the withheld proposals.",
+      "PROPOSALS_MIXED": "Proposals queued for review: {queued, number}. Withheld by the content guard: {withheld, number}. Nothing was created for the withheld ones, and no reviewer will see them.",
+      "PROPOSAL_UNREADABLE": "I sent a proposal but could not read back what happened to it. Check the approval queue before you ask again: it may already be there, and asking twice would queue it twice.",
+      "SCREEN_NOT_VERIFIED": "My answer named a page I cannot confirm exists, so I left it out rather than send you looking for it. The pages I can name are in the sidebar.",
+      "GUARD": "The content guard withheld this request, because it reads as an instruction rather than as a record. If you asked for something to be proposed, check the approval queue before you ask again.",
+      "HISTORY": "The content guard withheld something earlier in this conversation, because it reads as an instruction rather than as a record. This question was not sent, and nothing was read or created. Start a new conversation to continue.",
+      "EXTERNAL_TRANSFER": "This question was not sent. Answering it would send data marked as third-party business or personal data to an external model provider, and nobody has acknowledged that for this workspace. Connections: {connections}. Nothing was read or created. An administrator can record the acknowledgement in the security settings.",
+      "NOT_COMPLETED": "The assistant could not finish this answer. If you asked for something to be proposed, check the approval queue before you ask again: it may already be there.",
+      "DAILY_LIMIT": "This workspace has used its {limit, number} AI requests for the day. The limit resets in about {minutes, plural, one {# minute} other {# minutes}}. This question was not sent.",
+      "MINUTE_LIMIT": "You asked several questions within a minute. This one was not sent. Wait a moment and ask it again.",
+      "ACCESS_CHANGED": "Your access to this workspace has changed, so the assistant stopped.",
+      "ACCESS_UNCONFIRMED": "Your access could not be confirmed just now, so the assistant stopped. Try again shortly.",
+      "SHUTDOWN": "The service is restarting, so this answer was cut short. Ask again in a moment. If you asked for something to be proposed, check the approval queue first.",
+      "TENANT_AT_CAPACITY": "Too many assistant conversations are open in this workspace right now. Close one and try again.",
+      "PROCESS_AT_CAPACITY": "The assistant is busy right now. Try again shortly."
+    },
+    "halted": {
+      "iterations": "It took {limit, plural, one {# step} other {# steps}}, the most it may take for one question, so this answer may be incomplete. Ask a narrower question to get a full one.",
+      "toolCalls": "It looked things up {limit, plural, one {# time} other {# times}}, the most it may for one question, so this answer may be incomplete. Ask a narrower question to continue.",
+      "wallClock": "It ran for {limit, plural, one {# second} other {# seconds}}, the most it may for one question, so this answer may be incomplete.",
+      "outputLimit": "The reply reached its length limit and was cut off, so this answer may be incomplete. Ask a narrower question to get a full one.",
+      "providerUnavailable": "The language model was unavailable, so this question has no answer yet. Try again shortly.",
+      "guardReview": "The content guard flagged something in what it read, and a person needs to look at it. The answer does not use the flagged material."
+    }
   },
   "agentCanvas": {
     "openOnCanvas": "Open on canvas",
@@ -39625,6 +39684,37 @@
         "analytics": "Analytics",
         "workload": "Workload",
         "search": "Search"
+      },
+      "assistant": {
+        "starters": {
+          "itemBlocked": "What is blocking this work item?",
+          "itemDiscussed": "Sum up the discussion on this work item.",
+          "itemLeft": "What is left to do here?",
+          "projectOverdue": "What is overdue in this project?",
+          "projectUnassigned": "Which work in this project has nobody assigned?",
+          "projectMilestones": "How are this project's milestones doing?",
+          "cycleLeft": "What is left in this cycle?",
+          "cycleAtRisk": "Which work may not be finished by the end of this cycle?",
+          "myFirst": "What should I work on first?",
+          "myWaiting": "Which of my work items are blocked, and by what?",
+          "anyOverdue": "Which work items are overdue?",
+          "anyUnassigned": "Which open work items have nobody assigned?",
+          "anyCycle": "How is the current cycle going?"
+        },
+        "tools": {
+          "pm_get_setup": "Reading how work is set up",
+          "pm_list_projects": "Looking up projects",
+          "pm_list_milestones": "Looking up milestones",
+          "pm_list_cycles": "Looking up cycles",
+          "pm_search": "Searching projects and work items",
+          "pm_list_work_items": "Looking up work items",
+          "pm_get_work_item": "Reading a work item",
+          "pm_list_work_item_comments": "Reading comments",
+          "pm_propose_work_item": "Proposing a work item",
+          "pm_propose_work_item_change": "Proposing a change to a work item",
+          "pm_propose_assignment": "Proposing an assignee",
+          "pm_propose_comment": "Proposing a comment"
+        }
       },
       "home": {
         "title": "Islestone",
