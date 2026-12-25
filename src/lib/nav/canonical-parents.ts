@@ -398,6 +398,7 @@ const PARENT_MAP: Record<string, CanonicalParent> = {
     '/pm/projects/[projectKey]/intake': { href: '/pm/projects/[projectKey]', labelKey: 'parentLabels.pmProject' },
     '/pm/projects/[projectKey]/milestones/[milestoneId]': { href: '/pm/projects/[projectKey]/milestones', labelKey: 'parentLabels.pmMilestones' },
     '/pm/projects/[projectKey]/recipient-lists': { href: '/pm/projects/[projectKey]', labelKey: 'parentLabels.pmProject' },
+    '/pm/projects/[projectKey]/status': { href: '/pm/projects/[projectKey]', labelKey: 'parentLabels.pmProject' },
     // A35e: the execution log and the analytics are the Automations page's other tabs.
     '/pm/automations/analytics': { href: '/pm/automations', labelKey: 'parentLabels.pmAutomations' },
     '/pm/automations/executions': { href: '/pm/automations', labelKey: 'parentLabels.pmAutomations' },
