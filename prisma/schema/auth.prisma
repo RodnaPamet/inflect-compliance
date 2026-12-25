@@ -695,6 +695,7 @@ model Tenant {
   // 7.4b: status reports.
   pmStatusReportDefinitions StatusReportDefinition[]
   pmStatusReports           StatusReport[]
+  pmStatusReportSends       StatusReportSend[]
   pmDelegateSessions        DelegateSession[]
   pmKnowledgeSources        KnowledgeSource[]
   pmDelegateEntries         DelegateEntry[]

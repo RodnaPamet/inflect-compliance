@@ -575,6 +575,8 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     // PM 7.4b — status reports.
     StatusReportDefinition: 'tests/integration/pm-status-reports.test.ts',
     StatusReport: 'tests/integration/pm-status-reports.test.ts',
+    // PM 7.4c — what became of a filed one's sending.
+    StatusReportSend: 'tests/integration/pm-status-report-sending.test.ts',
     // PM 6.5b1 — what the knowledge index has of each text.
     KnowledgeSource: 'tests/integration/pm-knowledge-source-rows.test.ts',
     // PM A21a — capacity and time off.

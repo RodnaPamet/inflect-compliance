@@ -290,7 +290,15 @@ const LIST_QUERY_INDEXES: readonly CompositeIndex[] = [
         fields: ['tenantId', 'projectId', 'createdAt'],
         justification:
             "repositories/pm/StatusReportRepository.ts::page reads one project's reports (equality on tenantId and projectId, ORDER BY "
-            + 'createdAt desc, id with a keyset cursor, take 26); the revisions around them are read by the unique [definitionId, periodFrom, periodTo, revision].',
+            + 'createdAt desc, id with a keyset cursor, take 26); the revisions around them, and for a page of definitions their last day and which has a draft that waits (7.4c), by the unique [definitionId, periodFrom, periodTo, revision].',
+    },
+    // ── The sending of the filed ones (Islestone module 7.4c) ───────
+    {
+        model: 'StatusReportSend',
+        fields: ['tenantId', 'sentAt', 'createdAt'],
+        justification:
+            'repositories/pm/StatusReportRepository.ts::sendsOwed reads, every quarter of an hour, what is still owed (equality on tenantId, '
+            + 'sentAt null, createdAt within a week, ORDER BY createdAt, take 100); one report\'s is read by the unique [reportId, tenantId].',
     },
     // ── The PM module's intake requests (Islestone module A8a) ──────
     {
@@ -1262,7 +1270,8 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
     PmPlanResult:
         'repositories/pm/PmPlanResultRepository.ts asks which of a few named proposals made their plan (equality on tenantId, proposalId in them, take their count), served by the unique [tenantId, proposalId] (7.1a).',
     StatusReportDefinition:
-        "repositories/pm/StatusReportRepository.ts reads one project's definitions by name (equality on tenantId and projectId, at most 50), served by [tenantId, projectId], and those naming a person (equality on tenantId and ownerUserId), served by [tenantId, ownerUserId] (7.4b).",
+        "repositories/pm/StatusReportRepository.ts reads one project's definitions by name (equality on tenantId and projectId, at most 50), served by [tenantId, projectId], and those naming a person (equality on tenantId and ownerUserId), served by [tenantId, ownerUserId] (7.4b); "
+        + 'scheduledPage reads those whose drafts start by themselves (equality on tenantId and autoDraft, id above the last, ORDER BY id, take 100), served by [tenantId, autoDraft, id] (7.4c).',
     KnowledgeSource:
         'repositories/pm/KnowledgeSourceRepository.ts lists what is due for the knowledge index (equality on tenantId, dueAt <= now, '
         + 'ORDER BY dueAt DESC, id, at most DUE_SOURCES_MAX), served by [tenantId, dueAt] (6.5b1), and asks which of at most a thousand '

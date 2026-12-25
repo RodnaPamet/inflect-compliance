@@ -3,9 +3,11 @@
 /**
  * One status report (Islestone module 7.4b). A filed one is read: its sections as
  * they were filed, when its figures were read, its hash, its PDF, and the revision
- * it replaced or was replaced by. A draft, for whoever the server says may write
- * (`canWrite`), is written: a text in each section over the figures, saved when the
- * person says so, the figures read again on demand, then filed or discarded.
+ * it replaced or was replaced by, and to how many people it was sent (7.4c). A draft,
+ * for whoever the server says may write (`canWrite`), is written: a text in each
+ * section over the figures, saved when the person says so, the figures read again on
+ * demand, then filed or discarded. Before it is filed the person reads how many people
+ * will be told; who they are, or who read a report, is said nowhere.
  *
  * A save names the version the first unsaved change was made on, so what somebody
  * else saved meanwhile is a conflict the person decides, never overwritten unseen.
@@ -27,7 +29,7 @@ import { STATUS_REPORT_TEXT_MAX, statusReportPath, statusReportsPath, type Statu
 import { useTenantHref } from '@/lib/tenant-context-provider';
 import { formatDate, formatDateRange } from '@inflect/ui/lib/format-date';
 
-import { ReportAbout } from './ReportAbout';
+import { ReportAbout, useWillSendText } from './ReportAbout';
 import { ReportSections } from './ReportSections';
 import { ReportStateBadge } from './StatusReportsView';
 import { useStatusReport } from './use-status-reports';
@@ -57,6 +59,7 @@ export function StatusReportView({ reportId, project, canWrite, back }: { report
     const dirty = changed.length > 0;
     useUnsavedChangesWarning(dirty);
     useUnsavedNavigationGuard(dirty, t('draft.leave'));
+    const willSendText = useWillSendText(report?.willSend ?? null);
 
     if (!report) {
         return (
@@ -124,6 +127,11 @@ export function StatusReportView({ reportId, project, canWrite, back }: { report
             setEdits(null);
             router.push(list);
         }, t('draft.discarded'));
+    /** Asked for a filing: how many people it tells is read again, since the list may have changed since the page was opened. */
+    const askToFile = () => {
+        setAsking('file');
+        void writes.reload().catch(() => undefined);
+    };
     const correct = () => run(async () => router.push(tenantHref(statusReportPath(report.projectKey, (await writes.correct()).id))));
 
     const editor = (key: StatusReportSectionKey, title: string) => (
@@ -189,7 +197,7 @@ export function StatusReportView({ reportId, project, canWrite, back }: { report
                         )}
                         <div className="flex flex-wrap items-center gap-tight">
                             <Button variant="primary" text={t('draft.save')} loading={busy === 'save'} disabled={!dirty || busy !== null} onClick={() => void save()} />
-                            <Button variant="secondary" text={t('draft.file')} disabled={report.figuresOutOfDate || busy !== null} onClick={() => setAsking('file')} />
+                            <Button variant="secondary" text={t('draft.file')} disabled={report.figuresOutOfDate || busy !== null} onClick={askToFile} />
                             {dirty && !conflict && (
                                 <span role="status" className="text-xs text-content-muted">
                                     {t('draft.unsaved')}
@@ -204,7 +212,7 @@ export function StatusReportView({ reportId, project, canWrite, back }: { report
                 setShowModal={() => setAsking(null)}
                 tone="warning"
                 title={t('draft.fileTitle')}
-                description={t('draft.fileDescription')}
+                description={`${t('draft.fileDescription')} ${willSendText}`}
                 confirmLabel={t('draft.fileConfirm')}
                 onConfirm={async () => void (await run(async () => writes.file(await saveTexts()), t('draft.filed')))}
             />
