@@ -76,6 +76,8 @@ const RULE: AutomationRuleData = {
     nextFireAt: null,
     actionType: 'NOTIFY',
     actionConfig: { words: 'New comment', roles: ['ASSIGNEE'], userIds: ['u-ada'], recipientListIds: [] },
+    asksAsUserId: null,
+    agent: null,
     nextRuleId: null,
     elseRuleId: null,
     nextRuleDelayMinutes: 0,
@@ -90,6 +92,17 @@ const RULE: AutomationRuleData = {
     updatedAt: '2026-12-01T10:00:00.000Z',
 };
 const HELD: AutomationRuleData = { ...RULE, id: 'rule-2', name: 'Too eager', held: { at: '2026-12-02T10:00:00.000Z', reason: 'REPEATED_FAILURES' } };
+/** A rule that hands its item to an agent (6.3d), saved last by somebody with Ada's rights. */
+const HANDS: AutomationRuleData = {
+    ...RULE,
+    id: 'rule-4',
+    name: 'Late items to Helper',
+    triggerEvent: 'WORK_ITEM_CREATED',
+    actionType: 'HAND_TO_AGENT',
+    actionConfig: { agentId: 'ag-1', text: 'Read the item.\nSay what is missing.' },
+    asksAsUserId: 'u-ada',
+    agent: { id: 'ag-1', name: 'Helper', ready: true },
+};
 const ON_STATE: AutomationRuleData = { ...RULE, id: 'rule-3', name: 'On state', triggerEvent: 'WORK_ITEM_STATE_CHANGED' };
 
 const EXECUTION: AutomationExecutionData = {
@@ -286,6 +299,36 @@ describe("a rule's sheet", () => {
         await waitFor(() => expect(sent('PATCH').length).toBe(1));
         expect(sent('PATCH')[0]).toMatchObject({ body: { status: 'ENABLED' }, ifMatch: expect.stringContaining('4') });
         expect(await axe(baseElement)).toHaveNoViolations();
+    });
+
+    it.each([
+        ['en', 'Hand the item to the agent Helper', 'The agent works with the rights of Ada: whoever last saved the rule or turned it on.', 'This agent cannot take work now.', 'Hand the item to an agent that is no longer registered', /^The agent it hands work to is no longer registered, or the person/],
+        ['bg', 'Възлагане на елемента на агента Helper', 'Агентът работи с правата на Ada: човека, който последен е запазил или включил правилото.', 'Този агент не може да поеме работа в момента.', 'Възлагане на елемента на агент, който вече не е регистриран', /^Агентът, на когото правилото възлага работа, вече не е регистриран/],
+    ] as const)('says which agent gets the item, what it is asked and with whose rights it works, in %s (6.3d)', async (locale, hands, rights, notReady, nameless, gone) => {
+        mockLocale = locale;
+        const shown = (rule: AutomationRuleData) => <RuleSheet ruleId="rule-4" listed={null} rules={[rule]} affordances={READ} canBuild={false} onClose={jest.fn()} onOpenRule={jest.fn()} onEdit={jest.fn()} />;
+        server({ 'GET /pm/automation-rules/rule-4': HANDS });
+        const ready = show(shown(HANDS));
+        expect(await screen.findByText(hands)).toBeInTheDocument();
+        expect(screen.getByText(/^Read the item\.\s+Say what is missing\.$/)).toBeInTheDocument();
+        expect(await screen.findByText(rights)).toBeInTheDocument();
+        expect(screen.queryByText(notReady)).toBeNull();
+        expect(await axe(ready.baseElement)).toHaveNoViolations();
+        ready.unmount();
+
+        const stopped: AutomationRuleData = { ...HANDS, agent: { id: 'ag-1', name: 'Helper', ready: false } };
+        server({ 'GET /pm/automation-rules/rule-4': stopped });
+        const waiting = show(shown(stopped));
+        expect(await screen.findByText(notReady)).toBeInTheDocument();
+        waiting.unmount();
+
+        // Neither a state nor a label is gone: the hold says what such a rule needs.
+        const held: AutomationRuleData = { ...HANDS, agent: { id: 'ag-1', name: null, ready: false }, held: { at: '2026-12-02T10:00:00.000Z', reason: 'SETTING_GONE' } };
+        server({ 'GET /pm/automation-rules/rule-4': held });
+        show(shown(held));
+        expect(await screen.findByText(nameless)).toBeInTheDocument();
+        expect(screen.getByText(gone)).toBeInTheDocument();
+        expect(screen.queryByText(notReady)).toBeNull();
     });
 
     it('gives a reader the summary and Test, and no change', async () => {
@@ -503,6 +546,15 @@ describe('templates and the builder', () => {
         expect(screen.getByText('Days of the week')).toBeInTheDocument();
         expect(screen.queryByText('Day of the month')).toBeNull();
         expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled();
+    });
+
+    it('does not offer handing work to an agent in this release (6.3d)', async () => {
+        server();
+        show(builder({ target: { mode: 'edit', rule: { ...RULE, triggerEvent: 'WORK_ITEM_CREATED' } }, heldKeys: [...MANAGE.heldKeys, 'pm_work_items.delegate'] }));
+        fireEvent.click(await screen.findByText('Notify'));
+        const offered = (await screen.findAllByRole('option')).map((o) => o.textContent);
+        expect(offered).toContain('Call webhook');
+        expect(offered).not.toContain('Hand to an agent');
     });
 
     it('offers whoever manages webhooks those a rule may call, and says to anybody else that it is not theirs to choose', async () => {

@@ -21,6 +21,10 @@ export function isLiveDelegateStatus(status: DelegateSessionStatusName): boolean
     return (LIVE_DELEGATE_STATUSES as readonly string[]).includes(status);
 }
 
+/** What started a session: a person who handed the item over, one who named the agent in a comment, or a rule (6.3d). */
+export const DELEGATE_INVOCATIONS = ['DELEGATION', 'MENTION', 'AUTOMATION'] as const;
+export type DelegateInvocationName = (typeof DELEGATE_INVOCATIONS)[number];
+
 /** Why a session ended, by the status it ended in (the CHECK `DelegateSession_end_reason`). */
 export const DELEGATE_END_REASONS = {
     COMPLETE: ['FINISHED', 'ENDED_BY_PERSON', 'DELEGATE_CHANGED', 'ASSIGNEE_CHANGED', 'ASSIGNEE_REMOVED', 'ITEM_CLOSED', 'ITEM_DELETED'],
@@ -106,6 +110,14 @@ export interface DelegateInUse {
     name: string | null;
 }
 
+/** The agent a comment asked (6.3d), and the agent session it is asked in. */
+export interface AskedAgent {
+    id: string;
+    /** `null` once the agent has left the register. */
+    name: string | null;
+    sessionId: string;
+}
+
 export interface DelegateEntryDto {
     id: string;
     seq: number;
@@ -115,6 +127,8 @@ export interface DelegateEntryDto {
     /** Plain text. An agent's words are shown as text, never as markup. */
     text: string;
     proposalId: string | null;
+    /** The comment a PROMPT was written in (6.3d); it may have been deleted since. */
+    commentId: string | null;
     createdAt: Date;
 }
 
@@ -122,7 +136,10 @@ export interface DelegateSessionDto {
     id: string;
     agent: { id: string; name: string | null };
     status: DelegateSessionStatusName;
+    /** Whoever the agent works for, and with whose rights: the person who asked, or the one a rule asks as. */
     startedByUserId: string;
+    /** The automation rule that handed the item over (6.3d), named to every reader as in the item's Activity; one purged with its project has no name. `null` when a person did. */
+    startedByRule: { id: string; name: string | null } | null;
     createdAt: Date;
     pickedUpAt: Date | null;
     lastSignAt: Date | null;

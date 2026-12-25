@@ -6503,6 +6503,98 @@ As built (6.3c2, agents that run here, on the pages):
   nothing of a pause or an approval. Lists and boards go on showing the session's status alone.
 - **Not here yet**: no mention, rule or schedule asks an agent (6.3d).
 
+Plan (6.3d, an agent asked by a mention or by a rule), written 2026-12-25:
+
+However an agent is asked, one function decides it (`usecases/pm/delegate-ask.ts`): one item, one
+agent at work.
+
+| Asked by | Another agent holds the item | The same agent is at work | Nobody is assigned |
+|---|---|---|---|
+| Handing over | its session ends | refused: write to it | the person takes the item on |
+| A mention | the comment is refused, and says so | a further word in its session | the person takes the item on |
+| A rule | skipped | skipped | skipped |
+
+- **A mention.** Whoever may hand work over names an agent in a new comment on a work item; the
+  comment's text is what the agent is told. One agent a comment. The chip is a node of the item
+  text, `agentMention`, that means something only where the session's entry names the comment
+  (`DelegateEntry.commentId`), as a person's mention does only with its row. A description, a page
+  or a page comment, an edit, an import, an email, an API key and an agent ask nobody.
+- **The answer** stands in the agent session on the item's page and not under the comment, so
+  there is one place to read and one box to answer in. The comment says which agent it asked and
+  leads there.
+- **A rule** gets one more action, "Hand to an agent": the event's item, one agent, and fixed words
+  with no placeholder, since an item's title is other people's text and would reach the agent as
+  its task. A rule on a date (an item due, a cycle started) is how an agent is asked by a schedule;
+  a recurring rule has no item, so it makes one, and a second rule hands that over. Nothing writes
+  the invocation `SCHEDULE`.
+- **Whose rights.** A rule acts as nobody, and an agent must work for somebody. The rule keeps
+  whoever last saved it (`PmAutomationRule.asksAsUserId`): they need the key to hand work over
+  when they save, and when it fires. Gone, or without the key, the rule is held and says so. This
+  is what inflect's own rules do with the agents they start. The owner's fifth choice, below.
+- **Two releases** (decisions 812 and 842). A stored node or enum value that a container does not
+  know fails its read. So 6.3d1 reads, shows and runs both and saves neither; 6.3d2 offers them.
+
+| Part | Contents |
+|---|---|
+| 6.3d1 | The columns, the rule's action run and shown, the node read and shown, the ask itself; a save of either is refused |
+| 6.3d2 | The agents in the comment's `@` list, the comment that asks; the action in the rule builder and the flow |
+
+The owner's fifth choice: **whose rights an agent works with when a rule asks it.** Whoever last
+saved the rule (recommended); the item's assignee, who did not choose it; or the agent's owner.
+
+As built (6.3d1, a comment that asks an agent; read, shown and run, and no route stores one yet):
+
+- **The node.** `agentMention { id }` in the item text's table, its editor schema and its
+  sanitizer; `<@agent:id>` in plain text, which the search text and the snippets strip as they do a
+  person's token. The sanitizer drops the node unless its caller admits that agent, and only a new
+  comment by a person's own hand and the edit of a comment that asked it do. So a stored node is
+  always one that asked, and every other text, an API key's and an agent's included, keeps its
+  words and loses the chip.
+- **What a reader is told.** `askedAgent` on a comment (its list, the write's answer, the Activity
+  and the item's marked answer), read from the session's entry: the agent's id and present name,
+  and the session. The page shows a chip from that and never from the text; a name nobody vouches
+  for is "Unknown agent". Emails and an agent's own read of the comments give the name.
+- **The ask.** `addComment` locks the item, writes the comment and asks (`askAgentInTx`) in one
+  transaction; the run starts after the commit. The agent is told the comment as a person reads
+  it, people by name, never by id or address. A refused ask refuses the comment, so its text stays
+  in the box: two agents named, an author who may not hand work over, another agent at work, a
+  closed item, too long a text, an agent that cannot take work.
+- **Whom it rings.** The assignee hears that an agent started and not also that the item they
+  watch has a comment, unless they asked to hear of comments. A further word to an agent at work
+  is a comment to everybody.
+- **Locks.** Item, then session, then the audit trail; a comment with files takes the usage row
+  before the item. A transaction that changes a session twice makes PostgreSQL check its item's
+  key again, which waits for whoever holds the item: an agent's report, a run's end and a person's
+  message now hold that key first (`DelegateRepository.holdItem`). Without it a comment to an
+  agent that wrote back at that moment could deadlock, and so could handing over.
+
+As built (6.3d1, a rule that hands its item to an agent; read, shown and run, and no save takes one yet):
+
+- **The action** `HAND_TO_AGENT { agentId, text }`: at most 2,000 characters, which one run of an
+  agent takes, and no placeholder. Whoever saves such a rule needs the key to hand work over. The
+  execution never holds that key: the person the rule asks as is asked for it each time.
+- **Whose rights.** Every save of the rule writes its saver (`asksAsUserId`), whatever they
+  changed, so nobody's rights are used by a rule as another person made it. Stopping a rule lends
+  it nothing and changes nobody.
+- **What becomes of an execution:**
+
+| What stands in the way | Execution | The rule |
+|---|---|---|
+| The person left, or may no longer hand work over | failed | held at once, and the bell says why |
+| The agent is no longer registered | failed | held at once |
+| The person does not see the item | skipped | goes on |
+| An agent is at work on the item, nobody is assigned to it, or it is closed | skipped | goes on |
+| The agent cannot take work now, or its run was refused | failed, with why | goes on; ten failures in a row hold it |
+| Every place for a run is taken | succeeded, and says that the agent waits | goes on |
+
+- **Whom it rings.** The assignee hears which rule handed their item to which agent, also when the
+  agent works with their own rights. The person the rule asks as hears what the agent asks and how
+  it ends, not each time the rule runs.
+- **The item's page** says "Handed over by the rule …, with the rights of …", and names the rule to
+  every reader, as the Activity does. A rule purged with its project has no name.
+- **Somebody leaves.** The notice about their rules, which "keep running", leaves out those whose
+  agent works with their rights: each is held when it next runs.
+
 ### Retirement of Islestone
 
 1. **The freeze** (decision 801): after 5.4b, 5.5b and the imports
