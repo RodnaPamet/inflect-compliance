@@ -6414,6 +6414,10 @@ As built (6.3a, a delegate and its agent sessions):
   allowed. Removing a member ends the sessions they started at once.
 - **Not here yet**: the item's page, lists, My Work and the notices (6.3b). Their three
   notification types ship here unwritten, a release before their writer (decisions 812, 842).
+- **The review queue without Compliance** (issue 6796). What an agent proposes waits at
+  `/agents/proposals`, and its runs are at `/agents/runs`: under the agent register's root, which
+  a workspace that holds only modules does not reach. The module policy now admits those two
+  pages by name; the register itself stays refused. The agent builder links to both.
 
 As built (7.0, a work item's dates are kept as they change), 2026-12-25:
 

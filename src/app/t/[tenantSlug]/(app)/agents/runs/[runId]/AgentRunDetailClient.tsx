@@ -16,6 +16,7 @@ import { PermissionGated } from '../../PermissionGated';
 import { cardVariants } from '@/components/ui/card';
 import { cn } from '@inflect/ui/lib/cn';
 import { formatDateTime } from '@inflect/ui/lib/format-date';
+import { useOffersPage } from '@/lib/modules/use-offered-pages';
 import { useTenantApiUrl, useTenantHref } from '@/lib/tenant-context-provider';
 import { Heading } from '@/components/ui/typography';
 import { InlineNotice } from '@/components/ui/inline-notice';
@@ -368,6 +369,7 @@ export function AgentRunDetailClient({
 }) {
     const t = useTranslations('agents');
     const tenantHref = useTenantHref();
+    const offersPage = useOffersPage();
     const apiUrl = useTenantApiUrl();
     const router = useRouter();
     const [refreshing, startRefresh] = useTransition();
@@ -930,7 +932,7 @@ export function AgentRunDetailClient({
                                         decisions page's own note warned about
                                         when it declined to wire this half
                                         before there was a key. */}
-                                    {s.decisionDigest && (
+                                    {s.decisionDigest && offersPage('/agents/decisions') && (
                                         <a
                                             className="text-xs underline text-content-subtle"
                                             href={`${tenantHref('/agents/decisions')}?digest=${encodeURIComponent(s.decisionDigest)}`}
