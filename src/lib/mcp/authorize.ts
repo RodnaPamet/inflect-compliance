@@ -284,7 +284,9 @@ export interface McpInvocation {
     /**
      * The product's own assistant calls, for whoever `ctx` speaks for. Set by
      * the assistant alone. What it proposes then names the person who asked
-     * (`AgentProposal.askedByUserId`), if `ctx` is a person's own session.
+     * (`AgentProposal.askedByUserId`), and the modules' tools for a person
+     * resolve (`mayUsePersonTools`), if `ctx` is a person's own session. Every
+     * tool is told of it (`McpToolCaller`).
      */
     askedInAssistant?: true;
     /**

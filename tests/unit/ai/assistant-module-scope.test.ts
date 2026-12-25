@@ -164,6 +164,26 @@ describe('a person who may open the PM module', () => {
         }
     });
 
+    it('is told of figures and pages only as far as their role reads them (6.4e)', async () => {
+        const without = (...domains: ('pm_analytics' | 'pm_cycles' | 'pm_pages')[]) =>
+            person({
+                heldModules: ['PM'],
+                appPermissions: domains.reduce((p, d) => ({ ...p, [d]: { ...p[d], view: false } }), planner.appPermissions),
+            });
+        const promptOf = async (ctx: RequestContext): Promise<string> => {
+            const system = turn();
+            await askAssistant(ctx, { question: 'q' });
+            return system();
+        };
+        const TOOLS = { pm_analytics: ['pm_get_analytics', 'pm_get_forecast'], pm_cycles: ['pm_get_cycle_progress'], pm_pages: ['pm_get_page', 'pm_search_pages'] } as const;
+        const full = await promptOf(planner);
+        for (const [domain, tools] of Object.entries(TOOLS)) {
+            const narrower = await promptOf(without(domain as keyof typeof TOOLS));
+            for (const tool of tools) expect({ tool, full: full.includes(tool), narrower: narrower.includes(tool) }).toEqual({ tool, full: true, narrower: false });
+        }
+        for (const prompt of [full, await promptOf(without('pm_analytics', 'pm_cycles', 'pm_pages'))]) expect(prompt).toContain('Never rank or compare people');
+    });
+
     it('may name only the pages of the rail that they may open', () => {
         const scope = scopeOf(
             person({
@@ -256,7 +276,7 @@ describe('a person who has it through the module alone (6.4d)', () => {
             mockPolicy = policy;
             for (const question of ['How many high risks do we have?', 'What is our posture?', 'Which tasks are open?']) {
                 const said = await askAssistant(ctx, { question });
-                expect(said).toMatchObject({ kind: 'answer', sentence: { code: 'NO_MODEL', values: { pages: 2 } }, pages: ['/pm/projects', '/pm/work-items'] });
+                expect(said).toMatchObject({ kind: 'answer', sentence: { code: 'NO_MODEL', values: { pages: 3 } }, pages: ['/pm/pages', '/pm/projects', '/pm/work-items'] });
                 expect(said.message).not.toMatch(/risk|posture|\d/i);
             }
         }
@@ -266,7 +286,7 @@ describe('a person who has it through the module alone (6.4d)', () => {
     it('of a model that said nothing is told that, and names only pages they may open', async () => {
         turn({ answer: ' ' });
         const narrow = { ...reader, appPermissions: { ...reader.appPermissions, pm_projects: { ...reader.appPermissions.pm_projects, view: false } } };
-        expect(await askAssistant(narrow, { question: 'q' })).toMatchObject({ sentence: { code: 'NOTHING_SAID', values: { pages: 1 } }, pages: ['/pm/work-items'] });
+        expect(await askAssistant(narrow, { question: 'q' })).toMatchObject({ sentence: { code: 'NOTHING_SAID', values: { pages: 2 } }, pages: ['/pm/pages', '/pm/work-items'] });
         expect(getDashboardData).not.toHaveBeenCalled();
     });
 
@@ -313,7 +333,7 @@ describe('a path the answer only repeats', () => {
 describe('the records an answer names', () => {
     const LOGIN = { kind: 'work-item', id: `c${'1'.repeat(24)}`, ref: 'ENG-12' };
     const LIST = '/pm/work-items?due=overdue';
-    const reads: ModuleReads[] = [{ module: 'PM', seen: [LOGIN], list: LIST }];
+    const reads: ModuleReads[] = [{ module: 'PM', seen: [LOGIN], list: LIST, views: [] }];
     const streamed = async (): Promise<AssistantStreamEvent[]> => {
         const events: AssistantStreamEvent[] = [];
         await streamAssistant(planner, { question: 'q' }, { emit: (e) => events.push(e) });

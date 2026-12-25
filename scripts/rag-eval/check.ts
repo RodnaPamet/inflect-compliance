@@ -15,6 +15,9 @@
  * Prints a JSON verdict on stdout ({ ok, refused?, retrieval, revisionId, recordFile? }) for the
  * workflow's later steps, and writes the markdown summary to --md.
  *
+ * For a set about the texts of projects (Islestone module 6.5d) both name the
+ * search they are about, which is the PM module's, and the tool it opens.
+ *
  * Pure apart from reading its inputs: no database, no network.
  */
 import { createHash } from 'node:crypto';
@@ -48,8 +51,11 @@ import {
     type SourceFloorsReading,
 } from '@/lib/ai/evals/rag-answer-floors';
 import { readRetrievalFloors, type FloorReading, type RetrievalFloorReading } from '@/lib/ai/evals/rag-retrieval-floors';
+import { measuredModuleSources } from '@/app-layer/services/knowledge-search-mount';
+import { pmKnowledgeTool } from '@/lib/modules/pm/knowledge-tool';
 
 import type { ProbeOutput } from './probe';
+import { asksAboutProjects } from './project-sources';
 import { SET_FILE } from './rerun';
 import { parseArgs } from './shared';
 
@@ -95,16 +101,23 @@ export function retrievalMarkdown(
     revision: RagEvaluationRecord['retrieverRevision'],
 ): string {
     const scale = corpus ? probeCorpusFigures(corpus) : null;
+    // A module's search is the one with a similarity floor (`moduleRetrieverRevision`).
+    const floor = revision.minSimilarity;
+    const depth = floor === undefined ? 20 : revision.k;
+    const opens =
+        floor === undefined
+            ? 'they gate search_knowledge, and two consecutive misses after tuning trigger Weaviate'
+            : `they gate ${pmKnowledgeTool.name}, the PM module's search by meaning`;
     const rows = (about: string, f: RetrievalFloorFigures, r: RetrievalFloorReading, note = '') => [
-        `| ${about}recall@10, tie-aware (first 10 of the 20-deep call) vs exact (${f.recallScored} questions) | ${fmt(f.recallAt10VsExact)} | at least ${r.recallAt10VsExact.floor} | ${verdict(r.recallAt10VsExact.meets)}${note} |`,
-        `| ${about}p95 latency of the product's 20-deep call, ms (${f.latencySamples} samples) | ${fmt(f.p95LatencyMs, 1)} | at most ${r.p95LatencyMs.floor} | ${verdict(r.p95LatencyMs.meets)}${note} |`,
+        `| ${about}recall@10, tie-aware (first 10 of the ${depth}-deep call) vs exact (${f.recallScored} questions) | ${fmt(f.recallAt10VsExact)} | at least ${r.recallAt10VsExact.floor} | ${verdict(r.recallAt10VsExact.meets)}${note} |`,
+        `| ${about}p95 latency of the product's ${depth}-deep call, ms (${f.latencySamples} samples) | ${fmt(f.p95LatencyMs, 1)} | at most ${r.p95LatencyMs.floor} | ${verdict(r.p95LatencyMs.meets)}${note} |`,
     ];
     // A set from before the newer sources asks nothing about them.
     const asked = RAG_OWN_READING_SOURCES.filter((s) => sources[s].latencySamples > 0);
     return [
-        `### Retrieval floors (D-L4-9; they gate search_knowledge, and two consecutive misses after tuning trigger Weaviate)`,
+        `### Retrieval floors (D-L4-9; ${opens})`,
         ``,
-        `Revision \`${ragRetrieverRevisionId(revision)}\`: ${revision.embeddingModel}, ${revision.dimensions} dimensions, ${revision.chunker}, k ${revision.k}, index ${revision.indexParams.method}.`,
+        `Revision \`${ragRetrieverRevisionId(revision)}\`: ${revision.embeddingModel}, ${revision.dimensions} dimensions, ${revision.chunker}, k ${revision.k}, index ${revision.indexParams.method}${floor === undefined ? '' : `, similarity at least ${floor}`}.`,
         scale
             ? `Corpus: the evaluated tenant holds ${scale.tenantChunks} chunks of ${scale.tableChunks} in the shared index (${scale.tenants} tenants, ${fmt(scale.tableToTenantMultiple, 1)} times), measured on ${scale.host}.`
             : 'Corpus: not stated.',
@@ -247,7 +260,10 @@ export function checkRecordFile(recordRaw: unknown, setRaw: unknown, root = ROOT
     }
     const reading = readRetrievalFloors(r.retrievalFloors);
     const answers = r.floor.eligible ? readAnswerFloors(r.floorAggregates) : undefined;
-    const sources = r.floor.eligible ? readSourceFloors(r) : undefined;
+    // The readings per source and the distractor pass are of the weekly run's set; a module's has neither.
+    const set = checkRagEvaluationSet(setRaw);
+    const aboutProjects = set.ok && asksAboutProjects(set.set);
+    const sources = r.floor.eligible && !aboutProjects ? readSourceFloors(r) : undefined;
     return {
         ok: true,
         retrieval: reading,
@@ -261,8 +277,9 @@ export function checkRecordFile(recordRaw: unknown, setRaw: unknown, root = ROOT
             '',
             ...(answers ? [answerFloorsMarkdown(answers), ''] : []),
             ...(sources ? [sourceFloorsMarkdown(sources), ''] : []),
-            distractorPassMarkdown(r.distractorPass),
-            '',
+            ...(set.ok && aboutProjects
+                ? [`Once this record is committed and every floor is held, \`${pmKnowledgeTool.name}\` is offered, and reads ${measuredModuleSources(r.record, set.set).join(', ') || 'nothing'}.`, '']
+                : [distractorPassMarkdown(r.distractorPass), '']),
             retrievalMarkdown(r.retrievalFloors, reading, r.sourceRetrieval, r.record.probeCorpus, r.record.retrieverRevision),
         ].join('\n'),
     };
@@ -287,6 +304,9 @@ export function checkProbeFile(probe: ProbeOutput, setRaw: unknown): CheckVerdic
     };
 }
 
+/** `--hold-record not-asked`: the run was asked for no answers. */
+export const NOT_ASKED = 'not-asked';
+
 /** What `main` prints for a verdict, and what `--hold` reads back. */
 export interface PrintedVerdict {
     readonly ok?: boolean;
@@ -300,13 +320,18 @@ export interface PrintedVerdict {
  * wrote. Held only on positive evidence: a verdict that is absent, a figure
  * that was not measured and a run the budget stopped are each NOT held, with
  * the reason said, because "nothing was measured" is never "nothing regressed".
+ *
+ * `NOT_ASKED` in place of a record is a run a person started without a paid
+ * model (`rag-eval.yml`, `measure: projects`): it is held to the retrieval
+ * floors alone and says so. A record that is merely missing is still a failure.
  */
-export function holdFloors(retrieval: PrintedVerdict | null, record: PrintedVerdict | null): { held: boolean; reasons: string[] } {
+export function holdFloors(retrieval: PrintedVerdict | null, record: PrintedVerdict | null | typeof NOT_ASKED): { held: boolean; reasons: string[] } {
     const reasons: string[] = [];
     for (const [name, v] of [
         ['retrieval stage', retrieval],
         ['record', record],
     ] as const) {
+        if (v === NOT_ASKED) continue;
         if (!v || v.ok !== true || !v.retrieval) {
             reasons.push(`${name}: no verdict was written`);
             continue;
@@ -319,7 +344,7 @@ export function holdFloors(retrieval: PrintedVerdict | null, record: PrintedVerd
             reasons.push(`${name}: p95 latency is ${fmt(r.p95LatencyMs.value, 1)} ms, the ceiling (D-L4-9) is ${r.p95LatencyMs.floor} ms`);
         }
     }
-    if (record && record.ok === true) {
+    if (record && record !== NOT_ASKED && record.ok === true) {
         if (record.floorEligible !== true) reasons.push('record: the budget stopped the run, so no answer-quality floor was read');
         else if (!record.answers) reasons.push('record: no answer-quality reading was written');
         else for (const x of record.answers.underFloor) reasons.push(`record: ${describeAnswerFloorReading(x)} (${record.answers.decision})`);
@@ -340,8 +365,10 @@ function readVerdict(file: string): PrintedVerdict | null {
 export function main(argv: readonly string[]): number {
     const args = parseArgs(argv, ['record', 'probe', 'set', 'md', 'hold-retrieval', 'hold-record']);
     if (args['hold-retrieval'] || args['hold-record']) {
-        const h = holdFloors(readVerdict(args['hold-retrieval'] ?? ''), readVerdict(args['hold-record'] ?? ''));
-        process.stdout.write(h.held ? 'Every floor is held.\n' : `UNDER FLOOR:\n${h.reasons.map((r) => `- ${r}`).join('\n')}\n`);
+        const judged = args['hold-record'] !== NOT_ASKED;
+        const h = holdFloors(readVerdict(args['hold-retrieval'] ?? ''), judged ? readVerdict(args['hold-record'] ?? '') : NOT_ASKED);
+        const held = judged ? 'Every floor is held.\n' : 'The two retrieval floors are held. Nothing was answered or judged, so nothing here opens a search.\n';
+        process.stdout.write(h.held ? held : `UNDER FLOOR:\n${h.reasons.map((r) => `- ${r}`).join('\n')}\n`);
         return h.held ? 0 : 2;
     }
     if (!args.record && !args.probe) throw new Error('rag-eval check: --record <file> or --probe <file>');

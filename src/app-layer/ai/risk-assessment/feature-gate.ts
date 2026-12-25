@@ -17,7 +17,7 @@
 import { coerceEdition } from '@/lib/edition/edition';
 import { forbidden } from '@/lib/errors/types';
 import type { RequestContext } from '@/app-layer/types';
-import { ASSISTANT_ROLE_REASON, assistantCallerOf, isAssistantOpenToModules } from '@/app-layer/ai/assistant/asker';
+import { assistantCallerOf, assistantRefusal, isAssistantOpenToModules } from '@/app-layer/ai/assistant/asker';
 import { env } from '@/env';
 import { assistantAccess } from '@/lib/modules/assistant-access';
 import { runInTenantContext } from '@/lib/db-context';
@@ -149,7 +149,7 @@ const AI_ACCESS_ALLOWLIST: ReadonlyArray<(ctx: RequestContext, feature: AiFeatur
             ? assistantAccess(assistantCallerOf(ctx), { policy: 'LEGACY', modulesOpen: isAssistantOpenToModules() }) !== null
             : ctx.permissions.canWrite;
         if (may) return { allowed: true };
-        const reason = assistant ? ASSISTANT_ROLE_REASON : 'AI features require Editor or Admin role';
+        const reason = assistant ? assistantRefusal().message : 'AI features require Editor or Admin role';
         return { allowed: false, reason, code: AI_GATE_REFUSAL.ROLE_REQUIRED };
     },
     // Gate 4 (plan entitlement) is NOT in this list: it needs an async

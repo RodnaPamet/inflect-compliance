@@ -43,6 +43,7 @@ import { AssistantPageContextProvider } from '@/components/assistant/assistant-p
 import { CommandPalette, CommandPaletteProvider, useCommandPalette } from '@/components/command-palette';
 import { WorkItemSheet } from '@/components/pm/work-items/WorkItemSheet';
 import { KeyboardShortcutProvider } from '@/lib/hooks/use-keyboard-shortcut';
+import { MCP_MODULE_PERSON_TOOL_NAMES } from '@/lib/mcp/tool-catalogue';
 import { getPermissionsForRole, withModuleRoles } from '@/lib/permissions';
 import { TenantProvider, type TenantContextValue } from '@/lib/tenant-context-provider';
 
@@ -118,6 +119,18 @@ async function ask(): Promise<Record<string, unknown>> {
     const sent = (global.fetch as jest.Mock).mock.calls.filter(([url]) => String(url).endsWith('/assistant/stream')).at(-1)!;
     return (JSON.parse((sent[1] as { body: string }).body) as { pageContext: Record<string, unknown> }).pageContext;
 }
+/** The stream says `event` and goes on; what it returns ends it. */
+function working(event: AssistantStreamEvent): () => void {
+    let end: () => void = () => undefined;
+    const body = new ReadableStream({
+        start(controller) {
+            controller.enqueue(new TextEncoder().encode(`data: ${JSON.stringify(event)}\n\n`));
+            end = () => controller.close();
+        },
+    });
+    global.fetch = jest.fn(async () => ({ ok: true, status: 200, body })) as unknown as typeof fetch;
+    return () => end();
+}
 const done: AssistantStreamEvent = { type: 'done', truncatedAny: false };
 
 beforeAll(async () => {
@@ -184,6 +197,30 @@ describe.each(['en', 'bg'] as const)('in %s', (language) => {
         expect(baseElement.textContent).not.toContain(notice);
         expect(within(screen.getByTestId('assistant-links')).getByRole('link')).toHaveAttribute('href', '/t/acme/pm/work-items');
         expect(await axe(baseElement)).toHaveNoViolations();
+    });
+
+    it('offers one question about progress or the page where there is something to read, and says what it reads while it does (6.4e)', async () => {
+        const w = words().modules.pm.assistant;
+        for (const [path, first] of [
+            ['/t/acme/pm/analytics', w.starters.analyticsPace],
+            [`/t/acme/pm/pages/${ITEM}`, w.starters.pageSummary],
+        ] as const) {
+            mockPath = path;
+            const { unmount } = mount();
+            open();
+            expect(starters()[0]).toBe(first);
+            unmount();
+        }
+        mount();
+        open();
+        for (const name of MCP_MODULE_PERSON_TOOL_NAMES.PM) {
+            const end = working({ type: 'tool_call', name });
+            fireEvent.change(box(), { target: { value: 'q' } });
+            fireEvent.submit(box().closest('form')!);
+            await waitFor(() => expect(screen.getByTestId('assistant-phase')).toHaveTextContent(`${w.tools[name]}…`));
+            await act(async () => end());
+            await waitFor(() => expect(box()).toBeEnabled());
+        }
     });
 
     it('words the outcome of a proposal and a refusal, and shows the text of a code it does not know', async () => {

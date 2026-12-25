@@ -17,7 +17,7 @@ import { createProject } from '@/app-layer/usecases/pm/project';
 import { createTeam } from '@/app-layer/usecases/pm/team';
 import { createWorkItem, updateWorkItem } from '@/app-layer/usecases/pm/work-item';
 import { listWorkItemTypes } from '@/app-layer/usecases/pm/work-item-type';
-import { StubEmbeddingProvider, type EmbedOptions, type EmbeddingResult } from '@/lib/ai/embeddings';
+import { StubEmbeddingProvider, stubVector, type EmbedOptions, type EmbeddingResult } from '@/lib/ai/embeddings';
 import { getPermissionsForRole, withModuleRoles } from '@/lib/permissions';
 import { replaceDocContent } from '@/lib/pm/pages/projection';
 import { hashForLookup } from '@/lib/security/encryption';
@@ -38,6 +38,31 @@ export class RecordingEmbedder extends StubEmbeddingProvider {
         return (await this.answer(texts)) ?? super.embed(texts, opts);
     }
 }
+
+/** Texts of one subject are near each other whatever their words; the words themselves count a little (`SubjectEmbedder`). */
+const SUBJECTS = [/invoice|billing|charged/i, /password|sign-in|log on/i];
+
+/** The stub, for the tests of what is near: two texts about one of these subjects are, though they share no word. */
+export class SubjectEmbedder extends StubEmbeddingProvider {
+    texts: string[] = [];
+    before: (opts: EmbedOptions) => Promise<EmbeddingResult | void> | void = () => {};
+    constructor() {
+        super(384);
+    }
+    async embed(texts: readonly string[], opts: EmbedOptions): Promise<EmbeddingResult> {
+        this.texts.push(...texts);
+        const instead = await this.before(opts);
+        if (instead) return instead;
+        const vectors = texts.map((text) => {
+            const v = stubVector(text, 384).map((x) => x * 0.3);
+            SUBJECTS.forEach((subject, axis) => (v[axis]! += subject.test(text) ? 1 : 0));
+            const norm = Math.hypot(...v) || 1;
+            return v.map((x) => x / norm);
+        });
+        return { ok: true, vectors, model: this.model, dimensions: 384 };
+    }
+}
+
 export const REFUSED: EmbeddingResult = { ok: false, reason: 'HTTP_STATUS', status: 500 };
 
 /** Paragraphs too long to share a passage: `n` of them cut into `n` passages. */

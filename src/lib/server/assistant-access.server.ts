@@ -5,10 +5,8 @@
  * switch. The feature gate asks the same function without the policy, because
  * it may read nothing before it refuses (`feature-gate.ts`).
  */
-import { ASSISTANT_ROLE_REASON, assistantCallerOf, isAssistantOpenToModules } from '@/app-layer/ai/assistant/asker';
-import type { AiGateRefusal } from '@/app-layer/ai/risk-assessment/feature-gate';
+import { assistantCallerOf, assistantRefusal, isAssistantOpenToModules } from '@/app-layer/ai/assistant/asker';
 import type { RequestContext } from '@/app-layer/types';
-import { forbidden } from '@/lib/errors/types';
 import { assistantAccess, assistantReach, type AssistantAccess, type AssistantReach } from '@/lib/modules/assistant-access';
 import { readPolicyOf } from '@/lib/server/module-policy-surface.server';
 
@@ -20,7 +18,7 @@ export async function assistantAccessOf(ctx: RequestContext): Promise<AssistantA
 /** The same, refusing whoever does not have it. The text names no product: it may be read where there is only a module. */
 export async function requireAssistantAccess(ctx: RequestContext): Promise<AssistantAccess> {
     const access = await assistantAccessOf(ctx);
-    if (access === null) throw forbidden(ASSISTANT_ROLE_REASON, { reason: 'AI_ROLE_REQUIRED' satisfies AiGateRefusal });
+    if (access === null) throw assistantRefusal();
     return access;
 }
 

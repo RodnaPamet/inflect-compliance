@@ -94,7 +94,7 @@ export function AssistantSheet({ open, onClose, titleId }: AssistantSheetProps) 
     const inputRef = useRef<HTMLTextAreaElement | null>(null);
     // Set when the cursor should go to a box that is not drawn yet.
     const focusInputRef = useRef(false);
-    const liveTurnRef = useRef<HTMLLIElement>(null);
+    const repliesRef = useRef<HTMLOListElement>(null);
     const inputId = useId();
     const hintId = useId();
 
@@ -186,10 +186,8 @@ export function AssistantSheet({ open, onClose, titleId }: AssistantSheetProps) 
         return () => window.removeEventListener('resize', onResize);
     }, []);
 
-    // Keep the newest turn in view as the conversation grows.
-    useEffect(() => {
-        liveTurnRef.current?.scrollIntoView?.({ block: 'end' });
-    }, [turns.length]);
+    // Keep the newest reply in view as it grows, until the person scrolls.
+    useEffect(() => followNewestReply(repliesRef.current), [turns.length]);
 
     // When a turn ends, the input is usable again: put the cursor back in it,
     // but only if focus was LOST (the disabled box or the unmounted Stop button
@@ -256,13 +254,9 @@ export function AssistantSheet({ open, onClose, titleId }: AssistantSheetProps) 
                         />
                     </EmptyState>
                 ) : (
-                    <ol aria-label={t('conversationLabel')} className="flex flex-col gap-section">
-                        {turns.map((turn, i) => (
-                            <li
-                                key={turn.id}
-                                ref={i === turns.length - 1 ? liveTurnRef : undefined}
-                                data-testid="assistant-turn"
-                            >
+                    <ol ref={repliesRef} aria-label={t('conversationLabel')} className="flex flex-col gap-section">
+                        {turns.map((turn) => (
+                            <li key={turn.id} data-testid="assistant-turn">
                                 <AssistantTurnView turn={turn} tenantHref={tenantHref} onFollow={close} />
                             </li>
                         ))}
@@ -347,6 +341,41 @@ function fitToContent(el: HTMLTextAreaElement | null): void {
     }
     const borders = el.offsetHeight - el.clientHeight;
     el.style.height = `${Math.min(el.scrollHeight + borders, INPUT_MAX_HEIGHT_PX)}px`;
+}
+
+/**
+ * Keep what came back for the newest question in view while it grows: the
+ * answer arrives whole and after a pause, and a module's cards after that, so
+ * the one scroll that showed the question left them all below the edge.
+ *
+ * What follows the question is brought to the TOP, and the browser goes no
+ * further than the end. So a reply that fits is seen to its end, with the
+ * question above it where there is room, and a longer one is seen from its
+ * first line.
+ *
+ * A person who has scrolled since is left where they are, and so is one whose
+ * press made the turn shorter (a suggestion that was decided).
+ */
+function followNewestReply(turns: HTMLOListElement | null): (() => void) | undefined {
+    const turn = turns?.lastElementChild;
+    const question = turn?.querySelector('[data-testid="assistant-question"]');
+    const view = turns?.closest('[data-sheet-body]');
+    if (!turn || !question || !view) return undefined;
+    let placed = 0;
+    let height = 0;
+    const place = () => {
+        (question.nextElementSibling ?? question).scrollIntoView?.({ block: 'start' });
+        placed = view.scrollTop;
+        height = turn.scrollHeight;
+    };
+    place();
+    const follow = new ResizeObserver(() => {
+        // A browser rounds the place it scrolled to.
+        if (Math.abs(view.scrollTop - placed) > 1) follow.disconnect();
+        else if (turn.scrollHeight > height) place();
+    });
+    follow.observe(turn);
+    return () => follow.disconnect();
 }
 
 /**
@@ -580,6 +609,12 @@ function AssistantTurnView({
                         answer={assistant?.compliance ? state.answer : null}
                         pages={state.pages}
                         lists={state.records.flatMap((r) => r.list ?? [])}
+                        views={state.records.flatMap((r) =>
+                            (r.views ?? []).flatMap(({ key, path }) => {
+                                const text = words.view(r.module, key);
+                                return text === null ? [] : [{ path, text }];
+                            }),
+                        )}
                         tenantHref={tenantHref}
                         label={(page) => t('openPage', { page })}
                         listLabel={t('openList')}
@@ -642,12 +677,15 @@ function AssistantTurnView({
  * `lists` are pages of a held module with the filters of the list the answer
  * was read from. Plain addresses like the others, and for one more reason: a
  * list reads its filters from the address when its page loads, so a person who
- * is on that list already would see no change from anything less.
+ * is on that list already would see no change from anything less. `views` are
+ * the pages the answer's figures are on (6.4e), each in the module's words; one
+ * the answer also names by its address stands once.
  */
 function AssistantDeepLinks({
     answer,
     pages,
     lists,
+    views,
     tenantHref,
     label,
     listLabel,
@@ -655,13 +693,17 @@ function AssistantDeepLinks({
     answer: string | null;
     pages: readonly string[];
     lists: readonly string[];
+    views: readonly { path: string; text: string }[];
     tenantHref: (path: string) => string;
     label: (page: string) => string;
     listLabel: string;
 }) {
     const links = [
         ...lists.map((path) => ({ path, text: listLabel })),
-        ...[...(answer === null ? [] : extractLinkableRoutes(answer)), ...pages].map((path) => ({ path, text: label(path) })),
+        ...views,
+        ...[...(answer === null ? [] : extractLinkableRoutes(answer)), ...pages]
+            .filter((path) => !views.some((view) => view.path === path))
+            .map((path) => ({ path, text: label(path) })),
     ];
     if (links.length === 0) return null;
 

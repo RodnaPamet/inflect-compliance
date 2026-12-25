@@ -48,6 +48,7 @@ import {
     moduleOfMcpTool,
 } from '@/lib/mcp/tool-catalogue';
 import { MODULE_PROPOSALS_IMPLEMENTED } from '@/lib/agentic/proposal-kind-rollout';
+import { readToolMounted } from '@/lib/mcp/mount-gated-tools';
 import { baseDataScopeForTool } from '@/lib/mcp/tool-data-scope';
 import { AUTONOMY_REQUIRED_BY_CAPABILITY } from '@/lib/agentic/autonomy-ceiling';
 import { agentTemplateFor, agentTemplatesFor } from '@/lib/modules/agent-templates';
@@ -122,7 +123,8 @@ export interface BuilderTool {
  * released: the brake that withdraws them from every engine's catalogue
  * withdraws them here too, so the builder never saves a tool no run is offered.
  * For the same reason it leaves out the tools an agent works its own record with
- * (`MCP_OWN_RECORD_TOOL_NAMES`): only an agent calling with its own key has them.
+ * (`MCP_OWN_RECORD_TOOL_NAMES`): only an agent calling with its own key has them;
+ * and a search by meaning while no evaluation record opens it (`readToolMounted`).
  */
 export function builderToolsFor(held: readonly GrantedModuleId[] | null | undefined): BuilderTool[] {
     const holds = new Set(held ?? []);
@@ -130,7 +132,7 @@ export function builderToolsFor(held: readonly GrantedModuleId[] | null | undefi
         .sort()
         .filter((m) => holds.has(m))
         .flatMap((m): BuilderTool[] => [
-            ...MCP_MODULE_READ_TOOL_NAMES[m].filter((name) => !MCP_OWN_RECORD_TOOL_NAMES.includes(name)).map((name: string) => ({ name, module: m, capability: 'read' as const })),
+            ...MCP_MODULE_READ_TOOL_NAMES[m].filter((name) => !MCP_OWN_RECORD_TOOL_NAMES.includes(name) && readToolMounted(name)).map((name: string) => ({ name, module: m, capability: 'read' as const })),
             ...(MODULE_PROPOSALS_IMPLEMENTED
                 ? MCP_MODULE_PROPOSE_TOOL_NAMES[m].map((name) => ({ name, module: m, capability: 'propose' as const }))
                 : []),

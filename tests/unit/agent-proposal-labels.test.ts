@@ -27,6 +27,7 @@ import {
     PROPOSAL_FIELD_NAMES,
     PROPOSAL_KINDS,
     PROPOSAL_PRIORITIES,
+    isProposalDay,
     proposalFieldLabelKey,
     proposalFieldValueKey,
     proposalKindLabelKey,
@@ -121,6 +122,14 @@ describe('proposal labels', () => {
         const words = (messages as unknown as PmMessages).modules.pm.workItems.priority;
         expect(Object.values(WorkItemPriority).filter((p) => p !== 'NONE').sort()).toEqual([...PROPOSAL_PRIORITIES].sort());
         expect(PROPOSAL_PRIORITIES.map((p) => lookup(messages, proposalFieldValueKey('priority', p)!))).toEqual(PROPOSAL_PRIORITIES.map((p) => words[p]));
+    });
+
+    it('a day is one in a field that holds days alone, and written as one', () => {
+        expect(isProposalDay('dueDate', '2027-01-20')).toBe(true);
+        expect(isProposalDay('startDate', '2027-01-20')).toBe(true);
+        expect(isProposalDay('title', '2027-01-20')).toBe(false);
+        expect(isProposalDay('dueDate', '2027-01-20T09:00:00.000Z')).toBe(false);
+        expect(isProposalDay('dueDate', null)).toBe(false);
     });
 
     it('a name not on the list has no key, so it is shown as stored', () => {

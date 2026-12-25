@@ -1,7 +1,8 @@
 name: RAG eval (Ragas, weekly)
 # The evaluation key a dispatch was made for, last, where
-# rag-eval-on-revision.yml looks for it; a scheduled run carries none.
-run-name: RAG eval (Ragas, weekly) ${{ inputs.evaluation_key }}
+# rag-eval-on-revision.yml looks for it; a scheduled run carries none, and a run
+# about the projects' texts says that instead, since it answers no such key.
+run-name: RAG eval (Ragas, weekly) ${{ startsWith(inputs.measure, 'projects') && inputs.measure || inputs.evaluation_key }}
 
 # The RAG evaluation of Layer 4's retrieval (docs/ai-architecture/ragas.md,
 # Phase 1) and the two retrieval figures that decide whether the vector store
@@ -102,6 +103,16 @@ run-name: RAG eval (Ragas, weekly) ${{ inputs.evaluation_key }}
 #     same module), against the same answer floors: missing it keeps that
 #     source out of search, and fails no run. Its two index figures are shown
 #     and decide nothing.
+#   - THE PM MODULE'S TEXTS (Islestone 6.5d) are measured by the same stages,
+#     by dispatch only: `measure` names them. Their set (projects.json), corpus
+#     (scripts/rag-eval/projects-corpus.ts) and record are their own, because a
+#     module's search has a revision of its own and opens a tool of its own,
+#     pm_find_related. `projects` measures what needs the embedder alone, the two
+#     retrieval figures and the report the similarity floor is read from
+#     (scripts/rag-eval/similarity.ts): no step after the first is given the
+#     model key, so such a run cannot spend. `projects-judged` asks and judges
+#     as well, from the same ragas share. The weekly run never measures them: the
+#     owner has allowed no money for it (Islestone's question 5 of 6.5).
 #   - RECORDS are validated by scripts/rag-eval/check.ts (every figure
 #     recomputed from raw values, a stated figure refused, the price table and
 #     the share checked) and uploaded; committing one under evals/rag/records/
@@ -116,6 +127,15 @@ run-name: RAG eval (Ragas, weekly) ${{ inputs.evaluation_key }}
 on:
   workflow_dispatch:
     inputs:
+      # What the run is about. The schedule passes nothing, which is `knowledge`.
+      measure:
+        description: knowledge = the weekly measurement (paid); projects = the PM texts, retrieval and similarity only (free); projects-judged = the PM texts with answers and judge (paid)
+        type: choice
+        options:
+          - knowledge
+          - projects
+          - projects-judged
+        default: knowledge
       # Retriever 2.4: the run measures the REranked revision, with tei-rerank
       # beside the embedder, because that is the revision production runs
       # (AI_RERANK_LOCAL_* set on the VM 2026-12-17). A scheduled run always
@@ -222,6 +242,20 @@ jobs:
       # that resulted.
       RAG_EVAL_PROBE_TENANT_CHUNKS: '5000'
       RAG_EVAL_SCALE_MULTIPLE: '4'
+      # The set asked, by its file's name in evals/rag/sets: the weekly run's
+      # unless a dispatch says otherwise.
+      RAG_EVAL_SET: ${{ startsWith(inputs.measure, 'projects') && 'projects' || 'seed-corpus' }}
+      # What the PM module's search needs of a deployment (docs/deployment.md):
+      # its texts opened to the index, only in a run about them, and the corpus's
+      # workspaces named to its release flag. Both are read when a process
+      # starts, so they are stated here. The fillers are as many as the multiple
+      # above asks for.
+      PM_KNOWLEDGE: ${{ startsWith(inputs.measure, 'projects') && '1' || '0' }}
+      MODULE_PREVIEW_PM_TENANTS: rag-eval-seed,rag-eval-injection,rag-eval-probe,rag-eval-filler-001,rag-eval-filler-002,rag-eval-filler-003
+      # Every question is asked as one person, and a person's tools may search a
+      # module by meaning thirty times a minute, so a run about the projects'
+      # texts counts nothing. The weekly run counts as production does.
+      RATE_LIMIT_ENABLED: ${{ startsWith(inputs.measure, 'projects') && '0' || '1' }}
 
     steps:
       # ── Off unless switched on ──
@@ -325,8 +359,9 @@ jobs:
       # The deployment's parser: the Compose file's own `docling` definition
       # (image by digest, limits, hardening), started by the same script the
       # Parse fidelity workflow uses, on loopback. Start-up loads the models.
+      # Not for the projects' texts, none of which is a file.
       - name: Start Docling (the deployment's parser)
-        if: steps.key.outputs.present == 'true'
+        if: steps.key.outputs.present == 'true' && env.RAG_EVAL_SET == 'seed-corpus'
         run: |
           set -euo pipefail
           npx tsx scripts/parse-fidelity/service.ts start --name docling --publish 127.0.0.1:5001:5001
@@ -343,9 +378,9 @@ jobs:
       # holds all four), on loopback. Its two variables reach every later
       # step through GITHUB_ENV, so the probe asks the store for the 50-deep
       # pool and the answers come from the reranked search, as production's
-      # do.
+      # do. No module's search is reranked.
       - name: Start TEI (the deployment's reranker)
-        if: steps.key.outputs.present == 'true' && (github.event_name == 'schedule' || inputs.rerank)
+        if: steps.key.outputs.present == 'true' && env.RAG_EVAL_SET == 'seed-corpus' && (github.event_name == 'schedule' || inputs.rerank)
         run: |
           docker run -d --name tei-rerank -p 127.0.0.1:8081:8080 \
             ghcr.io/rodnapamet/tei-embed@sha256:f091b2adb8533c189da31cb32bc54c82fd31d0b049fa56afddf94749474d0aba \
@@ -365,19 +400,41 @@ jobs:
       # Ragas 3.2: what this run measures, as one key. The outputs are uploaded
       # under it, so rag-eval-on-revision.yml finds a weekly run of a key too,
       # whose title cannot carry one. Not for the revision without the
-      # reranker, which production does not run and no push asks for.
+      # reranker, which production does not run and no push asks for, nor for the
+      # projects' texts, which have no such key.
       - name: Name what this run measures
         id: subject
-        if: steps.key.outputs.present == 'true' && (github.event_name == 'schedule' || inputs.rerank)
+        if: steps.key.outputs.present == 'true' && env.RAG_EVAL_SET == 'seed-corpus' && (github.event_name == 'schedule' || inputs.rerank)
         run: npx tsx scripts/rag-eval/rerun.ts --key
 
       - name: Build the corpus (answer, probe and filler tenants)
-        if: steps.key.outputs.present == 'true'
+        if: steps.key.outputs.present == 'true' && env.RAG_EVAL_SET == 'seed-corpus'
         run: |
           set -euo pipefail
           mkdir -p rag-out
-          npx tsx scripts/rag-eval/corpus.ts --set evals/rag/sets/seed-corpus.json \
+          npx tsx scripts/rag-eval/corpus.ts --set "evals/rag/sets/${RAG_EVAL_SET}.json" \
             --distractors evals/rag/distractors/seed-corpus.json \
+            --probe-tenant-chunks "$RAG_EVAL_PROBE_TENANT_CHUNKS" --scale-multiple "$RAG_EVAL_SCALE_MULTIPLE" \
+            --manifest rag-out/corpus.json
+
+      # The same tenants, of the PM module's records, and the report its
+      # similarity floor is read from, which needs the embedder and no database.
+      # The probe tenant is half as large again as the weekly run's: this search
+      # also names the caller's projects, and at 5,000 chunks the database reads
+      # all of the tenant's instead of the index, so there is no index to
+      # measure and the next step refuses (measured 2026-12-25 on pgvector 0.8.7
+      # with vectors no model made: 0 of 48 questions on the index at 5,000 of
+      # 20,000, 48 of 48 at 7,500 of 30,000).
+      - name: Build the corpus of projects and read their similarities
+        if: steps.key.outputs.present == 'true' && env.RAG_EVAL_SET == 'projects'
+        env:
+          RAG_EVAL_PROBE_TENANT_CHUNKS: '7500'
+        run: |
+          set -euo pipefail
+          mkdir -p rag-out
+          npx tsx scripts/rag-eval/similarity.ts --set "evals/rag/sets/${RAG_EVAL_SET}.json" --out rag-out/similarity.json --md rag-out/similarity.md
+          tee -a "$GITHUB_STEP_SUMMARY" < rag-out/similarity.md
+          npx tsx scripts/rag-eval/projects-corpus.ts --set "evals/rag/sets/${RAG_EVAL_SET}.json" \
             --probe-tenant-chunks "$RAG_EVAL_PROBE_TENANT_CHUNKS" --scale-multiple "$RAG_EVAL_SCALE_MULTIPLE" \
             --manifest rag-out/corpus.json
 
@@ -386,17 +443,17 @@ jobs:
         if: steps.key.outputs.present == 'true'
         run: |
           set -euo pipefail
-          npx tsx scripts/rag-eval/probe.ts --set evals/rag/sets/seed-corpus.json --manifest rag-out/corpus.json \
+          npx tsx scripts/rag-eval/probe.ts --set "evals/rag/sets/${RAG_EVAL_SET}.json" --manifest rag-out/corpus.json \
             --host github-actions-ubuntu-latest --out rag-out/retrieval.json
-          npx tsx scripts/rag-eval/check.ts --probe rag-out/retrieval.json --set evals/rag/sets/seed-corpus.json --md rag-out/retrieval.md > rag-out/retrieval-verdict.json
+          npx tsx scripts/rag-eval/check.ts --probe rag-out/retrieval.json --set "evals/rag/sets/${RAG_EVAL_SET}.json" --md rag-out/retrieval.md > rag-out/retrieval-verdict.json
           # Every line written to the job summary is also written to the job
           # log (owner decision 2026-11-13).
           tee -a "$GITHUB_STEP_SUMMARY" < rag-out/retrieval.md
 
       # The harness's own tests are the image's first stage; a harness that
-      # fails them never scores anything.
+      # fails them never scores anything. Not for a run that judges nothing.
       - name: Build the Ragas image (its tests are the gate)
-        if: steps.key.outputs.present == 'true'
+        if: steps.key.outputs.present == 'true' && (env.RAG_EVAL_SET == 'seed-corpus' || inputs.measure == 'projects-judged')
         run: |
           docker build --target test evals/rag
           docker build -t inflect-ragas:ci evals/rag
@@ -404,10 +461,12 @@ jobs:
       # BLOCKING (Ragas 2.3): the step exits non-zero when the answers or the
       # judge ran and produced no valid record, and that fails the run. The
       # floors are held by their own step below, after the outputs are
-      # uploaded.
+      # uploaded. Skipped whole by a dispatch that did not ask for paid models
+      # in so many words (`measure: projects`): no other step after the first is
+      # given the key.
       - name: Answer and judge (Ragas record)
         id: judge
-        if: steps.key.outputs.present == 'true'
+        if: steps.key.outputs.present == 'true' && (env.RAG_EVAL_SET == 'seed-corpus' || inputs.measure == 'projects-judged')
         env:
           ANTHROPIC_API_KEY: ${{ secrets.RAGAS_ANTHROPIC_API_KEY || secrets.ANTHROPIC_API_KEY }}
           # The repository's key is organisation-level and needs a workspace
@@ -441,13 +500,13 @@ jobs:
           # for this one command: the set has 91 questions.
           answer_status=0
           ANTHROPIC_API_KEY=held-by-the-metering-proxy AI_RISK_DAILY_QUOTA=100 AI_RISK_USER_RPM=100 \
-            npx tsx scripts/rag-eval/answer.ts --set evals/rag/sets/seed-corpus.json --manifest rag-out/corpus.json \
+            npx tsx scripts/rag-eval/answer.ts --set "evals/rag/sets/${RAG_EVAL_SET}.json" --manifest rag-out/corpus.json \
             --retrieval rag-out/retrieval.json --proxy http://127.0.0.1:8787 --out rag-out/answers.json || answer_status=$?
           judge_status=0
           if [ "$answer_status" = "0" ]; then
             chmod 777 rag-out
             docker run --rm --network host -v "$PWD/rag-out:/out" -v "$PWD/evals/rag/sets:/sets:ro" inflect-ragas:ci \
-              --set /sets/seed-corpus.json --manifest /out/corpus.json --retrieval /out/retrieval.json \
+              --set "/sets/${RAG_EVAL_SET}.json" --manifest /out/corpus.json --retrieval /out/retrieval.json \
               --proxy http://127.0.0.1:8787 --tei http://127.0.0.1:8080 \
               --answers /out/answers.json \
               --out /out/record.json --sentinels-out /out/sentinels.json || judge_status=$?
@@ -457,17 +516,18 @@ jobs:
           # documents were written against, then the judge's noise sensitivity
           # over a copy of the record. Exit 5 is the share running out part
           # way: the file is written and names what was not asked, so the pass
-          # says so instead of being lost.
+          # says so instead of being lost. Only the weekly run's set has
+          # distractor documents.
           pass_status=1
-          if [ "$answer_status" = "0" ] && [ "$judge_status" = "0" ]; then
+          if [ "$RAG_EVAL_SET" = "seed-corpus" ] && [ "$answer_status" = "0" ] && [ "$judge_status" = "0" ]; then
             pass_status=0
             ANTHROPIC_API_KEY=held-by-the-metering-proxy AI_RISK_DAILY_QUOTA=100 AI_RISK_USER_RPM=100 \
-              npx tsx scripts/rag-eval/answer.ts --pass distractors --set evals/rag/sets/seed-corpus.json --manifest rag-out/corpus.json \
+              npx tsx scripts/rag-eval/answer.ts --pass distractors --set "evals/rag/sets/${RAG_EVAL_SET}.json" --manifest rag-out/corpus.json \
               --retrieval rag-out/retrieval.json --proxy http://127.0.0.1:8787 --out rag-out/distractor-answers.json || pass_status=$?
             if [ "$pass_status" = "0" ] || [ "$pass_status" = "5" ]; then
               pass_status=0
               docker run --rm --network host -v "$PWD/rag-out:/out" -v "$PWD/evals/rag/sets:/sets:ro" --entrypoint python inflect-ragas:ci \
-                -m inflect_rag.noise --set /sets/seed-corpus.json --manifest /out/corpus.json --record /out/record.json \
+                -m inflect_rag.noise --set "/sets/${RAG_EVAL_SET}.json" --manifest /out/corpus.json --record /out/record.json \
                 --answers /out/distractor-answers.json --proxy http://127.0.0.1:8787 \
                 --out /out/record-with-pass.json || pass_status=$?
             fi
@@ -477,13 +537,15 @@ jobs:
           if [ "$answer_status" = "5" ]; then echo "::error::the ragas share was spent before every question was answered (BUDGET_EXHAUSTED): no record tonight" | tee -a "$GITHUB_STEP_SUMMARY"; exit 1; fi
           if [ "$answer_status" != "0" ]; then echo "::error::the answer stage exited ${answer_status}: the product's answers are not complete, so nothing was judged"; exit 1; fi
           if [ "$judge_status" != "0" ]; then echo "::error::the judge stage exited ${judge_status} (3: no answers file, 4: sentinels missed)"; exit 1; fi
-          if ! npx tsx scripts/rag-eval/check.ts --record rag-out/record.json --set evals/rag/sets/seed-corpus.json --md rag-out/record.md > rag-out/record-verdict.json; then
+          if ! npx tsx scripts/rag-eval/check.ts --record rag-out/record.json --set "evals/rag/sets/${RAG_EVAL_SET}.json" --md rag-out/record.md > rag-out/record-verdict.json; then
             echo "::error::the record was refused by its own schema"; cat rag-out/record.md; exit 1
           fi
           # The record is good. The copy with the distractor pass replaces it
           # only when it is good too; otherwise the record stands without the
           # pass and "Require the distractor pass" below fails the run.
-          if [ "$pass_status" = "0" ] && npx tsx scripts/rag-eval/check.ts --record rag-out/record-with-pass.json --set evals/rag/sets/seed-corpus.json --md rag-out/record-with-pass.md > rag-out/record-with-pass-verdict.json; then
+          if [ "$RAG_EVAL_SET" != "seed-corpus" ]; then
+            echo "This set has no distractor documents, so no distractor pass was made."
+          elif [ "$pass_status" = "0" ] && npx tsx scripts/rag-eval/check.ts --record rag-out/record-with-pass.json --set "evals/rag/sets/${RAG_EVAL_SET}.json" --md rag-out/record-with-pass.md > rag-out/record-with-pass-verdict.json; then
             for ext in .json .md -verdict.json; do mv -f "rag-out/record-with-pass${ext}" "rag-out/record${ext}"; done
           else
             echo "::error::the distractor pass (Ragas 3.1) gave no valid measurement (status ${pass_status}); the record is kept without it" | tee -a "$GITHUB_STEP_SUMMARY"
@@ -492,20 +554,21 @@ jobs:
           tee -a "$GITHUB_STEP_SUMMARY" < rag-out/record.md
           # Offered for committing, under the name it is committed as (ragas.md
           # 1.3), only when every floor holds: the newest committed record
-          # decides, so one under a floor would close the search for everybody.
+          # decides, so one under a floor would close the search it is about for
+          # everybody.
           if npx tsx scripts/rag-eval/check.ts --hold-retrieval rag-out/retrieval-verdict.json --hold-record rag-out/record-verdict.json > /dev/null; then
             file="$(node -p 'require("./rag-out/record-verdict.json").recordFile')"
             mkdir -p rag-out/commit/evals/rag/records && cp rag-out/record.json "rag-out/commit/evals/rag/records/${file}"
             echo "To commit: evals/rag/records/${file} (in the artifact under commit/), by a reviewed pull request." | tee -a "$GITHUB_STEP_SUMMARY"
           else
-            echo "Under a floor: do not commit this record. Committing it closes document search." | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "Under a floor: do not commit this record. Committing it closes the search it measured." | tee -a "$GITHUB_STEP_SUMMARY"
           fi
 
       # The reading the hold step makes, kept for the issue job, which runs no
       # package and so cannot make it. It reports; the hold step below fails.
       - name: Read the floors for the issue
         id: floors
-        if: always() && steps.key.outputs.present == 'true'
+        if: always() && steps.key.outputs.present == 'true' && env.RAG_EVAL_SET == 'seed-corpus'
         run: |
           set -uo pipefail
           mkdir -p rag-out
@@ -518,12 +581,15 @@ jobs:
         if: always() && steps.key.outputs.present == 'true'
         uses: actions/upload-artifact@v7
         with:
-          name: rag-eval-nightly-${{ steps.subject.outputs.key || 'other-revision' }}
+          name: rag-eval-nightly-${{ steps.subject.outputs.key || (env.RAG_EVAL_SET == 'projects' && 'projects') || 'other-revision' }}
           # Ids, counts, keys and seed text only: the corpus manifest holds no
-          # chunk text, the retrieval output no text at all, and the answers
-          # file the product's answers over the seed corpus and its passages.
+          # chunk text, the retrieval output and the similarity report no text at
+          # all, and the answers file the product's answers over the seed corpus
+          # and its passages.
           path: |
             rag-out/corpus.json
+            rag-out/similarity.json
+            rag-out/similarity.md
             rag-out/retrieval.json
             rag-out/retrieval.md
             rag-out/retrieval-verdict.json
@@ -544,10 +610,18 @@ jobs:
       # measured fails too, because nothing measured is never nothing
       # regressed. Runs after the upload so the outputs are kept either way.
       - name: Hold the floors (D-L4-9, D-EV-12)
-        if: steps.key.outputs.present == 'true'
+        if: steps.key.outputs.present == 'true' && (env.RAG_EVAL_SET == 'seed-corpus' || inputs.measure == 'projects-judged')
         run: |
           set -euo pipefail
           npx tsx scripts/rag-eval/check.ts --hold-retrieval rag-out/retrieval-verdict.json --hold-record rag-out/record-verdict.json | tee -a "$GITHUB_STEP_SUMMARY"
+
+      # A run that was asked to judge nothing holds D-L4-9's two floors alone, and
+      # says that it judged nothing.
+      - name: Hold the retrieval floors alone (D-L4-9)
+        if: steps.key.outputs.present == 'true' && env.RAG_EVAL_SET == 'projects' && inputs.measure != 'projects-judged'
+        run: |
+          set -euo pipefail
+          npx tsx scripts/rag-eval/check.ts --hold-retrieval rag-out/retrieval-verdict.json --hold-record not-asked | tee -a "$GITHUB_STEP_SUMMARY"
 
       # A pass that measured nothing is not a figure of zero: the run says so in
       # red, after its record is uploaded and held to its floors.
@@ -563,11 +637,13 @@ jobs:
   # trigger, one miss a tuning task; the same floors gate search_knowledge)
   # or the judge stage failed.
   # A job of its own because it holds `issues: write`: it receives the figures
-  # as an artifact, checks nothing out and runs no package.
+  # as an artifact, checks nothing out and runs no package. A run about the
+  # projects' texts files none: a person started it and reads it, and this issue
+  # is about the search production runs.
   issue:
     name: RAG eval issue
     needs: rag-eval
-    if: always() && needs.rag-eval.outputs.present == 'true'
+    if: always() && needs.rag-eval.outputs.present == 'true' && !startsWith(inputs.measure, 'projects')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

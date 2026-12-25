@@ -6940,6 +6940,50 @@ As built (6.4d, everyone who should have it):
   settings page says who shares it and how many it is, and only an operator can raise it, for every
   workspace at once. A number of its own for each workspace, or for the module, is left.
 
+As built (6.4e, it reads figures and pages):
+
+- **Five read tools, for a person alone**: `pm_get_analytics` (counts, throughput, durations, flow, a burn-up),
+  `pm_get_cycle_progress`, `pm_get_forecast`, `pm_search_pages` and `pm_get_page`. They are ordinary tools of
+  the one funnel, with the permission keys of the pages (`pm_analytics.view`, `pm_cycles.view`,
+  `pm_pages.view`), the same guards and the same audit row.
+- **Question 4 is one function**, `mayUsePersonTools` in `src/lib/mcp/person-tools.ts`: the assistant's own
+  call, for somebody signed in. It is asked where the tools are listed and where a name is resolved, so a key,
+  a registered agent, a run (one a person started too), a schedule and `/api/mcp` neither see nor call one.
+  The names stand in a list of their own (`MCP_MODULE_PERSON_TOOL_NAMES`), so nothing that walks what an agent
+  may be given meets them, and the scopes they name are ones no key can be given. The file says what to move
+  to open one to agents.
+- **No second calculation.** `usecases/pm/assistant-analytics.ts` calls the pages' own reads and writes them
+  out: each number with its unit, its period and what it counts, "not enough history" in the pages' own words, and a
+  forecast with its chances and assumptions. A cycle's or milestone's forecast is asked with the filters its page
+  uses, because the draws follow from the filters: the dates are the page's.
+- **Decision 332 is kept by what the tools take.** No filter names a person or takes words, and the time people
+  keep others waiting is not read, so a ranking cannot be asked for one person at a time. A figure names no
+  person. The rules say it as well, to everybody the module's assistant answers.
+- **An id nobody sees is refused**, not counted as nought: nought would be an answer that looks true. The answer
+  says by name what the figures are over.
+- **A page's text** is the export's Markdown (A27c) as the person may read it now: "No access" for what they may
+  not see, a canvas as its shapes' texts, items and pages named without addresses and listed beside the text
+  with their ids. It comes in pieces under 24,000 bytes, cut after a line, each saying where the next begins.
+  A longer result would lose its end, and with it the mark that says whose words these are. The tool call
+  is audited; it is not recorded as an export, because nobody is handed a copy of the page.
+- **Links.** A page whose text was read is linked below the answer, named or not (`read` on a seen record),
+  with the title the person may see at that moment. Figures link the pages that show them (`viewsIn`, `views` in
+  the `records` event). The Analytics page takes no filters from its address, so figures over one record link
+  that record's page beside it; a forecast over filters links the work items with those filters. Two links of a
+  kind that nothing on screen would tell apart are both left out.
+- **First questions**: one about the pace on Analytics, one about the end of a cycle's work, one that sums up the
+  page a person is on, each only for a person who holds its key.
+- **What reaches the model provider** grows by the text of pages (`docs/sub-processors.md`).
+- **No switch of its own.** Who has the assistant in the module has these tools as far as their role reads the
+  pages; the daily number is the same.
+- **Left**: goals and initiatives have no list tool, so figures over one are for a person who stands on its page.
+  A dashboard is neither read nor changed.
+- **Found, and left for a change of its own**: every tool's description and schema are pinned in a workspace on
+  first use, and a changed one is refused there until an administrator approves it. The page that approves reads
+  `allToolDefinitions` (`src/lib/mcp/tool-definitions.ts`), which holds the built-in tools and no module's, these
+  five included. Until that is closed, a changed word in a module tool's description closes the tool for good in
+  each workspace that has used it.
+
 Plan (6.5, the knowledge index), written 2026-12-25:
 
 - **PM's text goes into the Platform's knowledge store**, not a second one: what an item and its
@@ -7110,6 +7154,52 @@ As built (6.5c, the search and what a person sees of it; `PM_KNOWLEDGE` is off, 
   `multilingual-e5-small`; the evaluation replaces that one number. `findRelated(ctx, query)` is what
   `pm_find_related` asks: a context without `pm_pages.view` gets items alone, and a session's project limit
   holds without a line of its own. A hit's snippet is text somebody wrote, so the tool wraps it as it does the others'.
+
+As built (6.5d, the evaluation, the similarity floor and the agents' tool; no record is committed, so the tool is offered nowhere):
+
+- **`pm_find_related` answers with the passages near a question** (`src/app-layer/usecases/pm/related-passages.ts`),
+  for agents' runs, API keys and the assistant, on the scope `pm_work_items:read` as the other tools that read
+  work items. Its hits are linked and shown as cards in the assistant like theirs,
+  a page where the answer names it by its title.
+- **It does not ask `findRelated`**, as the note above foresaw. That joins the search by words, which `pm_search`
+  already is, and an evaluation record can vouch only for the search it measured. Both name the caller's projects
+  through one function (`searchableProjects`).
+- **It gives passages, the pages give records.** An item's own text and a comment on it are two hits of the tool and
+  one of the search page: a model answers from the text, a person opens the record.
+- **The gate is the Platform's, not a second one.** `resolveModuleKnowledgeMount`
+  (`src/app-layer/services/knowledge-search-mount.ts`) reads the newest committed record of the module's own
+  revision with the code that reads `search_knowledge`'s, and holds it to the same floors. The revision names the
+  module's way of cutting texts and `MIN_SIMILARITY`. Without a record the tool is in no catalogue, the agent
+  builder does not show it, and a run that was granted it says why it is withheld. The use case asks the gate again, so
+  another model or another floor than the record's is `NOT_EVALUATED`, never a search.
+- **Pages are for a signed-in person who asks the assistant** (question 3 of the plan, not answered yet), never for a
+  key, an agent or a run. It is one rule with 6.4e's question 4, `mayUsePersonTools`, so a page is found by meaning
+  exactly where it can be read whole. A tool is now told whether the assistant asked (`McpToolCaller`): a run that a person starts and no registered agent
+  carries has that person's context to the last field.
+- **30 searches a minute for one person**, over the assistant, the runs they started and their keys together
+  (`src/lib/pm/search/tool-limit.ts`). Over it the answer says so, as it does for every state in which nothing was
+  searched.
+- **The evaluation is the repository's own**, by the same workflow, stages, judge and floors as the weekly one, with a
+  set and a corpus of its own: 48 questions in English and Bulgarian over a made-up company's 44 work items, 11 pages
+  and their comments. [ragas.md](../ai-architecture/ragas.md), "The module's own set", describes it. It runs
+  by dispatch only and spends nothing unless its input says `projects-judged` (question 5: the owner has not allowed
+  the money yet).
+- **The probe corpus is 7,500 passages of 30,000**, not 5,000 of 20,000. This search also names the caller's
+  projects, and at 5,000 the database read all of the workspace's passages instead of the index. That says nothing
+  against the search, which is exact then. It means that the index is used only above some size between the two.
+- **The real model has measured nothing yet.** It does not run on the machine this was built on, so `MIN_SIMILARITY`
+  is still 0.85, the guess. **What has to be run and read, in this order:**
+
+  1. **Dispatch `RAG eval (Ragas, weekly)` with `measure: projects`.** It is free. Its summary has the recall and the
+     95th percentile of the time, held to 0.95 and 300 ms, and the similarity report.
+  2. **Read the report's "Read:" line** and put that number in `MIN_SIMILARITY` (`src/lib/pm/search/related.ts`) by a
+     reviewed pull request. The same line of `similarity.md` says how many other records still pass at it. Where the
+     report reads no floor, the model does not separate these texts, and the number is a decision, not a reading.
+  3. **Then the switch may be opened** (`PM_KNOWLEDGE`), for the pages. The tool stays closed.
+  4. **When the owner allows the money, dispatch once with `measure: projects-judged`**, at most USD 10.00. A run before
+     step 2 measures a revision that step 2 replaces.
+  5. **Commit the record** the run offers in its artifact under `commit/`, by a reviewed pull request. That opens the
+     tool, wherever the switch is open. A run under a floor offers none.
 
 ### Retirement of Islestone
 

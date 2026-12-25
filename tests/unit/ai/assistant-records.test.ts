@@ -6,12 +6,12 @@
 import { MAX_ANSWER_RECORDS, recordsNamedIn, wordsIn, type ModuleReads } from '@/app-layer/ai/assistant/records';
 import { moduleReadLog } from '@/app-layer/ai/assistant/module-reads';
 import { provenanceContentBlock } from '@/lib/agentic/content-provenance';
-import type { ModuleSeenRecord } from '@/lib/modules/assistant-types';
+import type { ModuleAnswerView, ModuleSeenRecord } from '@/lib/modules/assistant-types';
 
 const id = (n: number): string => `c${String(n).padStart(24, '0')}`;
 const item = (n: number, ref = `ENG-${n}`): ModuleSeenRecord => ({ kind: 'work-item', id: id(n), ref });
 const project = (n: number, ref: string, name: string): ModuleSeenRecord => ({ kind: 'project', id: id(n), ref, name });
-const pm = (seen: ModuleSeenRecord[], list: string | null = null): ModuleReads[] => [{ module: 'PM', seen, list }];
+const pm = (seen: ModuleSeenRecord[], list: string | null = null, views: ModuleAnswerView[] = []): ModuleReads[] => [{ module: 'PM', seen, list, views }];
 const named = (answer: string, seen: ModuleSeenRecord[]): string[] => recordsNamedIn(answer, pm(seen)).flatMap((r) => r.items.map((i) => i.ref));
 
 describe('a word in an answer', () => {
@@ -70,6 +70,29 @@ describe('the records of an answer', () => {
         expect(MAX_ANSWER_RECORDS).toBe(20);
     });
 
+    it('hold the page whose text was read, named or not, after those the answer names (6.4e)', () => {
+        const read: ModuleSeenRecord = { kind: 'page', id: id(7), ref: id(7), name: 'Release notes', read: true };
+        const found: ModuleSeenRecord = { kind: 'page', id: id(8), ref: id(8), name: 'Old plan' };
+        expect(named('It ships in May, see ENG-1.', [read, found, item(1)])).toEqual(['ENG-1', id(7)]);
+        // Named, it takes its place there, once; and one that was only found is linked where it is named.
+        expect(named('Release notes says ENG-1, Old plan does not.', [read, found, item(1)])).toEqual([id(7), 'ENG-1', id(8)]);
+        const told = JSON.stringify(recordsNamedIn('It ships in May.', pm([read])));
+        expect(told).not.toContain('Release notes');
+        expect(told).not.toContain('read');
+    });
+
+    it('come with the pages their figures are on, but not with two nobody could tell apart (6.4e)', () => {
+        const analytics = { key: 'analytics', path: '/pm/analytics' };
+        const cycle = (n: number): ModuleAnswerView => ({ key: 'cycle', path: `/pm/cycles/${id(n)}` });
+        const viewsOf = (views: ModuleAnswerView[], list: string | null = null) => recordsNamedIn('Five were done.', pm([], list, views));
+        expect(viewsOf([analytics, cycle(1)])).toEqual([{ module: 'PM', items: [], views: [analytics, cycle(1)] }]);
+        expect(viewsOf([analytics, cycle(1), cycle(2)])).toEqual([{ module: 'PM', items: [], views: [analytics] }]);
+        expect(viewsOf([cycle(1), cycle(2)])).toEqual([]);
+        // The list's own link opens the same page already.
+        const list = '/pm/work-items?priority=HIGH';
+        expect(viewsOf([{ key: 'forecastList', path: list }], list)).toEqual([{ module: 'PM', items: [], list }]);
+    });
+
     it('leave out a module with neither a record nor a list', () => {
         expect(recordsNamedIn('Nothing.', pm([item(1)]))).toEqual([]);
         expect(recordsNamedIn('Nothing.', pm([item(1)], '/pm/work-items'))).toEqual([{ module: 'PM', items: [], list: '/pm/work-items' }]);
@@ -103,6 +126,23 @@ describe('what the tools returned', () => {
             ['pm_get_work_item', { workItem: 'ENG-3' }, raw('pm_get_work_item', { id: id(3), key: 'ENG-3' })],
         );
         expect(read).toMatchObject({ seen: [item(1), item(2), item(3)], list: '/pm/work-items?priority=HIGH' });
+    });
+
+    it('has the pages of the figures it read, each once, and keeps a page it read marked (6.4e)', () => {
+        const page = { id: id(5), title: 'Release notes' };
+        const [read] = logOf(
+            ['pm_get_analytics', { measure: 'counts' }, raw('pm_get_analytics', { over: { everything: 'All.' } })],
+            ['pm_get_analytics', { measure: 'flow', cycleId: id(6) }, raw('pm_get_analytics', { over: { cycles: [{ id: id(6), name: 'Cycle 4' }] } })],
+            ['pm_get_page', { pageId: id(5) }, raw('pm_get_page', { page, named: { workItems: [], pages: [] }, text: { body: 'ENG-99' } })],
+            ['pm_search_pages', { query: 'notes' }, raw('pm_search_pages', { pages: [page] })],
+        );
+        expect(read!.views).toEqual([
+            { key: 'analytics', path: '/pm/analytics' },
+            { key: 'cycle', path: `/pm/cycles/${id(6)}` },
+        ]);
+        expect(read!.seen).toEqual([{ kind: 'page', id: id(5), ref: id(5), name: 'Release notes', read: true }]);
+        // One the guard held back, or that was refused, leaves nothing.
+        expect(logOf(['pm_get_forecast', {}, 'ERROR: this data could not be read'])).toEqual(pm([]));
     });
 
     it('has no list where the last one read has no page, though an earlier one had', () => {

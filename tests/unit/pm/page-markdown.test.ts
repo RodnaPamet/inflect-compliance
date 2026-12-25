@@ -48,6 +48,12 @@ describe('a page as Markdown', () => {
         expect(pageToMarkdown(doc(para(text('`a', [{ type: 'code' }]))), refs, labels)).toBe('`` `a ``\n');
     });
 
+    it('writes a reference without an address as its text, which is still no syntax (6.4e)', () => {
+        const plain: PageReferenceResolver = { ...refs, item: () => ({ key: 'ISL-1', href: null }), page: () => ({ title: 'Plan [draft](x)', href: null }) };
+        const named = para({ type: 'workItemMention', attrs: { id: 'w1' } }, text(' '), { type: 'pageLink', attrs: { id: 'p1' } });
+        expect(pageToMarkdown(doc(named), plain, labels)).toBe('ISL-1 Plan \\[draft\\](x)\n');
+    });
+
     it('writes references as the caller resolved them, never an id', () => {
         const md = pageToMarkdown(
             doc(

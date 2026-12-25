@@ -84,7 +84,8 @@ import {
     type MintedToken,
     systemClock,
 } from './token-exchange';
-import { isKnownMcpTool, MCP_TOOL_NAMES } from './tool-catalogue';
+import { mayUsePersonTools } from './person-tools';
+import { isKnownMcpTool, MCP_MODULE_PERSON_TOOL_NAMES, MCP_TOOL_NAMES } from './tool-catalogue';
 import { parseExternalToolName } from './external-tool-name';
 import { admitsMcpEndpoint } from './endpoint-scope';
 import { pinFromCard } from '@/lib/agentic/policy-card-pin';
@@ -622,7 +623,13 @@ export async function buildMcpInvocation(
         // approved grants for. Both are snapshots taken here; see
         // `external-tools.ts` for why an external catalogue in particular must
         // not be re-read once a run is moving.
-        offeredTools: [...MCP_TOOL_NAMES, ...externalTools.map((t) => t.name)],
+        // And, for a person who asks the assistant alone, the modules' tools
+        // for a person (6.4e, `person-tools.ts`).
+        offeredTools: [
+            ...MCP_TOOL_NAMES,
+            ...(mayUsePersonTools({ ctx, askedInAssistant: options.askedInAssistant }) ? Object.values(MCP_MODULE_PERSON_TOOL_NAMES).flat() : []),
+            ...externalTools.map((t) => t.name),
+        ],
         externalTools,
         personalReads: { runId: options.runId ?? null, seen: false },
         // Only a registered agent has a record of its own.
