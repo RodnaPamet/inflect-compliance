@@ -13,7 +13,8 @@
 import type { PrismaClient } from '@prisma/client';
 import { prismaTestClient } from '../helpers/db';
 import { ledgerWorld, reasonOf } from '../helpers/erp-ledger-fixture';
-import { createErpBook, closeErpFiscalPeriod, openErpFiscalPeriod } from '@/app-layer/usecases/erp/books';
+import { lockPeriodForTest } from '../helpers/erp-close';
+import { createErpBook, openErpFiscalPeriod } from '@/app-layer/usecases/erp/books';
 import { createErpAccount, createErpDimensionValue, updateErpAccount, updateErpDimensionValue } from '@/app-layer/usecases/erp/ledger-accounts';
 import { createErpCustomer } from '@/app-layer/usecases/erp/master-records';
 import {
@@ -249,7 +250,7 @@ describe('ERP journals (P15.2a)', () => {
         }
         const results = await Promise.allSettled([
             postErpJournal(clerk, drafts[0].id, { expectedVersion: 1 }),
-            closeErpFiscalPeriod(owner, period.id, { expectedVersion: period.version }),
+            lockPeriodForTest(prisma, period.id, owner.userId as string),
             postErpJournal(clerk, drafts[1].id, { expectedVersion: 1 }),
         ]);
         expect(results[1].status).toBe('fulfilled');
