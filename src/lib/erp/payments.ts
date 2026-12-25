@@ -32,9 +32,13 @@ export const ERP_BATCH_LINES_MAX = 200;
 
 export const ERP_PAYMENT_CHANNELS = ['BANK_FILE', 'PROVIDER'] as const;
 export type ErpPaymentChannel = (typeof ERP_PAYMENT_CHANNELS)[number];
-/** How a batch of this kind may leave: a tax payment's file is not confirmed with a bank yet. */
-export function releaseChannelsOf(kind: ErpBatchKind): readonly ErpPaymentChannel[] {
-    return kind === 'TAX' ? ['PROVIDER'] : ERP_PAYMENT_CHANNELS;
+/**
+ * How a batch of this kind may leave: a tax payment's file is not confirmed
+ * with a bank yet. A payroll batch may pay the tax authority too, when the
+ * amount would tell what somebody earns.
+ */
+export function releaseChannelsOf(kind: ErpBatchKind, paysTaxAuthority = false): readonly ErpPaymentChannel[] {
+    return kind === 'TAX' || paysTaxAuthority ? ['PROVIDER'] : ERP_PAYMENT_CHANNELS;
 }
 
 export const ERP_LINE_STATES = ['PREPARED', 'DISPATCHED', 'UNKNOWN', 'ACCEPTED', 'REJECTED', 'SETTLED', 'RETURNED', 'WITHDRAWN'] as const;

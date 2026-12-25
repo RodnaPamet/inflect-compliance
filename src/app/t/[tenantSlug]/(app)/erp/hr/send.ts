@@ -29,7 +29,7 @@ function refusalDetailsOf(body: unknown): Readonly<Record<string, unknown>> | nu
     return details && typeof details === 'object' && !Array.isArray(details) ? (details as Record<string, unknown>) : null;
 }
 
-export async function hrSend<T = unknown>(url: string, method: 'POST' | 'PUT', body: unknown, fallback: string): Promise<HrSendResult<T>> {
+export async function hrSend<T = unknown>(url: string, method: 'POST' | 'PUT' | 'PATCH', body: unknown, fallback: string): Promise<HrSendResult<T>> {
     try {
         const res = await fetch(url, {
             method,

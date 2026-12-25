@@ -358,6 +358,12 @@ const RICH_TEXT_COVERAGE: Readonly<
     // notes on a run.
     ErpPayComponent: { usecases: ['src/app-layer/usecases/erp/hr/payroll/components.ts'], sanitizer: 'sanitizePlainText' },
     ErpPayRun: { usecases: ['src/app-layer/usecases/erp/hr/payroll/runs.ts'], sanitizer: 'sanitizePlainText' },
+    // P24 — what a payroll specialist typed: a name as the register spells it,
+    // what a reviewer found about a month in doubt, and a benefit's address and
+    // a sick note's particulars, both through `requireText` in benefits/gate.ts.
+    ErpInsuredPersonDetail: { usecases: ['src/app-layer/usecases/erp/hr/declarations/details.ts', 'src/app-layer/usecases/erp/hr/benefits/gate.ts'], sanitizer: 'sanitizePlainText' },
+    ErpDeclarationDispute: { usecases: ['src/app-layer/usecases/erp/hr/declarations/disputes.ts'], sanitizer: 'sanitizePlainText' },
+    ErpSickDocument: { usecases: ['src/app-layer/usecases/erp/hr/benefits/gate.ts'], sanitizer: 'sanitizePlainText' },
     // P21 — who is paid, what for and what a drawer's keeper wrote: each value a
     // person typed goes through sanitizePlainText in its one writer, before it is
     // checked. An account number is reduced to capitals and digits after that.
@@ -460,6 +466,17 @@ const NON_RICH_TEXT_MODELS: Readonly<Record<string, string>> = {
     ErpSalaryInstruction:
         'instructionPayee and instructionIban are copied from the ErpEmployeeStatutoryRecord, sanitised when it was ' +
         'saved, and instructionAmount is the engine\'s own figure (Inflect Business P23).',
+    ErpDeclarationRecord:
+        'recordPayload is one declaration 1 record as the engine worked it out (Inflect Business P24): codes, dates, ' +
+        'days and amounts, with the name and identifier sanitised when they were saved. A change here would break the keyed hash an approver named.',
+    ErpDeclarationColumn:
+        'columnPayload is one declaration 6 column\'s amounts, worked out by the engine (Inflect Business P24). No text.',
+    ErpDeclarationProtocol:
+        'protocolBase64 is the exact bytes an authority returned (Inflect Business P24), kept with their SHA-256; a ' +
+        'sanitiser would destroy the evidence. It is served only as a file download, never as markup.',
+    ErpNoiCertificate:
+        'certificatePayload is built from the saved details, document and payroll records, each sanitised when it was ' +
+        'recorded (Inflect Business P24). A change here would break the keyed hash an approver named.',
     CrmImportRow:
         'stagedCells is a CSV row exactly as received (Inflect Business P03.3), a JSON array of strings ' +
         'kept so the row can be planned again and sent back in the reject list. Sanitising it would change ' +

@@ -911,6 +911,18 @@ export const ENCRYPTED_FIELDS: Readonly<Record<string, readonly string[]>> = {
     ErpPayRun: ['runNote', 'specialistNote'],
     ErpPayslip: ['frozenInput', 'payslipFigures', 'payslipDelta'],
     ErpSalaryInstruction: ['instructionAmount', 'instructionIban', 'instructionPayee'],
+    // P24 — a declaration's record says who somebody is and what they earned, a
+    // column what a few people cost together, and a protocol repeats both. Each
+    // hash beside them is keyed.
+    ErpInsuredPersonDetail: ['insuredDetails'],
+    ErpDeclarationRecord: ['recordPayload'],
+    ErpDeclarationColumn: ['columnPayload'],
+    ErpDeclarationDispute: ['disputeNote'],
+    ErpDeclarationProtocol: ['protocolBase64'],
+    // A sick note's number, reason and dates, what somebody stated about a
+    // person's insured service, and a certificate to НОИ, which repeats them all.
+    ErpSickDocument: ['sickDocumentDetails', 'insuredServiceStatement', 'sickHoldReference'],
+    ErpNoiCertificate: ['certificatePayload'],
     // P09.2 — a campaign revision's subject and text in each language.
     // Named apart from every other model's columns, as above.
     CrmCampaignRevision: [

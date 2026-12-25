@@ -69,7 +69,7 @@ function BatchesInner({ books, initialBookId, initial, initialPath, payroll, fil
 
     const term = search.trim().toLowerCase();
     const rows = useMemo(
-        () => (term ? list.items.filter((b) => [String(b.batchNumber), b.total, b.bankAccount.label ?? ''].some((v) => v.toLowerCase().includes(term))) : list.items),
+        () => (term ? list.items.filter((b) => [String(b.batchNumber), b.total ?? '', b.bankAccount.label ?? ''].some((v) => v.toLowerCase().includes(term))) : list.items),
         [list.items, term],
     );
 
@@ -109,7 +109,7 @@ function BatchesInner({ books, initialBookId, initial, initialPath, payroll, fil
                     header: t('erp.payments.colTotal'),
                     accessorFn: (r) => r.total,
                     enableSorting: false,
-                    cell: ({ row }) => <span className="whitespace-nowrap tabular-nums">{bankAmountText(row.original.total, row.original.currency, locale)}</span>,
+                    cell: ({ row }) => <span className="whitespace-nowrap tabular-nums">{row.original.total === null ? t('erp.paymentMaster.amounts.withheld') : bankAmountText(row.original.total, row.original.currency, locale)}</span>,
                 },
                 {
                     id: 'count',

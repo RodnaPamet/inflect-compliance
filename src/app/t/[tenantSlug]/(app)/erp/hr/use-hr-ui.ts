@@ -21,13 +21,13 @@ export function useHrT(): HrTranslate {
     return t as unknown as HrTranslate;
 }
 
-export type HrSender = <T = unknown>(path: string, body: unknown, method?: 'POST' | 'PUT') => Promise<HrSendResult<T>>;
+export type HrSender = <T = unknown>(path: string, body: unknown, method?: 'POST' | 'PUT' | 'PATCH') => Promise<HrSendResult<T>>;
 
 export function useHrSend(): HrSender {
     const apiUrl = useTenantApiUrl();
     const t = useHrT();
     return useCallback(
-        <T,>(path: string, body: unknown, method: 'POST' | 'PUT' = 'POST') => hrSend<T>(apiUrl(path), method, body, t('erp.hr.common.failed')),
+        <T,>(path: string, body: unknown, method: 'POST' | 'PUT' | 'PATCH' = 'POST') => hrSend<T>(apiUrl(path), method, body, t('erp.hr.common.failed')),
         [apiUrl, t],
     );
 }
@@ -60,10 +60,14 @@ export interface HrList<T> {
     loadMore: () => void;
 }
 
-/** One list read by cursor. Pages loaded for other filters are dropped, never shown under these. */
-export function useHrList<T>(path: string): HrList<T> {
+/**
+ * One list read by cursor. Pages loaded for other filters are dropped, never
+ * shown under these. `initial` is the page the server already read, for the
+ * path it was read on.
+ */
+export function useHrList<T>(path: string, initial?: { readonly path: string; readonly page: HrPage<T> }): HrList<T> {
     const apiUrl = useTenantApiUrl();
-    const first = useTenantSWR<HrPage<T>>(path, { keepPreviousData: false });
+    const first = useTenantSWR<HrPage<T>>(path, { keepPreviousData: false, ...(initial?.path === path ? { fallbackData: initial.page } : {}) });
     const [more, setMore] = useState<{ path: string; items: T[]; cursor: string | null } | null>(null);
     const [loadingMore, setLoadingMore] = useState(false);
     const [moreFailed, setMoreFailed] = useState(false);
@@ -86,7 +90,7 @@ export function useHrList<T>(path: string): HrList<T> {
     return {
         rows,
         failed: Boolean(first.error) && !first.data,
-        loading: first.isLoading,
+        loading: first.isLoading && !first.data,
         hasMore: cursor !== null,
         loadingMore,
         moreFailed,
