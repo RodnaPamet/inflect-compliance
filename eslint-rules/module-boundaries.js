@@ -145,7 +145,7 @@ const SEAMS = [
     {
         importer: 'src/lib/modules/email-templates',
         target: 'src/lib/modules/{m}/emails',
-        reason: "Islestone module A9: Platform's email builder asks the one module email registry for a module's type (its prefix, `PM_`), which imports that module's declared templates. A Platform or GRC file never names a module's type; the dependency points from the platform to the module, never back.",
+        reason: "Islestone module A9: Platform's email builder asks the one module email registry for a module's type (its prefix, `PM_`), which imports that module's declared templates, and its last word on an email as it leaves (A33e). A Platform or GRC file never names a module's type; the dependency points from the platform to the module, never back.",
     },
     {
         importer: 'src/lib/modules/notification-sentences',

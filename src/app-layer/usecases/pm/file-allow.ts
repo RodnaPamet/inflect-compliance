@@ -24,7 +24,7 @@
  * **Re-check** ({@link requestFileRecheck}, {@link recheckHeldFile}): whoever
  * sees a held file may ask; the `pm-file-recheck` job scans the held bytes
  * again as that person, re-resolved when it runs. CLEAN makes the file
- * available, and the item's watchers hear of it; one that could not be checked
+ * available, and the item's watchers, or the signer of a section it is evidence in (A33d), hear of it; one that could not be checked
  * and now holds malware becomes QUARANTINED; any other answer changes nothing. A re-check never restarts the
  * days after which a held file is removed.
  *
@@ -54,6 +54,7 @@ import { sanitizePlainText } from '@/lib/security/sanitize';
 import { ITEM_FILES, readableAttachment, type FileReadScope } from './attachment';
 import { ringAttached } from './bells';
 import { filesOfChecklistRecord } from './checklist-evidence';
+import { ringSignOffsAfterEvidence } from './checklist-record';
 import { queueFileThumbnail } from './file-thumbnail';
 import { checksUnavailable, placeIds } from './file-upload';
 import { filesOfPage } from './page-attachment';
@@ -253,6 +254,7 @@ async function releaseClean(ctx: RequestContext, held: HeldFile, engine: string,
         return 'LOST';
     }
     await dropHeldObject(held);
+    if (held.at.checkResultId) await ringSignOffsAfterEvidence(ctx, held.id);
     if (previewKindOf(held.contentType) === 'image') await queueFileThumbnail(ctx.tenantId, held.id);
     return 'CLEAN';
 }

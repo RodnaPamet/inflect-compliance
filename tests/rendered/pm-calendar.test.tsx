@@ -330,8 +330,8 @@ describe('the calendar view', () => {
         expect(within(table).getByText('Item 1')).toBeInTheDocument();
         expect(within(table).getByText('Item 3')).toBeInTheDocument();
         // A done item cannot be moved; an open one can.
-        expect(within(table).getByRole('button', { name: 'Move WEB-1 to another date' })).toBeInTheDocument();
-        expect(within(table).queryByRole('button', { name: 'Move WEB-3 to another date' })).toBeNull();
+        expect(within(table).getByRole('button', { name: 'Move to date: WEB-1' })).toBeInTheDocument();
+        expect(within(table).queryByRole('button', { name: 'Move to date: WEB-3' })).toBeNull();
         fireEvent.click(within(table).getByText('Item 3'));
         expect(onOpen).toHaveBeenCalledWith('w3');
         // The shared DataTable's row-click chevron column has an empty header (a mirrored primitive): excused as every table test does.
@@ -377,7 +377,7 @@ describe('the calendar view', () => {
         await screen.findByRole('button', { name: /WEB-1 Item 1/ });
         // The keyboard path from the day panel: Enter on the day, then "Move to date…" in its row.
         fireEvent.keyDown(container.querySelector<HTMLElement>('[data-ymd="2026-03-03"]')!, { key: 'Enter' });
-        fireEvent.click(await screen.findByRole('button', { name: 'Move WEB-1 to another date' }));
+        fireEvent.click(await screen.findByRole('button', { name: 'Move to date: WEB-1' }));
         await pickDay('pm-calendar-move-date', /^Tuesday, March 10th, 2026/);
         fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
         expect((await screen.findByTestId('pm-change-dates-status')).textContent).toBe('The dates of WEB-1 follow its sub-items: change theirs.');
@@ -394,7 +394,7 @@ describe('the calendar view', () => {
         await screen.findByRole('button', { name: /WEB-1 Item 1/ });
         // The keyboard path from the day panel: Enter on the day, then "Move to date…" in its row.
         fireEvent.keyDown(container.querySelector<HTMLElement>('[data-ymd="2026-03-03"]')!, { key: 'Enter' });
-        fireEvent.click(await screen.findByRole('button', { name: 'Move WEB-1 to another date' }));
+        fireEvent.click(await screen.findByRole('button', { name: 'Move to date: WEB-1' }));
         await pickDay('pm-calendar-move-date', /^Tuesday, March 10th, 2026/);
         fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
         expect((await screen.findByTestId('pm-change-dates-status')).textContent).toMatch(/7214 items, more than the 5000 a preview reads/);
@@ -409,7 +409,7 @@ describe('the calendar view', () => {
         expect(container.querySelector('[data-movable]')).toBeNull();
         fireEvent.keyDown(container.querySelector<HTMLElement>('[data-ymd="2026-03-03"]')!, { key: 'Enter' });
         const panel = await screen.findByTestId('pm-calendar-day-panel');
-        expect(within(panel).queryByRole('button', { name: /to another date/ })).toBeNull();
+        expect(within(panel).queryByRole('button', { name: /Move to date/ })).toBeNull();
     });
 });
 

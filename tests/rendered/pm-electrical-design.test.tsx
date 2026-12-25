@@ -208,7 +208,7 @@ describe("an electrical design's panel", () => {
         expect(Number((await screen.findByTestId('electrical-checks-badge')).textContent)).toBeGreaterThan(0);
         await waitFor(() => expect(container.querySelector(`[data-testid="electrical-marker"]`)).not.toBeNull());
         await act(async () => void fireEvent.click(screen.getByRole('radio', { name: /Checks/ })));
-        await press("Show String voltage against the inverter's maximum on the canvas");
+        await press("Show on the canvas: String voltage against the inverter's maximum");
         expect([...editor.getSelectedShapeIds()].sort()).toEqual([INVERTER.id, PV_STRING.id].sort());
     });
 
@@ -267,6 +267,7 @@ describe("an electrical design's panel", () => {
             const { editor, shapes, stored, undo } = await mount([INVERTER], { takesImages: true });
             await panel();
             expect(screen.queryByTestId('tools.asset')).toBeNull();
+            await press('Plan');
             fireEvent.change(screen.getByTestId('electrical-underlay-input'), { target: { files: [png('roof.png')] } });
             await waitFor(() => expect(under(stored())).toHaveLength(1));
             expect(mockUpload.mock.calls.map(([, pageId, file]) => [pageId, file.name])).toEqual([['cv-1', 'roof.png']]);

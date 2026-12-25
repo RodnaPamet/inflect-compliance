@@ -155,7 +155,8 @@ env -u CLOUDSDK_AUTH_ACCESS_TOKEN gcloud compute ssh inflect-compliance \
 
 The VM hosts a Docker Compose stack at `/opt/inflect/`
 (`docker-compose.prod.yml`). Watchtower auto-updates only the
-`app` + `worker` *images*, never Compose structure. Docker
+*images* of the containers that carry its label (`app`, `worker`,
+`a2a-grpc`, `collab`), never Compose structure. Docker
 commands on the VM need `sudo`. `/opt/inflect/.env.prod` and the
 Redis `--requirepass` value are real secrets — never echo them,
 and never `cat` the live compose file (it carries inline

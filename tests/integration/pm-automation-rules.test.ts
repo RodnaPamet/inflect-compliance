@@ -489,6 +489,46 @@ describeFn('automation rules', () => {
         expect(new Set(seen).size).toBe(4);
         expect((await listAutomationExecutions(as(), { rootExecutionId: root.id })).items).toHaveLength(2);
         expect((await listAutomationExecutions(as(), { status: 'FAILED' })).items.map((e) => e.ruleName)).toEqual(['Quiet']);
+        // A status pages as the whole log filtered by it, rows made at one instant included (A41d).
+        const more = await prisma.pmAutomationExecution.createManyAndReturn({ data: [
+                row({ status: 'FAILED', failureReason: 'CONFLICT' }),
+                row({ status: 'FAILED', failureReason: 'CONFLICT' }),
+                row({ ruleId: quiet.id, status: 'CANCELLED', failureReason: 'CANCELLED_BY_PERSON' }),
+            ],
+            select: { id: true },
+        });
+        const all = (await listAutomationExecutions(as(), {})).items;
+        const byStatus = async (query: { status: 'SUCCEEDED' | 'FAILED' | 'SKIPPED' | 'CANCELLED' | 'TIMED_OUT'; ruleId?: string }) => {
+            const ids: string[] = [];
+            for (let cursor: string | undefined, pages = 0; pages < 9; pages++) {
+                const page = await listAutomationExecutions(as('MEMBER'), { ...query, limit: 1, ...(cursor ? { cursor } : {}) });
+                ids.push(...page.items.map((e) => e.id));
+                if (!page.pageInfo.nextCursor) break;
+                cursor = page.pageInfo.nextCursor;
+            }
+            return ids;
+        };
+        const idsOf = (status: string, ruleId?: string) => all.filter((e) => e.status === status && (!ruleId || e.ruleId === ruleId)).map((e) => e.id);
+        expect(idsOf('FAILED')).toHaveLength(3);
+        expect({
+            succeeded: await byStatus({ status: 'SUCCEEDED' }),
+            failed: await byStatus({ status: 'FAILED' }),
+            busyFailed: await byStatus({ status: 'FAILED', ruleId: rule.id }),
+            skipped: await byStatus({ status: 'SKIPPED' }),
+            cancelled: await byStatus({ status: 'CANCELLED' }),
+            timedOut: await byStatus({ status: 'TIMED_OUT' }),
+        }).toEqual({
+            succeeded: idsOf('SUCCEEDED'),
+            failed: idsOf('FAILED'),
+            busyFailed: idsOf('FAILED', rule.id),
+            skipped: idsOf('SKIPPED'),
+            cancelled: idsOf('CANCELLED'),
+            timedOut: [],
+        });
+        expect((await listAutomationExecutions(as(), { status: 'FAILED', rootExecutionId: root.id })).items).toHaveLength(1);
+        expect((await listAutomationExecutions(as('OWNER', B), { status: 'FAILED' })).items).toEqual([]);
+        await prisma.pmAutomationExecution.deleteMany({ where: { id: { in: more.map((m) => m.id) } } });
+
         expect(await refusal(listAutomationExecutions(as(), { cursor: 'nonsense' }))).toBe('400 BAD_REQUEST');
         expect((await listAutomationExecutions(as('OWNER', B))).items).toEqual([]);
 

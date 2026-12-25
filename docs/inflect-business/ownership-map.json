@@ -364,6 +364,7 @@
     "pm-file-thumbnail": {"owner": "PM", "note": "Islestone module A31b: makes one available image's thumbnail and its stripped preview copy. Nothing while PM_FILES is closed."},
     "pm-file-recheck": {"owner": "PM", "note": "Islestone module A32b: scans one held file again, as the person who asked. Nothing while PM_FILES is closed."},
     "pm-checklist-record-pdf": {"owner": "PM", "note": "Islestone module A32f: draws a completed checklist record's PDF and files it on the record. Nothing while PM_FILES is closed."},
+    "pm-checklist-record-send": {"owner": "PM", "note": "Islestone module A33e: tells a completed checklist record's people, once, and every quarter of an hour those nobody was told of. Whatever PM_FILES says."},
     "pm-electrical-pack-pdf": {"owner": "PM", "note": "Islestone module A34j: draws an electrical design's documentation pack and files it on its canvas, as the person who asked. Nothing while PM_FILES is closed."},
     "pm-file-sweep": {"owner": "PM", "note": "Islestone module A31a: queues one workspace's due file checks and checklist PDFs, ends its abandoned uploads and deletes its removed files' bytes. Nothing while PM_FILES is closed."},
     "pm-attachment-purge": {"owner": "PM", "note": "Islestone module A31a: purges one workspace's attachments removed or held past the window, and the files nothing names."},

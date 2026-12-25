@@ -295,8 +295,8 @@ export function IntakeFormRenderer({
                 </>
             )}
             {isPublic && !preview && (
-                // The trap: off screen and out of the tab order, so a person never fills it.
-                <div className="absolute -left-[10000px] top-auto size-px overflow-hidden">
+                // The trap: off screen, out of the tab order and not read out, so a person never fills it.
+                <div aria-hidden="true" className="absolute -left-[10000px] top-auto size-px overflow-hidden">
                     <label htmlFor={id('website')}>{t('trap')}</label>
                     <Input id={id('website')} type="text" name="website" tabIndex={-1} autoComplete="off" defaultValue="" />
                 </div>

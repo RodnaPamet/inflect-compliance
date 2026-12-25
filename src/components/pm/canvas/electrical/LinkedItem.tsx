@@ -25,8 +25,10 @@ import { SettingsFormModal } from '@/components/pm/settings/SettingsFormModal';
 import { WorkItemPicker } from '@/components/pm/work-items/WorkItemPicker';
 import { Button } from '@/components/ui/button';
 import { FormField } from '@/components/ui/form-field';
+import { TEXT_LINK_HIT_AREA } from '@/components/ui/text-link';
 import { useTenantHref } from '@/lib/tenant-context-provider';
 import { Heading } from '@inflect/ui/components/ui/typography';
+import { cn } from '@inflect/ui/lib/cn';
 
 import { useCanvasItemRefs } from '../CanvasItems';
 
@@ -69,7 +71,7 @@ export function LinkedItemSection({ workItemId, editable, mayLink, mayCreate, ro
                 {tLink('heading')}
             </Heading>
             {ref?.access === 'read' ? (
-                <Link href={tenantHref(`/pm/work-items/${encodeURIComponent(ref.key)}`)} prefetch={false} className="block text-xs text-content-emphasis hover:underline">
+                <Link href={tenantHref(`/pm/work-items/${encodeURIComponent(ref.key)}`)} prefetch={false} className={cn(TEXT_LINK_HIT_AREA, 'inline-block max-w-full text-xs text-content-emphasis wrap-anywhere hover:underline')}>
                     <span className="font-mono text-content-muted">{ref.key}</span> {ref.title}
                 </Link>
             ) : (

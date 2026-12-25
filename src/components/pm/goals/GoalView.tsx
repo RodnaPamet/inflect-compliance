@@ -13,7 +13,6 @@
  * server's `goalAffordances`.
  */
 import { Plus } from 'lucide-react';
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { useMemo, useState } from 'react';
@@ -22,6 +21,7 @@ import { EntityDetailLayout } from '@/components/layout/EntityDetailLayout';
 import { ForecastSection } from '@/components/pm/analytics/forecast';
 import { memberLabel, useMembers } from '@/components/pm/work-items/data/use-work-config';
 import { Button } from '@/components/ui/button';
+import { TextLink } from '@/components/ui/text-link';
 import { ROADMAP_PAGES } from '@/lib/pm/goals/paths';
 import type { GoalDetail, GoalSummary, InitiativeSummary, RoadmapAffordances, ViewGoal } from '@/lib/pm/goals/types';
 import { useTenantHref } from '@/lib/tenant-context-provider';
@@ -37,9 +37,9 @@ function RecordRow({ href, name, record }: { href: string; name: string; record:
     return (
         <li className="flex flex-wrap items-center justify-between gap-default border-t border-border-subtle py-3 first:border-t-0">
             <div className="min-w-0 space-y-1">
-                <Link href={href} className="text-sm font-medium text-content-emphasis hover:underline">
+                <TextLink href={href} className="max-w-full text-sm wrap-anywhere">
                     {name}
-                </Link>
+                </TextLink>
                 <p className="text-xs text-content-muted">
                     {tRow(`status.${record.status}`)} · <HealthText health={record.health} /> · {record.dueDate ? tRow('dueOn', { date: formatDate(record.dueDate) }) : tRow('noDueDate')}
                     {record.archived && <span className="ml-2">{tRow('archived')}</span>}
@@ -184,9 +184,9 @@ export function GoalView({
             <section aria-labelledby="pm-goal-direct" className="space-y-tight">
                 <Heading level={2} id="pm-goal-direct">{t('detail.direct')}</Heading>
                 <p className="text-sm">{detail.directItems === 0 ? t('detail.directNone') : t('detail.directCount', { count: detail.directItems })}</p>
-                <Link href={tenantHref(`/pm/work-items?goalId=${encodeURIComponent(goal.id)}`)} className="text-sm text-content-emphasis underline">
+                <TextLink href={tenantHref(`/pm/work-items?goalId=${encodeURIComponent(goal.id)}`)} tone="underline" className="text-sm text-content-emphasis">
                     {t('detail.directLink')}
-                </Link>
+                </TextLink>
             </section>
 
             {editable && (

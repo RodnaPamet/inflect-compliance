@@ -170,7 +170,7 @@ function ValueField({ name, value, problem, onChange }: { name: ElectricalFieldN
     const unit = spec.kind === 'number' && spec.unit !== 'count' && spec.unit !== 'ratio' ? tUnits(spec.unit) : '';
     const error = problem
         ? problem === 'range' && spec.kind === 'number'
-            ? tProblem('rangeOf', { min: spec.min, max: spec.max, unit })
+            ? tProblem('rangeOf', { min: spec.min, max: spec.max, unit: unit && ` ${unit}` })
             : tProblem(problem)
         : undefined;
     return (

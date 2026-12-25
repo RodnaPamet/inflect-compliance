@@ -16,6 +16,7 @@ import { useWorkItemRefs } from '@/components/pm/pages/editor/use-page-reference
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/components/ui/hooks';
 import { Sheet } from '@/components/ui/sheet';
+import { TextButton, TextLink } from '@/components/ui/text-link';
 import { AUTOMATION_PAGES, type AutomationExecutionData } from '@/lib/pm/automation/types';
 import { useTenantHref } from '@/lib/tenant-context-provider';
 import { Heading } from '@inflect/ui/components/ui/typography';
@@ -91,9 +92,9 @@ function ExecutionDetails({ execution, manage, onOpen }: Omit<ExecutionSheetProp
         {
             label: t('col.rule'),
             value: (
-                <Link href={tenantHref(AUTOMATION_PAGES.rule(execution.ruleId))} className="text-content-emphasis hover:underline">
+                <TextLink href={tenantHref(AUTOMATION_PAGES.rule(execution.ruleId))} className="max-w-full wrap-anywhere">
                     {execution.ruleName}
-                </Link>
+                </TextLink>
             ),
         },
         { label: t('col.trigger'), value: triggerWords(t, execution.triggerEvent) },
@@ -137,9 +138,9 @@ function ExecutionDetails({ execution, manage, onOpen }: Omit<ExecutionSheetProp
                     <ul className="divide-y divide-border-subtle text-sm" aria-labelledby="pm-automation-cascade">
                         {others.map((e) => (
                             <li key={e.id} className="flex flex-wrap items-center justify-between gap-tight py-2">
-                                <button type="button" className="text-left text-content-emphasis hover:underline" onClick={() => onOpen(e.id)}>
+                                <TextButton className="max-w-full text-left wrap-anywhere" onClick={() => onOpen(e.id)}>
                                     {t('execution.cascadeRow', { rule: e.ruleName, depth: e.depth })}
-                                </button>
+                                </TextButton>
                                 <ExecutionStatusBadge status={e.status} />
                             </li>
                         ))}

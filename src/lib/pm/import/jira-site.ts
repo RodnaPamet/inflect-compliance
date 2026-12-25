@@ -18,7 +18,7 @@ export const JIRA_SITE_PATTERN = /^[a-z0-9][a-z0-9-]{0,62}\.atlassian\.net$/;
 export function normaliseJiraSite(raw: string): string | null {
     const s = raw.trim().toLowerCase();
     if (!s || s.length > 255) return null;
-    let host = s;
+    let host: string;
     if (s.includes('://')) {
         let u: URL;
         try {

@@ -34,6 +34,7 @@ import { parseYMD, toYMD } from '@/components/ui/date-picker/date-utils';
 import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
 import { RequiredMarker } from '@/components/ui/required-marker';
+import { TextLink } from '@/components/ui/text-link';
 import { ToggleGroup } from '@/components/ui/toggle-group';
 import { useGuardedPush } from '@/lib/nav/use-guarded-push';
 import { itemTextHasContent, itemTextPlainText, type ItemTextDocument } from '@/lib/pm/item-text';
@@ -454,9 +455,9 @@ export function WorkItemDetail({ workItemId, variant, onOpenItem, onDeleted, bac
                     {meta}
                     <Heading level={2}>{item!.title}</Heading>
                     <div className="flex flex-wrap gap-tight">
-                        <a href={tenantHref(workItemPagePath(item!.key))} className="text-sm text-content-info underline">
+                        <TextLink external href={tenantHref(workItemPagePath(item!.key))} tone="underline" className="text-sm">
                             {t('detail.openFullPage')}
-                        </a>
+                        </TextLink>
                         {actions}
                     </div>
                 </div>

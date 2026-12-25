@@ -19,6 +19,7 @@ import type { CommentEmailProcessOutcome } from '@/app-layer/usecases/pm/comment
 import type { RolloverOutcome } from '@/app-layer/usecases/pm/cycle-rollover';
 import type { FileCheckOutcome } from '@/app-layer/usecases/pm/file-check';
 import type { RecordPdfOutcome } from '@/app-layer/usecases/pm/checklist-record-pdf-file';
+import type { RecordSendOutcome } from '@/app-layer/usecases/pm/checklist-record-send';
 import type { ElectricalPackPdfOutcome } from '@/app-layer/usecases/pm/electrical-pack-pdf-file';
 import type { FileRecheckOutcome } from '@/app-layer/usecases/pm/file-allow';
 import type { FileThumbnailOutcome } from '@/app-layer/usecases/pm/file-thumbnail';
@@ -298,6 +299,21 @@ export async function runPmChecklistRecordPdf(payload: { tenantId: string; recor
     const filed = await fileCheckSlot(() => fileChecklistRecordPdf(ctx, payload.recordId, { rerender: payload.rerender === true }));
     if (filed.outcome === 'FILED') await queueFileCheck(payload.tenantId, filed.uploadId);
     return filed;
+}
+
+/**
+ * Tell a completed checklist record's people, once (`pm-checklist-record-send`,
+ * A33e). With no record named it is the quarter hour's run: every completed record
+ * of the workspace nobody was told of, whose PDF is settled or will not come. It
+ * runs whatever `PM_FILES` says: a deployment that files no PDF tells people too.
+ */
+export async function runPmChecklistRecordSend(payload: { tenantId: string; recordId?: string }): Promise<{ status: RecordSendOutcome['outcome'] | 'SWEPT'; due: number; sent: number; failed: number }> {
+    const { buildTenantSystemJobContext } = await import('@/app-layer/context-system');
+    const { sendCompletedChecklistRecord, sendDueChecklistRecords } = await import('@/app-layer/usecases/pm/checklist-record-send');
+    const ctx = await buildTenantSystemJobContext({ tenantId: payload.tenantId, job: 'pm-checklist-record-send' });
+    if (payload.recordId === undefined) return { status: 'SWEPT', ...(await sendDueChecklistRecords(ctx)) };
+    const { outcome } = await sendCompletedChecklistRecord(ctx, payload.recordId);
+    return { status: outcome, due: 1, sent: outcome === 'SENT' ? 1 : 0, failed: 0 };
 }
 
 /**

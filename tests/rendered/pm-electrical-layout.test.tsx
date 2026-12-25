@@ -12,7 +12,7 @@
  */
 jest.mock('next-intl', () => jest.requireActual('../helpers/pm-intl-mock').pmIntlMock());
 
-import { fireEvent, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, screen, within } from '@testing-library/react';
 
 import type { ElectricalPanelProps } from '@/components/pm/canvas/electrical/ElectricalPanel';
 import type { ArrayLayoutShapeProps } from '@/lib/pm/electrical/array-layout-spec';
@@ -122,8 +122,28 @@ describe('the array layout in the inspector', () => {
 });
 
 describe('the plan', () => {
+    it.each([
+        ['a scale', { scale: 20 }],
+        ['an underlay', { underlays: 1 }],
+        ['an array layout', { arrayLayouts: 1 }],
+        ['a line being measured', { measureToolActive: true }],
+    ])('is folded to its heading until the drawing has %s, and a press unfolds or folds it (#6737)', (_what, held) => {
+        panel({ selection: null, selectedCount: 0 });
+        const heading = () => within(screen.getByRole('region', { name: 'Plan' })).getByRole('button', { name: 'Plan' });
+        expect(heading()).toHaveAttribute('aria-expanded', 'false');
+        expect(screen.queryByTestId('electrical-measure-tool')).toBeNull();
+        fireEvent.click(heading());
+        expect(screen.getByTestId('electrical-measure-tool')).toBeInTheDocument();
+        cleanup();
+        panel({ selection: null, selectedCount: 0, plan: plan(held) });
+        expect(screen.getByTestId('electrical-measure-tool')).toBeInTheDocument();
+        fireEvent.click(heading());
+        expect(heading()).toHaveAttribute('aria-expanded', 'false');
+    });
+
     it('places an array layout, and says when there is no scale', () => {
         const props = panel({ selection: null, selectedCount: 0 });
+        fireEvent.click(screen.getByRole('button', { name: 'Plan' }));
         fireEvent.click(within(screen.getByRole('region', { name: 'Plan' })).getByRole('button', { name: 'Array layout' }));
         expect(props.onPlaceArrayLayout).toHaveBeenCalled();
         expect(screen.getByText('No scale set: array layouts are drawn not to scale.')).toBeInTheDocument();
@@ -191,7 +211,8 @@ describe('the plan', () => {
     it('offers nothing to change to a reader', () => {
         panel({ editable: false, selection: null, selectedCount: 0, plan: plan({ scale: 20, underlays: 1, onAddUnderlay: jest.fn() }) });
         const region = screen.getByRole('region', { name: 'Plan' });
-        expect(within(region).queryByRole('button')).toBeNull();
+        // The heading alone, which folds the section.
+        expect(within(region).getAllByRole('button').map((b) => b.textContent)).toEqual(['Plan']);
         expect(within(region).getByLabelText('Scale (canvas units per metre)')).toBeDisabled();
     });
 });
