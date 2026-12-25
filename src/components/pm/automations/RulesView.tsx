@@ -34,7 +34,7 @@ import { AutomationsTabs, RuleStatusBadge, useOpenInAddress } from './automation
 import { RuleFlowView } from './RuleFlowView';
 import { actionWords, statusKey, triggerWords } from './rule-words';
 import { useAutomationRules } from './use-automations';
-import { MANAGES_WEBHOOKS, useRuleNames } from './use-rule-names';
+import { HANDS_TO_AGENTS, MANAGES_WEBHOOKS, useRuleNames } from './use-rule-names';
 
 const RuleSheet = dynamic(() => import('./RuleSheet').then((m) => m.RuleSheet), { ssr: false });
 const RuleBuilderModal = dynamic(() => import('./builder/RuleBuilderModal').then((m) => m.RuleBuilderModal), { ssr: false });
@@ -206,6 +206,7 @@ function RulesList({ affordances, configured, filterDefs }: Omit<RulesViewProps,
             {library && (
                 <TemplateLibrary
                     channels={affordances.chatChannels}
+                    agents={affordances.heldKeys.includes(HANDS_TO_AGENTS)}
                     onClose={() => setLibrary(false)}
                     onChoose={(draft) => {
                         setLibrary(false);
