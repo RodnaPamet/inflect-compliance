@@ -1506,6 +1506,48 @@ executorRegistry.register('pm-checklist-record-send', async (payload) => {
     );
 });
 
+// Islestone module 7.4c: the drafts of the status reports whose period has ended, each for its named writer.
+executorRegistry.register('pm-status-report-draft', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { tenantId } = payload;
+    const { runPmStatusReportDraft } = await import('@/lib/modules/pm/jobs');
+    const r = await runPmStatusReportDraft({ tenantId });
+    // A report whose writer may no longer write it is held, which its card says; one whose
+    // draft could not be started is an error, so the run is tried again.
+    return makeResult(
+        'pm-status-report-draft',
+        startedAt,
+        startMs,
+        r.due,
+        r.started,
+        r.withoutWriter,
+        { tenantId, due: r.due, started: r.started, withoutWriter: r.withoutWriter, failed: r.failed },
+        r.failed > 0 ? { status: 'ERROR', errorMessage: `status report drafts not started: ${r.failed}` } : { status: 'PASSED' },
+    );
+});
+
+// Islestone module 7.4c: a filed status report, sent to its recipient list once; with no report named, those whose sending is owed.
+executorRegistry.register('pm-status-report-send', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { tenantId, reportId } = payload;
+    const { runPmStatusReportSend } = await import('@/lib/modules/pm/jobs');
+    const r = await runPmStatusReportSend({ tenantId, reportId });
+    // A report that was sent already, or whose deployment closed the switch, needs nothing.
+    // One the quarter hour's run could not send is an error, so the run is tried again.
+    return makeResult(
+        'pm-status-report-send',
+        startedAt,
+        startMs,
+        r.due,
+        r.sent,
+        r.failed,
+        { tenantId, reportId, status: r.status, due: r.due, sent: r.sent, failed: r.failed },
+        r.failed > 0 ? { status: 'ERROR', errorMessage: `status reports not sent: ${r.failed}` } : { status: 'PASSED' },
+    );
+});
+
 // Islestone module A34j: an electrical design's documentation pack, drawn and filed on its canvas as the person who asked.
 executorRegistry.register('pm-electrical-pack-pdf', async (payload) => {
     const startedAt = new Date().toISOString();

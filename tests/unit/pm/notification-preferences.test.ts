@@ -8,7 +8,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 
 import { bellKeys, bellSubject } from '@/app-layer/domain/pm/bell-key';
 import { PM_BELLS } from '@/lib/modules/pm/notification-sentences';
-import { PREFERENCE_RULES, PREFERENCE_TYPES, choiceRefusal, emailChoicesFor, resolveDelivery, type PreferenceCeiling } from '@/lib/modules/pm/notification-preferences';
+import { PREFERENCE_RULES, PREFERENCE_TYPES, choiceRefusal, emailChoicesFor, resolveDelivery, switchOfType, type PreferenceCeiling } from '@/lib/modules/pm/notification-preferences';
 
 const OPEN: PreferenceCeiling = { emailEnabled: true, mutedInAppTypes: [] };
 
@@ -61,6 +61,8 @@ describe('the PM notification preferences', () => {
             PM_FILE_UNCHECKED: 'OFF',
             PM_CHECKLIST_SIGN_OFF_REQUESTED: 'IMMEDIATE',
             PM_CHECKLIST_RECORD_COMPLETED: 'IMMEDIATE',
+            PM_STATUS_REPORT_DRAFTED: 'IMMEDIATE',
+            PM_STATUS_REPORT_FILED: 'IMMEDIATE',
             PM_AUTOMATION_NOTICE: 'DAILY',
             PM_AUTOMATION_RULE_HELD: 'OFF',
             PM_AUTOMATION_LIMIT_REACHED: 'OFF',
@@ -124,6 +126,14 @@ describe('the PM notification preferences', () => {
     });
 });
 
+describe('a type that came with its writer in one release', () => {
+    it("names the switch its writer waits on; every other type was in the release before its writer's (7.4c)", () => {
+        expect(PREFERENCE_TYPES.filter((t) => switchOfType(t) !== null)).toEqual(['PM_STATUS_REPORT_DRAFTED', 'PM_STATUS_REPORT_FILED']);
+        expect(switchOfType('PM_STATUS_REPORT_FILED')).toBe('PM_STATUS_REPORT_SENDING');
+        expect(switchOfType('PM_CHECKLIST_RECORD_COMPLETED')).toBeNull();
+    });
+});
+
 describe("a bell's key", () => {
     const DAY = '2026-12-22';
 
@@ -171,6 +181,9 @@ describe("a bell's key", () => {
         // A checklist record's evidence (A32d).
         expect(about('PM_FILE_QUARANTINED', bellKeys.fileHeldOnRecord('t', 'PM_FILE_QUARANTINED', 'rec-1', 'file-1', 'u'))).toEqual({ about: 'checklistRecord', id: 'rec-1' });
         expect(about('PM_FILE_UNCHECKED', bellKeys.fileHeldOnRecord('t', 'PM_FILE_UNCHECKED', 'rec-1', 'file-1', 'u'))).toEqual({ about: 'checklistRecord', id: 'rec-1' });
+        // A status report (7.4c), its draft and its filing.
+        expect(about('PM_STATUS_REPORT_DRAFTED', bellKeys.statusReportDrafted('t', 'report-1', 'u'))).toEqual({ about: 'statusReport', id: 'report-1' });
+        expect(about('PM_STATUS_REPORT_FILED', bellKeys.statusReportFiled('t', 'report-1', 'u'))).toEqual({ about: 'statusReport', id: 'report-1' });
         expect(about('PM_IMPORT_COMPLETED', bellKeys.importEnded('t', 'PM_IMPORT_COMPLETED', 'import-1', 'u', '4'))).toEqual({ about: 'import', id: 'import-1' });
     });
 
