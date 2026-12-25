@@ -25,11 +25,11 @@ import { Prisma, type GrantedModule } from '@prisma/client';
 
 import type { RequestContext } from '@/app-layer/types';
 import type { PrismaTx } from '@/lib/db/rls-middleware';
-import { forbidden } from '@/lib/errors/types';
+import { badRequest, forbidden } from '@/lib/errors/types';
 import { logger } from '@/lib/observability/logger';
 import prisma from '@/lib/prisma';
 
-import { monthStartUtc } from './monthly-budget';
+import { BUDGET_RUN_TOKEN_CEILING, MAX_MONTHLY_TOKEN_BUDGET, monthlyBudgetSettingRefusal, monthStartUtc } from './monthly-budget';
 import { fitsMonthlyBudget, UNRECORDED_RUN_TOKEN_CAP, type BudgetUse } from './run-budgets';
 import { LIVE_RUN_STATUSES } from './run-concurrency';
 
@@ -53,6 +53,19 @@ const SUMS = Prisma.sql`
     COALESCE(SUM(r."costTokens"), 0)::float8 AS "used",
     COALESCE(SUM(GREATEST(COALESCE(r."tokenCap", ${UNRECORDED_RUN_TOKEN_CAP}::int) - r."costTokens", 0))
         FILTER (WHERE r."status"::text IN (${Prisma.join([...LIVE_RUN_STATUSES])})), 0)::float8 AS "held"`;
+
+/**
+ * Refuse a budget that cannot be stored, for the agent's and the group's
+ * setters: the workspace's own bounds (`monthlyBudgetSettingRefusal`), so one
+ * above 0 and below the ceiling of a run is refused here and not at every start.
+ */
+export function assertSettableRunBudget(budgetTokens: number | null): void {
+    if (monthlyBudgetSettingRefusal(budgetTokens) === null) return;
+    throw badRequest(
+        `A monthly token budget is 0, for no runs, or a whole number from ${BUDGET_RUN_TOKEN_CEILING} to ${MAX_MONTHLY_TOKEN_BUDGET}. One below what a single run may use would refuse every run.`,
+        { reason: 'MONTHLY_TOKEN_BUDGET_NOT_SETTABLE' },
+    );
+}
 
 /** The agent's own monthly budget, `null` for none: one read by the primary key. */
 export async function readAgentMonthlyBudget(tenantId: string, agentId: string): Promise<number | null> {
