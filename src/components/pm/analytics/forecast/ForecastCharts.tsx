@@ -11,11 +11,11 @@
 import { useTranslations } from 'next-intl';
 
 import { formatDate, formatDateCompact } from '@inflect/ui/lib/format-date';
+import { chancePercent, LIKELY } from '@/lib/pm/analytics/chance';
 import type { ForecastResponse } from '@/lib/pm/analytics/types';
 
 import { ChartSection, FiguresTable } from '../ChartSection';
 import { ChanceByDateCurve } from './ChanceByDateCurve';
-import { chancePercent, LIKELY } from './chance';
 import { ForecastHistogram } from './ForecastHistogram';
 
 const READY = { loading: false, failed: false, tooLarge: null } as const;
