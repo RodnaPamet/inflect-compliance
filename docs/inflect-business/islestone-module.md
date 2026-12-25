@@ -6790,6 +6790,54 @@ As built (6.3f2, setting both budgets):
 - **A new budget decides about the next start.** A start that read the budget a moment before it was
   changed is held to the one it read.
 
+Plan (6.5, the knowledge index), written 2026-12-25:
+
+- **PM's text goes into the Platform's knowledge store**, not a second one: what an item and its
+  comments, and a page and its comments, say. The same embedder, chunker, encryption and rebuild.
+- **The module says whose a passage is and who may read it.** The Platform keeps a module's name and
+  an opaque scope on each row, admits the scopes the module hands it, and gives each hit back to the
+  module, which reads the live record again before anything is shown.
+- **Two releases before a row.** A container that searches every vector as GRC's must be gone before
+  a module writes one, so the readers go out first and the writers with the next release. A switch
+  of the module's own, off, is the second barrier.
+
+| Part | Contents |
+|---|---|
+| 6.5a | The two columns, their policy, two graphs; search, count and rebuild say whose rows. Nothing writes a module's row |
+| 6.5b1 | The sources a module declares, the Platform's index, move and delete functions, the switch; the first index goes. Only after 6.5a is released |
+| 6.5b2 | Marking at every write, delete, restore, purge and move; the jobs and the first fill |
+| 6.5c | Search by meaning, "Related by meaning" on the item, the measurements at scale |
+| 6.5d | The evaluation, the similarity floor and the agent's tool |
+
+As built (6.5a, readers of a module's knowledge rows; nothing writes one yet):
+
+- **The columns** `sourceModule` and `moduleScopeId` stand on `KnowledgeChunk` and
+  `KnowledgeChunkEmbedding`. The plan called the second one `scopeId`, a name the schema may not hold
+  since the certification scopes were removed (`tests/unit/scope-guardrails.test.ts`). The vector's
+  row repeats its chunk's two values, because a partial index and a filter inside the vector scan
+  read only their own table. The store copies them from the chunk at every write, so no caller can
+  name them. A CHECK refuses a scope without a module.
+- **Saying nothing means "no module"**, in a search, in the count behind it and in a rebuild. So a
+  caller that forgets misses a module's rows and never reads them, and GRC's search did not change.
+  The policy `module_visibility` holds the rest: a request without the module reads, writes and
+  deletes none of its rows, whatever it asks for.
+- **Two graphs.** One vector scan reads at most 20,000 rows and filters afterwards, so 100,000
+  comments in one graph with 100 policy passages would hide the passages. Measured with 40,000 rows
+  of the module beside 5,000 of GRC's in one workspace: GRC's search is planned on its own graph, and
+  with few rows of its own it stays on the exact scan.
+- **Few rows are read exactly**, whatever stands beside them: the count takes the module and the
+  scopes, so a person or a key with one small project gets the exact answer.
+- **An enum is no index condition under row-level security**, so the statements spell out `IS NULL`
+  and `IS NOT NULL`, which are the graphs' own conditions, and the B-tree reaches a project's rows by
+  its scope.
+- **The dimension check reads one row.** It asked for every distinct count, which read each vector's
+  row of the workspace at every search and every write of eight.
+- **The rebuild takes a module** (`scripts/knowledge-reindex.ts --module=pm`) and never deletes the
+  other kind's rows. A workspace that does not hold the module is refused.
+- **For 6.5b.** A move changes the chunk and then its vectors, in one transaction; an index run at
+  the same moment can leave the vector the old scope until its next write, so the live read decides
+  what is shown. `reconcileSource` does not take a module yet.
+
 ### Retirement of Islestone
 
 1. **The freeze** (decision 801): after 5.4b, 5.5b and the imports
