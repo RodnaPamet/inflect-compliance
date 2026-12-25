@@ -37,6 +37,30 @@ probes for the extension (0.8.0 or later) and the table before its first
 statement, refusing `PGVECTOR_NOT_INSTALLED` when either is missing. Every
 Postgres in the deployment runs the `postgres-pgvector` image.
 
+### Whose a chunk is
+
+Both tables carry `sourceModule` and `moduleScopeId` (migration
+`20270224110000_knowledge_module_rows`). NULL in the first is a chunk of no
+module, which is every row today: nothing writes a module's chunk yet. A later
+release of the PM module will name itself there, and a project in `moduleScopeId`.
+
+- **The database hides a module's rows** from a transaction that does not hold the
+  module (the restrictive policy `module_visibility`, as on `Task`), so a
+  workspace that loses the module stops reading them at once and gets them back
+  with it.
+- **A search says whose rows it wants** (`moduleRows` of `VectorRepository.search`).
+  Saying nothing means those of no module, which is what `search_knowledge` asks.
+  A module names itself, the scopes the caller may see now, and whether rows of
+  no scope count too. The number that decides between the exact scan and the index
+  counts only those rows.
+- **Each kind has its own HNSW graph**, `…_no_module_idx` and `…_module_idx`, because
+  pgvector filters after the approximate scan and a module's many rows would
+  use up what one scan may read. The first index, over both kinds, stays while a
+  container of the release before may still run.
+- **The vector takes both values from its chunk** at each write; a caller of the
+  store cannot name them. A move to another scope therefore changes the chunk and
+  its vectors together.
+
 ## Indexing
 
 The `knowledge-index` job indexes one source row
@@ -103,6 +127,10 @@ workspace has one such job at a time.
 vectors from its stored chunk text (`reindexTenantKnowledge`). It is also how a
 new embedding model is introduced: configure the model, run the script per
 tenant, and the old model's rows are left as they are.
+
+It rebuilds the vectors of no module and leaves a module's alone;
+`--module=<crm|erp|pm>` rebuilds that module's alone. It refuses a module the
+workspace does not hold (`MODULE_NOT_HELD`).
 
 `scripts/knowledge-backfill.ts` offers the index the rows stored BEFORE it was
 turned on, which no write path revisits: approved versions of live policies,
