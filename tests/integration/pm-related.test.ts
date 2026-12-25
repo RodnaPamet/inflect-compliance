@@ -41,13 +41,12 @@ import { findRelated, findRelatedToWorkItem } from '@/app-layer/usecases/pm/rela
 import { createWorkItem, deleteWorkItem } from '@/app-layer/usecases/pm/work-item';
 import { addComment, deleteComment } from '@/app-layer/usecases/pm/work-item-collab';
 import { rebuildRunContext } from '@/app-layer/usecases/workflow-runs';
-import { StubEmbeddingProvider, stubVector, type EmbedOptions, type EmbeddingResult } from '@/lib/ai/embeddings';
 import { getPermissionsForRole, withModuleRoles } from '@/lib/permissions';
 import type { RelatedAnswer } from '@/lib/pm/search/related';
 
 import { prismaTestClient } from '../helpers/db';
 import { makeRequestContext } from '../helpers/make-context';
-import { PmKnowledgeWorld } from '../helpers/pm-knowledge-world';
+import { PmKnowledgeWorld, SubjectEmbedder } from '../helpers/pm-knowledge-world';
 import { DB_AVAILABLE } from './db-helper';
 
 const describeFn = DB_AVAILABLE ? describe : describe.skip;
@@ -57,27 +56,6 @@ jest.setTimeout(180_000);
 const world = new PmKnowledgeWorld(prisma, 'pm-rel');
 const olive = () => world.owner();
 
-/** Texts of one subject are near each other whatever their words; the words themselves count a little. */
-const SUBJECTS = [/invoice|billing|charged/i, /password|sign-in|log on/i];
-class SubjectEmbedder extends StubEmbeddingProvider {
-    texts: string[] = [];
-    before: (opts: EmbedOptions) => Promise<EmbeddingResult | void> | void = () => {};
-    constructor() {
-        super(384);
-    }
-    async embed(texts: readonly string[], opts: EmbedOptions): Promise<EmbeddingResult> {
-        this.texts.push(...texts);
-        const instead = await this.before(opts);
-        if (instead) return instead;
-        const vectors = texts.map((text) => {
-            const v = stubVector(text, 384).map((x) => x * 0.3);
-            SUBJECTS.forEach((subject, axis) => (v[axis]! += subject.test(text) ? 1 : 0));
-            const norm = Math.hypot(...v) || 1;
-            return v.map((x) => x / norm);
-        });
-        return { ok: true, vectors, model: this.model, dimensions: 384 };
-    }
-}
 let embedder = new SubjectEmbedder();
 const vectors = createVectorRepository(createPgvectorStore());
 const deps = (): KnowledgeIndexDeps => ({ vectors, embedder: () => ({ ok: true as const, provider: embedder }) });

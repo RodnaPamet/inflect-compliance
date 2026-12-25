@@ -41,6 +41,11 @@ import type { SearchHit } from '@/lib/pm/search/types';
 import { searchPages } from './page-search';
 import { searchWorkspace } from './search';
 
+/** The projects a search by meaning may name for this caller: live, unarchived, and as many as one search takes. */
+export function searchableProjects(ctx: RequestContext): Promise<string[]> {
+    return runInPmReadContext(ctx, async (db) => ProjectRepository.searchableIds(db, ctx, await visibleProjects(ctx, db), MAX_MODULE_SCOPES));
+}
+
 /** The records near `query` in meaning, or null where that was not searched: closed, or no answer. */
 async function nearInMeaning(
     ctx: RequestContext,
@@ -50,7 +55,7 @@ async function nearInMeaning(
 ): Promise<SearchHit[] | null> {
     if (!isPmKnowledgeOpen()) return null;
     try {
-        const scopes = await runInPmReadContext(ctx, async (db) => ProjectRepository.searchableIds(db, ctx, await visibleProjects(ctx, db), MAX_MODULE_SCOPES));
+        const scopes = await searchableProjects(ctx);
         const found = await searchModuleKnowledge(ctx, { module: 'PM', query, scopes, unscoped: mayReadPages(ctx), minSimilarity: MIN_SIMILARITY, ...of }, deps);
         return found.answered ? found.passages.map((p) => nearHit(p, query)) : null;
     } catch (err) {

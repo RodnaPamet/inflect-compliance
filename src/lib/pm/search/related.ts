@@ -20,9 +20,12 @@ import type { SearchHit, SearchMatchSource } from './types';
  * `multilingual-e5-small`, the model the deployment runs, whose unrelated texts
  * already stand at about 0.7 to 0.8.
  *
- * A CAUTIOUS GUESS, not a measured floor: it leaves out rather than shows. The
- * evaluation of 6.5d measures it on the module's own texts and replaces it, and
- * another model needs another number.
+ * A CAUTIOUS GUESS, not a measured floor: it leaves out rather than shows. THE
+ * MEASURED NUMBER GOES HERE: the "Read:" line of the similarity report
+ * (`scripts/rag-eval/similarity.ts`; `docs/ai-architecture/ragas.md`, "The
+ * module's own set"). Another model needs another number, and another number is
+ * another revision: an evaluation record opens the agents' tool for the floor it
+ * was made with, and for no other.
  */
 export const MIN_SIMILARITY = 0.85;
 

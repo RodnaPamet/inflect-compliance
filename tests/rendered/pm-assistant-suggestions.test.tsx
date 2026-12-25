@@ -172,13 +172,15 @@ describe.each(['en', 'bg'] as const)('in %s', (language) => {
     });
 
     it('shows the change and, under it, Approve; then that it was approved, with the way to the item', async () => {
-        const long = suggestion('pr-1', { review: review({ diff: { ...review().diff!, fields: [{ field: 'title', before: 'Order boards', after: LONG, changed: true, baseHasField: true }] } }) });
+        const long = suggestion('pr-1', { review: review({ diff: { ...review().diff!, fields: [{ field: 'title', before: 'Order boards', after: LONG, changed: true, baseHasField: true }, { field: 'dueDate', before: null, after: '2027-01-20', changed: true, baseHasField: true }] } }) });
         const writes = answers({ proposals: [queued('pr-1')] }, { [READ]: [read(long)], [APPROVE]: [read(approved('pr-1'))] });
         const { baseElement } = await ask();
         expect(await card()).toHaveAccessibleName(says().label);
         expect(requested('/pm/suggestions?ids=pr-1')).toHaveLength(1);
         const diff = screen.getByTestId('proposal-diff-pr-1');
         expect(diff).toHaveTextContent(LONG);
+        // A day as every other date here is written, not as it is stored.
+        expect(diff).toHaveTextContent('20 Jan 2027');
         expect(within(diff).getByRole('button')).toBe(approveButton());
         expect(screen.getByText(says().from)).toBeInTheDocument();
         // One place says it, not two.
