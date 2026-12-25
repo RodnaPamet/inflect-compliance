@@ -6601,6 +6601,34 @@ As built (6.3d1, a rule that hands its item to an agent; read, shown and run, an
 - **Somebody leaves.** The notice about their rules, which "keep running", leaves out those whose
   agent works with their rights: each is held when it next runs.
 
+As built (6.3d2, asking an agent in a comment, on the page):
+
+- **The `@` list** of a new comment on a work item offers the agents that can take work after the
+  people, under the heading "Agents", to whoever may hand the item over, while the item is open and
+  the text names no agent yet. They are read when the person writes an `@`, not with the page. An
+  edit, a description, a page and its comments offer people alone, and a pasted chip is kept only
+  where the list would offer that agent. An agent spelled as its token in plain text is text.
+- **Before posting** the box says what will follow: the agent starts at once or picks the item up
+  later, gets the comment as a message since it is at work, or cannot be asked because another one
+  is; and that an item nobody is assigned to becomes the person's. The server decides again, and a
+  refused comment stays in the box.
+- **After it** the comment says whom it asked, also once it is edited, and leads to the session on
+  the Overview; the session's entry says that it was written in a comment and leads back to it,
+  while the comment is there (`commentDeleted`). Both ways the focus goes along.
+
+As built (6.3d2, a rule that hands its item to an agent, saved and offered):
+
+- **The builder** has "Hand to an agent" among its actions: an agent out of those that can take
+  work now, and the words. It says that the agent works with the rights of whoever saves, which
+  items are skipped, and that placeholders are not filled in. Somebody who may not hand work over
+  sees the action and the key it needs, and cannot save it.
+- **Saying whose rights changed.** Turning such a rule on, and drawing an arrow from it in the
+  flow, are saves too, so both say that its agent works with the person's rights now.
+- **A template**, "Hand items that are due soon to an agent", asks for the agent and is offered to
+  whoever may hand work over.
+- **An agent that cannot take work now** stays in the list of the rule that names it, marked, and a
+  save with it is refused.
+
 ### Retirement of Islestone
 
 1. **The freeze** (decision 801): after 5.4b, 5.5b and the imports

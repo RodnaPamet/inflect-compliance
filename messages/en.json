@@ -33444,6 +33444,8 @@
         "unknownPerson": "Unknown person",
         "unknownAgent": "Unknown agent",
         "people": "People to mention",
+        "peopleAndAgents": "People to mention and agents to ask",
+        "agents": "Agents",
         "format": {
           "toolbar": "Formatting",
           "bold": "Bold",
@@ -33647,6 +33649,18 @@
           "textMax": "At most {max, number} characters.",
           "openRun": "Open the run",
           "readsLater": "The agent reads your message when its current run ends.",
+          "oneAgent": "A comment asks one agent. Keep one and take the others out.",
+          "held": "{agent} is working on this item. Stop it first, or take the agent out of your comment.",
+          "getsComment": "{agent} is working on this item and will get your comment as a message.",
+          "startsWhenPosted": "{agent} starts on this item when you post.",
+          "picksUpComment": "{agent} works elsewhere and picks this item up when it next looks for work.",
+          "needsAssignee": "Nobody is assigned to this item. Assign somebody first: a person always answers for the work.",
+          "asked": "Asked {agent}",
+          "askedRemoved": "Asked an agent that has been removed since",
+          "openSession": "Open the agent session",
+          "inComment": "In a comment",
+          "inDeletedComment": "In a comment that has been deleted",
+          "openComment": "Open the comment",
           "run": {
             "STARTING": "Starting",
             "WORKING": "Working",
@@ -38239,6 +38253,7 @@
           "undo": "Undo",
           "failed": "That did not work. Try again.",
           "turnedOn": "The rule is on",
+          "turnedOnAgent": "The rule is on. Its agent now works with your rights.",
           "turnedOff": "The rule is off"
         },
         "sheet": {
@@ -38429,6 +38444,7 @@
             "notices": "Notices",
             "channels": "Slack channels",
             "assignment": "Assignment",
+            "agents": "Agents",
             "reviews": "Reviews",
             "checklists": "Checklists"
           },
@@ -38462,6 +38478,11 @@
               "name": "Assign new items to their creator",
               "description": "When a work item is created with nobody assigned, assign it to the person who created it.",
               "text": "Assigned to its creator."
+            },
+            "dueToAgent": {
+              "name": "Hand items that are due soon to an agent",
+              "description": "Two days before a work item is due, hand it to an agent. Choose the agent and say what it should do.",
+              "text": "This work item is due in two days. Read it and say what is still missing before it can be finished."
             },
             "reviewReturnedComment": {
               "name": "Comment when a review is returned",
@@ -38587,6 +38608,7 @@
             "triggerNeedsWorkspace": "This trigger is heard by a workspace rule only: choose another, or no project.",
             "action": "The action's required fields.",
             "chatChannel": "A Slack channel to post to.",
+            "agent": "An agent to hand the item to.",
             "conditionsNeedItem": "This trigger names no work item: remove the conditions.",
             "actionNeedsItem": "This trigger names no work item: choose Notify, Call webhook or Create work item.",
             "rolesNeedItem": "This trigger names no work item: notify people or lists, not roles.",
@@ -38612,7 +38634,17 @@
           "webhook": "Webhook",
           "pickWebhook": "Choose a webhook…",
           "webhookHint": "A webhook from Settings, Webhooks: the workspace's, or this rule's project's. Its retries, signing and delivery log are the webhook's.",
-          "webhookNeedsKey": "Only someone who manages webhooks can point a rule at one."
+          "webhookNeedsKey": "Only someone who manages webhooks can point a rule at one.",
+          "agent": "Agent",
+          "pickAgent": "Choose an agent…",
+          "agentHint": "The agents that can take work now.",
+          "agentStopped": "{name} (cannot take work now)",
+          "agentGone": "An agent that is no longer registered",
+          "agentText": "What the agent should do",
+          "agentTextHint": "The agent gets these words exactly as they stand, and reads the item itself. Placeholders are not filled in here: other people write an item's title, and the agent would take it for part of its task. At most {max, number} characters.",
+          "agentRights": "The agent works with your rights, from the moment you save.",
+          "agentSkips": "An item nobody is assigned to is skipped, and so is one that is closed or that an agent already works on.",
+          "agentNeedsKey": "Only someone who may hand work to agents can make a rule do it."
         },
         "schedule": {
           "dateLegend": "When, from the date",
@@ -38692,6 +38724,7 @@
           "saving": "Saving…",
           "setNext": "{target} is now the Next rule of {source}.",
           "setOtherwise": "{target} is now the Otherwise rule of {source}.",
+          "agentYours": "The agent of {source} now works with your rights.",
           "unset": "Not set",
           "refused": "Not set: {reason}",
           "dismiss": "Dismiss",

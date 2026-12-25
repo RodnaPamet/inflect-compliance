@@ -433,7 +433,7 @@ export function draftToBody(d: RuleDraft, opts: { includeProject: boolean }): Ru
 /** A cycle is a team's, so only the workspace's rules hear one start or end. */
 export const triggerIsWorkspaceOnly = (event: string): boolean => event === 'CYCLE_STARTED' || event === 'CYCLE_COMPLETED';
 
-export type DraftProblem = 'name' | 'trigger' | 'triggerNeedsWorkspace' | 'schedule' | 'action' | 'conditionsNeedItem' | 'actionNeedsItem' | 'rolesNeedItem' | 'createElsewhere' | 'chatChannel';
+export type DraftProblem = 'name' | 'trigger' | 'triggerNeedsWorkspace' | 'schedule' | 'action' | 'conditionsNeedItem' | 'actionNeedsItem' | 'rolesNeedItem' | 'createElsewhere' | 'chatChannel' | 'agent';
 
 /** What stops the form from saving, by its message key under `builder.problems`. */
 export function draftProblems(d: RuleDraft): DraftProblem[] {
@@ -444,6 +444,7 @@ export function draftProblems(d: RuleDraft): DraftProblem[] {
     if (!scheduleHolds(d)) out.push('schedule');
     const channelMissing = d.channelWanted === true && d.actionType === 'NOTIFY' && d.notify.chatChannelIds.length === 0;
     if (channelMissing) out.push('chatChannel');
+    else if (d.actionType === 'HAND_TO_AGENT' && !d.handToAgent.agentId) out.push('agent');
     else if (!draftAction(d)) out.push('action');
     if (d.actionType === 'CREATE_WORK_ITEM' && d.projectId && d.createItem.projectId && d.createItem.projectId !== d.projectId) out.push('createElsewhere');
     if (d.triggerEvent && !triggerHasItem(d.triggerEvent)) {

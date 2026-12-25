@@ -17,6 +17,8 @@
  *      comment, and never what they wrote (A28c).
  *   9. In the Activity, what an automation rule did names the rule, a link only
  *      for a reader of rules (A35e).
+ *  10. A comment that asked an agent and the agent's session lead to each other,
+ *      with the focus (6.3d).
  */
 import * as React from 'react';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -61,6 +63,7 @@ jest.mock('@/lib/tenant-context-provider', () => ({
     ...jest.requireActual('@/lib/tenant-context-provider'),
     useTenantContext: () => ({ tenantSlug: 'acme', userId: 'u-ana' }),
     useCurrentUserId: () => 'u-ana',
+    usePermissions: () => jest.requireActual('@/lib/permissions').getPermissionsForRole('EDITOR'),
     useTenantHref: () => (path: string) => `/t/acme${path}`,
     useTenantApiUrl: () => (path: string) => `/api/t/acme${path}`,
 }));
@@ -194,6 +197,10 @@ beforeEach(() => {
     global.fetch = fetchMock as unknown as typeof fetch;
 });
 
+afterEach(() => {
+    delete mockReads['/pm/work-items/w-1/delegate'];
+});
+
 describe('the PM work-item detail', () => {
     it('shows the key, state, title, description and properties', () => {
         renderSheet();
@@ -298,6 +305,47 @@ describe('the PM work-item detail', () => {
         expect(within(items[0] as HTMLElement).getByRole('button', { name: 'Delete' })).toBeInTheDocument();
         expect(within(items[1] as HTMLElement).queryByRole('button', { name: 'Edit' })).toBeNull();
         expect(within(items[1] as HTMLElement).queryByRole('button', { name: 'Delete' })).toBeNull();
+    });
+
+    it('leads from a comment that asked an agent to its session on the Overview and back, with the focus (6.3d)', async () => {
+        const session = (id: string, commentId: string, over: Record<string, unknown> = {}) => ({
+            id, agent: { id: 'ag-1', name: 'Helper' }, status: 'ACTIVE', startedByUserId: 'u-ana', createdAt: '2026-12-18T11:00:00.000Z', pickedUpAt: null, lastSignAt: null, endedAt: null, endReason: null, endedByUserId: null,
+            entries: [{ id: `e-${id}`, seq: 1, kind: 'PROMPT', authorUserId: 'u-ana', text: `Said in ${commentId}`, proposalId: null, commentId, commentDeleted: false, createdAt: '2026-12-18T11:00:00.000Z' }],
+            earlierEntries: 0, runsHere: false, run: null, startRefusal: null, ...over,
+        });
+        mockReads['/pm/work-items/w-1/delegate'] = {
+            delegate: { id: 'ag-1', name: 'Helper', ready: true },
+            sessions: [session('se-2', 'c-mine'), session('se-1', 'c-theirs', { status: 'COMPLETE', endReason: 'FINISHED', endedAt: '2026-12-18T10:45:00.000Z' })],
+            affordances: { delegate: true, steer: true },
+        };
+        renderSheet();
+        const [mine, theirs] = (mockReads['/pm/work-items/w-1/comments'] as { items: Array<Record<string, unknown>> }).items;
+        mine!.askedAgent = { id: 'ag-1', name: 'Helper', sessionId: 'se-2' };
+        theirs!.askedAgent = { id: 'ag-1', name: 'Helper', sessionId: 'se-1' };
+        const tab = (name: string) => act(async () => void fireEvent.click(screen.getByRole('radio', { name })));
+        const press = (within_: HTMLElement, name: string) => act(async () => void fireEvent.click(within(within_).getByRole('button', { name })));
+        const commentOf = (said: string) => screen.getByText(said).closest('li')!;
+
+        await tab('Comments');
+        await press(commentOf('Mine'), 'Open the agent session');
+        // The one at work is the section itself.
+        const panel = await screen.findByRole('region', { name: 'Agent session' });
+        await waitFor(() => expect(panel).toHaveFocus());
+        expect(screen.getByRole('radio', { name: 'Overview' })).toBeChecked();
+        await press(within(panel).getByText('Said in c-mine').closest('li')!, 'Open the comment');
+        await waitFor(() => expect(commentOf('Mine')).toHaveFocus());
+        // It takes the focus for this once: a click on a comment later moves nothing.
+        act(() => commentOf('Mine').blur());
+        expect(commentOf('Mine')).not.toHaveAttribute('tabindex');
+
+        // An earlier session is opened to be read.
+        await press(commentOf('Theirs'), 'Open the agent session');
+        const earlier = (await screen.findByText('Said in c-theirs')).closest('details')!;
+        await waitFor(() => expect(earlier.querySelector('summary')).toHaveFocus());
+        expect(earlier.open).toBe(true);
+        // Another tab opened by hand leads nowhere.
+        await tab('Comments');
+        expect(document.activeElement?.closest('li')).toBeNull();
     });
 
     it('names a linked page by its title or as one the reader may not see, never by its id, and lists the pages and canvases that name the item (A26c, A30a)', async () => {
