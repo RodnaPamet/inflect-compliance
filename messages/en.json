@@ -365,7 +365,8 @@
       "pmRoadmap": "Roadmap",
       "pmGoals": "Goals",
       "pmInitiatives": "Initiatives",
-      "pmWebhooks": "Webhooks"
+      "pmWebhooks": "Webhooks",
+      "pmNotificationPreferences": "Notification preferences"
     },
     "sections": {
       "accessReviews": "Access reviews",
@@ -21400,6 +21401,11 @@
       "PM_WORK_ITEM_WAITING_ON_DUE_TODAY": "Waiting on you: due today",
       "PM_WORK_ITEM_MENTIONED_COMMENT": "You were mentioned",
       "PM_WORK_ITEM_MENTIONED_DESCRIPTION": "You were mentioned",
+      "PM_WORK_ITEM_COMMENTED": "New comment on a watched work item",
+      "PM_EMAIL_COMMENT_NOT_POSTED_UNVERIFIED": "Your email reply was not posted",
+      "PM_EMAIL_COMMENT_NOT_POSTED_NOT_ALLOWED": "Your email reply was not posted",
+      "PM_EMAIL_COMMENT_NOT_POSTED_ITEM_UNAVAILABLE": "Your email reply was not posted",
+      "PM_EMAIL_COMMENT_NOT_POSTED_NO_CONTENT": "Your email reply was not posted",
       "PM_WORK_ITEM_REVIEW_REQUESTED": "Review requested",
       "PM_WORK_ITEM_REVIEW_STALLED": "Review step has no reviewers left",
       "PM_WORK_ITEM_REVIEW_DUE_TODAY": "Review due",
@@ -21446,6 +21452,11 @@
       "PM_WEBHOOK_HELD_FAILURES": "Webhook on hold",
       "PM_WEBHOOK_HELD_PROJECT": "Webhook on hold",
       "PM_WEBHOOK_HELD_URL": "Webhook on hold",
+      "PM_CHAT_CONNECTION_STOPPED": "Slack is disconnected",
+      "PM_CHAT_CHANNEL_REMOVED": "Automation posts to a Slack channel stopped",
+      "PM_CHAT_CHANNEL_REMOVED_GONE": "Automation posts to a Slack channel stopped",
+      "PM_CHAT_CHANNEL_REMOVED_ARCHIVED": "Automation posts to a Slack channel stopped",
+      "PM_CHAT_CHANNEL_REMOVED_SHARED": "Automation posts to a Slack channel stopped",
       "PM_AUTOMATION_NOTICE": "Automation notice",
       "PM_AUTOMATION_RULE_HELD_FAILURES": "Automation rule on hold",
       "PM_AUTOMATION_RULE_HELD_PROJECT": "Automation rule on hold",
@@ -21713,8 +21724,20 @@
       "CALENDAR_CONNECT_FAILED": "Personal calendar connection failed",
       "CALENDAR_CONNECTED": "Personal calendar connected",
       "CALENDAR_DISCONNECTED": "Personal calendar disconnected",
+      "CHAT_CONNECTED": "Slack connected",
+      "CHAT_DISCONNECTED": "Slack disconnected",
+      "CHAT_TORN_DOWN": "Slack connection removed",
+      "CHAT_STOPPED": "Slack stopped the connection",
+      "CHAT_CHANNEL_ADDED": "Slack channel added",
+      "CHAT_CHANNEL_REMOVED": "Slack channel removed",
+      "CHAT_CHANNEL_SHARED": "Slack channel shared outside",
+      "CHAT_ACCOUNT_LINKED": "Slack account linked",
+      "CHAT_ACCOUNT_UNLINKED": "Slack account unlinked",
+      "CHAT_ACCOUNTS_ENDED": "Linked Slack accounts ended",
       "CLIENT_LEVEL_CHANGED": "Client level changed",
       "COMMENT_ADDED": "Comment added",
+      "COMMENT_EMAIL_POSTED": "Comment posted from an email reply",
+      "EMAIL_COMMENTS_PURGED": "Received email replies purged",
       "COMMENT_EDITED": "Comment edited",
       "COMMENT_REMOVED": "Comment removed",
       "CONTROL_APPLICABILITY_CHANGED": "Control applicability changed",
@@ -22453,6 +22476,7 @@
       "ELECTRICAL_EQUIPMENT_UPDATED": "Equipment in the library changed",
       "ELECTRICAL_EQUIPMENT_DELETED": "Equipment removed from the library",
       "ELECTRICAL_EQUIPMENT_IMPORTED": "Equipment list imported",
+      "ELECTRICAL_PACK_PDF_FILED": "Electrical design's documentation pack filed as a PDF",
       "TIMESHEET_SUBMITTED": "Timesheet submitted",
       "TIMESHEET_WITHDRAWN": "Timesheet taken back",
       "TIMESHEET_APPROVED": "Timesheet approved",
@@ -23179,6 +23203,11 @@
       "intake_follow_up": "Intake follow-up",
       "intake_blocked_sender": "Blocked intake sender",
       "intake_inbound_email": "Inbound intake email",
+      "email_comment_address": "Reply address for comments",
+      "inbound_comment_email": "Emailed reply to a comment",
+      "chat_connection": "Slack connection",
+      "chat_channel": "Slack channel",
+      "chat_identity": "Linked Slack account",
       "checklist": "Checklist",
       "checklist_version": "Checklist version",
       "checklist_section": "Checklist section",
@@ -24059,6 +24088,11 @@
       "PM_WORK_ITEM_WAITING_ON_DUE_TODAY": "{label} is waiting on you and is due today.",
       "PM_WORK_ITEM_MENTIONED_COMMENT": "{who} mentioned you in a comment on {label}.",
       "PM_WORK_ITEM_MENTIONED_DESCRIPTION": "{who} mentioned you in the description of {label}.",
+      "PM_WORK_ITEM_COMMENTED": "{who} commented on {label}.",
+      "PM_EMAIL_COMMENT_NOT_POSTED_UNVERIFIED": "Your email reply to {label} could not be posted. Your email could not be verified as sent by you. Comment in Islestone instead.",
+      "PM_EMAIL_COMMENT_NOT_POSTED_NOT_ALLOWED": "Your email reply to {label} could not be posted. You can no longer comment on it.",
+      "PM_EMAIL_COMMENT_NOT_POSTED_ITEM_UNAVAILABLE": "Your email reply to {label} could not be posted. The item is deleted or its project is archived.",
+      "PM_EMAIL_COMMENT_NOT_POSTED_NO_CONTENT": "Your email reply to {label} could not be posted. No text was found above the quoted email.",
       "PM_WORK_ITEM_REVIEW_REQUESTED": "{who} asks you to review {label}, step \"{step}\".",
       "PM_WORK_ITEM_REVIEW_STALLED": "The review step \"{step}\" of {label} has nobody left to respond: skip it, add a reviewer or withdraw the round.",
       "PM_WORK_ITEM_REVIEW_DUE_TODAY": "Your review of {label}, step \"{step}\", is due today.",
@@ -24105,6 +24139,11 @@
       "PM_WEBHOOK_HELD_FAILURES": "The webhook \"{webhook}\" ({host}) is on hold: for three days its deliveries only failed. It receives nothing until somebody turns it on again.",
       "PM_WEBHOOK_HELD_PROJECT": "The webhook \"{webhook}\" ({host}) is on hold: its project is archived or deleted. It receives nothing until somebody turns it on again.",
       "PM_WEBHOOK_HELD_URL": "The webhook \"{webhook}\" ({host}) is on hold: its address is not a public https address. It receives nothing until somebody turns it on again.",
+      "PM_CHAT_CONNECTION_STOPPED": "Slack no longer accepts the connection to \"{slack}\": the app was removed there, or its access ended. Connect Slack again to use it.",
+      "PM_CHAT_CHANNEL_REMOVED": "Islestone is no longer in a Slack channel that automation rules post to, so nothing is posted there. Invite it and add the channel again, or change the rules.",
+      "PM_CHAT_CHANNEL_REMOVED_GONE": "Slack no longer finds a channel that automation rules post to, so nothing is posted there. Change the rules that name it.",
+      "PM_CHAT_CHANNEL_REMOVED_ARCHIVED": "A Slack channel that automation rules post to was archived, so nothing is posted there. Change the rules that name it.",
+      "PM_CHAT_CHANNEL_REMOVED_SHARED": "A Slack channel that automation rules post to is shared with another organisation, so nothing is posted there. Change the rules that name it.",
       "PM_AUTOMATION_NOTICE": "{words} (rule \"{rule}\")",
       "PM_AUTOMATION_RULE_HELD_FAILURES": "The rule \"{rule}\" is on hold: it failed ten times in a row.",
       "PM_AUTOMATION_RULE_HELD_PROJECT": "The rule \"{rule}\" is on hold: its project is archived or deleted.",
@@ -24114,6 +24153,7 @@
       "PM_AUTOMATION_AUTHOR_LEFT_MORE": "The person who made the rules {rules} and {count} more left this workspace. The rules keep running.",
       "PM_AUTOMATION_AUTHOR_LEFT": "The person who made the rules {rules} left this workspace. The rules keep running.",
       "pmSomebody": "Someone",
+      "pmAWorkItem": "a work item",
       "pmDetail": {
         "commented": "new comment",
         "attached": "new attachment",
@@ -31553,6 +31593,7 @@
           "source": "Imported from {kind}",
           "sourceKey": "Imported from {kind} as {key}",
           "change": "In {kind}: {field} from {from} to {to}",
+          "changed": "In {kind}: {field} changed",
           "empty": "nothing",
           "someone": "someone",
           "more": "Show more changes"
@@ -31610,6 +31651,11 @@
             "title": "Calendar sync",
             "body": "Whether members may sync their open items and their projects' milestones to their own Google or Outlook calendar.",
             "open": "Manage calendar sync"
+          },
+          "chat": {
+            "title": "Chat",
+            "body": "The Slack workspaces members create work items from and see previews in, who linked an account, and the channels automation rules post to.",
+            "open": "Manage chat"
           },
           "timeTracking": {
             "title": "Time tracking",
@@ -31784,6 +31830,7 @@
           "workingCalendars": "Working calendars",
           "recipientLists": "Recipient lists",
           "calendarSync": "Calendar sync",
+          "chat": "Chat",
           "timeTracking": "Time tracking",
           "workload": "Workload",
           "files": "Files",
@@ -33824,6 +33871,13 @@
             "description": "{who} mentioned you in the description of a work item:",
             "somebody": "Someone"
           },
+          "commented": {
+            "subject": "New comment on {label}",
+            "heading": "New comment",
+            "line": "{who} commented on a work item you watch:",
+            "reply": "Reply to this email to comment. Write your reply above the quoted email.",
+            "unknownPerson": "someone"
+          },
           "pageMentioned": {
             "subject": "Mentioned on the page {label}",
             "line": "{who} mentioned you on a page:",
@@ -33889,6 +33943,7 @@
           "PM_WORK_ITEM_REVIEW_COMPLETED": "Reviews completed",
           "PM_WORK_ITEM_REVIEW_DUE": "Reviews due",
           "PM_WORK_ITEM_WATCH_UPDATE": "Watched work items",
+          "PM_WORK_ITEM_COMMENTED": "Comments on watched work items",
           "PM_WORK_ITEM_DUE": "Due dates",
           "PM_PAGE_MENTIONED": "Mentioned you on a page",
           "PM_PAGE_COMMENTED": "Comments on pages you watch",
@@ -33900,11 +33955,14 @@
           "PM_TIMESHEET_REMINDER": "Your timesheet to submit",
           "PM_TIME_OFF_CHANGED_BY_OTHER": "Your time off changed by somebody else",
           "PM_CALENDAR_CHANGE_NOT_APPLIED": "Calendar changes not applied",
+          "PM_EMAIL_COMMENT_NOT_POSTED": "Email replies not posted",
           "PM_FILE_QUARANTINED": "Files quarantined",
           "PM_FILE_UNCHECKED": "Files that could not be checked",
           "PM_IMPORT_COMPLETED": "Your import finished",
           "PM_IMPORT_FAILED": "Your import stopped with a failure",
           "PM_WEBHOOK_HELD": "Webhooks put on hold",
+          "PM_CHAT_CONNECTION_STOPPED": "Slack disconnected",
+          "PM_CHAT_CHANNEL_REMOVED": "Slack channels rules can no longer post to",
           "PM_AUTOMATION_NOTICE": "Notices from automation rules",
           "PM_AUTOMATION_RULE_HELD": "Automation rules put on hold",
           "PM_AUTOMATION_LIMIT_REACHED": "Automation limits reached",
@@ -34973,6 +35031,9 @@
           "filterCondition": "{field} {operator} {value}",
           "actionUnreadable": "An action that cannot be read",
           "notify": "Notify {who}",
+          "notifyChannels": "Notify {who} and post to {channels}",
+          "postToChannels": "Post to {channels}",
+          "aChatChannel": "a Slack channel",
           "createFromTemplate": "Create a work item from a template in {project}",
           "createItem": "Create \"{title}\" in {project}",
           "setTo": "Set the {field} to {name}",
@@ -35131,7 +35192,7 @@
           "pm_work_items_assign": "assign work items",
           "pm_work_items_comment": "comment on work items",
           "pm_work_items_create": "create work items",
-          "pm_integrations_manage": "manage webhooks"
+          "pm_integrations_manage": "manage integrations"
         },
         "hold": {
           "REPEATED_FAILURES": "It failed ten times in a row. Turn it on again once its cause is fixed.",
@@ -35321,6 +35382,7 @@
           "useNamed": "Use {name}",
           "categories": {
             "notices": "Notices",
+            "channels": "Slack channels",
             "assignment": "Assignment",
             "reviews": "Reviews",
             "checklists": "Checklists"
@@ -35340,6 +35402,16 @@
               "name": "Flag new urgent items",
               "description": "When an urgent work item is created, notify its assignee and watchers.",
               "text": "Urgent: {key} {title}"
+            },
+            "newItemsToChannel": {
+              "name": "Post new work items to a channel",
+              "description": "When a work item is created, post it to a Slack channel. Choose the channel, and a project if only its items are wanted.",
+              "text": "New: {key} {title}"
+            },
+            "doneToChannel": {
+              "name": "Post finished work items to a channel",
+              "description": "When a work item moves to a Done state, post it to a Slack channel. Choose the channel.",
+              "text": "Done: {key} {title}"
             },
             "unassignedToCreator": {
               "name": "Assign new items to their creator",
@@ -35397,6 +35469,11 @@
           "pickPeople": "Choose people…",
           "lists": "Recipient lists",
           "pickLists": "Choose lists…",
+          "channels": "Slack channels",
+          "pickChannels": "Choose channels…",
+          "channelsHint": "The words are also posted to these channels, at most {max}, with the work item's key, title, state, assignee, due date and project. A channel is added from Slack.",
+          "channelStopped": "#{name} (takes no posts)",
+          "channelsNeedKey": "This rule also posts to Slack channels. Only someone who manages integrations can change it, while Slack is connected.",
           "createProject": "In project",
           "pickProject": "Choose a project…",
           "template": "Item template",
@@ -35464,6 +35541,7 @@
             "trigger": "A trigger.",
             "triggerNeedsWorkspace": "This trigger is heard by a workspace rule only: choose another, or no project.",
             "action": "The action's required fields.",
+            "chatChannel": "A Slack channel to post to.",
             "conditionsNeedItem": "This trigger names no work item: remove the conditions.",
             "actionNeedsItem": "This trigger names no work item: choose Notify, Call webhook or Create work item.",
             "rolesNeedItem": "This trigger names no work item: notify people or lists, not roles.",
@@ -35779,6 +35857,181 @@
         },
         "recentPages": "Many page texts and page comments match: showing the best of the most recent ones. Page titles are searched in full."
       },
+      "chat": {
+        "slack": {
+          "form": {
+            "title": "Create work item",
+            "submit": "Create",
+            "close": "Cancel",
+            "project": "Project",
+            "projectPlaceholder": "Choose a project",
+            "type": "Type",
+            "typePlaceholder": "Choose a type",
+            "titleField": "Title",
+            "description": "Description",
+            "linksBack": "The work item will link back to this message.",
+            "asYou": "The work item is created in Islestone as you.",
+            "createdTitle": "Work item created",
+            "done": "Done"
+          },
+          "answers": {
+            "created": "{key} created: {title}",
+            "linkPrompt": "Link your Islestone account to use Islestone from Slack.",
+            "linkLabel": "Link your account",
+            "notActive": "Your membership in the workspace is not active, so nothing was done.",
+            "notAllowed": "You do not have permission to do this in Islestone.",
+            "projectsNone": "There is no project in Islestone you can create work items in.",
+            "unknownPerson": "Slack user",
+            "failed": "Islestone could not do this. Try again, or do it in Islestone.",
+            "chooseProject": "Choose a project.",
+            "chooseType": "Choose a type.",
+            "titleNeeded": "Give the work item a title.",
+            "busy": "Islestone is busy. Try again in a moment.",
+            "fieldsMissing": "This type needs fields this form does not have. Choose another type, or create the work item in Islestone.",
+            "descriptionHidden": "This type has no description. Clear it, or choose another type.",
+            "projectArchived": "This project is archived.",
+            "projectGone": "This project or type is no longer available to you.",
+            "invalid": "Islestone could not accept this. Check the type, the title and the description.",
+            "notConnected": "This Slack workspace is not connected to Islestone.",
+            "help": "\"/islestone new\" and a title opens the form to create a work item. \"/islestone link\" links your Islestone account. \"/islestone channel add\" and \"/islestone channel remove\", in a channel, let automation rules post there or stop them. \"Create work item\" on a message's menu creates one from that message.",
+            "channelAdded": "Islestone may now post to this channel. An Owner or Admin chooses it in an automation rule's Notify action.",
+            "channelAlreadyAdded": "This channel is already added to Islestone.",
+            "channelNotAChannel": "Run \"/islestone channel add\" in the channel you want Islestone to post to.",
+            "channelInviteFirst": "Invite Islestone to this channel first (\"/invite @Islestone\"), then run \"/islestone channel add\" again.",
+            "channelShared": "This channel is shared with another organisation, so Islestone does not post to it.",
+            "channelArchived": "This channel is archived.",
+            "channelLimit": "This workspace already has as many Slack channels as it can. Remove one in the Islestone settings first.",
+            "channelNotAllowed": "Only someone who manages integrations in Islestone can add and remove channels.",
+            "channelRemoved": "Islestone will no longer post to this channel.",
+            "channelNotAdded": "This channel is not added to Islestone."
+          },
+          "preview": {
+            "open": "Open in Islestone",
+            "state": "Status: {state}",
+            "assignee": "Assignee: {name}",
+            "unassigned": "Unassigned",
+            "due": "Due {date}",
+            "undated": "No due date",
+            "project": "Project {key}",
+            "linkPrompt": "Link your Islestone account to show previews of work items you can see."
+          }
+        },
+        "settings": {
+          "title": "Chat",
+          "description": "Connect Slack so members can create work items from messages and see previews of links to work items, and automation rules can post to channels.",
+          "closed": "Slack is not available on this deployment.",
+          "managersOnly": "Only Owners and Admins can see and change chat connections.",
+          "standing": "Each member links their own Slack account. Everything done from Slack is done as that member, with their permissions.",
+          "loadFailed": "The chat connections could not be loaded.",
+          "loading": "Loading…",
+          "connect": "Connect Slack",
+          "atLimit": "The workspace has its {limit} Slack connections. Disconnect one to connect another.",
+          "empty": "No Slack workspace connected yet",
+          "stateLabel": "Status",
+          "state": {
+            "CONNECTED": "Connected",
+            "DISCONNECTING": "Disconnecting",
+            "REMOVED_AT_PROVIDER": "Stopped in Slack",
+            "UNINSTALLED_AT_PROVIDER": "Removed in Slack",
+            "TOKEN_REFUSED": "Access revoked in Slack"
+          },
+          "stoppedHelp": "Nothing can be done from this Slack workspace now. Connect Slack again to use it. Members keep their linked accounts.",
+          "connectedLabel": "Connected",
+          "lastActivityLabel": "Last activity",
+          "neverActive": "None yet",
+          "showLinked": "Linked accounts ({count})",
+          "showLinkedOf": "Linked accounts ({count}) in {name}",
+          "hideLinked": "Hide linked accounts",
+          "hideLinkedOf": "Hide linked accounts in {name}",
+          "linkedOf": "Linked accounts in {name}",
+          "linkedEmpty": "No member has linked an account yet",
+          "linkedLoadFailed": "The linked accounts could not be loaded.",
+          "formerMember": "A former member",
+          "lastActed": "last used {when}",
+          "neverActed": "not used yet",
+          "removeLink": "Remove",
+          "removeLinkOf": "Remove the linked account of {name}",
+          "loadMore": "Load more",
+          "disconnectBody": "Disconnecting removes Islestone from this Slack workspace and removes every member's linked account and every channel rules post to. Work items already created stay.",
+          "disconnect": "Disconnect",
+          "disconnectOf": "Disconnect {name}",
+          "outcome": {
+            "connected": "Slack is connected.",
+            "declined": "Slack was not connected: the install was cancelled.",
+            "failed": "Slack could not be connected. Try again.",
+            "refused": "Slack refused the install. Try again.",
+            "in_use": "This Slack workspace is already connected to another Islestone workspace.",
+            "org_install": "An install for a whole Slack Enterprise organisation is not supported. Install it in one Slack workspace.",
+            "limit": "This workspace already has as many Slack connections as it can.",
+            "disconnecting": "This Slack workspace is still being disconnected. Try again in a few minutes.",
+            "wrong_app": "That install was of another Slack app."
+          },
+          "channels": {
+            "title": "Channels rules post to",
+            "body": "Automation rules can post to these Slack channels from their Notify action. To add one, invite Islestone to it in Slack (\"/invite @Islestone\") and run \"/islestone channel add\" there. You need a linked account and the permission to manage integrations. A channel shared with another organisation is never added.",
+            "loadFailed": "The Slack channels could not be loaded.",
+            "empty": "No channel added yet",
+            "name": "#{name}",
+            "state": {
+              "POSTING": "Rules can post here",
+              "SHARED_OUTSIDE": "Shared with another organisation: nothing is posted",
+              "CONNECTION_STOPPED": "Its Slack connection is stopped: nothing is posted",
+              "NOT_IN_CHANNEL": "Islestone is not in the channel: nothing is posted",
+              "CHANNEL_NOT_FOUND": "Slack no longer finds the channel: nothing is posted",
+              "ARCHIVED": "Archived in Slack: nothing is posted"
+            },
+            "addedBy": "Added by {name}, {when}",
+            "formerMember": "a former member",
+            "rulesUnset": "No rule posts here yet",
+            "rules": "{count, plural, one {# rule posts here} other {# rules post here}}: {where}",
+            "workspaceRules": "the workspace's rules",
+            "elsewhere": "projects you cannot see",
+            "remove": "Remove",
+            "removeOf": "Remove the channel {name}"
+          }
+        },
+        "accounts": {
+          "title": "Linked accounts",
+          "description": "Link your Slack account so you can create work items from Slack and see previews of links, as yourself.",
+          "loadingAria": "Loading your linked accounts",
+          "closed": "Slack is not available on this deployment.",
+          "loadFailed": "Your linked accounts could not be loaded.",
+          "loading": "Loading…",
+          "whatHeading": "What a link lets Slack do",
+          "whatCreate": "Create work items from a message or with /islestone new, as you, in projects you can create in.",
+          "whatPreview": "Show previews of links to work items you can see, in channels that belong to your organisation.",
+          "whatElse": "Nothing else: no comments, assignments, status changes, reviews or time from Slack.",
+          "empty": "No Slack workspace is connected to this workspace yet. An Owner or Admin connects one in the Islestone settings, under Chat.",
+          "slackWorkspace": "Slack: {name}",
+          "linkedSince": "Linked since {when}",
+          "unlink": "Unlink",
+          "unlinkOf": "Unlink your account in {name}",
+          "stopped": "This Slack workspace is not connected now.",
+          "unlinkedState": "Your Slack account is not linked.",
+          "link": "Link",
+          "linkOf": "Link your account in {name}",
+          "linkBody": "Link your Slack account to use Islestone from Slack.",
+          "open": "Open linked accounts",
+          "outcome": {
+            "linked": "Your Slack account is linked.",
+            "declined": "Your Slack account was not linked: the sign-in was cancelled.",
+            "failed": "Your Slack account could not be linked. Try again.",
+            "refused": "Slack could not confirm your sign-in. Try again.",
+            "in_use": "That Slack account is linked to another member.",
+            "already_linked": "You have already linked another Slack account in that Slack workspace. Unlink it first.",
+            "not_connected": "You signed in to a Slack workspace that is not connected to this workspace."
+          }
+        },
+        "web": {
+          "disconnected": "Disconnecting {name}",
+          "removedLink": "Removed the linked account of {name}",
+          "removedChannel": "Removed the channel {name}",
+          "formerMember": "a former member",
+          "unlinked": "Unlinked your account in {name}",
+          "undo": "Undo",
+          "failed": "That did not work. Try again."
+        }
+      },
       "hereNow": {
         "label": "Here now",
         "viewing": "Viewing",
@@ -35796,6 +36049,53 @@
         "pausedTooltip": "Changes from others appear when the connection returns"
       },
       "electrical": {
+        "panel": {
+          "label": "Electrical design",
+          "paletteHeading": "Symbols",
+          "conductorTool": "Conductor",
+          "conductorHint": "Drag from one terminal to another to draw a conductor; an end dropped on a terminal is joined to it.",
+          "view": "Show the symbols, the checks or the tables",
+          "viewSymbols": "Symbols",
+          "viewChecks": "Checks",
+          "viewTables": "Tables",
+          "titleBlock": "Title block"
+        },
+        "inspector": {
+          "heading": "Inspector",
+          "nothingSelected": "Select a symbol, a conductor or an array layout to see its values.",
+          "selectOne": "Select one symbol, conductor or array layout to see its values.",
+          "conductor": "Conductor",
+          "designation": "Designation",
+          "designationHint": "How the drawing names it, such as INV1 or W3.",
+          "turn": "Turn a quarter",
+          "route": "Route",
+          "system": "System",
+          "neededForChecks": "Needed for checks",
+          "missingForChecks": "{count, plural, one {# value the checks need is not filled in.} other {# values the checks need are not filled in.}}",
+          "notSet": "Not set",
+          "outOfRange": "Between {min} and {max} {unit}.",
+          "wholeNumber": "A whole number.",
+          "notANumber": "A number, such as 12.5.",
+          "titleBlock": "Title block",
+          "arrayLayout": "Array layout"
+        },
+        "equipment": {
+          "heading": "Equipment library",
+          "copiedFrom": "Values copied from {name}.",
+          "gone": "The library entry these values came from has been removed. The values stay as they are.",
+          "loadFailed": "The library entry could not be read.",
+          "loading": "Reading the library entry…",
+          "differs": "{count, plural, one {# value differs from the library entry.} other {# values differ from the library entry.}}",
+          "update": "Update from library",
+          "pick": "From the library",
+          "pickOther": "Pick another from the library",
+          "pickHint": "Copies the entry's values onto this symbol.",
+          "empty": "The library holds none yet",
+          "choose": "Choose equipment",
+          "search": "Search manufacturers and models…",
+          "noMatch": "No equipment matches",
+          "failed": "The entry could not be read. Try again."
+        },
         "symbols": {
           "pv-module": "PV module",
           "pv-string": "PV string",
@@ -35977,10 +36277,17 @@
           "pct": "%"
         },
         "options": {
-          "inverterKind": {
-            "string": "String",
-            "central": "Central",
-            "micro": "Micro"
+          "system": {
+            "DC": "DC",
+            "AC1": "AC single-phase",
+            "AC3": "AC three-phase",
+            "PE": "Protective earth",
+            "DATA": "Data",
+            "MV": "Medium voltage"
+          },
+          "acSystem": {
+            "AC1": "Single-phase",
+            "AC3": "Three-phase"
           },
           "acConnection": {
             "AC1": "Single-phase",
@@ -35993,6 +36300,11 @@
           "changeoverKind": {
             "manual": "Manual",
             "automatic": "Automatic"
+          },
+          "inverterKind": {
+            "string": "String",
+            "central": "Central",
+            "micro": "Micro"
           },
           "requiredRcdType": {
             "none": "None"
@@ -36043,18 +36355,6 @@
           "metering": {
             "yes": "Yes",
             "no": "No"
-          },
-          "acSystem": {
-            "AC1": "Single-phase",
-            "AC3": "Three-phase"
-          },
-          "system": {
-            "DC": "DC",
-            "AC1": "AC single-phase",
-            "AC3": "AC three-phase",
-            "PE": "Protective earth",
-            "DATA": "Data",
-            "MV": "Medium voltage"
           }
         },
         "designBasis": {
@@ -36363,10 +36663,13 @@
         "plan": {
           "heading": "Plan",
           "arrayLayout": "Array layout",
+          "addUnderlay": "Add underlay",
+          "unlockUnderlay": "Unlock {count, plural, one {# underlay} other {# underlays}}",
+          "lockUnderlay": "Lock {count, plural, one {# underlay} other {# underlays}}",
           "unscaled": "No scale set: array layouts are drawn not to scale.",
           "scaleIs": "{value} canvas units are one metre.",
           "setScale": "Set scale",
-          "setScaleHint": "Draw one line across something whose length you know, such as a roof edge, then type its length.",
+          "setScaleHint": "Draw one line across something whose length you know, such as a roof edge on the underlay, then type its length.",
           "measured": "The line is {units} canvas units long.",
           "length": "Its real length",
           "lengthRefused": "That length gives a scale outside what a drawing takes.",
@@ -36389,57 +36692,123 @@
           "searchLabel": "Find a work item",
           "linkSubmit": "Link"
         },
-        "panel": {
-          "label": "Electrical design",
-          "paletteHeading": "Symbols",
-          "conductorTool": "Conductor",
-          "conductorHint": "Drag from one terminal to another to draw a conductor; an end dropped on a terminal is joined to it.",
-          "view": "Show the symbols, the checks or the tables",
-          "viewSymbols": "Symbols",
-          "viewChecks": "Checks",
-          "viewTables": "Tables",
-          "titleBlock": "Title block"
+        "print": {
+          "open": "Print view",
+          "notice": "The tables are read from the drawing's values. They are not a design verification; a qualified designer must check the design before it is built.",
+          "drawing": "Single-line diagram",
+          "withoutTitleBlock": "This drawing has no title block.",
+          "marginApplied": "Conductor lengths include a {margin} % margin, rounded up to whole metres."
         },
-        "inspector": {
-          "heading": "Inspector",
-          "nothingSelected": "Select a symbol, a conductor or an array layout to see its values.",
-          "selectOne": "Select one symbol, conductor or array layout to see its values.",
-          "conductor": "Conductor",
-          "designation": "Designation",
-          "designationHint": "How the drawing names it, such as INV1 or W3.",
-          "turn": "Turn a quarter",
-          "route": "Route",
-          "system": "System",
-          "neededForChecks": "Needed for checks",
-          "missingForChecks": "{count, plural, one {# value the checks need is not filled in.} other {# values the checks need are not filled in.}}",
-          "notSet": "Not set",
-          "outOfRange": "Between {min} and {max} {unit}.",
-          "wholeNumber": "A whole number.",
-          "notANumber": "A number, such as 12.5.",
-          "titleBlock": "Title block",
-          "arrayLayout": "Array layout"
-        },
-        "equipment": {
-          "heading": "Equipment library",
-          "copiedFrom": "Values copied from {name}.",
-          "gone": "The library entry these values came from has been removed. The values stay as they are.",
-          "loadFailed": "The library entry could not be read.",
-          "loading": "Reading the library entry…",
-          "differs": "{count, plural, one {# value differs from the library entry.} other {# values differ from the library entry.}}",
-          "update": "Update from library",
-          "pick": "From the library",
-          "pickOther": "Pick another from the library",
-          "pickHint": "Copies the entry's values onto this symbol.",
-          "empty": "The library holds none yet",
-          "choose": "Choose equipment",
-          "search": "Search manufacturers and models…",
-          "noMatch": "No equipment matches",
-          "failed": "The entry could not be read. Try again."
+        "pack": {
+          "heading": "Documentation pack",
+          "open": "Documentation pack",
+          "notice": "This pack is arranged after the design documentation IEC 62446-1 asks for. It is not a declaration that the design, the installation or these documents conform to IEC 62446-1 or to any other standard. It holds only what the drawing and this canvas's files hold; what it does not hold is named at its end.",
+          "sections": {
+            "system": "System data",
+            "conversion": "Conversion and storage",
+            "protection": "Protective devices",
+            "earthing": "Earthing and bonding",
+            "grid": "Grid connection and metering",
+            "equipment": "Equipment list",
+            "datasheets": "Datasheets",
+            "missing": "Not in this pack"
+          },
+          "system": {
+            "modules": "PV modules",
+            "modulesUncounted": "{count, plural, one {# PV symbol has no module count and is not counted} other {# PV symbols have no module count and are not counted}}",
+            "moduleTypes": "Module types",
+            "strings": "Strings",
+            "peakPower": "DC peak power (modules × STC rating)",
+            "kwp": "kWp",
+            "partial": "(partial: a symbol on the drawing lacks a value this needs)",
+            "inverters": "Inverters",
+            "inverterPower": "Inverters' rated AC power, added up",
+            "batteries": "Batteries",
+            "absent": "None on the drawing"
+          },
+          "devices": {
+            "empty": "None on the drawing.",
+            "columns": {
+              "designation": "Designation",
+              "item": "Item",
+              "product": "Manufacturer and model",
+              "location": "Location",
+              "values": "Values"
+            }
+          },
+          "earthingConductors": {
+            "heading": "Protective earth conductors",
+            "empty": "There is no protective earth conductor on the drawing.",
+            "cable": "Cable"
+          },
+          "datasheets": {
+            "intro": "The files attached to this canvas. Attach each component's datasheet here to complete the pack.",
+            "empty": "No files are attached to this canvas.",
+            "columns": {
+              "name": "File",
+              "size": "Size",
+              "state": "State",
+              "sha256": "SHA-256"
+            },
+            "state": {
+              "available": "Available",
+              "checking": "Being checked",
+              "held": "Held"
+            }
+          },
+          "underlays": {
+            "heading": "Underlays",
+            "intro": "The drawing's underlay images, drawn behind it from their files' checked preview copies. One whose file is not available, or has no such copy, is not drawn and is named here.",
+            "columns": {
+              "number": "No.",
+              "name": "File",
+              "state": "In this pack"
+            },
+            "otherFile": "(not one of this canvas's files)",
+            "state": {
+              "drawn": "Drawn",
+              "checking": "Not drawn: being checked",
+              "held": "Not drawn: held",
+              "withoutPreview": "Not drawn: it has no checked preview copy",
+              "notThisCanvas": "Not drawn: not one of this canvas's files",
+              "overLimit": "Not drawn: past the PDF's limits of {max} underlays and {megabytes} MB of preview copies",
+              "unreadable": "Not drawn: its preview copy could not be read"
+            }
+          },
+          "missing": {
+            "mechanical": "Mechanical design (the mounting system and its structural calculations): the canvas does not hold it.",
+            "operation": "Operation and maintenance information: the canvas does not hold it.",
+            "tests": "Test results and commissioning records: these are recorded as checklist records, not in this pack. The string table's measured columns are left to fill in.",
+            "datasheets": "Datasheets of components whose files are not attached to this canvas.",
+            "underlays": "{count, plural, one {# underlay on the drawing is not drawn in this pack: see the drawing's underlays for why.} other {# underlays on the drawing are not drawn in this pack: see the drawing's underlays for why.}}"
+          },
+          "pdf": {
+            "fileName": "{title} – documentation pack.pdf",
+            "about": "About this pack",
+            "design": "Electrical design",
+            "savedAt": "Drawing last saved (UTC)",
+            "neverSaved": "The drawing has not been saved yet.",
+            "drawingHash": "The drawing's SHA-256",
+            "scale": "Drawn at {percent} % of the canvas's size.",
+            "nothingDrawn": "The drawing has nothing on it yet."
+          },
+          "panel": {
+            "heading": "Pack as a PDF",
+            "hint": "Made from the saved drawing, in the workspace's language, and kept with this canvas.",
+            "absent": "There is no PDF yet.",
+            "make": "Make PDF",
+            "makeAgain": "Make the PDF again",
+            "preparing": "The PDF is being prepared.",
+            "notMade": "The PDF was not made. Try again.",
+            "label": "The documentation pack's PDF",
+            "stale": "The drawing or one of its underlays has changed since this PDF was made.",
+            "failed": "The PDF could not be asked for. Try again."
+          }
         }
       },
       "import": {
         "title": "Import",
-        "description": "Bring work items in from a CSV file or a Jira Cloud project. Nothing is written until you start the import, and an import can be undone for 30 days.",
+        "description": "Bring work items in from a CSV file, a Jira Cloud project or a Linear team. Nothing is written until you start the import, and an import can be undone for 30 days.",
         "readOnly": "Running an import, and seeing the ones run, is for the people who manage these settings.",
         "closed": "Imports are not switched on for this deployment.",
         "fileHint": "A CSV file of at most 10 MB in UTF-8, UTF-16 or Windows-1251, with a header row. Jira's and Linear's CSV exports are recognised.",
@@ -36699,6 +37068,70 @@
             "defaultsHint": "Used for open items that Jira leaves empty, when a type requires the field."
           }
         },
+        "linear": {
+          "heading": "The Linear team",
+          "sourceRemoved": "The workspace was removed: this import can no longer read it.",
+          "staging": "Reading Linear: {count, plural, one {# issue} other {# issues}} so far…",
+          "readAgain": "Read Linear again",
+          "notImported": "Not imported: {initiatives, plural, one {# initiative} other {# initiatives}}, {trashed, plural, one {# issue in the trash} other {# issues in the trash}}, {reactions, plural, one {# reaction} other {# reactions}}, {external, plural, one {# link} other {# links}} to other services, {comments, plural, one {# comment} other {# comments}} past 1,000 an issue, {links, plural, one {# relation} other {# relations}} of types not imported",
+          "statuses": "Linear statuses",
+          "stateType": {
+            "triage": "Triage",
+            "backlog": "Backlog",
+            "unstarted": "To do",
+            "started": "In progress",
+            "completed": "Done",
+            "canceled": "Cancelled",
+            "duplicate": "Duplicate"
+          },
+          "defaultType": "Type for the issues",
+          "links": "Linear relations",
+          "linksHint": "Linear's Duplicate is suggested as Relates: marking a duplicate here cancels the item.",
+          "linkType": {
+            "blocks": "Blocks",
+            "related": "Related",
+            "duplicate": "Duplicate",
+            "similar": "Similar (Linear's own suggestion)"
+          },
+          "say": {
+            "keyPrefixHint": "Use the Linear team's own key to keep its issues' keys.",
+            "peopleHint": "Each person the team's issues name becomes a member, or nobody. An exact address match is suggested; you confirm it.",
+            "defaultTypeHint": "Linear issues have no type: each takes this one.",
+            "defaultsHint": "Used for open items that Linear leaves empty, when a type requires the field."
+          },
+          "code": {
+            "SOURCE_REFUSED": "Linear refused the API key",
+            "SOURCE_RATE_LIMITED": "Linear asked for a pause for too long",
+            "SOURCE_EGRESS_REFUSED": "Linear pointed to an address this product may not reach",
+            "SOURCE_UNREACHABLE": "Linear did not answer",
+            "SOURCE_NOT_FOUND": "Linear has no such team, or the key cannot see it",
+            "SOURCE_UNREADABLE": "Linear answered in a form this product cannot read",
+            "SOURCE_REMOVED": "The connected workspace was removed",
+            "CYCLE_ENDED": "A Linear cycle to be imported has ended since the check",
+            "CYCLE_OVERLAP": "A cycle made here since the check overlaps one of Linear's"
+          },
+          "sources": {
+            "heading": "Connected Linear workspaces",
+            "hint": "Connect a Linear workspace with an API key to import one of its teams. The key is kept encrypted, used only to read, and removed after 30 days unused. Removing it here does not revoke it in Linear: revoke it in your Linear account.",
+            "closed": "Imports from Linear are not switched on for this deployment. A connected workspace can still be removed.",
+            "connectLinear": "Connect Linear",
+            "connectTitle": "Connect a Linear workspace",
+            "connectHint": "The key is checked with Linear before anything is kept. A key that may only read is enough.",
+            "token": "API key",
+            "tokenHint": "Create one in Linear under Settings, Account, Security & Access. Only its last four characters are shown again.",
+            "connectFailed": "The workspace could not be connected.",
+            "loadFailed": "The connected workspaces could not be read.",
+            "empty": "There is no connected Linear workspace yet.",
+            "line": "{site} · key ending {hint} · connected by {by} · last used {used}",
+            "refused": "Linear refused this workspace's key. Connect it again with a new one.",
+            "importFrom": "Import from Linear",
+            "importFromHint": "Choose one team. Its statuses are read now, and its issues when you check the import; nothing is written until you start it.",
+            "project": "Linear team",
+            "projectsLoading": "Reading the workspace's teams…",
+            "projectsFailed": "The workspace's teams could not be read.",
+            "removed": "Removed {site}. Its key is destroyed here; revoke it in your Linear account."
+          }
+        },
         "code": {
           "TITLE_MISSING": "Title missing",
           "TITLE_TOO_LONG": "Title over 500 characters",
@@ -36733,6 +37166,7 @@
           "ATTACHMENTS_OFF": "Attachments are off in this workspace",
           "ATTACHMENTS_FULL": "The item already holds 200 attachments",
           "TOO_MANY_ATTACHMENTS": "An item filled up with attachments since the check",
+          "FILE_UNAVAILABLE": "A file the source did not give, or did not give the size of",
           "FILE_EMPTY": "An empty file",
           "FILE_TOO_LARGE": "A file over the workspace's limit",
           "FILE_LIMIT_REACHED": "The workspace's file storage is full",

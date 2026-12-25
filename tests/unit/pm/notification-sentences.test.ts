@@ -10,7 +10,7 @@ import path from 'node:path';
 import { bindDateLocale, dateFormattersFor, setDateLocaleRenderScope } from '@inflect/ui/lib/format-date';
 
 import { moduleInAppNotificationTypes, moduleNotificationTitleKey } from '@/lib/modules/notification-sentences';
-import { dateChangePhrase, estimatePhrase, PM_BELLS, SOMEBODY, WATCH_PHRASES, watchPhrase, type PmBellKind, type WatchPhrase } from '@/lib/modules/pm/notification-sentences';
+import { A_WORK_ITEM, dateChangePhrase, estimatePhrase, PM_BELLS, SOMEBODY, WATCH_PHRASES, watchPhrase, type PmBellKind, type WatchPhrase } from '@/lib/modules/pm/notification-sentences';
 import { localizedStockNotification, recordLabel } from '@/lib/notifications/stock-notifications';
 import { fillSentence } from '@/lib/notifications/sentence-template';
 
@@ -122,6 +122,11 @@ describe('what the module stores reads back', () => {
         PM_WEBHOOK_HELD_FAILURES: { webhook: 'Billing (new): "main"', host: 'hooks.example.com' },
         PM_WEBHOOK_HELD_PROJECT: { webhook: 'Billing', host: 'hooks.example.com:8443' },
         PM_WEBHOOK_HELD_URL: { webhook: 'Billing', host: 'hooks.example.com' },
+        PM_CHAT_CONNECTION_STOPPED: { slack: 'Acme "Build" Ltd' },
+        PM_CHAT_CHANNEL_REMOVED: {},
+        PM_CHAT_CHANNEL_REMOVED_GONE: {},
+        PM_CHAT_CHANNEL_REMOVED_ARCHIVED: {},
+        PM_CHAT_CHANNEL_REMOVED_SHARED: {},
         PM_FILE_QUARANTINED_PAGE: {},
         PM_FILE_QUARANTINED_PAGE_OWNERS: {},
         PM_FILE_UNCHECKED_PAGE: {},
@@ -132,6 +137,11 @@ describe('what the module stores reads back', () => {
         PM_FILE_UNCHECKED_RECORD_OWNERS: {},
         PM_IMPORT_COMPLETED: { created: '5', updated: '0', refused: '2' },
         PM_IMPORT_FAILED: { code: 'IMPORTER_GONE' },
+        PM_WORK_ITEM_COMMENTED: { who: 'Ада Лъвлейс', label: LABEL },
+        PM_EMAIL_COMMENT_NOT_POSTED_UNVERIFIED: { label: LABEL },
+        PM_EMAIL_COMMENT_NOT_POSTED_NOT_ALLOWED: { label: LABEL },
+        PM_EMAIL_COMMENT_NOT_POSTED_ITEM_UNAVAILABLE: { label: LABEL },
+        PM_EMAIL_COMMENT_NOT_POSTED_NO_CONTENT: { label: LABEL },
     };
 
     it.each(Object.entries(PARAMS))('%s', (kind, params) => {
@@ -176,6 +186,14 @@ describe('what the module stores reads back', () => {
         expect(estimatePhrase(unit, value)).toBe(en);
         expect(read(EN, watched(en))?.message).toBe(`${LABEL}: ${en}`);
         expect(read(BG, watched(en))?.message).toBe(`${LABEL}: ${bg}`);
+    });
+
+    it('an item a bell may no longer name is "a work item" in the reader’s language (A38a)', () => {
+        const s = PM_BELLS.PM_EMAIL_COMMENT_NOT_POSTED_ITEM_UNAVAILABLE;
+        const row = { type: s.type, title: s.title, message: fillSentence(s.body, { label: A_WORK_ITEM }) };
+        expect(EN.notificationBodies.stock.pmAWorkItem).toBe(A_WORK_ITEM);
+        expect(read(EN, row)?.message).toBe(row.message);
+        expect(read(BG, row)?.message).toBe('Отговорът ви по имейл за работен елемент не можа да бъде публикуван. Елементът е изтрит или проектът му е архивиран.');
     });
 
     it('a mention by a person with no name says so in the reader’s language', () => {

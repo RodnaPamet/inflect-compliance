@@ -7,7 +7,10 @@
  *     content as a Markdown file. What this reader may not see reads "No
  *     access", never its title; links are absolute.
  *   - `printPage` (`pm_pages.view`): the title and the validated document the
- *     print view draws, which names things by id only.
+ *     print view draws, which names things by id only; an electrical design's
+ *     stored records too, while the workspace has electrical design on (A34g;
+ *     Islestone's decision 408): its drawing, and what its tables are read from;
+ *     asked for as its documentation pack, with the canvas's files (A34h).
  *   - `recordCanvasExport` (`pm_pages.view`): a canvas's drawing, whole or the
  *     selection, as PNG or SVG (A30c; Islestone's decision 384), or one of an
  *     electrical design's tables as CSV (A34e; Islestone records none). The browser makes
@@ -24,17 +27,22 @@ import { EMPTY_PAGE_CONTENT_JSON } from '@/app-layer/domain/pm/page-version';
 import { logEvent } from '@/app-layer/events/audit';
 import { assertCanReadPages } from '@/app-layer/policies/pm/page';
 import { visibleProjects } from '@/app-layer/policies/pm/project-visibility';
+import { ElectricalDesignSettingsRepository } from '@/app-layer/repositories/pm/ElectricalDesignSettingsRepository';
 import { PageContentRepository } from '@/app-layer/repositories/pm/PageContentRepository';
 import type { PageRow } from '@/app-layer/repositories/pm/PageRepository';
 import type { RequestContext } from '@/app-layer/types';
 import type { PrismaTx } from '@/lib/db-context';
 import { badRequest } from '@/lib/errors/types';
 import { canvasFilename, type CanvasExport } from '@/lib/pm/canvas/export-record';
+import { canvasContentRecords } from '@/lib/pm/canvas/restore';
+import type { CanvasRecord } from '@/lib/pm/canvas/schema';
 import { storedDocumentOf } from '@/lib/pm/canvas/text-document';
 import { runInPmContext } from '@/lib/pm/db-context';
 import { pageToMarkdown, type PageJsonNode } from '@/lib/pm/pages/markdown';
-import type { PagePrintData } from '@/lib/pm/pages/types';
+import { packUnderlaysOf, planPackUnderlays } from '@/lib/pm/electrical/pack';
+import type { ElectricalPackPrintData, PagePrintData } from '@/lib/pm/pages/types';
 
+import { readPackFiles, underlayFileOf } from './electrical-pack';
 import { loadReadablePage } from './page';
 import { pageTextLabels, resolvePageReferences } from './page-references';
 
@@ -55,6 +63,7 @@ export function markdownFilename(title: string): string {
 const EXPORTED_AS = {
     md: 'Exported the page as Markdown',
     print: 'Opened the page to print',
+    pack: "Opened the drawing's documentation pack to print",
     png: 'Exported the canvas as a PNG image',
     svg: 'Exported the canvas as an SVG image',
     csv: "Exported one of the drawing's tables as CSV",
@@ -72,29 +81,44 @@ function recordExport(db: PrismaTx, ctx: RequestContext, pageId: string, format:
 }
 
 /** The page and its stored document, read as the caller and recorded as read out. */
-async function readOut(db: PrismaTx, ctx: RequestContext, pageId: string, format: 'md' | 'print'): Promise<{ page: PageRow; content: Record<string, unknown> | null }> {
+async function readOut(db: PrismaTx, ctx: RequestContext, pageId: string, formatOf: (page: PageRow) => 'md' | 'print' | 'pack'): Promise<{ page: PageRow; content: Record<string, unknown> | null; contentJson: string | null }> {
     const { page } = await loadReadablePage(db, ctx, await visibleProjects(ctx, db), pageId);
     const stored = await PageContentRepository.readProjection(db, ctx, page.id);
-    await recordExport(db, ctx, page.id, format);
-    return { page, content: storedDocumentOf(page.kind, stored?.contentJson ?? null) };
+    const contentJson = stored?.contentJson ?? null;
+    await recordExport(db, ctx, page.id, formatOf(page));
+    return { page, content: storedDocumentOf(page.kind, contentJson), contentJson };
 }
+
+/** A stored canvas's records, each through the canvas schema. */
+const storedRecords = (contentJson: string | null): CanvasRecord[] => (contentJson === null ? [] : [...(canvasContentRecords(contentJson)?.values() ?? [])]);
 
 export async function exportPageMarkdown(ctx: RequestContext, pageId: string, locale: string): Promise<{ filename: string; body: string }> {
     await assertCanReadPages(ctx, pageId);
     const labels = await pageTextLabels(locale);
     return runInPmContext(ctx, async (db) => {
-        const { page, content } = await readOut(db, ctx, pageId, 'md');
+        const { page, content } = await readOut(db, ctx, pageId, () => 'md');
         const doc = (content ?? JSON.parse(EMPTY_PAGE_CONTENT_JSON)) as PageJsonNode;
         return { filename: markdownFilename(page.title), body: pageToMarkdown(doc, await resolvePageReferences(db, ctx, doc), labels, page.title) };
     });
 }
 
-export async function printPage(ctx: RequestContext, pageId: string): Promise<PagePrintData> {
+/** `pack`: an electrical design as its documentation pack; any other page prints as it would without it. */
+export async function printPage(ctx: RequestContext, pageId: string, { pack = false }: { pack?: boolean } = {}): Promise<PagePrintData> {
     await assertCanReadPages(ctx, pageId);
     return runInPmContext(ctx, async (db) => {
-        const { page, content } = await readOut(db, ctx, pageId, 'print');
-        return { id: page.id, title: page.title, content, contentUpdatedAt: page.contentUpdatedAt?.toISOString() ?? null };
+        const offered = await ElectricalDesignSettingsRepository.enabled(db, ctx);
+        const isDesign = (page: PageRow) => offered && page.canvasKind === 'ELECTRICAL_DESIGN';
+        const { page, content, contentJson } = await readOut(db, ctx, pageId, (found) => (pack && isDesign(found) ? 'pack' : 'print'));
+        const records = isDesign(page) ? storedRecords(contentJson) : null;
+        const electrical = records && { records, pack: pack ? await packOf(db, ctx, page.id, records) : null };
+        return { id: page.id, title: page.title, content, contentUpdatedAt: page.contentUpdatedAt?.toISOString() ?? null, electrical };
     });
+}
+
+/** The canvas's files as the pack prints them: the browser draws every underlay it may. */
+async function packOf(db: PrismaTx, ctx: RequestContext, pageId: string, records: readonly CanvasRecord[]): Promise<ElectricalPackPrintData> {
+    const { datasheets, underlayRows } = await readPackFiles(db, ctx, pageId, records);
+    return { datasheets, underlays: planPackUnderlays(packUnderlaysOf(records), new Map([...underlayRows].map(([id, row]) => [id, underlayFileOf(row)]))) };
 }
 
 export async function recordCanvasExport(ctx: RequestContext, pageId: string, { format, scope }: CanvasExport): Promise<{ filename: string }> {
