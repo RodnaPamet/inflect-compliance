@@ -84,6 +84,7 @@ describe('the kind-to-page maps', () => {
         const unnamed = (values: string[], pageOf: (v: string) => unknown) => values.filter((v) => !pageOf(v)).sort();
         expect(unnamed(Object.values(TaskLinkEntityType), pageOfRecordKind)).toEqual([
             'ACCOUNT',
+            'CLOSE_ITEM',
             'DEAL',
             'EMPLOYMENT',
             'FILE',

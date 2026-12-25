@@ -764,11 +764,16 @@ const MIN_SECONDARY_TO_PRIMARY_RATIO = 1.55;
 // page, "Record start" on an employment ready to start, and "Approve month" on
 // a month with nothing in its way. The attendance tabs' "Shift" and "Absence"
 // triggers, every row act and every step are secondary or ghost.
-// 2026-12-22 (254 -> 255): CRM's lost invoice recovery (P13 follow-up). One
+// 2026-12-22 (254 -> 257): Inflect Business P17 VAT and VIES screens. Three
+// primaries are earned: the confirm button of the one frame every tax dialog
+// shares, "Record" on the documents view and "Return" on the returns view.
+// Every step on a return's page is secondary and opens its dialog.
+//
+// 2026-12-25 (257 -> 258): CRM's lost invoice recovery (P13 follow-up). One
 // primary is earned: "Record invoice" in the recovery dialog, its one commit
 // and last action. The notice's trigger that opens it is secondary, and the
 // dialog's cancel is ghost.
-const MAX_PRIMARY_COUNT = 255;
+const MAX_PRIMARY_COUNT = 258;
 
 const SCANNED_FILES = walk(path.join(ROOT, SCAN_DIR));
 
