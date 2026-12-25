@@ -104,6 +104,11 @@ export function ModuleAgentUsageSection() {
                                 </div>
                             </dl>
                         )}
+                        {row.proposals.automatic > 0 && (
+                            <p className="text-sm text-content-muted" data-testid={`module-agent-usage-automatic-${row.module}`}>
+                                {t('moduleAgentUsage.automatic', { count: row.proposals.automatic })}
+                            </p>
+                        )}
                         {row.proposals.quarantined > 0 && (
                             <p className="text-sm text-content-muted" data-testid={`module-agent-usage-quarantined-${row.module}`}>
                                 {t('moduleAgentUsage.quarantined', { count: row.proposals.quarantined })}

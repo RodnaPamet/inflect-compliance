@@ -87,7 +87,7 @@ import { isTenantSystemUserId } from '@/lib/tenant-system-user';
 
 import { recordAutomationEvent, recordWorkItemEvent } from './automation-events';
 import { ringAssigned, ringDue, ringWaitingOn, ringWatchers } from './bells';
-import { askedAgentsOf } from './comment-agents';
+import { askedAgentsOf, writingAgentsOf } from './comment-agents';
 import { itemTextFromInput, itemTextFromStored, NO_MENTIONS, tokenAllowance, type ItemText, type ItemTextInput } from './item-text';
 import { recordMentionsInTx, writesAsPerson } from './mention';
 import { resolveListCustomFields } from './list-custom-fields';
@@ -496,6 +496,7 @@ export async function readWorkItem(db: PrismaTx, ctx: RequestContext, v: Project
                   body: itemTextFromStored(answer.body, answer.bodyJson, answerMentions),
                   mentions: answerMentions,
                   askedAgent: (await askedAgentsOf(db, ctx, [answer.id])).get(answer.id) ?? null,
+                  byAgent: (await writingAgentsOf(db, ctx, [answer.id])).get(answer.id) ?? null,
                   editedAt: answer.editedAt,
                   createdAt: answer.createdAt,
               }
