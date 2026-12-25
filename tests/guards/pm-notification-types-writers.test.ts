@@ -54,10 +54,10 @@ const DELIVERIES = 'src/app-layer/notifications/pm/deliveries.ts';
 /**
  * The bell types nothing writes yet, so they have no sentence. A type lands a release
  * before its writer (A31): a running version that does not know a value cannot read
- * a row that holds it, and a bell is read by every part of the product. Now the
- * three of an agent session on a work item (6.3a), which 6.3b writes.
+ * a row that holds it, and a bell is read by every part of the product. None waits
+ * now: the last three, an agent session's (6.3a), are written since 6.3b.
  */
-const AWAITING: readonly string[] = ['PM_DELEGATE_STARTED', 'PM_DELEGATE_QUESTION', 'PM_DELEGATE_ENDED'];
+const AWAITING: readonly string[] = [];
 
 const sources = repoFiles({ under: 'src', extensions: ['.ts', '.tsx'] })
     .map(repoRelative)
