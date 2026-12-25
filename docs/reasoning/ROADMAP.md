@@ -278,11 +278,13 @@ context, no route, no UI, no schema change. The generic `reach` lives beside it.
 
 - **Historical comparison (past A).** Needs history for links and mapping strength — a schema decision.
 - **F2 · reviewer-time study.** The panel is built (Done, above); whether it saves review work is not measured.
-  That needs real reviewers, counted in tasks and classifications, not minutes alone. The material for a first step is
-  prepared (25 December 2026): 20 made-up cases, a moderator script, a blank scoring sheet and the expected answers, in
-  [f2-study](f2-study/README.md). An agent wrote the cases and checked the answers by running the panel's own function over
-  them. **Nobody has done the study.** It needs three reviewers, and a target the owner writes down first, because the
-  gate's "target" was never given a number. Made-up cases cannot say how often a real workspace has a gap.
+  That needs real reviewers on real tenants, counted in tasks and classifications, not minutes alone. The material for
+  a first step is prepared (25 December 2026): 20 made-up cases, a moderator script, a blank scoring sheet and the
+  expected answers, in [f2-study](f2-study/README.md). An agent wrote the cases and checked the answers by running the
+  panel's own function over them. **Nobody has done the study.** It needs three reviewers, and a target the owner writes down first, because the
+  gate's "target" was never given a number. **The study alone does not pass the gate.** Its cases are made up and it
+  does not test the page, so review time on real workspaces still has to be measured after it. Made-up cases cannot say
+  how often a real workspace has a gap either.
 
 ### What was replaced, and who agreed
 
@@ -372,7 +374,8 @@ behind Business P03–P26 and the audit snapshot receiver; that was true of F3 a
   `erp-filing-fixture.ts`, `erp-payroll-fixtures.ts`), read through the product's own usecases.
 - *Scenarios.* The six of F4.H: a difference of one cent, an incomplete payroll source, a late credit note, an expired
   mandate, a receipt used twice, and an acknowledgement followed by a rejection. Then the three above. Then a year of
-  ordinary changes, in which nothing is wrong.
+  ordinary changes, in which nothing is wrong. It includes a domestic credit note put into a month that has a VIES
+  statement. The VAT return of that month is prepared again; the VIES statement is still right as it stands.
 - *Baseline.* The checks in the table, unchanged. For each scenario, write down which check names it, by its code, and on
   which page a person would see it.
 - *Stop rule.* If every scenario is named, F4 ends here and that is its result. A scenario that only a later slice could name
@@ -382,16 +385,25 @@ behind Business P03–P26 and the audit snapshot receiver; that was true of F3 a
 
 **Slice 2 · Does what was filed still match the books? A read-only report. Size S to M. Only if slice 1 shows a miss.**
 
-- *Inputs.* For one book and one year: `ErpTaxPackage.entryIds` against the `ErpTaxEntry` rows INCLUDED in that month; the
-  rows `buildVies` gives against whether a VIES package exists; `ErpPeriodReopening`. Later, `ErpFilingPacket.sourceHash`
+- *Inputs.* For one book and one year, each kind of package by its own comparison:
+  - A VAT return: its `ErpTaxPackage.entryIds` against the `ErpTaxEntry` rows INCLUDED in that month.
+  - A VIES statement: the rows `buildVies` gives for the month now, against the rows it gives for the entries the package
+    named, by customer number, period and amounts. Never its `entryIds` as they stand. A VIES package stores every included
+    entry of the month, domestic ones too (`generateErpTaxPackage`), so a new domestic document would mark a statement
+    whose rows did not change.
+  - A month with no VIES package: whether `buildVies` gives any row.
+
+  `ErpPeriodReopening` is read as well. Later, `ErpFilingPacket.sourceHash`
   against the packet service's `readSourceHash`. VAT and VIES come first, because their filings can be recorded today. A
   SAF-T packet cannot be handed off or settled while its validator reads unresolved and dispatch is off
   (`src/lib/erp/filing/brake.ts`).
 - *Baseline.* The comparison the close already makes for one month (`returnIsCurrent`), run over every month of the year.
-  Anything cleverer has to beat that.
+  Anything cleverer has to beat that. It covers the VAT return only: no check today compares a filed VIES statement.
 - *Scenarios.* A credit note put into a filed month; one reported in the month it was found; a month reopened and closed again
-  with no change; a customer renamed; a month with one EU supply and no VIES statement.
-- *Stop rule.* One false alarm on the year of ordinary changes stops it. The SAF-T hash is the likely cause: it covers every
+  with no change; a customer renamed; a month with one EU supply and no VIES statement; a domestic credit note put into a
+  month that has a VIES statement, where the VAT return differs until it is prepared again and the VIES statement never does.
+- *Stop rule.* One false alarm on the year of ordinary changes stops it. Two causes are likely. The first is
+  comparing a VIES statement by its entries, which the inputs above rule out. The second is the SAF-T hash: it covers every
   party and account of the book, so renaming a customer today may mark last spring's file. If it does, the rebuilt content is
   compared instead, or SAF-T is left out.
 - *Review.* A controller and a tax lead, on the fixtures and on every sentence the report prints.
@@ -565,7 +577,7 @@ An engineer's guess, to compare pieces with each other. S is one pull request, M
 
 | Piece | Size |
 |---|---|
-| F2, the reviewer study: the material is prepared; what is left is three people's time | No code |
+| F2, the reviewer study: the material is prepared; what is left is three people's time, and then a measurement on real workspaces | No code |
 | F3, the live half, once Audit Phase 6 exists | L |
 | F4, slice 1: the existing checks against the scenarios, tests only | S |
 | F4, slices 2 and 3, only if slice 1 shows something missed | S to M, and S |
@@ -581,7 +593,7 @@ An engineer's guess, to compare pieces with each other. S is one pull request, M
 | The invoice evidence chain, repaired (F3, #6781) | A counts-only production check for the evidence chain and for cut reads | **The owner:** which workspaces get the CRM pilot, and where the panel is switched on |
 | Every scenario F0, F1, F2 and C4 named (FC1, #6794) | Show finance when ERP issues an invoice for an entry that is already being issued elsewhere or is in review; today only the audit trail says so | **The owner:** approve the production run that counts evidence gaps (`evidence-gap-prevalence`) |
 | Accepted quotes that never reached finance (FC2) | — | **The owner:** should an approval move the review date (F2-10); should coverage follow NIS2's mappings; is history worth a schema change |
-| The offline half of F3 (FC2) | — | **People:** a GRC lead reads the F0 fixtures; three reviewers for the F2 study; a finance reviewer for F5; an owner with an operator for F6; a controller, a tax lead and a payroll reviewer for F4's fixtures |
+| The offline half of F3 (FC2) | — | **People:** a GRC lead reads the F0 fixtures; three reviewers for the F2 study, and after it real workspaces to measure review time on; a finance reviewer for F5; an owner with an operator for F6; a controller, a tax lead and a payroll reviewer for F4's fixtures |
 | The stop-and-reopen rehearsal, the switch drill and the shadow runs (FC2) | — | **Other work:** F3 on Audit Phases 6 and 7; real refusals in F5 on a real accounting provider |
 | The plan for F4, written; nothing of it is built | — | — |
 | A help guide for the evidence chain | — | — |

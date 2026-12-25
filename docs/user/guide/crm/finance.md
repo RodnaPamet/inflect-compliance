@@ -12,7 +12,7 @@ The {{ui:modules.crm.finance.title}} holds the accepted quotes that are on their
 2. Click **{{ui:modules.crm.overview.openFinance}}**.
 3. Click **{{ui:modules.crm.finance.evidenceChain.action}}** at the top of the page. It opens in a panel beside the queue.
 
-There is no switch for it. It is there wherever your workspace has {{ui:modules.names.CRM}}.
+There is no switch for it. It is there wherever your workspace has {{ui:modules.names.CRM}} in full. While {{ui:modules.names.CRM}} is read-only, for example after a trial or a payment has lapsed, nobody can open the finance queue, not even the Owner. You can still read accounts, deals and quotes.
 
 ## Who can use it
 
@@ -42,7 +42,7 @@ A row on this list means that **something in the record is missing, undecided or
 | **{{ui:modules.crm.finance.evidenceChain.code.ATTEMPT_UNRESOLVED.title}}** | At once. The invoice was sent to the accounting book, and it is not known whether the book created it | Look in the accounting book, then use **{{ui:modules.crm.finance.reconcile.action}}** in the entry. Until you do, nothing else can issue or attach an invoice for the entry |
 | **{{ui:modules.crm.finance.evidenceChain.code.IN_REVIEW_OPEN.title}}** | At once. An invoice number waits for a decision, for example because another number is already attached, or the same number is on another entry | Open the entry, click **{{ui:modules.crm.finance.review.action}}** and say which number is right |
 | **{{ui:modules.crm.finance.evidenceChain.code.HANDED_OFF_NO_LINK.title}}** | 14 days after the entry was handed off to your invoicing system | Click **{{ui:modules.crm.finance.attach.action}}** in the entry. If there is no invoice yet, issue it in your invoicing system first |
-| **{{ui:modules.crm.finance.evidenceChain.code.ISSUING_NO_INVOICE.title}}** | 14 days after an attempt that made no invoice, when nobody has tried again | Click **{{ui:modules.crm.finance.issue.action}}** in the entry |
+| **{{ui:modules.crm.finance.evidenceChain.code.ISSUING_NO_INVOICE.title}}** | 14 days after an attempt that made no invoice, when nobody has tried again | Click **{{ui:modules.crm.finance.issue.action}}** in the entry. If the entry is also listed under **{{ui:modules.crm.finance.evidenceChain.code.REVISION_NOT_RECONCILED.title}}**, look at that first: it cannot be issued until they agree |
 | **{{ui:modules.crm.finance.evidenceChain.code.ACCEPTED_NOT_OFFERED.title}}** | 14 days after the acceptance was recorded, when finance has not received the quote | The row says which: send the quote to finance, open or confirm its sales order, or open a quote whose content no longer checks out |
 | **{{ui:modules.crm.finance.evidenceChain.code.LINKED_NO_RECORD.title}}** | 7 days after the invoice number was attached, with no balance and no delivery, void or dispute recorded | Click **{{ui:modules.crm.finance.balance.recordAction}}** or **{{ui:modules.crm.finance.fact.recordAction}}** in the entry |
 | **{{ui:modules.crm.finance.evidenceChain.code.REVISION_NOT_RECONCILED.title}}** | At once, while the entry is under way. The entry, the accepted quote and the stored PDFs no longer agree | Open the entry and look at **{{ui:modules.crm.finance.reconciliation.title}}** to see what differs |
@@ -75,6 +75,7 @@ A row leaves the list when the missing record is there, for example when you att
 
 | What you see | What it means |
 | --- | --- |
+| **{{ui:modules.crm.finance.forbidden}}** | You do not hold the finance review permission, or {{ui:modules.names.CRM}} is read-only in this workspace. Ask an Owner which it is. If it is read-only, the queue opens again when the workspace has {{ui:modules.names.CRM}} in full |
 | **{{ui:modules.crm.finance.evidenceChain.noGapsTitle}}** | Everything that belongs on this list was checked, and nothing is missing from it. The quotes and entries named above were not checked |
 | **{{ui:modules.crm.finance.evidenceChain.notAssessedTitle}}** | No entry has been handed off or issued, and no listed quote is missing from finance. This is not a finding that the record is complete |
 | **{{ui:modules.crm.finance.evidenceChain.partialTitle}}** | There were more than 200 entries under way to compare, or more than 200 accepted quotes waiting. Only the oldest 200 of those were looked at. The gaps you see are real, but there may be more |

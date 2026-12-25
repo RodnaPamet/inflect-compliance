@@ -78,5 +78,7 @@ Do this on the same day, by the rules in [README.md](README.md).
    answers and settle it. Write down how many you had to settle.
 4. If a reviewer gives a good reason why an expected answer is wrong under the rules, keep their score as it is, write the
    reason down, and check the case again before the next session.
+5. After the last reviewer, write the figures out the two ways README asks for: over all the cases, and split into first and
+   last ten. Never give the first without the second.
 
 Do not change a case or a rule between reviewers. If one has to change, start again with all three.
