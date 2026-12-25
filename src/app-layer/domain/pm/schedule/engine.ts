@@ -58,6 +58,7 @@ import {
     type EpochDay,
 } from './calendar';
 import { spanOf } from './span';
+import { itemTree } from './tree';
 import {
     SCHEDULE_ITEM_LIMIT,
     type ItemSchedule,
@@ -172,44 +173,8 @@ export function computeSchedule(input: ScheduleInput): ScheduleResult {
     }
 
     // ── 2. Summaries ───────────────────────────────────────────────────
-    const parents = new Map<string, string>();
-    for (const item of input.items) if (item.parentId !== null && byId.has(item.parentId)) parents.set(item.id, item.parentId);
-    const parentOf = (id: string): string | null => parents.get(id) ?? null;
-    const children = new Map<string, string[]>();
-    for (const item of input.items) {
-        const p = parentOf(item.id);
-        if (p === null) continue;
-        const list = children.get(p);
-        if (list) list.push(item.id);
-        else children.set(p, [item.id]);
-    }
-    const ancestorMemo = new Map<string, ReadonlySet<string>>();
-    const NONE: ReadonlySet<string> = new Set();
-    const ancestorsOf = (id: string): ReadonlySet<string> => {
-        const memo = ancestorMemo.get(id);
-        if (memo) return memo;
-        if (parentOf(id) === null) return NONE;
-        const out = new Set<string>();
-        let p = parentOf(id);
-        while (p !== null) {
-            if (out.has(p) || p === id) throw new Error(`computeSchedule: the parents of ${id} form a loop`);
-            out.add(p);
-            p = parentOf(p);
-        }
-        ancestorMemo.set(id, out);
-        return out;
-    };
-    const leafMemo = new Map<string, string[]>();
-    const leavesOf = (id: string): string[] => {
-        const memo = leafMemo.get(id);
-        if (memo) return memo;
-        const kids = children.get(id);
-        const leaves = kids ? kids.flatMap((k) => leavesOf(k)) : [id];
-        leafMemo.set(id, leaves);
-        return leaves;
-    };
-    // Every chain of parents ends (a loop throws).
-    for (const item of input.items) ancestorsOf(item.id);
+    const tree = itemTree(input.items);
+    const { children, leavesOf } = tree;
 
     const leafIds = input.items.filter((i) => !children.has(i.id)).map((i) => i.id).sort(byString);
     const index = new Map(leafIds.map((id, i) => [id, i]));
@@ -219,7 +184,7 @@ export function computeSchedule(input: ScheduleInput): ScheduleResult {
     /** Each expanded leaf edge, and the input edges it came from. */
     const leafEdges = new Map<number, { a: number; b: number; origins: ScheduleEdge[] }>();
     for (const e of input.edges) {
-        if (ancestorsOf(e.to).has(e.from) || ancestorsOf(e.from).has(e.to)) {
+        if (tree.withinFamily(e)) {
             inside.push(`${e.from}>${e.to}`);
             continue;
         }

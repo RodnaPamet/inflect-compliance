@@ -452,7 +452,7 @@ describeFn('what the assistant reads for a person', () => {
         });
 
         it('one who lacks a key, none that stands behind it', async () => {
-            const without = async (domain: 'pm_pages' | 'pm_analytics' | 'pm_cycles') => {
+            const without = async (domain: 'pm_pages' | 'pm_analytics' | 'pm_cycles' | 'pm_work_items') => {
                 const ctx = w.as('member');
                 const appPermissions = structuredClone(ctx.appPermissions) as unknown as Record<string, Record<string, boolean>>;
                 appPermissions[domain]!.view = false;
@@ -462,6 +462,7 @@ describeFn('what the assistant reads for a person', () => {
             expect(await without('pm_pages')).toEqual(['pm_search_pages', 'pm_get_page']);
             expect(await without('pm_analytics')).toEqual(['pm_get_analytics', 'pm_get_forecast']);
             expect(await without('pm_cycles')).toEqual(['pm_get_cycle_progress']);
+            expect(await without('pm_work_items')).toEqual(['pm_explain_dates']);
         });
 
         it('nobody where the workspace does not hold the module', async () => {
