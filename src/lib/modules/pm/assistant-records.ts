@@ -54,6 +54,9 @@ const RECORDS: Readonly<Record<string, (result: Fields) => ModuleSeenRecord[]>> 
             .flatMap((i) => item(i.id, i.key)),
     ],
     pm_get_analytics: (r) => listOf(fieldsOf(r.inProgressNow).longest).flatMap((i) => item(i.id, i.key)),
+    // The item asked about, then what holds it up; the other late items of a milestone last.
+    pm_explain_dates: (r) =>
+        [fieldsOf(fieldsOf(r.about).workItem), ...listOf(r.chain), fieldsOf(r.makesLate), ...listOf(fieldsOf(r.lateItems).items), ...listOf(fieldsOf(r.loop).items)].flatMap((i) => item(i.id, i.key)),
     pm_search_pages: (r) => listOf(r.pages).flatMap((p) => page(p.id, p.title)),
     pm_get_page: (r) => [
         ...page(fieldsOf(r.page).id, fieldsOf(r.page).title, true),
@@ -181,6 +184,7 @@ const VIEWS: Readonly<Record<string, (result: Fields) => ModuleAnswerView[]>> = 
     pm_get_analytics: (r) => [{ key: 'analytics', path: '/pm/analytics' }, ...recordView(fieldsOf(r.over))],
     pm_get_cycle_progress: (r) => recordView({ cycles: [fieldsOf(r.cycle)] }),
     pm_get_forecast: (r) => forecastView(fieldsOf(r.over)),
+    pm_explain_dates: (r) => recordView({ milestones: listOf([fieldsOf(r.about).milestone]).filter((m) => m.id !== undefined) }),
 };
 
 export function viewsIn(tool: string, result: unknown): ModuleAnswerView[] {
