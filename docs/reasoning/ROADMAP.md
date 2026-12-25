@@ -42,9 +42,11 @@
   mapping-set versions are labels, not snapshots. A past state cannot be reconstructed.
 - **Overlapping features.** Evidence expiry monitor (30/7/1-day windows, accepts `now`), retention notifications,
   the readiness report's `missingEvidence`, control health's freshness gate.
-- **Not built.** ERP books, VAT ledger, payroll D1/D6, SAF-T, the audit snapshot receiver, an audit engagement
-  model, the CRM-only release (P13). No generic feature-flag table. The CRM side of the invoice handoff IS built
-  (Business P06–P07, `prisma/schema/crm.prisma`); see F5 below.
+- **Not built.** Payroll calculation with declarations D1 and D6, SAF-T, bank statements, the audit snapshot receiver
+  and a released snapshot manifest. No generic feature-flag table. Built since this list was first written: the CRM
+  pilot (P13, #6758), ERP books, VAT and the monthly close (P14–P18), employment records (P22), and ERP's answer to
+  CRM about an issued invoice (#6779). An audit engagement exists too: it is `AuditCycle`
+  (`prisma/schema/audit-workflow.prisma`). See F3 to F5 below.
 - **The F0′ / F1′ projection has one reader: the F2 evidence-gap panel.** `projectEvidenceGaps`
   (`src/app-layer/services/evidence-gap-projection.ts`) and the `reach` operation it is built on
   (`src/app-layer/services/reach.ts`) are read by `getFrameworkEvidenceGaps`
@@ -236,24 +238,36 @@ context, no route, no UI, no schema change. The generic `reach` lives beside it.
 Re-planned per phase against `origin/main` on 18 December 2026. The single "blocked" line this replaces held all four
 behind Business P03–P26 and the audit snapshot receiver; that was true of F3 and F4 and no longer of F5 or F6.
 
-#### F3 · Audit — still blocked
+#### F3 · Audit — the offline half is built, the live half is blocked
 
-- **Built.** Infleqt Audit phases 0–4: the edition gates, the CLIENT role and its namespace, evidence requests
-  (`src/app-layer/usecases/audit-evidence-requests.ts`), external auditor grants, and workpapers written by the
-  registered auditor agent; the models are in `prisma/schema/audit-workflow.prisma`.
-- **Missing.** The audit snapshot receiver (Audit roadmap Phase 6, client data intake,
-  `docs/infleqt-audit-roadmap.md`), stock count against book (Phase 7), and an engagement model with a released
-  manifest. The cross-module snapshot contract exists only as prose (`docs/inflect-business/module-contracts.md`, D7
-  and D8).
-- **Re-plan trigger.** Audit Phase 6 lands with a snapshot model and its contract in code.
+- **Offline half (built 25 December 2026, owner decision the same day), on fictional data only.** Two pure modules in
+  `src/lib/audit-snapshot-offline/`. `validate.ts` says whether a review may stand on an evidence set: the engagement is
+  under way, exactly one manifest is released, and its engagement, client, period, file hashes and totals agree. Every
+  reason it may not is named, from a closed list of fifteen. `difference.ts` compares the book with an independent
+  count: the units that differ at the book's unit cost, and separately what the line's value holds that units times
+  cost does not explain. A line nobody counted is UNKNOWN, never zero. Each result carries the snapshot's, the count's,
+  the working paper's and each document's revision.
+  **It computes on made-up fixtures and is not tax, audit or accounting advice.** No page, route, job, permission or
+  agent tool reaches it, which `tests/guards/audit-snapshot-offline-is-unreachable.test.ts` holds.
+- **What F3.H asked, on the fixtures** (`tests/unit/audit-snapshot-offline.test.ts`): six units in the book at EUR 60
+  against five counted gives one unit and EUR 60, with the snapshot unchanged. A file replaced after approval, engagement
+  ids swapped, evidence withdrawn after review and two released revisions are each refused by name.
+- **Live half, still blocked.** The engagement exists: it is `AuditCycle`. What is missing is a released manifest and the
+  receiver that would take one (Audit roadmap Phase 6, client data intake, `docs/infleqt-audit-roadmap.md`), and the
+  stock count against the book (Phase 7). The cross-module snapshot contract exists only as prose
+  (`docs/inflect-business/module-contracts.md`, D7 and D8). The rest of what a review would read is built: evidence
+  requests, the CLIENT role, external auditor grants, and workpapers written by the registered auditor agent.
+- **Re-plan trigger.** Audit Phase 6 lands with a snapshot model and its contract in code. The offline modules then need
+  an owner and a review before anything imports them.
 
-#### F4 · ERP and Bulgarian filings — still blocked
+#### F4 · ERP and Bulgarian filings — its trigger has fired, not re-planned yet
 
-- **Built.** Only the P01.3 preview: `src/app-layer/usecases/erp/{access,accounting-preview,preview-fixtures}.ts` and
-  `src/lib/modules/erp/manifest.ts`.
-- **Missing.** Every model it would read: there is no `erp*.prisma`, no ledger, VAT, SAF-T, payroll, D1/D6 or bank
-  model. Business P14–P26 have not started.
-- **Re-plan trigger.** The first ERP schema file with a ledger lands.
+- **Correction, 25 December 2026.** This section said there was no `erp*.prisma` file. There are eight now. The ledger,
+  VAT and VIES returns, the monthly close, fixed assets, annual statements and employment records landed with Business
+  P14–P18 and P22.
+- **Still missing.** Payroll calculation with declarations D1 and D6, SAF-T, and bank statements.
+- **Next.** The trigger was the first ERP schema file with a ledger, so F4 is due a plan of its own, against those
+  models. Nothing in F4 has been built or measured.
 
 #### F5 · CRM handoff — mostly unblocked
 
@@ -261,8 +275,9 @@ behind Business P03–P26 and the audit snapshot receiver; that was true of F3 a
   `CrmInvoiceHandoffBatch` / `CrmInvoiceHandoffRow`, `CrmInvoiceLink`, `CrmInvoiceAttempt`,
   `CrmInvoiceBalanceObservation`, `CrmInvoiceStatusFact` and `CrmAccountingConnection`, with the usecases under
   `src/app-layer/usecases/crm/invoice-*.ts`.
-- **Missing.** P13 (the CRM-only release on external books) and the ERP side of the status message, which D8
-  describes in prose only.
+- **Landed since the re-plan.** P13, the CRM pilot on external books (#6758). The ERP side of the status message
+  (#6779): ERP answers CRM about an invoice it issued, the entry's issuer reads `ERP`, and its invoice is linked like any
+  other. An ERP invoice with other figures holds the entry (`ERP_FIGURES_DIFFER`), which the finance queue shows.
 - **First gate (built 18 December 2026, owner's go-ahead the same day).** A read-only "Evidence chain" sheet on the
   CRM finance page, for finance reviewers only (`crm.finance_review`, a person), with no switch. The rules are
   `src/lib/crm/invoice-evidence-chain.ts`; the reads `src/app-layer/usecases/crm/invoice-evidence-chain.ts`
@@ -295,21 +310,99 @@ behind Business P03–P26 and the audit snapshot receiver; that was true of F3 a
   nobody has tried again for 14 days. One more read, thirteen in all. The sheet shows when its answer was read, says
   when a refresh failed, and reads again after any change to an entry
   (`docs/implementation-notes/2026-12-24-invoice-evidence-chain-hardening.md`).
-- **Next.** P13 (the CRM-only release on external books), and the ERP side of the status message once ERP has a
-  ledger.
+- **Accepted quotes finance never received (25 December 2026, owner decision the same day).** A new gap,
+  `ACCEPTED_NOT_OFFERED`: every accepted, current revision at a team account, on a deal not lost, with no finance entry
+  14 days after its acceptance was RECORDED, whatever stopped it. Waiting for a sales order to be opened or confirmed
+  does not hide it: the queue's own exclusion code only chooses the next step shown. Left out, and said so on the sheet:
+  quotes on lost deals, quotes whose only sales order was cancelled, quotes at private accounts, and entries still
+  queued or held. At most 200 are read, oldest first; past that the verdict is PARTIAL and names the cut.
+- **What each row says (the same day).** The customer, who issues the invoice, the last thing confirmed about it, and one
+  next step for every kind of gap. Overdue follow-up tasks are not on the sheet: the CRM sales report counts them
+  (`overdue_tasks`, Business P11).
+- **Each answer is counted and timed**: `crm.evidence_chain.count` and `crm.evidence_chain.duration`, by outcome alone.
 
-#### F6 · Per-module release — partly unblocked
+**F5.H, case by case (25 December 2026).** Reviewer: unreviewed, run by an agent on local services. Rollback: revert the
+commit; no schema, permission or audit change. A workspace can also switch CRM off, which was rehearsed (F6 below).
+
+| Case | Verdict | Evidence |
+|---|---|---|
+| An accepted offer replayed during an issuer switch leaves one instruction and one invoice | PASS | `crm-invoice-review.test.ts`, "keeps both alternate paths blocked" and "adds nothing on replay" |
+| An unknown outcome stays on hold, is never issued again, and is listed | PASS | the same file, "holds a crash after the book accepted" |
+| ERP, then CRM, withdrawn while an attempt is unknown: still unknown, blocked and listed, and so after CRM is back | PASS | the same file, "keeps an unknown request unknown" |
+| CRM works with external books and ERP off | PASS | the same file, on a workspace granted CRM alone |
+| A suggestion never sends or issues anything | PASS | `crm-invoice-evidence-chain.test.ts`, "moves nothing" |
+| A seller sees no ledger, payroll, compliance evidence, audit workpaper or evidence chain | PASS, for a seller whose role holds CRM keys only | `crm-invoice-review.test.ts`, "shows a seller no ledger" |
+| A seller sees no payment detail | FAIL as written | a seller sees an invoice's unpaid and settled amounts, without their history; pinned by `crm-invoice-status.test.ts`, "a seller sees the dimensions without the history" |
+
+Remaining risks. Whether sellers should see payment amounts is the owner's question; nothing was changed. A built-in
+Editor who sells also holds the ledger and evidence view keys, so in a workspace with ERP and compliance they see both;
+only a custom role narrows that. No real accounting provider can be written to yet, so the unknown and refused outcomes
+come from the synthetic book. The person test below has not been run.
+
+#### F6 · Per-module release — rehearsed on CRM, the release itself is the owner's
 
 - **Built.** `OrganizationModuleGrant`, `TenantModuleOptOut`, `ModuleOutboxEvent` and `TenantModuleRole`
   (`prisma/schema/modules.prisma`), the organization's module policy mode, the module gate and registry, the
   `MODULE_POLICY_REVISION` constant, and F2's own switch (`TenantSecuritySettings.evidenceGapPanelEnabled`). Since the
   re-plan, Business P12 (19 to 23 December 2026) added the release controls: `OrganizationModuleSubscription`,
   `ModuleBillingEvent` and `OrganizationModuleSeat`, a lapsed module that becomes read-only, seats by name, a daily
-  lifecycle pass, trials, the owner's export after a term ends, and the organization's "Modules and plans" page.
-- **Two slices have everything they read:** the GRC / F2 evidence-gap panel, and F5's evidence chain, which is live and
-  reads only CRM tables that exist.
-- **Can run now.** F6.H's rehearsal, on CRM: stop the module under load with a cached result and a delayed job in
-  flight, then open it again. It needs nothing from P13. It has not been run.
-- **Missing.** The CRM-only release itself, which waits for P13. F3 and F4 have nothing to release, and there is no
-  generic feature-flag table.
-- **Re-plan trigger.** For the CRM-only release, P13 lands. The rehearsal has no trigger to wait for.
+  lifecycle pass, trials, the owner's export after a term ends, and the organization's "Modules and plans" page. P13
+  added the pilot's readiness checks and dispatch hold.
+- **Two slices have everything they read:** the GRC / F2 evidence-gap panel, and F5's evidence chain.
+- **The stop-and-reopen rehearsal has been run** (25 December 2026, `tests/integration/crm-stop-reopen-rehearsal.test.ts`;
+  local PostgreSQL, a live Redis, a BullMQ queue and worker). CRM was switched off for a workspace while eight readers
+  asked for the evidence chain, with an answer already on a screen, a job queued, an event not yet dispatched and an issue
+  attempt unresolved.
+
+  | What | Outcome |
+  |---|---|
+  | Requests begun before the stop | 23 answered, 1 refused (404) |
+  | Requests begun after it | all 40 refused (404) |
+  | The queued job | not run: paused, `MODULE_NOT_HELD` |
+  | The event not yet dispatched | held back for good, never sent later |
+  | CRM's records | 86 rows in 22 tables, the same before, while stopped and after reopening |
+  | The unresolved attempt | still unresolved, still blocked, listed again after reopening |
+  | An older worker | leaves an event written under newer module rules to a worker that knows them |
+  | Work done after reopening | applied once |
+
+  Two things an operator should know. Work stopped with the module is not replayed: a deal won just before the stop did
+  not make its account a customer, and somebody has to do that by hand. And the server cannot take back an answer already
+  on a screen: the next refresh is refused, and the sheet says so above the earlier reading.
+- **F2's switch, on, off and on again** (the same file): off reads no evidence at all, on again gives the same answer, each
+  turn is in the audit trail, and CRM is served beside it throughout.
+- **Shadow runs on synthetic workspaces.** For F5, `tests/integration/crm-evidence-chain-shadow.test.ts` builds a seeded
+  workspace and compares the chain with an oracle worked out entry by entry. For F2, it is the 60 random tenants of
+  `tests/integration/evidence-gap-random-tenants.test.ts`, above.
+
+  | F5 run | Judged | Gaps | Statements | Time | Mismatches |
+  |---|---|---|---|---|---|
+  | 40 records, seed 2612 | 24 entries, 8 quotes | 22 | 41, and 41 at half the size | 59 ms | 0 |
+  | 240 records, seed 2612 | 136 entries, 50 quotes | 122 | 41, and 41 at half the size | 95 ms | 0 |
+  | 240 records, seed 90210 | 143 entries, 42 quotes | 127 | 41, and 41 at half the size | 90 ms | 0 |
+
+  With both limits lowered to one, each run read PARTIAL, still listed every other gap, and had no mismatch.
+- **Missing.** Real customers' data has not been measured. F3's live half and F4 have nothing to release.
+- **Next.** Which workspaces get the CRM pilot is the owner's decision.
+
+#### Person tests — prepared, BLOCKED
+
+Nobody has taken these. Each needs a person who does the job, on the owner's say, and no result may be written here
+until one has. **Status of both: BLOCKED (no participant).**
+
+- **F5, a finance reviewer, about 20 minutes.** On a synthetic workspace holding one gap of each kind, with the sheet in
+  the person's own language, first on a laptop and then on a phone:
+  1. "Open the evidence chain. What is it telling you?" They should say that these are records with something missing, not
+     errors.
+  2. For each of the seven gaps: "What would you do next, and who does it?" Write down the answer before they click.
+     Compare it with the sheet's next step.
+  3. "Which accepted quotes are not here?" They should find the sentence about lost deals, cancelled orders, private
+     accounts and queued entries.
+  4. Turn the network off and refresh. "How old is what you see?"
+  5. Show the partial notice. "Is this list complete?"
+  Record per step: right, wrong or needed help, and their words. It passes when no wrong next step was taken and nobody
+  read a partial or old list as complete.
+- **F6, a workspace owner and an operator, about 15 minutes.** The operator switches CRM off while the owner has it open,
+  waits, and switches it back on.
+  1. The owner: "What happened to your records?" and later "Is anything missing?"
+  2. The operator: "Which work has to be done again by hand?" They should name what was stopped with the module.
+  It passes when both answers are right without help.

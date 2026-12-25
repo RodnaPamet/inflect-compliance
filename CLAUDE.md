@@ -6792,7 +6792,13 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   `ISSUING_NO_INVOICE` (14 days since the latest attempt settled with no
   invoice, refused, unsent or reconciled as not issued, and none open: the
   issuer is fixed, so nothing else can reach that entry), `ATTEMPT_UNRESOLVED`
-  (at once) and `IN_REVIEW_OPEN`; an empty population is NOT_ASSESSED
+  (at once) and `IN_REVIEW_OPEN`; and over `ACCEPTED_NOT_OFFERED`: every
+  accepted current revision at a TEAM account, on a deal not lost, with no
+  intent 14 days after its acceptance was RECORDED (`statusChangedAt`),
+  WHATEVER stops it. The queue's own exclusion (`exclusionOf`,
+  `orderExclusionOf`) only chooses the next step and never hides the row; left
+  out is only what somebody ended (a lost deal, a revision whose only order was
+  cancelled) or finance may not see. Both populations empty is NOT_ASSESSED
   (counted, never read row by row), a read past its cap INCOMPLETE listing
   nobody and logged, nothing written. Every read is the work
   OUTSTANDING, never history: a linked reference is read only with no record
@@ -6802,9 +6808,12 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   ISSUING, IN_REVIEW) by the queue's own `reconcileWith`, at most
   `EVIDENCE_RECONCILE_MAX` (200, oldest first; one past it PARTIAL, never
   INCOMPLETE: that read feeds this code alone, so every other gap stays listed
-  beside the warning, and a PARTIAL answer never reads "no gaps"), their
+  beside the warning, and a PARTIAL answer never reads "no gaps"; the accepted
+  quotes' cap, `CRM_EVIDENCE_OFFERS_MAX`, is the same kind of cut), their
   revisions and stored documents read in batched statements; it carries the
-  time of the reading, never an age. The sheet prints when its answer was read,
+  time of the reading, never an age. Each row names the customer, the issuer,
+  the last thing confirmed and ONE next step from a closed list
+  (`CRM_EVIDENCE_NEXT_STEPS`). The sheet prints when its answer was read,
   says when a refresh failed, and is dropped from the cache by any change to an
   entry (`entryChanged` in `FinanceQueueClient`).
   Never re-price LINKED entries here: that is the history read; their

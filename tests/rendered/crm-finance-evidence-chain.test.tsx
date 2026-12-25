@@ -54,7 +54,7 @@ jest.mock('@/lib/hooks/use-tenant-swr', () => ({
 
 import { EvidenceChainSheet } from '@/app/t/[tenantSlug]/(app)/crm/finance/EvidenceChainSheet';
 import type { EvidenceChainWire } from '@/app/t/[tenantSlug]/(app)/crm/finance/finance-ui';
-import { CRM_EVIDENCE_CHAIN_READ_CAPS } from '@/lib/crm/invoice-evidence-chain';
+import { CRM_EVIDENCE_CHAIN_READ_CAPS, CRM_EVIDENCE_GAP_CODES, CRM_EVIDENCE_NEXT_STEPS } from '@/lib/crm/invoice-evidence-chain';
 
 const NOW = '2027-03-01T12:00:00.000Z';
 
@@ -68,28 +68,41 @@ function show(data: EvidenceChainWire | undefined, error?: unknown) {
 
 const sheet = () => screen.getByTestId('crm-finance-evidence-chain');
 
+/** What names a row, as an entry issued by hand with nothing confirmed yet reads. */
+const ROW = {
+    quoteId: null,
+    buyerName: 'Пример Трейд ООД',
+    issuer: 'MANUAL',
+    issuerConnection: null,
+    last: null,
+    lastUnread: false,
+    orderReference: null,
+    mayAct: true,
+} as const;
+
 const COMPLETE: Extract<EvidenceChainWire, { status: 'COMPLETE' }> = {
     status: 'COMPLETE',
     now: NOW,
     assessed: 6,
-    thresholds: { handoffLinkDays: 14, issueRetryDays: 14, linkRecordDays: 7 },
-    counts: { ATTEMPT_UNRESOLVED: 1, IN_REVIEW_OPEN: 0, HANDED_OFF_NO_LINK: 2, ISSUING_NO_INVOICE: 1, LINKED_NO_RECORD: 1, REVISION_NOT_RECONCILED: 0 },
+    openOffers: 0,
+    thresholds: { handoffLinkDays: 14, issueRetryDays: 14, linkRecordDays: 7, acceptedOfferDays: 14 },
+    counts: { ATTEMPT_UNRESOLVED: 1, IN_REVIEW_OPEN: 0, HANDED_OFF_NO_LINK: 2, ISSUING_NO_INVOICE: 1, ACCEPTED_NOT_OFFERED: 0, LINKED_NO_RECORD: 1, REVISION_NOT_RECONCILED: 0 },
     gaps: [
-        { intentId: 'i-att', quoteNumber: 4, quoteReference: 'Q-0004', revisionNumber: 1, status: 'ISSUING', code: 'ATTEMPT_UNRESOLVED', since: '2027-02-28T12:00:00.000Z', ageDays: 1 },
-        { intentId: 'i-h1', quoteNumber: 1, quoteReference: 'Q-0001', revisionNumber: 2, status: 'HANDED_OFF', code: 'HANDED_OFF_NO_LINK', since: '2027-02-01T12:00:00.000Z', ageDays: 28 },
-        { intentId: 'i-h2', quoteNumber: 2, quoteReference: 'Q-0002', revisionNumber: 1, status: 'HANDED_OFF', code: 'HANDED_OFF_NO_LINK', since: '2027-02-10T12:00:00.000Z', ageDays: 19 },
-        { intentId: 'i-u', quoteNumber: 6, quoteReference: 'Q-0006', revisionNumber: 1, status: 'ISSUING', code: 'ISSUING_NO_INVOICE', since: '2027-02-12T12:00:00.000Z', ageDays: 17 },
-        { intentId: 'i-l', quoteNumber: 3, quoteReference: 'Q-0003', revisionNumber: 1, status: 'LINKED', code: 'LINKED_NO_RECORD', since: '2027-02-20T12:00:00.000Z', ageDays: 9 },
+        { ...ROW, next: 'RECONCILE_ATTEMPT', intentId: 'i-att', quoteNumber: 4, quoteReference: 'Q-0004', revisionNumber: 1, status: 'ISSUING', code: 'ATTEMPT_UNRESOLVED', since: '2027-02-28T12:00:00.000Z', ageDays: 1 },
+        { ...ROW, next: 'ATTACH_INVOICE', intentId: 'i-h1', quoteNumber: 1, quoteReference: 'Q-0001', revisionNumber: 2, status: 'HANDED_OFF', code: 'HANDED_OFF_NO_LINK', since: '2027-02-01T12:00:00.000Z', ageDays: 28 },
+        { ...ROW, next: 'ATTACH_INVOICE', intentId: 'i-h2', quoteNumber: 2, quoteReference: 'Q-0002', revisionNumber: 1, status: 'HANDED_OFF', code: 'HANDED_OFF_NO_LINK', since: '2027-02-10T12:00:00.000Z', ageDays: 19 },
+        { ...ROW, next: 'ISSUE_AGAIN', intentId: 'i-u', quoteNumber: 6, quoteReference: 'Q-0006', revisionNumber: 1, status: 'ISSUING', code: 'ISSUING_NO_INVOICE', since: '2027-02-12T12:00:00.000Z', ageDays: 17 },
+        { ...ROW, next: 'RECORD_STANDING', intentId: 'i-l', quoteNumber: 3, quoteReference: 'Q-0003', revisionNumber: 1, status: 'LINKED', code: 'LINKED_NO_RECORD', since: '2027-02-20T12:00:00.000Z', ageDays: 9 },
     ],
 };
 const NO_GAPS: typeof COMPLETE = {
     ...COMPLETE,
     assessed: 3,
     gaps: [],
-    counts: { ATTEMPT_UNRESOLVED: 0, IN_REVIEW_OPEN: 0, HANDED_OFF_NO_LINK: 0, ISSUING_NO_INVOICE: 0, LINKED_NO_RECORD: 0, REVISION_NOT_RECONCILED: 0 },
+    counts: { ATTEMPT_UNRESOLVED: 0, IN_REVIEW_OPEN: 0, HANDED_OFF_NO_LINK: 0, ISSUING_NO_INVOICE: 0, ACCEPTED_NOT_OFFERED: 0, LINKED_NO_RECORD: 0, REVISION_NOT_RECONCILED: 0 },
 };
 /** The same answer, with only the oldest 200 entries under way compared. */
-const partial = (of: typeof COMPLETE): EvidenceChainWire => ({ ...of, status: 'PARTIAL', reconcileCut: { cap: 200 } });
+const partial = (of: typeof COMPLETE): EvidenceChainWire => ({ ...of, status: 'PARTIAL', reconcileCut: { cap: 200 }, offersCut: null });
 
 beforeEach(() => {
     mockPaths.length = 0;
@@ -132,13 +145,13 @@ describe('the evidence chain sheet', () => {
     it('says there are no gaps only for a complete read with none, with how many entries it checked', async () => {
         show(NO_GAPS);
         expect(within(sheet()).getByText('No gaps in the record')).toBeInTheDocument();
-        expect(within(sheet()).getByText('3 entries checked')).toBeInTheDocument();
+        expect(within(sheet()).getByText('3 entries checked · 0 accepted quotes not sent to finance')).toBeInTheDocument();
         expect(await axe(document.body)).toHaveNoViolations();
     });
 
     it('groups the gaps by kind, in order, each with its age, and opens an entry', async () => {
         const { onOpenIntent } = show(COMPLETE);
-        expect(within(sheet()).getByText('6 entries checked · 5 gaps')).toBeInTheDocument();
+        expect(within(sheet()).getByText('6 entries checked · 0 accepted quotes not sent to finance · 5 gaps')).toBeInTheDocument();
         const headings = within(sheet()).getAllByRole('heading', { level: 3 }).map((h) => h.textContent);
         expect(headings).toEqual([
             'Issue attempt not resolved (1)',
@@ -156,7 +169,7 @@ describe('the evidence chain sheet', () => {
         expect(within(attempt).getByText(/^1 day · since/)).toBeInTheDocument();
         const refused = screen.getByRole('region', { name: 'Invoice not issued, not tried again (1)' });
         expect(within(refused).getByText(/^17 days · since/)).toBeInTheDocument();
-        expect(within(refused).getByText(/Issue it again from the entry/)).toBeInTheDocument();
+        expect(within(refused).getByText(/issue the invoice again from the entry/)).toBeInTheDocument();
         expect(within(sheet()).getByText(/refused or never sent, after 14 days with no new attempt/)).toBeInTheDocument();
         expect(await axe(document.body)).toHaveNoViolations();
     });
@@ -165,11 +178,11 @@ describe('the evidence chain sheet', () => {
         const { onOpenIntent } = show({
             ...COMPLETE,
             assessed: 4,
-            counts: { ATTEMPT_UNRESOLVED: 0, IN_REVIEW_OPEN: 0, HANDED_OFF_NO_LINK: 1, ISSUING_NO_INVOICE: 0, LINKED_NO_RECORD: 0, REVISION_NOT_RECONCILED: 2 },
+            counts: { ATTEMPT_UNRESOLVED: 0, IN_REVIEW_OPEN: 0, HANDED_OFF_NO_LINK: 1, ISSUING_NO_INVOICE: 0, ACCEPTED_NOT_OFFERED: 0, LINKED_NO_RECORD: 0, REVISION_NOT_RECONCILED: 2 },
             gaps: [
-                { intentId: 'i-h1', quoteNumber: 1, quoteReference: 'Q-0001', revisionNumber: 2, status: 'HANDED_OFF', code: 'HANDED_OFF_NO_LINK', since: '2027-02-01T12:00:00.000Z', ageDays: 28 },
-                { intentId: 'i-h1', quoteNumber: 1, quoteReference: 'Q-0001', revisionNumber: 2, status: 'HANDED_OFF', code: 'REVISION_NOT_RECONCILED', since: NOW, ageDays: 0 },
-                { intentId: 'i-r', quoteNumber: 5, quoteReference: 'Q-0005', revisionNumber: 1, status: 'IN_REVIEW', code: 'REVISION_NOT_RECONCILED', since: NOW, ageDays: 0 },
+                { ...ROW, next: 'ATTACH_INVOICE', intentId: 'i-h1', quoteNumber: 1, quoteReference: 'Q-0001', revisionNumber: 2, status: 'HANDED_OFF', code: 'HANDED_OFF_NO_LINK', since: '2027-02-01T12:00:00.000Z', ageDays: 28 },
+                { ...ROW, next: 'COMPARE_WITH_QUOTE', intentId: 'i-h1', quoteNumber: 1, quoteReference: 'Q-0001', revisionNumber: 2, status: 'HANDED_OFF', code: 'REVISION_NOT_RECONCILED', since: NOW, ageDays: 0 },
+                { ...ROW, next: 'COMPARE_WITH_QUOTE', intentId: 'i-r', quoteNumber: 5, quoteReference: 'Q-0005', revisionNumber: 1, status: 'IN_REVIEW', code: 'REVISION_NOT_RECONCILED', since: NOW, ageDays: 0 },
             ],
         });
         const headings = within(sheet()).getAllByRole('heading', { level: 3 }).map((h) => h.textContent);
@@ -196,7 +209,7 @@ describe('the evidence chain sheet', () => {
     it('lists the gaps it found when too many entries are under way to compare them all, and says so', async () => {
         const { onOpenIntent } = show(partial(COMPLETE));
         const notice = document.getElementById('crm-finance-evidence-chain-partial') as HTMLElement;
-        expect(notice).toHaveTextContent('Not every entry was compared with its accepted quote');
+        expect(notice).toHaveTextContent('Not everything was read');
         expect(notice).toHaveTextContent('More than 200 entries are under way, so only the oldest 200 were compared');
         const attempt = screen.getByRole('region', { name: 'Issue attempt not resolved (1)' });
         fireEvent.click(within(attempt).getByRole('button', { name: 'Open' }));
@@ -237,5 +250,83 @@ describe('the evidence chain sheet', () => {
         show(undefined, new Error('down'));
         expect(within(sheet()).getByText('The evidence chain could not be read. Close this and try again.')).toBeInTheDocument();
         expect(within(sheet()).queryByText('No gaps in the record')).toBeNull();
+    });
+
+    const OFFER = { ...ROW, intentId: null, quoteId: 'quote-9', issuer: null, quoteNumber: 9, quoteReference: 'Q-0009', revisionNumber: 1, status: 'ACCEPTED', code: 'ACCEPTED_NOT_OFFERED', since: '2027-02-10T12:00:00.000Z', ageDays: 19 } as const;
+    const offers = (gaps: Extract<EvidenceChainWire, { status: 'COMPLETE' }>['gaps']): typeof COMPLETE => ({
+        ...NO_GAPS, assessed: 0, openOffers: 5, gaps, counts: { ...NO_GAPS.counts, ACCEPTED_NOT_OFFERED: gaps.length },
+    });
+
+    it('lists an accepted quote finance never received, says what stops it, and opens the quote', async () => {
+        show(offers([
+            { ...OFFER, next: 'OFFER_TO_FINANCE' },
+            { ...OFFER, quoteId: 'quote-10', next: 'OPEN_ORDER', mayAct: false },
+            { ...OFFER, quoteId: 'quote-11', next: 'CONFIRM_ORDER', orderReference: 'SO-0003' },
+            { ...OFFER, quoteId: 'quote-12', next: 'CHECK_QUOTE' },
+        ]));
+        expect(within(sheet()).getByText('0 entries checked · 5 accepted quotes not sent to finance · 4 gaps')).toBeInTheDocument();
+        const rows = within(screen.getByRole('region', { name: 'Accepted, not sent to finance (4)' })).getAllByRole('listitem');
+        expect(rows.map((r) => within(r).getByRole('link', { name: 'Open quote' }).getAttribute('href'))).toEqual(
+            ['quote-9', 'quote-10', 'quote-11', 'quote-12'].map((id) => `/t/acme/crm/quotes/${id}`),
+        );
+        expect(rows[0]).toHaveTextContent('Accepted');
+        expect(rows[0]).toHaveTextContent('Пример Трейд ООД');
+        expect(rows[0]).toHaveTextContent('Next: hand the quote to finance from its page.');
+        expect(rows[0]).not.toHaveTextContent('Last confirmed');
+        expect(rows[0]).not.toHaveTextContent('sales manager');
+        expect(rows[1]).toHaveTextContent('Next: open a sales order from the quote’s page. This workspace needs a confirmed order first. The deal’s owner or a sales manager does this.');
+        expect(rows[2]).toHaveTextContent('Next: record the customer’s confirmation of order SO-0003.');
+        expect(rows[3]).toHaveTextContent('Next: open the quote. Its stored content no longer checks out');
+        expect(document.getElementById('crm-finance-evidence-chain-left-out')).toHaveTextContent('quotes on lost deals, quotes whose only sales order was cancelled');
+        expect(await axe(document.body)).toHaveNoViolations();
+    });
+
+    it('says when only the oldest accepted quotes were listed', () => {
+        show({ ...offers([{ ...OFFER, next: 'OFFER_TO_FINANCE' }]), status: 'PARTIAL', reconcileCut: null, offersCut: { cap: 200 } });
+        const notice = document.getElementById('crm-finance-evidence-chain-partial');
+        expect(notice).toHaveTextContent('only the oldest 200 are listed');
+        expect(notice).not.toHaveTextContent('compared with their accepted quotes');
+    });
+
+    it('names the customer, the issuer and the last thing confirmed on each entry', () => {
+        const at = '2027-02-20T12:00:00.000Z';
+        const entry = COMPLETE.gaps[1];
+        const texts = ([
+            { last: null },
+            { last: { kind: 'ATTEMPT', state: 'REFUSED', at }, issuer: 'CONNECTION', issuerConnection: 'Main books' },
+            { last: { kind: 'INVOICE', issuer: 'Inflect ERP', reference: 'INV-7', inReview: true, at }, issuer: 'ERP' },
+            { last: { kind: 'INVOICE', issuer: 'Books', reference: 'INV-8', inReview: false, at }, issuer: null },
+            { last: { kind: 'BALANCE', state: 'PARTIAL', at }, issuer: 'CONNECTION', issuerConnection: null },
+            { last: { kind: 'FACT', state: 'VOIDED', at } },
+            { last: null, lastUnread: true },
+        ] as Partial<typeof entry>[]).map((over) => {
+            const { unmount } = show({ ...NO_GAPS, counts: { ...NO_GAPS.counts, HANDED_OFF_NO_LINK: 1 }, gaps: [{ ...entry, ...over }] });
+            const text = screen.getByTestId('crm-finance-evidence-chain-detail').textContent;
+            unmount();
+            return text;
+        });
+        const next = 'Next: attach the invoice’s number in the entry, or issue the invoice in your invoicing system first.';
+        const byHand = 'Invoiced: By hand, in your own invoicing system · ';
+        expect(texts).toEqual([
+            `Пример Трейд ООД${byHand}Last confirmed: nothing yet about an invoice${next}`,
+            `Пример Трейд ООДInvoiced: Through the accounting book Main books · Last confirmed: Refused, 20 Feb 2027${next}`,
+            `Пример Трейд ООДInvoiced: By ERP, in this workspace · Last confirmed: invoice INV-7 (Inflect ERP) put to review, 20 Feb 2027${next}`,
+            `Пример Трейд ООДLast confirmed: invoice INV-8 (Books) attached, 20 Feb 2027${next}`,
+            `Пример Трейд ООДInvoiced: Through an accounting connection · Last confirmed: Partly paid, 20 Feb 2027${next}`,
+            `Пример Трейд ООД${byHand}Last confirmed: Voided, 20 Feb 2027${next}`,
+            `Пример Трейд ООД${byHand}Last confirmed: too many records to read here; open the entry to see it${next}`,
+        ]);
+    });
+});
+
+describe('the sheet’s words', () => {
+    const chainOf = (locale: 'en' | 'bg') =>
+        (jest.requireActual(`../../messages/${locale}.json`) as { modules: { crm: { finance: { evidenceChain: { next: Record<string, string>; code: Record<string, { title: string; desc: string }> } } } } }).modules.crm.finance.evidenceChain;
+
+    it.each(['en', 'bg'] as const)('name a next step for every step and describe every gap (%s)', (locale) => {
+        const chain = chainOf(locale);
+        expect(Object.keys(chain.next).sort()).toEqual([...CRM_EVIDENCE_NEXT_STEPS].sort());
+        expect(Object.keys(chain.code).sort()).toEqual([...CRM_EVIDENCE_GAP_CODES].sort());
+        for (const text of Object.values(chain.next)) expect(text.trim()).toMatch(/\.$/);
     });
 });

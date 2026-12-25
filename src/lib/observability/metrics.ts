@@ -17,6 +17,14 @@
  *   span attribute (`repo.tenant_id`) so trace search can still
  *   pivot per-tenant.
  *
+ * ── CRM INVOICE EVIDENCE CHAIN METRICS ──
+ *   crm.evidence_chain.count    — Counter   (outcome)
+ *   crm.evidence_chain.duration — Histogram (outcome) [ms]
+ *     One record per `getCrmInvoiceEvidenceChain` call. `outcome` is the
+ *     answer's own status (COMPLETE, PARTIAL, INCOMPLETE, NOT_ASSESSED), or
+ *     REFUSED / ERROR for a call that threw. A rising PARTIAL or INCOMPLETE
+ *     share means finance backlogs are reaching the read limits.
+ *
  * ── EVIDENCE-GAP PANEL METRICS ──
  *   evidence_gap.report.count    — Counter   (outcome)
  *   evidence_gap.report.duration — Histogram (outcome) [ms]
@@ -1796,4 +1804,26 @@ export function recordEvidenceGapReport(attrs: { outcome: EvidenceGapReportOutco
     });
     _evidenceGapReports.add(1, { outcome: attrs.outcome });
     _evidenceGapDuration.record(attrs.durationMs, { outcome: attrs.outcome });
+}
+
+// ─── CRM INVOICE EVIDENCE CHAIN — outcome and duration of one answer ───
+
+export const CRM_EVIDENCE_CHAIN_OUTCOMES = ['COMPLETE', 'PARTIAL', 'INCOMPLETE', 'NOT_ASSESSED', 'REFUSED', 'ERROR'] as const;
+export type CrmEvidenceChainOutcome = (typeof CRM_EVIDENCE_CHAIN_OUTCOMES)[number];
+
+let _crmEvidenceChains: ReturnType<ReturnType<typeof getMeter>['createCounter']> | null = null;
+let _crmEvidenceChainDuration: ReturnType<ReturnType<typeof getMeter>['createHistogram']> | null = null;
+
+/** Record one evidence-chain answer, once, with how long it took. No workspace and no entry is a label. */
+export function recordCrmEvidenceChain(attrs: { outcome: CrmEvidenceChainOutcome; durationMs: number }): void {
+    _crmEvidenceChains ??= getMeter().createCounter('crm.evidence_chain.count', {
+        description: 'CRM invoice evidence chain answers, by outcome',
+        unit: '1',
+    });
+    _crmEvidenceChainDuration ??= getMeter().createHistogram('crm.evidence_chain.duration', {
+        description: 'Time taken to read the CRM invoice evidence chain',
+        unit: 'ms',
+    });
+    _crmEvidenceChains.add(1, { outcome: attrs.outcome });
+    _crmEvidenceChainDuration.record(attrs.durationMs, { outcome: attrs.outcome });
 }
