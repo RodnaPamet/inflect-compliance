@@ -25,6 +25,9 @@ import { buildNoticeEmail } from './notice-emails';
 
 export { oneLine } from './email-html';
 
+/** The types whose body may carry a comment's words (A38a; Islestone's decision 756): Platform's outbox keeps none of it once the email has left. */
+export const PM_BODY_CLEARED_ONCE_SENT = ['PM_WORK_ITEM_MENTIONED', 'PM_WORK_ITEM_COMMENTED'] as const satisfies readonly EmailNotificationType[];
+
 const KINDS = {
     PM_INTAKE_CONFIRM_ADDRESS: 'confirm',
     PM_INTAKE_ACCEPTED: 'accepted',

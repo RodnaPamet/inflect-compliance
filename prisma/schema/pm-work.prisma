@@ -383,6 +383,9 @@ model WorkItem {
   timeEntries       TimeEntry[]
   /// A12d: who its description and its comments mention.
   mentions          Mention[]
+  /// A38a: its members' reply addresses and the replies received.
+  emailCommentAddresses EmailCommentAddress[]
+  inboundCommentEmails  InboundCommentEmail[]
   /// A26a: the pages whose text names it.
   pageMentions      PageItemMention[]
   /// A13: its review rounds and everyone asked to review it.

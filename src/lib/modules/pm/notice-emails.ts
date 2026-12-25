@@ -4,14 +4,17 @@
  * same licensor), in the workspace's language: an item is yours (or several,
  * assigned in one action), an item waits on you, you were mentioned, your
  * review is asked or an item was returned, your timesheet was returned (A20a),
- * you were mentioned on a page (A26a), an automation rule told you something
+ * you were mentioned on a page (A26a), somebody commented on an item you watch
+ * (A38a), an automation rule told you something
  * (A35c), and the daily digest.
  *
  * They name an item's key, title and type, a page's title, a due date, a review
  * step, who did it, a bell's own sentence, and the words an automation rule was
  * given to say: never a description's, a page's, a comment's, a review
  * response's or a returned timesheet's text, which are encrypted at rest while
- * an email is not (Islestone's decision 130). Each
+ * an email is not (Islestone's decision 130), but for the comment an email about a
+ * comment carries while the deployment opens comment by email (A38a; its
+ * decision 714): the outbox drops that body once it is sent (756). Each
  * links into the app with an absolute link its sender built.
  */
 import type { EmailNotificationType } from '@prisma/client';
@@ -19,6 +22,7 @@ import type { EmailNotificationType } from '@prisma/client';
 import { workspaceTranslator, type WorkspaceTranslator } from '@/lib/i18n/workspace-text';
 import type { Locale } from '@/lib/locale-constants';
 import type { ModuleEmailContent, ModuleEmailFields, ModuleEmailLine } from '@/lib/modules/email-templates';
+import { sanitizeRichTextHtml } from '@/lib/security/sanitize';
 
 import { button, escapeHtml, field, htmlEmail, lines, oneLine, paragraph, text } from './email-html';
 import { PM_NOTIFICATION_SENTENCES } from './notification-sentences';
@@ -34,17 +38,34 @@ const subheading = (s: string) => `<h3 style="color: #1a1a2e; font-size: 15px; m
 const callout = (labels: readonly string[]) =>
     `<div style="background: #f4f6fa; border-left: 4px solid #4f46e5; padding: 12px 16px; margin: 16px 0; border-radius: 4px;">${labels.map((l) => `<p style="margin: 0; font-weight: 600; color: #444;">${escapeHtml(l)}</p>`).join('')}</div>`;
 
-/** The email of one act: who did what, the item or items it names, and one button. */
-function act(subject: string, heading: string, greeting: string, lede: string, labels: readonly string[], href: string, action: string): ModuleEmailContent {
+/** The email of one act: who did what, the item or items it names, a comment's words where it carries them, and one button. */
+function act(subject: string, heading: string, greeting: string, lede: string, labels: readonly string[], href: string, action: string, comment?: Quoted): ModuleEmailContent {
     return {
         subject: oneLine(subject),
-        bodyText: [greeting, '', lede, '', ...labels.map((l) => `  ${l}`), '', `${action}: ${href}`].join('\n'),
-        bodyHtml: htmlEmail(heading, [paragraph(greeting), paragraph(lede), callout(labels), button(href, action)]),
+        bodyText: [greeting, '', lede, '', ...labels.map((l) => `  ${l}`), '', ...(comment ? [comment.text, ''] : []), `${action}: ${href}`, ...(comment?.reply ? ['', comment.reply] : [])].join('\n'),
+        bodyHtml: htmlEmail(heading, [paragraph(greeting), paragraph(lede), callout(labels), ...(comment ? [comment.html] : []), button(href, action), ...(comment?.reply ? [paragraph(comment.reply)] : [])]),
+    };
+}
+
+/** A comment's words as an email carries them, and how to answer it by email for whoever may (A38a); neither while the payload brings none. */
+interface Quoted {
+    text: string;
+    html: string;
+    reply: string | null;
+}
+
+function quoted(fields: ModuleEmailFields, t: WorkspaceTranslator): Quoted | undefined {
+    const [words, html] = [text(fields, 'commentText'), text(fields, 'commentHtml')];
+    if (!words || !html) return undefined;
+    return {
+        text: words,
+        html: `<div style="border: 1px solid #d9dee8; padding: 4px 16px; margin: 16px 0; border-radius: 4px; color: #1a1a2e;">${sanitizeRichTextHtml(html)}</div>`,
+        reply: text(fields, 'replyable') ? t('commented.reply') : null,
     };
 }
 
 /** The acts these emails tell a member of. */
-const ACTS: readonly EmailNotificationType[] = ['PM_WORK_ITEM_ASSIGNED', 'PM_WORK_ITEM_WAITING_ON', 'PM_WORK_ITEM_MENTIONED', 'PM_WORK_ITEM_REVIEW_REQUESTED', 'PM_WORK_ITEM_REVIEW_RETURNED', 'PM_TIMESHEET_RETURNED', 'PM_PAGE_MENTIONED', 'PM_AUTOMATION_NOTICE'];
+const ACTS: readonly EmailNotificationType[] = ['PM_WORK_ITEM_ASSIGNED', 'PM_WORK_ITEM_WAITING_ON', 'PM_WORK_ITEM_MENTIONED', 'PM_WORK_ITEM_REVIEW_REQUESTED', 'PM_WORK_ITEM_REVIEW_RETURNED', 'PM_TIMESHEET_RETURNED', 'PM_PAGE_MENTIONED', 'PM_AUTOMATION_NOTICE', 'PM_WORK_ITEM_COMMENTED'];
 
 /** The email to a member for `type`, or null when the type is not one of these. */
 export async function buildNoticeEmail(type: EmailNotificationType, fields: ModuleEmailFields, locale: Locale): Promise<ModuleEmailContent | null> {
@@ -80,8 +101,10 @@ export async function buildNoticeEmail(type: EmailNotificationType, fields: Modu
             return act(t('waitingOn.subject', { label }), t('waitingOn.heading'), greeting, who ? t('waitingOn.line', { who }) : t('waitingOn.lineNobody'), [label], href, t('openItem'));
         case 'PM_WORK_ITEM_MENTIONED': {
             const where = field(fields, 'where') === 'comment' ? 'mentioned.comment' : 'mentioned.description';
-            return act(t('mentioned.subject', { label }), t('mentioned.heading'), greeting, t(where, { who: who ?? t('mentioned.somebody') }), [label], href, t('openItem'));
+            return act(t('mentioned.subject', { label }), t('mentioned.heading'), greeting, t(where, { who: who ?? t('mentioned.somebody') }), [label], href, t('openItem'), quoted(fields, t));
         }
+        case 'PM_WORK_ITEM_COMMENTED':
+            return act(t('commented.subject', { label }), t('commented.heading'), greeting, t('commented.line', { who: who ?? t('mentioned.somebody') }), [label], href, t('openItem'), quoted(fields, t));
         case 'PM_PAGE_MENTIONED':
             return act(t('pageMentioned.subject', { label }), t('mentioned.heading'), greeting, t('pageMentioned.line', { who: who ?? t('mentioned.somebody') }), [label], href, t('pageMentioned.open'));
         case 'PM_WORK_ITEM_REVIEW_REQUESTED':

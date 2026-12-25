@@ -9,6 +9,9 @@
  *     there by whoever edits pages, drawn for whoever reads the page, never listed
  *     and never removed by a person, because the content and its versions name
  *     them. The content's store drops an image that names any other file.
+ *   - An electrical design's documentation pack PDF (A34j, `GENERATED`): made by the
+ *     module on request (`./electrical-pack-pdf.ts`), read through these routes, never
+ *     listed and never removed by a person; making it again replaces it.
  *   - Its comments' files follow the comment: the author attaches them while
  *     writing and removes them, and the comment's delete takes them.
  *   - The routes are the page's own (`/pm/pages/:pageId/…`), so each carries a
@@ -102,6 +105,7 @@ export async function removePageAttachment(ctx: RequestContext, pageId: string, 
         const page = await loadWritablePage(db, ctx, pageId);
         const row = await FileRepository.lockAttachment(db, ctx, attachmentId);
         if (!row || row.pageId !== page.id || row.parent !== 'PAGE') throw notFound('File not found');
+        if (row.placement === 'GENERATED') throw new ConflictError('The PDF is made from the drawing and is not removed. Make it again to replace it.', { reason: 'ATTACHMENT_GENERATED' });
         if (row.placement === 'EMBEDDED') throw new ConflictError('An image in the page is removed from the page itself, not from its files.', { reason: 'ATTACHMENT_EMBEDDED' });
         return removeInTx(db, ctx, row);
     });

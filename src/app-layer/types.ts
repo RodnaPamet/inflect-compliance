@@ -16,6 +16,11 @@ export interface PmAutomationMark {
     readonly depth: number;
 }
 
+/** What a change made from outside the app carries (`RequestContext.pmVia`): the channel, and the rows it came through, ids only. */
+export type PmViaMark =
+    | { readonly via: 'email'; readonly emailCommentAddressId: string; readonly inboundCommentEmailId: string }
+    | { readonly via: 'slack'; readonly chatConnectionId: string; readonly chatIdentityId: string };
+
 export interface RequestContext {
     /** Unique request identifier for log correlation */
     requestId: string;
@@ -116,6 +121,13 @@ export interface RequestContext {
      * writes stop. It grants nothing. Absent for every context no rule started.
      */
     pmAutomation?: PmAutomationMark;
+
+    /**
+     * Set only on the context of a member whose comment arrived from outside
+     * the app (Islestone module A38a): every audit entry written with it says
+     * the channel (`logEvent`). It grants nothing.
+     */
+    pmVia?: PmViaMark;
 
     /**
      * `TenantApiKey.maxAutonomyLevel` — the highest rung on the 0-6 agent

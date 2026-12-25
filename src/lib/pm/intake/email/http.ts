@@ -6,7 +6,8 @@
  * that stands in front of its usecase
  * (`tests/guards/pm-public-intake-boundary.test.ts` holds the route to it):
  *
- * 1. inbound email closed on the deployment: 200 and nothing read;
+ * 1. inbound email and comment by email (A38a) both closed on the deployment:
+ *    200 and nothing read;
  * 2. a per-IP abuse bound;
  * 3. the body read through a capped stream (`WEBHOOK_MAX_BYTES`, 413 past it),
  *    never parsed before it is verified;
@@ -26,6 +27,7 @@ import { env } from '@/env';
 import { jsonResponse } from '@/lib/api-response';
 import { AppError, badRequest } from '@/lib/errors/types';
 import { logger } from '@/lib/observability/logger';
+import { isPmEmailCommentsOpen } from '@/lib/pm/comment-email/switch';
 import { readCappedBody } from '@/lib/pm/intake/public/capped-body';
 import { PM_INTAKE_EMAIL_WEBHOOK_LIMIT } from '@/lib/security/rate-limit';
 import { enforceRateLimit, isRateLimitBypassed } from '@/lib/security/rate-limit-middleware';
@@ -47,7 +49,7 @@ export type WebhookAdmission = { answer: Response } | { answer: null; input: { s
 
 /** `POST /api/pm-email/resend`: a verified delivery, or the answer to give without one. */
 export async function admitResendWebhook(req: NextRequest): Promise<WebhookAdmission> {
-    if (!isPmInboundEmailOpen()) return { answer: resendWebhookReceived() };
+    if (!isPmInboundEmailOpen() && !isPmEmailCommentsOpen()) return { answer: resendWebhookReceived() };
     if (!isRateLimitBypassed()) {
         const blocked = enforceRateLimit(req, { scope: 'pm-intake-email-webhook', config: PM_INTAKE_EMAIL_WEBHOOK_LIMIT }).response;
         if (blocked) return { answer: blocked };

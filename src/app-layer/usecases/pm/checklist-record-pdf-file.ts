@@ -12,11 +12,10 @@
  *      available image's stripped copy, never the original, at most
  *      `PDF_IMAGES_MAX` of them in the order they are drawn;
  *   3. `renderChecklistRecordPdf` draws it, as it draws the one a person downloads;
- *   4. in one transaction, under the workspace's counter and the record's row: an
- *      upload reserved past the workspace's limits and counted, the staged bytes
- *      moved under its id, its pending file, the attachment of the record and one
- *      `CHECKLIST_RECORD_PDF_FILED` entry. The file check then takes it like any
- *      upload: nothing here calls it clean.
+ *   4. it is filed as an attachment of the record, under the workspace's counter and
+ *      the record's row, with one `CHECKLIST_RECORD_PDF_FILED` entry
+ *      (`./generated-file.ts`). The file check then takes it like any upload:
+ *      nothing here calls it clean.
  *
  * **Once a record.** A record with a live PDF is left alone, decided under its
  * lock, so two runs file one. A PDF whose check could not finish and that nobody
@@ -26,10 +25,6 @@
  * The PDF is the workspace's record, not one reader's: it names every work item the
  * record names, to whoever reads the record.
  */
-import { randomUUID } from 'node:crypto';
-import { mkdir, rename, unlink, writeFile } from 'node:fs/promises';
-import path from 'node:path';
-
 import { appLink } from '@/app-layer/notifications/app-link';
 import { resolveTenantSlugForLinks } from '@/app-layer/notifications/tenant-link';
 import { logEvent } from '@/app-layer/events/audit';
@@ -37,22 +32,19 @@ import { ChecklistRecordRepository } from '@/app-layer/repositories/pm/Checklist
 import { FileRepository, onChecklistRecord, RECORD_PDFS_MAX } from '@/app-layer/repositories/pm/FileRepository';
 import type { RequestContext } from '@/app-layer/types';
 import type { PrismaTx } from '@/lib/db-context';
-import { internal } from '@/lib/errors/types';
 import { workspaceTranslator } from '@/lib/i18n/workspace-text';
 import { logger } from '@/lib/observability/logger';
 import { workspaceReportWording } from '@/lib/pdf/wording';
 import { PDF_IMAGES_MAX, renderChecklistRecordPdf, RECORD_PDF_NAMESPACE, type PdfImage } from '@/lib/pm/checklists/record-pdf';
 import type { ChecklistRecordData } from '@/lib/pm/checklists/record-types';
-import { runInPmContext, runInPmReadContext } from '@/lib/pm/db-context';
-import { fileCeilings, stagedUploadPath, uploadStagingRoot } from '@/lib/pm/files/config';
+import { runInPmReadContext } from '@/lib/pm/db-context';
 import { assertPmFileKey } from '@/lib/pm/files/keys';
-import { reserveGenerated } from '@/lib/pm/files/limits';
 import { configuredFileStore, providerOf } from '@/lib/pm/files/storage';
 
 import { readChecklistRecordInTx } from './checklist-record';
 import { evidenceByResult, pdfEvidenceOf, type EvidenceFileRow } from './checklist-record-pdf';
-import { cleanFileName, makeFileInTx, UPLOAD_LIFETIME_MS } from './file-upload';
 import { MAX_INPUT_PIXELS } from './file-thumbnail';
+import { fileGeneratedPdf } from './generated-file';
 
 /** A drawn picture's longest edge, in pixels, once re-encoded. */
 export const PDF_IMAGE_EDGE_PX = 1200;
@@ -136,12 +128,6 @@ async function readForPdf(db: PrismaTx, ctx: RequestContext, recordId: string, r
     };
 }
 
-async function removeQuietly(file: string): Promise<void> {
-    await unlink(file).catch((err: NodeJS.ErrnoException) => {
-        if (err.code !== 'ENOENT') logger.warn("a checklist record's staged PDF was not deleted", { component: 'pm-checklists', code: err.code });
-    });
-}
-
 /** Draw and file one record's PDF. The caller queues the file check of a `FILED` outcome's upload. */
 export async function fileChecklistRecordPdf(ctx: RequestContext, recordId: string, { rerender = false, now = () => new Date() }: { rerender?: boolean; now?: () => Date } = {}): Promise<RecordPdfOutcome> {
     const store = configuredFileStore();
@@ -163,56 +149,24 @@ export async function fileChecklistRecordPdf(ctx: RequestContext, recordId: stri
         images: await encodePictures(ctx, recordId, draw),
     });
 
-    await mkdir(uploadStagingRoot(), { recursive: true, mode: 0o700 });
-    const temporary = path.join(uploadStagingRoot(), `pdf-${randomUUID()}`);
-    // Where the bytes went inside the transaction, so one that fails leaves none.
-    let staged = null as string | null;
-    try {
-        await writeFile(temporary, body, { mode: 0o600 });
-        const filed = await runInPmContext(ctx, async (db): Promise<RecordPdfOutcome> => {
-            const usage = await FileRepository.lockUsage(db, ctx);
-            if (!(await ChecklistRecordRepository.lock(db, ctx, recordId))) return { outcome: 'NOT_FOUND' };
-            const pdfs = await FileRepository.listRecordPdfs(db, ctx, recordId);
-            const due = dueOf(pdfs, rerender);
-            if (due !== 'DUE') return { outcome: due };
-            const at = now();
-            const replaced = pdfs.find((p) => p.deletedAt === null)?.id ?? null;
-            if (replaced) await FileRepository.softDeleteAttachments(db, ctx, onChecklistRecord(recordId), { id: replaced }, at);
-            const reserved = reserveGenerated(usage, fileCeilings(), BigInt(body.length));
-            // The ceiling is the most the malware check takes: a longer PDF could never be found clean.
-            if (!reserved.ok) throw internal("A checklist record's PDF is larger than this deployment's file ceiling");
-            await FileRepository.setUsage(db, ctx, reserved.usage);
-            const upload = await FileRepository.createUpload(db, ctx, {
-                parent: 'CHECKLIST_RECORD',
-                placement: 'GENERATED',
-                ...onChecklistRecord(recordId),
-                commentId: null,
-                uploadedByUserId: ctx.userId,
-                fileName: cleanFileName(words('fileName', { checklist: record.checklistName, name: record.name ?? (record.completedAt ?? '').slice(0, 10) })),
-                byteCount: BigInt(body.length),
-                expiresAt: new Date(at.getTime() + UPLOAD_LIFETIME_MS),
-                completedAt: at,
-            });
-            staged = stagedUploadPath(upload.id);
-            await rename(temporary, staged);
-            const made = await makeFileInTx(db, ctx, upload, store, at);
-            if (!made?.attachmentId) throw internal("A checklist record's PDF was not attached");
-            await logEvent(db, ctx, {
-                action: 'CHECKLIST_RECORD_PDF_FILED',
-                entityType: 'ChecklistRecord',
-                entityId: recordId,
-                details: "A checklist record's PDF was filed",
-                detailsJson: { category: 'entity_lifecycle', entityName: 'Attachment', operation: 'created' },
-                metadata: { attachmentId: made.attachmentId, storedFileId: made.file.id, byteCount: body.length, images: draw.length, contentHash: record.contentHash, replacedAttachmentId: replaced },
-            });
-            return { outcome: 'FILED', uploadId: upload.id, attachmentId: made.attachmentId, bytes: body.length };
+    const filed = await fileGeneratedPdf(ctx, store, body, async (db, file): Promise<RecordPdfOutcome> => {
+        if (!(await ChecklistRecordRepository.lock(db, ctx, recordId))) return { outcome: 'NOT_FOUND' };
+        const pdfs = await FileRepository.listRecordPdfs(db, ctx, recordId);
+        const due = dueOf(pdfs, rerender);
+        if (due !== 'DUE') return { outcome: due };
+        const replacedId = pdfs.find((p) => p.deletedAt === null)?.id ?? null;
+        const fileName = words('fileName', { checklist: record.checklistName, name: record.name ?? (record.completedAt ?? '').slice(0, 10) });
+        const { storedFileId, ...made } = await file({ parent: 'CHECKLIST_RECORD', place: onChecklistRecord(recordId), fileName, replacedId, at: now() });
+        await logEvent(db, ctx, {
+            action: 'CHECKLIST_RECORD_PDF_FILED',
+            entityType: 'ChecklistRecord',
+            entityId: recordId,
+            details: "A checklist record's PDF was filed",
+            detailsJson: { category: 'entity_lifecycle', entityName: 'Attachment', operation: 'created' },
+            metadata: { attachmentId: made.attachmentId, storedFileId, byteCount: body.length, images: draw.length, contentHash: record.contentHash, replacedAttachmentId: replacedId },
         });
-        if (filed.outcome !== 'FILED') await removeQuietly(temporary);
-        logger.info('checklist record PDF', { component: 'pm-checklists', recordId, outcome: filed.outcome, rerender });
-        return filed;
-    } catch (err) {
-        await removeQuietly(temporary);
-        if (staged) await removeQuietly(staged);
-        throw err;
-    }
+        return { outcome: 'FILED', ...made, bytes: body.length };
+    });
+    logger.info('checklist record PDF', { component: 'pm-checklists', recordId, outcome: filed.outcome, rerender });
+    return filed;
 }

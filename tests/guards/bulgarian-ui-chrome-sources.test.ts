@@ -433,6 +433,8 @@ const KEPT_LATIN = new Set([
     // Microsoft's product names Teams and Outlook (Agent 365 Step 6, #6341),
     // where a message to an agent comes from.
     'Teams', 'Outlook',
+    // The product a PM chat connection is to (Islestone module A38b).
+    'Slack',
 ]);
 const foreignWords = (text: string): string[] =>
     (text.replace(/\{[^{}]*\}/g, ' ').match(/[A-Za-z][A-Za-z0-9]*/g) ?? []).filter((w) => !KEPT_LATIN.has(w));
