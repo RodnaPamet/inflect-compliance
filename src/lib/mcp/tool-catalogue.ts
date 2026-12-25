@@ -69,8 +69,18 @@ export const MCP_MODULE_READ_TOOL_NAMES = {
         'pm_list_work_items',
         'pm_get_work_item',
         'pm_list_work_item_comments',
+        'pm_list_delegated_work',
+        'pm_get_delegated_work',
+        'pm_report_delegated_work',
     ],
 } as const satisfies Readonly<Record<string, readonly string[]>>;
+
+/**
+ * The module tools that work on the calling agent's own record (`ownRecord` in
+ * `tools/types.ts`), which a run is never offered: only an agent calling with
+ * its own key is. What builds an agent that runs here leaves them out.
+ */
+export const MCP_OWN_RECORD_TOOL_NAMES: readonly string[] = ['pm_list_delegated_work', 'pm_get_delegated_work', 'pm_report_delegated_work'];
 
 type ModuleReadToolName = (typeof MCP_MODULE_READ_TOOL_NAMES)[keyof typeof MCP_MODULE_READ_TOOL_NAMES][number];
 
@@ -247,6 +257,9 @@ export const MCP_TOOL_KEY_SCOPE: Readonly<
     pm_list_work_items: 'pm_work_items:read',
     pm_get_work_item: 'pm_work_items:read',
     pm_list_work_item_comments: 'pm_work_items:read',
+    pm_list_delegated_work: 'pm_work_items:read',
+    pm_get_delegated_work: 'pm_work_items:read',
+    pm_report_delegated_work: 'pm_work_items:read',
     propose_risks: 'risks:read',
     propose_controls: 'controls:read',
     draft_policy: 'policies:read',

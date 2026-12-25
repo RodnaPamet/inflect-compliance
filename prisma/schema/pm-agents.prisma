@@ -25,3 +25,108 @@ model PmProposalResult {
   @@index([commentId, workItemId, tenantId])
   @@schema("pm")
 }
+
+/// Where an agent session stands (6.3a; Islestone's ADR 0003 section 5).
+/// PENDING: handed over, not picked up yet; ACTIVE: working; AWAITING_INPUT:
+/// it asked a person something; COMPLETE, ERROR and STALE: ended, and never
+/// changed again (the trigger `delegate_session_moves`).
+enum DelegateSessionStatus {
+  PENDING
+  ACTIVE
+  AWAITING_INPUT
+  COMPLETE
+  ERROR
+  STALE
+
+  @@schema("pm")
+}
+
+/// What started an agent session. Only DELEGATION is written in 6.3a.
+enum DelegateInvocation {
+  DELEGATION
+  MENTION
+  SCHEDULE
+  AUTOMATION
+
+  @@schema("pm")
+}
+
+/// What an entry of an agent session is. A PROMPT is a person's: what they
+/// handed over, or their answer. The others are the agent's.
+enum DelegateEntryKind {
+  PROMPT
+  THOUGHT
+  ACTION
+  QUESTION
+  RESPONSE
+  ERROR
+
+  @@schema("pm")
+}
+
+/// One engagement of one agent on one work item: an "agent session" on screen.
+/// The live session IS the checkout: a partial unique index in SQL allows one
+/// per item in PENDING, ACTIVE or AWAITING_INPUT, so two agents never hold one
+/// item. Whatever changes the item ends it in the same statement (the trigger
+/// `work_item_ends_delegate_session`): a new assignee, another delegate or
+/// none, a closed or a deleted item. Goes with the item.
+model DelegateSession {
+  id              String                @id @default(cuid())
+  tenantId        String
+  workItemId      String
+  /// The Platform's `RegisteredAgent`; no FK, since the register is GRC's
+  /// (decision 831). Its rows are never deleted.
+  agentId         String
+  status          DelegateSessionStatus @default(PENDING)
+  invocation      DelegateInvocation
+  /// The person whose authority it works under: who handed the item over. An
+  /// actor stamp, no FK; read again when the agent picks it up.
+  startedByUserId String
+  createdAt       DateTime              @default(now())
+  pickedUpAt      DateTime?
+  /// The agent's last sign of life: every read and entry of its own.
+  lastSignAt      DateTime?
+  /// The number of the last entry; the next one takes the next.
+  lastSeq         Int                   @default(0)
+  endedAt         DateTime?
+  /// Why it ended, from a closed list per status (a CHECK in SQL).
+  endReason       String?
+  /// The person who ended it; NULL when the agent, the item or a job did.
+  endedByUserId   String?
+
+  tenant   Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  workItem WorkItem        @relation(fields: [workItemId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  entries  DelegateEntry[]
+
+  @@unique([id, tenantId])
+  /// An item's sessions, newest first.
+  @@index([tenantId, workItemId, createdAt])
+  /// What an agent holds, and what the job walks. Both read live rows only, by
+  /// the partial indexes in SQL (`DelegateSession_live_item`, `DelegateSession_live_agent`).
+  @@schema("pm")
+}
+
+/// One entry of an agent session, in order. Written once: a trigger refuses any
+/// change but a key rotation's, and any delete but its item's. Never in the
+/// audit trail, a notification or a log: it is an agent's text.
+model DelegateEntry {
+  id           String            @id @default(cuid())
+  tenantId     String
+  sessionId    String
+  seq          Int
+  kind         DelegateEntryKind
+  /// The person who wrote it: set for a PROMPT and for nothing else (CHECK).
+  authorUserId String?
+  /// ENCRYPTED (manifest) and sanitised to plain text, at most 8,000
+  /// characters. Untrusted: shown as text, never as HTML.
+  entryText    String
+  /// An ACTION that queued a proposal names it (the Platform's `AgentProposal`; no FK).
+  proposalId   String?
+  createdAt    DateTime          @default(now())
+
+  tenant  Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  session DelegateSession @relation(fields: [sessionId, tenantId], references: [id, tenantId], onDelete: Cascade)
+
+  @@unique([tenantId, sessionId, seq])
+  @@schema("pm")
+}
