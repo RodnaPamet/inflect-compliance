@@ -2,25 +2,34 @@
 
 /**
  * How each module draws its records below an answer (Islestone module 6.4b),
- * or `null` for one that draws none.
+ * and how it shows what the answer proposed about them (6.4c), or `null` for one
+ * that does neither.
  *
- * The one file of the assistant that names a module's component, through a
- * seam in `eslint-rules/module-boundaries.js`. Each is a chunk of its own,
- * fetched with the first answer that has a record to draw: a workspace without
- * the module never loads it. If it does not arrive, the answer stays, with its
- * links.
+ * The one file of the assistant that names a module's components, through the
+ * seams in `eslint-rules/module-boundaries.js`. Each is a chunk of its own,
+ * fetched with the first answer that has a record or a proposal to draw: a
+ * workspace without the module never loads it. If the records do not arrive, the
+ * answer stays, with its links; if the proposals do not, the note that leads to
+ * the review queue stands in their place.
  */
 import type { ComponentType } from 'react';
 import dynamic from 'next/dynamic';
 
 import type { GrantedModuleId } from '@/lib/modules/gate';
 
-import type { ModuleRecordsProps } from './answer-links';
+import type { ModuleRecordsProps, ModuleSuggestionsProps } from './answer-links';
 
 const Nothing = () => null;
+const Fallback = ({ fallback }: ModuleSuggestionsProps) => fallback;
 
 export const MODULE_RECORDS: Readonly<Record<GrantedModuleId, ComponentType<ModuleRecordsProps> | null>> = {
     CRM: null,
     ERP: null,
     PM: dynamic<ModuleRecordsProps>(() => import('@/components/pm/assistant/AnswerRecords').then((m) => m.AnswerRecords).catch(() => Nothing), { ssr: false }),
+};
+
+export const MODULE_SUGGESTIONS: Readonly<Record<GrantedModuleId, ComponentType<ModuleSuggestionsProps> | null>> = {
+    CRM: null,
+    ERP: null,
+    PM: dynamic<ModuleSuggestionsProps>(() => import('@/components/pm/assistant/AnswerSuggestions').then((m) => m.AnswerSuggestions).catch(() => Fallback), { ssr: false }),
 };

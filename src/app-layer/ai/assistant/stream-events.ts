@@ -26,9 +26,21 @@
  * for — the provider being unavailable — is already a `halt` outcome that says
  * the data was not read and nothing was created.
  */
+import type { GrantedModuleId } from '@/lib/modules/gate';
+
 import type { AnswerRecords } from './records';
 import type { AssistantSentence } from './sentences';
 import type { LoopOutcome } from './tool-loop';
+
+/** One proposal a turn made, by the id array the funnel put it in. */
+export interface AnswerProposal {
+    readonly id: string;
+    readonly kind: string;
+    /** `PENDING`, or `QUARANTINED` for one the content guard withheld, which nobody will review. */
+    readonly status: string;
+    /** For a module's proposal: the module, whose own card shows it to the person who asked. */
+    readonly module?: GrantedModuleId;
+}
 
 export type AssistantStreamEvent =
     | { readonly type: 'thinking' }
@@ -60,6 +72,12 @@ export type AssistantStreamEvent =
               readonly kind: string;
               readonly status: string;
           };
+          /**
+           * Every proposal of the turn (Islestone module 6.4c). `proposal`
+           * above stays for a page from before it, and names the first alone;
+           * a page that knows this one reads nothing else.
+           */
+          readonly proposals?: readonly AnswerProposal[];
       }
     /**
      * After the `answer` it is about, and only when there is something to link
