@@ -26,8 +26,9 @@
  * Every argument schema is strict: a member a tool does not take is refused,
  * never ignored.
  *
- * `PM_PERSON_TOOLS` at the end is no agent's (6.4e): the analytics and the text
- * of a page, for a person who asks the in-product assistant. Who that is, is
+ * `PM_PERSON_TOOLS` at the end is no agent's (6.4e): the analytics, the text of
+ * a page and why something is late (7.5a), for a person who asks the in-product
+ * assistant. Who that is, is
  * decided in one place, `src/lib/modules/person-tools.ts`.
  */
 import { z } from 'zod';
@@ -39,6 +40,7 @@ import { DateOnly } from '@/app-layer/schemas/pm/date-only.schemas';
 import { getAgentWorkItem, getAgentWorkSetup, listAgentWorkItemComments } from '@/app-layer/usecases/pm/agent-reads';
 import { ANALYTICS_QUESTIONS, answerAnalytics, answerCycleProgress, answerForecast } from '@/app-layer/usecases/pm/assistant-analytics';
 import { findPages, readPageText } from '@/app-layer/usecases/pm/assistant-pages';
+import { answerWhyLate } from '@/app-layer/usecases/pm/assistant-why-late';
 import { listCycles } from '@/app-layer/usecases/pm/cycle';
 import { getDelegatedWork, listDelegatedWork, reportDelegatedWork } from '@/app-layer/usecases/pm/delegated-work';
 import { listMilestones } from '@/app-layer/usecases/pm/milestone';
@@ -403,10 +405,11 @@ export const PM_AGENT_TOOLS: ReadonlyArray<McpReadTool<unknown>> = [
 
 // ─── For a person alone (6.4e) ────────────────────────────────────────────
 
-/** The scopes of the last five. No API key can be given one (`src/lib/modules/person-tools.ts`). */
+/** The scopes of the last six. No API key can be given one (`src/lib/modules/person-tools.ts`). */
 const ANALYTICS = { resource: 'pm_analytics', action: 'read' } as const;
 const CYCLES = { resource: 'pm_cycles', action: 'read' } as const;
 const PAGES = { resource: 'pm_pages', action: 'read' } as const;
+const SCHEDULE = { resource: 'pm_schedule', action: 'read' } as const;
 
 const SCOPE_IDS_MAX = 20;
 /** Ids by which figures are narrowed, few enough to be named in the answer. */
@@ -557,10 +560,41 @@ export const pmGetPageTool: McpReadTool<z.infer<typeof pageArgs>> = {
     run: async (ctx, args) => readPageText(ctx, args.pageId, args.from),
 };
 
+const whyArgs = z.object({ about: z.enum(['work_item', 'milestone']), id }).strict();
+
+/**
+ * For a person alone, like the figures (6.4e), though it names nobody either:
+ * whether what the module works out opens to agents is the same question 4,
+ * asked in `person-tools.ts`. Each call also reads a whole project's timeline,
+ * which an agent may do as often as its key's budget lets it. Opened later, it
+ * reads work items alone, so `pm_work_items:read` is the scope for it.
+ */
+export const pmExplainDatesTool: McpReadTool<z.infer<typeof whyArgs>> = {
+    name: 'pm_explain_dates',
+    description:
+        'Why an open work item or milestone is late, or will be, by the plan: the day the project timeline computes ' +
+        'for its end, the due dates that day misses, and the chain of work items, days off and set dates that leads ' +
+        'to it, the first cause first; or that nothing makes it late. Read-only.',
+    inputSchema: {
+        type: 'object',
+        properties: {
+            about: { type: 'string', enum: ['work_item', 'milestone'] },
+            id: { type: 'string', description: "A work item's key, such as ENG-12, or its id; a milestone's id, as pm_list_milestones gives it." },
+        },
+        required: ['about', 'id'],
+        additionalProperties: false,
+    },
+    argsSchema: whyArgs,
+    resourceScope: SCHEDULE,
+    authorize: { keys: ['pm_work_items.view'], basis: 'effective', mirrors: 'GET /api/t/:slug/pm/work-items/:id/why-late' },
+    run: async (ctx, args) => answerWhyLate(ctx, args),
+};
+
 export const PM_PERSON_TOOLS: ReadonlyArray<McpReadTool<unknown>> = [
     pmGetAnalyticsTool,
     pmGetCycleProgressTool,
     pmGetForecastTool,
     pmSearchPagesTool,
     pmGetPageTool,
+    pmExplainDatesTool,
 ] as ReadonlyArray<McpReadTool<unknown>>;

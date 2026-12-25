@@ -60,10 +60,10 @@ import {
     type StatusList,
     type StatusNotForReports,
 } from '@/lib/pm/status/types';
-import { computeTimelineSchedule, scheduleStatusOf, TIMELINE_TOO_LARGE, type TimelineData } from '@/lib/pm/work-items/timeline';
+import { computeTimelineSchedule, scheduleStatusOf } from '@/lib/pm/work-items/timeline';
 
 import { getDurations, resolveScope, tooLarge, type Scope } from './analytics';
-import { getWorkItemTimeline } from './work-item-timeline';
+import { getProjectTimeline } from './work-item-timeline';
 import { getWorkload } from './workload';
 
 /** A period, both days in it. */
@@ -178,20 +178,11 @@ async function longStartedSignal(ctx: RequestContext, project: { id: string; tea
     };
 }
 
-/** The timeline of the whole project, or null when it holds more than one shows. */
-async function timelineOf(ctx: RequestContext, projectId: string): Promise<TimelineData | null> {
-    try {
-        return await getWorkItemTimeline(ctx, { projectId, includeArchived: true });
-    } catch (err) {
-        if (err instanceof AppError && err.code === TIMELINE_TOO_LARGE) return null;
-        throw err;
-    }
-}
-
 async function criticalBlockersSignal(ctx: RequestContext, projectId: string): Promise<CriticalBlockersSignal> {
     const none = (schedule: CriticalBlockersSignal['schedule']): CriticalBlockersSignal => ({ raised: false, schedule, items: { total: 0, items: [], more: 0 } });
-    const timeline = await timelineOf(ctx, projectId);
-    if (!timeline) return none('TOO_LARGE');
+    const read = await getProjectTimeline(ctx, projectId);
+    if ('tooLarge' in read) return none('TOO_LARGE');
+    const { timeline } = read;
     const schedule = computeTimelineSchedule(timeline);
     if (!schedule.ok) return none(schedule.error);
     const rows = new Map(timeline.rows.map((r) => [r.id, r]));
