@@ -104,6 +104,13 @@ export interface VectorSearchQuery {
     moduleRows?: VectorModuleRows;
     /** Absent = `auto`. */
     strategy?: VectorSearchStrategy;
+    /**
+     * The longest any one statement of this search may run in the database,
+     * which then stops it and the search is refused `SEARCH_TIMEOUT` (Islestone
+     * module 6.5c). Absent = the connection's own limit. The transaction's own
+     * timeout frees the caller and leaves the statement running.
+     */
+    statementTimeoutMs?: number;
 }
 
 /** A search hit: a reference to hydrate under RLS, and a cosine similarity. */
@@ -191,6 +198,8 @@ export type VectorStoreRefusal =
     | 'DUPLICATE_KEY_IN_BATCH'
     | 'BATCH_TOO_LARGE'
     | 'INVALID_QUERY'
+    /** pgvector only: a statement passed the query's `statementTimeoutMs`. */
+    | 'SEARCH_TIMEOUT'
     | 'MIXED_REVISIONS'
     | 'EMPTY_REBUILD_SOURCE';
 

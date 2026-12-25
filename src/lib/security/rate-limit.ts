@@ -582,6 +582,18 @@ export const PM_UPLOAD_CHUNK_LIMIT: RateLimitConfig = {
 };
 
 /**
+ * Searching the PM module by meaning (Islestone module 6.5c): 30 a minute per
+ * person and IP, in one scope for the search page and the items. Each embeds
+ * its query on the one CPU the whole deployment's embedding service has, where a
+ * word search asks the database alone, so the read tier (120 a minute) is not
+ * its bound. A person reads results more slowly than this; a script does not.
+ */
+export const PM_RELATED_SEARCH_LIMIT: RateLimitConfig = {
+    maxAttempts: 30,
+    windowMs: 60 * 1000,
+};
+
+/**
  * The PM module's public API (Islestone module A37b, its owner decision 650),
  * each on the VERIFIED key, never on the address: 120 reads and 60 writes a
  * minute per key, and 1,200 requests a minute across a workspace's keys. The
