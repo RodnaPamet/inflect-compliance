@@ -114,6 +114,8 @@ function rule(id: string, name: string, over: Partial<AutomationRuleData> = {}):
         nextFireAt: null,
         actionType: 'NOTIFY',
         actionConfig: { words: 'New comment', roles: ['ASSIGNEE'], userIds: [], recipientListIds: [] },
+        asksAsUserId: null,
+        agent: null,
         nextRuleId: null,
         elseRuleId: null,
         nextRuleDelayMinutes: 0,

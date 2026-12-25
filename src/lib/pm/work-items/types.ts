@@ -10,7 +10,7 @@
 import type { WorkflowStateCategory, WorkItemPriority } from '@prisma/client';
 
 import type { ReviewOutcomeValue, ReviewRoundStatusValue, ReviewStepModeValue, ReviewSummary } from '@/app-layer/domain/pm/review-steps';
-import type { DelegateGlance } from '@/lib/pm/delegate/types';
+import type { AskedAgent, DelegateGlance } from '@/lib/pm/delegate/types';
 import type { AttachmentData } from '@/lib/pm/files/attachments';
 import type { ViewGoal, ViewInitiative } from '@/lib/pm/goals/types';
 import type { ItemTextDocument } from '@/lib/pm/item-text';
@@ -100,7 +100,7 @@ export interface WorkItemDetailData extends WorkItemRow {
     labels: Array<{ id: string; name: string; color: string | null }>;
     counts: { subItems: number; comments: number; watchers: number };
     /** The marked answer's comment (A10c), pinned on the detail; absent on an item read before A10c. */
-    answer?: { id: string; authorUserId: string; body: ItemTextDocument | null; mentions?: string[]; editedAt: string | null; createdAt: string } | null;
+    answer?: { id: string; authorUserId: string; body: ItemTextDocument | null; mentions?: string[]; askedAgent?: AskedAgent | null; editedAt: string | null; createdAt: string } | null;
 }
 
 /** `GET /pm/work-items/by-key/<key>`: the item sits under `item`, beside the key it has now. */
@@ -369,6 +369,8 @@ export interface CommentRow {
     body: ItemTextDocument | null;
     /** Whom it mentions (A12d): only they are shown as people. */
     mentions?: string[];
+    /** The agent it asked (6.3d): only it is shown as one. */
+    askedAgent?: AskedAgent | null;
     /** Its files (A31b); empty while files are closed. */
     attachments?: AttachmentData[];
     editedAt: string | null;
@@ -426,7 +428,7 @@ export interface ActivityAutomation {
 /** One entry of an item's Activity: a recorded change, or a comment. `automation`: a rule wrote it. */
 export type ActivityEntry = { automation?: ActivityAutomation } & (
     | { kind: 'change'; id: string; createdAt: string; actorUserId: string | null; action: string; detailsJson: unknown }
-    | { kind: 'comment'; id: string; createdAt: string; actorUserId: string; comment: { id: string; body: ItemTextDocument | null; editedAt: string | null } }
+    | { kind: 'comment'; id: string; createdAt: string; actorUserId: string; comment: { id: string; body: ItemTextDocument | null; askedAgent?: AskedAgent | null; editedAt: string | null } }
 );
 
 export interface ActivityPage {
