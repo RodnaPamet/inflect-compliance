@@ -648,6 +648,7 @@ export const PM_PLAN_CHECK_EXEMPT: Readonly<Record<string, string>> = {
     'DelegateRepository.liveStatusOfItems': "Not a list read: the live sessions of one list page's items that name an agent, by item on `DelegateSession_tenantId_workItemId_createdAt_idx` (6.3b).",
     'DelegateRepository.entriesOf': "Not a list read: the last entries of at most DELEGATE_LIMITS.sessionsShown sessions, each a range of the unique (tenantId, sessionId, seq) (6.3a).",
     'DelegateRepository.askedInComments': "Not a list read: the agent asked by each comment of one page, at most one entry a comment, on the partial unique `DelegateEntry_comment_once`, with its session by primary key (6.3d).",
+    'DelegateRepository.proposalsNamed': "Not a list read: the proposals named by the entries of at most DELEGATE_LIMITS.sessionsShown sessions, each a range of the unique (tenantId, sessionId, seq), at most DELEGATE_LIMITS.proposalsShown (6.3e).",
     'DelegateRepository.writtenForRun': "Not a list read: the last entries of one session, at most DELEGATE_LIMITS.entriesShown, and its newest message, each a range of the unique (tenantId, sessionId, seq) (6.3c).",
     'DelegateRepository.personWroteSince': "Not a list read: one session's entries past the last one its run was given, on the unique (tenantId, sessionId, seq) (6.3c).",
     'FileRepository.deleteAttachmentsOfFiles': "Not a list read: a page of removed stored files' attachments on Attachment_tenantId_storedFileId_idx, returning their items and pages for the change notices (A31a, A32a).",
