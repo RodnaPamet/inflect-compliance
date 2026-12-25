@@ -124,6 +124,10 @@ const EXCLUSIONS: Record<string, string> = {
         'Lifetime of a CRM customer link to confirm, move or cancel one booking (Inflect Business P08.3b), a bounded exposure window on an unauthenticated URL like `CrmQuoteDocumentLink.expiresAt`. Lapsing IS the designed outcome; the remedy is a new link the seller issues from the booking, which shows each link\'s state.',
     'WorkItem.dueDate':
         'A PM module work item\'s due date (Islestone module A1, `pm` schema). The module keeps its own work-item engine (owner decision 799), and its due dates belong to that engine\'s own surfaces, ported from Islestone in the module roadmap\'s later steps: My Work\'s "Due soon", the calendar and timeline views and the 08:00 due reminders. The compliance calendar is the GRC product\'s, which a workspace holding PM under an explicit module policy does not reach; projecting every work item there would put a project tracker\'s whole backlog among compliance obligations.',
+    'WorkItemTransition.dueDate':
+        "The due date a PM module work item had after a change, in the module's own record of how its items changed (roadmap step 7.0, `pm` schema): what was written then, read for reports of what slipped. The live date is `WorkItem.dueDate`, excluded above; this copy is no deadline.",
+    'WorkItemTransition.fromDueDate':
+        "The due date the same PM module work item had before that change (roadmap step 7.0, `pm` schema): history, for the reason `WorkItemTransition.dueDate` is excluded.",
     'Milestone.dueDate':
         "A PM module project milestone's due date (Islestone module A7a, `pm` schema). Like a work item's, it belongs to the module's own surfaces (the milestone's page, its \"late\" flag, and later the module's calendar and timeline views), not to the GRC product's compliance calendar.",
     'Project.dueDate':

@@ -20,6 +20,8 @@
  *   - closings follow a non-stationary year: growth across the year, a slow
  *     quarter, and a holiday dip in late December; open items were created
  *     in the last half year;
+ *   - an item with a due date had it moved up to three times, mostly later,
+ *     each a row of its own between two others (7.0, `datesOnly`);
  *   - each item's rows are strictly increasing in time and end before the
  *     seed ran; about five rows per item.
  *
@@ -50,6 +52,7 @@ interface ItemRow {
     waitingOnUserId: string | null;
     estimatePoints: number | null;
     estimateMinutes: number | null;
+    dueDate: Date | null;
     deletedAt: Date | null;
 }
 
@@ -71,6 +74,10 @@ export interface HistoryRow extends Picture {
     workItemId: string;
     fromStateCategory: WorkflowStateCategory | null;
     at: Date;
+    dueDate: Date | null;
+    fromDueDate: Date | null;
+    datesRecorded: true;
+    datesOnly: boolean;
 }
 
 type OpenCategory = 'BACKLOG' | 'UNSTARTED' | 'STARTED' | 'REVIEW' | 'DONE';
@@ -104,6 +111,33 @@ function closingInstant(rng: Rng, anchor: Date, weeks: ReadonlyArray<readonly [n
     const yearStart = yearStartOf(anchor);
     const weekday = rng.weighted([[0, 1], [1, 1], [2, 1], [3, 1], [4, 1], [5, 0.12], [6, 0.08]] as const);
     return yearStart + (w * 7 + weekday) * DAY_MS + rng.int(8 * HOUR_MS, 18 * HOUR_MS) + rng.int(0, 999);
+}
+
+/**
+ * The rows with the due date in each and a row for each time it moved (7.0):
+ * the item's last row keeps its place and holds the date the item has now.
+ */
+function withDueDates(rng: Rng, rows: ReadonlyArray<Omit<HistoryRow, 'dueDate' | 'fromDueDate' | 'datesRecorded' | 'datesOnly'>>, due: Date | null): HistoryRow[] {
+    const moves = due === null ? 0 : rng.weighted([[0, 4], [1, 3], [2, 2], [3, 1]] as const);
+    // Which row each move follows, and at what moment before the next one.
+    const after = Array.from({ length: moves }, () => rng.int(0, rows.length - 2))
+        .map((i) => ({ i, at: rng.int(rows[i]!.at.getTime() + 1, rows[i + 1]!.at.getTime() - 1) }))
+        .filter((m) => m.at > rows[m.i]!.at.getTime() && m.at < rows[m.i + 1]!.at.getTime())
+        .sort((a, b) => a.at - b.at)
+        .filter((m, k, all) => k === 0 || m.at > all[k - 1]!.at);
+    // The dates it had, read back from the one it has: four moves in five were to a later day.
+    const dates = [due];
+    for (const _ of after) dates.unshift(new Date(dates[0]!.getTime() + (rng.chance(0.8) ? -1 : 1) * rng.int(1, 14) * DAY_MS));
+    const out: HistoryRow[] = [];
+    let k = 0;
+    rows.forEach((row, i) => {
+        const before = out.at(-1)?.dueDate ?? null;
+        out.push({ ...row, dueDate: dates[k]!, fromDueDate: before, datesRecorded: true, datesOnly: false });
+        for (; after[k]?.i === i; k += 1) {
+            out.push({ ...row, fromStateCategory: row.stateCategory, at: new Date(after[k]!.at), dueDate: dates[k + 1]!, fromDueDate: dates[k]!, datesRecorded: true, datesOnly: true });
+        }
+    });
+    return out;
 }
 
 /** One item's rows, ending on its current picture. */
@@ -206,7 +240,7 @@ export function itemHistory(
     if (final.deleted) events.push({ at: Math.min(endAt + rng.int(HOUR_MS, 10 * DAY_MS), anchor - 1000), patch: { deleted: true } });
     events.sort((a, b) => a.at - b.at);
 
-    const rows: HistoryRow[] = [];
+    const rows: Array<Omit<HistoryRow, 'dueDate' | 'fromDueDate' | 'datesRecorded' | 'datesOnly'>> = [];
     let picture: Picture = { ...start };
     let previous: WorkflowStateCategory | null = null;
     let last = -Infinity;
@@ -224,13 +258,14 @@ export function itemHistory(
     // The last row is the item's row, whatever the clamping did.
     const tail = rows[rows.length - 1]!;
     Object.assign(tail, final);
-    return rows;
+    // Drawn last, so the rest of the item's history is the one it had before.
+    return withDueDates(rng, rows, item.dueDate);
 }
 
 /** Replace a workspace's record with its back-dated history, ending at `anchor`; returns the rows written. */
 export async function seedHistory(tenantId: string, slug: string, anchor: Date): Promise<number> {
     const items = await prisma.$queryRaw<ItemRow[]>`
-        SELECT w."id", w."number", p."keyPrefix", w."projectId", w."teamId", w."stateId", w."stateCategory", w."cycleId", w."milestoneId", w."waitingOnUserId", w."estimatePoints", w."estimateMinutes", w."deletedAt"
+        SELECT w."id", w."number", p."keyPrefix", w."projectId", w."teamId", w."stateId", w."stateCategory", w."cycleId", w."milestoneId", w."waitingOnUserId", w."estimatePoints", w."estimateMinutes", w."dueDate", w."deletedAt"
           FROM "pm"."WorkItem" w JOIN "pm"."Project" p ON p."id" = w."projectId"
          WHERE w."tenantId" = ${tenantId}
          ORDER BY p."keyPrefix", w."number"`;
@@ -272,7 +307,7 @@ export async function seedHistory(tenantId: string, slug: string, anchor: Date):
     return rows.length;
 }
 
-/** The back-dated record holds: every item's last row is its picture, each row chains on its item's previous one. */
+/** The back-dated record holds: every item's last row is its picture, each row chains on its item's previous one (the state and the due date). */
 export async function verifyHistory(tenantId: string, slug: string, count: number): Promise<string[]> {
     const problems: string[] = [];
     const n = async (sql: TemplateStringsArray, ...values: unknown[]) => Number((await prisma.$queryRaw<Array<{ n: bigint }>>(sql, ...values))[0]?.n ?? 0);
@@ -290,13 +325,16 @@ export async function verifyHistory(tenantId: string, slug: string, count: numbe
                 OR l."stateCategory" <> w."stateCategory" OR l."cycleId" IS DISTINCT FROM w."cycleId"
                 OR l."milestoneId" IS DISTINCT FROM w."milestoneId" OR l."waitingOnUserId" IS DISTINCT FROM w."waitingOnUserId"
                 OR l."estimatePoints" IS DISTINCT FROM w."estimatePoints" OR l."estimateMinutes" IS DISTINCT FROM w."estimateMinutes"
-                OR l."deleted" <> (w."deletedAt" IS NOT NULL))`;
+                OR l."dueDate" IS DISTINCT FROM w."dueDate" OR l."deleted" <> (w."deletedAt" IS NOT NULL))`;
     if (lastRowMismatches > 0) problems.push(`${slug} has ${lastRowMismatches} items whose last transition is not their picture`);
     const chainMismatches = await n`
         SELECT count(*) AS n FROM (
-            SELECT "fromStateCategory", LAG("stateCategory") OVER (PARTITION BY "workItemId" ORDER BY "at", "id") AS "previous"
-              FROM "pm"."WorkItemTransition" WHERE "tenantId" = ${tenantId}) x
-         WHERE x."fromStateCategory" IS DISTINCT FROM x."previous"`;
-    if (chainMismatches > 0) problems.push(`${slug} has ${chainMismatches} transition rows whose category before is not their item's previous row`);
+            SELECT "fromStateCategory", LAG("stateCategory") OVER w AS "previous", "fromDueDate", LAG("dueDate") OVER w AS "previousDue",
+                   "datesOnly", "dueDate"
+              FROM "pm"."WorkItemTransition" WHERE "tenantId" = ${tenantId}
+            WINDOW w AS (PARTITION BY "workItemId" ORDER BY "at", "id")) x
+         WHERE x."fromStateCategory" IS DISTINCT FROM x."previous" OR x."fromDueDate" IS DISTINCT FROM x."previousDue"
+            OR (x."datesOnly" AND x."dueDate" IS NOT DISTINCT FROM x."fromDueDate")`;
+    if (chainMismatches > 0) problems.push(`${slug} has ${chainMismatches} transition rows whose category or due date before is not their item's previous row`);
     return problems;
 }

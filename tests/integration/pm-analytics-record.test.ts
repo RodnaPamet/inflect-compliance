@@ -10,7 +10,9 @@
  *     projects, cycles and milestones, a deleted project, inserts into Done,
  *     ties at one instant) in five zones, under several scopes and
  *     visibilities: throughput per day, cycle time and lead time instants,
- *     created and completed counts, and cumulative flow and the burn-up.
+ *     created and completed counts, and cumulative flow and the burn-up. The
+ *     changes of dates among the rows (7.0) are in the database and not in the
+ *     facts the pure modules get, so a read that counted one would differ.
  *
  * The rows are planted by the test client (the login role; `app_user` holds
  * SELECT alone) and read back through `runInPmReadContext`, as `app_user`.
@@ -91,10 +93,14 @@ describeFn('the PM transition record and the analytics reads', () => {
             arrival: fc.integer({ min: 0, max: 5 }).map((n) => n === 0),
         });
 
+        /** A change of an item's dates alone (7.0): before its first row (an item from before the record), between two, after the last, or of an item with no other row. */
+        const DATE_ROW = fc.record({ item: fc.integer({ min: 0, max: 10 }), hour: fc.integer({ min: 0, max: 40 * 24 }), ms: fc.integer({ min: 0, max: 3 }) });
+
         let round = 0;
         /** Plant a history, backfill `fromStateCategory`, and read it back as facts (the database's ids as sequence). */
         type Row = typeof ROW extends fc.Arbitrary<infer T> ? T : never;
-        async function plant(raw: Row[]) {
+        type DateRow = typeof DATE_ROW extends fc.Arbitrary<infer T> ? T : never;
+        async function plant(raw: Row[], dateRows: DateRow[]) {
             round += 1;
             // Each history alone in the workspace: the earlier ones (and the cases above) are cleared first.
             await prisma.workItemTransition.deleteMany({ where: { tenantId: w.tenantId } });
@@ -103,7 +109,7 @@ describeFn('the PM transition record and the analytics reads', () => {
             const prefix = `${w.suite}-r${round}-`;
             // The database marks an arrival on the item's insert alone, so only the first row of an item can be one.
             const firstOf = new Map<number, Row>();
-            const at = (r: Row) => BASE + r.hour * 3_600_000 + r.ms * 1_800_000;
+            const at = (r: Pick<Row, 'hour' | 'ms'>) => BASE + r.hour * 3_600_000 + r.ms * 1_800_000;
             for (const r of raw) if (!firstOf.has(r.item) || at(r) < at(firstOf.get(r.item)!)) firstOf.set(r.item, r);
             await prisma.workItemTransition.createMany({
                 data: raw.map((r) => ({
@@ -137,6 +143,32 @@ describeFn('the PM transition record and the analytics reads', () => {
                 estimateMinutes: r.estimateMinutes,
                 ...(r.importId !== null ? { arrival: true } : {}),
             }));
+            // Each repeats the item's picture at its moment, as the trigger writes it.
+            const items = byItem(rows.map((r) => ({ ...r, seq: Number(r.id) })));
+            await prisma.workItemTransition.createMany({
+                data: dateRows.map((d) => {
+                    const when = new Date(at(d));
+                    const own = items.get(`${prefix}${d.item}`) ?? [];
+                    const p = pictureAt(own, when.getTime()) ?? own[0];
+                    const category = p?.stateCategory ?? 'STARTED';
+                    return {
+                        tenantId: w.tenantId,
+                        workItemId: `${prefix}${d.item}`,
+                        projectId: p?.projectId ?? w.projectId,
+                        teamId: p?.teamId ?? w.teamId,
+                        stateId: w.states.UNSTARTED,
+                        stateCategory: category,
+                        fromStateCategory: category,
+                        cycleId: p?.cycleId ?? null,
+                        milestoneId: p?.milestoneId ?? null,
+                        deleted: p?.deleted ?? false,
+                        estimatePoints: p?.estimatePoints ?? null,
+                        datesRecorded: true,
+                        datesOnly: true,
+                        at: when,
+                    };
+                }),
+            });
             return { facts, prefix };
         }
 
@@ -151,13 +183,15 @@ describeFn('the PM transition record and the analytics reads', () => {
         it('throughput, durations, counts and flow, in five zones and four scopes', async () => {
             await fc.assert(
                 fc.asyncProperty(
-                    fc.array(ROW, { minLength: 1, maxLength: 45 }),
+                    // At their full size: left to itself fast-check draws about six rows, and one history in ten had a completion to time.
+                    fc.array(ROW, { minLength: 1, maxLength: 45, size: 'max' }),
+                    fc.array(DATE_ROW, { maxLength: 15, size: 'max' }),
                     ZONE,
                     fc.integer({ min: 0, max: 20 }),
                     fc.integer({ min: 0, max: 25 }),
                     fc.integer({ min: 0, max: 45 }),
-                    async (raw, tz, startOffset, length, nowOffsetDays) => {
-                        const { facts, prefix } = await plant(raw);
+                    async (raw, dateRows, tz, startOffset, length, nowOffsetDays) => {
+                        const { facts, prefix } = await plant(raw, dateRows);
                         const visibleLive = new Set([w.projectId, w.otherProjectId]);
                         const fromDay = toEpochDay(new Date(BASE)) + startOffset;
                         const now = new Date(BASE + nowOffsetDays * 86_400_000 + 7 * 3_600_000 + 123);
