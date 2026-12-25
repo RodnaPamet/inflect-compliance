@@ -6922,7 +6922,12 @@
           "held": "Runs that are still open may use up to {held, plural, one {# token} other {# tokens}} more.",
           "noBudget": "This agent has no token budget of its own. The workspace's monthly budget, where one is set, covers its runs.",
           "budget": "Its own budget for the month is {budget, plural, one {# token} other {# tokens}}. A run is refused when it could take the month past that.",
-          "elsewhere": "Only runs in this workspace are counted. What an agent that runs elsewhere spends there is not known here; the action limits on its policy card hold it."
+          "elsewhere": "Only runs in this workspace are counted. What an agent that runs elsewhere spends there is not known here; the action limits on its policy card hold it.",
+          "modeLabel": "Whether this agent has a monthly token budget of its own",
+          "hint": "A run sets its own limit aside until it ends, up to {ceiling, number} tokens, so a budget is 0 or at least that. A new budget decides whether the next run starts; a run at work goes on.",
+          "zero": "A budget of 0 refuses every new run of this agent.",
+          "save": "Save budget",
+          "saveFailed": "The budget could not be saved. Try again."
         },
         "stateBody": {
           "DRAFT": "This agent has never been put into service. Its credentials are refused at registration until someone activates it.",
@@ -21720,6 +21725,7 @@
       "AGENT_SIGNING_DIRECTORY_VALIDITY_CHANGED": "Agent signing key directory validity changed",
       "AGENT_STARTING_FACTS_ADDED": "Agent starting facts added",
       "AGENT_SUSPENDED": "Agent suspended",
+      "AGENT_TOKEN_BUDGET_SET": "Agent's own monthly token budget set",
       "AGENT_TOOL_AUTOMATIC_OFF": "Agent tool approval required again",
       "AGENT_TOOL_AUTOMATIC_ON": "Agent tool approval waived",
       "AGENT_TOOL_GRANTED": "Agent tool granted",
@@ -31070,6 +31076,22 @@
             "saved": "Due date saved",
             "save": "Save",
             "failed": "The due date could not be saved. Try again."
+          },
+          "tokenBudget": {
+            "open": "Agent budget",
+            "openNamed": "Agent budget of {name}",
+            "title": "Agent budget of {name}",
+            "description": "How many tokens agents may use in a month on this project's work items.",
+            "loadFailed": "The budget of this project could not be loaded.",
+            "used": "{used, plural, one {# token} other {# tokens}} used this month (UTC) by agents working on this project.",
+            "held": "Runs that are still open may use up to {held, plural, one {# token} other {# tokens}} more.",
+            "modeLabel": "Whether this project has a monthly token budget for agents",
+            "hint": "A run sets its own limit aside until it ends, up to {ceiling, number} tokens, so a budget is 0 or at least that. It counts for the project its work item was in when it started. A new budget decides whether the next run starts; a run at work goes on.",
+            "zero": "A budget of 0 refuses every new run on this project's work items.",
+            "elsewhere": "Only runs in this workspace are counted. What an agent that runs elsewhere spends there is not known here; the action limits on its policy card hold it.",
+            "save": "Save budget",
+            "saved": "Agent budget saved",
+            "failed": "The budget could not be saved. Try again."
           }
         },
         "activity": {

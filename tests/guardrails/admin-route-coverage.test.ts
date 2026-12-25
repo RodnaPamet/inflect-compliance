@@ -221,6 +221,9 @@ const ADMIN_ONLY_ROUTES = [
     'admin/agents/concurrency/route.ts',
     // #3777 — the monthly token budget, the cap's sibling under the same key.
     'admin/agents/budget/route.ts',
+    // Islestone module 6.3f: one agent's own monthly token budget, the workspace's
+    // sibling under the same key.
+    'admin/agents/[agentId]/budget/route.ts',
     'admin/agents/kill-switch/route.ts',
     // The owner-orphan pass's mode and recorded passes (#3670) —
     // `admin.tenant_lifecycle`, the identity ladder's key: the mode decides

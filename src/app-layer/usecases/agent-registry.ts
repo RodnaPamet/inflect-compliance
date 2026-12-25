@@ -33,7 +33,7 @@ import { disableEntraIdentityAfterRetirement } from './agent-entra-identity';
 import { AgentDataAccessScope, AgentStatus, SuggestionItemStatus } from '@prisma/client';
 
 import { assertCanRead } from '../policies/common';
-import { assertAgentGovernanceWrite } from '../policies/agent-governance.policies';
+import { assertAgentGovernanceAdmin, assertAgentGovernanceWrite } from '../policies/agent-governance.policies';
 import { mayReadAgentInventory } from '@/lib/permissions';
 import { runInTenantContext } from '@/lib/db-context';
 import {
@@ -59,7 +59,7 @@ import { reassessAgentAfterChangeInTx } from './agent-risk-assessment';
 import { applyRetirementCascadeInTx, writeRetirementAuditRows } from './agent-retirement-cascade';
 import { ceilingForRiskTier, DENY_CEILING } from '@/lib/agentic/autonomy-ceiling';
 import { readMonthlyTokenBudget, spentThisMonth } from '@/lib/agentic/monthly-budget-policy';
-import { agentMonthlyUse } from '@/lib/agentic/run-budgets-policy';
+import { agentMonthlyUse, assertSettableRunBudget } from '@/lib/agentic/run-budgets-policy';
 import {
     readConcurrencyCap,
     inFlightRunCount,
@@ -783,6 +783,47 @@ export async function getRegisteredAgent(ctx: RequestContext, id: string) {
         // build has no flue driver" rather than just "static".
         driverReason: driverDecision.reason,
     };
+}
+
+/**
+ * Set or clear ONE agent's own monthly token budget (Islestone module 6.3f),
+ * under the key and the floor of the workspace's (`setMonthlyTokenBudget`), and
+ * within its bounds. `null` is no budget of its own, 0 refuses every run.
+ *
+ * It decides whether the next run starts. A run at work keeps what it holds, so
+ * a budget set below what was used stops nothing that is open. AUDITED with
+ * both values, in the write's transaction; the value it already has is no
+ * change and leaves no row.
+ */
+export async function setAgentMonthlyTokenBudget(ctx: RequestContext, id: string, input: { budget: number | null }): Promise<{ budget: number | null }> {
+    assertAgentGovernanceAdmin(ctx, 'agent_registry');
+    assertSettableRunBudget(input.budget);
+    return runInTenantContext(ctx, async (db) => {
+        const agent = await RegisteredAgentRepository.getMonthlyTokenBudget(db, ctx, id);
+        if (!agent) throw notFound('Registered agent not found');
+        if (agent.status === 'RETIRED') {
+            throw new ConflictError('This agent is retired, so it starts no more runs and its budget no longer changes.', { reason: 'AGENT_RETIRED' });
+        }
+        if (agent.monthlyTokenBudget === input.budget) return { budget: input.budget };
+        if ((await RegisteredAgentRepository.setMonthlyTokenBudget(db, ctx, id, input.budget)) === 0) {
+            throw conflict('This agent was retired or removed while this request was in flight. Nothing was changed; reload it to see its state.');
+        }
+        await logEvent(db, ctx, {
+            action: 'AGENT_TOKEN_BUDGET_SET',
+            entityType: 'RegisteredAgent',
+            entityId: agent.id,
+            detailsJson: {
+                category: 'entity_lifecycle',
+                entityName: 'RegisteredAgent',
+                operation: 'updated',
+                changedFields: ['monthlyTokenBudget'],
+                before: { monthlyTokenBudget: agent.monthlyTokenBudget },
+                after: { monthlyTokenBudget: input.budget },
+                summary: `The monthly token budget of registered agent ${agent.id} changed; null is no budget of its own, 0 refuses every run`,
+            },
+        });
+        return { budget: input.budget };
+    });
 }
 
 /**
