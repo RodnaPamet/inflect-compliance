@@ -8,7 +8,7 @@
  * (`createAgentProposal` writes `schema.safeParse(...).data`), which is what
  * makes the schemas' keys the whole population.
  */
-import { AgentProposalKind } from '@prisma/client';
+import { AgentProposalKind, WorkItemPriority } from '@prisma/client';
 
 import {
     CreateControlSchema,
@@ -26,11 +26,14 @@ import { moduleProposalActions } from '@/lib/modules/agent-proposals';
 import {
     PROPOSAL_FIELD_NAMES,
     PROPOSAL_KINDS,
+    PROPOSAL_PRIORITIES,
     proposalFieldLabelKey,
+    proposalFieldValueKey,
     proposalKindLabelKey,
     proposalKindNoun,
 } from '@/lib/agentic/proposal-labels';
 
+type PmMessages = { modules: { pm: { workItems: { priority: Record<string, string> } } } };
 const en = require('../../messages/en.json') as Record<string, unknown>;
 const bg = require('../../messages/bg.json') as Record<string, unknown>;
 
@@ -114,6 +117,10 @@ describe('proposal labels', () => {
             if (typeof v !== 'string' || v.trim() === '') missing.push(key);
         }
         expect(missing).toEqual([]);
+        // A priority is the word the work item's own page shows, and none is left out.
+        const words = (messages as unknown as PmMessages).modules.pm.workItems.priority;
+        expect(Object.values(WorkItemPriority).filter((p) => p !== 'NONE').sort()).toEqual([...PROPOSAL_PRIORITIES].sort());
+        expect(PROPOSAL_PRIORITIES.map((p) => lookup(messages, proposalFieldValueKey('priority', p)!))).toEqual(PROPOSAL_PRIORITIES.map((p) => words[p]));
     });
 
     it('a name not on the list has no key, so it is shown as stored', () => {
@@ -121,6 +128,9 @@ describe('proposal labels', () => {
         expect(proposalFieldLabelKey('legacyColumn')).toBeNull();
         // A prototype key is not a field name.
         expect(proposalFieldLabelKey('constructor')).toBeNull();
+        expect(proposalFieldValueKey('priority', 'SOMEDAY')).toBeNull();
+        expect(proposalFieldValueKey('priority', null)).toBeNull();
+        expect(proposalFieldValueKey('title', 'HIGH')).toBeNull();
     });
 });
 
