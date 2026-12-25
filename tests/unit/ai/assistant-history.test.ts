@@ -20,6 +20,8 @@
  * resolution and provider (a scripted fake), and the tool set.
  */
 
+// No stop is in force. The switch has suites of its own: `assistant-loop-bounds`, `pm-delegate-stopped-mid-run`.
+jest.mock('@/app-layer/ai/assistant/agents-stopped', () => ({ assistantStopped: async () => false }));
 jest.mock('@/app-layer/ai/risk-assessment/feature-gate', () => ({
     enforceFeatureGate: jest.fn(),
 }));
@@ -366,6 +368,7 @@ describe("the server's own sentences scan clean, so a genuine answer does not re
         'halted-output-limit',
         'halted-provider-unavailable',
         'halted-guard-review',
+        'halted-agents-stopped',
     ];
 
     it.each(outcomes)('the halt notice for %s', (outcome) => {

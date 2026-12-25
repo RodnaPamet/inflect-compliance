@@ -79,7 +79,9 @@ export type LoopOutcome =
      * "a clean `list_controls`", and a loop that treated the refusal as data
      * would reintroduce that at the engine layer.
      */
-    | 'halted-guard-review';
+    | 'halted-guard-review'
+    /** Agents are stopped here, or on the whole platform, and the assistant stops with them (`agents-stopped.ts`). */
+    | 'halted-agents-stopped';
 
 /** One tool call the loop actually dispatched, for the trail and the UI. */
 export interface LoopToolCall {
@@ -228,6 +230,10 @@ export function haltNotice(outcome: LoopOutcome, bounds: LoopBounds): string | n
             return 'The language model was unavailable, so I could not answer this. Your data was not read and nothing was created.';
         case 'halted-guard-review':
             return 'I stopped: the content guard flagged something in what I read and it needs a human to look at it. Nothing was created, and I have not answered from the flagged material.';
+        case 'halted-agents-stopped':
+            // Whoever pulled the switch, and claims nothing of what was made: a
+            // proposal may have been queued before it.
+            return 'AI agents are stopped in this workspace at the moment, and the assistant stops with them, so I did not finish this. An administrator can tell you more.';
     }
 }
 
@@ -309,6 +315,11 @@ export interface RunLoopOptions {
      * thrown error meant. See `LoopOutcome['halted-guard-review']`.
      */
     readonly guardTripped?: () => boolean;
+    /**
+     * Is the caller's stop switch pulled? Asked before every model call and
+     * before every tool call, so nothing begins after it. A throw ends the turn.
+     */
+    readonly stopped?: () => Promise<boolean>;
     /**
      * Called with a tool's name BEFORE it is dispatched (#3886).
      *
@@ -445,6 +456,7 @@ export async function runAssistantLoop(opts: RunLoopOptions): Promise<LoopResult
     for (;;) {
         if (iterations >= bounds.iterations) return finish('halted-iterations');
         if (now() - startedAt >= bounds.wallClockMs) return finish('halted-wall-clock');
+        if (opts.stopped && (await opts.stopped())) return finish('halted-agents-stopped');
 
         iterations += 1;
         let turn: ProviderTurn;
@@ -502,6 +514,9 @@ export async function runAssistantLoop(opts: RunLoopOptions): Promise<LoopResult
         for (const call of turn.toolCalls) {
             if (spentCalls >= bounds.toolCalls) return finish('halted-tool-calls');
             if (now() - startedAt >= bounds.wallClockMs) return finish('halted-wall-clock');
+            // Here too, and not left to the funnel: it would write its refusal
+            // as an alarm under the name of a person who only asked something.
+            if (opts.stopped && (await opts.stopped())) return finish('halted-agents-stopped');
             spentCalls += 1;
 
             const tool = byName.get(call.name);

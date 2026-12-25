@@ -188,7 +188,7 @@ export async function searchModuleKnowledge(ctx: RequestContext, input: ModuleSe
     if (!HAS_WORD.test(query) || sources.length === 0 || (scopes.length === 0 && !unscoped)) return { answered: true, passages: [] };
 
     const unanswered = (reason: ModuleSearchUnanswered, detail?: string): ModuleKnowledgeSearch => {
-        logger.warn('module_knowledge.search_unanswered', { component: 'module-knowledge', tenantId: ctx.tenantId, module, reason, ...(detail ? { detail } : {}) });
+        logger.warn('module_knowledge.search_unanswered', { component: 'module-knowledge', tenantId: ctx.tenantId, module, reason, detail: detail ?? null });
         return { answered: false, reason };
     };
     const vectors = deps.vectors === undefined ? getVectorRepository() : deps.vectors;
