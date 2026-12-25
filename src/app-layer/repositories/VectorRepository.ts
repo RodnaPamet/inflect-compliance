@@ -50,9 +50,10 @@
 import { metrics } from '@opentelemetry/api';
 import { z } from 'zod';
 import type { RequestContext } from '@/app-layer/types';
+import type { PrismaTx } from '@/lib/db-context';
 import { GRANTED_MODULES, type GrantedModuleId } from '@/lib/modules/gate';
 import { logger } from '@/lib/observability';
-import { createPgvectorStore } from './vector/pgvector-store';
+import { createPgvectorStore, pgvectorVectorsFollowChunks } from './vector/pgvector-store';
 import { vectorStoreEnabled } from './vector-store-switch';
 import {
     EXACT_SCAN_MAX_ROWS,
@@ -367,6 +368,18 @@ export function createVectorRepository(store: VectorStoreBackend): VectorReposit
             });
         },
     };
+}
+
+/**
+ * After a module's record moved to another of its scopes: give the stored
+ * vectors of its chunks the scope the chunks have now, in the caller's
+ * transaction (Islestone module 6.5b1). Not a method of the repository, because
+ * it asks no switch and opens no transaction of its own: vectors stored before
+ * the store was switched off go on belonging somewhere, and a scope changed
+ * apart from its chunk could be left half changed.
+ */
+export function vectorsFollowChunks(db: PrismaTx, ctx: RequestContext, chunkIds: readonly string[]): Promise<number> {
+    return pgvectorVectorsFollowChunks(db, ctx, chunkIds);
 }
 
 let configured: VectorRepository | null | undefined;
