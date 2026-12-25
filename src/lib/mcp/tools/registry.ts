@@ -54,7 +54,7 @@ import { getAgentRecertificationEvidenceTool } from './access-review-tools';
 import { listAuditWorkpapersTool } from './audit-tools';
 import { searchKnowledgeTool } from './knowledge-tools';
 import { canSee } from '../tool-visibility';
-import { READ_TOOL_ANNOTATIONS } from '../tool-annotations';
+import { OWN_RECORD_TOOL_ANNOTATIONS, READ_TOOL_ANNOTATIONS } from '../tool-annotations';
 import { conformsToOutputSchema, READ_TOOL_OUTPUT_SCHEMAS, structuredResultOf } from '../tool-output-schemas';
 import { readToolMounted } from '../mount-gated-tools';
 import type { GrantedModuleId } from '@/lib/modules/gate';
@@ -118,7 +118,7 @@ export function listReadToolDescriptors(inv: McpInvocation): McpToolDescriptor[]
             ? t.annotations
                 ? { annotations: t.annotations }
                 : {}
-            : { annotations: { ...READ_TOOL_ANNOTATIONS } }),
+            : { annotations: { ...(t.ownRecord === 'WRITES' ? OWN_RECORD_TOOL_ANNOTATIONS : READ_TOOL_ANNOTATIONS) } }),
         // Ours only: an external tool's result is its server's (#6116).
         ...(!t.externalConnection && READ_TOOL_OUTPUT_SCHEMAS[t.name]
             ? { outputSchema: { ...READ_TOOL_OUTPUT_SCHEMAS[t.name] } }
@@ -166,7 +166,7 @@ export function loadableReadTools(inv: McpInvocation): ReadonlyArray<McpReadTool
 function allReadTools(inv: McpInvocation): ReadonlyArray<McpReadTool<unknown>> {
     const mounted = [
         ...READ_TOOLS.filter((t) => readToolMounted(t.name)),
-        ...moduleReadToolsFor(inv.ctx.heldModules),
+        ...moduleReadToolsFor(inv.ctx.heldModules).filter((t) => !t.ownRecord || inv.ownRecordTools === true),
     ];
     // A run's `run_code` tool (agent code execution, Step 3) rides the read
     // surface, like an external tool, and only on an invocation whose engine

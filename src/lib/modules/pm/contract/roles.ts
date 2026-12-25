@@ -29,7 +29,8 @@ import type { Role } from '@prisma/client';
 export const PM_PERMISSION_SCHEMA = {
     pm: ['view', 'export'],
     pm_projects: ['view', 'create', 'edit', 'archive', 'manage_members'],
-    pm_work_items: ['view', 'create', 'edit', 'assign', 'comment', 'delete'],
+    /** `delegate`: hand an item to an agent and direct its session (6.3a; Islestone's ADR 0003, its second open question). */
+    pm_work_items: ['view', 'create', 'edit', 'assign', 'comment', 'delete', 'delegate'],
     pm_views: ['view', 'create', 'edit', 'share'],
     pm_cycles: ['view', 'manage'],
     pm_intake: ['view', 'triage', 'manage'],
@@ -118,7 +119,7 @@ export function pmPermissionsForRole(role: PmModuleRole | null): PmPermissionSet
             return setOf({
                 pm: ['view'],
                 pm_projects: ['view', 'create', 'edit'],
-                pm_work_items: ['view', 'create', 'edit', 'assign', 'comment'],
+                pm_work_items: ['view', 'create', 'edit', 'assign', 'comment', 'delegate'],
                 pm_views: 'all',
                 pm_cycles: 'all',
                 pm_intake: ['view', 'triage'],
