@@ -218,7 +218,7 @@ async function resultOf(sys: RequestContext, id: string, row: Request): Promise<
         proposals: await db.agentProposal.findMany({
             where: { tenantId: sys.tenantId, runId },
             orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
-            select: { id: true, rationale: true },
+            select: { id: true, rationale: true, status: true },
             take: PROPOSALS_MAX,
         }),
         elsewhere: (await runsWithPersonalDataBeyond(db, sys.tenantId, [runId], module)).has(runId),
@@ -232,7 +232,7 @@ async function resultOf(sys: RequestContext, id: string, row: Request): Promise<
         ...ended,
         // A reason is the agent's prose like the answer, and may repeat what the
         // answer may not. It was scanned as a tool's argument when it was written.
-        proposals: elsewhere ? proposals.map((p) => ({ id: p.id, rationale: null })) : proposals,
+        proposals: proposals.map((p) => ({ id: p.id, rationale: elsewhere ? null : p.rationale, automatic: p.status === 'AUTOMATIC' })),
     };
 }
 

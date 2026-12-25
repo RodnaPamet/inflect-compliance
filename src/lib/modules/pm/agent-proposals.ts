@@ -8,7 +8,8 @@
  * runs the module's own write as that person, with the key the write asks of
  * anybody (`pm_work_items.create`, `.edit`, `.assign`, `.comment`). A change
  * shows the reviewer what the item holds beside what is proposed, and is
- * refused where that has changed since.
+ * refused where that has changed since. The one exception is the Owner's to
+ * make, for one agent and one tool (6.3e, `automaticWrites` below).
  *
  * A type's field set is asked when the proposal is made (Islestone's owner
  * decision 77): one that leaves a required field empty is refused to the agent,
@@ -24,7 +25,7 @@
  */
 import { z } from 'zod';
 
-import type { ModuleProposalAction, ModuleProposalReviewField } from '../agent-proposal-types';
+import type { ModuleAutomaticWrites, ModuleProposalAction, ModuleProposalReviewField } from '../agent-proposal-types';
 
 const PRIORITIES = ['NONE', 'URGENT', 'HIGH', 'MEDIUM', 'LOW'] as const;
 const TITLE_MAX = 500;
@@ -55,6 +56,19 @@ const itemName = (w: NamedWorkItem) => `${w.key} ${w.title}`;
 const about = (w: NamedWorkItem): ModuleProposalReviewField => ({ field: 'workItem', before: itemName(w), value: itemName(w) });
 
 const usecases = () => import('@/app-layer/usecases/pm/agent-proposals');
+
+/**
+ * What an agent may make by itself (6.3e): each of these, on the item it was
+ * handed or beneath it, for the item's assignee who handed it over. Who that is
+ * stands in the item's session (`usecases/pm/delegate-automatic.ts`).
+ */
+const automaticWrites = <Stored extends Record<string, unknown>>(leaves: (stored: Stored) => readonly unknown[]): ModuleAutomaticWrites<Stored> => ({
+    standing: async (ctx, stored, by) => (await import('@/app-layer/usecases/pm/delegate-automatic')).automaticStanding(ctx, proposalSubject(stored), by),
+    // By what each would leave behind, told by ids: the names a proposal carries for its reviewer may have changed
+    // since. A change counts too. The item may read as before because a person undid it, and the agent does not
+    // undo that by itself.
+    repeats: (stored, earlier) => JSON.stringify(leaves(stored)) === JSON.stringify(leaves(earlier)),
+});
 
 // ─── A new work item ──────────────────────────────────────────────────────
 
@@ -97,6 +111,17 @@ const WorkItemStored = z
     .strict();
 export type WorkItemProposal = z.infer<typeof WorkItemStored>;
 
+/** What a proposed work item would be, without the names its reviewer is shown. */
+const idsOf = ({ project, type, status, assignee, parent, labels, cycle, milestone, ...own }: WorkItemProposal) => [
+    own.title,
+    own.description,
+    own.priority,
+    own.startDate,
+    own.dueDate,
+    ...[project, type, status, assignee, parent, cycle, milestone].map((named) => named?.id ?? null),
+    ...labels.map((l) => l.id),
+];
+
 const workItemAction: ModuleProposalAction<WorkItemProposalItem, WorkItemProposal> = {
     action: 'work_item',
     toolName: 'pm_propose_work_item',
@@ -133,7 +158,8 @@ const workItemAction: ModuleProposalAction<WorkItemProposalItem, WorkItemProposa
         { field: 'milestone', value: p.milestone?.name ?? null },
         { field: 'description', value: p.description },
     ],
-    apply: async (ctx, stored, { proposalId }) => ({ entityId: await (await usecases()).makeProposedWorkItem(ctx, stored, proposalId) }),
+    apply: async (ctx, stored, at) => ({ entityId: await (await usecases()).makeProposedWorkItem(ctx, stored, at) }),
+    automatic: automaticWrites(idsOf),
 };
 
 // ─── A change of a work item ──────────────────────────────────────────────
@@ -175,6 +201,7 @@ export type WorkItemChangeProposal = z.infer<typeof WorkItemChangeStored>;
 const CHANGE_FIELDS = ['status', 'title', 'type', 'priority', 'startDate', 'dueDate', 'description'] as const;
 
 const shown = (value: string | Named | null): string | null => (value !== null && typeof value === 'object' ? value.name : value);
+const idOf = (value: string | Named | null): string | null => (value !== null && typeof value === 'object' ? value.id : value);
 /** No priority reads as an empty line, on either side. */
 const shownPriority = (value: string): string | null => (value === 'NONE' ? null : value);
 
@@ -206,7 +233,8 @@ const workItemChangeAction: ModuleProposalAction<WorkItemChangeProposalItem, Wor
             return c ? [{ field, before: shown(c.from), value: shown(c.to) }] : [];
         }),
     ],
-    apply: async (ctx, stored, { proposalId }) => ({ entityId: await (await usecases()).applyProposedWorkItemChange(ctx, stored, proposalId) }),
+    apply: async (ctx, stored, at) => ({ entityId: await (await usecases()).applyProposedWorkItemChange(ctx, stored, at) }),
+    automatic: automaticWrites((p) => [p.workItem.id, ...CHANGE_FIELDS.flatMap((field) => (p[field] ? [[field, idOf(p[field].to)]] : []))]),
 };
 
 // ─── An assignment ────────────────────────────────────────────────────────
@@ -234,7 +262,8 @@ const assignmentAction: ModuleProposalAction<AssignmentProposalItem, AssignmentP
     prepare: async (ctx, item) => (await usecases()).readAssignmentProposal(ctx, item),
     check: async (ctx, stored) => (await usecases()).assertAssignmentStillStands(ctx, stored),
     reviewFields: (p) => [about(p.workItem), { field: 'assignee', before: shown(p.assignee.from), value: shown(p.assignee.to) }],
-    apply: async (ctx, stored, { proposalId }) => ({ entityId: await (await usecases()).applyProposedAssignment(ctx, stored, proposalId) }),
+    apply: async (ctx, stored, at) => ({ entityId: await (await usecases()).applyProposedAssignment(ctx, stored, at) }),
+    automatic: automaticWrites((p) => [p.workItem.id, idOf(p.assignee.to)]),
 };
 
 // ─── A comment ────────────────────────────────────────────────────────────
@@ -266,7 +295,8 @@ const commentAction: ModuleProposalAction<CommentProposalItem, CommentProposal> 
         { field: 'workItem', value: itemName(p.workItem) },
         { field: 'comment', value: p.comment },
     ],
-    apply: async (ctx, stored, { proposalId }) => ({ entityId: await (await usecases()).makeProposedComment(ctx, stored, proposalId) }),
+    apply: async (ctx, stored, at) => ({ entityId: await (await usecases()).makeProposedComment(ctx, stored, at) }),
+    automatic: automaticWrites((p) => [p.workItem.id, p.comment]),
 };
 
 /** What a stored proposal is about: an item there is, or, for one it would make, the project and the item it would stand beneath. */
