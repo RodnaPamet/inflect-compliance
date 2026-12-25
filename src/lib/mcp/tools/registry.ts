@@ -53,6 +53,7 @@ import { getDiscoveredAgentTool, getHarnessRegisterTool } from './harness-tools'
 import { getAgentRecertificationEvidenceTool } from './access-review-tools';
 import { listAuditWorkpapersTool } from './audit-tools';
 import { searchKnowledgeTool } from './knowledge-tools';
+import { mayUsePersonTools } from '@/lib/modules/person-tools';
 import { canSee } from '../tool-visibility';
 import { OWN_RECORD_TOOL_ANNOTATIONS, READ_TOOL_ANNOTATIONS } from '../tool-annotations';
 import { conformsToOutputSchema, READ_TOOL_OUTPUT_SCHEMAS, structuredResultOf } from '../tool-output-schemas';
@@ -60,7 +61,7 @@ import { readToolMounted } from '../mount-gated-tools';
 import type { GrantedModuleId } from '@/lib/modules/gate';
 import { CRM_AGENT_TOOLS } from '@/lib/modules/crm/agent-tools';
 import { ERP_AGENT_TOOLS } from '@/lib/modules/erp/agent-tools';
-import { PM_AGENT_TOOLS } from '@/lib/modules/pm/agent-tools';
+import { PM_AGENT_TOOLS, PM_PERSON_TOOLS } from '@/lib/modules/pm/agent-tools';
 
 /**
  * The registered read tools — the full tenant-inspection suite. Each is a thin
@@ -167,6 +168,7 @@ function allReadTools(inv: McpInvocation): ReadonlyArray<McpReadTool<unknown>> {
     const mounted = [
         ...READ_TOOLS.filter((t) => readToolMounted(t.name)),
         ...moduleReadToolsFor(inv.ctx.heldModules).filter((t) => !t.ownRecord || inv.ownRecordTools === true),
+        ...(mayUsePersonTools(inv) ? (inv.ctx.heldModules ?? []).flatMap((id) => MODULE_PERSON_TOOLS[id] ?? []) : []),
     ];
     // A run's `run_code` tool (agent code execution, Step 3) rides the read
     // surface, like an external tool, and only on an invocation whose engine
@@ -188,6 +190,16 @@ export const MODULE_READ_TOOLS: Readonly<Record<GrantedModuleId, ReadonlyArray<M
     CRM: CRM_AGENT_TOOLS,
     ERP: ERP_AGENT_TOOLS,
     PM: PM_AGENT_TOOLS,
+};
+
+/**
+ * Each module's read tools for a person alone (Islestone module 6.4e), which
+ * only `allReadTools` reaches, and only where `mayUsePersonTools` says so. A
+ * list of its own, so that whatever walks the tools an agent may be given
+ * cannot meet one by accident.
+ */
+export const MODULE_PERSON_TOOLS: Readonly<Partial<Record<GrantedModuleId, ReadonlyArray<McpReadTool<unknown>>>>> = {
+    PM: PM_PERSON_TOOLS,
 };
 
 /**
