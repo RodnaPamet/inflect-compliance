@@ -5,7 +5,9 @@
  * risk/control/policy/finding. The proposal lands here as PENDING; a human
  * reviews it and, on approval, THE REAL create-usecase runs — never the agent.
  * This is the load-bearing safety property of the MCP effort: a hallucinating
- * or prompt-injected agent cannot create a live compliance record.
+ * or prompt-injected agent cannot create a live compliance record. What an
+ * agent may make by itself, for a module that allows it, is asked and written in
+ * `agent-proposal-automatic.ts`, never here.
  *
  * Boundary controls (AISVS C9/C10):
  *   - propose: validate the content against the SAME Zod create-schema the REST
@@ -49,6 +51,7 @@ import {
     resolveApprovalRequirement,
     type ApprovalPinState,
     type ApprovalRequirement,
+    type ApprovalTierInputs,
 } from '@/lib/agentic/approval-tiering';
 import { isProposalExpired, proposalExpiresAt } from '@/lib/agentic/proposal-expiry';
 import { reviewIdFromDissentOriginRef } from '@/lib/agentic/workpaper-review-sampling';
@@ -163,6 +166,29 @@ function moduleActionOfRow(row: { sourceModule: string | null; moduleAction: str
         throw badRequest('This release cannot read that module proposal.', { reason: MODULE_PROPOSAL_UNREADABLE });
     }
     return action;
+}
+
+/**
+ * A stored MODULE row as its action reads it: the action, and the payload
+ * through the module's own schema. A row this release cannot read is refused
+ * before anything is decided about it.
+ */
+export function readModuleProposal(row: { sourceModule: string | null; moduleAction: string | null; payloadJson: string }): {
+    action: RegisteredProposalAction;
+    stored: Record<string, unknown>;
+} {
+    const action = moduleActionOfRow(row);
+    let storedJson: unknown;
+    try {
+        storedJson = JSON.parse(row.payloadJson);
+    } catch {
+        storedJson = undefined;
+    }
+    const stored = action.storedSchema.safeParse(storedJson);
+    if (!stored.success) {
+        throw badRequest('This release cannot read that module proposal.', { reason: MODULE_PROPOSAL_UNREADABLE });
+    }
+    return { action, stored: stored.data };
 }
 
 /**
@@ -414,64 +440,70 @@ async function refuseQuarantined(
  * to do when it proposed" and "what is it allowed to do now" differ precisely
  * when somebody has edited the card, which is the case a review exists to find.
  */
-async function resolveRequirementForRow(
+export async function resolveRequirementForRow(
     ctx: RequestContext,
-    row: {
-        agentId: string | null;
-        policyCardVersion: number | null;
-        proposedViaKeyId: string | null;
-    },
+    row: ApprovalPinnedRow,
 ): Promise<ApprovalRequirement> {
-    return runInTenantContext(ctx, async (db) => {
-        const agent = row.agentId
-            ? await db.registeredAgent.findFirst({
-                  where: { id: row.agentId, tenantId: ctx.tenantId },
-                  select: { riskTier: true, autonomyLevel: true },
+    return resolveApprovalRequirement(await runInTenantContext(ctx, (db) => approvalInputsOf(db, ctx, row)));
+}
+
+/** What a proposal's row says of the rules it was made under. */
+export interface ApprovalPinnedRow {
+    agentId: string | null;
+    policyCardVersion: number | null;
+    proposedViaKeyId: string | null;
+}
+
+/** What the approval ladder is composed from, for a row or for what an agent would propose under a card's version. */
+export async function approvalInputsOf(db: PrismaTx, ctx: RequestContext, row: ApprovalPinnedRow): Promise<ApprovalTierInputs> {
+    const agent = row.agentId
+        ? await db.registeredAgent.findFirst({
+              where: { id: row.agentId, tenantId: ctx.tenantId },
+              select: { riskTier: true, autonomyLevel: true },
+          })
+        : null;
+
+    // The three states of `policyCardVersion`, kept apart. See
+    // `policy-card-pin.ts`: NULL is "we do not know", 0 is "asked, and the
+    // answer was none", >= 1 is a real version. Collapsing them is how a
+    // governance gap becomes a bypass.
+    const pinState: ApprovalPinState =
+        row.policyCardVersion === null
+            ? 'UNPINNED'
+            : row.policyCardVersion === NO_POLICY_CARD
+              ? 'NO_CARD'
+              : 'PINNED';
+
+    let pinnedRung: ApprovalRung | null = null;
+    if (pinState === 'PINNED' && row.agentId) {
+        const card = await db.agentPolicyCard.findFirst({
+            where: { tenantId: ctx.tenantId, agentId: row.agentId },
+            select: { id: true },
+        });
+        const version = card
+            ? await db.agentPolicyCardVersion.findFirst({
+                  where: {
+                      tenantId: ctx.tenantId,
+                      cardId: card.id,
+                      version: row.policyCardVersion ?? NO_POLICY_CARD,
+                  },
+                  select: { approvalRung: true },
               })
             : null;
+        // A pin naming a version that cannot be read is a BROKEN policy, not
+        // an absent one — `null` here, which the resolver reads as the
+        // strictest rung. Same call `loadPolicyCardInForce` makes when a
+        // card's head points at a version row that is not there.
+        pinnedRung = version ? narrowApprovalRung(version.approvalRung) : null;
+    }
 
-        // The three states of `policyCardVersion`, kept apart. See
-        // `policy-card-pin.ts`: NULL is "we do not know", 0 is "asked, and the
-        // answer was none", >= 1 is a real version. Collapsing them is how a
-        // governance gap becomes a bypass.
-        const pinState: ApprovalPinState =
-            row.policyCardVersion === null
-                ? 'UNPINNED'
-                : row.policyCardVersion === NO_POLICY_CARD
-                  ? 'NO_CARD'
-                  : 'PINNED';
-
-        let pinnedRung: ApprovalRung | null = null;
-        if (pinState === 'PINNED' && row.agentId) {
-            const card = await db.agentPolicyCard.findFirst({
-                where: { tenantId: ctx.tenantId, agentId: row.agentId },
-                select: { id: true },
-            });
-            const version = card
-                ? await db.agentPolicyCardVersion.findFirst({
-                      where: {
-                          tenantId: ctx.tenantId,
-                          cardId: card.id,
-                          version: row.policyCardVersion ?? NO_POLICY_CARD,
-                      },
-                      select: { approvalRung: true },
-                  })
-                : null;
-            // A pin naming a version that cannot be read is a BROKEN policy, not
-            // an absent one — `null` here, which the resolver reads as the
-            // strictest rung. Same call `loadPolicyCardInForce` makes when a
-            // card's head points at a version row that is not there.
-            pinnedRung = version ? narrowApprovalRung(version.approvalRung) : null;
-        }
-
-        return resolveApprovalRequirement({
-            agent,
-            agentNamed: row.agentId !== null,
-            pinState,
-            pinnedRung,
-            viaApiKey: row.proposedViaKeyId !== null,
-        });
-    });
+    return {
+        agent,
+        agentNamed: row.agentId !== null,
+        pinState,
+        pinnedRung,
+        viaApiKey: row.proposedViaKeyId !== null,
+    };
 }
 
 /**
@@ -1922,6 +1954,59 @@ function logStampFailure(
     });
 }
 
+// ─── The steps every commit of a proposal takes ───────────────────────────
+//
+// Shared by the approval below and by a write that nobody decided
+// (`agent-proposal-automatic.ts`, Islestone module 6.3e), so the two cannot come
+// to scan, claim or record differently.
+
+/** The last scan of what is about to become a record: a malicious verdict in strict mode, or a secret, stops it. */
+export async function assertGuardAllowedToCommit(ctx: RequestContext, kind: AgentProposalKind, payload: Record<string, unknown>): Promise<void> {
+    assertGuardAllowed(
+        await guardUntrustedInput(ctx, JSON.stringify(payload), {
+            source: `agent-proposal-approve:${kind}`,
+        }),
+    );
+    assertGuardAllowed(
+        await guardEgress(ctx, payload, { source: `agent-proposal-approve:${kind}:egress` }),
+    );
+}
+
+/** Take a waiting proposal whose window is open, once: of two that race for it one is told that it did not. */
+export async function claimWaitingProposal(
+    db: PrismaTx,
+    ctx: RequestContext,
+    id: string,
+    decided:
+        | { status: 'ACCEPTED' | 'EDITED'; reviewedByUserId: string; reviewedAt: Date }
+        | { status: 'AUTOMATIC'; automaticForUserId: string },
+): Promise<boolean> {
+    const claim = await db.agentProposal.updateMany({
+        where: {
+            id,
+            tenantId: ctx.tenantId,
+            status: 'PENDING',
+            OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }],
+        },
+        data: decided,
+    });
+    return claim.count > 0;
+}
+
+/** Name the record a claimed proposal made. Predicated on the claim's own status, so it cannot revive a row somebody else has moved. */
+export async function nameWhatProposalMade(
+    db: PrismaTx,
+    ctx: RequestContext,
+    id: string,
+    status: 'ACCEPTED' | 'EDITED' | 'AUTOMATIC',
+    createdEntityId: string,
+): Promise<void> {
+    await db.agentProposal.updateMany({
+        where: { id, tenantId: ctx.tenantId, status },
+        data: { createdEntityId },
+    });
+}
+
 /**
  * Approve a PENDING proposal — a privileged HUMAN action. Merges any edits,
  * runs the REAL create-usecase for the kind (which re-validates + re-sanitises
@@ -2037,18 +2122,7 @@ export async function approveAgentProposal(
                 { reason: MODULE_PROPOSAL_NOT_EDITABLE },
             );
         }
-        const action = moduleActionOfRow(proposal);
-        let storedJson: unknown;
-        try {
-            storedJson = JSON.parse(proposal.payloadJson);
-        } catch {
-            storedJson = undefined;
-        }
-        const stored = action.storedSchema.safeParse(storedJson);
-        if (!stored.success) {
-            throw badRequest('This release cannot read that module proposal.', { reason: MODULE_PROPOSAL_UNREADABLE });
-        }
-        preparedModule = { action, stored: stored.data };
+        preparedModule = readModuleProposal(proposal);
     }
 
     // ═══ AN EVIDENCE FILE IS APPROVED EXACTLY AS IT WAS ASKED FOR (Step 5) ═══
@@ -2172,14 +2246,7 @@ export async function approveAgentProposal(
     // re-scan the merged payload (base + reviewer edits) one last time: a
     // strict-mode malicious verdict or a secret-leak egress hit blocks the
     // commit before the real create-usecase runs.
-    assertGuardAllowed(
-        await guardUntrustedInput(ctx, JSON.stringify(merged), {
-            source: `agent-proposal-approve:${kind}`,
-        }),
-    );
-    assertGuardAllowed(
-        await guardEgress(ctx, merged, { source: `agent-proposal-approve:${kind}:egress` }),
-    );
+    await assertGuardAllowedToCommit(ctx, kind, merged);
 
     const status: 'ACCEPTED' | 'EDITED' = parsedEdits ? 'EDITED' : 'ACCEPTED';
 
@@ -2344,18 +2411,10 @@ export async function approveAgentProposal(
     // earlier and go on to create the record. Expressed as an OR because NULL
     // means NO DEADLINE RECORDED, which is not expired; `expiresAt: { gt: now }`
     // alone would drop every pre-migration row and refuse it as a lost race.
-    const claim = await runInTenantContext(ctx, (db) =>
-        db.agentProposal.updateMany({
-            where: {
-                id,
-                tenantId: ctx.tenantId,
-                status: 'PENDING',
-                OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }],
-            },
-            data: { status, reviewedByUserId: ctx.userId, reviewedAt: new Date() },
-        }),
+    const claimed = await runInTenantContext(ctx, (db) =>
+        claimWaitingProposal(db, ctx, id, { status, reviewedByUserId: ctx.userId, reviewedAt: new Date() }),
     );
-    if (claim.count === 0) {
+    if (!claimed) {
         // Lost the race, or the proposal moved between the read above and
         // here. Either way nothing has been created, which is the point.
         throw badRequest('Proposal is no longer pending');
@@ -2519,14 +2578,8 @@ export async function approveAgentProposal(
         throw err;
     }
 
-    // Attach the created entity to the claim we already hold. Predicated on
-    // that same status so this cannot revive a row someone else has moved.
-    await runInTenantContext(ctx, (db) =>
-        db.agentProposal.updateMany({
-            where: { id, tenantId: ctx.tenantId, status },
-            data: { createdEntityId },
-        }),
-    );
+    // Attach the created entity to the claim we already hold.
+    await runInTenantContext(ctx, (db) => nameWhatProposalMade(db, ctx, id, status, createdEntityId));
 
     // Human action, with agent attribution in structured metadata.
     await appendAuditEntry({

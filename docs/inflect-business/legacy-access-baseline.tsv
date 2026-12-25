@@ -414,6 +414,8 @@ api	admin/agents/[agentId]/status	POST	ADMIT	ADMIT	REFUSE
 api	admin/agents/[agentId]/tools	GET	ADMIT	ADMIT	REFUSE
 api	admin/agents/[agentId]/tools	POST	ADMIT	ADMIT	REFUSE
 api	admin/agents/[agentId]/tools	DELETE	ADMIT	ADMIT	REFUSE
+api	admin/agents/[agentId]/tools/automatic	POST	ADMIT	ADMIT	REFUSE
+api	admin/agents/[agentId]/tools/automatic	DELETE	ADMIT	ADMIT	REFUSE
 api	admin/agents/a2a-signing-key	GET	ADMIT	ADMIT	REFUSE
 api	admin/agents/a2a-signing-key	POST	ADMIT	ADMIT	REFUSE
 api	admin/agents/agent-rule-scans	GET	ADMIT	ADMIT	REFUSE

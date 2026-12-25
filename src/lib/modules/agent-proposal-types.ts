@@ -34,6 +34,45 @@ export interface ModuleProposalReviewField {
     readonly before?: string | null;
 }
 
+/** Which agent made a proposal, and in which work (Islestone module 6.3e). */
+export interface ModuleProposer {
+    readonly agentId: string;
+    /**
+     * The run it was made in, by the id the module gave its request
+     * (`ModuleRunRequest.id`); null where the agent worked through its own key,
+     * in no run. A proposal of any other run never reaches the module's answer.
+     */
+    readonly runRequestId: string | null;
+}
+
+/**
+ * A record an agent may be let make by itself, with nobody deciding (Islestone
+ * module 6.3e). The Platform keeps the rest of the rule: the workspace's Owner
+ * turned it on for this agent and this tool, the approval ladder asks nobody,
+ * the guard found nothing, the agent is not stopped, and the person holds the
+ * action's own key (`usecases/agent-proposal-automatic.ts`).
+ */
+export interface ModuleAutomaticWrites<Stored> {
+    /**
+     * For whom the agent may make this now, and since when it has worked for
+     * them; null where a person has to decide. Asked before the write, and by
+     * `apply` again inside it.
+     */
+    standing(ctx: RequestContext, stored: Stored, by: ModuleProposer): Promise<{ readonly userId: string; readonly since: Date } | null>;
+    /**
+     * Whether these two would leave the same thing twice. An agent that asks
+     * for that again in the same work asks a person. Pure.
+     */
+    repeats(stored: Stored, earlier: Stored): boolean;
+}
+
+/** What `apply` is told of the decision it carries out. */
+export interface ProposalCarriedOut {
+    readonly proposalId: string;
+    /** Set where nobody decided: the agent that makes it, as `ctx`'s person, and refuses where that no longer stands. */
+    readonly automatic?: ModuleProposer;
+}
+
 export interface ModuleProposalAction<Item = unknown, Stored extends Record<string, unknown> = Record<string, unknown>> {
     /**
      * Unique within its module, lower case (`task`); stored as
@@ -102,5 +141,7 @@ export interface ModuleProposalAction<Item = unknown, Stored extends Record<stri
      * idempotent on the proposal id. Returns the id of the record it made or
      * changed.
      */
-    apply(ctx: RequestContext, stored: Stored, at: { readonly proposalId: string }): Promise<{ entityId: string }>;
+    apply(ctx: RequestContext, stored: Stored, at: ProposalCarriedOut): Promise<{ entityId: string }>;
+    /** Absent on an action whose every proposal waits for a person. */
+    readonly automatic?: ModuleAutomaticWrites<Stored>;
 }
