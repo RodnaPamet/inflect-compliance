@@ -157,9 +157,6 @@ const NOT_SENSITIVE: Readonly<Record<string, string>> = {
     'ErpBankStatement.contentHash':
         'The hex SHA-256 of a bank statement as received (Inflect Business P20.1), never the content: ' +
         'unique per account, so the same statement again is recognised, and it must be plaintext.',
-    'ErpDueReminder.withdrawnReason':
-        'A closed code (SETTLED, DISPUTED, AMOUNT_CHANGED), held by a CHECK, naming why a queued due ' +
-        'reminder was withdrawn at delivery (Inflect Business P16.H); never free text.',
     'ErpTaxEntry.contentHash':
         'The hex SHA-256 of a VAT decision\'s canonical content (Inflect Business P17), never the ' +
         'content: held to 64 hex characters by a CHECK, never rewritten, and compared by equality to ' +
