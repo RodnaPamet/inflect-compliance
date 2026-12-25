@@ -2,14 +2,16 @@
 
 /**
  * The PM work-item views' badges: a state (its name, toned by its category),
- * a priority, and where the item's review stands (Islestone modules A3 and
- * A13d; Islestone's `badges.tsx`, same licensor).
+ * a priority, where the item's review stands, and the agent it is handed to
+ * (Islestone modules A3, A13d and 6.3b; Islestone's `badges.tsx`, same licensor).
  */
+import { Bot } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 
 import { formatDate } from '@inflect/ui/lib/format-date';
 import type { ReviewSummary } from '@/app-layer/domain/pm/review-steps';
 import { StatusBadge } from '@/components/ui/status-badge';
+import type { DelegateGlance } from '@/lib/pm/delegate/types';
 import type { WorkflowStateCategory, WorkItemPriority } from '@/lib/pm/work-items/types';
 
 import { PRIORITY_BADGE, STATE_CATEGORY_BADGE } from './presentation';
@@ -50,6 +52,40 @@ export function ReviewBadge({ review, compact = false }: { review: ReviewSummary
     return (
         <StatusBadge variant={REVIEW_VARIANT[state]} icon={null} size="sm" tone="subtle">
             {compact ? tReview('cardMark', { state: parts[0]! }) : parts.join(' · ')}
+        </StatusBadge>
+    );
+}
+
+const DELEGATE_VARIANT = { PENDING: 'neutral', ACTIVE: 'info', AWAITING_INPUT: 'warning' } as const;
+
+/** The agent an item is handed to (6.3b): its name and, while a session is live, where that stands, in words. */
+export function DelegateMark({ delegate }: { delegate: DelegateGlance | null | undefined }) {
+    const tDelegate = useTranslations('modules.pm.workItems.delegateList');
+    if (!delegate) return null;
+    return (
+        <span className="inline-flex max-w-full flex-wrap items-center gap-tight">
+            <span className="inline-flex min-w-0 items-center gap-1">
+                <Bot className="size-4 shrink-0 text-content-muted" aria-hidden="true" />
+                <span className="wrap-anywhere">{delegate.name ?? tDelegate('removedAgent')}</span>
+            </span>
+            {delegate.status && (
+                <StatusBadge variant={DELEGATE_VARIANT[delegate.status]} icon={null} size="sm" tone="subtle">
+                    {tDelegate(`status.${delegate.status}`)}
+                </StatusBadge>
+            )}
+        </span>
+    );
+}
+
+/** The board card's: the agent's mark and the state's word while a session is live, its name for a screen reader; else nothing. */
+export function DelegateCardBadge({ delegate }: { delegate: DelegateGlance | null | undefined }) {
+    const tDelegateCard = useTranslations('modules.pm.workItems.delegateList');
+    if (!delegate?.status) return null;
+    return (
+        <StatusBadge variant={DELEGATE_VARIANT[delegate.status]} icon={null} size="sm" tone="subtle">
+            <Bot className="size-3 shrink-0" aria-hidden="true" />
+            <span className="sr-only">{tDelegateCard('cardPrefix', { agent: delegate.name ?? tDelegateCard('removedAgent') })} </span>
+            {tDelegateCard(`status.${delegate.status}`)}
         </StatusBadge>
     );
 }

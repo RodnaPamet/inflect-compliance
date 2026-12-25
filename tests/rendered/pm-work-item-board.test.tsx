@@ -372,6 +372,23 @@ describe('the PM board', () => {
         expect(fetchMock.mock.calls.some(([u]) => String(u).endsWith('/waiting-on'))).toBe(false);
     });
 
+    it("marks a card whose agent has a live session, in words and with the agent's name for a screen reader (6.3b)", async () => {
+        const delegate = (status: 'ACTIVE' | 'AWAITING_INPUT' | null, name: string | null = 'Nightly') => ({ agentId: 'ag-1', name, status });
+        answerColumns([
+            item({ delegate: delegate('ACTIVE') }),
+            item({ id: 'w-2', key: 'WEB-2', title: 'Asked', sortKey: 'a1', delegate: delegate('AWAITING_INPUT', null) }),
+            item({ id: 'w-3', key: 'WEB-3', title: 'Ended', sortKey: 'a2', delegate: delegate(null) }),
+            item({ id: 'w-4', key: 'WEB-4', title: 'Nobody’s', sortKey: 'a3', delegate: null }),
+        ]);
+        const { container } = renderBoard();
+        await screen.findByText('Fix the footer');
+        const on = (id: string) => document.querySelector(`[data-work-item-card="${id}"]`)!.textContent;
+        expect(on('w-1')).toContain('Agent Nightly: Working');
+        expect(on('w-2')).toContain('Agent Removed agent: Has a question');
+        for (const id of ['w-3', 'w-4']) expect(on(id)).not.toMatch(/Agent|Nightly/);
+        expect(await axe(container)).toHaveNoViolations();
+    });
+
     it('has no axe violations', async () => {
         const { container } = renderBoard();
         await screen.findByText('Write the brief');
