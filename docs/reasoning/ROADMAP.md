@@ -598,7 +598,7 @@ An engineer's guess, to compare pieces with each other. S is one pull request, M
 | The plan for F4, written; nothing of it is built | — | — |
 | A help guide for the evidence chain | — | — |
 | The evidence chain's side doors, tested: search, the sales, pipeline and migration reports and exports, the owner's export and CRM's agent read tools return no gap code, no next step and no entry the asker may not open (`tests/integration/crm-evidence-chain-side-doors.test.ts`) | — | — |
-| A counts-only production check of the evidence chain and of cut reads, `evidence-chain-prevalence`, held to the chain's own answer by a test. It does not count `REVISION_NOT_RECONCILED`, and has not been run | — | — |
+| A counts-only production check of the evidence chain and of cut reads, `evidence-chain-prevalence`, compared with the chain's own answer by a test. It does not count `REVISION_NOT_RECONCILED`, and has not been run | — | — |
 | The F2 study kit, prepared; no person has done the study | — | — |
 
 The programme covers three repositories. What each experiment measured, and why no shared library came of it, is in
