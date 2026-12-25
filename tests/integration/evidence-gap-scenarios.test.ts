@@ -54,6 +54,7 @@ const UNLINK = 'egscn-unlink';
 const SCOPED = 'egscn-scoped';
 const UNSCOPED = 'egscn-unscoped';
 const OUTSIDE = 'egscn-outside';
+const MIXED = 'egscn-mixed';
 
 const fx = evidenceGapFixtures(prisma as never, PREFIX);
 const src = (code: string) => fx.requirements[`${SRC}:${code}`];
@@ -142,6 +143,15 @@ describeFn('evidence-gap scenarios', () => {
         await fx.evidence(PANEL, 'due', [due], { nextReviewDate: inDays(8) });
 
         await fx.tenant(UNLINK, { panel: true });
+
+        // ── One requirement, a control linked to it and one a mapping brings, both losing ──
+        await fx.tenant(MIXED, { panel: true });
+        const linked = await fx.control(MIXED, 'LINKED', [pnl('P.4')]);
+        const mapped = await fx.control(MIXED, 'MAPPED', [src('S.7')]);
+        await fx.evidence(MIXED, 'both lapse', [linked, mapped], lapses);
+        // P.2 has one control that loses its evidence and one whose evidence only passes its review date.
+        await fx.evidence(MIXED, 'lapses', [await fx.control(MIXED, 'LOSES', [pnl('P.2')])], { retentionUntil: inDays(10) });
+        await fx.evidence(MIXED, 'due', [await fx.control(MIXED, 'REVIEW', [pnl('P.2')])], { nextReviewDate: inDays(20) });
 
         // ── Two packs; one tenant chose the one citing P.1 ──
         for (const code of ['P.1', 'P.3']) {
@@ -358,6 +368,24 @@ describeFn('evidence-gap scenarios', () => {
             ]);
         });
 
+        it('says for each control how it reaches a requirement that has both a linked and a mapped one', async () => {
+            const r = await panel(MIXED, PNL);
+            if (r.status !== 'GAPS') throw new Error(`expected GAPS, got ${r.status}`);
+            const p4 = r.requirements.find((x) => x.code === 'P.4')!;
+            expect(p4.via).toBe('DIRECT');
+            expect(p4.routes.map((x) => x.controlId)).toEqual(p4.controlIds);
+            const through = { mapping: { id: `${PREFIX}-p4`, strength: 'SUPERSET' }, linkedRequirement: { frameworkKey: SRC, code: 'S.7' } };
+            expect(Object.fromEntries(p4.routes.map(({ controlId, ...route }) => [fx.codeOf(controlId), route]))).toEqual({
+                LINKED: { via: 'DIRECT' },
+                MAPPED: { via: 'INHERITED', ...through },
+            });
+            // Nobody keeps P.2's evidence, but one control holds it until a review: not a whole loss.
+            const p2 = r.requirements.find((x) => x.code === 'P.2')!;
+            expect([p2.impact, p2.stillSupportedBy, p2.othersDueForReview]).toEqual(['PARTIAL', 0, 1]);
+            const p5 = r.requirements.find((x) => x.code === 'P.5')!;
+            expect([p5.via, p5.routes.map((x) => [fx.codeOf(x.controlId), x.via])]).toEqual(['INHERITED', [['MAPPED', 'INHERITED']]]);
+        });
+
         it('leaves out the requirements of packs the workspace did not choose, as the coverage figure does', async () => {
             const codes = async (tenantId: string) => {
                 const r = await panel(tenantId, PNL);
@@ -391,7 +419,11 @@ describeFn('evidence-gap scenarios', () => {
             expect(await panel(UNSCOPED, PNL)).toMatchObject({ unalignedMappings: { thisFramework: false, sources: [] } });
             expect(await panel(PANEL, SRC)).toMatchObject({ unalignedMappings: { thisFramework: false, sources: [] } });
 
+            // Into NIS2, but from a requirement this workspace holds no control on: nothing of theirs is left out.
+            expect(await panel(UNSCOPED, NIS2)).toMatchObject({ unalignedMappings: { thisFramework: false, sources: [] } });
+
             await atInstant(NOW, async () => {
+                expect((await computeInheritedCoverage(fx.ctx(UNSCOPED), NIS2)).unalignedMappings).toEqual({ thisFramework: false, sources: [] });
                 expect((await computeInheritedCoverage(fx.ctx(PANEL), PNL)).unalignedMappings).toEqual({
                     thisFramework: false,
                     sources: [NIS2],

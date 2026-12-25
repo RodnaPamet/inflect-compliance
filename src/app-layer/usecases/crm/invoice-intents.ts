@@ -512,7 +512,7 @@ function documentsOf(json: Prisma.JsonValue): CrmInvoiceIntentDocument[] {
     return out;
 }
 
-function issuerOf(value: string | null): CrmInvoiceIssuer | null {
+export function issuerOf(value: string | null): CrmInvoiceIssuer | null {
     return value !== null && (CRM_INVOICE_ISSUERS as readonly string[]).includes(value) ? (value as CrmInvoiceIssuer) : null;
 }
 
@@ -710,9 +710,10 @@ export function sha256Of(value: unknown): string {
 /**
  * Why a revision the caller can see is not offered, or null. The caller's
  * right to work the deal is asked last, and separately, so its refusal is
- * recorded.
+ * recorded. The evidence chain asks the same question of every accepted quote
+ * finance has not received.
  */
-function exclusionOf(
+export function exclusionOf(
     ctx: RequestContext,
     row: RevisionWithQuote,
     deal: { stage: { kind: string }; account: { visibility: string } },

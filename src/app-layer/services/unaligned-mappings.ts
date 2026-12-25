@@ -18,12 +18,18 @@
  * them.
  */
 import type { PrismaTx } from '@/lib/db-context';
-import { frameworkFamilyId, type FrameworkIdentity } from '../domain/framework-representation';
+import { MAPPING_EDGE_CAP } from '@/lib/mapping-edge-cap';
+import {
+    frameworkFamilyId,
+    LEGACY_KEY_FAMILY_URNS,
+    requirementCodeSpellings,
+    type FrameworkIdentity,
+} from '../domain/framework-representation';
 import { ALIGNED_FAMILIES, alignedCatalogueCodes, alignedLibraryRow } from '../domain/mapping-report-alignment';
 import type { RequestContext } from '../types';
 
 export interface UnalignedMappings {
-    /** TRUE when live mappings into this framework land on codes it does not list. */
+    /** TRUE when live mappings into this framework, from requirements the tenant holds controls on, land on codes it does not list. */
     readonly thisFramework: boolean;
     /** Frameworks the tenant holds controls on whose mappings into this one start from other codes. */
     readonly sources: readonly string[];
@@ -31,6 +37,66 @@ export interface UnalignedMappings {
 
 /** Bound on one family's catalogue rows; the one table has fifteen codes. */
 const ALIGNED_CATALOGUE_CAP = 100;
+
+/** The rows of one family: those carrying its urn, and the older ones without any (`frameworkFamilyId`). */
+function familyWhere(family: string) {
+    const urnless = Object.keys(LEGACY_KEY_FAMILY_URNS).filter((key) => LEGACY_KEY_FAMILY_URNS[key] === family);
+    if (family.startsWith('key:')) urnless.push(family.slice('key:'.length));
+    return { OR: [{ sourceUrn: family }, { sourceUrn: null, key: { in: urnless } }] };
+}
+
+/**
+ * Whether the tenant holds a control that one of the mappings landing on
+ * `libraryCodes` starts from. Without one, nothing is left out: no control of
+ * theirs would have been reached through those mappings.
+ */
+async function reachesUnlisted(
+    db: PrismaTx,
+    ctx: RequestContext,
+    family: string,
+    libraryCodes: readonly string[],
+    live: { OR: ({ validTo: null } | { validTo: { gt: Date } })[] },
+): Promise<boolean> {
+    if (libraryCodes.length === 0) return false;
+    const into = await db.requirementMapping.findMany({
+        where: {
+            ...live,
+            targetRequirement: {
+                code: { in: [...libraryCodes] },
+                deprecatedAt: null,
+                framework: { sourceUrn: family },
+            },
+        },
+        select: { sourceRequirement: { select: { code: true, framework: { select: { key: true, sourceUrn: true } } } } },
+        orderBy: { id: 'asc' },
+        take: MAPPING_EDGE_CAP + 1,
+    });
+    // Past the limit nobody can say that nothing is left out.
+    if (into.length > MAPPING_EDGE_CAP) return true;
+    const codesByFamily = new Map<string, Set<string>>();
+    for (const { sourceRequirement } of into) {
+        const source = frameworkFamilyId(sourceRequirement.framework);
+        const codes = codesByFamily.get(source) ?? new Set<string>();
+        for (const code of requirementCodeSpellings(source, sourceRequirement.code)) codes.add(code);
+        codesByFamily.set(source, codes);
+    }
+    if (codesByFamily.size === 0) return false;
+    const held = await db.controlRequirementLink.findFirst({
+        where: {
+            tenantId: ctx.tenantId,
+            control: { deletedAt: null },
+            requirement: {
+                deprecatedAt: null,
+                OR: [...codesByFamily].map(([source, codes]) => ({
+                    code: { in: [...codes] },
+                    framework: familyWhere(source),
+                })),
+            },
+        },
+        select: { id: true },
+    });
+    return held !== null;
+}
 
 export async function findUnalignedMappings(
     db: PrismaTx,
@@ -47,23 +113,10 @@ export async function findUnalignedMappings(
     const ownLibraryCodes = [
         ...new Set(requirements.flatMap((r) => alignedLibraryRow(family, r.code)?.code ?? [])),
     ];
-    const intoThis =
-        ownLibraryCodes.length > 0
-            ? await db.requirementMapping.findFirst({
-                  where: {
-                      ...live,
-                      targetRequirement: {
-                          code: { in: ownLibraryCodes },
-                          deprecatedAt: null,
-                          framework: { sourceUrn: family },
-                      },
-                  },
-                  select: { id: true },
-              })
-            : null;
+    const thisFramework = await reachesUnlisted(db, ctx, family, ownLibraryCodes, live);
 
     const otherFamilies = ALIGNED_FAMILIES.filter((f) => f !== family);
-    if (otherFamilies.length === 0 || lookupIds.length === 0) return { thisFramework: intoThis !== null, sources: [] };
+    if (otherFamilies.length === 0 || lookupIds.length === 0) return { thisFramework, sources: [] };
     const held = await db.frameworkRequirement.findMany({
         where: {
             deprecatedAt: null,
@@ -102,7 +155,7 @@ export async function findUnalignedMappings(
     const mappedFamilies = new Set(outOfHeld.map((m) => m.sourceRequirement.framework.sourceUrn));
 
     return {
-        thisFramework: intoThis !== null,
+        thisFramework,
         sources: [...new Set(fromHeld.filter((s) => mappedFamilies.has(s.family)).map((s) => s.name))].sort(),
     };
 }

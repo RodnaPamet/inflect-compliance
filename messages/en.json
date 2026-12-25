@@ -12213,6 +12213,7 @@
         "viaDirect": "Linked directly",
         "viaMapping": "Through a mapping ({strength})",
         "mappedFrom": "Reached from {framework} {code}",
+        "controlMappedFrom": "(through a mapping from {framework} {code}, {strength})",
         "impactFull": "No other linked control keeps evidence",
         "stillSupported": "Still supported by {count, plural, one {# other linked control that keeps its evidence} other {# other linked controls that keep their evidence}}.",
         "othersDueForReview": "{count, plural, one {# other linked control rests on evidence due for review by then.} other {# other linked controls rest on evidence due for review by then.}}",
@@ -27956,19 +27957,19 @@
         "evidenceChain": {
           "action": "Evidence chain",
           "title": "Evidence chain",
-          "description": "Entries finance has taken whose record has a gap: no invoice attached after a handoff, an issue attempt nobody has resolved, an invoice that was refused or never sent and not tried again, a reference waiting in review, an attached invoice with nothing recorded about it, or an entry under way that no longer agrees with its accepted quote. Read-only: nothing here changes an entry.",
+          "description": "Accepted quotes and finance entries with something missing from their record, and what to do next about each. Read-only: nothing here changes an entry.",
           "loading": "Reading the entries…",
           "loadFailed": "The evidence chain could not be read. Close this and try again.",
           "readAt": "Read {time} (UTC)",
           "refreshing": "Reading again…",
           "refreshFailed": "The evidence chain could not be read again. This is the earlier reading, from {time} (UTC). Close this and try again.",
           "notAssessedTitle": "Nothing to assess yet",
-          "notAssessedDesc": "No entry has been handed off or issued yet, so there is no record to check. This is not a finding that the record is complete.",
+          "notAssessedDesc": "No entry has been handed off or issued yet, and no accepted quote that belongs on this list is missing from finance, so there is no record to check. This is not a finding that the record is complete.",
           "incompleteTitle": "Too many records to read in full",
           "incompleteDesc": "These reads stopped at their limit, so a list would be incomplete or wrong. No entry is listed:",
           "cutRead": "{read}: more than {cap}",
-          "partialTitle": "Not every entry was compared with its accepted quote",
-          "partialDesc": "More than {cap} entries are under way, so only the oldest {cap} were compared with their accepted quotes and stored PDFs. The other checks covered every entry.",
+          "partialTitle": "Not everything was read",
+          "partialDesc": "More than {cap} entries are under way, so only the oldest {cap} were compared with their accepted quotes and stored PDFs.",
           "partialNoGaps": "What was checked shows no gap",
           "read": {
             "handedOff": "Entries handed off with no invoice attached",
@@ -27979,18 +27980,45 @@
             "recordLinks": "Attached invoices to check for records",
             "observations": "Balance readings",
             "facts": "Delivery, void and dispute facts",
-            "reconcile": "Entries under way to check against their accepted quote"
+            "reconcile": "Entries under way to check against their accepted quote",
+            "offers": "Accepted quotes not sent to finance"
           },
           "assessed": "{count, plural, one {# entry checked} other {# entries checked}}",
           "gapCount": "{count, plural, one {# gap} other {# gaps}}",
           "noGapsTitle": "No gaps in the record",
-          "thresholds": "A handed-off entry is a gap after {handoffDays} days without an invoice; an entry whose invoice was refused or never sent, after {issueDays} days with no new attempt; an attached invoice, after {linkDays} days with no balance reading and no recorded fact.",
+          "thresholds": "A handed-off entry is a gap after {handoffDays} days without an invoice; an entry whose invoice was refused or never sent, after {issueDays} days with no new attempt; an accepted quote, {offerDays} days after its acceptance was recorded if finance has not received it; an attached invoice, after {linkDays} days with no balance reading and no recorded fact.",
           "age": "{days, plural, one {# day} other {# days}} · since {since}",
           "openEntry": "Open",
+          "partialOffers": "More than {cap} accepted quotes have waited too long, so only the oldest {cap} are listed.",
+          "openOffers": "{count, plural, one {# accepted quote not sent to finance} other {# accepted quotes not sent to finance}}",
+          "leftOut": "Not listed: quotes on lost deals, quotes whose only sales order was cancelled, quotes at private accounts, and entries still in the finance queue or held there.",
+          "accepted": "Accepted",
+          "openQuote": "Open quote",
+          "issuer": "Invoiced: {issuer}",
+          "last": "Last confirmed: {state}",
+          "lastAt": "{state}, {date}",
+          "lastNone": "nothing yet about an invoice",
+          "lastUnread": "too many records to read here; open the entry to see it",
+          "lastAttached": "invoice {reference} ({issuer}) attached",
+          "lastInReview": "invoice {reference} ({issuer}) put to review",
+          "nextLabel": "Next:",
+          "dealOwner": "The deal’s owner or a sales manager does this.",
+          "next": {
+            "RECONCILE_ATTEMPT": "check the accounting book and reconcile the attempt in the entry.",
+            "DECIDE_REVIEW": "open the entry and decide which invoice number is right.",
+            "ATTACH_INVOICE": "attach the invoice’s number in the entry, or issue the invoice in your invoicing system first.",
+            "ISSUE_AGAIN": "issue the invoice again from the entry.",
+            "RECORD_STANDING": "record a balance check or the invoice’s delivery in the entry.",
+            "COMPARE_WITH_QUOTE": "open the entry and see what no longer matches the accepted quote.",
+            "OFFER_TO_FINANCE": "hand the quote to finance from its page.",
+            "OPEN_ORDER": "open a sales order from the quote’s page. This workspace needs a confirmed order first.",
+            "CONFIRM_ORDER": "record the customer’s confirmation of order {order}.",
+            "CHECK_QUOTE": "open the quote. Its stored content no longer checks out, so finance cannot take it."
+          },
           "code": {
             "ATTEMPT_UNRESOLVED": {
               "title": "Issue attempt not resolved",
-              "desc": "Nobody knows yet whether the book created an invoice. Reconcile the attempt in the entry."
+              "desc": "Nobody knows yet whether the book created an invoice."
             },
             "IN_REVIEW_OPEN": {
               "title": "Invoice reference in review",
@@ -28002,7 +28030,11 @@
             },
             "ISSUING_NO_INVOICE": {
               "title": "Invoice not issued, not tried again",
-              "desc": "The last attempt made no invoice: the book refused it, it was never sent, or it was reconciled as not issued. Nobody has tried again since. Issue it again from the entry."
+              "desc": "The last attempt made no invoice: the book refused it, it was never sent, or it was reconciled as not issued. Nobody has tried again since."
+            },
+            "ACCEPTED_NOT_OFFERED": {
+              "title": "Accepted, not sent to finance",
+              "desc": "The customer accepted the quote, and finance has never received it."
             },
             "LINKED_NO_RECORD": {
               "title": "Invoice attached, nothing recorded since",
@@ -28010,7 +28042,7 @@
             },
             "REVISION_NOT_RECONCILED": {
               "title": "No longer matches the accepted quote",
-              "desc": "The entry is still under way, and it, its accepted quote and its stored PDFs no longer agree. Open the entry to see what differs."
+              "desc": "The entry is still under way, and it, its accepted quote and its stored PDFs no longer agree."
             }
           }
         },
