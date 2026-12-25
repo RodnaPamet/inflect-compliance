@@ -471,6 +471,8 @@ export interface BuildInvocationOptions {
     runId?: string;
     /** The caller is at `/api/mcp` with a key: see `McpInvocation.ownRecordTools`. */
     ownRecordTools?: true;
+    /** The caller is the product's own assistant: see `McpInvocation.askedInAssistant`. */
+    askedInAssistant?: true;
 }
 
 export async function buildMcpInvocation(
@@ -625,6 +627,7 @@ export async function buildMcpInvocation(
         personalReads: { runId: options.runId ?? null, seen: false },
         // Only a registered agent has a record of its own.
         ...(options.ownRecordTools && ctx.agentId ? { ownRecordTools: true as const } : {}),
+        ...(options.askedInAssistant ? { askedInAssistant: true as const } : {}),
         audience: options.audience ?? null,
         autonomyCeiling,
         policyCard: inForce
@@ -668,7 +671,7 @@ export async function buildMcpInvocation(
  */
 export async function resolveMcpInvocation(
     ctx: RequestContext,
-    options: { now?: Clock; actionsAlready?: number; externalCatalogues?: 'LIVE' | 'NOT_READ'; runId?: string } = {},
+    options: { now?: Clock; actionsAlready?: number; externalCatalogues?: 'LIVE' | 'NOT_READ'; runId?: string; askedInAssistant?: true } = {},
 ): Promise<McpInvocation> {
     const verdict = await evaluateAgentRegistration(ctx);
     return buildMcpInvocation(
@@ -692,6 +695,8 @@ export async function resolveMcpInvocation(
             externalCatalogues: options.externalCatalogues,
             // The run, so a Work IQ connection can act as its member (5b3).
             runId: options.runId,
+            // Only the assistant passes it (6.4c of the PM module).
+            askedInAssistant: options.askedInAssistant,
         },
     );
 }

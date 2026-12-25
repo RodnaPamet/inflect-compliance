@@ -105,6 +105,19 @@ page can show exactly that list (`list.page`); "Open this list" is absent
 otherwise. A sentence the server composed itself, such as the outcome of a
 proposal, names no records.
 
+## A proposal, where it was asked for
+
+The answer carries every proposal of its turn (`proposals`: id, kind, the
+module's name and whether it was queued or withheld). A row the assistant queues
+in a person's own session keeps who asked (`AgentProposal.askedByUserId`, set by
+nothing else and never changed). A module that shows its own proposals gives the
+sheet a card for them (`module-records.tsx`, `MODULE_SUGGESTIONS`; today PM's):
+it reads what each would change as the person who asked, with the control to
+approve under it, and says afterwards how it was decided. The decision is the
+review queue's own use case, with everything that asks. Every other proposal
+keeps the note that leads to the queue, and so does a module's where its card
+cannot be had.
+
 ## The words around an answer
 
 The model answers in the language it was asked in. What the server composes
