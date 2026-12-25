@@ -12,6 +12,7 @@ import { ForbiddenPage } from '@/components/ForbiddenPage';
 import { checkAdminAccess } from '@/lib/auth/guard';
 import { mayReadAgentActivity, mayReadAgentInventory } from '@/lib/permissions';
 import { agentMemoryAffordances } from '@/lib/agentic/agent-register-affordances';
+import { policyReachesPage, readPolicyOf } from '@/lib/server/module-policy-surface.server';
 
 import { AgentRunsClient, type RunRow } from './AgentRunsClient';
 
@@ -107,8 +108,11 @@ export default async function AgentRunsPage({
     }));
 
     // `requiredInput` travels with each workflow so the client can build its
-    // start form from the definition's own declaration (`startPlanFor`).
-    const workflows = listWorkflowDefinitions().map((w) => ({
+    // start form from the definition's own declaration (`startPlanFor`). Every
+    // registered workflow works on compliance records, so a workspace that
+    // reaches none is offered none: its runs are its own agents'.
+    const startable = policyReachesPage(await readPolicyOf(ctx), '/agents') ? listWorkflowDefinitions() : [];
+    const workflows = startable.map((w) => ({
         key: w.key,
         name: localizedWorkflowName(w.key, w.name, tWorkflows),
         description: localizedWorkflowDescription(w.key, w.description, tWorkflows),
