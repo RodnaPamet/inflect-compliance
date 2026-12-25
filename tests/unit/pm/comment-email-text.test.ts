@@ -9,7 +9,8 @@ const node = (type: string, ...content: ItemTextNode[]) => ({ type, content }) a
 const text = (t: string, ...marks: { type: string; attrs?: Record<string, unknown> }[]) => ({ type: 'text', text: t, ...(marks.length > 0 ? { marks } : {}) }) as ItemTextNode;
 const bare = (type: string, attrs?: Record<string, unknown>) => ({ type, ...(attrs ? { attrs } : {}) }) as ItemTextNode;
 const para = (...content: ItemTextNode[]) => node('paragraph', ...content);
-const email = (...content: ItemTextNode[]) => commentEmailText({ type: 'doc', content } as ItemTextDocument, (id) => (id === 'u1' ? 'Ann <A>' : 'Unknown person'));
+const names = { person: (id: string) => (id === 'u1' ? 'Ann <A>' : 'Unknown person'), agent: (id: string) => (id === 'a1' ? 'Helper & co' : 'Unknown agent') };
+const email = (...content: ItemTextNode[]) => commentEmailText({ type: 'doc', content } as ItemTextDocument, names);
 
 it('puts each block in a paragraph of its own, lists and quotes led as such', () => {
     const list = node('bulletList', node('listItem', para(text('one')), para(text('more'))), node('listItem', para(text('two'))));
@@ -19,9 +20,10 @@ it('puts each block in a paragraph of its own, lists and quotes led as such', ()
     });
 });
 
-it('breaks a line in both, and names a person escaped in the HTML', () => {
+it('breaks a line in both, and names whom it mentions escaped in the HTML', () => {
     expect(email(para(text('Hi '), bare('personMention', { id: 'u1' }), bare('hardBreak'), text('a < b')))).toEqual({ html: '<p>Hi @Ann &lt;A&gt;<br>a &lt; b</p>', text: 'Hi @Ann <A>\na < b' });
     expect(email(para(bare('personMention', { id: 'gone' }))).text).toBe('@Unknown person');
+    expect(email(para(bare('agentMention', { id: 'a1' }), text(' or '), bare('agentMention', { id: 'gone' })))).toEqual({ html: '<p>@Helper &amp; co or @Unknown agent</p>', text: '@Helper & co or @Unknown agent' });
 });
 
 it('writes a first heading larger than the others', () => {
