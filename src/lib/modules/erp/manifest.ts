@@ -284,7 +284,7 @@ export const ERP_MANIFEST: GrantedModuleManifest = {
         'erp_hr.payroll_prepare',
         'erp_hr.payroll_approve',
     ],
-    jobs: [],
+    jobs: ['erp-crm-request-answer'],
     search: [],
     taskPage: null,
 };
