@@ -107,6 +107,7 @@ A run that is **{{ui:agents.runs.status.RUNNING}}**, **{{ui:agents.runs.status.A
 | **Run is COMPLETED, cannot resume**, or another status | The run is no longer waiting | Reload the page to see where it is |
 | A message that the run waits on a proposal after **{{ui:agents.runs.resume}}** | The run is waiting for a decision on one proposal, and only that decision continues it | Decide the proposal on [{{ui:agents.proposals.title}}](agent-proposals.md) |
 | A message starting **monthly_token_budget_exceeded**, or one about the cap on agent runs | The workspace's monthly token budget or its cap on runs at once refused the run | Wait, or ask an Owner, Admin or AI admin to raise the limit on the {{ui:agents.register.title}} |
+| A message starting **agent_monthly_token_budget_exceeded** | The agent's own token budget for the month has no room for another run: it is used up, or held by runs that are still open | Wait for open runs to finish, or ask an Owner, Admin or AI admin to raise the budget on [the agent's page](agent-detail.md#give-it-a-monthly-token-budget) |
 | **{{ui:agents.runs.startFailed}}**, **{{ui:agents.runs.resumeFailed}}** or **{{ui:agents.runs.abortFailed}}** | The action did not go through | Try again |
 
 
