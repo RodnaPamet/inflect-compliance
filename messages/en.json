@@ -33579,6 +33579,27 @@
         "records": {
           "items": "Work items in this answer",
           "projects": "Projects in this answer"
+        },
+        "suggestions": {
+          "label": "Suggested changes",
+          "from": "Suggested by the assistant",
+          "loading": "Reading what was suggested…",
+          "whoDecides": "A person who may open the review queue decides this.",
+          "more": "{count, plural, one {# more suggestion waits and is shown here once these are decided.} other {# more suggestions wait and are shown here as these are decided.}}",
+          "gone": "{count, plural, one {# suggestion can't be shown here. What it is about was deleted, or you can no longer see it.} other {# suggestions can't be shown here. What they are about was deleted, or you can no longer see it.}}",
+          "failed": "That did not work. Try again.",
+          "answerLost": "The answer did not arrive. Check how the suggestion stands before you try again.",
+          "unconfirmed": "It is not confirmed that the change was made. Check before you ask for it again.",
+          "yours": {
+            "APPROVED": "You approved this on {date}.",
+            "REJECTED": "You rejected this on {date}. Nothing was changed."
+          },
+          "outcome": {
+            "APPROVED": "{who} approved this on {date}.",
+            "REJECTED": "{who} rejected this on {date}. Nothing was changed.",
+            "EXPIRED": "Nobody decided this in time. Nothing was changed.",
+            "HELD_BACK": "The workspace's AI safety check held this back. Nothing was changed."
+          }
         }
       },
       "home": {

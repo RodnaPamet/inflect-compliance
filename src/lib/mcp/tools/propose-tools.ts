@@ -517,6 +517,8 @@ export async function runProposeToolAskingUser(
                     // step — so a run's step can legitimately own several proposals,
                     // which is precisely why `stepSeq` carries no unique constraint.
                     origin,
+                    // The assistant's own call: the row then names who asked.
+                    ...(inv.askedInAssistant ? { askedInAssistant: true as const } : {}),
                 }),
             );
         }

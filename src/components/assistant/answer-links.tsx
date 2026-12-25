@@ -27,6 +27,14 @@ export interface ModuleRecordsProps {
     readonly onFollow: () => void;
 }
 
+/** What a module shows the proposals of one answer from, to the person who asked (6.4c). */
+export interface ModuleSuggestionsProps {
+    readonly ids: readonly string[];
+    readonly onFollow: () => void;
+    /** What stands in the card's place where the module cannot show them. */
+    readonly fallback: ReactNode;
+}
+
 /** One module's records with their pages. A kind this build does not know, from a newer server, is left out. */
 export function linkedRecords({ module, items }: AnswerRecords, tenantHref: (path: string) => string): LinkedRecord[] {
     const pages = MODULE_ASSISTANTS[module]?.recordPages ?? {};
