@@ -9,7 +9,9 @@
  * `WORK_ITEM_PURGE_DAYS` ago, in batches of 500, each in a transaction of its
  * own; relations, labels, comments, watchers and links cascade from an item,
  * and a purged project's items go before it. The deletion is read again under
- * each batch's locks, so a record restored meanwhile is kept. Key prefixes, sequences and
+ * each batch's locks, so a record restored meanwhile is kept. What the knowledge
+ * store has of the purged records goes in the same transactions (6.5b2;
+ * `knowledge-records.ts`). Key prefixes, sequences and
  * aliases survive, so numbers and prefixes are never reused. One
  * `WORK_ITEM_PURGED` entry a run, counts only. An item's time entries outlive
  * it, and a project somebody recorded time in leaves a tombstone (Islestone's
@@ -31,6 +33,8 @@ import { WorkItemRepository } from '@/app-layer/repositories/pm/WorkItemReposito
 import { isLocked } from '@/app-layer/repositories/pm/work-item-locks';
 import type { CursorPayload } from '@/lib/pm/pagination';
 import { runInPmContext } from '@/lib/pm/db-context';
+
+import { deleteKnowledgeOf, purgeProjectKnowledge } from './knowledge-records';
 
 /** Days a deleted item or project is kept before the purge (Islestone's owner decision of 2026-11-19). */
 export const WORK_ITEM_PURGE_DAYS = 30;
@@ -56,6 +60,7 @@ export async function purgeWorkspaceWorkItems(ctx: RequestContext, now: Date = n
             const ids = await WorkItemRepository.purgeableIds(db, ctx, before, PURGE_BATCH);
             // The batch and the rows pointing at it, locked in id order.
             const { locked, due } = await WorkItemRepository.lockPurgeBatch(db, ctx, ids, { deletedBefore: before });
+            await deleteKnowledgeOf(db, ctx, { workItemIds: due });
             return { read: ids.length, deleted: await WorkItemRepository.hardDelete(db, ctx, locked, due) };
         });
         items += batch.deleted;
@@ -71,6 +76,7 @@ export async function purgeWorkspaceWorkItems(ctx: RequestContext, now: Date = n
                 if (!(await WorkItemRepository.lockPurgeableProject(db, ctx, projectId, before))) return { read: 0, deleted: 0 };
                 const ids = await WorkItemRepository.projectItemIds(db, ctx, projectId, PURGE_BATCH);
                 const { locked, due } = await WorkItemRepository.lockPurgeBatch(db, ctx, ids, { projectId });
+                await deleteKnowledgeOf(db, ctx, { workItemIds: due });
                 return { read: ids.length, deleted: await WorkItemRepository.hardDelete(db, ctx, locked, due) };
             });
             items += batch.deleted;
@@ -79,7 +85,9 @@ export async function purgeWorkspaceWorkItems(ctx: RequestContext, now: Date = n
         // guardrail-allow: n+1 — the project row itself, after its items; the choice and the write in one transaction.
         const done = await runInPmContext(ctx, async (db) => {
             const timed = await TimeEntryRepository.anyInProject(db, ctx, projectId);
-            const removed = timed ? await WorkItemRepository.tombstoneProject(db, ctx, projectId, before, new Date()) : await WorkItemRepository.hardDeleteProject(db, ctx, projectId, before);
+            const removed = await purgeProjectKnowledge(db, ctx, projectId, () =>
+                timed ? WorkItemRepository.tombstoneProject(db, ctx, projectId, before, new Date()) : WorkItemRepository.hardDeleteProject(db, ctx, projectId, before),
+            );
             return { removed, tombstones: timed ? removed : 0 };
         });
         projects += done.removed;
