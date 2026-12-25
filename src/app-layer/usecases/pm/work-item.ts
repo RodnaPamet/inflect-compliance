@@ -54,6 +54,7 @@ import {
     reviewersOfFilter,
     type KeyHit,
     type WorkItemFilters,
+    type WorkItemGateRow,
     type WorkItemPatch,
 } from '@/app-layer/repositories/pm/WorkItemRepository';
 import { lockedSubset, type LockedWorkItemIds } from '@/app-layer/repositories/pm/work-item-locks';
@@ -216,6 +217,15 @@ export async function assertParentAllowed(
     if (!fitsDepthCap(ancestors.length, child.subtreeHeight)) {
         throw new ConflictError(`Sub-items nest at most ${MAX_SUB_ITEM_DEPTH} levels deep.`, { reason: 'SUB_ITEM_DEPTH_EXCEEDED' });
     }
+}
+
+/** The state a new item starts in: the one named, live and of `teamId`, or the team's default. */
+export async function startingState(db: PrismaTx, ctx: RequestContext, teamId: string, stateId?: string) {
+    const state = stateId ? await TeamRepository.getState(db, ctx, stateId) : await TeamRepository.defaultState(db, ctx, teamId);
+    if (!state) throw stateId ? notFound('Workflow state not found') : new ConflictError('The team has no default state.', { reason: 'NO_DEFAULT_STATE' });
+    if (state.teamId !== teamId) throw badRequest(`${state.name} belongs to another team's workflow.`);
+    if (state.archivedAt) throw badRequest(`${state.name} is archived and takes no work items.`);
+    return state;
 }
 
 /** Labels a write may put on an item of `teamId`: live, not being deleted, the workspace's or that team's. */
@@ -802,10 +812,7 @@ export async function createWorkItemInTx(db: PrismaTx, ctx: RequestContext, inpu
     }
     if (type.archivedAt) throw badRequest(`The type ${type.name} is archived and takes no new work items.`);
 
-    const state = input.stateId ? await TeamRepository.getState(db, ctx, input.stateId) : await TeamRepository.defaultState(db, ctx, project.teamId);
-    if (!state) throw input.stateId ? notFound('Workflow state not found') : new ConflictError('The team has no default state.', { reason: 'NO_DEFAULT_STATE' });
-    if (state.teamId !== project.teamId) throw badRequest(`${state.name} belongs to another team's workflow.`);
-    if (state.archivedAt) throw badRequest(`${state.name} is archived and takes no work items.`);
+    const state = await startingState(db, ctx, project.teamId, input.stateId);
 
     const mentions = Boolean(opts.ownRequest) && input.description !== undefined && writesAsPerson(ctx);
     let descriptionText = itemTextFromInput(plan.description, { field: 'description', mentions: tokenAllowance(mentions) });
@@ -1089,27 +1096,26 @@ export interface CreateWorkItemSteps {
     after(db: PrismaTx, made: CreatedWorkItemDto): Promise<void>;
 }
 
+/**
+ * A create's transaction, in its turn. Creates in one project take turns
+ * before opening one, so a waiting create holds no pooled connection; a create
+ * with a parent first takes its workspace's graph turn, in the locks' order. A
+ * template's sub-items (up to 50) are made in the same transaction.
+ */
+export function inCreateTurn<T>(ctx: RequestContext, input: Pick<CreateWorkItemInput, 'projectId' | 'parentId' | 'templateId'>, work: (db: PrismaTx) => Promise<T>): Promise<T> {
+    const create = () => inProjectSequenceQueue(ctx.tenantId, input.projectId, () => runInPmContext(ctx, work, input.templateId ? { timeout: 20_000 } : undefined));
+    return takesGraphLock(input) ? inWorkItemGraphQueue(ctx.tenantId, create) : create();
+}
+
 export async function createWorkItem(ctx: RequestContext, input: CreateWorkItemInput, steps?: CreateWorkItemSteps): Promise<CreatedWorkItemDto> {
     await assertCanCreateWorkItem(ctx);
     if (input.goalId) await assertCanReadGoals(ctx, 'Goal', input.goalId);
-    // Creates in one project take turns before opening a transaction, so a
-    // waiting create holds no pooled connection. A create with a parent first
-    // takes its workspace's graph turn, in the locks' order.
-    // A template's sub-items (up to 50) are made in the same transaction.
-    const create = () =>
-        inProjectSequenceQueue(ctx.tenantId, input.projectId, () =>
-            runInPmContext(
-                ctx,
-                async (db) => {
-                    await steps?.before(db);
-                    const made = await createWorkItemInTx(db, ctx, input, { ownRequest: true });
-                    await steps?.after(db, made);
-                    return made;
-                },
-                input.templateId ? { timeout: 20_000 } : undefined,
-            ),
-        );
-    return takesGraphLock(input) ? inWorkItemGraphQueue(ctx.tenantId, create) : create();
+    return inCreateTurn(ctx, input, async (db) => {
+        await steps?.before(db);
+        const made = await createWorkItemInTx(db, ctx, input, { ownRequest: true });
+        await steps?.after(db, made);
+        return made;
+    });
 }
 
 // ─── Update ───────────────────────────────────────────────────────────────
@@ -1177,6 +1183,34 @@ function plannedUpdate(ctx: RequestContext, input: UpdateWorkItemInput, origin?:
     return { patch, text };
 }
 
+/**
+ * What an edit of an item refuses, read and never written: a value its field
+ * set hides, a required field it empties (A10b; Islestone's decision 109), a
+ * new type whose whole set the item would not fill, and a start after the due
+ * date. Asked by the edit, and by an agent's proposal of one (6.2b).
+ */
+export async function assertEditFits(db: PrismaTx, ctx: RequestContext, v: ProjectVisibility, before: WorkItemGateRow, patch: WorkItemPatch): Promise<void> {
+    // The field set (A10b; Islestone's decision 109): of the item's type, or
+    // of the new type, whose whole set the item must then fill.
+    const open = !isClosedCategory(before.stateCategory);
+    const named: FieldValues = {};
+    if (patch.description !== undefined) named.description = patch.description;
+    if (patch.priority !== undefined) named.priority = patch.priority;
+    if (patch.startDate !== undefined) named.startDate = patch.startDate;
+    if (patch.dueDate !== undefined) named.dueDate = patch.dueDate;
+    // Only a change of type asks the estimate's rule (A19a): the write names no estimate.
+    const estimateUnit = patch.typeId ? ((await TeamRepository.estimateUnitOf(db, ctx, before.teamId)) ?? null) : null;
+    const fieldSet = await loadFieldSet(db, ctx, patch.typeId ?? before.typeId, before.projectId, estimateUnit);
+    checkWrite(fieldSet, named, { open });
+    if (patch.startDate !== undefined || patch.dueDate !== undefined) {
+        assertStartNotAfterDue(patch.startDate !== undefined ? patch.startDate : before.startDate, patch.dueDate !== undefined ? patch.dueDate : before.dueDate);
+    }
+    if (patch.typeId) {
+        const current = await WorkItemRepository.getById(db, ctx, v, before.id);
+        if (current) checkTypeChange(fieldSet, { ...itemFieldValues(current, estimateUnit), ...named }, { open });
+    }
+}
+
 async function updateWorkItemInTx(
     db: PrismaTx,
     ctx: RequestContext,
@@ -1200,25 +1234,7 @@ async function updateWorkItemInTx(
     // The document is the description's own column: the audit names `description` only.
     const changedFields = Object.keys(patch).filter((f) => f !== 'descriptionJson');
     if (changedFields.length === 0) return readWorkItem(db, ctx, v, id);
-    // The field set (A10b; Islestone's decision 109): of the item's type, or
-    // of the new type, whose whole set the item must then fill.
-    const open = !isClosedCategory(before.stateCategory);
-    const named: FieldValues = {};
-    if (patch.description !== undefined) named.description = patch.description;
-    if (patch.priority !== undefined) named.priority = patch.priority;
-    if (patch.startDate !== undefined) named.startDate = patch.startDate;
-    if (patch.dueDate !== undefined) named.dueDate = patch.dueDate;
-    // Only a change of type asks the estimate's rule (A19a): the write names no estimate.
-    const estimateUnit = patch.typeId ? ((await TeamRepository.estimateUnitOf(db, ctx, before.teamId)) ?? null) : null;
-    const fieldSet = await loadFieldSet(db, ctx, patch.typeId ?? before.typeId, before.projectId, estimateUnit);
-    checkWrite(fieldSet, named, { open });
-    if (patch.startDate !== undefined || patch.dueDate !== undefined) {
-        assertStartNotAfterDue(patch.startDate !== undefined ? patch.startDate : before.startDate, patch.dueDate !== undefined ? patch.dueDate : before.dueDate);
-    }
-    if (patch.typeId) {
-        const current = await WorkItemRepository.getById(db, ctx, v, id);
-        if (current) checkTypeChange(fieldSet, { ...itemFieldValues(current, estimateUnit), ...named }, { open });
-    }
+    await assertEditFits(db, ctx, v, before, patch);
     const count = await WorkItemRepository.updateVersioned(db, ctx, v, id, expectedVersion, patch);
     if (count === 0) await throwWriteConflict(db, ctx, v, id);
     // Its search vector, in this transaction; a cleared description has none (A11a).
@@ -1267,22 +1283,33 @@ export async function applyStateAudit(
     syncCalendars(db, ctx, { workItemIds: [item.id] });
 }
 
+/**
+ * The state an item is in and the one it may move to: refused where it is there
+ * already, and where the state is another team's or archived. Asked by the move,
+ * and by an agent's proposal of one (6.2b). The caller then asks the review's
+ * Done check, as every path into Done does (`assertReviewAllowsDone`).
+ */
+export async function assertStateMove(db: PrismaTx, ctx: RequestContext, item: Pick<WorkItemGateRow, 'stateId'>, stateId: string) {
+    const [from, to] = await Promise.all([TeamRepository.getState(db, ctx, item.stateId), TeamRepository.getState(db, ctx, stateId)]);
+    if (!to) throw notFound('Workflow state not found');
+    const err = checkWorkflowStateTransition(from!, to);
+    if (err) throw badRequest(formatStateTransitionError(err), { reason: err.kind });
+    return { from: from!, to };
+}
+
 /** Move an item to another state of its team, with the lifecycle timestamps the move writes. */
 export async function setWorkItemState(ctx: RequestContext, id: string, input: { stateId: string }, expectedVersion?: number) {
     await assertCanEditWorkItems(ctx, id);
     return runInPmContext(ctx, async (db) => {
         const v = await visibleProjects(ctx, db);
         const item = await loadWritableItem(db, ctx, v, id);
-        const [from, to] = await Promise.all([TeamRepository.getState(db, ctx, item.stateId), TeamRepository.getState(db, ctx, input.stateId)]);
-        if (!to) throw notFound('Workflow state not found');
-        const err = checkWorkflowStateTransition(from!, to);
-        if (err) throw badRequest(formatStateTransitionError(err), { reason: err.kind });
+        const { from, to } = await assertStateMove(db, ctx, item, input.stateId);
         // The type may require its review to finish before Done (A13b).
-        await assertReviewAllowsDone(db, ctx, [{ item, fromCategory: from!.category, toCategory: to.category }]);
-        const effects = stateTransitionEffects(from!.category, to.category, item);
+        await assertReviewAllowsDone(db, ctx, [{ item, fromCategory: from.category, toCategory: to.category }]);
+        const effects = stateTransitionEffects(from.category, to.category, item);
         const count = await WorkItemRepository.updateVersioned(db, ctx, v, id, expectedVersion, { stateId: to.id, stateCategory: to.category, ...effects });
         if (count === 0) await throwWriteConflict(db, ctx, v, id);
-        await applyStateAudit(db, ctx, item, from!, to);
+        await applyStateAudit(db, ctx, item, from, to);
         if (isClosedCategory(to.category)) await endOpenRoundsOnClose(db, ctx, [id], 'ITEM_CLOSED');
         return readWorkItem(db, ctx, v, id);
     });
