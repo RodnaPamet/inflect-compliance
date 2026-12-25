@@ -240,12 +240,12 @@ jest.mock('@/lib/observability/logger', () => ({
 }));
 
 import { appendAuditEntry } from '@/lib/audit';
-import { MCP_TOOL_NAMES } from '@/lib/mcp/tool-catalogue';
+import { MCP_MODULE_PROPOSE_TOOL_NAMES, MCP_MODULE_READ_TOOL_NAMES, MCP_RUN_BOUND_TOOL_NAMES, MCP_TOOL_NAMES, moduleOfMcpTool } from '@/lib/mcp/tool-catalogue';
 import { authorizeToolCall, type McpInvocation } from '@/lib/mcp/authorize';
 import { hashToolManifest, type ToolDefinition } from '@/lib/mcp/tool-manifest';
 import { approvedToolDescriptors } from '@/lib/agentic/tool-manifest-store';
-import { toolDefinitionByName } from '@/lib/mcp/tool-definitions';
-import { approveToolManifest, writeToolManifestPin } from '@/app-layer/usecases/mcp-tool-manifest';
+import { allToolDefinitions, toolDefinitionByName, toolDefinitionsFor } from '@/lib/mcp/tool-definitions';
+import { approveToolManifest, listToolManifests, writeToolManifestPin } from '@/app-layer/usecases/mcp-tool-manifest';
 import { getPermissionsForRole } from '@/lib/permissions';
 import { makeRequestContext } from '../helpers/make-context';
 
@@ -529,6 +529,54 @@ describe('an UNCHANGED tool loads', () => {
         // confused: nobody accepted this, so nobody is named.
         expect(row?.approvalSource).toBe('BASELINE');
         expect(row?.approvedByUserId).toBeNull();
+    });
+});
+
+/**
+ * EVERY TOOL THE BOUNDARY CAN REFUSE CAN BE APPROVED (#6808).
+ *
+ * The funnel pins the definition of any tool on its first use: the legacy
+ * product's, a module's, and the two an engine binds to a run. The approval knew
+ * the first kind only, so a release that corrected one sentence of a module
+ * tool's description would have switched it off for good in every workspace that
+ * had used it: not in the list, and "no such tool" to whoever tried to approve.
+ */
+describe('every tool the boundary can refuse can be approved (#6808)', () => {
+    const names = (defs: readonly ToolDefinition[]) => defs.map((d) => d.name).sort();
+
+    it('the build defines each tool of the catalogue once, the modules and the run-bound ones included', () => {
+        // The catalogue's module lists are not empty, so the equality has them to judge.
+        expect(MCP_MODULE_READ_TOOL_NAMES.PM.length + MCP_MODULE_PROPOSE_TOOL_NAMES.PM.length).toBeGreaterThan(5);
+        expect(names(allToolDefinitions())).toEqual([...MCP_TOOL_NAMES, ...MCP_RUN_BOUND_TOOL_NAMES].sort());
+    });
+
+    it('a workspace is shown the tools of the modules it holds and of no other', () => {
+        const modulesIn = (held: Parameters<typeof toolDefinitionsFor>[0]) => [...new Set(toolDefinitionsFor(held).map((d) => moduleOfMcpTool(d.name)))].filter((m) => m !== null);
+        expect(modulesIn(undefined)).toEqual([]);
+        expect(modulesIn(['PM'])).toEqual(['PM']);
+        expect(names(toolDefinitionsFor(['PM']))).toEqual(expect.arrayContaining([...MCP_MODULE_READ_TOOL_NAMES.PM, ...MCP_MODULE_PROPOSE_TOOL_NAMES.PM]));
+    });
+
+    it.each(['pm_get_work_item', 'pm_propose_comment', 'run_code', 'recall_memory'])('%s: refused after its text changed, listed as blocked, approved, let through', async (toolName) => {
+        const live = toolDefinitionByName(toolName) as ToolDefinition;
+        pin({ ...live, description: 'A previous description of this tool.' });
+        expect(await refusalOf(live)).toContain('must review and re-approve');
+
+        const ctx = makeRequestContext('OWNER', { tenantId: TENANT, userId: APPROVER, heldModules: ['PM'] });
+        const row = (await listToolManifests(ctx)).find((r) => r.toolName === toolName);
+        expect(row).toMatchObject({ status: 'DESCRIPTION_CHANGED', blocked: true, liveDescription: live.description });
+
+        const approved = await approveToolManifest(ctx, { toolName, expectedManifestHash: row!.liveManifestHash });
+        expect(approved).toMatchObject({ changed: true, approvedByUserId: APPROVER });
+        expect(await refusalOf(live)).not.toContain('must review and re-approve');
+    });
+
+    it("a module's tool is neither shown nor approvable where the module is not held", async () => {
+        const live = toolDefinitionByName('pm_get_work_item') as ToolDefinition;
+        const ctx = makeRequestContext('OWNER', { tenantId: TENANT, userId: APPROVER, heldModules: ['CRM'] });
+        expect((await listToolManifests(ctx)).some((r) => moduleOfMcpTool(r.toolName) === 'PM')).toBe(false);
+        await expect(approveToolManifest(ctx, { toolName: live.name, expectedManifestHash: hashToolManifest(live).manifestHash })).rejects.toMatchObject({ status: 404 });
+        expect(findPin(TENANT, live.name)).toBeNull();
     });
 });
 
