@@ -140,8 +140,8 @@ export interface GrantedModuleManifest {
     readonly taskPage: string | null;
 }
 
-/** The environment's switches a module's quarter-hour job or its knowledge sources may wait on (`src/env.ts`). */
-export type ModuleDeploymentSwitch = 'PM_CALENDAR_SYNC' | 'PM_EMAIL_COMMENTS' | 'PM_FILES' | 'PM_IMPORTS' | 'PM_KNOWLEDGE';
+/** The environment's switches a module's quarter-hour job, its knowledge sources or its notification types may wait on (`src/env.ts`). */
+export type ModuleDeploymentSwitch = 'PM_CALENDAR_SYNC' | 'PM_EMAIL_COMMENTS' | 'PM_FILES' | 'PM_IMPORTS' | 'PM_KNOWLEDGE' | 'PM_STATUS_REPORT_SENDING';
 
 /** A module that is the product as it is, gated by the edition. */
 export interface EditionModuleManifest {

@@ -8,10 +8,11 @@
  * (A38a), a checklist section is ready for your sign-off (A33d), a checklist record
  * was completed (A33e; `./record-email.ts`), an automation
  * rule told you something (A35c), an agent was handed your item, asks something
- * about it or stopped working on it (6.3b), and the daily digest.
+ * about it or stopped working on it (6.3b), a status report's draft waits for you
+ * or a report was filed (7.4c), and the daily digest.
  *
  * They name an item's key, title and type, a page's title, a checklist record and
- * its section, a due date, a review step, who did it, a bell's own sentence, and the words an automation rule was
+ * its section, a status report and its period, a due date, a review step, who did it, a bell's own sentence, and the words an automation rule was
  * given to say: never a description's, a page's, a comment's, a review
  * response's or a returned timesheet's text, which are encrypted at rest while
  * an email is not (Islestone's decision 130), but for the comment an email about a
@@ -67,7 +68,7 @@ function quoted(fields: ModuleEmailFields, t: WorkspaceTranslator): Quoted | und
 }
 
 /** The acts these emails tell a member of. */
-const ACTS: readonly EmailNotificationType[] = ['PM_WORK_ITEM_ASSIGNED', 'PM_WORK_ITEM_WAITING_ON', 'PM_WORK_ITEM_MENTIONED', 'PM_WORK_ITEM_REVIEW_REQUESTED', 'PM_WORK_ITEM_REVIEW_RETURNED', 'PM_TIMESHEET_RETURNED', 'PM_PAGE_MENTIONED', 'PM_AUTOMATION_NOTICE', 'PM_WORK_ITEM_COMMENTED', 'PM_CHECKLIST_SIGN_OFF_REQUESTED', 'PM_CHECKLIST_RECORD_COMPLETED', 'PM_DELEGATE_STARTED', 'PM_DELEGATE_QUESTION', 'PM_DELEGATE_ENDED'];
+const ACTS: readonly EmailNotificationType[] = ['PM_WORK_ITEM_ASSIGNED', 'PM_WORK_ITEM_WAITING_ON', 'PM_WORK_ITEM_MENTIONED', 'PM_WORK_ITEM_REVIEW_REQUESTED', 'PM_WORK_ITEM_REVIEW_RETURNED', 'PM_TIMESHEET_RETURNED', 'PM_PAGE_MENTIONED', 'PM_AUTOMATION_NOTICE', 'PM_WORK_ITEM_COMMENTED', 'PM_CHECKLIST_SIGN_OFF_REQUESTED', 'PM_CHECKLIST_RECORD_COMPLETED', 'PM_DELEGATE_STARTED', 'PM_DELEGATE_QUESTION', 'PM_DELEGATE_ENDED', 'PM_STATUS_REPORT_DRAFTED', 'PM_STATUS_REPORT_FILED'];
 
 /** The email to a member for `type`, or null when the type is not one of these. */
 export async function buildNoticeEmail(type: EmailNotificationType, fields: ModuleEmailFields, locale: Locale): Promise<ModuleEmailContent | null> {
@@ -118,10 +119,13 @@ export async function buildNoticeEmail(type: EmailNotificationType, fields: Modu
         }
         case 'PM_DELEGATE_STARTED':
         case 'PM_DELEGATE_QUESTION':
-        case 'PM_DELEGATE_ENDED': {
+        case 'PM_DELEGATE_ENDED':
+        case 'PM_STATUS_REPORT_DRAFTED':
+        case 'PM_STATUS_REPORT_FILED': {
             // The bell's own words, so the two never say different things.
             const said = (await bellWords(locale))({ type, title: field(fields, 'title'), message: field(fields, 'message') });
-            return act(`${said.title}: ${label}`, said.title, greeting, said.message, [label], href, t('openItem'));
+            const open = type === 'PM_STATUS_REPORT_DRAFTED' || type === 'PM_STATUS_REPORT_FILED' ? 'openStatusReport' : 'openItem';
+            return act(`${said.title}: ${label}`, said.title, greeting, said.message, [label], href, t(open));
         }
         case 'PM_WORK_ITEM_REVIEW_REQUESTED':
         case 'PM_WORK_ITEM_REVIEW_RETURNED': {

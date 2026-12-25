@@ -213,6 +213,8 @@ const SIGNED_OFF: ReadonlyArray<{
             'PM_DELEGATE_STARTED',
             'PM_DELEGATE_QUESTION',
             'PM_DELEGATE_ENDED',
+            'PM_STATUS_REPORT_DRAFTED',
+            'PM_STATUS_REPORT_FILED',
         ],
         migrationOrder: [
             'TASK_ASSIGNED',
@@ -258,6 +260,8 @@ const SIGNED_OFF: ReadonlyArray<{
             'PM_DELEGATE_STARTED',
             'PM_DELEGATE_QUESTION',
             'PM_DELEGATE_ENDED',
+            'PM_STATUS_REPORT_DRAFTED',
+            'PM_STATUS_REPORT_FILED',
         ],
     },
     {
@@ -354,6 +358,8 @@ const SIGNED_OFF: ReadonlyArray<{
             'PM_DELEGATE_STARTED',
             'PM_DELEGATE_QUESTION',
             'PM_DELEGATE_ENDED',
+            'PM_STATUS_REPORT_DRAFTED',
+            'PM_STATUS_REPORT_FILED',
         ],
         migrationOrder: [
             'EVIDENCE_DUE_SOON',
@@ -421,6 +427,8 @@ const SIGNED_OFF: ReadonlyArray<{
             'PM_DELEGATE_STARTED',
             'PM_DELEGATE_QUESTION',
             'PM_DELEGATE_ENDED',
+            'PM_STATUS_REPORT_DRAFTED',
+            'PM_STATUS_REPORT_FILED',
         ],
     },
 ];

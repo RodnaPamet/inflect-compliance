@@ -3,16 +3,35 @@
 /**
  * What stands over a status report's sections (Islestone module 7.4b): which
  * revision it is and what replaced it, its period, when its figures were read,
- * who filed it and its hash.
+ * who filed it, whom it was sent to (7.4c) and its hash. And whom filing it
+ * would tell, in the sentence a person reads before they do.
  */
 import { useTranslations } from 'next-intl';
 import type { ReactNode } from 'react';
 
 import { InlineNotice } from '@/components/ui/inline-notice';
 import { TextLink } from '@/components/ui/text-link';
-import { statusReportPath, type StatusReportData } from '@/lib/pm/status/report-types';
+import { statusReportPath, type StatusReportData, type StatusReportSent, type StatusReportWillSend } from '@/lib/pm/status/report-types';
 import { useTenantHref } from '@/lib/tenant-context-provider';
 import { formatDate, formatDateRange, formatDateTime } from '@inflect/ui/lib/format-date';
+
+/** What became of a filed report's sending. */
+function SentText({ sent }: { sent: StatusReportSent }) {
+    const t = useTranslations('modules.pm.statusReports');
+    const list = sent.listName;
+    if (sent.state === 'SENT' && sent.at) return t(sent.people ? 'report.sentTo' : 'report.sentToNobody', { count: sent.people ?? 0, list, when: formatDateTime(sent.at) });
+    return t(sent.state === 'WAITING' ? 'report.sendWaiting' : 'report.sendMissed', { list });
+}
+
+/** Whom filing the draft tells, in the sentence the person reads before they file it. */
+export function useWillSendText(will: StatusReportWillSend | null): string {
+    const t = useTranslations('modules.pm.statusReports');
+    if (!will) return t('draft.sendsToNobody');
+    const list = will.list.name;
+    if (!will.sending) return t('draft.sendsOff', { list });
+    if (will.list.archived) return t('draft.sendsArchived', { list });
+    return [t(will.people > 0 ? 'draft.sends' : 'draft.sendsToNoneOf', { count: will.people, list }), ...(will.leftOut > 0 ? [t('draft.sendsLeftOut', { count: will.leftOut })] : [])].join(' ');
+}
 
 export function ReportAbout({ report: r, canWrite, children }: { report: StatusReportData; canWrite: boolean; children?: ReactNode }) {
     const t = useTranslations('modules.pm.statusReports');
@@ -43,7 +62,15 @@ export function ReportAbout({ report: r, canWrite, children }: { report: StatusR
                 <dt className="text-content-muted">{t('report.figuresRead')}</dt>
                 <dd>{formatDateTime(r.factsReadAt)}</dd>
                 <dt className="text-content-muted">{t(r.filedAt ? 'report.filed' : 'report.drafted')}</dt>
-                <dd className="wrap-anywhere">{r.filedAt ? byOn(r.filedBy, r.filedAt) : byOn(r.createdBy, r.createdAt)}</dd>
+                <dd className="wrap-anywhere">{r.filedAt ? byOn(r.filedBy, r.filedAt) : r.startedByItself ? t('report.startedByItself', { when: formatDateTime(r.createdAt) }) : byOn(r.createdBy, r.createdAt)}</dd>
+                {r.sent && (
+                    <>
+                        <dt className="text-content-muted">{t('report.sent')}</dt>
+                        <dd className="wrap-anywhere" data-testid="pm-status-report-sent">
+                            <SentText sent={r.sent} />
+                        </dd>
+                    </>
+                )}
                 {r.contentHash && (
                     <>
                         <dt className="text-content-muted">{t('report.contentHash')}</dt>

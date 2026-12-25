@@ -6678,6 +6678,56 @@ As built (7.4b, a project's status reports), 2026-12-25:
 - **For 8.4** (guests): a report names the blockers that whoever read its figures could see, also those
   of other projects. Whoever may see one project only must not be shown a report as it is.
 
+As built (7.4c, sending a status report and starting its draft), 2026-12-25; closed until
+`PM_STATUS_REPORT_SENDING=1`:
+
+- **What it is.** A definition may name one of the module's recipient lists: a report of it, once a
+  person files it, is sent to that list, a filed correction too. And a definition may start its drafts by itself:
+  when a period has ended its draft is there, and the person named to write it is told. The job files
+  and sends nothing.
+- **Where.** `usecases/pm/status-report-send.ts` (sending), `status-report-schedule.ts` (the schedule),
+  `status-report-email.ts` (an email as it leaves); the draft's shared code is `startDraft` in
+  `status-report.ts`; the table `StatusReportSend` and three columns of the definition in
+  `pm-status-reports.prisma`; the jobs `pm-status-report-send` and `pm-status-report-draft`.
+- **Sending is a completed checklist record's** (A33e): the same list resolution
+  (`resolveListRecipients`), bells, outbox, preferences and module seam. The people are the list's as
+  they are when it is sent: ACTIVE members whose role in the module reads status reports. A Guest, and
+  a client or an external auditor, who are kept to their own pages, are never among them.
+- **Once a report.** The filing writes in its own transaction that a sending is owed; the job takes
+  that row's lock, and bells, emails, counts and the audit entry (`STATUS_REPORT_SENT`) commit
+  together. A lost job is found by the quarter hour, for a week. A record keeps no such row, since it
+  is always sent: here the row is what says that a report filed while the switch was closed, or before
+  a list was named, is never sent later, and the report's page reads from it to how many and when.
+  Who they were, and who read it, is kept nowhere.
+- **A link, not the PDF.** A record's email carries the PDF that was filed and passed the malware
+  check. A status report's PDF is drawn when somebody opens it and is stored nowhere, so there is no
+  checked file to send. The email has the report's name, its project, its days and a link; its words
+  and figures are encrypted at rest and an email is not. The link holds the project's key of that
+  day; after a new key it leads to the report under the new one.
+- **The schedule.** A period is due from six in the morning, by the calendar of the project's team, of
+  the day after it ended. Nothing starts beside a draft that waits, so reports nobody writes do not
+  pile up; after a pause it is the last whole period alone; a draft a person threw away is not
+  started again (`autoDraftedTo`). Everything is asked again under the definition's lock, so two
+  workers start one. Turned on in the middle of a week, it starts with the last whole week at once.
+- **Whose rights.** The figures are read as the person named to write it, with the role they have at
+  that moment, since they file it: a blocker they may not see is not named. The draft and its audit
+  entry are the workspace's system user's, so the page says that it started by itself. Nobody named,
+  or somebody who left or may not write any more: no draft at all, since a draft whose notice reaches
+  nobody is one nobody knows of. The definition's card says which it is.
+- **The door.** `draftStatusReport` stays a signed-in person's. The schedule asks
+  `assertScheduledDraft` (`policies/pm/status-report.ts`), which admits a job with a writer's rights
+  and nothing else. Every other act refuses the same context.
+- **What people see.** The dialog offers the list and the schedule, the card says who gets it, the
+  question before a filing how many people will be told and how many on the list will not, a filed
+  report to how many it was sent and when. Counts alone: a list's people are named nowhere here.
+- **Two notification types** (`PM_STATUS_REPORT_DRAFTED`, `PM_STATUS_REPORT_FILED`) came with their
+  writer in one release. That is safe because the switch stands before every place that stores one:
+  the bells, the outbox, a person's preferences and a workspace's mute list
+  (`PreferenceRule.opensWith`). It may be opened only once this release runs in every container
+  (`docs/deployment.md`).
+- **For 7.4d**: a text drafted by the assistant goes into the scheduled draft through the same
+  `startDraft`; nothing here writes one.
+
 As built (6.3b, the delegate where people work):
 
 - **On the item's page.** "Delegate" stands beside the assignee: whoever may hand work over picks
