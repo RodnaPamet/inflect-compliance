@@ -10,6 +10,6 @@ export const dynamic = 'force-dynamic';
  */
 export default async function PmProjectStatusPage({ params }: { params: Promise<{ tenantSlug: string; projectKey: string }> }) {
     const { tenantSlug, projectKey } = await params;
-    const { project, today } = await projectStatusPageContext(tenantSlug, decodeURIComponent(projectKey));
-    return <ProjectStatusView project={project} today={today} back={{ smart: true }} />;
+    const { project, today, reportsPath } = await projectStatusPageContext(tenantSlug, decodeURIComponent(projectKey));
+    return <ProjectStatusView project={project} today={today} reportsPath={reportsPath} back={{ smart: true }} />;
 }

@@ -1,0 +1,109 @@
+// ─────────────────────────────────────────────────────────────────
+//  The PM module's status reports (Islestone module 7.4b; its roadmap 7.4),
+//  in the `pm` schema. A definition says what a project reports on, how often
+//  and who writes it; a report is one period of it: the figures of the
+//  project's Status page (7.4a), copied, and what people wrote about them.
+//
+//  What Prisma cannot declare lives in migration
+//  `20270228110000_pm_status_reports`: the length and shape CHECKs, the trigger
+//  `status_report_frozen` (a filed report is never changed or deleted, a draft
+//  keeps what it is a report of, and a correction follows a filed report),
+//  row-level security with the module-visibility policy, and the grants (no
+//  DELETE for `app_user` on a definition).
+// ─────────────────────────────────────────────────────────────────
+
+/// How often a report of a definition is due. It only proposes the next
+/// report's dates: a person may choose others.
+enum StatusReportFrequency {
+  WEEKLY
+  EVERY_TWO_WEEKS
+  MONTHLY
+
+  @@schema("pm")
+}
+
+/// What a project reports on, how often and who writes it (7.4b). Archived and
+/// restored, never deleted by a person. Who receives the reports comes with
+/// their sending (7.4c).
+model StatusReportDefinition {
+  id               String                @id @default(cuid())
+  tenantId         String
+  projectId        String
+  /// Plaintext, sanitised, 1 to 200 characters (CHECK), unique in the project,
+  /// archived ones included.
+  name             String
+  frequency        StatusReportFrequency
+  /// The sections a new draft starts with, by key (`STATUS_REPORT_SECTIONS`).
+  /// Text, not an enum: an older container leaves out a key it does not know.
+  sections         String[]
+  /// Who writes the reports; NULL when nobody is named (they left the workspace).
+  ownerUserId      String?
+  /// Optimistic concurrency (`If-Match`).
+  version          Int                   @default(1)
+  /// Actor stamps, no foreign keys.
+  createdByUserId  String
+  archivedAt       DateTime?
+  archivedByUserId String?
+  createdAt        DateTime              @default(now())
+  updatedAt        DateTime              @updatedAt
+
+  tenant  Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  project Project        @relation(fields: [projectId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  owner   User?          @relation("PmStatusReportOwner", fields: [ownerUserId], references: [id], onDelete: SetNull)
+  reports StatusReport[]
+
+  /// Target of a report's composite FK: a report is of its definition's project.
+  @@unique([id, projectId, tenantId])
+  @@unique([projectId, name])
+  @@index([tenantId, projectId])
+  /// The definitions naming a person (member removal).
+  @@index([tenantId, ownerUserId])
+  @@schema("pm")
+}
+
+/// One report on one period (7.4b). A draft until it is filed (`filedAt`), and
+/// never changed after. A correction is the same report's next `revision`: the
+/// unique key makes one per filed report, so a definition has at most one open
+/// draft for a period.
+model StatusReport {
+  id              String    @id @default(cuid())
+  tenantId        String
+  projectId       String
+  definitionId    String
+  /// The definition's name when the report was drafted.
+  name            String
+  /// The period, both days in it.
+  periodFrom      DateTime  @db.Date
+  periodTo        DateTime  @db.Date
+  revision        Int       @default(1)
+  /// The report's sections in order, and what people wrote in each: JSON,
+  /// encrypted (`domain/pm/status/report-content.ts`).
+  contentJson     String
+  /// The figures as they were read: JSON, encrypted, schema-checked, nobody in it.
+  factsJson       String
+  /// When they were read.
+  factsReadAt     DateTime
+  /// Optimistic concurrency (`If-Match`), while it is a draft.
+  version         Int       @default(1)
+  /// Actor stamps, no foreign keys.
+  createdByUserId String
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  /// The three are set together, once.
+  filedAt         DateTime?
+  filedByUserId   String?
+  /// SHA-256 (hex) of the report's canonical text as filed.
+  contentHash     String?
+
+  tenant     Tenant                 @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  project    Project                @relation(fields: [projectId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  definition StatusReportDefinition @relation(fields: [definitionId, projectId, tenantId], references: [id, projectId, tenantId], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([id, tenantId])
+  @@unique([definitionId, periodFrom, periodTo, revision])
+  /// A project's reports, the newest first.
+  @@index([tenantId, projectId, createdAt])
+  /// A definition's last report (the next period's dates).
+  @@index([tenantId, definitionId, periodTo])
+  @@schema("pm")
+}
