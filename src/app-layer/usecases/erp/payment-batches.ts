@@ -29,9 +29,11 @@ import {
     type ErpBatchKind, type ErpBatchStatus, type ErpLineState,
 } from '@/lib/erp/payments';
 import { localDateOf } from '@/lib/tasks/deadline';
-import { assertBankAccountActive, isUnique, lockErpBook, readBankAccount, readBankBook } from './bank-accounts';
+import { assertBankAccountActive, isUnique, readBankAccount, readBankBook } from './bank-accounts';
 import { paymentAudit, refuseOwnPayment, rethrowPaymentGuard } from './payment-guards';
+import { lockForPaymentInTx } from './payment-obligations';
 import { assertErpPayrollPayments } from './payment-payees';
+import { doubtedAmountsInTx } from './payment-sources';
 import { closeApprovalTasksInTx, paymentTasksChanged } from './payment-tasks';
 import {
     assertErpCommandId, assertErpTreasury, assertErpTreasuryPerson, erpFingerprint, erpPageSize, erpStaleVersion, holdsErpKey, isErpPerson, isErpRecordId, mayReadPayrollPayments,
@@ -182,11 +184,28 @@ export function holdsApprovalKeys(ctx: RequestContext, batchKind: string): boole
     return isErpPerson(ctx) && holdsErpKey(ctx, 'accounting_approve') && ctx.appPermissions?.erp?.treasury_view === true && (batchKind !== 'PAYROLL' || mayReadPayrollPayments(ctx));
 }
 
-function headerView(b: ErpPaymentBatchRow, account: { accountLabel: string; bankIdentifierTail: string | null } | undefined) {
+/**
+ * Which of these payroll batches pay the tax authority. Such an amount is
+ * payroll's because it would tell what one or two people earn, and so would
+ * the batch's total.
+ */
+export async function batchesPayingTaxInTx(db: PrismaTx, ctx: RequestContext, batches: ReadonlyArray<{ readonly id: string; readonly batchKind: string }>): Promise<ReadonlySet<string>> {
+    const ids = batches.filter((b) => b.batchKind === 'PAYROLL').map((b) => b.id);
+    if (ids.length === 0) return new Set();
+    const lines = await db.erpPaymentInstruction.findMany({
+        where: { tenantId: ctx.tenantId, batchId: { in: ids } }, select: { batchId: true, payeeId: true }, distinct: ['batchId', 'payeeId'], take: ids.length * ERP_BATCH_LINES_MAX,
+    });
+    const payeeIds = [...new Set(lines.map((l) => l.payeeId))];
+    const tax = payeeIds.length === 0 ? [] : await db.erpPayee.findMany({ where: { tenantId: ctx.tenantId, id: { in: payeeIds }, payeeKind: 'TAX_AUTHORITY' }, select: { id: true }, take: payeeIds.length });
+    const taxIds = new Set(tax.map((p) => p.id));
+    return new Set(lines.filter((l) => taxIds.has(l.payeeId)).map((l) => l.batchId));
+}
+
+function headerView(b: ErpPaymentBatchRow, account: { accountLabel: string; bankIdentifierTail: string | null } | undefined, totalShown: boolean) {
     return {
         id: b.id, bookId: b.bookId, batchNumber: b.batchNumber, kind: b.batchKind as ErpBatchKind, status: b.batchStatus as ErpBatchStatus, revision: b.revision,
         bankAccount: { id: b.bankAccountId, label: account?.accountLabel ?? null, tail: account?.bankIdentifierTail ?? null },
-        currency: b.currency, executionDay: dateAsDay(b.executionDay), total: minorAsText(b.totalMinor), lineCount: b.lineCount,
+        currency: b.currency, executionDay: dateAsDay(b.executionDay), total: totalShown ? minorAsText(b.totalMinor) : null, lineCount: b.lineCount,
         createdByUserId: b.createdByUserId, submittedByUserId: b.submittedByUserId, submittedAt: b.submittedAt, requiredApprovals: b.requiredApprovals,
         approvedAt: b.approvedAt, approvalExpiresAt: b.approvalExpiresAt, releasedByUserId: b.releasedByUserId, releasedAt: b.releasedAt,
         cancelledByUserId: b.cancelledByUserId, cancelledAt: b.cancelledAt, cancelCode: b.cancelCode, version: b.version, createdAt: b.createdAt,
@@ -205,11 +224,12 @@ async function lineViews(db: PrismaTx, ctx: RequestContext, lines: readonly ErpP
         }),
         itemIds.length === 0 ? [] : await db.erpOpenItem.findMany({ where: { tenantId: ctx.tenantId, id: { in: itemIds } }, select: { id: true, documentRef: true }, take: itemIds.length }),
         await disputedItemsInTx(db, ctx, itemIds),
-        amountIds.length === 0 ? [] : await db.erpPaymentObligation.findMany({ where: { tenantId: ctx.tenantId, id: { in: amountIds } }, select: { id: true, obligationLabel: true }, take: amountIds.length }),
+        amountIds.length === 0 ? [] : await db.erpPaymentObligation.findMany({ where: { tenantId: ctx.tenantId, id: { in: amountIds } }, select: { id: true, bookId: true, obligationLabel: true, obligationSource: true, sourceKey: true }, take: amountIds.length }),
         lineIds.length === 0 ? [] : await db.erpPaymentInstruction.findMany({
             where: { tenantId: ctx.tenantId, retryOfInstructionId: { in: lineIds }, lineState: { not: 'WITHDRAWN' } }, select: { id: true, retryOfInstructionId: true }, take: lineIds.length,
         }),
     ];
+    const doubted = await doubtedAmountsInTx(db, ctx, amounts);
     const payeeOf = new Map(payees.map((p) => [p.id, p]));
     const labelOf = new Map<string, string | null>([...items.map((i) => [i.id, i.documentRef] as const), ...amounts.map((a) => [a.id, a.obligationLabel] as const)]);
     const retriedBy = new Map(retries.map((r) => [r.retryOfInstructionId as string, r.id]));
@@ -217,7 +237,8 @@ async function lineViews(db: PrismaTx, ctx: RequestContext, lines: readonly ErpP
         const p = payeeOf.get(l.payeeId);
         return {
             id: l.id, position: l.position, itemKind: l.itemKind as 'OPEN_ITEM' | 'OBLIGATION', openItemId: l.openItemId, obligationId: l.obligationId,
-            itemLabel: labelOf.get((l.openItemId ?? l.obligationId) as string) ?? null, itemDisputed: l.openItemId !== null && disputed.has(l.openItemId),
+            itemLabel: labelOf.get((l.openItemId ?? l.obligationId) as string) ?? null, 
+            itemDisputed: (l.openItemId !== null && disputed.has(l.openItemId)) || (l.obligationId !== null && doubted.has(l.obligationId)),
             payee: { id: l.payeeId, kind: p?.payeeKind ?? null, name: p?.payeeLegalName ?? null, accountTail: p?.payeeAccountTail ?? null, status: p?.payeeStatus ?? null },
             amount: minorAsText(l.amountMinor), remittance: l.remittanceText, endToEndRef: l.endToEndRef, state: l.lineState as ErpLineState, stateCode: l.stateCode,
             holdOwnerUserId: l.holdOwnerUserId, settledMatchId: l.settledMatchId, settledAt: l.settledAt, retryOfInstructionId: l.retryOfInstructionId,
@@ -238,6 +259,7 @@ export async function paymentBatchView(db: PrismaTx, ctx: RequestContext, b: Erp
         where: { tenantId: ctx.tenantId, batchId: b.id },
         select: { channel: true, provider: true, fileFormat: true, environment: true, messageRef: true, dispatchState: true, refusalCode: true, sentByUserId: true, answeredAt: true, createdAt: true },
     });
+    const paysTax = (await batchesPayingTaxInTx(db, ctx, [b])).has(b.id);
     const lines = readable ? await lineViews(db, ctx, await batchLinesInTx(db, ctx, b.id)) : null;
 
     const status = b.batchStatus as ErpBatchStatus;
@@ -249,7 +271,7 @@ export async function paymentBatchView(db: PrismaTx, ctx: RequestContext, b: Erp
     const release = approves && status === 'APPROVED' && !approvalExpired && ERP_PAYMENT_RELEASE_ACTIVE;
     const left = manages && status === 'RELEASED';
     return {
-        ...headerView(b, account ?? undefined),
+        ...headerView(b, account ?? undefined, readable || !paysTax),
         // The approver names what they saw; it is over real accounts, so a
         // reader the lines are withheld from does not get it either.
         contentHash: readable ? b.contentHash : null,
@@ -269,7 +291,7 @@ export async function paymentBatchView(db: PrismaTx, ctx: RequestContext, b: Erp
             return: approves && status === 'SUBMITTED' && !decided,
             release,
             /** The ways it may leave: none while it may not. */
-            channels: release ? releaseChannelsOf(b.batchKind as ErpBatchKind) : [],
+            channels: release ? releaseChannelsOf(b.batchKind as ErpBatchKind, paysTax) : [],
             export: left && dispatch?.channel === 'BANK_FILE' && bankFileStands((lines ?? []).map((l) => ({ state: l.state, retried: l.retriedByInstructionId !== null }))),
             recordNotice: left && b.releasedByUserId !== ctx.userId,
             settle: left && (lines ?? []).some((l) => ERP_LINE_SETTLEABLE.includes(l.state)),
@@ -301,14 +323,16 @@ export async function listErpPaymentBatches(ctx: RequestContext, bookId: string,
             where: { tenantId: ctx.tenantId, id: { in: accountIds } }, select: { id: true, accountLabel: true, bankIdentifierTail: true }, take: accountIds.length,
         });
         const accountOf = new Map(accounts.map((a) => [a.id, a]));
-        return { bookId, items: page.map((b) => headerView(b, accountOf.get(b.bankAccountId))), nextCursor: rows.length > take ? page[page.length - 1].id : null };
+        const hidden = mayReadPayrollPayments(ctx) ? new Set<string>() : await batchesPayingTaxInTx(db, ctx, page);
+        return { bookId, items: page.map((b) => headerView(b, accountOf.get(b.bankAccountId), !hidden.has(b.id))), nextCursor: rows.length > take ? page[page.length - 1].id : null };
     });
 }
 
 // ─── Acting on a batch ────────────────────────────────────────────────────
 
 /**
- * One act on one batch: under the book's lock, on the batch as it is then. A
+ * One act on one batch: under the book's lock, and payroll's before it for a
+ * salary batch, on the batch as it is then. A
  * salary batch asks for the payroll key first, and a person deciding what they
  * prepared is refused on the record whichever layer noticed.
  */
@@ -319,7 +343,7 @@ export async function onPaymentBatch<T>(
     if (first.batchKind === 'PAYROLL') await assertErpPayrollPayments(ctx, 'ErpPaymentBatch', batchId);
     try {
         return await runInTenantContext(ctx, async (db) => {
-            await lockErpBook(db, first.bookId);
+            await lockForPaymentInTx(db, ctx, first.bookId, first.batchKind);
             return work(db, await readPaymentBatchInTx(db, ctx, batchId));
         }, TX).catch(rethrowPaymentGuard);
     } catch (err) {
@@ -491,7 +515,7 @@ export async function createErpPaymentBatch(ctx: RequestContext, bookId: string,
 
     const attempt = () => runInTenantContext(ctx, async (db) => {
         await readBankBook(db, ctx, bookId);
-        await lockErpBook(db, bookId);
+        await lockForPaymentInTx(db, ctx, bookId, input.batchKind);
         const existing = await db.erpPaymentBatch.findFirst({ where: { tenantId: ctx.tenantId, commandId }, select: paymentBatchSelect });
         if (existing) {
             if (existing.commandHash !== commandHash) throw new ConflictError('That command id was used for another payment batch.', { reason: 'ERP_PAYMENT_COMMAND_REUSED' });

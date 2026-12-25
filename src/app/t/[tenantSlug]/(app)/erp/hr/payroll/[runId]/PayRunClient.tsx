@@ -31,6 +31,7 @@ import { OverviewPanel } from './OverviewPanel';
 import { PaymentPanel } from './PaymentPanel';
 import { DiscardModal, PostModal, SubmitModal } from './RunStepModals';
 import { PayslipSheet } from './PayslipSheet';
+import { SalaryPaymentsPanel } from './SalaryPaymentsPanel';
 import { PeoplePanel } from './PeoplePanel';
 import { PAY_RUN_TABS, type PayRunTab } from './tabs';
 
@@ -38,6 +39,10 @@ type Act = 'submit' | 'approve' | 'post' | 'correct' | 'discard';
 export interface PayRunViewer {
     /** Reads the bank accounts the payment list names. */
     readonly bank: boolean;
+    /** May open payments: where each salary's payment is. */
+    readonly treasury: boolean;
+    /** Keeps the accounting records: registering a salary for payment adds one. */
+    readonly records: boolean;
 }
 
 export function PayRunClient({ runId, viewer, initialTab, today }: { runId: string; viewer: PayRunViewer; initialTab: PayRunTab; today: string }) {
@@ -59,12 +64,18 @@ export function PayRunClient({ runId, viewer, initialTab, today }: { runId: stri
     }, []);
 
     const reread = () => void mutate();
+    // A changed list closes what was read of its payments: they are asked for again.
+    const [listReads, setListReads] = useState(0);
+    const listChanged = () => {
+        setListReads((n) => n + 1);
+        reread();
+    };
     const close = () => setAct(null);
     const done = () => {
         close();
         reread();
     };
-    const hasPayment = viewer.bank && run?.status === 'APPROVED';
+    const hasPayment = (viewer.bank || viewer.treasury) && run?.status === 'APPROVED';
     const tab: PayRunTab = chosenTab === 'payment' && !hasPayment ? 'overview' : chosenTab;
     const tabs: EntityDetailTab<PayRunTab>[] = PAY_RUN_TABS.filter((key) => key !== 'payment' || hasPayment).map((key) => ({ key, label: t(`erp.payroll.tab.${key}`) }));
     const missing = error instanceof ApiClientError && error.status === 404;
@@ -112,7 +123,8 @@ export function PayRunClient({ runId, viewer, initialTab, today }: { runId: stri
                     {tab === 'people' && <PeoplePanel run={run} onOpen={setPersonId} />}
                     {tab === 'changes' && <ChangesPanel run={run} />}
                     {tab === 'checks' && <ChecksPanel run={run} />}
-                    {tab === 'payment' && <PaymentPanel run={run} onChanged={reread} />}
+                    {tab === 'payment' && viewer.bank && <PaymentPanel run={run} onChanged={listChanged} />}
+                    {tab === 'payment' && <SalaryPaymentsPanel key={listReads} runId={run.id} viewer={viewer} />}
                 </div>
             )}
             {run && personId && <PayslipSheet runId={run.id} employmentId={personId} onClose={() => setPersonId(null)} />}

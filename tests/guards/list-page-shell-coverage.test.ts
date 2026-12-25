@@ -62,6 +62,9 @@ const EXEMPTIONS: Record<string, string> = {
     'erp/hr/attendance/MonthLinesTable.tsx': 'sub-table — a month\'s lines under its blockers and its approval',
     // P23 — the people of one pay run, a tab of its detail page.
     'erp/hr/payroll/[runId]/PeoplePanel.tsx': 'detail-page sub-table — one pay run\'s people, a tab under its totals',
+    // P24 — the people a declaration names, and a month's standing person by person.
+    'erp/hr/declarations/[declarationId]/RecordsPanel.tsx': 'detail-page sub-table — one declaration\'s records, a tab',
+    'erp/hr/declarations/month/MonthPeople.tsx': 'sub-table — a month\'s people under its totals and its check',
     // #3672 — the same detail page, a second card. Four short sub-tables (the
     // passport's pinned tools, granted agents, pairings and parameter sets)
     // between its field grid and its findings list; none is a list page.
