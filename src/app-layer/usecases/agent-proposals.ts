@@ -1068,7 +1068,7 @@ async function prepareProposalState(
         // What the item names, read and checked as the proposer may see it,
         // with the names the reviewer is shown (never a row the proposer
         // cannot read). Throws the module's own refusal.
-        payload = await moduleAction.prepare(ctx, payload);
+        payload = await moduleAction.prepare(ctx, payload, input.askedInAssistant ? { askedInAssistant: true } : {});
     }
 
     // 2. Sanitise ALL proposed free text at the boundary (Epic D).
