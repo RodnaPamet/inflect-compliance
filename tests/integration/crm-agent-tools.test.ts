@@ -34,7 +34,8 @@ import { RpcErrorCode } from '@/lib/mcp/protocol';
 import { MCP_MODULE_READ_TOOL_NAMES } from '@/lib/mcp/tool-catalogue';
 import type { RequestContext } from '@/app-layer/types';
 import { createCrmAccount } from '@/app-layer/usecases/crm/accounts';
-import { createCrmDeal } from '@/app-layer/usecases/crm/deals';
+import { createCrmDeal, listCrmDeals } from '@/app-layer/usecases/crm/deals';
+import { rebuildRunContext } from '@/app-layer/usecases/workflow-runs';
 
 const prisma: PrismaClient = prismaTestClient();
 jest.setTimeout(180_000);
@@ -227,5 +228,23 @@ describe('CRM agent tools through /api/mcp', () => {
         const reply = await callTool(keys.crm, 'crm_list_deals', { tenantId: T2 });
         expect(resultOf(reply)).toBeUndefined();
         expect(reply.error?.code).toBe(RpcErrorCode.InvalidParams);
+    });
+
+    it('a run a worker executes for the seller lists the seller’s deals, as an inline run does', async () => {
+        const run = {
+            id: `run-${SUITE}`,
+            workflowKey: 'profile:test',
+            tenantId: T1,
+            startedByUserId: user.seller,
+            triggeredViaKeyId: null,
+            agentId: null,
+            agentInvokeDepth: null,
+            inboundPeerId: null,
+            inboundHostConsumerId: null,
+        };
+        const ctx = await rebuildRunContext(run);
+        const ids = (await listCrmDeals(ctx!, { outcome: 'all' })).items.map((d) => d.id);
+        expect(ids).toContain(fixture.teamDealId);
+        expect(ids).not.toContain(fixture.privateDealId);
     });
 });

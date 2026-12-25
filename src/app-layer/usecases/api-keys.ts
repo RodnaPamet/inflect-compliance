@@ -25,7 +25,7 @@ import { agentCredentialStanding, agentTermsApply } from '@/lib/agentic/agent-cr
 import { isAgentRegistrationEnforced } from '@/lib/agentic/agent-registration-gate';
 import { readPlatformKill } from '@/lib/agentic/kill-switch';
 import { MCP_ENDPOINT_SCOPES, admitsMcpEndpoint } from '@/lib/mcp/endpoint-scope';
-import { moduleScopesOf } from '@/lib/auth/api-key-modules';
+import { agentMayHoldModuleScope, moduleScopesOf } from '@/lib/auth/api-key-modules';
 import type { ModuleKeyLimit, ModuleKeyLimitRequest, ModuleKeyLimitView } from '@/lib/modules/api-key-limit-types';
 import { apiKeyLimitHookOf } from '@/lib/modules/api-key-limits';
 import type { GrantedModuleId } from '@/lib/modules/gate';
@@ -379,10 +379,11 @@ export async function createApiKey(ctx: RequestContext, input: CreateApiKeyInput
     const moduleScopes = moduleScopesOf(input.scopes);
     if (moduleScopes.length > 0) {
         assertActingAsPerson(ctx, 'Making an API key for a module');
-        if (input.agentId) {
-            throw badRequest('A key bound to an agent cannot hold these scopes: an agent works there through proposals a person approves.', {
+        const refused = input.agentId ? moduleScopes.filter((s) => !agentMayHoldModuleScope(s)) : [];
+        if (refused.length > 0) {
+            throw badRequest('A key bound to an agent may read a module and not write to it: an agent works there through proposals a person approves.', {
                 reason: 'AGENT_KEY_MODULE_SCOPE',
-                scopes: moduleScopes,
+                scopes: refused,
             });
         }
         assertMayHoldModuleScopes(ctx, input);

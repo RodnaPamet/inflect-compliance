@@ -16841,6 +16841,16 @@
         "title": "Sales brief",
         "description": "A short brief of the sales figures for a period, each explained by the records behind it."
       }
+    },
+    "PM": {
+      "projectStatus": {
+        "title": "Project status",
+        "description": "A short report on one project: what is done, what is late and which milestone comes next."
+      },
+      "overdueReview": {
+        "title": "Overdue work",
+        "description": "Lists the overdue work items by person and says what holds up the worst of them."
+      }
     }
   },
   "securityTesting": {
