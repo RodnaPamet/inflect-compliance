@@ -48,6 +48,7 @@ let _anthropicWorkspaceValidation: Counter | null = null;
 let _microsoftAgent365Validation: Counter | null = null;
 let _agent365TelemetryExport: Counter | null = null;
 let _agent365MessageReply: Counter | null = null;
+let _moduleAgentRunResult: Counter | null = null;
 let _thirdPartyAppScan: Counter | null = null;
 let _agentRuleScan: Counter | null = null;
 let _probeRun: Counter | null = null;
@@ -473,6 +474,24 @@ export function recordAgent365MessageReply(attrs: { outcome: string; kind: strin
         });
     }
     _agent365MessageReply.add(1, { outcome: attrs.outcome, kind: attrs.kind, reason: attrs.reason });
+}
+
+/**
+ * One result of an agent's run handed to the module that asked for it
+ * (Islestone module 6.3c), by what became of the handing over (`DELIVERED`,
+ * `RETRYING`, `MODULE_GONE`, `GAVE_UP`), the module, and how the run ended
+ * (`ANSWERED`, `WITHHELD`, `NO_ANSWER`, `STOPPED`, `FAILED`, or `NONE` when that
+ * was never worked out). `GAVE_UP` is the one to alert on: the module never
+ * heard, and its record still waits. No tenant, agent, run or record label.
+ */
+export function recordModuleAgentRunResult(attrs: { delivery: string; module: string; outcome: string }): void {
+    if (!_moduleAgentRunResult) {
+        _moduleAgentRunResult = getMeter().createCounter('module.agent_run.result.outcome', {
+            description: 'Results of module-started agent runs by what became of the handing over',
+            unit: '1',
+        });
+    }
+    _moduleAgentRunResult.add(1, { delivery: attrs.delivery, module: attrs.module, outcome: attrs.outcome });
 }
 
 /**

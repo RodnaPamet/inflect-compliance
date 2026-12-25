@@ -43,9 +43,16 @@ interface RunRow extends RunAudience {
     readonly startedAt: Date;
 }
 
-/** Of the runs that never recorded it, those whose step ledger does not show they read nothing personal. */
-async function unrecordedPersonalRuns(db: PrismaTx, tenantId: string, runIds: readonly string[]): Promise<Set<string>> {
-    if (runIds.length === 0) return new Set();
+/** One tool a run called whose results are, or may be, a person's own: which run, and whose module's tool it is. */
+interface PersonalCall {
+    readonly runId: string;
+    /** `null` when it is no module's own tool: `list_tasks`, Work IQ, or a connection that cannot say. */
+    readonly module: ReturnType<typeof moduleOfMcpTool>;
+}
+
+/** What these runs' step ledgers show of reads that are, or may be, a person's own. */
+async function personalCalls(db: PrismaTx, tenantId: string, runIds: readonly string[]): Promise<PersonalCall[]> {
+    if (runIds.length === 0) return [];
     const calls = await db.workflowStep.groupBy({
         by: ['runId', 'toolCalled'],
         where: { tenantId, runId: { in: [...runIds] }, toolCalled: { not: null } },
@@ -71,7 +78,14 @@ async function unrecordedPersonalRuns(db: PrismaTx, tenantId: string, runIds: re
         const connectionId = parseExternalToolName(tool)?.connectionId;
         return connectionId === undefined || !workspaceServers.has(connectionId);
     };
-    return new Set(calls.flatMap((c) => (c.toolCalled && personal(c.toolCalled) ? [c.runId] : [])));
+    return calls.flatMap((c) =>
+        c.toolCalled && personal(c.toolCalled) ? [{ runId: c.runId, module: moduleOfMcpTool(c.toolCalled) }] : [],
+    );
+}
+
+/** Of the runs that never recorded it, those whose step ledger does not show they read nothing personal. */
+async function unrecordedPersonalRuns(db: PrismaTx, tenantId: string, runIds: readonly string[]): Promise<Set<string>> {
+    return new Set((await personalCalls(db, tenantId, runIds)).map((c) => c.runId));
 }
 
 async function readRuns(db: PrismaTx, tenantId: string, runIds: readonly string[]) {
@@ -101,6 +115,29 @@ export async function runsWithPersonalData(
     runIds: readonly string[],
 ): Promise<ReadonlySet<string>> {
     return (await readRuns(db, tenantId, runIds)).personal;
+}
+
+/**
+ * Which of these runs read a person's own data anywhere but in `module`.
+ *
+ * A module that asked for a run about one of its records (Islestone module
+ * 6.3c) shows the answer beside that record, to whoever the module lets see it.
+ * What the run read in the module is the module's own to show there; what it
+ * read in another module, or in the person's mail, is not, and that text stays
+ * with the run. A run marked as having read such data whose ledger does not
+ * show where is judged as one that read it elsewhere.
+ */
+export async function runsWithPersonalDataBeyond(
+    db: PrismaTx,
+    tenantId: string,
+    runIds: readonly string[],
+    module: NonNullable<PersonalCall['module']>,
+): Promise<ReadonlySet<string>> {
+    const { ids, personal } = await readRuns(db, tenantId, runIds);
+    const calls = await personalCalls(db, tenantId, [...personal]);
+    const accounted = new Set(calls.map((c) => c.runId));
+    const elsewhere = new Set(calls.flatMap((c) => (c.module === module ? [] : [c.runId])));
+    return new Set(ids.filter((id) => personal.has(id) && (elsewhere.has(id) || !accounted.has(id))));
 }
 
 /** Which of these runs keep their text from THIS caller. */
