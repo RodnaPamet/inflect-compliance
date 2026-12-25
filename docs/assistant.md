@@ -91,6 +91,20 @@ An answer that names a page which does not exist is replaced (`guidance.ts`). A
 path that stands in the person's own words, or in what a tool returned this turn,
 is a quotation and stays; it never becomes a link.
 
+A record becomes a link only when a tool returned it in the same turn. The
+declaration says which fields of the module's own read results carry an id with
+its key (`recordsIn`); `module-reads.ts` notes them after the funnel has let a
+result through, so a refused, failed or flagged call leaves nothing. Of those,
+`records.ts` keeps the ones the answer names, at most 20 and in its order, and the
+stream sends them after the answer as one `records` event (the JSON answer has
+the same field): kind, id and key, never a title. The sheet links these keys and
+no others, and the module draws a card of each below the answer
+(`module-records.tsx`, a chunk of its own), which reads the record as the person,
+then. The event also carries the page of the last list the turn read, when that
+page can show exactly that list (`list.page`); "Open this list" is absent
+otherwise. A sentence the server composed itself, such as the outcome of a
+proposal, names no records.
+
 ## The words around an answer
 
 The model answers in the language it was asked in. What the server composes
