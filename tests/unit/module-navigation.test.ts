@@ -81,7 +81,7 @@ describe('railGroups', () => {
 
     it('draws the employment entries of the ERP rail only for a person who may open them', () => {
         const hrefs = (keys: string[]) => railGroups(ERP_MANIFEST.navigation, (key) => keys.includes(key)).flatMap((g) => g.items.map((i) => i.href));
-        const books = ['erp', 'erp/ledger', 'erp/journals', 'erp/assets', 'erp/tax', 'erp/close', 'erp/financial-statements'];
+        const books = ['erp', 'erp/ledger', 'erp/journals', 'erp/assets', 'erp/tax', 'erp/close', 'erp/filings', 'erp/financial-statements'];
         expect(hrefs([])).toEqual(books);
         const leaveAndPayslips = ['erp/hr/team', 'erp/hr/payroll/own'];
         expect(hrefs(['erp_hr.team_view'])).toEqual([...books, ...leaveAndPayslips]);
