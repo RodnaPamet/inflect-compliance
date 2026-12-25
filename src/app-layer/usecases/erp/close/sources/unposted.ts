@@ -1,8 +1,8 @@
 /**
  * What still waits to reach the ledger by a month's end (Inflect Business
  * P18.2): draft journals, supplier bills and issued documents without a
- * journal, documents and source events on hold, and closing entries due to be
- * reversed. Any of them can still change the month, so any of them holds the
+ * journal, documents and source events on hold, closing entries due to be
+ * reversed, and bank matches or their undoing that wait for approval. Any of them can still change the month, so any of them holds the
  * final close.
  *
  * A document posts on its own day, so one that arrives after its month closed
@@ -31,6 +31,9 @@ export async function readUnpostedInTx(db: PrismaTx, scope: CloseScope): Promise
     const heldSources = { tenantId, bookId, status: 'HELD_FOR_REVIEW' as const, documentDay: byNow };
     const due = { tenantId, bookId, adjustmentStatus: 'POSTED', reversalJournalId: null, reversesOn: { not: null, lte: scope.endsOn } };
 
+    const matches = { tenantId, bookId, matchStatus: 'PROPOSED' as const, entryDay: byNow };
+    const undoings = { tenantId, bookId, matchStatus: 'UNMATCH_REQUESTED' as const, unmatchDay: byNow };
+
     const draftCount = await db.erpJournal.count({ where: drafts });
     const draftRows = await db.erpJournal.findMany({ where: drafts, ...page, select: { id: true, version: true, entryDate: true, totalMinor: true } });
     const capturedCount = await db.erpSupplierBill.count({ where: captured });
@@ -45,6 +48,10 @@ export async function readUnpostedInTx(db: PrismaTx, scope: CloseScope): Promise
     const heldSourceRows = await db.erpRoutedSource.findMany({ where: heldSources, ...page, select: { id: true, version: true, holdCode: true } });
     const dueCount = await db.erpCloseAdjustment.count({ where: due });
     const dueRows = await db.erpCloseAdjustment.findMany({ where: due, ...page, select: { id: true, periodCode: true, adjustmentNo: true, reversesOn: true } });
+    const matchCount = await db.erpBankMatch.count({ where: matches });
+    const matchRows = await db.erpBankMatch.findMany({ where: matches, ...page, select: { id: true, version: true, entryDay: true } });
+    const undoingCount = await db.erpBankMatch.count({ where: undoings });
+    const undoingRows = await db.erpBankMatch.findMany({ where: undoings, ...page, select: { id: true, version: true, unmatchDay: true } });
 
     const blockers: CloseBlocker[] = [
         ...blockersOf('DRAFT_JOURNAL', draftRows.map((j) => dateAsDay(j.entryDate)), draftCount),
@@ -54,11 +61,13 @@ export async function readUnpostedInTx(db: PrismaTx, scope: CloseScope): Promise
         ...blockersOf('SALE_HELD', heldRows.map((d) => d.holdCode), heldCount),
         ...blockersOf('SOURCE_HELD', heldSourceRows.map((s) => s.holdCode), heldSourceCount),
         ...blockersOf('REVERSAL_DUE', dueRows.map((a) => `${a.periodCode}/${a.adjustmentNo}`), dueCount),
+        ...blockersOf('BANK_MATCH_NOT_APPROVED', matchRows.map((m) => dateAsDay(m.entryDay)), matchCount),
+        ...blockersOf('BANK_UNMATCH_NOT_APPROVED', undoingRows.map((m) => (m.unmatchDay ? dateAsDay(m.unmatchDay) : null)), undoingCount),
     ];
     const seen = (rows: ReadonlyArray<{ id: string; version?: number }>) => rows.map((r) => [r.id, r.version ?? null]);
     return closeReading('UNPOSTED', true, [], blockers, {
         drafts: seen(draftRows), captured: seen(capturedRows), approved: seen(approvedRows), issued: seen(issuedRows), held: seen(heldRows),
-        heldSources: seen(heldSourceRows), due: seen(dueRows),
-        counts: [draftCount, capturedCount, approvedCount, issuedCount, heldCount, heldSourceCount, dueCount],
+        heldSources: seen(heldSourceRows), due: seen(dueRows), matches: seen(matchRows), undoings: seen(undoingRows),
+        counts: [draftCount, capturedCount, approvedCount, issuedCount, heldCount, heldSourceCount, dueCount, matchCount, undoingCount],
     });
 }

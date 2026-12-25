@@ -658,7 +658,7 @@ export async function listErpBankStatements(ctx: RequestContext, bankAccountId: 
 }
 
 /** Where the account's statements do not follow each other, over all of them. */
-export async function readStatementGaps(db: PrismaTx, ctx: RequestContext, bankAccountId: string, throughDay?: string) {
+export async function readStatementGaps(db: PrismaTx, ctx: Pick<RequestContext, 'tenantId'>, bankAccountId: string, throughDay?: string) {
     const rows = await db.erpBankStatement.findMany({
         where: { tenantId: ctx.tenantId, bankAccountId, ...(throughDay ? { periodTo: { lte: dayAsDate(throughDay) } } : {}) },
         select: { id: true, periodFrom: true, periodTo: true, openingMinor: true, closingMinor: true },

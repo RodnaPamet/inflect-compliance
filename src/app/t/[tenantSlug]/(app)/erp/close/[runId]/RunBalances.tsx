@@ -4,8 +4,10 @@
  * The balances ERP does not keep itself (Inflect Business P18): the bank's,
  * the payroll's and the store's, each stated from its own system as of the
  * last day of the month, and compared with the ledger only once a second
- * person approved it.
+ * person approved it. Bank accounts whose statements are in ERP are named here
+ * and read from them.
  */
+import Link from 'next/link';
 import { useState } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
 import { Button } from '@/components/ui/button';
@@ -15,12 +17,14 @@ import { InlineNotice } from '@/components/ui/inline-notice';
 import { ShadedRow } from '@/components/ui/shaded-row';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { Heading } from '@/components/ui/typography';
+import { useTenantContext } from '@/lib/tenant-context-provider';
 import { formatDate, formatDateTime } from '@inflect/ui/lib/format-date';
 import { ERP_CLOSE_PENDING_CODES } from '@/lib/erp/close/codes';
 import { ERP_EXTERNAL_CLOSE_SOURCES, type ErpExternalCloseSourceCode } from '@/lib/erp/close/contract';
 import {
     CLOSE_CLOSED_CODES,
     CLOSE_IMPORT_VARIANT,
+    accountsReadFromBank,
     closeBase,
     closeCodeKey,
     closeMoney,
@@ -98,6 +102,7 @@ export function RunBalances({
     onDone: (message: string) => void;
 }) {
     const t = useTranslations('modules');
+    const { tenantSlug } = useTenantContext();
     const [stating, setStating] = useState<ErpExternalCloseSourceCode | null>(null);
     const [deciding, setDeciding] = useState<{ row: CloseImportRow; step: CloseDecisionStep } | null>(null);
     const open = isWorkingClose(run.closeStatus) && period.status === 'OPEN';
@@ -113,18 +118,33 @@ export function RunBalances({
                 const rows = imports.imports.filter((r) => r.sourceCode === source).sort((a, b) => b.revision - a.revision);
                 const live = rows.filter((r) => r.importStatus === 'PENDING_REVIEW' || r.importStatus === 'APPROVED');
                 const past = rows.filter((r) => !live.includes(r));
-                const applies = run.items.find((i) => i.itemCode === source)?.reading?.applies !== false;
+                const reading = run.items.find((i) => i.itemCode === source)?.reading;
+                const applies = reading?.applies !== false;
+                const fromBank = source === 'BANK' ? accountsReadFromBank(reading) : [];
+                // Beside accounts read from their statements, a balance is asked for only where another account still needs one.
+                const askable =
+                    fromBank.length === 0 ||
+                    (reading?.blockers ?? []).some((b) => b.code.startsWith('IMPORT_')) ||
+                    live.some((r) => r.balances.some((b) => !fromBank.includes(b.accountCode)));
                 return (
                     <Card key={source} className="space-y-default" data-testid={`erp-close-balances-${source}`}>
                         <div className="flex flex-wrap items-center justify-between gap-compact">
                             <Heading level={2}>{t(`erp.close.item.${source}`)}</Heading>
-                            {open && rights.prepare && (
+                            {open && rights.prepare && askable && (
                                 <Button variant="secondary" size="sm" onClick={() => setStating(source)} id={`erp-close-import-new-${source}`}>
                                     {t(live.length > 0 ? 'erp.close.balances.stateAgain' : 'erp.close.balances.state')}
                                 </Button>
                             )}
                         </div>
-                        {live.length === 0 ? (
+                        {fromBank.length > 0 && (
+                            <p className="text-sm text-content-muted" data-testid="erp-close-balances-from-bank">
+                                {t('erp.close.balances.fromBank', { accounts: fromBank.join(', ') })}{' '}
+                                <Link href={`/t/${tenantSlug}/erp/bank?book=${encodeURIComponent(run.bookId)}`} prefetch={false} className="text-content-emphasis underline">
+                                    {t('erp.close.place.bank')}
+                                </Link>
+                            </p>
+                        )}
+                        {live.length === 0 && !askable ? null : live.length === 0 ? (
                             <InlineEmptyState
                                 title={t('erp.close.balances.noBalances')}
                                 description={t(applies ? 'erp.close.balances.noBalancesDesc' : 'erp.close.balances.notNeeded')}
@@ -157,6 +177,7 @@ export function RunBalances({
                     bookId={run.bookId}
                     period={period}
                     source={stating}
+                    leaveOut={stating === 'BANK' ? accountsReadFromBank(run.items.find((i) => i.itemCode === 'BANK')?.reading) : []}
                     onClose={() => setStating(null)}
                     onStale={onStale}
                     onDone={() => {

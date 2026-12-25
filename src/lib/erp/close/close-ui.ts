@@ -149,11 +149,12 @@ export function closeItemStanding(item: CloseItemWire): CloseItemStanding {
 /**
  * Whether anybody has stated the source's figures. Until an outside balance is
  * imported and approved the reading carries zeros for it, and a zero there
- * would say the bank holds nothing.
+ * would say the bank holds nothing. What a bank statement says is stated
+ * already, so it tells nothing about the accounts beside it.
  */
 export function closeSourceStated(reading: Pick<CloseReadingWire, 'figures' | 'blockers'>): boolean {
     const waits = reading.blockers.some((b) => b.code === 'IMPORT_MISSING' || b.code === 'IMPORT_NOT_REVIEWED');
-    return !waits || reading.figures.some((f) => f.sourceMinor !== '0');
+    return !waits || reading.figures.some((f) => f.figure !== 'BANK_STATEMENT_BALANCE' && f.sourceMinor !== '0');
 }
 
 export const isWorkingClose = (status: string) => status === 'OPEN' || status === 'PROVISIONAL';
@@ -190,7 +191,8 @@ export const CLOSE_BLOCKERS = [
     'DRAFT_JOURNAL', 'BILL_NOT_APPROVED', 'BILL_NOT_POSTED', 'SALE_NOT_POSTED', 'SALE_HELD', 'SOURCE_HELD', 'REVERSAL_DUE', 'IMPORT_NOT_REVIEWED', 'IMPORT_MISSING',
     'ITEM_PENDING', 'VAT_NOT_REGISTERED', 'VAT_RULES_MISSING', 'VAT_UNDECIDED', 'VAT_RETURN_MISSING', 'VAT_RETURN_REJECTED', 'VAT_RETURN_NOT_APPROVED', 'VAT_RETURN_OUTDATED',
     'ADJUSTMENT_NOT_DECIDED', 'NOT_REMEASURED', 'RESULT_NOT_TRANSFERRED', 'ACCOUNT_LINE_MISSING', 'REGISTER_TOO_LARGE', 'ASSETS_AWAITING_APPROVAL',
-    'DEPRECIATION_AWAITING_APPROVAL', 'DEPRECIATION_NOT_POSTED', 'ASSET_CHANGES_UNDECIDED',
+    'DEPRECIATION_AWAITING_APPROVAL', 'DEPRECIATION_NOT_POSTED', 'ASSET_CHANGES_UNDECIDED', 'BANK_MATCH_NOT_APPROVED', 'BANK_UNMATCH_NOT_APPROVED',
+    'BANK_STATEMENT_MISSING', 'BANK_STATEMENT_GAP', 'BANK_LINES_UNDECIDED', 'BANK_TRANSACTIONS_OPEN', 'BANK_OTHER_CURRENCY',
 ] as const;
 export type CloseBlockerCode = (typeof CLOSE_BLOCKERS)[number];
 export const closeBlockerKey = (code: string): CloseBlockerCode | 'generic' => CLOSE_BLOCKERS.find((c) => c === code) ?? 'generic';
@@ -219,13 +221,15 @@ export function groupBlockers(blockers: readonly CloseBlockerWire[]): CloseBlock
 }
 
 /** Where a person goes to clear a blocker: a tab of this page, or another one. */
-export type CloseBlockerPlace = 'balances' | 'entries' | 'journals' | 'vat' | 'assets';
+export type CloseBlockerPlace = 'balances' | 'entries' | 'journals' | 'vat' | 'assets' | 'bank' | 'bankMatches';
 export function closeBlockerPlace(code: string): CloseBlockerPlace | null {
     if (code.startsWith('IMPORT_') || code === 'ITEM_PENDING') return 'balances';
     if (['REVERSAL_DUE', 'ADJUSTMENT_NOT_DECIDED', 'NOT_REMEASURED', 'RESULT_NOT_TRANSFERRED'].includes(code)) return 'entries';
     if (code === 'DRAFT_JOURNAL') return 'journals';
     if (code.startsWith('VAT_') && code !== 'VAT_NOT_REGISTERED') return 'vat';
     if (code.startsWith('ASSET') || code.startsWith('DEPRECIATION_')) return 'assets';
+    if (code === 'BANK_MATCH_NOT_APPROVED' || code === 'BANK_UNMATCH_NOT_APPROVED') return 'bankMatches';
+    if (code.startsWith('BANK_') && code !== 'BANK_OTHER_CURRENCY') return 'bank';
     return null;
 }
 
@@ -246,8 +250,16 @@ export function balancesToRemeasure(run: Pick<CloseRunWire, 'items'>): Array<{ k
 /** Entries of earlier months that are taken back in this one. */
 export const hasDueReversals = (run: Pick<CloseRunWire, 'items'>) => run.items.some((i) => (i.reading?.blockers ?? []).some((b) => b.code === 'REVERSAL_DUE'));
 
+/** The ledger accounts a close reads from their bank statements, so nobody states a balance for them. */
+export const accountsReadFromBank = (reading: Pick<CloseReadingWire, 'figures' | 'blockers'> | null | undefined): string[] => [
+    ...new Set([
+        ...(reading?.figures ?? []).flatMap((f) => (f.figure === 'BANK_STATEMENT_BALANCE' && f.accountCode ? [f.accountCode] : [])),
+        ...(reading?.blockers ?? []).flatMap((b) => (b.code === 'BANK_STATEMENT_MISSING' && b.ref ? [b.ref] : [])),
+    ]),
+].sort();
+
 /** Every figure a line compares (`erp.close.figure.<code>`). */
-export const CLOSE_FIGURES = ['ACCOUNT_BALANCE', 'DEBITS_AND_CREDITS', 'VAT_MOVEMENT', 'ASSET_COST', 'ASSET_ACCUMULATED'] as const;
+export const CLOSE_FIGURES = ['ACCOUNT_BALANCE', 'BANK_STATEMENT_BALANCE', 'DEBITS_AND_CREDITS', 'VAT_MOVEMENT', 'ASSET_COST', 'ASSET_ACCUMULATED'] as const;
 export const closeFigureKey = (code: string) => CLOSE_FIGURES.find((c) => c === code) ?? 'generic';
 
 // ─── Closing entries ──────────────────────────────────────────────────────
@@ -319,8 +331,8 @@ export const CLOSE_REFUSALS = [
     'ERP_POSTING_PAUSED', 'ERP_ACCOUNT_NOT_POSTABLE', 'ERP_ACCOUNT_CURRENCY', 'ERP_CONTROL_ACCOUNT_PROTECTED', 'ERP_DIMENSION_REQUIRED', 'ERP_DIMENSION_INVALID',
     'ERP_PERIOD_CLOSED', 'ERP_PERIOD_NOT_OPEN', 'ERP_PERIOD_EARLIER_OPEN', 'ERP_PERIOD_NOT_CLOSED', 'ERP_PERIOD_LATER_CLOSED', 'ERP_PERIOD_NEEDS_CLOSE_RUN',
     'ERP_CLOSE_ASSIGNEE_UNKNOWN', 'ERP_CLOSE_RUN_OPEN', 'ERP_CLOSE_RUN_FINISHED', 'ERP_CLOSE_ITEM_NOT_APPLICABLE', 'ERP_CLOSE_SOURCE_UNRESOLVED', 'ERP_CLOSE_NOT_FROZEN',
-    'ERP_CLOSE_SELF_APPROVAL', 'ERP_CLOSE_APPROVER_OWNER_ONLY', 'ERP_CLOSE_NOT_CURRENT', 'ERP_CLOSE_TOO_LARGE', 'ERP_CLOSE_IMPORT_ACCOUNT', 'ERP_CLOSE_IMPORT_DAY', 'ERP_CLOSE_IMPORT_STATE',
-    'ERP_CLOSE_IMPORT_SELF_APPROVAL', 'ERP_CLOSE_ADJUSTMENT_JOURNAL_WRITTEN', 'ERP_CLOSE_ADJUSTMENT_STATE', 'ERP_CLOSE_NOT_PROPOSER', 'ERP_CLOSE_ADJUSTMENT_OUTDATED',
+    'ERP_CLOSE_SELF_APPROVAL', 'ERP_CLOSE_APPROVER_OWNER_ONLY', 'ERP_CLOSE_NOT_CURRENT', 'ERP_CLOSE_TOO_LARGE', 'ERP_CLOSE_IMPORT_ACCOUNT', 'ERP_CLOSE_IMPORT_RECONCILED',
+    'ERP_CLOSE_IMPORT_DAY', 'ERP_CLOSE_IMPORT_STATE', 'ERP_CLOSE_IMPORT_SELF_APPROVAL', 'ERP_CLOSE_ADJUSTMENT_JOURNAL_WRITTEN', 'ERP_CLOSE_ADJUSTMENT_STATE', 'ERP_CLOSE_NOT_PROPOSER', 'ERP_CLOSE_ADJUSTMENT_OUTDATED',
     'ERP_CLOSE_ADJUSTMENT_SELF_APPROVAL', 'ERP_CLOSE_ADJUSTMENT_DISCARDED', 'ERP_CLOSE_ADJUSTMENT_AWAITS_JOURNAL', 'ERP_CLOSE_ACCOUNT_UNKNOWN', 'ERP_CLOSE_ACCOUNT_CONTROL',
     'ERP_CLOSE_ADJUSTMENT_UNBALANCED', 'ERP_CLOSE_ACCOUNT_LINE', 'ERP_CLOSE_RATE_MISSING', 'ERP_CLOSE_VALUATION_MISSING', 'ERP_CLOSE_RESULT_ACCOUNT',
     'ERP_CLOSE_NOTHING_TO_TRANSFER', 'ERP_CLOSE_TRANSFER_DIMENSION_MISSING', 'ERP_CLOSE_TRANSFER_DIMENSION_OFF', 'ERP_CLOSE_REVERSAL_DAY', 'ERP_CLOSE_REVERSAL_CURRENCY', 'ERP_CLOSE_RATE_INVALID', 'ERP_CLOSE_NOT_YEAR_END', 'ERP_REOPENING_WAITING',

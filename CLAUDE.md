@@ -7910,8 +7910,15 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
     on. A line that moved is STALE until a person signs again, even when the
     figures move back. A source is a reading in `close/sources/`; it agrees
     only with no blocker and every difference zero, and a source with no ERP
-    subledger (bank, payroll, stock) needs balances one person stated and
-    another approved once its accounts hold anything; it is never assumed.
+    subledger (payroll, stock, a bank account without statements) needs
+    balances one person stated and another approved once its accounts hold
+    anything; it is never assumed. A bank account with statements is read from
+    them (`close/sources/bank.ts`): stating its balance is refused
+    (`ERP_CLOSE_IMPORT_RECONCILED`), every transaction must be in the books by
+    the month's last day, and a close names ledger accounts, never the bank's,
+    whose view key it does not ask. A month the bank moved money in closes only
+    through its run (`erp_period_holds_bank_items`, a function and trigger of
+    their own: never fold them into `erp_period_needs_close_run`).
   - A refusal commits what it found: the lock stales lines, a depreciation
     batch is DISCARDED, a statement set INVALIDATED, and the 409 is thrown
     AFTER the transaction. Never throw inside it.

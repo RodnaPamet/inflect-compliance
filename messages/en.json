@@ -32972,7 +32972,8 @@
           "VAT_MOVEMENT": "VAT of the month",
           "ASSET_COST": "Cost of the assets",
           "ASSET_ACCUMULATED": "Accumulated depreciation",
-          "generic": "Compared figure"
+          "generic": "Compared figure",
+          "BANK_STATEMENT_BALANCE": "Bank balance of account"
         },
         "blocker": {
           "DRAFT_JOURNAL": "Some journal entries of the month are still drafts. Post them or discard them.",
@@ -33001,7 +33002,14 @@
           "DEPRECIATION_NOT_POSTED": "Some assets have no depreciation posted for this month.",
           "ASSET_CHANGES_UNDECIDED": "Some changes to assets wait for a decision.",
           "generic": "Something else holds this line. Read the sources again, and ask support if it stays.",
-          "VAT_RETURN_OUTDATED": "A document of the month was decided or taken back after the VAT return was prepared. Prepare the return again."
+          "VAT_RETURN_OUTDATED": "A document of the month was decided or taken back after the VAT return was prepared. Prepare the return again.",
+          "BANK_MATCH_NOT_APPROVED": "Some bank matches wait for approval. Approve them or reject them.",
+          "BANK_UNMATCH_NOT_APPROVED": "Someone asked to undo a bank match. Approve it or reject it.",
+          "BANK_STATEMENT_MISSING": "The bank statements do not reach the end of this month. Import the missing statement.",
+          "BANK_STATEMENT_GAP": "A bank statement is missing between two others. Import it.",
+          "BANK_LINES_UNDECIDED": "Some statement lines may repeat a transaction. Decide which ones are new.",
+          "BANK_TRANSACTIONS_OPEN": "Some bank transactions are not in the books of this month yet. Match them, with a day in the month.",
+          "BANK_OTHER_CURRENCY": "This bank account holds entries in a currency it is not kept in. Reverse them and post them again."
         },
         "blockerNamed": "Concerns: {names}",
         "blockerNamedMore": "Concerns: {names} and {more} more",
@@ -33011,7 +33019,9 @@
           "entries": "Go to closing entries",
           "journals": "Open the draft entries",
           "vat": "Open VAT for the month",
-          "assets": "Open fixed assets"
+          "assets": "Open fixed assets",
+          "bank": "Open the bank accounts",
+          "bankMatches": "Open the bank matches"
         },
         "balanceKind": {
           "RECEIVABLE": "Receivables",
@@ -33097,7 +33107,8 @@
           "noBalancesDesc": "Enter what the outside system shows on the last day of the month.",
           "notNeeded": "The ledger holds nothing on these accounts this month, so no balances are needed.",
           "past": "{when}, {name}. {outcome}",
-          "done": "The balances are entered and wait for approval."
+          "done": "The balances are entered and wait for approval.",
+          "fromBank": "Accounts {accounts} are read from their bank statements. You do not enter a balance for them."
         },
         "importStatus": {
           "PENDING_REVIEW": "Waiting for approval",
@@ -33277,6 +33288,7 @@
           "ERP_CLOSE_NOT_CURRENT": "The month did not lock: something changed, is not signed or does not agree. Close this window to see what is left.",
           "ERP_CLOSE_TOO_LARGE": "The book has more balances than one close can read. Ask support for help.",
           "ERP_CLOSE_IMPORT_ACCOUNT": "Some of these accounts do not belong to this system. Close this window and start again.",
+          "ERP_CLOSE_IMPORT_RECONCILED": "These accounts are read from their bank statements now. Close this window and start again.",
           "ERP_CLOSE_IMPORT_DAY": "The balances have to be as of the last day of the month.",
           "ERP_CLOSE_IMPORT_STATE": "These balances were already decided or replaced. Reload the page.",
           "ERP_CLOSE_IMPORT_SELF_APPROVAL": "You entered these balances, so somebody else approves them.",

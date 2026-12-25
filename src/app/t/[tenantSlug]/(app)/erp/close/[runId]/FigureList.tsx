@@ -35,6 +35,8 @@ export function FigureList({
             <ul className="space-y-compact text-sm" data-testid={`erp-close-figures-${itemCode}`}>
                 {shown.map((f) => {
                     const differs = f.differenceMinor !== '0';
+                    // A bank statement states its own figure, whatever is still awaited for the accounts beside it.
+                    const stated = sourceStated || f.figure === 'BANK_STATEMENT_BALANCE';
                     return (
                         <ShadedRow as="li" key={`${f.figure}:${f.accountCode ?? ''}:${f.currency}`} className="space-y-tight">
                             <p className="text-content-emphasis">
@@ -48,12 +50,12 @@ export function FigureList({
                                 </div>
                                 <div>
                                     <dt className="text-xs text-content-muted">{t('erp.close.figures.source')}</dt>
-                                    <dd className="text-content-default">{sourceStated ? closeMoney(f.sourceMinor, f.currency, locale) : '—'}</dd>
+                                    <dd className="text-content-default">{stated ? closeMoney(f.sourceMinor, f.currency, locale) : '—'}</dd>
                                 </div>
                                 <div>
                                     <dt className="text-xs text-content-muted">{t('erp.close.figures.difference')}</dt>
-                                    <dd className={differs && sourceStated ? 'font-medium text-content-error' : 'text-content-default'}>
-                                        {sourceStated ? closeMoney(f.differenceMinor, f.currency, locale) : '—'}
+                                    <dd className={differs && stated ? 'font-medium text-content-error' : 'text-content-default'}>
+                                        {stated ? closeMoney(f.differenceMinor, f.currency, locale) : '—'}
                                     </dd>
                                 </div>
                             </dl>
