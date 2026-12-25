@@ -32,8 +32,8 @@ const KEY_B = 'erp-rewrap-rotation-test-key-b-1111111111111111111'; // pragma: a
 const HEX = 'ab'.repeat(32);
 const NOW = '2026-12-22T10:00:00.000Z';
 
-/** Each table in the state it is frozen in; every value is text, cast by the column. */
-const SEED: Record<string, Record<string, string>> = {
+/** Each table in the state it is frozen in; every value is text, cast by the column, or a JSON object. */
+const SEED: Record<string, Record<string, string | object>> = {
     ErpSalesOrder: {
         orderNumber: '1', customerId: 'erp-rewrap-customer', warehouseId: 'erp-rewrap-warehouse', orderedDay: '2026-12-01', currency: 'EUR',
         status: 'CLOSED', lineCount: '1', netMinor: '100', confirmedByUserId: 'erp-rewrap-user', confirmedAt: NOW, confirmRule: 'AUTHOR_ALLOWED',
@@ -93,6 +93,23 @@ const SEED: Record<string, Record<string, string>> = {
         reasonCodes: '{CHOSEN_BY_HAND}', matchScore: '0', entryDay: '2026-12-01', currency: 'EUR', bookMinor: '100',
         commandId: 'erp-rewrap-match', commandHash: HEX, decidedByUserId: 'erp-rewrap-approver', decidedAt: NOW, rejectionCode: 'OTHER',
     },
+    ErpPayComponent: {
+        employmentId: 'erp-rewrap-employment', componentKind: 'BONUS', fromPeriod: '2026-12', toPeriod: '2026-12', sourceReference: 'erp-rewrap',
+        componentStatus: 'ENDED', recordedByUserId: 'erp-rewrap-user', endedByUserId: 'erp-rewrap-user', endedAt: NOW,
+    },
+    ErpPayRun: {
+        bookId: 'erp-rewrap-book', periodCode: '2026-12', runKind: 'REGULAR', runNumber: '1', sequence: '0', runStatus: 'APPROVED',
+        accrualOn: '2026-12-31', paymentOn: '2027-01-05', withholdingOn: '2027-01-05', rulesetCode: 'BG-2026-08', rulesetHash: HEX, rulesJson: {},
+        ruleReviewId: 'erp-rewrap-review', profileId: 'erp-rewrap-profile', profileJson: {}, timeRevision: '1', timeContentHash: HEX,
+        engineVersion: 'erp-rewrap/1', inputsHash: HEX, resultsHash: HEX, peopleCount: '1', isolatedCount: '0', totalsJson: {},
+        preparedByUserId: 'erp-rewrap-user', submittedByUserId: 'erp-rewrap-user', submittedAt: NOW, decidedByUserId: 'erp-rewrap-approver', decidedAt: NOW,
+        commandId: 'erp-rewrap-run', approverEnteredPay: 'false', isolatedAcknowledged: 'false', smallGroupAcknowledged: 'false',
+    },
+    ErpPayslip: { runId: 'erp-rewrap-run', employmentId: 'erp-rewrap-employment', slipStatus: 'CALCULATED', inputHash: HEX, figuresHash: HEX },
+    ErpSalaryInstruction: {
+        runId: 'erp-rewrap-run', employmentId: 'erp-rewrap-employment', instructionKey: 'payroll:erp-rewrap-run:erp-rewrap-employment:1',
+        payOn: '2027-01-05', instructionStatus: 'WITHDRAWN', withdrawalCode: 'WRONG_ACCOUNT', withdrawnByUserId: 'erp-rewrap-user', withdrawnAt: NOW,
+    },
 };
 
 const COLUMNS = Object.entries(ENCRYPTED_FIELDS)
@@ -144,10 +161,11 @@ d('ERP ciphertexts survive a master-key rotation', () => {
         const email = `${slug}@example.test`;
         userId = (await prisma.user.create({ data: { email, emailHash: hashForLookup(email), name: 'erp rewrap' } })).id;
         for (const [model, fields] of Object.entries(ENCRYPTED_FIELDS).filter(([m]) => m.startsWith('Erp'))) {
-            const row: Record<string, string> = { ...SEED[model], id: idOf(model), tenantId };
+            const row: Record<string, string | object> = { ...SEED[model], id: idOf(model), tenantId };
             for (const field of fields) {
-                row[field] = encryptField(plaintextOf(model, field));
-                before.set(`${model}.${field}`, row[field]);
+                const ciphertext = encryptField(plaintextOf(model, field));
+                row[field] = ciphertext;
+                before.set(`${model}.${field}`, ciphertext);
             }
             const names = Object.keys(row);
             await withoutTriggers(
