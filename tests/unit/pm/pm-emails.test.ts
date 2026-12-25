@@ -161,6 +161,28 @@ describe("the PM emails to members (A12e)", () => {
         await expect(buildPmEmail('PM_DELEGATE_ENDED', act, 'en')).rejects.toThrow('needs title');
     });
 
+    it("tell of a status report in its bell's own words, with a link to it and nothing it says, in both languages (7.4c)", async () => {
+        const told = {
+            name: 'Ada',
+            label: 'Weekly (Platform)',
+            title: 'Status report corrected',
+            message: '"Weekly" (Platform) for 2026-12-14 to 2026-12-20 was corrected. It replaces the one filed on 2026-12-21.',
+            link: 'https://app.example/t/acme/pm/projects/PLT/status/reports/r1',
+        };
+        const en = await buildPmEmail('PM_STATUS_REPORT_FILED', told, 'en');
+        expect(en.subject).toBe('Status report corrected: Weekly (Platform)');
+        expect(en.bodyText).toContain('for Dec 14, 2026 to Dec 20, 2026 was corrected. It replaces the one filed on Dec 21, 2026.');
+        expect(en.bodyText).toContain(told.link);
+        const bg = await buildPmEmail('PM_STATUS_REPORT_FILED', told, 'bg');
+        expect(bg.bodyText).toContain('Здравейте, Ada');
+        expect(bg.bodyText).toContain('от 14.12.2026 г. до 20.12.2026 г. е поправен. Той заменя приключения на 21.12.2026 г. отчет.');
+        expect(bg.bodyText).not.toMatch(/was corrected|2026-12/);
+        const drafted = { ...told, title: 'Status report to finish', message: 'The draft of "Weekly" (Platform) for 2026-12-14 to 2026-12-20 is waiting for you to finish and file it.' };
+        expect((await buildPmEmail('PM_STATUS_REPORT_DRAFTED', drafted, 'en')).bodyText).toContain('is waiting for you to finish and file it.');
+        expect((await buildPmEmail('PM_STATUS_REPORT_DRAFTED', drafted, 'bg')).subject).not.toContain('Status report');
+        await expect(buildPmEmail('PM_STATUS_REPORT_FILED', { ...told, message: null }, 'en')).rejects.toThrow('needs message');
+    });
+
     it('list the items of one action in one email', async () => {
         const fields = { name: 'Ana', who: 'Boris', items: [{ label: '[WEB-1] One' }, { label: '[WEB-2] Two' }], link: 'https://app.example/t/a/pm' };
         const en = await buildPmEmail('PM_WORK_ITEM_ASSIGNED', fields, 'en');

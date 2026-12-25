@@ -1,6 +1,6 @@
 /**
  * The idempotency keys of the PM module's bells (Islestone module A12b to
- * A12e, A31b, A35c, A32, A33d, 6.3b). A key does two things: two writes of the same event collapse on it,
+ * A12e, A31b, A35c, A32, A33d, 6.3b, 7.4c). A key does two things: two writes of the same event collapse on it,
  * and, since Platform's notification row has no column for a module's record
  * (owner decision 812), it is where a row says WHAT it is about. The daily
  * digest and the Inbox read that back to ask again whether the person may
@@ -11,7 +11,7 @@
  */
 import { PREFERENCE_RULES, isPreferenceType, type BellAbout } from '@/lib/modules/pm/notification-preferences';
 
-/** What a bell is about: a work item, a page (A26a), a checklist record (A32d), an intake request, a person's week of time (A20a), a person whose time off it is (A21a), an event in the person's own calendar (A18b), their own emailed reply (A38a), the workspace's automation rules, or nothing beyond a rule's words (A35c), one of the workspace's webhooks (A37d) or Slack connections (A38b), or an import (A39a). */
+/** What a bell is about: a work item, a page (A26a), a checklist record (A32d), a status report (7.4c), an intake request, a person's week of time (A20a), a person whose time off it is (A21a), an event in the person's own calendar (A18b), their own emailed reply (A38a), the workspace's automation rules, or nothing beyond a rule's words (A35c), one of the workspace's webhooks (A37d) or Slack connections (A38b), or an import (A39a). */
 export interface BellSubject {
     about: BellAbout;
     id: string;
@@ -88,6 +88,10 @@ export const bellKeys = {
     signOff: (tenantId: string, recordId: string, signOffId: string, says: 'ready' | 'needsSigner', userId: string) => `${tenantId}:PM_CHECKLIST_SIGN_OFF_REQUESTED:${recordId}:${says}:${signOffId}:${userId}`,
     /** A completed checklist record (A33e): once per record and person, ever. */
     recordCompleted: (tenantId: string, recordId: string, userId: string) => `${tenantId}:PM_CHECKLIST_RECORD_COMPLETED:${recordId}:${userId}`,
+    /** A status report's draft the schedule started (7.4c), to its writer: once per draft. */
+    statusReportDrafted: (tenantId: string, reportId: string, userId: string) => `${tenantId}:PM_STATUS_REPORT_DRAFTED:${reportId}:${userId}`,
+    /** A filed status report (7.4c), to its list: once per report and person, ever. A correction is a report of its own. */
+    statusReportFiled: (tenantId: string, reportId: string, userId: string) => `${tenantId}:PM_STATUS_REPORT_FILED:${reportId}:${userId}`,
     intakeWoken: (tenantId: string, requestId: string, userId: string, day: string) => `${tenantId}:PM_INTAKE_REQUEST_WOKEN:${requestId}:${userId}:${day}`,
 };
 
