@@ -15,7 +15,7 @@ import type { RequestContext } from '@/app-layer/types';
 import { isPersonContext } from '@/app-layer/request-context-kind';
 import { assertPm, holdsPmKey, refusePm } from '@/app-layer/usecases/pm/policy';
 import { isPmSlackAvailable } from '@/lib/pm/chat/switch';
-import { AUTOMATION_ACTION_KEYS, AUTOMATION_READ_KEYS, conditionKeysFor, INTEGRATIONS_SAVE_KEY, type AutomationKey } from '@/lib/pm/automation/action-keys';
+import { AUTOMATION_ACTION_KEYS, AUTOMATION_READ_KEYS, conditionKeysFor, DELEGATE_SAVE_KEY, INTEGRATIONS_SAVE_KEY, type AutomationKey } from '@/lib/pm/automation/action-keys';
 import type { AutomationPageAffordances } from '@/lib/pm/automation/types';
 
 import { mayReadChatConnections } from './chat';
@@ -25,8 +25,8 @@ export type AutomationViewer = Pick<RequestContext, 'appPermissions'>;
 export const mayReadAutomations = (ctx: AutomationViewer) => holdsPmKey(ctx, 'pm_automations', 'view');
 export const mayManageAutomations = (ctx: AutomationViewer) => holdsPmKey(ctx, 'pm_automations', 'manage');
 
-/** Every key a rule may need of whoever saves it: its reads, each action's own, a webhook's and a goal's. */
-const RULE_KEYS: readonly AutomationKey[] = [...AUTOMATION_READ_KEYS, ...Object.values(AUTOMATION_ACTION_KEYS).flat(), INTEGRATIONS_SAVE_KEY, ...conditionKeysFor({ goalId: ['any'] })];
+/** Every key a rule may need of whoever saves it: its reads, each action's own, a webhook's, an agent's and a goal's. */
+const RULE_KEYS: readonly AutomationKey[] = [...AUTOMATION_READ_KEYS, ...Object.values(AUTOMATION_ACTION_KEYS).flat(), INTEGRATIONS_SAVE_KEY, DELEGATE_SAVE_KEY, ...conditionKeysFor({ goalId: ['any'] })];
 
 /** What the Automations pages offer the viewer: the predicates the usecases assert, so a page never offers what a save would refuse. */
 export function automationPageAffordances(ctx: AutomationViewer): AutomationPageAffordances {

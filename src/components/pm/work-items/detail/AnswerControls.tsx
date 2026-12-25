@@ -44,7 +44,7 @@ export function PinnedAnswer({ item, row, canEdit }: { item: WorkItemDetailData;
             <p className="text-xs text-content-muted">
                 {memberLabel(byId.get(answer.authorUserId)) ?? tAnswer('detail.formerMember')} · {formatDateTime(answer.createdAt)}
             </p>
-            <ItemRichText document={answer.body} mentions={answer.mentions} />
+            <ItemRichText document={answer.body} mentions={answer.mentions} askedAgent={answer.askedAgent} />
             {canEdit && <Button id={`pm-clear-answer-${item.id}`} variant="ghost" size="sm" text={tAnswer('answer.clear')} onClick={() => mutations.clearAnswer(row, answer)} />}
         </section>
     );
