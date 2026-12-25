@@ -1,7 +1,6 @@
 /**
  * A PM team's workflow states (Islestone module A2; Islestone's
- * `workflow-state.ts`, same licensor; reviews' Done check and automation
- * events join with A13 and A33).
+ * `workflow-state.ts`, same licensor).
  *
  *   - A state's category is fixed at creation (the trigger
  *     `pm.workflow_state_category_immutable` refuses a change from any writer).
@@ -25,6 +24,7 @@ import { ConflictError, badRequest, notFound } from '@/lib/errors/types';
 import { runInPmContext, runInPmReadContext } from '@/lib/pm/db-context';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 
+import { recordWorkItemEvent } from './automation-events';
 import { placeAmong, type Position } from './placement';
 import { assertReviewAllowsDoneInState } from './work-item-review-defaults';
 import { endOpenRoundsInState } from './work-item-review-engine';
@@ -187,5 +187,13 @@ async function moveItemsBetweenStates(
     // `startedAt` is set only where none is (the first move into STARTED).
     const { startedAt: _first, ...effects } = stateTransitionEffects(from.category, to.category, { startedAt: now }, now);
     void _first;
-    return TeamRepository.moveItemsToState(db, ctx, from.id, { id: to.id, category: to.category }, effects, to.category === 'STARTED' ? now : null, locked);
+    // The live items as they are before the move, each its own automation event
+    // (A35a): the audit trail has the state's one entry. Every project's items:
+    // who deletes a state moves them all.
+    const live = await WorkItemRepository.listByIds(db, ctx, { kind: 'ALL' }, locked);
+    const moved = await TeamRepository.moveItemsToState(db, ctx, from.id, { id: to.id, category: to.category }, effects, to.category === 'STARTED' ? now : null, locked);
+    for (const item of live) {
+        recordWorkItemEvent(db, ctx, 'WORK_ITEM_STATE_CHANGED', item, { fromStateId: from.id, toStateId: to.id, fromCategory: from.category, toCategory: to.category });
+    }
+    return moved;
 }

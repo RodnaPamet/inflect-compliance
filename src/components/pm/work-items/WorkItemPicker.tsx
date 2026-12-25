@@ -17,19 +17,22 @@ import { listQueryString } from './data/list-filters';
 export function WorkItemPicker({
     id,
     excludeId,
+    projectId,
     value,
     onChange,
     label,
 }: {
     id?: string;
     excludeId?: string;
+    /** Only this project's items (a failed check's, A33c). */
+    projectId?: string;
     value: { id: string; label: string } | null;
     onChange: (item: { id: string; label: string } | null) => void;
     label?: string;
 }) {
     const t = useTranslations('modules.pm.workItems');
     const [search, setSearch] = useState('');
-    const { data, isLoading } = useTenantSWR<WorkItemPage>(`/pm/work-items?${listQueryString({ q: search }, { limit: '20' })}`);
+    const { data, isLoading } = useTenantSWR<WorkItemPage>(`/pm/work-items?${listQueryString({ q: search, ...(projectId ? { projectId } : {}) }, { limit: '20' })}`);
     const options = useMemo<ComboboxOption[] | undefined>(() => data?.items.filter((i) => i.id !== excludeId).map((i) => ({ value: i.id, label: `${i.key} ${i.title}` })), [data, excludeId]);
     return (
         <Combobox

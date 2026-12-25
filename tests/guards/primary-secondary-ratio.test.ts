@@ -40,7 +40,6 @@
  */
 import * as fs from "fs";
 import * as path from "path";
-import * as ts from "typescript";
 
 const ROOT = path.resolve(__dirname, "../..");
 const SCAN_DIR = "src/app";
@@ -92,11 +91,7 @@ function walk(dir: string): string[] {
  * every `<Button` the walker sees is the shared one and this default
  * applies to all of them (verified by grep when #2379 landed).
  */
-import {
-    possibleVariants,
-    tallyFile,
-    type Tally,
-} from "../helpers/button-variant-census";
+import { tallyFile, type Tally } from "../helpers/button-variant-census";
 
 // Counts come from parsing every scanned file as TSX and walking its
 // `<Button>` JSX open tags (an open tag can span several lines when props
@@ -756,33 +751,39 @@ const MIN_SECONDARY_TO_PRIMARY_RATIO = 1.55;
 // 2026-12-22 (243 -> 244): ERP's correction approval (P16.H). "Turn on" is the
 // page's one act; the confirmation it opens is the shared dialog's own button.
 //
-// 2026-12-22 (244 -> 245): CRM's lost invoice recovery (P13 follow-up). One
+// 2026-12-22 — Inflect Business P22 employment records: 244 -> 254. Ten are
+// earned. The commits: the shared employment dialog's submit (HrDialog, which
+// every contract, statutory and register act uses), and the record-absence,
+// record-shift, plan-shifts, reopen-month and request-leave dialogs, one each.
+// The one act of a page: "Employment" on the register, "Leave" on the team
+// page, "Record start" on an employment ready to start, and "Approve month" on
+// a month with nothing in its way. The attendance tabs' "Shift" and "Absence"
+// triggers, every row act and every step are secondary or ghost.
+// 2026-12-22 (254 -> 257): Inflect Business P17 VAT and VIES screens. Three
+// primaries are earned: the confirm button of the one frame every tax dialog
+// shares, "Record" on the documents view and "Return" on the returns view.
+// Every step on a return's page is secondary and opens its dialog.
+//
+// 2026-12-22 — Inflect Business P18 asset, close and statement screens:
+// 257 -> 270. Thirteen primaries are earned, never two on one view: the
+// confirm button of the one dialog frame each of the three areas has; the
+// create of each list ("Asset", "Class" and "Depreciation" in the register,
+// "Close" and "Reopening" on the close page, "Statements", "Profile" and
+// "Prior year" on the statements page); "Entry" on a close's entries; and the
+// one next step of a statement set's page. Approve and reject are secondary
+// and open their dialog.
+//
+// 2026-12-25 (270 -> 271): CRM's lost invoice recovery (P13 follow-up). One
 // primary is earned: "Record invoice" in the recovery dialog, its one commit
 // and last action. The notice's trigger that opens it is secondary, and the
 // dialog's cancel is ghost.
 //
-// 2026-12-22 — Inflect Business P20.3c ERP bank overview and account:
-// 245 -> 252. Seven primaries are earned: "Bank account" on the overview, the
-// page's one create; "Statement" and "Bank feed", each the one create of its
-// own tab; and the commit of each of the four dialogs (connect an account,
-// check then import a file, save a reading profile, connect a feed).
-// 2026-12-22 — Inflect Business P20.3d ERP bank transactions and matches:
-// 252 -> 255. Three primaries are earned: "Propose match" on the first
-// suggestion a person can act on (every later one is secondary), "Propose
-// match" in the match-by-hand dialog, and the step dialog's confirm, its one
-// commit. The match sheet's "Approve", "Reject", "Unmatch" and the two
-// unmatch decisions are secondary; each opens its dialog.
-//
-// 2026-12-22 — Inflect Business P21.4 ERP payments and cash: 255 -> 274.
-// Nineteen primaries are earned. Seven are the one create of their page:
-// "Payment batch", "Amount", "Payee" and "Limit" under Payments, and "Cash box",
-// "Voucher" and "Count" under Cash. Twelve are the one commit of a dialog: a
-// batch, an amount, a payee, a limit, a cash box, a voucher and a count; the
-// step dialog of a batch (red when the step cancels it), the one a payee, an
-// amount and a limit share, and a cash box's; a voucher's decision and a
-// count's review. Every step a sheet offers is secondary and opens its dialog;
-// a batch page's next step is the shared ActionCluster's, not counted here.
-const MAX_PRIMARY_COUNT = 274;
+// 2026-12-22 — Inflect Business P23 payroll: 271 -> 273. Two are earned: "Pay
+// run" on the list of pay runs, its one create, and the one next step of a pay
+// run (hand over, then approve, then enter in the ledger; never two at once).
+// Every dialog commits through the shared employment dialog counted above, and
+// the setup panels' and the person page's triggers are secondary.
+const MAX_PRIMARY_COUNT = 273;
 
 const SCANNED_FILES = walk(path.join(ROOT, SCAN_DIR));
 

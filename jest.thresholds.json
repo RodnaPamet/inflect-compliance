@@ -1,12 +1,12 @@
 {
   "global": {
-    "branches": 79,
+    "branches": 85,
     "functions": 81,
     "lines": 87,
     "statements": 85
   },
   "./src/app-layer/usecases/": {
-    "branches": 79,
+    "branches": 85,
     "functions": 81,
     "lines": 88,
     "statements": 87
@@ -18,13 +18,13 @@
     "statements": 92
   },
   "./src/app-layer/events/": {
-    "branches": 75,
+    "branches": 85,
     "functions": 60,
     "lines": 78,
     "statements": 77
   },
   "./src/lib/": {
-    "branches": 78,
+    "branches": 85,
     "functions": 81,
     "lines": 89,
     "statements": 88

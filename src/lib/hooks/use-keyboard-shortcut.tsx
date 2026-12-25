@@ -271,6 +271,12 @@ export function KeyboardShortcutProvider({
     useEffect(() => {
         const onKeyDown = (event: KeyboardEvent) => {
             if (listenersRef.current.size === 0) return;
+            // An Escape that an overlay already took: a dialog or a sheet closes
+            // on it before this listener runs, so by now no overlay is left to
+            // see. A page's own Escape must not run as well; without this,
+            // closing a dialog also cleared the page's filters. A shortcut
+            // scoped to the overlay still hears it.
+            const escapeTaken = event.key === 'Escape' && event.defaultPrevented;
 
             const overlayOpen = isOverlayOpen();
             const editableTarget = isEditableTarget(event.target);
@@ -282,7 +288,7 @@ export function KeyboardShortcutProvider({
                 if (!opts.enabled) continue;
                 if (editableTarget && !opts.allowInInputs) continue;
                 if (
-                    overlayOpen &&
+                    (overlayOpen || escapeTaken) &&
                     opts.scope === 'global' &&
                     !opts.allowWhenOverlayOpen
                 ) {

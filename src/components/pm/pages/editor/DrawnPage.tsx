@@ -18,6 +18,7 @@ import { InlineNotice } from '@/components/ui/inline-notice';
 
 import { drawableContent } from './drawable-content';
 import { drawnPageExtensions } from './page-extensions';
+import { PageImagesProvider } from './page-images';
 import { ReferenceProvider } from './references';
 import './page-text.css';
 
@@ -40,7 +41,9 @@ export default function DrawnPage({ pageId, content, label, openToggles = false 
     return (
         <ReferenceProvider editor={editor} pageId={pageId}>
             {drawable.leftOut && <InlineNotice variant="warning">{t('leftOut')}</InlineNotice>}
-            <EditorContent editor={editor} />
+            <PageImagesProvider editor={editor} pageId={pageId}>
+                <EditorContent editor={editor} />
+            </PageImagesProvider>
         </ReferenceProvider>
     );
 }

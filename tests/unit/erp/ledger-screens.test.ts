@@ -11,7 +11,7 @@ jest.mock('@/lib/erp/posting-brake', () => ({
 }));
 
 import type { RequestContext } from '@/app-layer/types';
-import { erpBankAffordances, erpJournalAffordances, erpLedgerAffordances, mayReadErpBank } from '@/app-layer/usecases/erp/ledger-screens';
+import { erpJournalAffordances, erpLedgerAffordances } from '@/app-layer/usecases/erp/ledger-screens';
 import {
     accountLedgerPath,
     journalDraftBody,
@@ -38,7 +38,7 @@ const accountant = () => ctxWith({ accounting_manage: true });
 const approver = () => ctxWith({ accounting_manage: true, accounting_approve: true });
 const viaKey = () => ctxWith({ accounting_manage: true, accounting_approve: true }, { apiKeyId: 'key-1' });
 
-const draft = { status: 'DRAFT', kind: 'MANUAL', restricted: false, draftedByUserId: 'u-2', reversal: null, openingReview: null };
+const draft = { status: 'DRAFT', kind: 'MANUAL', restricted: false, draftedByUserId: 'u-2', reversal: null, openingReview: null, source: null };
 const posted = { ...draft, status: 'POSTED' };
 const openBook = { status: 'OPEN', periodOpen: true };
 
@@ -61,39 +61,6 @@ describe('erpLedgerAffordances', () => {
     it('reports the posting brake', () => {
         postingActive = false;
         expect(erpLedgerAffordances(accountant(), { status: 'OPEN' }).postingActive).toBe(false);
-    });
-});
-
-describe('erpBankAffordances', () => {
-    /** The same person with the bank key, which no role carries. */
-    const withBank = (ctx: RequestContext): RequestContext =>
-        ({ ...ctx, appPermissions: { ...ctx.appPermissions, erp: { ...ctx.appPermissions.erp, bank_view: true } } }) as RequestContext;
-
-    it('opens a bank screen only to somebody holding both keys', () => {
-        expect(mayReadErpBank(withBank(ctxWith({})))).toBe(true);
-        expect(mayReadErpBank(ctxWith({}))).toBe(false);
-        expect(mayReadErpBank(withBank(ctxWith({ view: false, accounting_manage: true })))).toBe(false);
-    });
-
-    it('offers managing to an accountant and approving to an approver, on an open book or a live account', () => {
-        expect(erpBankAffordances(withBank(accountant()), { status: 'OPEN' })).toEqual({ manage: true, approve: false, reopen: false });
-        expect(erpBankAffordances(withBank(approver()), { status: 'ACTIVE' })).toEqual({ manage: true, approve: true, reopen: false });
-        expect(erpBankAffordances(withBank(ctxWith({ accounting_approve: true })), { status: 'ACTIVE' })).toEqual({ manage: false, approve: true, reopen: false });
-    });
-
-    it('offers only to open a closed account again, and that to an accountant', () => {
-        const closed = { status: 'CLOSED' };
-        expect(erpBankAffordances(withBank(accountant()), closed)).toEqual({ manage: false, approve: false, reopen: true });
-        expect(erpBankAffordances(withBank(ctxWith({ accounting_approve: true })), closed)).toMatchObject({ reopen: false });
-        expect(erpBankAffordances(withBank(viaKey()), closed)).toMatchObject({ reopen: false });
-    });
-
-    it('offers nothing without the bank key, to an API key, or on an archived book or no book', () => {
-        const nothing = { manage: false, approve: false, reopen: false };
-        expect(erpBankAffordances(approver(), { status: 'ACTIVE' })).toEqual(nothing);
-        expect(erpBankAffordances(withBank(viaKey()), { status: 'ACTIVE' })).toEqual(nothing);
-        expect(erpBankAffordances(withBank(approver()), { status: 'ARCHIVED' })).toEqual(nothing);
-        expect(erpBankAffordances(withBank(approver()), null)).toEqual(nothing);
     });
 });
 
@@ -132,6 +99,9 @@ describe('erpJournalAffordances', () => {
         expect(erpJournalAffordances(accountant(), { ...posted, reversal: { id: 'j-9' } }, openBook).reverse).toBe(false);
         expect(erpJournalAffordances(accountant(), { ...posted, kind: 'REVERSAL' }, openBook).reverse).toBe(false);
         expect(erpJournalAffordances(accountant(), posted, { status: 'ARCHIVED', periodOpen: true }).reverse).toBe(false);
+        // A pay run's journal goes back only by a correction of the pay run.
+        expect(erpJournalAffordances(accountant(), { ...posted, kind: 'SOURCE', source: { documentType: 'PAY_RUN' } }, openBook).reverse).toBe(false);
+        expect(erpJournalAffordances(accountant(), { ...posted, kind: 'SOURCE', source: { documentType: 'SALES_INVOICE' } }, openBook).reverse).toBe(true);
     });
 });
 

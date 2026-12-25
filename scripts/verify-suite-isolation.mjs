@@ -2,7 +2,7 @@
 /**
  * VERIFY THAT AN INTEGRATION SUITE CAN RUN ALONE (#3336).
  *
- * `--shard=K/N` is a deterministic hash over FILE PATHS, so adding or removing
+ * `--shard=K/N` is a function of the FILE LIST, so adding or removing
  * any test file re-partitions every shard and changes which suites share a
  * database and in what order. A suite that depends on a sibling — for a row it
  * never created, or for an `AuditLog` table that happens to be empty — then

@@ -21,7 +21,8 @@
  * being deleted.
  *
  * The watchers hear that the item was answered, and that an answer was
- * cleared (A12b). The automation event arrives with A35.
+ * cleared (A12b). A state the mark moves the item to is an automation event
+ * (A35a); the mark itself is none, as in Islestone.
  */
 import { logEvent } from '@/app-layer/events/audit';
 import { planAnswerMark } from '@/app-layer/domain/pm/work-item-answer';

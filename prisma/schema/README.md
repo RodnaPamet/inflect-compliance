@@ -37,7 +37,7 @@ current Prisma 5.22.0 it is opt-in.
 | `trust-center.prisma` | TrustCenter + TrustCenterDocument + access requests |
 | `agentic.prisma` | AgentProposal + WorkflowRun/WorkflowStep |
 | `analytics.prisma` | ComplianceSnapshot + CompliancePostureSummary |
-| `knowledge.prisma` | KnowledgeChunk + KnowledgeChunkEmbedding — Layer 4's chunk text (encrypted) and pgvector embeddings (vector store Phase 1) |
+| `knowledge.prisma` | KnowledgeChunk + KnowledgeChunkEmbedding — Layer 4's chunk text (encrypted) and pgvector embeddings (vector store Phase 1); KnowledgeVault + KnowledgeNote — the notes vault (encrypted folders, paths and text) |
 | `evals.prisma` | EvalNightlySwitch — the platform-level (no tenantId) on/off state of the LLM evaluation nightlies (owner decision 2026-11-27) |
 | `comments.prisma` | Comment — discussion threads on controls, evidence, findings and audit checklist items, one composite FK per kind of item (#6037) |
 | `modules.prisma` | OrganizationModuleGrant, TenantModuleOptOut — the CRM and ERP modules granted to an organization (platform operator only) and switched off for one of its workspaces (organization admin), read for access only by `src/lib/server/module-grants.server.ts` (Inflect Business P02.1) |

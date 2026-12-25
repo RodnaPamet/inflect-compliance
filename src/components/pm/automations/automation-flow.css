@@ -1,0 +1,73 @@
+/*
+ * The flow view's theme (Islestone module A36d; Islestone's
+ * `automation-flow.css`, sub-phase 5.1c, same licensor): React Flow's `--xy-*`
+ * variables mapped to the product's tokens, so both themes (`data-theme`) follow
+ * `src/styles/tokens.css`.
+ *
+ * Unlayered: React Flow's own stylesheet is, and an unlayered rule beats every
+ * layered one. Every rule is keyed on the flow view's `data-pm-automation-flow`, as
+ * the process canvas's are on its own attribute, and reaches only what React Flow
+ * draws inside it, so none competes with a `className` utility
+ * (`globals-css-recipes-are-layered.test.ts`).
+ *
+ * The attribution React Flow draws stays where it puts it and stays visible
+ * (Islestone's owner decision 613; `xyflow-attribution-is-shown.test.ts`); only its
+ * colour is a token.
+ */
+
+[data-pm-automation-flow] {
+    --xy-background-color: var(--bg-page);
+    --xy-background-pattern-color: var(--border-subtle);
+    --xy-edge-stroke: var(--content-muted);
+    --xy-edge-stroke-selected: var(--content-emphasis);
+    --xy-edge-stroke-width: 1.5;
+    --xy-connectionline-stroke: var(--brand-default);
+    --xy-connectionline-stroke-width: 2;
+    --xy-edge-label-background-color: var(--bg-default);
+    --xy-edge-label-color: var(--content-default);
+    --xy-handle-background-color: var(--bg-default);
+    --xy-handle-border-color: var(--border-emphasis);
+    --xy-controls-button-background-color: var(--bg-default);
+    --xy-controls-button-background-color-hover: var(--bg-muted);
+    --xy-controls-button-color: var(--content-default);
+    --xy-controls-button-color-hover: var(--content-emphasis);
+    --xy-controls-button-border-color: var(--border-subtle);
+    --xy-attribution-background-color: var(--bg-default);
+}
+
+[data-pm-automation-flow] .react-flow__attribution a {
+    color: var(--content-muted);
+}
+
+[data-pm-automation-flow] .react-flow__handle {
+    width: 12px;
+    height: 12px;
+    border-width: 2px;
+}
+
+[data-pm-automation-flow] .react-flow__handle.pm-flow-handle--otherwise {
+    border-style: dashed;
+}
+
+[data-pm-automation-flow] .react-flow__handle.connectingto.valid,
+[data-pm-automation-flow] .react-flow__handle.connectionindicator:hover {
+    border-color: var(--brand-default);
+}
+
+[data-pm-automation-flow] .pm-flow-edge--otherwise path.react-flow__edge-path {
+    stroke-dasharray: 6 4;
+}
+
+[data-pm-automation-flow] .pm-flow-edge--pending path.react-flow__edge-path {
+    stroke: var(--brand-default);
+    opacity: 0.6;
+}
+
+[data-pm-automation-flow] .pm-flow-edge--refused path.react-flow__edge-path {
+    stroke: var(--content-error);
+    stroke-dasharray: 2 4;
+}
+
+[data-pm-automation-flow] .pm-flow-edge--refused .react-flow__edge-text {
+    fill: var(--content-error);
+}

@@ -81,6 +81,16 @@ export class MilestoneRepository {
     }
 
     /** The named milestones (a calendar's `milestoneId` filter, A17), at most as many as named. */
+    /** Milestones of live, unarchived projects due on a day of the window, the latest first; one project's for its own rule (A36a). */
+    static async dueForAutomation(db: PrismaTx, ctx: Ctx, window: { from: Date; to: Date }, projectId: string | null, take: number) {
+        return db.milestone.findMany({
+            where: { tenantId: ctx.tenantId, dueDate: { gte: window.from, lte: window.to }, ...(projectId ? { projectId } : {}), project: { deletedAt: null, archivedAt: null } },
+            orderBy: [{ dueDate: 'desc' }, { id: 'asc' }],
+            take,
+            select: { id: true, projectId: true, dueDate: true },
+        });
+    }
+
     static async byIds(db: PrismaTx, ctx: Ctx, ids: readonly string[]): Promise<MilestoneRow[]> {
         if (ids.length === 0) return [];
         return db.milestone.findMany({
@@ -101,6 +111,19 @@ export class MilestoneRepository {
             select: { id: true },
         });
         return hit !== null;
+    }
+
+    /** The project's milestone of exactly this name, if any (an import reuses it, A39d). */
+    static async idByName(db: PrismaTx, ctx: Ctx, projectId: string, name: string): Promise<string | null> {
+        const hit = await db.milestone.findFirst({ where: { tenantId: ctx.tenantId, projectId, name }, select: { id: true } });
+        return hit?.id ?? null;
+    }
+
+    /** Which of these milestones the project still holds (an import's records of the ones it made or met, A39d). */
+    static async heldIds(db: PrismaTx, ctx: Ctx, projectId: string, ids: readonly string[]): Promise<Set<string>> {
+        if (ids.length === 0) return new Set();
+        const rows = await db.milestone.findMany({ where: { tenantId: ctx.tenantId, projectId, id: { in: [...ids] } }, take: ids.length, select: { id: true } });
+        return new Set(rows.map((r) => r.id));
     }
 
     static async lastSortKey(db: PrismaTx, ctx: Ctx, projectId: string): Promise<string | null> {

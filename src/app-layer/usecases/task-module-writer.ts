@@ -9,6 +9,7 @@ import type { RequestContext } from '@/app-layer/types';
 import type { PrismaTx } from '@/lib/db-context';
 import { forbidden, notFound } from '@/lib/errors/types';
 import type { GrantedModuleId } from '@/lib/modules/gate';
+import { taskAudiencesOf, taskAudiencesSetting, type TaskAudience } from '@/lib/modules/task-audiences';
 
 /**
  * Name the module as this transaction's task writer, after checking the
@@ -23,4 +24,27 @@ export async function bindModuleTaskWriter(db: PrismaTx, ctx: RequestContext, mo
         throw forbidden('A module task is changed by a person.', { reason: 'MODULE_TASK_NEEDS_PERSON' });
     }
     await db.$executeRawUnsafe(`SELECT set_config('app.task_writer_module', $1, true)`, moduleId);
+}
+
+/**
+ * Run a module's own task work on one audience's tasks, whoever is acting
+ * (Inflect Business P22). A step follows its record: when an approver who does
+ * not manage employment accepts a register record, or somebody without the
+ * payroll key restricts an employment, its tasks must still be settled or
+ * moved. The audience is bound for `work` alone and put back after it, so
+ * nothing `work` does not return is readable to the caller.
+ */
+export async function withModuleTaskAudienceInTx<T>(
+    db: PrismaTx,
+    ctx: RequestContext,
+    audiences: readonly TaskAudience[],
+    work: () => Promise<T>,
+): Promise<T> {
+    const own = taskAudiencesOf(ctx);
+    const bind = (to: readonly TaskAudience[]) =>
+        db.$executeRawUnsafe(`SELECT set_config('app.task_audiences', $1, true)`, taskAudiencesSetting(to));
+    await bind([...own, ...audiences]);
+    const done = await work();
+    await bind(own);
+    return done;
 }

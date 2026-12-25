@@ -42,8 +42,6 @@
  *
  * Audit entries name ids, the channel and booleans, never a name, address,
  * title, text or answer.
- *
- * Not yet ported, with its area: the automation events (A35).
  */
 import { createHash, randomBytes, randomInt } from 'node:crypto';
 
@@ -69,6 +67,7 @@ import { requesterAddressHash } from '@/lib/pm/intake/requester-address';
 import { cleanRequesterName } from '@/lib/pm/intake/requester-name';
 import { readHeldModules, type ModuleGrantTenant } from '@/lib/server/module-grants.server';
 
+import { recordAutomationEvent } from './automation-events';
 import { ringIntakeReceived } from './bells';
 import { cleanText, cleanTitle, enqueueRequesterNotices, storedAnswersOf } from './intake-request';
 import { inIntakeWriteQueue } from './intake-write-queue';
@@ -339,6 +338,12 @@ export async function submitPublicIntakeRequest(publicId: string, raw: unknown, 
                     updatesRequested,
                     addressConfirmedBefore: confirmedBefore,
                 },
+            });
+            recordAutomationEvent(db, ctx, {
+                event: 'INTAKE_REQUEST_RECEIVED',
+                entityId: row.id,
+                stableKey: row.id,
+                data: { projectId: form.projectId, channel: 'PUBLIC_FORM', status: 'PENDING', formId: form.id, workItemId: null, declineReason: null },
             });
             ringIntakeReceived(db, ctx, row, form.projectKeyPrefix);
             if (confirmToken && address) {

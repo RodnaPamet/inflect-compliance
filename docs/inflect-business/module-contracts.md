@@ -86,8 +86,8 @@ stays isolated, and what each module may assume about the others.
   laid down (`withHeldModules`, applied by `resolveTenantContext` and an API
   key's context). So `requirePermission`, every usecase check and every page
   read a module key as false there, an OWNER's payroll grant included. Each
-  module's agent tools (`src/lib/modules/<root>/agent-tools.ts`, empty until a
-  module ships one) are joined to the tool registry only for a request holding
+  module's agent tools (`src/lib/modules/<root>/agent-tools.ts`, ERP's still
+  empty) are joined to the tool registry only for a request holding
   the module (`moduleReadToolsFor`), and each must name a key of its own
   module.
 - **A module's background work follows the module (P02.3).** A job named for
@@ -468,7 +468,10 @@ reversal does and does not license is in
   module adds its own task, to-do, follow-up, checklist-item or approval-step
   model: CRM follow-ups (P05), automation-created tasks (P11), the period-close
   checklist (P18), payment approvals (P21), employment steps (P22), stock
-  counts (P25) and the cutover checklist (P27) are all tasks.
+  counts (P25) and the cutover checklist (P27) are all tasks. In P18 the work
+  of each checklist line is a task linked to it (`CLOSE_ITEM`); the line itself
+  (`ErpCloseItem`) is not one: it keeps the reading that was signed and who
+  signed it, with no assignee and no due date.
 - **One module runs a separate engine, by decision.** The Islestone module
   keeps Islestone's work-item engine (`WorkItem`, its projects, workflow
   states, relations, cycles, milestones, reviews and the transition record).
@@ -559,6 +562,18 @@ agent builder with admin configuration, not the compliance agent register.
   for the first module tool (P11): the build-wide tool lists that describe a
   Managed Agents agent and the harness register (`agent-profile-provision.ts`,
   `tool-definitions.ts`, `harness-tools.ts`) list built-in tools only.
+- **Proposing** (P11.3c3; a change of a record since the PM module's 6.2b). A
+  module declares its proposal actions in
+  `src/lib/modules/<root>/agent-proposals.ts` (`ModuleProposalAction`), and the
+  one queue stores, shows and approves them. `prepare` reads what an item names
+  as the agent may see it, asking only keys that read, because an agent's key
+  holds no other; the person the agent acts for is asked `permissionKey` by the
+  tool, and the approver by the queue. `reviewFields` gives a line's `before`
+  where a record changes, and the review shows both sides. `check` refuses,
+  before the approval is recorded, what `apply` would refuse after it: a record
+  gone or changed since leaves the proposal waiting to be rejected. A module
+  whose readers are fewer than the module's holders names a key in
+  `MODULE_PROPOSALS_KEY`, and nobody without it reads its proposals.
 
 ### D14. Module, organization, workspace
 
@@ -606,8 +621,9 @@ Owner decision U20, 2026-12-13: an OWNER or ADMIN does not see payroll, bank
 or treasury data by default; a person needs the matching key, granted
 explicitly, with an audit row.
 
-- **No role holds them.** `erp.payroll_view`, `erp.bank_view` and
-  `erp.treasury_view` (`RESTRICTED_PERMISSION_KEYS` in
+- **No role holds them.** `erp.payroll_view`, `erp.bank_view`,
+  `erp.treasury_view` and `erp.medical_view` (medical details of an absence,
+  P22) (`RESTRICTED_PERMISSION_KEYS` in
   `src/lib/permissions.ts`) are false for every built-in role, OWNER and ADMIN
   stated explicitly. A custom role cannot carry them: saving one that sets a
   restricted key is refused, and the parser never reads one from a stored

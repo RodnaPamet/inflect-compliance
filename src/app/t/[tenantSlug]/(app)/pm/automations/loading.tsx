@@ -1,0 +1,13 @@
+import { getTranslations } from 'next-intl/server';
+
+import { SkeletonDataTable } from '@/components/ui/skeleton';
+
+/** The loading skeleton of the Automations page (Islestone module A35e). */
+export default async function PmAutomationsLoading() {
+    const t = await getTranslations('modules');
+    return (
+        <div role="status" aria-live="polite" aria-busy="true" aria-label={t('pm.automations.loadingAria')} className="space-y-section animate-fadeIn">
+            <SkeletonDataTable />
+        </div>
+    );
+}

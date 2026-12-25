@@ -8,9 +8,9 @@
 import * as Y from 'yjs';
 
 import { bindCanvas, type CanvasBinding, type CanvasRecordLike } from '@/lib/pm/canvas/yjs-binding';
-import { CANVAS_LIMITS, CANVAS_META_MAP, CANVAS_META_TLDRAW_SCHEMA, CANVAS_RECORDS_MAP } from '@/lib/pm/canvas/schema';
+import { CANVAS_LIMITS, CANVAS_META_MAP, CANVAS_META_TLDRAW_SCHEMA, CANVAS_RECORDS_MAP, canvasRecordForStore } from '@/lib/pm/canvas/schema';
 import { headlessCanvasStore, type HeadlessCanvasStore } from '../../../helpers/pm-canvas-store';
-import { ARROW, BINDING_END, BINDING_START, FRAME, GEO, NOTE, richText, TEXT } from '../../../fixtures/pm-canvas/records';
+import { ARROW, BINDING_END, BINDING_START, FRAME, GEO, IMAGE, IMAGE_ASSET, NOTE, richText, TEXT } from '../../../fixtures/pm-canvas/records';
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 
@@ -66,6 +66,21 @@ describe('bindCanvas', () => {
         await flush();
         expect(b.store.has(GEO.id)).toBe(false);
         expect(b.store.drawing()).toEqual(a.store.drawing());
+    });
+
+    it("carries an image with its asset, whose file each store and the document name in their own form (A32h)", async () => {
+        const a = client();
+        const b = client();
+        relay(a.doc, b.doc);
+        put(a, canvasRecordForStore(IMAGE_ASSET), IMAGE);
+        await flush();
+        expect(a.doc.getMap(CANVAS_RECORDS_MAP).get(IMAGE_ASSET.id)).toEqual(IMAGE_ASSET);
+        expect(b.store.get(IMAGE_ASSET.id)).toMatchObject({ props: { src: 'asset:att_1' } });
+        expect(b.store.drawing()).toEqual(a.store.drawing());
+        // An asset with an address never reaches the document, nor another person's canvas.
+        put(a, { ...IMAGE_ASSET, id: 'asset:far', props: { ...IMAGE_ASSET.props, src: 'https://elsewhere.example/x.png' } });
+        await flush();
+        expect({ doc: a.doc.getMap(CANVAS_RECORDS_MAP).has('asset:far'), own: a.store.has('asset:far'), other: b.store.has('asset:far') }).toEqual({ doc: false, own: false, other: false });
     });
 
     it('converges after interleaved offline edits', async () => {

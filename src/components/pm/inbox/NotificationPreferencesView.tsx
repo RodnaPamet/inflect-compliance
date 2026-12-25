@@ -8,7 +8,8 @@
  * the server: the choices each kind offers, the person's choice or the
  * default, and where the workspace's settings cap it, as a disabled control
  * with the reason. A change is saved at once. Calendar sync's section (A18c) is
- * its own part, loaded only where the server offers it.
+ * its own part, loaded only where the server offers it, and so is the way to the
+ * person's linked accounts (A38d).
  */
 import type { EmailDelivery } from '@prisma/client';
 import { useTranslations } from 'next-intl';
@@ -24,14 +25,18 @@ import { useNotificationPreferences } from './use-notification-preferences';
 
 const CalendarSyncSection = dynamic(() => import('@/components/pm/calendar-sync/CalendarSyncSection').then((m) => m.CalendarSyncSection), { ssr: false });
 
+const ChatAccountsLink = dynamic(() => import('@/components/pm/chat/ChatAccountsLink').then((m) => m.ChatAccountsLink), { ssr: false });
+
 export interface NotificationPreferencesViewProps {
     initial: PreferencesData;
     /** The person may connect a calendar here: what connecting one ended with, if they just came back from it. `null` offers nothing. */
     calendarSync?: { outcome: string | null } | null;
+    /** The person may link a Slack account here. */
+    linkedAccounts?: boolean;
     back?: { smart: true };
 }
 
-export function NotificationPreferencesView({ initial, calendarSync, back }: NotificationPreferencesViewProps) {
+export function NotificationPreferencesView({ initial, calendarSync, linkedAccounts, back }: NotificationPreferencesViewProps) {
     const t = useTranslations('modules.pm.inbox');
     const { rows, loadFailed, saving, save } = useNotificationPreferences(initial);
 
@@ -46,26 +51,28 @@ export function NotificationPreferencesView({ initial, calendarSync, back }: Not
                 <p>{t('preferences.digestHelp')}</p>
                 <p>{t('preferences.immediateHelp')}</p>
             </div>
-            {/* Positioned, so the last column's hidden heading is scrolled with the table and never widens a phone's page. */}
-            <div className="relative overflow-x-auto">
-                <table className="w-full text-sm" aria-label={t('preferences.tableLabel')}>
-                    <thead>
-                        <tr className="text-left text-xs text-content-muted">
-                            <th scope="col" className="py-2 pr-default font-medium">
+            {/*
+              * Three columns are wider than a phone once the kinds have long names, so
+              * there a row is the kind, then its bell and its email under it, each with
+              * its column's name. The roles are written out because a browser may drop a
+              * table's own when its rows are laid out as something else.
+              */}
+            <div className="relative">
+                <table role="table" className="w-full text-sm max-sm:block" aria-label={t('preferences.tableLabel')}>
+                    <thead role="rowgroup" className="max-sm:sr-only">
+                        <tr role="row" className="text-left text-xs text-content-muted">
+                            <th scope="col" role="columnheader" className="py-2 pr-default font-medium">
                                 {t('preferences.col.type')}
                             </th>
-                            <th scope="col" className="py-2 pr-default font-medium">
+                            <th scope="col" role="columnheader" className="py-2 pr-default font-medium">
                                 {t('preferences.col.inApp')}
                             </th>
-                            <th scope="col" className="py-2 pr-default font-medium">
+                            <th scope="col" role="columnheader" className="py-2 font-medium">
                                 {t('preferences.col.email')}
-                            </th>
-                            <th scope="col" className="py-2 font-medium">
-                                <span className="sr-only">{t('preferences.reset')}</span>
                             </th>
                         </tr>
                     </thead>
-                    <tbody>
+                    <tbody role="rowgroup" className="max-sm:block">
                         {rows.map((row) => (
                             <PreferenceRow key={row.type} row={row} busy={saving === row.type} onSave={save} />
                         ))}
@@ -73,6 +80,7 @@ export function NotificationPreferencesView({ initial, calendarSync, back }: Not
                 </table>
             </div>
             {calendarSync && <CalendarSyncSection outcome={calendarSync.outcome} />}
+            {linkedAccounts && <ChatAccountsLink />}
         </DashboardLayout>
     );
 }
@@ -86,43 +94,56 @@ function PreferenceRow({ row, busy, onSave }: { row: PreferenceRowData; busy: bo
     const withBell = (on: boolean): EmailDelivery => (!on && row.email === 'DAILY' && PREFERENCE_RULES[row.type].digest === 'bells' ? 'OFF' : row.email);
 
     return (
-        <tr className="border-t border-border-subtle align-top" data-testid={`pm-preference-${row.type}`}>
-            <th scope="row" className="py-2 pr-default text-left font-medium text-content-emphasis">
+        <tr role="row" className="border-t border-border-subtle align-top max-sm:block max-sm:space-y-tight max-sm:py-3" data-testid={`pm-preference-${row.type}`}>
+            <th scope="row" role="rowheader" className="py-2 pr-default text-left font-medium text-content-emphasis max-sm:block max-sm:p-0">
                 {label}
                 {row.isDefault && <span className="ml-1 text-xs font-normal text-content-muted">({t('preferences.defaultMark')})</span>}
             </th>
-            <td className="py-2 pr-default">
-                <Switch
-                    id={`pm-preference-bell-${row.type}`}
-                    checked={row.effectiveInApp}
-                    disabled={busy || row.inAppCap === 'WORKSPACE_MUTED'}
-                    onCheckedChange={(on) => void onSave({ type: row.type, inApp: on, email: withBell(on) })}
-                    aria-label={t('preferences.inAppFor', { type: label })}
-                />
+            <td role="cell" className="py-2 pr-default max-sm:block max-sm:p-0">
+                <div className="flex items-center gap-tight">
+                    <PhoneColumnName name={t('preferences.col.inApp')} />
+                    <Switch
+                        id={`pm-preference-bell-${row.type}`}
+                        checked={row.effectiveInApp}
+                        disabled={busy || row.inAppCap === 'WORKSPACE_MUTED'}
+                        onCheckedChange={(on) => void onSave({ type: row.type, inApp: on, email: withBell(on) })}
+                        aria-label={t('preferences.inAppFor', { type: label })}
+                    />
+                </div>
                 {row.inAppCap && <p className="text-xs text-content-muted">{t(`preferences.cap.${row.inAppCap}`)}</p>}
             </td>
-            <td className="py-2 pr-default">
-                <div className="max-w-full sm:w-48">
-                    <Combobox
-                        id={`pm-preference-email-${row.type}`}
-                        selected={options.find((o) => o.value === shown) ?? null}
-                        setSelected={(o) => {
-                            if (o && o.value !== row.email) void onSave({ type: row.type, inApp: row.inApp, email: o.value as EmailDelivery });
-                        }}
-                        options={options}
-                        disabled={busy || row.emailCap === 'WORKSPACE_EMAIL_OFF' || options.length === 1}
-                        caret
-                        hideSearch
-                        buttonProps={{ 'aria-label': t('preferences.emailFor', { type: label }) }}
-                    />
+            <td role="cell" className="py-2 max-sm:block max-sm:p-0">
+                <div className="flex flex-wrap items-center gap-tight">
+                    <PhoneColumnName name={t('preferences.col.email')} />
+                    <div className="max-w-full sm:w-48">
+                        <Combobox
+                            id={`pm-preference-email-${row.type}`}
+                            selected={options.find((o) => o.value === shown) ?? null}
+                            setSelected={(o) => {
+                                if (o && o.value !== row.email) void onSave({ type: row.type, inApp: row.inApp, email: o.value as EmailDelivery });
+                            }}
+                            options={options}
+                            disabled={busy || row.emailCap === 'WORKSPACE_EMAIL_OFF' || options.length === 1}
+                            caret
+                            hideSearch
+                            buttonProps={{ 'aria-label': t('preferences.emailFor', { type: label }) }}
+                        />
+                    </div>
+                    {!row.isDefault && (
+                        <Button variant="ghost" size="sm" text={t('preferences.reset')} aria-label={t('preferences.resetFor', { type: label })} disabled={busy} onClick={() => void onSave({ type: row.type, reset: true })} />
+                    )}
                 </div>
                 {row.emailCap && <p className="text-xs text-content-muted">{t(`preferences.cap.${row.emailCap}`)}</p>}
             </td>
-            <td className="py-2">
-                {!row.isDefault && (
-                    <Button variant="ghost" size="sm" text={t('preferences.reset')} aria-label={t('preferences.resetFor', { type: label })} disabled={busy} onClick={() => void onSave({ type: row.type, reset: true })} />
-                )}
-            </td>
         </tr>
+    );
+}
+
+/** The column's name beside its control on a phone, where the headings are not drawn. Each control's own name holds it already. */
+function PhoneColumnName({ name }: { name: string }) {
+    return (
+        <span aria-hidden="true" className="w-28 shrink-0 text-xs text-content-muted sm:hidden">
+            {name}
+        </span>
     );
 }

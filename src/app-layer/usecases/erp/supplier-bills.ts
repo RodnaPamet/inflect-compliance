@@ -59,6 +59,7 @@ import { ERP_VAT_RATES_BP, priceSale } from '@/lib/erp/routing';
 import { addDays } from '@/lib/erp/sales';
 import { hashForLookup } from '@/lib/security/encryption';
 import { buildStatutoryObjectKey, getStorageProvider } from '@/lib/storage';
+import { runWithWrittenFile } from '@/app-layer/services/written-file';
 import { isDownloadAllowed, getBlockedReason, scanBuffer } from '@/lib/storage/av-scan';
 import {
     assertErp,
@@ -237,12 +238,17 @@ export async function captureErpSupplierBill(ctx: RequestContext, input: ErpSupp
     const fileName = `supplier-bill-${sha256.slice(0, 16)}.${EXTENSION[mimeType]}`;
     // The original is kept with the books when the workspace is purged.
     const pathKey = buildStatutoryObjectKey(ctx.tenantId, fileName);
+    // No bill names these bytes: drop them, best-effort. The purge keeps this folder.
+    const dropUnnamed = async () => {
+        try { await storage.delete(pathKey); } catch { /* the answer is what the caller must see */ }
+    };
     const written = await storage.write(pathKey, Readable.from(Buffer.from(input.bytes)), { mimeType });
     if (written.sha256 !== sha256 || written.sizeBytes !== input.bytes.length) {
+        await dropUnnamed();
         throw new ConflictError('The supplier document was not stored intact.', { reason: 'ERP_BILL_FILE_ALTERED' });
     }
 
-    const made = await runInTenantContext(ctx, async (db) => {
+    const made = await runWithWrittenFile(ctx, { storage, pathKey }, async (db) => {
         await lockSupplier(db, input.supplierId);
         await db.$executeRawUnsafe('SELECT pg_advisory_xact_lock(hashtext($1))', `erp-bill-file:${input.bookId}:${sha256}`);
         const raced = await db.erpSupplierBill.findFirst({
@@ -252,7 +258,7 @@ export async function captureErpSupplierBill(ctx: RequestContext, input: ErpSupp
             if (raced.commandId === commandId && raced.commandHash !== commandHash) {
                 throw new ConflictError('This command id was used for another bill.', { reason: 'ERP_BILL_COMMAND_REUSED' });
             }
-            return { bill: raced, seenAgain: raced.commandId !== commandId };
+            return { bill: raced, raced: true, seenAgain: raced.commandId !== commandId };
         }
         const key = billNumberKey(reading.billNumber.value);
         const twin = await sameNumber(db, ctx, input.supplierId, key, null);
@@ -286,10 +292,11 @@ export async function captureErpSupplierBill(ctx: RequestContext, input: ErpSupp
                 flags, duplicateOfBillId: twin?.id ?? null, scanStatus,
             }),
         });
-        return { bill, seenAgain: false };
+        return { bill, raced: false, seenAgain: false };
     });
+    if (made.raced) await dropUnnamed();
     if (made.seenAgain) await recordSeenAgain(ctx, made.bill, input.supplierId);
-    return { bill: supplierBillView(made.bill), replayed: made.bill.commandId !== commandId || made.seenAgain, sameFile: made.seenAgain };
+    return { bill: supplierBillView(made.bill), replayed: made.raced, sameFile: made.seenAgain };
 }
 
 /** The same file was uploaded again: keep that as duplicate evidence. */

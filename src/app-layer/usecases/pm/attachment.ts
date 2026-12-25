@@ -1,8 +1,9 @@
 /**
  * The files of items and comments, as people read, download and remove them
- * (Islestone module A31b; Islestone's `attachment.ts`, sub-phase 4.4b, same
- * licensor; its ADR 0017 and owner decisions 452 to 463). How a file gets here
- * is `./file-upload.ts` and `./file-check.ts`.
+ * (Islestone modules A31b and A32a; Islestone's `attachment.ts`, sub-phases 4.4b
+ * and 4.4c, same licensor; its ADR 0017 and owner decisions 452 to 463). How a
+ * file gets here is `./file-upload.ts` and `./file-check.ts`; a page's files are
+ * `./page-attachment.ts`, which reads them through the same functions.
  *
  *   - What a file is attached to decides who reads it: an item in a project the
  *     reader does not see, or a comment that is gone, makes its file a 404.
@@ -19,13 +20,13 @@
 import type { Readable } from 'node:stream';
 
 import { logEvent } from '@/app-layer/events/audit';
-import { mayAttachToComment, mayChangeItemFiles, mayRemoveCommentFile } from '@/app-layer/policies/pm/file';
+import { mayAllowFiles, mayAttachToComment, mayChangeItemFiles, mayRemoveCommentFile } from '@/app-layer/policies/pm/file';
 import { visibleProjects } from '@/app-layer/policies/pm/project-visibility';
 import { assertCanCommentOnWorkItems, assertCanEditWorkItems, assertCanReadWorkItems } from '@/app-layer/policies/pm/work-item';
-import { FileRepository, type AttachmentReadRow } from '@/app-layer/repositories/pm/FileRepository';
+import { AttachmentSearchVectorRepository } from '@/app-layer/repositories/pm/AttachmentSearchVectorRepository';
+import { FileRepository, placeOf, type AttachmentReadRow, type FilePlace } from '@/app-layer/repositories/pm/FileRepository';
 import { PmMemberRepository } from '@/app-layer/repositories/pm/PmMemberRepository';
 import { CommentRepository } from '@/app-layer/repositories/pm/WorkItemCollabRepository';
-import type { WorkItemGateRow } from '@/app-layer/repositories/pm/WorkItemRepository';
 import type { RequestContext } from '@/app-layer/types';
 import type { PrismaTx } from '@/lib/db-context';
 import { badRequest, ConflictError, forbidden, notFound, NotFoundError } from '@/lib/errors/types';
@@ -33,17 +34,20 @@ import { runInPmContext, runInPmReadContext } from '@/lib/pm/db-context';
 import { previewKindOf, type AttachmentData, type FileReadAs, type WorkItemAttachmentsData } from '@/lib/pm/files/attachments';
 import { isPmFilesOpen } from '@/lib/pm/files/config';
 import { createDownloadToken, downloadTokenHolds } from '@/lib/pm/files/download-token';
-import type { StreamedFile } from '@/lib/pm/files/http';
+import type { FileRead, StreamedFile } from '@/lib/pm/files/http';
 import { assertPmFileKey } from '@/lib/pm/files/keys';
 import { assertServable, servableRefusal } from '@/lib/pm/files/servable';
 import { configuredFileStore, providerOf } from '@/lib/pm/files/storage';
 import { SIGNED_DOWNLOAD_URL_TTL_SECONDS } from '@/lib/storage/signed-url-policy';
 
-import { attachFileInTx } from './file-upload';
+import { attachFileInTx, placeIds } from './file-upload';
 import { refusePm } from './policy';
 import { loadVisibleItem, loadWritableItem } from './work-item-shared';
 
 // ─── What a reader sees ───────────────────────────────────────────────────
+
+/** A key and an agent act for nobody here: neither allows a file nor asks for a re-check (`assertActingAsPerson`). */
+const isPerson = (ctx: RequestContext) => !ctx.apiKeyId && !ctx.agentId;
 
 function stateOf(file: AttachmentReadRow['storedFile']): AttachmentData['state'] {
     const refusal = servableRefusal(file);
@@ -52,26 +56,34 @@ function stateOf(file: AttachmentReadRow['storedFile']): AttachmentData['state']
     return file.check === 'QUARANTINED' ? 'quarantined' : 'unchecked';
 }
 
-function dataOf(row: AttachmentReadRow, names: ReadonlyMap<string, { name: string | null }>, removable: boolean): AttachmentData {
+export function attachmentDataOf(ctx: RequestContext, row: AttachmentReadRow, names: ReadonlyMap<string, { name: string | null }>, removable: boolean): AttachmentData {
     const file = row.storedFile;
     const state = stateOf(file);
     const available = state === 'available';
+    const held = state === 'quarantined' || state === 'unchecked';
     return {
         id: row.id,
         fileName: file.fileName,
         byteCount: Number(file.byteCount),
         state,
-        preview: available ? previewKindOf(file.contentType) : null,
+        preview: available && file.check === 'CLEAN' ? previewKindOf(file.contentType) : null,
         thumbnail: available && file.thumbnailKey !== null,
         imageWidth: file.imageWidth,
         imageHeight: file.imageHeight,
         createdAt: row.createdAt.toISOString(),
         createdBy: { id: row.createdByUserId, name: names.get(row.createdByUserId)?.name ?? null },
+        ...(row.placement === 'GENERATED' ? { generated: true as const } : {}),
         removable,
+        allowed: file.allowedAt !== null,
+        allowable: held && isPerson(ctx) && mayAllowFiles(ctx),
+        recheckable: held && isPerson(ctx),
     };
 }
 
-const uploadersOf = (db: PrismaTx, ctx: RequestContext, rows: readonly AttachmentReadRow[]) => PmMemberRepository.partiesOf(db, ctx, rows.map((r) => r.createdByUserId));
+export const uploadersOf = (db: PrismaTx, ctx: RequestContext, rows: readonly AttachmentReadRow[]) => PmMemberRepository.partiesOf(db, ctx, rows.map((r) => r.createdByUserId));
+
+/** Offered only where a start could succeed: a store, and the workspace's switch on. */
+export const attachingIsOpen = async (db: PrismaTx, ctx: RequestContext): Promise<boolean> => configuredFileStore() !== null && ((await FileRepository.settings(db, ctx))?.attachmentsOn ?? true);
 
 /** An item's own files, and where the reader may attach. */
 export async function listWorkItemAttachments(ctx: RequestContext, workItemId: string): Promise<WorkItemAttachmentsData> {
@@ -81,27 +93,27 @@ export async function listWorkItemAttachments(ctx: RequestContext, workItemId: s
         const rows = await FileRepository.listItemAttachments(db, ctx, workItemId);
         const names = await uploadersOf(db, ctx, rows);
         const mayChange = mayChangeItemFiles(ctx, item);
-        // Offered only where a start could succeed: a store, and the workspace's switch on.
-        const open = configuredFileStore() !== null && ((await FileRepository.settings(db, ctx))?.attachmentsOn ?? true);
-        return { attachments: rows.map((r) => dataOf(r, names, mayChange)), viewer: { attach: open && mayChange, attachToComment: open && mayAttachToComment(ctx, item) } };
+        const open = await attachingIsOpen(db, ctx);
+        return { attachments: rows.map((r) => attachmentDataOf(ctx, r, names, mayChange)), viewer: { attach: open && mayChange, attachToComment: open && mayAttachToComment(ctx, item) } };
     });
 }
 
-/** The files of one page of an item's comments, by comment. Nothing is read while `PM_FILES` is closed. */
-export async function commentAttachmentsInTx(
+/** The files of one read of an item's or a page's comments, by comment. Nothing is read while `PM_FILES` is closed. */
+export async function commentAttachmentsInTx<C extends { id: string; authorUserId: string }>(
     db: PrismaTx,
     ctx: RequestContext,
-    item: WorkItemGateRow,
-    comments: ReadonlyArray<{ id: string; authorUserId: string }>,
+    place: FilePlace,
+    comments: readonly C[],
+    mayRemove: (comment: C) => boolean,
 ): Promise<Map<string, AttachmentData[]>> {
     const out = new Map<string, AttachmentData[]>();
     if (!isPmFilesOpen()) return out;
-    const rows = await FileRepository.listCommentAttachments(db, ctx, item.id, comments.map((c) => c.id));
+    const rows = await FileRepository.listCommentAttachments(db, ctx, place, comments.map((c) => c.id));
     if (rows.length === 0) return out;
     const names = await uploadersOf(db, ctx, rows);
     for (const comment of comments) {
-        const removable = mayRemoveCommentFile(ctx, comment, item);
-        const own = rows.filter((r) => r.commentId === comment.id).map((r) => dataOf(r, names, removable));
+        const removable = mayRemove(comment);
+        const own = rows.filter((r) => r.commentId === comment.id).map((r) => attachmentDataOf(ctx, r, names, removable));
         if (own.length > 0) out.set(comment.id, own);
     }
     return out;
@@ -112,17 +124,17 @@ export async function commentAttachmentsInTx(
 /**
  * The files the author sent while writing become the new comment's, in its
  * transaction: every id must be the caller's own finished upload for a comment
- * on this item, not yet taken, or the whole comment is refused.
+ * on this item or page, not yet taken, or the whole comment is refused.
  *
  * The usage row is locked first, as a check's promotion locks it: whichever of
  * the two comes second sees the other's write, so the file is audited once.
  * Called before the comment's audit entry, in the promotion's own order.
  */
-export async function takeCommentUploadsInTx(db: PrismaTx, ctx: RequestContext, workItemId: string, commentId: string, uploadIds: readonly string[] = []): Promise<number> {
+export async function takeCommentUploadsInTx(db: PrismaTx, ctx: RequestContext, place: FilePlace, commentId: string, uploadIds: readonly string[] = []): Promise<number> {
     const wanted = [...new Set(uploadIds)];
     if (wanted.length === 0) return 0;
     await FileRepository.lockUsage(db, ctx);
-    const uploads = isPmFilesOpen() ? await FileRepository.lockCommentDrafts(db, ctx, workItemId, wanted) : [];
+    const uploads = isPmFilesOpen() ? await FileRepository.lockCommentDrafts(db, ctx, place, wanted) : [];
     if (uploads.length !== wanted.length) {
         const ready = new Set(uploads.map((u) => u.id));
         throw badRequest('Some files are still uploading, or are not yours to attach here.', { reason: 'UPLOADS_NOT_READY', uploadIds: wanted.filter((id) => !ready.has(id)) });
@@ -130,22 +142,24 @@ export async function takeCommentUploadsInTx(db: PrismaTx, ctx: RequestContext, 
     await FileRepository.bindCommentDrafts(db, ctx, wanted, commentId);
     for (const { storedFile } of uploads) {
         // guardrail-allow: n+1 — at most COMMENT_UPLOADS_MAX files a comment, each its own row and audit entry.
-        if (storedFile) await attachFileInTx(db, ctx, storedFile, { parent: 'COMMENT', workItemId, commentId });
+        if (storedFile) await attachFileInTx(db, ctx, storedFile, { parent: 'COMMENT', ...place, commentId, placement: 'LISTED' });
     }
     return uploads.length;
 }
 
 // ─── Removing ─────────────────────────────────────────────────────────────
 
-async function removeInTx(db: PrismaTx, ctx: RequestContext, row: AttachmentReadRow): Promise<{ removed: true }> {
-    await FileRepository.softDeleteAttachments(db, ctx, row.workItemId, { id: row.id }, new Date());
+/** Remove one attachment the caller has locked and may remove. */
+export async function removeInTx(db: PrismaTx, ctx: RequestContext, row: AttachmentReadRow): Promise<{ removed: true }> {
+    await FileRepository.softDeleteAttachments(db, ctx, placeOf(row), { id: row.id }, new Date());
+    await AttachmentSearchVectorRepository.removeForAttachments(db, ctx, [row.id]);
     await logEvent(db, ctx, {
         action: 'ATTACHMENT_REMOVED',
         entityType: 'Attachment',
         entityId: row.id,
         details: 'An attachment was removed',
         detailsJson: { category: 'entity_lifecycle', entityName: 'Attachment', operation: 'deleted' },
-        metadata: { parent: row.parent, workItemId: row.workItemId, commentId: row.commentId, storedFileId: row.storedFile.id },
+        metadata: { parent: row.parent, ...placeIds(row), commentId: row.commentId, storedFileId: row.storedFile.id },
     });
     return { removed: true };
 }
@@ -179,19 +193,37 @@ export async function removeCommentAttachment(ctx: RequestContext, workItemId: s
 
 // ─── Reading a file ───────────────────────────────────────────────────────
 
-/** What a read answers: the store's own link, a token for the local store's route, or bytes to stream. */
-export type FileRead = { kind: 'link'; url: string } | { kind: 'token'; token: string } | ({ kind: 'stream' } & StreamedFile);
+/**
+ * Whose files a route reads (A32a): the key that reads the place, and whether
+ * this row is one of its files and the reader sees it. The items' routes never
+ * serve a page's file, nor a page's an item's or another page's.
+ */
+export interface FileReadScope {
+    assertRead: (ctx: RequestContext) => Promise<unknown>;
+    /** Resolves when the reader may see the row's place; a `NotFoundError` or `false` is one 404. */
+    shows: (db: PrismaTx, ctx: RequestContext, row: AttachmentReadRow) => Promise<boolean>;
+}
 
-/** The attachment, when its item and its comment are the reader's to see; a 404 otherwise. */
-async function readableAttachment(ctx: RequestContext, attachmentId: string): Promise<AttachmentReadRow> {
-    await assertCanReadWorkItems(ctx);
+/** A work item's own files and its comments'. */
+export const ITEM_FILES: FileReadScope = {
+    assertRead: (ctx) => assertCanReadWorkItems(ctx),
+    shows: async (db, ctx, row) => {
+        if (row.workItemId === null) return false;
+        await loadVisibleItem(db, ctx, await visibleProjects(ctx, db), row.workItemId);
+        return row.commentId === null || (await CommentRepository.get(db, ctx, row.workItemId, row.commentId)) !== null;
+    },
+};
+
+/** The attachment, when its place and its comment are the reader's to see; a 404 otherwise. */
+export async function readableAttachment(ctx: RequestContext, attachmentId: string, scope: FileReadScope): Promise<AttachmentReadRow> {
+    await scope.assertRead(ctx);
     return runInPmReadContext(ctx, async (db) => {
         const row = await FileRepository.attachment(db, ctx, attachmentId);
-        if (!row) throw notFound('File not found');
-        await loadVisibleItem(db, ctx, await visibleProjects(ctx, db), row.workItemId).catch((error: unknown) => {
-            throw error instanceof NotFoundError ? notFound('File not found') : error;
-        });
-        if (row.commentId !== null && !(await CommentRepository.get(db, ctx, row.workItemId, row.commentId))) throw notFound('File not found');
+        const shown = row !== null && (await scope.shows(db, ctx, row).catch((error: unknown) => {
+            if (error instanceof NotFoundError) return false;
+            throw error;
+        }));
+        if (!row || !shown) throw notFound('File not found');
         return row;
     });
 }
@@ -203,13 +235,14 @@ function streamOf(ctx: RequestContext, file: AttachmentReadRow['storedFile'], ke
 }
 
 /** Download, preview or thumbnail. A download is audited here, once a request. */
-export async function readAttachmentFile(ctx: RequestContext, attachmentId: string, as: FileReadAs): Promise<FileRead> {
-    const row = await readableAttachment(ctx, attachmentId);
+export async function readAttachmentFile(ctx: RequestContext, attachmentId: string, as: FileReadAs, scope: FileReadScope = ITEM_FILES): Promise<FileRead> {
+    const row = await readableAttachment(ctx, attachmentId, scope);
     const file = row.storedFile;
     assertServable(file);
     if (as === 'download') return downloadOf(ctx, row, file);
 
-    const kind = previewKindOf(file.contentType);
+    // An allowed file was not found clean: it is downloaded only (A32b).
+    const kind = file.check === 'CLEAN' ? previewKindOf(file.contentType) : null;
     if (kind === null || (kind === 'pdf' && as === 'thumbnail')) throw notFound('This file has no preview.');
     if (kind === 'pdf') return { kind: 'stream', body: streamOf(ctx, file, file.storageKey), contentType: 'application/pdf', byteCount: Number(file.byteCount), fileName: file.fileName, disposition: 'inline' };
     const key = as === 'thumbnail' ? file.thumbnailKey : file.previewKey;
@@ -226,7 +259,7 @@ async function downloadOf(ctx: RequestContext, row: AttachmentReadRow, file: Att
             entityId: row.id,
             details: 'A file was downloaded',
             detailsJson: { category: 'access', event: 'file_downloaded' },
-            metadata: { storedFileId: file.id, workItemId: row.workItemId },
+            metadata: { storedFileId: file.id, ...placeIds(row) },
         }),
     );
     if (file.provider === 'LOCAL') return { kind: 'token', token: createDownloadToken({ tenantId: ctx.tenantId, attachmentId: row.id, userId: ctx.userId }) };
@@ -235,10 +268,10 @@ async function downloadOf(ctx: RequestContext, row: AttachmentReadRow, file: Att
 }
 
 /** The local store's download behind its token, which is this person's, for this file, of the last five minutes; what the file is attached to is asked again. */
-export async function readAttachmentContent(ctx: RequestContext, attachmentId: string, token: string): Promise<StreamedFile> {
-    await assertCanReadWorkItems(ctx);
+export async function readAttachmentContent(ctx: RequestContext, attachmentId: string, token: string, scope: FileReadScope = ITEM_FILES): Promise<StreamedFile> {
+    await scope.assertRead(ctx);
     if (!downloadTokenHolds(token, { tenantId: ctx.tenantId, attachmentId, userId: ctx.userId })) throw forbidden('This download link has expired. Download the file again.', { reason: 'DOWNLOAD_LINK_EXPIRED' });
-    const { storedFile: file } = await readableAttachment(ctx, attachmentId);
+    const { storedFile: file } = await readableAttachment(ctx, attachmentId, scope);
     assertServable(file);
     return { body: streamOf(ctx, file, file.storageKey), contentType: 'application/octet-stream', byteCount: Number(file.byteCount), fileName: file.fileName, disposition: 'attachment' };
 }

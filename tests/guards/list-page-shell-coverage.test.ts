@@ -58,6 +58,10 @@ const EXEMPTIONS: Record<string, string> = {
     // which must stay reachable while the column list scrolls naturally.
     'admin/integrations/[connectionId]/LegacyAccessMappingCard.tsx':
         'detail-page sub-table — column mapping sits between a drift notice, a value-map editor and a save action',
+    // P22.3 — one month's hours, inside the month's own section of the attendance page.
+    'erp/hr/attendance/MonthLinesTable.tsx': 'sub-table — a month\'s lines under its blockers and its approval',
+    // P23 — the people of one pay run, a tab of its detail page.
+    'erp/hr/payroll/[runId]/PeoplePanel.tsx': 'detail-page sub-table — one pay run\'s people, a tab under its totals',
     // #3672 — the same detail page, a second card. Four short sub-tables (the
     // passport's pinned tools, granted agents, pairings and parameter sets)
     // between its field grid and its findings list; none is a list page.
@@ -191,20 +195,30 @@ const EXEMPTIONS: Record<string, string> = {
         'detail page — DataTable is the inner rows sub-table of one CRM import',
     'crm/imports/[importId]/ImportKeptPanel.tsx':
         'detail page — DataTable is the inner kept-records sub-table of one CRM import reversal',
-    // Inflect Business P20.3c — the tables of one ERP bank account.
-    'erp/bank/accounts/[bankAccountId]/BankAccountTables.tsx':
-        'detail page — each DataTable is an inner sub-table of one ERP bank account',
-    // Inflect Business P21.4 — the payments of one ERP batch.
-    'erp/payments/[batchId]/LinesPanel.tsx':
-        'detail page — DataTable is the inner payments sub-table of one ERP payment batch',
-    // Inflect Business P21.4 — the cash forecast, one card per currency.
-    'erp/cash/ForecastTables.tsx':
-        'dashboard — the holdings and the days ahead of one currency, two sub-tables of the cash forecast',
     // Inflect Business P15.3b — one ERP journal's lines; one account's ledger.
     'erp/journals/[journalId]/JournalLinesTable.tsx':
         'detail page — DataTable is the inner lines sub-table of one ERP journal',
     'erp/ledger/accounts/[accountId]/AccountLedgerTable.tsx':
         "detail page — DataTable is the inner posted-lines sub-table of one ERP account's ledger",
+    // Inflect Business P18 — the tables inside an asset, a close and a statement set.
+    'erp/assets/BatchSheet.tsx':
+        'sheet — DataTable is an inner sub-table: the lines of one depreciation batch',
+    'erp/assets/[assetId]/AssetSchedule.tsx':
+        'detail page — DataTable is an inner sub-table: the months of one component\'s depreciation',
+    'erp/close/[runId]/RunEntries.tsx':
+        'detail page — DataTable is an inner sub-table: the closing entries of one month',
+    'erp/close/[runId]/SnapshotSheet.tsx':
+        'sheet — DataTable is an inner sub-table: the frozen trial balance of one close',
+    'erp/financial-statements/[setId]/BridgePanel.tsx':
+        'detail page — DataTable is an inner sub-table: the bridge of one year\'s prior figures',
+    'erp/financial-statements/[setId]/ChecksPanel.tsx':
+        'detail page — DataTable is an inner sub-table: the accounts no statement line takes',
+    'erp/financial-statements/[setId]/DifferencesPanel.tsx':
+        'detail page — DataTable is an inner sub-table: what one statement revision changed',
+    'erp/financial-statements/[setId]/EquityTable.tsx':
+        'detail page — DataTable is an inner sub-table: the changes in equity of one statement set',
+    'erp/financial-statements/[setId]/StatementTable.tsx':
+        'detail page — DataTable is an inner sub-table: the lines of one statement',
     // Inflect Business P06.3c — the lines of one CRM quote revision.
     'crm/quotes/QuoteLinesTable.tsx':
         'detail page — DataTable is the inner lines sub-table of one CRM quote revision',

@@ -61,6 +61,16 @@ export function reserve(usage: FileUsage, limits: FileCeilings, bytes: bigint): 
     return { ok: true, usage: { byteCount: usage.byteCount, reservedByteCount: usage.reservedByteCount + bytes } };
 }
 
+/**
+ * Reserve a file the module made itself (a checklist record's PDF, A32f): past
+ * the workspace's limits, counted, and never past the deployment's per-file
+ * ceiling, which is what the malware check takes.
+ */
+export function reserveGenerated(usage: FileUsage, ceilings: FileCeilings, bytes: bigint): ReservationOutcome {
+    if (bytes <= ZERO || bytes > ceilings.maxFileBytes) return { ok: false, reason: 'TOO_LARGE' };
+    return { ok: true, usage: { byteCount: usage.byteCount, reservedByteCount: usage.reservedByteCount + bytes } };
+}
+
 /** A stored upload's reservation becomes stored bytes. */
 export function promote(usage: FileUsage, bytes: bigint): FileUsage {
     const moved = bytes < usage.reservedByteCount ? bytes : usage.reservedByteCount;

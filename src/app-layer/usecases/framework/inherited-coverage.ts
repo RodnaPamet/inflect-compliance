@@ -26,6 +26,7 @@
  * Read-only. No audit event: it reads links other seams wrote.
  */
 import { runInTenantContext } from '@/lib/db-context';
+import { logger } from '@/lib/observability/logger';
 import { notFound } from '@/lib/errors/types';
 import { assertCanViewFrameworks } from '../../policies/framework.policies';
 import { MAPPING_STRENGTH_RANK } from '../../domain/requirement-mapping.types';
@@ -91,9 +92,12 @@ export interface InheritedCoverageReport {
     /** Every requirement at least one held route reaches, in framework order. */
     readonly requirements: readonly InheritedRequirementEntry[];
     /**
-     * TRUE when a read hit its cap, so the report is built from a subset and
-     * its counts are lower bounds. A capped read cannot tell "N" from "the
-     * first N of more", so the report says which it was.
+     * TRUE when a read hit its cap, so the report is built from a subset. A
+     * capped read cannot tell "N" from "the first N of more", so the report
+     * says which it was. What that does to a count depends on the read: a cut
+     * REQUIREMENTS read makes every count a lower bound, but an unread mapping
+     * edge moves a requirement OUT of `notCovered` (and from `reviewNeeded` to
+     * `partiallyCovered`), so under MAPPING_EDGES those two can be too high.
      */
     readonly truncated: boolean;
     /**
@@ -256,6 +260,13 @@ export interface InheritedReachSummary {
      * stays TRUE exactly when this is non-empty.
      */
     readonly truncatedBy: readonly InheritedReachCut[];
+    /**
+     * The frameworks whose reach could not be worked out, each logged. They
+     * carry no hint, which on the page is also what "nothing reaches it" looks
+     * like, so the list says some counts are missing when this is non-empty.
+     * Kept apart from `truncated`: a failure is not a bound.
+     */
+    readonly failed: readonly string[];
 }
 
 /**
@@ -273,8 +284,9 @@ export interface InheritedReachSummary {
  * a control link in (`coverages[key].mapped > 0`), and its own coverage is not
  * already complete. Two global queries decide that; `computeInheritedCoverage`
  * then runs once per candidate, at most `INHERITED_REACH_CANDIDATE_CAP` of them.
- * A candidate whose computation fails is left out: the hint is an extra, and
- * never the reason a row is missing.
+ * A candidate whose computation fails is left out — the hint is an extra, and
+ * never the reason a row is missing — and named in `failed`, with one warning
+ * in the log.
  */
 export async function summariseInheritedReach(
     ctx: RequestContext,
@@ -328,13 +340,25 @@ export async function summariseInheritedReach(
     // A counted framework whose own report was cut makes the hint a lower
     // bound, and the summary says so rather than dropping the report's flag.
     const reportCuts: (readonly InheritedReportCut[])[] = [];
+    const failed: string[] = [];
     settled.forEach((result, i) => {
-        if (result.status !== 'fulfilled') return;
+        if (result.status !== 'fulfilled') {
+            failed.push(chosen[i]);
+            // The class and code only: a database error's message can quote the query.
+            logger.warn('Inherited reach not worked out for a framework', {
+                component: 'inherited-coverage',
+                tenantId: ctx.tenantId,
+                frameworkKey: chosen[i],
+                errorName: result.reason instanceof Error ? result.reason.name : 'unknown',
+                errorCode: (result.reason as { code?: unknown } | null | undefined)?.code,
+            });
+            return;
+        }
         reportCuts.push(result.value.truncatedBy);
         const reached = result.value.summary.partiallyCovered + result.value.summary.reviewNeeded;
         if (reached > 0) reach[chosen[i]] = reached;
     });
 
     const truncatedBy = inheritedReachCutsOf(candidates.length, chosen.length, reportCuts);
-    return { reach, truncated: truncatedBy.length > 0, truncatedBy };
+    return { reach, truncated: truncatedBy.length > 0, truncatedBy, failed };
 }

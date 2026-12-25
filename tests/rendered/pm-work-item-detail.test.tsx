@@ -15,6 +15,8 @@
  *      not see it, never its id; the pages that name the item are listed (A26c).
  *   8. "Here now" is told what the person is doing here, the description before a
  *      comment, and never what they wrote (A28c).
+ *   9. In the Activity, what an automation rule did names the rule, a link only
+ *      for a reader of rules (A35e).
  */
 import * as React from 'react';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -432,5 +434,29 @@ describe('the PM work-item detail', () => {
     it("gives a reader the project's fields read-only", () => {
         renderSheet(READER);
         expect((document.getElementById('pm-cf-f-customer-w-1') as HTMLInputElement).disabled).toBe(true);
+    });
+
+    it('names the rule behind an Activity entry in place of its actor, linked where the server says so (A35e)', () => {
+        const at = '2026-12-18T12:00:00.000Z';
+        const change = { kind: 'change', createdAt: at, actorUserId: 'sys_t1', action: 'WORK_ITEM_ASSIGNED', detailsJson: {} };
+        mockReads['/pm/work-items/w-1/activity'] = {
+            items: [
+                { ...change, id: 'a-1', automation: { ruleId: 'r/1', name: 'Assign Ana', linkable: true } },
+                { ...change, id: 'a-2', automation: { ruleId: 'r-2', name: null, linkable: false } },
+                { ...change, id: 'a-3', actorUserId: 'u-bob' },
+            ],
+            pageInfo: { hasNextPage: false },
+        };
+        try {
+            renderSheet();
+            fireEvent.click(screen.getByRole('radio', { name: 'Activity' }));
+            const entries = within(screen.getByRole('list', { name: 'Activity' })).getAllByRole('listitem');
+            expect(within(entries[0]!).getByRole('link', { name: 'Automation: Assign Ana' })).toHaveAttribute('href', '/t/acme/pm/automations?rule=r%2F1');
+            expect(entries[1]).toHaveTextContent(/^Automation: a removed rule /);
+            expect(within(entries[1]!).queryByRole('link')).toBeNull();
+            expect(entries[2]).toHaveTextContent(/^Bob Stone /);
+        } finally {
+            delete mockReads['/pm/work-items/w-1/activity'];
+        }
     });
 });

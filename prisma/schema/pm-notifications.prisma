@@ -74,6 +74,9 @@ model RecipientList {
   /// A13e: the review steps, and the types' default review steps, that name it.
   reviewSteps     WorkItemReviewStepList[]
   typeReviewSteps WorkItemTypeReviewStepReviewer[]
+  /// A33: the checklists whose records it is told of.
+  checklists      Checklist[]
+  checklistRecords ChecklistRecord[]
 
   @@unique([id, tenantId])
   @@index([tenantId, projectId, archivedAt])

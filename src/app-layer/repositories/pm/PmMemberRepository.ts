@@ -74,6 +74,19 @@ export class PmMemberRepository {
     }
 
     /**
+     * Of `userIds`, the ACTIVE members who read the checklists of `projectId`: their
+     * module role holds `pm_checklists.view` and sees the project (A33a: who may be
+     * named to sign a section off). `lock` reads each membership `FOR KEY SHARE`.
+     */
+    static async checklistReadersAmong(db: PrismaTx, ctx: RequestContext, projectId: string, userIds: readonly string[], lock: boolean): Promise<Set<string>> {
+        return activeAmong(db, ctx, userIds, lock, (role) => {
+            if (!pmPermissionsForRole(role).pm_checklists.view) return false;
+            const v = resolveProjectVisibility({ moduleRoles: { PM: role } });
+            return v.kind === 'ALL' || v.projectIds.includes(projectId);
+        });
+    }
+
+    /**
      * The ACTIVE members whose module role holds what `may` asks, Owners
      * before the rest, at most `take` (A20a: who hears of a submitted timesheet
      * when no recipient list is named).
@@ -196,6 +209,28 @@ export class PmMemberRepository {
      * picker shows. Bounded; a workspace past the bound offers its first.
      */
     static async listNameable(db: PrismaTx, ctx: RequestContext) {
+        return (await PmMemberRepository.roster(db, ctx)).map((m) => m.user);
+    }
+
+    /**
+     * The nameable members (ACTIVE, never a guest) whose sign-in address hashes to
+     * one of `hashes`: an import's suggestions for the people a file names (A39a;
+     * Islestone's decision 728: an exact address only, never a name).
+     */
+    static async nameableByEmailHashes(db: PrismaTx, ctx: RequestContext, hashes: readonly string[]): Promise<Map<string, string>> {
+        const unique = [...new Set(hashes)];
+        if (unique.length === 0) return new Map();
+        const rows = await db.tenantMembership.findMany({
+            where: { tenantId: ctx.tenantId, status: 'ACTIVE', user: { emailHash: { in: unique } } },
+            take: unique.length,
+            select: { userId: true, user: { select: { emailHash: true } } },
+        });
+        const nameable = await nameableAmong(db, ctx, rows.map((r) => r.userId), false);
+        return new Map(rows.flatMap((r) => (r.user.emailHash && nameable.has(r.userId) ? [[r.user.emailHash, r.userId] as const] : [])));
+    }
+
+    /** The same members, each with their resolved role in the module (the public API's roster, A37b). */
+    static async roster(db: PrismaTx, ctx: RequestContext) {
         const memberships = await db.tenantMembership.findMany({
             where: { tenantId: ctx.tenantId, status: 'ACTIVE' },
             orderBy: { createdAt: 'asc' },
@@ -214,11 +249,10 @@ export class PmMemberRepository {
         });
         const pmRoleOf = new Map(stored.map((r) => [r.userId, r.role]));
         return memberships
-            .filter((m) => {
+            .flatMap((m) => {
                 const role = resolvePmRole(pmRoleOf.get(m.userId) ?? null, m.customRole?.baseRole ?? m.role);
-                return role !== null && NAMEABLE_ROLES.has(role);
-            })
-            .map((m) => m.user);
+                return role !== null && NAMEABLE_ROLES.has(role) ? [{ user: m.user, role }] : [];
+            });
     }
 }
 

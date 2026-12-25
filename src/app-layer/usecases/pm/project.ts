@@ -153,6 +153,52 @@ export async function createProject(
     );
 }
 
+/**
+ * An import's project (A39a; Islestone's decisions 724 and 725): created in the
+ * import's own transaction with the prefix its mapping chose (never one the
+ * workspace has held), audited `via: 'import'`. The caller asserted
+ * `pm_projects.create`.
+ */
+export async function createImportedProjectInTx(db: PrismaTx, ctx: RequestContext, input: { teamId: string; name: string; keyPrefix: string }, importId: string) {
+    const name = checkedName(input.name);
+    const keyPrefix = checkedPrefix(input.keyPrefix);
+    if (!(await TeamRepository.getById(db, ctx, input.teamId))) throw notFound('Team not found');
+    await assertPrefixFree(db, ctx, keyPrefix);
+    await ensureDefaultWorkItemTypes(db, ctx);
+    const created = await ProjectRepository.create(db, ctx, { teamId: input.teamId, name, keyPrefix });
+    await logEvent(db, ctx, {
+        action: 'PROJECT_CREATED',
+        entityType: 'Project',
+        entityId: created.id,
+        details: `Created project ${name} (${keyPrefix}) from an import`,
+        detailsJson: { category: 'entity_lifecycle', entityName: 'Project', operation: 'created', via: 'import' },
+        metadata: { teamId: input.teamId, keyPrefix, importId },
+    });
+    return toProjectDto(created);
+}
+
+/**
+ * An import's project deleted by its undo, or restored by a later import of the
+ * same source (A39a; Islestone's decision 733). Whether it changed. No calendar
+ * push: the quarter-hourly sync reads what changed.
+ */
+export async function setImportedProjectDeletedInTx(db: PrismaTx, ctx: RequestContext, projectId: string, deleted: boolean, importId: string): Promise<boolean> {
+    const project = await ProjectRepository.getAny(db, ctx, projectId);
+    if (!project || Boolean(project.deletedAt) === deleted) return false;
+    if (deleted) await ProjectRepository.softDelete(db, ctx, projectId);
+    else await ProjectRepository.restore(db, ctx, projectId);
+    await PageRepository.recordProjectScopeNotices(db, ctx, projectId);
+    await logEvent(db, ctx, {
+        action: deleted ? 'PROJECT_DELETED' : 'PROJECT_RESTORED',
+        entityType: 'Project',
+        entityId: projectId,
+        details: deleted ? `Deleted project ${project.name} with its import's undo` : `Restored project ${project.name} with an import`,
+        detailsJson: { category: 'entity_lifecycle', entityName: 'Project', operation: deleted ? 'deleted' : 'restored', via: 'import' },
+        metadata: { importId },
+    });
+    return true;
+}
+
 export async function updateProject(
     ctx: RequestContext,
     projectId: string,

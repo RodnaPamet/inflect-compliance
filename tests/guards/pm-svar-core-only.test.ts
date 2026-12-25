@@ -40,35 +40,37 @@ const THEME_CSS = 'src/components/pm/work-items/timeline/timeline.css';
 /** The module's own files, by where they sit. */
 const PM_FILE = /(?:^|\/)pm\//;
 
-/** Every SVAR package the lockfile may hold, at the version whose licence was read (MIT, 2026-11-21; read again 2026-12-22). */
+/** The one direct SVAR dependency, pinned exactly at the version whose licence was read. */
+const WIDGET_VERSION = '2.8.5';
+
+/** Every SVAR package the lockfile may hold, at the version whose licence was read (MIT, 2026-11-21; read again 2026-12-22, and 2026-12-24 at react-gantt 2.8.5). */
 const PINNED = [
-    '@svar-ui/comments-locales@2.6.2',
-    '@svar-ui/core-locales@2.6.2',
-    '@svar-ui/editor-locales@2.7.0',
-    '@svar-ui/filter-locales@2.6.2',
-    '@svar-ui/filter-store@2.6.2',
-    '@svar-ui/gantt-data-provider@2.8.3',
-    '@svar-ui/gantt-locales@2.8.3',
-    '@svar-ui/gantt-store@2.8.3',
-    '@svar-ui/grid-data-provider@2.7.6',
-    '@svar-ui/grid-locales@2.7.6',
-    '@svar-ui/grid-store@2.7.6',
+    '@svar-ui/comments-locales@2.6.3',
+    '@svar-ui/core-locales@2.6.3',
+    '@svar-ui/editor-locales@2.7.2',
+    '@svar-ui/filter-locales@2.6.3',
+    '@svar-ui/filter-store@2.6.3',
+    '@svar-ui/gantt-data-provider@2.8.4',
+    '@svar-ui/gantt-locales@2.8.4',
+    '@svar-ui/gantt-store@2.8.4',
+    '@svar-ui/grid-data-provider@2.7.7',
+    '@svar-ui/grid-locales@2.7.7',
+    '@svar-ui/grid-store@2.7.7',
     '@svar-ui/lib-data-provider@1.7.4',
     '@svar-ui/lib-dom@0.12.2',
     '@svar-ui/lib-dom@0.14.2',
-    '@svar-ui/lib-react@1.3.0',
     '@svar-ui/lib-react@1.3.1',
     '@svar-ui/lib-state@1.10.1',
-    '@svar-ui/react-comments@2.6.2',
-    '@svar-ui/react-core@2.6.2',
-    '@svar-ui/react-editor@2.7.1',
-    '@svar-ui/react-filter@2.6.2',
-    '@svar-ui/react-gantt@2.8.3',
-    '@svar-ui/react-grid@2.7.7',
-    '@svar-ui/react-menu@2.6.2',
-    '@svar-ui/react-tasklist@2.6.2',
-    '@svar-ui/react-toolbar@2.6.2',
-    '@svar-ui/tasklist-locales@2.6.2',
+    '@svar-ui/react-comments@2.6.4',
+    '@svar-ui/react-core@2.6.4',
+    '@svar-ui/react-editor@2.7.4',
+    '@svar-ui/react-filter@2.6.4',
+    '@svar-ui/react-gantt@2.8.5',
+    '@svar-ui/react-grid@2.7.9',
+    '@svar-ui/react-menu@2.6.4',
+    '@svar-ui/react-tasklist@2.6.4',
+    '@svar-ui/react-toolbar@2.6.4',
+    '@svar-ui/tasklist-locales@2.6.3',
 ];
 
 /** What `src/` may import from SVAR, and only in the adapter. */
@@ -129,7 +131,7 @@ function lockfileProblems(root: string): string[] {
         if (name.startsWith('@svar-ui/') && name !== '@svar-ui/react-gantt') problems.push(`package.json: ${name} (only @svar-ui/react-gantt is a direct dependency)`);
         if (name === 'wx-react-gantt') problems.push('package.json: wx-react-gantt');
     }
-    if (deps['@svar-ui/react-gantt'] !== '2.8.3') problems.push(`package.json: @svar-ui/react-gantt is ${deps['@svar-ui/react-gantt'] ?? 'missing'}, not exactly 2.8.3`);
+    if (deps['@svar-ui/react-gantt'] !== WIDGET_VERSION) problems.push(`package.json: @svar-ui/react-gantt is ${deps['@svar-ui/react-gantt'] ?? 'missing'}, not exactly ${WIDGET_VERSION}`);
     return problems;
 }
 
@@ -340,14 +342,14 @@ describe('the detectors, against a planted tree', () => {
             JSON.stringify({
                 packages: {
                     '': {},
-                    'node_modules/@svar-ui/react-gantt': { version: '2.8.3', license: 'MIT' },
+                    'node_modules/@svar-ui/react-gantt': { version: WIDGET_VERSION, license: 'MIT' },
                     'node_modules/@svar-ui/gantt-store': { version: '2.9.0', license: 'MIT' },
-                    'node_modules/@svar-ui/react-gantt-pro': { version: '2.8.3', license: 'SEE LICENSE' },
+                    'node_modules/@svar-ui/react-gantt-pro': { version: WIDGET_VERSION, license: 'SEE LICENSE' },
                     'node_modules/wx-react-gantt': { version: '1.3.1', license: 'GPL-3.0' },
                 },
             }),
         );
-        write('package.json', JSON.stringify({ dependencies: { '@svar-ui/react-gantt': '^2.8.3', '@svar-ui/react-core': '2.6.2' } }));
+        write('package.json', JSON.stringify({ dependencies: { '@svar-ui/react-gantt': `^${WIDGET_VERSION}`, '@svar-ui/react-core': '2.6.4' } }));
         write(ADAPTER, [
             "import '@svar-ui/react-gantt/all.css';",
             "import { Gantt, Willow, Toolbar } from '@svar-ui/react-gantt';",
@@ -369,13 +371,13 @@ describe('the detectors, against a planted tree', () => {
             expect.arrayContaining([
                 '@svar-ui/gantt-store@2.9.0: not on the pinned list',
                 '@svar-ui/react-gantt-pro: a PRO or trial package',
-                '@svar-ui/react-gantt-pro@2.8.3: declares SEE LICENSE',
+                `@svar-ui/react-gantt-pro@${WIDGET_VERSION}: declares SEE LICENSE`,
                 'wx-react-gantt: the GPL-3.0 predecessor',
                 'package.json: @svar-ui/react-core (only @svar-ui/react-gantt is a direct dependency)',
-                'package.json: @svar-ui/react-gantt is ^2.8.3, not exactly 2.8.3',
+                `package.json: @svar-ui/react-gantt is ^${WIDGET_VERSION}, not exactly ${WIDGET_VERSION}`,
             ]),
         );
-        expect(problems.some((p) => p.startsWith('@svar-ui/react-gantt@2.8.3'))).toBe(false);
+        expect(problems.some((p) => p.startsWith(`@svar-ui/react-gantt@${WIDGET_VERSION}`))).toBe(false);
     });
 
     it('flags an import outside the adapter, a stylesheet off the allowlist, and a CSS @import elsewhere, unlayered or off the allowlist', () => {

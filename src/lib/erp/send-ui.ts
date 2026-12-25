@@ -34,9 +34,14 @@ export function erpRefusalReasonOf(body: unknown): string | null {
     return typeof reason === 'string' && /^[A-Z][A-Z_]{1,63}$/.test(reason) ? reason : null;
 }
 
-async function sendWith<T>(url: string, init: RequestInit, fallback: string): Promise<ErpSendResult<T>> {
+/** Send a change to the ERP API. A change to a record that is edited in place is a PATCH, a setting a PUT. */
+export async function erpSend<T = unknown>(url: string, body: unknown, fallback: string, method: 'POST' | 'PATCH' | 'PUT' = 'POST'): Promise<ErpSendResult<T>> {
     try {
-        const res = await fetch(url, init);
+        const res = await fetch(url, {
+            method,
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(body),
+        });
         const parsed = await res.json().catch(() => null);
         if (!res.ok) {
             return { ok: false, message: apiErrorMessage(parsed, fallback), status: res.status, reason: erpRefusalReasonOf(parsed), details: detailsOf(parsed) };
@@ -45,14 +50,4 @@ async function sendWith<T>(url: string, init: RequestInit, fallback: string): Pr
     } catch {
         return { ok: false, message: fallback, status: 0, reason: null, details: null };
     }
-}
-
-/** Send a change to the ERP API; a record that is changed in place takes `PATCH`, a setting `PUT`. */
-export async function erpSend<T = unknown>(url: string, body: unknown, fallback: string, method: 'POST' | 'PATCH' | 'PUT' = 'POST'): Promise<ErpSendResult<T>> {
-    return sendWith<T>(url, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }, fallback);
-}
-
-/** Send a file and its fields. The browser writes the multipart content type itself. */
-export async function erpSendForm<T = unknown>(url: string, form: FormData, fallback: string): Promise<ErpSendResult<T>> {
-    return sendWith<T>(url, { method: 'POST', body: form }, fallback);
 }

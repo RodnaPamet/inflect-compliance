@@ -264,6 +264,8 @@ model Tenant {
   probeRunOutcomes                     ProbeRunOutcome[]
   knowledgeChunks                      KnowledgeChunk[]
   knowledgeChunkEmbeddings             KnowledgeChunkEmbedding[]
+  knowledgeVault                       KnowledgeVault?
+  knowledgeNotes                       KnowledgeNote[]
   discoveredAgents                     DiscoveredAgent[]
   agentHarnessAcceptances              AgentHarnessAcceptance[]
   agentHarnessEstates                  AgentHarnessEstate[]
@@ -453,28 +455,55 @@ model Tenant {
   erpAllocations                ErpAllocation[]
   erpOpenItemDisputes           ErpOpenItemDispute[]
   erpDueReminders               ErpDueReminder[]
-  erpBankAccounts               ErpBankAccount[]
-  erpBankStatementProfiles      ErpBankStatementProfile[]
-  erpBankStatements             ErpBankStatement[]
-  erpBankStatementLines         ErpBankStatementLine[]
-  erpBankMovements              ErpBankMovement[]
-  erpBankFeedConnections        ErpBankFeedConnection[]
-  erpBankFeedCheckpoints        ErpBankFeedCheckpoint[]
-  erpBankMatches                ErpBankMatch[]
-  erpBankMatchMovements         ErpBankMatchMovement[]
-  erpBankMatchTargets           ErpBankMatchTarget[]
-  erpPayees                     ErpPayee[]
-  erpPaymentLimits              ErpPaymentLimit[]
-  erpPaymentObligations         ErpPaymentObligation[]
-  erpPaymentBatches             ErpPaymentBatch[]
-  erpPaymentInstructions        ErpPaymentInstruction[]
-  erpPaymentApprovals           ErpPaymentApproval[]
-  erpPaymentDispatches          ErpPaymentDispatch[]
-  erpPaymentNotices             ErpPaymentNotice[]
-  erpCashBoxes                  ErpCashBox[]
-  erpCashVouchers               ErpCashVoucher[]
-  erpCashCounts                 ErpCashCount[]
-  erpBankApprovalSetting        ErpBankApprovalSetting?
+  erpTaxRulesetReviews          ErpTaxRulesetReview[]
+  erpTaxApproverSettings        ErpTaxApproverSetting[]
+  erpTaxCoefficients            ErpTaxCoefficient[]
+  erpTaxEntries                 ErpTaxEntry[]
+  erpTaxFilerProfiles           ErpTaxFilerProfile[]
+  erpTaxPackages                ErpTaxPackage[]
+  erpTaxPackageFiles            ErpTaxPackageFile[]
+  erpTaxPackageEvents           ErpTaxPackageEvent[]
+  erpTaxBridgeSignoffs          ErpTaxBridgeSignoff[]
+  erpEmployments                ErpEmployment[]
+  erpStatutoryRecords           ErpEmployeeStatutoryRecord[]
+  erpContractVersions           ErpEmploymentContractVersion[]
+  erpEmploymentEvents           ErpEmploymentEvent[]
+  erpEmploymentSubmissions      ErpEmploymentSubmission[]
+  erpShifts                     ErpShift[]
+  erpAbsences                   ErpAbsence[]
+  erpLeaveEntries               ErpLeaveEntry[]
+  erpTimeMonths                 ErpTimeMonthApproval[]
+  erpTimeMonthLines             ErpTimeMonthLine[]
+  erpPayrollRuleReviews         ErpPayrollRuleReview[]
+  erpPayrollProfiles            ErpPayrollEmployerProfile[]
+  erpPayrollPostingMaps         ErpPayrollPostingMap[]
+  erpPayTerms                   ErpPayTerms[]
+  erpPayComponents              ErpPayComponent[]
+  erpPayRuns                    ErpPayRun[]
+  erpPayslips                   ErpPayslip[]
+  erpPayrollObligations         ErpPayrollObligation[]
+  erpSalaryInstructions         ErpSalaryInstruction[]
+  erpAssetClasses               ErpAssetClass[]
+  fixedAssets                   FixedAsset[]
+  fixedAssetComponents          FixedAssetComponent[]
+  fixedAssetSchedules           FixedAssetSchedule[]
+  fixedAssetAllocations         FixedAssetAllocation[]
+  fixedAssetEvents              FixedAssetEvent[]
+  erpDepreciationRuns           ErpDepreciationRun[]
+  erpDepreciationLines          ErpDepreciationLine[]
+  erpCloseApproverSettings      ErpCloseApproverSetting[]
+  erpCloseRuns                  ErpCloseRun[]
+  erpCloseSnapshots             ErpCloseSnapshot[]
+  erpCloseItems                 ErpCloseItem[]
+  erpCloseImports               ErpCloseImport[]
+  erpCloseAdjustments           ErpCloseAdjustment[]
+  erpPeriodReopenings           ErpPeriodReopening[]
+  erpReportingProfiles          ErpReportingProfile[]
+  erpStatementMappings          ErpStatementMapping[]
+  erpStatementComparatives      ErpStatementComparative[]
+  erpStatementSets              ErpStatementSet[]
+  erpStatementSignatures        ErpStatementSignature[]
+  erpPublicationPackages        ErpPublicationPackage[]
   crmPeople                     CrmPerson[]
   crmAccountPeople              CrmAccountPerson[]
   crmIdentifiers                CrmIdentifier[]
@@ -612,6 +641,7 @@ model Tenant {
   pmPageVersions     PageVersion[]
   pmSearchVectors    SearchVector[]
   pmPageSearchVectors PageSearchVector[]
+  pmAttachmentSearchVectors AttachmentSearchVector[]
   // A16: goals and initiatives.
   pmGoals        Goal[]
   pmInitiatives  Initiative[]
@@ -639,10 +669,41 @@ model Tenant {
   pmFileUploads             FileUpload[]
   pmFileUsage               TenantFileUsage?
   pmFileSettings            TenantFileSettings?
+  // A35: automation rules and the events waiting for them.
+  pmAutomationRules         PmAutomationRule[]
+  pmAutomationEvents        AutomationEvent[]
+  pmAutomationExecutions    PmAutomationExecution[]
+  pmAutomationCreatedItems  AutomationCreatedWorkItem[]
+  pmAutomationReviewSteps   AutomationReviewStepAddition[]
+  // 6.2b: what approving an agent's proposal made.
+  pmProposalResults         PmProposalResult[]
+  pmAutomationSettings      TenantAutomationSettings?
+  pmAutomationUsage         TenantAutomationUsage[]
+  pmApiKeyProjectLimits     ApiKeyProjectLimit[]
+  pmApiIdempotentRequests ApiIdempotentRequest[]
+  pmWebhooks                Webhook[]
+  pmWebhookDeliveries       WebhookDelivery[]
+  pmWebhookDeliveryAttempts WebhookDeliveryAttempt[]
+  // A39: imports.
+  pmImports                 WorkImport[]
+  pmImportStagedEntities    ImportStagedEntity[]
+  pmImportedEntities        ImportedEntity[]
+  pmImportPersonMatches     ImportPersonMatch[]
+  // A39d: connected import sources, and what a source recorded of an item.
+  pmImportSources           ImportSource[]
+  pmImportedChanges         ImportedChange[]
   // A12d: mentions.
   pmMentions                Mention[]
   // A12e: each member's notification preferences.
   pmNotificationPreferences PmNotificationPreference[]
+  // A38a: comment by email.
+  pmEmailCommentAddresses   EmailCommentAddress[]
+  pmInboundCommentEmails    InboundCommentEmail[]
+  // A38b: Slack.
+  pmChatConnections         ChatConnection[]
+  pmChatIdentities          ChatIdentity[]
+  // A38e: the Slack channels automation rules post to.
+  pmChatChannels            ChatChannel[]
   // A12g: recipient lists.
   pmRecipientLists          RecipientList[]
   pmRecipientListMembers    RecipientListMember[]
@@ -653,6 +714,17 @@ model Tenant {
   pmReviewers               WorkItemReviewer[]
   pmTypeReviewSteps         WorkItemTypeReviewStep[]
   pmTypeReviewStepReviewers WorkItemTypeReviewStepReviewer[]
+  // A33: checklists and their versions.
+  pmChecklists              Checklist[]
+  pmChecklistVersions       ChecklistVersion[]
+  pmChecklistSections       ChecklistSection[]
+  pmChecklistChecks         ChecklistCheck[]
+  pmChecklistRecords        ChecklistRecord[]
+  pmCheckResults            CheckResult[]
+  pmChecklistSignOffs       ChecklistSignOff[]
+  // A34: electrical design's setting and equipment library.
+  pmElectricalDesignSettings TenantElectricalDesignSettings?
+  pmElectricalEquipment     ElectricalEquipment[]
 
   @@index([organizationId])
   /// Per-region operational scans (e.g. "list every EU tenant").
@@ -1124,6 +1196,9 @@ model TenantApiKey {
   tenant                Tenant           @relation(fields: [tenantId], references: [id])
   createdBy             User             @relation("ApiKeyCreator", fields: [createdById], references: [id])
   agent                 RegisteredAgent? @relation(fields: [agentId, tenantId], references: [id, tenantId], onDelete: Restrict)
+  /// The PM module's limit on this key, its projects (Islestone module A37).
+  pmProjectLimit        ApiKeyProjectLimit?
+  pmIdempotentRequests ApiIdempotentRequest[]
 
   @@unique([keyHash])
   @@index([tenantId])
@@ -1342,6 +1417,10 @@ model TenantMembership {
   pmWatchedPages      PageWatcher[]        @relation("PmPageWatcherMember")
   // A12e: this member's choices of what the PM module tells them.
   pmNotificationPreferences PmNotificationPreference[] @relation("PmNotificationPreferenceMember")
+  // A38a: the addresses this member replies to PM comments at.
+  pmEmailCommentAddresses   EmailCommentAddress[]      @relation("PmEmailCommentAddressMember")
+  // A38b: this member's own Slack users.
+  pmChatIdentities          ChatIdentity[]             @relation("PmChatIdentityMember")
   // A21a: this member's hours a week and time off in the PM module.
   pmCapacities              MemberCapacity[]           @relation("PmMemberCapacityMember")
   pmTimeOff                 TimeOff[]                  @relation("PmTimeOffMember")
@@ -1730,6 +1809,8 @@ model User {
   pmSavedViews               SavedView[]        @relation("PmSavedViewCreator")
   pmTimeEntries              TimeEntry[]        @relation("PmTimeEntryPerson")
   pmTimesheets               Timesheet[]        @relation("PmTimesheetPerson")
+  /// Islestone module A33b: the checklist sections the person is named to sign.
+  pmChecklistSignOffs        ChecklistSignOff[] @relation("PmChecklistSignOffSigner")
   /// Islestone module A20b: the person's own billable rates.
   pmBillableRates            BillableRate[]     @relation("PmBillableRateMember")
   pmReviewers                WorkItemReviewer[] @relation("PmWorkItemReviewerPerson")

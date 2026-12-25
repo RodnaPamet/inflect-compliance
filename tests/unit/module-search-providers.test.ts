@@ -20,7 +20,7 @@ describe('the module search providers', () => {
 
     it('answer on a registered API of their own module', () => {
         const paths = Object.values(GRANTED_MODULE_MANIFESTS).flatMap((m) => m.search.map((s) => ({ path: moduleSearchPath(s), apis: m.apis })));
-        expect(paths.map((p) => p.path)).toEqual(['pm/search', 'pm/search/pages']);
+        expect(paths.map((p) => p.path)).toEqual(['pm/search', 'pm/search/pages', 'pm/search/files', 'pm/search/page-files']);
         expect(paths.filter((p) => !p.apis.includes(p.path) || !existsSync(path.join(API, p.path, 'route.ts')))).toEqual([]);
     });
 });

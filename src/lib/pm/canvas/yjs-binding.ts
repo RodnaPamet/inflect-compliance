@@ -1,10 +1,11 @@
 /**
  * The canvas binding: a tldraw store kept in step with a canvas's Yjs document
- * (Islestone module A29a; Islestone's `src/lib/canvas/yjs-binding.ts`,
- * sub-phase 4.2b, same licensor; its ADR 0016 §3, owner decision 387).
+ * (Islestone module A29a, A34d; Islestone's `src/lib/canvas/yjs-binding.ts`,
+ * sub-phases 4.2b and 4.6a, same licensor; its ADR 0016 §3, owner decisions 387
+ * and 401).
  *
  * The document holds two maps: `records`, one entry per tldraw record of the
- * document scope (the document, the page, shapes, bindings), keyed by record
+ * document scope (the document, the page, image assets, shapes, bindings), keyed by record
  * id, each value the record as plain JSON; and `meta`, tldraw's serialised
  * store schema and the canvas schema's revision.
  *
@@ -28,6 +29,9 @@
  *     written by two tldraw schemas.
  *   - Read-only (`readOnly`): the connection's access is `read`. A change
  *     the person makes anyway is put back from the document.
+ *   - The canvas's kind (decision 401): a shape or binding it does not admit (a
+ *     sticky on an electrical design, a symbol on a whiteboard) is refused as a
+ *     record the schema refuses is, in and out, as the store path drops it.
  *
  * The binding never writes the store to IndexedDB or anywhere else: the
  * editor gets no `persistenceKey`. It depends on tldraw's store only through
@@ -44,9 +48,13 @@ import {
     CANVAS_META_TLDRAW_SCHEMA,
     CANVAS_RECORDS_MAP,
     CANVAS_SCHEMA_REVISION,
+    kindAdmits,
+    canvasRecordForDoc,
+    canvasRecordForStore,
     parseCanvasRecord,
     TldrawStoreSchemaSchema,
     tldrawSchemaKey,
+    type CanvasKind,
 } from './schema';
 
 /** A tldraw record, as far as the binding reads it. */
@@ -105,17 +113,19 @@ export interface CanvasBinding {
 }
 
 /** The record types the binding syncs (the document scope tldraw holds). */
-const SYNCED_TYPES = new Set(['document', 'page', 'shape', 'binding']);
+const SYNCED_TYPES = new Set(['document', 'page', 'asset', 'shape', 'binding']);
 /** Applied before the rest, so a shape's page and a binding's ends exist first. */
-const TYPE_ORDER: Record<string, number> = { document: 0, page: 1, shape: 2, binding: 3 };
+const TYPE_ORDER: Record<string, number> = { document: 0, page: 1, asset: 2, shape: 3, binding: 4 };
 
 export function bindCanvas(options: {
     doc: Y.Doc;
     store: CanvasStoreLike;
     editable: boolean;
+    /** The canvas's own kind; a whiteboard when absent. */
+    kind?: CanvasKind;
     onStatus?: (status: CanvasBindingStatus) => void;
 }): CanvasBinding {
-    const { doc, store } = options;
+    const { doc, store, kind = 'whiteboard' } = options;
     const records = doc.getMap<unknown>(CANVAS_RECORDS_MAP);
     const meta = doc.getMap<unknown>(CANVAS_META_MAP);
     /** This binding's origin: its own transactions are not applied back. */
@@ -163,8 +173,9 @@ export function bindCanvas(options: {
     /** A remote value the canvas schema and tldraw's own both accept, or `null`. */
     const accept = (key: string, value: unknown): CanvasRecordLike | null => {
         const parsed = parseCanvasRecord(value);
-        if (!parsed.ok || parsed.record.id !== key) return null;
-        const record = parsed.record as unknown as CanvasRecordLike;
+        if (!parsed.ok || parsed.record.id !== key || !kindAdmits(kind, parsed.record)) return null;
+        // An asset names its file in the form tldraw's own validator takes (A32h).
+        const record = canvasRecordForStore(parsed.record) as unknown as CanvasRecordLike;
         try {
             const before = store.get(key) ?? null;
             store.schema.validateRecord(store as never, record, before ? 'updateRecord' : 'createRecord', before);
@@ -263,8 +274,8 @@ export function bindCanvas(options: {
         let refusedNow = 0;
         const stage = (id: string, record: CanvasRecordLike) => {
             if (!SYNCED_TYPES.has(record.typeName)) return;
-            const parsed = parseCanvasRecord(record);
-            if (parsed.ok) writes.set(id, parsed.record as unknown as CanvasRecordLike);
+            const parsed = parseCanvasRecord(canvasRecordForDoc(record));
+            if (parsed.ok && kindAdmits(kind, parsed.record)) writes.set(id, parsed.record as unknown as CanvasRecordLike);
             else {
                 refusedNow += 1;
                 putBack.push(id);

@@ -25,8 +25,8 @@
  * - A spam decline can block the requester's address on the request's project
  *   (A9c), for a person who may also manage intake.
  *
- * Not yet ported, each with its area: the request's files (A31) and the
- * automation events (A35).
+ * A request received and a request decided are automation events (A35a). Not
+ * yet ported, with its area: the request's files (A31).
  */
 import type { IntakeDeclineReason, IntakeRequestStatus, WorkItemPriority } from '@prisma/client';
 
@@ -81,6 +81,7 @@ import type { IntakeRequestDetail, IntakeRequestPage, IntakeRequestRow, IntakeVi
 import { clampLimit, computeKeysetPage, decodeCursor, InvalidCursorError, type CursorPayload } from '@/lib/pm/pagination';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 
+import { recordAutomationEvent } from './automation-events';
 import { ringIntakeReceived } from './bells';
 import { cycleToday } from './cycle';
 import { blockSenderInTx } from './intake-blocked-senders';
@@ -190,6 +191,12 @@ export async function sendIntakeRequest(ctx: RequestContext, formId: string, raw
             details: `Request received in project ${project.keyPrefix} through form ${form.id}`,
             detailsJson: { category: 'entity_lifecycle', entityName: 'IntakeRequest', operation: 'created', summary: 'INTAKE_REQUEST_RECEIVED' },
             metadata: { projectId: project.id, channel: 'INTERNAL_FORM', formId: form.id, formDefinitionVersion: form.definitionVersion },
+        });
+        recordAutomationEvent(db, ctx, {
+            event: 'INTAKE_REQUEST_RECEIVED',
+            entityId: row.id,
+            stableKey: row.id,
+            data: { projectId: project.id, channel: 'INTERNAL_FORM', status: 'PENDING', formId: form.id, workItemId: null, declineReason: null },
         });
         ringIntakeReceived(db, ctx, row, project.keyPrefix);
         return row;
@@ -349,13 +356,16 @@ const ACTION_AUDIT: Record<TriageAction, string> = {
     reopen: 'INTAKE_REQUEST_REOPENED',
 };
 
+/** The three actions that decide a request, each an automation event (Islestone's decision 618). */
+const DECIDED_AS: Partial<Record<TriageAction, 'ACCEPTED' | 'DECLINED' | 'MERGED'>> = { accept: 'ACCEPTED', decline: 'DECLINED', merge: 'MERGED' };
+
 async function auditTriage(
     db: PrismaTx,
     ctx: RequestContext,
     r: IntakeRequestDetailRow,
     action: TriageAction,
     metadata: Record<string, unknown>,
-    reason?: string,
+    decided: { workItemId?: string | null; declineReason?: IntakeDeclineReason } = {},
 ) {
     const toStatus: IntakeRequestStatus = TRIAGE_TO[action] ?? r.status;
     await logEvent(db, ctx, {
@@ -363,9 +373,19 @@ async function auditTriage(
         entityType: 'IntakeRequest',
         entityId: r.id,
         details: `${ACTION_AUDIT[action]} for request ${r.id}`,
-        detailsJson: { category: 'status_change', entityName: 'IntakeRequest', fromStatus: r.status, toStatus, ...(reason ? { reason } : {}) },
+        detailsJson: { category: 'status_change', entityName: 'IntakeRequest', fromStatus: r.status, toStatus, ...(decided.declineReason ? { reason: decided.declineReason } : {}) },
         metadata: { projectId: r.projectId, channel: r.channel, ...metadata },
     });
+    const status = DECIDED_AS[action];
+    if (status) {
+        recordAutomationEvent(db, ctx, {
+            event: 'INTAKE_REQUEST_DECIDED',
+            entityId: r.id,
+            // The decision's own version: a reopened request decided again is a new event.
+            stableKey: `${r.id}:v${r.version + 1}`,
+            data: { projectId: r.projectId, channel: r.channel, status, formId: r.formId, workItemId: decided.workItemId ?? null, declineReason: decided.declineReason ?? null },
+        });
+    }
 }
 
 /**
@@ -525,7 +545,7 @@ export async function acceptIntakeRequest(ctx: RequestContext, id: string, input
                 // guardrail-allow: n+1 — one watcher row per requester, bounded by the merged requests of one request.
                 await WorkItemWatcherRepository.add(db, ctx, created.id, userId);
             }
-            await auditTriage(db, ctx, r, 'accept', { workItemId: created.id, targetProjectId, mergedRequests: merged.length });
+            await auditTriage(db, ctx, r, 'accept', { workItemId: created.id, targetProjectId, mergedRequests: merged.length }, { workItemId: created.id });
             const after = (await IntakeRepository.getRequest(db, ctx, v, id))!;
             return detailOf(db, ctx, v, after);
         }),
@@ -569,7 +589,7 @@ export async function declineIntakeRequest(ctx: RequestContext, id: string, inpu
         });
         // A confirmed public requester is told, with the explanation (A9b).
         if (input.reason !== 'SPAM') await enqueueRequesterNotices(db, ctx, [r.id], { kind: 'DECLINED', reason: input.reason, explanation });
-        await auditTriage(db, ctx, r, 'decline', { declineReason: input.reason }, input.reason);
+        await auditTriage(db, ctx, r, 'decline', { declineReason: input.reason }, { declineReason: input.reason });
         if (input.blockSender && r.requesterAddressHash) {
             await blockSenderInTx(db, ctx, { projectId: r.projectId, addressHash: r.requesterAddressHash, via: 'SPAM_DECLINE' });
         }

@@ -51,21 +51,34 @@
       "kinds": [
         "read"
       ],
-      "reason": "The page that asks for a second approver (P16.H) shows how many ACTIVE members hold a role that can approve accounting, because the choice cannot be undone. As a service, ERP would call the identity service's member lookup."
+      "reason": "The page that asks for a second approver (P16.H) shows how many ACTIVE members hold a role that can approve accounting, because the choice cannot be undone; and the person named to work an open item of a month close (P18.2) must be an ACTIVE member, read before ERP opens the task through the Platform's task usecase. ERP never writes the table. As a service, ERP would call the identity service's member lookup."
     },
     "Vendor": {
       "kinds": [
         "read"
       ],
       "reason": "An ERP supplier names its Vendor by id (P14.1): ERP reads the Vendor register to check a link names a live vendor of the workspace and to refuse an unlinked supplier whose name matches one, and never writes it. As a service, ERP would call the vendor service's lookup."
+    },
+    "Employee": {
+      "kinds": [
+        "read"
+      ],
+      "reason": "An employment names its Employee by id (P22.1): ERP reads the HR directory for the name, the reporting line and whether the person exists, and never writes it, because an Employee row's status feeds the identity leaver pass. As a service, ERP would call the directory's lookup."
+    },
+    "TenantMembership": {
+      "kinds": [
+        "read"
+      ],
+      "reason": "The display name of the member who prepared, approved or decided an employment record, and whether the account an employment is linked to is an ACTIVE member (P22). As a service, ERP would call the identity service's member lookup."
     }
   },
   "PM": {
     "AuditLog": {
       "kinds": [
-        "read"
+        "read",
+        "raw"
       ],
-      "reason": "An item's Activity merges its WORK_ITEM_* audit entries with its comments (WorkItemActivityRepository, Islestone's 2.2); entries name changed fields, never text. As a service, PM would read its own activity from the audit service's query API by entity."
+      "reason": "An item's Activity merges its WORK_ITEM_* audit entries with its comments (WorkItemActivityRepository, Islestone's 2.2); entries name changed fields, never text. A completed checklist record's people are told once, and the entry that says so is the memory of it (ChecklistRecordRepository.lockSend and sendsDue, A33e): the raw read finds the records without one in the same statement. As a service, PM would read its own activity from the audit service's query API by entity, and keep a mark of its own on the record."
     },
     "Notification": {
       "kinds": [
@@ -73,6 +86,24 @@
         "write"
       ],
       "reason": "The module's bells are Platform's notification rows, tagged with the module (owner decision 812): one writer (src/app-layer/notifications/pm/bells.ts), after each person's choice under the mute list is asked, and one repository of the module's own rows (PmInboxRepository: the daily digest reads them; the Inbox, A12f, reads the caller's own and marks them read or Done). As a service, PM would ask the notification service to ring named people with its own sentence, and for its own rows of a person."
+    },
+    "Tenant": {
+      "kinds": [
+        "read"
+      ],
+      "reason": "The workspace's slug, which every webhook delivery's body names (WebhookRepository.workspaceSlug, A37c): a delivery is built by a job, whose context has no slug. As a service, the slug would come with the job's context."
+    },
+    "TenantApiKey": {
+      "kinds": [
+        "read"
+      ],
+      "reason": "GET /pm/v1/workspace answers the calling key's expiry with its workspace's slug and name (ApiKeyLimitRepository.callingKey, A37b). As a service, PM would be handed the verified key with those three."
+    },
+    "Tenant": {
+      "kinds": [
+        "read"
+      ],
+      "reason": "The workspace's name, printed on a checklist record's PDF (ChecklistRecordRepository.workspaceNameOf, A33d). As a service, PM would call the identity service's workspace lookup."
     },
     "TenantCustomRole": {
       "kinds": [

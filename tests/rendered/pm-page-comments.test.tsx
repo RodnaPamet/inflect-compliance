@@ -99,6 +99,7 @@ const comment = (id: string, text: string, over: Partial<PageCommentData> = {}):
     resolvedAt: null,
     resolvedByUserId: null,
     editedAt: null,
+    attachments: [],
     createdAt: '2026-12-20T10:00:00.000Z',
     affordances: { edit: false, deleteBasis: null },
     ...over,

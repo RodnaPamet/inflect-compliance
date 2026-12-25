@@ -238,7 +238,7 @@ describe('ERP books, periods and policies (P14.2a)', () => {
         expect(closed).toEqual(expect.objectContaining({ status: 'CLOSED', version: 2, replayed: false }));
         expect((await closeErpFiscalPeriod(owner, jan.id, { expectedVersion: 1 })).replayed).toBe(true);
         await expect(prisma.erpFiscalPeriod.update({ where: { id: jan.id }, data: { status: 'OPEN', version: 3, closedAt: null, closedByUserId: null } }))
-            .rejects.toThrow(/ERP_PERIOD_FIXED/);
+            .rejects.toThrow(/ERP_PERIOD_NEEDS_REOPENING/);
 
         const late = await draftErpAccountingPolicy(clerk, book.id, { effectiveFrom: '2026-01-20', vatStatus: 'REGISTERED', documentSeries: SERIES });
         expect(await reasonOf(decideErpAccountingPolicy(owner, late.id, { decision: 'APPROVE', contentHash: late.contentHash }))).toBe('ERP_POLICY_IN_CLOSED_PERIOD');

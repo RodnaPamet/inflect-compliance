@@ -79,6 +79,8 @@ const ADOPTED_PAGES: ReadonlyArray<Adopter> = [
   // Islestone module A16d — a PM goal and a PM initiative.
   { page: "src/components/pm/goals/GoalView.tsx", entity: "PM goal" },
   { page: "src/components/pm/goals/InitiativeView.tsx", entity: "PM initiative" },
+  // Islestone module A39b and A39e — one PM import, from a file or from Jira.
+  { page: "src/components/pm/import/ImportView.tsx", entity: "PM import" },
   // Inflect Business P03.2b — CRM's record pages.
   { page: "src/app/t/[tenantSlug]/(app)/crm/accounts/[accountId]/AccountProfileClient.tsx", entity: "CRM account" },
   { page: "src/app/t/[tenantSlug]/(app)/crm/leads/[leadId]/LeadDetailClient.tsx", entity: "CRM lead" },
@@ -87,13 +89,17 @@ const ADOPTED_PAGES: ReadonlyArray<Adopter> = [
   { page: "src/app/t/[tenantSlug]/(app)/crm/imports/[importId]/ImportDetailClient.tsx", entity: "CRM import" },
   // Inflect Business P06.3c — one CRM quote.
   { page: "src/app/t/[tenantSlug]/(app)/crm/quotes/[quoteId]/QuoteClient.tsx", entity: "CRM quote" },
-  // Inflect Business P20.3c — one ERP bank account.
-  { page: "src/app/t/[tenantSlug]/(app)/erp/bank/accounts/[bankAccountId]/BankAccountClient.tsx", entity: "ERP bank account" },
-  // Inflect Business P21.4 — one ERP payment batch.
-  { page: "src/app/t/[tenantSlug]/(app)/erp/payments/[batchId]/PaymentBatchClient.tsx", entity: "ERP payment batch" },
   // Inflect Business P15.3b — one ERP journal; one ERP account's ledger.
   { page: "src/app/t/[tenantSlug]/(app)/erp/journals/[journalId]/JournalClient.tsx", entity: "ERP journal" },
   { page: "src/app/t/[tenantSlug]/(app)/erp/ledger/accounts/[accountId]/AccountLedgerClient.tsx", entity: "ERP account ledger" },
+  { page: "src/app/t/[tenantSlug]/(app)/erp/tax/packages/[packageId]/PackageClient.tsx", entity: "ERP tax package" },
+  // Inflect Business P22.1 — one employment. Server page delegates to the client.
+  { page: "src/app/t/[tenantSlug]/(app)/erp/hr/[employmentId]/EmploymentClient.tsx", entity: "ERP employment" },
+  { page: "src/app/t/[tenantSlug]/(app)/erp/assets/[assetId]/AssetClient.tsx", entity: "ERP fixed asset" },
+  // Inflect Business P23 — one pay run.
+  { page: "src/app/t/[tenantSlug]/(app)/erp/hr/payroll/[runId]/PayRunClient.tsx", entity: "ERP pay run" },
+  { page: "src/app/t/[tenantSlug]/(app)/erp/close/[runId]/RunClient.tsx", entity: "ERP month close" },
+  { page: "src/app/t/[tenantSlug]/(app)/erp/financial-statements/[setId]/SetClient.tsx", entity: "ERP financial statements" },
   // Inflect Business P09.1b — one CRM marketing list.
   { page: "src/app/t/[tenantSlug]/(app)/crm/marketing/lists/[listId]/ListDetailClient.tsx", entity: "CRM marketing list" },
   { page: "src/app/t/[tenantSlug]/(app)/crm/marketing/campaigns/[campaignId]/CampaignClient.tsx", entity: "CRM marketing campaign" },
@@ -284,6 +290,15 @@ describe("EntityDetailLayout adoption — PR-4", () => {
       // Islestone module A12g2: a PM project's recipient lists, a DashboardLayout
       // list, under [projectKey] only because the project is in the path.
       "src/app/t/[tenantSlug]/(app)/pm/projects/[projectKey]/recipient-lists/page.tsx",
+      // Islestone module A33c: a checklist's editor (a form on DashboardLayout) and one
+      // record of it (a phone-first form on DashboardLayout: one column, no tabs), and a
+      // PM project's own checklists and records, LISTS under [projectKey] only because
+      // the project is in the path.
+      "src/app/t/[tenantSlug]/(app)/pm/checklists/[checklistId]/page.tsx",
+      "src/app/t/[tenantSlug]/(app)/pm/checklists/records/[recordId]/page.tsx",
+      "src/app/t/[tenantSlug]/(app)/pm/projects/[projectKey]/checklists/page.tsx",
+      "src/app/t/[tenantSlug]/(app)/pm/projects/[projectKey]/checklists/new/page.tsx",
+      "src/app/t/[tenantSlug]/(app)/pm/projects/[projectKey]/checklists/records/page.tsx",
       // Islestone module A24: a PM project's page tree (a DashboardLayout list,
       // under [projectKey] only because the project is in the path), and a page's
       // route file, which renders PageView, listed as adopted above.
@@ -316,6 +331,13 @@ describe("EntityDetailLayout adoption — PR-4", () => {
       // Islestone module A14c: a team's working calendar, a settings form over
       // the team in the path, no entity of its own.
       "src/app/t/[tenantSlug]/(app)/admin/pm/working-calendars/[teamId]/page.tsx",
+      // Islestone module A37d: a webhook's delivery log, the LIST of its
+      // deliveries on EntityListPage, under [webhookId] only because the
+      // webhook is in the path.
+      "src/app/t/[tenantSlug]/(app)/admin/pm/webhooks/[webhookId]/page.tsx",
+      // Islestone module A39b: one PM import's route file, which renders
+      // ImportView, listed as adopted above.
+      "src/app/t/[tenantSlug]/(app)/admin/pm/import/[importId]/page.tsx",
     ]);
 
     function walk(dir: string, out: string[] = []): string[] {

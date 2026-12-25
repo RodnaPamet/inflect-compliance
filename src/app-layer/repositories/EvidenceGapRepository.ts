@@ -32,6 +32,7 @@ export interface QualifyingEvidenceRow {
     readonly deletedAt: Date | null;
     readonly expiredAt: Date | null;
     readonly retentionUntil: Date | null;
+    readonly nextReviewDate: Date | null;
 }
 
 export interface EvidenceControlEdgeRow {
@@ -64,6 +65,22 @@ export interface RequirementRow {
     readonly frameworkId: string;
 }
 
+/** One of a framework's own requirements, with the names the panel shows. */
+export interface FrameworkRequirementRow {
+    readonly id: string;
+    readonly code: string;
+    readonly title: string;
+    readonly section: string | null;
+}
+
+/** A control's link to a requirement, with both applicability values. */
+export interface FrameworkLinkRow {
+    readonly requirementId: string;
+    /** The per-framework override; NULL inherits the control's own value. */
+    readonly applicability: string | null;
+    readonly control: { readonly id: string; readonly applicability: string };
+}
+
 export interface MappingEdgeRow {
     readonly id: string;
     readonly sourceRequirementId: string;
@@ -93,6 +110,7 @@ export class EvidenceGapRepository {
                     deletedAt: true,
                     expiredAt: true,
                     retentionUntil: true,
+                    nextReviewDate: true,
                 },
                 orderBy: { id: 'asc' },
                 take: limit,
@@ -130,7 +148,13 @@ export class EvidenceGapRepository {
         );
     }
 
-    /** Control → requirement links for the given controls, to live requirements. */
+    /**
+     * Control → requirement links for the given controls, to live requirements,
+     * leaving out the ones marked not applicable. The value read is the
+     * EFFECTIVE one, the link's own override and else the control's, as the
+     * readiness report and the Statement of Applicability read it: a control
+     * out of scope for one framework still counts for another.
+     */
     static async listRequirementEdges(
         db: PrismaTx,
         ctx: RequestContext,
@@ -144,6 +168,11 @@ export class EvidenceGapRepository {
                     tenantId: ctx.tenantId,
                     controlId: { in: [...controlIds] },
                     requirement: { deprecatedAt: null },
+                    // Two arms, because `not` alone drops a NULL override too.
+                    OR: [
+                        { applicability: { not: 'NOT_APPLICABLE' } },
+                        { applicability: null, control: { applicability: { not: 'NOT_APPLICABLE' } } },
+                    ],
                 },
                 select: {
                     id: true,
@@ -223,55 +252,68 @@ export class EvidenceGapRepository {
 
     // ─── Reads for the framework evidence-gap panel (F2, 2026-12-18) ───
     //
-    // The panel narrows the tenant-wide projection to ONE framework family and
-    // names what it shows. These reads add names and one population check;
-    // none of them changes what the projection decides.
+    // The panel narrows the tenant-wide projection to ONE framework's own
+    // requirements and names what it shows. These reads add names, the
+    // framework's own scoping and one population check; none of them changes
+    // what the projection decides.
 
-    /**
-     * Whether any live control linked to a requirement of the given frameworks
-     * holds at least one coverage-qualifying evidence item at `now` — the
-     * panel's population. Without one, "no evidence gap" on this framework
-     * would be a claim about nothing, so the panel says NOT ASSESSED instead.
-     */
-    static async hasCurrentEvidenceOnFrameworks(
+    /** The live requirements of ONE framework row (GLOBAL), with their titles and sections. */
+    static async listFrameworkRequirements(
         db: PrismaTx,
         ctx: RequestContext,
-        frameworkIds: readonly string[],
-        now: Date,
-    ): Promise<boolean> {
-        if (frameworkIds.length === 0) return false;
-        return traceRepository('evidenceGap.hasCurrentEvidenceOnFrameworks', ctx, async () => {
-            const row = await db.controlRequirementLink.findFirst({
-                where: {
-                    tenantId: ctx.tenantId,
-                    requirement: { frameworkId: { in: [...frameworkIds] }, deprecatedAt: null },
-                    control: {
-                        deletedAt: null,
-                        evidenceControlLinks: {
-                            some: { evidence: coverageQualifyingEvidenceWhere(now) },
-                        },
-                    },
-                },
-                select: { id: true },
+        frameworkId: string,
+        limit: number,
+    ): Promise<FrameworkRequirementRow[]> {
+        return traceRepository('evidenceGap.listFrameworkRequirements', ctx, async () =>
+            db.frameworkRequirement.findMany({
+                where: { frameworkId, deprecatedAt: null },
+                select: { id: true, code: true, title: true, section: true },
                 orderBy: { id: 'asc' },
-            });
-            return row !== null;
-        });
+                take: limit,
+            }),
+        );
     }
 
-    /** Titles and sections of the given requirement rows (GLOBAL), bounded by the ids given. */
-    static async listRequirementNames(
+    /**
+     * Every link from a live control to one of the given requirement rows,
+     * WHATEVER its applicability: the caller collapses the framework's two
+     * representations first and only then asks which value holds.
+     *
+     *   `controlIds`          only these controls;
+     *   `withCurrentEvidence` only controls holding a coverage-qualifying
+     *                         evidence item at that instant.
+     */
+    static async listFrameworkLinks(
         db: PrismaTx,
         ctx: RequestContext,
         requirementIds: readonly string[],
-    ): Promise<Array<{ id: string; title: string; section: string | null }>> {
+        only: { readonly controlIds: readonly string[] } | { readonly withCurrentEvidence: Date },
+        limit: number,
+    ): Promise<FrameworkLinkRow[]> {
         if (requirementIds.length === 0) return [];
-        return traceRepository('evidenceGap.listRequirementNames', ctx, async () =>
-            db.frameworkRequirement.findMany({
-                where: { id: { in: [...requirementIds] } },
-                select: { id: true, title: true, section: true },
+        return traceRepository('evidenceGap.listFrameworkLinks', ctx, async () =>
+            db.controlRequirementLink.findMany({
+                where: {
+                    tenantId: ctx.tenantId,
+                    requirementId: { in: [...requirementIds] },
+                    ...('controlIds' in only
+                        ? { controlId: { in: [...only.controlIds] }, control: { deletedAt: null } }
+                        : {
+                              control: {
+                                  deletedAt: null,
+                                  evidenceControlLinks: {
+                                      some: { evidence: coverageQualifyingEvidenceWhere(only.withCurrentEvidence) },
+                                  },
+                              },
+                          }),
+                },
+                select: {
+                    requirementId: true,
+                    applicability: true,
+                    control: { select: { id: true, applicability: true } },
+                },
                 orderBy: { id: 'asc' },
-                take: requirementIds.length,
+                take: limit,
             }),
         );
     }

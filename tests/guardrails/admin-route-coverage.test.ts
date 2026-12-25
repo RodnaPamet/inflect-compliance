@@ -122,8 +122,6 @@ const ADMIN_ONLY_ROUTES = [
     'admin/crm/products/[productId]/route.ts',
     'admin/crm/quote-settings/route.ts',
     'admin/crm/order-settings/route.ts',
-    // ERP's bank match rule (P20): the approver's key, a person.
-    'admin/erp/bank-match-approval/route.ts',
     // CRM's accounting connections (P07.2), the same section on finance's key,
     // `crm.finance_review` (OWNER and ADMIN by default, never an API key).
     'admin/crm/accounting-connections/route.ts',
@@ -360,6 +358,8 @@ const ADMIN_ONLY_ROUTES = [
     'admin/agents/memories/route.ts',
     'admin/agents/[agentId]/memories/route.ts',
     'admin/agents/[agentId]/memories/[memoryId]/route.ts',
+    // Download one agent's memories in use; `agent_memory.view` by its own rule.
+    'admin/agents/[agentId]/memories/export/route.ts',
     // Starting facts (D-MEM-12): preview a list, then add it. Their own rule,
     // agent_memory.manage.
     'admin/agents/[agentId]/memories/starting-facts/route.ts',

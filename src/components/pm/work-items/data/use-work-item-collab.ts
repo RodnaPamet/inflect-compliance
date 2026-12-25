@@ -38,6 +38,7 @@ export const itemPaths = (id: string) => {
         labels: `${base}/labels`,
         ancestry: `${base}/ancestry`,
         attachments: `${base}/attachments`,
+        importedChanges: `${base}/imported-changes`,
     };
 };
 

@@ -191,9 +191,9 @@ describe("cycle time, lead time and age (Islestone's decision 312)", () => {
         ];
         const c = completionInstantsAsOf(rows, R('2026-11-06T00:00:00Z'))!;
         expect(c.startedAt?.toISOString()).toBe('2026-11-03T09:00:00.000Z');
-        expect(c.createdAt.toISOString()).toBe('2026-11-02T09:00:00.000Z');
+        expect(c.createdAt?.toISOString()).toBe('2026-11-02T09:00:00.000Z');
         expect(elapsedWorkingDays(c.startedAt!, c.completedAt, monFri())).toBe(2.3);
-        expect(elapsedWorkingDays(c.createdAt, c.completedAt, monFri())).toBe(3.3);
+        expect(elapsedWorkingDays(c.createdAt!, c.completedAt, monFri())).toBe(3.3);
     });
     it('gives no cycle time to an item done without starting', () => {
         const c = completionInstantsAsOf([f('b', '2026-11-02T09:00:00Z', 'UNSTARTED'), f('b', '2026-11-03T09:00:00Z', 'DONE')], R('2026-11-04T00:00:00Z'))!;

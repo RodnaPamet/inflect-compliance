@@ -82,14 +82,6 @@ async function invoice(clerk: RequestContext, day = '2026-02-10', lines = FOUR_U
     return issueErpSalesInvoice(clerk, { commandId: cmd(), routedSourceId: s.id, lines, customerId, issueDay: day, dueDay: '2026-04-30', paymentChannel: 'BANK_TRANSFER' });
 }
 
-/** Signed sums of a journal's lines, by account code. */
-async function sumsOf(journalId: string): Promise<Record<string, number>> {
-    const lines = await prisma.erpJournalLine.findMany({ where: { journalId }, select: { debitMinor: true, creditMinor: true, account: { select: { code: true } } } });
-    const out: Record<string, number> = {};
-    for (const l of lines) out[l.account.code] = (out[l.account.code] ?? 0) + l.debitMinor - l.creditMinor;
-    return out;
-}
-
 function billText(number: string, extra = ''): Uint8Array {
     return Buffer.from([
         'SUPPLIER_VAT: BG123456789 @9800', `NUMBER: ${number} @9900`, 'DATE: 2026-02-10 @9700', 'DUE: 2026-03-12 @9500',

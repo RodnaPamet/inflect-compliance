@@ -54,6 +54,29 @@ export const PM_BELLS = sentences({
     PM_WORK_ITEM_REVIEW_DUE_OVERDUE: { type: 'PM_WORK_ITEM_REVIEW_DUE', title: 'Review due', body: 'Your review of {label}, step "{step}", is overdue.' },
     PM_WORK_ITEM_REVIEW_RETURNED: { type: 'PM_WORK_ITEM_REVIEW_RETURNED', title: 'Work item returned', body: '{who} returned {label} at the review step "{step}".' },
     PM_WORK_ITEM_REVIEW_COMPLETED: { type: 'PM_WORK_ITEM_REVIEW_COMPLETED', title: 'Review completed', body: 'Round {round} of the review of {label} is complete.' },
+    // A comment on a watched item, to who asked to hear of comments (A38a): who, and on what, never the text.
+    PM_WORK_ITEM_COMMENTED: { type: 'PM_WORK_ITEM_COMMENTED', title: 'New comment on a watched work item', body: '{who} commented on {label}.' },
+    // The person's own emailed reply (A38a): why it is no comment, never its text.
+    PM_EMAIL_COMMENT_NOT_POSTED_UNVERIFIED: {
+        type: 'PM_EMAIL_COMMENT_NOT_POSTED',
+        title: 'Your email reply was not posted',
+        body: 'Your email reply to {label} could not be posted. Your email could not be verified as sent by you. Comment in Islestone instead.',
+    },
+    PM_EMAIL_COMMENT_NOT_POSTED_NOT_ALLOWED: {
+        type: 'PM_EMAIL_COMMENT_NOT_POSTED',
+        title: 'Your email reply was not posted',
+        body: 'Your email reply to {label} could not be posted. You can no longer comment on it.',
+    },
+    PM_EMAIL_COMMENT_NOT_POSTED_ITEM_UNAVAILABLE: {
+        type: 'PM_EMAIL_COMMENT_NOT_POSTED',
+        title: 'Your email reply was not posted',
+        body: 'Your email reply to {label} could not be posted. The item is deleted or its project is archived.',
+    },
+    PM_EMAIL_COMMENT_NOT_POSTED_NO_CONTENT: {
+        type: 'PM_EMAIL_COMMENT_NOT_POSTED',
+        title: 'Your email reply was not posted',
+        body: 'Your email reply to {label} could not be posted. No text was found above the quoted email.',
+    },
     PM_WORK_ITEM_WATCH_UPDATE: { type: 'PM_WORK_ITEM_WATCH_UPDATE', title: 'Watched work item updated', body: '{label}: {detail}' },
     // A page (A26a): who, and which page, never its text (Islestone's decision 130).
     PM_PAGE_MENTIONED: { type: 'PM_PAGE_MENTIONED', title: 'You were mentioned on a page', body: '{who} mentioned you on "{page}".' },
@@ -82,16 +105,64 @@ export const PM_BELLS = sentences({
     PM_CALENDAR_CHANGE_PROJECT_ARCHIVED: { type: 'PM_CALENDAR_CHANGE_NOT_APPLIED', title: 'Calendar change not applied', body: 'Your calendar change to {label} was not applied: its project is archived.' },
     PM_CALENDAR_CHANGE_MILESTONE: { type: 'PM_CALENDAR_CHANGE_NOT_APPLIED', title: 'Calendar change not applied', body: 'Milestones cannot be moved from your calendar: {label}.' },
     // A file the malware check holds (A31b): to its uploader, or to the module's Owners once they left; never the file's name.
+    // On a page (A32a): "a page", never its title. These come first: an item's words would read them too.
+    PM_FILE_QUARANTINED_PAGE: { type: 'PM_FILE_QUARANTINED', title: 'A file was quarantined', body: 'A file you attached to a page was quarantined by the malware check. It cannot be downloaded.' },
+    PM_FILE_QUARANTINED_PAGE_OWNERS: { type: 'PM_FILE_QUARANTINED', title: 'A file was quarantined', body: 'A file a former member attached to a page was quarantined by the malware check. It cannot be downloaded.' },
+    PM_FILE_UNCHECKED_PAGE: { type: 'PM_FILE_UNCHECKED', title: 'A file could not be checked', body: 'A file you attached to a page could not be checked for malware. It is held and cannot be downloaded.' },
+    PM_FILE_UNCHECKED_PAGE_OWNERS: { type: 'PM_FILE_UNCHECKED', title: 'A file could not be checked', body: 'A file a former member attached to a page could not be checked for malware. It is held and cannot be downloaded.' },
+    // Evidence of a checklist record's result (A32d): "a checklist record", neither its name nor the check's.
+    PM_FILE_QUARANTINED_RECORD: { type: 'PM_FILE_QUARANTINED', title: 'A file was quarantined', body: 'A file you attached to a checklist record was quarantined by the malware check. It cannot be downloaded.' },
+    PM_FILE_QUARANTINED_RECORD_OWNERS: { type: 'PM_FILE_QUARANTINED', title: 'A file was quarantined', body: 'A file a former member attached to a checklist record was quarantined by the malware check. It cannot be downloaded.' },
+    PM_FILE_UNCHECKED_RECORD: { type: 'PM_FILE_UNCHECKED', title: 'A file could not be checked', body: 'A file you attached to a checklist record could not be checked for malware. It is held and cannot be downloaded.' },
+    PM_FILE_UNCHECKED_RECORD_OWNERS: { type: 'PM_FILE_UNCHECKED', title: 'A file could not be checked', body: 'A file a former member attached to a checklist record could not be checked for malware. It is held and cannot be downloaded.' },
     PM_FILE_QUARANTINED: { type: 'PM_FILE_QUARANTINED', title: 'A file was quarantined', body: 'A file you attached to {label} was quarantined by the malware check. It cannot be downloaded.' },
     PM_FILE_QUARANTINED_OWNERS: { type: 'PM_FILE_QUARANTINED', title: 'A file was quarantined', body: 'A file a former member attached to {label} was quarantined by the malware check. It cannot be downloaded.' },
     PM_FILE_UNCHECKED: { type: 'PM_FILE_UNCHECKED', title: 'A file could not be checked', body: 'A file you attached to {label} could not be checked for malware. It is held and cannot be downloaded.' },
     PM_FILE_UNCHECKED_OWNERS: { type: 'PM_FILE_UNCHECKED', title: 'A file could not be checked', body: 'A file a former member attached to {label} could not be checked for malware. It is held and cannot be downloaded.' },
+    // A checklist record's sign-off (A33d): the section and the record, never a remark, a check or its guidance.
+    PM_CHECKLIST_SIGN_OFF_REQUESTED: { type: 'PM_CHECKLIST_SIGN_OFF_REQUESTED', title: 'Sign-off requested', body: 'The section "{section}" of the checklist record {record} is ready for your sign-off.' },
+    PM_CHECKLIST_SIGN_OFF_NEEDS_SIGNER: { type: 'PM_CHECKLIST_SIGN_OFF_REQUESTED', title: 'A sign-off needs a signer', body: 'The section "{section}" of the checklist record {record} has nobody to sign it off. Name a signer.' },
+    // A completed checklist record (A33e): what it is and what its checks came to, never a check, a remark or a person.
+    PM_CHECKLIST_RECORD_COMPLETED: { type: 'PM_CHECKLIST_RECORD_COMPLETED', title: 'Checklist record completed', body: 'The checklist record {record} was completed: {passed} passed, {failed} failed, {notApplicable} not applicable, work items opened: {opened}.' },
+    // An automation rule (A35c): its notice carries the words its maker wrote for it (Islestone's decision 624); the rest are to those who manage rules.
+    PM_AUTOMATION_NOTICE: { type: 'PM_AUTOMATION_NOTICE', title: 'Automation notice', body: '{words} (rule "{rule}")' },
+    PM_AUTOMATION_RULE_HELD_FAILURES: { type: 'PM_AUTOMATION_RULE_HELD', title: 'Automation rule on hold', body: 'The rule "{rule}" is on hold: it failed ten times in a row.' },
+    PM_AUTOMATION_RULE_HELD_PROJECT: { type: 'PM_AUTOMATION_RULE_HELD', title: 'Automation rule on hold', body: 'The rule "{rule}" is on hold: its project is archived or deleted.' },
+    PM_AUTOMATION_RULE_HELD_SETTING: { type: 'PM_AUTOMATION_RULE_HELD', title: 'Automation rule on hold', body: 'The rule "{rule}" is on hold: something it names is gone.' },
+    PM_AUTOMATION_LIMIT_RULE: { type: 'PM_AUTOMATION_LIMIT_REACHED', title: 'Automation limit reached', body: 'The rule "{rule}" reached its limit for this hour. Until the next hour it does nothing.' },
+    PM_AUTOMATION_LIMIT_WORKSPACE: { type: 'PM_AUTOMATION_LIMIT_REACHED', title: 'Automation limit reached', body: 'Automation rules reached the workspace limit for this hour. Until the next hour they do nothing.' },
+    // Whose rules they were is not said: a person who left has no name here. The words for more than three rules come first: the others would read them too.
+    PM_AUTOMATION_AUTHOR_LEFT_MORE: { type: 'PM_AUTOMATION_AUTHOR_LEFT', title: 'Automation rules to review', body: 'The person who made the rules {rules} and {count} more left this workspace. The rules keep running.' },
+    PM_AUTOMATION_AUTHOR_LEFT: { type: 'PM_AUTOMATION_AUTHOR_LEFT', title: 'Automation rules to review', body: 'The person who made the rules {rules} left this workspace. The rules keep running.' },
+    // A webhook put on hold (A37d): its name and its address's host, never the address's path or query, and never a payload.
+    PM_WEBHOOK_HELD_FAILURES: { type: 'PM_WEBHOOK_HELD', title: 'Webhook on hold', body: 'The webhook "{webhook}" ({host}) is on hold: for three days its deliveries only failed. It receives nothing until somebody turns it on again.' },
+    PM_WEBHOOK_HELD_PROJECT: { type: 'PM_WEBHOOK_HELD', title: 'Webhook on hold', body: 'The webhook "{webhook}" ({host}) is on hold: its project is archived or deleted. It receives nothing until somebody turns it on again.' },
+    PM_WEBHOOK_HELD_URL: { type: 'PM_WEBHOOK_HELD', title: 'Webhook on hold', body: 'The webhook "{webhook}" ({host}) is on hold: its address is not a public https address. It receives nothing until somebody turns it on again.' },
+    // A Slack connection Slack stopped (A38b): the Slack workspace's name.
+    PM_CHAT_CONNECTION_STOPPED: { type: 'PM_CHAT_CONNECTION_STOPPED', title: 'Slack is disconnected', body: 'Slack no longer accepts the connection to "{slack}": the app was removed there, or its access ended. Connect Slack again to use it.' },
+    // A Slack channel rules may no longer post to (A38e): why, never the channel's name.
+    PM_CHAT_CHANNEL_REMOVED: { type: 'PM_CHAT_CHANNEL_REMOVED', title: 'Automation posts to a Slack channel stopped', body: 'Islestone is no longer in a Slack channel that automation rules post to, so nothing is posted there. Invite it and add the channel again, or change the rules.' },
+    PM_CHAT_CHANNEL_REMOVED_GONE: { type: 'PM_CHAT_CHANNEL_REMOVED', title: 'Automation posts to a Slack channel stopped', body: 'Slack no longer finds a channel that automation rules post to, so nothing is posted there. Change the rules that name it.' },
+    PM_CHAT_CHANNEL_REMOVED_ARCHIVED: { type: 'PM_CHAT_CHANNEL_REMOVED', title: 'Automation posts to a Slack channel stopped', body: 'A Slack channel that automation rules post to was archived, so nothing is posted there. Change the rules that name it.' },
+    PM_CHAT_CHANNEL_REMOVED_SHARED: { type: 'PM_CHAT_CHANNEL_REMOVED', title: 'Automation posts to a Slack channel stopped', body: 'A Slack channel that automation rules post to is shared with another organisation, so nothing is posted there. Change the rules that name it.' },
+    // An import that ended (A39a): counts and a closed code, never a word of the file.
+    PM_IMPORT_COMPLETED: { type: 'PM_IMPORT_COMPLETED', title: 'Your import has finished', body: 'Work items created: {created}, updated: {updated}, refused: {refused}. Open the import for the details.' },
+    PM_IMPORT_FAILED: { type: 'PM_IMPORT_FAILED', title: 'Your import has stopped with a failure', body: 'The import stopped ({code}). Open it to see what it wrote and to resume it.' },
 });
 
 export type PmBellKind = keyof typeof PM_BELLS;
 
 /** Who mentioned them, when that person gave no name (their address is encrypted at rest, a bell is not). */
 export const SOMEBODY = 'Someone';
+
+/** A checklist record as a bell or an email names it (A33d), in no language: its own name when it has one, its checklist and its project. */
+export function checklistRecordLabel(record: { name: string | null; checklistName: string; projectName: string }): string {
+    const name = record.name?.trim();
+    return name ? `"${name}" (${record.checklistName}, ${record.projectName})` : `${record.checklistName} (${record.projectName})`;
+}
+
+/** An item a bell may no longer name (A38a): it is gone, or the person no longer sees it. */
+export const A_WORK_ITEM = 'a work item';
 
 /**
  * What a watched item's bell says happened (Islestone's `detail` phrases). A
@@ -219,6 +290,7 @@ export const PM_NOTIFICATION_SENTENCES: ModuleNotificationSentences = {
             }
             const params = parseSentence(s.body, row.message);
             if (params?.who === SOMEBODY) params.who = tBodies('stock.pmSomebody');
+            if (params?.label === A_WORK_ITEM) params.label = tBodies('stock.pmAWorkItem');
             if (params) return { title: tTitles(`stock.${kind}`), message: tBodies(`stock.${kind}`, withDays(params, day)) };
         }
         return undefined;

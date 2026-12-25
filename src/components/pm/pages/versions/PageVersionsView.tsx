@@ -129,7 +129,7 @@ export function PageVersionsView({ initial, back }: { initial: PageVersionsData;
                         </Heading>
                         <Button variant="secondary" text={t('closeCompare')} onClick={() => setCompared(null)} />
                     </div>
-                    <PageVersionDiff pageId={pageId} options={options} {...compared} onChange={setCompared} />
+                    <PageVersionDiff pageId={pageId} canvasKind={initial.page.canvasKind} options={options} {...compared} onChange={setCompared} />
                 </section>
             )}
             {options.length === 0 ? (
@@ -179,7 +179,7 @@ export function PageVersionsView({ initial, back }: { initial: PageVersionsData;
                         ) : !content.data ? (
                             <Skeleton className="h-40 w-full" />
                         ) : content.data.canvas?.records.some((r) => r.typeName === 'shape') ? (
-                            <CanvasVersionPreview pageId={pageId} records={content.data.canvas.records} label={t('canvas.drawing', { version: chosenLabel })} />
+                            <CanvasVersionPreview pageId={pageId} canvasKind={initial.page.canvasKind} records={content.data.canvas.records} label={t('canvas.drawing', { version: chosenLabel })} />
                         ) : content.data.canvas || isBlankDocument(content.data.content) ? (
                             <p className="text-sm text-content-muted">{t('empty')}</p>
                         ) : (

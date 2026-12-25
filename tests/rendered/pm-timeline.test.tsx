@@ -268,4 +268,13 @@ describe('the chart (the widget, read-only)', () => {
         });
         expect(await screen.findByTestId('pm-timeline-schedule-table')).toBeInTheDocument();
     });
+
+    it('says of a parent with dates of its own that its sub-items have none (#6736)', async () => {
+        const rows = [item('w1', 1, { startDate: '2026-03-02', dueDate: '2026-03-03' }), item('w5', 5, { startDate: '2026-03-04', dueDate: '2026-03-05' }), item('w6', 6, { parentId: 'w5' })];
+        installFetch({ [ROUTE]: { body: encodeTimeline({ ...RESPONSE, rows, edges: [] }) } });
+        renderTimeline(<Harness initialMode="chart" />);
+        const list = within(await screen.findByTestId('pm-timeline-no-dates'));
+        expect(await list.findByRole('button', { name: 'WEB-5 Item 5 Its sub-items have no dates' })).toBeInTheDocument();
+        expect(list.getByRole('button', { name: 'WEB-6 Item 6' })).toBeInTheDocument();
+    });
 });

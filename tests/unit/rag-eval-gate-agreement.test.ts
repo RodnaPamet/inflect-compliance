@@ -64,7 +64,7 @@ import { makeRequestContext } from '../helpers/make-context';
 const REPO = path.resolve(__dirname, '../..');
 const E5 = { model: 'intfloat/multilingual-e5-small', dimensions: 384 };
 const ROUTES = [E5, { model: 'BAAI/bge-m3', dimensions: 1024 }, { model: 'stub-feature-hash@1', dimensions: 384 }];
-const SET_RAW = JSON.parse(fs.readFileSync(path.join(REPO, 'evals/rag/sets/seed-policies.json'), 'utf-8')) as unknown;
+const SET_RAW = JSON.parse(fs.readFileSync(path.join(REPO, 'evals/rag/sets/seed-corpus.json'), 'utf-8')) as unknown;
 const SET: RagEvaluationSet = RagEvaluationSetSchema.parse(SET_RAW);
 const PRICE_HASH = `sha256:${createHash('sha256').update(fs.readFileSync(path.join(REPO, 'evals/cost-meter/prices.json'))).digest('hex')}`;
 
@@ -121,7 +121,7 @@ function gateOver(records: Record<string, unknown>, route = E5): KnowledgeSearch
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'rag-gate-agree-'));
     roots.push(root);
     for (const d of ['evals/rag/records', 'evals/rag/sets', 'evals/cost-meter']) fs.mkdirSync(path.join(root, d), { recursive: true });
-    fs.writeFileSync(path.join(root, 'evals/rag/sets/seed-policies.json'), JSON.stringify(SET_RAW));
+    fs.writeFileSync(path.join(root, 'evals/rag/sets/seed-corpus.json'), JSON.stringify(SET_RAW));
     for (const f of ['prices.json', 'shares.json']) fs.copyFileSync(path.join(REPO, 'evals/cost-meter', f), path.join(root, 'evals/cost-meter', f));
     for (const [file, body] of Object.entries(records)) fs.writeFileSync(path.join(root, 'evals/rag/records', file), JSON.stringify(body));
     return resolveKnowledgeSearchMount({ storeEnabled: true, route, root });

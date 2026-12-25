@@ -62,6 +62,17 @@ const DIFF_ACTIONS = new Set(['update', 'upsert']);
 // ─── Models to exclude from audit logging ───
 const EXCLUDED_MODELS = new Set([
     'AuditLog', // Prevent infinite recursion
+    // An API request's idempotency record (Islestone module A37b, its owner decision 681): hashes and an encrypted
+    // answer, kept a day. The write it records has its own entries; a claim and a release beside each would drown them.
+    'ApiIdempotentRequest',
+    // A webhook's deliveries and their attempts (A37c, Islestone's decision 686): a log of its own, written several
+    // times a delivery. The acts on a webhook are audited by name.
+    'WebhookDelivery',
+    'WebhookDeliveryAttempt',
+    // An import's staged copy and its record of what each source thing became (A39a, Islestone's decision 742): written
+    // by the hundred thousand. Every act on the import and every row it writes has its own entry.
+    'ImportStagedEntity',
+    'ImportedEntity',
 ]);
 
 /**

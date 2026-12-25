@@ -98,6 +98,8 @@ function NoDatesPanel({
                         <li key={r.id} className="flex items-center gap-tight">
                             <button type="button" className="min-w-0 flex-1 truncate rounded-sm text-left text-sm hover:underline focus-visible:outline focus-visible:outline-2" onClick={() => onOpen(r.id)}>
                                 <span className="font-mono text-xs text-content-muted">{r.key}</span> {r.title}
+                                {/* A parent spans its sub-items and never its own dates, so it says why it is here (#6736). */}
+                                {r.summary && <span className="block truncate text-xs text-content-muted">{tNoDates('subItemsUndated')}</span>}
                             </button>
                             {onSetDates && canSetDates?.(r.id) && (
                                 <Button type="button" variant="secondary" size="sm" text={tNoDates('setDates')} aria-label={tNoDates('setDatesLabel', { key: r.key })} onClick={() => onSetDates(r.id)} />

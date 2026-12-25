@@ -42,6 +42,7 @@ import { ConflictError, NotFoundError, ValidationError } from '@/lib/errors/type
 import {
     MCP_MODULE_PROPOSE_TOOL_NAMES,
     MCP_MODULE_READ_TOOL_NAMES,
+    isModuleProposeTool,
     mcpToolCapabilityClass,
     moduleOfMcpTool,
 } from '@/lib/mcp/tool-catalogue';
@@ -85,7 +86,6 @@ export const BUILDER_VERSION_DEFAULTS = {
     modelTier: 'balanced',
     effort: 'medium',
     maxTurns: 12,
-    outputKind: 'ANSWER_ONLY',
 } as const;
 
 /** At most this many agents are listed; one more is read to say there are more. */
@@ -238,7 +238,9 @@ function versionInputOf(behaviour: BuilderBehaviourInput): AgentProfileVersionIn
         modelTier: BUILDER_VERSION_DEFAULTS.modelTier,
         effort: BUILDER_VERSION_DEFAULTS.effort,
         maxTurns: behaviour.maxTurns ?? BUILDER_VERSION_DEFAULTS.maxTurns,
-        outputKind: BUILDER_VERSION_DEFAULTS.outputKind,
+        // An answer alone withholds every propose tool from the agent's runs, so
+        // a version that is given one says it proposes.
+        outputKind: behaviour.toolNames.some(isModuleProposeTool) ? 'ANSWER_AND_PROPOSALS' : 'ANSWER_ONLY',
         allowedTriggers: [...new Set(behaviour.allowedTriggers)].sort(),
     };
 }
@@ -350,10 +352,7 @@ async function assertBuilderAgent(ctx: RequestContext, agentId: string): Promise
 export async function getAgentBuilder(ctx: RequestContext) {
     await assertMayManageProfiles(ctx);
     const tools = builderToolsFor(ctx.heldModules);
-    // A template naming a tool that is not offered (the propose tools while
-    // their brake is set) could not be built, so it is not shown.
-    const offered = new Set(tools.map((t) => t.name));
-    const templates = agentTemplatesFor(ctx.heldModules).filter((t) => t.toolNames.every((n) => offered.has(n))).map((t) => ({
+    const templates = agentTemplatesFor(ctx.heldModules).map((t) => ({
         key: t.key,
         module: t.module,
         name: t.name,

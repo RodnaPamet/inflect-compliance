@@ -50,6 +50,7 @@ const CHUNKS_OF_DELETED: Readonly<Record<string, string>> = {
     Control: `"sourceModel" = 'Control' AND "sourceId" = $2`,
     // No path deletes one row of the answer library today; one that does is covered.
     QuestionnaireAnswerLibrary: `"sourceModel" = 'QuestionnaireAnswerLibrary' AND "sourceId" = $2`,
+    KnowledgeNote: `"sourceModel" = 'KnowledgeNote' AND "sourceId" = $2`,
 };
 
 /** True when a hard delete of `model` can leave chunks behind unless this is called. */
@@ -73,5 +74,18 @@ export async function deleteKnowledgeOfPurgedRow(
         `DELETE FROM "KnowledgeChunk" WHERE "tenantId" = $1 AND ${CHUNKS_OF_DELETED[model]}`,
         tenantId,
         id,
+    );
+}
+
+/**
+ * Delete the chunks of every vault note that is no longer there, in one
+ * statement: an import removes many notes at once. Called AFTER the notes are
+ * deleted, in the same transaction.
+ */
+export async function deleteKnowledgeOfMissingNotes(db: RawExecutor, tenantId: string): Promise<number> {
+    return db.$executeRawUnsafe(
+        `DELETE FROM "KnowledgeChunk" c WHERE c."tenantId" = $1 AND c."sourceModel" = 'KnowledgeNote'
+          AND NOT EXISTS (SELECT 1 FROM "KnowledgeNote" n WHERE n."tenantId" = $1 AND n."id" = c."sourceId")`,
+        tenantId,
     );
 }

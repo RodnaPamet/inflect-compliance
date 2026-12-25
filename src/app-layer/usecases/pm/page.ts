@@ -1,8 +1,8 @@
 /**
  * The PM module's pages and their tree (Islestone module A24; Islestone's
  * `src/app-layer/usecases/page.ts`, sub-phase 4.1a, same licensor; its owner
- * decisions 339, 341 to 344 and 376, ADR 0015 §1 and ADR 0016 §1). Its
- * automation events (A35) arrive with their own part of the module.
+ * decisions 339, 341 to 344 and 376, ADR 0015 §1 and ADR 0016 §1).
+ * Each change records its automation event (A35a).
  *
  *   - Two kinds of tree, one table: a project's (`projectId` set) and the
  *     workspace's (`projectId` NULL). A page's parent is in its own tree;
@@ -44,13 +44,16 @@ import { keyBetween } from '@/app-layer/domain/pm/fractional-index';
 import { MAX_PAGE_DEPTH, pageGroupRoots, pageMoveRefusal, subpageFits } from '@/app-layer/domain/pm/page-tree';
 import { assertCanCreatePages, assertCanDeletePages, assertCanEditPages, assertCanReadPages, pageAffordances } from '@/app-layer/policies/pm/page';
 import { visibleProjects, type ProjectVisibility } from '@/app-layer/policies/pm/project-visibility';
+import { ElectricalDesignSettingsRepository } from '@/app-layer/repositories/pm/ElectricalDesignSettingsRepository';
 import { PageWatcherRepository } from '@/app-layer/repositories/pm/PageWatcherRepository';
 import { PmMemberRepository } from '@/app-layer/repositories/pm/PmMemberRepository';
 import { PageRepository, PAGE_SUBTREE_CAP, type PageRow, type PageTreeSpot } from '@/app-layer/repositories/pm/PageRepository';
 import { ProjectRepository } from '@/app-layer/repositories/pm/ProjectRepository';
 import type { PrismaTx } from '@/lib/db-context';
 import { ConflictError, badRequest, notFound } from '@/lib/errors/types';
+import type { CanvasPageKind } from '@/lib/pm/canvas/kind';
 import { runInPmContext, runInPmReadContext } from '@/lib/pm/db-context';
+import { isPmFilesOpen } from '@/lib/pm/files/config';
 import {
     PAGE_CHILDREN_PAGE,
     PAGE_DEFAULT_TITLE,
@@ -72,6 +75,7 @@ import {
 import { SEARCH_ROW_CAP, normaliseSearchQuery } from '@/lib/pm/search/query';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 
+import { recordPageEvent } from './automation-events';
 import { inPageTreeQueue, lockPageTree } from './page-tree-lock';
 import { preconditionRequired } from './work-item-shared';
 
@@ -84,6 +88,7 @@ export function toPageDto(row: PageRow): PageData {
         parentId: row.parentId,
         title: row.title,
         kind: row.kind,
+        canvasKind: row.canvasKind,
         version: row.version,
         createdByUserId: row.createdByUserId,
         createdAt: row.createdAt.toISOString(),
@@ -270,6 +275,7 @@ export async function getPage(ctx: RequestContext, id: string): Promise<PageDeta
             subpageFits: subpageFits(chain.length),
             children,
             affordances: pageAffordances(ctx, { archived: isArchived(scope) }),
+            ...(isPmFilesOpen() ? { files: true as const } : {}),
         };
     });
 }
@@ -364,6 +370,8 @@ export interface CreatePageInput {
     title?: string;
     /** A text page when absent. */
     kind?: PageKindValue;
+    /** What a canvas holds (A34d); a whiteboard when absent. */
+    canvasKind?: CanvasPageKind;
     afterId?: string | null;
     beforeId?: string | null;
 }
@@ -371,12 +379,16 @@ export interface CreatePageInput {
 /**
  * Create a page (a text page or a canvas) in a tree, under an optional parent (it must fit), at a place
  * among its siblings (last by default), with its empty content row, audited
- * `PAGE_CREATED`. The creator watches it.
+ * `PAGE_CREATED`. The creator watches it. A canvas may name its own kind (A34d):
+ * an electrical design is made only while the workspace's setting is on, asked in
+ * the create's own transaction (409 `ELECTRICAL_DESIGN_OFF`; Islestone's
+ * decisions 401 and 411).
  */
 export async function createPage(ctx: RequestContext, input: CreatePageInput): Promise<PageData> {
     await assertCanCreatePages(ctx);
     const title = checkedTitle(input.title, PAGE_DEFAULT_TITLE);
     const kind = input.kind ?? 'TEXT';
+    const canvasKind = kind === 'CANVAS' ? (input.canvasKind ?? 'WHITEBOARD') : null;
     return inPageTree(ctx, async (db) => {
         const v = await visibleProjects(ctx, db);
         const projectId = projectIdOf(await resolveWritableTree(db, ctx, v, treeRefOf(input)));
@@ -386,8 +398,11 @@ export async function createPage(ctx: RequestContext, input: CreatePageInput): P
             const chain = await PageRepository.chainUp(db, ctx, parentId);
             if (!subpageFits(chain.length)) tooDeep(chain.length + 1);
         }
+        if (canvasKind === 'ELECTRICAL_DESIGN' && !(await ElectricalDesignSettingsRepository.enabled(db, ctx))) {
+            throw new ConflictError('Electrical design is off in this workspace.', { reason: 'ELECTRICAL_DESIGN_OFF' });
+        }
         const sortKey = await placementKey(db, ctx, { projectId, parentId }, input);
-        const page = await PageRepository.create(db, ctx, { projectId, parentId, title, kind, sortKey });
+        const page = await PageRepository.create(db, ctx, { projectId, parentId, title, kind, canvasKind, sortKey });
         // Read FOR KEY SHARE like every row that names a member; the workspace's system user is none.
         const creator = await PmMemberRepository.pageReadersAmong(db, ctx, projectId, [ctx.userId], true);
         await PageWatcherRepository.addMany(db, ctx, page.id, [...creator]);
@@ -397,8 +412,9 @@ export async function createPage(ctx: RequestContext, input: CreatePageInput): P
             entityId: page.id,
             details: `Created ${kind === 'CANVAS' ? 'canvas' : 'page'} ${title}`,
             detailsJson: { category: 'entity_lifecycle', entityName: 'Page', operation: 'created', summary: 'PAGE_CREATED' },
-            metadata: { projectId, parentId, kind, creatorWatching: creator.size > 0 },
+            metadata: { projectId, parentId, kind, ...(canvasKind ? { canvasKind } : {}), creatorWatching: creator.size > 0 },
         });
+        recordPageEvent(db, ctx, 'PAGE_CREATED', { id: page.id, projectId, kind }, `${page.id}:created`, { parentId });
         return toPageDto(page);
     });
 }
@@ -434,6 +450,7 @@ export async function renamePage(ctx: RequestContext, id: string, rawTitle: stri
             detailsJson: { category: 'entity_lifecycle', entityName: 'Page', operation: 'updated', changedFields: ['title'] },
             metadata: { fromTitle: page.title, toTitle: title },
         });
+        recordPageEvent(db, ctx, 'PAGE_RENAMED', page, `${page.id}:v${expectedVersion + 1}`, {});
         return toPageDto((await PageRepository.getAny(db, ctx, page.id))!);
     });
 }
@@ -513,6 +530,7 @@ export async function movePage(ctx: RequestContext, id: string, input: MovePageI
                 ...(changesTree ? { pagesMoved: locked.length } : {}),
             },
         });
+        recordPageEvent(db, ctx, 'PAGE_MOVED', { id: page.id, projectId, kind: page.kind }, `${page.id}:moved:v${page.version}`, { parentId, fromProjectId: page.projectId });
         return toPageDto((await PageRepository.getAny(db, ctx, page.id))!);
     });
 }
@@ -540,6 +558,7 @@ export async function deletePage(ctx: RequestContext, id: string): Promise<{ del
             detailsJson: { category: 'entity_lifecycle', entityName: 'Page', operation: 'deleted', summary: 'PAGE_DELETED' },
             metadata: { deletionId, projectId: page.projectId, pages },
         });
+        recordPageEvent(db, ctx, 'PAGE_DELETED', page, `${page.id}:deleted:${deletionId}`, {});
         return { deleted: true as const, deletionId, pages };
     });
 }
@@ -586,6 +605,7 @@ export async function restorePage(ctx: RequestContext, id: string): Promise<Page
             detailsJson: { category: 'entity_lifecycle', entityName: 'Page', operation: 'restored', summary: 'PAGE_RESTORED' },
             metadata: { deletionId: page.deletionId, pages, ...(replaced ? { replaced: true } : {}) },
         });
+        recordPageEvent(db, ctx, 'PAGE_RESTORED', page, `${page.id}:restored:${page.deletionId}`, {});
         return toPageDto((await PageRepository.getAny(db, ctx, page.id))!);
     });
 }

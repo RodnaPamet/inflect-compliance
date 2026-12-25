@@ -36,7 +36,6 @@ import {
 } from '@/lib/agentic/proposal-diff';
 import { withheldProposalDiff } from '@/lib/agentic/proposal-kind-rollout';
 import { previewStoredProcessMap } from '@/lib/processes/proposed-map-read';
-import { moduleProposalActionId } from '@/lib/agentic/module-proposal-catalogue';
 import { moduleProposalAction } from '@/lib/modules/agent-proposals';
 import { readProposedEvidence } from '@/lib/agentic/code-execution/proposed-evidence';
 import { namesInlineImage } from '@/lib/agentic/code-execution/code-file-kind';
@@ -243,8 +242,12 @@ function processMapDiff(operation: string, payloadJson: string): ProposalDiff {
 }
 
 /**
- * The review diff of a MODULE proposal: CREATE-shaped, one field per review
- * line the module shows (an empty one is left out), as `processMapDiff` does.
+ * The review diff of a MODULE proposal, one field per review line the module
+ * shows. A proposal of a new record is CREATE-shaped and leaves out its empty
+ * lines, as `processMapDiff` does. One that changes a record carries what the
+ * record held (`before`), and reads as a change: both sides, an empty one
+ * included, and a line that is the same on both as unchanged. The record is not
+ * read again here: the module's `check` does that when somebody approves.
  */
 function moduleProposalDiff(p: DiffableProposal): ProposalDiff {
     const unreadable: ProposalDiff = { status: 'PAYLOAD_UNREADABLE', fields: [], baseDigest: null, comparedFieldCount: 0 };
@@ -259,12 +262,14 @@ function moduleProposalDiff(p: DiffableProposal): ProposalDiff {
     }
     const stored = action.storedSchema.safeParse(json);
     if (!stored.success) return unreadable;
-    const note = action.explainsApproval ? moduleProposalActionId(p.sourceModule, p.moduleAction) : null;
+    const lines = action.reviewFields(stored.data);
+    if (lines.some((line) => line.before !== undefined)) {
+        const fields = lines.map(({ field, before = null, value }) => ({ field, before, after: value, changed: before !== value, baseHasField: true }));
+        return { status: 'UPDATE', fields, baseDigest: null, comparedFieldCount: fields.length };
+    }
     return {
         status: 'CREATE',
-        ...(note ? { approvalNote: note } : {}),
-        fields: action
-            .reviewFields(stored.data)
+        fields: lines
             .filter((line) => line.value !== null)
             .map((line) => ({ field: line.field, before: null, after: line.value, changed: true, baseHasField: true })),
         baseDigest: null,

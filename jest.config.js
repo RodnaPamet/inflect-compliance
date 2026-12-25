@@ -581,6 +581,9 @@ const jsdomProject = {
             '@tanstack/(?:react-table|table-core)|' +
             // The PM timeline's chart widget: ES builds only that load (above).
             '@svar-ui/[^/]+|' +
+            // React Flow (the PM rules' flow view, which its rendered test runs for
+            // real): ESM-only, no `require` condition.
+            '@xyflow/[^/]+|' +
             // NextAuth v5 ships as ESM. The edge/node auth split
             // makes middleware.ts directly `import NextAuth from
             // "next-auth"`, so any unit/integration test that
@@ -762,6 +765,9 @@ const scanProject = {
 
 module.exports = {
     projects: [nodeProject, scanProject, jsdomProject, flueProject],
+    // How `--shard=K/N` divides the files. A global option, like the coverage
+    // scope below. The reason is in the file.
+    testSequencer: '<rootDir>/tests/setup/shard-sequencer.js',
     // Recycle a worker once its heap crosses this after a suite. Over a
     // ~1400-suite run a long-lived worker accumulates module + mock state
     // until GC stalls (or it OOMs), which surfaces as NON-deterministic

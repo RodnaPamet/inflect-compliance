@@ -11,7 +11,7 @@
  *                    only output of one with no key): the two retrieval figures recomputed from its
  *                    probes, read against the D-L4-9 floors.
  *
- * Prints a JSON verdict on stdout ({ ok, refused?, retrieval, revisionId }) for the
+ * Prints a JSON verdict on stdout ({ ok, refused?, retrieval, revisionId, recordFile? }) for the
  * workflow's issue step, and writes the markdown summary to --md.
  *
  * Pure apart from reading its inputs: no database, no network.
@@ -25,6 +25,7 @@ import {
     probeCorpusFigures,
     RAG_CASE_KINDS,
     RAG_METRICS,
+    ragRecordFileName,
     ragRetrieverRevisionId,
     type DistractorPassFigures,
     type MetricAggregate,
@@ -161,8 +162,9 @@ export interface CheckVerdict {
      * no floor is read on it and the night fails on the budget, not on a floor.
      */
     readonly floorEligible?: boolean;
-    /** The retriever revision's id: a record is committed as `evals/rag/records/<id>.json`. */
     readonly revisionId?: string;
+    /** The name a record is committed under in `evals/rag/records` (a record only). */
+    readonly recordFile?: string;
     readonly markdown: string;
 }
 
@@ -180,6 +182,7 @@ export function checkRecordFile(recordRaw: unknown, setRaw: unknown, root = ROOT
         answers,
         floorEligible: r.floor.eligible,
         revisionId: ragRetrieverRevisionId(r.record.retrieverRevision),
+        recordFile: ragRecordFileName(r.record),
         markdown: [
             aggregatesMarkdown(r.aggregates, r.record, r.unanswered),
             '',
@@ -256,7 +259,7 @@ export function main(argv: readonly string[]): number {
     }
     let v: CheckVerdict;
     if (args.record) {
-        const set = JSON.parse(readFileSync(args.set ?? path.join(ROOT, 'evals/rag/sets/seed-policies.json'), 'utf-8'));
+        const set = JSON.parse(readFileSync(args.set ?? path.join(ROOT, 'evals/rag/sets/seed-corpus.json'), 'utf-8'));
         v = checkRecordFile(JSON.parse(readFileSync(args.record, 'utf-8')), set);
     } else if (args.probe) {
         v = checkProbeFile(JSON.parse(readFileSync(args.probe, 'utf-8')) as ProbeOutput);
@@ -265,7 +268,7 @@ export function main(argv: readonly string[]): number {
     }
     if (args.md) writeFileSync(args.md, `${v.markdown}\n`);
     process.stdout.write(
-        `${JSON.stringify({ ok: v.ok, refused: v.refused, retrieval: v.retrieval, answers: v.answers, floorEligible: v.floorEligible, revisionId: v.revisionId })}\n`,
+        `${JSON.stringify({ ok: v.ok, refused: v.refused, retrieval: v.retrieval, answers: v.answers, floorEligible: v.floorEligible, revisionId: v.revisionId, recordFile: v.recordFile })}\n`,
     );
     return v.ok ? 0 : 1;
 }

@@ -10,7 +10,6 @@
  * project is not archived. The list is the server's (`GET
  * /pm/projects/:id/milestones`), read again after every write.
  */
-import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { useMemo, useState } from 'react';
 
@@ -19,6 +18,7 @@ import { Plus } from 'lucide-react';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import { Heading } from '@inflect/ui/components/ui/typography';
 import { Button } from '@/components/ui/button';
+import { TextLink } from '@/components/ui/text-link';
 import { formatDate } from '@inflect/ui/lib/format-date';
 import { percentDone } from '@/app-layer/domain/pm/progress';
 import { useTenantHref } from '@/lib/tenant-context-provider';
@@ -71,9 +71,9 @@ function MilestoneRow({
         <li className="space-y-tight border-t border-border-subtle py-3 first:border-t-0" data-testid={`pm-milestone-${milestone.id}`}>
             <div className="flex flex-wrap items-center justify-between gap-tight">
                 <div className="min-w-0">
-                    <Link href={href} className="text-sm font-medium text-content-emphasis hover:underline">
+                    <TextLink href={href} className="max-w-full text-sm wrap-anywhere">
                         {milestone.name}
-                    </Link>
+                    </TextLink>
                     <p className="text-xs text-content-muted">
                         {milestone.dueDate ? tRow('due', { date: formatDate(milestone.dueDate) }) : tRow('noDueDate')}
                         {milestone.late && <span className="ml-2 font-medium text-content-error">{tRow('late')}</span>}

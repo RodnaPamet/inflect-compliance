@@ -37,7 +37,7 @@
  * recomputed from the probes by `rag-record.ts`, never written here.
  *
  * Usage:
- *   npx tsx scripts/rag-eval/probe.ts --set evals/rag/sets/seed-policies.json \
+ *   npx tsx scripts/rag-eval/probe.ts --set evals/rag/sets/seed-corpus.json \
  *       --manifest rag-out/corpus.json --host github-actions-ubuntu-latest \
  *       --out rag-out/retrieval.json [--embedder stub]
  */
@@ -286,6 +286,16 @@ async function exactTopK(
 }
 
 /**
+ * What the set calls the source a chunk came from: a control and a saved answer
+ * by their own model, and a policy as `Policy` whether it was indexed as a
+ * policy version or as the PDF exported from one. `record.py`'s
+ * `ground_truth_model` is the same rule for the judge's half.
+ */
+export function groundTruthModelOf(sourceModel: string): string {
+    return sourceModel === 'Control' || sourceModel === 'QuestionnaireAnswerLibrary' ? sourceModel : 'Policy';
+}
+
+/**
  * Map store hits to the set's keys; a source the tenant's manifest does not
  * hold is refused. A hit carrying the store's score also carries its cosine
  * distance (`1 - score`: the store's statement computes the score as
@@ -299,7 +309,7 @@ export function toChunkRefs(
     return hits.map((h) => {
         const key = keyOf.get(`${h.sourceModel}\u0000${h.sourceId}`);
         if (key === undefined) throw new ProbeRefusal('FOREIGN_SOURCE', `a hit names ${h.sourceModel} ${h.sourceId}, which is not one of ${tenant.slug}'s sources`);
-        const ref = { sourceModel: 'Policy', sourceKey: key, chunkIndex: h.chunkIndex };
+        const ref = { sourceModel: groundTruthModelOf(h.sourceModel), sourceKey: key, chunkIndex: h.chunkIndex };
         return h.score === undefined ? ref : { ...ref, distance: 1 - h.score };
     });
 }
@@ -425,7 +435,7 @@ export async function runRetrievalProbe(opts: ProbeOptions): Promise<ProbeOutput
 export async function main(argv: readonly string[]): Promise<number> {
     const args = parseArgs(argv, ['set', 'manifest', 'host', 'out', 'embedder', 'stub-dimensions']);
     assertLoopbackDatabase(process.env);
-    const setCheck = checkRagEvaluationSet(JSON.parse(readFileSync(args.set ?? 'evals/rag/sets/seed-policies.json', 'utf-8')));
+    const setCheck = checkRagEvaluationSet(JSON.parse(readFileSync(args.set ?? 'evals/rag/sets/seed-corpus.json', 'utf-8')));
     if (!setCheck.ok) throw new Error(`rag-eval probe: the set is refused: ${setCheck.reason} ${setCheck.detail}`);
     if (!args.manifest || !args.out || !args.host) throw new Error('rag-eval probe: --manifest, --host and --out are required');
     const output = await runRetrievalProbe({

@@ -1,0 +1,149 @@
+// ─────────────────────────────────────────────────────────────────
+//  Slack in the PM module (Islestone; module map, A38b; Islestone's sub-phase
+//  5.4a, `chat.prisma`, same licensor; its ADR 0022 and owner decisions 698 to
+//  709), in the `pm` schema: a workspace's Slack connections, and the members'
+//  own Slack users; and (5.4b, its decisions 710 to 713) the channels automation
+//  rules post to. Microsoft Teams is not modelled (its decision 702).
+//
+//  What Prisma cannot declare (the CHECKs, row-level security with the
+//  module-visibility policy, the grants) lives in migration
+//  `20270203121000_pm_chat` and, for `ChatChannel`, `20270210111000_pm_chat_channels`.
+// ─────────────────────────────────────────────────────────────────
+
+enum ChatProvider {
+  SLACK
+
+  @@schema("pm")
+}
+
+enum ChatConnectionState {
+  CONNECTED
+  REMOVED_AT_PROVIDER
+  DISCONNECTING
+
+  @@schema("pm")
+}
+
+enum ChatConnectionStopReason {
+  UNINSTALLED_AT_PROVIDER
+  TOKEN_REFUSED
+
+  @@schema("pm")
+}
+
+/// REMOVED: Slack answered that nothing can be posted there. The row stays, so a
+/// rule that names it fails by name, until somebody adds it again or removes it.
+enum ChatChannelStatus {
+  ENABLED
+  REMOVED
+
+  @@schema("pm")
+}
+
+/// Slack's `not_in_channel`, `channel_not_found` and `is_archived`.
+enum ChatChannelRemovalReason {
+  NOT_IN_CHANNEL
+  CHANNEL_NOT_FOUND
+  ARCHIVED
+
+  @@schema("pm")
+}
+
+/// One workspace's link to one Slack workspace, made by whoever manages
+/// integrations through Slack's install flow. A Slack team belongs to one
+/// workspace: the unique on `provider` and `providerWorkspaceId` is global.
+model ChatConnection {
+  id                     String                    @id @default(cuid())
+  tenantId               String
+  provider               ChatProvider
+  /// Slack's team id (`T…`), checked.
+  providerWorkspaceId    String
+  /// The Slack workspace's name, encrypted (the manifest).
+  workspaceNameEncrypted String
+  /// The bot token (`xoxb-…`), encrypted (the manifest). Held while CONNECTED,
+  /// gone once Slack stopped it, kept while DISCONNECTING until the teardown
+  /// has used it (CHECK).
+  tokenEncrypted         String?
+  /// What Slack granted, which may be narrower than asked.
+  grantedScopes          String[]
+  state                  ChatConnectionState       @default(CONNECTED)
+  stopReason             ChatConnectionStopReason?
+  /// Actor stamp, no FK: the connection is the workspace's and outlives them.
+  connectedByUserId      String
+  /// When its token was granted: a stop Slack reports about an earlier install is ignored.
+  connectedAt            DateTime                  @default(now())
+  /// The last verified request from the provider, written at most once a minute.
+  lastReceivedAt         DateTime?
+  version                Int                       @default(1)
+  createdAt              DateTime                  @default(now())
+  updatedAt              DateTime                  @updatedAt
+
+  tenant     Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  identities ChatIdentity[]
+  channels   ChatChannel[]
+
+  @@unique([provider, providerWorkspaceId])
+  @@unique([id, tenantId])
+  @@index([tenantId, state])
+  @@schema("pm")
+}
+
+/// A member's own Slack user, linked by signing in with Slack. Every act from
+/// Slack runs as this member, read again on the act. Only the provider's user
+/// id is kept: no token, address, name or profile. It goes with the
+/// connection and with the membership.
+model ChatIdentity {
+  id             String    @id @default(cuid())
+  tenantId       String
+  connectionId   String
+  userId         String
+  /// Slack's user id (`U…` or `W…`), checked.
+  providerUserId String
+  linkedAt       DateTime  @default(now())
+  lastActedAt    DateTime?
+
+  tenant     Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  connection ChatConnection   @relation(fields: [connectionId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  member     TenantMembership @relation("PmChatIdentityMember", fields: [tenantId, userId], references: [tenantId, userId], onDelete: Cascade)
+
+  /// One member a Slack user, one link a member, in each connection.
+  @@unique([connectionId, providerUserId])
+  @@unique([connectionId, userId])
+  @@index([tenantId, userId])
+  /// Signing out everywhere ends the person's links in every workspace.
+  @@index([userId])
+  @@index([tenantId, connectionId, linkedAt])
+  @@schema("pm")
+}
+
+/// A Slack channel an automation rule's Notify may post to (A38e), added in the
+/// channel with `/islestone channel add` by a linked member who manages
+/// integrations. Its id and its name alone are kept, never what is posted.
+/// `sharedOutside`: Slack said it reaches another organisation, so nothing is
+/// posted there. It goes with its connection.
+model ChatChannel {
+  id                   String                    @id @default(cuid())
+  tenantId             String
+  connectionId         String
+  /// Slack's channel id (`C…` or `G…`), checked.
+  providerChannelId    String
+  /// The channel's name, encrypted (the manifest).
+  channelNameEncrypted String
+  sharedOutside        Boolean                   @default(false)
+  status               ChatChannelStatus         @default(ENABLED)
+  /// Set exactly while REMOVED (CHECK).
+  removalReason        ChatChannelRemovalReason?
+  /// Actor stamp, no FK: the channel outlives whoever added it.
+  addedByUserId        String
+  version              Int                       @default(1)
+  createdAt            DateTime                  @default(now())
+  updatedAt            DateTime                  @updatedAt
+
+  tenant     Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  connection ChatConnection @relation(fields: [connectionId, tenantId], references: [id, tenantId], onDelete: Cascade)
+
+  /// One row a Slack channel: adding it again takes the same row back.
+  @@unique([connectionId, providerChannelId])
+  @@index([tenantId, createdAt])
+  @@schema("pm")
+}

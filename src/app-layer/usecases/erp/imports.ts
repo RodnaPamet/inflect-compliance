@@ -24,7 +24,8 @@ import { badRequest, ConflictError, isAppError } from '@/lib/errors/types';
 import { assertErp, erpFingerprint } from './policy';
 import {
     erpItemFields, erpPartyFields, erpRegistrationFields, erpSupplierFields, insertErpCustomerInTx, insertErpItemInTx,
-    insertErpRegistrationInTx, insertErpSupplierInTx, liveRegistrationHolder, matchingVendorIds,
+    insertErpRegistrationInTx, insertErpSupplierInTx, liveRegistrationHolder, lockErpMasterRecords,
+    matchingVendorIds, readErpVendorNames, type ErpVendorNames,
     type ErpItemInput, type ErpSupplierInput, type ErpTaxRegistrationInput,
 } from './master-records';
 
@@ -74,6 +75,7 @@ type PlannedParty = {
 
 async function decidePartyLine(
     db: PrismaTx, ctx: RequestContext, kind: 'CUSTOMERS' | 'SUPPLIERS', planned: PlannedParty, seen: Set<string>,
+    vendorNames: ErpVendorNames,
 ): Promise<ErpImportOutcome | null> {
     const { line, fields, input, registrations } = planned;
     for (const reg of registrations) {
@@ -100,7 +102,7 @@ async function decidePartyLine(
         return { line, outcome: 'CONFLICT', code: 'ERP_IMPORT_DUPLICATE_IN_FILE' };
     }
     if (kind === 'SUPPLIERS' && !input.vendorId && !input.notTheVendor) {
-        const matches = await matchingVendorIds(db, ctx, fields.legalName);
+        const matches = matchingVendorIds(vendorNames, fields.legalName);
         if (matches.length > 0) return { line, outcome: 'CONFLICT', code: 'ERP_SUPPLIER_VENDOR_MATCH' };
     }
     if (kind === 'SUPPLIERS' && input.vendorId) {
@@ -142,6 +144,8 @@ export async function importErpMasterRecords(ctx: RequestContext, input: ErpImpo
             };
         }
 
+        await lockErpMasterRecords(db, ctx.tenantId);
+        const vendorNames: ErpVendorNames = input.importKind === 'SUPPLIERS' ? await readErpVendorNames(db, ctx) : new Map();
         const outcomes: ErpImportOutcome[] = [];
         const seen = new Set<string>();
         // An import decides each line against what is already stored AND what
@@ -192,7 +196,7 @@ export async function importErpMasterRecords(ctx: RequestContext, input: ErpImpo
                 outcomes.push({ line, outcome: 'REFUSED', code: codeOf(err) });
                 continue;
             }
-            const decided = await decidePartyLine(db, ctx, kind, planned, seen);
+            const decided = await decidePartyLine(db, ctx, kind, planned, seen, vendorNames);
             if (decided) {
                 outcomes.push(decided);
                 continue;
@@ -202,7 +206,7 @@ export async function importErpMasterRecords(ctx: RequestContext, input: ErpImpo
             if (raw.vendorId) seen.add(`vendor:${raw.vendorId}`);
             const record = kind === 'CUSTOMERS'
                 ? await insertErpCustomerInTx(db, ctx, erpPartyFields(raw), 'IMPORT')
-                : await insertErpSupplierInTx(db, ctx, raw, 'IMPORT');
+                : await insertErpSupplierInTx(db, ctx, raw, 'IMPORT', vendorNames);
             const party = kind === 'CUSTOMERS' ? { customerId: record.id } : { supplierId: record.id };
             for (const reg of planned.registrations) await insertErpRegistrationInTx(db, ctx, party, reg);
             outcomes.push({ line, outcome: 'CREATED', recordId: record.id });

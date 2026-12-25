@@ -230,6 +230,27 @@ export class RequirementMappingRepository {
     }
 
     /**
+     * The mappings leaving ANY of these requirements, in one read — what a
+     * walk loads per level instead of one read per requirement. Ordered like
+     * `findBySourceRequirement`, with the id settling a tie, so a read cut at
+     * `take` keeps the same rows on every run.
+     */
+    static async findBySourceRequirements(
+        db: PrismaTx,
+        query: { readonly sourceRequirementIds: readonly string[]; readonly take: number; readonly now?: Date },
+    ) {
+        return db.requirementMapping.findMany({
+            where: {
+                sourceRequirementId: { in: [...query.sourceRequirementIds] },
+                ...activeMappingWindow(query.now),
+            },
+            orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+            take: query.take,
+            include: MAPPING_INCLUDE,
+        });
+    }
+
+    /**
      * Find all mappings between two specific frameworks.
      * Optionally filter by minimum strength.
      */

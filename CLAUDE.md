@@ -155,7 +155,8 @@ env -u CLOUDSDK_AUTH_ACCESS_TOKEN gcloud compute ssh inflect-compliance \
 
 The VM hosts a Docker Compose stack at `/opt/inflect/`
 (`docker-compose.prod.yml`). Watchtower auto-updates only the
-`app` + `worker` *images*, never Compose structure. Docker
+*images* of the containers that carry its label (`app`, `worker`,
+`a2a-grpc`, `collab`), never Compose structure. Docker
 commands on the VM need `sudo`. `/opt/inflect/.env.prod` and the
 Redis `--requirepass` value are real secrets — never echo them,
 and never `cat` the live compose file (it carries inline
@@ -258,7 +259,7 @@ prisma/schema/         → Multi-file Prisma schema (GAP-09):
                             agentic.prisma      — Agent-proposal queue + workflow engine
                             analytics.prisma    — Denormalised dashboard snapshots
                             legacy-access.prisma— Legacy-app snapshots/accounts, identity aliases, resolutions + match verdicts
-                            knowledge.prisma    — Knowledge-store chunks (encrypted text) + pgvector embeddings
+                            knowledge.prisma    — Knowledge-store chunks (encrypted text) + pgvector embeddings; the notes vault (KnowledgeVault, KnowledgeNote)
                             evals.prisma        — EvalNightlySwitch: platform-level on/off state of the LLM evaluation nightlies
                             comments.prisma     — Comment: discussion on controls, evidence, findings and audit checklist items (#6037)
                             modules.prisma      — OrganizationModuleGrant + TenantModuleOptOut: CRM/ERP/PM granted to an organization (PM, Islestone, granted since P3 but never beside CRM or ERP, decision 836), switched off per workspace (Inflect Business P02.1); TenantModuleRole: a member's role within a role-layered module (owner decision 802, PM's OWNER to GUEST; read by every resolver, written only by setMembershipModuleRole, P5); the organization's one-way module policy mode (LEGACY / EXPLICIT, P02.1b) is a column on Organization in auth.prisma
@@ -1920,10 +1921,33 @@ Remember writes a fact, never an order to the agent (Step 10, D-MEM-11):
 because the red team (`tests/helpers/agent-memory-red-team-corpus.ts`) found
 planted orders the injection guard reads as clean. Do not lift it as redundant
 with the guard: a memory is the one place a planted line outlives its run.
+A person holding `agent_memory.view`, never a key, may download one agent's
+memories in use (D-MEM-13, `exportAgentMemories`, audited
+`AGENT_MEMORIES_EXPORTED` with a count); no expiry or erasure reaches that copy.
 A person holding `agent_memory.manage` may give one agent starting facts
 (D-MEM-12, `addStartingFacts`): the same checks as a learned fact
 (`screenMemoryFacts`), previewed and run again at confirm. A run never replaces
 one (`findCurrentByIds` leaves out `addedByUserId`).
+The notes vault (`usecases/notes-vault.ts`; one per workspace, a person holding
+`admin.manage`) stores only the notes an administrator chose. `startNotesImport`
+is refused while `searchableSources` does not hold `KnowledgeNote`: that is its
+brake, so never open it by another switch; deleting always works. An import
+removes nothing until `finishNotesImport`, which refuses while notes are missing,
+when none was accepted, or when more than half would go without the exact number.
+A cancel, and a new import that replaces an unfinished one, delete what that one
+created (`discardRunningImport`): kept, those notes count as held before and hide that
+loss. The index job leaves out what an open import created. The guards also read
+the passages the chunker cuts, which join what a line of dashes kept apart.
+Every write takes the vault's lock and re-reads `currentImportId`. A batch names
+`sentBefore` because a refused note leaves no row: without it a batch sent twice
+counts twice, the import looks complete, and the finish deletes the missing notes.
+The scan's verdict decides in every guard mode (`services/note-screening.ts`): an
+injection flag costs the flagged passages, counted in `passagesLeftOut` and stored
+nowhere, and what is left is scanned again as a whole; a secret, or an order in
+the path or across passages, refuses the note. A guard that does not answer fails
+the batch (503): a note refused for it would be deleted at the finish.
+No folder, path or text goes in an audit row, a log line or an error. An erasure
+does not search notes; each workspace does, by hand (runbook step 9).
 Adding a new model ⇒ classify it in the doc's inventory table (the
 `tests/guardrails/retention-policy-coverage.test.ts` ratchet fails CI until you do).
 
@@ -5908,8 +5932,13 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   `Task.visibleToUserId` (only a module task may, CHECK), and the RESTRICTIVE
   `task_visible_to` hides it, and its children, from everybody else, the
   OWNER included, against `app.user_id`, which both contexts bind; a
-  transaction naming no person sees none. A cached task read keys on the
-  person whenever a module is readable (`taskRowScopeKey`), and so does
+  transaction naming no person sees none. A module task for a GROUP names an
+  audience from a closed list in `Task.visibleToAudience` (P22;
+  `src/lib/modules/task-audiences.ts` and a CHECK hold the same list), and the
+  RESTRICTIVE `task_audience` hides it, and its children, from everybody whose
+  `app.task_audiences` does not name it; an API key and an agent belong to
+  none. A cached task read keys on the person and their audiences whenever a
+  module is readable (`taskRowScopeKey`), and so does
   every cached payload carrying task rows or counts: the task, control and
   risk lists, an aggregate depending on `task` (`rowScope`; its `scopeKey`
   stays the bare tenant id, which names the counters writes bump) and every
@@ -6760,16 +6789,24 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   entries HANDED_OFF, ISSUING, LINKED or IN_REVIEW: `HANDED_OFF_NO_LINK` (14
   days from the HANDED_OFF event), `LINKED_NO_RECORD` (7 days from the
   effective reference's `recordedAt`, no live observation or fact),
-  `ATTEMPT_UNRESOLVED` (at once) and `IN_REVIEW_OPEN`; an empty population is
-  NOT_ASSESSED (counted, never read row by row), a read past its cap
-  INCOMPLETE listing nobody, nothing written. Every read is the work
+  `ISSUING_NO_INVOICE` (14 days since the latest attempt settled with no
+  invoice, refused, unsent or reconciled as not issued, and none open: the
+  issuer is fixed, so nothing else can reach that entry), `ATTEMPT_UNRESOLVED`
+  (at once) and `IN_REVIEW_OPEN`; an empty population is NOT_ASSESSED
+  (counted, never read row by row), a read past its cap INCOMPLETE listing
+  nobody and logged, nothing written. Every read is the work
   OUTSTANDING, never history: a linked reference is read only with no record
   at all or with a correction or retraction (exact, by the two shape CHECKs);
   do not widen a read to all LINKED entries. The second gate,
   `REVISION_NOT_RECONCILED`, judges only entries still in flight (HANDED_OFF,
   ISSUING, IN_REVIEW) by the queue's own `reconcileWith`, at most
-  `EVIDENCE_RECONCILE_MAX` (200, one past it INCOMPLETE), their revisions and
-  stored documents read in batched statements; it is "read now", never aged.
+  `EVIDENCE_RECONCILE_MAX` (200, oldest first; one past it PARTIAL, never
+  INCOMPLETE: that read feeds this code alone, so every other gap stays listed
+  beside the warning, and a PARTIAL answer never reads "no gaps"), their
+  revisions and stored documents read in batched statements; it carries the
+  time of the reading, never an age. The sheet prints when its answer was read,
+  says when a refresh failed, and is dropped from the cache by any change to an
+  entry (`entryChanged` in `FinanceQueueClient`).
   Never re-price LINKED entries here: that is the history read; their
   reconciliation stays on each entry's sheet.
 - **CRM's mailbox and calendar connections** (P08.1a, `crm-channels.prisma`
@@ -7791,6 +7828,47 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   new-lead form for a `crm.leads_manage` holder and the parameter is cleared
   when it closes. ERP has no opening balances to offer until its ledger
   phase.
+- **ERP's employment records** (P22, `prisma/schema/erp-hr.prisma`,
+  `usecases/erp/hr/`, `src/lib/erp/hr/`, routes and pages under `erp/hr`). A
+  person is the HR directory's `Employee`, which ERP reads and NEVER writes,
+  nor any directory table: a termination opens shared-engine steps and starts
+  no leaver action. Every usecase asks `assertErpHr`
+  (`policy.ts`), a PERSON, never a key, agent or job. Nobody changes their OWN
+  employment record (owner decision 2026-12-22): `own.ts` decides whose it is
+  by the linked account or the directory's work address, every write asks it,
+  and `can` offers nothing; asking for one's own leave stays. Steps are tasks
+  of the audience `ERP_HR` (whoever holds `erp_hr.manage`), or
+  `ERP_HR_RESTRICTED` for a restricted employment. Pay, the ЕГН, a register
+  record's contents and any restricted employment take `erp.payroll_view`; a
+  sickness's kind and document take `erp.medical_view` (both held per person,
+  U20). A manager (`team_view`) sees only the dates their CURRENT reports are
+  away, never the kind. No refusal, audit row, task title, cursor or count may
+  say more: audit rows carry ids, step titles an employment number, and a
+  cursor a place in the list. Reads of pay, of a statutory record and of
+  restricted absence details are audited (`ERP_PAY_READ`,
+  `ERP_STATUTORY_RECORD_READ`). Contract versions are written once; an
+  AMENDMENT or CORRECTION adds one, and `lib/erp/hr/contracts.ts` alone
+  decides which is in force on a day. Each HIRE, AMENDMENT and TERMINATION is
+  an `ErpEmploymentEvent` with its НАП deadline; a filing is an
+  `ErpEmploymentSubmission` kept as filed, and nothing is sent (U17): a person
+  files at the portal under a live mandate and records the result. An
+  employment is ACTIVE only with an accepted hire record and the employee's
+  copy (usecase and trigger). Correcting terms the register already accepted
+  sets the event's `correctBy`, the day a correcting record is owed
+  (`syncCorrectionOwedInTx`); an amendment is withdrawn only once the contract
+  says again what it said before. A planned shift is confirmed as worked by
+  recording a WORKED one naming it (`plannedShiftId`, once per plan), and
+  the person who confirmed it never approves it. Shifts, absences and the insert-only
+  `ErpLeaveEntry` ledger feed `ErpTimeMonthApproval`: a month is approved only
+  after its last day, by somebody shown every line, against the content hash
+  they read, and reopened only by a recorded act whose next revision pays the
+  difference. Take `lockTimeMonthsInTx` before `lockEmploymentInTx`, both
+  FIRST in the transaction. Every update bumps `version` by exactly one
+  (triggers). Kept 50 years (U21): a DSAR erasure RESTRICTS
+  (`src/lib/modules/erp/erasure.ts`), one way, and drops the account link; the
+  tenant purge keeps the ten tables. Their write-once triggers admit a re-wrap
+  under a new master key as well as to the workspace's. The brakes are
+  `src/lib/erp/hr/brakes.ts`.
 - **ERP's issuer routing** (P14.3, `usecases/erp/routing.ts`, trigger
   `erp_routed_source_guard`). A source revision is bound once to the issuer in
   force on its day, and a settled binding is final with ONE exception: a held
@@ -7802,69 +7880,93 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   event in the same transaction, whose job (`erp-crm-request-answer`) hands CRM
   a copy in CRM's contract `crm-invoice-issued/1`; ERP never asks whether CRM
   is held.
-- **ERP's bank reconciliation** (P20, `erp-bank.prisma`, `src/lib/erp/bank-*.ts`,
-  `usecases/erp/bank-*.ts`). Reading any of it takes `erp.bank_view`, held by a
-  person and never by an API key; writing takes the books' own key beside it.
-  A STATEMENT comes from a file through a mapping or from a read-only feed
-  under a recorded consent, and its lines are never changed.
-  `ErpBankMovement` is one real transaction, and `bank-identity.ts` is the one
-  place that decides whether a line is a new one: only ONE origin (a mapping, a
-  feed connection) tells two transactions apart; between origins, equal
-  amounts within three days wait for a person and count nowhere until
-  decided. Never let an order of arrival, or a bank id from another origin,
-  settle it. A feed page, its cursor and its checkpoint commit together,
-  conditional on the cursor and consent as they were read; a balance that does
-  not follow is a GAP a person rolls back or accepts. A suggestion or a
-  proposal posts nothing. Approval is a second person's (never the
-  proposer's, `ERP_BANK_SELF_APPROVAL`) unless the workspace's
-  `ErpBankApprovalSetting` says one person may do both (owner decision,
-  2026-12-22: off by default, switched either way by an approver in person at
-  `admin/erp/bank-match-approval`, naming the version read, audited). What one
-  person decided says so for good (`decidedAlone`, `unmatchedAlone`, the
-  reversal journal's `approvedAlone`), and triggers refuse those marks while
-  the setting is off, and on any journal that is not a bank match's reversal.
-  Never let another posting borrow it. Approval posts through
-  `postErpSourceEvent` with its allocations in the same transaction; undoing
-  is requested and approved the same way, by a linked reversal. An approval,
-  an undo and a returned payment take the book's lock first, or cash leaves
-  the books twice. The reconciliation is computed on every read, names each
-  outstanding item, and is never RECONCILED while a line waits. The brakes are
-  `src/lib/erp/bank-brake.ts` (feeds; suggestions and agent proposals, never a
-  person matching by hand). FEEDS SHIP OFF (`ERP_BANK_FEEDS_ACTIVE = false`,
-  owner decision, 2026-12-22: statement files only), and the screens show no
-  feed until one exists. The only feed
-  provider is synthetic: a real one is a new sub-processor with its notice
-  window, added at the feed's resolver, and nothing here starts a payment
-  (U12). A match says nothing about a fiscal receipt or a filing.
-- **ERP's payments and cash** (P21, `erp-treasury.prisma`, `src/lib/erp/{payments,payment-file,payment-brake,cash-forecast}.ts`,
-  `usecases/erp/{payment,cash}-*.ts`). Everything here takes `erp.treasury_view`,
-  held by a person and never by an API key; salary names, accounts and single
-  amounts also take `erp.payroll_view` (null when withheld, and never in an
-  audit row). A payee, a spending limit, an amount to pay, a cash voucher and a
-  batch are each decided by somebody who did not make them; whoever created,
-  edited or submitted a batch neither approves nor releases it, while its
-  APPROVER may release it (owner decision, 2026-12-22). A drawer count that
-  matches the books needs nobody else, and one that is off needs a third person
-  (owner decision, 2026-12-22). An approval covers the batch's content hash and
-  carries a keyed seal; release reads the rows again and recomputes both,
-  with each approver's standing, the limits and each payee's account against its
-  keyed hash. Any edit is a new revision and voids the approvals. A batch is
-  dispatched ONCE, recorded before anything is sent; an unanswered line is
-  UNKNOWN, held by a person, keeps its reservation and is never sent again. Only
-  a REJECTED or RETURNED line is paid again, by a new line in a new batch with
-  new approvals, and the released bank file stops downloading then
-  (`ERP_PAYMENT_FILE_OUT_OF_DATE`). An older notice never overrides a newer one,
-  whoever recorded it, unless the line is UNKNOWN. A line is SETTLED only by an
-  approved bank match (P20), in that match's transaction; a provider's "settled"
-  is an acceptance. Filing and paying are apart: an accepted declaration creates,
-  approves and releases nothing (`guide/NAP.md`). A cash box's ledger account
-  takes only vouchers, counts, bank matches, openings and reviewed reversals
-  (`ERP_CASH_BOX_ACCOUNT`, and a trigger), so do not let another posting reach
-  it. The forecast is computed on every read and keeps balances, promised
-  payments and expected ones apart. Every batch is a TEST one (CHECK), the only
-  provider is synthetic, and `ERP_LIVE_PAYMENTS_ACTIVE` is false: a real bank or
-  provider is a new sub-processor with its notice window (U12).
-  `ERP_PAYMENT_RELEASE_ACTIVE` stops new releases and nothing else.
+- **ERP's payroll** (P23, `prisma/schema/erp-payroll.prisma`,
+  `usecases/erp/hr/payroll/`, `src/lib/erp/payroll/`, routes and pages under
+  `erp/hr/payroll`). Preparing takes `erp_hr.payroll_prepare`, approving
+  `erp_hr.payroll_approve`, and every act `erp.payroll_view` beside it
+  (`gate.ts`): a PERSON, never a key, agent or job. Rules are code, dated by
+  the month the work was done in (`rulesets.ts`); a month outside them has no
+  payroll, a changed rule is a new hash and needs a new review, and no
+  accountant has reviewed any of them (U10). The engine is pure: integer
+  cents, each line rounded once (the state insurance funds once TOGETHER for
+  each side, `roundedTogether`, as the declaration states them), and anything
+  it cannot work out safely is ISOLATED by a code, never guessed. A change to what it computes raises the
+  engine version, and `verifyErpPayRun` then answers `ENGINE_CHANGED` for older
+  runs. A run freezes its inputs and its posting map when prepared; approval
+  (never the preparer or submitter) rebuilds every input, compares every hash
+  and refuses with codes only. Inputs, payslips, obligations and approved runs
+  are written once: a mistake is corrected by a DELTA run, never by an edit,
+  and a PAY_RUN journal is never reversed by hand. Salary instructions are
+  CUMULATIVE per person and month (approved net less what already stands);
+  the preparer and submitter withdraw none, whoever withdrew one does not
+  write its replacement, and `notPayable` ones are never paid. P21 reads them
+  through `readSalaryInstructionsForPayment` and nothing here pays, files or
+  sends. No amount, account or name goes into an audit row, a refusal, a
+  journal memo or a plain column; hashes over pay are KEYED; totals of a run
+  that paid fewer than three people are withheld from shared reports. The start
+  of a sickness on a payslip takes `erp.medical_view`. Locks:
+  `lockTimeMonthsInTx`, then `lockPayrollInTx`, then rows, the ledger's last.
+  Owner decisions 2026-12-22: people left out do not stop a run (the approver
+  confirms the names); a run of one or two people posts after a warning; an
+  approver may be on the payroll, and it is shown. Kept 50 years (U21). The
+  brakes are `src/lib/erp/payroll/brakes.ts`; reading and verifying approved
+  payslips never stops.
+- **ERP's fixed assets, month close and annual statements (P18)**
+  (`src/app-layer/usecases/erp/{assets,close,statements}`, pure rules in
+  `src/lib/erp/{assets,close,statements}`). Every write is a person's, takes the
+  book's lock (`erp-book:<id>`, `lockTaxBook`) before it reads what it decides
+  on, and four eyes are a refusal AND a CHECK.
+  The one-person setting is P18's own (`close/approver.ts`,
+  `ErpCloseApproverSetting`, per book, the workspace OWNER's alone, two people
+  by default; P17's `tax-approver.ts` does not reach here). Every self-approval
+  site asks `approvedAloneInTx` under the book's lock: `null` refuses, `true`
+  marks the record `approvedAlone` for good. The CHECK is an equality with the
+  mark, and `erp_close_one_person_guard` refuses the mark without the setting.
+  - `closeErpFiscalPeriod` closes only an EMPTY month; any other goes through
+    its `ErpCloseRun` (freeze by one person, lock by another), and
+    `erp_fiscal_period_guard` refuses the rest for every writer. Widen
+    `erp_period_needs_close_run` with every new kind of unposted document.
+  - A checklist signature holds the `watermark` of the reading it was given
+    on. A line that moved is STALE until a person signs again, even when the
+    figures move back. A source is a reading in `close/sources/`; it agrees
+    only with no blocker and every difference zero, and a source with no ERP
+    subledger (bank, stock) needs balances one person stated and another
+    approved once its accounts hold anything; it is never assumed.
+  - A month with any pay run in ERP that was not discarded is read from its
+    runs (`sources/payroll.ts`), by accrual date, and takes no stated balance
+    (409 `ERP_CLOSE_PAYROLL_IN_ERP`); a month with none keeps it, and waits
+    with `PAYROLL_MISSING` while somebody was employed. Totals per liability
+    only. One run of too few people (`paysTooFew`) withholds the whole month's
+    amounts, because the rest could be subtracted: a signature, a freeze, a
+    refusal and an audit row keep "matches" or "differs" for everybody, and
+    only `revealPayrollReadingInTx` shows amounts, on screen, to a holder of
+    `erp.payroll_view`, on record. An approved run without a posted journal
+    holds its accrual month and every later one.
+  - A refusal commits what it found: the lock stales lines, a depreciation
+    batch is DISCARDED, a statement set INVALIDATED, and the 409 is thrown
+    AFTER the transaction. Never throw inside it.
+  - An asset, batch or closing entry posts through `postErpSourceEvent` in the
+    ledger's own transaction and is stamped after. Approving again finishes a
+    half-done one (`journalToFinishInTx`); never post under a new event id.
+  - Charges are CUMULATIVE (due to date less charged), so a rerun is due
+    nothing and a late asset catches up. Tax charges are stored, never posted;
+    a rate above its cap is refused, never lowered.
+  - A freeze stops no posting. A changed freeze or a reopening calls
+    `invalidateStatementsInTx` for that year and EVERY later one: open sets go
+    back, an approved set is kept and marked `correctionRequiredAt`. Approved
+    statements and VAT packages are never edited; a correction is a revision.
+  - A set is prepared from `inputHash` and read again at submit and approval;
+    an unmapped balance or failed check blocks both. A signature and a
+    publication package name the exact `contentHash`. A signature stores a
+    reference and a SHA-256, never the signatory's name.
+  - Only the latest closed month reopens, on another person's approval; the
+    old run stays, REOPENED. P19 reads a frozen month through
+    `readProvisionalCloseInTx`, never the live ledger.
+  - `ASSET_TAX_RULESET`, the statement catalogue and the omission rules are
+    NOT_REVIEWED, the publication facts TO_BE_CONFIRMED: only an accountant's
+    recorded answer changes that. Nothing is sent to the Registry Agency;
+    `ERP_PUBLICATION_ACTIVE` stops new packages, and `ERP_POSTING_ACTIVE` stops
+    these journals with every other. No table has a DELETE for `app_user`.
 - **Change class**: the files that decide module access (edition rule, the
   files directly in `src/lib/modules/`, `app-layer/context.ts`,
   `lib/auth/guard.ts`, the `(app)` layout, the ownership map) are SIGNIFICANT,

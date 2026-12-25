@@ -27,6 +27,7 @@ import * as path from 'path';
 
 import { DB_AVAILABLE } from './db-helper';
 import { prismaTestClient } from '../helpers/db';
+import { addCheckStatement, checkDefinition } from '../helpers/live-check';
 import { makeRequestContext } from '../helpers/make-context';
 import { getPermissionsForRole } from '@/lib/permissions';
 import type { PrismaClient, Role } from '@prisma/client';
@@ -399,12 +400,12 @@ describeFn('an OWNER never carries a custom role (real DB, two tenants)', () => 
         const a = await tenant('legacy');
         const adminA = await adminOf(a, 'legacy');
         const legacyOwner = await member(a.tenantId, (await user('legacy-owner')).id, 'OWNER');
-        const [addConstraint, doBlock] = migrationStatements();
+        const definition = await checkDefinition(prisma, 'TenantMembership', CHECK);
 
         // A legacy row can only be made with the CHECK out of the way, and the
         // usecases run on their own connections, so this cannot sit inside one
-        // rolled-back transaction. `finally` restores the CHECK exactly as the
-        // migration adds it.
+        // rolled-back transaction. `finally` restores the CHECK as it was read:
+        // later migrations widened the one this suite's migration adds (#6757).
         await prisma.$executeRawUnsafe(`ALTER TABLE "TenantMembership" DROP CONSTRAINT "${CHECK}"`);
         try {
             await prisma.$executeRawUnsafe(
@@ -431,10 +432,11 @@ describeFn('an OWNER never carries a custom role (real DB, two tenants)', () => 
                 `UPDATE "TenantMembership" SET "customRoleId" = NULL WHERE "tenantId" = $1 AND role = 'OWNER'`,
                 a.tenantId,
             );
-            await prisma.$executeRawUnsafe(addConstraint);
-            await prisma.$executeRawUnsafe(doBlock);
+            await prisma.$executeRawUnsafe(addCheckStatement('TenantMembership', CHECK, definition));
+            await prisma.$executeRawUnsafe(`ALTER TABLE "TenantMembership" VALIDATE CONSTRAINT "${CHECK}"`);
         }
         expect(await checkState()).toEqual([{ contype: 'c', convalidated: true }]);
+        expect(await checkDefinition(prisma, 'TenantMembership', CHECK)).toBe(definition);
     });
 
     it('an AI_ADMIN membership is held by the same CHECK through the client, not only raw SQL', async () => {

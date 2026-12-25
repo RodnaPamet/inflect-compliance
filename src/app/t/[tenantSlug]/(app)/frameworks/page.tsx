@@ -1,6 +1,7 @@
 import { getTenantCtx } from '@/app-layer/context';
 import { listFrameworks, computeCoverage, summariseInheritedReach } from '@/app-layer/usecases/framework';
 import { countNewTenantFrameworkDeltas } from '@/app-layer/usecases/framework-delta';
+import { logger } from '@/lib/observability/logger';
 
 import { FrameworksClient } from './FrameworksClient';
 import { ForbiddenPage } from '@/components/ForbiddenPage';
@@ -40,24 +41,27 @@ export default async function FrameworksPage({
     );
 
     // #6030 — how many requirements the tenant's other frameworks reach through
-    // the crosswalks. A failure hides the hint, never the list. It hides the
-    // cut notice too: with no counts on the page there is no figure the notice
-    // could qualify, and "not cut" is then a statement about nothing shown —
-    // never a claim that the hints are complete.
-    const inherited = await summariseInheritedReach(ctx, coverages).catch(() => ({
-        reach: {},
-        truncated: false,
-        truncatedBy: [],
-    }));
+    // the crosswalks. A failure hides the hint, never the list; it is logged,
+    // and the list says some counts are missing, because a framework with no
+    // hint otherwise reads as one nothing reaches.
+    const inherited = await summariseInheritedReach(ctx, coverages).catch((err: unknown) => {
+        logger.warn('Inherited reach not worked out for the frameworks list', {
+            component: 'inherited-coverage',
+            tenantId: ctx.tenantId,
+            errorName: err instanceof Error ? err.name : 'unknown',
+        });
+        return null;
+    });
 
     return (
         <FrameworksClient
             frameworks={frameworks}
             coverages={coverages}
             coverageErrors={coverageErrors}
-            inheritedReach={inherited.reach}
-            inheritedTruncated={inherited.truncated}
-            inheritedTruncatedBy={inherited.truncatedBy}
+            inheritedReach={inherited?.reach}
+            inheritedTruncated={inherited?.truncated}
+            inheritedTruncatedBy={inherited?.truncatedBy}
+            inheritedFailed={inherited === null || inherited.failed.length > 0}
             tenantSlug={tenantSlug}
             // The key the install API checks — see FrameworksClient.
             canInstall={ctx.appPermissions.frameworks.install}

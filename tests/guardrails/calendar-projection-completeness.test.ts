@@ -63,6 +63,10 @@ const EXCLUSIONS: Record<string, string> = {
         'When a member\'s Microsoft sign-in for Work IQ stops working (Agent 365 Step 5a), a credential lifetime of at most two hours like `TenantApiKey.expiresAt`. Lapsing IS the designed outcome: the token is held for one run and is meant to end. The remedy is a new sign-in, which the agent page offers beside the expiry it shows.',
     'FileUpload.expiresAt':
         'When an upload nobody finished is ended, a day after it started (Islestone module A31a, `pm` schema): housekeeping the sweep does by itself, with nothing for anybody to do by then.',
+    'ApiIdempotentRequest.expiresAt':
+        'When an API key may use an `Idempotency-Key` again, 24 hours after it first did (Islestone module A37b, `pm` schema): housekeeping the nightly purge does by itself, with nothing for anybody to do by then.',
+    'AutomationEvent.dueAt':
+        'When the module may handle an outbox row a PM automation rule\'s own date made (Islestone module A36a, `pm` schema): it spreads a sweep\'s fires over the day\'s hours, and the row is deleted once handled. Scheduling machinery; the item\'s own due date is the deadline, and is `WorkItem.dueDate`, excluded below for its reason.',
     'AgentMemory.expiresAt':
         'When an agent stops recalling one memory (agent memory, Step 1): the retention its policy card set when the memory was written. Lapsing IS the designed outcome, as for a credential lifetime: an expired memory is simply forgotten, and a run that observes the fact again writes it anew. Nobody acts on the date, so it is not a deadline to put on a calendar.',
     'Agent365WorkIqToolCatalogue.expiresAt':
@@ -114,8 +118,6 @@ const EXCLUSIONS: Record<string, string> = {
         'The last day a НАП filing authority is valid (Inflect Business P14.2b). The compliance calendar is the GRC product\'s and an ERP-only workspace does not reach it, so ERP reads the renewal where the authorities are kept: every authority read carries `remindersDue`, the nearest of the 30, 14 and 7 day thresholds crossed (`expiryRemindersDue`), and the authority reads EXPIRED from the day after, refusing every handoff. Renewal is a new authority, requested and activated by two people.',
     'ErpNapAuthority.activationCodeExpiresAt':
         'Lifetime of a one-time activation code for a requested НАП authority (Inflect Business P14.2b), a bounded window like a link expiry. Lapsing IS the designed outcome: the authority stays requested and the remedy is a new request. Nobody is asked to act by it.',
-    'ErpPaymentBatch.approvalExpiresAt':
-        'How long an approval of a payment batch may be used (Inflect Business P21.2), a bound like `AgentOwnershipTransfer.expiresAt` on a standing authority, not an obligation with an owner. Lapsing IS the designed outcome: the batch is not released, and somebody approves it again. The date to act by is the payment day, which the batch and the cash forecast show. An entry would also tell every calendar reader that a batch exists, when a payment batch is read only under `erp.treasury_view`; its history shows the date to those who may.',
     'CrmBookingLink.expiresAt':
         'Lifetime of a CRM customer link to confirm, move or cancel one booking (Inflect Business P08.3b), a bounded exposure window on an unauthenticated URL like `CrmQuoteDocumentLink.expiresAt`. Lapsing IS the designed outcome; the remedy is a new link the seller issues from the booking, which shows each link\'s state.',
     'WorkItem.dueDate':
@@ -132,6 +134,8 @@ const EXCLUSIONS: Record<string, string> = {
         "A PM module initiative's due date (Islestone module A16a, `pm` schema), shown on the initiative, its lists and the roadmap (A16d, A16e), for the reason `Goal.dueDate` is excluded.",
     'CrmBooking.holdExpiresAt':
         'How long a held time waits for the customer\'s confirmation (Inflect Business P08.3b), a bound like `AgentOwnershipTransfer.expiresAt` on how long a standing offer may wait, not an obligation with an owner. Lapsing IS the designed outcome: the time is freed for somebody else. The meeting itself, once confirmed, is on the host\'s own calendar, which is where it belongs.',
+    'EmailCommentAddress.expiresAt':
+        'The lifetime of a reply address in an email about a comment (Islestone module A38a). Nobody works to it: the next email moves it on, or makes a new one.',
     'TrustCenterAccessRequest.expiresAt':
         'Gated-document access grant lifetime — a permission window, not an obligation with an owner.',
 

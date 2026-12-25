@@ -82,6 +82,9 @@ export function resolveBackDestination({
     if (
         referrer &&
         referrer !== pathname &&
+        // The parent itself: the same place, and the parent's own name is the
+        // exact one (a referrer is named by its first segment: "Admin").
+        referrer !== canonical?.href &&
         !referrerIsSibling &&
         !referrerDescends
     ) {

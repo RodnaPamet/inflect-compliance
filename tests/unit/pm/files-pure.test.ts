@@ -19,7 +19,7 @@ import { fileResponse } from '@/lib/pm/files/http';
 import { assertServable, servableRefusal } from '@/lib/pm/files/servable';
 import { DETECTION_HEAD_BYTES, detectContentType, extensionOf, looksLikeText, OCTET_STREAM, refusedFile, TEXT_PLAIN } from '@/lib/pm/files/detect';
 import { assertPmFileKey, derivedKey, isHeldKey, parsePmFileKey, storedFileKey } from '@/lib/pm/files/keys';
-import { effectiveLimits, limitsRefusal, promote, release, remove, reserve } from '@/lib/pm/files/limits';
+import { effectiveLimits, limitsRefusal, promote, release, remove, reserve, reserveGenerated } from '@/lib/pm/files/limits';
 import { scanTimeoutMs, verdictOf } from '@/lib/pm/files/scanner';
 import { parseTusCreation } from '@/lib/pm/files/tus';
 import { checkProductionPmFiles } from '@/lib/security/startup-pm-files-check';
@@ -104,6 +104,15 @@ describe('the limits and the counter (decision 453)', () => {
         expect(promote(usage, big(40))).toEqual({ byteCount: big(940), reservedByteCount: big(0) });
         expect(release(usage, big(40))).toEqual({ byteCount: big(900), reservedByteCount: big(0) });
         expect(remove(usage, big(900))).toEqual({ byteCount: big(0), reservedByteCount: big(40) });
+    });
+
+    it("reserves a file the module makes past the total, and never past the file ceiling", () => {
+        const usage = { byteCount: big(990), reservedByteCount: big(10) };
+        expect(reserveGenerated(usage, ceilings, big(100))).toEqual({ ok: true, usage: { byteCount: big(990), reservedByteCount: big(110) } });
+        expect([reserveGenerated(usage, ceilings, big(101)), reserveGenerated(usage, ceilings, big(0))]).toEqual([
+            { ok: false, reason: 'TOO_LARGE' },
+            { ok: false, reason: 'TOO_LARGE' },
+        ]);
     });
 
     it('never goes below zero, whatever is taken twice', () => {

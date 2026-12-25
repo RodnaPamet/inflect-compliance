@@ -153,6 +153,31 @@ export const TENANT_PURGE_RETAINED: ReadonlySet<string> = new Set([
     'ErpJournalLine',
     'ErpSourceEvent',
     'ErpOpenItem',
+    // P22 (U21): employment, attendance and leave are payroll records, kept
+    // fifty years. Their only foreign keys are to the Tenant tombstone, the
+    // retained book and НАП authority, and each other; people are plain ids.
+    'ErpAbsence',
+    'ErpEmployeeStatutoryRecord',
+    'ErpEmployment',
+    'ErpEmploymentContractVersion',
+    'ErpEmploymentEvent',
+    'ErpEmploymentSubmission',
+    'ErpLeaveEntry',
+    'ErpShift',
+    'ErpTimeMonthApproval',
+    'ErpTimeMonthLine',
+    // P23 (U21): the payroll itself, its rules, its results and what it owes.
+    // Foreign keys only to the Tenant tombstone, the retained book, employment
+    // and journal, and each other; people and accounts are plain ids.
+    'ErpPayComponent',
+    'ErpPayRun',
+    'ErpPayTerms',
+    'ErpPayrollEmployerProfile',
+    'ErpPayrollObligation',
+    'ErpPayrollPostingMap',
+    'ErpPayrollRuleReview',
+    'ErpPayslip',
+    'ErpSalaryInstruction',
     // P14.2b: the НАП filing register and the authorities a filing was
     // handed off under are the record of what was filed, when and by whose
     // mandate. An obligation cascades only from its retained book; an
@@ -177,37 +202,41 @@ export const TENANT_PURGE_RETAINED: ReadonlySet<string> = new Set([
     // open items it reads; a due reminder is operational and purged.
     'ErpAllocation',
     'ErpOpenItemDispute',
-    // P20.1: a bank statement is a primary accounting document. The account,
-    // the statements, their lines and the transactions they carry cascade only
-    // from the tenant and from each other; how a file is read
-    // (`ErpBankStatementProfile`) is configuration and purged. A feed's consent
-    // and checkpoints (P20.1b) are how a statement was obtained: the consent's
-    // reference, its days and what each read verified. The token is cleared
-    // when the consent is revoked.
-    'ErpBankAccount',
-    'ErpBankStatement',
-    'ErpBankStatementLine',
-    'ErpBankMovement',
-    'ErpBankFeedConnection',
-    'ErpBankFeedCheckpoint',
-    // P20.2: what a bank transaction was said to have paid, by whom, who
-    // decided it and the journal it made, with both of its sides.
-    'ErpBankMatch',
-    'ErpBankMatchMovement',
-    'ErpBankMatchTarget',
-    // The payment and cash records (P21): who was paid, who approved it, what
-    // left, what the bank said, and what a drawer held.
-    'ErpPayee',
-    'ErpPaymentLimit',
-    'ErpPaymentObligation',
-    'ErpPaymentBatch',
-    'ErpPaymentInstruction',
-    'ErpPaymentApproval',
-    'ErpPaymentDispatch',
-    'ErpPaymentNotice',
-    'ErpCashBox',
-    'ErpCashVoucher',
-    'ErpCashCount',
+    // P17: a VAT or VIES package, its files and НАП's answers are the record
+    // of what was filed; the decisions, reviews and sign-offs are its support.
+    'ErpTaxRulesetReview',
+    'ErpTaxApproverSetting',
+    'ErpTaxCoefficient',
+    'ErpTaxEntry',
+    'ErpTaxFilerProfile',
+    'ErpTaxPackage',
+    'ErpTaxPackageFile',
+    'ErpTaxPackageEvent',
+    'ErpTaxBridgeSignoff',
+    // P18: the fixed-asset register and its depreciation, the month closes and
+    // reopenings, and the annual statements with what was signed and prepared
+    // for publication. Each references only this tombstone and one another.
+    'ErpAssetClass',
+    'FixedAsset',
+    'FixedAssetComponent',
+    'FixedAssetSchedule',
+    'FixedAssetAllocation',
+    'FixedAssetEvent',
+    'ErpDepreciationRun',
+    'ErpDepreciationLine',
+    'ErpCloseApproverSetting',
+    'ErpCloseRun',
+    'ErpCloseSnapshot',
+    'ErpCloseItem',
+    'ErpCloseImport',
+    'ErpCloseAdjustment',
+    'ErpPeriodReopening',
+    'ErpReportingProfile',
+    'ErpStatementMapping',
+    'ErpStatementComparative',
+    'ErpStatementSet',
+    'ErpStatementSignature',
+    'ErpPublicationPackage',
     'ExternalWriteJournal',
     'IdentityWriteJournal',
     'Incident',

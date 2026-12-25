@@ -66,7 +66,6 @@ jest.setTimeout(180_000);
 
 const SUITE = `kctl-${randomUUID().slice(0, 8)}`;
 const T = `t-${SUITE}`;
-const MODEL = 'stub-feature-hash@1';
 
 /** Both switches ON, as the operator would set them; read on first use. */
 const SWITCHES = {

@@ -363,8 +363,8 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p rag-out
-          npx tsx scripts/rag-eval/corpus.ts --set evals/rag/sets/seed-policies.json \
-            --distractors evals/rag/distractors/seed-policies.json \
+          npx tsx scripts/rag-eval/corpus.ts --set evals/rag/sets/seed-corpus.json \
+            --distractors evals/rag/distractors/seed-corpus.json \
             --probe-tenant-chunks "$RAG_EVAL_PROBE_TENANT_CHUNKS" --scale-multiple "$RAG_EVAL_SCALE_MULTIPLE" \
             --manifest rag-out/corpus.json
 
@@ -373,7 +373,7 @@ jobs:
         if: steps.key.outputs.present == 'true'
         run: |
           set -euo pipefail
-          npx tsx scripts/rag-eval/probe.ts --set evals/rag/sets/seed-policies.json --manifest rag-out/corpus.json \
+          npx tsx scripts/rag-eval/probe.ts --set evals/rag/sets/seed-corpus.json --manifest rag-out/corpus.json \
             --host github-actions-ubuntu-latest --out rag-out/retrieval.json
           npx tsx scripts/rag-eval/check.ts --probe rag-out/retrieval.json --md rag-out/retrieval.md > rag-out/retrieval-verdict.json
           # Every line written to the job summary is also written to the job
@@ -425,16 +425,16 @@ jobs:
           # AGENT_FLUE_MODEL is set here, so it resolves as the deployment's
           # does, and the stage refuses it unless the ragas share lists it. The
           # assistant's quota (50 turns a tenant-day, 5 a user-minute) is raised
-          # for this one command: the set has 52 questions.
+          # for this one command: the set has 76 questions.
           answer_status=0
           ANTHROPIC_API_KEY=held-by-the-metering-proxy AI_RISK_DAILY_QUOTA=100 AI_RISK_USER_RPM=100 \
-            npx tsx scripts/rag-eval/answer.ts --set evals/rag/sets/seed-policies.json --manifest rag-out/corpus.json \
+            npx tsx scripts/rag-eval/answer.ts --set evals/rag/sets/seed-corpus.json --manifest rag-out/corpus.json \
             --retrieval rag-out/retrieval.json --proxy http://127.0.0.1:8787 --out rag-out/answers.json || answer_status=$?
           judge_status=0
           if [ "$answer_status" = "0" ]; then
             chmod 777 rag-out
             docker run --rm --network host -v "$PWD/rag-out:/out" -v "$PWD/evals/rag/sets:/sets:ro" inflect-ragas:ci \
-              --set /sets/seed-policies.json --manifest /out/corpus.json --retrieval /out/retrieval.json \
+              --set /sets/seed-corpus.json --manifest /out/corpus.json --retrieval /out/retrieval.json \
               --proxy http://127.0.0.1:8787 --tei http://127.0.0.1:8080 \
               --answers /out/answers.json \
               --out /out/record.json --sentinels-out /out/sentinels.json || judge_status=$?
@@ -449,12 +449,12 @@ jobs:
           if [ "$answer_status" = "0" ] && [ "$judge_status" = "0" ]; then
             pass_status=0
             ANTHROPIC_API_KEY=held-by-the-metering-proxy AI_RISK_DAILY_QUOTA=100 AI_RISK_USER_RPM=100 \
-              npx tsx scripts/rag-eval/answer.ts --pass distractors --set evals/rag/sets/seed-policies.json --manifest rag-out/corpus.json \
+              npx tsx scripts/rag-eval/answer.ts --pass distractors --set evals/rag/sets/seed-corpus.json --manifest rag-out/corpus.json \
               --retrieval rag-out/retrieval.json --proxy http://127.0.0.1:8787 --out rag-out/distractor-answers.json || pass_status=$?
             if [ "$pass_status" = "0" ] || [ "$pass_status" = "5" ]; then
               pass_status=0
               docker run --rm --network host -v "$PWD/rag-out:/out" -v "$PWD/evals/rag/sets:/sets:ro" --entrypoint python inflect-ragas:ci \
-                -m inflect_rag.noise --set /sets/seed-policies.json --manifest /out/corpus.json --record /out/record.json \
+                -m inflect_rag.noise --set /sets/seed-corpus.json --manifest /out/corpus.json --record /out/record.json \
                 --answers /out/distractor-answers.json --proxy http://127.0.0.1:8787 \
                 --out /out/record-with-pass.json || pass_status=$?
             fi
@@ -464,23 +464,23 @@ jobs:
           if [ "$answer_status" = "5" ]; then echo "::error::the ragas share was spent before every question was answered (BUDGET_EXHAUSTED): no record tonight" | tee -a "$GITHUB_STEP_SUMMARY"; exit 1; fi
           if [ "$answer_status" != "0" ]; then echo "::error::the answer stage exited ${answer_status}: the product's answers are not complete, so nothing was judged"; exit 1; fi
           if [ "$judge_status" != "0" ]; then echo "::error::the judge stage exited ${judge_status} (3: no answers file, 4: sentinels missed)"; exit 1; fi
-          if ! npx tsx scripts/rag-eval/check.ts --record rag-out/record.json --set evals/rag/sets/seed-policies.json --md rag-out/record.md > rag-out/record-verdict.json; then
+          if ! npx tsx scripts/rag-eval/check.ts --record rag-out/record.json --set evals/rag/sets/seed-corpus.json --md rag-out/record.md > rag-out/record-verdict.json; then
             echo "::error::the record was refused by its own schema"; cat rag-out/record.md; exit 1
           fi
           # The record is good. The copy with the distractor pass replaces it
           # only when it is good too; otherwise the record stands without the
           # pass and "Require the distractor pass" below fails the run.
-          if [ "$pass_status" = "0" ] && npx tsx scripts/rag-eval/check.ts --record rag-out/record-with-pass.json --set evals/rag/sets/seed-policies.json --md rag-out/record-with-pass.md > rag-out/record-with-pass-verdict.json; then
+          if [ "$pass_status" = "0" ] && npx tsx scripts/rag-eval/check.ts --record rag-out/record-with-pass.json --set evals/rag/sets/seed-corpus.json --md rag-out/record-with-pass.md > rag-out/record-with-pass-verdict.json; then
             for ext in .json .md -verdict.json; do mv -f "rag-out/record-with-pass${ext}" "rag-out/record${ext}"; done
           else
             echo "::error::the distractor pass (Ragas 3.1) gave no valid measurement (status ${pass_status}); the record is kept without it" | tee -a "$GITHUB_STEP_SUMMARY"
             echo "distractor_pass=failed" >> "$GITHUB_OUTPUT"
           fi
-          # Named as it would be committed (ragas.md 1.3): evals/rag/records/<revision id>.json.
-          id="$(node -p 'require("./rag-out/record-verdict.json").revisionId')"
-          mkdir -p rag-out/commit/evals/rag/records && cp rag-out/record.json "rag-out/commit/evals/rag/records/${id}.json"
+          # Named as it would be committed (ragas.md 1.3): evals/rag/records/<revision id>-<set>.json.
+          file="$(node -p 'require("./rag-out/record-verdict.json").recordFile')"
+          mkdir -p rag-out/commit/evals/rag/records && cp rag-out/record.json "rag-out/commit/evals/rag/records/${file}"
           tee -a "$GITHUB_STEP_SUMMARY" < rag-out/record.md
-          echo "To commit: evals/rag/records/${id}.json (in the artifact under commit/), by a reviewed pull request." | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "To commit: evals/rag/records/${file} (in the artifact under commit/), by a reviewed pull request." | tee -a "$GITHUB_STEP_SUMMARY"
 
       # The reading the hold step makes, kept for the issue job, which runs no
       # package and so cannot make it. It reports; the hold step below fails.

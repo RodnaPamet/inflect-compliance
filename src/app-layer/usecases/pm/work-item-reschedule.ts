@@ -49,6 +49,7 @@ import { runInPmContext } from '@/lib/pm/db-context';
 import { isClosedCategory, type FieldValues } from '@/lib/pm/work-items/field-sets';
 import { RESCHEDULE_MAX } from '@/lib/pm/work-items/reschedule';
 
+import { recordWorkItemEvent } from './automation-events';
 import { ringDue, ringWatchers } from './bells';
 import { syncCalendars } from './calendar-sync-enqueue';
 import { checkWrite, loadFieldSets } from './field-set';
@@ -207,6 +208,7 @@ export async function rescheduleWorkItems(ctx: RequestContext, input: Reschedule
                         ...(pushed ? { pushedBy: dragged.id } : {}),
                     },
                 });
+                recordWorkItemEvent(db, ctx, 'WORK_ITEM_UPDATED', item, { changed: changedFields });
                 const dates = dateChangePhrase(Object.fromEntries(changedFields.map((f) => [f, c[f]])));
                 if (dates) ringWatchers(db, ctx, c.id, 'updated', dates);
                 if (changedFields.includes('dueDate')) ringDue(db, ctx, c.id, parseDateOnly(c.dueDate));

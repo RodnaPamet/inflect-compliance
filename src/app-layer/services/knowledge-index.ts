@@ -1,7 +1,7 @@
 /**
  * Index one source row into the knowledge store (vector store Phase 2.1,
- * `docs/ai-architecture/weaviate.md`). The body of the `knowledge-index` job,
- * which is the only caller outside tests: chunks and their vectors are written
+ * `docs/ai-architecture/weaviate.md`). The body of the `knowledge-index` job
+ * and, note by note, of `notes-index`, the only callers outside tests: chunks and their vectors are written
  * by the worker and by nothing else.
  *
  *   (tenantId, sourceModel, sourceId)

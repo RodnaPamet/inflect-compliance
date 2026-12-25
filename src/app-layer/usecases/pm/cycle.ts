@@ -54,6 +54,7 @@ import { todayClock } from '@/lib/pm/clock';
 import { runInPmContext, runInPmReadContext } from '@/lib/pm/db-context';
 import type { BurnUpData, CycleCounts, CycleData, CycleScheduleData, ViewCycle } from '@/lib/pm/work-items/types';
 import { sanitizePlainText } from '@/lib/security/sanitize';
+import { recordWorkItemEvent } from './automation-events';
 import { ringWatchers } from './bells';
 import { assertFieldWrite } from './field-set';
 import { getWorkItem } from './work-item';
@@ -286,6 +287,26 @@ export async function createCycle(ctx: RequestContext, input: CreateCycleInput):
     });
 }
 
+/**
+ * A cycle an import makes from a Jira sprint (A39d; Islestone's decision 726),
+ * in the import's transaction: a one-off cycle's rules, audited with
+ * `via: 'import'`. A refusal throws and the import stops: its dry run chose
+ * only sprints that passed.
+ */
+export async function createImportedCycleInTx(db: PrismaTx, ctx: RequestContext, input: { teamId: string; name: string | null; startsOn: string; endsOn: string }, importId: string): Promise<CycleRow> {
+    await assertCanManageCycles(ctx);
+    const startsOn = fromDayKey(input.startsOn);
+    const endsOn = fromDayKey(input.endsOn);
+    assertSpan(startsOn, endsOn);
+    if (endsOn.getTime() < cycleToday().getTime()) throw badRequest('A new cycle must end today or later.', { reason: 'CYCLE_ENDED' });
+    await CycleRepository.lockTeamCycles(db, input.teamId);
+    await assertNoOverlap(db, ctx, input.teamId, startsOn, endsOn);
+    const number = await CycleRepository.nextNumber(db, ctx, input.teamId);
+    const cycle = await CycleRepository.create(db, ctx, { teamId: input.teamId, number, name: cleanName(input.name), startsOn, endsOn, fromSchedule: false });
+    await auditCycle(db, ctx, 'CYCLE_CREATED', cycle, 'created', { fromSchedule: false, via: 'import', importId });
+    return cycle;
+}
+
 export interface UpdateCycleInput {
     name?: string | null;
     startsOn?: string;
@@ -388,6 +409,7 @@ async function clearCycleItemsInTx(db: PrismaTx, ctx: RequestContext, cycle: Cyc
             detailsJson: { category: 'custom', event: 'cycle_changed', fromCycleId: cycle.id, toCycleId: null, reason },
             metadata: { fromCycleId: cycle.id, toCycleId: null, reason },
         });
+        if (!r.deletedAt) recordWorkItemEvent(db, ctx, 'WORK_ITEM_CYCLE_CHANGED', r, { fromCycleId: cycle.id, toCycleId: null });
     }
     return count;
 }
@@ -566,6 +588,7 @@ export async function setWorkItemCycle(ctx: RequestContext, id: string, input: {
             detailsJson: { category: 'custom', event: 'cycle_changed', fromCycleId: item.cycleId, toCycleId: to?.id ?? null },
             metadata: { fromCycleId: item.cycleId, toCycleId: to?.id ?? null },
         });
+        recordWorkItemEvent(db, ctx, 'WORK_ITEM_CYCLE_CHANGED', item, { fromCycleId: item.cycleId, toCycleId: to?.id ?? null });
         ringWatchers(db, ctx, id, 'updated', to ? watchPhrase('cycle', { name: cycleLabel(to) }) : watchPhrase('cycleCleared'));
     });
     return getWorkItem(ctx, id);

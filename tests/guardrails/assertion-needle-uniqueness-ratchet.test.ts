@@ -1656,8 +1656,10 @@ describe('Class D — needles that match more than the thing they name', () => {
             expect(hit?.occurrences).toBe(2);
         });
 
-        it('vendor-audit.test.ts:124 — frozenAt is in two models of the same schema', () => {
-            expect(at('vendor-audit.test.ts', 124)?.occurrences).toBe(2);
+        // 2 -> 3: Inflect Business P18 added `ErpCloseRun.frozenAt`, the time a
+        // month's close was frozen. Re-derived against the schema.
+        it('vendor-audit.test.ts:124 — frozenAt is in three models of the same schema', () => {
+            expect(at('vendor-audit.test.ts', 124)?.occurrences).toBe(3);
         });
     });
 

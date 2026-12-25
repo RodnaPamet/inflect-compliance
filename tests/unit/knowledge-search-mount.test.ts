@@ -131,7 +131,7 @@ describe('search_knowledge is offered only with a passing record for the current
         const asking = (...models: RagGroundTruthModel[]) => ({
             cases: [{ ...SET.cases[0], groundTruth: { ...SET.cases[0].groundTruth, refs: models.map((sourceModel) => ({ sourceModel, sourceKey: 'k', passage: 'p' })) } }],
         });
-        const every = ['QuestionnaireAnswerLibrary', 'Control', 'FileRecord', 'PolicyVersion'];
+        const every = ['KnowledgeNote', 'QuestionnaireAnswerLibrary', 'Control', 'FileRecord', 'PolicyVersion'];
         expect(measuredSources({ corpusSources: every }, asking('Control', 'QuestionnaireAnswerLibrary', 'Policy'))).toEqual([
             'PolicyVersion',
             'FileRecord',
@@ -141,6 +141,8 @@ describe('search_knowledge is offered only with a passing record for the current
         expect(measuredSources({ corpusSources: every }, asking('Control'))).toEqual(['Control']);
         // Asked about, but not in the corpus: the run cannot have found it.
         expect(measuredSources({ corpusSources: ['PolicyVersion'] }, asking('Control'))).toEqual([]);
+        // No kind of question asks about notes, so a corpus that held them opens none.
+        expect(measuredSources({ corpusSources: ['KnowledgeNote'] }, asking('Policy', 'Control', 'QuestionnaireAnswerLibrary'))).toEqual([]);
         // A source this build does not index opens nothing.
         expect(measuredSources({ corpusSources: ['Asset'] }, asking('Policy'))).toEqual([]);
     });
@@ -226,6 +228,12 @@ describe('search_knowledge is offered only with a passing record for the current
         const synthetic = { ...SET, provenance: 'synthetic' };
         const r = { ...record(), setHash: ragSetHash(synthetic as RagEvaluationSet) };
         expect(refusal(resolve({ 'r.json': r }, synthetic))).toBe('SET_NOT_AUTHORED');
+    });
+
+    it.each([null, 'cross-encoder/mmarco-mMiniLMv2-L12-H384-v1'])('the committed records still open policies and evidence files, and no newer source (reranker %s)', (rerankModel) => {
+        // Found by the revision this build computes, so a source added since moved no revision.
+        const m = resolveKnowledgeSearchMount({ storeEnabled: true, route: ROUTE, root: REPO, parserRevision: 'docling-serve@1.38.2+stitch@1', rerankModel });
+        expect(m.state === 'MOUNTED' && m.sources).toEqual(['PolicyVersion', 'FileRecord']);
     });
 
     it('the repository as committed is readable by the gate: its records, sets and cost meter all parse', () => {

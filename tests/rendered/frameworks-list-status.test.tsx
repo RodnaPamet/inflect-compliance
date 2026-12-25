@@ -506,6 +506,22 @@ describe('a cut inherited-reach read (#6381 follow-up)', () => {
         expect(screen.queryByTestId('inherited-cut-REQUIREMENTS')).toBeNull();
     });
 
+    it('says some counts are missing when a hint could not be worked out, and only then', () => {
+        const list = (inheritedFailed?: boolean) => (
+            <FrameworksClient frameworks={FRAMEWORKS} coverages={coverages} inheritedFailed={inheritedFailed} tenantSlug="acme" />
+        );
+        const { rerender } = render(list(true));
+        expect(screen.getByTestId('inherited-reach-failed').textContent).toContain(en.frameworks.list.inheritedFailed);
+        // A failure is not a read that stopped at a bound.
+        expect(screen.queryByTestId('list-truncation-banner')).toBeNull();
+
+        rerender(list(false));
+        expect(screen.queryByTestId('inherited-reach-failed')).toBeNull();
+        rerender(list());
+        expect(screen.queryByTestId('inherited-reach-failed')).toBeNull();
+        expect(bg.frameworks.list.inheritedFailed).not.toBe(en.frameworks.list.inheritedFailed);
+    });
+
     it('a named bound with the summary not cut shows nothing', () => {
         render(
             <FrameworksClient

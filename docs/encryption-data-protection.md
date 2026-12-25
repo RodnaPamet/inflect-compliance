@@ -310,7 +310,7 @@ Use this checklist to verify encryption posture in each deployment environment.
 | **Business** | Controls, risks, assets, tasks | ❌ | ✅ Volume/provider |
 | **System** | Audit logs, sessions, tokens | ❌ | ✅ Volume/provider |
 | **Business (derivative)** | `KnowledgeChunkEmbedding.embedding`, the vector of an encrypted chunk | ❌ (plaintext floats, see below) | ✅ Volume/provider |
-| **Business (derivative)** | `SearchVector.lexemes` and `PageSearchVector.lexemes`, the stems of an encrypted PM description, page or comment | ❌ (plaintext words, see below) | ✅ Volume/provider |
+| **Business (derivative)** | `SearchVector.lexemes`, `PageSearchVector.lexemes` and `AttachmentSearchVector.lexemes`, the stems of an encrypted PM description, page, comment or attached file's name | ❌ (plaintext words, see below) | ✅ Volume/provider |
 
 ### The knowledge store's vectors: a plaintext derivative of encrypted text
 
@@ -509,3 +509,9 @@ word it cannot read.
 owner decision 347, under the same rules (A11d): one writer,
 `PageSearchVectorRepository`, called by the collaboration server's store path
 and by the page comment usecases. A page's versions are never indexed.
+
+`AttachmentSearchVector.lexemes` holds the same of the name of a file attached to
+an item, a page or a comment (`StoredFile.fileName`), by Islestone's owner decision
+452 (A32g): one writer, `AttachmentSearchVectorRepository`, called where a file is
+attached or taken away. The names of a check result's evidence and of a checklist
+record's PDF are never indexed (its decision 477).

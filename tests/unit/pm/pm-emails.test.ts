@@ -8,6 +8,7 @@
  */
 import { buildModuleEmail, isModuleEmailPayload, moduleOfEmailType } from '@/lib/modules/email-templates';
 import { buildPmEmail, oneLine } from '@/lib/modules/pm/emails';
+import { withRecordPdfNote } from '@/lib/modules/pm/record-email';
 
 describe('the PM intake requester emails', () => {
     it('asks the requester to confirm their address, with the link', async () => {
@@ -118,6 +119,33 @@ describe("the PM emails to members (A12e)", () => {
         await expect(buildPmEmail('PM_WORK_ITEM_REVIEW_RETURNED', act, 'en')).rejects.toThrow('needs step');
     });
 
+    it('ask for a sign-off, naming the section and the record, in both languages (A33d)', async () => {
+        const asked = { name: 'Ana', label: 'Inside', record: '"Monday" (Opening, Depot)', link: 'https://app.example/t/a/pm/checklists/records/r1' };
+        const en = await buildPmEmail('PM_CHECKLIST_SIGN_OFF_REQUESTED', asked, 'en');
+        expect(en.subject).toBe('Your sign-off is requested: Inside');
+        expect(en.bodyText).toContain('A section of the checklist record "Monday" (Opening, Depot) is ready for your sign-off:\n\n  Inside');
+        expect(en.bodyText).toContain('Open the checklist record: https://app.example/t/a/pm/checklists/records/r1');
+        expect((await buildPmEmail('PM_CHECKLIST_SIGN_OFF_REQUESTED', asked, 'bg')).bodyText).toContain('Раздел от протокола "Monday" (Opening, Depot) е готов за заверка от вас:');
+        await expect(buildPmEmail('PM_CHECKLIST_SIGN_OFF_REQUESTED', { ...asked, record: null }, 'en')).rejects.toThrow('needs record');
+    });
+
+    it('say what a completed checklist record came to, and of its PDF only what is true as it leaves (A33e)', async () => {
+        const done = { name: 'Ana', label: '"Monday" (Opening, Depot)', passed: '12', failed: '1', notApplicable: '0', opened: '1', link: 'https://app.example/t/a/pm/checklists/records/r1' };
+        const en = await buildPmEmail('PM_CHECKLIST_RECORD_COMPLETED', done, 'en');
+        expect(en.subject).toBe('Checklist record completed: "Monday" (Opening, Depot)');
+        expect(en.bodyText).toContain('A checklist record was completed: 12 passed, 1 failed, 0 not applicable, work items opened: 1.\n\n  "Monday" (Opening, Depot)\n\nThe PDF is not available as an attachment. Open the checklist record to see it.\n\nOpen the checklist record: https://app.example/t/a/pm/checklists/records/r1');
+        const attached = await withRecordPdfNote(en, 'attached');
+        expect(attached.bodyText).toBe(en.bodyText.replace('The PDF is not available as an attachment. Open the checklist record to see it.', "The checklist record's PDF is attached."));
+        expect(attached.bodyHtml).toContain('The checklist record&#39;s PDF is attached.');
+        expect(attached.bodyHtml).not.toContain('not available');
+        // In the language the email was written in, and past a name that says the same words.
+        const named = await buildPmEmail('PM_CHECKLIST_RECORD_COMPLETED', { ...done, label: 'PDF файлът не може да бъде прикачен. Отворете протокола, за да го видите.' }, 'bg');
+        const bg = (await withRecordPdfNote(named, 'tooLarge')).bodyText;
+        expect(bg.split('PDF файлът не може да бъде прикачен.')).toHaveLength(2);
+        expect(bg).toContain('PDF файлът е твърде голям, за да бъде прикачен. Отворете протокола, за да го изтеглите.');
+        await expect(buildPmEmail('PM_CHECKLIST_RECORD_COMPLETED', { ...done, failed: null }, 'en')).rejects.toThrow('needs failed');
+    });
+
     it('list the items of one action in one email', async () => {
         const fields = { name: 'Ana', who: 'Boris', items: [{ label: '[WEB-1] One' }, { label: '[WEB-2] Two' }], link: 'https://app.example/t/a/pm' };
         const en = await buildPmEmail('PM_WORK_ITEM_ASSIGNED', fields, 'en');
@@ -148,6 +176,17 @@ describe("the PM emails to members (A12e)", () => {
         expect(en.bodyText).toBe('Hi Ana,\n\nBoris mentioned you on a page:\n\n  Launch plan\n\nOpen the page: https://app.example/t/a/pm/pages/p1');
         const bg = await buildPmEmail('PM_PAGE_MENTIONED', { ...fields, who: null }, 'bg');
         expect(bg.bodyText).toContain('Някой ви спомена на страница:');
+    });
+
+    it("a rule's notice names the rule, says its words and opens what it is about (A35c)", async () => {
+        const fields = { name: 'Ana', rule: 'Tell Legal', words: 'WEB-1 waits for you', opens: 'item', link: 'https://app.example/t/a/pm/work-items/WEB-1' };
+        const en = await buildPmEmail('PM_AUTOMATION_NOTICE', fields, 'en');
+        expect(en.subject).toBe('Automation: Tell Legal');
+        expect(en.bodyText).toBe('Hi Ana,\n\nThe automation rule "Tell Legal" sent you this notice:\n\n  WEB-1 waits for you\n\nOpen the work item: https://app.example/t/a/pm/work-items/WEB-1');
+        expect((await buildPmEmail('PM_AUTOMATION_NOTICE', { ...fields, opens: 'page' }, 'en')).bodyText).toContain('Open the page:');
+        expect((await buildPmEmail('PM_AUTOMATION_NOTICE', { ...fields, opens: null }, 'en')).bodyText).toContain('Open your work:');
+        expect((await buildPmEmail('PM_AUTOMATION_NOTICE', fields, 'bg')).bodyText).toContain('Правилото за автоматизация „Tell Legal“ ви изпрати това известие:');
+        expect((await buildPmEmail('PM_AUTOMATION_NOTICE', { ...fields, words: '<b>x</b>' }, 'en')).bodyHtml).not.toContain('<b>x</b>');
     });
 
     it('the digest groups the items due and words each bell in the workspace language', async () => {

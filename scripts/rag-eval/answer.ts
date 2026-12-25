@@ -36,7 +36,7 @@
  *     choice, the transfer gate, the request shape and the parsing are the
  *     product's; only where the call leaves for is not.
  *   • THE QUOTA. The workflow raises the assistant's per-tenant daily quota and
- *     per-user rate for this one command, because the set has 52 questions and
+ *     per-user rate for this one command, because the set has 76 questions and
  *     the defaults are 50 a day and 5 a minute.
  *
  * What the contexts are: the `search_knowledge` results as the MODEL saw them,
@@ -67,7 +67,7 @@
  *
  * Usage (the workflow, after the proxy is up and the key is unset):
  *   ANTHROPIC_API_KEY=held-by-the-metering-proxy \
- *   npx tsx scripts/rag-eval/answer.ts --set evals/rag/sets/seed-policies.json \
+ *   npx tsx scripts/rag-eval/answer.ts --set evals/rag/sets/seed-corpus.json \
  *       --manifest rag-out/corpus.json --retrieval rag-out/retrieval.json \
  *       --proxy http://127.0.0.1:8787 --out rag-out/answers.json [--pass distractors]
  */
@@ -566,7 +566,7 @@ export async function main(argv: readonly string[]): Promise<number> {
         throw new Error('rag-eval answer: --manifest, --retrieval, --proxy and --out are required');
     }
     if (args.pass !== undefined && args.pass !== 'distractors') throw new Error(`rag-eval answer: --pass is "distractors" or absent, not "${args.pass}"`);
-    const setCheck = checkRagEvaluationSet(JSON.parse(readFileSync(args.set ?? 'evals/rag/sets/seed-policies.json', 'utf-8')));
+    const setCheck = checkRagEvaluationSet(JSON.parse(readFileSync(args.set ?? 'evals/rag/sets/seed-corpus.json', 'utf-8')));
     if (!setCheck.ok) throw new Error(`rag-eval answer: the set is refused: ${setCheck.reason} ${setCheck.detail}`);
     const file = await runAnswerStage({
         set: setCheck.set,

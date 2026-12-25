@@ -287,14 +287,13 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
             'gate, like the rest of the section.',
     },
 
-    // ── ERP's section of the admin console (Inflect Business P16.H and P20, U24) ──
+    // ── ERP's section of the admin console (Inflect Business P16.H, U24) ──
     {
         path: new RegExp(`^${T}\\/admin\\/erp(-[^/]+)?(\\/.*)?$`),
         permission: 'erp_accounting.accounting_approve',
         note:
             'Whether ERP\'s own corrections of external documents take a second ' +
-            'approver, and whether one person may both prepare and approve a bank ' +
-            'match. The approver\'s key, held by a person and never by an API ' +
+            'approver. The approver\'s key, held by a person and never by an API ' +
             'key, which the usecases assert too. Behind the module gate: refused ' +
             'where the workspace does not hold ERP.',
     },
@@ -1087,6 +1086,15 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
         note:
             'Read one agent\'s memories (Step 9). Each read is audited ' +
             'AGENT_MEMORIES_READ with ids and a count, never the text.',
+    },
+    {
+        path: new RegExp(`^${T}\\/admin\\/agents\\/[^/]+\\/memories\\/export$`),
+        methods: ['GET'],
+        permission: 'agent_memory.view',
+        note:
+            'Download one agent\'s memories in use as a CSV file. The key that ' +
+            'reads them. A person only: the usecase refuses a key, an agent and ' +
+            'a job, and audits AGENT_MEMORIES_EXPORTED with a count.',
     },
     {
         path: new RegExp(`^${T}\\/admin\\/agents\\/[^/]+\\/memories(\\/[^/]+)?$`),

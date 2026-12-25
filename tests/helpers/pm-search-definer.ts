@@ -1,7 +1,7 @@
 /**
  * The PM module's search functions (Islestone module A11; Islestone's owner
  * decision 245, same licensor; migrations `20270116100100_pm_search_vectors`
- * and `20270116100200_pm_page_search_vectors`;
+ * `20270116100200_pm_page_search_vectors` and `20270131110000_pm_attachment_search`;
  * docs/rls-tenant-isolation.md, "The PM search functions: a named exception"),
  * and the pure checks every test of them shares.
  *
@@ -39,7 +39,7 @@ export interface SearchDefinerSpec {
     /** The one module under `src/` that calls it. */
     caller: string;
     /** The tables its body reads, by alias. */
-    tables: Readonly<Record<string, 'WorkItem' | 'Project' | 'PmComment' | 'SearchVector' | 'Page' | 'PageSearchVector'>>;
+    tables: Readonly<Record<string, 'WorkItem' | 'Project' | 'PmComment' | 'SearchVector' | 'Page' | 'PageSearchVector' | 'AttachmentSearchVector' | 'Attachment'>>;
     /** Its hard cap on rows. */
     cap: number;
     /** The columns it returns: ids and ranks only. */
@@ -130,6 +130,30 @@ export const SEARCH_DEFINER_FUNCTIONS: readonly SearchDefinerSpec[] = [
         cap: 1000,
         returns: ['pageId', 'commentId', 'rank', 'bounded'],
         bodySha256: 'd3fe867596d0ab59fab5c64c8e47a6ccba1512b352c895808cdb463bd9f5849c',
+        candidates: { bound: 2000, walkWindow: 50000, largeWorkspace: 100000, denseSample: 2000, denseMatches: 100 },
+        planSettings: true,
+    },
+    // A32g (migration `20270131110000_pm_attachment_search`): the names of live, listed attachments of items, of pages and
+    // of the comments on either, one row an item or a page with its best attachment.
+    {
+        name: 'search_attachment_names',
+        argTypes: 'text, boolean, text[], integer',
+        caller: 'src/app-layer/repositories/pm/AttachmentSearchVectorRepository.ts',
+        tables: { s: 'AttachmentSearchVector', a: 'Attachment', w: 'WorkItem', p: 'Project', c: 'PmComment' },
+        cap: 1000,
+        returns: ['attachmentId', 'workItemId', 'pageId', 'commentId', 'rank', 'bounded'],
+        bodySha256: '10ea644e516fc3cdc92575d99f2df26666e1c26ad9c0f98c2d39322f0c90ba89',
+        candidates: { bound: 2000, walkWindow: 50000, largeWorkspace: 100000, denseSample: 2000, denseMatches: 100 },
+        planSettings: true,
+    },
+    {
+        name: 'search_page_attachment_names',
+        argTypes: 'text, boolean, text[], integer',
+        caller: 'src/app-layer/repositories/pm/AttachmentSearchVectorRepository.ts',
+        tables: { s: 'AttachmentSearchVector', a: 'Attachment', g: 'Page', p: 'Project', c: 'PmComment' },
+        cap: 1000,
+        returns: ['attachmentId', 'pageId', 'commentId', 'rank', 'bounded'],
+        bodySha256: '5b78de3f4523b7fbd2f5ed9f791d2c23307c8a1b2bd79c4d74f4d65dd53d038c',
         candidates: { bound: 2000, walkWindow: 50000, largeWorkspace: 100000, denseSample: 2000, denseMatches: 100 },
         planSettings: true,
     },
@@ -259,8 +283,13 @@ export function definerProblems(spec: SearchDefinerSpec, def: Pick<SearchDefiner
     ) {
         problems.push('does not keep a page to the workspace\'s tree or a live, visible project\'s');
     }
-    if ((spec.tables.s === 'SearchVector' || spec.tables.s === 'PageSearchVector') && !flat.includes(`s."configName" = 'pm.pm_bg_en'`)) {
+    if (spec.tables.s !== undefined && !flat.includes(`s."configName" = 'pm.pm_bg_en'`)) {
         problems.push('does not name the configuration');
+    }
+    // An attachment's name (A32g): only a live, listed attachment, in the walk and in the full match.
+    if (spec.tables.a === 'Attachment') {
+        if (flat.split(`a."deletedAt" IS NULL AND a."placement" = 'LISTED'`).length - 1 !== 2) problems.push('does not keep both the walk and the full match to live, listed attachments');
+        if (flat.split('JOIN "pm"."Attachment" a ON a."id" = s."attachmentId" AND a."tenantId" = s."tenantId"').length - 1 !== 2) problems.push("does not join each vector's attachment in its workspace");
     }
     // ── The bound ────────────────────────────────────────────────────
     // Every LIMIT is either the cap on what is returned (once, the last
@@ -279,7 +308,7 @@ export function definerProblems(spec: SearchDefinerSpec, def: Pick<SearchDefiner
         const expected = [largeWorkspace, denseSample, walkWindow, c + 1, c + 1].map(String);
         if (JSON.stringify(others) !== JSON.stringify(expected)) problems.push(`does not walk as pinned (LIMIT ${others.join(', ') || 'none'}, not ${expected.join(', ')})`);
         const count = (needle: string) => flat.split(needle).length - 1;
-        // The vectors' parent: a work item (`search_item_contents`) or a page (`search_page_contents`).
+        // The vectors' parent: a work item (`search_item_contents`, `search_attachment_names`) or a page (the two others).
         const page = pageAlias !== undefined && itemAlias === undefined;
         const vectors = spec.tables.s ?? 'SearchVector';
         const parent = page ? 'g' : 'w';

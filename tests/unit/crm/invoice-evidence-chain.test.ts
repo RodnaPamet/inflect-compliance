@@ -1,12 +1,14 @@
 /**
  * The invoice evidence chain's rules (roadmap F5, first and second gates), on
- * plain rows: every gap code, both thresholds just below and at, the empty
- * population, each read cut at its cap plus one, the reconciliation of
- * in-flight entries only, and a deterministic order.
+ * plain rows: every gap code, each threshold just below and at, the empty
+ * population, each read cut at its cap plus one (the reconciliation's alone
+ * leaves the other codes listed), the reconciliation of in-flight entries
+ * only, and a deterministic order.
  */
 import {
     CRM_EVIDENCE_CHAIN_READ_CAPS,
     CRM_EVIDENCE_HANDOFF_LINK_DAYS,
+    CRM_EVIDENCE_ISSUE_RETRY_DAYS,
     CRM_EVIDENCE_LINK_RECORD_DAYS,
     EVIDENCE_RECONCILE_MAX,
     evidenceChainVerdict,
@@ -17,6 +19,7 @@ import {
     type EvidenceChainEventRow,
     type EvidenceChainInput,
     type EvidenceChainIntentRow,
+    type EvidenceChainIssuingRow,
     type EvidenceChainLinkRow,
     type EvidenceChainReconcileRow,
 } from '@/lib/crm/invoice-evidence-chain';
@@ -41,6 +44,10 @@ const attempt = (id: string, intentId: string, state: EvidenceChainAttemptRow['s
     intentId,
     state,
     dispatchedAt,
+});
+const issuing = (i: EvidenceChainIntentRow, latest: Partial<NonNullable<EvidenceChainIssuingRow['latestAttempt']>> | null): EvidenceChainIssuingRow => ({
+    intent: i,
+    latestAttempt: latest && { state: 'REFUSED', dispatchedAt: ago(60 * DAY), answeredAt: null, resolvedAt: null, ...latest },
 });
 const observation = (id: string, linkId: string, over: Partial<InvoiceBalanceObservationFacts> = {}): InvoiceBalanceObservationFacts => ({
     id,
@@ -81,6 +88,7 @@ function input(over: {
     events?: EvidenceChainEventRow[];
     links?: EvidenceChainLinkRow[];
     attempts?: EvidenceChainAttemptRow[];
+    issuing?: EvidenceChainIssuingRow[];
     observations?: InvoiceBalanceObservationFacts[];
     facts?: InvoiceStatusFactFacts[];
     reconcile?: EvidenceChainReconcileRow[];
@@ -98,6 +106,7 @@ function input(over: {
         handedOff: read(intents.filter((i) => i.status === 'HANDED_OFF')),
         events: read(over.events ?? []),
         attempts: read(over.attempts ?? []),
+        issuing: read(over.issuing ?? []),
         reviewLinks: read(links.filter((l) => l.state === 'IN_REVIEW')),
         recordLinks: read(links.filter((l) => l.state !== 'IN_REVIEW')),
         observations: read(over.observations ?? []),
@@ -107,8 +116,8 @@ function input(over: {
     };
 }
 
-function codes(v: ReturnType<typeof evidenceChainVerdict>): string[] {
-    if (v.status !== 'COMPLETE') throw new Error(`expected COMPLETE, got ${v.status}`);
+function codes(v: ReturnType<typeof evidenceChainVerdict>, status: 'COMPLETE' | 'PARTIAL' = 'COMPLETE'): string[] {
+    if (v.status !== status) throw new Error(`expected ${status}, got ${v.status}`);
     return v.gaps.map((g) => `${g.intentId}:${g.code}`);
 }
 
@@ -235,10 +244,49 @@ describe('ATTEMPT_UNRESOLVED', () => {
         expect(codes(v)).toEqual(['c:ATTEMPT_UNRESOLVED']);
     });
 
+    // A settled attempt is ISSUING_NO_INVOICE's to judge, once it has stood for 14 days.
     it('is not raised by a settled attempt', () => {
         for (const state of ['ACCEPTED', 'REFUSED', 'NOT_SENT', 'RESOLVED_LINKED', 'RESOLVED_NOT_ISSUED'] as const) {
             expect(codes(evidenceChainVerdict(input({ intents: [intent('c', 'ISSUING')], attempts: [attempt('t', 'c', state, ago(30 * DAY))] })))).toEqual([]);
         }
+    });
+});
+
+describe('ISSUING_NO_INVOICE', () => {
+    const threshold = CRM_EVIDENCE_ISSUE_RETRY_DAYS * DAY;
+    const entry = intent('c', 'ISSUING', { issuerLockedAt: ago(90 * DAY) });
+    const verdict = (latest: Parameters<typeof issuing>[1], over: Parameters<typeof input>[0] = {}) =>
+        evidenceChainVerdict(input({ intents: [entry], issuing: [issuing(entry, latest)], ...over }));
+
+    it.each(['REFUSED', 'NOT_SENT'] as const)('is a gap for a %s attempt nobody repeated, at the threshold and not one millisecond before', (state) => {
+        expect(CRM_EVIDENCE_ISSUE_RETRY_DAYS).toBe(14);
+        expect(codes(verdict({ state, answeredAt: ago(threshold - 1) }))).toEqual([]);
+        const at = verdict({ state, answeredAt: ago(threshold) });
+        expect(codes(at)).toEqual(['c:ISSUING_NO_INVOICE']);
+        expect(at.status === 'COMPLETE' && at.gaps[0]).toMatchObject({ since: ago(threshold).toISOString(), ageDays: 14, status: 'ISSUING' });
+    });
+
+    it('measures an attempt reconciled as not issued from its reconciliation, not from the old answer', () => {
+        expect(codes(verdict({ state: 'RESOLVED_NOT_ISSUED', answeredAt: ago(40 * DAY), resolvedAt: ago(DAY) }))).toEqual([]);
+        expect(codes(verdict({ state: 'RESOLVED_NOT_ISSUED', answeredAt: ago(40 * DAY), resolvedAt: ago(threshold) }))).toEqual(['c:ISSUING_NO_INVOICE']);
+    });
+
+    it('falls back to when it was sent, then to when the issuer was fixed', () => {
+        const sent = verdict({ dispatchedAt: ago(20 * DAY) });
+        expect(sent.status === 'COMPLETE' && sent.gaps[0].since).toBe(ago(20 * DAY).toISOString());
+        const none = verdict(null);
+        expect(none.status === 'COMPLETE' && none.gaps[0].since).toBe(ago(90 * DAY).toISOString());
+    });
+
+    it('is closed by an open attempt, even one that has not run past its grace period', () => {
+        expect(codes(verdict({}, { attempts: [attempt('t', 'c', 'DISPATCHING', ago(1000))] }))).toEqual([]);
+        expect(codes(verdict({}, { attempts: [attempt('t', 'c', 'UNKNOWN', ago(DAY))] }))).toEqual(['c:ATTEMPT_UNRESOLVED']);
+    });
+
+    it('judges only an ISSUING entry whose latest attempt made no invoice, whatever rows it is given', () => {
+        const linked = intent('l', 'LINKED');
+        expect(codes(evidenceChainVerdict(input({ intents: [linked], issuing: [issuing(linked, {})] })))).toEqual([]);
+        for (const state of ['ACCEPTED', 'RESOLVED_LINKED'] as const) expect(codes(verdict({ state }))).toEqual([]);
     });
 });
 
@@ -286,22 +334,33 @@ describe('REVISION_NOT_RECONCILED', () => {
         expect(codes(v)).toEqual(['r:IN_REVIEW_OPEN', 'r:REVISION_NOT_RECONCILED']);
     });
 
-    it('at its cap plus one is INCOMPLETE, naming the read, and lists no entry', () => {
+    it('at its cap plus one is PARTIAL: every other gap is listed, and the mismatches found among the entries compared', () => {
         expect(CRM_EVIDENCE_CHAIN_READ_CAPS.reconcile).toBe(EVIDENCE_RECONCILE_MAX);
         expect(EVIDENCE_RECONCILE_MAX).toBe(200);
-        const rows = Array.from({ length: EVIDENCE_RECONCILE_MAX + 1 }, (_, n) => intent(`h${n}`, 'HANDED_OFF'));
+        // Three handoffs' worth of entries under way, and one lost reply among them.
+        const rows = Array.from({ length: EVIDENCE_RECONCILE_MAX + 1 }, (_, n) => intent(`h${String(n).padStart(3, '0')}`, 'HANDED_OFF'));
+        const lost = intent('lost', 'ISSUING');
         const v = evidenceChainVerdict(input({
-            intents: rows,
-            events: rows.map((r) => handed(r.id, ago(30 * DAY))),
-            reconcile: rows.slice(0, EVIDENCE_RECONCILE_MAX).map((r) => reconciled(r, 'NEEDS_REVIEW')),
+            intents: [...rows, lost],
+            events: rows.map((r, n) => handed(r.id, ago(n === 0 ? 30 * DAY : DAY))),
+            attempts: [attempt('t', 'lost', 'UNKNOWN', ago(DAY))],
+            reconcile: rows.slice(0, EVIDENCE_RECONCILE_MAX).map((r, n) => reconciled(r, n === 7 ? 'NEEDS_REVIEW' : 'RECONCILED')),
             reconcileCut: true,
         }));
-        expect(v).toMatchObject({ status: 'INCOMPLETE', cutReads: ['reconcile'], gaps: [] });
+        expect(codes(v, 'PARTIAL')).toEqual(['lost:ATTEMPT_UNRESOLVED', 'h000:HANDED_OFF_NO_LINK', 'h007:REVISION_NOT_RECONCILED']);
+        expect(v).toMatchObject({ assessed: 202, reconcileCut: { cap: 200 } });
+    });
+
+    it('is never COMPLETE while entries were left uncompared, even with nothing found', () => {
+        const i = intent('r', 'HANDED_OFF');
+        const v = evidenceChainVerdict(input({ intents: [i], events: [handed('r', ago(DAY))], reconcile: [reconciled(i, 'RECONCILED')], reconcileCut: true }));
+        expect(v).toMatchObject({ status: 'PARTIAL', gaps: [] });
     });
 });
 
 describe('completeness', () => {
-    const names = Object.keys(CRM_EVIDENCE_CHAIN_READ_CAPS) as CrmEvidenceChainReadName[];
+    // The reconciliation feeds one code and closes none: its cut is PARTIAL, above.
+    const names = (Object.keys(CRM_EVIDENCE_CHAIN_READ_CAPS) as CrmEvidenceChainReadName[]).filter((n) => n !== 'reconcile');
 
     it.each(names)('a cut %s read is INCOMPLETE, names the read and lists no entry', (name) => {
         const base = input({
@@ -318,6 +377,12 @@ describe('completeness', () => {
         expect(v).toMatchObject({ status: 'INCOMPLETE', cutReads: ['handedOff', 'facts'] });
     });
 
+    it('is INCOMPLETE, not PARTIAL, when another read is cut beside the reconciliation', () => {
+        const base = input({ intents: [intent('a', 'HANDED_OFF')], events: [handed('a', ago(30 * DAY))], reconcileCut: true });
+        const v = evidenceChainVerdict({ ...base, facts: { rows: [], cut: true } });
+        expect(v).toMatchObject({ status: 'INCOMPLETE', cutReads: ['facts', 'reconcile'], gaps: [] });
+    });
+
     it('is INCOMPLETE even when the counts say the chain is empty', () => {
         const v = evidenceChainVerdict({ ...input(), handedOff: { rows: [], cut: true } });
         expect(v.status).toBe('INCOMPLETE');
@@ -326,8 +391,11 @@ describe('completeness', () => {
 
 describe('order', () => {
     it('groups by code in the closed order, then oldest first, then by id, whatever the input order', () => {
+        const refused = intent('u', 'ISSUING');
         const rows = {
+            issuing: [issuing(refused, { answeredAt: ago(15 * DAY) })],
             intents: [
+                refused,
                 intent('z', 'HANDED_OFF'), intent('y', 'HANDED_OFF'), intent('x', 'LINKED'),
                 intent('w', 'ISSUING'), intent('v', 'IN_REVIEW'),
             ],
@@ -341,11 +409,12 @@ describe('order', () => {
             events: [...rows.events].reverse(),
             links: [...rows.links].reverse(),
             attempts: rows.attempts,
+            issuing: rows.issuing,
         }));
-        expect(codes(forward)).toEqual(['w:ATTEMPT_UNRESOLVED', 'v:IN_REVIEW_OPEN', 'y:HANDED_OFF_NO_LINK', 'z:HANDED_OFF_NO_LINK', 'x:LINKED_NO_RECORD']);
+        expect(codes(forward)).toEqual(['w:ATTEMPT_UNRESOLVED', 'v:IN_REVIEW_OPEN', 'y:HANDED_OFF_NO_LINK', 'z:HANDED_OFF_NO_LINK', 'u:ISSUING_NO_INVOICE', 'x:LINKED_NO_RECORD']);
         expect(codes(backward)).toEqual(codes(forward));
         expect(forward.status === 'COMPLETE' && forward.counts).toEqual({
-            ATTEMPT_UNRESOLVED: 1, IN_REVIEW_OPEN: 1, HANDED_OFF_NO_LINK: 2, LINKED_NO_RECORD: 1, REVISION_NOT_RECONCILED: 0,
+            ATTEMPT_UNRESOLVED: 1, IN_REVIEW_OPEN: 1, HANDED_OFF_NO_LINK: 2, ISSUING_NO_INVOICE: 1, LINKED_NO_RECORD: 1, REVISION_NOT_RECONCILED: 0,
         });
     });
 });

@@ -42,6 +42,21 @@ def test_a_cited_chunk_outside_the_answer_tenant_is_refused() -> None:
         chunk_refs([RetrievedChunk("PolicyVersion", "another-tenants-version", 0, "t")], sources)
 
 
+def test_a_control_and_a_saved_answer_keep_the_kinds_the_set_names() -> None:
+    sources = [
+        {"sourceModel": "Control", "sourceId": "c1", "sourceKey": "ic-ac-03"},
+        {"sourceModel": "QuestionnaireAnswerLibrary", "sourceId": "q1", "sourceKey": "backup-restore-tests"},
+    ]
+    retrieved = [RetrievedChunk("Control", "c1", 0, "t"), RetrievedChunk("QuestionnaireAnswerLibrary", "q1", 0, "t")]
+    assert chunk_refs(retrieved, sources) == [
+        {"sourceModel": "Control", "sourceKey": "ic-ac-03", "chunkIndex": 0},
+        {"sourceModel": "QuestionnaireAnswerLibrary", "sourceKey": "backup-restore-tests", "chunkIndex": 0},
+    ]
+    # An id is one source's own: a control's id under another kind is not the tenant's.
+    with pytest.raises(ForeignSource):
+        chunk_refs([RetrievedChunk("QuestionnaireAnswerLibrary", "c1", 0, "t")], sources)
+
+
 FILES = CONTRACT["answersFile"]
 
 

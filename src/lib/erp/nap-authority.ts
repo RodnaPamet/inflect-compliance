@@ -28,6 +28,14 @@ export const ERP_FILING_SERVICES = [
 export type ErpFilingServiceCode = (typeof ERP_FILING_SERVICES)[number];
 
 /**
+ * What a mandate may cover: the periodic filings above, and the Employment
+ * Register (ЕЕТЗ, P22). The register is filed per event, never per period, so
+ * it is not a service of the filing register (`ErpFilingObligation`).
+ */
+export const NAP_AUTHORITY_SERVICES = [...ERP_FILING_SERVICES, 'EMPLOYMENT_REGISTER'] as const;
+export type NapAuthorityServiceCode = (typeof NAP_AUTHORITY_SERVICES)[number];
+
+/**
  * The services whose direct submission channel has been independently
  * verified (U17). EMPTY: no direct channel is enabled, and every filing is
  * handed off through the signed portal. Adding a service is an owner

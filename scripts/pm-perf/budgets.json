@@ -1,0 +1,484 @@
+{
+    "tolerance": 0.25,
+    "reruns": 1,
+    "samples": 200,
+    "warmup": 20,
+    "scenarios": {
+        "list-project": {
+            "label": "A project's list, first page",
+            "budgets": {
+                "10k": {
+                    "p50": 80,
+                    "p95": 200
+                },
+                "100k": {
+                    "p50": 100,
+                    "p95": 250
+                }
+            }
+        },
+        "list-workspace-due": {
+            "label": "The workspace list, two filters, by due date",
+            "budgets": {
+                "10k": {
+                    "p50": 120,
+                    "p95": 300
+                },
+                "100k": {
+                    "p50": 180,
+                    "p95": 450
+                }
+            }
+        },
+        "list-custom-field-sort": {
+            "label": "A project's list, sorted by a custom field",
+            "budgets": {
+                "10k": {
+                    "p50": 150,
+                    "p95": 350
+                },
+                "100k": {
+                    "p50": 250,
+                    "p95": 600
+                }
+            }
+        },
+        "list-q": {
+            "label": "The list with a search",
+            "budgets": {
+                "10k": {
+                    "p50": 150,
+                    "p95": 270
+                },
+                "100k": {
+                    "p50": 250,
+                    "p95": 320
+                }
+            }
+        },
+        "board-column": {
+            "label": "One board column",
+            "budgets": {
+                "10k": {
+                    "p50": 80,
+                    "p95": 200
+                },
+                "100k": {
+                    "p50": 100,
+                    "p95": 250
+                }
+            }
+        },
+        "board-load": {
+            "label": "The board: its page and every column",
+            "budgets": {
+                "10k": {
+                    "p50": 250,
+                    "p95": 500
+                },
+                "100k": {
+                    "p50": 300,
+                    "p95": 700
+                }
+            }
+        },
+        "search": {
+            "label": "Search",
+            "budgets": {
+                "10k": {
+                    "p50": 100,
+                    "p95": 250
+                },
+                "100k": {
+                    "p50": 200,
+                    "p95": 330
+                }
+            }
+        },
+        "search-files": {
+            "label": "Search by file name",
+            "budgets": {
+                "10k": {
+                    "p50": 100,
+                    "p95": 250
+                },
+                "100k": {
+                    "p50": 200,
+                    "p95": 330
+                }
+            }
+        },
+        "detail": {
+            "label": "One item",
+            "budgets": {
+                "10k": {
+                    "p50": 50,
+                    "p95": 120
+                },
+                "100k": {
+                    "p50": 50,
+                    "p95": 120
+                }
+            }
+        },
+        "detail-sheet": {
+            "label": "An item's sheet: its five reads together",
+            "budgets": {
+                "10k": {
+                    "p50": 150,
+                    "p95": 350
+                },
+                "100k": {
+                    "p50": 150,
+                    "p95": 350
+                }
+            }
+        },
+        "my-work": {
+            "label": "My work: its page and six sections",
+            "budgets": {
+                "10k": {
+                    "p50": 300,
+                    "p95": 600
+                },
+                "100k": {
+                    "p50": 400,
+                    "p95": 800
+                }
+            }
+        },
+        "timeline": {
+            "label": "The largest project's timeline",
+            "budgets": {
+                "10k": {
+                    "p50": 400,
+                    "p95": 900
+                },
+                "100k": {
+                    "p50": 400,
+                    "p95": 900
+                }
+            },
+            "answerKB": {
+                "raw": 1536,
+                "gzip": 400
+            }
+        },
+        "calendar": {
+            "label": "A project's month",
+            "budgets": {
+                "10k": {
+                    "p50": 80,
+                    "p95": 200
+                },
+                "100k": {
+                    "p50": 100,
+                    "p95": 250
+                }
+            }
+        },
+        "roadmap": {
+            "label": "The roadmap",
+            "budgets": {
+                "10k": {
+                    "p50": 300,
+                    "p95": 700
+                },
+                "100k": {
+                    "p50": 300,
+                    "p95": 700
+                }
+            }
+        },
+        "checklist-record-open": {
+            "label": "A checklist record",
+            "budgets": {
+                "10k": {
+                    "p50": 150,
+                    "p95": 350
+                },
+                "100k": {
+                    "p50": 150,
+                    "p95": 350
+                }
+            }
+        },
+        "page-open": {
+            "label": "A page: its row, body and comments",
+            "budgets": {
+                "10k": {
+                    "p50": 80,
+                    "p95": 200
+                },
+                "100k": {
+                    "p50": 100,
+                    "p95": 250
+                }
+            }
+        },
+        "time-week": {
+            "label": "A person's week of time",
+            "budgets": {
+                "10k": {
+                    "p50": 80,
+                    "p95": 200
+                },
+                "100k": {
+                    "p50": 100,
+                    "p95": 250
+                }
+            }
+        },
+        "time-totals": {
+            "label": "Time totals, 90 days by project",
+            "budgets": {
+                "10k": {
+                    "p50": 250,
+                    "p95": 500
+                },
+                "100k": {
+                    "p50": 300,
+                    "p95": 700
+                }
+            }
+        },
+        "workload": {
+            "label": "Workload, 12 weeks",
+            "budgets": {
+                "10k": {
+                    "p50": 250,
+                    "p95": 600
+                },
+                "100k": {
+                    "p50": 400,
+                    "p95": 900
+                }
+            }
+        },
+        "analytics-throughput": {
+            "label": "Analytics: throughput",
+            "budgets": {
+                "10k": {
+                    "p50": 200,
+                    "p95": 400
+                },
+                "100k": {
+                    "p50": 200,
+                    "p95": 400
+                }
+            }
+        },
+        "analytics-flow": {
+            "label": "Analytics: flow",
+            "budgets": {
+                "10k": {
+                    "p50": 350,
+                    "p95": 700
+                },
+                "100k": {
+                    "p50": 350,
+                    "p95": 700
+                }
+            }
+        },
+        "analytics-waiting": {
+            "label": "Analytics: time waiting",
+            "budgets": {
+                "10k": {
+                    "p50": 350,
+                    "p95": 700
+                },
+                "100k": {
+                    "p50": 350,
+                    "p95": 700
+                }
+            }
+        },
+        "analytics-forecast": {
+            "label": "Analytics: forecast",
+            "budgets": {
+                "10k": {
+                    "p50": 250,
+                    "p95": 500
+                },
+                "100k": {
+                    "p50": 250,
+                    "p95": 500
+                }
+            }
+        },
+        "inbox": {
+            "label": "Inbox, first page",
+            "budgets": {
+                "10k": {
+                    "p50": 80,
+                    "p95": 200
+                },
+                "100k": {
+                    "p50": 100,
+                    "p95": 250
+                }
+            }
+        },
+        "inbox-count": {
+            "label": "The Inbox count",
+            "budgets": {
+                "10k": {
+                    "p50": 80,
+                    "p95": 200
+                },
+                "100k": {
+                    "p50": 100,
+                    "p95": 250
+                }
+            }
+        },
+        "automation-log": {
+            "label": "The execution log",
+            "budgets": {
+                "10k": {
+                    "p50": 80,
+                    "p95": 200
+                },
+                "100k": {
+                    "p50": 100,
+                    "p95": 250
+                }
+            }
+        },
+        "webhook-log": {
+            "label": "A webhook's deliveries",
+            "budgets": {
+                "10k": {
+                    "p50": 80,
+                    "p95": 200
+                },
+                "100k": {
+                    "p50": 100,
+                    "p95": 250
+                }
+            }
+        },
+        "intake-queue": {
+            "label": "The request queue",
+            "budgets": {
+                "10k": {
+                    "p50": 80,
+                    "p95": 200
+                },
+                "100k": {
+                    "p50": 100,
+                    "p95": 250
+                }
+            }
+        },
+        "stream-connect": {
+            "label": "Opening the change-notice stream",
+            "budgets": {
+                "10k": {
+                    "p50": 80,
+                    "p95": 250
+                },
+                "100k": {
+                    "p50": 80,
+                    "p95": 250
+                }
+            }
+        },
+        "create": {
+            "label": "Create an item",
+            "budgets": {
+                "10k": {
+                    "p50": 200,
+                    "p95": 400
+                },
+                "100k": {
+                    "p50": 200,
+                    "p95": 400
+                }
+            }
+        },
+        "edit": {
+            "label": "Edit an item",
+            "budgets": {
+                "10k": {
+                    "p50": 200,
+                    "p95": 400
+                },
+                "100k": {
+                    "p50": 200,
+                    "p95": 400
+                }
+            }
+        },
+        "move": {
+            "label": "Move a card",
+            "budgets": {
+                "10k": {
+                    "p50": 200,
+                    "p95": 400
+                },
+                "100k": {
+                    "p50": 200,
+                    "p95": 400
+                }
+            }
+        },
+        "reorder": {
+            "label": "Reorder a card",
+            "budgets": {
+                "10k": {
+                    "p50": 200,
+                    "p95": 400
+                },
+                "100k": {
+                    "p50": 200,
+                    "p95": 400
+                }
+            }
+        },
+        "bulk-state": {
+            "label": "Change the state of 80 items",
+            "budgets": {
+                "10k": {
+                    "p50": 1000,
+                    "p95": 2000
+                },
+                "100k": {
+                    "p50": 1000,
+                    "p95": 2000
+                }
+            },
+            "samples": 50,
+            "warmup": 5
+        },
+        "time-add": {
+            "label": "Add time",
+            "budgets": {
+                "10k": {
+                    "p50": 200,
+                    "p95": 400
+                },
+                "100k": {
+                    "p50": 200,
+                    "p95": 400
+                }
+            }
+        },
+        "notice-delivery": {
+            "label": "A write, until another tab hears of it",
+            "budgets": {
+                "10k": {
+                    "p50": 150,
+                    "p95": 500
+                },
+                "100k": {
+                    "p50": 150,
+                    "p95": 500
+                }
+            },
+            "samples": 100,
+            "warmup": 5
+        }
+    }
+}

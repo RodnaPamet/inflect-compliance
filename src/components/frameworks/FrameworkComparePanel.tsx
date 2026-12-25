@@ -40,7 +40,7 @@ export interface ComparisonEntry {
     code: string;
     title: string;
     status: GapStatus;
-    bestSource: { code: string; strength: MappingStrength; isDirect: boolean } | null;
+    bestSource: { code: string; strength: MappingStrength; isDirect: boolean; depth: number } | null;
     controls: { id: string; code: string | null; name: string; status: string }[];
 }
 
@@ -74,7 +74,11 @@ export function FrameworkComparePanel({
     const tc = useContentText();
     const [against, setAgainst] = useState<ComboboxOption | null>(null);
 
-    const { data: frameworks } = useTenantSWR<{ key: string; name: string }[]>(CACHE_KEYS.frameworks.list());
+    const {
+        data: frameworks,
+        error: listError,
+        mutate: reloadList,
+    } = useTenantSWR<{ key: string; name: string }[]>(CACHE_KEYS.frameworks.list());
     const options = useMemo<ComboboxOption[] | undefined>(
         () =>
             frameworks
@@ -90,19 +94,31 @@ export function FrameworkComparePanel({
                     <Heading level={3}>{t('detail.compare.heading')}</Heading>
                     <p className="text-sm text-content-muted">{t('detail.compare.description')}</p>
                 </div>
-                <Combobox
-                    id="framework-compare-select"
-                    selected={against}
-                    setSelected={(option) => setAgainst(option)}
-                    options={options}
-                    placeholder={t('detail.compare.choose')}
-                    searchPlaceholder={t('detail.compare.search')}
-                    matchTriggerWidth
-                />
-                {against ? (
-                    <Comparison tenantSlug={tenantSlug} frameworkKey={frameworkKey} againstKey={against.value} />
+                {listError && !frameworks ? (
+                    // Undefined options read as "still loading" to the picker,
+                    // so a failed list would leave it spinning for good.
+                    <ErrorState
+                        title={t('detail.compare.errorList')}
+                        onRetry={() => void reloadList()}
+                        retryLabel={t('detail.mappingDepth.retry')}
+                    />
                 ) : (
-                    <p className="text-sm text-content-subtle">{t('detail.compare.chooseHint')}</p>
+                    <>
+                        <Combobox
+                            id="framework-compare-select"
+                            selected={against}
+                            setSelected={(option) => setAgainst(option)}
+                            options={options}
+                            placeholder={t('detail.compare.choose')}
+                            searchPlaceholder={t('detail.compare.search')}
+                            matchTriggerWidth
+                        />
+                        {against ? (
+                            <Comparison tenantSlug={tenantSlug} frameworkKey={frameworkKey} againstKey={against.value} />
+                        ) : (
+                            <p className="text-sm text-content-subtle">{t('detail.compare.chooseHint')}</p>
+                        )}
+                    </>
                 )}
             </div>
         </Card>
@@ -121,6 +137,9 @@ function Comparison({
     const t = useTranslations('frameworks');
     const { data, error, isLoading, mutate } = useTenantSWR<FrameworkComparisonPayload>(
         `/frameworks/${encodeURIComponent(frameworkKey)}?action=gap-analysis&against=${encodeURIComponent(againstKey)}`,
+        // Curated reference data that changes on a library import, and a walk
+        // to read: returning to the tab is no reason to run it again.
+        { revalidateOnFocus: false },
     );
     if (error) {
         const sameFramework =
@@ -178,7 +197,10 @@ export function ComparisonBody({ tenantSlug, report }: { tenantSlug: string; rep
                                 <code className="font-mono text-xs text-content-subtle">{source.code}</code>
                                 <span className="text-xs text-content-muted">
                                     {t(`detail.mappingDepth.strength.${source.strength}`)}
-                                    {source.isDirect ? ` · ${t('detail.mappingDepth.direct')}` : ''}
+                                    {' · '}
+                                    {source.isDirect
+                                        ? t('detail.mappingDepth.direct')
+                                        : t('detail.mappingDepth.viaHops', { count: source.depth })}
                                 </span>
                             </span>
                         );

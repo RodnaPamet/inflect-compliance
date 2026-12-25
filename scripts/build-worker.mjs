@@ -207,8 +207,9 @@ await build({
 });
 
 // The knowledge backfill command: offers the index the policy versions and
-// evidence files stored before it was turned on. Run by hand in the `worker`
-// container as `node dist/knowledge-backfill.mjs --all [--confirm]`.
+// evidence files stored before it was turned on. Run by the
+// `knowledge-backfill*` VM apply actions in a one-off container of the `worker`
+// service, never inside the running worker: the two do not fit in its memory.
 await build({
     ...common,
     entryPoints: ['scripts/knowledge-backfill-main.ts'],

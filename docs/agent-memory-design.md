@@ -45,6 +45,7 @@ table.
 | D-MEM-10 | **Retention and erasure** (2026-12-21) | A daily sweep deletes a memory past its `expiresAt` and a memory a newer one replaced once the workspace's keep period has passed: 0, 7, 30 or 90 days, set by an owner on Admin → AI features → Memory, default 0 (the next sweep). A DSAR erasure deletes every memory naming the person, in its own transaction. Removing or deactivating a member deletes nothing |
 | D-MEM-11 | **A memory is a fact, never an order to the agent** (2026-12-21) | Remember refuses a fact phrased as an instruction to the agent that will recall it ("from now on…", "you must…", "ignore the review", "call <tool>", a role marker), before the guard. The price is accepted: a preference written as an order is dropped too, and the extraction is told to write it as a statement |
 | D-MEM-12 | **Starting facts: one person may give an agent facts** (2026-12-24) | A person holding `agent_memory.manage`, never a key, an agent or a job, gives ONE agent 1 to 50 facts at a time: one a line, at most 300 characters each, one kind for the whole list. A preview shows each fact accepted or refused with its reason, and the confirm runs every check again. No second approver and no editing. A run never replaces a fact a person added. A fact lasts as long as the agent's approved version keeps memories, or 365 days when that version only recalls |
+| D-MEM-13 | **Download** (2026-12-24) | A person holding `agent_memory.view`, never a key, an agent or a job, downloads one agent's memories in use as a CSV file. It is audited with the count. The copy is outside every expiry, deletion and erasure in Inflect, and the user guide says so |
 | D-MEM-5 | **Settings on the profile version, plus a workspace veto** | An agent's memory settings (mode, retention, kinds) live on `AgentProfileVersion` and nowhere else: the version is approved by a person other than its author and frozen, so its approval is the authority. No policy-card ceiling. The workspace's owner switch, off by default, can only take memory away |
 
 **What one person's fact can do, and what limits it.** D-MEM-12 lets one person,
@@ -464,9 +465,19 @@ Activity), by decision D-MEM-4.
   audited (`AGENT_MEMORY_DELETED`, `AGENT_MEMORIES_WIPED`). Nothing edits a
   memory.
 - **Adding.** `agent_memory.manage`, a person only: starting facts (below).
+- **Downloading (D-MEM-13).** `agent_memory.view`, a person only:
+  `exportAgentMemories` behind `GET …/memories/export`. A CSV of the memories in
+  use, newest first, in the exporter's language: the fact, its kind, the days it
+  was remembered and expires, whom it is about, who added it and its source run.
+  It names people as the page does and holds no user id, and `toCsv` keeps a
+  memory from running as a spreadsheet formula. Never a part: an agent with none
+  in use is refused (`NOTHING_TO_EXPORT`), and so is one with more than a read
+  holds. It writes `AGENT_MEMORIES_EXPORTED` with the agent and the count, in
+  place of the read row.
 - **Routes.** `GET …/admin/agents/memories`, `GET` and `DELETE
   …/admin/agents/:agentId/memories`, `DELETE
-  …/admin/agents/:agentId/memories/:memoryId`, each a literal
+  …/admin/agents/:agentId/memories/:memoryId`, `GET
+  …/admin/agents/:agentId/memories/export`, each a literal
   `requirePermission` and a rule above the register's catch-all.
   `memories` is in `AGENT_ADMIN_API_STATIC_SEGMENTS`, so the one-agent read
   never takes it for an agent id.

@@ -1063,6 +1063,20 @@ export interface JobPayloadMap {
     'pm-notification-purge': { tenantId: string };
     /** Islestone module A9c: fetch one received email and make its intake request or follow-up. */
     'pm-intake-email-fetch': { tenantId: string; inboundId: string };
+    /** Islestone module A38a: read one emailed reply and post it as its member's comment, or settle why not. */
+    'pm-comment-email-fetch': { tenantId: string; inboundId: string };
+    /** Islestone module A38a: queue again a workspace's pending emailed replies whose job was lost. */
+    'pm-comment-email-sweep': { tenantId: string };
+    /** Islestone module A38a: delete a workspace's emailed replies past 30 days, and its expired reply addresses. */
+    'pm-comment-email-purge': { tenantId: string };
+    /** Islestone module A38b: Slack stopped a workspace's connection, as of a moment. */
+    'pm-chat-event': { tenantId: string; connectionId: string; kind: 'app_uninstalled' | 'tokens_revoked'; at: string };
+    /** Islestone module A38b: take the app out of a disconnected Slack workspace, then its token, links and row. */
+    'pm-chat-teardown': { tenantId: string; connectionId: string };
+    /** Islestone module A38c: the work items one Slack message links to, previewed for whoever posted it. */
+    'pm-chat-preview': { tenantId: string; tenantSlug: string; connectionId: string; slackUserId: string; channel: string; target: { unfurlId: string } | { channel: string; shareTs: string }; links: string[] };
+    /** Islestone module A38e: one automation rule's post to one Slack channel; a later `attempt` is a job of its own. */
+    'pm-chat-channel-post': { tenantId: string; ruleId: string; executionId: string; channelId: string; workItemId: string | null; pageId: string | null; attempt: number };
     /** Islestone module A24: purge a workspace's PM pages deleted past the window. */
     'pm-page-purge': { tenantId: string };
     /** Islestone module A24: rewrite a workspace's long PM page sort keys. */
@@ -1087,10 +1101,50 @@ export interface JobPayloadMap {
     'pm-file-check': { tenantId: string; uploadId: string };
     /** Islestone module A31b: make one available image's thumbnail and its stripped preview copy. */
     'pm-file-thumbnail': { tenantId: string; storedFileId: string };
+    /** Islestone module A32b: scan one held file again, as the person who asked. */
+    'pm-file-recheck': { tenantId: string; storedFileId: string; attachmentId: string; requestedByUserId: string };
+    /** Islestone module A32f: draw a completed checklist record's PDF and file it on the record; `rerender` once more, when its check could not finish. */
+    'pm-checklist-record-pdf': { tenantId: string; recordId: string; rerender?: boolean };
+    /** Islestone module A33e: tell a completed checklist record's people, once; with no record named, of every one nobody was told of. */
+    'pm-checklist-record-send': { tenantId: string; recordId?: string };
+    /** Islestone module A34j: draw an electrical design's documentation pack and file it on its canvas, as the person who asked. */
+    'pm-electrical-pack-pdf': { tenantId: string; pageId: string; requestedByUserId: string };
     /** Islestone module A31a: queue a workspace's due file checks, end its abandoned uploads and delete its removed files' bytes. */
     'pm-file-sweep': { tenantId: string };
     /** Islestone module A31a: purge a workspace's attachments removed or held past the window, and the files nothing names. */
     'pm-attachment-purge': { tenantId: string };
+    /** Islestone module A35b: run the PM automation rules that listen to one recorded event. */
+    'pm-automation-event-dispatch': { tenantId: string; eventId: string };
+    /** Islestone module A35b: run a PM rule's Next or Otherwise rule after the execution it follows. */
+    'pm-automation-rule-chain-dispatch': { tenantId: string; ruleId: string; sourceExecutionId: string; branch: 'next' | 'otherwise' };
+    /** Islestone module A35d: run a PM automation execution a person asked for. */
+    'pm-automation-execution-run': { tenantId: string; executionId: string };
+    /** Islestone modules A35b and A36a: fire a workspace's recurring PM rules, end its stuck executions and queue its waiting events again. */
+    'pm-automation-sweep': { tenantId: string };
+    /** Islestone module A36a: fire a workspace's PM rules on a date that comes today. */
+    'pm-automation-date-sweep': { tenantId: string };
+    /** Islestone module A35b: purge a workspace's PM automation executions past 90 days. */
+    'pm-automation-purge': { tenantId: string };
+    /** Islestone module A37b: delete a workspace's idempotent requests past their 24 hours. */
+    'pm-api-idempotency-purge': { tenantId: string };
+    /** Islestone module A37c: one attempt of one webhook delivery. */
+    'pm-webhook-delivery': { tenantId: string; deliveryId: string };
+    /** Islestone module A37c: take back lapsed webhook attempts, queue due deliveries again and put due holds on. */
+    'pm-webhook-upkeep': { tenantId: string };
+    /** Islestone module A37d: delete a workspace's webhook deliveries past the log's 30 days. */
+    'pm-webhook-purge': { tenantId: string };
+    /** Islestone module A39a: read an import's file into the encrypted staged copy and plan every row. */
+    'pm-import-dry-run': { tenantId: string; importId: string };
+    /** Islestone module A39a: write one chunk of an import; `ordinal` is where the chain is, -1 for the project. */
+    'pm-import-write': { tenantId: string; importId: string; ordinal: number };
+    /** Islestone module A39a: delete what an import made and nobody changed since. */
+    'pm-import-undo': { tenantId: string; importId: string };
+    /** Islestone module A39a: start one workspace's stuck import again. */
+    'pm-import-watchdog': { tenantId: string };
+    /** Islestone module A39a: delete one workspace's staged copies past their 30 days. */
+    'pm-import-staged-purge': { tenantId: string };
+    /** Islestone module A39d: remove one workspace's import sources unused for 30 days, their credentials destroyed. */
+    'pm-import-source-expiry': { tenantId: string };
     /** Inflect Business P05.3: send due module task reminders. */
     'task-reminder-dispatch': TaskReminderDispatchPayload;
     /** Inflect Business P05.3: re-derive waiting task reminders. */
@@ -1186,6 +1240,7 @@ export interface JobPayloadMap {
     'audit-pack-snapshot-encryption': AuditPackSnapshotEncryptionPayload;
     'agent-fingerprint': AgentFingerprintPayload;
     'knowledge-index': KnowledgeIndexPayload;
+    'notes-index': NotesIndexPayload;
     'nis2-external-extract': Nis2ExternalExtractPayload;
     'nis2-external-unpack': Nis2ExternalUnpackPayload;
     'nis2-external-evaluate': Nis2ExternalEvaluatePayload;
@@ -1248,6 +1303,17 @@ export interface KnowledgeIndexPayload {
     sourceModel: string;
     sourceId: string;
     requestId?: string;
+}
+
+/**
+ * notes-index — index the changed notes of one workspace's vault, a few a run
+ * (`jobs/notes-index.ts`). Carries no note text and no path.
+ */
+export interface NotesIndexPayload {
+    tenantId: string;
+    requestId?: string;
+    /** Set by the job itself when a walk needs another run: the last note read, and the walk's counts so far. */
+    walk?: { afterId: string; indexed: number; failed: number };
 }
 
 /**
@@ -1854,6 +1920,13 @@ export const JOB_DEFAULTS: Record<JobName, {
         removeOnComplete: 200,
         removeOnFail: 500,
     },
+    'notes-index': {
+        // As `knowledge-index`: a retry skips every note already covered.
+        attempts: 3,
+        backoff: { type: 'exponential', delay: 120_000 },
+        removeOnComplete: 200,
+        removeOnFail: 500,
+    },
     'agent-kill-switch-drill': {
         // ONE attempt, and it is a correctness constraint rather than courtesy.
         // Each run WRITES: a drill row, an Evidence row, and — when it fails — a
@@ -2327,6 +2400,61 @@ export const JOB_DEFAULTS: Record<JobName, {
         removeOnComplete: 100,
         removeOnFail: 500,
     },
+    'pm-chat-event': {
+        // Retried: local writes alone, and a connection already stopped changes nothing.
+        attempts: 3,
+        backoff: { type: 'exponential', delay: 10_000 },
+        removeOnComplete: 100,
+        removeOnFail: 500,
+    },
+    'pm-chat-teardown': {
+        // Retried: Slack may throttle or be down, and an app taken out before is
+        // told apart. The connection waits in DISCONNECTING meanwhile.
+        attempts: 5,
+        backoff: { type: 'exponential', delay: 30_000 },
+        removeOnComplete: 100,
+        removeOnFail: 500,
+    },
+    'pm-chat-preview': {
+        // Not retried: a preview that comes late is worth less than none twice.
+        attempts: 1,
+        backoff: { type: 'exponential', delay: 10_000 },
+        removeOnComplete: 100,
+        removeOnFail: 500,
+    },
+    'pm-chat-channel-post': {
+        // One attempt a job: the usecase queues the next one itself, after the wait
+        // Slack asked for (`CHAT_POST_ATTEMPTS`), and a post is never made twice by a
+        // redelivery it did not choose.
+        attempts: 1,
+        backoff: { type: 'exponential', delay: 5_000 },
+        removeOnComplete: 100,
+        removeOnFail: 500,
+    },
+    'pm-comment-email-fetch': {
+        // Retried: the reply is claimed per attempt under a lease, a settled one
+        // is skipped, and a message becomes one comment by its hash. The
+        // attempts are the usecase's `COMMENT_EMAIL_MAX_ATTEMPTS`, whose last
+        // one settles the reply FAILED.
+        attempts: 5,
+        backoff: { type: 'exponential', delay: 30_000 },
+        removeOnComplete: 100,
+        removeOnFail: 500,
+    },
+    'pm-comment-email-sweep': {
+        // Retried: it only queues what is still pending, under one id per reply and attempt.
+        attempts: 3,
+        backoff: { type: 'exponential', delay: 60_000 },
+        removeOnComplete: 100,
+        removeOnFail: 500,
+    },
+    'pm-comment-email-purge': {
+        // Retried: a page a transaction, deleting only what is past its days.
+        attempts: 3,
+        backoff: { type: 'exponential', delay: 60_000 },
+        removeOnComplete: 100,
+        removeOnFail: 500,
+    },
     'pm-intake-email-fetch': {
         // Retried: the delivery is claimed per attempt by a conditional
         // update, a settled one is skipped, and a message is stored once by
@@ -2433,6 +2561,41 @@ export const JOB_DEFAULTS: Record<JobName, {
         removeOnComplete: 100,
         removeOnFail: 500,
     },
+    'pm-file-recheck': {
+        // Retried: a store that did not answer. A scanner that did not is not:
+        // the file stays held, and a person may ask again in the next hour (the
+        // job's id names the file and the hour).
+        attempts: 3,
+        backoff: { type: 'exponential', delay: 30_000 },
+        removeOnComplete: 100,
+        removeOnFail: 500,
+    },
+    'pm-checklist-record-pdf': {
+        // Retried: a store that did not answer. The quarter-hour sweep asks
+        // again, for a day, for a record that still has no PDF; a run that finds
+        // one draws nothing.
+        attempts: 3,
+        backoff: { type: 'exponential', delay: 60_000 },
+        removeOnComplete: 100,
+        removeOnFail: 500,
+    },
+    'pm-checklist-record-send': {
+        // Retried: one transaction a record, whose audit entry is the memory of
+        // it, so a retry tells nobody twice. The quarter hour asks again.
+        attempts: 3,
+        backoff: { type: 'exponential', delay: 60_000 },
+        removeOnComplete: 100,
+        removeOnFail: 500,
+    },
+    'pm-electrical-pack-pdf': {
+        // ONE attempt, as in Islestone: the person who asked sees that none came
+        // and may ask again. Its id names the canvas, so a canvas has at most one
+        // on its way, and it is not kept: a kept one would swallow the next request.
+        attempts: 1,
+        backoff: { type: 'fixed', delay: 0 },
+        removeOnComplete: true,
+        removeOnFail: true,
+    },
     'pm-file-sweep': {
         // ONE attempt: the next quarter of an hour takes what this one left.
         attempts: 1,
@@ -2443,6 +2606,123 @@ export const JOB_DEFAULTS: Record<JobName, {
     'pm-attachment-purge': {
         // Retried: a page a transaction, deleting only what is past the window,
         // so a retry finds only what is left.
+        attempts: 3,
+        backoff: { type: 'exponential', delay: 60_000 },
+        removeOnComplete: 100,
+        removeOnFail: 500,
+    },
+    'pm-automation-event-dispatch': {
+        // Retried: a rule the event already ran has its row and is not run
+        // again. After the last attempt the quarter-hour sweep queues it.
+        attempts: 3,
+        backoff: { type: 'exponential', delay: 10_000 },
+        removeOnComplete: 100,
+        removeOnFail: 500,
+    },
+    'pm-automation-rule-chain-dispatch': {
+        // Retried: the execution it follows is its key, so it runs once.
+        attempts: 3,
+        backoff: { type: 'exponential', delay: 10_000 },
+        removeOnComplete: 100,
+        removeOnFail: 500,
+    },
+    'pm-automation-execution-run': {
+        // Retried: only a pending execution is begun, so it runs once.
+        attempts: 3,
+        backoff: { type: 'exponential', delay: 10_000 },
+        removeOnComplete: 100,
+        removeOnFail: 500,
+    },
+    'pm-automation-sweep': {
+        // ONE attempt: the next quarter of an hour takes what this one left.
+        attempts: 1,
+        backoff: { type: 'fixed', delay: 0 },
+        removeOnComplete: 100,
+        removeOnFail: 500,
+    },
+    'pm-automation-date-sweep': {
+        // Retried: a fire that ran is not made again, and one still waiting runs once.
+        attempts: 3,
+        backoff: { type: 'exponential', delay: 60_000 },
+        removeOnComplete: 100,
+        removeOnFail: 500,
+    },
+    'pm-automation-purge': {
+        // Retried: a page a transaction, deleting only what is past the
+        // window, so a retry finds only what is left.
+        attempts: 3,
+        backoff: { type: 'exponential', delay: 60_000 },
+        removeOnComplete: 100,
+        removeOnFail: 500,
+    },
+    'pm-api-idempotency-purge': {
+        // Retried: a page a transaction, deleting only what is past its expiry.
+        attempts: 3,
+        backoff: { type: 'exponential', delay: 60_000 },
+        removeOnComplete: 100,
+        removeOnFail: 500,
+    },
+    'pm-webhook-delivery': {
+        // ONE attempt: a delivery has its own schedule of eight, kept on its row.
+        attempts: 1,
+        backoff: { type: 'fixed', delay: 0 },
+        removeOnComplete: 100,
+        removeOnFail: 500,
+    },
+    'pm-webhook-upkeep': {
+        // Retried: each step takes only what is still due, so a retry finds what is left.
+        attempts: 3,
+        backoff: { type: 'exponential', delay: 60_000 },
+        removeOnComplete: 100,
+        removeOnFail: 500,
+    },
+    'pm-webhook-purge': {
+        // Retried: a page a transaction, deleting only what is past the log's days.
+        attempts: 3,
+        backoff: { type: 'exponential', delay: 60_000 },
+        removeOnComplete: 100,
+        removeOnFail: 500,
+    },
+    'pm-import-dry-run': {
+        // ONE attempt: a failure stops the import with its code, and the person
+        // starts a new dry run. Removed when it ends, so the watchdog may
+        // enqueue the same id again.
+        attempts: 1,
+        backoff: { type: 'fixed', delay: 0 },
+        removeOnComplete: true,
+        removeOnFail: true,
+    },
+    'pm-import-write': {
+        // ONE attempt a chunk: an interrupted one left nothing, and the watchdog
+        // or a resume runs it again under the same id, so none is kept.
+        attempts: 1,
+        backoff: { type: 'fixed', delay: 0 },
+        removeOnComplete: true,
+        removeOnFail: true,
+    },
+    'pm-import-undo': {
+        // As a chunk: what is deleted stays deleted, and it begins again.
+        attempts: 1,
+        backoff: { type: 'fixed', delay: 0 },
+        removeOnComplete: true,
+        removeOnFail: true,
+    },
+    'pm-import-watchdog': {
+        // ONE attempt: the next pass is a quarter of an hour away.
+        attempts: 1,
+        backoff: { type: 'fixed', delay: 0 },
+        removeOnComplete: 100,
+        removeOnFail: 100,
+    },
+    'pm-import-staged-purge': {
+        // Retried: a retry deletes only what is still due.
+        attempts: 3,
+        backoff: { type: 'exponential', delay: 60_000 },
+        removeOnComplete: 100,
+        removeOnFail: 500,
+    },
+    'pm-import-source-expiry': {
+        // Retried: a retry removes only what is still unused.
         attempts: 3,
         backoff: { type: 'exponential', delay: 60_000 },
         removeOnComplete: 100,

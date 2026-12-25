@@ -413,10 +413,18 @@ export interface LinkRow {
     createdAt: string;
 }
 
-/** One entry of an item's Activity: a recorded change, or a comment. */
-export type ActivityEntry =
+/** The rule behind an Activity entry (A35e): `linkable` for a reader of rules, `name` null once the rule is gone. */
+export interface ActivityAutomation {
+    ruleId: string;
+    name: string | null;
+    linkable: boolean;
+}
+
+/** One entry of an item's Activity: a recorded change, or a comment. `automation`: a rule wrote it. */
+export type ActivityEntry = { automation?: ActivityAutomation } & (
     | { kind: 'change'; id: string; createdAt: string; actorUserId: string | null; action: string; detailsJson: unknown }
-    | { kind: 'comment'; id: string; createdAt: string; actorUserId: string; comment: { id: string; body: ItemTextDocument | null; editedAt: string | null } };
+    | { kind: 'comment'; id: string; createdAt: string; actorUserId: string; comment: { id: string; body: ItemTextDocument | null; editedAt: string | null } }
+);
 
 export interface ActivityPage {
     items: ActivityEntry[];
