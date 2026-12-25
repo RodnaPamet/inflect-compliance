@@ -48,6 +48,7 @@ import { checkRateLimit } from '@/app-layer/ai/risk-assessment/rate-limiter';
 import { assistantModuleScope, modulePlaceOf } from '@/app-layer/ai/assistant/module-scope';
 import { describePageContext, PageContextSchema, type PageContext } from '@/app-layer/ai/assistant/page-context';
 import type { AssistantStreamEvent } from '@/app-layer/ai/assistant/stream-events';
+import type { ModuleReads } from '@/app-layer/ai/assistant/records';
 import { assistantTools, type ProposalOutcome } from '@/app-layer/ai/assistant/tools';
 import { assistantProviderFor } from '@/app-layer/ai/assistant/turn-provider';
 import { askAssistant, streamAssistant } from '@/app-layer/usecases/assistant';
@@ -67,7 +68,7 @@ const outsider = person({ heldModules: ['PM'] });
 const ALL_PROPOSALS = ['list_risks', 'propose_risks', 'propose_controls', 'draft_policy', 'propose_finding', 'propose_process_map'];
 
 /** Stands in for the turn: what the model answers, what the tools returned and what it proposed. */
-function turn(over: { tools?: string[]; answer?: string; quoted?: string[]; proposals?: ProposalOutcome[] } = {}): () => string {
+function turn(over: { tools?: string[]; answer?: string; quoted?: string[]; proposals?: ProposalOutcome[]; reads?: ModuleReads[]; tripped?: boolean; down?: boolean } = {}): () => string {
     let system = '';
     (assistantTools as jest.Mock).mockReturnValue({
         tools: (over.tools ?? ['list_risks']).map((name) => ({
@@ -76,15 +77,18 @@ function turn(over: { tools?: string[]; answer?: string; quoted?: string[]; prop
             jsonSchema: { type: 'object', properties: {}, additionalProperties: false },
             run: async () => 'ok',
         })),
-        reviewRequired: () => false,
+        reviewRequired: () => over.tripped ?? false,
         omitted: [],
         externalConnections: [],
         proposals: () => over.proposals ?? [],
         quotedPaths: () => new Set(over.quoted ?? []),
+        moduleReads: () => over.reads ?? [],
     });
     (assistantProviderFor as jest.Mock).mockReturnValue({
         complete: async (req: { system: string }) => {
             system = req.system;
+            if (over.down) throw new Error('unavailable');
+            if (over.tripped) return { text: over.answer ?? 'ok', toolCalls: [{ id: 'c1', name: 'list_risks', args: {} }], stopReason: 'tool_use' };
             return { text: over.answer ?? 'ok', toolCalls: [], stopReason: 'end' };
         },
     });
@@ -195,6 +199,48 @@ describe('a path the answer only repeats', () => {
     it('is read out of a result as JSON writes it, a line break before it included', () => {
         const raw = JSON.stringify({ title: 'Fix /api/login', description: 'Steps:\n/api/token\tthen "/auth/reset"' });
         expect(pathTokensInResult(raw).sort()).toEqual(expect.arrayContaining(['/api/login', '/api/token', '/auth/reset']));
+    });
+});
+
+describe('the records an answer names', () => {
+    const LOGIN = { kind: 'work-item', id: `c${'1'.repeat(24)}`, ref: 'ENG-12' };
+    const LIST = '/pm/work-items?due=overdue';
+    const reads: ModuleReads[] = [{ module: 'PM', seen: [LOGIN], list: LIST }];
+    const streamed = async (): Promise<AssistantStreamEvent[]> => {
+        const events: AssistantStreamEvent[] = [];
+        await streamAssistant(planner, { question: 'q' }, { emit: (e) => events.push(e) });
+        return events;
+    };
+
+    it('come with it, and in the stream as one event between it and the end', async () => {
+        const records = [{ module: 'PM', items: [LOGIN], list: LIST }];
+        turn({ answer: 'ENG-12 is late, and so is ENG-13.', reads });
+        expect((await askAssistant(planner, { question: 'q' })).records).toEqual(records);
+        const events = await streamed();
+        expect(events.slice(-3).map((e) => e.type)).toEqual(['answer', 'records', 'done']);
+        expect(events.at(-2)).toEqual({ type: 'records', records });
+    });
+
+    it('are none, and no event, where nothing was read', async () => {
+        turn({ answer: 'ENG-12 is late.' });
+        expect((await askAssistant(planner, { question: 'q' })).records).toBeUndefined();
+        expect((await streamed()).map((e) => e.type)).not.toContain('records');
+    });
+
+    // The sentence is the server's own in each, and what was read is not what it speaks of.
+    const outcome: ProposalOutcome = { tool: 'pm_propose_work_item', kind: 'MODULE', queued: [], quarantined: [], titles: ['ENG-12 again'] };
+    it.each<[string, Parameters<typeof turn>[0]]>([
+        ['a proposal was queued', { proposals: [{ ...outcome, queued: ['p1'] }] }],
+        ['a proposal was withheld', { proposals: [{ ...outcome, quarantined: ['q1'] }] }],
+        ['nobody could read what became of a proposal', { proposals: [{ ...outcome, unreadable: true }] }],
+        ['the answer named an invented page and was replaced', { answer: 'ENG-12 is on /pm/reports.' }],
+        ['the content guard stopped the turn', { answer: 'I will look at ENG-12.', tripped: true }],
+        ['the model was not to be had', { down: true }],
+    ])('are none when %s', async (_name, over) => {
+        turn({ ...over, reads });
+        const said = await askAssistant(planner, { question: 'q' });
+        expect(said.message).not.toBe('');
+        expect(said.records).toBeUndefined();
     });
 });
 
