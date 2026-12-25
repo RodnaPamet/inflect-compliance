@@ -77,8 +77,8 @@ export class PmAgentWorld {
     /** Owns the second workspace. */
     bea = () => this.as('bea', this.b, 'OWNER', 'OWNER');
 
-    /** `tools`: what the agent's version may use. `granted`: what its register grants it, which may be more. */
-    async open({ tools, granted = tools }: { tools: readonly string[]; granted?: readonly string[] }): Promise<void> {
+    /** `tools`: what the agent's version may use. `granted`: what its register grants it, which may be more. `instructions`: what the version tells it. */
+    async open({ tools, granted = tools, instructions = 'Do the work you are handed.' }: { tools: readonly string[]; granted?: readonly string[]; instructions?: string }): Promise<void> {
         const { prisma, a, b } = this;
         process.env.MODULE_PREVIEW_PM_TENANTS = `${a.tenantId},${b.tenantId}`;
         // As many tool calls in one turn as an organization can allow: the loosest there is.
@@ -98,13 +98,13 @@ export class PmAgentWorld {
             side.projectId = (await createProject(owner, { teamId: side.teamId, name: `Site ${prefix}`, keyPrefix: prefix })).id;
             side.typeId = (await listWorkItemTypes(owner))[0]!.id;
         }
-        await this.agent(tools, granted);
+        await this.agent(tools, granted, instructions);
         const named = await prisma.$queryRaw<Array<{ table_name: string }>>`
             SELECT table_name FROM information_schema.columns WHERE table_schema = 'pm' AND column_name = 'tenantId' ORDER BY 1`;
         this.tables = named.map((t) => t.table_name);
     }
 
-    private async agent(tools: readonly string[], granted: readonly string[]): Promise<void> {
+    private async agent(tools: readonly string[], granted: readonly string[], instructions: string): Promise<void> {
         const { prisma, users } = this;
         const { tenantId } = this.a;
         const system = await prisma.aiSystem.create({ data: { tenantId, name: 'Host', ownerUserId: users.olive } });
@@ -118,7 +118,7 @@ export class PmAgentWorld {
         ).id;
         await prisma.registeredAgentTool.createMany({ data: granted.map((toolName) => ({ tenantId, agentId: this.agentId, toolName, grantedByUserId: users.olive })) });
         const created = await createAgentProfile(this.olive(), this.agentId, {
-            instructions: 'Do the work you are handed.', toolNames: [...tools], skillRefs: [], modelTier: 'balanced', effort: 'medium', maxTurns: 10,
+            instructions, toolNames: [...tools], skillRefs: [], modelTier: 'balanced', effort: 'medium', maxTurns: 10,
             outputKind: 'ANSWER_AND_PROPOSALS', allowedTriggers: ['ASK', 'DELEGATION'],
         });
         await submitAgentProfileVersion(this.olive(), this.agentId, 1);

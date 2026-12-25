@@ -1,5 +1,10 @@
 /**
- * FLUE SPANS CARRY OPERATION SHAPE, NEVER MODEL OR TENANT CONTENT.
+ * AGENT SPANS CARRY OPERATION SHAPE, NEVER MODEL OR TENANT CONTENT.
+ *
+ * Written for Flue, whose runtime offers the content by the armful, and since
+ * the PM roadmap's 6.6d held for every engine: the Tool Runner, Managed Agents
+ * and the in-app assistant open their spans through one shared file, and the
+ * last two blocks below hold that file and everyone who uses it.
  *
  * ── THE LEAK THIS EXISTS TO PREVENT ─────────────────────────────────────────
  *
@@ -27,6 +32,8 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 
+import * as ts from 'typescript';
+
 import { codeOf } from '../helpers/source-blocks';
 import { repoRelativeFiles } from '../helpers/repo-files';
 
@@ -42,6 +49,8 @@ import { repoRelativeFiles } from '../helpers/repo-files';
 const ROOT = path.resolve(__dirname, '../..');
 const read = (rel: string) => codeOf(fs.readFileSync(path.join(ROOT, rel), 'utf8'));
 const TELEMETRY = 'src/lib/agentic/flue/telemetry.ts';
+const SHARED = 'src/lib/agentic/gen-ai-spans.ts';
+const MODEL_CLIENTS = 'src/lib/agentic/tool-runner/client.ts';
 
 /**
  * The content-bearing surface, by name. Two groups, and both matter:
@@ -230,5 +239,167 @@ describe('the production interceptor calls the delegation gate', () => {
         // this file stayed green.
         expect(telemetry).toMatch(/interceptor: async \(operation, ctx, next\)/);
         expect(telemetry).not.toMatch(/interceptor: async \(operation, _ctx, next\)/);
+    });
+});
+
+/*
+    ═══ THE SHARED SPANS OF EVERY ENGINE (6.6d) ═══
+
+    `src/lib/agentic/gen-ai-spans.ts` is where a prompt, an answer, an argument
+    or an error's message would get onto a span, if it could. Its types leave no
+    field for one, and that is a property of the DECLARATIONS: a field added to
+    them passes every other test there is, because the new span is still a
+    correct span. So the declarations are pinned here, name by name. Adding a
+    name to this list is a decision about what leaves the system, and
+    `docs/observability.md` says what is on it.
+*/
+describe('the shared span file has no place for content', () => {
+    const shared = read(SHARED);
+    const file = ts.createSourceFile(SHARED, shared, ts.ScriptTarget.Latest, true);
+
+    /** The field names of an interface of the file, in the order written. */
+    const fieldsOf = (name: string): string[] => {
+        const found = file.statements.find((s) => ts.isInterfaceDeclaration(s) && s.name.text === name);
+        return found && ts.isInterfaceDeclaration(found) ? found.members.map((m) => m.name?.getText(file) ?? '?') : [];
+    };
+    /** Every string literal under a declaration of the file. */
+    const literalsOf = (name: string): string[] => {
+        const found: string[] = [];
+        const collect = (node: ts.Node): void => {
+            if (ts.isStringLiteral(node)) found.push(node.text);
+            ts.forEachChild(node, collect);
+        };
+        for (const s of file.statements) {
+            if (ts.isTypeAliasDeclaration(s) && s.name.text === name) collect(s);
+            if (ts.isVariableStatement(s) && s.declarationList.declarations.some((d) => d.name.getText(file) === name)) collect(s);
+        }
+        return found;
+    };
+
+    it('can write these attributes and no others', () => {
+        expect(literalsOf('GEN_AI_ATTRIBUTES')).toEqual([
+            'gen_ai.operation.name',
+            'gen_ai.provider.name',
+            'gen_ai.request.model',
+            'gen_ai.usage.input_tokens',
+            'gen_ai.usage.output_tokens',
+            'gen_ai.tool.name',
+            'gen_ai.agent.id',
+            'gen_ai.conversation.id',
+            'error.type',
+        ]);
+        expect(literalsOf('FlueAttribute')).toEqual([
+            'flue.operation',
+            'flue.operation_id',
+            'flue.operation_kind',
+            'flue.turn_id',
+            'flue.tool',
+            'flue.tool_call_id',
+            'flue.task_id',
+            'flue.phase',
+        ]);
+    });
+
+    it('is told these facts and no others', () => {
+        expect({
+            AgentSpanFacts: fieldsOf('AgentSpanFacts'),
+            ModelCallFacts: fieldsOf('ModelCallFacts'),
+            ToolCallFacts: fieldsOf('ToolCallFacts'),
+            TokenCount: fieldsOf('TokenCount'),
+            FlueSpanFacts: fieldsOf('FlueSpanFacts'),
+        }).toEqual({
+            AgentSpanFacts: ['runId', 'agentId', 'provider'],
+            ModelCallFacts: ['runId', 'provider', 'model'],
+            ToolCallFacts: ['runId', 'tool'],
+            TokenCount: ['tokensIn', 'tokensOut'],
+            FlueSpanFacts: ['tracer', 'attributes'],
+        });
+    });
+
+    it('sets a status by its code alone, and never an event, an exception or a link', () => {
+        const statuses = [...shared.matchAll(/\.setStatus\(([^)]*)\)/g)].map((m) => m[1].trim());
+        // Two: it went well, and it failed. A stopped span has none.
+        expect(statuses).toHaveLength(2);
+        expect(statuses.filter((s) => !/^\{ code: SpanStatusCode\.\w+ \}$/.test(s))).toEqual([]);
+        const found = ['recordException', 'addEvent', 'addLink', 'traceOperation'].filter((w) => shared.includes(w));
+        expect({ found }).toEqual({ found: [] });
+    });
+
+    it('reads nothing of an error but what names its class', () => {
+        expect(shared).not.toMatch(/\.(?:message|stack|cause)\b/);
+        // The control: it does read the class, by the error's name and then its constructor's.
+        expect(shared).toContain('[error.name, error.constructor?.name]');
+    });
+});
+
+describe('every engine opens its spans through the shared file, and through nothing else', () => {
+    /** What runs an agent or a turn of the assistant, by where it lives. */
+    const AGENT_CODE = repoRelativeFiles().filter(
+        (f) =>
+            /\.tsx?$/.test(f) &&
+            (f.startsWith('src/lib/agentic/') ||
+                f.startsWith('src/app-layer/ai/') ||
+                /^src\/(?:app-layer|lib)\/.*(?:agent|assistant)[^/]*\.ts$/.test(f)),
+    );
+    const USERS = [
+        'src/app-layer/ai/assistant/tool-loop.ts',
+        TELEMETRY,
+        'src/lib/agentic/managed-agents/execute.ts',
+        'src/lib/agentic/tool-runner/checkpoint.ts',
+        'src/lib/agentic/tool-runner/delegate.ts',
+        'src/lib/agentic/tool-runner/execute.ts',
+        'src/lib/agentic/tool-runner/remember.ts',
+        'src/lib/agentic/tool-runner/skills.ts',
+        'src/lib/agentic/tool-runner/tools.ts',
+    ];
+
+    it('scanned a real population', () => {
+        expect(AGENT_CODE.length).toBeGreaterThan(100);
+        expect(AGENT_CODE).toEqual(expect.arrayContaining([SHARED, ...USERS]));
+    });
+
+    it('is used by these files, and each of them opens a span', () => {
+        const users = repoRelativeFiles().filter(
+            (f) => f.startsWith('src/') && /\.tsx?$/.test(f) && /from '[^']*\/gen-ai-spans'/.test(read(f)),
+        );
+        expect([...users].sort()).toEqual([...USERS].sort());
+        const idle = USERS.filter((f) => !/\bstart(?:Agent|ModelCall|ToolCall|Flue)Span\(/.test(read(f)));
+        expect({ idle }).toEqual({ idle: [] });
+    });
+
+    it('no other agent code reaches the tracing library at all', () => {
+        // Without one of these there is no span to open or to write on. Our own
+        // `traceOperation` and `traceUsecase` are the likely mistake: they put an
+        // error's message and stack on the span, and an error out of a tool or a
+        // provider can quote content.
+        const TRACING = /from '@opentelemetry\/|\b(?:getTracer|traceOperation|traceUsecase|recordException)\b/;
+        const reaches = AGENT_CODE.filter((f) => TRACING.test(read(f)));
+        expect([...reaches].sort()).toEqual([TELEMETRY, SHARED].sort());
+    });
+
+    it("Flue's file takes the tracer it always had, and writes on no span itself", () => {
+        const flue = read(TELEMETRY);
+        expect(flue).toContain("import type { Tracer } from '@opentelemetry/api'");
+        expect([...flue.matchAll(/from '(@opentelemetry\/[^']+)'/g)].map((m) => m[1])).toEqual(['@opentelemetry/api']);
+        expect(flue).not.toMatch(/\bstart(?:Active)?Span\(|\.setAttributes?\(|\.setStatus\(|\.addEvent\(/);
+    });
+
+    it("the Anthropic SDK's own spans never carry content, and are off where ours are open", () => {
+        // The SDK opens spans of its own once a tracer provider is registered.
+        // `metadata_only` keeps the words out, but it still sends each tool's
+        // DESCRIPTION, which a connected server or a workspace wrote, and its
+        // spans beside ours would count every call and token twice.
+        const clients = read(MODEL_CLIENTS);
+        const modes = [...clients.matchAll(/traces: \{ enabled: ([^,]+), contentMode: '([^']+)' \}/g)].map((m) => [m[1], m[2]]);
+        expect(modes).toEqual([
+            ['false', 'metadata_only'],
+            // The client that also drives a session: its spans are the HTTP
+            // calls of Managed Agents, which have no model call and no tool.
+            ['input.rememberModel === undefined', 'metadata_only'],
+        ]);
+        const elsewhere = repoRelativeFiles().filter(
+            (f) => f.startsWith('src/') && f !== MODEL_CLIENTS && /\bcontentMode\s*:/.test(read(f)),
+        );
+        expect({ elsewhere }).toEqual({ elsewhere: [] });
     });
 });

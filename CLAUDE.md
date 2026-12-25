@@ -4955,9 +4955,11 @@ one careless edit from being undone:
     refused before anything external is read, and no refusal constructs a
     client. A client is built per call and never cached.
   - **What the SDK would read from the environment is pinned in code**: the
-    host, `logLevel: 'warn'` with our own logger, tracing at `metadata_only`
-    with no propagation, no webhook key. `ANTHROPIC_CUSTOM_HEADERS` cannot be
-    pinned, so while it is set the client is refused (`SDK_AMBIENT_HEADERS_SET`).
+    host, `logLevel: 'warn'` with our own logger, the SDK's own spans off (the
+    engines open theirs through `agentic/gen-ai-spans.ts`; a session's client
+    keeps them at `metadata_only`) with no propagation, no webhook key.
+    `ANTHROPIC_CUSTOM_HEADERS` cannot be pinned, so while it is set the client is
+    refused (`SDK_AMBIENT_HEADERS_SET`).
   - **A run's client sends Messages calls only.** Its `messagesOnly` middleware
     refuses, before `fetch`, another API path, a `thread`, a `container`,
     `mcp_servers` and any tool whose `type` is not `custom`. Widening it stores

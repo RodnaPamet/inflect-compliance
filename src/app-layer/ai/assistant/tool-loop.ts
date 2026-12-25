@@ -41,6 +41,15 @@
  *     `tests/guards/flue-provider-is-never-set-per-run.test.ts` fails any call
  *     to that setter anywhere under `src/`.
  */
+import {
+    inSpan,
+    modelOfSpecifier,
+    startAgentSpan,
+    startModelCallSpan,
+    startToolCallSpan,
+    type Ending,
+} from '@/lib/agentic/gen-ai-spans';
+
 import type { AssistantHistoryTurn } from './limits';
 
 /**
@@ -383,7 +392,22 @@ function notify(fn: (() => void) | undefined): void {
     }
 }
 
-export async function runAssistantLoop(opts: RunLoopOptions): Promise<LoopResult> {
+export function runAssistantLoop(opts: RunLoopOptions): Promise<LoopResult> {
+    // The turn's span (6.6d): its model calls and its tool calls are the spans
+    // under it. The assistant is no registered agent and a turn is no run, so
+    // the span says neither.
+    return inSpan(startAgentSpan({ provider: modelOfSpecifier(opts.specifier).provider }), () => runTurn(opts), {
+        ending: endingOfTurn,
+    });
+}
+
+/** How a turn ended, for its span. A bound, a stop or a review halts it: it neither went well nor failed. */
+function endingOfTurn(turn: LoopResult): Ending {
+    if (turn.outcome === 'answered' || turn.outcome === 'halted-output-limit') return 'DONE';
+    return turn.outcome === 'halted-provider-unavailable' ? 'FAILED' : 'STOPPED';
+}
+
+async function runTurn(opts: RunLoopOptions): Promise<LoopResult> {
     const bounds = opts.bounds ?? DEFAULT_LOOP_BOUNDS;
     const now = opts.now ?? (() => Date.now());
     const startedAt = now();
@@ -462,17 +486,23 @@ export async function runAssistantLoop(opts: RunLoopOptions): Promise<LoopResult
         let turn: ProviderTurn;
         const modelBudget = callBudget();
         try {
-            turn = await opts.provider.complete({
-                specifier: opts.specifier,
-                system: opts.system,
-                question: opts.question,
-                // The same array every round trip: the prefix a replayed
-                // thinking block depends on must not move (#4153).
-                priorTurns,
-                history,
-                tools: specs,
-                signal: modelBudget.signal,
-            });
+            turn = await inSpan(
+                startModelCallSpan(modelOfSpecifier(opts.specifier)),
+                () =>
+                    opts.provider.complete({
+                        specifier: opts.specifier,
+                        system: opts.system,
+                        question: opts.question,
+                        // The same array every round trip: the prefix a replayed
+                        // thinking block depends on must not move (#4153).
+                        priorTurns,
+                        history,
+                        tools: specs,
+                        signal: modelBudget.signal,
+                    }),
+                // The budget or the person's own disconnect ended it: a stop.
+                { tokens: (reply) => reply.usage, stopped: () => modelBudget.signal.aborted },
+            );
         } catch {
             // The turn's own budget ran out mid-call: that is the wall-clock
             // halt, not an unavailable model.
@@ -549,7 +579,13 @@ export async function runAssistantLoop(opts: RunLoopOptions): Promise<LoopResult
             let ok = true;
             const toolBudget = callBudget();
             try {
-                const raw = await tool.run(call.args, toolBudget.signal);
+                // By the OFFERED tool's name: a name the model made up never
+                // gets here, and would be the model's own text on a span.
+                const raw = await inSpan(
+                    startToolCallSpan({ tool: tool.name }),
+                    () => tool.run(call.args, toolBudget.signal),
+                    { stopped: () => toolBudget.signal.aborted },
+                );
                 bounded = boundResult(raw, bounds.resultBytes);
             } catch (err) {
                 ok = false;
