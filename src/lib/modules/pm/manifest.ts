@@ -17,7 +17,7 @@ export const PM_MANIFEST: GrantedModuleManifest = {
     owner: 'PM product lead',
     root: 'pm',
     home: 'pm',
-    pages: ['pm', 'pm/analytics', 'pm/analytics/dashboards/[dashboardId]', 'pm/automations', 'pm/automations/analytics', 'pm/automations/executions', 'pm/checklists', 'pm/checklists/[checklistId]', 'pm/checklists/new', 'pm/checklists/records', 'pm/checklists/records/[recordId]', 'pm/cycles', 'pm/cycles/[cycleId]', 'pm/forms', 'pm/forms/[formId]', 'pm/inbox', 'pm/inbox/linked-accounts', 'pm/inbox/notification-preferences', 'pm/intake', 'pm/pages', 'pm/pages/[pageId]', 'pm/pages/[pageId]/print', 'pm/pages/[pageId]/versions', 'pm/projects', 'pm/projects/[projectKey]', 'pm/projects/[projectKey]/checklists', 'pm/projects/[projectKey]/checklists/new', 'pm/projects/[projectKey]/checklists/records', 'pm/projects/[projectKey]/intake', 'pm/projects/[projectKey]/milestones', 'pm/projects/[projectKey]/milestones/[milestoneId]', 'pm/projects/[projectKey]/pages', 'pm/projects/[projectKey]/recipient-lists', 'pm/roadmap', 'pm/roadmap/goals', 'pm/roadmap/goals/[goalId]', 'pm/roadmap/initiatives', 'pm/roadmap/initiatives/[initiativeId]', 'pm/search', 'pm/time', 'pm/time/timesheets', 'pm/time/totals', 'pm/views', 'pm/work-items', 'pm/work-items/[workItemKey]', 'pm/workload'],
+    pages: ['pm', 'pm/analytics', 'pm/analytics/dashboards/[dashboardId]', 'pm/automations', 'pm/automations/analytics', 'pm/automations/executions', 'pm/checklists', 'pm/checklists/[checklistId]', 'pm/checklists/new', 'pm/checklists/records', 'pm/checklists/records/[recordId]', 'pm/cycles', 'pm/cycles/[cycleId]', 'pm/forms', 'pm/forms/[formId]', 'pm/inbox', 'pm/inbox/linked-accounts', 'pm/inbox/notification-preferences', 'pm/intake', 'pm/pages', 'pm/pages/[pageId]', 'pm/pages/[pageId]/print', 'pm/pages/[pageId]/versions', 'pm/projects', 'pm/projects/[projectKey]', 'pm/projects/[projectKey]/checklists', 'pm/projects/[projectKey]/checklists/new', 'pm/projects/[projectKey]/checklists/records', 'pm/projects/[projectKey]/intake', 'pm/projects/[projectKey]/milestones', 'pm/projects/[projectKey]/milestones/[milestoneId]', 'pm/projects/[projectKey]/pages', 'pm/projects/[projectKey]/recipient-lists', 'pm/projects/[projectKey]/status', 'pm/roadmap', 'pm/roadmap/goals', 'pm/roadmap/goals/[goalId]', 'pm/roadmap/initiatives', 'pm/roadmap/initiatives/[initiativeId]', 'pm/search', 'pm/time', 'pm/time/timesheets', 'pm/time/totals', 'pm/views', 'pm/work-items', 'pm/work-items/[workItemKey]', 'pm/workload'],
     apis: [
         'pm/access',
         'pm/analytics/counts',
@@ -190,6 +190,7 @@ export const PM_MANIFEST: GrantedModuleManifest = {
         'pm/projects/[projectId]/recipient-lists/[listId]/archive',
         'pm/projects/[projectId]/recipient-lists/[listId]/members',
         'pm/projects/[projectId]/restore',
+        'pm/projects/[projectId]/status',
         'pm/projects/[projectId]/token-budget',
         'pm/projects/[projectId]/type-fields',
         'pm/recipient-lists',

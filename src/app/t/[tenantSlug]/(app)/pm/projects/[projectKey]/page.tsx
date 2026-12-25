@@ -9,6 +9,7 @@ import { ProjectPagesLink } from '@/components/pm/pages/ProjectPagesLink';
 import { ProjectRecipientListsLink } from '@/components/pm/recipient-lists/ProjectRecipientListsLink';
 import { ProjectDueDate } from '@/components/pm/projects/ProjectDueDate';
 import { ProjectTokenBudget } from '@/components/pm/projects/ProjectTokenBudget';
+import { ProjectStatusLink } from '@/components/pm/status/ProjectStatusLink';
 import { ProjectTimeButton } from '@/components/pm/time/ProjectTimeButton';
 import { mayViewAnalytics } from '@/app-layer/policies/pm/analytics';
 import { mayReadChecklists } from '@/app-layer/policies/pm/checklist';
@@ -54,6 +55,8 @@ export default async function PmProjectPage({
                     <>
                         {/* Its deadline (A14c): an archived project's is read-only. */}
                         <ProjectDueDate projectId={project.id} projectName={project.name} dueDate={project.dueDate ?? null} canEdit={mayEditProject(ctx) && !project.archived} />
+                        {/* What happened in a period and what puts it at risk (7.4a). */}
+                        {forecast && <ProjectStatusLink keyPrefix={project.keyPrefix} />}
                         {mayReadMilestones(ctx) && <ProjectMilestonesLink keyPrefix={project.keyPrefix} />}
                         {mayReadPages(ctx) && <ProjectPagesLink keyPrefix={project.keyPrefix} />}
                         {mayReadChecklists(ctx) && <ProjectChecklistsLink keyPrefix={project.keyPrefix} />}
