@@ -94,6 +94,7 @@ const RAIL_GLYPH: Record<string, NavGlyph> = {
     'erp/ledger': Book2,
     'erp/journals': BulletList,
     'erp/assets': Cube,
+    'erp/bank': MoneyBills2,
     'erp/tax': CirclePercentage,
     'erp/close': Lock,
     'erp/financial-statements': FileContent,
