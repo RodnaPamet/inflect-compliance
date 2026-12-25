@@ -29,6 +29,7 @@ import { randomUUID } from 'crypto';
 import { prismaTestClient } from '../helpers/db';
 import { duringUncommitted } from '../helpers/during-uncommitted';
 import { makeRequestContext } from '../helpers/make-context';
+import { dueOf, withKnowledgeOpen } from '../helpers/pm-knowledge-open';
 import { deleteAuditRowsForTenants, deleteAuditRowsForUsers, deleteOrgAuditRowsForOrganizations } from '../helpers/audit-cleanup';
 import { DB_AVAILABLE } from './db-helper';
 import { runInTenantContext } from '@/lib/db-context';
@@ -386,9 +387,11 @@ describeFn('the PM intake', () => {
             const r = await send('Accept me', { f1: 'Checkout', f2: 'High' });
             expect(await reason(acceptIntakeRequest(member(), r.id, { typeId }))).toMatch(/428/);
             expect(await reason(acceptIntakeRequest(member(), r.id, { typeId }, 99))).toBe('VERSION_CONFLICT');
-            const accepted = await acceptIntakeRequest(owner(), r.id, { typeId }, r.version);
+            const accepted = await withKnowledgeOpen(() => acceptIntakeRequest(owner(), r.id, { typeId }, r.version));
             expect(accepted).toMatchObject({ status: 'ACCEPTED', decidedByUserId: users.owner });
             expect(accepted.workItemKey).toMatch(/^INT-\d+$/);
+            // The item is due in the knowledge index; the request itself is no source (6.5b2).
+            expect(await dueOf(prisma, accepted.workItemId!)).toEqual([accepted.workItemId]);
             const item = await getWorkItem(owner(), accepted.workItemId!);
             expect(item.title).toBe('Accept me');
             expect(item.customFields?.[areaFieldId]).toBe('Checkout');

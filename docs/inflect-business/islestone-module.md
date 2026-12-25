@@ -6986,6 +6986,44 @@ As built (6.5b1, declaring and storing; nothing in the product calls it yet, and
 - **For 6.5c.** Whether a changed text still says a passage is asked by cutting it again and comparing
   `contentHash`.
 
+As built (6.5b2, keeping it true; no search asks for the passages yet, and `PM_KNOWLEDGE` is off):
+
+- **The repositories mark, not the use cases** (`src/app-layer/repositories/pm/knowledge-marks.ts`). A method
+  that writes a text says so beside its change notice, and one statement at the end of the transaction
+  marks everything it said. So a rule, a template, a repeat, an approved proposal, an email, an import and
+  its undo are covered without a line of their own, a bulk act costs one query, and two people wait for
+  each other only over the same text. `tests/guards/pm-knowledge-mark-seam.test.ts` pins every method that
+  writes one of the tables: it marks, or it is listed with why it writes no text.
+- **While the switch is closed** the same statement marks the texts that have a row and adds none. An edit is
+  not lost, and a deployment that never opened the index writes nothing. Comparing the time of a change with
+  the time of a run would have been free, but it can miss one: a transaction's time is older than its commit.
+- **A deleted project marks nothing**, which is not what 6.5b1 expected. A project may have 100,000 texts, and
+  the act that deletes it would write a row for each, twice when it is restored. The index reads a record
+  whatever became of its project. `cite` hides it at once, a restore shows it at once with nothing to embed, and
+  the purge removes the passages. The nightly fill passes a deleted project's texts over.
+- **Moves and purges** go through `knowledge-records.ts`, with the records locked. A project's purge removes
+  its passages by its pages' ids and then by scope, after the rows are gone, since a move may have left some
+  under another project.
+- **A workspace that lost the module** keeps its passages with its records. Its purges are refused like every
+  job of the module's, so neither goes without the other, and the policy hides both. Holding the module
+  again, it goes on; purged itself, it loses everything.
+- **`pm-knowledge-index`** takes 50 texts at a time, the newest first, and stops at 200 passages, after four
+  minutes, or when the service failed three times in a row. A text that fails waits 15 minutes, then twice as
+  long each time, at most a day (`failures`, a new column); a change to it starts again. One run at a time in the
+  deployment: a key in Redis is the turn, and a workspace that finds it taken stands in a line that the run
+  before it calls from. From 22:00 to 06:00 a workspace with more to do joins the line again.
+- **`pm-knowledge-upkeep`** walks the texts by id, a thousand at a time, and probes the row of each: it adds the
+  missing ones, due since the text last changed, and makes due what an older revision built. Then it removes the
+  passages of no record. It passes over a record somebody holds.
+- **`KnowledgeSource` is in the plan checks** (`tests/pm-perf`), with a row for every live text of the scale seed
+  (`scripts/pm-seed-scale/knowledge.ts`). The first form of the upkeep's search read every row of the workspace
+  for each batch; the check showed it. At 10k the mark of one edit touches some 35 buffers, and a bulk act's 540
+  rows 13,500, nearly all of it the table's five indexes.
+- **For 6.5c.** A text is out of date in the index for two minutes and up to a quarter of an hour, more by day when
+  many wait. `cite` is asked for every hit, so nothing deleted or out of reach is shown meanwhile.
+- **For 6.5d.** `app`, `worker`, `a2a-grpc` and `collab` all need the switch. An image without the marks, run with the
+  index open, misses edits (`docs/deployment.md` says how to make every row due again).
+
 ### Retirement of Islestone
 
 1. **The freeze** (decision 801): after 5.4b, 5.5b and the imports
