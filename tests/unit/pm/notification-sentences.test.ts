@@ -118,6 +118,7 @@ describe('what the module stores reads back', () => {
         PM_AUTOMATION_RULE_HELD_FAILURES: { rule: 'Tell: "Legal"' },
         PM_AUTOMATION_RULE_HELD_PROJECT: { rule: 'Tell Legal' },
         PM_AUTOMATION_RULE_HELD_SETTING: { rule: 'Tell Legal' },
+        PM_AUTOMATION_RULE_HELD_ASKER: { rule: 'Tell: "Legal"' },
         PM_AUTOMATION_LIMIT_RULE: { rule: 'Tell Legal' },
         PM_AUTOMATION_LIMIT_WORKSPACE: {},
         PM_AUTOMATION_AUTHOR_LEFT: { rules: '"Tell Legal", "Cut and paste"' },
@@ -145,6 +146,9 @@ describe('what the module stores reads back', () => {
         PM_EMAIL_COMMENT_NOT_POSTED_NOT_ALLOWED: { label: LABEL },
         PM_EMAIL_COMMENT_NOT_POSTED_ITEM_UNAVAILABLE: { label: LABEL },
         PM_EMAIL_COMMENT_NOT_POSTED_NO_CONTENT: { label: LABEL },
+        // A rule's name that says "handed" itself.
+        PM_DELEGATE_STARTED_RULE: { rule: 'Handed: "north"', label: LABEL, agent: 'Helper: "north"' },
+        PM_DELEGATE_STARTED_RULE_UNNAMED: { rule: 'Късни елементи', label: LABEL },
         PM_DELEGATE_STARTED: { who: 'Ада Лъвлейс', label: LABEL, agent: 'Helper: "north"' },
         PM_DELEGATE_STARTED_UNNAMED: { who: 'Ada', label: LABEL },
         PM_DELEGATE_QUESTION: { agent: 'Помощник 2.0', label: LABEL },
@@ -159,6 +163,8 @@ describe('what the module stores reads back', () => {
         PM_DELEGATE_ENDED_STOPPED_UNNAMED: { label: LABEL },
         PM_DELEGATE_ENDED_STARTER: { agent: 'Helper', label: LABEL },
         PM_DELEGATE_ENDED_STARTER_UNNAMED: { label: LABEL },
+        PM_DELEGATE_ENDED_ASKER: { agent: 'Helper', label: LABEL },
+        PM_DELEGATE_ENDED_ASKER_UNNAMED: { label: LABEL },
         // A title that says "on" itself, and a name that does.
         PM_DELEGATE_ENDED_PERSON: { who: 'Ада Лъвлейс', agent: 'Helper on call', label: recordLabel('Turn the lights on', 'WEB-13') },
         PM_DELEGATE_ENDED_PERSON_UNNAMED: { who: 'Ada', label: recordLabel('Turn on the lights', 'WEB-13') },

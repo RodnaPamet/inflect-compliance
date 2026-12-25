@@ -33,6 +33,7 @@ import type { RequestContext } from '@/app-layer/types';
 import { createApiKey } from '@/app-layer/usecases/api-keys';
 import { readModuleAgents } from '@/app-layer/usecases/module-agents';
 import { delegateWorkItem, getWorkItemDelegate, listDelegateOptions, promptDelegate, removeDelegate, stopDelegate } from '@/app-layer/usecases/pm/delegate';
+import { starterContext } from '@/app-layer/usecases/pm/delegate-shared';
 import { reportDelegatedWork, sweepDelegateSessions } from '@/app-layer/usecases/pm/delegated-work';
 import { createProject } from '@/app-layer/usecases/pm/project';
 import { createTeam } from '@/app-layer/usecases/pm/team';
@@ -423,8 +424,10 @@ describeFn('an agent as a work item’s delegate', () => {
 
     it('ends when whoever handed it over may no longer, at the pick up and when they leave', async () => {
         const { item, sessionId } = await handed('Max handed this', 'helper', max());
+        expect(await starterContext(A, users.max!)).toMatchObject({ tenantId: A, userId: users.max, role: 'EDITOR' });
         await prisma.tenantMembership.update({ where: { tenantId_userId: { tenantId: A, userId: users.max! } }, data: { role: 'READER' } });
         try {
+            expect(await starterContext(A, users.max!)).toBeNull();
             expect(await tool(token, GET_ONE, { sessionId })).toEqual(expect.objectContaining({ status: 'ERROR', endReason: 'STARTER_NOT_AUTHORISED' }));
         } finally {
             await prisma.tenantMembership.update({ where: { tenantId_userId: { tenantId: A, userId: users.max! } }, data: { role: 'EDITOR' } });
@@ -437,6 +440,7 @@ describeFn('an agent as a work item’s delegate', () => {
         await delegateWorkItem(leo, left.item.id, { agentId: agents.helper! });
         const membership = await prisma.tenantMembership.findUniqueOrThrow({ where: { tenantId_userId: { tenantId: A, userId: users.leo! } } });
         await removeTenantMember(olive(), { membershipId: membership.id });
+        expect(await starterContext(A, users.leo!)).toBeNull();
         expect(await lastOf(left.item.id)).toMatchObject({ status: 'ERROR', endReason: 'STARTER_NOT_AUTHORISED', startedByUserId: users.leo });
         // The item is somebody else's, so its agent stays on it.
         expect(await prisma.workItem.findUniqueOrThrow({ where: { id: left.item.id } })).toMatchObject({ assigneeId: users.olive, delegateAgentId: agents.helper });

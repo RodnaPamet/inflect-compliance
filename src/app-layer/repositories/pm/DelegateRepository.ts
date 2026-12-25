@@ -16,7 +16,10 @@
  *
  * Lock order: the item's row first, then its session, because the item's
  * trigger ends the session in that order. Nothing here takes the item's row
- * while it holds a session's.
+ * while it holds a session's. PostgreSQL would: a second change of a session in
+ * one transaction has its foreign key checked again, which waits for whoever holds
+ * the item for a write and may wait for the session. So a transaction that changes
+ * a session more than once holds the item's key first (`holdItem`).
  */
 import type { DelegateEntryKind, DelegateInvocation, DelegateSessionStatus, Prisma } from '@prisma/client';
 
@@ -34,6 +37,7 @@ const sessionSelect = {
     agentId: true,
     status: true,
     startedByUserId: true,
+    startedByRuleId: true,
     createdAt: true,
     pickedUpAt: true,
     lastSignAt: true,
@@ -49,7 +53,7 @@ const sessionSelect = {
 
 export type DelegateSessionRow = Prisma.DelegateSessionGetPayload<{ select: typeof sessionSelect }>;
 
-const entrySelect = { id: true, sessionId: true, seq: true, kind: true, authorUserId: true, entryText: true, proposalId: true, createdAt: true } satisfies Prisma.DelegateEntrySelect;
+const entrySelect = { id: true, sessionId: true, seq: true, kind: true, authorUserId: true, entryText: true, proposalId: true, commentId: true, createdAt: true } satisfies Prisma.DelegateEntrySelect;
 
 export type DelegateEntryRow = Prisma.DelegateEntryGetPayload<{ select: typeof entrySelect }>;
 
@@ -70,6 +74,15 @@ export interface DelegateEnding {
 type SessionRef = Pick<DelegateSessionRow, 'id' | 'workItemId'>;
 
 export class DelegateRepository {
+    /** Hold the key of a session's item, before the session is changed more than once in this transaction (the lock order above). */
+    static async holdItem(db: PrismaTx, ctx: RequestContext, sessionId: string): Promise<void> {
+        await db.$queryRaw`
+            SELECT w."id" FROM "pm"."WorkItem" w
+              JOIN "pm"."DelegateSession" s ON s."workItemId" = w."id" AND s."tenantId" = w."tenantId"
+             WHERE s."id" = ${sessionId} AND s."tenantId" = ${ctx.tenantId}
+               FOR KEY SHARE OF w`;
+    }
+
     /** The item's live session, or null. */
     static async liveOfItem(db: PrismaTx, ctx: RequestContext, workItemId: string): Promise<DelegateSessionRow | null> {
         return db.delegateSession.findFirst({ where: { tenantId: ctx.tenantId, workItemId, status: LIVE }, select: sessionSelect });
@@ -84,6 +97,11 @@ export class DelegateRepository {
             select: { workItemId: true, status: true },
         });
         return new Map(rows.map((r) => [r.workItemId, r.status as LiveDelegateStatus]));
+    }
+
+    /** One session, live or ended. */
+    static async byId(db: PrismaTx, ctx: RequestContext, id: string): Promise<DelegateSessionRow | null> {
+        return db.delegateSession.findFirst({ where: { id, tenantId: ctx.tenantId }, select: sessionSelect });
     }
 
     /** The item's sessions, newest first. */
@@ -122,9 +140,9 @@ export class DelegateRepository {
     }
 
     /** A new session, waiting for its agent. The item already names the agent (the insert is refused otherwise). */
-    static async start(db: PrismaTx, ctx: RequestContext, input: { workItemId: string; agentId: string; invocation: DelegateInvocation; runsHere: boolean }): Promise<DelegateSessionRow> {
+    static async start(db: PrismaTx, ctx: RequestContext, input: { workItemId: string; agentId: string; invocation: DelegateInvocation; startedByUserId: string; startedByRuleId: string | null; runsHere: boolean }): Promise<DelegateSessionRow> {
         const row = await db.delegateSession.create({
-            data: { tenantId: ctx.tenantId, ...input, startedByUserId: ctx.userId },
+            data: { tenantId: ctx.tenantId, ...input },
             select: sessionSelect,
         });
         recordNotice(db, ctx.tenantId, ...itemPartNotices('delegate', [input.workItemId]));
@@ -160,7 +178,7 @@ export class DelegateRepository {
         db: PrismaTx,
         ctx: RequestContext,
         session: SessionRef,
-        entry: { kind: DelegateEntryKind; text: string; authorUserId?: string; proposalId?: string },
+        entry: { kind: DelegateEntryKind; text: string; authorUserId?: string; proposalId?: string; commentId?: string },
         status?: 'ACTIVE' | 'AWAITING_INPUT',
     ): Promise<DelegateEntryRow | null> {
         const taken = await db.delegateSession.updateManyAndReturn({
@@ -178,6 +196,7 @@ export class DelegateRepository {
                 entryText: entry.text,
                 authorUserId: entry.authorUserId ?? null,
                 proposalId: entry.proposalId ?? null,
+                commentId: entry.commentId ?? null,
             },
             select: entrySelect,
         });
@@ -202,7 +221,7 @@ export class DelegateRepository {
     }
 
     /** A person's word to the agent. It answers a question the session waits on, so the session works again. */
-    static async addPrompt(db: PrismaTx, ctx: RequestContext, session: SessionRef, prompt: { text: string; authorUserId: string }): Promise<DelegateEntryRow | null> {
+    static async addPrompt(db: PrismaTx, ctx: RequestContext, session: SessionRef, prompt: { text: string; authorUserId: string; commentId?: string }): Promise<DelegateEntryRow | null> {
         const row = await this.addEntry(db, ctx, session, { kind: 'PROMPT', ...prompt });
         // The entry's update holds the session's row, so no question slips in between.
         if (row) await db.delegateSession.updateMany({ where: { id: session.id, tenantId: ctx.tenantId, status: 'AWAITING_INPUT' }, data: { status: 'ACTIVE' } });
@@ -338,6 +357,17 @@ export class DelegateRepository {
     static async personWroteSince(db: PrismaTx, ctx: RequestContext, session: Pick<DelegateSessionRow, 'id' | 'runGivenSeq'>): Promise<boolean> {
         const row = await db.delegateEntry.findFirst({ where: { tenantId: ctx.tenantId, sessionId: session.id, seq: { gt: session.runGivenSeq }, kind: 'PROMPT' }, select: { id: true } });
         return row !== null;
+    }
+
+    /** Of these comments, those that asked an agent, each with the agent and its session (6.3d): at most one entry a comment, by the partial unique index `DelegateEntry_comment_once`. */
+    static async askedInComments(db: PrismaTx, ctx: RequestContext, commentIds: readonly string[]): Promise<Array<{ commentId: string; agentId: string; sessionId: string }>> {
+        if (commentIds.length === 0) return [];
+        const rows = await db.delegateEntry.findMany({
+            where: { tenantId: ctx.tenantId, commentId: { in: [...commentIds] } },
+            take: commentIds.length,
+            select: { commentId: true, session: { select: { id: true, agentId: true } } },
+        });
+        return rows.flatMap(({ commentId, session }) => (commentId ? [{ commentId, agentId: session.agentId, sessionId: session.id }] : []));
     }
 
     /** The last `take` entries of each session, each session's in order. */

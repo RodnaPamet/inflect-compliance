@@ -1,12 +1,12 @@
 'use client';
 
 /**
- * A rule's sheet (Islestone modules A35e and A36c; Islestone's `RuleSheet.tsx`,
+ * A rule's sheet (Islestone modules A35e, A36c and 6.3d; Islestone's `RuleSheet.tsx`,
  * sub-phases 5.1b and 5.1d, same licensor): its configuration in words, when a rule
- * of its own schedule runs next, its hold and why, "Turn on
- * again", its Next and Otherwise rules, what it runs as, who made and last
- * changed it, and its newest executions. "Test", which writes nothing, is every
- * reader's. Edit, turning on and off, "Run now" on a work item and Archive
+ * of its own schedule runs next, its hold and why, "Turn on again", its Next and
+ * Otherwise rules, what it runs as, what it asks an agent and with whose rights
+ * that agent works, who made and last changed it, and its newest executions.
+ * "Test", which writes nothing, is every reader's. Edit, turning on and off, "Run now" on a work item and Archive
  * (through the undo toast) are for a viewer the server says may make rules.
  * Loaded when a rule is opened.
  */
@@ -100,7 +100,7 @@ function RuleDetails({ rule, rules, affordances, canBuild, onOpenRule, onEdit, o
         setBusy(true);
         try {
             await writes.setStatus(rule, status);
-            toast.success(status === 'ENABLED' ? t('writes.turnedOn') : t('writes.turnedOff'));
+            toast.success(t(status === 'DISABLED' ? 'writes.turnedOff' : rule.actionType === 'HAND_TO_AGENT' ? 'writes.turnedOnAgent' : 'writes.turnedOn'));
         } catch (err) {
             toast.error(automationRefusal(err, t('writes.failed')));
         } finally {
@@ -124,7 +124,8 @@ function RuleDetails({ rule, rules, affordances, canBuild, onOpenRule, onEdit, o
                 {rule.held && (
                     <div role="status" className="space-y-tight rounded-md border border-border-subtle p-3 text-sm" data-testid="pm-automation-rule-hold">
                         <p className="font-medium text-content-warning">{t('sheet.heldSince', { at: formatDateTime(rule.held.at) })}</p>
-                        <p>{t(`hold.${rule.held.reason}`)}</p>
+                        {/* What such a rule needs is an agent and a person's right to hand it work, not a state or a label. */}
+                        <p>{t(`hold.${rule.held.reason === 'SETTING_GONE' && rule.actionType === 'HAND_TO_AGENT' ? 'AGENT_GONE' : rule.held.reason}`)}</p>
                         {mayChange && <Button variant="secondary" loading={busy} text={t('sheet.turnOnAgain')} onClick={() => void setStatus('ENABLED')} />}
                     </div>
                 )}
@@ -144,7 +145,15 @@ function RuleDetails({ rule, rules, affordances, canBuild, onOpenRule, onEdit, o
                         )}
                     </Fact>
                     {conditions > 0 && <Fact label={t('sheet.if')}>{t('sheet.conditions', { count: conditions })}</Fact>}
-                    <Fact label={t('sheet.then')}>{actionWords(t, rule, names)}</Fact>
+                    <Fact label={t('sheet.then')}>
+                        <p>{actionWords(t, rule, names)}</p>
+                        {rule.agent?.name && !rule.agent.ready && <p className="text-content-warning">{t('sheet.agentNotReady')}</p>}
+                    </Fact>
+                    {action?.actionType === 'HAND_TO_AGENT' && (
+                        <Fact label={t('sheet.asksAgent')}>
+                            <p className="wrap-anywhere whitespace-pre-wrap">{action.config.text}</p>
+                        </Fact>
+                    )}
                     {rule.nextRuleId && (
                         <Fact label={t('sheet.next')}>
                             {ruleLink(rule.nextRuleId)}
@@ -155,6 +164,7 @@ function RuleDetails({ rule, rules, affordances, canBuild, onOpenRule, onEdit, o
                     <Fact label={t('sheet.runsAs')}>
                         <p>{t('builder.runsAsAutomation')}</p>
                         <p className="text-content-muted">{keys.length > 0 ? t('builder.keys', { keys: keyWords(t, keys) }) : t('builder.keysReadOnly')}</p>
+                        {rule.asksAsUserId && <p>{t('sheet.agentRights', { name: names.person(rule.asksAsUserId) ?? t('formerMember') })}</p>}
                     </Fact>
                     <Fact label={t('sheet.createdBy')}>{byAt(rule.createdByUserId, rule.createdAt)}</Fact>
                     <Fact label={t('sheet.changedBy')}>{byAt(rule.updatedByUserId, rule.updatedAt)}</Fact>

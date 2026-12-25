@@ -1,0 +1,14 @@
+-- Islestone module 6.3d: one more thing an automation rule does, "Hand to an agent"
+-- (Islestone's owner decision of 2026-11-18, "Add it in Phase 6").
+--
+-- A Prisma client meeting a stored value it was not generated with fails the whole
+-- read, so this release reads the value and refuses to save a rule that names it; the
+-- release after saves one (owner decisions 812 and 842).
+--
+-- In a migration of its own, `IF NOT EXISTS`, so a re-run after a partial failure
+-- survives (`tests/guardrails/migration-enum-isolation.test.ts`).
+--
+-- Rollback: PostgreSQL cannot drop an enum value without recreating the type, so the
+-- value outlives a rollback of the application. The steps are those of
+-- `20270201120000_pm_automation_action_values`, with 'HAND_TO_AGENT' in the list.
+ALTER TYPE "pm"."PmAutomationActionType" ADD VALUE IF NOT EXISTS 'HAND_TO_AGENT';

@@ -53,7 +53,7 @@ const entry = (seq: number, kind: DelegateEntryDto['kind'], text: string, over: 
     kind,
     text,
     authorUserId: kind === 'PROMPT' ? 'u-bob' : null,
-    proposalId: null,
+    proposalId: null, commentId: null, commentDeleted: false,
     createdAt: new Date('2026-12-03T09:00:00.000Z'),
     ...over,
 });
@@ -62,6 +62,7 @@ const session = (over: Partial<DelegateSessionDto> = {}): DelegateSessionDto => 
     agent: { id: 'ag-1', name: 'Helper' },
     status: 'ACTIVE',
     startedByUserId: 'u-bob',
+    startedByRule: null,
     createdAt: new Date('2026-12-03T08:00:00.000Z'),
     pickedUpAt: new Date('2026-12-03T08:30:00.000Z'),
     lastSignAt: new Date('2026-12-03T08:30:00.000Z'),
@@ -147,6 +148,30 @@ beforeEach(() => {
     mockLocale = 'en';
 });
 
+describe('a session a rule began (6.3d)', () => {
+    const byRule = (name: string | null) => session({ startedByRule: { id: 'r-1', name }, entries: [entry(1, 'PROMPT', 'Say what is missing.'), entry(2, 'QUESTION', 'Which boards?'), entry(3, 'PROMPT', 'Oak.')] });
+
+    it.each([
+        ['en', /^Handed over by the rule “Late items” on .+, with the rights of Bob Builder$/, /^Handed over by an automation rule on .+, with the rights of Bob Builder$/, 'Automation rule'],
+        ['bg', /^Възложено от правилото „Late items“ на .+, с правата на Bob Builder$/, /^Възложено от правило за автоматизация на .+, с правата на Bob Builder$/, 'Правило за автоматизация'],
+    ] as const)('says which rule handed the item over and with whose rights, and that a rule did where it is gone, in %s', async (locale, named, nameless, writer) => {
+        mockLocale = locale;
+        routes(answerOf([byRule('Late items')]));
+        const { container, unmount } = render(<DelegatePanel item={item()} />);
+        expect(await screen.findByText(named)).toBeInTheDocument();
+        // The rule wrote the first message; what a person wrote after it is theirs.
+        const entries = within(screen.getByRole('list')).getAllByRole('listitem');
+        expect(entries[0]).toHaveTextContent(writer);
+        expect(entries[0]).not.toHaveTextContent('Bob Builder');
+        expect(entries[2]).toHaveTextContent('Bob Builder');
+        expect(await axe(container)).toHaveNoViolations();
+        unmount();
+        routes(answerOf([byRule(null)]));
+        render(<DelegatePanel item={item()} />);
+        expect(await screen.findByText(nameless)).toBeInTheDocument();
+    });
+});
+
 describe('the agent among the properties', () => {
     it('hands the item to an agent with what it should do, at the version read, and says that the item becomes theirs', async () => {
         const { writes } = routes(NOBODY, { [`PUT ${BASE}`]: { body: answerOf([session({ status: 'PENDING' })]) } });
@@ -216,7 +241,7 @@ describe('the agent among the properties', () => {
         expect(within(dialog).getByText('Second starts at once.')).toBeInTheDocument();
         // What a run can be told is shorter than what an agent elsewhere reads.
         expect(within(dialog).getByLabelText('What the agent should do')).toHaveAttribute('maxlength', String(delegateTextMax(true)));
-        expect(within(dialog).getByLabelText('What the agent should do')).toHaveAccessibleDescription(/At most 3,500 characters\.$/);
+        expect(within(dialog).getByLabelText('What the agent should do')).toHaveAccessibleDescription(/At most 3,000 characters\.$/);
         expect(await axe(dialog)).toHaveNoViolations();
         fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
         await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
@@ -369,14 +394,14 @@ describe('the agent session', () => {
             expect(screen.getByText('Waits for a free place')).toBeInTheDocument();
             expect(screen.getByRole('status')).toHaveTextContent('Helper waits for a free place: as many agents are working as this workspace allows. It tries again by itself.');
             // No run is at work, so what is written is read when it starts.
-            expect(screen.getByLabelText('Message to the agent')).toHaveAccessibleDescription('At most 3,500 characters.');
+            expect(screen.getByLabelText('Message to the agent')).toHaveAccessibleDescription('At most 3,000 characters.');
         });
 
         it('shows its question, not a run, while it waits for an answer', async () => {
             await shown(here({ status: 'AWAITING_INPUT', run: null, entries: [entry(1, 'QUESTION', 'Which floor?')] }));
             expect(screen.getByText('Has a question')).toBeInTheDocument();
             expect(screen.getByRole('status')).toHaveTextContent('Helper is waiting for an answer.');
-            expect(screen.getByLabelText('Your answer')).toHaveAccessibleDescription('At most 3,500 characters.');
+            expect(screen.getByLabelText('Your answer')).toHaveAccessibleDescription('At most 3,000 characters.');
         });
 
         it('leads to the run whoever the server gave its id', async () => {
@@ -392,8 +417,8 @@ describe('the agent session', () => {
             const { writes } = routes(answerOf([here()]), { [`POST ${BASE}/messages`]: { body: answer } });
             render(<DelegatePanel item={item()} />);
             const box = await screen.findByLabelText('Message to the agent');
-            expect(box).toHaveAccessibleDescription('The agent reads your message when its current run ends. At most 3,500 characters.');
-            expect(box).toHaveAttribute('maxlength', '3500');
+            expect(box).toHaveAccessibleDescription('The agent reads your message when its current run ends. At most 3,000 characters.');
+            expect(box).toHaveAttribute('maxlength', '3000');
             fireEvent.change(box, { target: { value: 'Also ask for the price.' } });
             fireEvent.click(screen.getByRole('button', { name: 'Send' }));
             expect(await screen.findByText('Also ask for the price.', { selector: 'li p' })).toBeInTheDocument();

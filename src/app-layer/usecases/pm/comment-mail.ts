@@ -11,6 +11,7 @@ import { PmMemberRepository } from '@/app-layer/repositories/pm/PmMemberReposito
 import { CommentRepository } from '@/app-layer/repositories/pm/WorkItemCollabRepository';
 import { WorkItemRepository } from '@/app-layer/repositories/pm/WorkItemRepository';
 import type { RequestContext } from '@/app-layer/types';
+import { readModuleAgentNames } from '@/app-layer/usecases/module-agents';
 import type { PrismaTx } from '@/lib/db-context';
 import { readWorkspaceLocale, workspaceTranslator } from '@/lib/i18n/workspace-text';
 import { commentEmailText, type CommentEmailText } from '@/lib/pm/comment-email/comment-text';
@@ -18,7 +19,7 @@ import { isPmEmailCommentsOpen } from '@/lib/pm/comment-email/switch';
 import { commentTokenFor, commentTokenHash, mintCommentAddressId } from '@/lib/pm/comment-email/token';
 import { commentAddress } from '@/lib/pm/intake/email/address';
 import { pmIntakeEmailDomain } from '@/lib/pm/intake/email/switch';
-import { mentionIdsOf } from '@/lib/pm/mention-token';
+import { agentIdsOf, mentionIdsOf } from '@/lib/pm/mention-token';
 
 import { itemTextFromStored } from './item-text';
 
@@ -43,8 +44,12 @@ async function textOf(db: PrismaTx, ctx: RequestContext, workItemId: string, com
     const ids = mentionIdsOf(document);
     const active = await PmMemberRepository.activeUserIds(db, ctx, ids);
     const contacts = await PmMemberRepository.contactsOf(db, ctx, [...active]);
+    const agents = await readModuleAgentNames(db, ctx, agentIdsOf(document));
     const t = await workspaceTranslator(await readWorkspaceLocale(db, ctx.tenantId), 'modules.pm.emails.notice');
-    return commentEmailText(document, (id) => contacts.get(id)?.name || contacts.get(id)?.email || t('commented.unknownPerson'));
+    return commentEmailText(document, {
+        person: (id) => contacts.get(id)?.name || contacts.get(id)?.email || t('commented.unknownPerson'),
+        agent: (id) => agents.get(id) ?? t('commented.unknownAgent'),
+    });
 }
 
 /**
