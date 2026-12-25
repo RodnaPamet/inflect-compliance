@@ -2,7 +2,10 @@
  * `@` in the PM module's item-text editor (Islestone module A12d; Islestone's
  * `PersonSuggestion` and `findPeople`, same licensor): typing `@` lists the
  * people a mention may name, filtered as the person types; choosing one puts
- * a `personMention` node holding their id in the text.
+ * a `personMention` node holding their id in the text. After the people come the
+ * agents a new comment on a work item may ask (6.3d), whose node is an
+ * `agentMention`; `onOpen` says that the list is wanted, so what it offers is
+ * read then, and `refind` looks again once it is there.
  *
  * Islestone draws this from `@tiptap/suggestion`, which this repository does
  * not carry, so the plugin is written here on ProseMirror's own state: the
@@ -12,12 +15,14 @@
  * text box names the list and its selected person for a screen reader.
  */
 import { Extension, type Editor } from '@tiptap/react';
+import type { Node as PMNode } from '@tiptap/pm/model';
 import { Plugin, PluginKey, type EditorState } from '@tiptap/pm/state';
 
-/** One person the `@` list offers. */
+/** One person the `@` list offers, or an agent. */
 export interface PersonOption {
     id: string;
     label: string;
+    agent?: boolean;
 }
 
 /** What the `@` list draws. */
@@ -34,11 +39,14 @@ export interface PersonPickState {
 export interface PersonSuggestionOptions {
     /** The list's element id, which its options' ids begin with. */
     listId: string;
-    find: (query: string) => readonly PersonOption[];
+    /** Whom to offer for what is written after the `@`, in the text as it stands; the agents last. */
+    find: (query: string, doc: PMNode) => readonly PersonOption[];
     onState: (state: PersonPickState | null) => void;
+    /** The person wrote an `@`, whether or not anybody is found yet. */
+    onOpen: () => void;
 }
 
-/** At most this many people the list offers. */
+/** At most this many people the list offers, and as many agents. */
 const PEOPLE_SHOWN = 8;
 /** A query longer than this is no name. */
 const QUERY_MAX = 60;
@@ -78,10 +86,15 @@ interface PickPluginState {
     closedAt: number | null;
 }
 
-type PickMeta = { select: number } | { close: true };
+type PickMeta = { select: number } | { close: true } | { refind: true };
 
 const pickKey = new PluginKey<PickPluginState>('pmPersonSuggestion');
 const EMPTY: PickPluginState = { picking: null, closedAt: null };
+
+/** Look again for the open list, when whom it may offer has changed. */
+export function refind(editor: Editor): void {
+    if (pickKey.getState(editor.state)?.picking) editor.view.dispatch(editor.state.tr.setMeta(pickKey, { refind: true } satisfies PickMeta));
+}
 
 function pickingOf(state: EditorState, find: PersonSuggestionOptions['find']): Picking | null {
     const { selection } = state;
@@ -91,18 +104,21 @@ function pickingOf(state: EditorState, find: PersonSuggestionOptions['find']): P
     // A leaf (a mention, a line break) stands for one character, so an offset in the text is one in the block.
     const found = mentionQueryAt($from.parent.textBetween(0, $from.parentOffset, undefined, '\n'));
     if (!found) return null;
-    return { from: $from.start() + found.at, to: $from.pos, items: find(found.query), selected: 0 };
+    return { from: $from.start() + found.at, to: $from.pos, items: find(found.query, state.doc), selected: 0 };
 }
+
+/** The option selected before, or the last one there now is. */
+const within = (items: readonly PersonOption[], selected: number) => Math.min(selected, Math.max(items.length - 1, 0));
 
 export const PersonSuggestion = Extension.create<PersonSuggestionOptions>({
     name: 'pmPersonSuggestion',
 
     addOptions() {
-        return { listId: 'pm-people', find: () => [], onState: () => undefined };
+        return { listId: 'pm-people', find: () => [], onState: () => undefined, onOpen: () => undefined };
     },
 
     addProseMirrorPlugins() {
-        const { listId, find, onState } = this.options;
+        const { listId, find, onState, onOpen } = this.options;
         const editor: Editor = this.editor;
         const shown = (state: EditorState): Picking | null => {
             const picking = pickKey.getState(state)?.picking ?? null;
@@ -116,7 +132,7 @@ export const PersonSuggestion = Extension.create<PersonSuggestionOptions>({
                 .chain()
                 .focus()
                 .insertContentAt({ from: picking.from, to: picking.to }, [
-                    { type: 'personMention', attrs: { id: person.id } },
+                    { type: person.agent ? 'agentMention' : 'personMention', attrs: { id: person.id } },
                     { type: 'text', text: ' ' },
                 ])
                 .run();
@@ -131,13 +147,17 @@ export const PersonSuggestion = Extension.create<PersonSuggestionOptions>({
                     apply(tr, prev, _before, state) {
                         const meta = tr.getMeta(pickKey) as PickMeta | undefined;
                         if (meta && 'close' in meta) return { picking: null, closedAt: prev.picking?.from ?? null };
+                        if (meta && 'refind' in meta) {
+                            const again = prev.picking && pickingOf(state, find);
+                            return again && prev.picking ? { ...prev, picking: { ...again, selected: within(again.items, prev.picking.selected) } } : prev;
+                        }
                         if (meta) return prev.picking ? { ...prev, picking: { ...prev.picking, selected: meta.select } } : prev;
                         if (!tr.docChanged && !tr.selectionSet) return prev;
                         const closedAt = prev.closedAt === null ? null : tr.mapping.map(prev.closedAt);
                         const picking = pickingOf(state, find);
                         if (!picking) return EMPTY;
                         if (picking.from === closedAt) return { picking: null, closedAt };
-                        const selected = prev.picking?.from === picking.from ? Math.min(prev.picking.selected, Math.max(picking.items.length - 1, 0)) : 0;
+                        const selected = prev.picking?.from === picking.from ? within(picking.items, prev.picking.selected) : 0;
                         return { picking: { ...picking, selected }, closedAt: null };
                     },
                 },
@@ -171,8 +191,12 @@ export const PersonSuggestion = Extension.create<PersonSuggestionOptions>({
                 },
                 view: () => {
                     let last: Picking | null = null;
+                    let open = false;
                     return {
                         update(view) {
+                            const wasOpen = open;
+                            open = !!pickKey.getState(view.state)?.picking;
+                            if (open && !wasOpen) onOpen();
                             const picking = shown(view.state);
                             if (picking === last) return;
                             last = picking;
