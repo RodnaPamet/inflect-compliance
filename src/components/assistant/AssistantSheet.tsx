@@ -56,12 +56,13 @@ import { AnswerText, linkedRecords } from './answer-links';
 import { AssistantStarters } from './AssistantStarters';
 import { useAssistantOpen, type AssistantDraft } from './assistant-open-context';
 import { useAssistantPageContext } from './assistant-page-context';
-import { MODULE_RECORDS } from './module-records';
+import { MODULE_RECORDS, MODULE_SUGGESTIONS } from './module-records';
 import {
     historyTurnOf,
     isHistoryEligible,
     useAssistantStream,
     type AssistantTurn,
+    type AssistantTurnState,
 } from './use-assistant-stream';
 import { useAssistantWords } from './use-assistant-words';
 
@@ -366,6 +367,47 @@ function useCoarsePointer(): boolean {
     );
 }
 
+/** Which note, and which module's card, a turn's proposals get: a module's own card shows its queued ones, by id. */
+function proposalsOnScreen(proposals: AssistantTurnState['proposals']) {
+    const queued = proposals.filter((p) => p.status === 'PENDING');
+    const modules = [...new Set(queued.flatMap((p) => p.module ?? []))];
+    const cards = modules.flatMap((module) => {
+        // Absent for a module this build does not know, from a newer server.
+        const Card = MODULE_SUGGESTIONS[module];
+        return Card ? [{ module, Card, ids: queued.flatMap((p) => (p.module === module ? [p.id] : [])) }] : [];
+    });
+    return {
+        cards,
+        queued: queued.some((p) => !cards.some((c) => c.module === p.module)),
+        withheld: queued.length < proposals.length,
+    };
+}
+
+/** That something waits in the review queue, and the way there. */
+function QueuedProposal({ href }: { href: string }) {
+    const t = useTranslations('assistant');
+    return (
+        <div
+            className="flex flex-col gap-1 rounded-md border border-border-subtle bg-bg-subtle p-3"
+            data-testid="assistant-proposal-queued"
+        >
+            <p className="text-sm font-medium text-content-emphasis">{t('proposalQueued')}</p>
+            <p className="text-xs text-content-muted">{t('proposalQueuedDescription')}</p>
+            {/* A PRODUCT-authored link, not one derived from model text, so it
+                does not go through the nav route table, which exists to
+                constrain what the MODEL may name. `/agents/proposals` is the
+                real queue; `/agent-proposals` is a redirect shim. */}
+            <a
+                href={href}
+                className="inline-flex items-center gap-1 text-xs text-content-default underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-focus"
+            >
+                {t('openReviewQueue')}
+                <ArrowRight className="h-3 w-3" aria-hidden="true" />
+            </a>
+        </div>
+    );
+}
+
 /** One question and everything that came back for it. */
 function AssistantTurnView({
     turn,
@@ -386,6 +428,7 @@ function AssistantTurnView({
     const live = state.phase !== 'idle' && state.phase !== 'done';
     // The same lists while the turn is unchanged: the module's card reads by them.
     const linked = useMemo(() => state.records.map((r) => ({ module: r.module, records: linkedRecords(r, tenantHref) })), [state.records, tenantHref]);
+    const proposed = useMemo(() => proposalsOnScreen(state.proposals), [state.proposals]);
 
     return (
         <div className="flex flex-col gap-default">
@@ -470,49 +513,36 @@ function AssistantTurnView({
 
                     {/* ── A QUARANTINED PROPOSAL IS NEVER "QUEUED" (#3847) ──
                         The server's prose already says this, and the UI must
-                        not undo it. Keyed on the STATUS rather than on the
-                        presence of a proposal: "we have a proposal" and "it
+                        not undo it. Keyed on each one's STATUS rather than on
+                        the presence of a proposal: "we have a proposal" and "it
                         reached the queue" are different facts. Anything that is
                         not explicitly QUARANTINED still has to EARN the queued
-                        label, so the check is for the pending state by name
-                        and not a negation. An earlier turn keeps its label as
-                        the conversation scrolls. */}
-                    {state.proposal !== null ? (
-                        state.proposal.status === 'PENDING' ? (
-                            <div
-                                className="flex flex-col gap-1 rounded-md border border-border-subtle bg-bg-subtle p-3"
-                                data-testid="assistant-proposal-queued"
-                            >
-                                <p className="text-sm font-medium text-content-emphasis">{t('proposalQueued')}</p>
-                                <p className="text-xs text-content-muted">{t('proposalQueuedDescription')}</p>
-                                {/* A PRODUCT-authored link, not one derived from
-                                    model text — so it does not go through the
-                                    nav route table, which exists to constrain
-                                    what the MODEL may name. `/agents/proposals`
-                                    is the real queue; `/agent-proposals` is a
-                                    redirect shim. */}
-                                <a
-                                    href={tenantHref('/agents/proposals')}
-                                    className="inline-flex items-center gap-1 text-xs text-content-default underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-focus"
-                                >
-                                    {t('openReviewQueue')}
-                                    <ArrowRight className="h-3 w-3" aria-hidden="true" />
-                                </a>
-                            </div>
-                        ) : (
-                            <div
-                                className="flex flex-col gap-1 rounded-md border border-border-subtle bg-bg-muted p-3"
-                                data-testid="assistant-proposal-quarantined"
-                            >
-                                <p className="text-sm font-medium text-content-emphasis">
-                                    {t('proposalQuarantined')}
-                                </p>
-                                <p className="text-xs text-content-muted">{t('proposalQuarantinedDescription')}</p>
-                                {/* No link to the review queue. It is not
-                                    there, and offering the link would imply it
-                                    is. */}
-                            </div>
-                        )
+                        label, so `proposalsOnScreen` checks for the pending
+                        state by name and not by a negation. An earlier turn
+                        keeps its label as the conversation scrolls.
+
+                        ── A MODULE'S OWN IS DECIDED HERE (Islestone module 6.4c) ──
+                        By its card, which reads what each would change as the
+                        person who asked. Everything else is decided in the
+                        review queue, and so is a module's where its card cannot
+                        be had: the same note stands in its place. */}
+                    {proposed.cards.map(({ module, ids, Card }) => (
+                        <Card key={module} ids={ids} onFollow={onFollow} fallback={<QueuedProposal href={tenantHref('/agents/proposals')} />} />
+                    ))}
+                    {proposed.queued ? <QueuedProposal href={tenantHref('/agents/proposals')} /> : null}
+                    {proposed.withheld ? (
+                        <div
+                            className="flex flex-col gap-1 rounded-md border border-border-subtle bg-bg-muted p-3"
+                            data-testid="assistant-proposal-quarantined"
+                        >
+                            <p className="text-sm font-medium text-content-emphasis">
+                                {t('proposalQuarantined')}
+                            </p>
+                            <p className="text-xs text-content-muted">{t('proposalQuarantinedDescription')}</p>
+                            {/* No link to the review queue. It is not
+                                there, and offering the link would imply it
+                                is. */}
+                        </div>
                     ) : null}
 
                     {/* ── WHAT IT NAMES, DRAWN BY THE MODULE (Islestone module 6.4b) ──
