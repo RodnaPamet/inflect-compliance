@@ -255,6 +255,7 @@ page	pm/projects/[projectKey]/milestones	-	REFUSE	REFUSE	REFUSE
 page	pm/projects/[projectKey]/milestones/[milestoneId]	-	REFUSE	REFUSE	REFUSE
 page	pm/projects/[projectKey]/pages	-	REFUSE	REFUSE	REFUSE
 page	pm/projects/[projectKey]/recipient-lists	-	REFUSE	REFUSE	REFUSE
+page	pm/projects/[projectKey]/status	-	REFUSE	REFUSE	REFUSE
 page	pm/roadmap	-	REFUSE	REFUSE	REFUSE
 page	pm/roadmap/goals	-	REFUSE	REFUSE	REFUSE
 page	pm/roadmap/goals/[goalId]	-	REFUSE	REFUSE	REFUSE
@@ -1789,6 +1790,7 @@ api	pm/projects/[projectId]/recipient-lists/[listId]/archive	POST	REFUSE	REFUSE	
 api	pm/projects/[projectId]/recipient-lists/[listId]/members	PUT	REFUSE	REFUSE	REFUSE
 api	pm/projects/[projectId]/recipient-lists/[listId]/members	PATCH	REFUSE	REFUSE	REFUSE
 api	pm/projects/[projectId]/restore	POST	REFUSE	REFUSE	REFUSE
+api	pm/projects/[projectId]/status	GET	REFUSE	REFUSE	REFUSE
 api	pm/projects/[projectId]/token-budget	GET	REFUSE	REFUSE	REFUSE
 api	pm/projects/[projectId]/token-budget	PUT	REFUSE	REFUSE	REFUSE
 api	pm/projects/[projectId]/type-fields	GET	REFUSE	REFUSE	REFUSE

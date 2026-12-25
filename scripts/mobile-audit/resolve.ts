@@ -199,6 +199,7 @@ export const RESOLVERS: Readonly<Record<string, Resolver>> = {
     [`${T}/pm/cycles/[cycleId]`]: inPm('cycleId', 'PM cycle', ({ db, tenantId }) => db.cycle.findFirst({ where: { tenantId }, orderBy: OLDEST, select: { id: true } })),
     [`${T}/pm/projects/[projectKey]`]: pmProject,
     [`${T}/pm/projects/[projectKey]/recipient-lists`]: pmProject,
+    [`${T}/pm/projects/[projectKey]/status`]: pmProject,
     [`${T}/pm/projects/[projectKey]/milestones`]: pmProject,
     [`${T}/pm/projects/[projectKey]/milestones/[milestoneId]`]: async (c): Promise<ResolverResult> => {
         const project = await pmProjectRow(c);

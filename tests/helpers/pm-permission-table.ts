@@ -171,6 +171,7 @@ const ROUTES_BY_KEY: Readonly<Record<string, readonly string[]>> = {
         'GET POST dashboards',
         'GET PATCH DELETE dashboards/[dashboardId]',
         'PUT dashboards/[dashboardId]/widgets',
+        'GET projects/[projectId]/status',
     ],
     'pm_automations.manage': [
         'PATCH automation-executions/[executionId]',
