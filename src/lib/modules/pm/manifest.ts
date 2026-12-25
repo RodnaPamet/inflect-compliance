@@ -182,6 +182,7 @@ export const PM_MANIFEST: GrantedModuleManifest = {
         'pm/intake/requests/[requestId]/snooze',
         'pm/intake/requests/[requestId]/move',
         'pm/intake/requests/[requestId]/reopen',
+        'pm/intake/requests/[requestId]/similar',
         'pm/projects/[projectId]/item-templates/[templateId]',
         'pm/projects/[projectId]/milestones',
         'pm/projects/[projectId]/milestones/[milestoneId]',
