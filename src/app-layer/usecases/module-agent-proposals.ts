@@ -33,11 +33,10 @@ import { isProposalExpired } from '@/lib/agentic/proposal-expiry';
 import type { PrismaTx } from '@/lib/db-context';
 import { ConflictError, notFound } from '@/lib/errors/types';
 import type { ModuleProposalDecision, ModuleProposalReview, ModuleProposalState, ModuleProposalView } from '@/lib/modules/agent-proposal-view';
-import { moduleProposalAction } from '@/lib/modules/agent-proposals';
 import type { GrantedModuleId } from '@/lib/modules/gate';
 import { mayReadAgentActivity } from '@/lib/permissions';
 
-import { moduleProposalDiff } from './agent-proposal-diff';
+import { moduleProposalDiff, moduleProposalsShown, readModulePayload } from './agent-proposal-diff';
 
 /** Proposals one read answers for; a page's sessions name fewer. */
 export const MODULE_PROPOSALS_MAX = 1000;
@@ -78,12 +77,7 @@ function stateOf(row: { status: string; expiresAt: Date | null }, now: Date): Mo
 
 /** A stored payload as the module's own schema reads it, or null for one this build cannot read. */
 function storedOf(row: { sourceModule: string | null; moduleAction: string | null; payloadJson: string }): Record<string, unknown> | null {
-    try {
-        const read = moduleProposalAction(row.sourceModule, row.moduleAction)?.storedSchema.safeParse(JSON.parse(row.payloadJson));
-        return read?.success ? read.data : null;
-    } catch {
-        return null;
-    }
+    return readModulePayload(row)?.stored ?? null;
 }
 
 /** Of these proposals' stored payloads, those whose records the reader may see. The module's own rule, in the caller's transaction. */
@@ -195,10 +189,11 @@ async function reviewsOf(db: PrismaTx, ctx: RequestContext, module: GrantedModul
         return stored ? [[r.id, { id: r.id, action: r.moduleAction ?? '', stored }] as const] : [];
     }));
     const seen = await isSeen([...read.values()]);
+    const shown = await moduleProposalsShown(db, ctx, rows.filter((r) => seen.has(r.id)));
 
     return new Map(
         rows.map((r): [string, ModuleProposalReview] => {
-            const diff = moduleProposalDiff(r);
+            const diff = moduleProposalDiff(r, shown);
             const signers = signatures.filter((s) => s.proposalId === r.id).map((s) => s.approverUserId);
             // One this build cannot read names nothing it could show: the diff says that, and nobody can approve it.
             const withheld =
@@ -223,6 +218,34 @@ async function reviewsOf(db: PrismaTx, ctx: RequestContext, module: GrantedModul
                     expiresAt: r.expiresAt,
                 },
             ];
+        }),
+    );
+}
+
+/**
+ * What an agent proposed, of these proposals of one action of `module`: which
+ * agent, and the payload as the module's schema reads it, for a page of the
+ * module that says where a record came from. It names records, so the module
+ * shows a reader only what its own reads answer them. One of another action, or
+ * that this build cannot read, is absent.
+ */
+export async function readProposedByAgents(
+    db: PrismaTx,
+    ctx: RequestContext,
+    of: { readonly module: GrantedModuleId; readonly action: string },
+    ids: readonly string[],
+): Promise<Map<string, { agentId: string | null; stored: Record<string, unknown> }>> {
+    const wanted = [...new Set(ids)].slice(0, MODULE_PROPOSALS_MAX);
+    if (wanted.length === 0) return new Map();
+    const rows = await db.agentProposal.findMany({
+        where: { tenantId: ctx.tenantId, id: { in: wanted }, sourceModule: of.module, moduleAction: of.action },
+        select: { id: true, agentId: true, sourceModule: true, moduleAction: true, payloadJson: true },
+        take: wanted.length,
+    });
+    return new Map(
+        rows.flatMap((row) => {
+            const stored = storedOf(row);
+            return stored ? [[row.id, { agentId: row.agentId, stored }] as const] : [];
         }),
     );
 }
