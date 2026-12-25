@@ -3,13 +3,14 @@
  * (`FilterProvider`, `FilterToolbar`) (Islestone module A3; Islestone's
  * `filter-defs.ts`, same licensor, cut to A2's filters and A5c's custom
  * fields). EVERY option comes
- * from the server page's configuration or the member roster, never from the
- * loaded rows: with cursor pages the loaded rows are a subset, and an option
+ * from the server page's configuration, the member roster or the agents in use,
+ * never from the loaded rows: with cursor pages the loaded rows are a subset, and an option
  * list built from them would shrink as pages load.
  */
-import { CalendarDays, CircleDot, ClipboardCheck, Flag, Folder, Goal, Hourglass, Layers, ListChecks, Milestone, Repeat, Shapes, Tag, UserCheck } from 'lucide-react';
+import { Bot, CalendarDays, CircleDot, ClipboardCheck, Flag, Folder, Goal, Hourglass, Layers, ListChecks, Milestone, Repeat, Shapes, Tag, UserCheck } from 'lucide-react';
 
 import { createFilterDefs, type FilterDefInput } from '@/components/ui/filter';
+import type { DelegateInUse } from '@/lib/pm/delegate/types';
 import { customFieldFilterKey, NO_VALUE } from '@/lib/pm/work-items/custom-fields';
 import { WORKFLOW_STATE_CATEGORIES, type Member } from '@/lib/pm/work-items/types';
 
@@ -17,7 +18,7 @@ import type { WorkConfigIndex } from './data/use-work-config';
 import { PRIORITY_ORDER } from './presentation';
 
 /** Every key the list reads from the URL. */
-export const WORK_ITEM_FILTER_KEYS = ['stateCategory', 'stateId', 'priority', 'typeId', 'labelId', 'assigneeId', 'projectId', 'cycleId', 'milestoneId', 'waitingOnId', 'reviewerId', 'goalId', 'initiativeId', 'due'] as const;
+export const WORK_ITEM_FILTER_KEYS = ['stateCategory', 'stateId', 'priority', 'typeId', 'labelId', 'assigneeId', 'projectId', 'cycleId', 'milestoneId', 'waitingOnId', 'reviewerId', 'delegate', 'goalId', 'initiativeId', 'due'] as const;
 export type WorkItemFilterKey = (typeof WORK_ITEM_FILTER_KEYS)[number];
 
 type Translate = (key: string, values?: Record<string, string | number>) => string;
@@ -35,7 +36,7 @@ export interface FilterScope {
     fixedMilestone?: boolean;
 }
 
-export function workItemFilterDefsInput(config: WorkConfigIndex, members: readonly Member[], scope: FilterScope, t: Translate): Record<string, FilterDefInput> {
+export function workItemFilterDefsInput(config: WorkConfigIndex, members: readonly Member[], delegates: readonly DelegateInUse[], scope: FilterScope, t: Translate): Record<string, FilterDefInput> {
     const defs: Record<string, FilterDefInput> = {
         stateCategory: {
             label: t('filters.category'),
@@ -86,6 +87,17 @@ export function workItemFilterDefsInput(config: WorkConfigIndex, members: readon
         icon: ClipboardCheck,
         multiple: true,
         options: members.map((m) => ({ value: m.id, label: m.name?.trim() || m.email })),
+    };
+    // 6.3b: the agent an item is handed to, from the agents items name now.
+    defs.delegate = {
+        label: t('filters.delegate'),
+        icon: Bot,
+        multiple: true,
+        options: [
+            { value: 'any', label: t('filters.anyDelegate') },
+            { value: 'none', label: t('filters.noDelegate') },
+            ...delegates.map((a) => ({ value: a.id, label: a.name ?? t('delegateList.removedAgent') })),
+        ],
     };
     if (!scope.projectId) {
         defs.projectId = { label: t('filters.project'), icon: Folder, multiple: true, options: config.projects.map((p) => ({ value: p.id, label: p.name })) };
@@ -177,6 +189,6 @@ export function workItemFilterDefsInput(config: WorkConfigIndex, members: readon
     return defs;
 }
 
-export function buildWorkItemFilterDefs(config: WorkConfigIndex, members: readonly Member[], scope: FilterScope, t: Translate) {
-    return createFilterDefs(workItemFilterDefsInput(config, members, scope, t));
+export function buildWorkItemFilterDefs(config: WorkConfigIndex, members: readonly Member[], delegates: readonly DelegateInUse[], scope: FilterScope, t: Translate) {
+    return createFilterDefs(workItemFilterDefsInput(config, members, delegates, scope, t));
 }

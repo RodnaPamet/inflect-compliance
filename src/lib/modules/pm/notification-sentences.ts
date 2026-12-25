@@ -10,8 +10,8 @@
  * a watched item's bell may carry the `en` message `stock.pmDetail.<phrase>`
  * (`tests/unit/pm/notification-sentences.test.ts` holds them equal).
  *
- * A bell names the item's key and title, a state, a date, a cycle, a milestone
- * or a review step: never a description's, a comment's, a response's or a returned timesheet's text, which are encrypted
+ * A bell names the item's key and title, a state, a date, a cycle, a milestone,
+ * a review step or an agent: never a description's, a comment's, a response's, an agent session's or a returned timesheet's text, which are encrypted
  * at rest while a notification row is not. Nor a time off's type.
  *
  * Client-safe.
@@ -78,6 +78,24 @@ export const PM_BELLS = sentences({
         body: 'Your email reply to {label} could not be posted. No text was found above the quoted email.',
     },
     PM_WORK_ITEM_WATCH_UPDATE: { type: 'PM_WORK_ITEM_WATCH_UPDATE', title: 'Watched work item updated', body: '{label}: {detail}' },
+    // An agent session on an item (6.3b): which agent, on what and who, never a word either side wrote. `_UNNAMED`: the agent left the register, so it has no name to say.
+    PM_DELEGATE_STARTED: { type: 'PM_DELEGATE_STARTED', title: 'Your work item was handed to an agent', body: '{who} handed {label} to the agent {agent}.' },
+    PM_DELEGATE_STARTED_UNNAMED: { type: 'PM_DELEGATE_STARTED', title: 'Your work item was handed to an agent', body: '{who} handed {label} to an agent.' },
+    PM_DELEGATE_QUESTION: { type: 'PM_DELEGATE_QUESTION', title: 'An agent has a question', body: 'The agent {agent} asks something about {label}.' },
+    PM_DELEGATE_QUESTION_UNNAMED: { type: 'PM_DELEGATE_QUESTION', title: 'An agent has a question', body: 'An agent asks something about {label}.' },
+    // Its end: one title, so one switch; the words say why. Agent and item stand apart by more than "on", which a title may hold itself.
+    PM_DELEGATE_ENDED_FINISHED: { type: 'PM_DELEGATE_ENDED', title: 'Agent session ended', body: 'The agent {agent} finished its work on {label}.' },
+    PM_DELEGATE_ENDED_FINISHED_UNNAMED: { type: 'PM_DELEGATE_ENDED', title: 'Agent session ended', body: 'An agent finished its work on {label}.' },
+    PM_DELEGATE_ENDED_FAILED: { type: 'PM_DELEGATE_ENDED', title: 'Agent session ended', body: 'The agent {agent} could not finish its work on {label}.' },
+    PM_DELEGATE_ENDED_FAILED_UNNAMED: { type: 'PM_DELEGATE_ENDED', title: 'Agent session ended', body: 'An agent could not finish its work on {label}.' },
+    PM_DELEGATE_ENDED_SILENT: { type: 'PM_DELEGATE_ENDED', title: 'Agent session ended', body: 'The agent {agent} showed no activity, so its work on {label} has ended.' },
+    PM_DELEGATE_ENDED_SILENT_UNNAMED: { type: 'PM_DELEGATE_ENDED', title: 'Agent session ended', body: 'An agent showed no activity, so its work on {label} has ended.' },
+    PM_DELEGATE_ENDED_STOPPED: { type: 'PM_DELEGATE_ENDED', title: 'Agent session ended', body: 'The agent {agent} was stopped or is no longer active, so its work on {label} has ended.' },
+    PM_DELEGATE_ENDED_STOPPED_UNNAMED: { type: 'PM_DELEGATE_ENDED', title: 'Agent session ended', body: 'An agent was stopped or is no longer active, so its work on {label} has ended.' },
+    PM_DELEGATE_ENDED_STARTER: { type: 'PM_DELEGATE_ENDED', title: 'Agent session ended', body: 'The agent {agent} stopped working on {label}: whoever handed it over may no longer hand work to agents.' },
+    PM_DELEGATE_ENDED_STARTER_UNNAMED: { type: 'PM_DELEGATE_ENDED', title: 'Agent session ended', body: 'An agent stopped working on {label}: whoever handed it over may no longer hand work to agents.' },
+    PM_DELEGATE_ENDED_PERSON: { type: 'PM_DELEGATE_ENDED', title: 'Agent session ended', body: '{who} stopped the agent {agent} from working on {label}.' },
+    PM_DELEGATE_ENDED_PERSON_UNNAMED: { type: 'PM_DELEGATE_ENDED', title: 'Agent session ended', body: '{who} stopped an agent from working on {label}.' },
     // A page (A26a): who, and which page, never its text (Islestone's decision 130).
     PM_PAGE_MENTIONED: { type: 'PM_PAGE_MENTIONED', title: 'You were mentioned on a page', body: '{who} mentioned you on "{page}".' },
     // A comment on a watched page (A26b): one type, so one switch; the words tell a reply apart.
@@ -161,7 +179,7 @@ export function checklistRecordLabel(record: { name: string | null; checklistNam
     return name ? `"${name}" (${record.checklistName}, ${record.projectName})` : `${record.checklistName} (${record.projectName})`;
 }
 
-/** An item a bell may no longer name (A38a): it is gone, or the person no longer sees it. */
+/** An item a bell may no longer name (A38a): it is gone, or the person no longer sees it. Also how an email that names the item apart says a bell's sentence (6.3b). */
 export const A_WORK_ITEM = 'a work item';
 
 /**

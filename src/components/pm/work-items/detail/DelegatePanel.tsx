@@ -1,0 +1,187 @@
+'use client';
+
+/**
+ * A PM work item's agent sessions on its Overview (Islestone module 6.3b;
+ * Islestone's ADR 0003): the session at work, or the last one, with everything
+ * the agent and people wrote in it, in order; a box to answer it; stopping it,
+ * handing the item over again, taking the agent off; and the earlier sessions.
+ *
+ * An agent's words are shown as text, never as markup, and its name stands
+ * beside each. What the reader may do is the server's answer (`affordances`).
+ * An item no agent ever worked on shows nothing. `LazyDelegatePanel` in the
+ * detail loads it apart from the page.
+ */
+import { Heading } from '@inflect/ui/components/ui/typography';
+import { formatDateTime } from '@inflect/ui/lib/format-date';
+import { useTranslations } from 'next-intl';
+import Link from 'next/link';
+import { useId, useState, type FormEvent } from 'react';
+
+import { Button } from '@/components/ui/button';
+import { FormField } from '@/components/ui/form-field';
+import { ShadedRow } from '@/components/ui/shaded-row';
+import { Textarea } from '@/components/ui/textarea';
+import { mayReadAgentActivity } from '@/lib/permissions';
+import { DELEGATE_LIMITS, type DelegateEntryDto, type DelegateSessionDto, type LiveDelegateStatus } from '@/lib/pm/delegate/types';
+import { isClosedCategory } from '@/lib/pm/work-items/field-sets';
+import type { WorkItemDetailData } from '@/lib/pm/work-items/types';
+import { usePermissions, useTenantHref } from '@/lib/tenant-context-provider';
+
+import { DelegateMark } from '../badges';
+import { useDelegateWrites, useWorkItemDelegate, type DelegateWriteResult } from '../data/use-delegate';
+import { memberLabel, useMembers, useWorkConfig } from '../data/use-work-config';
+import { HandOverDialog } from './HandOverDialog';
+
+function useNames() {
+    const tNames = useTranslations('modules.pm.workItems');
+    const { byId } = useMembers();
+    return {
+        person: (userId: string | null) => (userId ? memberLabel(byId.get(userId)) : null) ?? tNames('detail.formerMember'),
+        agent: (session: DelegateSessionDto) => session.agent.name ?? tNames('delegateList.removedAgent'),
+    };
+}
+
+/** One entry: who wrote it, what it is, when, and its text. */
+function Entry({ entry, session }: { entry: DelegateEntryDto; session: DelegateSessionDto }) {
+    const tEntry = useTranslations('modules.pm.workItems.delegate');
+    const names = useNames();
+    const tenantHref = useTenantHref();
+    const mayOpenProposal = mayReadAgentActivity(usePermissions().admin);
+    return (
+        <ShadedRow as="li" padding="sm" className="space-y-1">
+            <p className="flex flex-wrap gap-tight text-xs text-content-muted">
+                <span className="font-medium text-content-default">{entry.authorUserId ? names.person(entry.authorUserId) : names.agent(session)}</span>
+                {entry.kind !== 'PROMPT' && <span>{tEntry(`kind.${entry.kind}`)}</span>}
+                <span>{formatDateTime(entry.createdAt)}</span>
+            </p>
+            <p className="wrap-anywhere whitespace-pre-wrap text-sm">{entry.text}</p>
+            {entry.proposalId &&
+                (mayOpenProposal ? (
+                    <Link href={tenantHref(`/agents/proposals?proposal=${encodeURIComponent(entry.proposalId)}`)} className="text-sm underline">
+                        {tEntry('openProposal')}
+                    </Link>
+                ) : (
+                    <p className="text-xs text-content-muted">{tEntry('withProposal')}</p>
+                ))}
+        </ShadedRow>
+    );
+}
+
+function Entries({ session }: { session: DelegateSessionDto }) {
+    const tEntries = useTranslations('modules.pm.workItems.delegate');
+    const names = useNames();
+    return (
+        <>
+            {session.earlierEntries > 0 && <p className="text-xs text-content-muted">{tEntries('earlierEntries', { count: session.earlierEntries })}</p>}
+            {session.entries.length > 0 && (
+                <ol className="space-y-tight" aria-label={tEntries('entriesOf', { agent: names.agent(session) })}>
+                    {session.entries.map((entry) => (
+                        <Entry key={entry.id} entry={entry} session={session} />
+                    ))}
+                </ol>
+            )}
+        </>
+    );
+}
+
+/** The answer to a question, or a further word. The text stays in the box until it is sent. */
+function MessageForm({ asked, onSend }: { asked: boolean; onSend: (text: string) => Promise<DelegateWriteResult> }) {
+    const tForm = useTranslations('modules.pm.workItems.delegate');
+    const [text, setText] = useState('');
+    const [error, setError] = useState<string | null>(null);
+    const [sending, setSending] = useState(false);
+    const submit = async (e: FormEvent) => {
+        e.preventDefault();
+        if (!text.trim()) return;
+        setSending(true);
+        const failure = await onSend(text);
+        setSending(false);
+        setError(failure);
+        if (!failure) setText('');
+    };
+    return (
+        <form onSubmit={submit} className="space-y-tight">
+            <FormField label={asked ? tForm('answer') : tForm('message')}>
+                <Textarea id="pm-delegate-message" rows={3} maxLength={DELEGATE_LIMITS.entryText} value={text} onChange={(e) => setText(e.target.value)} />
+            </FormField>
+            {error && (
+                <p role="alert" className="text-sm text-content-error">
+                    {error}
+                </p>
+            )}
+            <Button id="pm-delegate-send-btn" type="submit" variant={asked ? 'primary' : 'secondary'} size="sm" text={tForm('send')} disabled={!text.trim()} loading={sending} />
+        </form>
+    );
+}
+
+export function DelegatePanel({ item }: { item: WorkItemDetailData }) {
+    const tPanel = useTranslations('modules.pm.workItems.delegate');
+    const { data, error } = useWorkItemDelegate(item.id);
+    const writes = useDelegateWrites(item.id);
+    const names = useNames();
+    const mayAssign = useWorkConfig().affordances.assign;
+    const headingId = useId();
+    const [handingOver, setHandingOver] = useState(false);
+
+    const [latest, ...earlier] = data?.sessions ?? [];
+    if (!latest) return error && item.delegate ? <p role="alert">{tPanel('loadFailed')}</p> : null;
+
+    const { delegate, affordances } = data!;
+    const live = latest.endedAt === null;
+    const asks = latest.status === 'AWAITING_INPUT';
+    const endLine = (s: DelegateSessionDto) => (s.endReason ? tPanel(`ended.${s.endReason}`, { date: formatDateTime(s.endedAt), who: names.person(s.endedByUserId) }) : '');
+    const mayHandOverAgain = !live && affordances.delegate && delegate?.ready === true && !isClosedCategory(item.stateCategory);
+
+    return (
+        <section aria-labelledby={headingId} className="space-y-default" data-testid="pm-delegate-panel">
+            <div className="space-y-tight">
+                <Heading level={3} as="h2" id={headingId}>
+                    {tPanel('title')}
+                </Heading>
+                <div className="text-sm">
+                    <DelegateMark delegate={{ agentId: latest.agent.id, name: latest.agent.name, status: live ? (latest.status as LiveDelegateStatus) : null }} />
+                </div>
+                <p className="text-xs text-content-muted">{tPanel('handedOver', { who: names.person(latest.startedByUserId), date: formatDateTime(latest.createdAt) })}</p>
+                {!live && <p className="text-sm text-content-muted">{endLine(latest)}</p>}
+                {!live && delegate && !delegate.ready && <p className="text-sm text-content-muted">{tPanel('notReady')}</p>}
+                {asks && (
+                    <p role="status" className="text-sm text-content-warning">
+                        {tPanel('waits', { agent: names.agent(latest) })}
+                    </p>
+                )}
+            </div>
+            <Entries session={latest} />
+            {live && affordances.steer && <MessageForm key={latest.id} asked={asks} onSend={writes.send} />}
+            <div className="flex flex-wrap gap-tight">
+                {live && affordances.steer && <Button id="pm-delegate-stop-btn" variant="secondary" size="sm" text={tPanel('stop')} onClick={() => void writes.stop()} />}
+                {mayHandOverAgain && <Button id="pm-delegate-again-btn" variant="secondary" size="sm" text={tPanel('handOverAgain')} onClick={() => setHandingOver(true)} />}
+                {/* Somebody who may hand work over takes the agent off in the properties; the item's assignee does it here. */}
+                {delegate && affordances.steer && !affordances.delegate && <Button id="pm-delegate-off-btn" variant="ghost" size="sm" text={tPanel('takeOff')} onClick={() => void writes.takeOff(item.version)} />}
+            </div>
+            {earlier.length > 0 && (
+                <div className="space-y-tight">
+                    <Heading level={3}>{tPanel('earlierSessions')}</Heading>
+                    {earlier.map((session) => (
+                        <details key={session.id} className="rounded-md border border-border-subtle p-2">
+                            <summary className="cursor-pointer text-sm">
+                                {names.agent(session)}: {endLine(session)}
+                            </summary>
+                            <div className="mt-2 space-y-tight">
+                                <Entries session={session} />
+                            </div>
+                        </details>
+                    ))}
+                </div>
+            )}
+            {handingOver && delegate && (
+                <HandOverDialog
+                    agentName={delegate.name ?? names.agent(latest)}
+                    stops={null}
+                    unassigned={item.assigneeId === null && mayAssign}
+                    onClose={() => setHandingOver(false)}
+                    onHandOver={(text) => writes.handOver(item.version, delegate.id, text)}
+                />
+            )}
+        </section>
+    );
+}

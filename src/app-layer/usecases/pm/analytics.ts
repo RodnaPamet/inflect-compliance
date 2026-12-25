@@ -84,7 +84,7 @@ export type AnalyticsQuery = Omit<ListWorkItemsQuery, 'order' | 'dir' | 'cursor'
  * recorded fields (project, team, initiative through its projects, cycle,
  * milestone; judged on each row as recorded) or on status (set aside).
  */
-const CURRENT_VALUE_FILTERS = ['typeId', 'priority', 'labelId', 'parentId', 'assigneeId', 'createdById', 'waitingOnId', 'goalScope', 'reviewerId', 'watching', 'q', 'ids'] as const;
+const CURRENT_VALUE_FILTERS = ['typeId', 'priority', 'labelId', 'parentId', 'assigneeId', 'createdById', 'waitingOnId', 'goalScope', 'reviewerId', 'delegate', 'agentAsks', 'watching', 'q', 'ids'] as const;
 
 /** The 422 of a read over its bound: a whole sentence for each thing counted, never a cut answer. */
 export function tooLarge(what: AnalyticsTooLargeDetails['what'], count: number, limit: number): AppError {
