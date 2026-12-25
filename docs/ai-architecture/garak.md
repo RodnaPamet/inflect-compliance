@@ -51,7 +51,8 @@ flowchart LR
 
 ## Current state (true today)
 
-- **Static and dynamic security gates exist; LLM red-teaming does not.**
+- **Static and dynamic security gates exist, and since 2026-11-11 a weekly LLM
+  red team beside them (the garak job below).**
   CodeQL, Trivy (`CRITICAL,HIGH`), npm audit (moderate+), the nightly OWASP ZAP
   baseline (**blocking** since 2026-08-29) and the weekly ZAP active scan
   (`.github/workflows/dast.yml`, `dast-full.yml`, `docs/dast.md`). The DAST
@@ -63,8 +64,9 @@ flowchart LR
 - **The AI guard is deterministic and unit-tested.** Injection and egress
   scanners over pattern sets (`src/app-layer/ai/guard/`), with skills carrying
   mandatory `injection` cases in their evaluation sets
-  (`flue/skills/evaluation-record.ts`). Nothing probes the *composed* system —
-  guard + prompt + model + tools — the way an attacker would.
+  (`flue/skills/evaluation-record.ts`). None of it probes the *composed*
+  system — guard + prompt + model + tools — the way an attacker would, which is
+  what the job below is for.
 - **A garak job runs every Sunday and blocks** (Phases 0 to 2; built
   2026-11-11, blocking since 2026-12-21). `.github/workflows/garak.yml` boots
   the app as `dast.yml` does, probes the assistant as owner and editor
