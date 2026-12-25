@@ -25,6 +25,7 @@
 // `strictMock`, and the subject import runs it. An import placed after that
 // import would still be uninitialised when the factory fires.
 import { strictMock } from '../helpers/strict-mock';
+import { makeRequestContext } from '../helpers/make-context';
 const appendAuditEntryOrQueueMock = jest.fn(async () => ({
     id: 'audit-1',
     entryHash: 'h',
@@ -83,7 +84,8 @@ const routeArgs = (): { params: Promise<{ tenantSlug: string }> } => ({
 });
 
 /**
- * A context with a REAL permission set, optionally with `controls.view` removed.
+ * An Editor's context with a REAL permission set, optionally with
+ * `controls.view` removed.
  *
  * ═══ WHY THE DENIED CASE IS NOT JUST AN UNKNOWN ROLE ═══
  *
@@ -97,26 +99,31 @@ const routeArgs = (): { params: Promise<{ tenantSlug: string }> } => ({
  * So the denied case removes the key explicitly, which is also the shape a real
  * denial takes: a scoped credential or a custom role whose set lacks it. The
  * permission set is nested by domain — `{ controls: { view, ... }, ... }` — so
- * only that one leaf is flipped and the rest of the set stays real.
+ * only that leaf is flipped and the rest of the set stays real.
+ *
+ * Since Islestone 6.4d the route opens for either of two keys, the controls'
+ * and the projects', so the denied set lacks both.
  */
-function ctxFor(opts: { withControlsView: boolean }): Record<string, unknown> {
-    const base = getPermissionsForRole('READER' as never) as unknown as Record<string, Record<string, boolean>>;
+function ctxFor(opts: { withControlsView: boolean; role?: 'EDITOR' | 'READER' }): Record<string, unknown> {
+    const role = opts.role ?? 'EDITOR';
+    const base = getPermissionsForRole(role) as unknown as Record<string, Record<string, boolean>>;
     const permissions = opts.withControlsView
         ? base
-        : { ...base, controls: { ...base.controls, view: false } };
+        : { ...base, controls: { ...base.controls, view: false }, pm: { ...base.pm, view: false } };
     return {
         requestId: 'req-1',
         tenantId: 'tenant-1',
         tenantSlug: 'acme',
         userId: 'user-1',
-        role: 'READER',
+        role,
         // `appPermissions`, not `permissions`. The context carries BOTH, with
         // different meanings, and `hasPermission` reads this one — its signature
         // names the parameter `appPermissions`. Setting the wrong field produced
         // a 500 from inside `assertPermission` rather than a denial, which looks
         // nothing like a permission problem in the logs.
         appPermissions: permissions,
-        permissions,
+        // What a request really carries here: `canWrite` decides who has the assistant.
+        permissions: makeRequestContext(role).permissions,
     };
 }
 
@@ -167,6 +174,17 @@ describe('a principal WITHOUT controls.view is refused and audited', () => {
 
         expect(res.status).toBe(403);
         expect(body).not.toMatch(/controls\.view/);
+    });
+});
+
+describe('a principal with the key and without the assistant is refused before the stream (Islestone 6.4d)', () => {
+    it('answers a Reader 403, takes no slot, and writes no denial: they hold the key that was asked for', async () => {
+        getTenantCtxMock.mockResolvedValue(ctxFor({ withControlsView: true, role: 'READER' }));
+        const res = await route.POST(request() as never, routeArgs() as never);
+        expect(res.status).toBe(403);
+        expect(await res.json()).toMatchObject({ error: { code: 'FORBIDDEN', details: { reason: 'AI_ROLE_REQUIRED' } } });
+        expect(streamCapacitySnapshot().total).toBe(0);
+        expect(appendAuditEntryOrQueueMock).not.toHaveBeenCalled();
     });
 });
 

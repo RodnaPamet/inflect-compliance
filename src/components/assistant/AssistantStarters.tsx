@@ -3,7 +3,8 @@
 /**
  * First questions for an empty conversation (Islestone module 6.4a): what the
  * assistant can say about the page behind it, or about the compliance data
- * where no module has a question of its own. Each is offered to a person who
+ * where no module has a question of its own and the assistant is about that
+ * data for this person (6.4d). Each is offered to a person who
  * holds the key its answer reads with, and is put in the box, never sent: an
  * answer costs one of the workspace's requests for the day.
  */
@@ -13,7 +14,7 @@ import { useHeldModules } from '@/components/modules/use-held-modules';
 import { Button } from '@/components/ui/button';
 import { moduleAssistantsFor, moduleStartersOn } from '@/lib/modules/assistant';
 import { holdsDottedKey } from '@/lib/modules/dotted-key';
-import { usePermissions } from '@/lib/tenant-context-provider';
+import { useTenantContext } from '@/lib/tenant-context-provider';
 
 const COMPLIANCE_STARTERS = [
     { key: 'controlsWithoutEvidence', permission: 'controls.view' },
@@ -33,14 +34,14 @@ export function AssistantStarters({ route, beside, onPick }: AssistantStartersPr
     const t = useTranslations('assistant');
     // A starter's text is the module's own, so its key is known only here.
     const tOf = useTranslations();
-    const permissions = usePermissions();
+    const { appPermissions, assistant } = useTenantContext();
     const held = useHeldModules();
-    const holds = (key: string): boolean => holdsDottedKey(permissions, key);
+    const holds = (key: string): boolean => holdsDottedKey(appPermissions, key);
 
     const ofModule = moduleStartersOn(route.replace(/^\/t\/[^/]+/, ''), beside, moduleAssistantsFor(held, holds), holds);
     const keys = ofModule
         ? ofModule.starters.map((s) => `${ofModule.texts}.starters.${s.key}`)
-        : COMPLIANCE_STARTERS.filter((s) => holds(s.permission)).map((s) => `assistant.starters.${s.key}`);
+        : COMPLIANCE_STARTERS.filter((s) => assistant?.compliance && holds(s.permission)).map((s) => `assistant.starters.${s.key}`);
     if (keys.length === 0) return null;
 
     return (
