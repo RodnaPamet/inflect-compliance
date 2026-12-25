@@ -42,8 +42,8 @@ blocked by whom.
   so the page asks for it rather than implying it.
 - **F5.H is FAILED, not reworded.** The case says a seller sees no payment detail, and a seller sees two amounts. Changing
   the case or the screen is the owner's choice.
-- **Merged commits replace branch names.** The two completion packages were not merged when this was written, so their
-  rows say "pending merge". Whoever merges them puts the commits in.
+- **Merged commits replace branch names.** Completion package FC2 merges in the same commit as the
+  register, so its rows say so: a commit cannot name itself.
 - **No test reads the register.** This repository does not gate CI on prose (`CLAUDE.md`, "Never gate CI on prose"). Its
   shape was checked once with a throwaway script: every row has every cell the decision needs, and every cited file
   exists.

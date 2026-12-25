@@ -26,8 +26,8 @@
   say "No gaps" over an invoice that was refused and never tried again (F3-2). All three are repaired.
 - **What nobody knows.** How often a real workspace has an evidence gap, an invoice gap or a cut read. Every figure on
   this page comes from fixtures. No compliance or finance person has used either feature, as far as is recorded.
-- **What is waiting to merge.** Two completion packages: FC1 (#6794, open) and FC2 (no pull request yet). This page
-  describes the code with both in it. [Review.csv](Review.csv) says of each row whether it is merged.
+- **What merged last.** Two completion packages: FC1 (#6794) and FC2, which merged in the same commit as this text.
+  [Review.csv](Review.csv) names the merge commit of each row.
 - The last table on this page says what is done, what can be done now and what waits for whom.
 
 ### What the code does
@@ -484,13 +484,13 @@ An engineer's guess, to compare pieces with each other. S is one pull request, M
 
 | Done | Can be done now, by anybody on the code | Blocked, and by whom |
 |---|---|---|
-| The framework comparison, repaired (F1, #6769) | Merge FC1 (#6794) and FC2 | **The owner:** accept or refuse the replacements marked "Not asked" above |
+| The framework comparison, repaired (F1, #6769) | — | **The owner:** accept or refuse the replacements marked "Not asked" above |
 | The evidence-gap panel, repaired (F2, #6776), off by default | Write the plan for F4 | **The owner:** may sellers see unpaid and settled amounts (F5.H) |
 | The invoice evidence chain, repaired (F3, #6781) | A help guide for the evidence chain; there is none | **The owner:** which workspaces get the CRM pilot, and where the panel is switched on |
-| Every scenario F0, F1, F2 and C4 named (FC1, pending merge) | Test search, export and agent tools as side doors to the evidence chain, as FC1 did for the panel | **The owner:** approve the production run that counts evidence gaps (`evidence-gap-prevalence`) |
-| Accepted quotes that never reached finance (FC2, pending merge) | A counts-only production check for the evidence chain and for cut reads | **The owner:** should an approval move the review date (F2-10); should coverage follow NIS2's mappings; is history worth a schema change |
-| The offline half of F3 (FC2, pending merge) | Show finance when ERP issues an invoice for an entry that is already being issued elsewhere or is in review; today only the audit trail says so | **People:** a GRC lead reads the F0 fixtures; three reviewers for the F2 study; a finance reviewer for F5; an owner with an operator for F6 |
-| The stop-and-reopen rehearsal, the switch drill and the shadow runs (FC2, pending merge) | Prepare the F2 study: 20 made-up cases and a scoring sheet | **Other work:** F3 on Audit Phases 6 and 7; F4 on SAF-T (#6788) and bank statements (#6777), then a controller and a payroll reviewer; real refusals in F5 on a real accounting provider |
+| Every scenario F0, F1, F2 and C4 named (FC1, #6794) | Test search, export and agent tools as side doors to the evidence chain, as FC1 did for the panel | **The owner:** approve the production run that counts evidence gaps (`evidence-gap-prevalence`) |
+| Accepted quotes that never reached finance (FC2) | A counts-only production check for the evidence chain and for cut reads | **The owner:** should an approval move the review date (F2-10); should coverage follow NIS2's mappings; is history worth a schema change |
+| The offline half of F3 (FC2) | Show finance when ERP issues an invoice for an entry that is already being issued elsewhere or is in review; today only the audit trail says so | **People:** a GRC lead reads the F0 fixtures; three reviewers for the F2 study; a finance reviewer for F5; an owner with an operator for F6 |
+| The stop-and-reopen rehearsal, the switch drill and the shadow runs (FC2) | Prepare the F2 study: 20 made-up cases and a scoring sheet | **Other work:** F3 on Audit Phases 6 and 7; F4 on SAF-T (#6788) and bank statements (#6777), then a controller and a payroll reviewer; real refusals in F5 on a real accounting provider |
 
 The programme covers three repositories. What each experiment measured, and why no shared library came of it, is in
 Inkquisitor's [DECISION.md](https://github.com/RodnaPamet/Inkquisitor/blob/main/docs/reasoning/DECISION.md).
