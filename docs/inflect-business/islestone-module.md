@@ -6900,6 +6900,46 @@ As built (6.4c, its suggestions can be decided):
 - **Left**: a turn that was refused or broke off after it had queued something names no ids, so that one is
   decided in the queue. Asking the same in words ("approve it") does nothing, by design.
 
+As built (6.4d, everyone who should have it):
+
+- **One function says who has it and what for**: `assistantAccess` in `src/lib/modules/assistant-access.ts`.
+  The gate, both routes, an open stream again while it runs, and the shell (button, shortcut, top bar,
+  palette) ask it. The answer is three facts: whether the compliance product is part of it, which modules
+  are, and whether it may propose. The turn's prompt, pages, page context and tools follow from that one
+  value, read once a turn.
+- **Two grounds.** The compliance one is what it was, to the byte in the prompt. A module opens it for a
+  person who may open that module and may write, in inflect or in the module (`writes` in the module's
+  declaration, held equal to the keys its proposing tools ask for). An API key gains nothing by a module.
+
+| Person | Beside the compliance product | With this module alone |
+|---|---|---|
+| inflect Owner, Admin, Editor; Owner to Viewer in PM | both, as before | projects, may propose |
+| inflect Reader, Auditor; Owner, Admin, Member in PM | projects, to ask | projects, to ask |
+| inflect Reader, Auditor; Viewer in PM | none, as before | none |
+
+- **Closed until the deployment opens it**: `AI_ASSISTANT_MODULE_ACCESS=1` (`docs/deployment.md`). Unset,
+  the table is the one before. The owner's two questions are two constants in the same file,
+  `MODULE_ONLY_WORKSPACES_HAVE_IT` and `MODULE_WRITERS_HAVE_IT`.
+- **What a person of the module alone reaches.** Tools are narrowed by whose they are, not by their keys: a
+  Reader holds the keys of most compliance tools, and `list_tasks` asks for one that every role has. Without
+  a model they are told that there is none, and where their work is; the counts of risks and controls are
+  not for them. A compliance page they stand on is not described, and an answer may not send them to one.
+- **Without inflect's write one only asks.** The queue asks that write of whoever approves, so a person
+  without it would be shown a suggestion they can never accept. They can make the change by hand.
+- **Withdrawn in the middle of a turn**: the stream goes on only while the person still has all it began
+  with. An Editor made a Reader is cut now; they were not before, because a Reader too holds the key to
+  the controls. A Reader who asks gets a plain 403 before a stream is opened.
+- **The review queue is reachable** in a workspace with this module alone since #6796, for an administrator
+  or a reader of the agent register; the plan was written before that. For everybody else it never was, in
+  any workspace: an Editor was linked to a page that refused them. The note and the assistant's sentences
+  now link for those who may open it and tell the others that an administrator decides.
+- **The answers without a model** carry codes like every other sentence of the server's, so a Bulgarian
+  reader has them in Bulgarian.
+- **The daily number stays one per workspace** (`AI_RISK_DAILY_QUOTA`, 50, shared with every AI feature).
+  Opened to a team, it is used up sooner, and the Editors who had it alone find it used up too. The
+  settings page says who shares it and how many it is, and only an operator can raise it, for every
+  workspace at once. A number of its own for each workspace, or for the module, is left.
+
 Plan (6.5, the knowledge index), written 2026-12-25:
 
 - **PM's text goes into the Platform's knowledge store**, not a second one: what an item and its
