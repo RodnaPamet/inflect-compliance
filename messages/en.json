@@ -25553,8 +25553,7 @@
       "PM": "Islestone"
     },
     "preview": {
-      "badge": "Preview",
-      "notice": "Preview with synthetic data. Nothing here is a real record, and nothing is sent anywhere."
+      "badge": "Preview"
     },
     "guard": {
       "checking": "Checking access to this module…",
@@ -29870,7 +29869,6 @@
     "erp": {
       "nav": {
         "home": "Overview",
-        "accounting": "Accounting",
         "ledger": "Ledger",
         "journals": "Journals",
         "employment": "Employment",
@@ -29886,41 +29884,19 @@
       },
       "overview": {
         "title": "ERP",
-        "description": "Accounting from synthetic entries, as a preview.",
-        "kpiAccounts": "Ledger accounts",
+        "description": "What is posted in the company’s books.",
+        "descriptionOf": "What is posted in the book {book}.",
+        "period": "Posted journals, {from} to {to}.",
+        "otherBooks": "{count, plural, one {# more book is in the ledger.} other {# more books are in the ledger.}}",
+        "noPostingsDesc": "The figures appear here once a journal is posted in this book.",
+        "forbidden": "You need access to ERP accounting to see the figures from the books.",
+        "kpiAccounts": "Accounts with postings",
         "kpiDebit": "Total debit",
         "kpiCredit": "Total credit",
         "kpiBalance": "Trial balance",
         "balanced": "Balanced",
         "unbalanced": "Out of balance",
-        "openAccounting": "Open accounting"
-      },
-      "accounting": {
-        "title": "Accounting",
-        "description": "Trial balance of {total, plural, one {# ledger account} other {# ledger accounts}}, from synthetic entries. Nothing is posted.",
-        "searchPlaceholder": "Search ledger accounts…",
-        "colCode": "Code",
-        "colName": "Account",
-        "colClass": "Class",
-        "colDebit": "Debit",
-        "colCredit": "Credit",
-        "resourceSingular": "ledger account",
-        "resourcePlural": "ledger accounts",
-        "emptyTitle": "No ledger accounts",
-        "emptyDesc": "This preview holds no ledger accounts.",
-        "emptyMatchingTitle": "No matching ledger accounts",
-        "emptyMatchingDesc": "Try a different search or filter.",
-        "filters": {
-          "class": "Class",
-          "classDesc": "Section of the chart of accounts"
-        },
-        "class": {
-          "ASSET": "Assets",
-          "LIABILITY": "Liabilities",
-          "EQUITY": "Equity",
-          "INCOME": "Income",
-          "EXPENSE": "Expenses"
-        }
+        "openLedger": "Open ledger"
       },
       "ledger": {
         "title": "General ledger",

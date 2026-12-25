@@ -24,7 +24,7 @@
  * without extension) is `crm` or starts with `crm-`, and ERP's likewise. So:
  *
  *   src/app/t/[tenantSlug]/(app)/crm/accounts/page.tsx   CRM
- *   src/app/api/t/[tenantSlug]/erp/accounting/route.ts   ERP
+ *   src/app/api/t/[tenantSlug]/erp/books/route.ts   ERP
  *   src/app-layer/usecases/crm/leads.ts                  CRM
  *   src/lib/modules/erp/manifest.ts                      ERP
  *   src/app/t/[tenantSlug]/(app)/reports/crm-pipeline/   CRM (a route under a shared root)

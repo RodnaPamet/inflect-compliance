@@ -156,7 +156,6 @@ export const MAIN_PAGES: readonly string[] = [
     '/crm/tasks',
     '/dashboard',
     '/erp',
-    '/erp/accounting',
     // P18: fixed assets, the month close and the annual statements.
     '/erp/assets',
     '/erp/close',

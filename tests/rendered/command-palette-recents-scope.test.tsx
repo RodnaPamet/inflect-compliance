@@ -33,7 +33,7 @@ import { makeRequestContext } from '../helpers/make-context';
 const ITEMS = [
     { type: 'control', id: 'c1', title: 'Access control policy', href: '/t/acme/controls/c1', iconKey: 'shield-check', lastVisitedAt: 3 },
     { type: 'control', id: 'crm1', title: 'Demo Retail Group', href: '/t/acme/crm/accounts?account=crm-acc-03', iconKey: 'shield-check', lastVisitedAt: 2 },
-    { type: 'control', id: 'erp1', title: 'Trial balance', href: '/t/acme/erp/accounting', iconKey: 'shield-check', lastVisitedAt: 1 },
+    { type: 'control', id: 'erp1', title: 'Trial balance', href: '/t/acme/erp/ledger', iconKey: 'shield-check', lastVisitedAt: 1 },
 ];
 
 function seed(key: string) {
