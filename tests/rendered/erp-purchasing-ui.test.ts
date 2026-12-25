@@ -212,11 +212,11 @@ describe('what a form still lacks', () => {
 
     it('sends the item\'s own unit as none and the VAT rate that was chosen', () => {
         expect(ui.purchaseOrderBody(order)).toMatchObject({ ok: true, body: { lines: [{ itemId: 'i1', quantity: '1', unitPrice: '2', vatRateBp: 2000 }] } });
-        expect(ui.purchaseOrderBody({ ...order, lines: [{ ...order.lines[0], itemId: null }] })).toEqual({ ok: false, missing: 'item', line: 1 });
+        expect(ui.purchaseOrderBody({ ...order, lines: [{ ...order.lines[0], itemId: '' }] })).toEqual({ ok: false, missing: 'item', line: 1 });
     });
 
     it('refuses goods whose quantity does not read, and sends the lot and its expiry date', () => {
-        const goods = { orderLineId: 'l1', tracking: 'LOT', expiryTracked: true, quantity: '4', unitId: null, binId: 'b', lotCode: ' L1 ', expiryDay: '2027-05-01', serials: '' };
+        const goods = { orderLineId: 'l1', tracking: 'LOT', expiryTracked: true, quantity: '4', unitId: '', binId: 'b', lotCode: ' L1 ', expiryDay: '2027-05-01', serials: '' };
         expect(ui.goodsBody('receive', { documentRef: '', lines: [{ ...goods, quantity: 'four' }] }, 'c')).toEqual({ ok: false, missing: 'quantity', line: 1 });
         expect(ui.goodsBody('receive', { documentRef: '', lines: [goods] }, 'c')).toEqual({
             ok: true, body: { lines: [{ orderLineId: 'l1', binId: 'b', quantity: '4', lotCode: 'L1', expiryDay: '2027-05-01' }], commandId: 'c' },
