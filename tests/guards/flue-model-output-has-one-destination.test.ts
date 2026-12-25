@@ -60,6 +60,7 @@ const A2A_INBOUND = 'src/app-layer/usecases/a2a-inbound.ts';
 const A2A_ANSWER = 'src/app-layer/usecases/a2a-run-answer.ts';
 const AGENT365_EXPORT = 'src/app-layer/usecases/agent-365-telemetry-export.ts';
 const AGENT365_REPLY = 'src/app-layer/usecases/agent-365-message-replies.ts';
+const MODULE_RUN_RESULTS = 'src/app-layer/usecases/module-agent-run-results.ts';
 
 describe('output that becomes an action was already scanned', () => {
     it('the egress slice runs before the funnel, on the propose path too', () => {
@@ -393,6 +394,19 @@ describe('a reader that sends model prose out of the organisation scans it (#386
         const scanner = functionBodyOf(replies, 'scannedAnswer');
         expect(scanner).toContain("await guardEgress(sys, text, { source: 'agent365-reply:answer' })");
         expect(scanner).toContain("if (outcome.blocked || outcome.reviewRequired) return { kind: 'WITHHELD' };");
+    });
+
+    it('a module is told a run answer only through the scan (Islestone module 6.3c)', () => {
+        const results = read(MODULE_RUN_RESULTS);
+        // One call of the answer reader, and it is the scanner's argument.
+        expect(results.split('settledRunAnswerText(').length - 1).toBe(1);
+        expect(results).toContain('await scannedAnswer(sys, elsewhere, await settledRunAnswerText(sys, runId))');
+        const scanner = functionBodyOf(results, 'scannedAnswer');
+        expect(scanner).toContain("await guardEgress(sys, text, { source: 'module-agent-run:answer' })");
+        expect(scanner).toContain("if (outcome.blocked || outcome.reviewRequired) return { outcome: 'WITHHELD', text: null };");
+        // And not at all when the run read a person's own data outside the module.
+        expect(scanner.indexOf('if (readElsewhere)')).toBeGreaterThan(-1);
+        expect(scanner.indexOf('if (readElsewhere)')).toBeLessThan(scanner.indexOf('guardEgress('));
     });
 
     it('the reader itself does not scan, and says so — the caller does', () => {
