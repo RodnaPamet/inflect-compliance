@@ -252,6 +252,9 @@ const ADMIN_ONLY_ROUTES = [
     // Deny-by-default MCP tool exposure — its own key,
     // `admin.agent_tool_exposure`, narrower than the register's.
     'admin/agents/[agentId]/tools/route.ts',
+    // Whether the agent may use a tool without an approval (Islestone module
+    // 6.3e): `admin.owner_management` to turn it on, the tools' key to turn it off.
+    'admin/agents/[agentId]/tools/automatic/route.ts',
     // The two-step agent ownership transfer (#3698) — `admin.agent_ownership`
     // since #3699 (`admin.tenant_lifecycle` before it), NOT the register's key: ADMIN holds `agent_registry`, and an agent's
     // accountable owner must not be movable by the role it is accountable to.

@@ -14,7 +14,7 @@
  * field cannot carry tenant- or model-authored text.
  */
 import { scanInjection } from '@/app-layer/ai/guard/injection-scanner';
-import { PROPOSE_RESULT_FIELDS } from '@/lib/mcp/tools/propose-tools';
+import { PROPOSE_MADE_FIELDS, PROPOSE_RESULT_FIELDS } from '@/lib/mcp/tools/propose-tools';
 
 describe('the propose result is our own structure (#5548)', () => {
     it('carries exactly these fields: counts, ids, the kind and a fixed sentence', () => {
@@ -26,6 +26,10 @@ describe('the propose result is our own structure (#5548)', () => {
             'quarantinedProposalIds',
             'message',
         ]);
+    });
+
+    it('and, where an agent made something at once (Islestone module 6.3e), how many and their ids', () => {
+        expect([...PROPOSE_MADE_FIELDS]).toEqual(['made', 'madeProposalIds']);
     });
 
     it('the root cause: a clean propose result matches the injection scan on its own key', () => {

@@ -23,6 +23,8 @@ export class RegisteredAgentToolRepository {
                 toolName: true,
                 grantedByUserId: true,
                 createdAt: true,
+                automaticByUserId: true,
+                automaticAt: true,
             },
             orderBy: [{ createdAt: 'asc' }],
             // The catalogue is a handful of tools; more rows than this means a
@@ -56,6 +58,42 @@ export class RegisteredAgentToolRepository {
             update: { grantedByUserId: ctx.userId },
             select: { id: true, toolName: true, createdAt: true },
         });
+    }
+
+    /** One grant, by the agent and the tool. */
+    static async find(db: PrismaTx, ctx: RequestContext, agentId: string, toolName: string) {
+        return db.registeredAgentTool.findUnique({
+            where: { tenantId_agentId_toolName: { tenantId: ctx.tenantId, agentId, toolName } },
+            select: { id: true, automaticByUserId: true, automaticAt: true },
+        });
+    }
+
+    /**
+     * Whether an Owner lets the agent use the tool without an approval, with the
+     * grant's row held until the transaction ends: whoever turns it off, or takes
+     * the grant away, waits for the write this lets through, and every one after
+     * that finds it off. It also puts an agent's own calls one after the other.
+     */
+    static async holdAutomatic(db: PrismaTx, ctx: RequestContext, agentId: string, toolName: string): Promise<{ byUserId: string } | null> {
+        const rows = await db.$queryRaw<Array<{ automaticByUserId: string | null }>>`
+            SELECT "automaticByUserId" FROM "RegisteredAgentTool"
+             WHERE "tenantId" = ${ctx.tenantId} AND "agentId" = ${agentId} AND "toolName" = ${toolName}
+               FOR UPDATE`;
+        const byUserId = rows[0]?.automaticByUserId ?? null;
+        return byUserId === null ? null : { byUserId };
+    }
+
+    /**
+     * Turn a grant's "without an approval" on, in the name of whoever does, or
+     * off. Conditional on the state it changes, so a repeat changes nothing and
+     * the first Owner's name and time stay. False when nothing changed.
+     */
+    static async setAutomatic(db: PrismaTx, ctx: RequestContext, agentId: string, toolName: string, on: boolean, now: Date): Promise<boolean> {
+        const res = await db.registeredAgentTool.updateMany({
+            where: { tenantId: ctx.tenantId, agentId, toolName, automaticByUserId: on ? null : { not: null } },
+            data: on ? { automaticByUserId: ctx.userId, automaticAt: now } : { automaticByUserId: null, automaticAt: null },
+        });
+        return res.count > 0;
     }
 
     /**
