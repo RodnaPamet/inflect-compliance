@@ -557,6 +557,18 @@ agent builder with admin configuration, not the compliance agent register.
   for the first module tool (P11): the build-wide tool lists that describe a
   Managed Agents agent and the harness register (`agent-profile-provision.ts`,
   `tool-definitions.ts`, `harness-tools.ts`) list built-in tools only.
+- **Proposing** (P11.3c3; a change of a record since the PM module's 6.2b). A
+  module declares its proposal actions in
+  `src/lib/modules/<root>/agent-proposals.ts` (`ModuleProposalAction`), and the
+  one queue stores, shows and approves them. `prepare` reads what an item names
+  as the agent may see it, asking only keys that read, because an agent's key
+  holds no other; the person the agent acts for is asked `permissionKey` by the
+  tool, and the approver by the queue. `reviewFields` gives a line's `before`
+  where a record changes, and the review shows both sides. `check` refuses,
+  before the approval is recorded, what `apply` would refuse after it: a record
+  gone or changed since leaves the proposal waiting to be rejected. A module
+  whose readers are fewer than the module's holders names a key in
+  `MODULE_PROPOSALS_KEY`, and nobody without it reads its proposals.
 
 ### D14. Module, organization, workspace
 

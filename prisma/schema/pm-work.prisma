@@ -395,6 +395,8 @@ model WorkItem {
   searchVectors     SearchVector[]
   /// A35b: the automation rule that made it, when one did.
   automationCreated AutomationCreatedWorkItem[]
+  /// 6.2b: the approved agent proposals that made it or a comment on it.
+  pmProposalResults PmProposalResult[]
 
   @@unique([tenantId, projectId, number])
   @@unique([id, tenantId])
@@ -573,6 +575,8 @@ model PmComment {
   searchVectors SearchVector[]
   /// A page comment's (A11d).
   pageSearchVectors PageSearchVector[]
+  /// 6.2b: the approved agent proposal it was, when it was one.
+  pmProposalResults PmProposalResult[]
 
   /// Target of the answer link (A10c): another item's comment cannot be stored.
   @@unique([id, workItemId, tenantId])

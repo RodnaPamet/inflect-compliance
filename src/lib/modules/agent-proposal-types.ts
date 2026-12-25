@@ -26,6 +26,12 @@ export interface ModuleProposalReviewField {
     readonly field: string;
     /** As shown, or `null` when the proposal leaves it empty. */
     readonly value: string | null;
+    /**
+     * For a proposal that changes an existing record: what the record held when
+     * it was made (`null` for empty). The review then shows the two side by
+     * side; a line that reads the same on both says what the change is about.
+     */
+    readonly before?: string | null;
 }
 
 export interface ModuleProposalAction<Item = unknown, Stored extends Record<string, unknown> = Record<string, unknown>> {
@@ -41,8 +47,9 @@ export interface ModuleProposalAction<Item = unknown, Stored extends Record<stri
     /** The record, as the tool's input and result name it ("CRM follow-up task"). */
     readonly itemNoun: string;
     /**
-     * The key the module's own usecase asks when a person creates the record.
-     * The proposing agent's principal must hold it, and so must the approver.
+     * The key the module's own usecase asks when a person makes this write.
+     * The proposing agent's principal must hold it (the tool asks), and so must
+     * the approver (the queue asks).
      */
     readonly permissionKey: PermissionKey;
     /** The module's READ scope an API key needs beside `mcp:propose`. */
@@ -60,13 +67,24 @@ export interface ModuleProposalAction<Item = unknown, Stored extends Record<stri
      * Read what the item names, as the proposer may see it, and return what is
      * stored. Throws when the proposer may not propose it. Runs before the
      * queue's content guards, which then scan and sanitise what it returns.
+     *
+     * `ctx` is the credential's own, narrowed to its scopes: a propose key
+     * carries `resourceScope` and no scope that writes. So this asks only keys
+     * that read; `permissionKey` was asked of the principal by the tool.
      */
     prepare(ctx: RequestContext, item: Item): Promise<Stored>;
+    /**
+     * Refuse, as the approver, what `apply` would refuse now: a record since
+     * deleted or changed. Runs before the approval is recorded, so a refusal
+     * leaves the proposal waiting; one from `apply` comes after it is spent.
+     */
+    check(ctx: RequestContext, stored: Stored): Promise<void>;
     /** What the reviewer is shown, in order. Pure. */
     reviewFields(stored: Stored): readonly ModuleProposalReviewField[];
     /**
-     * Create the record as the approver, through the module's own usecase,
-     * idempotent on the proposal id. Returns the created record's id.
+     * Make what was proposed as the approver, through the module's own usecase,
+     * idempotent on the proposal id. Returns the id of the record it made or
+     * changed.
      */
     apply(ctx: RequestContext, stored: Stored, at: { readonly proposalId: string }): Promise<{ entityId: string }>;
 }

@@ -214,7 +214,7 @@ describe('every module template is a version the profile save accepts', () => {
                 modelTier: BUILDER_VERSION_DEFAULTS.modelTier,
                 effort: BUILDER_VERSION_DEFAULTS.effort,
                 maxTurns: BUILDER_VERSION_DEFAULTS.maxTurns,
-                outputKind: BUILDER_VERSION_DEFAULTS.outputKind,
+                outputKind: 'ANSWER_ONLY',
                 allowedTriggers: [...t.allowedTriggers],
             }),
         ).not.toThrow();

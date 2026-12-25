@@ -311,6 +311,7 @@ describe('owners', () => {
             'schemaFiles.erp-statements.prisma',
             'schemaFiles.erp-tax.prisma',
             'schemaFiles.erp.prisma',
+            'schemaFiles.pm-agents.prisma',
             'schemaFiles.pm-analytics.prisma',
             'schemaFiles.pm-api.prisma',
             'schemaFiles.pm-automation.prisma',
