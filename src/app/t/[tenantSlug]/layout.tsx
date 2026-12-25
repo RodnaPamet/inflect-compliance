@@ -7,6 +7,7 @@ import { mfaChallengeSlug } from '@/lib/auth/session-mfa';
 import { isWorkspaceMfaRefusal } from '@/lib/auth/workspace-mfa';
 import { getTenantServerContext } from '@/lib/server/tenant-context.server';
 import { TenantProvider } from '@/lib/tenant-context-provider';
+import { OfferedPagesProvider } from '@/lib/modules/use-offered-pages';
 import { PaletteScopeBridge } from '@/components/command-palette/PaletteScopeBridge';
 import { getTenantPlan } from '@/lib/entitlements-server';
 
@@ -86,8 +87,10 @@ export default async function TenantLayout({
             modules: serverCtx.modules,
             edition: serverCtx.edition,
         }}>
-            <PaletteScopeBridge />
-            {children}
+            <OfferedPagesProvider pages={serverCtx.offeredPages}>
+                <PaletteScopeBridge />
+                {children}
+            </OfferedPagesProvider>
         </TenantProvider>
     );
 }

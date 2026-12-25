@@ -95,6 +95,7 @@
  * workspace with no organization is LEGACY with no read.
  */
 import type { NextRequest } from 'next/server';
+import type { Prisma } from '@prisma/client';
 import prisma from '@/lib/prisma';
 import { forbidden, notFound } from '@/lib/errors/types';
 import { getBillingMode } from '@/lib/billing/billing-mode';
@@ -703,7 +704,10 @@ export async function tenantSlugMayReadModule(
  * fails to find the row never widens what is reachable.
  */
 export async function readTenantModulePolicy(
-    tenant: { readonly organizationId: string | null | undefined } | { readonly tenantSlug: string },
+    tenant:
+        | { readonly organizationId: string | null | undefined }
+        | { readonly tenantSlug: string }
+        | { readonly tenantId: string },
 ): Promise<ModulePolicyMode> {
     if ('organizationId' in tenant) {
         if (!tenant.organizationId) return 'LEGACY';
@@ -714,7 +718,7 @@ export async function readTenantModulePolicy(
         return org ? coerceModulePolicy(org.modulePolicy) : 'EXPLICIT';
     }
     const row = await prisma.tenant.findUnique({
-        where: { slug: tenant.tenantSlug },
+        where: 'tenantSlug' in tenant ? { slug: tenant.tenantSlug } : { id: tenant.tenantId },
         select: { organizationId: true, organization: { select: { modulePolicy: true } } },
     });
     if (!row?.organizationId) return 'LEGACY';
@@ -847,3 +851,12 @@ export async function listWorkspacesHoldingModule(module: GrantedModuleId): Prom
     const held = await readHeldModulesByTenantIds(rows.slice(0, MODULE_WORKSPACES_TAKE).map((r) => r.id));
     return { tenantIds: [...held].filter(([, modules]) => modules.includes(module)).map(([id]) => id).sort(), truncated };
 }
+
+/**
+ * The workspaces a scheduled GRC job covers: every one but those whose
+ * organization is in EXPLICIT mode. Spread into a `Tenant` where, or used as
+ * the `tenant` relation's.
+ */
+export const COMPLIANCE_WORKSPACE_WHERE = {
+    OR: [{ organizationId: null }, { organization: { modulePolicy: 'LEGACY' } }],
+} satisfies Prisma.TenantWhereInput;

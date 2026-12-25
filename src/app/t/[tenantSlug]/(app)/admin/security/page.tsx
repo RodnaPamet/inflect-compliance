@@ -11,6 +11,7 @@ import { useEdition } from '@/lib/edition/use-edition';
 import { Card, cardVariants } from '@/components/ui/card';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { useTenantApiUrl, useTenantHref, useTenantContext, usePermissions } from '@/lib/tenant-context-provider';
+import { useOffersPage } from '@/lib/modules/use-offered-pages';
 import { AgentEnforcementCard } from './AgentEnforcementCard';
 import { ApiKeyRotationCard } from './ApiKeyRotationCard';
 import { AgentTurnCapsCard } from './AgentTurnCapsCard';
@@ -55,6 +56,8 @@ export default function AdminSecurityPage() {
     const t = useTranslations('admin');
     const apiUrl = useTenantApiUrl();
     const tenantHref = useTenantHref();
+    // The GRC cards below are not an EXPLICIT module workspace's.
+    const offersPage = useOffersPage();
     const edition = useEdition();
     const { tenantSlug, userId: currentUserId } = useTenantContext();
     // Only an Owner signs out an Owner or an AI admin (owner decision,
@@ -425,7 +428,7 @@ export default function AdminSecurityPage() {
             {/* ──── NIS2 Art. 23 incident notification authority ────
                 Above the cards that render only once loaded, so the incident
                 page's link lands on it without a later shift above. */}
-            <IncidentAuthorityCard />
+            {offersPage('/incidents') && <IncidentAuthorityCard />}
 
             {/* ──── Agent-registration enforcement (#2443) ──── */}
             <AgentEnforcementCard tenantSlug={tenantSlug} />
@@ -437,7 +440,7 @@ export default function AdminSecurityPage() {
             <AgentTurnCapsCard />
 
             {/* ──── The evidence-gap panel on framework Coverage tabs (F2, 2026-12-18) ──── */}
-            <EvidenceGapPanelCard />
+            {offersPage('/frameworks') && <EvidenceGapPanelCard />}
 
             {/* ──── Session Management ──── */}
             <div className={cn(cardVariants(), 'space-y-default')}>

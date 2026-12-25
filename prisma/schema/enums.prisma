@@ -4316,3 +4316,187 @@ enum ErpSupplierBillStatus {
 
   @@schema("public")
 }
+
+/// An employment's state (P22). It is READY_TO_START only on the evidence the
+/// law asks for: an accepted hire record and the employee's copy of it.
+enum ErpEmploymentStatus {
+  PREPARING
+  READY_TO_START
+  ACTIVE
+  ENDED
+  CANCELLED
+
+  @@schema("public")
+}
+
+/// Why an employment is open to payroll readers only (P22).
+enum ErpEmploymentRestriction {
+  DSAR_ERASURE
+  HR_REQUEST
+
+  @@schema("public")
+}
+
+/// Which personal identifier a statutory record holds (P22): ЕГН, ЛНЧ or the
+/// service number НАП gives a person with neither.
+enum ErpPersonalIdentifierKind {
+  EGN
+  LNCH
+  NAP_SERVICE_NUMBER
+
+  @@schema("public")
+}
+
+/// How a contract version came about (P22).
+enum ErpContractChange {
+  INITIAL
+  AMENDMENT
+  CORRECTION
+
+  @@schema("public")
+}
+
+/// The kinds of labour contract the release covers (P22, U13). Anything else
+/// stays in the existing process.
+enum ErpContractBasis {
+  INDEFINITE
+  FIXED_TERM
+  PROBATION
+
+  @@schema("public")
+}
+
+/// What the Employment Register is told about (P22.2).
+enum ErpEmploymentEventKind {
+  HIRE
+  AMENDMENT
+  TERMINATION
+
+  @@schema("public")
+}
+
+/// An employment event's state (P22.2).
+enum ErpEmploymentEventStatus {
+  OPEN
+  REGISTERED
+  CANCELLED
+
+  @@schema("public")
+}
+
+/// The ground of a termination under the Labour Code (P22.2).
+enum ErpTerminationGround {
+  MUTUAL_AGREEMENT
+  EMPLOYEE_NOTICE
+  EMPLOYER_NOTICE
+  TERM_EXPIRED
+  PROBATION_ENDED
+  DISCIPLINARY
+  OTHER_STATUTORY
+
+  @@schema("public")
+}
+
+/// Why a register record is prepared (P22.2): the first one, the answer to a
+/// refused one, or a correction of an accepted one.
+enum ErpSubmissionKind {
+  INITIAL
+  REMEDIATION
+  CORRECTION
+
+  @@schema("public")
+}
+
+/// A register record's state (P22.2). DISPATCHING belongs to direct submission,
+/// which stays off (U17): nothing moves a record into it.
+enum ErpSubmissionStatus {
+  DRAFT
+  VALIDATED
+  APPROVED
+  READY
+  DISPATCHING
+  RECEIVED
+  AWAITING_EVIDENCE
+  UNKNOWN
+  ACCEPTED
+  REJECTED
+  CANCELLED
+
+  @@schema("public")
+}
+
+/// Whether a shift is the plan or what was worked (P22.3).
+enum ErpShiftKind {
+  PLANNED
+  WORKED
+
+  @@schema("public")
+}
+
+/// A shift's state (P22.3).
+enum ErpShiftStatus {
+  RECORDED
+  APPROVED
+  VOIDED
+
+  @@schema("public")
+}
+
+/// Why somebody is away (P22.3). Shown to a line manager as an absence only.
+enum ErpAbsenceKind {
+  PAID_LEAVE
+  UNPAID_LEAVE
+  SICKNESS
+
+  @@schema("public")
+}
+
+/// An absence's state (P22.3).
+enum ErpAbsenceStatus {
+  REQUESTED
+  APPROVED
+  REJECTED
+  CANCELLED
+
+  @@schema("public")
+}
+
+/// An entry of the paid leave ledger (P22.3).
+enum ErpLeaveEntryKind {
+  OPENING
+  TAKEN
+  RETURNED
+
+  @@schema("public")
+}
+
+/// A month's time approval (P22.3).
+enum ErpTimeMonthStatus {
+  APPROVED
+  REOPENED
+
+  @@schema("public")
+}
+
+/// Why an approved month was reopened (P22.3).
+enum ErpTimeReopenCause {
+  LATE_TIME_ENTRY
+  LATE_ABSENCE
+  WRONG_SCHEDULE
+  PAYROLL_QUERY
+
+  @@schema("public")
+}
+
+/// The pay codes a month passes to payroll (P22.3).
+enum ErpPayCode {
+  REGULAR
+  OVERTIME
+  NIGHT
+  HOLIDAY
+  PAID_LEAVE
+  UNPAID_LEAVE
+  SICKNESS
+
+  @@schema("public")
+}

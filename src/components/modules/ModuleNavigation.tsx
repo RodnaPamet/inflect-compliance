@@ -5,8 +5,9 @@
  *
  * The switcher is drawn only for a workspace that holds a granted module, so the
  * sidebar of every other workspace is exactly what it was. It lists the
- * workspace's own product (Compliance or Audit) and each module it holds, and
- * nothing else; each module link opens where the person last left that module
+ * workspace's own product (Compliance or Audit; the Platform pages where the
+ * organization's module mode is EXPLICIT) and each module it holds, and nothing
+ * else; each module link opens where the person last left that module
  * in this tab, filters and open record included.
  *
  * Inside a module, the sidebar shows that module's rail, read from its
@@ -30,6 +31,7 @@ import {
     BoxArchive,
     BulletList,
     Calendar6,
+    CalendarIcon,
     CalendarRefresh,
     CircleUser,
     FileContent,
@@ -46,6 +48,7 @@ import {
     SquareCheck,
     SquareLayoutGrid5,
     Timer2,
+    Users,
     Versions2,
 } from '@inflect/ui/components/ui/icons/glyphs';
 import { usePermissions, useTenantContext } from '@/lib/tenant-context-provider';
@@ -54,7 +57,8 @@ import { brandNameFor } from '@/lib/edition/brand';
 import { GRANTED_MODULES, moduleOfPathname, type GrantedModuleId } from '@/lib/modules/gate';
 import { GRANTED_MODULE_MANIFESTS } from '@/lib/modules/registry';
 import type { ModuleId } from '@/lib/modules/manifest-types';
-import { holdsDottedKey, moduleRail, railGroups, switcherEntries } from '@/lib/modules/navigation';
+import { holdsDottedKey, moduleRail, railGroups, switcherEntries, type SwitcherEntry } from '@/lib/modules/navigation';
+import { useOffersCompliance } from '@/lib/modules/use-offered-pages';
 import { NavItem } from '@/components/layout/nav-item';
 import type { NavGlyph } from '@/components/layout/nav-item';
 import { NavSection } from '@/components/layout/nav-section';
@@ -62,7 +66,8 @@ import { forgetModule, readModuleLocation } from './module-storage';
 import { useHeldModules } from './use-held-modules';
 import { useRailCount } from './use-rail-count';
 
-const MODULE_GLYPH: Record<ModuleId, NavGlyph> = {
+const MODULE_GLYPH: Record<SwitcherEntry['id'], NavGlyph> = {
+    WORKSPACE: GridIcon,
     GRC: ShieldCheck,
     AUDIT: BadgeCheck,
     CRM: CircleUser,
@@ -85,6 +90,9 @@ const RAIL_GLYPH: Record<string, NavGlyph> = {
     'erp/accounting': Receipt2,
     'erp/ledger': Book2,
     'erp/journals': BulletList,
+    'erp/hr': Users,
+    'erp/hr/attendance': Calendar6,
+    'erp/hr/team': CalendarIcon,
     pm: SquareLayoutGrid5,
     'pm/time': Timer2,
     'pm/work-items': BulletList,
@@ -107,6 +115,7 @@ export function ModuleSwitcher({ onNavClick }: ModuleSwitcherProps) {
     const edition = useEdition();
     const { tenantSlug, userId } = useTenantContext();
     const held = useHeldModules();
+    const offersOwn = useOffersCompliance();
     const here = moduleOfPathname(pathname);
 
     // Remembered locations are read after mount (storage is the browser's)
@@ -128,17 +137,17 @@ export function ModuleSwitcher({ onNavClick }: ModuleSwitcherProps) {
         setRemembered(next);
     }, [pathname, held, tenantSlug, userId]);
 
-    const entries = switcherEntries(edition, held, (m) => remembered[m] ?? null);
+    const entries = switcherEntries(edition, held, (m) => remembered[m] ?? null, offersOwn);
     if (entries.length === 0) return null;
 
     const label = t as unknown as (key: string) => string;
-    const nameOf = (id: ModuleId) => (id === 'AUDIT' ? brandNameFor('AUDIT') : label(`names.${id}`));
+    const nameOf = (id: SwitcherEntry['id']) => (id === 'AUDIT' ? brandNameFor('AUDIT') : label(`names.${id}`));
 
     return (
         <NavSection title={t('switcherTitle')} isFirst>
             <div role="list" aria-label={t('switcherLabel')} data-testid="module-switcher">
                 {entries.map((entry) => {
-                    const granted = (GRANTED_MODULES as readonly ModuleId[]).includes(entry.id);
+                    const granted = (GRANTED_MODULES as readonly SwitcherEntry['id'][]).includes(entry.id);
                     const active = granted ? here === entry.id : here === null;
                     return (
                         <div role="listitem" key={entry.id}>
@@ -203,12 +212,27 @@ export function useModuleRail(pathname: string): ModuleRailSection[] | null {
     }));
 }
 
+/**
+ * The entry a page belongs to: the most specific one whose path holds it, so
+ * a page nested under another entry's path marks one entry, never both.
+ */
+function railItemAt(rail: readonly ModuleRailSection[], pathname: string): string | null {
+    let best: string | null = null;
+    for (const { items } of rail) {
+        for (const item of items) {
+            const holds = pathname === item.href || (!item.exact && pathname.startsWith(`${item.href}/`));
+            if (holds && (best === null || item.href.length > best.length)) best = item.href;
+        }
+    }
+    return best;
+}
+
 interface ModuleSidebarProps {
     onNavClick?: () => void;
 }
 
 /** One entry of the rail. Its own component, so an entry with a count reads it and the others read nothing. */
-function RailEntry({ item, pathname, onNavClick }: { item: ModuleRailItem; pathname: string; onNavClick?: () => void }) {
+function RailEntry({ item, active, onNavClick }: { item: ModuleRailItem; active: boolean; onNavClick?: () => void }) {
     const count = useRailCount(item.count?.url ?? null);
     return (
         <NavItem
@@ -217,7 +241,7 @@ function RailEntry({ item, pathname, onNavClick }: { item: ModuleRailItem; pathn
             label={item.label}
             badge={count}
             badgeLabel={item.count?.label}
-            active={pathname === item.href || (!item.exact && pathname.startsWith(`${item.href}/`))}
+            active={active}
             onClick={onNavClick}
             prefetch={false}
         />
@@ -232,13 +256,14 @@ function RailEntry({ item, pathname, onNavClick }: { item: ModuleRailItem; pathn
 export function ModuleSidebar({ onNavClick }: ModuleSidebarProps) {
     const pathname = usePathname() ?? '';
     const rail = useModuleRail(pathname);
+    const current = rail ? railItemAt(rail, pathname) : null;
     return (
         <>
             <ModuleSwitcher onNavClick={onNavClick} />
             {rail?.map((section) => (
                 <NavSection key={section.title} title={section.title}>
                     {section.items.map((item) => (
-                        <RailEntry key={item.href} item={item} pathname={pathname} onNavClick={onNavClick} />
+                        <RailEntry key={item.href} item={item} active={item.href === current} onNavClick={onNavClick} />
                     ))}
                 </NavSection>
             ))}

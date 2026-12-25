@@ -882,6 +882,16 @@ export const ENCRYPTED_FIELDS: Readonly<Record<string, readonly string[]>> = {
     // the keyed hash beside it), subject and text (removed with the mailbox's
     // content). Named apart from every other model's columns, as above.
     CrmMailReply: ['replyRecipient', 'replySubject', 'replyBody'],
+
+    // ERP's employment records (Inflect Business P22; U03, U20). The columns
+    // are named apart from every other model's, because a manifest field NAME
+    // is encrypted on models outside this manifest too. The identifier has a
+    // keyed hash beside it (`personalIdentifierHash`); a payload and a
+    // contract version carry a keyed digest of the whole record.
+    ErpEmployeeStatutoryRecord: ['statutoryName', 'personalIdentifier', 'bankIban'],
+    ErpEmploymentContractVersion: ['baseSalary'],
+    ErpEmploymentSubmission: ['registerPayload', 'registerRefusalText'],
+    ErpAbsence: ['medicalCertificateRef', 'medicalNote'],
     // P09.2 — a campaign revision's subject and text in each language.
     // Named apart from every other model's columns, as above.
     CrmCampaignRevision: [

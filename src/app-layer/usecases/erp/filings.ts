@@ -32,6 +32,8 @@ import { dateAsDay, dayAsDate, isCalendarDay } from '@/lib/erp/books';
 import {
     daysBetween,
     ERP_FILING_SERVICES,
+    NAP_AUTHORITY_SERVICES,
+    type NapAuthorityServiceCode,
     expiryRemindersDue,
     filingChannelAllowed,
     isFilingPeriodFor,
@@ -107,12 +109,12 @@ function cleanRef(value: unknown, fieldName: string): string {
 }
 
 function cleanServices(value: unknown): ErpFilingService[] {
-    if (!Array.isArray(value) || value.length < 1 || value.length > ERP_FILING_SERVICES.length) {
+    if (!Array.isArray(value) || value.length < 1 || value.length > NAP_AUTHORITY_SERVICES.length) {
         throw badRequest('An authority covers 1 or more known services.', { reason: 'ERP_FIELD_INVALID', field: 'services' });
     }
     const set = new Set<string>();
     for (const s of value) {
-        if (!(ERP_FILING_SERVICES as readonly string[]).includes(s)) throw badRequest('Unknown service.', { reason: 'ERP_FIELD_INVALID', field: 'services' });
+        if (!(NAP_AUTHORITY_SERVICES as readonly string[]).includes(s)) throw badRequest('Unknown service.', { reason: 'ERP_FIELD_INVALID', field: 'services' });
         set.add(s);
     }
     return [...set].sort() as ErpFilingService[];
@@ -123,7 +125,7 @@ function cleanServices(value: unknown): ErpFilingService[] {
 export interface NapAuthorityRequestInput {
     taxpayerId: string;
     representativeRef: string;
-    services: ErpFilingServiceCode[];
+    services: NapAuthorityServiceCode[];
     secretRef: string;
     delegationEvidenceRef: string;
     validFrom: string;

@@ -228,6 +228,17 @@ export function explicitPolicyAdmitsTenantPath(pathname: string): boolean {
     return (api ? EXPLICIT_ADMIN_API_ROOTS : EXPLICIT_ADMIN_PAGE_ROOTS).includes(second);
 }
 
+/**
+ * The page roots an explicit workspace is offered, for its screens: each page
+ * root, and each admin section as `admin/<section>`. The server sends this to
+ * the browser instead of this module (`OfferedPagesProvider`), so a screen
+ * asks the same lists without shipping them, and a LEGACY workspace is sent
+ * nothing. Module roots and module admin sections are not in it, as above.
+ */
+export function explicitOfferedPages(): string[] {
+    return [...EXPLICIT_PAGE_ROOTS, ...EXPLICIT_ADMIN_PAGE_ROOTS.map((section) => `admin/${section}`)];
+}
+
 /** Whether explicit mode admits a flat `/api/<root>/…` path. */
 export function explicitPolicyAdmitsFlatApiPath(pathname: string): boolean {
     const match = pathname.match(/^\/api(\/.*)$/);

@@ -515,6 +515,34 @@ const CODES_THROUGH_A_VALUE: Readonly<Record<string, { sites: number; codes: rea
         codes: ['POLICY_DRAFT_UPDATED', 'POLICY_PUBLISHED', 'POLICY_VERSION_CREATED', 'POLICY_REVERTED', 'POLICY_ARCHIVED'],
         why: 'buildAction(<prefix>, <operation>); the policy adapter is the one config',
     },
+    'src/app-layer/usecases/erp/hr/absences.ts': {
+        sites: 1,
+        codes: ['ERP_HR_ABSENCE_RECORDED', 'ERP_HR_ABSENCE_DECIDED', 'ERP_HR_ABSENCE_CANCELLED'],
+        why: 'logAbsence takes its caller’s literal code (Inflect Business P22.3)',
+    },
+    'src/app-layer/usecases/erp/hr/employments.ts': {
+        sites: 1,
+        codes: [
+            'ERP_EMPLOYMENT_CANCELLED', 'ERP_EMPLOYMENT_STARTED', 'ERP_EMPLOYMENT_TERMINATION_RECORDED',
+            'ERP_EMPLOYMENT_ENDED', 'ERP_EMPLOYMENT_ACCOUNT_LINKED', 'ERP_EMPLOYMENT_RESTRICTED',
+        ],
+        why: 'the one writer of an employment’s changes takes each change’s code (P22.1)',
+    },
+    'src/app-layer/usecases/erp/hr/steps.ts': {
+        sites: 1,
+        codes: ['ERP_HR_STEP_COMPLETED', 'ERP_HR_STEP_CANCELLED', 'ERP_HR_STEP_RESCHEDULED'],
+        why: 'a step’s change names what happened to it (P22.2)',
+    },
+    'src/app-layer/usecases/erp/hr/submissions.ts': {
+        sites: 1,
+        codes: [
+            'ERP_REGISTER_RECORD_PREPARED', 'ERP_REGISTER_RECORD_APPROVED', 'ERP_REGISTER_RECORD_VALIDATED',
+            'ERP_REGISTER_RECORD_READY', 'ERP_REGISTER_RECORD_RECEIVED', 'ERP_REGISTER_RECORD_AWAITING_EVIDENCE',
+            'ERP_REGISTER_RECORD_UNKNOWN', 'ERP_REGISTER_RECORD_ACCEPTED', 'ERP_REGISTER_RECORD_REJECTED',
+            'ERP_REGISTER_RECORD_CANCELLED', 'ERP_REGISTER_RECORD_COPY_GIVEN',
+        ],
+        why: 'a register record’s step names the status it reached (P22.2)',
+    },
     'src/app-layer/usecases/evidence-request-templates.ts': {
         sites: 1,
         codes: ['EVIDENCE_REQUEST_TEMPLATE_ADDED', 'EVIDENCE_REQUEST_TEMPLATE_REMOVED'],
