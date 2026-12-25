@@ -169,7 +169,7 @@ describe('what the builder offers', () => {
         expect(builderToolsFor(['CRM']).every((t) => t.module === 'CRM')).toBe(true);
         expect(builderToolsFor(['CRM']).every((t) => t.capability === 'read')).toBe(true);
         expect(builderToolsFor(['ERP']).map((t) => t.name)).toEqual([...MCP_MODULE_READ_TOOL_NAMES.ERP]);
-        expect(builderToolsFor(['PM'])).toEqual([]);
+        expect(builderToolsFor(['PM']).map((t) => t.name)).toEqual([...MCP_MODULE_READ_TOOL_NAMES.PM]);
     });
 
     it("offers a module's propose tools only once the MODULE proposal brake is released", () => {
