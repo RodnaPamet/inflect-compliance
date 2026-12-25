@@ -247,6 +247,8 @@ export const PM_MANIFEST: GrantedModuleManifest = {
         'pm/work-items/[workItemId]/checklist-records',
         'pm/work-items/[workItemId]/delegate',
         'pm/work-items/[workItemId]/delegate/messages',
+        'pm/work-items/[workItemId]/delegate/proposals/[proposalId]/approve',
+        'pm/work-items/[workItemId]/delegate/proposals/[proposalId]/reject',
         'pm/work-items/[workItemId]/delegate/stop',
         'pm/work-items/[workItemId]/comments',
         'pm/work-items/[workItemId]/comments/[commentId]',
