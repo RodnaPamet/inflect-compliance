@@ -1782,6 +1782,7 @@ api	pm/projects/[projectId]/milestones	POST	REFUSE	REFUSE	REFUSE
 api	pm/projects/[projectId]/milestones/[milestoneId]	GET	REFUSE	REFUSE	REFUSE
 api	pm/projects/[projectId]/milestones/[milestoneId]	PATCH	REFUSE	REFUSE	REFUSE
 api	pm/projects/[projectId]/milestones/[milestoneId]	DELETE	REFUSE	REFUSE	REFUSE
+api	pm/projects/[projectId]/milestones/[milestoneId]/why-late	GET	REFUSE	REFUSE	REFUSE
 api	pm/projects/[projectId]/recipient-lists	GET	REFUSE	REFUSE	REFUSE
 api	pm/projects/[projectId]/recipient-lists	POST	REFUSE	REFUSE	REFUSE
 api	pm/projects/[projectId]/recipient-lists/[listId]	GET	REFUSE	REFUSE	REFUSE
@@ -1977,6 +1978,7 @@ api	pm/work-items/[workItemId]/watchers	DELETE	REFUSE	REFUSE	REFUSE
 api	pm/work-items/[workItemId]/watchers/[userId]	POST	REFUSE	REFUSE	REFUSE
 api	pm/work-items/[workItemId]/watchers/[userId]	DELETE	REFUSE	REFUSE	REFUSE
 api	pm/work-items/[workItemId]/watchers/recipient-list	POST	REFUSE	REFUSE	REFUSE
+api	pm/work-items/[workItemId]/why-late	GET	REFUSE	REFUSE	REFUSE
 api	pm/work-items/bulk/assign	POST	REFUSE	REFUSE	REFUSE
 api	pm/work-items/bulk/dates	POST	REFUSE	REFUSE	REFUSE
 api	pm/work-items/bulk/delete	POST	REFUSE	REFUSE	REFUSE

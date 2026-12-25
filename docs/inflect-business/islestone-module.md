@@ -6537,6 +6537,50 @@ As built (7.1a, a plan of a project can be read), 2026-12-25:
 - **Left out.** "From this plan" on an item's or a milestone's page: the rows are there to read it from,
   but it needs a field in two reads and in both pages, and no plan can exist before 7.1b.
 
+As built (7.5a, why something is late, and "what if"), 2026-12-25:
+
+- **What it is.** On an open item's own page and on a milestone's, "Why is this late?": the day the
+  timeline computes for its end, the due dates that day misses, and what leads to it, the first cause
+  first, each link a link to its item. "What if" changes the length, the start date or the due date
+  of one item of the chain and says what the engine then has for the item, its milestone and the
+  project. No model is asked, nothing is stored, and the panel says so.
+- **Where.** `domain/pm/schedule/why.ts` walks back over the engine's answer (`readSchedule`) and turns
+  a change into dates (`whatIfDates`); `lib/pm/work-items/why-late.ts` gives it keys, titles and a
+  bound; `usecases/pm/why-late.ts` reads; `GET …/work-items/:id/why-late` and
+  `…/milestones/:id/why-late`, with `?workItemId=` and one of `days`, `startDate`, `dueDate`.
+  7.5b is to use the first two.
+- **The engine is the only thing that computes a date.** The walk asks which of the engine's own rules
+  put an item where it is: it is done; it has started, and its length ends then or has run out; or
+  the latest of today, its start date and its last blocker's end. Only a blocker leads on. When
+  today binds, nothing before it is asked: without its blockers the item would start no earlier.
+  Random graphs hold it to the engine: the chain ends on the engine's day, and without its first
+  cause the item ends earlier, unless the answer names something that holds it just as long.
+- **Taken out of the engine, unchanged**: which items are parents and what a relation of one means
+  (`schedule/tree.ts`). Out of the timeline's view model: the project's finish and its lateness.
+- **Late** is what the app calls late, past the item's own due date, its milestone's or its project's.
+  The engine's "Late by" also marks an item that is on time and makes a later one miss; the panel
+  then says which one. A parent is explained by the sub-item it ends with.
+- **What the dates do not know is said**: an open blocker without dates, which counts as no time; an
+  item of another project, whose own blockers this timeline does not hold; and, counted and never
+  named, a blocker the reader may not see.
+- **Shown only when there is something to say.** Nothing late, no right or a failed read shows
+  nothing. A loop, or a project past the timeline's 5,000 items, is said only where a date has
+  passed already. The panel is asked for after the page, not on focus, and again when the item, its
+  relations or the milestone change; a change of another item shows on the next visit.
+- **An overdue item with nothing to walk back over**, because it or its open sub-items have no dates:
+  the panel names the deadline that has passed and how many of its open sub-items have no dates. A look
+  in a browser found it silent there.
+- **Size.** It reads the project's whole timeline once: about 125 ms for 1,000 items and 600 ms for
+  4,990, of which the walk is 10 to 30, and answers with about 10 KB. A chain tells its first 8 and
+  last 7 items and counts the rest. No query is new, so no plan check is.
+- **For the assistant**, `pm_explain_dates`: the same chain, in the panel's English sentences, with ids
+  and dates. For a person alone, like the figures (6.4e) and by the same question 4, though it names
+  nobody: it is what the module works out, not a record, and each call reads a whole project. To open
+  it to agents later, `pm_work_items:read` is the scope for it (`agent-tools.ts` says so).
+- **For whoever writes a tool**: a result may not have a key called `state`. The content guard takes
+  `"state":` for a piece of its own envelope and ends the run; this one says `lateness`.
+- No table, index, migration or permission key was added.
+
 As built (6.3b, the delegate where people work):
 
 - **On the item's page.** "Delegate" stands beside the assignee: whoever may hand work over picks
