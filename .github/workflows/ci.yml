@@ -724,12 +724,12 @@ jobs:
   test:
     name: "Test (shard ${{ matrix.shard }}/${{ matrix.total }})"
     runs-on: ${{ vars.LARGE_RUNNER || 'ubuntu-latest' }}
-    # 35-minute budget. Pre-shard, the unit + integration + guards
-    # + contracts suite ran ~24-25m and bumped this to 35m for
-    # variance headroom. Each shard now does ~1/N of the work, but
-    # we keep the 35m cap as a safety net — the cluster of shards
-    # finishes well under that.
-    timeout-minutes: 35
+    # A safety net for a run that is stuck, so it stands well above the
+    # slowest healthy shard. At 35 it was not: on 2026-12-25 the longest shard
+    # of a run took 31 to 34 minutes, and two merge-queue runs were cancelled
+    # at the limit with every finished test green (#6788, #6791). The hosted
+    # machines differ in speed by about 1.6 times.
+    timeout-minutes: 50
 
     strategy:
       fail-fast: false
@@ -810,8 +810,12 @@ jobs:
         # That needs the files dealt out by folder (tests/setup/shard-sequencer.js):
         # with Jest's own split by hash the ten did 14 to 23 minutes of tests in the
         # first merge-queue run.
-        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
-        total: [10]
+        #
+        # TWELVE since 2026-12-25, with the job's limit at 50 minutes. Over five
+        # full runs that morning the ten shards took 18 to 35 minutes, 26 on
+        # average, so a slow machine alone was enough to pass the limit of 35.
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+        total: [12]
 
     env:
       DATABASE_URL: postgresql://ci:ci_password@localhost:5432/ci_testdb?schema=public
@@ -1356,7 +1360,7 @@ jobs:
       # make the gate stricter-looking while measuring less.
       # Semantics are pinned by tests/unit/scripts/check-merged-coverage.test.ts.
       - name: "Gate: test coverage thresholds"
-        run: npx tsx scripts/check-merged-coverage.ts coverage-shards jest.thresholds.json 12
+        run: npx tsx scripts/check-merged-coverage.ts coverage-shards jest.thresholds.json 14
 
       # Only kept for post-mortem on a RED run.
       - name: Upload merged coverage inputs

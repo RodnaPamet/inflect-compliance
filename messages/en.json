@@ -444,7 +444,8 @@
     },
     "truncationBanner": {
       "showingFirst": "Showing the first {cap, number} results.",
-      "refine": "Refine your filters to narrow the view and see the rest."
+      "refine": "Refine your filters to narrow the view and see the rest.",
+      "limitReached": "Reading stopped at its limit of {cap, number}."
     }
   },
   "login": {
@@ -12042,13 +12043,14 @@
       },
       "evidenceGap": {
         "heading": "Evidence gaps in the next {days} days",
-        "description": "Controls that hold current, approved evidence today and none on {date}, once evidence past its retention date has been archived, and the requirements of this framework they reach. Evidence due for review by then is listed apart, and controls marked not applicable are left out. This is an evidence gap, not coverage: no coverage figure on this page counts it.",
+        "description": "Controls that hold current, approved evidence today and none on {date}, once evidence past its retention date has been archived, and the requirements of this framework they reach. Evidence due for review by then is listed apart, and controls marked not applicable are left out. If one of a requirement's own controls keeps its evidence, the requirement is not listed as reached through a mapping. This is an evidence gap, not coverage: no coverage figure on this page counts it.",
+        "assessedOn": "Assessed on {when}.",
         "truncated": "One of the reads behind this stopped at its limit of {cap, number}, so it cannot be said whether this framework has an evidence gap.",
         "notAssessedTitle": "Not assessed",
         "notAssessedNoEvidence": "This workspace holds no current, approved evidence, so there is nothing whose loss could be projected.",
-        "notAssessedNoEvidenceOnFramework": "No applicable control linked to this framework holds current, approved evidence, so there is nothing whose loss could be projected here.",
+        "notAssessedNoEvidenceOnFramework": "No applicable control linked to this framework's requirements in scope holds current, approved evidence, so there is nothing whose loss could be projected here.",
         "noneTitle": "No evidence gap in the next {days} days",
-        "noneDescription": "Every applicable control on this framework that holds current evidence today still holds some on {date}, even if no evidence is added and no scan runs before then.",
+        "noneDescription": "Every applicable control linked to this framework's requirements in scope that holds current evidence today still holds some on {date}, even if no evidence is added and no scan runs before then.",
         "countControls": "Controls losing their last current evidence",
         "countRequirements": "Requirements they reach",
         "requirementsHeading": "Requirements reached",
@@ -12056,6 +12058,9 @@
         "viaDirect": "Linked directly",
         "viaMapping": "Through a mapping ({strength})",
         "mappedFrom": "Reached from {framework} {code}",
+        "impactFull": "No other linked control keeps evidence",
+        "stillSupported": "Still supported by {count, plural, one {# other linked control that keeps its evidence} other {# other linked controls that keep their evidence}}.",
+        "othersDueForReview": "{count, plural, one {# other linked control rests on evidence due for review by then.} other {# other linked controls rest on evidence due for review by then.}}",
         "causeRetention": "archived after its retention date, {date}",
         "causeExpiry": "expires on {date}",
         "causeReview": "stops counting after its review date, {date}, unless a new scan refreshes it",
@@ -12069,6 +12074,10 @@
           "intersect": "intersect",
           "related": "related"
         }
+      },
+      "unalignedMappings": {
+        "thisFramework": "The mappings into this framework use other requirement codes than the ones listed here, so what your other frameworks reach through them is not shown.",
+        "sources": "The mappings out of {frameworks} use other requirement codes than the ones your controls are linked to, so what those controls reach here is not shown."
       },
       "treeLoadFailed": "The requirements could not load.",
       "packsLoadFailed": "The packs could not load.",

@@ -17,6 +17,15 @@
  *   span attribute (`repo.tenant_id`) so trace search can still
  *   pivot per-tenant.
  *
+ * ── EVIDENCE-GAP PANEL METRICS ──
+ *   evidence_gap.report.count    — Counter   (outcome)
+ *   evidence_gap.report.duration — Histogram (outcome) [ms]
+ *     One record per `getFrameworkEvidenceGaps` call. `outcome` is the
+ *     answer's own status (GAPS, REVIEW_DUE, NO_GAPS, NOT_ASSESSED,
+ *     INCOMPLETE), OFF when the workspace's switch is off, or REFUSED /
+ *     NOT_FOUND / ERROR for a call that threw. A rising INCOMPLETE share
+ *     says a workspace outgrew a read limit; the warning in the log names it.
+ *
  * ── JOB METRICS ──
  *   job.execution.count    — Counter   (job_name, status: success|failure)
  *   job.execution.duration — Histogram (job_name, status) [ms]
@@ -1752,4 +1761,39 @@ export function startAgentRunsInFlightReporting(getCountFn: () => number): void 
 /** Reset the in-flight gauge flag (testing only). @internal */
 export function _resetAgentRunsInFlightGaugeForTesting(): void {
     _agentRunsInFlightStarted = false;
+}
+
+// ─── EVIDENCE-GAP PANEL — outcome and duration of one framework's answer ───
+//
+// Neither the tenant nor the framework is a label: a framework key is a
+// catalogue value a tenant may import, so it is unbounded.
+
+export const EVIDENCE_GAP_REPORT_OUTCOMES = [
+    'OFF',
+    'GAPS',
+    'REVIEW_DUE',
+    'NO_GAPS',
+    'NOT_ASSESSED',
+    'INCOMPLETE',
+    'REFUSED',
+    'NOT_FOUND',
+    'ERROR',
+] as const;
+export type EvidenceGapReportOutcome = (typeof EVIDENCE_GAP_REPORT_OUTCOMES)[number];
+
+let _evidenceGapReports: ReturnType<ReturnType<typeof getMeter>['createCounter']> | null = null;
+let _evidenceGapDuration: ReturnType<ReturnType<typeof getMeter>['createHistogram']> | null = null;
+
+/** Record one evidence-gap answer, once, with how long it took. */
+export function recordEvidenceGapReport(attrs: { outcome: EvidenceGapReportOutcome; durationMs: number }): void {
+    _evidenceGapReports ??= getMeter().createCounter('evidence_gap.report.count', {
+        description: 'Evidence-gap answers for one framework, by outcome',
+        unit: '1',
+    });
+    _evidenceGapDuration ??= getMeter().createHistogram('evidence_gap.report.duration', {
+        description: 'Time taken to work out one framework\'s evidence gaps',
+        unit: 'ms',
+    });
+    _evidenceGapReports.add(1, { outcome: attrs.outcome });
+    _evidenceGapDuration.record(attrs.durationMs, { outcome: attrs.outcome });
 }

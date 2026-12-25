@@ -9,7 +9,7 @@
  * activated by ANOTHER person presenting it (role separation: usecase and
  * CHECK). It stores a vault REFERENCE to the signing secret, never the
  * secret, and is valid for at most 365 days (CHECK). Revocation is final.
- * Expiry is read from `validTo`, never swept, so an expired or revoked
+ * Expiry is read from `validTo` on НАП's own day, never swept, so an expired or revoked
  * authority blocks a handoff the moment it lapses.
  *
  * An OBLIGATION names the book, service, period, deadline and channel. The
@@ -43,6 +43,7 @@ import {
     NAP_ACTIVATION_CODE_TTL_MS,
     NAP_AUTHORITY_MAX_DAYS,
     napAuthorityState,
+    napToday,
     type ErpFilingServiceCode,
 } from '@/lib/erp/nap-authority';
 import { assertErp, assertErpPerson, erpStaleVersion, isErpRecordId } from './policy';
@@ -76,14 +77,10 @@ const filingSelect = {
 type AuthorityRow = Prisma.ErpNapAuthorityGetPayload<{ select: typeof authoritySelect }>;
 type FilingRow = Prisma.ErpFilingObligationGetPayload<{ select: typeof filingSelect }>;
 
-function todayOf(now: Date): string {
-    return now.toISOString().slice(0, 10);
-}
-
 function authorityView(a: AuthorityRow, now: Date, viewerUserId?: string) {
     const validFrom = dateAsDay(a.validFrom);
     const validTo = dateAsDay(a.validTo);
-    const today = todayOf(now);
+    const today = napToday(now);
     const state = napAuthorityState({ status: a.status, validFrom, validTo }, today);
     return {
         ...a,
@@ -156,7 +153,7 @@ export async function requestNapAuthority(ctx: RequestContext, input: NapAuthori
     if (span > NAP_AUTHORITY_MAX_DAYS) {
         throw badRequest('An authority is valid for at most 365 days.', { reason: 'ERP_NAP_AUTHORITY_TOO_LONG', maxDays: NAP_AUTHORITY_MAX_DAYS });
     }
-    if (input.validTo < todayOf(now)) throw badRequest('An authority cannot end in the past.', { reason: 'ERP_FIELD_INVALID', field: 'validTo' });
+    if (input.validTo < napToday(now)) throw badRequest('An authority cannot end in the past.', { reason: 'ERP_FIELD_INVALID', field: 'validTo' });
 
     const code = `nac_${randomBytes(24).toString('base64url')}`;
     return runInTenantContext(ctx, async (db) => {
@@ -307,7 +304,7 @@ export async function assertNapAuthorityLiveInTx(
     await db.$executeRawUnsafe('SELECT pg_advisory_xact_lock(hashtext($1))', `erp-nap-authority:${authorityId}`);
     const a = await db.erpNapAuthority.findFirst({ where: { id: authorityId, tenantId }, select: authoritySelect });
     if (!a) throw notFound('Authority not found.');
-    const state = napAuthorityState({ status: a.status, validFrom: dateAsDay(a.validFrom), validTo: dateAsDay(a.validTo) }, todayOf(now));
+    const state = napAuthorityState({ status: a.status, validFrom: dateAsDay(a.validFrom), validTo: dateAsDay(a.validTo) }, napToday(now));
     if (state !== 'ACTIVE') {
         throw new ConflictError('This authority cannot be used now.', { reason: `ERP_NAP_AUTHORITY_${state}` });
     }

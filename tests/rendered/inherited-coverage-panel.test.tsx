@@ -183,13 +183,31 @@ describe('InheritedCoveragePanel', () => {
             render(<InheritedCoveragePanel tenantSlug="acme" frameworkKey="AIUC-1" />);
 
             const banner = screen.getByTestId(`inherited-coverage-cut-${cut}`);
-            expect(within(banner).getByText(`Showing the first ${INHERITED_REACH_CUT_CAP[cut]} results.`)).toBeTruthy();
+            expect(within(banner).getByText(`Reading stopped at its limit of ${INHERITED_REACH_CUT_CAP[cut]}.`)).toBeTruthy();
+            // The number is of mappings or requirements read, not of anything listed here.
+            expect(banner.textContent).not.toMatch(/Showing the first/);
             expect(within(banner).getByText(cutHint(cut))).toBeTruthy();
             // The named cut replaces the generic notice; it does not sit beside it.
             expect(screen.queryByTestId('inherited-coverage-truncated')).toBeNull();
             expect(screen.getAllByTestId('list-truncation-banner')).toHaveLength(1);
         },
     );
+
+    it('names the mappings it does not follow, and then does not say that nothing reaches this framework', () => {
+        const none = { requirements: [], sourceFrameworks: [], summary: { direct: 0, partiallyCovered: 0, reviewNeeded: 0, notCovered: 1 } };
+        payload = report({ ...none, unalignedMappings: { thisFramework: true, sources: ['DORA'] } });
+        const { unmount } = render(<InheritedCoveragePanel tenantSlug="acme" frameworkKey="NIS2" />);
+        const notice = screen.getByTestId('unaligned-mappings');
+        expect(notice.textContent).toContain('The mappings into this framework use other requirement codes');
+        expect(notice.textContent).toContain('The mappings out of DORA use other requirement codes');
+        expect(screen.queryByText('No other framework reaches this one yet')).toBeNull();
+        unmount();
+
+        payload = report({ ...none, unalignedMappings: { thisFramework: false, sources: [] } });
+        render(<InheritedCoveragePanel tenantSlug="acme" frameworkKey="NIS2" />);
+        expect(screen.queryByTestId('unaligned-mappings')).toBeNull();
+        expect(screen.getByText('No other framework reaches this one yet')).toBeTruthy();
+    });
 
     it('says "Not reached" may be too high when mappings were cut, and never calls it a lower bound', () => {
         // An unread mapping can only move a requirement OUT of "Not reached".
