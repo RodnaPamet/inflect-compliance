@@ -26,24 +26,13 @@ import { convertMinor, isRateText, minorAsText } from '@/lib/erp/ledger';
 import { reconcile } from '@/lib/erp/bank-reconcile';
 import { ERP_BANK_FEEDS_ACTIVE, ERP_BANK_MATCHING_ACTIVE } from '@/lib/erp/bank-brake';
 import { bankAccountView, readBankAccount, readBankBook, type ErpBankAccountRow } from './bank-accounts';
+import { BANK_MOVEMENTS_IN_BOOKS } from './bank-in-books';
 import { movementSelect, movementViews, readStatementGaps } from './bank-statements';
 import { getErpAging } from './open-items';
 import { assertErpBank, isErpRecordId } from './policy';
 
 /** The most outstanding items one report lists; the sums cover them all. */
 export const ERP_RECONCILE_ITEMS_MAX = 200;
-
-/** Every transaction of an account up to a day, with what the books had taken of it on that day. */
-const IN_BOOKS = `
-    SELECT m."id", m."bookingDay", m."signedMinor",
-           coalesce(sum(mm."takenMinor") FILTER (WHERE k."journalId" IS NOT NULL AND k."entryDay" <= $3::date), 0)
-         - coalesce(sum(mm."takenMinor") FILTER (WHERE k."matchStatus" = 'UNMATCHED' AND k."unmatchDay" <= $3::date), 0) AS "inBooks",
-           bool_or(k."journalId" IS NOT NULL AND k."matchStatus" <> 'UNMATCHED' AND k."entryDay" > $3::date) AS "postedLater"
-      FROM "ErpBankMovement" m
-      LEFT JOIN "ErpBankMatchMovement" mm ON mm."movementId" = m."id" AND mm."tenantId" = m."tenantId"
-      LEFT JOIN "ErpBankMatch" k ON k."id" = mm."matchId"
-     WHERE m."tenantId" = $1 AND m."bankAccountId" = $2 AND m."bookingDay" <= $3::date AND m."duplicateOfMovementId" IS NULL
-     GROUP BY m."id"`;
 
 /** The ledger's side: posted lines on the account in the account's currency, those of bank matches apart. */
 async function readLedgerSide(db: PrismaTx, ctx: RequestContext, account: ErpBankAccountRow, day: string, firstDay: string) {
@@ -107,7 +96,7 @@ async function reconcileAccount(db: PrismaTx, ctx: RequestContext, account: ErpB
     const [ledger, sums, review, gaps] = await Promise.all([
         readLedgerSide(db, ctx, account, day, firstDay),
         db.$queryRawUnsafe<Array<{ moved: bigint | null; inBooks: bigint | null; open: bigint }>>(
-            `SELECT sum(x."signedMinor") AS "moved", sum(x."inBooks") AS "inBooks", count(*) FILTER (WHERE x."signedMinor" <> x."inBooks") AS "open" FROM (${IN_BOOKS}) x`,
+            `SELECT sum(x."signedMinor") AS "moved", sum(x."inBooks") AS "inBooks", count(*) FILTER (WHERE x."signedMinor" <> x."inBooks") AS "open" FROM (${BANK_MOVEMENTS_IN_BOOKS}) x`,
             ctx.tenantId, account.id, day,
         ),
         db.erpBankStatementLine.count({ where: { ...where, lineState: 'REVIEW', identityDecision: null, bookingDay: { lte: dayAsDate(day) } } }),
@@ -122,7 +111,7 @@ async function reconcileAccount(db: PrismaTx, ctx: RequestContext, account: ErpB
     let outstanding: Array<Awaited<ReturnType<typeof movementViews>>[number] & { outstanding: string; postedLater: boolean }> = [];
     if (listItems && outstandingCount > 0) {
         const open = await db.$queryRawUnsafe<Array<{ id: string; outstanding: bigint; postedLater: boolean | null }>>(
-            `SELECT x."id", x."signedMinor" - x."inBooks" AS "outstanding", x."postedLater" FROM (${IN_BOOKS}) x WHERE x."signedMinor" <> x."inBooks" ORDER BY x."bookingDay", x."id" LIMIT ${ERP_RECONCILE_ITEMS_MAX}`,
+            `SELECT x."id", x."signedMinor" - x."inBooks" AS "outstanding", x."postedLater" FROM (${BANK_MOVEMENTS_IN_BOOKS}) x WHERE x."signedMinor" <> x."inBooks" ORDER BY x."bookingDay", x."id" LIMIT ${ERP_RECONCILE_ITEMS_MAX}`,
             ctx.tenantId, account.id, day,
         );
         const rows = await db.erpBankMovement.findMany({ where: { tenantId: ctx.tenantId, id: { in: open.map((o) => o.id) } }, select: movementSelect, take: open.length });
