@@ -17,6 +17,13 @@
  * - **A correction** is the same report's next revision: a new draft with the filed
  *   one's texts and its figures as they were filed, which may be read again. Filed, it
  *   replaces the one before, which stays readable and says so.
+ * - **Sending** (7.4c): filing a report, a correction too, owes its sending to the
+ *   definition's recipient list in the same transaction, while the deployment sends
+ *   reports; the job sends it (`./status-report-send.ts`). A draft's page says how many
+ *   people filing it would tell, to whoever may file it.
+ * - **The schedule** (7.4c) starts a draft with the code a person's draft starts with
+ *   ({@link startDraft}), through a door of its own (`./status-report-schedule.ts`).
+ *   Nothing is ever filed but by a person.
  *
  * Reading asks what the Status page asks, writing also `pm_projects.edit`, and only
  * a signed-in person does either (`policies/pm/status-report.ts`). The project's
@@ -28,7 +35,7 @@
  */
 import { logEvent } from '@/app-layer/events/audit';
 import { emptyContent, orderedSections, parseReportFacts, reportFactsOf, reportHash, sectionsOf, withTexts } from '@/app-layer/domain/pm/status/report-content';
-import { assertCanReadStatusReports, assertCanWriteStatusReports } from '@/app-layer/policies/pm/status-report';
+import { assertCanReadStatusReports, assertCanWriteStatusReports, mayWriteStatusReports } from '@/app-layer/policies/pm/status-report';
 import { PmMemberRepository } from '@/app-layer/repositories/pm/PmMemberRepository';
 import { StatusReportRepository, type StatusReportCursor, type StatusReportHeaderRow, type StatusReportPlace, type StatusReportRow } from '@/app-layer/repositories/pm/StatusReportRepository';
 import type { DraftStatusReportInput, StatusReportTextsInput } from '@/app-layer/schemas/pm/status-report.schemas';
@@ -36,6 +43,7 @@ import type { RequestContext } from '@/app-layer/types';
 import type { PrismaTx } from '@/lib/db-context';
 import { ConflictError, badRequest, notFound } from '@/lib/errors/types';
 import { runInPmContext, runInPmReadContext } from '@/lib/pm/db-context';
+import { deferAfterCommit } from '@/lib/pm/live/collector';
 import {
     STATUS_REPORT_TEXT_MAX,
     STATUS_REPORTS_PAGE,
@@ -45,14 +53,19 @@ import {
     type StatusReportPage,
     type StatusReportRevisionRef,
     type StatusReportState,
+    type StatusReportWillSend,
 } from '@/lib/pm/status/report-types';
+import { isStatusReportSendingOpen } from '@/lib/pm/status/sending-switch';
 import { sanitizePlainText } from '@/lib/security/sanitize';
+import { tenantSystemUserId } from '@/lib/tenant-system-user';
 
 import { getProjectStatusFacts } from './project-status';
-import { loadDefinition, loadReportProject, projectToday, versionConflict } from './status-report-definition';
+import { listRefOf, loadDefinition, loadReportProject, projectToday, versionConflict } from './status-report-definition';
+import { queueStatusReportSend, sentOf, statusReportPeople } from './status-report-send';
 import { assertProjectWritable, dateOnly, parseDateOnly, preconditionRequired } from './work-item-shared';
 
 type Project = Awaited<ReturnType<typeof loadReportProject>>;
+type Definition = Awaited<ReturnType<typeof loadDefinition>>;
 
 const periodOf = (r: Pick<StatusReportHeaderRow, 'periodFrom' | 'periodTo'>) => ({ from: dateOnly(r.periodFrom)!, to: dateOnly(r.periodTo)! });
 const following = (r: StatusReportPlace): StatusReportPlace => ({ definitionId: r.definitionId, periodFrom: r.periodFrom, periodTo: r.periodTo, revision: r.revision + 1 });
@@ -78,6 +91,19 @@ async function neighboursOf(db: PrismaTx, ctx: RequestContext, row: StatusReport
     return { corrected: found.find((r) => r.revision < row.revision), next: found.find((r) => r.revision > row.revision) };
 }
 
+/** The schedule drafts as the workspace's system user, which is nobody (7.4c). */
+const startedByItself = (ctx: RequestContext, r: Pick<StatusReportHeaderRow, 'createdByUserId'>) => r.createdByUserId === tenantSystemUserId(ctx.tenantId);
+
+/** What filing this draft would send, asked for whoever may file it: counts alone, since a reader may not know a list's people. */
+async function willSendOf(db: PrismaTx, ctx: RequestContext, row: StatusReportHeaderRow, project: Project): Promise<StatusReportWillSend | null> {
+    if (row.filedAt !== null || project.archivedAt !== null || !mayWriteStatusReports(ctx)) return null;
+    const list = listRefOf(await loadDefinition(db, ctx, row.projectId, row.definitionId));
+    if (!list) return null;
+    const sending = isStatusReportSendingOpen();
+    const { people, leftOut } = await statusReportPeople(db, ctx, row.projectId, list.id);
+    return { list, people: sending ? people.length : 0, leftOut, sending };
+}
+
 /** One report as its page shows it, in the caller's transaction and behind its gate. */
 export async function readStatusReportInTx(db: PrismaTx, ctx: RequestContext, id: string, now: Date): Promise<StatusReportData> {
     const { row, project } = await loadReport(db, ctx, id);
@@ -101,12 +127,15 @@ export async function readStatusReportInTx(db: PrismaTx, ctx: RequestContext, id
         figuresOutOfDate: row.filedAt === null && facts.period.asOf !== today && !carriesFiguresOf(row, corrected),
         version: row.version,
         createdBy: people.get(row.createdByUserId)?.name ?? null,
+        startedByItself: startedByItself(ctx, row),
         createdAt: row.createdAt.toISOString(),
         filedBy: row.filedByUserId ? people.get(row.filedByUserId)?.name ?? null : null,
         filedAt: row.filedAt?.toISOString() ?? null,
         contentHash: row.contentHash,
         corrects: refOf(corrected),
         correction: refOf(next),
+        willSend: await willSendOf(db, ctx, row, project),
+        sent: row.filedAt ? sentOf(await StatusReportRepository.sendOf(db, ctx, row.id), now) : null,
     };
 }
 
@@ -146,6 +175,7 @@ export async function listStatusReports(ctx: RequestContext, projectId: string, 
                     createdAt: r.createdAt.toISOString(),
                     filedAt: r.filedAt?.toISOString() ?? null,
                     by: people.get(r.filedByUserId ?? r.createdByUserId)?.name ?? null,
+                    startedByItself: r.filedAt === null && startedByItself(ctx, r),
                 }),
             ),
             nextCursor: rows.length > take && last ? Buffer.from(`${last.createdAt.toISOString()}|${last.id}`, 'utf8').toString('base64url') : null,
@@ -169,14 +199,37 @@ async function assertMayDraft(db: PrismaTx, ctx: RequestContext, projectId: stri
     return { project, definition };
 }
 
-/** Start a report on a period: the definition's sections, and the figures as the project stands. */
-export async function draftStatusReport(ctx: RequestContext, projectId: string, input: DraftStatusReportInput, now: Date = new Date()): Promise<StatusReportData> {
-    await assertCanWriteStatusReports(ctx);
+/** Who starts a draft and whose rights its figures are read with: one person, but for the schedule's draft (7.4c). */
+interface DraftStart {
+    /** The draft and its audit entry name this one. */
+    ctx: RequestContext;
+    /** The figures say what this one may see. */
+    readAs: RequestContext;
+    /** Asked again under the definition's lock, before anything is written; false starts nothing. */
+    stillDue?: (db: PrismaTx) => Promise<boolean>;
+    said: { details: string; metadata?: Record<string, unknown> };
+}
+
+/**
+ * Start a report on a period: the definition's sections, and the figures as the
+ * project stands. The gate is the caller's: a person's ({@link draftStatusReport})
+ * or the schedule's (`./status-report-schedule.ts`). `finish` runs in the draft's own
+ * transaction. Null when `stillDue` said no.
+ */
+export async function startDraft<T>(
+    start: DraftStart,
+    projectId: string,
+    input: DraftStatusReportInput,
+    now: Date,
+    finish: (db: PrismaTx, draft: { id: string; project: Project; definition: Definition }) => Promise<T>,
+): Promise<T | null> {
+    const { ctx, readAs, stillDue, said } = start;
     // Asked before the figures are read, which takes its own transactions, and again under the definition's lock.
-    await runInPmReadContext(ctx, (db) => assertMayDraft(db, ctx, projectId, input, now));
-    const status = await getProjectStatusFacts(ctx, projectId, { from: input.from, to: input.to }, now);
+    await runInPmReadContext(readAs, (db) => assertMayDraft(db, readAs, projectId, input, now));
+    const status = await getProjectStatusFacts(readAs, projectId, { from: input.from, to: input.to }, now);
     return runInPmContext(ctx, async (db) => {
         await StatusReportRepository.lockDefinition(db, ctx, input.definitionId);
+        if (stillDue && !(await stillDue(db))) return null;
         const { project, definition } = await assertMayDraft(db, ctx, projectId, input, now);
         const sections = orderedSections(definition.sections);
         const { id } = await StatusReportRepository.createReport(db, ctx, {
@@ -195,12 +248,19 @@ export async function draftStatusReport(ctx: RequestContext, projectId: string, 
             action: 'STATUS_REPORT_DRAFTED',
             entityType: 'StatusReport',
             entityId: id,
-            details: `Started a draft of a status report in project ${project.keyPrefix}`,
+            details: `${said.details} in project ${project.keyPrefix}`,
             detailsJson: { category: 'entity_lifecycle', entityName: 'StatusReport', operation: 'created', summary: 'STATUS_REPORT_DRAFTED' },
-            metadata: { projectId: project.id, definitionId: definition.id, from: input.from, to: input.to },
+            metadata: { projectId: project.id, definitionId: definition.id, from: input.from, to: input.to, ...said.metadata },
         });
-        return readStatusReportInTx(db, ctx, id, now);
+        return finish(db, { id, project, definition });
     });
+}
+
+/** A person starts a draft: their own rights, their own name. */
+export async function draftStatusReport(ctx: RequestContext, projectId: string, input: DraftStatusReportInput, now: Date = new Date()): Promise<StatusReportData> {
+    await assertCanWriteStatusReports(ctx);
+    const draft = await startDraft({ ctx, readAs: ctx, said: { details: 'Started a draft of a status report' } }, projectId, input, now, (db, { id }) => readStatusReportInTx(db, ctx, id, now));
+    return draft!;
 }
 
 /** One change of a draft: its row held, a draft still, of the version the caller read. Answers it as it is after. */
@@ -278,6 +338,20 @@ function assertFiguresCurrent(facts: StatusReportFacts, today: string, carried: 
     throw new ConflictError('The figures were read on an earlier day. Update them before you file the report.', { reason: 'REPORT_FIGURES_OLD' });
 }
 
+/**
+ * Owe a report being filed to the list its definition names now, and ask for it to be
+ * sent once the filing has committed (7.4c). Nothing is owed while the deployment sends
+ * no reports or no list is named, so nothing is sent later either.
+ */
+async function oweSending(db: PrismaTx, ctx: RequestContext, row: StatusReportRow, filedAt: Date): Promise<string | null> {
+    if (!isStatusReportSendingOpen()) return null;
+    const { recipientListId } = await loadDefinition(db, ctx, row.projectId, row.definitionId);
+    if (!recipientListId) return null;
+    await StatusReportRepository.oweSend(db, ctx, { reportId: row.id, filedAt }, recipientListId);
+    deferAfterCommit(db, ctx.tenantId, () => queueStatusReportSend(ctx.tenantId, row.id));
+    return recipientListId;
+}
+
 /** File a draft: who, when and the hash of what it says, together and once. */
 export async function fileStatusReport(ctx: RequestContext, id: string, expectedVersion: number | undefined, now: Date = new Date()): Promise<StatusReportData> {
     await assertCanWriteStatusReports(ctx, id);
@@ -286,11 +360,12 @@ export async function fileStatusReport(ctx: RequestContext, id: string, expected
         assertFiguresCurrent(parseReportFacts(row.factsJson), (await projectToday(db, ctx, project, now)).today, carriesFiguresOf(row, corrected));
         const contentHash = reportHash({ ...row, ...periodOf(row), factsReadAt: row.factsReadAt.toISOString(), filedByUserId: ctx.userId, filedAt: now.toISOString() });
         await StatusReportRepository.updateDraft(db, ctx, id, { filedAt: now, filedByUserId: ctx.userId, contentHash });
+        const recipientListId = await oweSending(db, ctx, row, now);
         return {
             action: 'STATUS_REPORT_FILED',
             details: corrected ? 'Filed a corrected status report' : 'Filed a status report',
             changedFields: ['filedAt'],
-            metadata: { contentHash, ...(corrected ? { replacesReportId: corrected.id } : {}) },
+            metadata: { contentHash, ...(corrected ? { replacesReportId: corrected.id } : {}), ...(recipientListId ? { recipientListId } : {}) },
         };
     });
 }

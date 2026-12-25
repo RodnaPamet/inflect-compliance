@@ -17,7 +17,7 @@ import type { PrismaTx } from '@/lib/db-context';
 import { pmPermissionsForRole, resolvePmRole, type PmModuleRole, type PmPermissionSet } from '@/lib/modules/pm/contract/roles';
 import type { RequestContext } from '@/app-layer/types';
 import { resolveProjectVisibility } from '@/app-layer/policies/pm/project-visibility';
-import { writesStatusReports } from '@/app-layer/policies/pm/status-report';
+import { readsStatusReports, writesStatusReports } from '@/app-layer/policies/pm/status-report';
 
 /** The module roles a work item may name: every role that sees the projects. */
 const NAMEABLE_ROLES: ReadonlySet<string> = new Set(['OWNER', 'ADMIN', 'MEMBER', 'VIEWER']);
@@ -89,15 +89,16 @@ export class PmMemberRepository {
 
     /**
      * Of `userIds`, the ACTIVE members who may write the status reports of
-     * `projectId` (7.4b: who may be named to), each membership read `FOR KEY
-     * SHARE`, before a row that names them.
+     * `projectId` (7.4b: who may be named to). `lock` reads each membership `FOR
+     * KEY SHARE`, before a row that names them.
      */
-    static async lockStatusReportWriters(db: PrismaTx, ctx: RequestContext, projectId: string, userIds: readonly string[]): Promise<Set<string>> {
-        return activeAmong(db, ctx, userIds, true, (role) => {
-            if (!writesStatusReports(pmPermissionsForRole(role))) return false;
-            const v = resolveProjectVisibility({ moduleRoles: { PM: role } });
-            return v.kind === 'ALL' || v.projectIds.includes(projectId);
-        });
+    static async statusReportWritersAmong(db: PrismaTx, ctx: RequestContext, projectId: string, userIds: readonly string[], lock: boolean): Promise<Set<string>> {
+        return activeAmong(db, ctx, userIds, lock, (role) => writesStatusReports(pmPermissionsForRole(role)) && roleSees(role, projectId));
+    }
+
+    /** Of `userIds`, the ACTIVE members who may read the status reports of `projectId` now (7.4c: whom a filed one may be sent to). */
+    static async statusReportReadersAmong(db: PrismaTx, ctx: RequestContext, projectId: string, userIds: readonly string[]): Promise<Set<string>> {
+        return activeAmong(db, ctx, userIds, false, (role) => readsStatusReports(pmPermissionsForRole(role)) && roleSees(role, projectId));
     }
 
     /**
@@ -268,6 +269,12 @@ export class PmMemberRepository {
                 return role !== null && NAMEABLE_ROLES.has(role) ? [{ user: m.user, role }] : [];
             });
     }
+}
+
+/** Whether a module role sees a project. */
+function roleSees(role: PmModuleRole, projectId: string): boolean {
+    const v = resolveProjectVisibility({ moduleRoles: { PM: role } });
+    return v.kind === 'ALL' || v.projectIds.includes(projectId);
 }
 
 function nameableAmong(db: PrismaTx, ctx: RequestContext, userIds: readonly string[], lock: boolean): Promise<Set<string>> {

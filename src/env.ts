@@ -1127,6 +1127,13 @@ export const env = createEnv({
         // the embedding service beside it (VECTOR_STORE_BACKEND,
         // AI_EMBED_LOCAL_*): without them a run names what is missing.
         PM_KNOWLEDGE: z.enum(['0', '1']).optional(),
+        // Sending the PM module's status reports (Islestone module 7.4c): '1'
+        // sends a filed report to its recipient list and lets the schedule start
+        // each period's draft; anything else, and neither happens and the pages
+        // say so. Both write notification types the release before this one cannot
+        // read, so it is opened only once this release runs in every container
+        // (`docs/deployment.md`).
+        PM_STATUS_REPORT_SENDING: z.enum(['0', '1']).optional(),
         // The deployment's ceilings: a workspace may lower its own limits,
         // never raise them past these. Unset: 100 MB a file (clamd's own
         // stream limit, so never set it higher than that) and 10 GB a workspace.
@@ -1362,6 +1369,7 @@ export const env = createEnv({
         PM_IMPORT_JIRA: process.env.PM_IMPORT_JIRA,
         PM_IMPORT_LINEAR: process.env.PM_IMPORT_LINEAR,
         PM_KNOWLEDGE: process.env.PM_KNOWLEDGE,
+        PM_STATUS_REPORT_SENDING: process.env.PM_STATUS_REPORT_SENDING,
         PM_FILE_MAX_BYTES: process.env.PM_FILE_MAX_BYTES,
         PM_FILE_WORKSPACE_MAX_BYTES: process.env.PM_FILE_WORKSPACE_MAX_BYTES,
         NVD_API_KEY: process.env.NVD_API_KEY,
