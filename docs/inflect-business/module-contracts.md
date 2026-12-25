@@ -565,7 +565,7 @@ agent builder with admin configuration, not the compliance agent register.
   before the approval is recorded, what `apply` would refuse after it: a record
   gone or changed since leaves the proposal waiting to be rejected. A module
   whose readers are fewer than the module's holders names a key in
-  `MODULE_PROPOSAL_READ_KEY`, and nobody without it reads its proposals.
+  `MODULE_PROPOSALS_KEY`, and nobody without it reads its proposals.
 
 ### D14. Module, organization, workspace
 

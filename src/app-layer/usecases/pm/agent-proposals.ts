@@ -72,6 +72,7 @@ import {
     startingState,
     updateWorkItem,
 } from './work-item';
+import { assertReviewAllowsDone } from './work-item-review-defaults';
 import { addComment } from './work-item-collab';
 import { assertProjectWritable, assertStartNotAfterDue, dateOnly, keyOf, loadWritableItem, parseDateOnly } from './work-item-shared';
 
@@ -242,7 +243,10 @@ function patchOf(p: Partial<WorkItemChangeProposal>): WorkItemPatch {
 
 /** What the change's own write refuses: the edit's checks, or the status's. */
 async function assertChangeFits(db: PrismaTx, ctx: RequestContext, item: Changeable, p: Partial<WorkItemChangeProposal>): Promise<void> {
-    if (p.status) await assertStateMove(db, ctx, item.gate, p.status.to.id);
+    if (p.status) {
+        const { from, to } = await assertStateMove(db, ctx, item.gate, p.status.to.id);
+        await assertReviewAllowsDone(db, ctx, [{ item: item.gate, fromCategory: from.category, toCategory: to.category }]);
+    }
     const patch = patchOf(p);
     if (Object.keys(patch).length === 0) return;
     if (patch.description !== undefined && !isPlain(item.row)) {

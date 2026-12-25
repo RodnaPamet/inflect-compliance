@@ -33,7 +33,7 @@ export const MODULE_PROPOSAL_ACTIONS: Readonly<Record<GrantedModuleId, readonly 
  * may read none of those reads no proposal of them either. CRM's is asked by
  * `modulesReadableBy` itself; ERP proposes nothing.
  */
-export const MODULE_PROPOSAL_READ_KEY: Readonly<Record<GrantedModuleId, PermissionKey | null>> = {
+export const MODULE_PROPOSALS_KEY: Readonly<Record<GrantedModuleId, PermissionKey | null>> = {
     CRM: null,
     ERP: null,
     PM: 'pm_work_items.view',

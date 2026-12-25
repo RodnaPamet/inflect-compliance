@@ -398,6 +398,8 @@ const NOT_SENSITIVE: Readonly<Record<string, string>> = {
         'FK — the PmComment a search vector was built from, NULL for the item\'s description (Islestone module A11a), not content: the vector itself is `lexemes`, recorded in PLAINTEXT_DERIVATIVES (heuristic matched "comment").',
     'Mention.commentId':
         'FK — the PmComment a mention stands in, NULL for the item\'s description (Islestone module A12d), not content: the comment\'s own text is encrypted by the manifest (heuristic matched "comment").',
+    'PmProposalResult.commentId':
+        'FK — the PmComment an approved agent proposal became, NULL where it made an item (Islestone module 6.2b), not content: the comment\'s own text is encrypted by the manifest (heuristic matched "comment").',
     'TreatmentMilestone.treatmentPlanId':
         'FK — RiskTreatmentPlan id, not content (heuristic matched "treatment").',
 

@@ -80,7 +80,7 @@ import {
     prepareEvidenceApproval,
     type PreparedEvidence,
 } from '@/app-layer/usecases/evidence-proposal';
-import { MODULE_PROPOSAL_READ_KEY, moduleProposalAction, type RegisteredProposalAction } from '@/lib/modules/agent-proposals';
+import { MODULE_PROPOSALS_KEY, moduleProposalAction, type RegisteredProposalAction } from '@/lib/modules/agent-proposals';
 import { modulesReadableBy, type GrantedModuleId } from '@/lib/modules/gate';
 import { assertHoldsRecordKind } from '@/lib/server/module-policy-surface.server';
 import {
@@ -124,13 +124,13 @@ export { MODULE_PROPOSAL_APPROVER_NEEDS_KEY } from '@/app-layer/usecases/proposa
 /**
  * The modules whose proposals a context may read, and propose for: the ones the
  * workspace holds and the person may read (`modulesReadableBy`), less any whose
- * proposals take a key the person lacks (`MODULE_PROPOSAL_READ_KEY`). PM names
+ * proposals take a key the person lacks (`MODULE_PROPOSALS_KEY`). PM names
  * one: holding the module says nothing about a person's role in it.
  */
-function modulesProposableBy(ctx: RequestContext): GrantedModuleId[] {
-    return modulesReadableBy(ctx.heldModules, ctx.appPermissions).filter((id) => {
-        const key = MODULE_PROPOSAL_READ_KEY[id];
-        return key === null || hasPermission(ctx.appPermissions, key);
+function modulesProposableBy(held: RequestContext['heldModules'], permissions: RequestContext['appPermissions']): GrantedModuleId[] {
+    return modulesReadableBy(held, permissions).filter((id) => {
+        const key = MODULE_PROPOSALS_KEY[id];
+        return key === null || hasPermission(permissions, key);
     });
 }
 
@@ -150,7 +150,7 @@ export function visibleProposalWhere(ctx: RequestContext): {
     return {
         OR: [
             { sourceModule: null },
-            { sourceModule: { in: modulesProposableBy(ctx) } },
+            { sourceModule: { in: modulesProposableBy(ctx.heldModules, ctx.appPermissions) } },
         ],
     };
 }
@@ -1000,7 +1000,7 @@ async function prepareProposalState(
         }
         moduleAction = moduleProposalAction(input.moduleAction?.module, input.moduleAction?.action);
         if (!moduleAction) throw badRequest(`Unknown proposal kind: ${input.kind}`);
-        if (!modulesProposableBy(ctx).includes(moduleAction.module)) {
+        if (!modulesProposableBy(ctx.heldModules, ctx.appPermissions).includes(moduleAction.module)) {
             throw forbidden('This workspace does not offer that module to you.', { reason: MODULE_PROPOSAL_NOT_HELD });
         }
     } else if (input.moduleAction) {

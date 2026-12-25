@@ -23321,6 +23321,7 @@
       "pm_automation_execution": "Изпълнение на правило за проекти",
       "automation_event": "Промяна, чакаща правилата за автоматизация",
       "automation_created_work_item": "Работен елемент, създаден от правило",
+      "pm_proposal_result": "Създаденото от одобрено предложение",
       "automation_review_step_addition": "Етап от преглед, добавен от правило",
       "tenant_automation_settings": "Ограничения на автоматизацията",
       "tenant_automation_usage": "Изпълнения на автоматизация за час"

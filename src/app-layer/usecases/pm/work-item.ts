@@ -1285,16 +1285,15 @@ export async function applyStateAudit(
 
 /**
  * The state an item is in and the one it may move to: refused where it is there
- * already, where the state is another team's or archived, and where its type
- * wants a review finished before Done (A13b). Asked by the move, and by an
- * agent's proposal of one (6.2b).
+ * already, and where the state is another team's or archived. Asked by the move,
+ * and by an agent's proposal of one (6.2b). The caller then asks the review's
+ * Done check, as every path into Done does (`assertReviewAllowsDone`).
  */
-export async function assertStateMove(db: PrismaTx, ctx: RequestContext, item: WorkItemGateRow, stateId: string) {
+export async function assertStateMove(db: PrismaTx, ctx: RequestContext, item: Pick<WorkItemGateRow, 'stateId'>, stateId: string) {
     const [from, to] = await Promise.all([TeamRepository.getState(db, ctx, item.stateId), TeamRepository.getState(db, ctx, stateId)]);
     if (!to) throw notFound('Workflow state not found');
     const err = checkWorkflowStateTransition(from!, to);
     if (err) throw badRequest(formatStateTransitionError(err), { reason: err.kind });
-    await assertReviewAllowsDone(db, ctx, [{ item, fromCategory: from!.category, toCategory: to.category }]);
     return { from: from!, to };
 }
 
@@ -1305,6 +1304,8 @@ export async function setWorkItemState(ctx: RequestContext, id: string, input: {
         const v = await visibleProjects(ctx, db);
         const item = await loadWritableItem(db, ctx, v, id);
         const { from, to } = await assertStateMove(db, ctx, item, input.stateId);
+        // The type may require its review to finish before Done (A13b).
+        await assertReviewAllowsDone(db, ctx, [{ item, fromCategory: from.category, toCategory: to.category }]);
         const effects = stateTransitionEffects(from.category, to.category, item);
         const count = await WorkItemRepository.updateVersioned(db, ctx, v, id, expectedVersion, { stateId: to.id, stateCategory: to.category, ...effects });
         if (count === 0) await throwWriteConflict(db, ctx, v, id);

@@ -40,7 +40,7 @@ import {
     rejectAgentProposal,
 } from '@/app-layer/usecases/agent-proposals';
 import { createApiKey } from '@/app-layer/usecases/api-keys';
-import { PM_DESCRIPTION_FORMATTED, PM_DESCRIPTION_TOO_LONG, PM_PROPOSAL_STALE } from '@/app-layer/usecases/pm/agent-proposals';
+import { PM_PROPOSAL_STALE } from '@/app-layer/usecases/pm/agent-proposals';
 import { setTypeField } from '@/app-layer/usecases/pm/field-set';
 import { createProject, setProjectArchived } from '@/app-layer/usecases/pm/project';
 import { createTeam } from '@/app-layer/usecases/pm/team';
@@ -115,13 +115,13 @@ async function propose(token: string, name: string, ...items: unknown[]): Promis
     if (reply.error || reply.result?.isError) throw new Error(`${name}: ${JSON.stringify(reply)}`);
     return (JSON.parse(reply.result!.content![0]!.text) as { proposalIds: string[] }).proposalIds;
 }
-/** Nothing was queued, and the agent was told why. */
-async function refusedAs(token: string, name: string, item: unknown, why: RegExp): Promise<void> {
+/** What the agent was told; nothing was queued. */
+async function refusal(token: string, name: string, item: unknown): Promise<string> {
     const before = await prisma.agentProposal.count({ where: { tenantId: A } });
     const reply = await send(token, name, item);
     expect(reply.error !== undefined || reply.result?.isError === true).toBe(true);
-    expect(JSON.stringify(reply)).toMatch(why);
     expect(await prisma.agentProposal.count({ where: { tenantId: A } })).toBe(before);
+    return JSON.stringify(reply);
 }
 async function shown(id: string, by = adam()) {
     const diff = (await buildProposalDiffs(by, [await getAgentProposal(by, id)])).get(id)!;
@@ -335,32 +335,31 @@ describeFn('what an agent proposes in the PM module', () => {
         const strict = (await createWorkItemType(olive(), { name: 'Incident' })).id;
         await setTypeField(olive(), strict, { field: 'dueDate', requirement: 'REQUIRED' });
         const base = { projectId: project.one, typeId, title: 'Anything' };
-        await refusedAs(token, 'pm_propose_work_item', { ...base, typeId: strict }, /dueDate|Due/);
-        await refusedAs(token, 'pm_propose_work_item', { ...base, assigneeId: users.bea }, /member/i);
-        await refusedAs(token, 'pm_propose_work_item', { ...base, startDate: '2027-03-02', dueDate: '2027-03-01' }, /start/i);
-        await refusedAs(token, 'pm_propose_work_item', { ...base, tenantId: B }, /tenantId/);
+        expect(await refusal(token, 'pm_propose_work_item', { ...base, typeId: strict })).toMatch(/dueDate|Due/);
+        expect(await refusal(token, 'pm_propose_work_item', { ...base, assigneeId: users.bea })).toMatch(/member/i);
+        expect(await refusal(token, 'pm_propose_work_item', { ...base, startDate: '2027-03-02', dueDate: '2027-03-01' })).toMatch(/start/i);
+        expect(await refusal(token, 'pm_propose_work_item', { ...base, tenantId: B })).toMatch(/tenantId/);
         const foreign = await prisma.workflowState.findFirstOrThrow({ where: { tenantId: A, teamId: otherTeamId } });
-        await refusedAs(token, 'pm_propose_work_item', { ...base, statusId: foreign.id }, /another team/);
+        expect(await refusal(token, 'pm_propose_work_item', { ...base, statusId: foreign.id })).toMatch(/another team/);
 
         const plain = await newItem('Plain', { description: 'One line' });
-        await refusedAs(token, 'pm_propose_work_item_change', { workItem: plain.key, title: 'Plain' }, /nothing would change/);
-        await refusedAs(token, 'pm_propose_work_item_change', { workItem: plain.key }, /at least one field/);
-        await refusedAs(token, 'pm_propose_work_item_change', { workItem: plain.key, title: 'New', statusId: foreign.id }, /statusId alone/);
-        await refusedAs(token, 'pm_propose_work_item_change', { workItem: 'PRA-99999', title: 'New' }, /not found/i);
+        expect(await refusal(token, 'pm_propose_work_item_change', { workItem: plain.key, title: 'Plain' })).toMatch(/nothing would change/);
+        expect(await refusal(token, 'pm_propose_work_item_change', { workItem: plain.key })).toMatch(/at least one field/);
+        expect(await refusal(token, 'pm_propose_work_item_change', { workItem: plain.key, title: 'New', statusId: foreign.id })).toMatch(/statusId alone/);
+        expect(await refusal(token, 'pm_propose_work_item_change', { workItem: 'PRA-99999', title: 'New' })).toMatch(/not found/i);
         await expect(propose(token, 'pm_propose_work_item_change', { workItem: plain.key, description: 'Two lines' })).resolves.toHaveLength(1);
 
         const rich = await newItem('Formatted');
         const bold = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Bold', marks: [{ type: 'bold' }] }] }] };
         await updateWorkItem(olive(), rich.id, { description: bold }, await versionOf(rich.id));
-        await refusedAs(token, 'pm_propose_work_item_change', { workItem: rich.key, description: 'Flat' }, /formatting/);
+        expect(await refusal(token, 'pm_propose_work_item_change', { workItem: rich.key, description: 'Flat' })).toMatch(/formatting/);
         const long = await newItem('Long', { description: 'word '.repeat(DESCRIPTION_BEFORE_MAX / 4) });
-        await refusedAs(token, 'pm_propose_work_item_change', { workItem: long.key, description: 'Short' }, /too long/);
-        expect([PM_DESCRIPTION_FORMATTED, PM_DESCRIPTION_TOO_LONG]).toHaveLength(2);
+        expect(await refusal(token, 'pm_propose_work_item_change', { workItem: long.key, description: 'Short' })).toMatch(/too long/);
 
         const closed = (await createProject(olive(), { teamId, name: 'Old', keyPrefix: 'PRC' })).id;
         const [waiting] = await propose(token, 'pm_propose_work_item', { ...base, projectId: closed, title: 'Too late' });
         await setProjectArchived(olive(), closed, true);
-        await refusedAs(token, 'pm_propose_work_item', { ...base, projectId: closed }, /archived/i);
+        expect(await refusal(token, 'pm_propose_work_item', { ...base, projectId: closed })).toMatch(/archived/i);
         await expect(approveAgentProposal(adam(), waiting!)).rejects.toMatchObject({ status: 409 });
         await expectWaiting(waiting!);
     });
@@ -374,9 +373,9 @@ describeFn('what an agent proposes in the PM module', () => {
         const two = await createWorkItem(olive(), { projectId: project.two!, typeId, title: 'In the audit file' });
         const limited = await mint(PROPOSES, [project.one!]);
         await expect(propose(limited, 'pm_propose_comment', { workItem: one.key, comment: 'Seen' })).resolves.toHaveLength(1);
-        await refusedAs(limited, 'pm_propose_comment', { workItem: two.key, comment: 'Not seen' }, /not found/i);
-        await refusedAs(limited, 'pm_propose_work_item', { projectId: project.two, typeId, title: 'Elsewhere' }, /not found/i);
-        await refusedAs(await mint(['mcp:read', 'mcp:propose', 'pm:read']), 'pm_propose_comment', { workItem: one.key, comment: 'No scope' }, /pm_work_items/);
+        expect(await refusal(limited, 'pm_propose_comment', { workItem: two.key, comment: 'Not seen' })).toMatch(/not found/i);
+        expect(await refusal(limited, 'pm_propose_work_item', { projectId: project.two, typeId, title: 'Elsewhere' })).toMatch(/not found/i);
+        expect(await refusal(await mint(['mcp:read', 'mcp:propose', 'pm:read']), 'pm_propose_comment', { workItem: one.key, comment: 'No scope' })).toMatch(/pm_work_items/);
     });
 
     it('a person with no role in the module sees none of its proposals, and one without the key may not approve', async () => {

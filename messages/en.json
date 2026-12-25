@@ -23321,6 +23321,7 @@
       "pm_automation_execution": "Project automation run",
       "automation_event": "Change waiting for automation rules",
       "automation_created_work_item": "Work item made by an automation rule",
+      "pm_proposal_result": "What an approved proposal made",
       "automation_review_step_addition": "Review step added by an automation rule",
       "tenant_automation_settings": "Automation limits",
       "tenant_automation_usage": "Automation runs in an hour"
