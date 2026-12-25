@@ -1,0 +1,422 @@
+// ERP's employment records (Inflect Business P22).
+//
+// GRC's `Employee` stays the person the HRIS maintains (U22): every table
+// here names one by id only, reads it and never writes it, and a termination
+// recorded here changes no Employee row, so it starts no directory disable.
+//
+// What payroll, the labour law and НАП need lives here instead: the
+// employment with one employer (the workspace's book), its contract versions,
+// the hire, amendment and termination events with the ЕТЗ records prepared
+// for them, and the month's approved time. Salary, the personal identifier,
+// the bank account, a prepared register record and medical details are
+// encrypted, and are read under keys no role carries (U20).
+//
+// All of it is a payroll record (U21: fifty years): the tenant purge retains
+// every table, and their only foreign keys are to the Tenant tombstone, the
+// book, the НАП authority and each other. People are plain ids. An erasure
+// request RESTRICTS an employment, it never deletes one.
+
+// ─── P22.1 — employment, statutory data, contract versions ─────────────────
+
+/// One person's employment with the workspace's employer.
+model ErpEmployment {
+  id                 String                    @id @default(cuid())
+  tenantId           String
+  bookId             String
+  /// GRC's `Employee`, by id only (U22). Never written from here.
+  employeeId         String
+  /// `E-0001`, given once per workspace. The only label a task, a bell or
+  /// an audit row uses.
+  employmentNumber   String
+  status             ErpEmploymentStatus       @default(PREPARING)
+  /// The first day of work agreed in the contract.
+  scheduledStartOn   DateTime                  @db.Date
+  /// The start day the accepted hire record carries.
+  registeredStartOn  DateTime?                 @db.Date
+  /// The day the person actually started, recorded by HR.
+  actualStartOn      DateTime?                 @db.Date
+  endedOn            DateTime?                 @db.Date
+  /// IANA zone the person's working days are read in: the book's at creation.
+  timeZone           String
+  /// The person's own Inflect account, linked by HR. It is what makes
+  /// somebody the line manager of the people reporting to them, and what an
+  /// erasure request matches. A plain id, cleared by an erasure.
+  accountUserId      String?
+  /// Set once: from then on only a payroll reader opens the employment.
+  restrictedAt       DateTime?
+  restrictionBasis   ErpEmploymentRestriction?
+  restrictedByUserId String?
+  createKey          String?
+  version            Int                       @default(1)
+  createdByUserId    String
+  createdAt          DateTime                  @default(now())
+  updatedAt          DateTime                  @updatedAt
+
+  book             ErpBook                        @relation(fields: [bookId], references: [id], onDelete: Cascade)
+  tenant           Tenant                         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  contractVersions ErpEmploymentContractVersion[]
+  events           ErpEmploymentEvent[]
+  submissions      ErpEmploymentSubmission[]
+  shifts           ErpShift[]
+  absences         ErpAbsence[]
+  leaveEntries     ErpLeaveEntry[]
+  timeLines        ErpTimeMonthLine[]
+
+  @@unique([tenantId, employmentNumber])
+  @@unique([tenantId, createKey])
+  @@index([tenantId, status])
+  @@index([tenantId, employeeId])
+  @@index([tenantId, bookId])
+  @@index([tenantId, accountUserId])
+  @@schema("public")
+}
+
+/// What the law needs to know about a person: the name on their documents,
+/// their personal identifier and the account wages are paid to. Read only with
+/// `erp.payroll_view`; the account needs `erp.bank_view` too.
+model ErpEmployeeStatutoryRecord {
+  id                     String                    @id @default(cuid())
+  tenantId               String
+  /// GRC's `Employee`, by id only.
+  employeeId             String
+  /// Encrypted: the name on the identity document.
+  statutoryName          String
+  identifierKind         ErpPersonalIdentifierKind
+  /// Encrypted: ЕГН, ЛНЧ or the НАП service number.
+  personalIdentifier     String
+  /// Keyed hash of the identifier, so a duplicate is found without reading one.
+  personalIdentifierHash String
+  /// Encrypted.
+  bankIban               String?
+  version                Int                       @default(1)
+  createdByUserId        String
+  updatedByUserId        String
+  createdAt              DateTime                  @default(now())
+  updatedAt              DateTime                  @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, employeeId])
+  @@unique([tenantId, personalIdentifierHash])
+  @@schema("public")
+}
+
+/// One version of an employment contract: the first contract, an amendment
+/// from a later day, or a correction that replaces what an earlier version
+/// said. Written once (trigger).
+model ErpEmploymentContractVersion {
+  id                String            @id @default(cuid())
+  tenantId          String
+  employmentId      String
+  revision          Int
+  changeKind        ErpContractChange
+  /// The version a CORRECTION replaces; that one is then out of force.
+  correctsVersionId String?
+  signedOn          DateTime          @db.Date
+  effectiveFrom     DateTime          @db.Date
+  positionTitle     String
+  /// НКПД code, eight digits.
+  occupationCode    String
+  contractBasis     ErpContractBasis
+  /// Last day of a FIXED_TERM contract.
+  termEndsOn        DateTime?         @db.Date
+  /// ISO week days worked, 1 (Monday) to 7, sorted.
+  workDays          Int[]
+  dailyMinutes      Int
+  /// Minute of the local day work starts.
+  startMinute       Int
+  breakMinutes      Int
+  /// Working days of paid leave a year.
+  annualLeaveDays   Int
+  /// Encrypted decimal text; read only with `erp.payroll_view`.
+  baseSalary        String
+  salaryCurrency    String
+  /// Keyed digest of the whole version, salary included.
+  contentHash       String
+  commandId         String?
+  createdByUserId   String
+  createdAt         DateTime          @default(now())
+
+  employment      ErpEmployment                  @relation(fields: [employmentId], references: [id], onDelete: Cascade)
+  correctsVersion ErpEmploymentContractVersion?  @relation("ErpContractCorrection", fields: [correctsVersionId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  correctedBy     ErpEmploymentContractVersion[] @relation("ErpContractCorrection")
+  tenant          Tenant                         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  events          ErpEmploymentEvent[]
+  submissions     ErpEmploymentSubmission[]
+
+  @@unique([employmentId, revision])
+  @@unique([tenantId, commandId])
+  @@index([tenantId, employmentId, effectiveFrom])
+  @@index([tenantId, correctsVersionId])
+  @@schema("public")
+}
+
+// ─── P22.2 — events and the ЕТЗ records prepared for them ──────────────────
+
+/// A hire, an amendment or a termination that the Employment Register must
+/// hear about, with its statutory deadline.
+model ErpEmploymentEvent {
+  id                  String                   @id @default(cuid())
+  tenantId            String
+  employmentId        String
+  eventKind           ErpEmploymentEventKind
+  /// The version a HIRE or an AMENDMENT is about; none for a TERMINATION.
+  contractVersionId   String?
+  /// The day it was agreed: the contract's or amendment's signature, or the day
+  /// notice of termination was given. A termination's clock counts from
+  /// `effectiveOn`, the others' from here.
+  occurredOn          DateTime                 @db.Date
+  effectiveOn         DateTime                 @db.Date
+  /// The last day to submit, moved off a nonworking day.
+  submitBy            DateTime                 @db.Date
+  /// Set while the accepted record states other terms than the contract does
+  /// now: the day a correcting record is due.
+  correctBy           DateTime?                @db.Date
+  terminationGround   ErpTerminationGround?
+  status              ErpEmploymentEventStatus @default(OPEN)
+  /// The labour inspectorate's reference, once a missed initial window was
+  /// taken to it. Without one a late first record is not prepared.
+  escalationReference String?
+  escalatedByUserId   String?
+  escalatedAt         DateTime?
+  version             Int                      @default(1)
+  createdByUserId     String
+  createdAt           DateTime                 @default(now())
+  updatedAt           DateTime                 @updatedAt
+
+  employment      ErpEmployment                 @relation(fields: [employmentId], references: [id], onDelete: Cascade)
+  contractVersion ErpEmploymentContractVersion? @relation(fields: [contractVersionId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  tenant          Tenant                        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  submissions     ErpEmploymentSubmission[]
+
+  @@index([tenantId, status, submitBy])
+  @@index([tenantId, employmentId])
+  @@index([tenantId, contractVersionId])
+  @@schema("public")
+}
+
+/// One record prepared for the Employment Register (ЕТЗ) and what came back.
+/// Each attempt is its own row: a refused record stays as it was sent, beside
+/// the one that replaced it. НАП holds the consolidated file, not this table.
+model ErpEmploymentSubmission {
+  id                    String              @id @default(cuid())
+  tenantId              String
+  employmentId          String
+  eventId               String
+  attempt               Int
+  submissionKind        ErpSubmissionKind
+  /// The refused record a REMEDIATION answers, or the accepted one a
+  /// CORRECTION corrects.
+  correctsSubmissionId  String?
+  contractVersionId     String?
+  status                ErpSubmissionStatus @default(DRAFT)
+  /// Encrypted canonical JSON of the prepared record. Frozen at insert.
+  registerPayload       String
+  /// Keyed digest of the prepared record.
+  payloadHash           String
+  submitBy              DateTime            @db.Date
+  preparedByUserId      String
+  validatedAt           DateTime?
+  approvedByUserId      String?
+  approvedAt            DateTime?
+  /// The mandate it is handed off under (ErpNapAuthority, EMPLOYMENT_REGISTER).
+  authorityId           String?
+  handedOffByUserId     String?
+  handedOffAt           DateTime?
+  /// The portal's incoming number: proof of receipt, never of registration.
+  portalReference       String?
+  receivedOn            DateTime?           @db.Date
+  /// The registration protocol: its number, its day and the SHA-256 of the
+  /// file HR holds.
+  protocolReference     String?
+  protocolOn            DateTime?           @db.Date
+  protocolSha256        String?
+  resultRecordedAt      DateTime?
+  resultByUserId        String?
+  /// A closed code when REJECTED, CANCELLED or UNKNOWN.
+  outcomeCode           String?
+  /// Encrypted: what the protocol says was wrong.
+  registerRefusalText         String?
+  /// The last day to answer a refusal: three days from the protocol.
+  remediateBy           DateTime?           @db.Date
+  /// The day the employee received a copy of the protocol.
+  employeeCopyOn        DateTime?           @db.Date
+  employeeCopyByUserId  String?
+  version               Int                 @default(1)
+  createdAt             DateTime            @default(now())
+  updatedAt             DateTime            @updatedAt
+
+  employment         ErpEmployment                 @relation(fields: [employmentId], references: [id], onDelete: Cascade)
+  event              ErpEmploymentEvent            @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  contractVersion    ErpEmploymentContractVersion? @relation(fields: [contractVersionId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  correctsSubmission ErpEmploymentSubmission?      @relation("ErpSubmissionCorrection", fields: [correctsSubmissionId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  correctedBy        ErpEmploymentSubmission[]     @relation("ErpSubmissionCorrection")
+  authority          ErpNapAuthority?              @relation(fields: [authorityId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  tenant             Tenant                        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([eventId, attempt])
+  @@index([tenantId, status, submitBy])
+  @@index([tenantId, employmentId])
+  @@index([tenantId, contractVersionId])
+  @@index([tenantId, correctsSubmissionId])
+  @@index([tenantId, authorityId])
+  @@schema("public")
+}
+
+// ─── P22.3 — attendance, leave and the approved month ──────────────────────
+
+/// A planned or a worked shift. A shift belongs to the local day it starts.
+model ErpShift {
+  id                String         @id @default(cuid())
+  tenantId          String
+  employmentId      String
+  shiftKind         ErpShiftKind
+  shiftStatus       ErpShiftStatus @default(RECORDED)
+  /// The local day the shift belongs to, in the employment's zone.
+  workedOn          DateTime       @db.Date
+  startsAt          DateTime
+  endsAt            DateTime
+  breakMinutes      Int
+  /// Worked minutes beyond the contract's day, fixed when recorded.
+  overtimeMinutes   Int            @default(0)
+  /// The planned shift a worked one confirms; at most one that counts (partial
+  /// unique index), and approved by somebody other than who confirmed it.
+  plannedShiftId    String?
+  recordedByUserId  String
+  approvedByUserId  String?
+  approvedAt        DateTime?
+  voidedByUserId    String?
+  voidedAt          DateTime?
+  commandId         String?
+  version           Int            @default(1)
+  createdAt         DateTime       @default(now())
+  updatedAt         DateTime       @updatedAt
+
+  employment ErpEmployment @relation(fields: [employmentId], references: [id], onDelete: Cascade)
+  tenant     Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  plannedShift ErpShift?  @relation("ErpShiftConfirms", fields: [plannedShiftId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  confirmedBy  ErpShift[] @relation("ErpShiftConfirms")
+
+  @@unique([tenantId, commandId])
+  @@index([tenantId, employmentId, workedOn])
+  @@index([tenantId, workedOn])
+  @@index([tenantId, plannedShiftId])
+  @@schema("public")
+}
+
+/// A day or more away from work. A line manager sees its dates only; the
+/// certificate and any medical note are encrypted and read with
+/// `erp.medical_view`.
+model ErpAbsence {
+  id                    String           @id @default(cuid())
+  tenantId              String
+  employmentId          String
+  /// Never recorded as a value in the audit trail (`PERSON_COLUMNS`).
+  absenceKind           ErpAbsenceKind
+  absenceStatus         ErpAbsenceStatus @default(REQUESTED)
+  startsOn              DateTime         @db.Date
+  endsOn                DateTime         @db.Date
+  /// Working days in the span under the contract's schedule and the Bulgarian
+  /// calendar, fixed when recorded.
+  workingDays           Int
+  requestedByUserId     String
+  decidedByUserId       String?
+  decidedAt             DateTime?
+  cancelledByUserId     String?
+  cancelledAt           DateTime?
+  /// Encrypted: the sickness certificate's number.
+  medicalCertificateRef String?
+  /// Encrypted.
+  medicalNote           String?
+  commandId             String?
+  version               Int              @default(1)
+  createdAt             DateTime         @default(now())
+  updatedAt             DateTime         @updatedAt
+
+  employment   ErpEmployment   @relation(fields: [employmentId], references: [id], onDelete: Cascade)
+  tenant       Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  leaveEntries ErpLeaveEntry[]
+
+  @@unique([tenantId, commandId])
+  @@index([tenantId, employmentId, startsOn])
+  @@index([tenantId, absenceStatus, startsOn])
+  @@schema("public")
+}
+
+/// The paid leave ledger: what was carried in, taken and given back. Written
+/// once (trigger). What accrued is computed from the contract versions, never
+/// stored. One TAKEN entry per absence, so one request reduces a balance once.
+model ErpLeaveEntry {
+  id              String            @id @default(cuid())
+  tenantId        String
+  employmentId    String
+  entryKind       ErpLeaveEntryKind
+  /// Signed working days: TAKEN is negative, the others positive.
+  days            Int
+  entryOn         DateTime          @db.Date
+  absenceId       String?
+  createdByUserId String
+  createdAt       DateTime          @default(now())
+
+  employment ErpEmployment @relation(fields: [employmentId], references: [id], onDelete: Cascade)
+  absence    ErpAbsence?   @relation(fields: [absenceId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  tenant     Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([absenceId, entryKind])
+  @@index([tenantId, employmentId, entryOn])
+  @@index([tenantId, absenceId])
+  @@schema("public")
+}
+
+/// One approval of a month's time for payroll. While APPROVED the month's
+/// shifts, absences and contract terms do not change (triggers); reopening is
+/// recorded, and the next approval is a new revision whose lines say what
+/// changed since the last.
+model ErpTimeMonthApproval {
+  id               String              @id @default(cuid())
+  tenantId         String
+  bookId           String
+  /// `YYYY-MM`.
+  periodCode       String
+  revision         Int
+  approvalStatus   ErpTimeMonthStatus  @default(APPROVED)
+  /// Keyed digest of the lines as approved.
+  contentHash      String
+  approvedByUserId String
+  approvedAt       DateTime            @default(now())
+  reopenCause      ErpTimeReopenCause?
+  reopenedByUserId String?
+  reopenedAt       DateTime?
+  version          Int                 @default(1)
+
+  book   ErpBook            @relation(fields: [bookId], references: [id], onDelete: Cascade)
+  tenant Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  lines  ErpTimeMonthLine[]
+
+  @@unique([bookId, periodCode, revision])
+  @@index([tenantId, periodCode])
+  @@schema("public")
+}
+
+/// One pay code of one employment in an approved month. Written once.
+model ErpTimeMonthLine {
+  id               String     @id @default(cuid())
+  tenantId         String
+  approvalId       String
+  employmentId     String
+  payCode          ErpPayCode
+  minutes          Int
+  days             Int
+  /// The change since the month's previous approval: a late adjustment.
+  adjustedMinutes  Int        @default(0)
+  adjustedDays     Int        @default(0)
+
+  approval   ErpTimeMonthApproval @relation(fields: [approvalId], references: [id], onDelete: Cascade)
+  employment ErpEmployment        @relation(fields: [employmentId], references: [id], onDelete: Cascade)
+  tenant     Tenant               @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([approvalId, employmentId, payCode])
+  @@index([tenantId, employmentId])
+  @@schema("public")
+}

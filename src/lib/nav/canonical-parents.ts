@@ -68,6 +68,7 @@ export const BACK_LABEL_KEYS = [
     'parentLabels.erpJournals',
     'parentLabels.erpTax',
     'parentLabels.crmMarketing',
+    'parentLabels.erpEmployment',
     'parentLabels.externalTools',
     'parentLabels.framework',
     'parentLabels.integrations',
@@ -417,6 +418,8 @@ const PARENT_MAP: Record<string, CanonicalParent> = {
     '/crm/finance/accounting': { href: '/crm/finance', labelKey: 'parentLabels.crmFinance' },
     // P10.3b: fulfilment is reached from the CRM home.
     '/crm/fulfilment': { href: '/crm', labelKey: 'parentLabels.crmHome' },
+    // P22.1: one employment is opened from the register.
+    '/erp/hr/[employmentId]': { href: '/erp/hr', labelKey: 'parentLabels.erpEmployment' },
     // P09.1b: marketing is reached from the CRM home, a list from marketing.
     '/crm/marketing': { href: '/crm', labelKey: 'parentLabels.crmHome' },
     '/crm/marketing/lists/[listId]': { href: '/crm/marketing', labelKey: 'parentLabels.crmMarketing' },

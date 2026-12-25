@@ -601,8 +601,9 @@ Owner decision U20, 2026-12-13: an OWNER or ADMIN does not see payroll, bank
 or treasury data by default; a person needs the matching key, granted
 explicitly, with an audit row.
 
-- **No role holds them.** `erp.payroll_view`, `erp.bank_view` and
-  `erp.treasury_view` (`RESTRICTED_PERMISSION_KEYS` in
+- **No role holds them.** `erp.payroll_view`, `erp.bank_view`,
+  `erp.treasury_view` and `erp.medical_view` (medical details of an absence,
+  P22) (`RESTRICTED_PERMISSION_KEYS` in
   `src/lib/permissions.ts`) are false for every built-in role, OWNER and ADMIN
   stated explicitly. A custom role cannot carry them: saving one that sets a
   restricted key is refused, and the parser never reads one from a stored

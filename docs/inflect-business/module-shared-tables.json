@@ -58,6 +58,18 @@
         "read"
       ],
       "reason": "An ERP supplier names its Vendor by id (P14.1): ERP reads the Vendor register to check a link names a live vendor of the workspace and to refuse an unlinked supplier whose name matches one, and never writes it. As a service, ERP would call the vendor service's lookup."
+    },
+    "Employee": {
+      "kinds": [
+        "read"
+      ],
+      "reason": "An employment names its Employee by id (P22.1): ERP reads the HR directory for the name, the reporting line and whether the person exists, and never writes it, because an Employee row's status feeds the identity leaver pass. As a service, ERP would call the directory's lookup."
+    },
+    "TenantMembership": {
+      "kinds": [
+        "read"
+      ],
+      "reason": "The display name of the member who prepared, approved or decided an employment record, and whether the account an employment is linked to is an ACTIVE member (P22). As a service, ERP would call the identity service's member lookup."
     }
   },
   "PM": {

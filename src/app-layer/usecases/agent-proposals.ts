@@ -82,6 +82,7 @@ import {
 } from '@/app-layer/usecases/evidence-proposal';
 import { moduleProposalAction, type RegisteredProposalAction } from '@/lib/modules/agent-proposals';
 import { modulesReadableBy, type GrantedModuleId } from '@/lib/modules/gate';
+import { assertHoldsRecordKind } from '@/lib/server/module-policy-surface.server';
 import {
     ProposedProcessMapSchema,
     canonicaliseProposedProcessMap,
@@ -930,6 +931,9 @@ async function prepareProposalState(
     ctx: RequestContext,
     input: ProposeInput,
 ): Promise<PreparedProposalState> {
+    // The queue is every workspace's; a GRC record is not. A workspace that
+    // reaches no GRC page is proposed none (Inflect Business P02.1b).
+    await assertHoldsRecordKind(ctx, input.kind);
     // ═══ PROCESS_MAP: THE BRAKE, THEN CREATE-ONLY (#5053) ═══
     //
     // At the VERY TOP, before the operation is resolved: an UPDATE-shaped
@@ -1961,6 +1965,9 @@ export async function approveAgentProposal(
     if (proposal.status !== 'PENDING') {
         throw badRequest(`Proposal is already ${proposal.status}`);
     }
+    // Approving creates the record, so it is held to the same rule as asking.
+    // Before the signature and the claim, so a refusal leaves the row PENDING.
+    await assertHoldsRecordKind(ctx, proposal.kind);
     // ═══ A PROCESS_MAP IS NOT APPROVED WHILE THE BRAKE IS ON (#5053) ═══
     //
     // A row written by a newer container mid-rollout reaches here. Refused

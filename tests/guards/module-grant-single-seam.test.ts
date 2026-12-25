@@ -36,6 +36,7 @@ const PLATFORM_ROUTE = 'src/app/api/admin/organizations/[slug]/modules/route.ts'
 const ORG_ROUTE = 'src/app/api/org/[orgSlug]/modules/route.ts';
 const POLICY_ROUTE = 'src/app/api/admin/organizations/[slug]/module-policy/route.ts';
 const CLAIMS = 'src/auth.ts';
+const JOB_FILTER = "OR: [{ organizationId: null }, { organization: { modulePolicy: 'LEGACY' } }]";
 const CREATION = 'src/app-layer/usecases/org-tenants.ts';
 
 const sources = repoFiles({ under: 'src', extensions: ['.ts', '.tsx'] })
@@ -136,8 +137,13 @@ describe('the module grant tables', () => {
 
     it('the module policy is given a value by the usecase alone', () => {
         // `modulePolicy: true` is a select; any other value after the key is a
-        // filter or a write, and only the usecase does either.
+        // filter or a write, and only the usecase does either. The one filter
+        // elsewhere is the server reader's: the workspaces a scheduled GRC job
+        // covers, which it alone spells.
+        const reader = sources.find((s) => s.rel === READER)?.code ?? '';
+        expect(reader.split(JOB_FILTER)).toHaveLength(2);
         const offenders = sources
+            .map((s) => (s.rel === READER ? { ...s, code: s.code.replace(JOB_FILTER, '') } : s))
             .filter((s) => s.rel !== WRITER && /\bmodulePolicy\s*:(?!\s*true\b)/.test(s.code))
             .map((s) => s.rel);
         expect(offenders).toEqual([]);

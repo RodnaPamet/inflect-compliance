@@ -10,6 +10,8 @@ import { useTranslations } from 'next-intl';
 import { apiErrorMessage } from '@/lib/api-error';
 import { Card, cardVariants } from '@/components/ui/card';
 import { useTenantApiUrl, useTenantContext, useTenantHref } from '@/lib/tenant-context-provider';
+import { pageOfPermissionDomain } from '@/lib/modules/legacy-surfaces';
+import { useOffersPage } from '@/lib/modules/use-offered-pages';
 import { PageBreadcrumbs } from '@/components/layout/PageBreadcrumbs';
 import { BackAffordance } from '@/components/nav/BackAffordance';
 import {
@@ -291,8 +293,16 @@ function ScopePicker({
     const t = useTranslations('admin');
     const { modules, appPermissions } = useTenantContext();
     const isFullAccess = selected.includes('*');
+    const offersPage = useOffersPage();
+    // A module's group where the module is held, a GRC group where its page is
+    // reached (not in an EXPLICIT module workspace), and in each only the
+    // scopes the person's own role in the module holds.
     const offeredGroups = Object.entries(SCOPE_GROUPS)
-        .filter(([, group]) => !group.module || modules?.[group.module] === true)
+        .filter(([domain, group]) => {
+            if (group.module) return modules?.[group.module] === true;
+            const page = pageOfPermissionDomain(domain);
+            return page === null || offersPage(page);
+        })
         .map(([key, group]) => [key, { ...group, scopes: group.scopes.filter((s) => holdsModuleScope(appPermissions, s)) }] as const)
         .filter(([, group]) => group.scopes.length > 0);
 

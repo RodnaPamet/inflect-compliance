@@ -17,7 +17,8 @@ import prisma from '@/lib/prisma';
 import type { ProductEdition } from '@/lib/edition/edition';
 import { readTenantEdition } from '@/lib/edition/tenant-edition';
 import type { HeldModuleFlags } from '@/lib/modules/gate';
-import { readHeldModuleFlags } from '@/lib/server/module-grants.server';
+import { offeredPagesOf } from '@/lib/server/module-policy-surface.server';
+import { readHeldModuleFlags, readTenantModulePolicy } from '@/lib/server/module-grants.server';
 import { resolveTenantContext } from '@/lib/tenant-context';
 import { forbidden, notFound } from '@/lib/errors/types';
 import { isOutsideSsoScope, SSO_SCOPE_REFUSAL } from '@/lib/auth/sso-session';
@@ -78,6 +79,11 @@ export interface TenantServerContext {
     modules: TenantModules;
     /** The workspace's product edition, read from its organization (Infleqt Audit 0b). */
     edition: ProductEdition;
+    /**
+     * The pages the screens offer in an EXPLICIT module workspace (Inflect
+     * Business P02.1b); `undefined`, which offers every page, in any other.
+     */
+    offeredPages: string[] | undefined;
 }
 
 /**
@@ -254,5 +260,6 @@ export async function getTenantServerContext(params: {
         // ERP, a workspace holding PM got no switcher and no rail.
         modules: { ...held, processCanvas: settings?.processCanvasEnabled === true },
         edition: await readTenantEdition({ organizationId: ctx.tenant.organizationId }),
+        offeredPages: offeredPagesOf(await readTenantModulePolicy({ organizationId: ctx.tenant.organizationId })),
     };
 }
