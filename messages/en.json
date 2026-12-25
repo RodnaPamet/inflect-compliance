@@ -14539,6 +14539,12 @@
         "PM_assignment": "Work item assignment",
         "PM_comment": "Work item comment"
       },
+      "priority": {
+        "URGENT": "Urgent",
+        "HIGH": "High",
+        "MEDIUM": "Medium",
+        "LOW": "Low"
+      },
       "field": {
         "title": "Title",
         "description": "Description",
