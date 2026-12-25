@@ -78,7 +78,9 @@ owner of its schema file unless `modelOverrides` names it.
    `tests/guardrails/module-agent-engine.test.ts` holds it. The full agent
    register (`agents`, `admin/agents`) and the assistant stay GRC: module users
    get the lightweight builder (P11), and where its routes and tables sit is
-   P11's to decide.
+   P11's to decide. Two pages under the register's root are the engine's own,
+   Platform by `routeOverrides`: the review queue (`agents/proposals`) and the
+   runs (`agents/runs`), which every module's agents use.
 3. **Audit owns what exists only for audit firms and their clients**: the
    Client namespace (`client`), the Client people API
    (`admin/client-people`), the `CLIENT` role, the Client's request items

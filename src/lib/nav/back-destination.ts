@@ -16,7 +16,7 @@
  *   1. an explicit override
  *   2. the referrer — the page you actually came from — unless it would take
  *      you sideways (sibling) or downwards (descendant)
- *   3. the IA-canonical parent
+ *   3. the IA-canonical parent, where this workspace is offered it
  *   4. nothing, in which case the caller renders no link at all, which is
  *      the documented contract: better no back link than a descending one.
  */
@@ -47,6 +47,12 @@ export interface BackDestinationInput {
     labelFor: (pathname: string) => string;
     /** Localises a canonical parent's message key. */
     labelForKey: (key: BackLabelKey) => string;
+    /**
+     * Whether this workspace is offered a page. A parent it is not offered (the
+     * agent register, to a workspace without compliance) would only send the
+     * reader somewhere else. Absent, every page is.
+     */
+    offers?: ((href: string) => boolean) | null;
 }
 
 export function resolveBackDestination({
@@ -57,6 +63,7 @@ export function resolveBackDestination({
     noFallback,
     labelFor,
     labelForKey,
+    offers,
 }: BackDestinationInput): BackDestination | null {
     if (override) return override;
     if (!tenantSlug) return null;
@@ -90,7 +97,7 @@ export function resolveBackDestination({
     ) {
         return { href: referrer, label: labelFor(referrer) };
     }
-    return canonical
+    return canonical && (offers?.(canonical.href) ?? true)
         ? { href: canonical.href, label: labelForKey(canonical.labelKey) }
         : null;
 }
