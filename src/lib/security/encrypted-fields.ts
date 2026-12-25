@@ -979,6 +979,9 @@ export const ENCRYPTED_FIELDS: Readonly<Record<string, readonly string[]>> = {
     ChecklistRecord: ['cancelReasonText'],
     // PM 6.3a — what a person asked an agent, and what the agent wrote back.
     DelegateEntry: ['entryText'],
+    // PM 7.4b — a status report whole: what people wrote in it, and its figures, which
+    // name the project's items by title.
+    StatusReport: ['contentJson', 'factsJson'],
 } as const;
 
 /** Set of model names with at least one encrypted field. Fast-path check. */

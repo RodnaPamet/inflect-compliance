@@ -103,6 +103,7 @@ export const PM_ASSISTANT: ModuleAssistant = {
         checklistId: byId('checklist'),
         recordId: byId('checklist-record'),
         dashboardId: byId('dashboard'),
+        reportId: byId('status-report'),
     },
     beside: { kind: 'work-item', page: '/pm/work-items/beside' },
     filterNames: FILTER_NAMES,

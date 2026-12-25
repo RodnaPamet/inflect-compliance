@@ -692,6 +692,9 @@ model Tenant {
   // 7.1a: what approving an agent's plan made.
   pmPlanResults             PmPlanResult[]
   pmPlanResultRecords       PmPlanResultRecord[]
+  // 7.4b: status reports.
+  pmStatusReportDefinitions StatusReportDefinition[]
+  pmStatusReports           StatusReport[]
   pmDelegateSessions        DelegateSession[]
   pmKnowledgeSources        KnowledgeSource[]
   pmDelegateEntries         DelegateEntry[]
@@ -1829,6 +1832,8 @@ model User {
   pmTimesheets               Timesheet[]        @relation("PmTimesheetPerson")
   /// Islestone module A33b: the checklist sections the person is named to sign.
   pmChecklistSignOffs        ChecklistSignOff[] @relation("PmChecklistSignOffSigner")
+  /// Islestone module 7.4b: the status reports the person writes.
+  pmStatusReportDefinitions  StatusReportDefinition[] @relation("PmStatusReportOwner")
   /// Islestone module A20b: the person's own billable rates.
   pmBillableRates            BillableRate[]     @relation("PmBillableRateMember")
   pmReviewers                WorkItemReviewer[] @relation("PmWorkItemReviewerPerson")

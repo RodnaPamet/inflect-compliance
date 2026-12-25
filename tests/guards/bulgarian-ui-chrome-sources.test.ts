@@ -618,6 +618,11 @@ const CODES_THROUGH_A_VALUE: Readonly<Record<string, { sites: number; codes: rea
         codes: ['CUSTOM_FIELD_CREATED', 'MILESTONE_CREATED', 'ITEM_TEMPLATE_CREATED'],
         why: "audit(<action>), applyProjectTemplateInTx's one helper for what a project template makes (A7c2)",
     },
+    'src/app-layer/usecases/pm/status-report.ts': {
+        sites: 1,
+        codes: ['STATUS_REPORT_DRAFT_UPDATED', 'STATUS_REPORT_FIGURES_UPDATED', 'STATUS_REPORT_FILED'],
+        why: 'changeDraft, the one path of every change of a draft (7.4b)',
+    },
     'src/app-layer/usecases/pm/time-entry.ts': {
         sites: 1,
         codes: ['TIME_ENTRY_CREATED', 'TIME_ENTRY_UPDATED', 'TIME_ENTRY_DELETED'],
