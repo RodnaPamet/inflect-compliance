@@ -23,7 +23,8 @@ export const MODULE_AGENT_RUN_RETENTION_DAYS = 90;
  * own codes are many and change with it; the use case maps them here.
  *
  *   - NOT_ALLOWED: the person whose authority it would run under left, or may not start agent runs.
- *   - NOT_RUNNABLE: the agent is stopped or not active, or no approved version of it may be started this way.
+ *   - NOT_RUNNABLE: the agent is stopped or not active, or no approved version of it may be started this way,
+ *     or the workspace keeps its AI inside the deployment (no engine that runs an agent does).
  *   - TEXT_REFUSED: the workspace's guard held the text back.
  *   - BUDGET: the workspace's agent budget for the month is used up.
  *   - AGENT_BUDGET: the agent's own monthly budget has no room for another run.

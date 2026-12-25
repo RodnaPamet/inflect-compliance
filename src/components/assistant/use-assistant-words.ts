@@ -35,6 +35,7 @@ const HALTED: Readonly<Record<Exclude<LoopOutcome, 'answered'>, { text: string; 
     'halted-output-limit': { text: 'outputLimit', numbered: false },
     'halted-provider-unavailable': { text: 'providerUnavailable', numbered: false },
     'halted-guard-review': { text: 'guardReview', numbered: false },
+    'halted-agents-stopped': { text: 'agentsStopped', numbered: false },
 };
 
 /** Where the catalogue names a tool, or `null` for one it has no words for. */
