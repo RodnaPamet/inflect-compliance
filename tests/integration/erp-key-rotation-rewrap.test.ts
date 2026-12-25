@@ -99,12 +99,6 @@ const COLUMNS = Object.entries(ENCRYPTED_FIELDS)
     .filter(([model]) => model.startsWith('Erp'))
     .flatMap(([model, fields]) => fields.map((field) => [model, field] as const));
 
-/**
- * The bank's triggers (P20) admit any ciphertext over any other, so nothing in
- * the database refuses the way back from the tenant key there.
- */
-const ONE_WAY = COLUMNS.filter(([model]) => !model.startsWith('ErpBank'));
-
 const plaintextOf = (model: string, field: string) => `erp-rewrap ${model}.${field}`;
 
 d('ERP ciphertexts survive a master-key rotation', () => {
@@ -205,7 +199,7 @@ d('ERP ciphertexts survive a master-key rotation', () => {
         expect(await stored(model, field)).toBe('v2:tenant-key-ciphertext');
     });
 
-    it.each(ONE_WAY)('%s.%s never goes back to the master key', async (model, field) => {
+    it.each(COLUMNS)('%s.%s never goes back to the master key', async (model, field) => {
         await expect(write(model, field, encryptField(plaintextOf(model, field)))).rejects.toThrow(/ERP_[A-Z_]+/);
         expect(await stored(model, field)).toBe('v2:tenant-key-ciphertext');
     });
