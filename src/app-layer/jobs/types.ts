@@ -1082,6 +1082,10 @@ export interface JobPayloadMap {
     'pm-delegate-session-sweep': { tenantId: string };
     /** Islestone module A38a: delete a workspace's emailed replies past 30 days, and its expired reply addresses. */
     'pm-comment-email-purge': { tenantId: string };
+    /** Islestone module 6.5b2: bring the knowledge index up to date with a workspace's changed texts, one run at a time in the deployment. */
+    'pm-knowledge-index': { tenantId: string };
+    /** Islestone module 6.5b2: find a workspace's texts the knowledge index does not know, and passages of no record. */
+    'pm-knowledge-upkeep': { tenantId: string };
     /** Islestone module A38b: Slack stopped a workspace's connection, as of a moment. */
     'pm-chat-event': { tenantId: string; connectionId: string; kind: 'app_uninstalled' | 'tokens_revoked'; at: string };
     /** Islestone module A38b: take the app out of a disconnected Slack workspace, then its token, links and row. */
@@ -2479,6 +2483,21 @@ export const JOB_DEFAULTS: Record<JobName, {
     },
     'pm-comment-email-purge': {
         // Retried: a page a transaction, deleting only what is past its days.
+        attempts: 3,
+        backoff: { type: 'exponential', delay: 60_000 },
+        removeOnComplete: 100,
+        removeOnFail: 500,
+    },
+    'pm-knowledge-index': {
+        // ONE attempt: what it did is settled source by source, and the next quarter hour
+        // queues it again.
+        attempts: 1,
+        backoff: { type: 'exponential', delay: 60_000 },
+        removeOnComplete: 100,
+        removeOnFail: 500,
+    },
+    'pm-knowledge-upkeep': {
+        // Retried: each step takes only what is still missing, outdated or without a record.
         attempts: 3,
         backoff: { type: 'exponential', delay: 60_000 },
         removeOnComplete: 100,

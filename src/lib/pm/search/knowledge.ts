@@ -26,6 +26,25 @@ export const MIN_COMMENT_WORDS = 4;
 /** How long after a change a source is due, so a page being typed is not indexed at every save. */
 export const KNOWLEDGE_DUE_AFTER_MS = 2 * 60_000;
 
+/** The first wait after a source could not be indexed; each further failure doubles it, up to {@link KNOWLEDGE_RETRY_MAX_MS}. */
+export const KNOWLEDGE_RETRY_AFTER_MS = 15 * 60_000;
+export const KNOWLEDGE_RETRY_MAX_MS = 24 * 60 * 60_000;
+
+/** When a source is tried again after one more failure; `failures`: how many there were in a row before it. */
+export function nextIndexTry(failures: number, now: Date): Date {
+    return new Date(now.getTime() + Math.min(KNOWLEDGE_RETRY_AFTER_MS * 2 ** failures, KNOWLEDGE_RETRY_MAX_MS));
+}
+
+/**
+ * Whether the index may run on without a pause: from 22:00 to 06:00 on the
+ * deployment's clock (`NOTIFICATIONS_TZ`). By day one budget a quarter of an
+ * hour, since a person's search waits behind the same embedding service.
+ */
+export function isIndexingNight(at: Date, timeZone: string): boolean {
+    const hour = Number(new Intl.DateTimeFormat('en-US', { timeZone, hourCycle: 'h23', hour: '2-digit' }).format(at));
+    return hour >= 22 || hour < 6;
+}
+
 /** Bump it when a function of this file builds another text from the same record. */
 const KNOWLEDGE_TEXT_REVISION = 1;
 
