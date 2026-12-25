@@ -19,6 +19,7 @@ import { ledgerWorld, reasonOf } from '../helpers/erp-ledger-fixture';
 import { stockCommand, type StockWarehouse } from '../helpers/erp-stock-fixture';
 import { setErpCloseApproverSetting } from '@/app-layer/usecases/erp/close/approver';
 import { assignErpItemCostClass, createErpCostClass } from '@/app-layer/usecases/erp/costing/setup';
+import { createErpBook } from '@/app-layer/usecases/erp/books';
 import {
     approveErpStockExport, getErpStockExport, listErpStockExports, prepareErpStockExport, readErpStockExportFile, rejectErpStockExport, withdrawErpStockExport,
     type ErpStockExportInput,
@@ -76,8 +77,8 @@ afterAll(async () => {
 beforeEach(async () => { w = await c.warehouse(); });
 
 type Ask = Partial<ErpStockExportInput>;
-const open = (over: Ask = {}, by = c.owner) =>
-    prepareErpStockExport(by, c.bookId, { commandId: stockCommand(), startsOn: sofiaToday(), endsOn: sofiaToday(), warehouseIds: [w.id], ...REFS, ...over });
+const open = (over: Ask = {}, by = c.owner, bookId = c.bookId) =>
+    prepareErpStockExport(by, bookId, { commandId: stockCommand(), startsOn: sofiaToday(), endsOn: sofiaToday(), warehouseIds: [w.id], ...REFS, ...over });
 async function built(over: Ask = {}) {
     const done = await buildErpStockExport(c.owner, (await open(over)).id);
     expect(done).toMatchObject({ done: true, exportStatus: 'PREPARED' });
@@ -338,6 +339,34 @@ describe('opening one', () => {
         expect(await open({ commandId })).toMatchObject({ id: first.id, replayed: true });
         expect(await reasonOf(open({ commandId, requestRef: 'REQ-12' }))).toBe('ERP_COMMAND_REUSED');
         expect(await reasonOf(open({ commandId }, c.controller))).toBe('ERP_COMMAND_REUSED');
+    });
+});
+
+describe('what cannot be exported', () => {
+    it('is a book with no stock, a warehouse with no value, and goods sold in another currency', async () => {
+        const spare = (await createErpBook(c.owner, { code: 'SPARE', entityLabel: 'Spare Ltd', taxpayerId: '207000001', openingPeriod: c.month })).id;
+        expect(await reasonOf(open({ warehouseIds: undefined }, c.owner, spare))).toBe('ERP_EXPORT_EMPTY');
+        expect(await reasonOf(open())).toBe('ERP_EXPORT_EMPTY');
+        const { order } = await tenThenFour();
+        const change = (currency: string) => prisma.$transaction(async (tx) => {
+            await tx.$executeRawUnsafe(`SET LOCAL session_replication_role = 'replica'`);
+            await tx.$executeRawUnsafe('UPDATE "ErpSalesOrder" SET "currency" = $2 WHERE "id" = $1', order.id, currency);
+        });
+        await change('USD');
+        expect(await reasonOf(open())).toBe('ERP_EXPORT_OTHER_CURRENCY');
+        await change('EUR');
+        const first = await built();
+        await expect(open({ revisionOf: first.id, warehouseIds: undefined }, c.owner, spare)).rejects.toThrow();
+        await expect(readErpStockExportFile(c.owner, first.id, 'other' as never)).rejects.toThrow('This export has no such file.');
+        await release(first);
+        const { items, nextBefore } = await listErpStockExports(c.owner, c.bookId, { limit: 1 });
+        const older = await listErpStockExports(c.owner, c.bookId, { limit: 1, beforeNumber: items[0].exportNumber });
+        expect([items.map((e) => e.id), nextBefore === null || nextBefore === items[0].exportNumber, older.items.some((e) => e.id === first.id)]).toEqual([[first.id], true, false]);
+        await prisma.$transaction(async (tx) => {
+            await tx.$executeRawUnsafe(`SET LOCAL session_replication_role = 'replica'`);
+            await tx.$executeRawUnsafe(`DELETE FROM "ErpStockExportFile" WHERE "exportId" = $1 AND "fileKind" = 'prices'`, first.id);
+        });
+        await expect(textOf(first.id, 'stock')).rejects.toMatchObject({ details: { reason: 'ERP_EXPORT_ALTERED' } });
     });
 });
 

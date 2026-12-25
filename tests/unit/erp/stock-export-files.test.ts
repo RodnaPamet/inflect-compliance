@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import {
     allocatedNet, dayAfter, momentText, movementKindOf, paddedPrice, purchaseCostBasis, roundHalfUp, STOCK_EXPORT_COLUMNS, STOCK_EXPORT_KINDS, unitCostText,
 } from '@/lib/erp/costing/export/contract';
-import { exportHeaderLine, ExportReadError, exportRow, readExportFile, type ByteChunks } from '@/lib/erp/costing/export/csv';
+import { exportHeaderLine, ExportReadError, exportRow, parseExportLine, readExportFile, type ByteChunks } from '@/lib/erp/costing/export/csv';
 import { repoFiles } from '../../helpers/repo-files';
 import { NOVEMBER } from '../../helpers/stock-export-files';
 
@@ -126,6 +126,16 @@ describe('the figures', () => {
         expect(momentText('2026-11-11T09:00:00', 120)).toBe('2026-11-11T09:00:00+02:00');
         expect(momentText('2026-11-11T09:00:00', -210)).toBe('2026-11-11T09:00:00-03:30');
         expect([dayAfter('2026-11-30'), dayAfter('2028-02-28'), dayAfter('2026-12-31')]).toEqual(['2026-12-01', '2028-02-29', '2027-01-01']);
+    });
+});
+
+describe('a line that is not this format\'s', () => {
+    it('is told by its quotes, its cells and its length', async () => {
+        expect(['a,b"c', '"a', '"a"b', 'a\r'].map(parseExportLine)).toEqual([null, null, null, null]);
+        expect([parseExportLine('"a","b"'), parseExportLine('a,"b,c"'), parseExportLine('"a",b')]).toEqual([['a', 'b'], ['a', 'b,c'], ['a', 'b']]);
+        expect(() => exportRow('stock', ['one'])).toThrow(RangeError);
+        await expect(read('stock', [exportHeaderLine('stock'), 'x'.repeat(1_100_000)])).rejects.toMatchObject({ failure: 'LINE', lineNo: 2 });
+        expect(() => readExportFile('stock', [exportHeaderLine('stock')]).digest()).toThrow('has not been read to its end');
     });
 });
 

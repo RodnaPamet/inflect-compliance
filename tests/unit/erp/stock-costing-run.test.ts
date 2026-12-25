@@ -97,6 +97,26 @@ describe('goods from and back to a supplier', () => {
     });
 });
 
+describe('what a movement cannot be valued without', () => {
+    it('waits for a method, and for a value a journal can hold', () => {
+        const none = new StockValuing(facts({ policies: [], orders: withOrder([line(1, 'RECEIPT', 10)]) }));
+        none.valueFresh([line(1, 'RECEIPT', 10)]);
+        const most = new StockValuing(facts({ pools: [held({ valueMinor: 1_999_990_000 })], orders: withOrder([line(1, 'RECEIPT', 10)]) }));
+        most.valueFresh([line(1, 'RECEIPT', 10)]);
+        expect([none, most].map((v) => [v.entries.length, v.holds.map((h) => h.code)])).toEqual([[0, ['NO_POLICY']], [0, ['VALUE_TOO_LARGE']]]);
+    });
+
+    it('sends goods bought in another currency back at what a person stated for them, or at today\'s cost where nobody did', () => {
+        const back = (accruedQuantity: bigint, accruedMinor: number) => {
+            const v = new StockValuing(facts({ pools: [held({ quantity: u(20), valueMinor: 160_000 })], orders: new Map([['po', order({ currency: 'USD', accruedQuantity, accruedMinor })]]) }));
+            v.valueFresh([line(3, 'SUPPLIER_RETURN', -5)]);
+            return accounts(v.entries[0]);
+        };
+        expect(back(u(10), 50_000)).toEqual({ '304': -40_000, '401G': 25_000, '702': 15_000 });
+        expect(back(u(4), 20_000)).toEqual({ '304': -40_000, '401G': 40_000 });
+    });
+});
+
 describe('goods back from a customer', () => {
     it('come back at what they were sold at, not at today\'s average', () => {
         const v = new StockValuing(facts({ pools: [held({ quantity: u(5), valueMinor: 50_000 })], sales: new Map([['so', { quantity: u(4), costMinor: 24_000 }]]) }));
