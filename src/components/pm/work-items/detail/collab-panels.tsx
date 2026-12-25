@@ -33,6 +33,7 @@ import { agentIdsOf } from '@/lib/pm/mention-token';
 import { useCurrentUserId, useTenantHref } from '@/lib/tenant-context-provider';
 import type { ActivityAutomation, RelationRow } from '@/lib/pm/work-items/types';
 
+import { DraftedLine } from '../../answers/AnswerRecords';
 import { ItemRichText } from '../../item-text/ItemRichText';
 import { ItemTextBox, ItemTextPrompt } from '../../item-text/ItemTextBox';
 import { useUsableRecipientLists } from '../../recipient-lists/use-recipient-lists';
@@ -180,6 +181,7 @@ export function CommentsPanel({
                                 <ItemRichText document={c.body} mentions={c.mentions} askedAgent={c.askedAgent} />
                             )}
                             {c.askedAgent && <AskedLine asked={c.askedAgent} onOpenSession={onOpenSession} />}
+                            {c.drafted && <DraftedLine drafted={c.drafted} />}
                             {!!c.attachments?.length && <CommentFiles workItemId={workItemId} commentId={c.id} files={c.attachments} author={author} />}
                             {isAnswer && <p className="text-xs text-content-muted">{tComments('answer.locked')}</p>}
                             {editing?.id !== c.id && (may?.markAnswer || may?.edit || may?.delete) && (
