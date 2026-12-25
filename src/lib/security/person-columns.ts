@@ -102,6 +102,8 @@ export const PERSON_COLUMNS: Readonly<Record<string, readonly string[]>> = {
     // identifier's hash equals the person's identifier to whoever holds the key.
     ErpAbsence: ['absenceKind'],
     ErpEmployeeStatutoryRecord: ['statutoryName', 'personalIdentifier', 'personalIdentifierHash', 'bankIban'],
+    // P23: who a salary instruction would pay, and into which account.
+    ErpSalaryInstruction: ['instructionPayee', 'instructionIban'],
     CrmPerson: ['fullName', 'nameKey', 'emailAddress', 'emailHash', 'phoneNumber', 'phoneHash'],
     CrmLead: [
         'companyName',
