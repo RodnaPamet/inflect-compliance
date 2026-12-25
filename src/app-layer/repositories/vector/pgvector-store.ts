@@ -113,6 +113,7 @@ import { Prisma } from '@prisma/client';
 import type { RequestContext } from '@/app-layer/types';
 import { runInTenantContext } from '@/lib/db/rls-middleware';
 import type { PrismaTx } from '@/lib/db-context';
+import { failureCode } from '@/lib/errors/failure-code';
 import type { GrantedModuleId } from '@/lib/modules/gate';
 import { logger } from '@/lib/observability';
 import {
@@ -251,6 +252,9 @@ export function buildSearchQuery(
  * become a full read of a very large tenant.
  */
 export const EXACT_FALLBACK_MAX_ROWS = 50_000;
+
+/** SQLSTATE of a statement the database stopped at its `statement_timeout`. */
+const QUERY_CANCELED = '57014';
 
 type SearchRow = { sourceModel: string; sourceId: string; chunkIndex: number; contentHash: string; score: number };
 
@@ -472,7 +476,11 @@ export function createPgvectorStore(): VectorStoreBackend {
             // A caller who may see no scope is answered without a statement.
             if (admitsNoRow(query.moduleRows)) return [];
             const admitted = admittedRows(query.moduleRows);
-            return withTenant(ctx, async (tx) => {
+            const { statementTimeoutMs } = query;
+            const searched = withTenant(ctx, async (tx) => {
+                if (statementTimeoutMs !== undefined) {
+                    await tx.$queryRaw(Prisma.sql`SELECT set_config('statement_timeout', ${String(statementTimeoutMs)}, true)`);
+                }
                 const stored = await revisionDimensions(tx, ctx, query.embeddingRevision, admitted);
                 if (stored === null) return [];
                 if (stored !== query.embedding.length) {
@@ -520,6 +528,11 @@ export function createPgvectorStore(): VectorStoreBackend {
                     returned: indexed.length,
                 });
                 return toMatches(indexed);
+            });
+            if (statementTimeoutMs === undefined) return searched;
+            return searched.catch((err: unknown) => {
+                if (failureCode(err) !== QUERY_CANCELED) throw err;
+                throw new VectorStoreError('SEARCH_TIMEOUT', `a statement ran longer than ${statementTimeoutMs} ms`);
             });
         },
 

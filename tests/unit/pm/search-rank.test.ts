@@ -6,7 +6,7 @@
  * substring over subtitle substring, or the palette shows weak matches first.
  */
 
-import { capPerType, computeContentScore, computeRankScore, sortHits, withNameHits } from '@/lib/pm/search/rank';
+import { capPerType, computeContentScore, computeRankScore, isKeyOfHit, sortHits, withNameHits } from '@/lib/pm/search/rank';
 import type { SearchHit, SearchResponse } from '@/lib/pm/search/types';
 
 describe('computeRankScore — match bands', () => {
@@ -163,4 +163,11 @@ describe("withNameHits: what an attached file's name found", () => {
         const found = answer([hit('a', 'workItem', 50)]);
         expect(withNameHits(found, null)).toBe(found);
     });
+});
+
+it('a query is a key when it is one hit’s whole key, not a part of it or a title (6.5c)', () => {
+    const hit = (over: Partial<SearchHit>): SearchHit => ({ type: 'workItem', id: 'w', title: 'Fix', subtitle: 'WEB-1', href: '/', score: 100, matchedIn: 'key', snippet: null, ...over });
+    expect(isKeyOfHit([hit({ matchedIn: 'title' }), hit({})])).toBe(true);
+    expect(isKeyOfHit([hit({ score: 60 }), hit({ matchedIn: 'title' })])).toBe(false);
+    expect(isKeyOfHit([])).toBe(false);
 });
