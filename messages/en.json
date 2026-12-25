@@ -27752,18 +27752,25 @@
         "evidenceChain": {
           "action": "Evidence chain",
           "title": "Evidence chain",
-          "description": "Entries finance has taken whose record has a gap: no invoice attached after a handoff, an issue attempt nobody has resolved, a reference waiting in review, an attached invoice with nothing recorded about it, or an entry under way that no longer agrees with its accepted quote. Read-only: nothing here changes an entry.",
+          "description": "Entries finance has taken whose record has a gap: no invoice attached after a handoff, an issue attempt nobody has resolved, an invoice that was refused or never sent and not tried again, a reference waiting in review, an attached invoice with nothing recorded about it, or an entry under way that no longer agrees with its accepted quote. Read-only: nothing here changes an entry.",
           "loading": "Reading the entries…",
           "loadFailed": "The evidence chain could not be read. Close this and try again.",
+          "readAt": "Read {time} (UTC)",
+          "refreshing": "Reading again…",
+          "refreshFailed": "The evidence chain could not be read again. This is the earlier reading, from {time} (UTC). Close this and try again.",
           "notAssessedTitle": "Nothing to assess yet",
           "notAssessedDesc": "No entry has been handed off or issued yet, so there is no record to check. This is not a finding that the record is complete.",
           "incompleteTitle": "Too many records to read in full",
-          "incompleteDesc": "These reads stopped at their limit. A record past the limit could close a gap, so no entry is listed rather than a partial list:",
+          "incompleteDesc": "These reads stopped at their limit, so a list would be incomplete or wrong. No entry is listed:",
           "cutRead": "{read}: more than {cap}",
+          "partialTitle": "Not every entry was compared with its accepted quote",
+          "partialDesc": "More than {cap} entries are under way, so only the oldest {cap} were compared with their accepted quotes and stored PDFs. The other checks covered every entry.",
+          "partialNoGaps": "What was checked shows no gap",
           "read": {
             "handedOff": "Entries handed off with no invoice attached",
             "events": "Handoff steps",
             "attempts": "Issue attempts not yet settled",
+            "issuing": "Entries being issued with no attempt open",
             "reviewLinks": "Invoice references in review",
             "recordLinks": "Attached invoices to check for records",
             "observations": "Balance readings",
@@ -27773,9 +27780,8 @@
           "assessed": "{count, plural, one {# entry checked} other {# entries checked}}",
           "gapCount": "{count, plural, one {# gap} other {# gaps}}",
           "noGapsTitle": "No gaps in the record",
-          "thresholds": "A handed-off entry is a gap after {handoffDays} days without an invoice; an attached invoice after {linkDays} days with no balance reading and no recorded fact.",
+          "thresholds": "A handed-off entry is a gap after {handoffDays} days without an invoice; an entry whose invoice was refused or never sent, after {issueDays} days with no new attempt; an attached invoice, after {linkDays} days with no balance reading and no recorded fact.",
           "age": "{days, plural, one {# day} other {# days}} · since {since}",
-          "readNow": "Read now",
           "openEntry": "Open",
           "code": {
             "ATTEMPT_UNRESOLVED": {
@@ -27789,6 +27795,10 @@
             "HANDED_OFF_NO_LINK": {
               "title": "Handed off, no invoice attached",
               "desc": "The entry went to your invoicing system and no invoice number has been attached since."
+            },
+            "ISSUING_NO_INVOICE": {
+              "title": "Invoice not issued, not tried again",
+              "desc": "The last attempt made no invoice: the book refused it, it was never sent, or it was reconciled as not issued. Nobody has tried again since. Issue it again from the entry."
             },
             "LINKED_NO_RECORD": {
               "title": "Invoice attached, nothing recorded since",

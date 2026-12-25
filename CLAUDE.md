@@ -6779,16 +6779,24 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   entries HANDED_OFF, ISSUING, LINKED or IN_REVIEW: `HANDED_OFF_NO_LINK` (14
   days from the HANDED_OFF event), `LINKED_NO_RECORD` (7 days from the
   effective reference's `recordedAt`, no live observation or fact),
-  `ATTEMPT_UNRESOLVED` (at once) and `IN_REVIEW_OPEN`; an empty population is
-  NOT_ASSESSED (counted, never read row by row), a read past its cap
-  INCOMPLETE listing nobody, nothing written. Every read is the work
+  `ISSUING_NO_INVOICE` (14 days since the latest attempt settled with no
+  invoice, refused, unsent or reconciled as not issued, and none open: the
+  issuer is fixed, so nothing else can reach that entry), `ATTEMPT_UNRESOLVED`
+  (at once) and `IN_REVIEW_OPEN`; an empty population is NOT_ASSESSED
+  (counted, never read row by row), a read past its cap INCOMPLETE listing
+  nobody and logged, nothing written. Every read is the work
   OUTSTANDING, never history: a linked reference is read only with no record
   at all or with a correction or retraction (exact, by the two shape CHECKs);
   do not widen a read to all LINKED entries. The second gate,
   `REVISION_NOT_RECONCILED`, judges only entries still in flight (HANDED_OFF,
   ISSUING, IN_REVIEW) by the queue's own `reconcileWith`, at most
-  `EVIDENCE_RECONCILE_MAX` (200, one past it INCOMPLETE), their revisions and
-  stored documents read in batched statements; it is "read now", never aged.
+  `EVIDENCE_RECONCILE_MAX` (200, oldest first; one past it PARTIAL, never
+  INCOMPLETE: that read feeds this code alone, so every other gap stays listed
+  beside the warning, and a PARTIAL answer never reads "no gaps"), their
+  revisions and stored documents read in batched statements; it carries the
+  time of the reading, never an age. The sheet prints when its answer was read,
+  says when a refresh failed, and is dropped from the cache by any change to an
+  entry (`entryChanged` in `FinanceQueueClient`).
   Never re-price LINKED entries here: that is the history read; their
   reconciliation stays on each entry's sheet.
 - **CRM's mailbox and calendar connections** (P08.1a, `crm-channels.prisma`
