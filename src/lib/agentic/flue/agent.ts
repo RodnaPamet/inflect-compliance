@@ -1,5 +1,6 @@
 import { defineSkill, defineSubagent, useInitialData, useInstruction, useModel, useResponseFinish, useSkill, useSubagent, useTool } from '@flue/runtime';
 
+import { promptTokensOf } from './prompt-tokens';
 import { readRunBinding } from './run-binding';
 import { SPECIALISTS, narrowTools, narrowSkills, workerModelOverride } from './subagents';
 
@@ -170,7 +171,7 @@ export function InflectAgent(): void {
             // a call had: 200 in / 20 out is a long prompt cheaply answered,
             // 20 in / 200 out is the opposite, and only one of those is a
             // runaway generation.
-            tokensIn: response.usage.input,
+            tokensIn: promptTokensOf(response.usage),
             tokensOut: response.usage.output,
             toolCalls: response.toolCalls.length,
             // Calls whose recorded outcome was an error. The driver charges
