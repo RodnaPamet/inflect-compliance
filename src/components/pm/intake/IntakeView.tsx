@@ -13,7 +13,7 @@ import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useState, type ReactNode } from 'react';
 
 import { Heading } from '@inflect/ui/components/ui/typography';
 import { formatDate, formatDateTime } from '@inflect/ui/lib/format-date';
@@ -23,6 +23,7 @@ import { Button } from '@/components/ui/button';
 import { useToast } from '@/components/ui/hooks';
 import { ShadedRow } from '@/components/ui/shaded-row';
 import { TextLink } from '@/components/ui/text-link';
+import { ProjectName } from '@/components/pm/projects/access/PrivateMark';
 import { memberLabel, useMembers, useWorkConfig } from '@/components/pm/work-items/data/use-work-config';
 import { intakeFormsPath } from '@/lib/pm/intake/paths';
 import { INTAKE_VIEWS, type IntakeAffordances, type IntakeRequestDetail, type IntakeRequestRow, type IntakeView as View, type SimilarToRequest } from '@/lib/pm/intake/types';
@@ -92,7 +93,7 @@ function RequestDetail({
                     </div>
                     <div>
                         <dt className="text-xs text-content-muted">{t('detail.project')}</dt>
-                        <dd className="text-content-emphasis">{project ? `${project.name} (${project.keyPrefix})` : '—'}</dd>
+                        <dd className="text-content-emphasis">{project ? <ProjectName isPrivate={project.isPrivate}>{`${project.name} (${project.keyPrefix})`}</ProjectName> : '—'}</dd>
                     </div>
                     <div>
                         <dt className="text-xs text-content-muted">{t('detail.from')}</dt>
@@ -231,7 +232,7 @@ export function IntakeView({
     back,
 }: {
     title: string;
-    description?: string;
+    description?: ReactNode;
     /** One project's intake; absent is every visible project's. */
     projectId?: string;
     affordances: IntakeAffordances;

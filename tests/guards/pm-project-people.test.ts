@@ -39,6 +39,7 @@ const CHOOSES_NOBODY: Readonly<Record<string, string>> = {
     lockMembership: 'one person, about their own row',
     contactsOf: 'the name and address of people already chosen, or who did something',
     partiesOf: 'the names of people a record names already',
+    viewersAmong: 'people a project names already, with their roles: who of them does not see it (8.4d)',
     workloadPeople: "the workspace's people and their hours; those of a project the reader does not see have no name (C 12 of the plan)",
 };
 
@@ -58,6 +59,11 @@ const ABOUT_NO_PROJECT: Readonly<Record<string, string>> = {
     'usecases/pm/chat-identity.ts#completeSlackLink: 1': 'the caller themselves',
     'usecases/pm/comment-mail.ts#textOf: 1': 'names that stand in a text already',
     'usecases/pm/goal-shared.ts#assertLeadMember: 1': "a goal or an initiative, which are the workspace's",
+    'usecases/pm/project-access.ts#assertMayBeIn: 1': 'whom a private project takes in: they do not see it yet (8.4d)',
+    'usecases/pm/project-access.ts#peopleOfImportedProject: 1': 'whom a new private project takes in, of those who were in the earlier one (8.4d)',
+    'usecases/pm/project-access.ts#whatChanges: 1': 'everybody, to say who loses a project and who gains it (8.4d)',
+    'usecases/pm/project-crossing.ts#askWhoSees: 1': 'everybody, to say who loses what is moved and who gains it (8.4d)',
+    'usecases/pm/project-outsiders.ts#everyOutsider: 1': 'everybody, for those who do not see the project: their bells about it end (8.4d)',
     'usecases/pm/timesheet-reminder.ts#remindWorkspaceToSubmit: 1': "a person's own week",
     'usecases/pm/work-item-review-defaults.ts#cleanDefaultSteps: 1': "a type's default reviewers, who are asked again for an item's project as a review opens",
     'usecases/pm/workload-shared.ts#lockActivePerson: 1': "a person's own hours and days",
@@ -81,17 +87,58 @@ const SEES_EVERY_PROJECT: Readonly<Record<string, string>> = {
     'usecases/pm/work-item-review-engine.ts#endOpenRoundsInState: 1': 'a state is deleted: every item of it closes',
     'usecases/pm/work-item-review-engine.ts#endOpenRoundsOnClose: 1': 'the items the caller has just closed',
     'usecases/pm/work-item-review-engine.ts#withdrawReviewerRowsOfUser: 1': 'a member leaves: every review that asks them goes on without them',
+    'usecases/pm/work-item-review-engine.ts#withdrawReviewersWhoLostSight: 1': 'reviewers who lost the project: every review of it that asks them goes on without them (8.4d)',
     'usecases/pm/work-item-review-engine.ts#withdrawRowsAndSettle: 1': 'the items of the rows just withdrawn; a waiting step is settled with the sight its caller gives',
     'usecases/pm/workflow-state.ts#moveItemsBetweenStates: 1': 'who deletes a state moves every item of it',
     'usecases/pm/workload.ts#readCounted: 1': "a person's hours, whoever reads them: work of a project the reader does not see is told as hours alone (C 12 of the plan)",
 };
 
-/** Where the two tables' answer to "who sees it" is touched. */
+const SHOWN = 'said to somebody who sees the project, beside its name (8.4d)';
+/** Where the two tables' answer to "who sees it" is touched. Those that decide by it are the first; the others write it, or show it to whoever sees the project. */
 const READS_WHO_IS_IN: Readonly<Record<string, string>> = {
+    'policies/pm/project-visibility.ts#whoWouldSee': 'the rule itself, asked of a project as it would stand (8.4d)',
     'repositories/pm/ProjectAccessRepository.ts#accessOf': 'the one place that reads it',
+    'repositories/pm/ProjectAccessRepository.ts#countPrivateHeld': 'how many private projects there are, for the limit (8.4d)',
+    'repositories/pm/ProjectAccessRepository.ts#hold': 'the row an act on who sees it holds (8.4d)',
+    'repositories/pm/ProjectAccessRepository.ts#peopleOf': 'its people, for its page and for an act (8.4d)',
+    'repositories/pm/ProjectAccessRepository.ts#putIn': 'an act (8.4d)',
+    'repositories/pm/ProjectAccessRepository.ts#setPrivate': 'an act: the one write of the flag on a project that stands (8.4d)',
+    'repositories/pm/ProjectAccessRepository.ts#takeOut': 'an act (8.4d)',
     'repositories/pm/ProjectAccessRepository.ts#takeOutOfAll': "a member's removal",
+    'repositories/pm/ProjectRepository.ts#<top level>': "a project's own columns",
+    'repositories/pm/ProjectRepository.ts#create': 'a project that is private from its first moment (8.4d)',
+    'repositories/pm/ProjectRepository.ts#listDeleted': SHOWN,
+    'repositories/pm/SavedViewRepository.ts#<top level>': SHOWN,
+    'repositories/pm/WebhookRepository.ts#<top level>': SHOWN,
     'repositories/pm/WorkItemRepository.ts#tombstoneProject': "a purged project's row is written back as it was",
+    'src/app/api/t/[tenantSlug]/pm/projects/[projectId]/access/route.ts#<top level>': 'the request of the act (8.4d)',
+    'usecases/pm/checklist.ts#<top level>': SHOWN,
+    'usecases/pm/checklist.ts#listChecklistProjects': SHOWN,
+    'usecases/pm/initiative.ts#getInitiative': SHOWN,
+    'usecases/pm/intake-form.ts#listOpenIntakeForms': SHOWN,
+    'usecases/pm/intake-settings.ts#listProjectIntakeSettings': SHOWN,
+    'usecases/pm/intake-settings.ts#setProjectIntake': SHOWN,
+    'usecases/pm/page.ts#findTree': SHOWN,
+    'usecases/pm/project.ts#createImportedProjectInTx': "an import made afresh, of a source whose earlier project was private (8.4d)",
+    'usecases/pm/project.ts#createProject': 'whoever makes a project may make it private at once (8.4d)',
+    'usecases/pm/project.ts#listDeletedProjects': SHOWN,
+    'usecases/pm/saved-view.ts#toSavedViewDto': SHOWN,
+    'usecases/pm/webhook.ts#toData': SHOWN,
+    'usecases/pm/work-import.ts#toDto': SHOWN,
+    'usecases/pm/work-item-views.ts#getPmWorkItemViewConfig': SHOWN,
 };
+
+/** The one use case whose business it is (8.4d): it says who is in a project, and changes it. */
+const THE_ACTS = 'usecases/pm/project-access.ts';
+
+/** The writes that put a record that stands into another project, each with the use case that makes it. */
+const MOVES: ReadonlyArray<{ write: RegExp; mover: string }> = [
+    { write: /\bWorkItemRepository\.moveRow\(/, mover: 'usecases/pm/work-item-moves.ts' },
+    { write: /\bPageRepository\.setTree\(/, mover: 'usecases/pm/page.ts' },
+    { write: /\bclaim\(db, ctx, r, 'move'/, mover: 'usecases/pm/intake-request.ts' },
+];
+/** What each of them calls, in this order (`project-crossing.ts`). */
+const CROSSING = ['holdBothEnds(', 'askWhoSees(', 'settleArrival('];
 
 interface Source {
     rel: string;
@@ -205,8 +252,20 @@ describe('the people of a project', () => {
         expect(fixedSight(files)).toEqual(Object.keys(SEES_EVERY_PROJECT).sort());
     });
 
+    it('whatever moves between projects says first who loses it and who gains it', () => {
+        for (const { write, mover } of MOVES) {
+            expect(files.filter((f) => write.test(f.text)).map((f) => short(f.rel))).toEqual([mover]);
+            const text = files.find((f) => short(f.rel) === mover)!.text;
+            const at = [...CROSSING.slice(0, 2).map((call) => text.indexOf(call)), text.search(write), text.indexOf(CROSSING[2]!)];
+            expect(at.every((n) => n > 0)).toBe(true);
+            expect([...at].sort((a, b) => a - b)).toEqual(at);
+        }
+        // And nobody else crosses: a fourth mover is named above with its write.
+        expect(files.filter((f) => f.text.includes('askWhoSees(')).map((f) => short(f.rel)).sort()).toEqual([...MOVES.map((m) => m.mover), 'usecases/pm/project-crossing.ts'].sort());
+    });
+
     it('whether a project is private, and who is in it, is read in one place', () => {
-        expect(readsWhoIsIn(files)).toEqual(Object.keys(READS_WHO_IS_IN).sort());
+        expect(readsWhoIsIn(files).filter((at) => !at.startsWith(`${THE_ACTS}#`))).toEqual(Object.keys(READS_WHO_IS_IN).sort());
     });
 
     it('finds each of them in a planted source', () => {

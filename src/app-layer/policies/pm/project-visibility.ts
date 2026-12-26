@@ -11,7 +11,7 @@
  * GUEST sees none until 8.4f gives guests their projects; no module role (and
  * anything unrecognised) fails closed to the same empty grant.
  *
- * Four ways to ask, one rule (`sightFrom`):
+ * Five ways to ask, one rule (`sightFrom`):
  *
  *   - {@link visibleProjects}: what the caller of a request sees. Every read and
  *     write asks it;
@@ -20,7 +20,9 @@
  *   - {@link peopleWhoSee}: of several people, those who see one project, for every
  *     list of people who may be named, asked or told (`PmMemberRepository`);
  *   - {@link openProjects}: what everybody sees, for what speaks to nobody in
- *     particular: a rule or a webhook of the whole workspace, a Slack channel.
+ *     particular: a rule or a webhook of the whole workspace, a Slack channel;
+ *   - {@link whoWouldSee}: who would see a project once it is changed, for the act that
+ *     changes it (8.4d).
  *
  * An API key sees what its creator sees, narrowed to the projects the key is
  * limited to (A37; Islestone's owner decisions 645 and 648). The limit was read
@@ -146,6 +148,23 @@ export async function peopleWhoSee(db: PrismaTx, tenantId: string, of: OfProject
     const sight = await sightOf(db, tenantId, viewers, projectIds);
     return new Set(viewers.filter((v) => projectIds.every((id) => seesProject(sight.get(v.userId), id))).map((v) => v.userId));
 }
+
+/**
+ * Of these people, those who would see one project if it stood like this (8.4d): the
+ * same rule, asked before an act on who sees it, so what a dialog says is what the act
+ * then does.
+ */
+export function whoWouldSee(project: { id: string; isPrivate: boolean; people: readonly string[] }, viewers: readonly ProjectViewer[]): Set<string> {
+    const access: ProjectAccess = {
+        privateIds: project.isPrivate ? [project.id] : [],
+        peopleIn: new Map([[project.id, new Set(project.people)]]),
+        allIds: [project.id],
+    };
+    return new Set(viewers.filter((v) => seesProject(sightFrom(v, access), project.id)).map((v) => v.userId));
+}
+
+/** Whether somebody sees every private project, whoever put them in or did not. */
+export const seesEveryPrivateProject = (role: string | null): boolean => role !== null && PRIVATE_PROJECT_ROLES.has(role);
 
 /** The projects everybody in the module sees: all but the private ones; with `among`, of those projects alone. */
 export async function openProjects(db: PrismaTx, tenantId: string, among?: readonly string[]): Promise<ProjectVisibility> {

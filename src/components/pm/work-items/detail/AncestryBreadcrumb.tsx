@@ -16,6 +16,8 @@ import { ROADMAP_PAGES } from '@/lib/pm/goals/paths';
 import type { AncestryGoal, WorkItemAncestry } from '@/lib/pm/goals/types';
 import { useTenantHref } from '@/lib/tenant-context-provider';
 
+import { ProjectName } from '../../projects/access/PrivateMark';
+import { useWorkConfig } from '../data/use-work-config';
 import { useWorkItemAncestry } from '../data/use-work-item-collab';
 
 function GoalTrail({ goals, archivedLabel }: { goals: readonly AncestryGoal[]; archivedLabel: string }) {
@@ -45,6 +47,7 @@ export function showsDirectLine(a: Pick<WorkItemAncestry, 'goals' | 'directGoals
 export function AncestryBreadcrumb({ workItemId, onOpenItem }: { workItemId: string; onOpenItem: (target: { id: string; key: string }) => void }) {
     const tAncestry = useTranslations('modules.pm.workItems.ancestry');
     const tenantHref = useTenantHref();
+    const { projectById } = useWorkConfig();
     const { data } = useWorkItemAncestry(workItemId);
     if (!data) return null;
     const hasPath = data.goals.length > 0 || data.initiative !== null || data.parents.length > 0;
@@ -69,7 +72,7 @@ export function AncestryBreadcrumb({ workItemId, onOpenItem }: { workItemId: str
                         <span aria-hidden="true"> › </span>
                     </>
                 )}
-                <span>{data.project.name}</span>
+                <ProjectName isPrivate={projectById.get(data.project.id)?.isPrivate}>{data.project.name}</ProjectName>
                 {data.parents.map((p) => (
                     <span key={p.id}>
                         <span aria-hidden="true"> › </span>

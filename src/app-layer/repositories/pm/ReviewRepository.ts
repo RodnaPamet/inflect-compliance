@@ -513,15 +513,30 @@ export class ReviewRepository {
     }
 
     /**
+     * Whose response the items `i` that meet `on` still wait for: the reviewers' arm of
+     * what people hold in a project (`ProjectHoldingsRepository`, 8.4d), in the words of
+     * {@link pendingRowsOf}. A piece of SQL, here so the reviewer table stays this file's.
+     */
+    static askedOnItems(on: Prisma.Sql): Prisma.Sql {
+        return Prisma.sql`
+    SELECT DISTINCT 'REVIEWER', r."userId", i."id"
+      FROM "pm"."WorkItem" i
+      JOIN "pm"."WorkItemReviewer" r ON r."workItemId" = i."id" AND r."tenantId" = i."tenantId" AND r."outcome" IS NULL AND r."withdrawnAt" IS NULL
+      JOIN "pm"."WorkItemReviewStep" s ON s."id" = r."stepId" AND s."tenantId" = r."tenantId" AND s."status" IN ('PENDING', 'OPEN')
+      JOIN "pm"."WorkItemReviewRound" o ON o."id" = r."roundId" AND o."tenantId" = r."tenantId" AND o."status" IN ('PLANNED', 'OPEN')
+     WHERE ${on} AND i."deletedAt" IS NULL`;
+    }
+
+    /**
      * A person's rows still asked, in steps not yet ended of live rounds:
      * member removal (a person who left is withdrawn)
      * and an assignee change.
      */
-    static async pendingRowsOf(db: PrismaTx, ctx: Ctx, userId: string, workItemIds?: readonly string[]) {
+    static async pendingRowsOf(db: PrismaTx, ctx: Ctx, userId: string | readonly string[], workItemIds?: readonly string[]) {
         return db.workItemReviewer.findMany({
             where: {
                 tenantId: ctx.tenantId,
-                userId,
+                userId: typeof userId === 'string' ? userId : { in: [...userId] },
                 outcome: null,
                 withdrawnAt: null,
                 ...(workItemIds ? { workItemId: { in: [...workItemIds] } } : {}),
