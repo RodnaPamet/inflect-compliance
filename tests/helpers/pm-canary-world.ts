@@ -106,13 +106,15 @@ const SWITCHES: Readonly<Record<string, string>> = {
 };
 
 /** Who is in the workspace, by the role they hold in the module. */
-export type CanaryPerson = 'owner' | 'admin' | 'member' | 'viewer' | 'guest';
+export type CanaryPerson = 'owner' | 'admin' | 'member' | 'viewer' | 'guest' | 'insider';
 const PEOPLE: Readonly<Record<CanaryPerson, { role: Role; module: string }>> = {
     owner: { role: 'OWNER', module: 'OWNER' },
     admin: { role: 'ADMIN', module: 'ADMIN' },
     member: { role: 'EDITOR', module: 'MEMBER' },
     viewer: { role: 'READER', module: 'VIEWER' },
     guest: { role: 'EDITOR', module: 'GUEST' },
+    // A Member like the other, and in the marked project once it is private.
+    insider: { role: 'EDITOR', module: 'MEMBER' },
 };
 
 /** The ids a path or a query names, of one project's records and of the workspace's own. */
@@ -125,7 +127,7 @@ export class PmCanaryWorld {
     private readonly saved = Object.fromEntries(['MODULE_PREVIEW_PM_TENANTS', ...Object.keys(SWITCHES)].map((k) => [k, process.env[k]]));
     teamId = '';
     typeId = '';
-    /** The project nobody but the Owner may see, and its records, by the name a route gives each. */
+    /** The project that is private once {@link makePrivate} ran, and its records, by the name a route gives each. */
     marked: CanaryIds = {};
     /** The project everybody sees, and its records. */
     open: CanaryIds = {};
@@ -134,6 +136,8 @@ export class PmCanaryWorld {
     /** An API key of the Owner's with every scope of the module, limited to the open project. */
     key = '';
     keyId = '';
+    /** The same with no limit to projects. */
+    wholeKey = '';
 
     constructor(readonly prisma: PrismaClient) {}
 
@@ -176,6 +180,20 @@ export class PmCanaryWorld {
         const made = await createApiKey(owner, { name: 'canary', scopes: [...PM_API_KEY_SCOPES], moduleLimits: { PM: { projectIds: [this.open.projectId!] } } } as never);
         this.key = made.plaintext;
         this.keyId = made.id;
+        this.wholeKey = (await createApiKey(owner, { name: 'canary of every project', scopes: [...PM_API_KEY_SCOPES], moduleLimits: { PM: { projectIds: null } } } as never)).plaintext;
+    }
+
+    /**
+     * The marked project becomes private, with the insider in it, after everything
+     * above was done in it: whoever was assigned, asked, watching or told stays so.
+     * Written as rows: 8.4d's use case is what will write them.
+     */
+    async makePrivate(): Promise<void> {
+        const { prisma, tenantId, users } = this;
+        const projectId = this.marked.projectId!;
+        await prisma.project.update({ where: { id: projectId }, data: { isPrivate: true } });
+        // The open project has its people written too: they say nothing while it is open.
+        await prisma.projectMember.createMany({ data: [projectId, this.open.projectId!].map((id) => ({ tenantId, projectId: id, userId: users.insider, addedById: users.owner })) });
     }
 
     /** What belongs to the workspace or its team, named plainly: both projects' records hang from it. */
