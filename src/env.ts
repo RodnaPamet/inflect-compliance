@@ -262,9 +262,7 @@ export const env = createEnv({
         S3_ACCESS_KEY_ID: z.string().optional(),
         S3_SECRET_ACCESS_KEY: z.string().optional(),
 
-        // AV Scanning
-        AV_WEBHOOK_SECRET: z.string().optional(),          // HMAC secret for webhook auth
-        AV_SCAN_MODE: z.enum(["strict", "permissive", "disabled"]).default("strict"),
+        // The PM module's malware scanner; nothing else scans a file.
         CLAMAV_HOST: z.string().optional(),                  // ClamAV daemon host (e.g. clamav:3310)
 
         // Agent-action receipts (pipelock mediator). The mediator's Ed25519
@@ -1214,8 +1212,6 @@ export const env = createEnv({
         S3_ACCESS_KEY_ID: process.env.S3_ACCESS_KEY_ID,
         S3_SECRET_ACCESS_KEY: process.env.S3_SECRET_ACCESS_KEY,
 
-        AV_WEBHOOK_SECRET: process.env.AV_WEBHOOK_SECRET,
-        AV_SCAN_MODE: process.env.AV_SCAN_MODE,
         CLAMAV_HOST: process.env.CLAMAV_HOST,
 
         LOOKUP_HASH_KEY: process.env.LOOKUP_HASH_KEY,

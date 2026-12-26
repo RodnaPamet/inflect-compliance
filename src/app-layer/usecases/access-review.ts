@@ -1488,7 +1488,7 @@ async function storeMemberEvidencePdf(
                 storedAt: new Date(),
                 storageProvider: storage.name,
                 domain: 'evidence',
-                /// AV scan is irrelevant for self-generated PDFs.
+                /// Our own output, not an upload.
                 scanStatus: 'SKIPPED',
             },
         });

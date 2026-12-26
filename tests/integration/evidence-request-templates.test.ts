@@ -104,13 +104,6 @@ async function streamText(result: Awaited<ReturnType<typeof downloadRequestTempl
     return Buffer.concat(chunks).toString('utf8');
 }
 
-/** Strict scanning holds a fresh upload; the test scanner never answers, so clear it by hand. */
-async function cleared<T extends { id: string }>(template: T): Promise<T> {
-    const row = await prisma.auditEvidenceRequestTemplate.findUniqueOrThrow({ where: { id: template.id } });
-    await prisma.fileRecord.update({ where: { id: row.fileRecordId }, data: { scanStatus: 'CLEAN', scannedAt: new Date() } });
-    return template;
-}
-
 async function auditActions(): Promise<string[]> {
     const rows = await prisma.auditLog.findMany({ where: { tenantId: A }, select: { action: true } });
     return rows.map((r) => r.action);
@@ -147,7 +140,7 @@ describe('who adds a template', () => {
         expect(added).toMatchObject({ fileName: 'blank-leavers.csv', addedBy: { name: 'lead' } });
 
         const open = await newRequest('Open with a template', true);
-        await cleared(await addRequestTemplate(ctx.lead, open, file('stock-count.csv', 'item,qty\n')));
+        await addRequestTemplate(ctx.lead, open, file('stock-count.csv', 'item,qty\n'));
         const view = await getEvidenceRequest(ctx.lead, open);
         expect(view.templates?.map((t) => t.fileName)).toEqual(['stock-count.csv']);
         expect((await listRequestTemplates(ctx.reader, open)).map((t) => t.fileName)).toEqual(['stock-count.csv']);
@@ -160,7 +153,7 @@ describe('who adds a template', () => {
 
     it('a draft’s templates stay the auditors’ own once the draft is cancelled', async () => {
         const draft = await newRequest('Dropped before sending', false);
-        const t = await cleared(await addRequestTemplate(ctx.lead, draft, file('dropped.csv', 'a,b\n')));
+        const t = await addRequestTemplate(ctx.lead, draft, file('dropped.csv', 'a,b\n'));
         await transitionEvidenceRequest(ctx.lead, draft, { transition: 'CANCEL' });
         await expect(listRequestTemplates(ctx.reader, draft)).rejects.toMatchObject({ status: 404 });
         await expect(downloadRequestTemplate(ctx.reader, draft, t.id)).rejects.toMatchObject({ status: 404 });
@@ -207,7 +200,7 @@ describe('who adds a template', () => {
 describe('downloading', () => {
     it('serves the bytes to the firm and to the Client, and writes no audit row', async () => {
         const id = await newRequest('Download', true);
-        const t = await cleared(await addRequestTemplate(ctx.lead, id, file('workbook.csv', 'sheet,1\n')));
+        const t = await addRequestTemplate(ctx.lead, id, file('workbook.csv', 'sheet,1\n'));
         const before = (await auditActions()).length;
         expect(await streamText(await downloadRequestTemplate(ctx.reader, id, t.id))).toBe('sheet,1\n');
         expect(await streamText(await downloadClientRequestTemplate(ctx.client, id, t.id))).toBe('sheet,1\n');
@@ -240,7 +233,7 @@ describe('removing', () => {
 describe('copying forward', () => {
     it('brings the templates, sharing the file, and removing one copy keeps the other', async () => {
         const source = await newRequest('Year-on-year workbook', false);
-        const t = await cleared(await addRequestTemplate(ctx.lead, source, file('yearly.csv', 'y')));
+        const t = await addRequestTemplate(ctx.lead, source, file('yearly.csv', 'y'));
         const copy = await copyEvidenceRequestsForward(ctx.lead, {
             fromAuditId: auditId,
             toAuditId: nextAuditId,

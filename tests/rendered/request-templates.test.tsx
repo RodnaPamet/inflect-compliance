@@ -7,7 +7,7 @@
  *     goes through the undo toast, so nothing is deleted until its window
  *     closes; a refused upload is worded in place by its code; a full request
  *     offers no Attach;
- *   - a file the virus check has not cleared is named, never linked;
+ *   - a file found infected is named, never linked;
  *   - the shared list shows the client the file alone, linked to its own
  *     download route;
  *   - the form's Files section holds chosen files until save, marks a
@@ -60,7 +60,7 @@ const TEMPLATES: RequestTemplate[] = [
         id: 't-2',
         fileName: 'stock-count.xlsx',
         sizeBytes: 4096,
-        safety: 'WAITING_FOR_CHECK',
+        safety: 'FLAGGED',
         addedBy: { id: 'u-1', name: 'Paula Partner' },
         createdAt: '2026-12-17T10:00:00.000Z',
     },

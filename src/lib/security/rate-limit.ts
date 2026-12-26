@@ -475,7 +475,7 @@ export const INVITE_REDEEM_LIMIT: RateLimitConfig = {
  * its own refusal, and the point of the page is a dump of a client's whole
  * evidence folder. Under the shared 60/min mutation budget a folder of a
  * hundred files failed from the sixty-first on. The route is admin-tier and
- * every file is virus-scanned and hashed, so the budget bounds a runaway
+ * every file is stored and hashed, so the budget bounds a runaway
  * client, not a scraper.
  */
 export const NIS2_EXTERNAL_UPLOAD_LIMIT: RateLimitConfig = {

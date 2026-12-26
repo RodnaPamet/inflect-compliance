@@ -10,9 +10,9 @@
  *   - a draft request is invisible to the client side, and takes nothing;
  *   - what the client side reads of a request names no control, checklist
  *     item or register evidence;
- *   - a file its virus check has not cleared reads as waiting on both sides,
- *     and as flagged once the check finds it unsafe (decision 79); the limits
- *     an upload is held to come with the request (decision 77).
+ *   - an upload opens on both sides at once, and one an earlier virus check
+ *     found infected reads as flagged and opens for nobody (decision 188); the
+ *     limits an upload is held to come with the request (decision 77).
  *   - two tenants: the other workspace's Client is refused through the real
  *     usecases with its own tenant bound
  *     (`tests/guardrails/tenant-isolation-forward-lock.test.ts`).
@@ -119,8 +119,6 @@ beforeAll(async () => {
     const up = await uploadClientRequestFile(ctx.ana, r1, file('leavers.txt', 'alice, bob'), { title: 'Leavers Q4' });
     itemId = up.id;
     fileRecordId = (await prisma.auditEvidenceRequestClientItem.findUniqueOrThrow({ where: { id: itemId } })).fileRecordId!;
-    // Scanned clean, so every refusal below is about WHO and WHERE, never the scan.
-    await prisma.fileRecord.update({ where: { id: fileRecordId }, data: { scanStatus: 'CLEAN', scannedAt: new Date() } });
 }, 60_000);
 
 afterAll(async () => {
@@ -188,31 +186,27 @@ describe('drafts and the firm side stay out of the client frame', () => {
     });
 });
 
-describe('what both sides see of an upload’s virus check (decisions 77 and 79)', () => {
+describe('what both sides see of an upload (decisions 77 and 188)', () => {
     it('the request carries the limits an upload is held to', async () => {
         const view = await getClientEvidenceRequest(ctx.ana, r2);
         expect(view.uploadLimits.maxBytes).toBe(Math.min(FILE_MAX_SIZE_BYTES, MAX_UPLOAD_FILE_BYTES));
         expect(view.uploadLimits.acceptedTypes).toContain('application/pdf');
     });
 
-    it('a file not yet checked is waiting on both sides, and flagged once found unsafe', async () => {
+    it('an upload is available on both sides at once, and one found infected is flagged', async () => {
         const up = await uploadClientRequestFile(ctx.boris, r2, file('letters.txt', 'bank'), {});
         const record = (await prisma.auditEvidenceRequestClientItem.findUniqueOrThrow({ where: { id: up.id } })).fileRecordId!;
-        await prisma.fileRecord.update({ where: { id: record }, data: { scanStatus: 'PENDING', scannedAt: null } });
         const safetyOn = async () => ({
             client: (await getClientEvidenceRequest(ctx.boris, r2)).items.find((i) => i.id === up.id)?.safety,
             firm: (await getEvidenceRequest(ctx.auditor, r2)).clientItems.find((i) => i.id === up.id)?.safety,
         });
-        expect(await safetyOn()).toEqual({ client: 'WAITING_FOR_CHECK', firm: 'WAITING_FOR_CHECK' });
-
-        await prisma.fileRecord.update({ where: { id: record }, data: { scanStatus: 'CLEAN', scannedAt: new Date() } });
         expect(await safetyOn()).toEqual({ client: 'AVAILABLE', firm: 'AVAILABLE' });
 
         await prisma.fileRecord.update({ where: { id: record }, data: { scanStatus: 'INFECTED' } });
         expect(await safetyOn()).toEqual({ client: 'FLAGGED', firm: 'FLAGGED' });
         await expect(downloadClientRequestFile(ctx.boris, r2, up.id)).rejects.toMatchObject({ status: 403 });
 
-        // A link has no check to wait on.
+        // A link has no file to say it of.
         const links = (await getClientEvidenceRequest(ctx.boris, r2)).items.filter((i) => i.kind === 'LINK');
         expect(links.every((i) => i.safety === null)).toBe(true);
     });

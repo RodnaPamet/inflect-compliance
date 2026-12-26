@@ -17,7 +17,7 @@
  * reads no text and no file bytes.
  *
  * What it decides: only "this row has no chunk yet". Whether a row belongs in
- * the index (approved, CLEAN, not replaced, ...) is the job's decision, read
+ * the index (approved, not infected, not replaced, ...) is the job's decision, read
  * again from the row by `KNOWLEDGE_SOURCES`; a candidate the job finds not
  * indexable is a labelled skip there, never an error here. A source whose
  * text yields no chunk (an empty document) stays a candidate and is offered

@@ -1,6 +1,6 @@
 # Cloud Storage Architecture
 
-> Provider-agnostic file storage with tenant isolation, AV scanning, and migration tooling.
+> Provider-agnostic file storage with tenant isolation and migration tooling.
 
 ## Provider Abstraction
 
@@ -27,8 +27,6 @@ MUST set `STORAGE_PROVIDER=s3`.
 | `S3_ACCESS_KEY_ID` | Yes (s3) | — | AWS access key |
 | `S3_SECRET_ACCESS_KEY` | Yes (s3) | — | AWS secret key |
 | `FILE_STORAGE_ROOT` | Yes (local) | — | Local storage root path |
-| `AV_WEBHOOK_SECRET` | Yes (prod) | — | HMAC key for AV webhook |
-| `AV_SCAN_MODE` | No | `permissive` | `strict`, `permissive`, `disabled` |
 
 ## Object Key Format
 
@@ -57,10 +55,9 @@ bucket policy or lifecycle rule scoped to `tenants/` does not cover these files.
 ## File Lifecycle
 
 ```
-PENDING → STORED (scanStatus=PENDING) → scanStatus=CLEAN/INFECTED/SKIPPED
-                                       → INFECTED: auto-quarantine (status=FAILED)
-                → FAILED
-                → DELETED (deletedAt stamped once the bytes are gone)
+PENDING → STORED
+        → FAILED
+        → DELETED (deletedAt stamped once the bytes are gone)
 ```
 
 ## Deleting Stored Files
@@ -93,33 +90,31 @@ locked version for its term. A deployment that uses either sets a
 noncurrent-version expiry that matches its own deletion commitments; the
 application does not list or delete versions.
 
-## AV Scanning
+## Files Are Not Checked for Viruses
 
-### Webhook Endpoint
+Uploads in Inflect Compliance and Infleqt Audit, and CRM and ERP documents, are
+stored without a virus check (owner decision, 2026-12-26;
+`docs/implementation-notes/2026-12-26-no-virus-check.md`). A file can be opened
+as soon as it is stored. What still protects a person opening one: the accepted
+types, the size limit, a download answered as an attachment of its stored type,
+and the tenant and permission checks of every route that serves it.
 
-`POST /api/storage/av-webhook`
+`FileRecord.scanStatus` stays for files an earlier check judged:
 
-**Headers**: `X-AV-Signature: <HMAC-SHA256 hex digest>`
+| scanStatus | Served |
+|---|---|
+| `PENDING` (every new upload), `CLEAN`, `SKIPPED` (files Inflect wrote itself) | Yes |
+| `INFECTED` | No, everywhere |
 
-**Payload**:
-```json
-{
-  "fileId": "cuid",
-  "status": "clean|infected|skipped",
-  "details": "scan engine output",
-  "engine": "ClamAV 1.2.0"
-}
-```
+A file with the same SHA-256 as an `INFECTED` one is refused when it is uploaded
+again. An Owner lists infected files with `GET /admin/files/quarantined` and
+releases one wrongly flagged with `POST /admin/files/:fileId/clear-quarantine`.
 
-**Behavior**: infected → quarantine (status=FAILED) + audit event.
+The project module keeps its own check of its own files, with the `clamav`
+service (`CLAMAV_HOST`); see `docs/deployment.md`.
 
-### Download Guard
-
-| scanStatus | strict | permissive | disabled |
-|---|---|---|---|
-| CLEAN | ✅ | ✅ | ✅ |
-| PENDING | ❌ | ✅ | ✅ |
-| INFECTED | ❌ | ❌ | ❌ |
+`AV_SCAN_MODE` and `AV_WEBHOOK_SECRET` are no longer read. A deployment that
+still sets them starts as before, and they can be removed.
 
 ## Migration Script
 
@@ -146,6 +141,4 @@ actually stored the file. Old `local` files remain accessible while app is confi
 | | Dev/Test | Production |
 |---|---|---|
 | Provider | `local` | `s3` (required) |
-| AV scanning | `disabled`/`permissive` | `strict`/`permissive` |
-| Webhook auth | Optional | Required (`AV_WEBHOOK_SECRET`) |
 | Migration | N/A | Run `migrate-files-to-cloud.ts` |

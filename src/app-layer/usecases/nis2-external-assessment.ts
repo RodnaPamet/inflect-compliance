@@ -8,7 +8,7 @@
  * what it holds. Reading each file's text is the `nis2-external-extract` job's
  * work, enqueued here after the file is stored.
  *
- *   upload ──► storeScannedUpload (type, size, virus scan, known-infected
+ *   upload ──► storeUpload (type, size, known-infected
  *   hash, SHA-256 dedup) ──► one Nis2ExternalAssessmentFile per file, PENDING
  *   ──► enqueue nis2-external-extract ──► READY / UNREADABLE / WITHHELD / FAILED
  *
@@ -20,7 +20,7 @@
  * without stopping the others: one bad file in a folder of forty must not lose
  * the other thirty-nine.
  *
- * A ZIP (#6294) is stored as it is (size, virus scan) and recorded PENDING on
+ * A ZIP (#6294) is stored as it is (size-checked) and recorded PENDING on
  * `Nis2ExternalAssessmentArchive`; the `nis2-external-unpack` job opens it and
  * takes each document through `takeNis2ExternalAssessmentFile`, the same
  * intake as an upload, so a document from an archive passes every check a
@@ -34,7 +34,7 @@ import { assertCanRead } from '../policies/common';
 import { assertCanRunNis2ExternalAssessment } from '../policies/nis2-external-assessment.policies';
 import { logEvent } from '../events/audit';
 import { FileRepository } from '../repositories/FileRepository';
-import { storeScannedUpload } from '../services/scanned-upload';
+import { storeUpload } from '../services/stored-upload';
 import { runInTenantContext } from '@/lib/db-context';
 import { AppError, badRequest, conflict, notFound } from '@/lib/errors/types';
 import { sanitizePlainText } from '@/lib/security/sanitize';
@@ -379,7 +379,7 @@ export type TakeFileOutcome =
     | { kind: 'refused'; code: UploadRefusalCode };
 
 /**
- * Take one document into the assessment: store it (type, size, virus scan,
+ * Take one document into the assessment: store it (type, size,
  * known-infected hash, SHA-256 dedup), then write its row unless the
  * assessment already holds those bytes or is full. Shared by an upload and by
  * the unpacking of an archive, so a file from a ZIP passes exactly the checks
@@ -396,7 +396,7 @@ export async function takeNis2ExternalAssessmentFile(
     if (file.size === 0) return { kind: 'refused', code: 'EMPTY_FILE' };
     let stored;
     try {
-        stored = await storeScannedUpload(ctx, file, EXTERNAL_ASSESSMENT_MIME_TYPES);
+        stored = await storeUpload(ctx, file, EXTERNAL_ASSESSMENT_MIME_TYPES);
     } catch (err) {
         return { kind: 'refused', code: storeRefusalCode(err, assessmentId) };
     }
@@ -461,7 +461,7 @@ function storeRefusalCode(err: unknown, assessmentId: string): UploadRefusalCode
 }
 
 /**
- * Store a ZIP as uploaded (size and virus scan, like any upload) and record it
+ * Store a ZIP as uploaded (size-checked, like any upload) and record it
  * PENDING for the `nis2-external-unpack` job. Nothing is unpacked here: a
  * large archive would hold the request for minutes. An archive whose bytes
  * this assessment already holds is a duplicate, not a second unpacking.
@@ -479,7 +479,7 @@ async function stageArchive(
     const zip = file.type === 'application/zip' ? file : new File([file], file.name || 'archive.zip', { type: 'application/zip' });
     let stored;
     try {
-        stored = await storeScannedUpload(ctx, zip, ARCHIVE_STORE_TYPES);
+        stored = await storeUpload(ctx, zip, ARCHIVE_STORE_TYPES);
     } catch (err) {
         return { kind: 'refused', code: storeRefusalCode(err, assessmentId) };
     }

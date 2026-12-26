@@ -299,7 +299,6 @@ describe('MFA gate — class 4: token-authenticated machine surfaces', () => {
         ['SCIM', '/api/scim/v2/Users'],
         ['MCP', '/api/mcp'],
         ['the Stripe webhook', '/api/stripe/webhook'],
-        ['the AV webhook', '/api/storage/av-webhook'],
         ['the SharePoint webhook', '/api/webhooks/sharepoint'],
         ['an integration webhook', '/api/integrations/webhooks/jira'],
         ['the CSP report beacon', '/api/csp-report'],

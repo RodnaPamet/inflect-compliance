@@ -33,8 +33,7 @@
  *     policy (owner, 2026-12-12): the same text, exported to PDF by the
  *     product's own policy export (from the probe tenant, where it is
  *     published first, so the PDF carries no DRAFT watermark), uploaded as an
- *     evidence file, passed CLEAN through the product's AV webhook (the eval
- *     runs no ClamAV), and indexed by the job through Docling. Every
+ *     evidence file, and indexed by the job through Docling. Every
  *     ground-truth passage for that key must be in the parsed chunks, or the
  *     corpus refuses. So the record measures the parsed path, and its
  *     revision names the parser, as production's does. With none configured,
@@ -91,7 +90,7 @@
  *       --distractors evals/rag/distractors/seed-corpus.json \
  *       --probe-tenant-chunks 5000 --scale-multiple 4 --manifest rag-out/corpus.json [--embedder stub]
  */
-import { createHash, createHmac, randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
@@ -545,24 +544,9 @@ function pdfBytes(doc: PDFKit.PDFDocument): Promise<Buffer> {
 }
 
 /**
- * The scanner's CLEAN verdict for one file, delivered as a scanner delivers it:
- * to the product's AV webhook, signed with `AV_WEBHOOK_SECRET` when one is set.
- */
-async function deliverCleanVerdict(fileId: string): Promise<void> {
-    const { POST } = await import('@/app/api/storage/av-webhook/route');
-    const { NextRequest } = await import('next/server');
-    const body = JSON.stringify({ fileId, status: 'clean', engine: 'rag-eval' });
-    const secret = process.env.AV_WEBHOOK_SECRET;
-    const headers: Record<string, string> = { 'content-type': 'application/json' };
-    if (secret) headers['x-av-signature'] = createHmac('sha256', secret).update(body).digest('hex');
-    const res = await POST(new NextRequest('http://localhost/api/storage/av-webhook', { method: 'POST', headers, body }));
-    if (res.status !== 200) throw new Error(`rag-eval corpus: the AV webhook answered ${res.status} for the evidence PDF`);
-}
-
-/**
  * Export `policyId` (a published policy of `from`) as a PDF with the product's
- * own export, store it as evidence in `to`, pass it CLEAN, and index it through
- * the configured parser. Refused unless the parsed chunks hold every passage.
+ * own export, store it as evidence in `to`, and index it through the
+ * configured parser. Refused unless the parsed chunks hold every passage.
  */
 async function adoptAsEvidencePdf(
     from: People,
@@ -583,7 +567,6 @@ async function adoptAsEvidencePdf(
     const file = new File([new Uint8Array(bytes)], `${key}.pdf`, { type: 'application/pdf' });
     const uploaded = await uploadEvidenceFile(to.owner, file, { title: key });
     const fileId = uploaded.fileRecord.id;
-    await deliverCleanVerdict(fileId);
     const r = await runKnowledgeIndexJob({ tenantId: to.tenantId, sourceModel: FILE_SOURCE_MODEL, sourceId: fileId }, deps);
     if (r.outcome !== 'INDEXED' || !r.embeddingModel) {
         throw new Error(`rag-eval corpus: indexing the ${key} PDF ended ${r.outcome}${r.embedFailure ? ` (${r.embedFailure})` : ''}`);

@@ -131,7 +131,6 @@ services:
       DIRECT_DATABASE_URL: postgresql://${POSTGRES_USER:-inflect}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env.staging}@postgres:5432/${POSTGRES_DB:-inflect_staging}?schema=public
       REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379
       CLAMAV_HOST: clamav:3310
-      AV_SCAN_MODE: strict
       # STORAGE_PROVIDER is NOT set here: it comes from .env.staging, so the
       # env file can choose s3 (with S3_*) or local (the volume below).
       # A value here would silently override the env file (#5308).
@@ -177,7 +176,6 @@ services:
       DIRECT_DATABASE_URL: postgresql://${POSTGRES_USER:-inflect}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env.staging}@postgres:5432/${POSTGRES_DB:-inflect_staging}?schema=public
       REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379
       CLAMAV_HOST: clamav:3310
-      AV_SCAN_MODE: strict
       # STORAGE_PROVIDER is NOT set here: it comes from .env.staging, so the
       # env file can choose s3 (with S3_*) or local (the volume below).
       # A value here would silently override the env file (#5308).

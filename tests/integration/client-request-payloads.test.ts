@@ -317,10 +317,6 @@ async function member(key: string, tenantId: string, role: Role, clientLevel?: C
     });
 }
 
-/** The client's files as their virus check leaves them. */
-const passVirusCheck = () =>
-    prisma.fileRecord.updateMany({ where: { tenantId: { in: [A, B] } }, data: { scanStatus: 'CLEAN', scannedAt: new Date() } });
-
 beforeAll(async () => {
     process.env.STORAGE_PROVIDER = 'local';
     process.env.UPLOAD_DIR = process.env.UPLOAD_DIR || '/tmp/inflect-test-uploads';
@@ -424,7 +420,6 @@ beforeAll(async () => {
     });
     await openEvidenceRequests(ctx.lead, { requestIds: [ids.full], notifyByEmail: false });
     await addComment(ctx.lead, { targetType: 'EVIDENCE_REQUEST', targetId: ids.full, body: 'One file per account, please.' });
-    await passVirusCheck();
 
     // ── What the company does with it, each answer kept. ──
     const acts = async (who: 'mona' | 'cora') => {
@@ -441,7 +436,6 @@ beforeAll(async () => {
         item[who] = file.id;
         answers.describe = await describeClientRequestItem(me, ids.full, file.id, { description: 'The March statement' });
         answers.comment = await addClientRequestComment(me, ids.full, { body: `A question from ${who}` });
-        await passVirusCheck();
     };
     await acts('mona');
     await acts('cora');
@@ -840,7 +834,6 @@ describe('every act on a request kept to the people asked', () => {
             await addClientRequestLink(ctx.cora, ids.locked, { url: 'https://files.example.com/letters', title: 'Letters', description: 'Two' })
         ).id;
         item.lockedFile = (await uploadClientRequestFile(ctx.cora, ids.locked, upload('letters.txt'), { description: null })).id;
-        await passVirusCheck();
         await submitClientEvidenceRequest(ctx.cora, ids.locked, { responseNote: null });
     });
 

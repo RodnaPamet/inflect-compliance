@@ -1153,13 +1153,13 @@ no network. A profile without it never does.
    the owner approved (for example read, write and bash), in an environment
    with networking limited and no allowed_hosts. No web tools, ever.
 3. Files the session produces return to Inflect only through the existing
-   evidence upload path (size limits, AV scan), attached to the run. They are
+   evidence upload path (type and size limits), attached to the run. They are
    never served straight from the provider.
 4. Engine selection: a needsWorkspace profile refuses on every other engine, and
    a profile without it refuses on this one. Both carry named reasons.
 
 Tests: provisioning bodies for both kinds of profile; the refusal matrix; an
-output file passes the AV path before it is visible.
+output file passes the evidence upload path before it is visible.
 
 Deliver per the Definition of done. This step is Significant.
 ```
@@ -1168,7 +1168,7 @@ Deliver per the Definition of done. This step is Significant.
 
 - [ ] The toolset in the provisioning body equals the owner-approved list exactly, and contains no `web_fetch` or `web_search` (test).
 - [ ] The environment has no `allowed_hosts` (test).
-- [ ] An output file is not visible to any user until the AV scan passes (test).
+- [ ] An output file is not visible to any user until the evidence upload path has taken it (test).
 - [ ] The refusal matrix is complete over both profile kinds and every engine.
 
 **Exit.** A profile that needs a container gets one, in the customer's workspace, with no network. Nothing else does.

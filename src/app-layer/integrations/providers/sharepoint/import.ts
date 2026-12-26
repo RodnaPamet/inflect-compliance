@@ -67,7 +67,7 @@ async function importOne(
 
     // ═══ CLAIM THE DRIVE ITEM BEFORE DOWNLOADING OR STORING IT ═══
     //
-    // `uploadEvidenceFile` is NOT idempotent: it AV-scans and stores a NEW
+    // `uploadEvidenceFile` is NOT idempotent: it stores a NEW
     // object every time, and mints a new Evidence row. The mapping that would
     // have deduped the item was written AFTERWARDS, so two overlapping delta
     // syncs — or a delta sync overlapping a manual picker import — both

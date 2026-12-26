@@ -7,7 +7,7 @@
  *   ──► the assessment still collecting ──► the stored bytes ──► central
  *   directory: entry count, declared total ──► per entry: path, ratio,
  *   nested archive, type, size ──► bounded inflation ──► the upload's own intake
- *   (type, size, virus scan, known-infected hash, dedup, the 500-file cap)
+ *   (type, size, known-infected hash, dedup, the 500-file cap)
  *   ──► UNPACKED / FAILED, every entry named with its outcome
  *
  * It reuses the evidence bulk import's safety helpers rather than a second
@@ -15,7 +15,7 @@
  * bytes as they arrive and stops past what the archive declared.
  *
  * Each entry goes through `takeNis2ExternalAssessmentFile`, the function an
- * upload calls, so a document from a ZIP is scanned, deduplicated and counted
+ * upload calls, so a document from a ZIP is checked, deduplicated and counted
  * against the assessment's cap exactly as one uploaded on its own.
  *
  * Zero is never complete: an archive from which no document was taken or found

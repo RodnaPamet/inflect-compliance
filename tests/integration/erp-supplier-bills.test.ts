@@ -14,7 +14,7 @@
  * database refuses what the usecases refuse; another workspace sees nothing
  * and a workspace without ERP reaches nothing.
  */
-import { randomUUID } from 'crypto';
+import { createHash, randomUUID } from 'crypto';
 import { PrismaClient } from '@prisma/client';
 import { prismaTestClient } from '../helpers/db';
 import { ledgerWorld, reasonOf } from '../helpers/erp-ledger-fixture';
@@ -33,12 +33,12 @@ import {
     rejectErpSupplierBill,
 } from '@/app-layer/usecases/erp/supplier-bills';
 
-const scan = { status: 'CLEAN' as 'CLEAN' | 'INFECTED' | 'ERROR' };
+// A scanner that refuses every file: a bill taken at all shows nobody asked it.
 jest.mock('@/lib/storage/av-scan', () => {
     const actual = jest.requireActual('@/lib/storage/av-scan');
     return {
         ...actual,
-        scanBuffer: async () => ({ status: scan.status, engine: 'test', durationMs: 1, ...(scan.status === 'INFECTED' ? { threat: 'Test.Sig' } : {}) }),
+        scanBuffer: async () => ({ status: 'INFECTED', engine: 'test', durationMs: 1, threat: 'Test.Sig' }),
     };
 });
 
@@ -117,16 +117,14 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-    const files = await prisma.erpSupplierBill.findMany({ where: { tenantId: { in: [w.T1, w.T2, w.T3] } }, select: { fileRecordId: true } });
     await w.tearDown([
         (q) => prisma.erpSupplierBill.deleteMany(q),
-        () => prisma.fileRecord.deleteMany({ where: { id: { in: files.map((f) => f.fileRecordId) } } }),
+        (q) => prisma.fileRecord.deleteMany(q),
     ]);
     await prisma.$disconnect();
 });
 
 beforeEach(() => {
-    scan.status = 'CLEAN';
     brakes.intake = true;
     brakes.external = false;
 });
@@ -239,14 +237,25 @@ describe('ERP supplier bills', () => {
         expect(image.captureFlags).toEqual(['LOW_CONFIDENCE', 'TOTALS_MISMATCH', 'SUPPLIER_MISMATCH']);
     });
 
-    test('an infected or unscanned file is never kept, and the original is served only while it checks out', async () => {
+    test('a file found infected before is never kept, and the original is served only while it checks out', async () => {
         const clerk = await w.ctxOf(w.T1, 'clerk');
         const before = await prisma.erpSupplierBill.count({ where: { tenantId: w.T1 } });
-        scan.status = 'INFECTED';
-        expect(await reasonOf(capture(clerk, document({ NUMBER: 'AV-1 @9900' })))).toBe('ERP_BILL_FILE_INFECTED');
-        scan.status = 'ERROR';
-        expect(await reasonOf(capture(clerk, document({ NUMBER: 'AV-2 @9900' })))).toBe('ERP_BILL_SCAN_UNAVAILABLE');
-        scan.status = 'CLEAN';
+        // The same bytes under another file of this workspace, condemned by an earlier check.
+        const condemned = document({ NUMBER: 'AV-1 @9900' });
+        await prisma.fileRecord.create({
+            data: {
+                tenantId: w.T1,
+                pathKey: `tenants/${w.T1}/evidence/condemned`,
+                originalName: 'condemned.pdf',
+                mimeType: 'application/pdf',
+                sizeBytes: condemned.length,
+                sha256: createHash('sha256').update(condemned).digest('hex'),
+                uploadedByUserId: clerk.userId,
+                status: 'FAILED',
+                scanStatus: 'INFECTED',
+            },
+        });
+        expect(await reasonOf(capture(clerk, condemned))).toBe('ERP_BILL_FILE_INFECTED');
         expect(await prisma.erpSupplierBill.count({ where: { tenantId: w.T1 } })).toBe(before);
         expect(await reasonOf(capture(clerk, document(), { mimeType: 'application/zip' }))).toBe('ERP_BILL_FILE_TYPE');
         expect(await reasonOf(capture(clerk, new Uint8Array(0)))).toBe('ERP_BILL_FILE_SIZE');
@@ -257,6 +266,7 @@ describe('ERP supplier bills', () => {
         expect(Buffer.from(file.bytes).equals(Buffer.from(bytes))).toBe(true);
         expect(file.sha256).toBe(bill.fileSha256);
         const record = await prisma.fileRecord.findUniqueOrThrow({ where: { id: bill.fileRecordId } });
+        expect(record.scanStatus).toBe('PENDING');
         await prisma.fileRecord.update({ where: { id: record.id }, data: { sha256: 'f'.repeat(64) } });
         expect(await reasonOf(readErpSupplierBillFile(clerk, bill.id))).toBe('ERP_BILL_FILE_ALTERED');
         await prisma.fileRecord.update({ where: { id: record.id }, data: { sha256: record.sha256 } });

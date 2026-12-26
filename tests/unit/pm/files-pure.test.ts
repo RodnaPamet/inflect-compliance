@@ -162,7 +162,6 @@ describe("a scanner's answer", () => {
         ['an encrypted archive', { status: 'INFECTED', threat: 'Heuristics.Encrypted.Zip' }, 'UNCHECKABLE'],
         ['larger than it reads', { status: 'ERROR', rawOutput: 'INSTREAM size limit exceeded. ERROR' }, 'UNCHECKABLE'],
         ['no answer', { status: 'ERROR', rawOutput: 'connect ECONNREFUSED' }, 'ERROR'],
-        ['scanning turned off, which is no scan', { engine: 'disabled' }, 'ERROR'],
     ] as Array<[string, Partial<ScanResult>, string]>)('%s', (_what, result, kind) => {
         expect(answer(result)).toBe(kind);
     });
