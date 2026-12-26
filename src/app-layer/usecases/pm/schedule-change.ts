@@ -34,9 +34,10 @@ import { logEvent } from '@/app-layer/events/audit';
 import type { PrismaTx } from '@/lib/db-context';
 import { AppError, badRequest, ConflictError, notFound } from '@/lib/errors/types';
 import { runInPmContext, runInPmReadContext } from '@/lib/pm/db-context';
-import { draftScheduleChange, staysBecause, type AskedConstraint, type ScheduleGround } from '@/lib/pm/schedule-change/draft';
+import { draftScheduleChange, type ScheduleGround } from '@/lib/pm/schedule-change/draft';
+import { draftFaults, readConstraints, type ItemConstraint, type ScheduleFault } from '@/lib/pm/schedule-change/read';
 import type { ScheduleChangeRequestItem } from '@/lib/pm/schedule-change/request';
-import { SCHEDULE_CHANGE_LIMITS, type ScheduleChange, type ScheduleChangeShownTo, type StayReason } from '@/lib/pm/schedule-change/types';
+import { SCHEDULE_CHANGE_LIMITS, type ScheduleChange, type ScheduleChangeShownTo } from '@/lib/pm/schedule-change/types';
 import { hiddenFieldsSet } from '@/lib/pm/work-items/field-sets';
 import { computeTimelineSchedule, scheduleInputOf, scheduleStatusOf, withRowDates, type TimelineData, type TimelineRow } from '@/lib/pm/work-items/timeline';
 
@@ -58,15 +59,9 @@ const FAULTS_TOLD = 30;
 /** Items one sentence names. */
 const NAMES_TOLD = 5;
 
-interface Fault {
-    /** As the agent named it; null for the request as a whole. */
-    ref: string | null;
-    says: string;
-}
-
 const asked = (ref: string): string => JSON.stringify(ref.slice(0, 40));
 
-function changeRefused(faults: readonly Fault[]): AppError {
+function changeRefused(faults: readonly ScheduleFault[]): AppError {
     const shared = new Map<string, string[]>();
     for (const { ref, says } of faults) shared.set(says, [...(shared.get(says) ?? []), ...(ref === null ? [] : [ref.slice(0, 40)])]);
     const lines = [...shared].map(([says, refs]) => (refs.length > 0 ? `${[...new Set(refs)].join(', ')}: ${says}` : `${says[0]!.toUpperCase()}${says.slice(1)}`));
@@ -76,10 +71,8 @@ function changeRefused(faults: readonly Fault[]): AppError {
 
 // ─── Proposing ────────────────────────────────────────────────────────────
 
-type Asked = ScheduleChangeRequestItem['constraints'][number];
-
 /** An item an agent named, as it may see it; null, and a fault, where it may not. */
-async function itemNamed(ctx: RequestContext, ref: string, faults: Fault[]): Promise<WorkItemGateRow | null> {
+async function itemNamed(ctx: RequestContext, ref: string, faults: ScheduleFault[]): Promise<WorkItemGateRow | null> {
     try {
         const id = await resolveApiWorkItemId(ctx, ref);
         return await runInPmReadContext(ctx, async (db) => loadVisibleItem(db, ctx, await visibleProjects(ctx, db), id));
@@ -91,7 +84,7 @@ async function itemNamed(ctx: RequestContext, ref: string, faults: Fault[]): Pro
 }
 
 /** The project of the first item that is one, with its timeline, and each named item's row in it. */
-async function itemsNamed(ctx: RequestContext, constraints: readonly Asked[], faults: Fault[]): Promise<{ projectId: string; timeline: TimelineData; named: Array<{ asked: Asked; row: TimelineRow }> } | null> {
+async function itemsNamed(ctx: RequestContext, constraints: readonly ItemConstraint[], faults: ScheduleFault[]): Promise<{ projectId: string; timeline: TimelineData; named: Array<{ asked: ItemConstraint; row: TimelineRow }> } | null> {
     const found = new Map<string, WorkItemGateRow | null>();
     const read = async (ref: string) => {
         if (!found.has(ref)) found.set(ref, await itemNamed(ctx, ref, faults));
@@ -113,7 +106,7 @@ async function itemsNamed(ctx: RequestContext, constraints: readonly Asked[], fa
     const { timeline } = answer;
     const { projectId } = first;
     const rows = new Map(timeline.rows.filter((r) => !r.context).flatMap((r) => [[r.id, r] as const, [r.key, r] as const]));
-    const named: Array<{ asked: Asked; row: TimelineRow }> = [];
+    const named: Array<{ asked: ItemConstraint; row: TimelineRow }> = [];
     for (const c of constraints) {
         // guardrail-allow: n+1 — only for a name the timeline does not hold: an old key, an item of another project, a mistake.
         const row = rows.get(c.workItem) ?? rows.get((await read(c.workItem))?.id ?? '');
@@ -121,27 +114,6 @@ async function itemsNamed(ctx: RequestContext, constraints: readonly Asked[], fa
         else if (found.get(c.workItem)) faults.push({ ref: c.workItem, says: `it is not in the project ${timeline.projects.find((p) => p.id === projectId)?.name}. One schedule change is about one project: propose another for the rest.` });
     }
     return { projectId, timeline, named };
-}
-
-const STAYS_SAYS: Record<Exclude<StayReason, 'PARENT' | 'OTHER_PROJECT'>, string> = {
-    STARTED: 'it has started, so its dates stay as they are. Leave it out.',
-    NO_DATES: 'it has no dates to move. It needs a start or a due date first.',
-    REVERSED: 'its start date is after its due date. That has to be corrected first.',
-    HIDDEN_DATES: 'its type does not show a date it has, so its dates stay as they are. Leave it out.',
-    UNSEEN_BLOCKER: 'it waits for a work item you cannot see, so its dates stay as they are. Leave it out.',
-};
-
-/** What is wrong with one item's constraints, read by themselves. */
-function faultsOf({ fixed, notBefore, finishBy }: Asked, asOf: string): string[] {
-    if (!fixed && !notBefore && !finishBy) return ['name fixed, notBefore or finishBy for it.'];
-    if (fixed && (notBefore || finishBy)) return ['fixed keeps both its dates. Leave notBefore and finishBy out, or leave fixed out.'];
-    const latest = `${Number(asOf.slice(0, 4)) + SCHEDULE_CHANGE_LIMITS.yearsAhead}${asOf.slice(4)}`;
-    const faults = Object.entries({ notBefore, finishBy }).flatMap(([field, date]) => {
-        if (!date) return [];
-        if (date < asOf) return [`${field} has passed: today is ${asOf}.`];
-        return date > latest ? [`${field} is more than ${SCHEDULE_CHANGE_LIMITS.yearsAhead} years ahead.`] : [];
-    });
-    return notBefore && finishBy && notBefore > finishBy ? [...faults, 'notBefore is after finishBy.'] : faults;
 }
 
 /** What the timeline does not say: whose type hides a date it carries, and who waits for an item the proposer may not see. */
@@ -161,70 +133,21 @@ async function groundOf(ctx: RequestContext, projectId: string, timeline: Timeli
     });
 }
 
-/** Why a constraint cannot be met, for the agent, which may ask for something else. */
-function unmetSays(constraints: ReadonlyArray<AskedConstraint & { key: string }>, u: ScheduleChange['unmet'][number]): string {
-    const c = constraints[u.constraint]!;
-    const other = u.hold.kind === 'CONSTRAINT' ? constraints[u.hold.constraint]! : null;
-    const about = { FIXED: 'keeps its dates', NOT_BEFORE: 'may not start earlier', FINISH_BY: 'must be done by its own day' };
-    const why =
-        u.hold.kind === 'CONSTRAINT'
-            ? `${other!.key} ${about[other!.kind]}`
-            : { TODAY: `there are too few working days from today on, beginning with ${u.hold.workItem.key}`, STARTED: `${u.hold.workItem.key} has started and ends when it ends`, STAYS: `the dates of ${u.hold.workItem.key} cannot be moved here` }[u.hold.kind];
-    if (c.kind === 'FINISH_BY') return `${u.workItem.key} cannot be done by ${c.date}: ${u.day} is the earliest, because ${why}.`;
-    if (c.kind === 'FIXED') return `${u.workItem.key} cannot keep its dates: it can start on ${u.day} at the earliest, because ${why}.`;
-    return `${u.workItem.key} starts on ${u.day}, before ${c.date}, because ${why}.`;
-}
-
 /** The change with every item read and every new date computed, or everything that is wrong with it. */
 export async function readScheduleChange(ctx: RequestContext, { constraints: sent }: ScheduleChangeRequestItem): Promise<ScheduleChange> {
     await assertCanReadWorkItems(ctx);
     if (sent.length > SCHEDULE_CHANGE_LIMITS.items) throw changeRefused([{ ref: null, says: `it names ${sent.length} work items, and one change takes at most ${SCHEDULE_CHANGE_LIMITS.items}.` }]);
-    const faults: Fault[] = [];
+    const faults: ScheduleFault[] = [];
     const read = await itemsNamed(ctx, sent, faults);
     if (!read) throw changeRefused(faults);
     const { projectId, timeline, named } = read;
     const ground = await groundOf(ctx, projectId, timeline);
-    const tree = itemTree(scheduleInputOf(timeline).items);
-    const rows = new Map(timeline.rows.map((r) => [r.id, r]));
-
-    const constraints: Array<AskedConstraint & { key: string }> = [];
-    const seen = new Set<string>();
-    for (const { asked: c, row } of named) {
-        const say = (says: string) => faults.push({ ref: row.key, says });
-        if (seen.has(row.id)) say('it is named more than once. Give all that is asked of it together.');
-        seen.add(row.id);
-        faultsOf(c, timeline.asOf).forEach(say);
-        const status = scheduleStatusOf(row.stateCategory);
-        if (status === null || status === 'done') {
-            say('it is closed; its dates are history.');
-            continue;
-        }
-        const own = tree.children.has(row.id) ? null : staysBecause(row, ground);
-        if (own !== null) say(STAYS_SAYS[own as keyof typeof STAYS_SAYS]);
-        else if (tree.children.has(row.id) && tree.leavesOf(row.id).every((id) => scheduleStatusOf(rows.get(id)!.stateCategory) !== 'open' || staysBecause(rows.get(id)!, ground) !== null)) {
-            say('it has its dates from its sub-items, and none of those can be moved.');
-        }
-        const of = { id: row.id, key: row.key };
-        if (c.fixed) constraints.push({ ...of, kind: 'FIXED', date: null });
-        if (c.notBefore) constraints.push({ ...of, kind: 'NOT_BEFORE', date: c.notBefore });
-        if (c.finishBy) constraints.push({ ...of, kind: 'FINISH_BY', date: c.finishBy });
-    }
-    if (faults.length > 0) throw changeRefused(faults);
+    const { constraints, faults: wrong } = readConstraints(named, timeline, ground);
+    if (faults.length + wrong.length > 0) throw changeRefused([...faults, ...wrong]);
 
     const drafted = draftScheduleChange(timeline, constraints, ground);
-    if (drafted.ok) return drafted.change;
-    const whole = (says: string) => changeRefused([{ ref: null, says }]);
-    switch (drafted.error) {
-        case 'CYCLE':
-            throw whole('work items of this project block each other in a loop, so no date can be computed. A person has to take one of those relations out first.');
-        case 'TOO_LARGE':
-            throw whole('the project has too many work items for its dates to be computed.');
-        case 'TOO_MANY_MOVES':
-            throw whole(`it would move ${drafted.count} work items, and one change moves at most ${SCHEDULE_CHANGE_LIMITS.moves}. Ask for less at once.`);
-        case 'NOTHING_MOVES':
-            if (drafted.unmet.length === 0) throw whole('the dates hold all of this already, so there is nothing to change.');
-            throw changeRefused(drafted.unmet.map((u) => ({ ref: null, says: unmetSays(constraints, u) })));
-    }
+    if (!drafted.ok) throw changeRefused(draftFaults(drafted, constraints));
+    return drafted.change;
 }
 
 /**

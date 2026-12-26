@@ -39939,7 +39939,8 @@
           "pm_propose_assignment": "Proposing an assignee",
           "pm_propose_comment": "Proposing a comment",
           "pm_propose_answer": "Drafting an answer",
-          "pm_propose_plan": "Proposing a plan"
+          "pm_propose_plan": "Proposing a plan",
+          "pm_propose_schedule_change": "Working out new dates"
         },
         "records": {
           "items": "Work items in this answer",
