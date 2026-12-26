@@ -48,6 +48,7 @@ import { resolveGuardMode } from '@/app-layer/ai/guard';
 import type { RequestContext } from '@/app-layer/types';
 import { screenMemoryFacts } from '@/app-layer/services/agent-memory-fact-checks';
 import { runsWithPersonalData } from '@/app-layer/services/personal-run-text';
+import { isAboutClosed } from '@/app-layer/usecases/module-record-visibility';
 import type { MemoryEmbedder } from '@/app-layer/services/agent-memory-embedding';
 import {
     AGENT_MEMORY_MAX_TEXT,
@@ -304,9 +305,12 @@ export async function rememberAfterRun(
             effectiveMode: effectiveProfileMemory(memory, workspaceEnabled).mode,
             testRun: parseProfileRunKey(rt.def.key)?.testRun === true,
             a2aStarted: Boolean(rt.ctx.a2aInbound),
-            personalSource: await runInTenantContext(rt.ctx, async (db) =>
-                (await runsWithPersonalData(db, rt.ctx.tenantId, [rt.runId])).has(rt.runId),
-            ),
+            // What a run about closed records was told is no more everybody's than
+            // what it read: a later run of the agent may be anybody's.
+            personalSource:
+                (await runInTenantContext(rt.ctx, async (db) =>
+                    (await runsWithPersonalData(db, rt.ctx.tenantId, [rt.runId])).has(rt.runId),
+                )) || (rt.ctx.agentRun !== undefined && (await isAboutClosed(rt.ctx, rt.ctx.agentRun))),
             guardMode,
             stepsLeft: rt.budget.remaining('STEPS'),
             tokensLeft: rt.budget.remaining('TOKENS'),

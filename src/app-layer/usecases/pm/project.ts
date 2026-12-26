@@ -40,6 +40,7 @@ import { runInPmContext, runInPmReadContext } from '@/lib/pm/db-context';
 import { DELETED_DAYS, restorableUntil, type DeletedProjects } from '@/lib/pm/work-items/deleted-projects';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 
+import { auditWords } from './audit-words';
 import { syncCalendars } from './calendar-sync-enqueue';
 import { lockLinkableInitiative } from './initiative';
 import { applyProjectTemplateInTx } from './project-template';
@@ -132,11 +133,12 @@ export async function createProject(
                 ? await applyProjectTemplateInTx(db, ctx, { id: created.id, teamId: input.teamId, keyPrefix, dueDateNamed: dueDate !== undefined }, input.templateId)
                 : null;
             const project = toProjectDto(fromTemplate?.projectDueDate !== undefined ? { ...created, dueDate: fromTemplate.projectDueDate } : created);
+            const say = await auditWords(db, ctx, project.id);
             await logEvent(db, ctx, {
                 action: 'PROJECT_CREATED',
                 entityType: 'Project',
                 entityId: project.id,
-                details: `Created project ${name} (${keyPrefix})`,
+                details: `Created project ${say(name)} (${keyPrefix})`,
                 detailsJson: {
                     category: 'entity_lifecycle',
                     entityName: 'Project',
@@ -202,11 +204,12 @@ export async function createImportedProjectInTx(
     }
     await ensureDefaultWorkItemTypes(db, ctx);
     const created = await ProjectRepository.create(db, ctx, { teamId: input.teamId, name, keyPrefix, prefixFrom });
+    const say = await auditWords(db, ctx, created.id);
     await logEvent(db, ctx, {
         action: 'PROJECT_CREATED',
         entityType: 'Project',
         entityId: created.id,
-        details: `Created project ${name} (${keyPrefix}) from an import`,
+        details: `Created project ${say(name)} (${keyPrefix}) from an import`,
         detailsJson: { category: 'entity_lifecycle', entityName: 'Project', operation: 'created', via: 'import' },
         metadata: { teamId: input.teamId, keyPrefix, importId, ...(prefixFrom ? { prefixFrom } : {}) },
     });
@@ -221,11 +224,12 @@ export async function createImportedProjectInTx(
 export async function createSampleProjectRowInTx(db: PrismaTx, ctx: RequestContext, input: { teamId: string; name: string; keyPrefix: string }) {
     const keyPrefix = checkedPrefix(input.keyPrefix);
     const created = await ProjectRepository.create(db, ctx, { ...input, keyPrefix, isSample: true });
+    const say = await auditWords(db, ctx, created.id);
     await logEvent(db, ctx, {
         action: 'PROJECT_CREATED',
         entityType: 'Project',
         entityId: created.id,
-        details: `Created project ${input.name} (${keyPrefix}) as the workspace's sample`,
+        details: `Created project ${say(input.name)} (${keyPrefix}) as the workspace's sample`,
         detailsJson: { category: 'entity_lifecycle', entityName: 'Project', operation: 'created' },
         metadata: { teamId: input.teamId, keyPrefix, sample: true },
     });
@@ -243,11 +247,12 @@ export async function setImportedProjectDeletedInTx(db: PrismaTx, ctx: RequestCo
     if (deleted) await ProjectRepository.softDelete(db, ctx, projectId);
     else await ProjectRepository.restore(db, ctx, projectId);
     await PageRepository.recordProjectScopeNotices(db, ctx, projectId);
+    const say = await auditWords(db, ctx, projectId);
     await logEvent(db, ctx, {
         action: deleted ? 'PROJECT_DELETED' : 'PROJECT_RESTORED',
         entityType: 'Project',
         entityId: projectId,
-        details: deleted ? `Deleted project ${project.name} with its import's undo` : `Restored project ${project.name} with an import`,
+        details: deleted ? `Deleted project ${say(project.name)} with its import's undo` : `Restored project ${say(project.name)} with an import`,
         detailsJson: { category: 'entity_lifecycle', entityName: 'Project', operation: deleted ? 'deleted' : 'restored', via: 'import' },
         metadata: { importId },
     });
@@ -282,11 +287,12 @@ export async function updateProject(
         if ((name === undefined || name === project.name) && keyPrefix === undefined && dueDate === undefined) return toProjectDto(project);
         await ProjectRepository.lock(db, ctx, projectId);
         await ProjectRepository.update(db, ctx, projectId, { name, keyPrefix, previousPrefix: project.keyPrefix, dueDate });
+        const say = await auditWords(db, ctx, projectId);
         await logEvent(db, ctx, {
             action: 'PROJECT_UPDATED',
             entityType: 'Project',
             entityId: projectId,
-            details: `Updated project ${project.name}`,
+            details: `Updated project ${say(project.name)}`,
             detailsJson: {
                 category: 'entity_lifecycle',
                 entityName: 'Project',
@@ -313,11 +319,12 @@ export async function setProjectArchived(ctx: RequestContext, projectId: string,
         await ProjectRepository.setArchived(db, ctx, projectId, archived ? new Date() : null);
         syncCalendars(db, ctx, 'workspace');
         await PageRepository.recordProjectScopeNotices(db, ctx, projectId);
+        const say = await auditWords(db, ctx, projectId);
         await logEvent(db, ctx, {
             action: archived ? 'PROJECT_ARCHIVED' : 'PROJECT_UNARCHIVED',
             entityType: 'Project',
             entityId: projectId,
-            details: `${archived ? 'Archived' : 'Unarchived'} project ${project.name}`,
+            details: `${archived ? 'Archived' : 'Unarchived'} project ${say(project.name)}`,
             detailsJson: { category: 'entity_lifecycle', entityName: 'Project', operation: 'updated', changedFields: ['archivedAt'] },
         });
         return toProjectDto((await ProjectRepository.getVisible(db, ctx, v, projectId))!);
@@ -332,11 +339,12 @@ export async function deleteProject(ctx: RequestContext, projectId: string) {
         await ProjectRepository.softDelete(db, ctx, projectId);
         syncCalendars(db, ctx, 'workspace');
         await PageRepository.recordProjectScopeNotices(db, ctx, projectId);
+        const say = await auditWords(db, ctx, projectId);
         await logEvent(db, ctx, {
             action: 'PROJECT_DELETED',
             entityType: 'Project',
             entityId: projectId,
-            details: `Deleted project ${project.name}`,
+            details: `Deleted project ${say(project.name)}`,
             detailsJson: { category: 'entity_lifecycle', entityName: 'Project', operation: 'deleted' },
         });
         return { deleted: true };
@@ -386,11 +394,12 @@ export async function restoreProject(ctx: RequestContext, projectId: string) {
         await ProjectRepository.restore(db, ctx, projectId);
         syncCalendars(db, ctx, 'workspace');
         await PageRepository.recordProjectScopeNotices(db, ctx, projectId);
+        const say = await auditWords(db, ctx, projectId);
         await logEvent(db, ctx, {
             action: 'PROJECT_RESTORED',
             entityType: 'Project',
             entityId: projectId,
-            details: `Restored project ${project.name}`,
+            details: `Restored project ${say(project.name)}`,
             detailsJson: { category: 'entity_lifecycle', entityName: 'Project', operation: 'restored' },
         });
         return toProjectDto((await ProjectRepository.getVisible(db, ctx, v, projectId))!);

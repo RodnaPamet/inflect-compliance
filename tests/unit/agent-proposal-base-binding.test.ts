@@ -24,6 +24,8 @@
  */
 const db = {
     agentProposal: { findFirst: jest.fn(), updateMany: jest.fn() },
+    // Whether a workspace without a module still keeps a run of one: it keeps none (module-record-visibility.ts).
+    workflowRun: { findFirst: jest.fn(async () => null) },
     // The signature ledger. Every approval writes one BEFORE claiming the
     // proposal, so a double that omits it makes the approve path throw on a
     // table rather than exercise the base-binding this file is about.

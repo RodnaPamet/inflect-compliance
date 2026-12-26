@@ -77,7 +77,9 @@ beforeEach(() => {
  */
 function arrange(seam: jest.MockedFunction<any>, model: string) {
     const findMany = jest.fn().mockResolvedValue([]);
-    const db = { [model]: { findMany } } as any;
+    // The workspace keeps no run of a module, which the queue and the runs ask first (module-record-visibility.ts).
+    const workflowRun = { findFirst: jest.fn().mockResolvedValue(null) };
+    const db = { workflowRun, [model]: { ...(model === 'workflowRun' ? workflowRun : {}), findMany } } as any;
     seam.mockImplementation(async (_ctx: unknown, fn: (d: unknown) => unknown) => fn(db));
     return findMany;
 }

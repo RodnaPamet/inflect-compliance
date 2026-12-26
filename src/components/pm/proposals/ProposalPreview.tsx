@@ -8,13 +8,13 @@
  */
 import type { ModuleProposalPreviewProps } from '@/components/agentic/module-proposal-previews';
 import { AnswerShown } from '@/lib/pm/answer/types';
-import { PlanStored } from '@/lib/pm/plan/types';
+import { PlanShown } from '@/lib/pm/plan/types';
 
 import { AnswerPreview } from './AnswerPreview';
 import { PlanPreview } from './PlanPreview';
 
 export function ProposalPreview({ preview, fallback }: ModuleProposalPreviewProps) {
-    const plan = preview.action === 'plan' ? PlanStored.safeParse(preview.payload) : null;
+    const plan = preview.action === 'plan' ? PlanShown.safeParse(preview.payload) : null;
     if (plan?.success) return <PlanPreview plan={plan.data} />;
     const answer = preview.action === 'answer' ? AnswerShown.safeParse(preview.payload) : null;
     return answer?.success ? <AnswerPreview answer={answer.data} /> : fallback;

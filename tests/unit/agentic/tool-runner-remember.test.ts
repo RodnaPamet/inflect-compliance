@@ -36,6 +36,11 @@ const personalRuns = { value: new Set<string>() };
 jest.mock('@/app-layer/services/personal-run-text', () => ({
     runsWithPersonalData: jest.fn(async () => personalRuns.value),
 }));
+/** The groups of a module's records that are closed to some of its people (Islestone module 8.4c). */
+const closedGroups = { value: new Set<string>() };
+jest.mock('@/app-layer/usecases/module-record-visibility', () => ({
+    isAboutClosed: jest.fn(async (_ctx: unknown, run: { moduleScopeId: string | null }) => run.moduleScopeId !== null && closedGroups.value.has(run.moduleScopeId)),
+}));
 jest.mock('@/lib/agentic/drivers/step-recorder', () => ({ recordStep: jest.fn(async () => undefined) }));
 jest.mock('@/lib/agentic/tool-runner/model-decision', () => ({ recordToolRunnerDecision: jest.fn(async () => undefined) }));
 jest.mock('@/lib/agentic/tool-runner/client', () => ({ lastRequestShape: () => null }));
@@ -146,6 +151,7 @@ beforeEach(() => {
     jest.clearAllMocks();
     guardMode.value = 'BALANCED';
     personalRuns.value = new Set();
+    closedGroups.value = new Set();
     neighbours.mockResolvedValue({ ok: true, neighbours: [[], []] });
     write.mockResolvedValue({ results: [], written: 2, duplicates: 0, leftOutFull: 0 });
 });
@@ -345,6 +351,19 @@ describe('remember after a Tool Runner run', () => {
         expect(create).not.toHaveBeenCalled();
         expect(write).not.toHaveBeenCalled();
         expect(recordAgentMemoryRemember).toHaveBeenCalledWith(expect.objectContaining({ reason: 'PERSONAL_SOURCE' }));
+    });
+
+    it('nor does a run about a private project: a later run of the agent may be for somebody outside it', async () => {
+        const about = { ctxOver: { agentRun: { sourceModule: 'PM' as const, moduleScopeId: 'project-1' } } };
+        closedGroups.value = new Set(['project-1']);
+        const { rt, create } = runtime([], about);
+        expect(await rememberAfterRun(rt, CONVERSATION)).toMatchObject({ outcome: 'skipped', reason: 'PERSONAL_SOURCE' });
+        expect([create, write].map((call) => call.mock.calls.length)).toEqual([0, 0]);
+        // While the project is open the same run is asked.
+        closedGroups.value = new Set();
+        const open = runtime([reply(JSON.stringify({ facts: [] }))], about);
+        await rememberAfterRun(open.rt, CONVERSATION);
+        expect(open.create).toHaveBeenCalledTimes(1);
     });
 
     it('skips with the workspace switch off, the guard in audit mode, or the budget spent', async () => {
