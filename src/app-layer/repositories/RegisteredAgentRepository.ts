@@ -285,6 +285,7 @@ export class RegisteredAgentRepository {
                 ...listSelect,
                 description: true,
                 modelRef: true,
+                monthlyTokenBudget: true,
                 updatedAt: true,
                 // The count of credentials that are STILL ACCEPTED, replacing
                 // the spread's bound count. `TenantApiKey` keeps revoked rows

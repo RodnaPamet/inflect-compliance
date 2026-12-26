@@ -10,7 +10,7 @@
 import type { WorkflowStateCategory, WorkItemPriority } from '@prisma/client';
 
 import type { ReviewOutcomeValue, ReviewRoundStatusValue, ReviewStepModeValue, ReviewSummary } from '@/app-layer/domain/pm/review-steps';
-import type { AskedAgent, DelegateGlance } from '@/lib/pm/delegate/types';
+import type { AskedAgent, DelegateGlance, WritingAgent } from '@/lib/pm/delegate/types';
 import type { AttachmentData } from '@/lib/pm/files/attachments';
 import type { ViewGoal, ViewInitiative } from '@/lib/pm/goals/types';
 import type { ItemTextDocument } from '@/lib/pm/item-text';
@@ -100,7 +100,7 @@ export interface WorkItemDetailData extends WorkItemRow {
     labels: Array<{ id: string; name: string; color: string | null }>;
     counts: { subItems: number; comments: number; watchers: number };
     /** The marked answer's comment (A10c), pinned on the detail; absent on an item read before A10c. */
-    answer?: { id: string; authorUserId: string; body: ItemTextDocument | null; mentions?: string[]; askedAgent?: AskedAgent | null; editedAt: string | null; createdAt: string } | null;
+    answer?: { id: string; authorUserId: string; body: ItemTextDocument | null; mentions?: string[]; askedAgent?: AskedAgent | null; byAgent?: WritingAgent | null; editedAt: string | null; createdAt: string } | null;
 }
 
 /** `GET /pm/work-items/by-key/<key>`: the item sits under `item`, beside the key it has now. */
@@ -371,6 +371,8 @@ export interface CommentRow {
     mentions?: string[];
     /** The agent it asked (6.3d): only it is shown as one. */
     askedAgent?: AskedAgent | null;
+    /** The agent that wrote it by itself, as its author (6.3e). */
+    byAgent?: WritingAgent | null;
     /** Its files (A31b); empty while files are closed. */
     attachments?: AttachmentData[];
     editedAt: string | null;
@@ -425,8 +427,8 @@ export interface ActivityAutomation {
     linkable: boolean;
 }
 
-/** One entry of an item's Activity: a recorded change, or a comment. `automation`: a rule wrote it. */
-export type ActivityEntry = { automation?: ActivityAutomation } & (
+/** One entry of an item's Activity: a recorded change, or a comment. `automation`: a rule wrote it; `byAgent`: an agent did, by itself, as the entry's actor (6.3e). */
+export type ActivityEntry = { automation?: ActivityAutomation; byAgent?: WritingAgent } & (
     | { kind: 'change'; id: string; createdAt: string; actorUserId: string | null; action: string; detailsJson: unknown }
     | { kind: 'comment'; id: string; createdAt: string; actorUserId: string; comment: { id: string; body: ItemTextDocument | null; askedAgent?: AskedAgent | null; editedAt: string | null } }
 );

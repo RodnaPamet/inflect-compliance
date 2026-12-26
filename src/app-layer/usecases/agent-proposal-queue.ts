@@ -45,6 +45,8 @@ export interface ProposalQueueAnnotation {
      * was not made through one or the key cannot be read.
      */
     proposedViaKeyPrefix: string | null;
+    /** For a proposal made with nobody deciding: whom it was made for, by name; null otherwise, or when they are gone. */
+    madeForName: string | null;
 }
 
 /** The approving outcomes `approveAgentProposal` counts toward the requirement. */
@@ -64,7 +66,7 @@ const SIGNATURES_PER_PROPOSAL = 32;
  */
 export async function annotateProposalQueue(
     ctx: RequestContext,
-    proposals: ReadonlyArray<{ id: string; proposedViaKeyId: string | null }>,
+    proposals: ReadonlyArray<{ id: string; proposedViaKeyId: string | null; automaticForUserId?: string | null }>,
 ): Promise<Map<string, ProposalQueueAnnotation>> {
     assertCanRead(ctx);
     const out = new Map<string, ProposalQueueAnnotation>();
@@ -75,7 +77,9 @@ export async function annotateProposalQueue(
         new Set(proposals.map((p) => p.proposedViaKeyId).filter((id): id is string => id !== null)),
     );
 
-    const [signatures, keys] = await runInTenantContext(ctx, (db) =>
+    const madeForIds = [...new Set(proposals.flatMap((p) => p.automaticForUserId ?? []))];
+
+    const [signatures, keys, madeFor] = await runInTenantContext(ctx, (db) =>
         Promise.all([
             db.agentProposalApproval.findMany({
                 where: {
@@ -93,6 +97,13 @@ export async function annotateProposalQueue(
                       take: keyIds.length,
                   })
                 : Promise.resolve([] as Array<{ id: string; keyPrefix: string }>),
+            madeForIds.length
+                ? db.tenantMembership.findMany({
+                      where: { tenantId: ctx.tenantId, userId: { in: madeForIds } },
+                      select: { userId: true, user: { select: { name: true, email: true } } },
+                      take: madeForIds.length,
+                  })
+                : Promise.resolve([] as Array<{ userId: string; user: { name: string | null; email: string } }>),
         ]),
     );
 
@@ -105,6 +116,7 @@ export async function annotateProposalQueue(
         signersOf.set(s.proposalId, set);
     }
     const prefixOf = new Map(keys.map((k) => [k.id, k.keyPrefix]));
+    const nameOf = new Map(madeFor.map((m) => [m.userId, m.user.name || m.user.email]));
 
     for (const p of proposals) {
         const signers = signersOf.get(p.id) ?? new Set<string>();
@@ -112,6 +124,7 @@ export async function annotateProposalQueue(
             approvalsRecorded: signers.size,
             signedByViewer: signers.has(ctx.userId),
             proposedViaKeyPrefix: p.proposedViaKeyId ? (prefixOf.get(p.proposedViaKeyId) ?? null) : null,
+            madeForName: p.automaticForUserId ? (nameOf.get(p.automaticForUserId) ?? null) : null,
         });
     }
     return out;

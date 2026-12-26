@@ -239,6 +239,10 @@ const FOREIGN_APP_LAYER = {
             reason: "6.3a: a work item's delegate is the Platform's agent, kept by id. This answers its name, its owner and whether it may work now, never its risk, its card or its credentials.",
         },
         {
+            path: 'src/app-layer/usecases/module-agent-proposals',
+            reason: "6.3e: what an agent proposed about a work item is shown and decided on the item's page. This answers how each proposal stands and what it would change, and hands a person's decision to the one queue, which asks what it always asks.",
+        },
+        {
             path: 'src/app-layer/usecases/module-agent-runs',
             reason: "6.3c: a work item handed to an agent that runs here starts that agent's run, through the engine's own admission (grants, budget, caps, guard). The module keeps the request's id and touches no table of the engine.",
         },

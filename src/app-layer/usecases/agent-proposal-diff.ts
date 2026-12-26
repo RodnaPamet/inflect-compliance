@@ -250,7 +250,7 @@ function processMapDiff(operation: string, payloadJson: string): ProposalDiff {
  * included, and a line that is the same on both as unchanged. The record is not
  * read again here: the module's `check` does that when somebody approves.
  */
-function moduleProposalDiff(p: DiffableProposal): ProposalDiff {
+export function moduleProposalDiff(p: DiffableProposal): ProposalDiff {
     const unreadable: ProposalDiff = { status: 'PAYLOAD_UNREADABLE', fields: [], baseDigest: null, comparedFieldCount: 0 };
     if (p.operation === 'UPDATE') return unreadable;
     const action = moduleProposalAction(p.sourceModule ?? null, p.moduleAction ?? null);

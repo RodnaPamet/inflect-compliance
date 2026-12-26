@@ -57,6 +57,7 @@ import { CustomFieldInput } from './fields/CustomFieldInput';
 import { EstimateInput } from './fields/EstimateInput';
 import { AncestryBreadcrumb } from './detail/AncestryBreadcrumb';
 import { PinnedAnswer, useMarkAnswer } from './detail/AnswerControls';
+import type { Arrival } from './detail/arrive';
 import { ActivityPanel, CommentsPanel, LinksPanel, RelationsPanel, WatchersPanel } from './detail/collab-panels';
 import { draftBasis, followDraft, type DraftBase } from './detail/draft-basis';
 import { DelegateProperty } from './detail/DelegateProperty';
@@ -118,6 +119,17 @@ export function WorkItemDetail({ workItemId, variant, onOpenItem, onDeleted, bac
     // The estimate (A19b): shown and written in the item's team's current unit only.
     const estimateUnit = config.estimateUnitOfTeam(item?.teamId) ?? null;
     const [tab, setTab] = useState<DetailTab>('overview');
+    // A comment that asked an agent and the agent's session lead to each other (6.3d).
+    const [arrival, setArrival] = useState<Arrival | null>(null);
+    const goTo = (kind: Arrival['kind'], id: string) => {
+        setTab(kind === 'session' ? 'overview' : 'comments');
+        setArrival({ kind, id });
+    };
+    const openTab = (key: DetailTab) => {
+        setTab(key);
+        setArrival(null);
+    };
+    const arriving = (kind: Arrival['kind']) => ({ arriveAt: arrival?.kind === kind ? arrival.id : null, onArrived: () => setArrival(null) });
 
     // The title follows the server only while the person has not changed it.
     const [title, setTitle] = useState('');
@@ -367,7 +379,7 @@ export function WorkItemDetail({ workItemId, variant, onOpenItem, onDeleted, bac
                             </section>
                         )}
                         <PinnedAnswer item={item} row={row} canEdit={mayEdit} />
-                        <LazyDelegatePanel item={item} />
+                        <LazyDelegatePanel item={item} {...arriving('session')} onOpenComment={(id) => goTo('comment', id)} />
                         {can.files && <AttachmentsPanel workItemId={item.id} />}
                         <LazyReviewSteps workItemId={item.id} projectId={item.projectId} viewerId={viewerId} />
                         <WorkItemChecklistRecords workItemId={item.id} project={archived ? null : (config.projectById.get(item.projectId) ?? null)} />
@@ -386,7 +398,16 @@ export function WorkItemDetail({ workItemId, variant, onOpenItem, onDeleted, bac
                     </div>
                 );
             case 'comments':
-                return <CommentsPanel workItemId={item.id} canComment={can.comment && !archived} answer={{ commentId: item.answerCommentId ?? null, onMark: markAnswer.mark }} onWriting={setWritingComment} />;
+                return (
+                    <CommentsPanel
+                        item={item}
+                        canComment={can.comment && !archived}
+                        answer={{ commentId: item.answerCommentId ?? null, onMark: markAnswer.mark }}
+                        onWriting={setWritingComment}
+                        {...arriving('comment')}
+                        onOpenSession={(id) => goTo('session', id)}
+                    />
+                );
             case 'activity':
                 return (
                     <div className="space-y-section">
@@ -442,7 +463,7 @@ export function WorkItemDetail({ workItemId, variant, onOpenItem, onDeleted, bac
                         {actions}
                     </div>
                 </div>
-                <ToggleGroup ariaLabel={t('detail.sections')} options={tabs.map((x) => ({ value: x.key, label: x.label }))} selected={tab} selectAction={(v) => setTab(v as DetailTab)} />
+                <ToggleGroup ariaLabel={t('detail.sections')} options={tabs.map((x) => ({ value: x.key, label: x.label }))} selected={tab} selectAction={(v) => openTab(v as DetailTab)} />
                 {sectionFor(tab)}
                 {markAnswer.dialog}
             </div>
@@ -460,7 +481,7 @@ export function WorkItemDetail({ workItemId, variant, onOpenItem, onDeleted, bac
             empty={notFound ? { message: t('detail.notFound') } : null}
             tabs={tabs}
             activeTab={tab}
-            onTabChange={setTab}
+            onTabChange={openTab}
             rail={properties || undefined}
         >
             {sectionFor(tab)}

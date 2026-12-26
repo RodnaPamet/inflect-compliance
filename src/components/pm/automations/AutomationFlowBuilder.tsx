@@ -354,7 +354,9 @@ export default function RuleFlow({ shown, rules, manage, heldKeys, names, onOpen
             try {
                 await writes.update(source, arrow.branch === 'next' ? { nextRuleId: arrow.target } : { elseRuleId: arrow.target });
                 const values = { source: source.name, target: nameOf(arrow.target) };
-                toast.success(arrow.branch === 'next' ? tFlow('setNext', values) : tFlow('setOtherwise', values));
+                const set = arrow.branch === 'next' ? tFlow('setNext', values) : tFlow('setOtherwise', values);
+                // An arrow is a save of its rule, and whoever saves lends its agent their rights (6.3d).
+                toast.success(source.actionType === 'HAND_TO_AGENT' ? `${set} ${tFlow('agentYours', values)}` : set);
             } catch (err) {
                 const message = automationRefusal(err, tFlow('saveFailed'));
                 setRefusal({ arrow, message });

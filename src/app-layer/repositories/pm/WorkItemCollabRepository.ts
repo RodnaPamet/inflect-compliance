@@ -47,6 +47,13 @@ export class CommentRepository {
         });
     }
 
+    /** Which of these comments of an item are not deleted (the words an agent was given in one, 6.3d). */
+    static async liveIds(db: PrismaTx, ctx: RequestContext, workItemId: string, ids: readonly string[]): Promise<ReadonlySet<string>> {
+        if (ids.length === 0) return new Set();
+        const rows = await db.pmComment.findMany({ where: { id: { in: [...ids] }, workItemId, tenantId: ctx.tenantId, deletedAt: null }, take: ids.length, select: { id: true } });
+        return new Set(rows.map((r) => r.id));
+    }
+
     /** One live comment with its text: the item's marked answer, pinned on the detail (A10c). */
     static async getWithBody(db: PrismaTx, ctx: RequestContext, workItemId: string, id: string) {
         return db.pmComment.findFirst({ where: { id, workItemId, tenantId: ctx.tenantId, deletedAt: null }, select: commentSelect });

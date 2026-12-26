@@ -269,6 +269,18 @@ const commentAction: ModuleProposalAction<CommentProposalItem, CommentProposal> 
     apply: async (ctx, stored, { proposalId }) => ({ entityId: await (await usecases()).makeProposedComment(ctx, stored, proposalId) }),
 };
 
+/** What a stored proposal is about: an item there is, or, for one it would make, the project and the item it would stand beneath. */
+export type ProposalSubject =
+    | { readonly workItemId: string }
+    | { readonly projectId: string; readonly parentId: string | null };
+
+/** The subject of a payload one of these actions stored, as its `storedSchema` read it. */
+export function proposalSubject(stored: Readonly<Record<string, unknown>>): ProposalSubject {
+    const { workItem, project, parent } = stored as Partial<CommentProposal & WorkItemProposal>;
+    if (workItem) return { workItemId: workItem.id };
+    return { projectId: project?.id ?? '', parentId: parent?.id ?? null };
+}
+
 /** Every proposal action the module declares, in the order a catalogue lists them. */
 export const PM_AGENT_PROPOSALS: readonly ModuleProposalAction[] = [
     workItemAction as unknown as ModuleProposalAction,

@@ -375,6 +375,18 @@ describe('a proposal already decided, opened by ?proposal=<id>', () => {
         expect(screen.getByTestId('proposal-select-p1')).toBeDisabled();
     });
 
+    it('one made at once says for whom and that nobody reviewed it, never that somebody decided it (Islestone module 6.3e)', () => {
+        renderQueue([row({ status: 'AUTOMATIC', madeForName: 'Ada Owner' })]);
+        expect(screen.getByTestId('proposal-decided-badge-p1')).toHaveTextContent('Made without an approval');
+        expect(screen.getByTestId('proposal-decided-action-p1')).toHaveTextContent('The agent made this at once, as Ada Owner, who gave it the work item. Nobody reviewed it.');
+        expect(screen.queryByTestId('proposal-approve-p1')).toBeNull();
+        expect(screen.queryByTestId('proposal-reject-p1')).toBeNull();
+        cleanup();
+        // That person's name cannot be read any more.
+        renderQueue([row({ status: 'AUTOMATIC', madeForName: null })]);
+        expect(screen.getByTestId('proposal-decided-action-p1')).toHaveTextContent('Nobody reviewed it.');
+    });
+
     it('a decided proposal whose window has since closed reads as decided, not as expired', () => {
         renderQueue([row({ status: 'ACCEPTED', windowClosed: true })]);
         expect(screen.getByTestId('proposal-decided-badge-p1')).toBeInTheDocument();

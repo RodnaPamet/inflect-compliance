@@ -98,7 +98,8 @@ import {
     UNTRUSTED_PROVENANCE,
     type ContentProvenance,
 } from '@/lib/agentic/content-provenance';
-import { resolvePolicyCardPin } from '@/lib/agentic/policy-card-pin';
+import { pinFromCard } from '@/lib/agentic/policy-card-pin';
+import { loadPolicyCardInForce } from '@/lib/agentic/policy-card-store';
 import {
     RESIDENCY_SELECT,
     residencyTermsFrom,
@@ -111,6 +112,7 @@ import { resolveRunSkillMount } from '@/lib/agentic/flue/skills/tenant-mount';
 import { pinForRow, type MountedSkillPin } from '@/lib/agentic/flue/skills/mount-gate';
 import { resolveDriverForRun } from '@/lib/agentic/agent-driver-policy';
 import { assertWithinMonthlyBudget } from '@/lib/agentic/monthly-budget-policy';
+import { assertWithinAgentBudget, readAgentMonthlyBudget } from '@/lib/agentic/run-budgets-policy';
 import {
     assertWithinConcurrencyCap,
     assertConcurrencyUnderLock,
@@ -351,9 +353,10 @@ export async function startWorkflowRun(
          * What it writes commits with the run or not at all, and when it throws
          * there is no run: how a module's request is given its run exactly once
          * (`startModuleAgentRun`), with no moment in which one exists that
-         * nothing names.
+         * nothing names. It is also where the module's group is held to its
+         * budget, over the month `startedAt` lies in.
          */
-        withRunRow?: (db: PrismaTx, runId: string) => Promise<void>;
+        withRunRow?: (db: PrismaTx, runId: string, startedAt: Date) => Promise<void>;
     } = {},
 ): Promise<StartWorkflowResult> {
     // Infleqt Audit has no agents (0H). Every start passes here — a person, a
@@ -499,7 +502,13 @@ export async function startWorkflowRun(
     // carries the version that decided it. This column answers the question
     // those rows cannot once the card has moved on: what did this run open
     // under.
-    const policyCardVersion = await resolvePolicyCardPin(ctx.tenantId, ctx.agentId);
+    //
+    // The same card says how many tokens the run may use at most, which the row
+    // keeps (`tokenCap`): what the monthly budgets of its agent and its module's
+    // group count it at while it lives (`run-budgets.ts`).
+    const openingCard = ctx.agentId ? await loadPolicyCardInForce(ctx.tenantId, ctx.agentId) : null;
+    const policyCardVersion = pinFromCard(openingCard);
+    const tokenCap = resolveRunCaps(openingCard?.value ?? null).TOKENS.limit;
 
     // WHICH ENGINE executes this run. Resolved here, beside the card pin,
     // because both are properties of the run's OPENING — the question is "what
@@ -603,8 +612,14 @@ export async function startWorkflowRun(
     // a refusal after the row exists leaves a RUNNING run nothing will
     // advance, which the reaper later reports as a crashed executor — a
     // refusal wearing the costume of an outage.
+    //
+    // The agent's own monthly budget comes with the same read; it is held to in
+    // the transaction that creates the row. A run of another engine that acts as
+    // an agent asks for it alone, and a run of no agent has none.
+    let agentBudget: number | null = null;
     if (isReasoningEngine(chosenDriver)) {
         const gate = await evaluateAgentRegistration(ctx);
+        agentBudget = gate.monthlyTokenBudget ?? null;
         if (gate.standing !== 'vouched') {
             throw forbidden(
                 `flue_requires_registered_agent: a Flue run must be started by an ACTIVE ` +
@@ -613,6 +628,8 @@ export async function startWorkflowRun(
                 { reason: 'AGENT_NOT_VOUCHED' },
             );
         }
+    } else if (ctx.agentId) {
+        agentBudget = await readAgentMonthlyBudget(ctx.tenantId, ctx.agentId);
     }
 
     // ── AN AGENT REGISTERED WITH MICROSOFT AGENT 365 ANSWERS TO ENTRA (#6337) ──
@@ -668,6 +685,7 @@ export async function startWorkflowRun(
         opts.parentExecutionId ?? null, mountedSkills,
         def.profile ? { versionId: def.profile.versionId, instructionsHash: def.profile.instructionsHash } : null,
         runMayClaimWorkIq(ctx, opts),
+        { tokenCap, agentBudget },
         opts.withRunRow,
     );
 
@@ -1867,8 +1885,14 @@ async function createSealedRun(
      * and the claim commit together or not at all.
      */
     claimsWorkIq: boolean,
+    /**
+     * The most tokens the run may use, written in the CREATE because the
+     * budgets count the row at it from the moment it is committed; and its
+     * agent's monthly budget, `null` for none (Islestone module 6.3f).
+     */
+    { tokenCap, agentBudget }: { tokenCap: number; agentBudget: number | null },
     /** `startWorkflowRun`'s own option: the caller's write beside the run's row. */
-    withRunRow?: (db: PrismaTx, runId: string) => Promise<void>,
+    withRunRow?: (db: PrismaTx, runId: string, startedAt: Date) => Promise<void>,
 ): Promise<{ id: string; startedAt: Date }> {
     try {
         return await runInTenantContext(ctx, async (db) => {
@@ -1944,11 +1968,15 @@ async function createSealedRun(
                     mountedSkills: mountedSkills.map(pinForRow),
                     profileVersionId: profilePin?.versionId ?? null,
                     profileInstructionsHash: profilePin?.instructionsHash ?? null,
+                    tokenCap,
                 },
                 // `startedAt` names the run's first segment's job (#5854).
                 select: { id: true, startedAt: true },
             });
-            if (withRunRow) await withRunRow(db, created.id);
+            // The agent's budget, over its runs of the month WITH this one: a
+            // refusal rolls the row back, so it too leaves none.
+            if (ctx.agentId) await assertWithinAgentBudget(db, ctx, ctx.agentId, agentBudget, created.startedAt);
+            if (withRunRow) await withRunRow(db, created.id, created.startedAt);
             // THE WORK IQ CLAIM (Agent 365 Step 5b3): a person-started run of
             // an agent that holds a Work IQ grant takes its starter's staged
             // sign-in here, beside the row it is claimed for. The run starts

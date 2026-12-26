@@ -302,7 +302,7 @@ describe('the comments panel', () => {
     it('opens the editor when asked, posts its document and closes it', async () => {
         mockReads['/pm/work-items/w-1/comments'] = { items: [], pageInfo: { hasNextPage: false } };
         fetchMock.mockResolvedValue({ ok: true, status: 201, text: async () => '{}' });
-        render(inModule(<CommentsPanel workItemId="w-1" canComment answer={{ commentId: null, onMark: jest.fn() }} />));
+        render(inModule(<CommentsPanel item={{ id: 'w-1', assigneeId: null, stateCategory: 'STARTED' }} canComment answer={{ commentId: null, onMark: jest.fn() }} />));
         expect(screen.queryByRole('textbox')).toBeNull();
         const post = document.getElementById('comment-post-w-1') as HTMLButtonElement;
         expect(post).toBeDisabled();

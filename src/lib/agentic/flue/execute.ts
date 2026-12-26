@@ -401,7 +401,7 @@ export async function executeFlueRun(
     const invocation = await resolveMcpInvocation(ctx, { actionsAlready: fromSeq, runId });
 
     const budget = createRunBudget({
-        caps: resolveRunCaps(invocation.policyCard?.inForce.value ?? null),
+        caps: resolveRunCaps(invocation.policyCard?.inForce.value ?? null, initial.tokenCap),
         now: () => Date.now(),
         // The RUN's start, not this segment's.
         startedAtMs: runStartMs,

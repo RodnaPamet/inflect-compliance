@@ -6930,6 +6930,14 @@
         "descriptionLabel": "Description",
         "descriptionEmpty": "Not recorded",
         "availabilityHeading": "Availability",
+        "tokens": {
+          "heading": "Tokens this month",
+          "used": "{used, plural, one {# token} other {# tokens}} used by this agent's runs this month (UTC).",
+          "held": "Runs that are still open may use up to {held, plural, one {# token} other {# tokens}} more.",
+          "withoutBudget": "This agent has no token budget of its own. The workspace's monthly budget, where one is set, covers its runs.",
+          "budget": "Its own budget for the month is {budget, plural, one {# token} other {# tokens}}. A run is refused when it could take the month past that.",
+          "elsewhere": "Only runs in this workspace are counted. What an agent that runs elsewhere spends there is not known here; the action limits on its policy card hold it."
+        },
         "stateBody": {
           "DRAFT": "This agent has never been put into service. Its credentials are refused at registration until someone activates it.",
           "ACTIVE": "This agent's credentials are accepted at registration. Suspending it refuses them from the next request onward.",
@@ -10471,6 +10479,7 @@
       "toolCalls": "Tool calls",
       "proposals": "Proposals",
       "proposalCounts": "{pending} waiting, {accepted} accepted, {rejected} rejected, {expired} expired",
+      "automatic": "Made without an approval: {count, plural, one {# proposal} other {# proposals}}.",
       "quarantined": "Held back by the output guard: {count, plural, one {# proposal} other {# proposals}}.",
       "module": {
         "CRM": "CRM",
@@ -14645,12 +14654,28 @@
         "closed": "Review window closed",
         "closedNotice": "This proposal's review window closed on {date}, so it can no longer be approved or rejected. It leaves this queue when the overnight clean-up marks it expired, and is kept as the record that nobody decided it in time."
       },
+      "onPage": {
+        "decideBy": "Decide by {date}",
+        "approvals": "{recorded} of {required} approvals so far",
+        "approveKind": "Approve: {kind}",
+        "rejectKind": "Reject: {kind}",
+        "openInQueue": "Open it in the review queue",
+        "flagged": "The workspace's AI safety check marked this proposal, so it is decided in the review queue, which says why.",
+        "withheld": {
+          "PERSONAL_DATA": "The agent read personal data on the way to this proposal, so what it would change is shown and decided in the review queue alone.",
+          "SECRET": "This proposal seems to contain a password, a key or other confidential data, so what it would change is shown and decided in the review queue alone.",
+          "NOT_SEEN": "This proposal is about a record you cannot see. It is decided in the review queue."
+        }
+      },
       "decided": {
         "ACCEPTED": "Approved",
         "EDITED": "Approved with edits",
         "REJECTED": "Rejected",
+        "AUTOMATIC": "Made without an approval",
         "other": "Decided",
-        "notice": "This proposal has already been decided, so it can no longer be approved or rejected."
+        "notice": "This proposal has already been decided, so it can no longer be approved or rejected.",
+        "automatic": "The agent made this at once, as the person who gave it the work item. Nobody reviewed it.",
+        "automaticFor": "The agent made this at once, as {person}, who gave it the work item. Nobody reviewed it."
       },
       "truncated": "Showing the {shown} most recent pending proposals. More are waiting and are not listed here; the oldest appear as these are decided.",
       "kind": {
@@ -14927,7 +14952,8 @@
           "REJECTED": "rejected",
           "EDITED": "accepted with edits",
           "QUARANTINED": "quarantined",
-          "EXPIRED": "expired"
+          "EXPIRED": "expired",
+          "AUTOMATIC": "made without an approval"
         },
         "scope": {
           "NONE": "no data",
@@ -21664,6 +21690,8 @@
       "PM_DELEGATE_ENDED_STARTER_UNNAMED": "Agent session ended",
       "PM_DELEGATE_ENDED_ASKER": "Agent session ended",
       "PM_DELEGATE_ENDED_ASKER_UNNAMED": "Agent session ended",
+      "PM_DELEGATE_ENDED_PROPOSALS": "Agent session ended",
+      "PM_DELEGATE_ENDED_PROPOSALS_UNNAMED": "Agent session ended",
       "PM_DELEGATE_ENDED_PERSON": "Agent session ended",
       "PM_DELEGATE_ENDED_PERSON_UNNAMED": "Agent session ended",
       "PM_PAGE_MENTIONED": "You were mentioned on a page",
@@ -24696,6 +24724,8 @@
       "PM_DELEGATE_ENDED_STARTER_UNNAMED": "An agent stopped working on {label}: whoever handed it over may no longer hand work to agents.",
       "PM_DELEGATE_ENDED_ASKER": "The agent {agent} stopped working on {label}: the person whose rights it worked with may no longer hand work to agents.",
       "PM_DELEGATE_ENDED_ASKER_UNNAMED": "An agent stopped working on {label}: the person whose rights it worked with may no longer hand work to agents.",
+      "PM_DELEGATE_ENDED_PROPOSALS": "The agent {agent} no longer works on {label}. Its proposals that wait for a decision: {count}.",
+      "PM_DELEGATE_ENDED_PROPOSALS_UNNAMED": "An agent no longer works on {label}. Its proposals that wait for a decision: {count}.",
       "PM_DELEGATE_ENDED_PERSON": "{who} stopped the agent {agent} from working on {label}.",
       "PM_DELEGATE_ENDED_PERSON_UNNAMED": "{who} stopped an agent from working on {label}.",
       "PM_PAGE_MENTIONED": "{who} mentioned you on \"{page}\".",
@@ -25015,6 +25045,12 @@
         "population": "the signs of automation bias detected in the window",
         "includes": "bursts of bulk approvals, implausibly fast decisions, fast medians, reviewers who never reject, and second approvers that were required but not recorded",
         "excludes": "whether the proposal was ever actually read — the queue records decisions, never attention, and the report names that question as unobservable rather than guessing at it"
+      },
+      "automatic": {
+        "label": "Proposals made with no approval",
+        "population": "agent proposals made inside the window whose change was made at once, with no person deciding, because a workspace owner lets that agent use that tool so",
+        "includes": "only changes of the work item the agent was given by the person assigned to it",
+        "excludes": "every proposal a person decided: these are counted above and never here, so an approval rate says nothing about them"
       },
       "pending_now": {
         "label": "Proposals awaiting a decision",
@@ -39587,6 +39623,8 @@
         "unknownPerson": "Unknown person",
         "unknownAgent": "Unknown agent",
         "people": "People to mention",
+        "peopleAndAgents": "People to mention and agents to ask",
+        "agents": "Agents",
         "format": {
           "toolbar": "Formatting",
           "bold": "Bold",
@@ -39783,6 +39821,18 @@
           "earlierSessions": "Earlier agent sessions",
           "openProposal": "Open the proposal",
           "withProposal": "With a proposal that waits for approval or was decided",
+          "proposals": "Proposals that wait for a decision",
+          "proposedBy": "Proposed by {agent}",
+          "assigneeDecides": "The person this work item is assigned to decides this.",
+          "moreProposals": "{count, plural, one {# more proposal waits and is shown here once these are decided.} other {# more proposals wait and are shown here as these are decided.}}",
+          "proposal": {
+            "WAITING": "Its proposal waits for a decision",
+            "APPROVED": "Its proposal was approved by {who} on {date}",
+            "REJECTED": "Its proposal was rejected by {who} on {date}",
+            "EXPIRED": "Nobody decided its proposal in time",
+            "HELD_BACK": "Its proposal was held back by the workspace's AI safety check",
+            "AUTOMATIC": "Made at once, as {who}, and reviewed by nobody"
+          },
           "startsHere": "Starts at once",
           "worksElsewhere": "Works elsewhere, picks the work up when it looks",
           "startsAtOnce": "{agent} starts at once.",
@@ -39790,6 +39840,18 @@
           "textMax": "At most {max, number} characters.",
           "openRun": "Open the run",
           "readsLater": "The agent reads your message when its current run ends.",
+          "oneAgent": "A comment asks one agent. Keep one and take the others out.",
+          "held": "{agent} is working on this item. Stop it first, or take the agent out of your comment.",
+          "getsComment": "{agent} is working on this item and will get your comment as a message.",
+          "startsWhenPosted": "{agent} starts on this item when you post.",
+          "picksUpComment": "{agent} works elsewhere and picks this item up when it next looks for work.",
+          "needsAssignee": "Nobody is assigned to this item. Assign somebody first: a person always answers for the work.",
+          "asked": "Asked {agent}",
+          "askedRemoved": "Asked an agent that has been removed since",
+          "openSession": "Open the agent session",
+          "inComment": "In a comment",
+          "inDeletedComment": "In a comment that has been deleted",
+          "openComment": "Open the comment",
           "run": {
             "STARTING": "Starting",
             "WORKING": "Working",
@@ -39807,9 +39869,12 @@
             "NOT_RUNNABLE": "The agent is stopped or not active, or it has no approved version that a work item may start.",
             "TEXT_REFUSED": "The workspace's AI safety check held back what was written to it.",
             "BUDGET": "The workspace's agent budget for this month is used up.",
+            "AGENT_BUDGET": "The agent's own token budget for this month has no room for another run: it is used up, or held by runs that are still open.",
+            "GROUP_BUDGET": "The project's token budget for agents has no room for another run this month: it is used up, or held by runs that are still open.",
             "BUSY": "As many agents were working as this workspace allows.",
             "OTHER": "Something went wrong on our side. Hand the item over again, and tell an administrator if it keeps happening."
           },
+          "tokensUsed": "Used so far: {tokens, plural, one {# token} other {# tokens}}.",
           "kind": {
             "THOUGHT": "Note",
             "ACTION": "Action",
@@ -39938,7 +40003,8 @@
           "commented": "commented",
           "stateChangedFromTo": "moved this from {from} to {to}",
           "automation": "Automation: {name}",
-          "automationRuleGone": "a removed rule"
+          "automationRuleGone": "a removed rule",
+          "byAgent": "{agent} for {person} (without an approval)"
         },
         "relation": {
           "blocks": "Blocks",
@@ -44382,6 +44448,7 @@
           "undo": "Undo",
           "failed": "That did not work. Try again.",
           "turnedOn": "The rule is on",
+          "turnedOnAgent": "The rule is on. Its agent now works with your rights.",
           "turnedOff": "The rule is off"
         },
         "sheet": {
@@ -44572,6 +44639,7 @@
             "notices": "Notices",
             "channels": "Slack channels",
             "assignment": "Assignment",
+            "agents": "Agents",
             "reviews": "Reviews",
             "checklists": "Checklists"
           },
@@ -44605,6 +44673,11 @@
               "name": "Assign new items to their creator",
               "description": "When a work item is created with nobody assigned, assign it to the person who created it.",
               "text": "Assigned to its creator."
+            },
+            "dueToAgent": {
+              "name": "Hand items that are due soon to an agent",
+              "description": "Two days before a work item is due, hand it to an agent. Choose the agent and say what it should do.",
+              "text": "This work item is due in two days. Read it and say what is still missing before it can be finished."
             },
             "reviewReturnedComment": {
               "name": "Comment when a review is returned",
@@ -44730,6 +44803,7 @@
             "triggerNeedsWorkspace": "This trigger is heard by a workspace rule only: choose another, or no project.",
             "action": "The action's required fields.",
             "chatChannel": "A Slack channel to post to.",
+            "agent": "An agent to hand the item to.",
             "conditionsNeedItem": "This trigger names no work item: remove the conditions.",
             "actionNeedsItem": "This trigger names no work item: choose Notify, Call webhook or Create work item.",
             "rolesNeedItem": "This trigger names no work item: notify people or lists, not roles.",
@@ -44755,7 +44829,17 @@
           "webhook": "Webhook",
           "pickWebhook": "Choose a webhook…",
           "webhookHint": "A webhook from Settings, Webhooks: the workspace's, or this rule's project's. Its retries, signing and delivery log are the webhook's.",
-          "webhookNeedsKey": "Only someone who manages webhooks can point a rule at one."
+          "webhookNeedsKey": "Only someone who manages webhooks can point a rule at one.",
+          "agent": "Agent",
+          "pickAgent": "Choose an agent…",
+          "agentHint": "The agents that can take work now.",
+          "agentStopped": "{name} (cannot take work now)",
+          "agentGone": "An agent that is no longer registered",
+          "agentText": "What the agent should do",
+          "agentTextHint": "The agent gets these words exactly as they stand, and reads the item itself. Placeholders are not filled in here: other people write an item's title, and the agent would take it for part of its task. At most {max, number} characters.",
+          "agentRights": "The agent works with your rights, from the moment you save.",
+          "agentSkips": "An item nobody is assigned to is skipped, and so is one that is closed or that an agent already works on.",
+          "agentNeedsKey": "Only someone who may hand work to agents can make a rule do it."
         },
         "schedule": {
           "dateLegend": "When, from the date",
@@ -44835,6 +44919,7 @@
           "saving": "Saving…",
           "setNext": "{target} is now the Next rule of {source}.",
           "setOtherwise": "{target} is now the Otherwise rule of {source}.",
+          "agentYours": "The agent of {source} now works with your rights.",
           "unset": "Not set",
           "refused": "Not set: {reason}",
           "dismiss": "Dismiss",

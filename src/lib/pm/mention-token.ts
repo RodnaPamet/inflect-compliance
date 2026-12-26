@@ -5,8 +5,9 @@
  * `personMention { id }` node; the token is its plain-text projection
  * (`itemTextPlainText`), which the search text strips, so a mention never
  * becomes a lexeme. An agent named in a comment (6.3d) is an
- * `agentMention { id }` node, whose token is `<@agent:agentId>`. A2b added `mentionTarget` and `mentionIdsOf`; the keys a text
- * names are `./keys-in-text.ts` (A12d).
+ * `agentMention { id }` node, whose token is `<@agent:agentId>`. A2b added
+ * `mentionTarget` and `mentionIdsOf`; the keys a text names are
+ * `./keys-in-text.ts` (A12d).
  *
  * Pure and client-safe. Copied from Islestone (`src/app-layer/domain/mention.ts`,
  * its first part), same licensor.

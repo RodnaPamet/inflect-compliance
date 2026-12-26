@@ -27,12 +27,13 @@ import { isClosedCategory } from '@/lib/pm/work-items/field-sets';
 import type { WorkItemDetailData, WorkItemRow } from '@/lib/pm/work-items/types';
 
 import { ItemRichText } from '../../item-text/ItemRichText';
-import { memberLabel, useMembers, useWorkConfig } from '../data/use-work-config';
+import { useWorkConfig } from '../data/use-work-config';
 import { useWorkItemMutations } from '../data/use-work-item-mutations';
+import { useWhoWrote } from './who-wrote';
 
 export function PinnedAnswer({ item, row, canEdit }: { item: WorkItemDetailData; row: WorkItemRow; canEdit: boolean }) {
     const tAnswer = useTranslations('modules.pm.workItems');
-    const { byId } = useMembers();
+    const nameOf = useWhoWrote();
     const mutations = useWorkItemMutations();
     const answer = item.answer;
     if (!answer) return null;
@@ -42,7 +43,7 @@ export function PinnedAnswer({ item, row, canEdit }: { item: WorkItemDetailData;
                 {tAnswer('answer.title')}
             </Heading>
             <p className="text-xs text-content-muted">
-                {memberLabel(byId.get(answer.authorUserId)) ?? tAnswer('detail.formerMember')} · {formatDateTime(answer.createdAt)}
+                {nameOf(answer.authorUserId, answer.byAgent)} · {formatDateTime(answer.createdAt)}
             </p>
             <ItemRichText document={answer.body} mentions={answer.mentions} askedAgent={answer.askedAgent} />
             {canEdit && <Button id={`pm-clear-answer-${item.id}`} variant="ghost" size="sm" text={tAnswer('answer.clear')} onClick={() => mutations.clearAnswer(row, answer)} />}
