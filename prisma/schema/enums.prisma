@@ -3185,11 +3185,14 @@ enum ModulePolicyMode {
 /// A commercial offer of the Inflect Business modules (P12): CRM alone, ERP
 /// alone, or both together as Inflect Business. An offer is a commercial right
 /// (evidence E31) and never an activation: the organization's module grant
-/// still decides whether its workspaces hold a module.
+/// still decides whether its workspaces hold a module. PM is Islestone's
+/// module: every reader knows it, and nobody writes it until it is sold
+/// (`SOLD_OFFERS`, src/lib/billing/module-plans.ts).
 enum ModuleOffer {
   CRM
   ERP
   BUSINESS
+  PM
 
   @@schema("public")
 }
