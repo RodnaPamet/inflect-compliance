@@ -229,6 +229,26 @@
         "reason": "Triggered by `workflow_run` on completed `CI` runs on `main`. No pull request can produce that event \u2014 GitHub dispatches `workflow_run` from the DEFAULT BRANCH copy of the workflow after an upstream run finishes, and the `branches: [main]` filter narrows it further \u2014 so this job is unreachable before merge by construction. The filter matches a branch NAME, so the job's own `if` refuses a run whose head is another repository's `main` (tests/guards/workflow-run-jobs-ignore-fork-runs.test.ts). It is also the one job in the repo whose whole purpose is to run only after merge: it exists because a red `main` had no notification path (#3505).",
         "coveredBy": "tests/guards/ci-pipeline-integrity.test.ts `a failed main run is reported (#3505)` asserts the whole static shape at PR time: the `workflow_run` trigger names the workflow NAME that ci.yml actually declares (so renaming `name: CI` fails the guard rather than silently unhooking this), `issues: write` + `actions: read` are both present, there is no `pull_request`/`merge_group` trigger, and the script both OPENS on red and CLOSES on green. RESIDUAL: the GitHub API calls themselves (issues.create/update, listJobsForWorkflowRun) are exercised only when `main` actually fails, so a wrong field name in a REST call would surface on the first red main and not before. That residual is bounded by what the job can do \u2014 it writes one issue and reads job names; it has `contents: read` and no ability to affect a build."
     },
+    "model-comparison.yml:plan": {
+        "kind": "never",
+        "reason": "The model comparison (Inspect Phase 3) is started by a person, never by an event: a paid run calls every candidate model under a cap the owner set, and a dry run fetches published evaluation sets from the network. This job reads the committed plan and refuses a paid run the plan does not cover.",
+        "coveredBy": "FULLY COVERED AT PR TIME. tests/unit/model-comparison.test.ts parses the committed plan under its schema, runs plan.mjs itself and asserts that it refuses while no cap is recorded; tests/guardrails/model-comparison-workflow-pinning.test.ts holds this job as the first thing a paid run does."
+    },
+    "model-comparison.yml:product": {
+        "kind": "never",
+        "reason": "Calls agent-evals.yml's job with a candidate model, in a paid run only: it boots the full app and worker and spends on the CI model key, for each candidate.",
+        "coveredBy": "PARTIAL, as agent-evals.yml:inspect is: tests/guardrails/agent-evals-workflow-pinning.test.ts holds what a candidate changes in that job (the model variables, the budget, the leg in place of the weekly check) and tests/unit/model-comparison.test.ts holds the leg and the record it becomes. The runs themselves are a person's to start and read."
+    },
+    "model-comparison.yml:standard": {
+        "kind": "never",
+        "reason": "Builds an image that installs from PyPI and GitHub, fetches published evaluation sets from GitHub and Hugging Face, and in a paid run calls a candidate model through the metering proxy. None of it belongs on every pull request.",
+        "coveredBy": "PARTIAL: tests/guardrails/model-comparison-workflow-pinning.test.ts holds the image pins, the placeholder key and the proxy; the job runs its own score-reading tests in the image before any evaluation, and a dry run (the default) fetches, samples and scores every set with a mock model and fails if one sample has no score. A set that moved, or an install that broke, is known only when it runs."
+    },
+    "model-comparison.yml:record": {
+        "kind": "never",
+        "reason": "Joins the legs of a paid run into one comparison record. It needs those legs.",
+        "coveredBy": "tests/unit/model-comparison.test.ts holds what a record may claim, every refusal by name, and the recomputed figures, on every pull request. scripts/model-comparison.ts's assembling of files from a directory is the part known only when the job runs."
+    },
     "skills-evaluate.yml:record": {
         "kind": "never",
         "reason": "Manual dispatch only. It asks a real model to answer each skill's or agent persona's evaluation set using the ANTHROPIC_API_KEY repository secret, which a pull request from a fork must not reach, and a record is a claim about one model revision at one moment rather than about the diff.",

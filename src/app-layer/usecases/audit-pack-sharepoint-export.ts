@@ -125,7 +125,7 @@ async function openBundleFile(f: BundleFile, tenantId: string) {
         return { sizeBytes: f.sizeBytes, open: () => provider.readStream(f.pathKey) };
     }
     const found = await findObjectByKey(f.pathKey, { tenantId });
-    if (!found) throw new Error('no store holds the generated export');
+    if (!found) throw notFound('The generated export is not in the file storage.');
     return found;
 }
 

@@ -39,6 +39,7 @@ interface MfaStatus {
     verifiedAt: string | null;
     tenantMfaPolicy: string;
     mfaRequired: boolean;
+    lastFactorStays: boolean;
     passkeys: PasskeyRow[];
     passkeysAvailable: boolean;
 }
@@ -265,10 +266,10 @@ export default function UserMfaPage() {
 
     const passkeys = status?.passkeys ?? [];
     const enrolled = !!status && (status.isVerified || passkeys.length > 0);
-    // A workspace that requires MFA keeps the last factor: without one, the
-    // next sign-in stops here until another is set up.
+    // The server keeps the last factor where one is required, always for a
+    // Client, so its removal is not offered.
     const factorCount = (status?.isVerified ? 1 : 0) + passkeys.length;
-    const mayRemove = !!status && (status.tenantMfaPolicy !== 'REQUIRED' || factorCount > 1);
+    const mayRemove = !!status && (!status.lastFactorStays || factorCount > 1);
     const offersPasskey = !!status?.passkeysAvailable && browserHasPasskeys();
 
     return (
