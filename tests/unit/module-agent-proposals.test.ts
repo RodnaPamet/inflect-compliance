@@ -62,6 +62,7 @@ describe('the module proposal catalogue', () => {
             permissionKey: a.permissionKey,
             ...(a.alsoRequires ? { alsoRequires: a.alsoRequires } : {}),
             ...(a.offered === false ? { offered: false } : {}),
+            ...(a.behindSkill ? { behindSkill: a.behindSkill } : {}),
         }));
         expect(registry.length).toBeGreaterThan(0);
         expect([...MODULE_PROPOSAL_ACTION_ENTRIES].map((e) => ({ ...e }))).toEqual(registry);
