@@ -7630,7 +7630,7 @@ As built (8.4d, people make a project private), 2026-12-26:
   settings' row menu. Without the mark still: the Roadmap's chart, the forecasts, the totals of time, the workload,
   filters by project and an assistant's answers. They show only what their reader sees.
 - **Opening** clears the list of people, so whoever closes it again starts anew. Both raise the project's version.
-- **Public links (8.4e)** end in the act; a comment in `act` marks the place.
+- **Public links (8.4e)** end in the act, after the project's row is written, and the preview counts them.
 - **Release.** The act may open only once the image of 8.4c runs in `app`, `worker`, `a2a-grpc` and `collab`: an
   older one shows a private project to everybody. An older worker does not know the job, and the mark keeps the
   work for the new one.
@@ -8981,3 +8981,49 @@ sub-phase 2.7a, which no area of this map named.
 - C. In A41.
 - *Decided, as recommended: A.* Until then the list's "Waiting on" filter
   covers it.
+
+**The owner's five answers of 26 December 2026.** Asked one at a time, and each
+answered as recommended. Number 850 is kept for a question that is still open: which
+time zone the daily reminder and digest emails go by.
+
+**851. Paying for the test runs of what an agent writes (6.6b, 6.6c, 7.1b, 7.8b).**
+Proposed plans and drafted answers stay closed until a real model has passed a
+recorded test of them, and such a run costs money.
+- A. Once and weekly: about USD 2 to 3 now, and about USD 0.15 a week. The features
+  can open once the runs pass, and later changes keep being checked.
+- B. Only the one-off run: nothing rechecks them.
+- C. Not now: both stay closed.
+- *Decided, as recommended: A.*
+
+**852. One question to a model, without an agent set up for it (7.9; 7.4d, 7.2b and
+7.6c wait for it).** U25 warns against a module that calls a model for one feature,
+and by decision 831 the module calls no provider.
+- A. Through one shared door in the Platform, for every module, with its own access
+  checks, limits and logging. The module never sees a provider or a key, a claim that
+  the facts do not support is refused, and each draft still needs a person.
+- B. No: those features are dropped.
+- *Decided, as recommended: A.* Open, and needed before 7.6c: what of a meeting
+  transcript is kept, and for how long.
+
+**853. How the module is sold (8.1).** The model only; nothing is sold yet.
+- A. By the seat like CRM and ERP, with the use of AI in it up to a monthly limit.
+- B. By the seat, with AI charged extra.
+- C. Included with inflect.
+- D. Decide later.
+- *Decided, as recommended: A.* Open: the price of a seat, and the monthly limit.
+  Nothing goes on sale until both are set.
+
+**854. When an outside firm runs a penetration test (H8).**
+- A. After guests and before the launch: one test covers guests and public links, and
+  the launch waits for it and for fixes to what it finds.
+- B. Now, and again before the launch.
+- C. After the launch.
+- *Decided, as recommended: A.* Open: which firm, and the budget. Nothing is ordered.
+
+**855. The support address and the status page (9.2).**
+- A. One support address for the whole of inflect, and a status page hosted outside
+  its server, so that it stays up when inflect is down.
+- B. One address, and a status page of our own.
+- C. An address of the module's own, and a status page hosted outside.
+- *Decided, as recommended: A.* Open: the address, and the provider. Nothing is
+  bought.
