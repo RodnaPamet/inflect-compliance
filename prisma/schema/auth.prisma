@@ -720,6 +720,8 @@ model Tenant {
   pmMentions                Mention[]
   // A12e: each member's notification preferences.
   pmNotificationPreferences PmNotificationPreference[]
+  // 8.2: who is past My Work's first steps.
+  pmFirstStepsEnds          FirstStepsEnd[]
   // A38a: comment by email.
   pmEmailCommentAddresses   EmailCommentAddress[]
   pmInboundCommentEmails    InboundCommentEmail[]
@@ -1441,6 +1443,8 @@ model TenantMembership {
   pmWatchedPages      PageWatcher[]        @relation("PmPageWatcherMember")
   // A12e: this member's choices of what the PM module tells them.
   pmNotificationPreferences PmNotificationPreference[] @relation("PmNotificationPreferenceMember")
+  // 8.2: this member is past My Work's first steps.
+  pmFirstStepsEnds          FirstStepsEnd[]            @relation("PmFirstStepsEndMember")
   // A38a: the addresses this member replies to PM comments at.
   pmEmailCommentAddresses   EmailCommentAddress[]      @relation("PmEmailCommentAddressMember")
   // A38b: this member's own Slack users.

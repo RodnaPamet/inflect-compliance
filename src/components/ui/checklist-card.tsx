@@ -24,8 +24,11 @@
  *   - The card shows a progress count ("3 of 5 complete") in the
  *     header. When all steps are done, the card collapses to a
  *     success state.
- *   - CTAs render as inline `<Button>` so they pick up R11-PR4's
- *     press-feedback microinteraction automatically.
+ *   - A CTA is an inline `<Button>`, or a link that looks like one when
+ *     it names an `href`: a step that lives on another page can be
+ *     opened in a new tab like any other link.
+ *   - Every word is the caller's (`progressLabel`, `doneLabel`): the
+ *     defaults are English and stand only where a caller passes none.
  *
  * Pairs with `<EmptyState>` for empty-tenant flows: EmptyState
  * shows "you have no data yet"; ChecklistCard shows "here's how to
@@ -36,8 +39,10 @@ import { cn } from '@inflect/ui/lib/cn';
 import { AppIcon } from '@/components/icons/AppIcon';
 import { Card } from '@/components/ui/card';
 import { Heading } from '@/components/ui/typography';
+import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { Button } from './button';
+import { buttonVariants } from './button-variants';
 
 export interface ChecklistStep {
     /** Unique identifier — used for keying + data-testid. */
@@ -48,7 +53,7 @@ export interface ChecklistStep {
     description?: ReactNode;
     /** Whether this step has been completed. */
     done: boolean;
-    /** Optional CTA — renders as a small Button next to the step. */
+    /** Optional CTA — a small Button next to the step, or a link with its look when `href` is set. */
     action?: {
         label: string;
         href?: string;
@@ -65,6 +70,16 @@ export interface ChecklistCardProps {
     steps: ChecklistStep[];
     /** Optional override for the "all done" copy. */
     completedLabel?: string;
+    /** Optional override for the count in the header ("1 of 3"), for a translated caller. */
+    progressLabel?: string;
+    /** Read out after a done step's label, whose tick and line-through are only seen. */
+    doneLabel?: string;
+    /** The title's element, where the page's outline needs another than `h3`. */
+    headingAs?: 'h2' | 'h3';
+    /** Optional control beside the count, such as a close button. */
+    headerAction?: ReactNode;
+    /** Optional content under the steps. */
+    footer?: ReactNode;
     /** Forwarded to outer wrapper. */
     className?: string;
     /** Forwarded to outer wrapper for E2E selectors. */
@@ -76,6 +91,11 @@ export function ChecklistCard({
     description,
     steps,
     completedLabel = 'All set — you\'re ready to roll.',
+    progressLabel,
+    doneLabel,
+    headingAs = 'h3',
+    headerAction,
+    footer,
     className,
     'data-testid': dataTestId = 'checklist-card',
 }: ChecklistCardProps) {
@@ -89,9 +109,9 @@ export function ChecklistCard({
             data-testid={dataTestId}
             data-checklist-complete={allDone ? 'true' : 'false'}
         >
-            <div className="flex items-start justify-between gap-default mb-4">
-                <div>
-                    <Heading level={3} className="text-base">
+            <div className="flex flex-col gap-tight mb-4 sm:flex-row sm:items-start sm:justify-between sm:gap-default">
+                <div className="min-w-0">
+                    <Heading level={3} as={headingAs} className="text-base">
                         {title}
                     </Heading>
                     {description && (
@@ -100,12 +120,15 @@ export function ChecklistCard({
                         </p>
                     )}
                 </div>
-                <span
-                    className="text-xs text-content-muted whitespace-nowrap font-mono tabular-nums"
-                    data-testid={`${dataTestId}-progress`}
-                >
-                    {completed} of {total}
-                </span>
+                <div className="flex shrink-0 items-center justify-between gap-tight">
+                    <span
+                        className="text-xs text-content-muted whitespace-nowrap font-mono tabular-nums"
+                        data-testid={`${dataTestId}-progress`}
+                    >
+                        {progressLabel ?? `${completed} of ${total}`}
+                    </span>
+                    {headerAction}
+                </div>
             </div>
 
             {allDone ? (
@@ -114,7 +137,7 @@ export function ChecklistCard({
                     {completedLabel}
                 </p>
             ) : (
-                <ul className="space-y-tight" role="list">
+                <ul className="space-y-default sm:space-y-tight" role="list">
                     {steps.map((step) => (
                         <li
                             key={step.id}
@@ -136,37 +159,52 @@ export function ChecklistCard({
                                     size={12}
                                 />
                             </span>
-                            <div className="flex-1 min-w-0">
-                                <span
-                                    className={cn(
-                                        'text-sm block',
-                                        step.done
-                                            ? 'text-content-muted line-through'
-                                            : 'text-content-default',
-                                    )}
-                                >
-                                    {step.label}
-                                </span>
-                                {step.description && (
-                                    <span className="text-xs text-content-subtle mt-0.5 block">
-                                        {step.description}
+                            {/* On a phone the CTA stands under the words, which would get a sliver beside it. */}
+                            <div className="flex min-w-0 flex-1 flex-col items-start gap-tight sm:flex-row sm:gap-compact">
+                                <div className="min-w-0 sm:flex-1">
+                                    <span
+                                        className={cn(
+                                            'text-sm block',
+                                            step.done
+                                                ? 'text-content-muted line-through'
+                                                : 'text-content-default',
+                                        )}
+                                    >
+                                        {step.label}
+                                        {step.done && doneLabel && <span className="sr-only"> {doneLabel}</span>}
                                     </span>
+                                    {step.description && (
+                                        <span className="text-xs text-content-subtle mt-0.5 block">
+                                            {step.description}
+                                        </span>
+                                    )}
+                                </div>
+                                {step.action && !step.done && (
+                                    step.action.href ? (
+                                        <Link
+                                            href={step.action.href}
+                                            className={buttonVariants({ variant: 'secondary', size: 'sm' })}
+                                            data-testid={`${dataTestId}-step-${step.id}-action`}
+                                        >
+                                            {step.action.label}
+                                        </Link>
+                                    ) : (
+                                        <Button
+                                            variant="secondary"
+                                            size="sm"
+                                            onClick={step.action.onClick}
+                                            data-testid={`${dataTestId}-step-${step.id}-action`}
+                                        >
+                                            {step.action.label}
+                                        </Button>
+                                    )
                                 )}
                             </div>
-                            {step.action && !step.done && (
-                                <Button
-                                    variant="secondary"
-                                    size="sm"
-                                    onClick={step.action.onClick}
-                                    data-testid={`${dataTestId}-step-${step.id}-action`}
-                                >
-                                    {step.action.label}
-                                </Button>
-                            )}
                         </li>
                     ))}
                 </ul>
             )}
+            {footer}
         </Card>
     );
 }

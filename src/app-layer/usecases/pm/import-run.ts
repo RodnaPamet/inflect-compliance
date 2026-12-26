@@ -102,6 +102,7 @@ import {
     type PlannedComment,
     type PlannedItem,
 } from './import-csv-plan';
+import { noteFirstItemOf } from './first-item';
 import { CsvFileRefused, csvFileExists, deleteCsvFile, readCsvRecords } from './import-csv-source';
 import { importFailureOf, issueAttachmentsChunk, issueDryRun, issueItemAdapter, issueProjectExtrasInTx, issueRelationsChunk, type IssueSource } from './import-issue-run';
 import { JIRA_SOURCE } from './import-jira-run';
@@ -900,6 +901,10 @@ async function completeImport(ctx: RequestContext, row: WorkImportRow): Promise<
         );
         if (!ok) return null;
         const outcome = parseOutcome(locked.outcomeCountsJson);
+        // The project held nothing when the import began: its items may be the workspace's first (8.2).
+        if (cursor?.projectId && cursor.sortBase === null && countOf(outcome?.counts, 'WORK_ITEM', 'CREATED') > 0) {
+            noteFirstItemOf(db, ctx, cursor.projectId, 'import');
+        }
         await logEvent(db, ctx, {
             action: 'WORK_IMPORT_COMPLETED',
             entityType: 'WorkImport',
