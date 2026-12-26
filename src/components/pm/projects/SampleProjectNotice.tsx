@@ -3,11 +3,11 @@
 /**
  * What a sample project's own page says above its items (Islestone module 8.2):
  * that it is a sample, and, for whoever may delete projects, the button that
- * deletes it. No other project has the button on a page; the sample does,
- * because it is there to be thrown away.
+ * deletes it. Another project is deleted in the settings, its key typed (f5); the
+ * sample has the button here too, because it is there to be thrown away.
  *
  * It is the ordinary delete: a project is kept for 30 days and can be brought
- * back until then (`usecases/pm/work-item-purge.ts`), which the dialog says.
+ * back until then (Settings → Projects → Deleted), which the dialog says.
  */
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
