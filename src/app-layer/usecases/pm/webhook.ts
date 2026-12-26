@@ -82,7 +82,7 @@ function toData(row: WebhookRow | WebhookRowWithUrl, opts: { withUrl?: boolean }
         urlMasked: url ? maskWebhookUrl(url) : `https://${row.urlHost}/…`,
         ...(opts.withUrl && url ? { url } : {}),
         eventNames: [...row.eventNames],
-        project: row.project ? { id: row.project.id, name: row.project.name, keyPrefix: row.project.keyPrefix } : null,
+        project: row.project ? { id: row.project.id, name: row.project.name, keyPrefix: row.project.keyPrefix, ...(row.project.isPrivate ? { isPrivate: true } : {}) } : null,
         status: row.status,
         heldAt: row.heldAt?.toISOString() ?? null,
         holdReason: row.holdReason,

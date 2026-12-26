@@ -199,6 +199,7 @@ export async function listOpenIntakeForms(ctx: RequestContext): Promise<OpenInta
                     projectId: f.projectId,
                     projectName: p.name,
                     projectKeyPrefix: p.keyPrefix,
+                    ...(p.isPrivate ? { isPrivate: true } : {}),
                     name: f.name,
                     definition: readDefinition(f.definitionJson),
                     definitionVersion: f.definitionVersion,
