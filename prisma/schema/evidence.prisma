@@ -156,6 +156,7 @@ model FileRecord {
   // #6286 — evidence uploaded into an external NIS2 assessment.
   nis2ExternalAssessmentFiles     Nis2ExternalAssessmentFile[]
   nis2ExternalAssessmentArchives  Nis2ExternalAssessmentArchive[]
+  archiveImports                  ArchiveImport[]
   // Infleqt Audit 3b — a file a Client uploaded to an evidence request.
   auditEvidenceRequestClientItems AuditEvidenceRequestClientItem[]
   auditEvidenceRequestTemplates   AuditEvidenceRequestTemplate[]
@@ -248,6 +249,68 @@ model StoredUpload {
   /// The daily sweep: idle, left at finishing, and ended with bytes to remove.
   @@index([status, expiresAt])
   @@index([storeClearedAt, endedAt])
+  @@schema("public")
+}
+
+/// One ZIP archive being unpacked into records, from the file's arrival to its
+/// last entry (`services/archive-import.ts`). The job works through the entries
+/// in the directory's order and moves `nextEntry` on in the transaction that
+/// records each, so one that died goes on where it stopped.
+///
+///   WAITING ──► RUNNING ──► DONE | FAILED
+///      └────────────────────► FAILED
+///
+/// The trigger `archive_import_one_way` holds the arrows.
+model ArchiveImport {
+  id                  String      @id @default(cuid())
+  tenantId            String
+  /// EVIDENCE or NIS2_EXTERNAL: a CHECK holds the list, `ARCHIVE_IMPORT_KINDS` its twin.
+  importKind          String
+  /// The row of the assessment's archive (NIS2_EXTERNAL), which keeps the file itself.
+  targetId            String?
+  /// NULL once the starter's account is erased; the import is then ended and removed.
+  startedByUserId     String?
+  /// The API key it was started with: the job runs as that key and its person.
+  apiKeyId            String?
+  /// The archive of an EVIDENCE import. Let go of, and deleted, in the transaction that ends it.
+  archiveFileRecordId String?
+  /// The archive's own file name, for the person's list.
+  archiveName         String
+  /// What every file of the archive is given (control, folder, category, retention), as JSON.
+  importOptions       String?
+  status              String      @default("WAITING")
+  failureCode         String?
+  /// Files the archive lists; NULL until its directory was read.
+  entryCount          Int?
+  /// Every entry before this one is settled.
+  nextEntry           Int         @default(0)
+  importedCount       Int         @default(0)
+  skippedCount        Int         @default(0)
+  erroredCount        Int         @default(0)
+  /// What became of the entries, as JSON: the ones left out, or all of them.
+  reportJson          String?
+  /// The record of the last entry taken in, whose follow-up a new run repeats.
+  lastRecordId        String?
+  /// The object the current entry is being unpacked to: named before its first byte, so a run that died leaves nothing nameless.
+  entryPathKey        String?     @unique
+  entryStorage        String?
+  /// Faults since `nextEntry` last moved.
+  faults              Int         @default(0)
+  /// A job holds the import until then, and moves it on while it works.
+  workingUntil        DateTime?
+  endedAt             DateTime?
+  createdAt           DateTime    @default(now())
+  updatedAt           DateTime    @updatedAt
+  tenant              Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  startedBy           User?       @relation("ArchiveImportStarter", fields: [startedByUserId], references: [id], onDelete: SetNull)
+  archiveFile         FileRecord? @relation(fields: [archiveFileRecordId, tenantId], references: [id, tenantId], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([tenantId, archiveFileRecordId])
+  @@unique([tenantId, importKind, targetId])
+  @@index([tenantId, startedByUserId, createdAt])
+  /// The turn, and the daily sweep.
+  @@index([status, workingUntil])
+  @@index([endedAt])
   @@schema("public")
 }
 

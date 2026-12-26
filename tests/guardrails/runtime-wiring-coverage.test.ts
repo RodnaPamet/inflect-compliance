@@ -189,7 +189,8 @@ const ON_DEMAND_JOBS: Readonly<Record<string, string>> = {
     'subflow-dispatch': 'automation engine internal sub-flow fan-out',
     'key-rotation': 'admin-triggered master-KEK rotation sweep (API)',
     'tenant-dek-rotation': 'admin-triggered per-tenant DEK rotation sweep (API)',
-    'evidence-import': 'user-triggered evidence import from a connected source',
+    'evidence-import': 'dispatched by askToImport (services/archive-import-start.ts) once the archive is stored, when its page '
+        + 'looks at one that went quiet, and by the daily data-lifecycle sweep.',
     'vendor-renewal-check': 'on-demand vendor renewal check',
     'health-check': 'liveness probe / on-demand diagnostic',
     'deadline-monitor': 'on-demand deadline recompute (superseded on cron by incident-notification-deadlines)',
@@ -208,7 +209,7 @@ const ON_DEMAND_JOBS: Readonly<Record<string, string>> = {
         + 'file has arrived, when its page looks at one left unfinished, and by the daily data-lifecycle sweep.',
     'nis2-external-unpack': 'dispatched by addNis2ExternalAssessmentFiles '
         + '(usecases/nis2-external-assessment.ts) after an archive row commits: one ZIP uploaded into an '
-        + 'external NIS2 assessment is unpacked when it is uploaded, never on a schedule.',
+        + 'external NIS2 assessment is unpacked when it is uploaded, or asked for again by the daily data-lifecycle sweep.',
     'knowledge-index': 'dispatched by enqueueKnowledgeIndex (app-layer/jobs/knowledge-index-enqueue.ts), the '
         + 'job\'s only enqueue site, which a source\'s write path calls after its transaction '
         + 'commits (an approved PolicyVersion: decidePolicyApproval, and a policy\'s soft delete '

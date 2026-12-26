@@ -38,6 +38,7 @@ import {
     IntegrationRateLimitedError,
 } from '@/app-layer/integrations/http-resilience';
 import { recordQueueRetryBypass } from '@/lib/observability/integration-metrics';
+import type { ArchiveImportRun } from '../services/archive-import';
 import type { JobName, JobPayload, JobRunResult, NamesEveryField } from './types';
 import { MODULE_POLICY_REVISION, moduleOfJobName } from '@/lib/modules/gate';
 import { readModuleJobAdmission } from '@/lib/server/module-grants.server';
@@ -599,6 +600,12 @@ executorRegistry.register('data-lifecycle', async (payload) => {
         ? null
         : await (await import('../services/stored-upload-sweep')).sweepStoredUploads({ tenantId: payload.tenantId });
 
+    // ZIP imports the same way: ones whose job was lost asked for again, ones
+    // that could not be finished ended, and old rows dropped.
+    const archiveImports = payload.dryRun
+        ? null
+        : await (await import('../services/archive-import-sweep')).sweepArchiveImports({ tenantId: payload.tenantId });
+
     // Step 5c (#4166) — what Inflect created in customers' Anthropic
     // workspaces. The OPEN clean-ups (a removed connection, a DSAR erasure)
     // are retried with the disabled connection's key until done, or ABANDONED
@@ -709,6 +716,7 @@ executorRegistry.register('data-lifecycle', async (payload) => {
             agentVisitPurge, retentionResults, tenantPurge, managedAgentsCleanup, codeSandboxes, workIqTokensExpired, workIqToolListsExpired,
             fileReleases,
             storedUploads,
+            archiveImports,
             heldKeyRotations,
         },
         // Reported last: a row that failed held back no other row and no later step.
@@ -2423,44 +2431,26 @@ executorRegistry.register('control-test-runner', async (payload) => {
     return controlTestRunnerExecutor(payload);
 });
 
-// ── evidence-import (Epic 43.3) ──────────────────────────────────────
-//
-// One job invocation per uploaded ZIP. The HTTP layer stages the
-// archive under `temp/<tenantId>/...` and enqueues this job; the
-// worker streams the archive, runs the safety guards, and creates
-// individual evidence rows via `uploadEvidenceFile`. See
-// `evidence-import.ts` for the full safety bound + cleanup flow.
+/** What a ZIP import's run was: how it ended, and when to ask again when it only waits. */
+function archiveImportResult(name: 'evidence-import' | 'nis2-external-unpack', startedAt: string, startMs: number, r: ArchiveImportRun): JobRunResult {
+    const result = makeResult(
+        name, startedAt, startMs, r.entries, r.imported, r.leftOut, { ...r, status: r.outcome },
+        r.outcome === 'FAILED' ? { status: 'ERROR', errorMessage: `${name}: ${r.failureCode}`, noRetry: true } : undefined,
+    );
+    return r.waitMs === undefined ? result : { ...result, putBackMs: r.waitMs };
+}
 
-executorRegistry.register('evidence-import', async (payload, ctx) => {
+// evidence-import (Epic 43.3): one ZIP unpacked into evidence, a file at a
+// time. On demand, enqueued once the archive is stored. How it stands is on the
+// import's row, which its page reads. A refusal is recorded there and is an
+// ERROR no retry would change; a fault throws, and the queue tries again. One
+// whose turn has not come, or is over, goes back to the queue.
+executorRegistry.register('evidence-import', async (payload) => {
     const startedAt = new Date().toISOString();
     const startMs = performance.now();
     const { runEvidenceImport } = await import('./evidence-import');
-    const r = await runEvidenceImport(payload, async (progress) => {
-        // Forward live counters to the BullMQ progress channel so the
-        // GET /evidence/imports/:jobId status endpoint can show
-        // mid-flight progress instead of waiting for completion.
-        if (ctx?.updateProgress) {
-            await ctx.updateProgress(progress);
-        }
-    });
-    return makeResult(
-        'evidence-import',
-        startedAt,
-        startMs,
-        r.totalEntries,
-        r.extracted,
-        r.skipped + r.errored,
-        {
-            tenantId: r.tenantId,
-            extracted: r.extracted,
-            skipped: r.skipped,
-            errored: r.errored,
-            evidenceIds: r.evidenceIds,
-            skipReasons: r.skipReasons,
-            firstError: r.firstError,
-            jobRunId: r.jobRunId,
-        },
-    );
+    // The payload whole: one queued by an earlier version names its archive instead of an import.
+    return archiveImportResult('evidence-import', startedAt, startMs, await runEvidenceImport({ ...payload, tenantId: payload.tenantId }));
 });
 
 // SP-3 — SharePoint delta sync (one connection).
@@ -3108,35 +3098,14 @@ executorRegistry.register('stored-upload-finish', async (payload) => {
 });
 
 // nis2-external-unpack (#6294): one ZIP uploaded into an external NIS2
-// assessment, opened and its documents taken in. On demand — enqueued after the
-// archive's row commits — and worker only. FAILED is an ERROR naming its reason,
-// never retried: the reason and every entry are on the archive's row.
+// assessment, opened and its documents taken in, by the engine and with the
+// endings of `evidence-import`. The reason and every entry are on the archive's row.
 executorRegistry.register('nis2-external-unpack', async (payload) => {
     const startedAt = new Date().toISOString();
     const startMs = performance.now();
     const { runNis2ExternalUnpackJob } = await import('./nis2-external-unpack');
-    const forwarded: NamesEveryField<JobPayload<'nis2-external-unpack'>> = {
-        tenantId: payload.tenantId,
-        archiveId: payload.archiveId,
-        requestId: payload.requestId,
-    };
-    const r = await runNis2ExternalUnpackJob(forwarded);
-    return makeResult(
-        'nis2-external-unpack',
-        startedAt,
-        startMs,
-        r.entries,
-        r.added,
-        r.duplicates + r.refused,
-        { ...r, status: r.outcome },
-        r.outcome === 'FAILED'
-            ? {
-                  status: 'ERROR',
-                  errorMessage: `nis2-external-unpack: FAILED${r.reason ? ` (${r.reason})` : ''}`,
-                  noRetry: true,
-              }
-            : undefined,
-    );
+    const forwarded: NamesEveryField<JobPayload<'nis2-external-unpack'>> = { tenantId: payload.tenantId, archiveId: payload.archiveId };
+    return archiveImportResult('nis2-external-unpack', startedAt, startMs, await runNis2ExternalUnpackJob(forwarded));
 });
 
 // nis2-external-evaluate (#6288): one evaluation run of an external NIS2

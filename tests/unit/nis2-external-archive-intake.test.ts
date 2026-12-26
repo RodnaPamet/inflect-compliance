@@ -10,6 +10,9 @@ jest.mock('@/app-layer/jobs/queue', () => ({ enqueue: jest.fn() }));
 jest.mock('@/app-layer/events/audit', () => ({ logEvent: jest.fn(async () => undefined) }));
 jest.mock('@/lib/db-context', () => ({ runInTenantContext: jest.fn() }));
 
+import { readFileSync } from 'fs';
+import { join } from 'path';
+import { NIS2_ARCHIVE_REASONS } from '@/app-layer/services/nis2-external-unpack';
 import { addNis2ExternalAssessmentFiles, isZipUpload } from '@/app-layer/usecases/nis2-external-assessment';
 import { storeUpload } from '@/app-layer/services/stored-upload';
 import { enqueue } from '@/app-layer/jobs/queue';
@@ -131,5 +134,13 @@ describe('addNis2ExternalAssessmentFiles with an archive', () => {
         await addNis2ExternalAssessmentFiles(admin(), 'assess-1', [new File(['PK'], 'e.zip', { type: 'application/zip' })]);
 
         expect(archives[0]).toMatchObject({ status: 'FAILED', statusReason: 'ENQUEUE_FAILED' });
+    });
+});
+
+describe('what became of an archive is said in words, in both languages', () => {
+    it.each(['en', 'bg'])('%s: every reason of an external NIS2 assessment', (locale) => {
+        const messages = JSON.parse(readFileSync(join(__dirname, '../../messages', `${locale}.json`), 'utf8')) as { audits: { nis2External: { reason: Record<string, string> } } };
+        expect(NIS2_ARCHIVE_REASONS.length).toBeGreaterThan(20);
+        expect(NIS2_ARCHIVE_REASONS.filter((code) => !messages.audits.nis2External.reason[code])).toEqual([]);
     });
 });

@@ -1601,6 +1601,7 @@ api	evidence/bulk/approve	POST	ADMIT	ADMIT	ADMIT
 api	evidence/bulk/assign	POST	ADMIT	ADMIT	ADMIT
 api	evidence/bulk/delete	POST	ADMIT	ADMIT	ADMIT
 api	evidence/files/[fileId]/download	GET	ADMIT	ADMIT	ADMIT
+api	evidence/imports	GET	ADMIT	ADMIT	ADMIT
 api	evidence/imports	POST	ADMIT	ADMIT	ADMIT
 api	evidence/imports/[jobId]	GET	ADMIT	ADMIT	ADMIT
 api	evidence/metrics	GET	ADMIT	ADMIT	ADMIT

@@ -232,6 +232,7 @@ describe('what an entry may be', () => {
         ['a link', { name: 'link.pdf', body: '/etc/passwd', madeBy: 3, attributes: (0o120777 << 16) >>> 0 }, { refused: 'not-a-file' }],
         ['an encrypted file', { name: 'secret.pdf', body: 'x', encrypted: true }, { refused: 'encrypted' }],
         ['a packing it cannot undo', { name: 'old.pdf', body: 'x', method: 9 }, { refused: 'unknown-compression' }],
+        ['an archive inside the archive', { name: 'more/inner.ZIP', body: 'x' }, { refused: 'nested-archive' }],
         ['a bomb', { name: 'zeros.pdf', body: Buffer.alloc(3 * MIB) }, { refused: 'zip-bomb-ratio' }],
     ])('%s', async (_label, part, expected) => {
         expect(await judged(part)).toEqual(expected);

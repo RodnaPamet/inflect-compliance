@@ -76,6 +76,8 @@ const EXCLUDED_MODELS = new Set([
     // A file being sent in pieces: working state, touched by every request for part addresses. The record the file becomes
     // has the entries every upload has.
     'StoredUpload',
+    // A ZIP being unpacked, written at every file of it. The records it makes have the entries every upload has.
+    'ArchiveImport',
 ]);
 
 /**

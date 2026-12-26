@@ -66,9 +66,9 @@ On **{{ui:audits.nis2External.tabEvidence}}**, drop the files on **{{ui:audits.n
 
 ### Upload a ZIP
 
-You can also drop the client's folder as one ZIP. The archive is stored, then unpacked in the background. Each PDF, Word, text or CSV file in it joins the table as a document of its own, named by its path in the archive, and is checked exactly as a file uploaded on its own. Other files are not taken: images and spreadsheets, an archive inside the archive (upload it on its own), and anything that looks unsafe. The archive's entry in **{{ui:audits.nis2External.archive.heading}}** lists each with the reason.
+You can also drop the client's folder as one ZIP. The archive is stored, then unpacked in the background. Each PDF, Word, text or CSV file in it joins the table as a document of its own, named by its path in the archive, and is checked exactly as a file uploaded on its own. Other files are not taken: images and spreadsheets, an archive inside the archive (upload it on its own), a file locked with a password, and anything that looks unsafe. The archive's entry in **{{ui:audits.nis2External.archive.heading}}** lists each with the reason.
 
-An archive holds at most 1,000 files and 500 MB once unpacked; split a larger one. If nothing in it could be taken, it is shown as **{{ui:audits.nis2External.archive.status.FAILED}}**, never as an empty success. The assessment's limit of 500 documents counts the files taken from archives.
+An archive holds at most 1,000 files, and at most 1 TB once unpacked; split a larger one. If nothing in it could be taken, it is shown as **{{ui:audits.nis2External.archive.status.FAILED}}**, never as an empty success. An archive that failed can be uploaded again. The assessment's limit of 500 documents counts the files taken from archives.
 
 ### Evaluate the evidence
 

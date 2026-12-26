@@ -89,6 +89,54 @@ when the disk is full.
 With a bucket the browser sends each part to the bucket, so the bucket needs a
 CORS rule that allows `PUT` from the product's own addresses.
 
+### ZIP archives
+
+A ZIP is imported without ever being held in memory or written out whole. The
+reader (`src/lib/archive/zip-reader.ts`) reads the archive's list of files from
+its end, ZIP64 included, and then one file at a time as a stream, with ranged
+reads that both stores answer. Each file goes to the store as it is unpacked and
+is hashed on the way.
+
+| Way in | Archive | Becomes |
+|---|---|---|
+| `POST /evidence/imports` | up to 25 MB, in the request | evidence |
+| `POST /uploads`, purpose `EVIDENCE_ARCHIVE` | any size, in pieces | evidence |
+| `POST /audits/nis2-gap/external/:id/files` | up to 25 MB, in the request | documents of the assessment |
+| `POST /uploads`, purpose `NIS2_EXTERNAL_ARCHIVE` | any size, in pieces | documents of the assessment |
+
+All four make one row of `ArchiveImport`, and one job unpacks it
+(`services/archive-import.ts`). An upload in pieces makes the row in the
+transaction that ends the upload, so its archive is imported once. What each kind
+of import may hold and what a file of it becomes are in
+`services/archive-import-rules.ts` and `services/nis2-external-unpack.ts`.
+
+**Refused before anything is unpacked**, with a reason
+(`ARCHIVE_IMPORT_FAILURES`): a file that is no ZIP, an archive with no files, one
+of more than 10,000 files (1,000 for an assessment), one that says it unpacks to
+more than 1 TiB, one whose files share the same packed bytes, and one the local
+disk has no room for. The free-room rule of uploads holds here too, and is asked
+again before every file.
+
+**Left out one by one**, each with a reason (`ENTRY_SKIPS`, `ENTRY_ERRORS`): an
+unsafe path, a link, a file with a password, an archive inside the archive, a type
+that is not taken, one packed more than 100:1, an empty one, an earlier file of the
+same path, and one whose bytes do not match the archive's own checksum. A file
+that turns out larger than the archive said stops the import: what came before it
+is kept.
+
+**One archive is unpacked at a time in the whole deployment**, for five minutes a
+turn, and then goes behind the others that wait. The row says which file is next,
+and moves on in the transaction that records a file. The key a file is unpacked to
+is written on the row before its first byte. So a job that died goes on with the
+file it was at: none is lost, none is added twice, and no bytes are left without a
+name. The starter's membership, permission and target are asked before the archive
+is opened, before a file once a minute has passed, and inside every recording.
+
+An evidence archive is deleted when its import ends, however it ends. An
+assessment keeps its archives. The daily `data-lifecycle` job asks again for an
+import whose job was lost, ends one that did not finish in a week, and deletes
+rows 30 days after they ended.
+
 **A new purpose** is a name in `STORED_UPLOAD_PURPOSES` and in the CHECK
 `StoredUpload_purpose_known`, its rules in `services/stored-upload-purposes.ts`
 (whether the type is accepted, who may, how it is recorded, what follows), and a

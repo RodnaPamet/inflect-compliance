@@ -106,7 +106,15 @@ export type ArchiveEntryRefusalCode =
     | 'ZIP_BOMB_RATIO'
     /** An archive inside the archive. Only one level is unpacked. */
     | 'NESTED_ARCHIVE'
-    /** The entry could not be inflated. */
+    /** A link or another thing that is no file. */
+    | 'NOT_A_FILE'
+    /** Locked with a password. */
+    | 'ENCRYPTED'
+    /** Packed in a way only a few tools can undo. */
+    | 'UNKNOWN_COMPRESSION'
+    /** A later entry of the archive has the same path, and is the one taken. */
+    | 'DUPLICATE_NAME'
+    /** Its bytes are not what the archive says they are. */
     | 'ENTRY_UNREADABLE';
 
 /** One entry of an unpacked archive, by its path inside the archive. */
@@ -353,11 +361,12 @@ export async function addNis2ExternalAssessmentFiles(
         const originalName = displayName(file);
         if (isZipUpload(file)) {
             const staged = await stageArchive(ctx, assessmentId, file, originalName);
-            if (staged.kind === 'staged') {
+            if (staged.kind === 'refused') result.refused.push({ originalName, code: staged.code });
+            else if (staged.kind === 'duplicate') result.duplicates.push({ originalName });
+            else {
                 result.archives.push({ id: staged.id, originalName });
                 toUnpack.push(staged.id);
-            } else if (staged.kind === 'duplicate') result.duplicates.push({ originalName });
-            else result.refused.push({ originalName, code: staged.code });
+            }
             continue;
         }
         const outcome = await takeNis2ExternalAssessmentFile(ctx, assessmentId, file, originalName);
@@ -374,7 +383,7 @@ export async function addNis2ExternalAssessmentFiles(
         await enqueueNis2ExternalExtraction(ctx, fileId);
     }
     for (const archiveId of toUnpack) {
-        await enqueueUnpack(ctx, archiveId);
+        await enqueueNis2ExternalUnpack(ctx, archiveId);
     }
     return result;
 }
@@ -490,7 +499,7 @@ async function stageArchive(
     assessmentId: string,
     file: File,
     originalName: string,
-): Promise<{ kind: 'staged'; id: string } | { kind: 'duplicate' } | { kind: 'refused'; code: UploadRefusalCode }> {
+): Promise<{ kind: 'staged' | 'duplicate'; id: string } | { kind: 'refused'; code: UploadRefusalCode }> {
     if (file.size === 0) return { kind: 'refused', code: 'EMPTY_FILE' };
     // Browsers name a ZIP several ways (application/x-zip-compressed on
     // Windows, nothing at all elsewhere); it is stored under the one name the
@@ -502,39 +511,54 @@ async function stageArchive(
     } catch (err) {
         return { kind: 'refused', code: storeRefusalCode(err, assessmentId) };
     }
-    return runInTenantContext(ctx, async (db) => {
-        if (!(await FileRepository.holdForAttach(db, ctx.tenantId, [stored.fileRecordId]))) {
-            return { kind: 'refused' as const, code: 'STORE_FAILED' as const };
-        }
-        const already = await db.nis2ExternalAssessmentArchive.findFirst({
-            where: { tenantId: ctx.tenantId, assessmentId, fileRecordId: stored.fileRecordId },
-            select: { id: true },
-        });
-        if (already) return { kind: 'duplicate' as const };
-        const row = await db.nis2ExternalAssessmentArchive.create({
-            data: {
-                tenantId: ctx.tenantId,
-                assessmentId,
-                fileRecordId: stored.fileRecordId,
-                originalName,
-                uploadedById: ctx.userId,
-            },
-            select: { id: true },
-        });
-        await logEvent(db, ctx, {
-            action: 'NIS2_EXTERNAL_ASSESSMENT_ARCHIVE_ADDED',
-            entityType: 'Nis2ExternalAssessment',
-            entityId: assessmentId,
-            detailsJson: {
-                category: 'custom',
-                event: 'nis2_external_assessment_archive_added',
-                archiveId: row.id,
-                fileRecordId: stored.fileRecordId,
-                sizeBytes: stored.sizeBytes,
-            },
-        });
-        return { kind: 'staged' as const, id: row.id };
+    return runInTenantContext(ctx, (db) => recordNis2ExternalArchiveInTx(db, ctx, assessmentId, stored, originalName));
+}
+
+/** Write a stored archive's row, unless the assessment already took an archive of those bytes, in the caller's transaction. */
+export async function recordNis2ExternalArchiveInTx(
+    db: PrismaTx,
+    ctx: RequestContext,
+    assessmentId: string,
+    stored: { fileRecordId: string; sizeBytes: number },
+    originalName: string,
+): Promise<{ kind: 'staged' | 'duplicate'; id: string } | { kind: 'refused'; code: 'STORE_FAILED' }> {
+    if (!(await FileRepository.holdForAttach(db, ctx.tenantId, [stored.fileRecordId]))) {
+        return { kind: 'refused', code: 'STORE_FAILED' };
+    }
+    const already = await db.nis2ExternalAssessmentArchive.findFirst({
+        // One that could not be unpacked may be uploaded again.
+        where: { tenantId: ctx.tenantId, assessmentId, fileRecordId: stored.fileRecordId, status: { not: 'FAILED' } },
+        select: { id: true },
     });
+    if (already) return { kind: 'duplicate', id: already.id };
+    const row = await db.nis2ExternalAssessmentArchive.create({
+        data: {
+            tenantId: ctx.tenantId,
+            assessmentId,
+            fileRecordId: stored.fileRecordId,
+            originalName,
+            uploadedById: ctx.userId,
+        },
+        select: { id: true },
+    });
+    await logEvent(db, ctx, {
+        action: 'NIS2_EXTERNAL_ASSESSMENT_ARCHIVE_ADDED',
+        entityType: 'Nis2ExternalAssessment',
+        entityId: assessmentId,
+        detailsJson: {
+            category: 'custom',
+            event: 'nis2_external_assessment_archive_added',
+            archiveId: row.id,
+            fileRecordId: stored.fileRecordId,
+            sizeBytes: stored.sizeBytes,
+        },
+    });
+    return { kind: 'staged', id: row.id };
+}
+
+/** The archive's own job, so a second ask while one waits or runs adds none. */
+export function unpackJobId(archiveId: string): string {
+    return `nis2-external-unpack-${archiveId}`;
 }
 
 /**
@@ -542,13 +566,9 @@ async function stageArchive(
  * archive behind that nothing will ever unpack: it is marked FAILED with
  * `ENQUEUE_FAILED`, and uploading it again stages it afresh.
  */
-async function enqueueUnpack(ctx: RequestContext, archiveId: string): Promise<void> {
+export async function enqueueNis2ExternalUnpack(ctx: RequestContext, archiveId: string): Promise<void> {
     try {
-        await enqueue('nis2-external-unpack', {
-            tenantId: ctx.tenantId,
-            archiveId,
-            requestId: ctx.requestId,
-        });
+        await enqueue('nis2-external-unpack', { tenantId: ctx.tenantId, archiveId }, { jobId: unpackJobId(archiveId) });
     } catch (err) {
         logger.error('nis2-external: enqueueing an archive unpack failed', {
             component: 'nis2-external-assessment',

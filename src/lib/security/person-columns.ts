@@ -323,6 +323,7 @@ export const NOT_PERSON_COLUMNS: Readonly<Record<string, string>> = {
     'FileUpload.fileName': 'An uploaded file name (Islestone module A31a); encrypted at rest.',
     'FileRecord.originalName': 'An uploaded file name.',
     'StoredUpload.originalName': 'An uploaded file name.',
+    'ArchiveImport.archiveName': 'An uploaded archive name.',
     'Nis2ExternalAssessmentFile.originalName': 'An uploaded file name (#6287).',
     'Nis2ExternalAssessmentArchive.originalName': 'An uploaded archive name (#6294).',
 };

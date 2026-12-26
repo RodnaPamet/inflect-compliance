@@ -60,16 +60,14 @@ function recordersThatDoNotAsk(rel: string, text: string, records = RECORDS): { 
 /** Recorders handed stored bytes inside their caller's transaction. */
 const HANDED_ON = /#\w+InTx$/;
 
-/** Recorders of a person's file that do not ask, and why that lets nothing in. */
-const DOES_NOT_ASK: Readonly<Record<string, string>> = {
-    'src/app/api/t/[tenantSlug]/evidence/imports/route.ts#POST':
-        'the staged ZIP of an import: no evidence record holds it, so nobody can download it, and each file in it goes through uploadEvidenceFile, which asks',
-};
-
-/** What an upload in pieces may be for: these hand the bytes on, and the finishing job asks first (its own case below). */
-const ASKED_BY_THE_FINISHING_JOB = [
+/** These hand the bytes on, and the job that records them asks first (its own case below), or nobody can download what they record. */
+const ASKED_BY_THE_JOB = [
+    'src/app-layer/services/archive-import-rules.ts#EVIDENCE_IMPORT',
+    'src/app-layer/services/nis2-external-unpack.ts#NIS2_EXTERNAL_IMPORT',
     'src/app-layer/services/stored-upload-purposes.ts#UPLOAD_PURPOSES',
     'src/app-layer/services/stored-upload-purposes.ts#evidencePurpose',
+    // The archive itself: no evidence holds it, and it is deleted once its files were taken.
+    'src/app-layer/usecases/evidence-bulk-import.ts#startEvidenceImport',
 ];
 
 /** Files Inflect writes itself, but for the supplier bill, which asks below. */
@@ -89,7 +87,7 @@ describe('a path that takes a file refuses a known infected hash', () => {
         .filter(({ text }) => RECORDS.test(text))
         .map(({ rel, text }) => recordersThatDoNotAsk(rel, text));
 
-    it('every recorder asks, or is named with its reason', () => {
+    it('every recorder asks', () => {
         // The evidence usecase's two paths are found, so the scan is not empty.
         expect(scanned.flatMap((s) => s.recorders)).toEqual(
             expect.arrayContaining([
@@ -97,7 +95,7 @@ describe('a path that takes a file refuses a known infected hash', () => {
                 'src/app-layer/usecases/evidence.ts#recordEvidenceReplacementInTx',
             ]),
         );
-        expect(scanned.flatMap((s) => s.silent).filter((name) => !HANDED_ON.test(name)).sort()).toEqual(Object.keys(DOES_NOT_ASK).sort());
+        expect(scanned.flatMap((s) => s.silent).filter((name) => !HANDED_ON.test(name))).toEqual([]);
     });
 
     it('every caller of a recorder that is handed stored bytes asks', () => {
@@ -110,7 +108,7 @@ describe('a path that takes a file refuses a known infected hash', () => {
             'src/app-layer/usecases/evidence.ts#replaceEvidenceFile',
             'src/app-layer/services/stored-upload.ts#storeUpload',
         ]));
-        expect(callers.flatMap((c) => c.silent).sort()).toEqual(ASKED_BY_THE_FINISHING_JOB);
+        expect(callers.flatMap((c) => c.silent).sort()).toEqual(ASKED_BY_THE_JOB);
     });
 
     it('the finishing job asks before it records, and nothing else records for a purpose', () => {
@@ -123,6 +121,16 @@ describe('a path that takes a file refuses a known infected hash', () => {
         expect(read('src/app-layer/usecases/stored-uploads.ts')).not.toMatch(/\.record\(/);
         const body = functionBodyOf(read('src/app-layer/services/stored-upload-finish.ts'), 'recordUpload');
         expect(ASKS.test(body.slice(0, body.indexOf('rules.record(')))).toBe(true);
+    });
+
+    it('a ZIP import asks for every file before it records it, and nothing else uses its rules to record', () => {
+        const uses = SOURCES.filter((rel) => /\bARCHIVE_IMPORT_RULES\b/.test(read(rel))).sort();
+        expect(uses).toEqual(['archive-import-end', 'archive-import-rules', 'archive-import'].map((name) => `src/app-layer/services/${name}.ts`));
+        const source = read('src/app-layer/services/archive-import.ts');
+        expect(source.match(/this\.rules\.record\(/g)).toHaveLength(1);
+        expect(source.match(/this\.record\(/g)).toHaveLength(1);
+        const take = source.slice(source.indexOf('private async take('), source.indexOf('await this.record('));
+        expect(ASKS.test(take)).toBe(true);
     });
 
     it('a new path in a file that already has one that asks is still found', () => {

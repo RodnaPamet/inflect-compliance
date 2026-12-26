@@ -19,6 +19,7 @@ const HOLDS_NO_FILE_RECORD: Readonly<Record<string, string>> = {
     'ErpSupplierBill.fileStorageKey': 'the file the bill already holds by `fileRecordId`, kept to find it once the purge has removed the FileRecord',
     'FileRecord.pathKey': "the file's own key",
     'Nis2ExternalAssessmentChunk.fileId': 'names the assessment file row, which holds the FileRecord by foreign key',
+    'ArchiveImport.entryPathKey': 'what an import is unpacking to; the FileRecord made of it holds the file from then on, and the key is cleared',
     'StoredUpload.pathKey': 'where the pieces arrive; the FileRecord made from them holds the file from then on',
     'ReportRun.outputPath': 'names a generated report that has no FileRecord',
     // The PM module keeps its own file records (pm."StoredFile"), whose bytes only the module's removal deletes.

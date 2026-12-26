@@ -310,9 +310,11 @@ describe('an executor that computes a refusal must report one', () => {
             // 131 on 2026-12-26: the virus rescan went with the virus check.
             // 132 since `stored-upload-finish`, which carries the upload's outcome
             // as `status` and reports ERROR on a FAILED one.
-            callSites: 132,
+            // 131 on 2026-12-26: `evidence-import` and `nis2-external-unpack` report
+            // through one call, which says ERROR on a FAILED import.
+            callSites: 131,
             carryingASignal: 28,
-            withoutASignal: 104,
+            withoutASignal: 103,
         });
     });
 

@@ -49,7 +49,9 @@ export interface UploadDoor {
 
 /** The staff routes, `/api/t/:slug/uploads`. */
 export const STAFF_UPLOADS: UploadDoor = {
-    purposes: new Set<StoredUploadPurpose>(['EVIDENCE_FILE', 'EVIDENCE_REPLACEMENT', 'CONTROL_EVIDENCE', 'NIS2_EXTERNAL_FILE']),
+    purposes: new Set<StoredUploadPurpose>([
+        'EVIDENCE_FILE', 'EVIDENCE_ARCHIVE', 'EVIDENCE_REPLACEMENT', 'CONTROL_EVIDENCE', 'NIS2_EXTERNAL_FILE', 'NIS2_EXTERNAL_ARCHIVE',
+    ]),
     partPath: (ctx, uploadId, partNumber) => `/api/t/${ctx.tenantSlug}/uploads/${uploadId}/parts/${partNumber}`,
 };
 

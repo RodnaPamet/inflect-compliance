@@ -451,6 +451,11 @@ uploads, removes the bytes and deletes the rows (`removeUploadsWithoutSender`).
 If the storage does not let go of them, the row stays, without the person, and
 the daily `data-lifecycle` job tries again.
 
+A ZIP import the person had started is ended the same way, wherever it stood:
+its archive and what it was unpacking are removed, and its row
+(`removeImportsWithoutStarter`). What it had already added stays, as evidence
+the person uploaded.
+
 ## Employment records kept by law
 
 An employer keeps payroll and employment records for fifty years, so Art.

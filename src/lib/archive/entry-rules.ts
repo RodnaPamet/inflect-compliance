@@ -42,13 +42,16 @@ export function isMetadataEntry(entryPath: string): boolean {
     return entryPath.startsWith('__MACOSX/') || base === '.DS_Store' || base.startsWith('._');
 }
 
+/** Archives inside the archive. One level is unpacked. */
+const ARCHIVE_EXTENSIONS: ReadonlySet<string> = new Set(['zip', '7z', 'rar', 'tar', 'gz', 'tgz', 'bz2', 'xz', 'cab', 'jar']);
+
 export function extensionOf(name: string): string {
     const dot = name.lastIndexOf('.');
     return dot >= 0 ? name.slice(dot + 1).toLowerCase() : '';
 }
 
 /** Why an entry is not unpacked, whatever the archive is for. */
-export type EntryRefusal = 'unsafe-path' | 'not-a-file' | 'encrypted' | 'unknown-compression' | 'zip-bomb-ratio';
+export type EntryRefusal = 'unsafe-path' | 'not-a-file' | 'encrypted' | 'unknown-compression' | 'zip-bomb-ratio' | 'nested-archive';
 
 /** The entry's own name, or why it is not unpacked. */
 export function admitEntry(entry: ZipEntry): { name: string } | { refused: EntryRefusal } {
@@ -58,5 +61,6 @@ export function admitEntry(entry: ZipEntry): { name: string } | { refused: Entry
     if (entry.encrypted) return { refused: 'encrypted' };
     if (!entry.readable) return { refused: 'unknown-compression' };
     if (isLikelyZipBombEntry(entry)) return { refused: 'zip-bomb-ratio' };
+    if (ARCHIVE_EXTENSIONS.has(extensionOf(name))) return { refused: 'nested-archive' };
     return { name };
 }
