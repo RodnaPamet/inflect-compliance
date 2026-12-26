@@ -177,7 +177,7 @@ describeFn('the PM module’s texts in the knowledge store', () => {
         const roster: Array<[string, string, Role, string]> = [
             ['olive', A, 'OWNER', 'OWNER'],
             ['vic', A, 'READER', 'VIEWER'],
-            ['gus', A, 'READER', 'GUEST'],
+            ['gus', A, 'PROJECT_GUEST', 'GUEST'],
             ['bea', B, 'OWNER', 'OWNER'],
         ];
         for (const [name, tenantId, role, pmRole] of roster) {

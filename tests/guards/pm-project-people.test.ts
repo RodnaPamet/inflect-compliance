@@ -38,6 +38,7 @@ const ANSWERS_SIGHT = ['activeSight', 'rolePage', 'sightOfHolders'];
 const CHOOSES_NOBODY: Readonly<Record<string, string>> = {
     lockMembership: 'one person, about their own row',
     contactsOf: 'the name and address of people already chosen, or who did something',
+    namedIn: "the names of people a guest's own projects name already and who see them (8.4f)",
     partiesOf: 'the names of people a record names already',
     viewersAmong: 'people a project names already, with their roles: who of them does not see it (8.4d)',
     workloadPeople: "the workspace's people and their hours; those of a project the reader does not see have no name (C 12 of the plan)",
@@ -96,8 +97,10 @@ const SHOWN = 'said to somebody who sees the project, beside its name (8.4d)';
 /** Where the two tables' answer to "who sees it" is touched. Those that decide by it are the first; the others write it, or show it to whoever sees the project. */
 const READS_WHO_IS_IN: Readonly<Record<string, string>> = {
     'policies/pm/project-visibility.ts#whoWouldSee': 'the rule itself, asked of a project as it would stand (8.4d)',
+    'repositories/pm/PmMemberRepository.ts#namedIn': "the people of a guest's projects, among those the projects name (8.4f); the policy is asked whether each sees one",
     'repositories/pm/ProjectAccessRepository.ts#accessOf': 'the one place that reads it',
     'repositories/pm/ProjectAccessRepository.ts#countPrivateHeld': 'how many private projects there are, for the limit (8.4d)',
+    'repositories/pm/ProjectAccessRepository.ts#guestsIn': 'which projects name a guest, and at what level: the other half of the one place (8.4f)',
     'repositories/pm/ProjectAccessRepository.ts#hold': 'the row an act on who sees it holds (8.4d)',
     'repositories/pm/ProjectAccessRepository.ts#peopleOf': 'its people, for its page and for an act (8.4d)',
     'repositories/pm/ProjectAccessRepository.ts#putIn': 'an act (8.4d)',

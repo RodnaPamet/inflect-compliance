@@ -501,13 +501,14 @@ function ruleOfStamp(metadata: unknown): string | null {
 /**
  * The rule behind each entry a rule wrote (Islestone's 5.1b), by the entry's id:
  * a change's own stamp, a comment's from the trail. Two reads, and only for a
- * page that holds such an entry.
+ * page that holds such an entry. A guest is told no rule (8.4f).
  */
 async function automationsBehind(
     db: PrismaTx,
     ctx: RequestContext,
     entries: ReadonlyArray<{ kind: 'change' | 'comment'; id: string; actorUserId: string | null; metadataJson?: unknown }>,
 ): Promise<Map<string, ActivityAutomation>> {
+    if (ctx.projectGuest) return new Map();
     const ruleOf = new Map<string, string>();
     const note = (id: string, metadata: unknown) => {
         const ruleId = ruleOfStamp(metadata);
@@ -520,6 +521,12 @@ async function automationsBehind(
     const names = await AutomationRuleRepository.namesByIds(db, ctx, [...new Set(ruleOf.values())]);
     const linkable = mayReadAutomations(ctx);
     return new Map([...ruleOf].map(([id, ruleId]) => [id, { ruleId, name: names.get(ruleId) ?? null, linkable }]));
+}
+
+/** Of what an entry says it changed, what a guest reads (8.4f): between which states. The rest names what is closed to them, or a project they are not in. */
+function detailsForGuest(details: unknown): Record<string, string> {
+    const said = (details ?? {}) as Record<string, unknown>;
+    return Object.fromEntries(['fromStateId', 'toStateId'].flatMap((k) => (typeof said[k] === 'string' ? [[k, said[k]]] : [])));
 }
 
 /** The agent an audit entry says made the change by itself (6.3e), or null. */
@@ -588,7 +595,7 @@ export async function getWorkItemActivity(ctx: RequestContext, workItemId: strin
                 if (e.kind === 'comment') return { ...e, comment: { ...e.comment, askedAgent: asked.get(e.id) ?? null }, ...named };
                 const { metadataJson: _stamp, ...shown } = e; // The stamp stays here: the answer carries the rule it names.
                 void _stamp;
-                return { ...shown, ...named };
+                return { ...shown, ...(ctx.projectGuest ? { detailsJson: detailsForGuest(e.detailsJson) } : {}), ...named };
             }),
         };
     });

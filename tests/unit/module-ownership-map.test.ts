@@ -283,6 +283,8 @@ describe('owners', () => {
             'jobs.pm-workspace-export',
             'modelOverrides.Employee',
             'modelOverrides.Vendor',
+            // The guest of a project: confined to the module's own pages (8.4f).
+            'roles.PROJECT_GUEST',
             'routes.api:admin/crm',
             'routes.api:admin/erp',
             'routes.api:crm',
