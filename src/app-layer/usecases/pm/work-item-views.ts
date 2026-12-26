@@ -8,7 +8,7 @@
  * custom-field rules; every type's built-in rules are always there (A10b).
  */
 import type { RequestContext } from '@/app-layer/types';
-import { visibleProjects } from '@/app-layer/policies/pm/project-visibility';
+import { seesTheWorkspacesOwn, visibleProjects } from '@/app-layer/policies/pm/project-visibility';
 import { mayTrackTime, mayViewTime } from '@/app-layer/policies/pm/time';
 import { assertCanReadWorkItems, mayAssignWorkItems, mayCommentOnWorkItems, mayCreateWorkItem, mayDeleteWorkItems, mayEditWorkItems } from '@/app-layer/policies/pm/work-item';
 import { mayReadGoals } from '@/app-layer/policies/pm/goal';
@@ -32,18 +32,24 @@ import type { Member, WorkItemAffordances, WorkItemViewConfig } from '@/lib/pm/w
 
 /**
  * `projectKeyPrefix` (a project's page, A5c) adds that project's live custom
- * fields; a project the caller cannot see adds none (the page answers 404).
+ * fields; a project the caller cannot see adds none (the page answers 404). A guest's
+ * page (8.4f) names the teams of their projects and the labels in use there, not the
+ * workspace's.
  */
 export async function getPmWorkItemViewConfig(ctx: RequestContext, opts: { projectKeyPrefix?: string } = {}): Promise<WorkItemViewConfig> {
     await assertCanReadWorkItems(ctx);
     return runInPmReadContext(ctx, async (db) => {
         const v = await visibleProjects(ctx, db);
-        const [projects, teams, types, labels] = await Promise.all([
+        const [projects, everyTeam, types, everyLabel] = await Promise.all([
             ProjectRepository.list(db, ctx, v, { includeArchived: true }),
             TeamRepository.list(db, ctx),
             WorkItemTypeRepository.list(db, ctx),
             LabelRepository.list(db, ctx),
         ]);
+        const forGuest = !seesTheWorkspacesOwn(v);
+        const teams = forGuest ? everyTeam.filter((t) => projects.some((p) => p.teamId === t.id)) : everyTeam;
+        const inUse = forGuest ? await LabelRepository.idsInUse(db, ctx, projects.map((p) => p.id)) : null;
+        const labels = inUse ? everyLabel.filter((l) => inUse.has(l.id)) : everyLabel;
         const prefix = opts.projectKeyPrefix?.toUpperCase();
         const fieldsOf = prefix ? projects.find((p) => p.keyPrefix === prefix) : undefined;
         const fields = fieldsOf ? await CustomFieldRepository.listFields(db, ctx, fieldsOf.id) : [];
@@ -81,7 +87,8 @@ export async function getPmWorkItemViewConfig(ctx: RequestContext, opts: { proje
 /**
  * The members a picker offers: the ACTIVE members who see the project the picker is
  * in, or every one of several (8.4a; a 404 when the reader does not), or with none named, those holding a role
- * in the module that sees its projects.
+ * in the module that sees its projects. A guest is told the people of the projects
+ * asked about, or of all of theirs, by name alone (8.4f).
  */
 export async function listPmMembers(ctx: RequestContext, { projectId: of }: { projectId?: readonly string[] } = {}): Promise<Member[]> {
     await assertCanReadWorkItems(ctx);
@@ -91,6 +98,7 @@ export async function listPmMembers(ctx: RequestContext, { projectId: of }: { pr
             // guardrail-allow: n+1 — the few private projects of one choice (`PEOPLE_OF_MANY_MAX`).
             if (!(await ProjectRepository.getVisible(db, ctx, v, id))) throw notFound('Project not found');
         }
+        if (v.kind === 'GRANTED' && v.projectsOnly) return (await PmMemberRepository.namedIn(db, ctx, of ?? v.projectIds)).map((m) => ({ ...m, email: '', image: null }));
         return PmMemberRepository.listNameable(db, ctx, of ?? null);
     });
 }

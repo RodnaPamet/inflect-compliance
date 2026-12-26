@@ -19,6 +19,7 @@ import { runInTenantContext } from '@/lib/db-context';
 import { forbidden } from '@/lib/errors/types';
 import { NOT_IN_EDITION } from '@/lib/edition/edition';
 import { readTenantEdition } from '@/lib/edition/tenant-edition';
+import { isConfinedRole } from '@/lib/roles';
 import { assertCanReadEvidenceRequests } from '../policies/audit-evidence-request.policies';
 import { logEvent } from '../events/audit';
 import type { RequestContext } from '../types';
@@ -38,7 +39,7 @@ function assertMayHoldABell(ctx: RequestContext): void {
     if (ctx.apiKeyId) {
         throw forbidden('An API key has no bell to switch.', { reason: 'REQUEST_BELL_PERSON_ONLY' });
     }
-    if (ctx.role === 'CLIENT' || ctx.role === 'EXTERNAL_AUDITOR') {
+    if (isConfinedRole(ctx.role)) {
         throw forbidden('Only the audit firm’s people switch a request’s bell.', { reason: 'REQUEST_BELL_FIRM_ONLY' });
     }
 }
