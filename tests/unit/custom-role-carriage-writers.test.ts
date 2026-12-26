@@ -54,6 +54,8 @@ jest.mock('@/lib/audit', () =>
     }),
 );
 const prismaMock = {
+    // The redeemer's own account, asked for before any claim.
+    user: { findUnique: jest.fn(async () => ({ id: 'u-1' })) },
     tenantInvite: { updateMany: jest.fn(), findUnique: jest.fn(), findMany: jest.fn() },
     tenantMembership: { findMany: jest.fn() },
     $transaction: jest.fn(),

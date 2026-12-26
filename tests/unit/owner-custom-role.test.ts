@@ -416,6 +416,7 @@ describe('invites redeemed as OWNER onto a membership carrying a custom role', (
     });
 
     function claimed(role: string) {
+        prismaMock.user.findUnique.mockResolvedValue({ id: 'u-1' });
         prismaMock.tenantInvite.updateMany.mockResolvedValue({ count: 1 });
         prismaMock.tenantInvite.findUnique.mockResolvedValue({
             id: 'inv-1',

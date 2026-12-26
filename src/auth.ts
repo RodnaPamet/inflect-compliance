@@ -29,7 +29,7 @@
  *     `as`-casts the v5-beta type drift required.
  */
 
-import type { NextAuthOptions, Session } from 'next-auth';
+import type { Account, NextAuthOptions, Session, User } from 'next-auth';
 import type { Adapter } from 'next-auth/adapters';
 import { coerceEdition } from '@/lib/edition/edition';
 import { coerceModulePolicy } from '@/lib/modules/policy';
@@ -651,6 +651,41 @@ async function ensureOrgMembershipFromInvite(
     }
 }
 
+/** The columns `Account` stores, by name: a provider's token answer can carry more than it holds. */
+function providerLinkOf(account: Account) {
+    return {
+        type: account.type,
+        provider: account.provider,
+        providerAccountId: account.providerAccountId,
+        refresh_token: (account.refresh_token as string) ?? null,
+        access_token: (account.access_token as string) ?? null,
+        expires_at: (account.expires_at as number) ?? null,
+        token_type: (account.token_type as string) ?? null,
+        scope: (account.scope as string) ?? null,
+        id_token: (account.id_token as string) ?? null,
+        session_state: (account.session_state as string) ?? null,
+    };
+}
+
+/**
+ * The account a first OAuth sign-in opens, created here rather than by
+ * NextAuth. NextAuth calls `signIn` BEFORE its adapter creates the user, and
+ * `user.id` is then the provider's subject, not a `User` row: an invitation
+ * redeemed with it was claimed and lost. Creating the account first gives a new
+ * person exactly what an existing one gets below. NextAuth then finds the link
+ * and signs its user in.
+ */
+async function createAccountForSignIn(user: User, email: string, account: Account): Promise<string> {
+    return prisma.$transaction(async (tx) => {
+        const created = await tx.user.create({
+            data: { email, name: user.name ?? null, image: user.image ?? null },
+            select: { id: true },
+        });
+        await tx.account.create({ data: { userId: created.id, ...providerLinkOf(account) } });
+        return created.id;
+    });
+}
+
 async function readSsoHandoffCookie(): Promise<string | null> {
     try {
         const { cookies } = await import('next/headers');
@@ -763,10 +798,11 @@ export const authOptions: NextAuthOptions = {
         /**
          * signIn — runs on EVERY sign-in attempt. Two responsibilities:
          *
-         *   1. Account linking: if the OAuth email matches a User row
+         *   1. The account: if the OAuth email matches a User row
          *      created by a different provider, link the new OAuth
          *      `Account` to the existing User rather than creating a
-         *      duplicate.
+         *      duplicate; if it matches nobody, create the User and its
+         *      link, because what follows needs an account that exists.
          *
          *   2. Invite redemption: if an `inflect_invite_token` cookie
          *      (tenant invite) or `inflect_org_invite_token` cookie
@@ -835,6 +871,10 @@ export const authOptions: NextAuthOptions = {
                 oauthVouchesForAddress(account.provider, profile as Record<string, unknown> | undefined, user.email);
             const claimMethod = account.provider === 'google' ? 'google' : 'microsoft-entra-id';
 
+            // `user.id` names a `User` row only once the person has an account;
+            // on a first OAuth sign-in it is the provider's subject.
+            let userId = user.id;
+
             // 1. Account linking for OAuth (not credentials).
             if (isOAuth && user.email) {
                 const existingUser = await prisma.user.findUnique({
@@ -866,19 +906,7 @@ export const authOptions: NextAuthOptions = {
 
                     if (!existingAccount) {
                         await prisma.account.create({
-                            data: {
-                                userId: existingUser.id,
-                                type: account.type,
-                                provider: account.provider,
-                                providerAccountId: account.providerAccountId,
-                                refresh_token: (account.refresh_token as string) ?? null,
-                                access_token: (account.access_token as string) ?? null,
-                                expires_at: (account.expires_at as number) ?? null,
-                                token_type: (account.token_type as string) ?? null,
-                                scope: (account.scope as string) ?? null,
-                                id_token: (account.id_token as string) ?? null,
-                                session_state: (account.session_state as string) ?? null,
-                            },
+                            data: { userId: existingUser.id, ...providerLinkOf(account) },
                         });
                     }
                     await ensureTenantMembershipFromInvite(
@@ -899,10 +927,35 @@ export const authOptions: NextAuthOptions = {
                     );
                     return ssoRequired(existingUser.id);
                 }
+
+                if (!existingUser) {
+                    // Nobody holds this address: a new person, unless this
+                    // provider account already opens a user.
+                    const linked = await prisma.account.findUnique({
+                        where: {
+                            provider_providerAccountId: {
+                                provider: account.provider,
+                                providerAccountId: account.providerAccountId,
+                            },
+                        },
+                        select: { userId: true },
+                    });
+                    try {
+                        userId = linked?.userId ?? (await createAccountForSignIn(user, user.email, account));
+                    } catch (err) {
+                        // As NextAuth answers when its adapter cannot create the user.
+                        edgeLogger.error('signIn: account creation failed', {
+                            component: 'auth',
+                            provider: account.provider,
+                            error: err instanceof Error ? err.name : 'unknown',
+                        });
+                        return '/login?error=OAuthCreateAccount';
+                    }
+                }
             }
 
             // 2. Invite redemption (no auto-join).
-            if (user.id && user.email) {
+            if (userId && user.email) {
                 // A returning sign-in whose provider vouches for the email
                 // claims the account if its address was never verified and
                 // somebody else could hold a credential on it. Before the invites, as above: a claim withdraws
@@ -910,19 +963,19 @@ export const authOptions: NextAuthOptions = {
                 // accepted by this sign-in is joined after it.
                 if (emailVouched) {
                     await claimAccountForVerifiedEmail({
-                        userId: user.id,
+                        userId,
                         email: user.email,
                         keep: { provider: account.provider, providerAccountId: account.providerAccountId },
                         method: claimMethod,
                     });
                 }
                 await ensureTenantMembershipFromInvite(
-                    user.id,
+                    userId,
                     user.email,
                     inviteTokens.tenantToken,
                 );
                 await ensureOrgMembershipFromInvite(
-                    user.id,
+                    userId,
                     user.email,
                     inviteTokens.orgToken,
                 );
@@ -931,21 +984,14 @@ export const authOptions: NextAuthOptions = {
                 // pending invite by address; no invite ⇒ no-op.
                 if (emailVouched) {
                     await ensureTenantMembershipsFromPendingInvites(
-                        user.id,
+                        userId,
                         user.email,
                     );
                 }
             }
-            // TODO(business-metrics): recordUserSignup({ signupSource }) on the
-            // genuinely-NEW OAuth user path. Deferred — the PrismaAdapter creates
-            // the User row before this callback runs, so new-vs-returning is not
-            // distinguishable here, and the clean `events.createUser` signal does
-            // not carry `account.provider` (needed for the oauth_google/
-            // oauth_microsoft/saml signupSource label). Emitting unconditionally
-            // would wrongly count every sign-in. Needs a dedicated first-login
-            // detector (e.g. a User.firstSignedInAt sentinel set in createUser +
-            // read here) — a schema/behaviour change out of scope for this PR.
-            return ssoRequired(user.id);
+            // TODO(business-metrics): recordUserSignup({ signupSource }) for a new
+            // OAuth user belongs where `createAccountForSignIn` is called above.
+            return ssoRequired(userId);
         },
 
         /**
