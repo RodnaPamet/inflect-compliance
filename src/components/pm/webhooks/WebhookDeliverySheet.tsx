@@ -79,9 +79,13 @@ export function WebhookDeliverySheet({ deliveryId, onClose, onSendAgain, busy }:
                                 <Heading level={2} id="pm-webhook-delivery-payload">
                                     {t('delivery.payload')}
                                 </Heading>
-                                <pre tabIndex={0} aria-labelledby="pm-webhook-delivery-payload" className="max-h-96 overflow-auto rounded-md border border-border-subtle bg-bg-subtle p-tight font-mono text-xs">
-                                    {JSON.stringify(delivery.payload, null, 2)}
-                                </pre>
+                                {delivery.unseen ? (
+                                    <p className="text-sm text-content-muted">{t('delivery.unseen')}</p>
+                                ) : (
+                                    <pre tabIndex={0} aria-labelledby="pm-webhook-delivery-payload" className="max-h-96 overflow-auto rounded-md border border-border-subtle bg-bg-subtle p-tight font-mono text-xs">
+                                        {JSON.stringify(delivery.payload, null, 2)}
+                                    </pre>
+                                )}
                             </section>
                         </>
                     )}

@@ -45,17 +45,21 @@ function readableWhere(ctx: RequestContext, v: ProjectVisibility): Prisma.SavedV
     };
 }
 
+/** What a view's notice says of it. */
+type NoticedView = Pick<SavedViewRow, 'id' | 'visibility' | 'createdByUserId' | 'projectId'>;
+
 /**
  * A saved view's change notice (Islestone's 4.3a): a personal view's reaches only its
- * owner (`userId`); one that is or was shared reaches every view reader.
+ * owner (`userId`); one that is or was shared reaches every view reader who sees its
+ * project (8.4b), if it has one.
  */
 function savedViewNotice(
     op: 'upsert' | 'delete',
-    view: { id: string; visibility: SavedViewVisibility; createdByUserId: string },
+    view: NoticedView,
     after: SavedViewVisibility,
 ) {
     const personal = view.visibility === 'PERSONAL' && after === 'PERSONAL';
-    return { kind: 'savedView' as const, op, id: view.id, ...(personal ? { userId: view.createdByUserId } : {}) };
+    return { kind: 'savedView' as const, op, id: view.id, ...(personal ? { userId: view.createdByUserId } : {}), ...(view.projectId ? { projectId: view.projectId } : {}) };
 }
 
 export class SavedViewRepository {
@@ -90,7 +94,7 @@ export class SavedViewRepository {
     static async update(
         db: PrismaTx,
         ctx: RequestContext,
-        view: { id: string; visibility: SavedViewVisibility; createdByUserId: string },
+        view: NoticedView,
         data: { name?: string; visibility?: SavedViewVisibility; layout?: ViewLayout; configJson?: Prisma.InputJsonValue },
     ) {
         const result = await db.savedView.updateMany({ where: { id: view.id, tenantId: ctx.tenantId }, data });
@@ -98,7 +102,7 @@ export class SavedViewRepository {
         return result.count;
     }
 
-    static async delete(db: PrismaTx, ctx: RequestContext, view: { id: string; visibility: SavedViewVisibility; createdByUserId: string }) {
+    static async delete(db: PrismaTx, ctx: RequestContext, view: NoticedView) {
         const result = await db.savedView.deleteMany({ where: { id: view.id, tenantId: ctx.tenantId } });
         if (result.count > 0) recordNotice(db, ctx.tenantId, savedViewNotice('delete', view, view.visibility));
         return result.count;
