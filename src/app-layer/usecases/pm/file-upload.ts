@@ -10,9 +10,11 @@
  *     under its lock, so two uploads that together pass the total leave exactly
  *     one reserved. A page's starts in `./page-attachment.ts`, through the same
  *     `startUploadInTx`.
- *   - `assertOwnUpload`: a chunk, a resume probe or a stop reaches only the
- *     caller's own live upload, through the routes of the place it was started
- *     for; anyone else's is the same 404.
+ *   - `assertOwnUpload`: a chunk or a resume probe reaches only the caller's own
+ *     live upload, through the routes of the place it was started for; anyone
+ *     else's is the same 404. So is one's own once its place is closed to them
+ *     (8.4b): an upload lives a day, and who may put a file somewhere is asked
+ *     with each request and as the file is attached, not only as it began.
  *   - `finishUpload`: the last byte arrived. The pending file is made and,
  *     unless it waits for a comment, attached, in one transaction; its check is
  *     queued after the commit (the sweep queues it again when that fails).
@@ -34,6 +36,8 @@ import { assertCanReadChecklists } from '@/app-layer/policies/pm/checklist';
 import { assertCanReadWorkItems } from '@/app-layer/policies/pm/work-item';
 import { AttachmentSearchVectorRepository, placeOfName } from '@/app-layer/repositories/pm/AttachmentSearchVectorRepository';
 import { FileRepository, onItem, placeOf, type FileParent, type FilePlace, type FileUploadRow, type PlaceColumns, type StoredFileRow } from '@/app-layer/repositories/pm/FileRepository';
+import { PageRepository } from '@/app-layer/repositories/pm/PageRepository';
+import { WorkItemRepository } from '@/app-layer/repositories/pm/WorkItemRepository';
 import type { RequestContext } from '@/app-layer/types';
 import type { PrismaTx } from '@/lib/db-context';
 import { AppError, badRequest, ConflictError, notFound } from '@/lib/errors/types';
@@ -168,13 +172,34 @@ function reachedBy(upload: PlaceColumns, surface: UploadSurface): boolean {
     return 'pageId' in surface ? upload.pageId === surface.pageId : upload.checkResultId === surface.checkResultId;
 }
 
+/**
+ * Whether the place an upload is for is there and closed to the caller by now: its
+ * project was made private or they were taken out of it, it moved into one they do not
+ * see, or a guest's level there is below what the request asks. A place that is gone is
+ * the check's to find. A check result is asked by its own routes (`evidenceUploadsOf`).
+ */
+async function isClosedTo(db: PrismaTx, ctx: RequestContext, upload: FileUploadRow): Promise<boolean> {
+    const v = await visibleProjects(ctx, db);
+    if (upload.workItemId !== null && (await WorkItemRepository.findVisible(db, ctx, v, upload.workItemId))) return false;
+    if (upload.pageId !== null && (await PageRepository.refsByIds(db, ctx, v, [upload.pageId])).length > 0) return false;
+    return (upload.workItemId ?? upload.pageId) !== null && (await FileRepository.parentIsLive(db, ctx, upload));
+}
+
+const uploadNotFound = () => notFound('Upload not found');
+
 /** The caller's own live upload, or the one 404 for anyone else's, another place's, an expired one and a refused one. */
+async function ownUpload(db: PrismaTx, ctx: RequestContext, uploadId: string, surface: UploadSurface, now: Date): Promise<FileUploadRow> {
+    const upload = await FileRepository.upload(db, ctx, uploadId);
+    if (!upload || !reachedBy(upload, surface) || upload.uploadedByUserId !== ctx.userId || upload.expiresAt <= now || (upload.failure !== null && upload.storedFileId === null)) throw uploadNotFound();
+    return upload;
+}
+
+/** The caller's own live upload for a place that is still open to them, or the one 404. */
 export async function assertOwnUpload(ctx: RequestContext, uploadId: string, surface: UploadSurface = 'items', now: Date = new Date()): Promise<void> {
     await assertCanReach(ctx, surface);
-    const upload = await runInPmReadContext(ctx, (db) => FileRepository.upload(db, ctx, uploadId));
-    if (!upload || !reachedBy(upload, surface) || upload.uploadedByUserId !== ctx.userId || upload.expiresAt <= now || (upload.failure !== null && upload.storedFileId === null)) {
-        throw notFound('Upload not found');
-    }
+    await runInPmReadContext(ctx, async (db) => {
+        if (await isClosedTo(db, ctx, await ownUpload(db, ctx, uploadId, surface, now))) throw uploadNotFound();
+    });
 }
 
 /** A comment's file, sent before the comment is. */
@@ -237,7 +262,8 @@ export async function finishUpload(ctx: RequestContext, uploadId: string, surfac
     if (!store) throw storageOff();
     const attachmentId = await runInPmContext(ctx, async (db) => {
         const upload = await FileRepository.lockUpload(db, ctx, uploadId);
-        if (!upload || !reachedBy(upload, surface) || upload.uploadedByUserId !== ctx.userId) throw notFound('Upload not found');
+        if (!upload || !reachedBy(upload, surface) || upload.uploadedByUserId !== ctx.userId) throw uploadNotFound();
+        if (upload.storedFileId === null && (await isClosedTo(db, ctx, upload))) throw uploadNotFound();
         if (upload.completedAt === null) await FileRepository.completeUpload(db, ctx, upload.id, now);
         if (upload.storedFileId !== null || upload.failure !== null || !(await FileRepository.parentIsLive(db, ctx, upload))) return null;
         return (await makeFileInTx(db, ctx, upload, store, now))?.attachmentId ?? null;
@@ -256,9 +282,10 @@ export async function removeStagedUpload(uploadId: string): Promise<void> {
     }
 }
 
-/** The person stops an unfinished upload; a finished one is the check's and is not stopped. */
+/** The person stops an unfinished upload, wherever it was for; a finished one is the check's and is not stopped. */
 export async function cancelUpload(ctx: RequestContext, uploadId: string, surface: UploadSurface = 'items', now: Date = new Date()): Promise<{ cancelled: boolean }> {
-    await assertOwnUpload(ctx, uploadId, surface, now);
+    await assertCanReach(ctx, surface);
+    await runInPmReadContext(ctx, (db) => ownUpload(db, ctx, uploadId, surface, now));
     const cancelled = await runInPmContext(ctx, async (db) => {
         const usage = await FileRepository.lockUsage(db, ctx);
         const upload = await FileRepository.lockUpload(db, ctx, uploadId);
