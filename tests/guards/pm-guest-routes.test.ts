@@ -373,6 +373,7 @@ const CLOSED_API: ReadonlyArray<{ why: string; routes: readonly string[] }> = [
         why: 'status reports: a guest reads the filed ones',
         routes: [
             'status-reports/[reportId]/correct POST',
+            'status-reports/[reportId]/draft-text DELETE GET POST',
             'status-reports/[reportId]/figures POST',
             'status-reports/[reportId]/file POST',
             'status-reports/[reportId] DELETE PUT',
