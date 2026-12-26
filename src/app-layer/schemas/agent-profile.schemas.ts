@@ -40,7 +40,7 @@ export const AgentProfileMemorySchema = z
     })
     .strict();
 
-const SkillRefSchema = z
+export const SkillRefSchema = z
     .object({
         origin: z.enum(['repository', 'tenant']),
         name: z.string().min(1).max(64),

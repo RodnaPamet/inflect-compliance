@@ -208,6 +208,11 @@ const SEAMS = [
         reason: "Islestone 6.5d: the platform's mount gate offers a module's search by meaning as a tool only while an evaluation record vouches for it, and learns from the module's declaration what the tool is called, whom it is for and with what similarity it searches. Data only, no use case: the gate is asked on every run. The dependency points from the platform to the module, never back.",
     },
     {
+        importer: 'src/lib/modules/skill-checks',
+        target: 'src/lib/modules/{m}/skill-checks',
+        reason: "Islestone 7.1b: where a skill's evaluation answer is something a module's own code can read, such as a proposed plan, the evaluation record's check runs that code instead of only looking for phrases. The registry imports each module's checks, pure functions; the dependency points from the platform to the module, never back.",
+    },
+    {
         importer: 'src/lib/modules/exports',
         target: 'src/lib/modules/{m}/exports',
         reason: "P12.2a: a workspace owner exports a module's records after the organization's right lapses or ends, through the Platform owner export, which reads them only through the module's declared exporter (its own usecase, loaded per page). The registry imports each module's exporter; the dependency points from the platform to the module, never back.",

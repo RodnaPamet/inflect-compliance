@@ -138,7 +138,7 @@ describe('the module propose tools', () => {
  * action's readers ship a release before its writer (Islestone module 7.1a). In
  * between, no list that a model, a grant or a template is made from may hold it.
  */
-describe.each([['plan', 'pm_propose_plan'], ['answer', 'pm_propose_answer']])('an action this release only reads: %s', (action, TOOL) => {
+describe.each([['answer', 'pm_propose_answer']])('an action this release only reads: %s', (action, TOOL) => {
     /** Every place a tool's name can come from, in the modules as they are loaded here. */
     const everywhere = () => {
         const definitions = jest.requireActual<typeof import('@/lib/mcp/tool-definitions')>('@/lib/mcp/tool-definitions');
@@ -166,16 +166,6 @@ describe.each([['plan', 'pm_propose_plan'], ['answer', 'pm_propose_answer']])('a
         expect(moduleProposalActionId('PM', action)).toBe(`PM_${action}`);
     });
 
-    /**
-     * An agent high enough on the ladder writes some of the module's records with
-     * nobody deciding (6.3e). An action says so of itself, under `automatic`, and
-     * one that says nothing waits for a person at every rung. A plan and an answer
-     * never say it: whoever gives the mark to other actions finds this here.
-     */
-    it('waits for a person at every rung: it carries no mark that would write it without one', () => {
-        expect(moduleProposalAction('PM', action)).not.toHaveProperty('automatic');
-    });
-
     it('is offered in all of them once its mark is taken out', () => {
         jest.isolateModules(() => {
             const real = jest.requireActual<typeof import('@/lib/modules/pm/agent-proposals')>('@/lib/modules/pm/agent-proposals');
@@ -184,6 +174,17 @@ describe.each([['plan', 'pm_propose_plan'], ['answer', 'pm_propose_answer']])('a
         });
         jest.dontMock('@/lib/modules/pm/agent-proposals');
     });
+});
+
+/**
+ * An agent high enough on the ladder writes some of the module's records with
+ * nobody deciding (6.3e). An action says so of itself, under `automatic`, and
+ * one that says nothing waits for a person at every rung. A plan and an answer
+ * never say it: whoever gives the mark to other actions finds this here.
+ */
+it.each(['plan', 'answer'])('a proposed %s waits for a person at every rung: it carries no mark that would write it without one', (action) => {
+    expect(moduleProposalAction('PM', action)).toMatchObject({ action });
+    expect(moduleProposalAction('PM', action)).not.toHaveProperty('automatic');
 });
 
 describe('the review surfaces read a MODULE row fail-closed', () => {

@@ -84,7 +84,7 @@ export function AgentBuilderClient({ initial }: { initial: BuilderWire }) {
                             id="agent-builder-describe"
                             onClick={() => {
                                 setNotice(null);
-                                setBuilding(emptyForm());
+                                setBuilding(emptyForm(builder.skills));
                             }}
                         >
                             {t('agentBuilder.describe')}
@@ -105,7 +105,7 @@ export function AgentBuilderClient({ initial }: { initial: BuilderWire }) {
                                         id={`agent-builder-use-${template.key.replace(':', '-')}`}
                                         onClick={() => {
                                             setNotice(null);
-                                            setBuilding(formFromTemplate(template, builder.tools, templateTitle(template)));
+                                            setBuilding(formFromTemplate(template, builder.tools, templateTitle(template), builder.skills));
                                         }}
                                     >
                                         {t('agentBuilder.useTemplate')}
@@ -178,6 +178,7 @@ export function AgentBuilderClient({ initial }: { initial: BuilderWire }) {
                 <BuilderAgentSheet
                     agentId={openId}
                     tools={builder.tools}
+                    skills={builder.skills ?? []}
                     onClose={() => setOpenId(null)}
                     onChanged={() => void mutate()}
                 />

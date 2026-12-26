@@ -13,7 +13,7 @@
 import type { StatusBadgeVariant } from '@/components/ui/status-badge';
 import type { BuilderAgentSummary, BuilderNextStep, BuilderTool } from '@/app-layer/usecases/agent-builder';
 import type { AgentProfileVersionView, AgentProfileView } from '@/app-layer/usecases/agent-profiles';
-import { PROFILE_INSTRUCTIONS_MAX_CHARS, PROFILE_MAX_TOOLS, profileNamesNoReadTool } from '@/lib/agentic/agent-profile';
+import { PROFILE_INSTRUCTIONS_MAX_CHARS, PROFILE_MAX_TOOLS, profileNamesNoReadTool, type ProfileSkillRef } from '@/lib/agentic/agent-profile';
 import { apiErrorMessage } from '@/lib/api-error';
 import { AGENT_TEMPLATE_TRIGGERS, type AgentTemplateTrigger } from '@/lib/modules/agent-template-types';
 
@@ -31,10 +31,14 @@ export interface BuilderTemplateWire {
     instructions: string;
     toolNames: string[];
     allowedTriggers: AgentTemplateTrigger[];
+    /** Absent from a server one release behind, as `skills` below. */
+    skillNames?: string[];
 }
 
 export interface BuilderWire {
     tools: BuilderToolWire[];
+    /** The held modules' skills that a run may mount. */
+    skills?: ProfileSkillRef[];
     templates: BuilderTemplateWire[];
     agents: BuilderAgentWire[];
     truncated: boolean;
@@ -192,6 +196,11 @@ export interface BuilderForm {
     classification: ClassificationForm;
     /** Tools of the revised version that the builder offers no more: the form says so, and the new version is without them. */
     toolsLeftOut: string[];
+    skillRefs: ProfileSkillRef[];
+    /** What the form has a box for: the modules' skills, and those the revised version has. */
+    skillChoices: ProfileSkillRef[];
+    /** Skills of the revised version that no run may mount any more, as `toolsLeftOut`. */
+    skillsLeftOut: string[];
 }
 
 export type BuilderField = 'name' | 'instructions' | 'toolNames' | 'allowedTriggers';
@@ -215,8 +224,10 @@ function knownTriggers(triggers: readonly string[]): AgentTemplateTrigger[] {
     return BUILDER_TRIGGERS.filter((t) => triggers.includes(t));
 }
 
-/** "Describe the job": nothing chosen, every tool offered unticked, asked and tested. */
-export function emptyForm(): BuilderForm {
+export const skillKey = (skill: ProfileSkillRef) => `${skill.origin}:${skill.name}`;
+
+/** "Describe the job": nothing chosen, every tool and skill offered unticked, asked and tested. */
+export function emptyForm(skills: readonly ProfileSkillRef[] = []): BuilderForm {
     return {
         name: '',
         description: '',
@@ -226,30 +237,45 @@ export function emptyForm(): BuilderForm {
         templateKey: null,
         classification: { ...NO_CLASSIFICATION },
         toolsLeftOut: [],
+        skillRefs: [],
+        skillChoices: [...skills],
+        skillsLeftOut: [],
     };
 }
 
-/** A template copied into the form, for the person to edit. Its tools only where offered. */
-export function formFromTemplate(template: BuilderTemplateWire, offered: readonly BuilderToolWire[], name: string): BuilderForm {
+/** A template copied into the form, for the person to edit. Its tools and skills only where offered. */
+export function formFromTemplate(template: BuilderTemplateWire, offered: readonly BuilderToolWire[], name: string, skills: readonly ProfileSkillRef[] = []): BuilderForm {
     const offeredNames = new Set(offered.map((t) => t.name));
     return {
-        ...emptyForm(),
+        ...emptyForm(skills),
         name,
         instructions: template.instructions,
         toolNames: template.toolNames.filter((n) => offeredNames.has(n)),
         allowedTriggers: knownTriggers(template.allowedTriggers),
         templateKey: template.key,
+        skillRefs: skills.filter((s) => template.skillNames?.includes(s.name)),
     };
 }
 
 /**
  * A new version starts from the version the person revises, with the tools still
  * offered: one that is not has no box to untick, and the save would refuse it.
+ * So with its skills, and `mountable` is every one the save would take: a version
+ * written in the full register may have one that the builder does not offer.
  */
-export function formFromVersion(version: BuilderVersionWire, offered: readonly BuilderToolWire[]): BuilderForm {
+export function formFromVersion(
+    version: BuilderVersionWire,
+    offered: readonly BuilderToolWire[],
+    skills: { offered: readonly ProfileSkillRef[]; mountable: readonly ProfileSkillRef[] } = { offered: [], mountable: [] },
+): BuilderForm {
     const offeredNames = new Set(offered.map((t) => t.name));
+    const mountable = new Set(skills.mountable.map(skillKey));
+    const has = version.skillRefs.filter((s) => mountable.has(skillKey(s)));
+    const offeredSkills = new Set(skills.offered.map(skillKey));
     return {
-        ...emptyForm(),
+        ...emptyForm([...skills.offered, ...has.filter((s) => !offeredSkills.has(skillKey(s)))]),
+        skillRefs: has,
+        skillsLeftOut: version.skillRefs.filter((s) => !mountable.has(skillKey(s))).map((s) => s.name),
         instructions: version.instructions,
         toolNames: version.toolNames.filter((n) => offeredNames.has(n)),
         toolsLeftOut: version.toolNames.filter((n) => !offeredNames.has(n)),
@@ -281,6 +307,8 @@ function behaviourOf(form: BuilderForm) {
         instructions: form.instructions,
         toolNames: [...form.toolNames].sort(),
         allowedTriggers: knownTriggers(form.allowedTriggers),
+        // Named only when there are some, so a server one release behind takes the body of an agent without.
+        ...(form.skillRefs.length > 0 ? { skillRefs: form.skillRefs.map(({ origin, name }) => ({ origin, name })) } : {}),
     };
 }
 
