@@ -1,7 +1,8 @@
 /**
  * One status report (Islestone module 7.4b): read it (GET), save what a person
- * wrote in its sections (PUT, `{ sections: [{ key, text }] }`; one left out keeps
- * its own), or throw a draft away (DELETE, 204). Both writes name the version the
+ * wrote in its sections (PUT, `{ sections: [{ key, text, drafted? }] }`; one left out
+ * keeps its own; `drafted` names the answer a model's text came from, 7.4d), or throw
+ * a draft away (DELETE, 204). Both writes name the version the
  * caller read (`If-Match` required, 428 without; 409 `VERSION_CONFLICT`). A filed
  * report is never changed or deleted: 409 `REPORT_FILED`.
  *
