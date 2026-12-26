@@ -14,6 +14,7 @@ import { StatusBadge } from '@/components/ui/status-badge';
 import { projectIntakePath } from '@/lib/pm/intake/paths';
 import { useTenantHref } from '@/lib/tenant-context-provider';
 
+import { PROJECT_LINK_CLASS } from '../projects/project-link';
 import { useNewRequestCount } from './data/intake-data';
 
 export function ProjectIntakeLink({ projectId, keyPrefix }: { projectId: string; keyPrefix: string }) {
@@ -23,7 +24,7 @@ export function ProjectIntakeLink({ projectId, keyPrefix }: { projectId: string;
     return (
         <Link
             href={tenantHref(projectIntakePath(keyPrefix))}
-            className="inline-flex items-center gap-tight rounded-md border border-border-subtle px-3 py-1.5 text-sm text-content-default hover:bg-bg-muted"
+            className={`${PROJECT_LINK_CLASS} gap-tight`}
         >
             {tLink('open')}{' '}
             {waiting > 0 && (

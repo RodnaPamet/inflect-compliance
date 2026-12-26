@@ -27,6 +27,7 @@ import { externalAuditHome } from '@/lib/auth/external-audit-paths';
 import { clientHome } from '@/lib/auth/client-paths';
 
 export interface WorkspaceDestination {
+    id: string;
     slug: string;
     name: string;
     role: Role;
@@ -85,6 +86,7 @@ export async function readSignInDestinations(
         workspaces: active
             .filter((m) => !entraDenied.has(m.tenant.id))
             .map((m) => ({
+                id: m.tenant.id,
                 slug: m.tenant.slug,
                 name: m.tenant.name,
                 role: m.role,

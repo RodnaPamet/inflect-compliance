@@ -358,7 +358,7 @@ export function EntityDetailLayout<TKey extends string = string>({
                                 aria-controls={`tabpanel-${t.key}`}
                                 disabled={t.disabled}
                                 className={cn(
-                                    'px-4 py-2 text-sm font-medium transition border-b-2 whitespace-nowrap',
+                                    'px-4 py-2 text-sm font-medium transition border-b-2 whitespace-nowrap pointer-coarse:min-h-11',
                                     isActive
                                         ? 'border-[var(--brand-default)] text-content-emphasis'
                                         : 'border-transparent text-content-muted hover:text-content-emphasis',

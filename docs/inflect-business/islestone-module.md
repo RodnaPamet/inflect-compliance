@@ -6105,7 +6105,7 @@ reads the address and compares ranges (`webhook-safety.ts`, for every caller).
   the number, which the name holds.
 - **Platform's, not touched:** a table's row on a phone is a button that holds a checkbox
   (`DataTable`'s cards: a cycle's items); the account menu's name without its initials; no
-  "skip to content" link. The links such a card held are mended (HP, below).
+  "skip to content" link (there since 8.5). The links such a card held are mended (HP, below).
 - **Packages':** the opacity slider without a name (tldraw). The chart's rows (SVAR) are
   mended by a patch: `aria-expanded` stood outside a tree grid and the numbers began at 0.
   The schedule table beside each chart is still the better way for a screen reader.
@@ -6239,7 +6239,7 @@ from the day they merged (#6295).
   `aria-hidden` now, so a screen reader does not meet it either), and a chart's figures in a
   box only a screen reader reaches, counted as a wide table.
 - **Left:** targets between 24 and 44 px on about 20 pages (tab strips, date fields), an
-  advisory count, as on the Platform's pages; only a rise of it fails a night.
+  advisory count, as on the Platform's pages; only a rise of it fails a night. 8.5 mends most of them.
 
 Decision 816 keeps this order. The internal preview can start
 after A4 (work core, views, settings); each later area widens it.
@@ -6264,7 +6264,7 @@ What this repository already holds for each, from the research:
 | 8.2 Onboarding | Low | Module work. |
 | 8.3 SSO, SCIM, Entra, organizations | High | Already here; nothing to build for the module beyond module roles in group mappings, if wanted. |
 | 8.4 Sharing and guests | Low | The module GUEST and a confined inflect role (decision 820), public read-only roadmap links. |
-| 8.5 Reach | Low | Module work; Bulgarian is already here. |
+| 8.5 Reach | Low | Module work; Bulgarian is already here. **Built (8.5, on a phone; below).** |
 | 8.6 Documentation | High | This repository's help and developer sites; the module's guides under `docs/user/guide/…` and its manifests. **Built (8.6a, the guides, the decision records and `PROVENANCE.md` in the repository; 8.6b, a guide for each page of the module; 8.6c, the guides for moving here; below).** |
 | 9 Launch | — | The module's general availability: the release flag removed (a reviewed change to `tenant-modules.ts`, D14) |
 
@@ -7419,6 +7419,37 @@ As built (f6, the Status page's moved due dates have an index of their own), 202
   a limit: a migration that gives up is recorded as failed, and the application then does not start until
   somebody repairs it by hand. Prisma 7 sends a migration statement by statement, each in a transaction of its
   own, so `SET LOCAL` in a file has no effect and a file that fails half way leaves its first half behind.
+
+As built (8.5, on a phone), 2026-12-26:
+
+- **The product can stand on a phone's home screen** (`src/lib/app-manifest.ts`,
+  `src/app/manifest.webmanifest/route.ts`). The manifest is the whole product's: its name, its ground and its icon
+  in two sizes, with one drawn for a launcher that cuts its own shape and one for iOS. Before it the Platform had
+  an SVG icon, a favicon of one pixel and a CSP that already let a manifest through.
+- **Who links it.** The signed-in layouts and the sign-in page, by name. A page that somebody opens by a link of
+  its own (a trust centre, a shared audit pack, a questionnaire, a request form) does not: saved to a home
+  screen with this manifest it would open the sign-in page.
+- **Its language stands in its address** (`?lang=bg`), because a browser asks for it without cookies. `id` keeps
+  it one app in both. On a host of the audit edition it bears that edition's name.
+- **"New work item"** is its one shortcut, there only where the deployment opens the module to some workspace. It
+  leads to `/tenants/new-work-item`, which finds the person's workspaces that hold the module in full: one opens
+  My Work with the dialog up (`?create=1`, the Platform's `useCreateQueryParam`), several ask which, none leads to
+  the front door without a word about a module. My Work opens the dialog only for somebody who may create and
+  where a project is live. A path and not a query, because sign-in and the second factor bring a person back to
+  the path alone. A second factor that one workspace asks for by itself still drops `?create=1`: the person
+  then stands on My Work.
+- **No service worker.** Nothing of a workspace is kept on the device.
+- **"Skip to content"** is the first thing Tab reaches in the workspace's and the organization's shell, seen only
+  while it has the focus. `AppShellFrame` holds the link and takes its words from the host, like all its text. It
+  moves the focus to `<main>` itself, so no `#…` is left in the address.
+- **Touch targets of 44 px**, on a touch screen only: the four tab strips of the module, which are one component
+  now (`SectionTabs`); the links from a project to its other pages (`PROJECT_LINK_CLASS`, one class for five
+  copies); a page's title and its Up and Down in the tree; the copy button of a form's link; the line that opens
+  a description (`ItemTextPrompt`); and the Platform's own tabs of a record (`EntityDetailLayout`), of a panel
+  (`PanelTabs`) and its date field.
+- **Left at less than 44 px, on purpose:** the arrow at the end of a tab strip that scrolls (24 px, what WCAG 2.2
+  AA asks; wider, it would take the taps of the tab beneath it) and the seven day cells of a time-off form
+  (40 px at 360).
 
 As built (6.3b, the delegate where people work):
 

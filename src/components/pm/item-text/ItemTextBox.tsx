@@ -45,7 +45,7 @@ export function ItemTextPrompt({ id, label, text, onOpen }: { id?: string; label
             type="button"
             aria-label={label}
             onClick={onOpen}
-            className="w-full rounded-md border border-border-subtle bg-bg-default px-3 py-2 text-left text-sm text-content-muted hover:border-border-emphasis focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="w-full rounded-md border border-border-subtle bg-bg-default px-3 py-2 text-left text-sm text-content-muted pointer-coarse:min-h-11 hover:border-border-emphasis focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
             {text}
         </button>
