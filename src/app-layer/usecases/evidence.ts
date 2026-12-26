@@ -12,6 +12,7 @@ import { logEvent } from '../events/audit';
 import { assertMayChangeEvidenceControlLinks } from './evidence-control-links';
 import { ConflictError, notFound, badRequest, forbidden, conflict } from '@/lib/errors/types';
 import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
+import { formatBytes } from '@/lib/format-bytes';
 import { cachedListRead, bumpEntityCacheVersion } from '@/lib/cache/list-cache';
 import type { EvidenceType, ReviewCadence } from '@prisma/client';
 import { z } from 'zod';
@@ -881,9 +882,7 @@ export async function getEvidenceMetrics(ctx: RequestContext) {
             linkedRate,
             storedFileCount,
             totalBytesStored,
-            totalBytesFormatted: totalBytesStored < 1048576
-                ? `${(totalBytesStored / 1024).toFixed(1)} KB`
-                : `${(totalBytesStored / 1048576).toFixed(1)} MB`,
+            totalBytesFormatted: formatBytes(totalBytesStored),
             topControlsByEvidence: topControls.map((g: { controlId: string | null; _count: { id: number } }) => {
                 const ctrl = g.controlId ? controlLookup.get(g.controlId) : null;
                 return {

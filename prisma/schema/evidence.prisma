@@ -25,7 +25,8 @@ model Evidence {
   // Distinct from `content`, which is a TEXT note's body or a LINK's URL.
   description             String?
   fileName                String?
-  fileSize                Int?
+  // Bytes, as `FileRecord.sizeBytes`.
+  fileSize                Float?
   category                String?
   dateCollected           DateTime                         @default(now())
   owner                   String? // Legacy free-text — kept for backward compat
@@ -115,7 +116,10 @@ model FileRecord {
   pathKey                         String                           @unique
   originalName                    String
   mimeType                        String
-  sizeBytes                       Int
+  // Bytes. Double precision, because an Int stops at 2 GiB: exact for whole
+  // numbers to 2^53 - 1, and still a JavaScript number, where a BigInt makes
+  // JSON.stringify throw. A CHECK keeps it whole and not negative.
+  sizeBytes                       Float
   sha256                          String
   status                          FileRecordStatus                 @default(PENDING)
   uploadedByUserId                String

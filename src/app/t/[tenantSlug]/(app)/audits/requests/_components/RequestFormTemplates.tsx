@@ -11,14 +11,15 @@
  * of any that did not go through: the request is saved either way, and its
  * page offers the same section to try again.
  */
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { FileDown, Undo2, X } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import { FilePicker } from '@/components/ui/file-picker';
 import { FormField } from '@/components/ui/form-field';
 import { FormSection } from '@/components/ui/form-section';
-import { templateSizeLabel, type RequestTemplate } from '@/components/evidence-requests/RequestTemplateList';
+import { type RequestTemplate } from '@/components/evidence-requests/RequestTemplateList';
+import { formatBytes } from '@/lib/format-bytes';
 
 import { REQUEST_TEMPLATE_CAP } from './RequestTemplatesSection';
 import { EVIDENCE_REQUESTS_ENDPOINT } from './request-types';
@@ -80,6 +81,7 @@ export function RequestFormTemplates({
     pickerKey: number;
     onPicked: () => void;
 }) {
+    const locale = useLocale();
     const t = useTranslations('requestTemplates');
     const kept = existing.filter((x) => !changes.removing.includes(x.id)).length;
     const room = REQUEST_TEMPLATE_CAP - kept - changes.pending.length;
@@ -99,7 +101,7 @@ export function RequestFormTemplates({
                                     <span className="min-w-0 wrap-anywhere">
                                         <span className={removing ? 'text-content-subtle line-through' : undefined}>{x.fileName}</span>{' '}
                                         <span className="whitespace-nowrap text-xs text-content-muted">
-                                            {removing ? t('willRemove') : templateSizeLabel(x.sizeBytes)}
+                                            {removing ? t('willRemove') : formatBytes(x.sizeBytes, locale)}
                                         </span>
                                     </span>
                                 </span>

@@ -20,7 +20,7 @@
  * Two tabs: the evidence, and its evaluation (#6288, `ExternalEvaluationPanel`).
  */
 import { useCallback, useMemo, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 
 import { EntityDetailLayout } from '@/components/layout/EntityDetailLayout';
 import { FileDropzone, type FileUploadHandler } from '@/components/ui/FileDropzone';
@@ -127,6 +127,7 @@ export function ExternalAssessmentDetailClient({
     assessmentId: string;
     canRun: boolean;
 }) {
+    const locale = useLocale();
     const t = useTranslations('audits');
     const apiUrl = useTenantApiUrl();
     const toast = useToast();
@@ -276,7 +277,7 @@ export function ExternalAssessmentDetailClient({
             id: 'size',
             header: t('nis2External.colSize'),
             cell: ({ row }) => (
-                <span className="whitespace-nowrap text-content-muted">{formatBytes(row.original.sizeBytes)}</span>
+                <span className="whitespace-nowrap text-content-muted">{formatBytes(row.original.sizeBytes, locale)}</span>
             ),
         },
         {

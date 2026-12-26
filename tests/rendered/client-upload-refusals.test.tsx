@@ -20,6 +20,11 @@ jest.mock('next/navigation', () => ({
     useSearchParams: () => new URLSearchParams(),
 }));
 jest.mock('@/lib/nav/use-guarded-push', () => ({ useGuardedPush: () => jest.fn() }));
+let mockLocale = 'en';
+jest.mock('next-intl', () => ({ ...jest.requireActual('../../__mocks__/next-intl'), useLocale: () => mockLocale }));
+afterEach(() => {
+    mockLocale = 'en';
+});
 
 import { ClientRequestDetail } from '@/components/client/ClientRequestDetail';
 import { RequestItemList } from '@/components/evidence-requests/RequestItemList';
@@ -90,6 +95,18 @@ describe('the upload states its limits and its refusals', () => {
         expect((document.getElementById('client-request-file') as HTMLInputElement).accept).toBe(
             'application/pdf,text/csv,image/png,image/jpeg',
         );
+    });
+
+    it("writes a limit of gigabytes the reader's way", async () => {
+        const limited = { ...detail(), uploadLimits: { maxBytes: 1536 * MB, acceptedTypes: ['application/pdf'] } };
+        global.fetch = jest.fn(async (input: RequestInfo | URL) => ({
+            ok: true,
+            status: 200,
+            json: async () => (String(input).endsWith('/comments') ? { threads: [], truncated: false, canComment: false } : limited),
+        })) as unknown as typeof fetch;
+        mockLocale = 'bg';
+        render(<ClientRequestDetail tenantSlug="acme" requestId="r-1" />);
+        expect(await screen.findByText('Up to 1,5 GB. Accepted: PDF.')).toBeInTheDocument();
     });
 
     it('refuses a file over the limit in place, and sends nothing', async () => {
@@ -185,8 +202,11 @@ describe('the rules behind the words', () => {
             'image',
             'application/x-custom',
         ]);
-        expect(sizeText(50 * MB)).toBe('50 MB');
-        expect(sizeText(1.5 * MB)).toBe('1.5 MB');
-        expect(sizeText(500 * 1024)).toBe('500 KB');
+        expect(sizeText(50 * MB, 'en')).toBe('50 MB');
+        expect(sizeText(1.5 * MB, 'en')).toBe('1.5 MB');
+        expect(sizeText(500 * 1024, 'en')).toBe('500 KB');
+        expect(sizeText(2048 * MB, 'en')).toBe('2 GB');
+        expect(sizeText(1536 * MB, 'bg')).toBe('1,5 GB');
+        expect(sizeText(5 * 1024 ** 4, 'en')).toBe('5 TB');
     });
 });

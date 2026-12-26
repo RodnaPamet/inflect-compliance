@@ -41,10 +41,12 @@ export function refusalBeforeSending(file: { size: number; type: string }, limit
     return null;
 }
 
-/** A size in the largest whole unit that reads naturally: "50 MB", "500 KB". */
-export function sizeText(bytes: number): string {
-    const mb = bytes / (1024 * 1024);
-    if (mb >= 1) return `${Number.isInteger(mb) ? mb : mb.toFixed(1)} MB`;
+/** A size in the largest whole unit that reads naturally: "50 MB", "1.5 GB", "500 KB". */
+export function sizeText(bytes: number, locale: string): string {
+    const say = (n: number) => new Intl.NumberFormat(locale, { maximumFractionDigits: 1, useGrouping: false }).format(n);
+    if (bytes >= 1024 ** 4) return `${say(bytes / 1024 ** 4)} TB`;
+    if (bytes >= 1024 ** 3) return `${say(bytes / 1024 ** 3)} GB`;
+    if (bytes >= 1024 ** 2) return `${say(bytes / 1024 ** 2)} MB`;
     return `${Math.max(1, Math.round(bytes / 1024))} KB`;
 }
 

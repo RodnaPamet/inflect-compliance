@@ -22,13 +22,14 @@
  * under its name, on both sides; its adder may change it while
  * `canEditDescription` says so.
  */
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { ExternalLink, Paperclip } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { TextLink } from '@/components/ui/text-link';
 import { formatDateTime } from '@inflect/ui/lib/format-date';
+import { formatBytes } from '@/lib/format-bytes';
 
 /** The server's reading of a file's virus check (`fileSafetyOf`). */
 export type FileSafetyState = 'AVAILABLE' | 'WAITING_FOR_CHECK' | 'FLAGGED';
@@ -67,13 +68,6 @@ export function safeHttpHref(url: string | null): string | null {
     }
 }
 
-function sizeLabel(bytes: number | null): string | null {
-    if (bytes === null) return null;
-    if (bytes < 1024) return `${bytes} B`;
-    if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
-    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-}
-
 export function RequestItemList({
     items,
     downloadHref,
@@ -90,6 +84,7 @@ export function RequestItemList({
     onEditDescription?: (item: RequestItem) => void;
     idPrefix: string;
 }) {
+    const locale = useLocale();
     const t = useTranslations('requestItems');
     if (items.length === 0) {
         return (
@@ -184,7 +179,7 @@ export function RequestItemList({
                         )}
                         <p className="text-xs text-content-muted wrap-anywhere">
                             {item.kind === 'FILE'
-                                ? [item.fileName, sizeLabel(item.sizeBytes)].filter(Boolean).join(' · ')
+                                ? [item.fileName, item.sizeBytes === null ? null : formatBytes(item.sizeBytes, locale)].filter(Boolean).join(' · ')
                                 : item.url}
                         </p>
                         <p className="text-xs text-content-subtle">
