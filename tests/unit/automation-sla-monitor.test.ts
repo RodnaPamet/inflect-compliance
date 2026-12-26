@@ -141,7 +141,7 @@ describe('sla-monitor sweepTenant', () => {
                 where: {
                     tenantId: 'tenant-1',
                     status: 'ACTIVE',
-                    role: { notIn: ['EXTERNAL_AUDITOR', 'CLIENT'] },
+                    role: { notIn: ['EXTERNAL_AUDITOR', 'CLIENT', 'PROJECT_GUEST'] },
                 },
             }),
         );

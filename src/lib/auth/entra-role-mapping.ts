@@ -76,6 +76,8 @@ const ROLE_SENIORITY: Record<Role, number> = {
     EXTERNAL_AUDITOR: -1,
     // Infleqt Audit 2a — never mappable (`NEVER_GROUP_MAPPED_ROLES`), so never consulted.
     CLIENT: -1,
+    // Module map, 8.4f — never mappable, as the two above.
+    PROJECT_GUEST: -1,
 };
 
 /**
@@ -119,8 +121,11 @@ const TIE_DECIDABLE_AGAINST: Partial<Record<Role, readonly Role[]>> = {
  *
  * CLIENT (Infleqt Audit 2a): a person at the audited company is let in only by
  * the audit firm's invitation (2c), never by the client workspace's directory.
+ *
+ * PROJECT_GUEST (module map, 8.4f): a person of another company comes in by a
+ * project's own invitation (8.4g), never by the workspace's directory.
  */
-export const NEVER_GROUP_MAPPED_ROLES: readonly Role[] = ['OWNER', 'EXTERNAL_AUDITOR', 'CLIENT'];
+export const NEVER_GROUP_MAPPED_ROLES: readonly Role[] = ['OWNER', 'EXTERNAL_AUDITOR', 'CLIENT', 'PROJECT_GUEST'];
 
 /**
  * Resolve the IC role a user earns from their AAD security-group membership.
