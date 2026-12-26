@@ -86,7 +86,7 @@ import { issueCrmInvoiceIntent, reconcileCrmInvoiceAttempt } from '@/app-layer/u
 import { recordCrmInvoiceBalanceCheck, recordCrmInvoiceFact } from '@/app-layer/usecases/crm/invoice-status';
 import { getCrmInvoiceEvidenceChain, type CrmEvidenceChainView } from '@/app-layer/usecases/crm/invoice-evidence-chain';
 import { logger } from '@/lib/observability/logger';
-import { observeQueries } from '@/lib/prisma';
+import { countStatements } from '../helpers/count-statements';
 
 const prisma: PrismaClient = prismaTestClient();
 jest.setTimeout(300_000);
@@ -380,14 +380,11 @@ function complete(v: CrmEvidenceChainView) {
 }
 
 async function measure<T>(read: () => Promise<T>): Promise<{ result: T; statements: number }> {
-    let statements = 0;
-    const stop = observeQueries(() => {
-        statements += 1;
-    });
+    const statements = countStatements();
     try {
-        return { result: await read(), statements };
+        return { result: await read(), statements: statements.count() };
     } finally {
-        stop();
+        statements.stop();
     }
 }
 
