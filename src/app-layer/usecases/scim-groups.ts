@@ -27,6 +27,8 @@ import { runInTenantContext } from '@/lib/db-context';
 import prisma from '@/lib/prisma';
 import type { RequestContext } from '../types';
 import { syncEntraMembershipRole } from '@/lib/auth/entra-group-sync';
+import { logger } from '@/lib/observability/logger';
+import { groupsDecideModuleRoles, syncModuleRoleFromGroups } from './module-roles-from-groups';
 import { SCIM_GROUP_ASSIGNABLE_ROLES } from '@/lib/scim/roles';
 import { ScimUnresolvableMemberError } from '@/lib/scim/auth';
 import {
@@ -358,6 +360,8 @@ async function resolveUserIds(
  * mutation's tenant context so `syncEntraMembershipRole` owns its own.
  */
 async function reconcileUsers(tenantId: string, userIds: string[]): Promise<void> {
+    if (userIds.length === 0) return;
+    const decideModuleRoles = await groupsDecideModuleRoles(tenantId);
     // `userIds` is a single SCIM op's member delta (typically 1, bounded by the
     // push payload). Each user's reconcile needs its OWN tenant context for the
     // sync call that follows; batching would cross-contaminate.
@@ -380,5 +384,17 @@ async function reconcileUsers(tenantId: string, userIds: string[]): Promise<void
             // by pushing a group with that externalId. See `@/lib/scim/roles`.
             assignableRoles: SCIM_GROUP_ASSIGNABLE_ROLES,
         });
+        // What the same groups give in the PM module (Islestone, 8.3b), under a
+        // ceiling of its own. A failure is reported and the push still answers:
+        // the group is stored, and the next push or sign-in decides again.
+        if (!decideModuleRoles) continue;
+        await syncModuleRoleFromGroups({ tenantId, userId, aadGroups, source: { kind: 'SCIM_PUSH' } }).catch(
+            (err: unknown) =>
+                logger.error('A role in a module could not be set from a pushed group', {
+                    component: 'scim',
+                    tenantId,
+                    error: err instanceof Error ? err.message : String(err),
+                }),
+        );
     }
 }

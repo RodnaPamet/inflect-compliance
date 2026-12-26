@@ -48,3 +48,8 @@ export function emailDomainAllowed(email: string | null | undefined, domains: re
     const domain = (email ?? '').slice(at + 1).trim().toLowerCase();
     return domain.length > 0 && allowed.includes(domain);
 }
+
+/** Whether a sign-in's directory is the workspace's configured one. GUIDs compare case-insensitively. */
+export function isConfiguredDirectory(signInDirectoryId: string | null, configured: string | undefined): boolean {
+    return Boolean(signInDirectoryId && configured && signInDirectoryId.toLowerCase() === configured.toLowerCase());
+}
