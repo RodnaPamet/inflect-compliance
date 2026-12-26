@@ -6,11 +6,14 @@
  *
  * 2027-03-01 is a Monday.
  */
+import { DEFAULT_LOOP_BOUNDS } from '@/app-layer/ai/assistant/tool-loop';
+import { MAX_TOKENS } from '@/app-layer/ai/assistant/turn-provider';
 import { drawPlan, layOutPlan, type DrawnItem, type PlanFault, type PlanSetting } from '@/app-layer/domain/pm/plan';
 import { scanInjection } from '@/app-layer/ai/guard/injection-scanner';
 import { labelsByName, namedIn } from '@/app-layer/domain/pm/by-name';
 import { fromEpochDay, toEpochDay } from '@/app-layer/domain/pm/schedule/calendar';
 import { computeSchedule } from '@/app-layer/domain/pm/schedule/engine';
+import { ASSISTANT_PLAN_ITEMS } from '@/lib/pm/plan/in-an-answer';
 import { planEstimate, planLines, planNumbers, planSections } from '@/lib/pm/plan/outline';
 import { PlanRequest, type PlanRequestItem } from '@/lib/pm/plan/request';
 import { PLAN_LIMITS, PlanStored, type PlanProposal } from '@/lib/pm/plan/types';
@@ -306,5 +309,22 @@ describe('what a reviewer is shown', () => {
         const broken = (over: Partial<PlanProposal['items'][number]>) => PlanStored.safeParse({ ...shown, items: [row('a', over)], milestones: [], warnings: [] }).success;
         expect([{}, { parent: 0 }, { milestone: 0 }, { waitsFor: [0] }, { waitsFor: [5] }].map(broken)).toEqual([true, false, false, false, false]);
         expect(PlanStored.safeParse({ ...shown, warnings: [{ code: 'AFTER_PROJECT_DUE', date: '2027-03-04', items: [9], milestone: null }] }).success).toBe(false);
+    });
+});
+
+describe('the plan an answer of the assistant writes (7.1b)', () => {
+    it('fits the answer twice, once refused and once corrected, and is far below what a run may send', () => {
+        // As the assistant is told to write it: a title of some eight words, one sentence of description, a length and what it waits for.
+        const items = Array.from({ length: ASSISTANT_PLAN_ITEMS }, (_, i) =>
+            item(`item-${i + 1}`, { title: 'Agree the opening hours with every branch manager', description: 'Done when each branch has signed the list of hours for the first month.', days: 3, ...(i > 0 ? { waitsFor: [`item-${i}`] } : {}) }),
+        );
+        // Four characters a token of English; Bulgarian takes about twice as many tokens for the same text.
+        const tokens = (chars: number) => Math.ceil(chars / 4);
+        const once = tokens(JSON.stringify({ items: [{ projectId: 'c'.repeat(25), title: 'Opening', items }] }).length);
+        const TOKENS_A_SECOND = 75;
+        expect(once * 2).toBeLessThan(MAX_TOKENS);
+        // A quarter of the time is left for the reads before it and the sentence after it.
+        expect((once * 2) / TOKENS_A_SECOND).toBeLessThan((DEFAULT_LOOP_BOUNDS.wallClockMs / 1000) * 0.75);
+        expect(ASSISTANT_PLAN_ITEMS).toBeLessThan(PLAN_LIMITS.items);
     });
 });
