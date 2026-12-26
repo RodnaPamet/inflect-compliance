@@ -78,6 +78,7 @@ import { ConflictError, forbidden, notFound } from '@/lib/errors/types';
 import { appendOrgAuditEntry } from '@/lib/audit/org-audit-writer';
 import { logger } from '@/lib/observability/logger';
 import { readTenantEdition } from '@/lib/edition/tenant-edition';
+import { announceModuleLost } from '@/lib/modules/access-changes';
 import { GRANTED_MODULES, type GrantedModuleId } from '@/lib/modules/gate';
 import { coerceModulePolicy, type ModulePolicyMode } from '@/lib/modules/policy';
 import type { OrgContext } from '../types';
@@ -247,6 +248,11 @@ export async function setOrganizationModuleGrantAsPlatform(input: {
             module: input.module,
             granted: input.granted,
         });
+    }
+    // Also when nothing changed: a withdrawal asked for again finishes what the first one could not.
+    if (!input.granted) {
+        const workspaces = await prisma.tenant.findMany({ where: { organizationId: org.id }, select: { id: true }, take: ORG_WORKSPACE_READ_CAP });
+        await announceModuleLost(input.module, workspaces.map((w) => w.id));
     }
     return { organizationSlug: org.slug, module: input.module, granted: input.granted, changed, workspaceCount };
 }
@@ -463,6 +469,7 @@ export async function setWorkspaceModuleOptOut(
             requestId: ctx.requestId,
         });
     }
+    if (input.optedOut) await announceModuleLost(input.module, [tenant.id]);
     return { tenantSlug: tenant.slug, module: input.module, optedOut: input.optedOut, changed };
 }
 

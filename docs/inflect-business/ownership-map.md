@@ -117,7 +117,7 @@ owner of its schema file unless `modelOverrides` names it.
    workspace in the address. Each route's usecase asks the module gate of
    the workspace the form or the link names; the page reads only the link's
    workspace language and shows what the booking link route answers. PM has
-   five roots outside its own in the same way: a public intake form's submit
+   seven roots outside its own in the same way: a public intake form's submit
    and its requester's address confirmation (`flat:pm-intake`, Islestone module
    A9b), where the form or the emailed token names the workspace, the pages
    they are sent from (`public:pm-forms`, A9b2), and the inbound email
@@ -126,7 +126,9 @@ owner of its schema file unless `modelOverrides` names it.
    member connects their calendar (`flat:pm-calendar`, A18a), where a sealed
    cookie names the workspace and the session the member, and Slack's two
    returns of the same kind beside its signed deliveries (`flat:pm-chat`, A38b),
-   where the Slack team names the workspace. No
+   where the Slack team names the workspace, and a project's dates or a page shown
+   to anyone with a link, with its pictures (`public:pm-share` and `flat:pm-share`,
+   8.4e), where the link's token names the workspace. No
    role or side door belongs to either module yet.
 
 The test enforces rules 3 to 5 against the code. A root the audit edition
