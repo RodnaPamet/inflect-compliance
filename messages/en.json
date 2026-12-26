@@ -43311,7 +43311,7 @@
         },
         "takeOut": {
           "action": "Take out",
-          "named": "Take {name} out of the project",
+          "named": "Take out {name}",
           "title": "Take {name} out of {project}?",
           "ownerStays": "An Owner sees the project all the same.",
           "submit": "Take out",

@@ -129,7 +129,9 @@ describe('the page of a project\'s people', () => {
             expect.stringMatching(/u-gone@example\.comDeactivatedWill see the project again once reactivated\./),
             expect.stringMatching(/OlgaOwner.*Not in the project\. Sees it because an Owner sees every private project\./),
         ]);
-        expect(screen.getAllByRole('button').map((b) => b.getAttribute('aria-label') ?? b.textContent)).toEqual(['Open to everybody', 'Add people', 'Leave the project', 'Take Boris out of the project', 'Take u-gone@example.com out of the project']);
+        expect(screen.getAllByRole('button').map((b) => b.getAttribute('aria-label') ?? b.textContent)).toEqual(['Open to everybody', 'Add people', 'Leave the project', 'Take out Boris', 'Take out u-gone@example.com']);
+        // Whoever speaks to the page says what is written on the button (WCAG 2.5.3).
+        for (const b of screen.getAllByRole('button', { name: /^Take/ })) expect(b).toHaveAccessibleName(expect.stringContaining(b.textContent!));
         expect(await axe(container)).toHaveNoViolations();
     });
 
@@ -270,7 +272,7 @@ describe('the other acts', () => {
             'DELETE /pm/projects/p-1/people/u-ana': ok({ ends: NOTHING, access: null }),
         });
         page(access());
-        await press('Take Boris out of the project');
+        await press('Take out Boris');
         expect(screen.getByRole('dialog', { name: 'Take Boris out of Roof?' })).toBeInTheDocument();
         const ends = await screen.findByTestId('pm-access-ends');
         expect(within(ends).getAllByRole('listitem').map((l) => l.textContent)).toEqual(['Open work items assigned to them: 2', 'Their repeating work items go on hold: 1']);
