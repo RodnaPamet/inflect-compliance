@@ -28,6 +28,8 @@ const TEXT_SOURCES: ReadonlySet<string> = new Set(['description', 'comment', 'bo
 export interface ModuleSearchStatus {
     loading: boolean;
     failed: boolean;
+    /** The query that was answered, as `EntitySearchState.answeredFor`. */
+    answeredFor: string | null;
 }
 
 interface ModuleSearchResultsProps {
@@ -71,7 +73,7 @@ export default function ModuleSearchResults({ tenantSlug, query, modules, onSele
 
     useEffect(() => {
         const controller = new AbortController();
-        onStatus({ loading: true, failed: false });
+        onStatus({ loading: true, failed: false, answeredFor: null });
         const timer = setTimeout(async () => {
             const held = asked.split(',') as GrantedModuleId[];
             const asks = held.flatMap((module) => (MODULE_SEARCH_PROVIDERS[module] ?? []).map((provider) => ({ module, provider })));
@@ -79,7 +81,7 @@ export default function ModuleSearchResults({ tenantSlug, query, modules, onSele
             if (controller.signal.aborted) return;
             const answers = results.flatMap((r, i) => (r.status === 'fulfilled' ? [{ module: asks[i]!.module, answer: r.value }] : []));
             setAnswered(held.map((module) => ({ module, answer: together(answers.filter((a) => a.module === module).map((a) => a.answer)) })));
-            onStatus({ loading: false, failed: results.some((r) => r.status === 'rejected') });
+            onStatus({ loading: false, failed: results.some((r) => r.status === 'rejected'), answeredFor: query });
         }, __SEARCH_TUNING__.DEBOUNCE_MS);
         return () => {
             clearTimeout(timer);
@@ -88,7 +90,7 @@ export default function ModuleSearchResults({ tenantSlug, query, modules, onSele
     }, [asked, onStatus, query, tenantSlug]);
 
     // Unmounting (the query was cleared) leaves nothing pending.
-    useEffect(() => () => onStatus({ loading: false, failed: false }), [onStatus]);
+    useEffect(() => () => onStatus({ loading: false, failed: false, answeredFor: null }), [onStatus]);
 
     if (!answered) return null;
     return (

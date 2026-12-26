@@ -6,7 +6,7 @@
  */
 import { NextResponse } from 'next/server';
 import type { Readable } from 'node:stream';
-import { contentDispositionHeader, sanitizeContentDispositionFilename } from './content-disposition';
+import { contentDispositionHeaderWithLetters } from './content-disposition';
 
 export type ServedFile =
     | { mode: 'redirect'; downloadUrl: string; sha256: string }
@@ -36,7 +36,7 @@ export function servedFileResponse(result: ServedFile): NextResponse {
         status: 200,
         headers: {
             'Content-Type': result.mimeType || 'application/octet-stream',
-            'Content-Disposition': contentDispositionHeader(sanitizeContentDispositionFilename(result.originalName)),
+            'Content-Disposition': contentDispositionHeaderWithLetters(result.originalName),
             'Content-Length': String(result.sizeBytes),
             'X-Content-SHA256': result.sha256,
             'Cache-Control': 'private, no-cache',

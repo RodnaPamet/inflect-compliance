@@ -50,7 +50,7 @@ function apiRoutes(): Route[] {
                 takesBody:
                     new RegExp(`^export (?:async function|function|const) ${BODY_METHOD}\\b`, 'm').test(src) ||
                     new RegExp(`^export \\{[^}]*\\b${BODY_METHOD}\\b[^}]*\\}`, 'm').test(src),
-                readsForm: /\.formData\(|\bwithValidatedForm\(/.test(src),
+                readsForm: /\.formData\(|\breadUploadForm\(|\bwithValidatedForm\(/.test(src),
             };
         });
 }

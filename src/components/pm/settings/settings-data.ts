@@ -100,6 +100,8 @@ export const SETTINGS_PATHS = {
     typeReviewSteps: (typeId: string) => `/pm/work-item-types/${encodeURIComponent(typeId)}/review-steps`,
     projects: '/pm/projects?includeArchived=true',
     project: (projectId: string) => `/pm/projects/${encodeURIComponent(projectId)}`,
+    /** What agents may use on the project's items in a month, with what they used (6.3f). */
+    projectTokenBudget: (projectId: string) => `/pm/projects/${encodeURIComponent(projectId)}/token-budget`,
     state: (teamId: string, stateId: string) => `/pm/teams/${encodeURIComponent(teamId)}/workflow-states/${encodeURIComponent(stateId)}`,
     /** The workspace's live project templates (the project create's picker, A7c3b). */
     projectTemplates: '/pm/project-templates',
