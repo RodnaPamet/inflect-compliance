@@ -45,6 +45,8 @@ export default async function PmProjectPage({
     const { ctx, config, affordances, savedViews } = await pmWorkItemPageContext(tenantSlug, { projectKeyPrefix: projectKey });
     const project = config.projects.find((p) => p.keyPrefix === projectKey.toUpperCase());
     if (!project) notFound();
+    // What stands beside the project for its own people is left out for a guest (8.4g).
+    const guest = !!ctx.projectGuest;
     // The forecast of the project's open items, and the toolbar's action for its filters (A23c).
     const forecast = mayViewAnalytics(ctx);
     const numbers = forecast && !project.archived ? <ForecastSection filters={{ projectId: project.id }} compact /> : undefined;
@@ -74,19 +76,19 @@ export default async function PmProjectPage({
                 links={
                     <>
                         {/* Its people, and who may change them (8.4d). */}
-                        <ProjectPeopleLink keyPrefix={project.keyPrefix} />
+                        {!guest && <ProjectPeopleLink keyPrefix={project.keyPrefix} />}
                         {/* Its deadline (A14c): an archived project's is read-only. */}
                         <ProjectDueDate projectId={project.id} projectName={project.name} dueDate={project.dueDate ?? null} canEdit={mayEditProject(ctx) && !project.archived} />
                         {/* Said to everybody who reads the project, before anything else it links to (8.4e). */}
                         {publicLink && <ProjectPublicLink projectId={project.id} projectName={project.name} state={publicLink} />}
                         {/* What happened in a period and what puts it at risk (7.4a). */}
-                        {forecast && <ProjectStatusLink keyPrefix={project.keyPrefix} />}
+                        {(forecast || guest) && <ProjectStatusLink keyPrefix={project.keyPrefix} reportsOnly={guest} />}
                         {/* The requests sent to it, and how many are new (f5). */}
                         {mayReadIntake(ctx) && <ProjectIntakeLink projectId={project.id} keyPrefix={project.keyPrefix} />}
                         {mayReadMilestones(ctx) && <ProjectMilestonesLink keyPrefix={project.keyPrefix} />}
                         {mayReadPages(ctx) && <ProjectPagesLink keyPrefix={project.keyPrefix} />}
-                        {mayReadChecklists(ctx) && <ProjectChecklistsLink keyPrefix={project.keyPrefix} />}
-                        <ProjectRecipientListsLink keyPrefix={project.keyPrefix} />
+                        {mayReadChecklists(ctx) && <ProjectChecklistsLink keyPrefix={project.keyPrefix} recordsOnly={guest} />}
+                        {!guest && <ProjectRecipientListsLink keyPrefix={project.keyPrefix} />}
                         {/* Its billable default and rates (A20c): only for a person who may see rates. */}
                         {mayManageRates(ctx) && <ProjectTimeButton projectId={project.id} projectName={project.name} />}
                         {/* What agents may use on its items in a month (6.3f): an archived project's is read-only, and nothing starts there. */}
