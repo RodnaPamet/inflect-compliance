@@ -1719,6 +1719,9 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
     Nis2ExternalAssessmentChunk:
         "The embedding pass (#6288) pages one file's or one assessment's passages by id, take 200; " +
         'the [tenantId, fileId] index leads every read, and an assessment holds at most 500 files.',
+    StoredUpload:
+        "The one list read is listStoredUploads: one person's uploads by [tenantId, uploadedByUserId], take 50, ordered by " +
+        'createdAt; the [tenantId, uploadedByUserId, status] index leads the read, and rows are deleted a month after they end.',
     Nis2ExternalAssessmentFile:
         "The spreadsheet's evidence index (#6290) reads one assessment's files by [tenantId, assessmentId], " +
         'take 500, ordered by createdAt; the [tenantId, assessmentId] index leads the read, and the order ' +

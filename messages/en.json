@@ -23750,6 +23750,7 @@
       "tenant_file_usage": "File usage",
       "tenant_file_settings": "File settings",
       "stored_file_removal": "File waiting to be deleted",
+      "stored_upload": "Upload in pieces",
       "tenant_electrical_design_settings": "Electrical design setting",
       "electrical_equipment": "Equipment library entry",
       "audit_evidence_request_relation": "Related evidence requests",

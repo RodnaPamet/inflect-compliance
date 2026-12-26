@@ -91,6 +91,12 @@ jest.mock('@/lib/prisma', () => ({ prisma: {} }));
 jest.mock('@/app-layer/usecases/tenant-purge', () => ({
     purgeSoftDeletedTenants: jest.fn(async () => []),
 }));
+// Uploads in pieces. Both are proved against a real schema and both stores in
+// tests/integration/uploads-in-pieces.test.ts.
+jest.mock('@/app-layer/services/stored-upload-sweep', () => ({
+    sweepStoredUploads: jest.fn(async () => ({ expired: 0 })),
+}));
+jest.mock('@/app-layer/jobs/stored-upload-finish', () => ({ runStoredUploadFinishJob: jest.fn() }));
 // Step 5c (#4166): data-lifecycle retries the Managed Agents clean-ups and runs
 // the reconciliation (failed deletes, #5843, and lost deletes). Both are proved against a real schema and a
 // faux workspace in tests/integration/managed-agents-cleanup.test.ts.
@@ -409,6 +415,17 @@ describe('executorRegistry.execute — dispatch + fault isolation', () => {
     });
 });
 
+describe('stored-upload-finish', () => {
+    it.each([
+        [{ outcome: 'DONE' }, { success: true, itemsActioned: 1 }],
+        [{ outcome: 'NOT_RECEIVED' }, { success: true, itemsActioned: 0 }],
+        [{ outcome: 'FAILED', failureCode: 'NOT_PERMITTED' }, { success: false, noRetry: true, errorMessage: 'stored-upload-finish: NOT_PERMITTED' }],
+    ])('reports %j', async (outcome, expected) => {
+        jest.requireMock('@/app-layer/jobs/stored-upload-finish').runStoredUploadFinishJob.mockResolvedValueOnce(outcome);
+        expect(await reg.execute('stored-upload-finish', { tenantId: 't', uploadId: 'u' })).toMatchObject(expected);
+    });
+});
+
 describe('data-lifecycle — a record that could not be purged', () => {
     it('runs every later step, then ends as failed without a queue retry', async () => {
         const lifecycle = jest.requireMock('@/app-layer/jobs/data-lifecycle');
@@ -426,6 +443,7 @@ describe('data-lifecycle — a record that could not be purged', () => {
 
         expect(lifecycle.runRetentionSweep).toHaveBeenCalledTimes(1);
         expect(purgeSoftDeletedTenants).toHaveBeenCalledTimes(1);
+        expect(jest.requireMock('@/app-layer/services/stored-upload-sweep').sweepStoredUploads).toHaveBeenCalledTimes(1);
         expect(result).toMatchObject({ success: false, noRetry: true, itemsActioned: 3 });
         expect(result.errorMessage).toBe('data-lifecycle: 2 record(s) could not be purged');
     });

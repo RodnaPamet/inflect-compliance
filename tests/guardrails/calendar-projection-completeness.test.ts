@@ -61,6 +61,8 @@ const isDeadlineName = (n: string) =>
 const EXCLUSIONS: Record<string, string> = {
     'Agent365WorkIqToken.expiresAt':
         'When a member\'s Microsoft sign-in for Work IQ stops working (Agent 365 Step 5a), a credential lifetime of at most two hours like `TenantApiKey.expiresAt`. Lapsing IS the designed outcome: the token is held for one run and is meant to end. The remedy is a new sign-in, which the agent page offers beside the expiry it shows.',
+    'StoredUpload.expiresAt':
+        'When a file sent in pieces ends for want of its next piece. Two days of working state, seen only by who sends it.',
     'FileUpload.expiresAt':
         'When an upload nobody finished is ended, a day after it started (Islestone module A31a, `pm` schema): housekeeping the sweep does by itself, with nothing for anybody to do by then.',
     'ApiIdempotentRequest.expiresAt':

@@ -1238,6 +1238,7 @@ export interface JobPayloadMap {
     'nis2-external-extract': Nis2ExternalExtractPayload;
     'nis2-external-unpack': Nis2ExternalUnpackPayload;
     'nis2-external-evaluate': Nis2ExternalEvaluatePayload;
+    'stored-upload-finish': StoredUploadFinishPayload;
 }
 
 /**
@@ -1264,6 +1265,12 @@ export interface Nis2ExternalUnpackPayload {
     tenantId: string;
     archiveId: string;
     requestId?: string;
+}
+
+/** stored-upload-finish: turn one file received in pieces into its record. */
+export interface StoredUploadFinishPayload {
+    tenantId: string;
+    uploadId: string;
 }
 
 /**
@@ -1866,6 +1873,18 @@ export const JOB_DEFAULTS: Record<JobName, {
         backoff: { type: 'fixed', delay: 1000 },
         removeOnComplete: 100,
         removeOnFail: 500,
+    },
+    'stored-upload-finish': {
+        // Every step can be repeated, and what a retry cannot change is
+        // recorded on the upload rather than thrown. Eight tries over about
+        // twenty minutes ride out a store or a database that is away; after
+        // them the upload is asked for again when its page looks at it, or by
+        // the daily sweep. Nothing is kept once it ends, because the job's id
+        // is the upload's and a kept one would block that next ask.
+        attempts: 8,
+        backoff: { type: 'exponential', delay: 10_000 },
+        removeOnComplete: true,
+        removeOnFail: true,
     },
     'nis2-external-evaluate': {
         // ONE attempt. The run claims itself QUEUED → RUNNING and every ending

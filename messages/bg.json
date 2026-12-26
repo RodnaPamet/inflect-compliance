@@ -23750,6 +23750,7 @@
       "tenant_file_usage": "Използвано място за файлове",
       "tenant_file_settings": "Настройки за файлове",
       "stored_file_removal": "Файл, чакащ изтриване",
+      "stored_upload": "Качване на части",
       "tenant_electrical_design_settings": "Настройка за електрическо проектиране",
       "electrical_equipment": "Запис в библиотеката с оборудване",
       "audit_evidence_request_relation": "Свързани заявки за доказателства",

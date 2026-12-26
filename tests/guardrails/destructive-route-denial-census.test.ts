@@ -214,6 +214,14 @@ const UNGATED_DESTRUCTIVE_ROUTES: readonly UngatedRoute[] = [
             'user\'s second factor is the one action on this surface a reviewer ' +
             'most needs a refused attempt for.',
     },
+    {
+        route: 't/[tenantSlug]/uploads/[uploadId]/route.ts',
+        disposition: 'exempt',
+        reason:
+            "Stops the CALLER's own unfinished upload and removes the pieces that arrived; anybody else's is a " +
+            '404. It destroys no record: an upload that became one can no longer be stopped. A person who has ' +
+            'lost the permission to upload may still stop, so there is no permission to refuse.',
+    },
 ];
 
 const UNGATED_ROUTE_KEYS: readonly string[] = UNGATED_DESTRUCTIVE_ROUTES.map((r) => r.route);

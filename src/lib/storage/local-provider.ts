@@ -294,7 +294,6 @@ async function exists(file: string): Promise<boolean> {
 /** Copy one part to its place in the whole, then let its own bytes go. */
 async function joinPart(out: fs.FileHandle, part: string, offset: number): Promise<void> {
     const joined = `${part}.joined`;
-    if (await exists(joined)) return;
     try {
         let at = offset;
         for await (const chunk of createReadStream(part) as AsyncIterable<Buffer>) {
@@ -306,6 +305,7 @@ async function joinPart(out: fs.FileHandle, part: string, offset: number): Promi
         await fs.rename(part, joined);
         await fs.truncate(joined, 0);
     } catch (err) {
+        // Let go already: by this join before it died, or by the same one running twice.
         if (!isAbsent(err) || !(await exists(joined))) throw err;
     }
 }

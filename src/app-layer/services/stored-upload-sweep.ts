@@ -1,0 +1,73 @@
+/**
+ * The daily tidying of uploads in pieces, over every workspace: end the ones
+ * nobody sent anything to for 48 hours, remove what ended uploads left at the
+ * store, ask again for sealed ones whose job never ran, and drop old rows.
+ *
+ * Each row stands alone: one the store refuses waits for tomorrow and holds
+ * back no other.
+ *
+ * @module app-layer/services/stored-upload-sweep
+ */
+import { prisma } from '@/lib/prisma';
+import { failReceivedUpload } from './stored-upload-finish';
+import { askToFinish, clearUploadBytes } from './stored-upload-store';
+
+const HOUR_MS = 60 * 60_000;
+const DAY_MS = 24 * HOUR_MS;
+/** A sealed upload this old has lost its job. */
+const UNFINISHED_AFTER_MS = HOUR_MS;
+/** A sealed upload the job could not finish in this long is ended. */
+const GIVE_UP_AFTER_MS = 7 * DAY_MS;
+/** How long the row of an ended upload is kept. */
+const KEEP_ENDED_ROWS_MS = 30 * DAY_MS;
+const BATCH = 500;
+
+export interface StoredUploadSweepResult {
+    expired: number;
+    cleared: number;
+    askedAgain: number;
+    givenUp: number;
+    rowsDeleted: number;
+    /** Ended uploads the store did not let go of; tomorrow's run tries again. */
+    notCleared: number;
+}
+
+export async function sweepStoredUploads({ tenantId, now = new Date() }: { tenantId?: string; now?: Date } = {}): Promise<StoredUploadSweepResult> {
+    const scope = tenantId ? { tenantId } : {};
+    const before = (ms: number) => new Date(now.getTime() - ms);
+    const result: StoredUploadSweepResult = { expired: 0, cleared: 0, askedAgain: 0, givenUp: 0, rowsDeleted: 0, notCleared: 0 };
+
+    ({ count: result.expired } = await prisma.storedUpload.updateMany({
+        where: { ...scope, status: 'OPEN', expiresAt: { lte: now } },
+        data: { status: 'EXPIRED', endedAt: now },
+    }));
+
+    const unfinished = await prisma.storedUpload.findMany({
+        where: { ...scope, status: 'RECEIVED', receivedAt: { lte: before(UNFINISHED_AFTER_MS) } },
+        orderBy: [{ receivedAt: 'asc' }, { id: 'asc' }],
+        take: BATCH,
+    });
+    for (const upload of unfinished) {
+        if (upload.receivedAt! <= before(GIVE_UP_AFTER_MS)) {
+            if ((await failReceivedUpload(upload, 'FINISHING_FAILED')).outcome === 'FAILED') result.givenUp++;
+        } else {
+            await askToFinish(upload);
+            result.askedAgain++;
+        }
+    }
+
+    const uncleared = await prisma.storedUpload.findMany({
+        where: { ...scope, endedAt: { not: null }, storeClearedAt: null },
+        orderBy: [{ endedAt: 'desc' }, { id: 'asc' }],
+        take: BATCH,
+    });
+    for (const upload of uncleared) {
+        if (await clearUploadBytes(upload)) result.cleared++;
+        else result.notCleared++;
+    }
+
+    ({ count: result.rowsDeleted } = await prisma.storedUpload.deleteMany({
+        where: { ...scope, storeClearedAt: { not: null }, endedAt: { lte: before(KEEP_ENDED_ROWS_MS) } },
+    }));
+    return result;
+}

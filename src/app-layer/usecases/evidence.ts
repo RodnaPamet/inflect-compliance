@@ -928,6 +928,7 @@ import {
 import type { StorageDomain } from '@/lib/storage';
 import { normaliseUploadType } from '@/lib/upload/upload-type';
 import { isDownloadAllowed, getBlockedReason } from '@/lib/storage/av-scan';
+import { afterEvidenceFileRecorded, afterEvidenceFileReplaced } from '../services/evidence-file-recorded';
 import { runWithWrittenFile, type StoredBytes } from '../services/written-file';
 import { agentCampaignFilesWithheldFrom, assertMayReadAgentCampaignFile } from '../services/agent-campaign-evidence-access';
 import { SIGNED_DOWNLOAD_URL_TTL_SECONDS } from '@/lib/storage/signed-url-policy';
@@ -973,9 +974,7 @@ export async function refuseIfHashKnownInfected(
     /** The caller removes the bytes itself, and may come back to ask again: a finishing job. */
     { keepBytes = false }: { keepBytes?: boolean } = {},
 ): Promise<void> {
-    const inTx = <T>(work: (db: PrismaTx) => Promise<T>): Promise<T> =>
-        keepBytes ? runInTenantContext(ctx, work) : runWithWrittenFile(ctx, { storage, pathKey: arrival.pathKey }, work);
-    const known = await inTx(async (db) => {
+    const lookUp = async (db: PrismaTx) => {
         const row = await FileRepository.findBySha256(db, ctx.tenantId, written.sha256);
         if (row?.scanStatus !== 'INFECTED') return null;
 
@@ -997,7 +996,10 @@ export async function refuseIfHashKnownInfected(
             },
         });
         return row;
-    });
+    };
+    const known = keepBytes
+        ? await runInTenantContext(ctx, lookUp)
+        : await runWithWrittenFile(ctx, { storage, pathKey: arrival.pathKey }, lookUp);
     if (!known) return;
 
     // The bytes are in the bucket already — drop that copy rather than leave
@@ -1275,21 +1277,6 @@ export async function recordEvidenceFileInTx(db: PrismaTx, ctx: RequestContext, 
     };
 }
 
-/** What follows the commit of an uploaded file's record. Safe to repeat. */
-export async function afterEvidenceFileRecorded(ctx: RequestContext, fileRecordId: string, linkedToControls: boolean): Promise<void> {
-    // List-cache invalidation — same pair as createEvidence(): a new
-    // Evidence row should appear in the evidence list immediately,
-    // and if linked to a control the control's evidence-count is now
-    // stale too. Without these bumps the list cache returns the
-    // pre-upload view for up to 60s (TTL), and the e2e
-    // upload-then-verify flow times out waiting for the new row.
-    await bumpEntityCacheVersion(ctx, 'evidence');
-    if (linkedToControls) await bumpEntityCacheVersion(ctx, 'control');
-    // Into the knowledge index, in the parser's nightly window (document
-    // parsing Phase 2.1).
-    await enqueueKnowledgeIndexForFiles(ctx, [fileRecordId], 'parser-window');
-}
-
 /**
  * EP-3 Part 4 — replace the file backing a FILE-type evidence record.
  *
@@ -1551,16 +1538,6 @@ export async function recordEvidenceReplacementInTx(
             previousFileRecordId: target.fileRecordId,
         },
     };
-}
-
-/** What follows the commit of a replacement. Safe to repeat. */
-export async function afterEvidenceFileReplaced(ctx: RequestContext, file: { id: string; previousFileRecordId: string | null }): Promise<void> {
-    await bumpEntityCacheVersion(ctx, 'evidence');
-    // Re-index on replacement (document parsing Phase 2.4): the replaced file
-    // leaves the index now (`REPLACED`), and the new one enters it in the
-    // parser's window.
-    await enqueueKnowledgeIndexForFiles(ctx, [file.previousFileRecordId], 'now');
-    await enqueueKnowledgeIndexForFiles(ctx, [file.id], 'parser-window');
 }
 
 /**

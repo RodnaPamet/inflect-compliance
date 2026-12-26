@@ -110,6 +110,7 @@ export const AUDIT_EDITION_API_ROOTS: readonly string[] = [
     'tasks',
     'tests',
     'traceability',
+    'uploads',
     'users',
     'admin',
 ];

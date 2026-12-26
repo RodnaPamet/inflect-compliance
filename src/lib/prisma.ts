@@ -73,6 +73,9 @@ const EXCLUDED_MODELS = new Set([
     // by the hundred thousand. Every act on the import and every row it writes has its own entry.
     'ImportStagedEntity',
     'ImportedEntity',
+    // A file being sent in pieces: working state, touched by every request for part addresses. The record the file becomes
+    // has the entries every upload has.
+    'StoredUpload',
 ]);
 
 /**

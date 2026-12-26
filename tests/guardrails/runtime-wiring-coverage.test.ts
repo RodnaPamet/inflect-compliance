@@ -204,6 +204,8 @@ const ON_DEMAND_JOBS: Readonly<Record<string, string>> = {
     'nis2-external-extract': 'dispatched by addNis2ExternalAssessmentFiles and the read-again '
         + 'action (usecases/nis2-external-assessment.ts) after a file row commits: one file of an '
         + 'external NIS2 assessment is read when it is uploaded, never on a schedule.',
+    'stored-upload-finish': 'dispatched by askToFinish (services/stored-upload-store.ts) once every piece of a '
+        + 'file has arrived, when its page looks at one left unfinished, and by the daily data-lifecycle sweep.',
     'nis2-external-unpack': 'dispatched by addNis2ExternalAssessmentFiles '
         + '(usecases/nis2-external-assessment.ts) after an archive row commits: one ZIP uploaded into an '
         + 'external NIS2 assessment is unpacked when it is uploaded, never on a schedule.',

@@ -39,6 +39,52 @@ one) accepts them. An upload that fails is
 aborted. A process killed half way leaves its parts, which no delete removes:
 give the bucket a lifecycle rule that aborts unfinished multipart uploads.
 
+### Uploads in pieces
+
+A file of any size is sent as parts, to the bucket itself or, on a local store,
+through the API. The routes are under `/api/t/:slug/uploads`
+(`src/app-layer/usecases/stored-uploads.ts`), and one row of `StoredUpload` is
+one file on its way.
+
+| Step | Request | What it does |
+|---|---|---|
+| Start | `POST /uploads` | Says what the file is for, its name, type and size. Answers the part size (8 MiB, more once 10,000 parts would not be enough) |
+| Send | `POST /uploads/:id/parts` | Addresses for up to eight parts. Each works for 15 minutes and is signed for its part's exact length. `PUT` each part to its address |
+| Finish | `POST /uploads/:id/complete` | Asks the store which parts it has. All there: the upload is sealed and the `stored-upload-finish` job is queued. Some missing: a 409 names them |
+| Look | `GET /uploads/:id`, `GET /uploads` | Where it stands and which parts arrived, so a page that was closed goes on |
+| Stop | `DELETE /uploads/:id` | Ends it and removes what arrived |
+
+The job joins the parts, reads the file once to compute its SHA-256, and records
+it with the functions the ordinary upload uses, as the person who sent it. Their
+membership, permission and target are asked at every request and twice more in
+the job. The record and the row's `DONE` are one transaction, so a job may die or
+run twice at any point. A file that cannot become a record leaves a reason on the
+row (`STORED_UPLOAD_FAILURES`, worded in `services/stored-upload-failure.ts`) and
+no bytes.
+
+A person has at most three unfinished uploads and a workspace twenty. One that
+nothing was sent to for 48 hours ends. The daily `data-lifecycle` job ends those,
+removes what ended uploads left at the store, and asks again for a sealed file
+whose job was lost.
+
+On a local store the parts go to `PUT /uploads/:id/parts/:n`, and a file is
+refused (`UPLOAD_NO_SPACE`) while it would leave less than 10 GiB free, or less
+than a fifth of a disk under 50 GiB. Every part asks again. The database is
+usually on the same disk, and it stops when the disk is full.
+
+With a bucket the browser sends each part to the bucket, so the bucket needs a
+CORS rule that allows `PUT` from the product's own addresses.
+
+**A new purpose** is a name in `STORED_UPLOAD_PURPOSES` and in the CHECK
+`StoredUpload_purpose_known`, its rules in `services/stored-upload-purposes.ts`
+(whether the type is accepted, who may, how it is recorded, what follows), and a
+door that offers it. A door (`UploadDoor`) is a set of purposes with its own
+routes and context builder. The client's request files need one: routes under
+`/api/t/:slug/client/uploads` that build `getClientCtx`, an entry for each write
+in `CLIENT_WRITE_TEMPLATES` (`src/lib/auth/client-paths.ts`, which takes `PUT`
+only once its type does), and rules that ask `assertClientMay`. An upload of
+another door is a 404 at this one.
+
 ### Production Guard
 
 `getStorageProvider()` logs a warning if `local` is used in production. All production deployments
