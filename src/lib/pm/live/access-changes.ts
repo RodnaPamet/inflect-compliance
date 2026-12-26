@@ -19,6 +19,10 @@ import { NOTICE_BATCH_MAX } from './publish';
 export const pmAccessChangeHook: AccessChangeHook = {
     async accessChanged(tenantId, userIds) {
         await publishAccessNotices(tenantId, userIds);
+        // 8.4d: an Owner who is one no more is named in private projects they no longer see.
+        const { buildTenantSystemJobContext } = await import('@/app-layer/context-system');
+        const { askCleanupAfterRoleChange } = await import('@/app-layer/usecases/pm/project-outsiders');
+        await askCleanupAfterRoleChange(await buildTenantSystemJobContext({ tenantId, job: 'pm-access-cleanup' }), userIds);
     },
     async sessionsRevoked(userIds) {
         // Without Redis there is no channel, so nothing to read the workspaces for.

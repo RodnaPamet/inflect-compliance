@@ -7117,8 +7117,7 @@ As built (8.4a, what somebody sees is asked about the person), 2026-12-26:
 - **Asked as it is written.** The bells, the due reminders, the digest, the emails, a rule's notice and a
   filed report ask each person as the row is written, not as the act began. A live stream asks as it
   opens and again each minute, and ends as `changed` when the projects of its person did.
-- **`GET pm/members?projectId=`** answers the people who see that project. No page asks it yet: that is
-  8.4d's, with the pickers.
+- **`GET pm/members?projectId=`** answers the people who see that project. The pickers ask it since 8.4d.
 - **The canary** (`tests/integration/pm-project-canary.test.ts`) builds a project whose every record says
   one made-up word, and an open one beside it that says another. Everybody who may not see the first
   asks every GET of the permission table, every tool of an agent and of the assistant, every kind of live
@@ -7302,9 +7301,9 @@ As built (9.1, "Send feedback" and the weekly numbers), 2026-12-26:
 
 As built (8.4b, a project can be private and every read knows it), 2026-12-26:
 
-- **Readers only.** `Project.isPrivate` and `ProjectMember` exist, and every read asks them. No route, use
-  case or button writes either; 8.4d does, a release later, because an older container would show a private
-  project to everybody. The canary's world and the tests write the rows themselves.
+- **Readers only.** `Project.isPrivate` and `ProjectMember` exist, and every read asks them. In this part no
+  route, use case or button wrote either; 8.4d's act came a release later, because an older container would show
+  a private project to everybody.
 - **The rule.** A private project is seen by its people and by the module's Owners (`PRIVATE_PROJECT_ROLES`,
   the owner's question 36 on its recommended answer). An API key sees one only when its list names it, within
   what its person sees. `ProjectAccessRepository.accessOf` reads the two tables and nothing else does
@@ -7327,10 +7326,9 @@ As built (8.4b, a project can be private and every read knows it), 2026-12-26:
   it offers no way to move such work.
 - **Bells.** The Inbox and the digest ask the project of the kinds whose record they do not read
   (`projectsOfBells`). `finishBellsOfProject(ctx, projectId, userIds)` marks the bells of people who lost the
-  project done, so the Platform's bell drops them too. Nobody calls it yet: 8.4d's act and its clean-up job
-  do.
+  project done, so the Platform's bell drops them too. 8.4d's clean-up job calls it.
 - **Slack.** No preview of a private project's item, whoever posts it: a channel holds people who are not in
-  it. Its own rules still post to the channels they name, which 8.4d's form has to say.
+  it. Its own rules still post to the channels they name, which 8.4d's dialog says.
 - **Leaving.** A removed member leaves every project (`PROJECT_MEMBERS_REMOVED_ON_MEMBER_REMOVAL`, a count).
   A purged project that keeps its hours keeps its flag and its people, so its name reaches nobody new.
 - **The canary** has no list of known leaks any more, and two askers more: a Member who is in the project,
@@ -7600,6 +7598,65 @@ As built (8.1a, the offer "PM" can be read and nothing is sold), 2026-12-26:
    - the webhook hands each event to `recordModuleBillingEvent` as provider `STRIPE`, with Stripe's own event id and time;
    - `MODULE_PAID_CHECKOUT_ACTIVE` last, in a change of its own.
 9. **Going back**: taking `PM` off both lists gives everybody full use at once and keeps every row.
+
+As built (8.4d, people make a project private), 2026-12-26:
+
+- **The act.** `usecases/pm/project-access.ts` makes a project private, opens it, puts people in and takes them
+  out, each in one transaction that holds the people's memberships, the workspace's turn at making one private,
+  the project's row, and the audit log last. It and a project's making (`createProject`, an import made afresh)
+  are the only writers of the flag and the list (`tests/guards/pm-project-people.test.ts`). The project's
+  `PATCH`, the public API, templates, rules and an agent's plan have no field for it, and a key, an agent and a
+  job are refused.
+- **Who may.** `pm_projects.manage_members` (Owner, Admin) with the project in sight, so an Admin has to be in a
+  private one. Also whoever put themselves in, as a Member does who makes a project private while making it: else
+  they could ask nobody in. `mayManageWhoSees` is that one line, for the owner to narrow. Anybody may leave.
+  Whoever closes a project is in it; an Owner only when they name themselves.
+- **What it ends is said first.** The question and the act count by one function (`whatChanges`): who loses it, what
+  they hold there by kind and by person, the workspace's rules and webhooks that stop hearing it, keys that name no
+  project, shared views and dashboards that name it, its own rules and webhooks and the Slack channels they post
+  to, webhook deliveries already waiting, proposals of before 8.4c. A name stands beside a number only for whoever
+  reads that record elsewhere. The act counts again under its locks and answers what it ended.
+- **Limits:** 500 people in a project, 2,000 private projects in a workspace, archived and deleted ones too.
+- **Taking people off.** `usecases/pm/project-outsiders.ts`: as assignee, in who an item waits on, in person
+  fields, as reviewer, as watcher, as whoever an agent answers to, on checklist sections, page watches, the
+  settings of reports, intake and item templates. The writes are the functions of a member's removal, given the
+  items to keep to. A closed or deleted item keeps its people as the record of who did the work, and lets go of
+  them if it is opened again or restored.
+- **The job `pm-access-cleanup`.** The act marks the project (`Project.accessCleanupAskedAt`, migration
+  `20270304100000_pm_access_cleanup`) in its own transaction and queues the job after the commit. The job asks who
+  is named in the project and does not see it, whoever they are and however they lost it, 25 items a transaction,
+  each with its transition and audit entry. It keeps no place of its own, so a run that stopped is run again and
+  finds what is left, and the module's quarter hour takes up what nobody queued. The mark goes last. A run in the
+  first minute leaves it, because a write that read the project open may still commit behind it.
+- **A role that changes** can take sight away too (an Owner who becomes an Admin). The writer of module roles marks
+  the private projects that person is not in, and the quarter hour tidies them.
+- **Open pages close** by the `access` notice, as after any loss of access. The room of one item is asked again when
+  the item moves, which it was not before.
+- **Moves.** `usecases/pm/project-crossing.ts`: an item with its sub-items, a page with its tree and an intake
+  request hold both projects, refuse once with 409 `MOVE_CHANGES_WHO_SEES` and the numbers, and go through with
+  `confirmWhoSees`, taking people off in the move's own transaction. There is no bulk move, no rule that moves, no
+  proposal of a move and no "duplicate" in the module; the guard's list of movers finds a new one. No page moves a
+  work item to another project; the route does.
+- **Pickers** ask with the project. Somebody who does not see it is refused as one without a role in the module
+  is, which does not say that the project is private.
+- **Templates** of a private project are everybody's, so saving one asks once more. What is made from one is open.
+- **An import made afresh** after an undo makes its project private with the same people who can still be in one,
+  and whoever imports, from its first moment; the dry run says so. After the purge of the old project nothing says
+  any more that it was private. The deleted projects keep the flag and the people, and a restore cleans up again.
+- **The mark.** A lock with the word "Private" beside the name on the project's pages, in the lists of projects,
+  items, checklists, requests, forms, views, rules and webhooks, in an initiative, and as "(KEY, private)" wherever
+  one chooses where something goes. "Who can see this" stands on the project, on each of its items and in the
+  settings' row menu. Without the mark still: the Roadmap's chart, the forecasts, the totals of time, the workload,
+  filters by project and an assistant's answers. They show only what their reader sees.
+- **Opening** clears the list of people, so whoever closes it again starts anew. Both raise the project's version.
+- **Public links (8.4e)** end in the act; a comment in `act` marks the place.
+- **Release.** The act may open only once the image of 8.4c runs in `app`, `worker`, `a2a-grpc` and `collab`: an
+  older one shows a private project to everybody. An older worker does not know the job, and the mark keeps the
+  work for the new one.
+- **Tests.** `tests/integration/pm-project-access.test.ts`, `pm-project-access-races.test.ts` (one makes it private
+  while another adds an item, moves one in, assigns, is put in or leaves), `pm-project-crossing.test.ts`,
+  `pm-access-loss.test.ts`, `tests/rendered/pm-project-access.test.tsx` in both languages, and the canary, which
+  makes its private project through the use case now.
 
 As built (6.3b, the delegate where people work):
 
