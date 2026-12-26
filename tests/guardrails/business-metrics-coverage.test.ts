@@ -50,6 +50,7 @@ const WIRING_POINTS: Array<{ file: string; emits: string }> = [
     { file: 'src/app-layer/usecases/risk.ts', emits: 'business.risk.created' },
     { file: 'src/app-layer/usecases/control/mutations.ts', emits: 'business.control.created' },
     { file: 'src/app-layer/usecases/automation-rules.ts', emits: 'business.automation.rule.created' },
+    { file: 'src/app-layer/usecases/pm/first-item.ts', emits: 'business.pm.first_item' },
     { file: 'src/app-layer/usecases/billing.ts', emits: 'business.plan.upgraded + .downgraded' },
     { file: 'src/lib/billing/entitlements.ts', emits: 'business.plan.limit.hit' },
     { file: 'src/app-layer/jobs/dau-mau-aggregator.ts', emits: 'business.tenant.active.{daily,monthly}' },
@@ -62,8 +63,8 @@ describe('business-metrics module', () => {
         expect(moduleSrc.length).toBeGreaterThan(0);
     });
 
-    it('catalogue has the full 21-metric set (brief said "14" — a miscount)', () => {
-        expect(BUSINESS_METRIC_NAMES.length).toBe(21);
+    it('catalogue has the full 22-metric set (brief said "14" — a miscount)', () => {
+        expect(BUSINESS_METRIC_NAMES.length).toBe(22);
         // No duplicates.
         expect(new Set(BUSINESS_METRIC_NAMES).size).toBe(BUSINESS_METRIC_NAMES.length);
     });

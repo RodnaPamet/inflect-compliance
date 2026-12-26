@@ -26,6 +26,7 @@ import { InternalError } from '@/lib/errors/types';
 import { recordNotice, rowNotices, type RowIntent, type RowResolver } from '@/lib/pm/live/collector';
 import type { ChangeNotice, PageNoticeOp } from '@/lib/pm/live/notice-schema';
 import { NOTICE_BATCH_MAX } from '@/lib/pm/live/publish';
+import type { PageStartingBody } from '@/lib/pm/sample/page-body';
 
 import { SEARCH_ROW_CAP, containsPattern, prefixPattern } from '@/lib/pm/search/query';
 
@@ -231,14 +232,25 @@ export class PageRepository {
         return row !== null;
     }
 
-    /** A new page and its empty content row, in the caller's transaction (the body is A25's). */
+    /**
+     * A new page and its content row, in the caller's transaction. The row is
+     * empty (the body is A25's) but for the sample project's page, whose built-in
+     * body the row starts with (8.2, `src/lib/pm/sample/page-body.ts`).
+     */
     static async create(
         db: PrismaTx,
         ctx: Pick<RequestContext, 'tenantId' | 'userId'>,
         data: { projectId: string | null; parentId: string | null; title: string; kind: PageKind; canvasKind: CanvasKind | null; sortKey: string },
+        body?: PageStartingBody,
     ): Promise<PageRow> {
-        const page = await db.page.create({ data: { tenantId: ctx.tenantId, createdByUserId: ctx.userId, ...data }, select: pageSelect });
-        await db.pageContent.create({ data: { pageId: page.id, tenantId: ctx.tenantId }, select: { id: true } });
+        const page = await db.page.create({
+            data: { tenantId: ctx.tenantId, createdByUserId: ctx.userId, ...data, ...(body ? { contentUpdatedAt: new Date() } : {}) },
+            select: pageSelect,
+        });
+        const content = body
+            ? { yjsState: body.yjsState, stateBytes: body.stateBytes, contentJson: body.contentJson, plainText: body.plainText, schemaRevision: body.schemaRevision }
+            : {};
+        await db.pageContent.create({ data: { pageId: page.id, tenantId: ctx.tenantId, ...content }, select: { id: true } });
         recordNotice(db, ctx.tenantId, treeNotice(data.projectId));
         markKnowledge(db, ctx, { sources: pageTexts([page.id]) });
         return page;

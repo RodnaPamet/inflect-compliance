@@ -23285,6 +23285,7 @@
       "finding_asset": "Finding asset",
       "finding_evidence": "Finding evidence",
       "finding_risk": "Finding risk",
+      "first_steps_end": "First steps",
       "framework": "Framework",
       "framework_mapping": "Framework mapping",
       "framework_pack": "Framework pack",
@@ -35373,6 +35374,59 @@
         "title": "Islestone",
         "description": "Projects, work items and the work around them.",
         "empty": "Your work, your projects and your team's board will appear here as Islestone is set up."
+      },
+      "firstSteps": {
+        "title": "First steps",
+        "description": "What a new workspace usually needs first. A step is ticked off once the thing is there, whoever made it.",
+        "progress": "{done} of {total}",
+        "done": "(done)",
+        "close": "Don’t show again",
+        "closeLabel": "Don’t show again: first steps",
+        "failed": "That did not work. Try again.",
+        "steps": {
+          "project": {
+            "label": "Create a project",
+            "description": "Every work item lives in a project, and a project belongs to a team.",
+            "action": "New project"
+          },
+          "item": {
+            "label": "Add a work item",
+            "description": "A task, a bug, a question: anything that somebody has to do.",
+            "projectFirst": "It goes into a project, so create one first.",
+            "action": "New work item"
+          },
+          "people": {
+            "label": "Bring your colleagues in",
+            "description": "Invite them to the workspace and choose what each of them may do.",
+            "action": "Members"
+          },
+          "import": {
+            "label": "Import the work you already have",
+            "description": "From a CSV file, Jira or Linear. An import can be undone for 30 days.",
+            "action": "Import"
+          },
+          "view": {
+            "label": "Save a view",
+            "description": "Filter the work items the way you need them, and keep that for yourself or share it.",
+            "action": "Work items"
+          }
+        },
+        "sample": {
+          "offer": "Want to look around first? The sample project shows a cycle, a dependency, a checklist and a page. You can delete it whenever you like.",
+          "create": "Add a sample project",
+          "made": "“{name}” is ready",
+          "there": "This workspace has a sample project to look around in. Its items do not count as your first steps.",
+          "open": "Open the sample project"
+        }
+      },
+      "sampleProject": {
+        "title": "This is a sample project",
+        "body": "Nothing in it is real work, so change whatever you like. It is there to show how projects, cycles, checklists and pages fit together.",
+        "delete": "Delete the sample project",
+        "deleteTitle": "Delete the sample project?",
+        "deleteBody": "Its work items, its checklist and its page go with it, and so does anything you added to it. It is erased for good after 30 days; until then it can be brought back only through the API.",
+        "deleted": "The sample project is deleted",
+        "failed": "The sample project could not be deleted. Try again."
       },
       "itemText": {
         "unknownPerson": "Unknown person",

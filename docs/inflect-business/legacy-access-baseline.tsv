@@ -1642,6 +1642,7 @@ api	pm/files/[attachmentId]	GET	REFUSE	REFUSE	REFUSE
 api	pm/files/[attachmentId]/allow	POST	REFUSE	REFUSE	REFUSE
 api	pm/files/[attachmentId]/content	GET	REFUSE	REFUSE	REFUSE
 api	pm/files/[attachmentId]/recheck	POST	REFUSE	REFUSE	REFUSE
+api	pm/first-steps/close	POST	REFUSE	REFUSE	REFUSE
 api	pm/goals	GET	REFUSE	REFUSE	REFUSE
 api	pm/goals	POST	REFUSE	REFUSE	REFUSE
 api	pm/goals/[goalId]	GET	REFUSE	REFUSE	REFUSE
@@ -1817,6 +1818,7 @@ api	pm/recipient-lists/[listId]/archive	POST	REFUSE	REFUSE	REFUSE
 api	pm/recipient-lists/[listId]/members	PUT	REFUSE	REFUSE	REFUSE
 api	pm/recipient-lists/[listId]/members	PATCH	REFUSE	REFUSE	REFUSE
 api	pm/roadmap	GET	REFUSE	REFUSE	REFUSE
+api	pm/sample-project	POST	REFUSE	REFUSE	REFUSE
 api	pm/search	GET	REFUSE	REFUSE	REFUSE
 api	pm/search-index/rebuild	POST	REFUSE	REFUSE	REFUSE
 api	pm/search/files	GET	REFUSE	REFUSE	REFUSE
