@@ -67,6 +67,13 @@ export type PmModuleRole = (typeof PM_MODULE_ROLES)[number];
 /** The roles a person may be given: every role but GUEST, which waits for 8.4 (decision 820). */
 export const PM_ASSIGNABLE_MODULE_ROLES: readonly PmModuleRole[] = ['OWNER', 'ADMIN', 'MEMBER', 'VIEWER'];
 
+/**
+ * The roles a directory group may give (part 8.3b), most senior first. OWNER is
+ * a person's to give; GUEST waits for 8.4. Each holds every key of the next, so
+ * a tie between two groups takes nothing from anybody by going to the first.
+ */
+export const PM_GROUP_MODULE_ROLES = ['ADMIN', 'MEMBER', 'VIEWER'] as const satisfies readonly PmModuleRole[];
+
 /** Whether `value` is one of the module's roles. */
 export function isPmModuleRole(value: unknown): value is PmModuleRole {
     return typeof value === 'string' && (PM_MODULE_ROLES as readonly string[]).includes(value);
