@@ -29,6 +29,7 @@ import type { PrismaTx } from '@/lib/db-context';
 import { todayClock } from '@/lib/pm/clock';
 import { runInPmContext } from '@/lib/pm/db-context';
 
+import { auditWordsByProject } from './audit-words';
 import { recordAutomationEvent, recordWorkItemEvent } from './automation-events';
 import { cycleTimeZone, dayIn, fillScheduleInTx } from './cycle';
 import { keyOf } from './work-item-shared';
@@ -118,13 +119,16 @@ async function moveUnfinishedInTx(db: PrismaTx, ctx: RequestContext, from: Cycle
         const locked = await WorkItemRepository.lockForWrite(db, ctx, page.map((r) => r.id));
         const count = await WorkItemRepository.moveCycle(db, ctx, locked, from.id, to?.id ?? null);
         moved += count;
+        // guardrail-allow: n+1 — the projects of one page, in one read.
+        const wordsOf = await auditWordsByProject(db, ctx, page.map((r) => r.projectId));
         for (const r of page) {
+            const say = wordsOf(r.projectId);
             // guardrail-allow: n+1 — one audit entry per moved item, at most ROLLOVER_PAGE a page.
             await logEvent(db, ctx, {
                 action: 'WORK_ITEM_CYCLE_CHANGED',
                 entityType: 'WorkItem',
                 entityId: r.id,
-                details: to ? `Moved ${keyOf(r)} from ${cycleLabel(from)} to ${cycleLabel(to)} (rolled over)` : `Took ${keyOf(r)} out of ${cycleLabel(from)} (rolled over)`,
+                details: to ? `Moved ${keyOf(r)} from ${say(cycleLabel(from))} to ${say(cycleLabel(to))} (rolled over)` : `Took ${keyOf(r)} out of ${say(cycleLabel(from))} (rolled over)`,
                 detailsJson: { category: 'custom', event: 'cycle_changed', fromCycleId: from.id, toCycleId: to?.id ?? null, reason: 'rollover' },
                 metadata: { fromCycleId: from.id, toCycleId: to?.id ?? null, reason: 'rollover' },
             });
