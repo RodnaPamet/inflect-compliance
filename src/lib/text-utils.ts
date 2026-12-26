@@ -1,9 +1,9 @@
 /**
  * Small first-party string helpers.
  *
- * Replaces the `truncate` / `pluralize` utilities formerly pulled from
- * the `Dub utils` shim. Same input→output contract, so call sites are
- * unchanged in behaviour.
+ * Replaces the `truncate` utility formerly pulled from the `Dub utils`
+ * shim. Same input→output contract, so call sites are unchanged in
+ * behaviour.
  */
 
 /**
@@ -35,17 +35,4 @@ export function truncateGlyph(
     if (str == null) return null;
     if (str.length <= max) return str;
     return `${str.slice(0, max)}…`;
-}
-
-/**
- * Pick the singular or plural form of `word` for `count`. A custom
- * plural may be supplied; otherwise an `s` is appended.
- */
-export function pluralize(
-    word: string,
-    count: number,
-    options: { plural?: string } = {},
-): string {
-    if (count === 1) return word;
-    return options.plural ?? `${word}s`;
 }
