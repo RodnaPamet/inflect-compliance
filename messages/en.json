@@ -3772,7 +3772,8 @@
         "AUDITOR": "Auditor",
         "AI_ADMIN": "AI admin",
         "EXTERNAL_AUDITOR": "External auditor",
-        "CLIENT": "Client"
+        "CLIENT": "Client",
+        "PROJECT_GUEST": "Project guest"
       },
       "audienceUsers": "Specific users",
       "usersLabel": "Users",
@@ -6491,6 +6492,7 @@
       "ownerOnlyRoleChange": "Only an owner can change the {role} role",
       "externalAuditorRoleChange": "An External auditor's role isn't changed here",
       "clientRoleChange": "A Client's role isn't changed here",
+      "guestRoleChange": "A project guest's role isn't changed here",
       "builtInScopeNoCustomRole": "{role} cannot carry a custom role. Remove this member's custom role and save, then change the role.",
       "legacyCustomRoleOnBuiltInScope": "{role} cannot carry a custom role. This one predates that rule: remove it to restore the built-in {role} scope.",
       "removeCustomRole": "Remove custom role",
@@ -17826,7 +17828,8 @@
       "AUDITOR": "Auditor",
       "AI_ADMIN": "AI admin",
       "EXTERNAL_AUDITOR": "External auditor",
-      "CLIENT": "Client"
+      "CLIENT": "Client",
+      "PROJECT_GUEST": "Project guest"
     },
     "refused": {
       "CAMPAIGN_NEVER_PROMOTES_TO_OWNER": "A review never makes anyone an Owner. An Owner assigns that role on the members page.",
@@ -17836,6 +17839,7 @@
       "CAMPAIGN_SUBJECT_MAY_NOT_DECIDE_OWN_ACCESS": "You can't decide on your own access. The review's reviewer, or another Owner or Admin, decides that row.",
       "EXTERNAL_AUDITOR_MEMBERSHIP_HAS_ITS_OWN_PANE": "An External auditor's role is never changed in a review. Revoke their access instead.",
       "CLIENT_MEMBERSHIP_STAYS_CLIENT": "A Client's role is never changed in a review. Revoke their access instead.",
+      "PROJECT_GUEST_MEMBERSHIP_STAYS_A_GUEST": "A project guest's role is never changed in a review. Revoke their access instead.",
       "CUSTOM_ROLE_GRANT_EXCEEDS_HOLDER": "You can't give a member permissions you don't have yourself. An Owner or Admin who has them records this decision or closes the review."
     },
     "resource": {
@@ -18881,7 +18885,8 @@
       "ADMIN": "Manager",
       "AUDITOR": "Auditor"
     },
-    "CLIENT": "Client"
+    "CLIENT": "Client",
+    "PROJECT_GUEST": "Project guest"
   },
   "orgRoles": {
     "ORG_ADMIN": "Org admin",
