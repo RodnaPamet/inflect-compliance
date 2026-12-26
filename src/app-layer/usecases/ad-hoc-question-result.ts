@@ -56,6 +56,7 @@ import { runInTenantContext } from '@/lib/db-context';
 import { forbidden } from '@/lib/errors/types';
 import { mayReadAgentInventory } from '@/lib/permissions';
 import { runsWithheldFrom } from '../services/personal-run-text';
+import { isRunHidden, RUN_ABOUT } from './module-record-visibility';
 import { settledRunAnswerText } from './a2a-run-answer';
 import { EMPTY_TOOLSET_MESSAGE } from '@/lib/agentic/flue/empty-toolset-message';
 import type { RequestContext } from '../types';
@@ -134,8 +135,8 @@ export async function readAdHocQuestionResult(
     // it on something else about the caller.
     const inventoryReader = mayReadAgentInventory(ctx.appPermissions.admin);
 
-    const run = await runInTenantContext(ctx, (db) =>
-        db.workflowRun.findFirst({
+    const run = await runInTenantContext(ctx, async (db) => {
+        const row = await db.workflowRun.findFirst({
             where: {
                 id: runId,
                 tenantId: ctx.tenantId,
@@ -156,9 +157,11 @@ export async function readAdHocQuestionResult(
                 costTokens: true,
                 errorMessage: true,
                 workflowKey: true,
+                ...RUN_ABOUT,
             },
-        }),
-    );
+        });
+        return row && !(await isRunHidden(db, ctx, row)) ? row : null;
+    });
 
     if (!run) {
         // One shape for "no such run" and "not yours", deliberately: telling

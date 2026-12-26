@@ -44,6 +44,7 @@ import { STATUS_REPORT_DEFINITIONS_MAX, STATUS_REPORT_NAME_MAX, type StatusRepor
 import { isStatusReportSendingOpen } from '@/lib/pm/status/sending-switch';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 
+import { auditWords } from './audit-words';
 import { dateOnly, assertProjectWritable, preconditionRequired } from './work-item-shared';
 import { resolveWorkingCalendars } from './working-calendar';
 
@@ -192,11 +193,12 @@ export async function createStatusReportDefinition(ctx: RequestContext, projectI
         await assertSending(db, ctx, project.id, { recipientListId: null, autoDraft: false, ownerUserId: null }, sending);
         const sections = orderedSections(input.sections);
         const { id } = await StatusReportRepository.createDefinition(db, ctx, project.id, { name, frequency: input.frequency, sections, ...sending });
+        const say = await auditWords(db, ctx, project.id);
         await logEvent(db, ctx, {
             action: 'STATUS_REPORT_DEFINITION_CREATED',
             entityType: 'StatusReportDefinition',
             entityId: id,
-            details: `Set up status report ${name} in project ${project.keyPrefix}`,
+            details: `Set up status report ${say(name)} in project ${project.keyPrefix}`,
             detailsJson: { category: 'entity_lifecycle', entityName: 'StatusReportDefinition', operation: 'created', summary: 'STATUS_REPORT_DEFINITION_CREATED' },
             metadata: { projectId: project.id, frequency: input.frequency, sections, ...sending },
         });
@@ -226,11 +228,12 @@ export async function updateStatusReportDefinition(ctx: RequestContext, projectI
         if (next.ownerUserId !== row.ownerUserId) await assertWriter(db, ctx, project.id, next.ownerUserId);
         await assertSending(db, ctx, project.id, row, next);
         await StatusReportRepository.updateDefinition(db, ctx, id, next);
+        const say = await auditWords(db, ctx, project.id);
         await logEvent(db, ctx, {
             action: 'STATUS_REPORT_DEFINITION_UPDATED',
             entityType: 'StatusReportDefinition',
             entityId: id,
-            details: `Changed status report ${next.name} in project ${project.keyPrefix}`,
+            details: `Changed status report ${say(next.name)} in project ${project.keyPrefix}`,
             detailsJson: { category: 'entity_lifecycle', entityName: 'StatusReportDefinition', operation: 'updated', changedFields, summary: 'STATUS_REPORT_DEFINITION_UPDATED' },
             metadata: {
                 projectId: project.id,
@@ -251,11 +254,12 @@ export async function setStatusReportDefinitionArchived(ctx: RequestContext, pro
         if ((row.archivedAt !== null) === archived) return id;
         await StatusReportRepository.updateDefinition(db, ctx, id, { archivedAt: archived ? now : null, archivedByUserId: archived ? ctx.userId : null });
         const action = archived ? 'STATUS_REPORT_DEFINITION_ARCHIVED' : 'STATUS_REPORT_DEFINITION_RESTORED';
+        const say = await auditWords(db, ctx, project.id);
         await logEvent(db, ctx, {
             action,
             entityType: 'StatusReportDefinition',
             entityId: id,
-            details: `${archived ? 'Archived' : 'Restored'} status report ${row.name} in project ${project.keyPrefix}`,
+            details: `${archived ? 'Archived' : 'Restored'} status report ${say(row.name)} in project ${project.keyPrefix}`,
             detailsJson: { category: 'entity_lifecycle', entityName: 'StatusReportDefinition', operation: 'updated', changedFields: ['archivedAt'], summary: action },
             metadata: { projectId: project.id },
         });
