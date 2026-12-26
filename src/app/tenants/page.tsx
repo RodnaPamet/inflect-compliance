@@ -27,6 +27,8 @@ import { getTranslations } from 'next-intl/server';
 import { directDestination, readSignInDestinations, workspaceHome } from '@/lib/auth/sign-in-destinations';
 import { Heading } from '@/components/ui/typography';
 
+import { PickerRow } from './PickerRow';
+
 export default async function TenantsPage() {
     const session = await auth();
 
@@ -48,22 +50,6 @@ export default async function TenantsPage() {
 
     const t = await getTranslations('tenants');
     const tRoles = await getTranslations('roles');
-    const chevron = (
-        <svg
-            className="h-4 w-4 text-content-muted"
-            viewBox="0 0 16 16"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.5"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            aria-hidden="true"
-        >
-            <path d="M6 3l5 5-5 5" />
-        </svg>
-    );
-    const rowClass =
-        'flex items-center justify-between rounded-lg border border-border-subtle bg-bg-default px-5 py-4 hover:bg-bg-muted/50 transition-colors';
 
     return (
         <main className="min-h-screen bg-bg-default flex items-center justify-center p-4">
@@ -87,16 +73,8 @@ export default async function TenantsPage() {
                             </Heading>
                         )}
                         {workspaces.map((m) => (
-                            <a key={m.slug} href={workspaceHome(m)} className={rowClass}>
-                                <div>
-                                    {/* The name a person gave it; the slug can read like `acme-corp-mf3x9p`. */}
-                                    <p className="font-medium text-content-default">{m.name}</p>
-                                    <p className="text-sm text-content-muted">
-                                        {tenantRoleLabel(tRoles, m.edition ?? 'COMPLIANCE', m.role)}
-                                    </p>
-                                </div>
-                                {chevron}
-                            </a>
+                            // The name a person gave it; the slug can read like `acme-corp-mf3x9p`.
+                            <PickerRow key={m.slug} href={workspaceHome(m)} name={m.name} detail={tenantRoleLabel(tRoles, m.edition ?? 'COMPLIANCE', m.role)} />
                         ))}
                     </section>
                 )}
@@ -109,10 +87,7 @@ export default async function TenantsPage() {
                             {t('organizationsHeading')}
                         </Heading>
                         {organizations.map((o) => (
-                            <a key={o.slug} href={`/org/${o.slug}`} className={rowClass}>
-                                <p className="font-medium text-content-default">{o.name}</p>
-                                {chevron}
-                            </a>
+                            <PickerRow key={o.slug} href={`/org/${o.slug}`} name={o.name} />
                         ))}
                     </section>
                 )}
