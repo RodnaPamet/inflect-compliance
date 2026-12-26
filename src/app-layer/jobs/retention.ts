@@ -62,24 +62,24 @@ export async function runEvidenceRetentionSweep(
         }
 
         for (const ev of candidates) {
-            const updateData: Prisma.EvidenceUpdateInput = {
+            const updateData: Prisma.EvidenceUpdateManyMutationInput = {
                 isArchived: true,
                 // So a longer period does not bring back what a person archived.
                 expiredWhileArchived: ev.isArchived,
             };
 
             // Only set expiredAt if not already set (idempotent)
-            if (!ev.expiredAt) {
-                updateData.expiredAt = now;
-                expired++;
-            }
+            if (!ev.expiredAt) updateData.expiredAt = now;
 
-            archived++;
-
-            await prisma.evidence.update({
-                where: { id: ev.id },
+            // Only while it is still due: its date may have been moved, or it
+            // archived by hand, since the list was read.
+            const { count } = await prisma.evidence.updateMany({
+                where: { ...where, id: ev.id, isArchived: ev.isArchived },
                 data: updateData,
             });
+            if (count === 0) continue;
+            if (!ev.expiredAt) expired++;
+            archived++;
 
             // Emit audit events
             await prisma.auditLog.createMany({

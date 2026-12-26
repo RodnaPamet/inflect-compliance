@@ -3,7 +3,7 @@
  * decision 24), through the real usecases, the real sweep and purge, and the
  * local file store.
  */
-import type { PrismaClient } from '@prisma/client';
+import type { Prisma, PrismaClient } from '@prisma/client';
 import JSZip from 'jszip';
 
 import { prismaTestClient } from '../helpers/db';
@@ -432,4 +432,90 @@ it('a client may still add a file while a period is in force', async () => {
     await setPeriod(1, null);
     const item = await uploadClientRequestFile(world.ctx('home', 'manager'), s.request, textFile('after'), {});
     expect(item).toMatchObject({ fileDeleted: false });
+});
+
+describe('a period changed while a job is deleting by the old one', () => {
+    /** Wait until a session waits for a lock with this statement. False when none did. */
+    async function waits(statement: string, unless: () => boolean = () => false): Promise<boolean> {
+        for (let i = 0; i < 300 && !unless(); i++) {
+            const rows = await prisma.$queryRaw<Array<{ n: bigint }>>`
+                SELECT count(*) AS n FROM pg_stat_activity
+                 WHERE datname = current_database() AND wait_event_type = 'Lock' AND query LIKE ${`%${statement}%`}
+                   AND pid <> pg_backend_pid()`;
+            if (Number(rows[0].n) > 0) return true;
+            await new Promise((r) => setTimeout(r, 10));
+        }
+        return false;
+    }
+    const deletionRecords = () => prisma.auditLog.count({ where: { tenantId: tenantId(), action: 'DATA_PURGED' } });
+
+    it.each([['a longer one', 5], ['none', null]] as const)('to %s: the change is saved first, so request files stay and nothing is recorded', async (_what, years) => {
+        const s = await world.scene('home', 'SUBMITTED');
+        await uploadedAt(s, yearsAgo(2));
+        await setPeriod(1, null);
+        await finishAudit(s);
+        const [item, template, records] = [await itemOf(s), await templateOf(s), await deletionRecords()];
+
+        // Hold the settings row, so the real change stops between taking its lock and saving.
+        let release = () => {};
+        const held = new Promise<void>((r) => { release = r; });
+        const holder = prisma.$transaction(async (tx) => {
+            await tx.$queryRaw`SELECT 1 FROM "TenantSecuritySettings" WHERE "tenantId" = ${tenantId()} FOR UPDATE`;
+            await held;
+        }, { timeout: 60_000 });
+        await new Promise((r) => setTimeout(r, 100));
+        const change = setPeriod(years, 1);
+        expect(await waits('TenantSecuritySettings')).toBe(true);
+        let done = false;
+        const run = purge().finally(() => { done = true; });
+        await waits('pg_advisory_xact_lock_shared', () => done);
+        release();
+        await holder;
+        expect(await change).toEqual({ years, changed: true });
+
+        expect(purged(await run)).toEqual([0, 0]);
+        expect([(await itemOf(s)).fileRecordId, (await templateOf(s)).fileRecordId]).toEqual([item.fileRecordId, template.fileRecordId]);
+        expect(await stored(item.fileRecord!.pathKey)).toBe(true);
+        expect(await stored(template.fileRecord!.pathKey)).toBe(true);
+        expect(await deletionRecords()).toBe(records);
+    });
+
+    /** Change the evidence row, and let `job` meet it before the change is saved. */
+    async function meetsUnsaved<T>(id: string, data: Prisma.EvidenceUpdateInput, job: () => Promise<T>): Promise<T> {
+        let started: Promise<T> | undefined;
+        await prisma.$transaction(async (tx) => {
+            await tx.evidence.update({ where: { id }, data });
+            let done = false;
+            started = job().finally(() => { done = true; });
+            expect(await waits('"Evidence"', () => done)).toBe(true);
+        }, { timeout: 60_000 });
+        return started!;
+    }
+
+    it('an accepted file whose date moved is not archived, or recorded as expired', async () => {
+        const s = await world.scene('home', 'ACCEPTED');
+        const { id } = await evidenceOf(s);
+        await prisma.evidence.update({ where: { id }, data: { retentionPolicy: 'FIXED_DATE', retentionSetBy: 'CLIENT_PERIOD', retentionUntil: yearsAgo(1) } });
+
+        const later = plusYears(new Date(), 4);
+        const swept = await meetsUnsaved(id, { retentionUntil: later }, () => runEvidenceRetentionSweep({ tenantId: tenantId() }));
+
+        expect(swept).toMatchObject({ expired: 0, archived: 0 });
+        expect(await evidenceOf(s)).toMatchObject({ isArchived: false, expiredAt: null, retentionUntil: later });
+        expect(await prisma.auditLog.count({ where: { entityId: id, action: { in: ['EVIDENCE_EXPIRED', 'EVIDENCE_ARCHIVED'] } } })).toBe(0);
+    });
+
+    it('an archived one brought back is not deleted', async () => {
+        const s = await world.scene('home', 'ACCEPTED');
+        const { id } = await evidenceOf(s);
+        const file = (await itemOf(s)).fileRecord!;
+        await prisma.evidence.update({ where: { id }, data: { retentionPolicy: 'FIXED_DATE', retentionSetBy: 'CLIENT_PERIOD', isArchived: true, expiredAt: yearsAgo(2), retentionUntil: yearsAgo(2) } });
+
+        const result = await meetsUnsaved(id, { isArchived: false, expiredAt: null }, () => purgeExpiredEvidenceOlderThan({ tenantId: tenantId() }));
+
+        expect(result).toMatchObject({ purged: 0, blocked: 0, failed: 0 });
+        expect(await evidenceOf(s)).toMatchObject({ id, isArchived: false });
+        expect(await stored(file.pathKey)).toBe(true);
+        expect(await prisma.auditLog.count({ where: { entityId: id, action: 'DATA_PURGED' } })).toBe(0);
+    });
 });

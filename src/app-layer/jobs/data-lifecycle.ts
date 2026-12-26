@@ -41,7 +41,7 @@ import {
     DEFAULT_AGENT_MEMORY_REPLACED_KEEP_DAYS,
     readAgentMemoryReplacedKeepDays,
 } from '@/lib/agentic/memory/replaced-keep-days';
-import { itemPastPeriod, REQUEST_IS_OVER, templatePastPeriod } from '../usecases/client-file-retention';
+import { holdPeriodInTx, itemPastPeriod, readPeriod, REQUEST_IS_OVER, templatePastPeriod } from '../usecases/client-file-retention';
 import { clientFileCutoff } from '@/lib/client/file-retention';
 import { recordAgentMemoryPurge } from '@/lib/observability/integration-metrics';
 
@@ -212,17 +212,29 @@ async function inTenantTx<T>(db: LifecycleDb, tenantId: string, fn: (tx: Prisma.
  * and the versions that file replaced: the row and the claim in one
  * transaction, the bytes after it. A row a RESTRICT child holds down takes its
  * claim back with it, and keeps its files.
+ *
+ * With `lapsedBefore`, the row goes only if it is still archived and lapsed
+ * before then: its date may have been moved, or it restored, since the list was
+ * read. Null when it stays.
  */
 async function purgeEvidenceRow(
     db: LifecycleDb,
     row: { id: string; tenantId: string; fileRecordId?: string | null },
-): Promise<FileReleaseOutcome> {
+    lapsedBefore?: Date,
+): Promise<FileReleaseOutcome | null> {
     const claim = await inTenantTx(db, row.tenantId, async (tx) => {
+        // First, so a row that stays keeps its knowledge too.
+        if (lapsedBefore) {
+            const [due] = await tx.$queryRaw<Array<{ due: boolean }>>`
+                SELECT "isArchived" AND COALESCE("expiredAt" < ${lapsedBefore.toISOString()}::timestamptz AT TIME ZONE 'UTC', false) AS "due"
+                  FROM "Evidence" WHERE "id" = ${row.id} FOR UPDATE`;
+            if (!due?.due) return null;
+        }
         await deleteKnowledgeOfPurgedRow(tx, 'Evidence', row.tenantId, row.id);
         await tx.$executeRawUnsafe('DELETE FROM "Evidence" WHERE "id" = $1', row.id);
         return claimUnheldFiles(tx, { tenantId: row.tenantId, fileRecordIds: [row.fileRecordId], reader: tx });
     });
-    return releaseClaimedFiles(claim);
+    return claim && releaseClaimedFiles(claim);
 }
 
 /**
@@ -515,7 +527,8 @@ export async function purgeExpiredEvidenceOlderThan(
             for (const ev of candidates) {
                 let removed = false;
                 try {
-                    const files = await purgeEvidenceRow(db, ev);
+                    const files = await purgeEvidenceRow(db, ev, cutoff);
+                    if (!files) continue;
                     removed = true;
                     purged++;
 
@@ -1309,12 +1322,11 @@ async function dropRequestFiles(
          WHERE r."id" = ${requestId} AND r."tenantId" = ${tenantId}
            AND (r."status" = 'CANCELLED' OR a."status" IN ('COMPLETED', 'CANCELLED'))
            FOR UPDATE OF r FOR SHARE OF a`;
-    const period = await tx.tenantSecuritySettings.findUnique({
-        where: { tenantId },
-        select: { clientFileRetentionYears: true },
-    });
-    // Reopened, or the period changed, since the list was read: the next run decides.
-    if (over.length === 0 || period?.clientFileRetentionYears !== years) return null;
+    if (over.length === 0) return null; // Reopened since the list was read.
+    // Held until the deletion commits: a change of the period either commits
+    // first and is read here, or waits until this is done.
+    await holdPeriodInTx(tx, tenantId);
+    if ((await readPeriod(tx, tenantId)) !== years) return null; // The next run decides by the new one.
     const select = { id: true, fileRecordId: true, fileRecord: { select: { originalName: true } } } as const;
     const items = await tx.auditEvidenceRequestClientItem.findMany({
         where: { tenantId, requestId, ...itemPastPeriod(cutoff) },

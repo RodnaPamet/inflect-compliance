@@ -140,16 +140,26 @@ async function applyPeriodInTx(db: PrismaTx, tenantId: string, years: number | n
 const lockKey = (tenantId: string) => `client-file-retention:${tenantId}`;
 
 /**
+ * Hold the period as it is until this transaction ends: a change of it takes
+ * the exclusive lock, so the two take turns. A read of the period that decides
+ * something about a file comes after this. Whoever also locks a request locks
+ * it first, as an acceptance does, or the two orders can deadlock.
+ */
+export async function holdPeriodInTx(db: PrismaTx, tenantId: string): Promise<void> {
+    await db.$executeRaw`SELECT pg_advisory_xact_lock_shared(hashtext(${lockKey(tenantId)}))`;
+}
+
+/**
  * The retention an accepted upload's Evidence row is created with, or null.
- * The shared lock makes a change of the period and an acceptance take turns,
- * so the change dates the row or the acceptance reads the new period.
+ * Holding the period means a change dates the row or the acceptance reads the
+ * new period.
  */
 export async function acceptedFileRetentionInTx(
     db: PrismaTx,
     tenantId: string,
 ): Promise<((uploadedAt: Date) => Pick<Prisma.EvidenceUncheckedCreateInput, 'retentionPolicy' | 'retentionUntil' | 'retentionSetBy'>) | null> {
     if ((await readTenantEdition({ tenantId })) !== 'AUDIT') return null;
-    await db.$executeRaw`SELECT pg_advisory_xact_lock_shared(hashtext(${lockKey(tenantId)}))`;
+    await holdPeriodInTx(db, tenantId);
     const years = await readPeriod(db, tenantId);
     if (years === null) return null;
     return (uploadedAt) => ({
@@ -171,7 +181,7 @@ export async function replacedFileRetentionInTx(
     evidenceId: string,
     uploadedAt: Date,
 ): Promise<Pick<Prisma.EvidenceUncheckedUpdateInput, 'retentionUntil' | 'isArchived' | 'expiredAt'>> {
-    await db.$executeRaw`SELECT pg_advisory_xact_lock_shared(hashtext(${lockKey(tenantId)}))`;
+    await holdPeriodInTx(db, tenantId);
     const row = await db.evidence.findFirst({
         where: { id: evidenceId, tenantId },
         select: { retentionSetBy: true, expiredAt: true, expiredWhileArchived: true },
@@ -184,7 +194,7 @@ export async function replacedFileRetentionInTx(
     };
 }
 
-async function readPeriod(db: PrismaTx, tenantId: string): Promise<number | null> {
+export async function readPeriod(db: PrismaTx, tenantId: string): Promise<number | null> {
     const row = await db.tenantSecuritySettings.findUnique({
         where: { tenantId },
         select: { clientFileRetentionYears: true },
