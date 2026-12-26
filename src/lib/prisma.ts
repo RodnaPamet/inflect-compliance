@@ -544,17 +544,17 @@ function buildClient(url: string = env.DATABASE_URL ?? ''): PrismaClient {
         log: [{ level: 'query', emit: 'event' }],
     });
 
-    // Slow-query observability. INTERNAL ONLY: `e.query` is raw SQL and
-    // `e.params` may contain PII bound values, so this is truncated hard
-    // and NEVER shipped to per-tenant SIEMs via the audit-stream — it's a
-    // local operational log + a model-labelled counter for Grafana.
+    // Slow-query observability: a local operational log and a model-labelled
+    // counter for Grafana. The statement is named, its values never are: a
+    // bound parameter is what a customer typed, and so is a literal somebody
+    // wrote into raw SQL. Their size stays, because a large one is often why.
     client.$on('query', (e) => {
         for (const observe of queryObservers) observe({ query: e.query, durationMs: e.duration });
         if (e.duration > SLOW_QUERY_THRESHOLD_MS) {
             auditMiddlewareLogger.warn('slow query', {
                 component: 'prisma',
-                query: e.query.slice(0, 500),
-                params: e.params.slice(0, 200),
+                query: e.query.replace(/'(?:[^']|'')*'/g, "'?'").slice(0, 500),
+                paramsLength: e.params.length,
                 durationMs: e.duration,
             });
             recordSlowQuery(parseModelFromSql(e.query));
