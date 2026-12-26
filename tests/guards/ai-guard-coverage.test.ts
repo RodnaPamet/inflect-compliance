@@ -108,6 +108,9 @@ const AI_GUARD_COVERAGE: Readonly<Record<string, readonly GuardFn[]>> = {
     // whatever it generates — so a `guardEgress` here would scan the peer's
     // own bytes a second time and still not cover the answer.
     'src/app-layer/usecases/a2a-reply-delivery.ts': ['guardUntrustedInput'],
+    // The modules' one door to a model (Islestone module 7.9): the facts' own
+    // texts as input, then the whole message and the answer as egress.
+    'src/app-layer/usecases/module-answers.ts': ['guardUntrustedInput', 'guardEgress'],
 };
 
 /**
@@ -157,6 +160,14 @@ const AI_GUARD_ENFORCEMENT: Readonly<Record<string, { symbol: string; why: strin
             + 'same reason: `reviewRequired` covers the `flag` that a `malicious` '
             + 'INPUT verdict resolves to under the default mode. The refusal is a '
             + 'REFUSED ledger row carrying GUARD_REFUSED.',
+    },
+    'src/app-layer/usecases/module-answers.ts': {
+        symbol: 'assertNoReviewRequired',
+        why:
+            'A one-shot draft: nobody reviews the texts before the model reads '
+            + 'them, so a flag refuses the call as a block does. The door catches '
+            + 'the throw to say in its own words, with a code of its own, which '
+            + 'of the module\'s records to look at.',
     },
 };
 
