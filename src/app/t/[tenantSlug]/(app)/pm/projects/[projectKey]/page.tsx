@@ -8,6 +8,8 @@ import { ProjectIntakeLink } from '@/components/pm/intake/ProjectIntakeLink';
 import { ProjectMilestonesLink } from '@/components/pm/milestones/ProjectMilestonesLink';
 import { ProjectPagesLink } from '@/components/pm/pages/ProjectPagesLink';
 import { ProjectRecipientListsLink } from '@/components/pm/recipient-lists/ProjectRecipientListsLink';
+import { ProjectName } from '@/components/pm/projects/access/PrivateMark';
+import { ProjectPeopleLink } from '@/components/pm/projects/access/WhoCanSeeLink';
 import { ProjectDueDate } from '@/components/pm/projects/ProjectDueDate';
 import { ProjectTokenBudget } from '@/components/pm/projects/ProjectTokenBudget';
 import { SampleProjectNotice } from '@/components/pm/projects/SampleProjectNotice';
@@ -49,7 +51,7 @@ export default async function PmProjectPage({
             <WorkItemsView
                 scope={{ projectId: project.id, teamId: project.teamId }}
                 title={project.name}
-                description={project.keyPrefix}
+                description={<ProjectName isPrivate={project.isPrivate}>{project.keyPrefix}</ProjectName>}
                 viewKey={`project:${project.id}`}
                 back={{ smart: true }}
                 savedViews={savedViews}
@@ -67,6 +69,8 @@ export default async function PmProjectPage({
                 }
                 links={
                     <>
+                        {/* Its people, and who may change them (8.4d). */}
+                        <ProjectPeopleLink keyPrefix={project.keyPrefix} />
                         {/* Its deadline (A14c): an archived project's is read-only. */}
                         <ProjectDueDate projectId={project.id} projectName={project.name} dueDate={project.dueDate ?? null} canEdit={mayEditProject(ctx) && !project.archived} />
                         {/* What happened in a period and what puts it at risk (7.4a). */}
