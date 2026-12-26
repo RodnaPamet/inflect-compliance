@@ -44,7 +44,7 @@ const users: Record<string, string> = {};
 const w: Record<string, string> = {};
 let orgId = '';
 const savedFlag = process.env.MODULE_PREVIEW_PM_TENANTS;
-const ROLES: Record<string, [Role, string]> = { owner: ['OWNER', 'OWNER'], viewer: ['READER', 'VIEWER'], guest: ['READER', 'GUEST'] };
+const ROLES: Record<string, [Role, string]> = { owner: ['OWNER', 'OWNER'], viewer: ['READER', 'VIEWER'], guest: ['PROJECT_GUEST', 'GUEST'] };
 
 function as(key: string) {
     const [role, pmRole] = ROLES[key]!;

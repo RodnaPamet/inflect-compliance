@@ -59,8 +59,6 @@ describeFn('what moves into a private project and out of one', () => {
     beforeAll(async () => {
         await w.open();
         for (const key of ['lena', 'mia']) await w.addMember(key, 'EDITOR', key);
-        // Written past the usecase, which gives nobody GUEST before Islestone's 8.4 (decision 820).
-        await prisma.tenantModuleRole.create({ data: { tenantId: w.tenantId, userId: w.users.guest!, module: 'PM', role: 'GUEST' } });
         owner = w.as('owner');
         const make = async (keyPrefix: string, ...people: string[]) => (await createProject(owner, { teamId: w.teamId, name: `The ${keyPrefix}`, keyPrefix, ...(people.length > 0 ? { isPrivate: true, userIds: people.map((p) => w.users[p]!) } : {}) })).id;
         open = await make('OPEN');
