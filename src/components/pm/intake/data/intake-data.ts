@@ -22,7 +22,7 @@ export const INTAKE_PATHS = {
         `/pm/intake/requests?view=${view}${projectId ? `&projectId=${encodeURIComponent(projectId)}` : ''}&limit=100`,
     request: (id: string) => `/pm/intake/requests/${encodeURIComponent(id)}`,
     similar: (id: string) => `/pm/intake/requests/${encodeURIComponent(id)}/similar`,
-    count: '/pm/intake/requests/count',
+    count: (projectId: string) => `/pm/intake/requests/count?projectId=${encodeURIComponent(projectId)}`,
     forms: '/pm/intake/forms?includeArchived=1',
     form: (id: string) => `/pm/intake/forms/${encodeURIComponent(id)}`,
     openForms: '/pm/intake/open-forms',
@@ -48,8 +48,8 @@ export const useIntakeForms = (enabled = true) => useTenantSWR<IntakeFormData[]>
 export const useOpenIntakeForms = () => useTenantSWR<OpenIntakeForm[]>(INTAKE_PATHS.openForms);
 export const useProjectIntakes = (enabled = true) => useTenantSWR<ProjectIntakeSettings[]>(enabled ? INTAKE_PATHS.projects : null);
 export const useBlockedSenders = (enabled = true) => useTenantSWR<IntakeBlockedSenderView[]>(enabled ? INTAKE_PATHS.blockedSenders : null);
-export const usePendingIntakeCount = (enabled: boolean) =>
-    useTenantSWR<{ total: number; byProject: Record<string, number> }>(enabled ? INTAKE_PATHS.count : null, { refreshInterval: 60_000 });
+/** How many requests of a project wait for a decision (f5); undefined until they are counted, and when they could not be. */
+export const useNewRequestCount = (projectId: string): number | undefined => useTenantSWR<{ total: number }>(INTAKE_PATHS.count(projectId)).data?.total;
 
 /** The refusal a person reads: the server's sentence, or `fallback`. */
 export function intakeRefusal(err: unknown, fallback: string): string {

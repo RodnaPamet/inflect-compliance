@@ -1810,6 +1810,7 @@ api	pm/projects/[projectId]/token-budget	GET	REFUSE	REFUSE	REFUSE
 api	pm/projects/[projectId]/token-budget	PUT	REFUSE	REFUSE	REFUSE
 api	pm/projects/[projectId]/type-fields	GET	REFUSE	REFUSE	REFUSE
 api	pm/projects/[projectId]/type-fields	PUT	REFUSE	REFUSE	REFUSE
+api	pm/projects/deleted	GET	REFUSE	REFUSE	REFUSE
 api	pm/recipient-lists	GET	REFUSE	REFUSE	REFUSE
 api	pm/recipient-lists	POST	REFUSE	REFUSE	REFUSE
 api	pm/recipient-lists/[listId]	GET	REFUSE	REFUSE	REFUSE
