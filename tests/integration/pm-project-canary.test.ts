@@ -20,19 +20,17 @@
  * Numbers hold no word, so those are compared: the two projects are built alike.
  *
  * The word, and the id of any marked record the asker did not name themselves, may
- * come back nowhere. What is known to leak is listed by name with the part that
- * mends it (`KNOWN_LEAKS`), exactly: the list can only shrink.
+ * come back nowhere, but where a list of `pm-canary-asks.ts` names the answer.
  *
  * TEETH. Every read has to say the marked word to the Owner, who sees every project,
  * or the open project's word to somebody asking; one that says neither is named in
  * `SAYS_NOTHING` with the reason. And a path that names a marked record answers the
  * others 403 or 404, whatever it would have said.
  *
- * WHO MAY NOT SEE IT. Today that is a Guest, and an API key limited to another
- * project. No project can be private before 8.4b, so for a person with a role the
- * project is closed where 8.4b will read it (`ProjectAccessRepository.accessOf`):
- * that part drops {@link closeTheMarkedProject}, makes the project private with its
- * own act, and adds its people to {@link ASKERS}.
+ * WHO MAY NOT SEE IT. A Guest; since the project is private (8.4b) everybody of the
+ * module who is not in it, but its Owners; and an API key, whether it is limited to
+ * another project or to none. Somebody who IS in it asks too, and has to be told of
+ * it wherever they are told of the open one.
  *
  * NOT ASKED HERE: what Platform shows of the module on its own pages (the queue of
  * proposals, agents' runs, the bell, the audit log: rows 1 to 3, 7 and 8 of the
@@ -52,7 +50,6 @@ import type { PrismaClient } from '@prisma/client';
 import { NextRequest } from 'next/server';
 
 import { buildTenantSystemJobContext } from '@/app-layer/context-system';
-import { ProjectAccessRepository } from '@/app-layer/repositories/pm/ProjectAccessRepository';
 import type { RequestContext } from '@/app-layer/types';
 import { ringAssigned, ringRuleHeld, ringWaitingOn, ringWebhookHeld, sendAutomationNotice } from '@/app-layer/usecases/pm/bells';
 import { generateDesiredEvents } from '@/app-layer/usecases/pm/calendar-sync-run';
@@ -76,7 +73,7 @@ import { noticeReaches } from '@/lib/pm/live/notice-filter';
 import { CHANGE_NOTICE_KINDS } from '@/lib/pm/live/notice-schema';
 
 import { prismaTestClient } from '../helpers/db';
-import { BELLS_THAT_STAY, KNOWN_LEAKS, NOTICES, NOTICES_OF_ANY_PROJECT, NUMBERS, ONLY_THE_ID, QUERIES, SAYS_NOTHING, TOOL_ARGS, TOOLS_ONLY_THE_ID, TOOLS_SAY_NOTHING } from '../helpers/pm-canary-asks';
+import { NOTICES, NOTICES_OF_ANY_PROJECT, NUMBERS, ONLY_THE_ID, QUERIES, SAYS_NOTHING, TOOL_ARGS, TOOLS_ONLY_THE_ID, TOOLS_SAY_NOTHING, type OnlyTheId } from '../helpers/pm-canary-asks';
 import { CANARY_RECORDS, CANARY_RECORDS_BY_ID } from '../helpers/pm-canary-records';
 import { MARK, PLAIN, PmCanaryWorld, type CanaryIds, type CanaryPerson } from '../helpers/pm-canary-world';
 import { isPublicApiRow, MATRIX, type MatrixRow } from '../helpers/pm-permission-table';
@@ -92,14 +89,13 @@ type Handler = (req: NextRequest, args: { params: Promise<Record<string, string>
 /** Somebody who may not see the marked project. */
 interface Asker {
     readonly name: string;
-    readonly by: { session: CanaryPerson } | { key: true };
-    /** The module shuts them out as it is today, so for them no leak waits for a later part. */
-    readonly today?: true;
+    readonly by: { session: CanaryPerson } | { key: 'key' | 'wholeKey' };
 }
 /** A Viewer holds a Member's keys to read and fewer, so asks nothing a Member does not. */
 const ASKERS: readonly Asker[] = [
-    { name: 'a Guest', by: { session: 'guest' }, today: true },
-    { name: 'an API key limited to another project', by: { key: true }, today: true },
+    { name: 'a Guest', by: { session: 'guest' } },
+    { name: 'an API key limited to another project', by: { key: 'key' } },
+    { name: 'an API key limited to no project', by: { key: 'wholeKey' } },
     { name: 'an Admin who is not in it', by: { session: 'admin' } },
     { name: 'a Member who is not in it, assigned to its items and watching them', by: { session: 'member' } },
 ];
@@ -123,16 +119,10 @@ describeFn('the canary: a project nobody asking may see', () => {
     /** Every record of each project, by its id, with the model it is of. */
     const recordsOf = { marked: new Map<string, string>(), open: new Map<string, string>() };
     const without: string[] = [];
-    let closing: jest.SpyInstance | undefined;
-
-    /** 8.4b: `setProjectPrivate(owner, projectId)`, and this stand-in goes. */
-    async function closeTheMarkedProject(): Promise<void> {
-        const projects = await prisma.project.findMany({ where: { tenantId: w.tenantId }, select: { id: true }, orderBy: { id: 'asc' } });
-        closing = jest.spyOn(ProjectAccessRepository, 'accessOf').mockResolvedValue({ privateIds: [w.marked.projectId!], peopleIn: new Map(), allIds: projects.map((p) => p.id) });
-    }
 
     beforeAll(async () => {
         await w.build();
+        await w.makePrivate();
         const rows = prisma as unknown as Record<string, { findMany(args: unknown): Promise<Array<Record<string, unknown>>> }>;
         for (const [name, ids] of [['marked', w.marked], ['open', w.open]] as const) {
             const wheres = [...Object.entries(CANARY_RECORDS).map(([model, of]) => [model, of(ids.projectId!)] as const), ...Object.entries(CANARY_RECORDS_BY_ID).map(([model, of]) => [model, of(ids)] as const)];
@@ -147,10 +137,8 @@ describeFn('the canary: a project nobody asking may see', () => {
             const row = await prisma.userSession.create({ data: { sessionId: `${who}-${randomUUID()}`, userId: w.users[who], expiresAt: new Date(Date.now() + 86_400_000) } });
             sessions.set(who, row.sessionId);
         }
-        await closeTheMarkedProject();
     });
     afterAll(async () => {
-        closing?.mockRestore();
         await w.end();
         await prisma.$disconnect();
     });
@@ -168,6 +156,9 @@ describeFn('the canary: a project nobody asking may see', () => {
             plain: low.includes(PLAIN) || named(recordsOf.open).length > 0,
         };
     }
+
+    /** Whether that is no more than the id of a record the list lets it name. */
+    const onlyTheId = (may: OnlyTheId | undefined, marked: readonly string[]) => may !== undefined && marked.every((m) => may.of.some((model) => m === `the id of a ${model}`));
 
     /** The addresses a route is asked at: about each project's records, and about the workspace's own that name them. */
     function addressesOf({ route }: MatrixRow): Array<{ at: string; params: Record<string, string>; ofMarked: boolean }> {
@@ -223,7 +214,7 @@ describeFn('the canary: a project nobody asking may see', () => {
         for (const row of MATRIX) {
             // A key is let into the public API alone, and a person into the rest (pm-permission-matrix.test.ts).
             if (row.method !== 'GET' || isPublicApiRow(row) !== key) continue;
-            for (const address of addressesOf(row)) answers.push(await ask(row, address, key ? { authorization: `Bearer ${w.key}` } : {}));
+            for (const address of addressesOf(row)) answers.push(await ask(row, address, 'key' in by ? { authorization: `Bearer ${w[by.key]}` } : {}));
         }
         return answers;
     }
@@ -238,23 +229,18 @@ describeFn('the canary: a project nobody asking may see', () => {
         const owner = await readEverything({ session: 'owner' });
         const asked: Array<{ who: Asker; answers: Answer[] }> = [];
         for (const who of ASKERS) asked.push({ who, answers: await readEverything(who.by) });
-        const closed = asked.flatMap(({ who, answers }) => answers.map((a) => ({ ...a, who: who.name, today: who.today })));
+        const closed = asked.flatMap(({ who, answers }) => answers.map((a) => ({ ...a, who: who.name })));
 
-        // Nobody is told, but where it is known: a relation's other end by its id, and, to those a later part shuts out, what that part mends.
-        const allowed = (a: (typeof closed)[number]) => {
-            const known = a.today ? undefined : KNOWN_LEAKS[a.route];
-            return (known !== undefined && !known.idsAlone) || ((known !== undefined || a.route in ONLY_THE_ID) && a.marked.every((m) => m.startsWith('the id')));
-        };
+        // Nobody is told, but of a record that may be named by its id.
         const leaks = closed.filter((a) => a.marked.length > 0);
-        expect(leaks.filter((a) => !allowed(a)).map((a) => `${a.who}: GET ${a.at} -> ${a.status}, ${a.marked.slice(0, 4).join(', ')}`)).toEqual([]);
+        expect(leaks.filter((a) => !onlyTheId(ONLY_THE_ID[a.route], a.marked)).map((a) => `${a.who}: GET ${a.at} -> ${a.status}, ${a.marked.slice(0, 4).join(', ')}`)).toEqual([]);
         // A path that names one of its records finds nothing there.
         const opened = closed.filter((a) => a.ofMarked && a.status !== 403 && a.status !== 404);
-        expect(opened.filter((a) => a.today || !KNOWN_LEAKS[a.route]?.opens).map((a) => `${a.who}: GET ${a.at} -> ${a.status}`)).toEqual([]);
+        expect(opened.map((a) => `${a.who}: GET ${a.at} -> ${a.status}`)).toEqual([]);
         expect([...owner, ...closed].filter((a) => a.status >= 500).map((a) => `GET ${a.at} -> ${a.status}`)).toEqual([]);
-        // The lists are exact.
+        // The list is exact.
         const leaking = new Set(leaks.map((a) => a.route));
-        expect([...Object.keys(KNOWN_LEAKS), ...Object.keys(ONLY_THE_ID)].filter((r) => !leaking.has(r))).toEqual([]);
-        expect(Object.keys(KNOWN_LEAKS).filter((r) => KNOWN_LEAKS[r]!.opens && !opened.some((a) => a.route === r))).toEqual([]);
+        expect(Object.keys(ONLY_THE_ID).filter((r) => !leaking.has(r))).toEqual([]);
 
         // Teeth: what each read says to somebody who may hear it.
         const speaks = new Set([...owner.filter((a) => a.marked.length > 0 || (a.ofMarked && a.status < 400)), ...closed.filter((a) => a.plain || a.marked.length > 0)].map((a) => a.route));
@@ -262,6 +248,15 @@ describeFn('the canary: a project nobody asking may see', () => {
         expect(routes.length).toBeGreaterThan(180);
         expect(routes.filter((r) => !speaks.has(r) && !(r in SAYS_NOTHING)).map((r) => `${r}: ${owner.concat(closed).filter((a) => a.route === r).slice(0, 3).map((a) => a.status).join()}`)).toEqual([]);
         expect(Object.keys(SAYS_NOTHING).filter((r) => speaks.has(r) || !routes.includes(r))).toEqual([]);
+    });
+
+    it('somebody who is in it is told of it wherever they are told of the open project', async () => {
+        const answers = await readEverything({ session: 'insider' });
+        const told = (of: (a: Answer) => boolean) => new Set(answers.filter(of).map((a) => a.route));
+        const [marked, plain] = [told((a) => a.marked.length > 0 || (a.ofMarked && a.status < 400)), told((a) => a.plain)];
+        expect(plain.size).toBeGreaterThan(80);
+        expect([...plain].filter((r) => !marked.has(r))).toEqual([]);
+        expect(answers.filter((a) => a.ofMarked && a.status === 404 && plain.has(a.route)).map((a) => a.at)).toEqual([]);
     });
 
     it('numbers leave it out: whoever is shut out counts half of what the Owner counts', async () => {
@@ -275,6 +270,7 @@ describeFn('the canary: a project nobody asking may see', () => {
             };
             const [all, one] = [await read('owner'), await read('member')];
             expect(all).toBeGreaterThan(0);
+            expect(await read('insider')).toBe(all);
             counted[`${route} ${at(w.shared)}`] = one;
             half[`${route} ${at(w.shared)}`] = all / 2;
         }
@@ -300,7 +296,7 @@ describeFn('the canary: a project nobody asking may see', () => {
                         // A refusal is an answer too: its words are the caller's to read.
                         const answer = await Promise.resolve(tool.run(ctx(), tool.argsSchema.parse(args))).then((out) => JSON.stringify(out), (err: unknown) => (err instanceof Error ? err.message : String(err)));
                         const { marked, plain } = said(answer, `${tool.name}?${new URLSearchParams(Object.entries(args).map(([k, v]) => [k, String(v)])).toString()}`);
-                        if (marked.some((m) => !(tool.name in TOOLS_ONLY_THE_ID && m.startsWith('the id')))) leaks.push(`${caller}: ${tool.name} ${JSON.stringify(args)}: ${marked.slice(0, 3).join(', ')}`);
+                        if (marked.length > 0 && !onlyTheId(TOOLS_ONLY_THE_ID[tool.name], marked)) leaks.push(`${caller}: ${tool.name} ${JSON.stringify(args)}: ${marked.slice(0, 3).join(', ')}`);
                         if (plain) speaks.add(tool.name);
                     }
         expect(leaks).toEqual([]);
@@ -331,7 +327,6 @@ describeFn('the canary: a project nobody asking may see', () => {
         const [owner, job] = [w.as('owner'), await buildTenantSystemJobContext({ tenantId: w.tenantId, job: 'pm-canary' })];
         const shutOut = (['admin', 'member', 'viewer', 'guest'] as const).map((who) => ({ who, userId: w.users[who], email: `${who}-${w.tenantId}@example.com` }));
         const { admin, member } = w.users;
-        await prisma.notification.deleteMany({ where: { tenantId: w.tenantId, type: { in: [...BELLS_THAT_STAY] } } });
         const since = new Date();
 
         for (const [ids, word] of [[w.marked, MARK], [w.open, PLAIN]] as const) {
@@ -391,8 +386,8 @@ describeFn('the canary: a project nobody asking may see', () => {
         }
         await expect(assignWorkItem(owner, item, { assigneeId: w.users.owner })).resolves.toMatchObject({ assigneeId: w.users.owner });
         const names = async (projectId: string | undefined) => (await listPmMembers(owner, projectId === undefined ? {} : { projectId })).map((m) => m.id).sort();
-        expect(await names(w.marked.projectId)).toEqual([w.users.owner]);
-        expect(await names(w.open.projectId)).toEqual([w.users.owner, admin, member, viewer].sort());
+        expect(await names(w.marked.projectId)).toEqual([w.users.owner, w.users.insider].sort());
+        expect(await names(w.open.projectId)).toEqual([w.users.owner, w.users.insider, admin, member, viewer].sort());
         expect(await names(undefined)).toEqual(await names(w.open.projectId));
         // Whoever may not see the project may not ask for its people either.
         await expect(listPmMembers(w.as('member'), { projectId: w.marked.projectId! })).rejects.toMatchObject({ status: 404 });

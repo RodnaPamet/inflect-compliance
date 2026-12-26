@@ -128,13 +128,14 @@ function toSessionDto(ctx: RequestContext, s: DelegateSessionRow, { agents, rule
 
 async function readDelegate(db: PrismaTx, ctx: RequestContext, item: Pick<WorkItemGateRow, 'id' | 'assigneeId' | 'delegateAgentId' | 'project'>): Promise<WorkItemDelegateDto> {
     const sessions = await DelegateRepository.listOfItem(db, ctx, item.id, DELEGATE_LIMITS.sessionsShown);
+    const startedBy = sessions.flatMap((s) => s.startedByRuleId ?? []);
     const waitedOn = sessions.flatMap((s) => (s.endedAt === null && s.runRequestId ? [s.runRequestId] : []));
     const [entries, agents, runs, tokens, rules, proposals] = await Promise.all([
         entriesShown(db, ctx, item.id, sessions),
         readModuleAgents(db, ctx, [...sessions.map((s) => s.agentId), ...(item.delegateAgentId ? [item.delegateAgentId] : [])]),
         waitedOn.length > 0 ? readModuleAgentRuns(db, ctx, waitedOn) : new Map<string, ModuleRunStanding>(),
         readModuleSubjectRunTokens(db, ctx, 'PM', countedSessions(sessions)),
-        AutomationRuleRepository.namesByIds(db, ctx, sessions.flatMap((s) => s.startedByRuleId ?? [])),
+        startedBy.length > 0 ? AutomationRuleRepository.namesByIds(db, ctx, await visibleProjects(ctx, db), startedBy) : new Map<string, string>(),
         proposalsOfSessions(db, ctx, item.id, sessions),
     ]);
     const agent = item.delegateAgentId ? agents.get(item.delegateAgentId) : undefined;
