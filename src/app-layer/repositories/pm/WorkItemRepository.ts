@@ -1291,6 +1291,18 @@ export class WorkItemRepository {
         return new Map(rows.map((r) => [r.id, r.projectId]));
     }
 
+    /** The version of each of the named items that is not deleted: whether something read earlier still stands (7.5b). Asked as {@link projectIdsOf} is; whoever asks names an item only to somebody who sees it. */
+    static async versionsOf(db: PrismaTx, ctx: Pick<RequestContext, 'tenantId'>, ids: readonly string[]): Promise<Map<string, number>> {
+        if (ids.length === 0) return new Map();
+        const rows = await db.$queryRaw<Array<{ id: string; version: number }>>(Prisma.sql`
+            SELECT w."id", w."version"
+              FROM pm."WorkItem" w
+             WHERE w."tenantId" = ${ctx.tenantId}
+               AND w."deletedAt" IS NULL
+               AND w."id" = ANY(ARRAY(SELECT u."id" FROM unnest(${[...ids]}::text[]) AS u("id")))`);
+        return new Map(rows.map((r) => [r.id, r.version]));
+    }
+
     /**
      * The project an item is in, deleted or not, and the item held there until the
      * transaction ends (8.4c): for a row outside the module that keeps the project
