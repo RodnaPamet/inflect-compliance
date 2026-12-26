@@ -17,7 +17,8 @@
  *   - only deactivated memberships → ask an admin to reactivate them, not
  *     for an invitation;
  *   - organisations → a link to each, so an organisation member with no
- *     workspace membership can reach the organisation;
+ *     workspace membership can reach the organisation (`OrganizationLink`
+ *     re-mints the session first, or the edge would send them back here);
  *   - workspaces the Microsoft Entra ID group gate refused this sign-in →
  *     which ones, and to ask an administrator there (#4869).
  */
@@ -29,6 +30,7 @@ import { Heading } from '@/components/ui/typography';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { readSignInDestinations } from '@/lib/auth/sign-in-destinations';
+import { OrganizationLink } from './OrganizationLink';
 import { RefreshAccessButton } from './RefreshAccessButton';
 
 export default async function NoTenantPage() {
@@ -108,13 +110,13 @@ export default async function NoTenantPage() {
                             </a>
                         )}
                         {organizations.map((o) => (
-                            <a
+                            <OrganizationLink
                                 key={o.slug}
                                 href={`/org/${o.slug}`}
                                 className="rounded-lg border border-border-subtle px-4 py-3 font-medium text-content-default hover:bg-bg-muted/50 transition-colors"
                             >
                                 {t('goToOrganization', { name: o.name })}
-                            </a>
+                            </OrganizationLink>
                         ))}
                     </nav>
                 )}

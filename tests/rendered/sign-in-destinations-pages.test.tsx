@@ -7,7 +7,7 @@
  *     organisation, from the picker and from /no-tenant, instead of a dead end.
  *   - A deactivated member is told to ask for reactivation, not an invitation.
  */
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 
 class RedirectSignal extends Error {
     constructor(readonly to: string) {
@@ -38,6 +38,9 @@ jest.mock('next-intl/server', () => {
 
 const authMock = jest.fn();
 jest.mock('@/auth', () => ({ auth: (...a: unknown[]) => authMock(...a), signOut: jest.fn() }));
+
+const refreshClaims = jest.fn();
+jest.mock('@/lib/auth/refresh-session-claims', () => ({ refreshSessionClaims: () => refreshClaims() }));
 
 const activeRows = jest.fn();
 const deactivatedRows = jest.fn();
@@ -172,6 +175,19 @@ describe('/no-tenant', () => {
         expect(screen.getByText(en.noTenant.organizationsOnly)).toBeInTheDocument();
         expect(screen.getByRole('link', { name: en.noTenant.goToOrganization.replace('{name}', 'Acme Group') }))
             .toHaveAttribute('href', '/org/acme-group');
+    });
+
+    it('re-mints the session before opening the organization, or the edge sends them back', async () => {
+        orgRows.mockResolvedValue([org('acme-group', 'Acme Group')]);
+        let minted: () => void = () => undefined;
+        refreshClaims.mockReturnValueOnce(new Promise<void>((resolve) => (minted = resolve)));
+        render(await NoTenantPage());
+
+        fireEvent.click(screen.getByRole('link', { name: en.noTenant.goToOrganization.replace('{name}', 'Acme Group') }));
+        expect(refreshClaims).toHaveBeenCalledTimes(1);
+        expect(routerPush).not.toHaveBeenCalled();
+        minted();
+        await waitFor(() => expect(routerPush).toHaveBeenCalledWith('/org/acme-group'));
     });
 
     it('sends a member of other workspaces back to the picker', async () => {

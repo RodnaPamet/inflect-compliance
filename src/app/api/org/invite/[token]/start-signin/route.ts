@@ -4,7 +4,8 @@
  * Sets a short-lived HttpOnly cookie carrying the org-invite token,
  * then redirects to /login. After OAuth completes, the signIn
  * callback reads the cookie and calls redeemOrgInvite to create
- * the OrgMembership.
+ * the OrgMembership. `?invite=organization` tells the sign-in page
+ * that a new person registers an account only (#4689).
  *
  * Mirrors `/api/invites/[token]/start-signin` for tenant invites.
  * Distinct cookie name (`inflect_org_invite_token`) so a user with
@@ -34,9 +35,9 @@ export const GET = withApiErrorHandling(async (
 ): Promise<NextResponse> => {
     const { token } = await ctx.params;
 
-    const response = NextResponse.redirect(
-        new URL('/login', resolvePublicOrigin(req)),
-    );
+    const loginUrl = new URL('/login', resolvePublicOrigin(req));
+    loginUrl.searchParams.set('invite', 'organization');
+    const response = NextResponse.redirect(loginUrl);
 
     response.cookies.set('inflect_org_invite_token', token, {
         httpOnly: true,

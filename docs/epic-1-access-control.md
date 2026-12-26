@@ -143,6 +143,9 @@ Clicks "Sign in to accept"
 
 User completes OAuth
     → NextAuth signIn callback
+    → a new person's User and Account rows are created here: NextAuth creates
+      them only after this callback, and an invitation is redeemed only for
+      an account that exists
     → ensureTenantMembershipFromInvite reads cookie
     → redeemInvite runs in two steps:
          Step 1 (standalone commit): atomic claim —

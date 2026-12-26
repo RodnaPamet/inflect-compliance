@@ -198,6 +198,10 @@ token (`issueEmailVerification`). Response is `{ user, tenant,
 emailVerificationRequired: boolean }`; the client uses the last flag
 to decide whether to show the "check your inbox" copy.
 
+Without `orgName` it creates the account only, for a live workspace or
+organization invitation in the request's cookie that was sent to the same
+email; the sign-in that follows redeems it.
+
 `action: 'login'` was removed on 2026-04-22 — login now flows
 exclusively through NextAuth. `AuthLoginSchema` is gone from
 `src/lib/schemas/`.
