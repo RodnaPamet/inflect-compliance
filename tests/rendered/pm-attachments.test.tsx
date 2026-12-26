@@ -212,7 +212,7 @@ const chosen = (name: string) => new File(['four'], name, { type: 'application/p
 const sent = (calls: Call[], method: string) => calls.filter((c) => c.method === method);
 const say = (event: string, name: string, detail: unknown) => act(() => mockUppy.on.get(event)!(mockUppy.files.get(`uppy-${name}`)!, detail));
 const itemPanel = <AttachmentsPanel workItemId="w-1" />;
-const commentsPanel = <CommentsPanel workItemId="w-1" canComment answer={{ commentId: null, onMark: jest.fn() }} />;
+const commentsPanel = <CommentsPanel item={{ id: 'w-1', assigneeId: null, stateCategory: 'STARTED' }} canComment answer={{ commentId: null, onMark: jest.fn() }} />;
 
 beforeEach(() => {
     mockLocale = 'en';
