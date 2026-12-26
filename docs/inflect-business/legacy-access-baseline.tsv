@@ -2007,6 +2007,9 @@ api	pm/status-reports/[reportId]	GET	REFUSE	REFUSE	REFUSE
 api	pm/status-reports/[reportId]	PUT	REFUSE	REFUSE	REFUSE
 api	pm/status-reports/[reportId]	DELETE	REFUSE	REFUSE	REFUSE
 api	pm/status-reports/[reportId]/correct	POST	REFUSE	REFUSE	REFUSE
+api	pm/status-reports/[reportId]/draft-text	GET	REFUSE	REFUSE	REFUSE
+api	pm/status-reports/[reportId]/draft-text	POST	REFUSE	REFUSE	REFUSE
+api	pm/status-reports/[reportId]/draft-text	DELETE	REFUSE	REFUSE	REFUSE
 api	pm/status-reports/[reportId]/figures	POST	REFUSE	REFUSE	REFUSE
 api	pm/status-reports/[reportId]/file	POST	REFUSE	REFUSE	REFUSE
 api	pm/status-reports/[reportId]/pdf	GET	REFUSE	REFUSE	REFUSE

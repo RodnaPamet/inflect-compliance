@@ -28,6 +28,7 @@ const FIGURES = 'counts, codes and ids: no text of a run or a proposal';
 const CALLER = 'only the run an outside system or a person started themselves, and never one a module asked for';
 const GATED = 'the rows of a run or a proposal whose reader was asked before';
 const MODULE = "the module's own rows, asked by the module, which has already asked who sees the record";
+const ANSWERED = 'which model gave an answer that this same person was shown';
 const OWN_KIND = 'proposals and runs of one kind of work of the Platform, which no module asks for';
 
 /** The files that read such rows and do not ask, as `path from src: why`. */
@@ -73,6 +74,7 @@ const SHOW_NOTHING: Readonly<Record<string, string>> = {
     'app-layer/usecases/module-agent-run-results.ts': MODULE,
     'app-layer/usecases/module-agent-usage.ts': FIGURES,
     'app-layer/usecases/module-agents.ts': MODULE,
+    'app-layer/usecases/module-answers.ts': ANSWERED,
     'app-layer/usecases/workflow-run-deferral-views.ts': GATED,
     'app-layer/usecases/workflow-run-deferrals.ts': ENGINE,
     'lib/agentic/agent-driver-stored-mode.ts': GATED,

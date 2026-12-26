@@ -306,8 +306,7 @@ assertion.
   >   rather than answering externally —
   >   `src/app-layer/ai/assistant/turn-provider.ts` (#3808)
   > - a module's question to a model, refused for a `LOCAL_ONLY` tenant before a
-  >   fact is read — `src/app-layer/usecases/module-answers.ts` (no module has a
-  >   question yet)
+  >   fact is read — `src/app-layer/usecases/module-answers.ts`
   >
   > The assistant honours it TWICE, and the second place is the one worth
   > knowing about: `resolveFlueModel` chooses the model, and the provider then
