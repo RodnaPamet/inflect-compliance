@@ -463,11 +463,13 @@ describe('the Managed Agents engine (Step 5d)', () => {
         });
     });
 
-    it('with no connection of its own, names the hosted term that failed: hosting is not active (Step 6b)', async () => {
+    it('with no connection of its own, names the hosted term that failed: the deployment has no hosted key (Step 6c)', async () => {
+        // Hosting is active since Step 6c; this deployment names no hosted
+        // workspace pair, so the first hosted term to fail is the configuration.
         workspaceConnections = [];
         envBag.AGENT_MANAGED_AGENTS = '1';
         const view = await getAgentDriverSetting(ctx);
-        expect(view.managedAgents).toMatchObject({ workspace: 'NONE', hostedRefusal: 'HOSTED_NOT_ACTIVE' });
+        expect(view.managedAgents).toMatchObject({ workspace: 'NONE', hostedRefusal: 'HOSTED_NOT_CONFIGURED' });
     });
 
     it('is in force for a workspace that chose it, with its switch on and profiles on', async () => {

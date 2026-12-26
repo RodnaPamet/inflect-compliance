@@ -33,6 +33,7 @@ import { notFound, badRequest, forbidden, gone, internal, ConflictError } from '
 import { prisma } from '@/lib/prisma';
 import { hashForLookup } from '@/lib/security/encryption';
 import { hashInviteToken, mintInviteToken } from '@/lib/auth/invite-token';
+import { assertRedeemerExists } from '@/lib/auth/invite-redeemer';
 import { belongingToAnotherCustomer } from '@/lib/auth/membership-agreement';
 import { SCIM_ASSIGNABLE_ROLES, type ScimAssignableRole } from '@/lib/scim/roles';
 import { isTenantSystemUserId } from '@/lib/tenant-system-user';
@@ -963,6 +964,7 @@ export async function redeemInvite(input: {
     userId: string;
     userEmail: string;
 }): Promise<RedeemResult> {
+    await assertRedeemerExists(input.userId);
     const tokenHash = hashInviteToken(input.token);
 
     // Step 1 runs standalone so that email-mismatch (step 3) BURNS the
@@ -1393,6 +1395,8 @@ export async function redeemPendingInvitesByEmail(input: {
         // one sign-in into an unbounded write loop.
         take: 50,
     });
+    if (pending.length === 0) return [];
+    await assertRedeemerExists(input.userId);
 
     // This user's existing memberships that carry a custom role, in the
     // tenants of the invites that could be refused for it. An invite there

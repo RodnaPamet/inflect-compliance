@@ -13,11 +13,13 @@
  *
  *   - `getUser` answers nobody. Under the JWT strategy the callback handler is
  *     its only caller, and it calls it for that one purpose. The provider
- *     account then opens its own linked user, or creates one.
+ *     account then opens its own linked user.
  *   - `linkAccount` accepts only the user this adapter created for the same
  *     sign-in. Linking to an account that already existed is decided in the
  *     `signIn` callback, on an email the provider vouches for
- *     (`oauth-email-trust.ts`), and that code writes the row itself.
+ *     (`oauth-email-trust.ts`), and that code writes the row itself. It also
+ *     creates a new person's user and link, before it redeems an invitation, so
+ *     `createUser` here is reached only by a sign-in that reported no email.
  *
  * A "connect another sign-in method" feature needs its own route, with a fresh
  * proof of the account it adds to. It must not come back through here.

@@ -292,6 +292,12 @@ Nemotron candidates join only if Layer 5 is taken up. The comparison record
 is what changes a default ([`inspect.md`](./inspect.md) Phase 3). Until a
 record exists, the defaults above stand.
 
+The comparison is built (2026-12-26) and has not run. Its plan gives a
+candidate both roles, supervisor and worker, because a worker is chosen by what
+the whole run does. It proposes today's model as the baseline, the current
+Sonnet at the same price and the current Haiku at a twentieth of it, and spends
+nothing until the owner sets a cap (D-EV-15).
+
 ## Evals for this framework
 
 | What | How | Record |
