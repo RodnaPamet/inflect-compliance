@@ -39,6 +39,11 @@
  * matched mapping — it never demotes a user who matches nothing (use the gate to
  * deny access, or remove the membership manually).
  *
+ * An External auditor's or a Client's membership (`CONFINED_ROLES`) is never
+ * moved into a product role: it was let in by an invitation, to its own
+ * namespace. A mapping there changes nothing and records `confined_role_held`.
+ * The gate still applies to it, as to any other member.
+ *
  * It is one of the two writers of `AI_ADMIN` (#3699 deploy 2), and it holds the
  * role's one structural rule as the members page does: a membership carrying a
  * custom role is never moved into it (`mayCarryCustomRole`). Such a sync
@@ -59,7 +64,7 @@ import { appendAuditEntry } from '@/lib/audit';
 import { edgeLogger } from '@/lib/observability/edge-logger';
 import { recordEntraRoleSync } from '@/lib/observability/metrics';
 import { resolveRoleFromGroups } from './entra-role-mapping';
-import { customRoleCarriageRefusal, mayCarryCustomRole } from '@/lib/roles';
+import { customRoleCarriageRefusal, isConfinedRole, mayCarryCustomRole } from '@/lib/roles';
 import { parseEntraConfig } from '@/app-layer/schemas/entra-provider.schemas';
 import { emailDomainAllowed, isConfiguredDirectory } from './entra-gate-scope';
 
@@ -275,13 +280,6 @@ export async function syncEntraMembershipRole(
         recordEntraRoleSync({ outcome: 'no_match' });
         return NO_OP;
     }
-    // A guest of a project (module map, 8.4f) came in by a project's own
-    // invitation. A group of the workspace's directory that also names them, where
-    // a person of another company may well be a guest account, makes them no member.
-    if (membership?.role === 'PROJECT_GUEST') {
-        recordEntraRoleSync({ outcome: 'role_protected' });
-        return { effectiveRole: membership.role, changed: false, gateDenied: false };
-    }
     // An audit firm's workspace holds Partner, Manager and Auditor only
     // (Infleqt Audit 1c). A mapping to Editor, Reader or AI admin there
     // decides nothing: the membership keeps its role, and a sign-in is never
@@ -300,6 +298,19 @@ export async function syncEntraMembershipRole(
         // deliberately stays on the Epic 1 paths (invite / SSO-JIT / SCIM).
         recordEntraRoleSync({ outcome: 'no_membership' });
         return { effectiveRole: mappedRole, changed: false, gateDenied: false };
+    }
+    // An External auditor or a Client keeps the role its invitation gave it,
+    // whatever directory group the person is also in.
+    if (isConfinedRole(membership.role)) {
+        recordEntraRoleSync({ outcome: 'confined_role_held' });
+        edgeLogger.warn('Entra role mapping refused: the membership is confined to its own namespace', {
+            component: 'entra',
+            tenantId,
+            reason: 'confined_role',
+            role: membership.role,
+            mappedRole,
+        });
+        return { effectiveRole: membership.role, changed: false, gateDenied: false };
     }
     if (membership.role === mappedRole) {
         recordEntraRoleSync({ outcome: 'unchanged' });

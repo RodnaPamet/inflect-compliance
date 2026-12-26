@@ -59,7 +59,7 @@ import {
 import { runInTenantContext } from '@/lib/db-context';
 import { PROJECT_GUEST_ROLE_CHANGE_REFUSAL, updateTenantMemberRole } from '@/app-layer/usecases/tenant-admin';
 import { PROJECT_GUEST_MEMBERSHIP_STAYS_A_GUEST, createInviteToken, redeemInvite } from '@/app-layer/usecases/tenant-invites';
-import { transferTenantOwnership } from '@/app-layer/usecases/tenant-lifecycle';
+import { CONFINED_MEMBERSHIP_IS_NO_OWNER, transferTenantOwnership } from '@/app-layer/usecases/tenant-lifecycle';
 import { SubmitDecisionSchema } from '@/app-layer/schemas/access-review.schemas';
 import { closeAccessReview, submitDecision } from '@/app-layer/usecases/access-review';
 import { createCustomRole } from '@/app-layer/usecases/custom-roles';
@@ -91,7 +91,6 @@ const NAMING_FILES: Readonly<Record<string, string>> = {
     'src/lib/modules/layered-admin-section.ts': 'LAYERED_ADMIN_SECTION_REFUSED_ROLES: no module admin section',
     'src/lib/modules/pm/contract/roles.ts': 'defaultPmRole and resolvePmRole: GUEST in the module, always and only',
     'src/lib/auth/entra-role-mapping.ts': 'ROLE_SENIORITY, and NEVER_GROUP_MAPPED_ROLES',
-    'src/lib/auth/entra-group-sync.ts': 'a directory group never moves a guest’s membership',
     'src/lib/auth/guard.ts': 'isProjectGuestAt: the edge gate (middleware step 5a-guest) reads the role from the claim',
     'src/lib/auth/sign-in-destinations.ts': 'workspaceHome: the front door is the projects list',
     'src/lib/server/external-auditor-frame.server.ts': 'the (app) frame admits it to a listed page and sends it home from every other',
@@ -100,7 +99,6 @@ const NAMING_FILES: Readonly<Record<string, string>> = {
     'src/app-layer/context.ts': 'getTenantCtx holds it to the list, getLegacyCtx refuses it',
     'src/app-layer/usecases/tenant-admin.ts': 'the members page refuses a change OUT of it',
     'src/app-layer/usecases/tenant-invites.ts': 'an invitation of the workspace refuses to move it',
-    'src/app-layer/usecases/tenant-lifecycle.ts': 'a workspace is not handed to a guest',
     'src/app-layer/usecases/access-review.ts': 'a campaign never MODIFIES it (submission and close)',
     'src/app-layer/usecases/audit-evidence-requests.ts': 'an evidence request’s emails leave a guest out; reads only',
     'src/app-layer/notifications/evidence-request.ts': 'mayHearOfEvidenceRequest: a guest hears of none; reads only',
@@ -382,7 +380,7 @@ describe('BEHAVIOUR: a membership that holds it is moved into no other role', ()
         prismaMock.user.findUnique.mockResolvedValue({ id: 'u-1' });
         prismaMock.tenantMembership.findFirst.mockResolvedValue({ id: 'm-1', role: 'PROJECT_GUEST', customRoleId: null });
         const input = { tenantId: 'tenant-1', currentOwnerUserId: 'owner-1', newOwnerEmail: 'u@x.example' };
-        expect(await refusedFor(transferTenantOwnership(input))).toBe('PROJECT_GUEST_MEMBERSHIP_STAYS_A_GUEST');
+        expect(await refusedFor(transferTenantOwnership(input))).toBe(CONFINED_MEMBERSHIP_IS_NO_OWNER);
         expect(prismaMock.$transaction).not.toHaveBeenCalled();
     });
 

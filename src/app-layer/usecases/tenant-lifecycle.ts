@@ -27,7 +27,7 @@ import { ValidationError, NotFoundError, ConflictError } from '@/lib/errors/type
 import { getBillingMode } from '@/lib/billing/entitlements';
 import { recordTenantCreated } from '@/lib/observability/business-metrics';
 import { assertProvisionedRegion } from '@/lib/regions';
-import { BUILT_IN_SCOPE_REFUSAL, builtInScopeRoleMessage, mayCarryCustomRole } from '@/lib/roles';
+import { BUILT_IN_SCOPE_REFUSAL, CONFINED_ROLES, builtInScopeRoleMessage, isConfinedRole, mayCarryCustomRole } from '@/lib/roles';
 import type { PrismaClient, TenantRegion } from '@prisma/client';
 import { lockTenantOwners } from './tenant-owner-lock';
 import type { Plan } from '@/lib/billing/entitlements';
@@ -225,6 +225,9 @@ export interface TransferTenantOwnershipResult {
     toOwnerId: string;
 }
 
+/** The named reason a person let in to their own pages only is not made an owner (#6839). */
+export const CONFINED_MEMBERSHIP_IS_NO_OWNER = 'CONFINED_MEMBERSHIP_IS_NO_OWNER' as const;
+
 /**
  * Transfer OWNER role from the current owner to a new tenant member.
  *
@@ -289,12 +292,14 @@ export async function transferTenantOwnership(
             'Use the invite flow to add them first, then transfer ownership.',
         );
     }
-    // A guest of a project (module map, 8.4f) is a person of another company: the
-    // workspace is not handed to them, nor their membership moved into another role.
-    if (newMembership.role === 'PROJECT_GUEST') {
-        throw new ConflictError('A project guest cannot be made the owner of a workspace. Remove their membership and invite them first.', {
-            reason: 'PROJECT_GUEST_MEMBERSHIP_STAYS_A_GUEST',
-        });
+    // An External auditor, a Client and a guest of a project (`CONFINED_ROLES`) are
+    // people of another company, let in to their own pages: the workspace is not
+    // handed to them (#6839), as no other writer moves them into another role.
+    if (isConfinedRole(newMembership.role)) {
+        throw new ConflictError(
+            'An External auditor, a Client or a project guest cannot be made the owner of a workspace. Remove their membership and invite them first.',
+            { reason: CONFINED_MEMBERSHIP_IS_NO_OWNER },
+        );
     }
     if (newMembership.customRoleId && !mayCarryCustomRole('OWNER')) {
         throw new ConflictError(builtInScopeRoleMessage('OWNER', 'promote'), {
@@ -335,7 +340,7 @@ export async function transferTenantOwnership(
     await (prisma as PrismaClient).$transaction(async (tx) => {
         await lockTenantOwners(tx, tenantId);
         const promoted = await tx.tenantMembership.updateMany({
-            where: { id: newMembership.id, tenantId, status: 'ACTIVE' },
+            where: { id: newMembership.id, tenantId, status: 'ACTIVE', role: { notIn: [...CONFINED_ROLES] } },
             data: { role: 'OWNER' },
         });
         if (promoted.count !== 1) {

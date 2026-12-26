@@ -82,6 +82,7 @@ import { logEvent } from '@/app-layer/events/audit';
 import {
     BUILT_IN_SCOPE_REFUSAL,
     BUILT_IN_SCOPE_ROLES,
+    CONFINED_ROLES,
     OWNER_TIER_CLEAR_REFUSAL,
     TENANT_ROLES,
     clearingCustomRoleIsOwnerTier,
@@ -310,7 +311,7 @@ describe('promoting a member who carries a custom role to OWNER — refused unti
             );
             await transferTenantOwnership(input);
             expect(updateMany.mock.calls.map((c: any[]) => c[0])).toEqual([
-                { where: { id: 'm-new', tenantId: 'tenant-1', status: 'ACTIVE' }, data: { role: 'OWNER' } },
+                { where: { id: 'm-new', tenantId: 'tenant-1', status: 'ACTIVE', role: { notIn: [...CONFINED_ROLES] } }, data: { role: 'OWNER' } },
                 { where: { id: 'm-old', tenantId: 'tenant-1', role: 'OWNER', status: 'ACTIVE' }, data: { role: 'ADMIN' } },
             ]);
         });

@@ -7869,6 +7869,9 @@ As built (8.4f, a guest of a project: the role, its gates and the list of what t
   | `lib/email/invite-email.ts`, `admin/_lib/create-invite-handler.ts` | Unchanged: no invitation carries the role |
   | `usecases/client-people.ts` and the Client's own files, `notifications/client-links.ts`, the seed, `scripts/mobile-audit` | Unchanged: they are about a Client |
 
+- **Found on the way.** An External auditor and a Client could be made the owner of a workspace by a transfer
+  (#6839), which no other writer allows. The transfer refuses all three confined roles now, before it writes and
+  in the write itself.
 - **What the tests found in the first version.** A page opened from somebody's webmail is a request from another site:
   refused as a write is, it was sent home, which is as much from another site, and round again. A campaign's
   refusal was written and never asked at submission. A project named the initiative it stands under, and the
