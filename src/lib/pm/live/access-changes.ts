@@ -41,4 +41,11 @@ export const pmAccessChangeHook: AccessChangeHook = {
         const { endChatLinks } = await import('@/app-layer/usecases/pm/chat-identity');
         await endChatLinks(userIds, onlyIn);
     },
+    // 8.4e: the public links of a workspace that lost the module. Their addresses answer nothing already.
+    async moduleLost(tenantIds) {
+        const { endPublicLinksOfLostWorkspace } = await import('@/app-layer/usecases/pm/public-link-end');
+        const holding = await prisma.publicLink.findMany({ where: { tenantId: { in: [...tenantIds] } }, distinct: ['tenantId'], select: { tenantId: true }, take: tenantIds.length });
+        // guardrail-allow: n+1 — one short transaction for each workspace that had a public link, on an operator's or an organization admin's rare act.
+        for (const { tenantId } of holding) await endPublicLinksOfLostWorkspace(tenantId);
+    },
 };
