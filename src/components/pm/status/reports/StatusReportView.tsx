@@ -9,6 +9,9 @@
  * demand, then filed or discarded. Before it is filed the person reads how many people
  * will be told; who they are, or who read a report, is said nowhere.
  *
+ * Where the server offers it, a model drafts the texts (7.4d) and they come into the
+ * fields as unsaved changes, never over a person's words (`./text-draft.ts`).
+ *
  * A save names the version the first unsaved change was made on, so what somebody
  * else saved meanwhile is a conflict the person decides, never overwritten unseen.
  */
@@ -26,20 +29,17 @@ import { useToast } from '@/components/ui/hooks';
 import { InlineNotice } from '@/components/ui/inline-notice';
 import { Textarea } from '@/components/ui/textarea';
 import { useUnsavedChangesWarning, useUnsavedNavigationGuard } from '@/lib/hooks/use-unsaved-changes-warning';
-import { STATUS_REPORT_TEXT_MAX, statusReportPath, statusReportsPath, type StatusReportSectionKey } from '@/lib/pm/status/report-types';
+import { STATUS_REPORT_DRAFTED_SECTIONS, STATUS_REPORT_TEXT_MAX, statusReportPath, statusReportsPath, type StatusReportSectionKey } from '@/lib/pm/status/report-types';
 import { useTenantHref } from '@/lib/tenant-context-provider';
 import { formatDate, formatDateRange } from '@inflect/ui/lib/format-date';
 
 import { ReportAbout, useWillSendText } from './ReportAbout';
 import { ReportSections } from './ReportSections';
 import { ReportStateBadge } from './StatusReportsView';
-import { useStatusReport } from './use-status-reports';
-
-/** What a person changed and has not saved, and the version they changed. */
-interface Edits {
-    version: number;
-    texts: Partial<Record<StatusReportSectionKey, string>>;
-}
+import { hidesOwnText, markOf, NOTHING_YET, offeredText, putBack, saved, textOf, theirs, toSave, withDraftFor, write, type Work } from './text-draft';
+import { DraftedText, TextDraftBar } from './TextDraft';
+import { useStatusReport, useTextOffer } from './use-status-reports';
+import { useTextDraft } from './use-text-draft';
 
 export function StatusReportView({ reportId, project, canWrite, back }: { reportId: string; project: { key: string; name: string; isPrivate?: boolean }; /** Asked on the server; false in an archived project. */ canWrite: boolean; back?: { smart: true } }) {
     const t = useTranslations('modules.pm.statusReports');
@@ -50,17 +50,33 @@ export function StatusReportView({ reportId, project, canWrite, back }: { report
     const router = useRouter();
     const tenantHref = useTenantHref();
     const { report, error, missing, pdfUrl, refusalOf, ...writes } = useStatusReport(reportId);
-    const [edits, setEdits] = useState<Edits | null>(null);
+    const [work, setWork] = useState<Work>(NOTHING_YET);
     const [conflict, setConflict] = useState(false);
     const [busy, setBusy] = useState<'save' | 'refresh' | null>(null);
     const [asking, setAsking] = useState<'file' | 'discard' | 'correct' | null>(null);
 
-    const textOf = (key: StatusReportSectionKey) => report?.sections.find((s) => s.key === key)?.text ?? '';
-    const changed = edits ? (Object.entries(edits.texts) as Array<[StatusReportSectionKey, string]>).filter(([key, text]) => text.trim() !== textOf(key)) : [];
+    const changed = report ? toSave(report, work) : [];
     const dirty = changed.length > 0;
     useUnsavedChangesWarning(dirty);
     useUnsavedNavigationGuard(dirty, t('draft.leave'));
     const willSendText = useWillSendText(report?.willSend ?? null);
+    const writing = report?.state === 'DRAFT' && canWrite;
+    const offer = useTextOffer(reportId, writing);
+    const ai = useTextDraft(report, work, setWork, {
+        ask: writes.draftText,
+        tellTakenBack: writes.takeBackText,
+        otherRefusal: async (err) => {
+            const refusal = refusalOf(err);
+            if (refusal.conflict) await reread();
+            return refusal.says;
+        },
+    });
+
+    /** Read what somebody else saved, and go on from there with what is not saved here. */
+    async function reread(): Promise<void> {
+        const fresh = await writes.reload().catch(() => undefined);
+        if (fresh) setWork((w) => (w.edits ? { ...w, edits: { ...w.edits, version: fresh.version } } : w));
+    }
 
     if (!report) {
         return (
@@ -78,8 +94,8 @@ export function StatusReportView({ reportId, project, canWrite, back }: { report
         );
     }
 
-    const writing = report.state === 'DRAFT' && canWrite;
-    const version = edits?.version ?? report.version;
+    const shown = report;
+    const version = work.edits?.version ?? report.version;
     const list = tenantHref(statusReportsPath(report.projectKey));
 
     /** Run one write; a refusal is said, and one because somebody else wrote first keeps the person's text on the newer version. */
@@ -92,8 +108,7 @@ export function StatusReportView({ reportId, project, canWrite, back }: { report
         } catch (err) {
             const refusal = refusalOf(err);
             if (refusal.conflict) {
-                const fresh = await writes.reload().catch(() => undefined);
-                if (fresh) setEdits((e) => e && { ...e, version: fresh.version });
+                await reread();
                 if (dirty) setConflict(true);
                 else toast.error(refusal.says);
             } else {
@@ -105,9 +120,9 @@ export function StatusReportView({ reportId, project, canWrite, back }: { report
     /** What the person changed, saved; the version to go on from. */
     async function saveTexts(): Promise<number> {
         if (!dirty) return version;
-        const saved = await writes.save(changed.map(([key, text]) => ({ key, text: text.trim() || null })), version);
-        setEdits(null);
-        return saved.version;
+        const after = await writes.save(changed, version);
+        setWork(saved);
+        return after.version;
     }
     const save = async () => {
         setBusy('save');
@@ -117,15 +132,15 @@ export function StatusReportView({ reportId, project, canWrite, back }: { report
     const refresh = async () => {
         setBusy('refresh');
         await run(async () => {
-            const saved = await writes.refresh(version);
-            setEdits((e) => e && { ...e, version: saved.version });
+            const { version: next } = await writes.refresh(version);
+            setWork((w) => (w.edits ? { ...w, edits: { ...w.edits, version: next } } : w));
         }, t('draft.refreshed'));
         setBusy(null);
     };
     const discard = () =>
         run(async () => {
             await writes.discard(version);
-            setEdits(null);
+            setWork(NOTHING_YET);
             router.push(list);
         }, t('draft.discarded'));
     /** Asked for a filing: how many people it tells is read again, since the list may have changed since the page was opened. */
@@ -136,17 +151,22 @@ export function StatusReportView({ reportId, project, canWrite, back }: { report
     const correct = () => run(async () => router.push(tenantHref(statusReportPath(report.projectKey, (await writes.correct()).id))));
 
     const editor = (key: StatusReportSectionKey, title: string) => (
-        <FormField label={t('draft.text', { section: title })}>
-            <Textarea
-                id={`pm-status-report-text-${key}`}
-                rows={4}
-                value={edits?.texts[key] ?? textOf(key)}
-                maxLength={STATUS_REPORT_TEXT_MAX}
-                placeholder={t('draft.textPlaceholder')}
-                onChange={(e) => setEdits((was) => ({ version: was?.version ?? report.version, texts: { ...was?.texts, [key]: e.target.value } }))}
-            />
-        </FormField>
+        <div className="space-y-tight">
+            <FormField label={t('draft.text', { section: title })}>
+                <Textarea
+                    id={`pm-status-report-text-${key}`}
+                    rows={4}
+                    value={textOf(shown, work, key)}
+                    maxLength={STATUS_REPORT_TEXT_MAX}
+                    placeholder={t('draft.textPlaceholder')}
+                    onChange={(e) => setWork(write(shown, work, key, e.target.value))}
+                />
+            </FormField>
+            <DraftedText title={title} mark={markOf(shown, work, key)} offered={offeredText(work, key)} hidesOwn={hidesOwnText(work, key)} onUse={() => setWork(withDraftFor(shown, work, key))} onPutBack={() => setWork(putBack(shown, work, key))} />
+        </div>
     );
+    const byModel = writing ? STATUS_REPORT_DRAFTED_SECTIONS.filter((key) => markOf(shown, work, key)) : [];
+    const fileText = [t('draft.fileDescription'), ...(byModel.length > 0 ? [t('draft.ai.fileCheck', { sections: byModel.map((key) => t(`sections.${key}`)).join(', ') })] : []), willSendText].join(' ');
 
     return (
         <DashboardLayout
@@ -179,6 +199,7 @@ export function StatusReportView({ reportId, project, canWrite, back }: { report
                     )}
                 </ReportAbout>
                 {writing && <p className="text-sm text-content-default">{t('draft.hint')}</p>}
+                {writing && <TextDraftBar offer={offer} asking={ai.asking} says={ai.says} held={work.draft !== null} figuresOutOfDate={report.figuresOutOfDate} disabled={busy !== null} onDraft={() => void ai.draftText()} onTakeBack={ai.takeDraftBack} />}
                 <ReportSections report={report} editor={writing ? editor : undefined} />
                 {writing && (
                     <div className="sticky bottom-0 z-10 -mx-4 -mb-4 space-y-tight border-t border-border-subtle bg-bg-default px-4 py-3 md:-bottom-6 md:-mx-6 md:-mb-6 md:px-6" data-testid="pm-status-report-footer">
@@ -190,7 +211,7 @@ export function StatusReportView({ reportId, project, canWrite, back }: { report
                                     size="sm"
                                     text={t('draft.loadTheirs')}
                                     onClick={() => {
-                                        setEdits(null);
+                                        setWork(theirs);
                                         setConflict(false);
                                     }}
                                 />
@@ -213,7 +234,7 @@ export function StatusReportView({ reportId, project, canWrite, back }: { report
                 setShowModal={() => setAsking(null)}
                 tone="warning"
                 title={t('draft.fileTitle')}
-                description={`${t('draft.fileDescription')} ${willSendText}`}
+                description={fileText}
                 confirmLabel={t('draft.fileConfirm')}
                 onConfirm={async () => void (await run(async () => writes.file(await saveTexts()), t('draft.filed')))}
             />
