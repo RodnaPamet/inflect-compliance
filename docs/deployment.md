@@ -806,6 +806,25 @@ alone: they are offered the module's tools and nothing of the compliance product
 Closed again, the next question of a person who had it this way is refused, and they
 are no longer offered it. Nothing they asked for before is undone.
 
+### Drafts a module asks a model for (`AI_MODULE_QUESTIONS`)
+
+Closed, no module can ask a model a question. Open, a person who has the assistant may
+have a module draft a text from its own records, on a click
+([`docs/module-questions.md`](module-questions.md)). In this release no module has such a
+question, so opening it changes nothing.
+
+1. **Each question has passed its evaluation.** One without a passing record in the code
+   stays closed, whatever this switch says.
+2. **What it sends is named** in [`docs/sub-processors.md`](sub-processors.md), entry (i).
+3. **The cost.** At most 100 answers a day for each workspace (`ANSWERS_A_DAY` in
+   `src/app-layer/usecases/module-answers.ts`), counted apart from `AI_RISK_DAILY_QUOTA`,
+   and `AI_RISK_USER_RPM` a minute for each person. One answer is one call of at most
+   16,000 tokens written and about 60,000 characters read.
+4. Set `AI_MODULE_QUESTIONS=1` and recreate `app`. No other service reads it. A person who
+   has only the PM module needs `AI_ASSISTANT_MODULE_ACCESS=1` as well.
+
+Closed again, the next question is refused. Texts that people filed stay.
+
 ## The production VM's Compose file is repo-canonical
 
 `deploy/docker-compose.prod.yml` is the source of truth for the structure of
