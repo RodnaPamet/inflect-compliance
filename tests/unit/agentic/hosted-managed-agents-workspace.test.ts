@@ -231,8 +231,12 @@ describe('with the constant true (module seam): the resolution matrix', () => {
     });
 });
 
-describe('the hosting entitlement refuses by default', () => {
-    it.each(['FREE', 'TRIAL', 'PRO', 'ENTERPRISE'] as Plan[])('%s does not include hosted Managed Agents', (plan) => {
+describe('the hosting entitlement is ENTERPRISE only (owner decision, 2026-12-26)', () => {
+    it.each(['FREE', 'TRIAL', 'PRO'] as Plan[])('%s does not include hosted Managed Agents', (plan) => {
         expect(planIncludes(plan, 'hostedManagedAgents')).toBe(false);
+    });
+
+    it('ENTERPRISE includes hosted Managed Agents', () => {
+        expect(planIncludes('ENTERPRISE', 'hostedManagedAgents')).toBe(true);
     });
 });

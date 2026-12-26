@@ -364,8 +364,8 @@ puts at Anthropic:
     before any client exists. A hosted run is marked
     `WorkflowRun.hostedManagedAgents`, so its tokens (`costTokens`, and each
     span-derived `MODEL_CALL`) are recorded per tenant. Hosted runs need the
-    plan entitlement `hostedManagedAgents`, which no plan includes until the
-    owner opens one.
+    plan entitlement `hostedManagedAgents`, which only ENTERPRISE includes
+    (owner decision, 2026-12-26, Step 6c).
   - **Session time, per tenant (#4173, owner decision 4 of 2026-11-25).** At
     settle a hosted run reads its session's `usage.active_seconds` (the
     duration Anthropic prices a session's runtime on) before the delete and
@@ -386,9 +386,13 @@ puts at Anthropic:
     records no finished hosted clean-up covers trigger it, so a later save of
     the same connection sends nothing. Opting back in is an owner's decision,
     taken again.
-  - **Decided, needing no code (owner, 2026-11-25).** No plan is entitled to
-    hosting yet, and the caps stay at one hosted run per tenant and two per
-    deployment.
+  - **Decided (owner, 2026-11-25 and 2026-12-26).** The caps stay at one
+    hosted run per tenant and two per deployment. On 2026-12-26 the owner
+    decided that ENTERPRISE includes hosting and FREE, TRIAL and PRO do not
+    (Step 6c, its own commit in `PLAN_FEATURES`). Every self-hosted workspace
+    resolves to ENTERPRISE, so on a deployment without `STRIPE_SECRET_KEY` the
+    bars that remain are each workspace OWNER's opt-in in person and the
+    deployment's hosted workspace key.
 
 ## What Managed Agents is, as documented on 2026-10-24
 
