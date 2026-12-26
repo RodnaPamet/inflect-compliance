@@ -50,7 +50,7 @@ export async function getApiWorkspace(ctx: RequestContext) {
 export async function listApiMembers(ctx: RequestContext) {
     await assertCanReadWorkConfig(ctx);
     return runInPmReadContext(ctx, async (db) =>
-        (await PmMemberRepository.roster(db, ctx)).map(({ user, role }) => ({ id: user.id, name: user.name, email: user.email, role })),
+        (await PmMemberRepository.roster(db, ctx, null)).map(({ user, role }) => ({ id: user.id, name: user.name, email: user.email, role })),
     );
 }
 

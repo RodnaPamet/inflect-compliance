@@ -129,7 +129,7 @@ export async function bulkAssignWorkItems(ctx: RequestContext, input: { workItem
         const changed = items.filter((i) => i.assigneeId !== input.assigneeId);
         await assertBulkFieldWrite(db, ctx, changed, { assigneeId: input.assigneeId });
         // The items' rows first, then the person's membership (a removal's order).
-        if (input.assigneeId) await assertActiveMember(db, ctx, input.assigneeId);
+        if (input.assigneeId) await assertActiveMember(db, ctx, [...new Set(changed.map((i) => i.projectId))], input.assigneeId);
         await WorkItemRepository.bulkUpdate(db, ctx, v, lockedSubset(locked, changed.map((i) => i.id)), { assigneeId: input.assigneeId });
         for (const item of changed) {
             await logEvent(db, ctx, {

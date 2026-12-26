@@ -6,13 +6,14 @@
  * Opening asks the module's gate and `pm.view`, a person (never an API key
  * or an agent: a notice is a hint for a browser tab), and a sign-in session.
  * What a stream holds of its person is its viewer, computed once: the notice
- * keys of the person's module role and the project visibility. It holds no
- * database connection.
+ * keys of the person's module role and the projects they see (8.4a: the person,
+ * not their role; one short read as the stream opens). It holds no database
+ * connection.
  *
  * The re-check runs every minute for every workspace with open streams: each
  * streamed person's context is rebuilt the way a job resolves a member
  * (`resolveMemberContext`: an ACTIVE membership, the workspace's held modules,
- * the module role), and a stream whose person left, lost `pm.view`, or whose
+ * the module role; what all of them see is one short read), and a stream whose person left, lost `pm.view`, or whose
  * workspace stopped holding PM ends with `access`; one whose keys or projects
  * changed ends with `changed`, so the client reconnects with a new viewer. A revoked
  * sign-in session is refused when the stream renews (every 15 minutes, by the
@@ -22,8 +23,10 @@
  */
 import type { RequestContext } from '@/app-layer/types';
 import { resolveMemberContext } from '@/app-layer/context-system';
-import { resolveProjectVisibility } from '@/app-layer/policies/pm/project-visibility';
+import { sightOf } from '@/app-layer/policies/pm/project-visibility';
 import { forbidden, UnauthorizedError } from '@/lib/errors/types';
+import { moduleRoleOf } from '@/lib/permissions';
+import { runInPmReadContext } from '@/lib/pm/db-context';
 import { noticeReaches, pmNoticeKeysOf, type NoticeViewer } from '@/lib/pm/live/notice-filter';
 
 import { assertPm } from './policy';
@@ -43,13 +46,20 @@ export async function openChangeNoticeStream(ctx: RequestContext, sessionId: str
     }
     if (!sessionId) throw new UnauthorizedError('A change-notice stream needs a sign-in session.');
     await assertPm(ctx, ['pm', 'view'], 'PmChangeNoticeStream');
-    return { viewer: viewerOf(ctx) };
+    return { viewer: (await viewersOf([ctx])).get(ctx.userId)! };
 }
 
-/** Whom a stream writes for: the keys and the projects of the person's module role, by the same policy every read asks. */
-function viewerOf(ctx: RequestContext): NoticeViewer {
-    return { userId: ctx.userId, keys: pmNoticeKeysOf(ctx.appPermissions), visibility: resolveProjectVisibility(ctx) };
+/** Whom streams of one workspace write for, by person: the keys of their module role and the projects they see, by the same policy every read asks. */
+async function viewersOf(contexts: readonly RequestContext[]): Promise<Map<string, NoticeViewer>> {
+    const [any] = contexts;
+    if (!any) return new Map();
+    const sight = await runInPmReadContext(any, (db) => sightOf(db, any.tenantId, contexts.map((c) => ({ userId: c.userId, role: moduleRoleOf(c, 'PM') }))));
+    return new Map(contexts.map((c) => [c.userId, { userId: c.userId, keys: pmNoticeKeysOf(c.appPermissions), visibility: sight.get(c.userId)! }]));
 }
+
+/** Whether a rebuilt member still reads the module at all. */
+const mayStream = (ctx: RequestContext): boolean =>
+    (ctx.heldModules ?? []).includes('PM') && (ctx.appPermissions as unknown as Record<string, Record<string, boolean> | undefined>)?.pm?.view === true;
 
 export type RecheckVerdict = 'ok' | 'access' | 'changed';
 
@@ -74,13 +84,12 @@ export async function recheckChangeNoticeStreams(
         // guardrail-allow: n+1 — one resolution per person streaming in the workspace, once a minute (Islestone's ADR 0005 §4).
         contexts.set(userId, await resolve(tenantId, userId));
     }
+    const still = [...contexts.values()].filter((ctx): ctx is RequestContext => ctx !== null && mayStream(ctx));
+    const viewers = await viewersOf(still);
     return holders.map((h): RecheckVerdict => {
-        const ctx = contexts.get(h.viewer.userId) ?? null;
-        if (!ctx) return 'access';
-        if (!(ctx.heldModules ?? []).includes('PM')) return 'access';
-        const view = (ctx.appPermissions as unknown as Record<string, Record<string, boolean> | undefined>)?.pm?.view === true;
-        if (!view) return 'access';
-        return JSON.stringify(viewerOf(ctx)) === JSON.stringify(h.viewer) ? 'ok' : 'changed';
+        const now = viewers.get(h.viewer.userId);
+        if (!now) return 'access';
+        return JSON.stringify(now) === JSON.stringify(h.viewer) ? 'ok' : 'changed';
     });
 }
 

@@ -91,9 +91,9 @@ const dayOf = (d: Date) => d.toISOString().slice(0, 10);
  */
 export async function generateDesiredEvents(member: RequestContext, slug: string, now: Date = new Date()): Promise<{ events: DesiredSyncedEvent[]; itemsInWindow: number }> {
     if (!mayConnectCalendar(member)) return { events: [], itemsInWindow: 0 };
-    const v = await visibleProjects(member);
     const window = syncWindow(now);
     return runInPmReadContext(member, async (db) => {
+        const v = await visibleProjects(member, db);
         const items = await WorkItemRepository.listAssignedForCalendarSync(db, member, v, member.userId, { ...window, take: CALENDAR_SYNC_ITEM_LIMIT + 1 });
         const itemsInWindow = items.length > CALENDAR_SYNC_ITEM_LIMIT ? await WorkItemRepository.countAssignedForCalendarSync(db, member, v, member.userId, window) : items.length;
         const events: DesiredSyncedEvent[] = items.slice(0, CALENDAR_SYNC_ITEM_LIMIT).map((i) => ({

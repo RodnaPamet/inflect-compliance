@@ -19,6 +19,7 @@ import { PmMemberRepository } from '@/app-layer/repositories/pm/PmMemberReposito
 import { ProjectRepository } from '@/app-layer/repositories/pm/ProjectRepository';
 import { TeamRepository } from '@/app-layer/repositories/pm/TeamRepository';
 import { WorkItemTypeRepository } from '@/app-layer/repositories/pm/WorkItemTypeRepository';
+import { notFound } from '@/lib/errors/types';
 import { runInPmReadContext } from '@/lib/pm/db-context';
 import { isPmFilesOpen } from '@/lib/pm/files/config';
 import { isPmKnowledgeOpen } from '@/lib/pm/search/knowledge-config';
@@ -77,10 +78,17 @@ export async function getPmWorkItemViewConfig(ctx: RequestContext, opts: { proje
     });
 }
 
-/** The members a picker offers: the ACTIVE members holding a role in the module that sees its projects. */
-export async function listPmMembers(ctx: RequestContext): Promise<Member[]> {
+/**
+ * The members a picker offers: the ACTIVE members who see the project the picker is
+ * in (8.4a; a 404 when the reader does not), or with none named, those holding a role
+ * in the module that sees its projects.
+ */
+export async function listPmMembers(ctx: RequestContext, { projectId }: { projectId?: string } = {}): Promise<Member[]> {
     await assertCanReadWorkItems(ctx);
-    return runInPmReadContext(ctx, (db) => PmMemberRepository.listNameable(db, ctx));
+    return runInPmReadContext(ctx, async (db) => {
+        if (projectId !== undefined && !(await ProjectRepository.getVisible(db, ctx, await visibleProjects(ctx, db), projectId))) throw notFound('Project not found');
+        return PmMemberRepository.listNameable(db, ctx, projectId ?? null);
+    });
 }
 
 /** What the work-item pages offer the reader, from the keys the usecases assert. */

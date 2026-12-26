@@ -33,12 +33,12 @@ jest.mock('@/lib/pm/chat/switch', () =>
 
 import { makeRequestContext } from '../../helpers/make-context';
 import { strictMock } from '../../helpers/strict-mock';
+import type { PrismaTx } from '@/lib/db-context';
 import { getPermissionsForRole, withModuleRoles } from '@/lib/permissions';
 import {
     JOB_PROJECT_VISIBILITY_WHERE,
     projectRowVisibilityWhere,
     projectVisibilityWhere,
-    resolveProjectVisibility,
     visibleProjects,
 } from '@/app-layer/policies/pm/project-visibility';
 
@@ -118,8 +118,10 @@ const TESTED_CASE_BY_CASE: ReadonlySet<string> = new Set<string>([
 ]);
 /** Exports the generic rules do not read (no `may`, `assertCan` or `Affordances` name), with why. */
 const NOT_A_RULE: Readonly<Record<string, string>> = {
-    'project-visibility.ts visibleProjects': 'The visibility, tested by case below.',
-    'project-visibility.ts resolveProjectVisibility': 'The visibility, tested by case below.',
+    'project-visibility.ts visibleProjects': 'The visibility, tested by case below and in project-visibility.test.ts.',
+    'project-visibility.ts sightOf': 'The visibility of several people, tested by case in project-visibility.test.ts.',
+    'project-visibility.ts peopleWhoSee': 'Those of several people who see a project, tested by case in project-visibility.test.ts.',
+    'project-visibility.ts seesProject': 'Whether a visibility covers a project, tested by case in project-visibility.test.ts.',
     'project-visibility.ts projectRowVisibilityWhere': 'A query fragment, tested by case below.',
     'project-visibility.ts projectVisibilityWhere': 'A query fragment, tested by case below.',
     'project-visibility.ts projectVisibilityArgs': "The visibility as the search functions' arguments (A11); tests/integration/pm-search-definer.test.ts holds it by case.",
@@ -560,9 +562,8 @@ describe("the PM module's goal rules", () => {
 
 describe("the PM module's project visibility", () => {
     it("sees every live project for a role that sees them all, none for anyone else", async () => {
-        for (const role of ['OWNER', 'ADMIN', 'MEMBER', 'VIEWER']) expect(resolveProjectVisibility(ctxOf(role))).toEqual({ kind: 'ALL' });
-        expect(resolveProjectVisibility(NOBODY)).toEqual({ kind: 'GRANTED', projectIds: [] });
-        await expect(visibleProjects(OWNER)).resolves.toEqual({ kind: 'ALL' });
+        for (const role of ['OWNER', 'ADMIN', 'MEMBER', 'VIEWER']) await expect(visibleProjects(ctxOf(role), {} as PrismaTx)).resolves.toEqual({ kind: 'ALL' });
+        for (const role of ['GUEST', null]) await expect(visibleProjects(ctxOf(role), {} as PrismaTx)).resolves.toEqual({ kind: 'GRANTED', projectIds: [] });
     });
 
     it('builds the project and item fragments, archived projects only when asked', () => {
