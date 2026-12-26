@@ -48,6 +48,7 @@ import { executionItemId, ExecutionSheet } from '@/components/pm/automations/Exe
 import { RulesView } from '@/components/pm/automations/RulesView';
 import { RuleSheet } from '@/components/pm/automations/RuleSheet';
 import { TemplateLibrary } from '@/components/pm/automations/TemplateLibrary';
+import { WorkConfigProvider } from '@/components/pm/work-items/data/use-work-config';
 import { __resetPendingUndoToastsForTest } from '@/components/ui/hooks/use-toast-with-undo';
 import { KeyboardShortcutProvider } from '@/lib/hooks/use-keyboard-shortcut';
 import { getPermissionsForRole, withModuleRoles } from '@/lib/permissions';
@@ -241,6 +242,26 @@ describe('the Rules tab', () => {
         show(<RulesView affordances={MANAGE} configured={false} />);
         await within(await table()).findByRole('button', { name: 'Tell the assignee' });
         expect(screen.queryByRole('button', { name: 'Rule' })).toBeNull();
+    });
+
+    it('offers the template for new questions where one of the workspace’s types has an answer (7.8b)', async () => {
+        server();
+        const type = (id: string) => ({ id, name: id, icon: null, color: null });
+        const config = { projects: [], teams: [], states: [], types: [type('task'), type('ask')], labels: [], customFields: [], cycles: [], milestones: [] };
+        const affordances = { create: false, edit: false, assign: false, comment: false, delete: false, manageCustomFields: false };
+        const hands = { ...MANAGE, heldKeys: [...MANAGE.heldKeys, 'pm_work_items.delegate'] } as AutomationPageAffordances;
+        for (const requirement of ['HIDDEN', 'OPTIONAL'] as const) {
+            const fieldSetEntries = [{ typeId: 'ask', projectId: null, builtInField: 'answer', customFieldId: null, requirement }];
+            const { unmount } = show(
+                <WorkConfigProvider config={{ ...config, fieldSetEntries }} affordances={affordances}>
+                    <RulesView affordances={hands} configured />
+                </WorkConfigProvider>,
+            );
+            fireEvent.click(await screen.findByRole('button', { name: 'Templates' }));
+            expect(await screen.findByText('Hand items that are due soon to an agent')).toBeInTheDocument();
+            expect(screen.queryAllByText('Hand new questions to an agent')).toHaveLength(requirement === 'HIDDEN' ? 0 : 1);
+            unmount();
+        }
     });
 
     it('opens the rule in the address when its name is pressed, and the rule an address names', async () => {
@@ -451,7 +472,7 @@ describe("an execution's sheet", () => {
 describe('templates and the builder', () => {
     async function fromTemplate(name: string, channels = false, agents = false, use = 'Use'): Promise<RuleDraft> {
         const onChoose = jest.fn();
-        const { unmount } = show(<TemplateLibrary channels={channels} agents={agents} onClose={jest.fn()} onChoose={onChoose} />);
+        const { unmount } = show(<TemplateLibrary channels={channels} agents={agents} questionTypeIds={['type-q']} onClose={jest.fn()} onChoose={onChoose} />);
         fireEvent.click(await screen.findByRole('button', { name: `${use} ${name}` }));
         unmount();
         return (onChoose.mock.calls as [[RuleDraft]])[0][0];
@@ -633,12 +654,35 @@ describe('templates and the builder', () => {
         ] as const)('has a template for whoever may hand work over, which leaves the agent to be chosen, in %s', async (locale, use, category, name, needs, still) => {
             mockLocale = locale;
             server(able);
-            const { unmount } = show(<TemplateLibrary channels={false} agents={false} onClose={jest.fn()} onChoose={jest.fn()} />);
+            const { unmount } = show(<TemplateLibrary channels={false} agents={false} questionTypeIds={['type-q']} onClose={jest.fn()} onChoose={jest.fn()} />);
             expect(await screen.findAllByRole('listitem')).not.toHaveLength(0);
             expect(screen.queryByRole('heading', { name: category })).toBeNull();
             unmount();
             const draft = await fromTemplate(locale === 'bg' ? `„${name}“` : name, false, true, use);
             expect(draftToBody(draft, { includeProject: true })).toMatchObject({ triggerEvent: 'WORK_ITEM_DUE', scheduleConfig: { kind: 'DATE', offsetDays: -2 }, actionType: 'HAND_TO_AGENT' });
+            show(builder({ target: { mode: 'create', draft }, heldKeys: HOLDS }));
+            const needed = await screen.findByRole('list', { name: still });
+            expect(within(needed).getAllByRole('listitem').map((li) => li.textContent)).toEqual([needs]);
+            expect(screen.getByDisplayValue(draft.handToAgent.text)).toBeInTheDocument();
+        });
+
+        it.each([
+            ['en', 'Use', 'Hand new questions to an agent', 'An agent to hand the item to.', 'Still needed'],
+            ['bg', 'Използване на', 'Възлагане на новите въпроси на агент', 'Агент, на когото да се възложи елементът.', 'Още е необходимо'],
+        ] as const)('has one for new questions, on the workspace’s own types that have an answer, in %s (7.8b)', async (locale, use, name, needs, still) => {
+            mockLocale = locale;
+            server(able);
+            // A workspace without such a type has no question to hand over, and is offered the other one alone.
+            const { unmount } = show(<TemplateLibrary channels={false} agents questionTypeIds={[]} onClose={jest.fn()} onChoose={jest.fn()} />);
+            expect(await screen.findAllByRole('listitem')).not.toHaveLength(0);
+            expect(screen.queryByText(name)).toBeNull();
+            unmount();
+            const { baseElement, unmount: close } = show(<TemplateLibrary channels={false} agents questionTypeIds={['type-q']} onClose={jest.fn()} onChoose={jest.fn()} />);
+            expect(await screen.findByText(name)).toBeInTheDocument();
+            expect(await axe(baseElement)).toHaveNoViolations();
+            close();
+            const draft = await fromTemplate(locale === 'bg' ? `„${name}“` : name, false, true, use);
+            expect(draftToBody(draft, { includeProject: true })).toMatchObject({ status: 'DRAFT', triggerEvent: 'WORK_ITEM_CREATED', conditions: { typeId: ['type-q'] }, actionType: 'HAND_TO_AGENT' });
             show(builder({ target: { mode: 'create', draft }, heldKeys: HOLDS }));
             const needed = await screen.findByRole('list', { name: still });
             expect(within(needed).getAllByRole('listitem').map((li) => li.textContent)).toEqual([needs]);
@@ -688,7 +732,7 @@ describe('templates and the builder', () => {
 
     it('a template that posts to a channel is offered only where a rule may, and asks for the channel (A38e)', async () => {
         server({ 'GET /pm/chat/channels': { mayManage: true, channels: [] } });
-        const { unmount } = show(<TemplateLibrary channels={false} agents={false} onClose={jest.fn()} onChoose={jest.fn()} />);
+        const { unmount } = show(<TemplateLibrary channels={false} agents={false} questionTypeIds={['type-q']} onClose={jest.fn()} onChoose={jest.fn()} />);
         expect(await screen.findByRole('heading', { name: 'Notices' })).toBeInTheDocument();
         expect(screen.queryByRole('heading', { name: 'Slack channels' })).toBeNull();
         unmount();

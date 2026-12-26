@@ -35,7 +35,7 @@ import { runInPmReadContext } from '@/lib/pm/db-context';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 
 import { assertCommentStillStands, makeProposedComment } from './agent-proposals';
-import { recordsSeen, sourcesThatStand } from './answer-sources';
+import { recordsSeen, sourcesThatStand, sourceTexts } from './answer-sources';
 import { resolveApiWorkItemId } from './api-v1';
 import { answerShownInTx } from './field-set';
 import { pmKnowledge } from './knowledge-sources';
@@ -83,16 +83,14 @@ async function unmarkedDrafts(db: PrismaTx, ctx: RequestContext, commentIds: rea
  */
 async function sourceFaults(db: PrismaTx, ctx: RequestContext, sources: readonly AnswerSource[], opts: { questionId: string; pages: boolean }): Promise<SourceFault> {
     const open = (source: SourceModelRead) => source.mayRead(ctx) && (opts.pages || !isPageSource(source.name));
-    const read = await Promise.all(
+    const cited = await Promise.all(
         pmKnowledge.sources.filter(open).map(async (source) => {
             const sourceModel = source.name as AnswerSourceModel;
             const ids = [...new Set(sources.filter((s) => s.sourceModel === sourceModel).map((s) => s.sourceId))];
-            const cited = [...(await source.cite(db, ctx, ids)).keys()];
-            const texts = await source.read(db, ctx, cited);
-            return cited.map((sourceId) => [sourceKey({ sourceModel, sourceId }), texts.get(sourceId)?.text ?? ''] as const);
+            return [...(await source.cite(db, ctx, ids)).keys()].map((sourceId) => ({ sourceModel, sourceId }));
         }),
     );
-    const texts = new Map(read.flat());
+    const texts = await sourceTexts(db, ctx, cited.flat());
     const drafts = await unmarkedDrafts(db, ctx, sources.flatMap((s) => (s.sourceModel === 'WorkItemComment' ? [s.sourceId] : [])));
     return (s) => {
         if (s.line === '') return 'quotes no line. Copy the one line of the passage that the answer rests on.';
@@ -100,9 +98,9 @@ async function sourceFaults(db: PrismaTx, ctx: RequestContext, sources: readonly
         if (!opts.pages && isPageSource(s.sourceModel)) return 'is a page, which you may not quote here. Rest the answer on work items and their comments.';
         if (s.sourceModel === 'WorkItem' && s.sourceId === opts.questionId) return 'is the question itself.';
         const text = texts.get(sourceKey(s));
-        if (text === undefined) return 'was not found. Send sourceModel and sourceId as pm_find_related returned them.';
+        if (text === undefined) return 'was not found. Send WorkItem with the id of a work item or WorkItemComment with the id of a comment, as the tool you read it with gave it.';
         if (drafts.has(s.sourceId)) return 'is a comment an agent wrote, which no person has marked as an answer. Rest the answer on what that comment rests on.';
-        if (!saysLine(text, s.line)) return 'does not say the line you quote. Copy the line exactly as it stands, without leaving anything out.';
+        if (!saysLine(text, s.line)) return 'does not say the line you quote. Copy the line exactly as it stands, without leaving anything out; where it calls an agent by an @name, copy what stands before or after the name.';
         return null;
     };
 }
@@ -123,7 +121,7 @@ export async function readAnswerProposal(ctx: RequestContext, item: AnswerReques
         const faults = [
             ...(draft === '' ? ['The answer has no text.'] : []),
             ...(draft.length > ANSWER_LIMITS.text ? [`The answer has ${draft.length} characters; at most ${ANSWER_LIMITS.text} are taken.`] : []),
-            ...(sources.length === 0 ? ['The answer names no source. Where you found none, propose nothing and say so in your report.'] : []),
+            ...(sources.length === 0 ? ['The answer names no source. If you found none, propose nothing and say so, with where you looked.'] : []),
             ...(sources.length > ANSWER_LIMITS.sources ? [`The answer names ${sources.length} sources; keep the ${ANSWER_LIMITS.sources} it rests on most.`] : []),
             // Numbered as they were sent: one sent twice is one source, and goes by its first number.
             ...sources.flatMap((s) => {
