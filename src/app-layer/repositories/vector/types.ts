@@ -223,7 +223,13 @@ export const MAX_SEARCH_SCOPES = 5_000;
 // read them without loading a backend.
 export { EXACT_SCAN_MAX_ROWS, HNSW_BUILD, HNSW_SEARCH } from '../vector-search-params';
 
-export const MAX_UPSERT_BATCH = 500;
+/**
+ * How many vectors one call may write. They go in one transaction, which has five
+ * seconds (`TENANT_TX_TIMEOUT_MS`), and each is placed in every graph over its
+ * model, a few milliseconds a graph. 500 took over half of that on an idle machine
+ * and all of it on a busy one. The indexer writes 8 at a time.
+ */
+export const MAX_UPSERT_BATCH = 100;
 export const MAX_LIST_KEYS = 5000;
 export const MAX_DIMENSIONS = 4096;
 export const MAX_CHUNK_INDEX = 100_000;

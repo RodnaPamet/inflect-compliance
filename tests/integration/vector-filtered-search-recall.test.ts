@@ -29,7 +29,7 @@ import {
     MAX_UPSERT_BATCH,
     type VectorRecord,
 } from '@/app-layer/repositories/VectorRepository';
-import { buildSearchQuery, createPgvectorStore } from '@/app-layer/repositories/vector/pgvector-store';
+import { buildChunkLookup, buildSearchQuery, buildStoredHashLookup, createPgvectorStore } from '@/app-layer/repositories/vector/pgvector-store';
 import { runInTenantContext } from '@/lib/db/rls-middleware';
 import { createTenantWithDek } from '@/lib/security/tenant-key-manager';
 import { purgeSoftDeletedTenants } from '@/app-layer/usecases/tenant-purge';
@@ -111,6 +111,28 @@ async function cleanup(): Promise<void> {
 
 const QUERIES = Array.from({ length: 5 }, () => vector());
 
+type PlanNode = { 'Actual Rows': number; 'Actual Loops': number; 'Rows Removed by Filter'?: number; 'Rows Removed by Join Filter'?: number; Plans?: PlanNode[] };
+/** The most rows one step of a plan touched, kept or dropped, over all its rounds. */
+function rowsTouched(node: PlanNode): number {
+    const here = (node['Actual Rows'] + (node['Rows Removed by Filter'] ?? 0) + (node['Rows Removed by Join Filter'] ?? 0)) * node['Actual Loops'];
+    return Math.max(here, ...(node.Plans ?? []).map(rowsTouched));
+}
+let rowsReadByAWrite = 0;
+
+/** The most rows a step of the two reads before a write of the large tenant's last `count` passages touches. */
+async function rowsReadBeforeWriting(count: number): Promise<number> {
+    const records = Array.from({ length: count }, (_, i) => ({ sourceModel: 'PolicyVersion' as const, sourceId: `pv-${L}`, chunkIndex: LARGE - 1 - i }));
+    return runInTenantContext(ctxL, async (tx) => {
+        const explained = async (sql: Prisma.Sql) => {
+            const [row] = await tx.$queryRaw<Array<{ 'QUERY PLAN': Array<{ Plan: PlanNode }> }>>(Prisma.sql`EXPLAIN (ANALYZE, FORMAT JSON) ${sql}`);
+            return rowsTouched(row['QUERY PLAN'][0].Plan);
+        };
+        const chunks = await tx.$queryRaw<Array<{ chunkId: string }>>(buildChunkLookup(ctxL, records));
+        expect(chunks).toHaveLength(count);
+        return Math.max(await explained(buildChunkLookup(ctxL, records)), await explained(buildStoredHashLookup(ctxL, MODEL, chunks.map((c) => c.chunkId))));
+    });
+}
+
 describeFn('a filtered search over the shared index keeps a small tenant’s recall (pgvector, RLS live)', () => {
     beforeAll(async () => {
         expect(LARGE).toBeGreaterThan(EXACT_SCAN_MAX_ROWS);
@@ -118,7 +140,12 @@ describeFn('a filtered search over the shared index keeps a small tenant’s rec
         await prisma.$connect();
         await cleanup();
         for (const t of TENANTS) await createTenantWithDek({ id: t, name: t, slug: t });
+        // The planner knows a table without the rows written below, as it does
+        // in a workspace whose first index run is under way (case 5).
+        await prisma.$executeRawUnsafe('ANALYZE "KnowledgeChunk"');
+        await prisma.$executeRawUnsafe('ANALYZE "KnowledgeChunkEmbedding"');
         await seed(ctxL, L, LARGE);
+        rowsReadByAWrite = await rowsReadBeforeWriting(8);
         await seed(ctxS, S, SMALL);
         // Fresh statistics, so the planner sees the table as it is.
         await prisma.$executeRawUnsafe('ANALYZE "KnowledgeChunkEmbedding"');
@@ -211,5 +238,11 @@ describeFn('a filtered search over the shared index keeps a small tenant’s rec
             });
         expect(await explain('index')).toContain('KnowledgeChunkEmbedding_hnsw_e5_small_no_module_idx');
         expect(await explain('exact')).not.toContain('hnsw');
+    });
+
+    // Joined to each other, the two touched 2.9 million rows here.
+    it('5. a write reads its own passages, and at worst the tenant’s vectors once', () => {
+        expect(rowsReadByAWrite).toBeGreaterThanOrEqual(8);
+        expect(rowsReadByAWrite).toBeLessThanOrEqual(LARGE);
     });
 });
