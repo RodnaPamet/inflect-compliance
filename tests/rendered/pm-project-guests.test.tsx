@@ -27,9 +27,9 @@ import type { GuestEnds, GuestSettingsData, ProjectGuestsData } from '@/lib/pm/g
 import { TenantProvider } from '@/lib/tenant-context-provider';
 
 const ROOF = { id: 'p-1', name: 'Roof' };
-const GITA = { userId: 'u-gita', name: 'Gita', email: 'gita@example.com', level: 'READ' as const, since: '2027-01-11T09:00:00.000Z', addedBy: 'Ana', isAway: false };
-const NAMELESS = { userId: 'u-none', name: null, email: 'none@example.com', level: 'CONTRIBUTE' as const, since: '2027-01-12T09:00:00.000Z', addedBy: null, isAway: true };
-const WAITS = { inviteId: 'i-1', email: 'waits@example.com', level: 'COMMENT' as const, expiresAt: '2027-02-01T09:00:00.000Z', opens: true };
+const GITA = { userId: 'u-gita', name: 'Gita', email: 'gita@example.com', level: 'READ' as const, firm: null, since: '2027-01-11T09:00:00.000Z', addedBy: 'Ana', isAway: false };
+const NAMELESS = { userId: 'u-none', name: null, email: 'none@example.com', level: 'CONTRIBUTE' as const, firm: null, since: '2027-01-12T09:00:00.000Z', addedBy: null, isAway: true };
+const WAITS = { inviteId: 'i-1', email: 'waits@example.com', level: 'COMMENT' as const, firm: null, expiresAt: '2027-02-01T09:00:00.000Z', opens: true };
 const DEAD = { ...WAITS, inviteId: 'i-2', email: 'dead@example.com', opens: false };
 const guests = (more: Partial<ProjectGuestsData> = {}): ProjectGuestsData => ({ projectId: 'p-1', on: true, guests: [GITA, NAMELESS], waiting: [WAITS, DEAD], canManage: true, levels: ['READ', 'COMMENT', 'CONTRIBUTE'], ...more });
 const SETTINGS: GuestSettingsData = { guestsOn: true, levels: ['READ', 'COMMENT'], version: 3, mayChange: true, used: 2, max: 20 };

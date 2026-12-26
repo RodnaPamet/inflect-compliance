@@ -15,7 +15,8 @@ Let a person of another company work in one project of {{ui:modules.names.PM}}, 
 2. Under **{{ui:modules.pm.guests.list.heading}}**, click **{{ui:modules.pm.guests.invite.action}}**.
 3. Write the person's address. The invitation opens only for whoever signs in with exactly this address.
 4. Choose the project role. Begin with the least they need. You can change it at any time.
-5. Click **{{ui:modules.pm.guests.invite.submit}}**.
+5. Under **{{ui:modules.pm.guests.invite.firm}}**, choose the company they are from, or type its name to add it. It stands beside their name in every project, and other guests of a shared project read it too. You can leave it out, and [say it later](../../guide/projects-settings/firms.md).
+6. Click **{{ui:modules.pm.guests.invite.submit}}**.
 
 They get an email with a link that can be used once, within seven days. It is written in the language you use. If no email could be sent, you see the link instead, this one time. Copy it and send it yourself.
 
