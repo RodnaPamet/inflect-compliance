@@ -7386,6 +7386,40 @@ As built (f5, a project is deleted and brought back on a page, and its page lead
   (English and Bulgarian, with axe), `pm-project-tombstone.test.ts`, `pm-intake.test.ts` (the index and the
   count), the canary, and the plan check of the queue and the counts.
 
+As built (f6, the Status page's moved due dates have an index of their own), 2026-12-26:
+
+- **What was wrong.** The nightly plan check read 3,005 buffers for "status: a project's moved due dates" where
+  7.4a had measured 871, with a budget of 1,800. No code had made it slower. The read had no index for its
+  question: it took every row the project recorded in the period and threw nine in ten away. On the
+  10,000-item seed that is 2,344 rows for 231 moves. What this costs depends on which of two plans Postgres
+  picks, and they are nearly equal in its estimate: an index scan reads one page a row, a bitmap scan one page
+  a page. Its choice hangs on how far the table's rows lie in the order of their workspaces (`pg_stats`,
+  `correlation` of `tenantId`): from 0.9 up the first, at 0.8 and under the second, tried on one database. That
+  one seeding run leaves the rows in another order than the next is what follows from it; the nightly's own
+  database was not looked at.
+- **What mends it.** A partial index, `"WorkItemTransition_due_date_moves"` on `(tenantId, projectId, at)`, of
+  the rows in which a due date moved and which are not an item's making. The read finds the moves and nothing
+  else, whichever plan is picked. The query is the one it was: its line is the index's, word for word.
+- **The numbers,** in buffers (3,007 and 892 by the plan check, the others by `EXPLAIN`). "Without, bitmap" is
+  the plan Postgres may also pick:
+
+  | | rows of the period | moves | without | without, bitmap | with |
+  | --- | --- | --- | --- | --- | --- |
+  | 10,000 items, one project of ten | 2,344 | 231 | 3,007 | 896 | 892 |
+  | 100,000 items, a project of 4,211 | 9,636 | 960 | 14,590 | 5,985 | 5,806 |
+  | 100,000 items, the largest, 20,000 | 43,180 | 4,750 | 58,801 | 19,639 | 19,858 |
+
+  What is left is the second half of the question, the item as it is now, at five pages an item. It grows with
+  what moved, not with what happened.
+- **The budget** stays 1,800 at 10,000 items. At 100,000 it goes down from a guess, 36,000, to 12,000, so the
+  old plan would fail there too. That size was measured on a seed of the items and their record alone.
+- **What it costs.** 11 MB beside the 113 MB of the index it stands next to, at a million rows. A write that
+  moves no due date adds nothing. No other checked query's plan uses it.
+- **The migration** reads the table once and holds off item writes for that long. It waits for its lock without
+  a limit: a migration that gives up is recorded as failed, and the application then does not start until
+  somebody repairs it by hand. Prisma 7 sends a migration statement by statement, each in a transaction of its
+  own, so `SET LOCAL` in a file has no effect and a file that fails half way leaves its first half behind.
+
 As built (6.3b, the delegate where people work):
 
 - **On the item's page.** "Delegate" stands beside the assignee: whoever may hand work over picks
