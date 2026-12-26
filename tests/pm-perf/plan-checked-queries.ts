@@ -643,6 +643,26 @@ export const PM_PLAN_CHECKED_QUERIES: readonly PlanCheckedQuery[] = [
         maxBuffers: 3000,
         maxBuffers100k: 13000,
     },
+    // What the dialog of a project says it ends (8.4d): everybody its items name, in the largest project, and the workspace's
+    // numbers beside it. It goes through the project's items once. Measured at 10k (2026-12-26): 6,764 for a project of 1,000
+    // items, and 6 for the workspace. The 100k figure is worked out for that seed's project of 20,000, not measured.
+    {
+        name: 'private projects: what a change of who sees one ends',
+        methods: ['ProjectHoldingsRepository.heldIn', 'ProjectHoldingsRepository.around'],
+        indexes: ['WorkItem_progress_project_path|WorkItem_tenantId_projectId_sortKey_id_idx|WorkItem_tenantId_projectId_number_key', 'WebhookDelivery_due', 'WebhookDelivery_sending'],
+        maxBuffers: 9000,
+        maxBuffers100k: 170_000,
+    },
+    // The clean-up, for everybody of the workspace: two reads go through the project's items (who is named, and the first
+    // 1,000 items that name them), the rest keep to one page of 25. Measured at 10k (2026-12-26): 6,751 and 11,945, then 820
+    // and 780 a page. The 100k figure is worked out as above, not measured.
+    {
+        name: 'job: the clean-up of a project people lost',
+        methods: ['ProjectHoldingsRepository.namedOnItemsOf', 'ProjectHoldingsRepository.itemsHeldBy', 'ProjectHoldingsRepository.heldOn', 'ProjectHoldingsRepository.heldBesideItems'],
+        indexes: ['WorkItem_progress_project_path|WorkItem_tenantId_projectId_sortKey_id_idx|WorkItem_tenantId_projectId_number_key', 'WorkItem_pkey|WorkItem_id_projectId_tenantId_key'],
+        maxBuffers: 26_000,
+        maxBuffers100k: 470_000,
+    },
     { name: "job: the digest's unread notices", methods: ['PmInboxRepository.unreadSince'], indexes: ['Notification_tenantId_userId_archivedAt_idx|Notification_tenantId_userId_idx'], maxBuffers: 1400, maxBuffers100k: 6000 },
     { name: 'job: the notice purge page', methods: ['PmInboxRepository.purgeExpired'], indexes: ['Notification_tenantId_userId_archivedAt_idx|Notification_tenantId_userId_idx|Notification_pkey'], maxBuffers: 9600, maxBuffers100k: 10000, deletes: true },
     // ── What the knowledge index has (6.5b2) ─────────────────────────────

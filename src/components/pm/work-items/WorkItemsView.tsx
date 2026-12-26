@@ -72,7 +72,7 @@ export interface WorkItemsViewProps {
     /** The view's fixed scope: a project (and its team), a cycle (and its team, A6c), or none (every visible item). */
     scope: { projectId?: string; teamId?: string; cycleId?: string; milestoneId?: string };
     title: string;
-    description?: string;
+    description?: ReactNode;
     /** Per-view key for the remembered columns, layout and swimlanes. */
     viewKey: string;
     /** The filters the server page read from the address, so the first render reads the page it lands on. */
@@ -124,6 +124,7 @@ function BulkBar({ table, teamId }: { table: TableInstance<WorkItemRow>; teamId:
             )}
             {can.assign && (
                 <AssigneePicker
+                    projectId={rows.map((r) => r.projectId)}
                     trigger={<BatchActionButton aria-label={tBulk('bulk.assign')}>{tBulk('bulk.assign')}</BatchActionButton>}
                     value={null}
                     onChange={(assigneeId) => {
