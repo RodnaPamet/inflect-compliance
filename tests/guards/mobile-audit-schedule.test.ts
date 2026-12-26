@@ -17,6 +17,8 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as yaml from 'js-yaml';
 
+import { checkProductionPmImports } from '@/lib/security/startup-pm-imports-check';
+
 const ROOT = path.resolve(__dirname, '../..');
 
 interface Step {
@@ -68,6 +70,12 @@ describe('the nightly whole-product mobile audit', () => {
         expect(audit.env?.NEXT_TEST_MODE).toBe('1');
         expect(audit.env?.NEXT_PUBLIC_TEST_MODE).toBe('1');
         expect(audit.steps.some((s) => typeof s.run === 'string' && /\bnpm run build\b/.test(s.run))).toBe(true);
+    });
+
+    it('starts the app with settings the app accepts, or the night measures nothing', () => {
+        const env = { ...audit.env, NODE_ENV: 'production' } as Record<string, string>;
+        expect(env.PM_IMPORTS).toBe('1');
+        expect(checkProductionPmImports(env)).toEqual({ ok: true });
     });
 
     it('compares against the last SUCCESSFUL run on main, so a regression never becomes the reference', () => {

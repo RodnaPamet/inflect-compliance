@@ -94,8 +94,14 @@ const SPELLINGS: Record<Canary, string[]> = {
     certificate: [CANARY.certificate],
     registerRefusalText: [CANARY.registerRefusalText],
 };
-const found = (text: string): Canary[] =>
-    (Object.keys(SPELLINGS) as Canary[]).filter((k) => SPELLINGS[k].some((s) => text.includes(s) || text.includes(JSON.stringify(s).slice(1, -1))));
+/** Digits alone count only as a number of their own: a log line's clock, 1798257391460, holds 739146. */
+const carries = (text: string, s: string): boolean => (/^\d+$/.test(s) ? new RegExp(`(?<!\\d)${s}(?!\\d)`).test(text) : text.includes(s) || text.includes(JSON.stringify(s).slice(1, -1)));
+const found = (text: string): Canary[] => (Object.keys(SPELLINGS) as Canary[]).filter((k) => SPELLINGS[k].some((s) => carries(text, s)));
+
+it('finds a planted number wherever it stands alone, and not inside a clock', () => {
+    expect(found('{"time":1798257391460,"msg":"quiet"}')).toEqual([]);
+    for (const text of ['{"amount":739146}', 'paid 7391.4600', '["739146","EUR"]', '7391,46']) expect(found(text)).toEqual(['salary']);
+});
 
 const command = () => `cmd-${randomUUID()}`;
 async function answerOf(act: () => Promise<unknown>): Promise<{ ok: boolean; reason: string; text: string }> {
