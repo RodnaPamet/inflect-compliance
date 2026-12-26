@@ -186,6 +186,8 @@ conventions for generative AI:
   convention asks. What a run costs is in the decision log, not here.
 - **No agent id** on a sub-agent's span and on the assistant's: neither is a
   registered agent. The assistant has no run either.
+- **A module's question to a model** ([module-questions.md](module-questions.md)) is one
+  `chat` span alone, with no run and no agent.
 - **Managed Agents** runs the model at Anthropic, so its `chat` spans are drawn
   from the session's events. A call read back after a reconnect has its tokens
   and no duration. The SDK's own spans of the session's HTTP calls
