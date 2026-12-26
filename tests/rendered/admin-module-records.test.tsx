@@ -18,12 +18,14 @@ jest.mock('@/lib/tenant-context-provider', () => ({
 }));
 
 import { ModuleRecordsSection } from '@/app/t/[tenantSlug]/(app)/admin/modules/ModuleRecordsSection';
+import { EXPORT_KIND_LABEL_KEY, collectModuleExport, collectWholeModuleExport } from '@/app/t/[tenantSlug]/(app)/admin/modules/module-export-file';
+import { PM_EXPORT_KINDS } from '@/lib/modules/pm/exports';
 import en from '../../messages/en.json';
 
 const records = en.admin.modules.records;
 const NOT_GRANTED = (module: string) => ({ module, open: false, reason: 'MODULE_EXPORT_NOT_GRANTED' });
 
-function setStatuses(crm: unknown, erp: unknown = NOT_GRANTED('ERP'), pm: unknown = { module: 'PM', open: false, reason: 'MODULE_EXPORT_NOT_OFFERED' }) {
+function setStatuses(crm: unknown, erp: unknown = NOT_GRANTED('ERP'), pm: unknown = { module: 'PM', open: false, reason: 'MODULE_EXPORT_NOT_RELEASED' }) {
     read('/admin/module-exports/CRM').data = crm;
     read('/admin/module-exports/ERP').data = erp;
     read('/admin/module-exports/PM').data = pm;
@@ -137,4 +139,70 @@ it('a failed status read offers a retry of the failed read', () => {
     fireEvent.click(screen.getByTestId('module-records-retry'));
     expect(read('/admin/module-exports/ERP').mutate).toHaveBeenCalledTimes(1);
     expect(read('/admin/module-exports/CRM').mutate).not.toHaveBeenCalled();
+});
+
+describe('a module with many kinds (Islestone module 8.3a)', () => {
+    const kinds = ['teams', 'projects', 'items', 'comments', 'pages', 'files', 'goals', 'labels', 'views'];
+    const open = { module: 'PM', open: true, phase: 'NOT_GOVERNED', contract: 'inflect-pm-export/1', kinds };
+    const page = (kind: string, rows: unknown[]) => ({ contract: open.contract, module: 'PM', kind, phase: open.phase, exportedAt: '2027-03-01T10:00:00.000Z', rows, nextCursor: null });
+    const textOf = (blob: Blob) =>
+        new Promise<string>((resolve) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(String(reader.result));
+            reader.readAsText(blob);
+        });
+
+    it('offers a list with everything first, and saves every kind as one file of lines', async () => {
+        setStatuses(NOT_GRANTED('CRM'), NOT_GRANTED('ERP'), open);
+        const asked: string[] = [];
+        (globalThis as { fetch?: unknown }).fetch = jest.fn(async (url: string) => {
+            const kind = new URL(url, 'http://x').searchParams.get('kind')!;
+            asked.push(kind);
+            return { ok: true, status: 200, json: async () => page(kind, kind === 'items' ? [{ id: 'i1' }, { id: 'i2' }] : [{ id: `${kind}-1` }]) };
+        });
+        const click = jest.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+        render(<ModuleRecordsSection />);
+        // One button and a list, not nine buttons.
+        expect(screen.getAllByRole('button')).toHaveLength(1);
+        expect(screen.getByRole('combobox', { name: records.chooseLabel })).toHaveTextContent(records.everything);
+        fireEvent.click(screen.getByTestId('module-export-PM-download'));
+        await screen.findByTestId('module-export-done-PM');
+        expect(asked).toEqual(kinds);
+        const lines = (await textOf((createObjectURL.mock.calls[0] as unknown as [Blob])[0])).trimEnd().split('\n').map((line) => JSON.parse(line) as Record<string, unknown>);
+        expect(lines[0]).toEqual({ contract: open.contract, module: 'PM', exportedAt: '2027-03-01T10:00:00.000Z', rowCount: 10, kinds });
+        expect(lines.slice(1).filter((line) => line.kind === 'items')).toEqual([{ kind: 'items', record: { id: 'i1' } }, { kind: 'items', record: { id: 'i2' } }]);
+        expect(lines).toHaveLength(11);
+        click.mockRestore();
+    });
+
+    it('a refusal at any kind saves nothing', async () => {
+        const answers = (kind: string) => (kind === 'items' ? ({ ok: false, status: 409, json: async () => ({ error: { message: 'Closed.' } }) } as Response) : ({ ok: true, status: 200, json: async () => page(kind, [{ id: kind }]) } as Response));
+        const read = await collectWholeModuleExport('PM', kinds, async (kind) => answers(kind));
+        expect(read).toEqual({ ok: false, kind: 'REFUSED', body: { error: { message: 'Closed.' } } });
+    });
+
+    it('waits out the read limit and asks for the same page again, and gives up after five waits', async () => {
+        const waited: number[] = [];
+        const wait = async (seconds: number) => void waited.push(seconds);
+        const limited = (after: string | null) => ({ ok: false, status: 429, headers: new Headers(after === null ? {} : { 'Retry-After': after }), json: async () => ({}) }) as Response;
+        const answers = [limited('7'), limited(null), limited('4000'), { ok: true, status: 200, json: async () => page('items', [{ id: 'i1' }]) } as Response];
+        const cursors: (string | null)[] = [];
+        const read = await collectModuleExport('PM', 'items', async (cursor) => {
+            cursors.push(cursor);
+            return answers.shift()!;
+        }, undefined, wait);
+        expect(read).toMatchObject({ ok: true, file: { rowCount: 1 } });
+        expect(waited).toEqual([7, 10, 90]);
+        expect(cursors).toEqual([null, null, null, null]);
+        expect(await collectModuleExport('PM', 'items', async () => limited('1'), undefined, wait)).toMatchObject({ ok: false, kind: 'REFUSED' });
+        expect(waited).toHaveLength(8);
+    });
+
+    it('names every kind the module exports, in both languages', () => {
+        const bg = jest.requireActual<typeof en>('../../messages/bg.json').admin.modules.records.kind as Record<string, string>;
+        for (const kind of PM_EXPORT_KINDS) {
+            const key = EXPORT_KIND_LABEL_KEY[kind];
+            expect({ kind, en: typeof (records.kind as Record<string, string>)[key!], bg: typeof bg[key!] }).toEqual({ kind, en: 'string', bg: 'string' });
+        }
+    });
 });

@@ -8,6 +8,11 @@
  * read, a cursor the export already gave, or more pages than
  * `MODULE_EXPORT_MAX_PAGES` stop the collection and make no file. A partial
  * file would read as the module's records when it is only some of them.
+ *
+ * A large kind asks for more pages than the read limit lets one person ask for in a
+ * minute, so an answer of 429 is waited out and the same page is asked for again
+ * (Islestone module 8.3a). A module with many kinds is also collected whole, into one
+ * file with a record a line that names its kind (`collectWholeModuleExport`).
  */
 import type { StatusBadgeVariant } from '@/components/ui/status-badge';
 import type { CommercialPhase } from '@/lib/billing/module-plans';
@@ -17,6 +22,22 @@ import { saveBlob } from '@/lib/save-blob';
 
 /** The most pages one kind is collected from: 500 pages of 200 rows. */
 export const MODULE_EXPORT_MAX_PAGES = 500;
+
+/** How often in a row one page is asked for again after a 429, and the longest wait between. */
+const MAX_WAITS = 5;
+const LONGEST_WAIT_S = 90;
+
+const pause = (seconds: number) => new Promise<void>((resolve) => setTimeout(resolve, seconds * 1000));
+
+/** The page, once the read limit lets it through. */
+async function pageWithinLimit(fetchPage: () => Promise<Response>, wait: (seconds: number) => Promise<void>): Promise<Response> {
+    for (let waits = 0; ; waits += 1) {
+        const res = await fetchPage();
+        if (res.status !== 429 || waits === MAX_WAITS) return res;
+        const asked = Number(res.headers.get('Retry-After'));
+        await wait(Number.isFinite(asked) && asked > 0 ? Math.min(asked, LONGEST_WAIT_S) : 10);
+    }
+}
 
 /** What the downloaded file holds. */
 export interface ModuleExportFile {
@@ -59,15 +80,17 @@ export async function collectModuleExport(
     kind: string,
     fetchPage: (cursor: string | null) => Promise<Response>,
     onProgress?: (rowsSoFar: number) => void,
+    wait: (seconds: number) => Promise<void> = pause,
 ): Promise<ModuleExportCollection> {
     const rows: Record<string, unknown>[] = [];
     const seen = new Set<string>();
     let cursor: string | null = null;
     let first: ModuleExportPageResult | null = null;
     for (let pages = 0; pages < MODULE_EXPORT_MAX_PAGES; pages += 1) {
+        const after = cursor;
         let res: Response;
         try {
-            res = await fetchPage(cursor);
+            res = await pageWithinLimit(() => fetchPage(after), wait);
         } catch {
             return { ok: false, kind: 'FAILED' };
         }
@@ -101,6 +124,41 @@ export async function collectModuleExport(
     return { ok: false, kind: 'TOO_LARGE' };
 }
 
+/** Every kind of a module, as the lines of one file. */
+export interface WholeModuleExport {
+    readonly module: GrantedModuleId;
+    readonly exportedAt: string;
+    readonly rowCount: number;
+    /** The first line says what the file is; every other holds one record and names its kind. */
+    readonly lines: readonly string[];
+}
+
+export type WholeModuleExportCollection = { readonly ok: true; readonly file: WholeModuleExport } | Extract<ModuleExportCollection, { ok: false }>;
+
+/** Read every page of every kind, in order; a refusal at any page makes no file. */
+export async function collectWholeModuleExport(
+    moduleId: GrantedModuleId,
+    kinds: readonly string[],
+    fetchPageOf: (kind: string, cursor: string | null) => Promise<Response>,
+    onProgress?: (kind: string, rowsSoFar: number) => void,
+    wait: (seconds: number) => Promise<void> = pause,
+): Promise<WholeModuleExportCollection> {
+    const lines: string[] = [];
+    let rowCount = 0;
+    let first: ModuleExportFile | null = null;
+    for (const kind of kinds) {
+        const before = rowCount;
+        const read = await collectModuleExport(moduleId, kind, (cursor) => fetchPageOf(kind, cursor), (rows) => onProgress?.(kind, before + rows), wait);
+        if (!read.ok) return read;
+        first ??= read.file;
+        for (const record of read.file.rows) lines.push(`${JSON.stringify({ kind, record })}\n`);
+        rowCount += read.file.rowCount;
+    }
+    const exportedAt = first?.exportedAt ?? new Date().toISOString();
+    const about = { contract: first?.contract ?? null, module: moduleId, exportedAt, rowCount, kinds };
+    return { ok: true, file: { module: moduleId, exportedAt, rowCount, lines: [`${JSON.stringify(about)}\n`, ...lines] } };
+}
+
 /** `crm-accounts-2026-12-19.json`: the module, the kind and the day it was read. */
 export function moduleExportFileName(file: Pick<ModuleExportFile, 'module' | 'kind' | 'exportedAt'>): string {
     const day = /^\d{4}-\d{2}-\d{2}/.exec(file.exportedAt)?.[0] ?? 'export';
@@ -112,6 +170,12 @@ export function moduleExportFileName(file: Pick<ModuleExportFile, 'module' | 'ki
 export function downloadModuleExport(file: ModuleExportFile): void {
     const blob = new Blob([JSON.stringify(file, null, 2)], { type: 'application/json' });
     saveBlob(blob, moduleExportFileName(file));
+}
+
+/** Save the whole module's file in the browser: `pm-everything-2027-03-01.jsonl`. */
+export function downloadWholeModuleExport(file: WholeModuleExport): void {
+    const name = moduleExportFileName({ module: file.module, kind: 'everything', exportedAt: file.exportedAt });
+    saveBlob(new Blob([...file.lines], { type: 'application/x-ndjson' }), `${name}l`);
 }
 
 /** How each commercial phase reads beside an open export. */
@@ -141,4 +205,54 @@ export const EXPORT_KIND_LABEL_KEY: Readonly<Record<string, string>> = {
     leads: 'leads',
     deals: 'deals',
     'quote-revisions': 'quoteRevisions',
+    settings: 'settings',
+    teams: 'teams',
+    calendars: 'calendars',
+    cycles: 'cycles',
+    'item-types': 'itemTypes',
+    'type-fields': 'typeFields',
+    labels: 'labels',
+    'recipient-lists': 'recipientLists',
+    goals: 'goals',
+    initiatives: 'initiatives',
+    projects: 'projects',
+    'key-prefixes': 'keyPrefixes',
+    milestones: 'milestones',
+    'custom-fields': 'customFields',
+    items: 'items',
+    'item-links': 'itemLinks',
+    'item-relations': 'itemRelations',
+    'item-old-keys': 'itemOldKeys',
+    'item-history': 'itemHistory',
+    'imported-changes': 'importedChanges',
+    repeats: 'repeats',
+    reviews: 'reviews',
+    comments: 'comments',
+    mentions: 'mentions',
+    pages: 'pages',
+    'page-versions': 'pageVersions',
+    files: 'files',
+    'time-entries': 'timeEntries',
+    timesheets: 'timesheets',
+    rates: 'rates',
+    capacity: 'capacity',
+    'time-off': 'timeOff',
+    checklists: 'checklists',
+    'checklist-versions': 'checklistVersions',
+    'checklist-records': 'checklistRecords',
+    'intake-forms': 'intakeForms',
+    'intake-requests': 'intakeRequests',
+    'status-report-definitions': 'statusReportDefinitions',
+    'status-reports': 'statusReports',
+    'automation-rules': 'automationRules',
+    'item-templates': 'itemTemplates',
+    'project-templates': 'projectTemplates',
+    views: 'views',
+    dashboards: 'dashboards',
+    webhooks: 'webhooks',
+    equipment: 'equipment',
+    'agent-sessions': 'agentSessions',
+    'agent-entries': 'agentEntries',
+    imports: 'imports',
+    'imported-records': 'importedRecords',
 };

@@ -764,7 +764,7 @@ GUEST); those read `ctx.moduleRoles.PM` through one helper, `pmRoleOf(ctx)`.
 
 | Islestone domain | In the module |
 |---|---|
-| `workspace` | `pm` (`view`, `export`) |
+| `workspace` | `pm` (`view`, `export`, which only the module's OWNER holds since 8.3a) |
 | `projects`, `work_items`, `views`, `cycles`, `intake`, `goals`, `time`, `workload`, `analytics`, `pages`, `checklists`, `automations`, `integrations` | `pm_projects`, `pm_work_items`, `pm_views`, `pm_cycles`, `pm_intake`, `pm_goals`, `pm_time`, `pm_workload`, `pm_analytics`, `pm_pages`, `pm_checklists`, `pm_automations`, `pm_integrations` |
 | `admin.view`, `admin.manage` | `pm_admin.view`, `pm_admin.manage` (the module's configuration) |
 | `admin.tenant_lifecycle` as used by "Allow this file" | `pm_admin.allow_files`, module OWNER only |
@@ -7009,6 +7009,65 @@ As built (8.6a, the module's documents), 2026-12-26:
 - **No code of the product changed**, no migration, route, permission key or text of the interface.
 - **Not on the documentation sites.** They publish what `site/*/manifest.json` lists. Help for people who
   use the module (`docs/user/guide/…`) is a part of its own.
+
+As built (8.3a, taking a workspace's project data away), 2026-12-26; closed until
+`PM_WORKSPACE_EXPORT` is `1`:
+
+- **What it is.** One reader, two doors. The reader is `readPmExportPage`
+  (`usecases/pm/owner-export.ts`): 51 kinds of record, contract `inflect-pm-export/1`, a page at a time by
+  key, in the READ ONLY transaction it is handed. The module declares it as `PM_EXPORTER`
+  (`lib/modules/pm/exports.ts`), in the shape of the CRM module's.
+- **The Platform's door** (`admin/modules`, P12.2a) reads it for the workspace's OWNER in the browser, also
+  once the workspace switched the module off. The module is not sold by the module yet, so it has no term and
+  its grant alone decides; when 8.1 sells it, the term and its exit window apply with no change here. An
+  exporter may now wait for a switch of its own (`ModuleExporter.isOpen`). The page offers a list instead of
+  51 buttons, has "Everything, in one file", and waits out the read limit's 429.
+- **The module's door** is "Export everything" (`admin/pm/export`, `pm.export`): a job
+  (`pm-workspace-export`) makes zip files of JSON lines and a `manifest.json` that says what was read, when,
+  how many rows and in which file, and what is left out and why. One a day for a workspace, one at a time;
+  one that failed does not count, three asks a day at most. The files go to the Platform's store under the
+  tenant's prefix, domain `exports`, and are fetched through the app: the store's own link of five minutes,
+  or the bytes. They are deleted after the Platform's seven days for an export of personal data
+  (`DSAR_EXPORT_TTL_DAYS`), by the nightly `pm-attachment-purge`. Asked for, made or not, each fetch and
+  the deletion are in the audit trail, by counts and hashes.
+- **What is in it.** Every project that was not deleted, archived ones too, with everything in it, the
+  encrypted columns as text. **What is not**: what a person deleted, and what hangs from it; personal views
+  and dashboards, drafts of status reports, a running timer; every token, secret, hash, store address,
+  queue, counter and search index; the reason for a day off, which can be about somebody's health; and the
+  bytes of files, which are listed with an address that asks for a sign-in.
+- **Nothing is forgotten.** `lib/pm/export/left-out.ts` names each model and each column that is not in the
+  export, with its reason; the manifest carries the models'. `tests/guards/pm-export-covers-the-schema.test.ts`
+  walks the selects (`lib/pm/export/shapes.ts`) against the schema: a new model or column fails until it is
+  in one or the other.
+- **Private projects (8.4b)** have ONE place to change: `exportedProject` in `usecases/pm/owner-export.ts`.
+  Question 36 of the plan is built on its recommended answer, the module's Owners: the module's ADMIN no
+  longer holds `pm.export`, and the workspace's OWNER, whom the Platform's door asks for, is always the
+  module's. The key was in no use before.
+- **Bounds.** A page is 200 rows, and a page of pages or page versions ends at 8 MB of documents. A worker
+  holds one part, 32 MB of text and its zip, and makes one export at a time. A run stops after three minutes
+  and queues the next, which goes on from the last part stored. An export is not one instant: the manifest
+  says between which two times it was read.
+  Measured once on the scale seed (9 800 live items, 137 801 rows of all kinds): four parts, 10 MB, in 19
+  seconds; the slowest page took 0.2 seconds, and the worker's memory grew by about 120 MB.
+  The nightly plan checks (`tests/pm-perf`) hold two pages of each of the six large kinds to their indexes.
+- **Runs that meet.** A run takes the export by raising its `runNumber`, and every write of it names that
+  number. A part is named on the row before it is written, so its bytes are found whatever happens. The last
+  part and "ready" commit together. The rights are the asker's, resolved again for each part: somebody who
+  left, or lost the key, is given nothing and what was made is deleted. After five runs in a row that stored
+  nothing the export is given up, and the job reports an error (`workspace export: GAVE_UP`).
+- **One table**, `WorkspaceExport` (`prisma/schema/pm-export.prisma`, migration
+  `20270301100000_pm_workspace_export`): CHECKs, one under way for a workspace by a partial unique index,
+  no DELETE for `app_user`, the module's row policy.
+- **Two releases.** An older worker knows neither the job nor the table, so the switch stays closed until
+  every container runs this release. The deletion runs in a job the older one knows and asks no switch, so
+  closing exports still deletes the files made.
+- **Limits.** While a workspace does not hold the module its nightly jobs wait, the deletion too; nobody can
+  fetch the files then. An OWNER whose workspace switched the module off reads the list of files and not
+  their bytes, since the files' own routes are the module's: 8.1 needs a door for them before it sells the
+  module. The browser door stops at the Platform's 100 000 rows of one kind.
+- **Tests.** `tests/integration/pm-owner-export.test.ts`, `pm-workspace-export.test.ts` and
+  `module-owner-export.test.ts`; `tests/rendered/pm-workspace-export.test.tsx` and
+  `admin-module-records.test.tsx`; `tests/unit/pm/workspace-export.test.ts`.
 
 As built (6.3b, the delegate where people work):
 

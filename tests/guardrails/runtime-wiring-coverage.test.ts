@@ -150,6 +150,7 @@ const ON_DEMAND_JOBS: Readonly<Record<string, string>> = {
     'pm-checklist-record-send': "enqueued by pm-file-check once the check of a completed checklist record's PDF has ended, at its completion where no PDF is filed, and every quarter of an hour by module-quarter-hour-dispatch, once per live workspace holding PM",
     'pm-status-report-draft': 'enqueued every quarter of an hour by module-quarter-hour-dispatch, once per live workspace holding PM, while PM_STATUS_REPORT_SENDING is 1',
     'pm-status-report-send': 'enqueued when a person files a status report whose definition names a recipient list (fileStatusReport), and every quarter of an hour by module-quarter-hour-dispatch, once per live workspace holding PM, while PM_STATUS_REPORT_SENDING is 1',
+    'pm-workspace-export': 'enqueued when an Owner of the PM module asks for an export of everything (requestWorkspaceExport), by its own run when more is left, and every quarter of an hour by module-quarter-hour-dispatch, once per live workspace holding PM, while PM_WORKSPACE_EXPORT is 1',
     'pm-electrical-pack-pdf': 'enqueued when a person asks for the documentation pack of an electrical design as a PDF (requestElectricalPackPdf)',
     'pm-file-sweep': 'enqueued every quarter of an hour by module-quarter-hour-dispatch, once per live workspace holding PM, while PM_FILES is 1',
     'pm-attachment-purge': 'enqueued nightly by module-maintenance-dispatch, once per live workspace holding PM',
