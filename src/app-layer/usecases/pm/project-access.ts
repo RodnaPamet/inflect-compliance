@@ -31,6 +31,7 @@ import { PmMemberRepository } from '@/app-layer/repositories/pm/PmMemberReposito
 import { ProjectAccessRepository } from '@/app-layer/repositories/pm/ProjectAccessRepository';
 import { ProjectHoldingsRepository } from '@/app-layer/repositories/pm/ProjectHoldingsRepository';
 import { ProjectRepository } from '@/app-layer/repositories/pm/ProjectRepository';
+import { PublicLinkRepository } from '@/app-layer/repositories/pm/PublicLinkRepository';
 import { isPersonContext } from '@/app-layer/request-context-kind';
 import type { RequestContext } from '@/app-layer/types';
 import { countModuleProposalsOfNoScope } from '@/app-layer/usecases/module-agent-proposals';
@@ -44,6 +45,7 @@ import { auditWords } from './audit-words';
 import { syncCalendars } from './calendar-sync-enqueue';
 import { refusePm } from './policy';
 import { askAccessCleanup, tellSightChanged } from './project-outsiders';
+import { endPublicLinks } from './public-link-end';
 
 type Project = NonNullable<Awaited<ReturnType<typeof ProjectRepository.getVisible>>>;
 
@@ -166,6 +168,7 @@ async function workspaceAround(db: PrismaTx, ctx: RequestContext, projectId: str
         ownWebhooks: webhooks.own,
         ownChannels: { count: channels.length, names: readable(mayReadChatConnections(ctx), channels.map((c) => c.channelNameEncrypted)) } satisfies CountedNames,
         makingItems: writing.filter((r) => r.projectId === null && r.does?.actionType === 'CREATE_WORK_ITEM' && r.does.config.projectId === projectId).length,
+        publicLinks: closing ? await PublicLinkRepository.count(db, ctx, { projectId }) : 0,
         olderProposals: first ? await countModuleProposalsOfNoScope(db, ctx, 'PM', now) : 0,
     };
 }
@@ -289,7 +292,8 @@ async function act(ctx: RequestContext, projectId: string, change: { people: rea
         const written = await write(db, held, after);
         const goesPrivate = after.isPrivate && !held.standing.isPrivate;
         if (goesPrivate || lost.length > 0) await askAccessCleanup(db, ctx, projectId, now);
-        // 8.4e: `if (goesPrivate) await endPublicLinks(db, ctx, { projectId });` belongs HERE: a project that becomes private ends the links that show it to the world.
+        // A private project has no public link, and gets none back when it is opened again (8.4e).
+        if (goesPrivate) await endPublicLinks(db, ctx, { projectId });
         if (written) {
             tellSightChanged(db, ctx, [...lost, ...after.people.filter((id) => !held.standing.people.includes(id))]);
             await PageRepository.recordProjectScopeNotices(db, ctx, projectId);

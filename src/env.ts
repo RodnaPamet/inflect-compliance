@@ -1008,6 +1008,12 @@ export const env = createEnv({
         // form answers, and no form can be made public.
         PM_INTAKE_PUBLIC_FORMS: z.enum(['0', '1']).optional(),
 
+        // The PM module's public links (Islestone module 8.4e): '1' opens
+        // them, '0' closes them, unset closes them in production and opens
+        // them elsewhere. Closed, every address answers the one 404 a wrong
+        // one answers, no link can be made, and no page speaks of them.
+        PM_PUBLIC_LINKS: z.enum(['0', '1']).optional(),
+
         // The PM module's inbound email (Islestone module A9c; its decisions
         // 120 to 123): '1' opens it, '0' closes it, unset closes it in
         // production and opens it elsewhere. Closed, the webhook answers 200
@@ -1360,6 +1366,7 @@ export const env = createEnv({
         VENDOR_MONITOR_TLS_PROVIDER: process.env.VENDOR_MONITOR_TLS_PROVIDER,
         NVD_SYNC_ENABLED: process.env.NVD_SYNC_ENABLED,
         PM_INTAKE_PUBLIC_FORMS: process.env.PM_INTAKE_PUBLIC_FORMS,
+        PM_PUBLIC_LINKS: process.env.PM_PUBLIC_LINKS,
         PM_INTAKE_EMAIL: process.env.PM_INTAKE_EMAIL,
         PM_EMAIL_COMMENTS: process.env.PM_EMAIL_COMMENTS,
         PM_INTAKE_EMAIL_DOMAIN: process.env.PM_INTAKE_EMAIL_DOMAIN,
