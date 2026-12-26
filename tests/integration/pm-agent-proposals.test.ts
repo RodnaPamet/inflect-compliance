@@ -47,6 +47,7 @@ import { createTeam } from '@/app-layer/usecases/pm/team';
 import { assignWorkItem, createWorkItem, deleteWorkItem, getWorkItem, updateWorkItem } from '@/app-layer/usecases/pm/work-item';
 import { addComment, listComments } from '@/app-layer/usecases/pm/work-item-collab';
 import { createWorkItemType, listWorkItemTypes } from '@/app-layer/usecases/pm/work-item-type';
+import { toolMounted } from '@/lib/mcp/mount-gated-tools';
 import { MCP_MODULE_PROPOSE_TOOL_NAMES } from '@/lib/mcp/tool-catalogue';
 import { moduleProposalAction } from '@/lib/modules/agent-proposals';
 import { DESCRIPTION_BEFORE_MAX } from '@/lib/modules/pm/agent-proposals';
@@ -62,7 +63,8 @@ const SUITE = randomUUID().slice(0, 8);
 const A = `pm-prp-a-${SUITE}`;
 const B = `pm-prp-b-${SUITE}`;
 const TENANTS = [A, B];
-const TOOLS = [...MCP_MODULE_PROPOSE_TOOL_NAMES.PM];
+/** The module's proposing tools that are open: one behind a skill waits for its record (`pm-plan-tool.test.ts`, `pm-answer-drafting.test.ts`). */
+const TOOLS = MCP_MODULE_PROPOSE_TOOL_NAMES.PM.filter(toolMounted);
 const PROPOSES = ['mcp:read', 'mcp:propose', 'pm:read', 'pm_work_items:read'];
 const savedFlag = process.env.MODULE_PREVIEW_PM_TENANTS;
 

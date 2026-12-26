@@ -14,8 +14,9 @@
  *   4. ANOTHER WORKSPACE, and a person without one of the three keys, make nothing.
  *   5. THE LARGEST PLAN is made well inside its transaction's bound.
  *
- * No release offers the tool yet (`offered: false`); one test holds that, and the
- * rest take the mark out, as 7.1b will. The day is fixed: Monday 2027-02-22.
+ * The plans are queued as a tool's call queues them. The tool itself stands behind
+ * a skill, and who is offered it is `pm-plan-tool.test.ts` (7.1b). The day is
+ * fixed: Monday 2027-02-22.
  */
 import { PrismaClient, type Role } from '@prisma/client';
 import { randomUUID } from 'crypto';
@@ -25,15 +26,9 @@ import { prismaTestClient } from '../helpers/db';
 import { makeRequestContext } from '../helpers/make-context';
 import { DB_AVAILABLE } from './db-helper';
 
-let mockOffered = true;
 let mockToday = '2027-02-22';
 /** The link whose making fails, counted from 1; 0 for none. */
 let mockFailAtLink = 0;
-jest.mock('@/lib/modules/pm/agent-proposals', () => {
-    const actual = jest.requireActual<typeof import('@/lib/modules/pm/agent-proposals')>('@/lib/modules/pm/agent-proposals');
-    const PM_AGENT_PROPOSALS = actual.PM_AGENT_PROPOSALS.map((a) => (a.offered === false ? Object.defineProperty({ ...a }, 'offered', { enumerable: true, get: () => (mockOffered ? undefined : false) }) : a));
-    return { ...actual, PM_AGENT_PROPOSALS };
-});
 jest.mock('@/lib/pm/clock', () => {
     const actual = jest.requireActual<typeof import('@/lib/pm/clock')>('@/lib/pm/clock');
     return { ...actual, todayClock: (timeZone: string) => actual.noonIn(mockToday, timeZone) };
@@ -51,7 +46,7 @@ jest.mock('@/app-layer/usecases/pm/work-item-relations', () => {
 
 import type { RequestContext } from '@/app-layer/types';
 import { buildProposalDiffs } from '@/app-layer/usecases/agent-proposal-diff';
-import { approveAgentProposal, createAgentProposal, getAgentProposal, listAgentProposals, MODULE_PROPOSAL_APPROVER_NEEDS_KEY, MODULE_PROPOSALS_NOT_AVAILABLE, rejectAgentProposal } from '@/app-layer/usecases/agent-proposals';
+import { approveAgentProposal, createAgentProposal, getAgentProposal, listAgentProposals, MODULE_PROPOSAL_APPROVER_NEEDS_KEY, rejectAgentProposal } from '@/app-layer/usecases/agent-proposals';
 import { createCustomField } from '@/app-layer/usecases/pm/custom-field';
 import { setProjectTypeField, setTypeField } from '@/app-layer/usecases/pm/field-set';
 import { createLabel, deleteLabel } from '@/app-layer/usecases/pm/label';
@@ -170,7 +165,6 @@ describeFn('a plan of a project as one proposal', () => {
     });
 
     beforeEach(() => {
-        mockOffered = true;
         mockToday = '2027-02-22';
         mockFailAtLink = 0;
     });
@@ -256,14 +250,6 @@ describeFn('a plan of a project as one proposal', () => {
             await setProjectArchived(olive(), projectId, true);
             await expect(propose(launch(projectId))).rejects.toMatchObject({ message: expect.stringMatching(/archived/i) });
         });
-
-        it('is refused to everybody while this release only reads plans', async () => {
-            const projectId = await newProject('Not offered');
-            const before = await queued();
-            mockOffered = false;
-            await expect(propose(launch(projectId))).rejects.toMatchObject(refusedAs(MODULE_PROPOSALS_NOT_AVAILABLE, 400));
-            expect(await queued()).toBe(before);
-        });
     });
 
     describe('approving', () => {
@@ -271,8 +257,6 @@ describeFn('a plan of a project as one proposal', () => {
             const projectId = await newProject('Ledger');
             const beta = await createMilestone(olive(), projectId, { name: 'beta', dueDate: '2027-03-02' });
             const id = await propose(launch(projectId));
-            // A plan written by the release after is read, decided and made by this one.
-            mockOffered = false;
             const plan = await stored(id);
             // The project's own milestone keeps its name and its day, and the plan is said to miss it, by the item that is work.
             expect(plan.milestones[0]).toEqual({ name: 'beta', existingId: beta.id, dueDate: '2027-03-02' });

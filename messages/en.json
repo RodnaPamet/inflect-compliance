@@ -10207,6 +10207,9 @@
         "tools": "Tools",
         "toolsHint": "The agent may use only the tools ticked here, and only while the workspace holds their module.",
         "toolsLeftOut": "These tools are no longer offered, so the new version is without them: {tools}.",
+        "skills": "Skills",
+        "skillsHint": "A skill is a written procedure the agent works by. It teaches; it grants no tool.",
+        "skillsLeftOut": "No run may use these skills any more, so the new version is without them: {skills}.",
         "capability": {
           "read": "Reads",
           "propose": "Proposes"
@@ -10246,6 +10249,7 @@
         "authorLabel": "Written by",
         "decidedLabel": "Decided by",
         "toolsLabel": "Tools",
+        "skillsLabel": "Skills",
         "triggersLabel": "Starts",
         "instructionsLabel": "Instructions",
         "rejectionReason": "Rejected: {reason}",
@@ -16955,6 +16959,14 @@
       "overdueReview": {
         "title": "Overdue work",
         "description": "Lists the overdue work items by person and says what holds up the worst of them."
+      },
+      "questionAnswering": {
+        "title": "Answers to questions",
+        "description": "Looks for the answer to a question in your work items and comments, and drafts it with the lines it rests on, for a person to approve."
+      },
+      "planner": {
+        "title": "Planner",
+        "description": "Turns the work item it is handed into a proposed plan with milestones, work items and dates. A person approves or rejects it."
       }
     },
     "ERP": {
@@ -35174,7 +35186,9 @@
           "pm_propose_work_item": "Proposing a work item",
           "pm_propose_work_item_change": "Proposing a change to a work item",
           "pm_propose_assignment": "Proposing an assignee",
-          "pm_propose_comment": "Proposing a comment"
+          "pm_propose_comment": "Proposing a comment",
+          "pm_propose_answer": "Drafting an answer",
+          "pm_propose_plan": "Proposing a plan"
         },
         "records": {
           "items": "Work items in this answer",
@@ -40873,6 +40887,11 @@
               "name": "Hand items that are due soon to an agent",
               "description": "Two days before a work item is due, hand it to an agent. Choose the agent and say what it should do.",
               "text": "This work item is due in two days. Read it and say what is still missing before it can be finished."
+            },
+            "questionToAgent": {
+              "name": "Hand new questions to an agent",
+              "description": "When a question is created, hand it to an agent that looks for the answer in your work items and their comments. Choose the agent. If it may propose answers, it drafts one for a person to approve; if not, it says what it found. A question nobody is assigned to is skipped.",
+              "text": "This is a new question. Look in the work items and their comments for what answers it, and read what you find. If you can propose an answer, propose one that says only what you read, with the line it rests on. If nothing answers it, say that no source was found and where you looked. What you know yourself is no source."
             },
             "reviewReturnedComment": {
               "name": "Comment when a review is returned",

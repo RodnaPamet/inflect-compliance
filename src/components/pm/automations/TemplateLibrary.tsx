@@ -17,9 +17,9 @@ import { Heading } from '@inflect/ui/components/ui/typography';
 
 import { closing } from './builder/closing';
 
-export function TemplateLibrary({ channels, agents, onClose, onChoose }: { /** The viewer may point a rule at a Slack channel; without it, no template that asks for one is offered. */ channels: boolean; /** The same for handing work to an agent. */ agents: boolean; onClose: () => void; onChoose: (draft: RuleDraft) => void }) {
+export function TemplateLibrary({ channels, agents, questionTypeIds, onClose, onChoose }: { /** The viewer may point a rule at a Slack channel; without it, no template that asks for one is offered. */ channels: boolean; /** The same for handing work to an agent. */ agents: boolean; /** The types that have an answer; without one, no template for questions is offered. */ questionTypeIds: readonly string[]; onClose: () => void; onChoose: (draft: RuleDraft) => void }) {
     const t = useTranslations('modules.pm.automations.templates');
-    const offered = AUTOMATION_TEMPLATES.filter((template) => (channels || !template.asksChannel) && (agents || !template.asksAgent));
+    const offered = AUTOMATION_TEMPLATES.filter((template) => (channels || !template.asksChannel) && (agents || !template.asksAgent) && (questionTypeIds.length > 0 || !template.forQuestions));
     const categories = AUTOMATION_TEMPLATE_CATEGORIES.filter((category) => offered.some((template) => template.category === category));
     return (
         <Modal showModal setShowModal={closing(onClose)} title={t('title')} size="lg">
@@ -41,7 +41,7 @@ export function TemplateLibrary({ channels, agents, onClose, onChoose }: { /** T
                                                 <p className="text-sm font-medium text-content-emphasis">{name}</p>
                                                 <p className="text-sm text-content-muted">{description}</p>
                                             </div>
-                                            <Button variant="secondary" text={t('use')} aria-label={t('useNamed', { name })} onClick={() => onChoose(draftFromTemplate(template, { name, description, text: t(`items.${template.id}.text`, TEXT_PLACEHOLDERS) }))} />
+                                            <Button variant="secondary" text={t('use')} aria-label={t('useNamed', { name })} onClick={() => onChoose(draftFromTemplate(template, { name, description, text: t(`items.${template.id}.text`, TEXT_PLACEHOLDERS) }, questionTypeIds))} />
                                         </ShadedRow>
                                     );
                                 })}

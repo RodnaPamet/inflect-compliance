@@ -57,9 +57,9 @@ export const MODULE_PROPOSAL_ACTION_ENTRIES = [
         toolName: 'pm_propose_plan',
         permissionKey: 'pm_work_items.create',
         alsoRequires: ['pm_work_items.edit', 'pm_projects.edit'],
-        offered: false,
+        behindSkill: 'pm-project-planning',
     },
-    { module: 'PM', action: 'answer', toolName: 'pm_propose_answer', permissionKey: 'pm_work_items.comment', offered: false },
+    { module: 'PM', action: 'answer', toolName: 'pm_propose_answer', permissionKey: 'pm_work_items.comment', behindSkill: 'pm-question-answering' },
 ] as const satisfies readonly ModuleProposalActionEntry[];
 
 /** `CRM_task`: the action's label and refusal key suffix. */
