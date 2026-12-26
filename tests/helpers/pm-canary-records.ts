@@ -92,6 +92,8 @@ export const CANARY_RECORDS: Readonly<Record<string, RowsOf>> = {
     AutomationCreatedWorkItem: through('workItem'),
     AutomationReviewStepAddition: through('round', 'workItem'),
     Webhook: ofProject,
+    // A roadmap or a page shown to anyone with a link (8.4e).
+    PublicLink: either(ofProject, through('page')),
     WebhookDelivery: through('webhook'),
     WebhookDeliveryAttempt: through('delivery', 'webhook'),
     // Agents
@@ -155,6 +157,7 @@ export const OF_NO_PROJECT: Readonly<Record<string, string>> = {
     TenantElectricalDesignSettings: 'A switch.',
     TenantFileSettings: 'Numbers.',
     TenantFileUsage: 'Counts.',
+    TenantPublicLinkSettings: 'A switch.',
     TenantTimeSettings: 'A switch, a currency and a list of the workspace.',
     TenantWorkloadSettings: 'A number.',
 };

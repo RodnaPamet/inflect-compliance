@@ -42,7 +42,7 @@ const access = (more: Partial<ProjectAccessData> = {}): ProjectAccessData => ({
 const OPEN: ProjectAccessData = { projectId: 'p-1', isPrivate: false, people: [], canManage: true, isIn: false };
 const NOTHING: ProjectAccessEnds = { losing: { count: 0, people: [] }, gaining: 0, held: {}, heldBy: [], workspace: null };
 const AROUND: NonNullable<ProjectAccessEnds['workspace']> = {
-    rules: { count: 3, names: ['Greets', 'Files'] }, webhooks: { count: 2, names: [] }, deliveries: 4, apiKeys: 5, views: 6, dashboards: 7, ownRules: 8, ownWebhooks: 9, ownChannels: { count: 1, names: ['roof'] }, makingItems: 11, olderProposals: 12,
+    rules: { count: 3, names: ['Greets', 'Files'] }, webhooks: { count: 2, names: [] }, deliveries: 4, apiKeys: 5, views: 6, dashboards: 7, ownRules: 8, ownWebhooks: 9, ownChannels: { count: 1, names: ['roof'] }, makingItems: 11, olderProposals: 12, publicLinks: 13,
 };
 /** Everything there is to say, each with a number of its own. */
 const EVERYTHING = Object.fromEntries(HELD_AS.map((as, i) => [as, 20 + i])) as ProjectAccessEnds['held'];
@@ -190,6 +190,7 @@ describe('making it private', () => {
         for (const line of [
             'Rules of the whole workspace: 3 (Greets, Files and 1 more)', 'Webhooks of the whole workspace: 2', 'API keys that name no project: 5', "The project's own rules: 8", "The project's own webhooks: 9",
             'Slack channels its own rules post to, whoever reads them: 1 (roof)', 'Rules of the workspace that make work items in it: 11', 'Webhook deliveries queued while it was open, which still go out: 4',
+            'Public links to its roadmap or its pages, which end for good: 13',
         ]) expect(said).toContain(line);
         for (const text of [/^Shared views that name it.*: 6$/, /^Shared dashboards that name it.*: 7$/, /^Agents' proposals made before.*: 12$/, /^Entries the audit log already holds/, /^What the assistant or an agent answered/]) expect(said.filter((line) => text.test(line))).toHaveLength(1);
         expect(within(ends).getByText('Boris, c@example.com and 22 more')).toBeInTheDocument();

@@ -47,6 +47,7 @@ export const HOLDERS: Readonly<Record<string, readonly string[]>> = {
     'pm.view': EVERYONE,
     'pm_admin.allow_files': OWNERS,
     'pm_admin.manage': ADMINS,
+    'pm_admin.public_links': OWNERS,
     'pm_admin.view': ADMINS,
     'pm_analytics.view': EVERYONE,
     'pm_automations.manage': ADMINS,
@@ -70,6 +71,7 @@ export const HOLDERS: Readonly<Record<string, readonly string[]>> = {
     'pm_projects.archive': ADMINS,
     'pm_projects.create': DOERS,
     'pm_projects.edit': DOERS,
+    'pm_projects.manage_members': ADMINS,
     'pm_projects.view': EVERYONE,
     'pm_time.approve': ADMINS,
     'pm_time.rates': ADMINS,
@@ -113,6 +115,13 @@ const ROUTES_BY_KEY: Readonly<Record<string, readonly string[]>> = {
         'POST checklist-records/[recordId]/files/[attachmentId]/allow',
         'POST files/[attachmentId]/allow',
         'POST pages/[pageId]/files/[attachmentId]/allow',
+    ],
+    'pm_admin.public_links': [
+        'PUT public-links',
+    ],
+    'pm_projects.manage_members': [
+        'POST DELETE pages/[pageId]/public-link',
+        'POST DELETE projects/[projectId]/public-link',
     ],
     'pm_admin.manage': [
         'PUT electrical-design-settings',
@@ -166,6 +175,7 @@ const ROUTES_BY_KEY: Readonly<Record<string, readonly string[]>> = {
     'pm_admin.view': [
         'GET electrical-design-settings',
         'GET file-settings',
+        'GET public-links',
         'GET file-usage',
     ],
     'pm_analytics.view': [
