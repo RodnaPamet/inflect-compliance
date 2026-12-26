@@ -300,6 +300,8 @@ const ROUTES_BY_KEY: Readonly<Record<string, readonly string[]>> = {
         'POST intake/requests/[requestId]/reopen',
         'GET intake/requests/[requestId]/similar',
         'POST intake/requests/[requestId]/snooze',
+        'POST intake/requests/[requestId]/suggestion',
+        'POST intake/requests/[requestId]/suggestion/dismiss',
     ],
     'pm_intake.view': [
         'GET intake/forms',

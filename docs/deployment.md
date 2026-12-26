@@ -810,8 +810,9 @@ are no longer offered it. Nothing they asked for before is undone.
 
 Closed, no module can ask a model a question. Open, a person who has the assistant may
 have a module draft a text from its own records, on a click
-([`docs/module-questions.md`](module-questions.md)). In this release no module has such a
-question, so opening it changes nothing.
+([`docs/module-questions.md`](module-questions.md)). In this release there is one such
+question, what a request in the project management queue could be accepted with, and no
+model has passed its evaluation, so opening the switch changes nothing.
 
 1. **Each question has passed its evaluation.** One without a passing record in the code
    stays closed, whatever this switch says.

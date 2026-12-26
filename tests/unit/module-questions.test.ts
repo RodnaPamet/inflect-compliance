@@ -1,7 +1,7 @@
 /**
  * A module's question before it is asked (Islestone module 7.9): the text and
  * the message it is asked with, and its evaluation, by the real loader, scan and
- * gate. The question is the fixture's own, for no module ships one yet.
+ * gate. The question is the fixture's own, so that no module's text is held here.
  */
 import { scanEgress, scanInjection } from '@/app-layer/ai/guard';
 import { skillContentHash } from '@/lib/agentic/flue/skills/evaluation-record';

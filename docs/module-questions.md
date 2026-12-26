@@ -1,10 +1,14 @@
 # A module's question to a model
 
 A module (CRM, ERP, PM) may ask a model one question about its own records and get a
-draft back: the text of a status report, a line on why two requests look alike. It asks
+draft back: the text of a status report, how a request could be accepted. It asks
 through one door of the Platform, `askModuleQuestion` in
 `src/app-layer/usecases/module-answers.ts` (Islestone module 7.9, owner decision 852).
-This page is for whoever adds a question. No module has one yet.
+This page is for whoever adds a question.
+
+| Question | What it drafts | Where a person asks it | Record |
+|---|---|---|---|
+| `pm-request-triage` | The project, type, labels and priority to accept an intake request with | "Suggest with AI" on an open request ([pm/intake.md](pm/intake.md)) | none yet, so it is closed everywhere |
 
 It is one call and one answer: no tools, no memory, no second turn, nothing written. For
 work in several steps a module uses an agent, and a proposal a person approves.
@@ -23,8 +27,9 @@ The module never sees a provider, a model's key, a prompt or an answer that fail
 
 ## Adding one
 
-1. **Declare it** in `src/lib/modules/<module>/questions.ts`, and put it on the module's
-   list in `src/lib/modules/questions.ts`.
+1. **Declare it** in a file of its own under `src/lib/modules/<module>/questions/`, and put
+   it on the module's list, `src/lib/modules/<module>/questions.ts`. A module with no list
+   yet joins `src/lib/modules/questions.ts` with one.
 
    ```ts
    export const STATUS_DRAFT: ModuleQuestion<{ projectId: string }> = {
@@ -77,6 +82,9 @@ The module never sees a provider, a model's key, a prompt or an answer that fail
 7. **Offer it.** `moduleQuestionRefusal(ctx, question)` says whether this person could ask
    now: it reads settings and counters and calls nobody. Ask on a click alone, never on a
    list, a page view, a job or a public request. The route needs room for two minutes.
+   In the PM module `questionOffer` (`usecases/pm/question-offer.ts`) says whether a page
+   shows the button, and `components/pm/questions/refusal.ts` has the sentence for each
+   refusal.
 8. **File it.** Show the claims as a draft the person can change, and say that a model wrote
    it (`answer.model`). When they decide, call
    `recordModuleAnswerOutcome(ctx, answer.answerId, 'ACCEPTED' | 'EDITED' | 'REJECTED')`.

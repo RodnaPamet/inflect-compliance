@@ -8,3 +8,10 @@ skills".
 |---|---|---|---|
 | `pm-project-planning` | Breaking a brief into one plan of a project, and asking when the brief says too little | `pm_propose_plan` | none yet, so the tool is closed everywhere |
 | `pm-question-answering` | Drafting an answer to a question from the workspace's own texts, and saying when there is no source | `pm_propose_answer` | none yet, so the tool is closed everywhere |
+
+The text of a question the module asks a model itself (`docs/module-questions.md`) stands here
+as well, in the same form with `output: answer`. No agent can be taught it.
+
+| Question | What it drafts | Where it is asked | Record |
+|---|---|---|---|
+| `pm-request-triage` | What an intake request could be accepted with, from the workspace's own lists | "Suggest with AI" in Intake | none yet, so it is closed everywhere |
