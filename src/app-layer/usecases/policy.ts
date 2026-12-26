@@ -27,6 +27,7 @@ import { hasOutstandingAcknowledgement } from '@/lib/policy/coverage-predicate';
 import { sanitizePolicyContent, sanitizePlainText } from '@/lib/security/sanitize';
 import { isRevisionOf, publishableVersionId } from '@/lib/policy/publication-state';
 import { parseReviewCadenceDays, parseEvidenceToRetain } from '@/lib/policy/template-skeleton';
+import { CONFINED_ROLES } from '@/lib/roles';
 import { logger } from '@/lib/observability/logger';
 import { recordPolicyPublished } from '@/lib/observability/business-metrics';
 import { enqueueKnowledgeIndex, enqueueKnowledgeIndexForPolicies } from '../jobs/knowledge-index-enqueue';
@@ -1095,7 +1096,7 @@ async function carryForwardAckCampaign(
                     tenantId: ctx.tenantId,
                     userId: { in: page.map((a) => a.userId) },
                     status: 'ACTIVE',
-                    role: { notIn: ['EXTERNAL_AUDITOR', 'CLIENT'] },
+                    role: { notIn: [...CONFINED_ROLES] },
                 },
                 select: { userId: true },
                 take: page.length,

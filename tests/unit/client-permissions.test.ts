@@ -23,8 +23,8 @@ const heldKeys = (set: unknown) =>
             .map(([a]) => `${area}.${a}`),
     );
 
-/** The two confined roles: each reaches one namespace and holds no key. */
-const CONFINED = ['EXTERNAL_AUDITOR', 'CLIENT'] as const;
+/** The confined roles: each reaches one namespace, or the pages listed for it (a project's guest, 8.4f), and holds no key. */
+const CONFINED = ['EXTERNAL_AUDITOR', 'CLIENT', 'PROJECT_GUEST'] as const;
 
 describe('CLIENT — no permission at all', () => {
     it('holds no key of any domain, and every key of the schema is present (false)', () => {
@@ -64,22 +64,22 @@ describe('CLIENT — no permission at all', () => {
         }
     });
 
-    it('every role but the two confined ones still reads (rung 1 or above)', () => {
+    it('every role but the confined ones still reads (rung 1 or above)', () => {
         for (const r of TENANT_ROLES.filter((x) => !(CONFINED as readonly string[]).includes(x))) {
             expect({ r, canRead: computePermissions(r).canRead }).toEqual({ r, canRead: true });
         }
     });
 });
 
-describe('CLIENT sorts LAST', () => {
-    it('is the last Role member in prisma/schema AND in a freshly-migrated database', () => {
+describe('CLIENT sorts after every role with tenant authority', () => {
+    it('is followed only by PROJECT_GUEST, in prisma/schema AND in a freshly-migrated database', () => {
         const r = enumOrderReport();
         const declared = r.declared.find((e) => e.prismaName === 'Role');
-        expect(declared?.members.at(-1)).toBe('CLIENT');
+        expect(declared?.members.slice(-2)).toEqual(['CLIENT', 'PROJECT_GUEST']);
         expect(r.reconstructed.get(declared?.physicalName ?? 'Role')).toEqual(declared?.members);
     });
 
-    it('TENANT_ROLES ends with it, in declaration order', () => {
-        expect(TENANT_ROLES.at(-1)).toBe('CLIENT');
+    it('TENANT_ROLES ends with it and PROJECT_GUEST, in declaration order', () => {
+        expect(TENANT_ROLES.slice(-2)).toEqual(['CLIENT', 'PROJECT_GUEST']);
     });
 });
