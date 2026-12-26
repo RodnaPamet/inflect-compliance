@@ -8611,6 +8611,11 @@ stands for that PR only — not as a precedent.
 - **Audit trail**: Call `logEvent()` from `src/app-layer/events/audit.ts` after mutating state. Entries are hash-chained — never write directly to the `AuditLog` table.
 - **Error classes**: Use typed errors from `src/lib/errors/` rather than throwing raw `Error`.
 - **i18n**: UI strings go through `next-intl`. Message files are in `messages/`. Server components use `getTranslations()`, client components use `useTranslations()`.
+- **A table somebody uploaded is read through `src/lib/tabular`** (`openTabular`),
+  never held whole. A refusal is about the file and is thrown; an issue is about
+  one row and is listed; neither carries what a cell said. An amount or a day is
+  read with `decimalCell` / `dayCell`, which refuse what could be read two ways.
+  A damaged UTF-8 file is refused with its line, never read in another code page.
 - **Path alias**: `@/` maps to `src/`. Always use this alias — never relative paths crossing layer boundaries.
 - **Three DB connection vars**: `DATABASE_URL` points to PgBouncer (transaction-mode, used at runtime). `DIRECT_DATABASE_URL` points directly to Postgres (used for Prisma migrations). `DATABASE_READ_URL` is the optional read-replica string — when set, replica-tolerant reads route through `prismaRead` / `runInTenantReadContext`; unset means single-DB mode and `prismaRead === prisma`. See `docs/database-routing.md`.
 - **Every page renders on a 360 px phone.** Split at `md:`; header actions
