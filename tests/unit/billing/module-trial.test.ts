@@ -3,7 +3,7 @@
  * P12.2d): the one rule the plans screen and the trial command both ask.
  */
 import { moduleTrialRefusal, type ModuleTrialFacts } from '@/lib/billing/module-trial';
-import { MODULE_OFFERS } from '@/lib/billing/module-plans';
+import { SOLD_OFFERS } from '@/lib/billing/module-plans';
 
 const open: Omit<ModuleTrialFacts, 'offer'> = {
     edition: 'COMPLIANCE',
@@ -13,8 +13,8 @@ const open: Omit<ModuleTrialFacts, 'offer'> = {
 };
 
 describe('moduleTrialRefusal', () => {
-    it('admits a trial of every offer in a SaaS organization granted both modules and holding no subscription', () => {
-        for (const offer of MODULE_OFFERS) expect(moduleTrialRefusal({ ...open, offer })).toBeNull();
+    it('admits a trial of every sold offer in a SaaS organization granted both modules and holding no subscription', () => {
+        for (const offer of SOLD_OFFERS) expect(moduleTrialRefusal({ ...open, offer })).toBeNull();
     });
 
     it('refuses an audit-edition organization first, whatever else holds', () => {
@@ -42,6 +42,22 @@ describe('moduleTrialRefusal', () => {
         expect(moduleTrialRefusal({ ...afterCrm, offer: 'ERP' })).toBeNull();
 
         const afterBusiness = { ...open, subscribedOffers: ['BUSINESS'] as const };
-        for (const offer of MODULE_OFFERS) expect(moduleTrialRefusal({ ...afterBusiness, offer })).toBe('ALREADY_SUBSCRIBED');
+        for (const offer of SOLD_OFFERS) expect(moduleTrialRefusal({ ...afterBusiness, offer })).toBe('ALREADY_SUBSCRIBED');
+    });
+
+    it('offers PM to nobody while it is not sold, whatever the organization holds', () => {
+        for (const billingMode of ['SAAS', 'SELFHOSTED'] as const) {
+            for (const granted of [[], ['PM'], ['CRM', 'ERP', 'PM']] as const) {
+                expect(moduleTrialRefusal({ ...open, billingMode, granted, offer: 'PM' })).toBe('NOT_OFFERED');
+            }
+        }
+    });
+
+    it('refuses while a subscription names an offer this build does not know, which may cover the module', () => {
+        for (const offer of SOLD_OFFERS) {
+            expect(moduleTrialRefusal({ ...open, subscribedOffers: ['EVERYTHING'], offer })).toBe('ALREADY_SUBSCRIBED');
+        }
+        // One it does know, which covers neither module, is no reason.
+        expect(moduleTrialRefusal({ ...open, subscribedOffers: ['PM'], offer: 'BUSINESS' })).toBeNull();
     });
 });
