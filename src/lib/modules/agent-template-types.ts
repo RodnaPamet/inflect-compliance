@@ -24,6 +24,13 @@
 export const AGENT_TEMPLATE_TRIGGERS = ['ASK', 'AUTOMATION', 'TEST_RUN', 'DELEGATION'] as const;
 export type AgentTemplateTrigger = (typeof AGENT_TEMPLATE_TRIGGERS)[number];
 
+/** The settings a version written in the agent builder takes and the person does not choose. */
+export const BUILDER_VERSION_DEFAULTS = {
+    modelTier: 'balanced',
+    effort: 'medium',
+    maxTurns: 12,
+} as const;
+
 export interface ModuleAgentTemplate {
     /**
      * Unique within its module, in camelCase; the builder names it

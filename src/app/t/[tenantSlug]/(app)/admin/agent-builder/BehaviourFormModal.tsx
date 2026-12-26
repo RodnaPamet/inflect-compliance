@@ -42,6 +42,7 @@ import {
     toggled,
     type BuilderField,
     type BuilderForm,
+    type BuilderSettingLeftOut,
     type BuilderToolWire,
     type ClassificationForm,
 } from './agent-builder-ui';
@@ -80,6 +81,12 @@ export function BehaviourFormModal({
     const shownError = (field: BuilderField) =>
         tried && errors[field] ? t(`agentBuilder.formError.${errors[field]}` as Parameters<typeof t>[0]) : undefined;
 
+    /** In the words of the agent's own page, where the setting is made. */
+    const settingName = (setting: BuilderSettingLeftOut) => {
+        if (setting === 'flow') return t('agentBuilder.form.drawnFlow');
+        if (setting === 'subagents') return ta('behaviour.subagents.heading');
+        return ta((setting.startsWith('trigger.') ? `behaviour.${setting}` : `behaviour.field.${setting}`) as Parameters<typeof ta>[0]);
+    };
     const clauseOptions = (opts: readonly { id: string }[]) => [
         { value: '', label: ta('register.new.noneApplicable') },
         ...opts.map((o) => ({ value: o.id, label: tEu(o.id as Parameters<typeof tEu>[0]) })),
@@ -274,6 +281,11 @@ export function BehaviourFormModal({
                             </Heading>
                             <p className="text-sm text-content-muted">{t('agentBuilder.form.triggersHint')}</p>
                         </div>
+                        {form.settingsLeftOut.length > 0 && (
+                            <InlineNotice variant="warning" id="agent-builder-settings-left-out">
+                                {t('agentBuilder.form.settingsLeftOut', { settings: form.settingsLeftOut.map(settingName).join(', ') })}
+                            </InlineNotice>
+                        )}
                         <ul className="space-y-tight" id="agent-builder-trigger-list">
                             {triggerChoices.map((trigger) => (
                                 <li key={trigger}>
