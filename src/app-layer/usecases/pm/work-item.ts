@@ -27,7 +27,7 @@ import { templateToCreateInput, type TemplateItemText, type TemplateOverrides, t
 import { formatKey, parseKey } from '@/app-layer/domain/pm/work-item-key';
 import { checkWorkflowStateTransition, formatStateTransitionError, isClosedCategory, stateTransitionEffects } from '@/app-layer/domain/pm/workflow-state';
 import { assertCanReadGoals, mayReadGoals } from '@/app-layer/policies/pm/goal';
-import { visibleProjects, type ProjectVisibility } from '@/app-layer/policies/pm/project-visibility';
+import { visibleProjects, type OfProjects, type ProjectVisibility } from '@/app-layer/policies/pm/project-visibility';
 import {
     assertCanAssignWorkItems,
     assertCanCreateWorkItem,
@@ -149,15 +149,15 @@ function uniqueIds(ids: readonly string[]): string[] {
 }
 
 /**
- * The person a write names on an item is an ACTIVE member holding a role in
- * the module, their membership read `FOR KEY SHARE` for the rest of the
+ * The person a write names on an item is an ACTIVE member who sees its project
+ * (`projectId`; every one of several), their membership read `FOR KEY SHARE` for the rest of the
  * transaction. The caller holds the item's row first, in a member's
  * removal's order (its items, then the membership). `who` says which person
  * the refusal names: the assignee, whom the item waits on (A10a), or a
  * custom field by its name.
  */
-export async function assertActiveMember(db: PrismaTx, ctx: RequestContext, userId: string, who: 'assignee' | 'waitingOn' | { fieldName: string } = 'assignee') {
-    const active = await PmMemberRepository.lockActiveUserIds(db, ctx, [userId]);
+export async function assertActiveMember(db: PrismaTx, ctx: RequestContext, projectId: OfProjects, userId: string, who: 'assignee' | 'waitingOn' | { fieldName: string } = 'assignee') {
+    const active = await PmMemberRepository.lockActiveUserIds(db, ctx, projectId, [userId]);
     if (active.has(userId)) return;
     if (who === 'assignee') throw badRequest('The assignee must be an active member of this workspace with a role in projects.', { reason: 'NOT_A_MEMBER' });
     if (who === 'waitingOn') throw badRequest('The person it waits on must be an active member of this workspace with a role in projects.', { reason: 'NOT_A_MEMBER' });
@@ -713,9 +713,9 @@ function createValues(plan: CreateWorkItemInput, description: ItemText | null, e
  * the item's own row: a removal of the creator in flight is waited for and the
  * watch skipped.
  */
-async function watchIfAnswerShown(db: PrismaTx, ctx: RequestContext, fieldSet: LoadedFieldSet, workItemId: string): Promise<boolean> {
+async function watchIfAnswerShown(db: PrismaTx, ctx: RequestContext, fieldSet: LoadedFieldSet, projectId: string, workItemId: string): Promise<boolean> {
     if (requirementOf(fieldSet.set, 'answer') === 'HIDDEN' || isTenantSystemUserId(ctx.userId)) return false;
-    if (!(await PmMemberRepository.lockActiveUserIds(db, ctx, [ctx.userId])).has(ctx.userId)) return false;
+    if (!(await PmMemberRepository.lockActiveUserIds(db, ctx, projectId, [ctx.userId])).has(ctx.userId)) return false;
     await WorkItemWatcherRepository.add(db, ctx, workItemId, ctx.userId);
     return true;
 }
@@ -895,8 +895,8 @@ export async function createWorkItemInTx(db: PrismaTx, ctx: RequestContext, inpu
     // The people it names, after the rows the insert's keys will hold: the
     // parent first, after the sequence row, then each person's membership.
     if (input.parentId && (plan.assigneeId || plan.waitingOnUserId)) await WorkItemRepository.lockParentForKeyShare(db, ctx, input.parentId);
-    if (plan.assigneeId) await assertActiveMember(db, ctx, plan.assigneeId);
-    if (plan.waitingOnUserId) await assertActiveMember(db, ctx, plan.waitingOnUserId, 'waitingOn');
+    if (plan.assigneeId) await assertActiveMember(db, ctx, project.id, plan.assigneeId);
+    if (plan.waitingOnUserId) await assertActiveMember(db, ctx, project.id, plan.waitingOnUserId, 'waitingOn');
     const sortKey = opts.import?.sortKey !== undefined && !input.position ? await importSortKey(db, ctx, project.id, opts.import.sortKey) : await sortKeyForPosition(db, ctx, project.id, input.position);
     const now = new Date();
     // A new item is created INTO its state: the timestamps a move from the backlog into it writes.
@@ -934,7 +934,7 @@ export async function createWorkItemInTx(db: PrismaTx, ctx: RequestContext, inpu
     // The values after the row: a person value's membership is locked after the item (a removal's order).
     const customFieldIds = await writeInitialCustomFieldValues(db, ctx, { id: row.id, projectId: project.id }, plan.customFields ?? {});
     const key = formatKey(project.keyPrefix, number);
-    const creatorWatching = await watchIfAnswerShown(db, ctx, fieldSet, row.id);
+    const creatorWatching = await watchIfAnswerShown(db, ctx, fieldSet, project.id, row.id);
     // The type's default review steps, round 1 PLANNED (A13b).
     const reviewDefaults = await copyTypeReviewDefaultsInTx(db, ctx, { id: row.id, typeId: type.id, projectId: project.id, assigneeId: row.assigneeId, stateCategory: state.category, key });
     await logEvent(db, ctx, {
@@ -962,7 +962,7 @@ export async function createWorkItemInTx(db: PrismaTx, ctx: RequestContext, inpu
             ...opts.metadata,
         },
     });
-    if (mentions && descriptionText) await recordMentionsInTx(db, ctx, { workItemId: row.id, key, commentId: null }, descriptionText.mentionIds);
+    if (mentions && descriptionText) await recordMentionsInTx(db, ctx, { workItemId: row.id, projectId: project.id, key, commentId: null }, descriptionText.mentionIds);
     // An import is silent (A39a): its items arrive, and nobody is told of each.
     if (!opts.import) {
         recordAutomationEvent(db, ctx, {
@@ -1090,7 +1090,7 @@ export async function insertTemplateItemInTx(
     if (descriptionText) await SearchVectorRepository.replaceForSource(db, ctx, { workItemId: row.id, commentId: null }, descriptionText.plainText);
     if (sub.labelIds && sub.labelIds.length > 0) await LabelRepository.attach(db, ctx, row.id, [...sub.labelIds]);
     const key = formatKey(project.keyPrefix, number);
-    const creatorWatching = await watchIfAnswerShown(db, ctx, loaded, row.id);
+    const creatorWatching = await watchIfAnswerShown(db, ctx, loaded, project.id, row.id);
     // The type's default review steps, round 1 PLANNED (A13b).
     const reviewDefaults = await copyTypeReviewDefaultsInTx(db, ctx, { id: row.id, typeId: sub.typeId, projectId: project.id, assigneeId: null, stateCategory: state.category, key });
     await logEvent(db, ctx, {
@@ -1280,7 +1280,7 @@ async function updateWorkItemInTx(
     });
     if (origin?.via === 'import') return readWorkItem(db, ctx, v, id);
     recordWorkItemEvent(db, ctx, 'WORK_ITEM_UPDATED', before, { changed: changedFields });
-    if (text !== undefined) await recordMentionsInTx(db, ctx, { workItemId: id, key: keyOf(before), commentId: null }, text?.mentionIds ?? []);
+    if (text !== undefined) await recordMentionsInTx(db, ctx, { workItemId: id, projectId: before.projectId, key: keyOf(before), commentId: null }, text?.mentionIds ?? []);
     // The watchers hear of new dates only: a title or description edit rings nobody but whom it mentions.
     const moved = (from: Date | null, to: Date | null | undefined) => (to === undefined || dateOnly(from) === dateOnly(to) ? undefined : dateOnly(to));
     const dates = dateChangePhrase({ dueDate: moved(before.dueDate, patch.dueDate), startDate: moved(before.startDate, patch.startDate) });
@@ -1370,7 +1370,7 @@ export async function assignWorkItem(ctx: RequestContext, id: string, input: { a
  */
 export async function assignLockedItem(db: PrismaTx, ctx: RequestContext, v: ProjectVisibility, item: WorkItemGateRow, assigneeId: string | null, expectedVersion?: number): Promise<void> {
     await assertFieldWrite(db, ctx, item, { assigneeId });
-    if (assigneeId) await assertActiveMember(db, ctx, assigneeId);
+    if (assigneeId) await assertActiveMember(db, ctx, item.projectId, assigneeId);
     const count = await WorkItemRepository.updateVersioned(db, ctx, v, item.id, expectedVersion, { assigneeId });
     if (count === 0) await throwWriteConflict(db, ctx, v, item.id);
     await logEvent(db, ctx, {
@@ -1416,7 +1416,7 @@ export async function setWorkItemWaitingOn(ctx: RequestContext, id: string, inpu
         await assertFieldWrite(db, ctx, item, { waitingOnUserId: input.userId });
         if (input.userId) {
             if (isClosedCategory(item.stateCategory)) throw refuseWaitingOnClosed();
-            await assertActiveMember(db, ctx, input.userId, 'waitingOn');
+            await assertActiveMember(db, ctx, item.projectId, input.userId, 'waitingOn');
         }
         const count = await WorkItemRepository.updateVersioned(db, ctx, v, id, expectedVersion, { waitingOnUserId: input.userId });
         if (count === 0) await throwWriteConflict(db, ctx, v, id);

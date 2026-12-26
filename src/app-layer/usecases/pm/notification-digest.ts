@@ -34,7 +34,7 @@ import { enqueueEmail } from '@/app-layer/notifications/enqueue';
 import { readPreferenceCeiling } from '@/app-layer/notifications/pm/deliveries';
 import { pmHomeLink, pmPreferencesLink } from '@/app-layer/notifications/pm/mail';
 import { resolveTenantSlugForLinks, tenantPageLink } from '@/app-layer/notifications/tenant-link';
-import { resolveProjectVisibility, type ProjectVisibility } from '@/app-layer/policies/pm/project-visibility';
+import { seesProject, type ProjectVisibility } from '@/app-layer/policies/pm/project-visibility';
 import { readsStatusReports } from '@/app-layer/policies/pm/status-report';
 import { ChecklistRecordRepository } from '@/app-layer/repositories/pm/ChecklistRecordRepository';
 import { PageRepository } from '@/app-layer/repositories/pm/PageRepository';
@@ -68,7 +68,7 @@ interface Reader {
     reads: Readonly<Record<Exclude<BellAbout, 'workItem'>, boolean>>;
 }
 
-const sees = (r: Reader, projectId: string) => r.visibility.kind === 'ALL' || r.visibility.projectIds.includes(projectId);
+const sees = (r: Reader, projectId: string) => seesProject(r.visibility, projectId);
 
 /** When a date-only due date falls, from today. */
 export function dueGroup(dueDate: Date, today: Date): DueGroup {
@@ -98,7 +98,7 @@ export async function mailWorkspaceDigests(ctx: RequestContext, now: Date = new 
                         email: p.email,
                         due: daily.includes(DUE_TYPE),
                         bellTypes: new Set(daily.filter((t) => t !== DUE_TYPE)),
-                        visibility: resolveProjectVisibility({ moduleRoles: { PM: p.role } }),
+                        visibility: p.visibility,
                         reads: { page: p.permissions.pm_pages.view, checklistRecord: p.permissions.pm_checklists.view, statusReport: readsStatusReports(p.permissions), intakeRequest: p.permissions.pm_intake.view, timesheet: p.permissions.pm_time.approve, ownWeek: p.permissions.pm_time.track, ownTimeOff: p.permissions.pm_workload.view, ownCalendar: p.permissions.pm_work_items.view, ownReply: p.permissions.pm_work_items.view, automationRules: p.permissions.pm_automations.manage, ruleWords: true, webhook: p.permissions.pm_integrations.manage, chatConnection: p.permissions.pm_integrations.manage, import: p.permissions.pm_admin.manage },
                     },
                 ];
