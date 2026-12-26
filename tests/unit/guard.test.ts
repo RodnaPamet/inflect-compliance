@@ -31,6 +31,10 @@ describe('isPublicPath', () => {
         ['/sitemap.xml', true],
         ['/logo.png', true],
         ['/icon.svg', true],
+        // A browser asks for the web app manifest and its icons without cookies (Islestone module 8.5).
+        ['/manifest.webmanifest', true],
+        ['/app-icon-192.png', true],
+        ['/apple-icon.png', true],
         // The directories `public/` serves, whole.
         ['/swagger-ui/swagger-ui.css', true],
         ['/vendor/tldraw/3.15.6/fonts/IBMPlexSans-Medium.woff2', true],
@@ -70,6 +74,8 @@ describe('isPublicPath', () => {
         ['/api/org/acme.js', false],
         ['/account/security.json', false],
         ['/swagger-ui-other/x.css', false],
+        ['/t/acme/manifest.webmanifest', false],
+        ['/tenants/new-work-item', false],
     ])('"%s" → %s (protected)', (path, expected) => {
         expect(isPublicPath(path)).toBe(expected);
     });
