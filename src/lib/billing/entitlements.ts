@@ -127,18 +127,21 @@ const PLAN_LIMITS: Record<Plan, Record<GatedResource, number | null>> = {
 export type GatedFeature = 'hostedManagedAgents' | 'codeExecution';
 
 /**
- * Which plans include which feature. **No plan includes
- * `hostedManagedAgents`**, ENTERPRISE (and so every self-hosted tenant)
- * included: which plans are entitled is a product and pricing decision that
- * belongs to the owner, and until it is made the safe default is that hosted
- * runs are refused (`HOSTED_NOT_ENTITLED`). Opening a plan is a reviewed
- * one-line diff here. `codeExecution` is in PRO and ENTERPRISE (D-CX-7).
+ * Which plans include which feature. **Only ENTERPRISE includes
+ * `hostedManagedAgents`** (owner decision, 2026-12-26, Step 6c of
+ * `docs/claude-managed-agents-design.md`); FREE, TRIAL and PRO are refused
+ * (`HOSTED_NOT_ENTITLED`). Every self-hosted tenant resolves to ENTERPRISE, so
+ * a deployment without `STRIPE_SECRET_KEY` entitles every workspace: the
+ * entitlement is then not the bar, and each workspace still needs its OWNER's
+ * opt-in in person and the deployment's hosted key configured. Changing a plan
+ * is a reviewed one-line diff here. `codeExecution` is in PRO and ENTERPRISE
+ * (D-CX-7).
  */
 const PLAN_FEATURES: Record<Plan, Record<GatedFeature, boolean>> = {
     FREE: { hostedManagedAgents: false, codeExecution: false },
     TRIAL: { hostedManagedAgents: false, codeExecution: false },
     PRO: { hostedManagedAgents: false, codeExecution: true },
-    ENTERPRISE: { hostedManagedAgents: false, codeExecution: true },
+    ENTERPRISE: { hostedManagedAgents: true, codeExecution: true },
 };
 
 /** Does `plan` include `feature`? Pure. */
