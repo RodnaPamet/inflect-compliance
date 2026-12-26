@@ -26,6 +26,8 @@ import { strictMock } from '../helpers/strict-mock';
 
 const db = {
     agentProposal: { findFirst: jest.fn(), updateMany: jest.fn(), create: jest.fn() },
+    // Whether a workspace without a module still keeps a run of one: it keeps none (module-record-visibility.ts).
+    workflowRun: { findFirst: jest.fn(async () => null) },
     agentProposalApproval: {
         create: jest.fn(),
         findMany: jest.fn(async () => []),

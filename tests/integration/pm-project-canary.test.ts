@@ -556,12 +556,12 @@ describeFn('the canary: a project nobody asking may see', () => {
         const act = (row: (typeof rows)[number]) => `${row.entity} ${row.action}`;
 
         // Its key is said in capitals, and a key may be: only the word itself is a name.
-        const since = rows.filter((row) => row.createdAt > w.closedAt);
+        const since = rows.filter((row) => row.createdAt > (w.closedAt.get(row.entityId) ?? w.closedAt.get(w.marked.projectId!)!));
         expect(since.filter((row) => text(row).includes(MARK)).map((row) => `${act(row)}: ${text(row).slice(0, 200)}`)).toEqual([]);
         // Teeth: whatever names something of the open project says of the marked one that it names nothing.
         const named = new Set(rows.filter((row) => text(row).includes(PLAIN)).map(act));
         const unsaid = new Set(since.filter((row) => text(row).includes(UNSAID)).map(act));
-        // But its own first entry, from the moment before the world made it private.
+        // But the first entry of a project itself, from the moment before the world made it private.
         expect([...named].filter((a) => !unsaid.has(a)).sort()).toEqual(['Project PROJECT_CREATED']);
         expect(named.size).toBeGreaterThan(40);
         // And so it is read, on its page and by its route, by whoever reads the workspace's log.

@@ -134,8 +134,8 @@ export class PmCanaryWorld {
     typeId = '';
     /** The project the shut out lose with {@link makePrivate}, and its records, by the name a route gives each. */
     marked: CanaryIds = {};
-    /** When it became private: before all of its records, so that the audit log has an entry of each from after it. */
-    closedAt = new Date();
+    /** When each marked project became private, by its id: this one before all of its records, so that the audit log has an entry of each from after it. */
+    readonly closedAt = new Map<string, Date>();
     /** The project everybody sees, and its records. */
     open: CanaryIds = {};
     /** The workspace's own records that both projects hang from. */
@@ -201,7 +201,7 @@ export class PmCanaryWorld {
         await prisma.project.update({ where: { id: projectId }, data: { isPrivate: true } });
         const people = [users.owner, users.admin, users.member, users.viewer, users.insider];
         await prisma.projectMember.createMany({ data: people.map((userId) => ({ tenantId, projectId, userId, addedById: users.owner })) });
-        this.closedAt = new Date();
+        this.closedAt.set(projectId, new Date());
     }
 
     /**
@@ -221,6 +221,7 @@ export class PmCanaryWorld {
         for (const [say, keyPrefix, isPrivate] of [[plain, `${PLAIN_PREFIX}B`, false], [marked, `${MARK_PREFIX}B`, true]] as const) {
             const { id } = await createProject(owner, { teamId: this.teamId, name: say('deleted project'), keyPrefix });
             await this.prisma.project.update({ where: { id }, data: { isPrivate } });
+            if (isPrivate) this.closedAt.set(id, new Date());
             await deleteProject(owner, id);
         }
     }

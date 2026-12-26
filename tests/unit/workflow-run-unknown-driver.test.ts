@@ -30,6 +30,7 @@ const UNKNOWN = 'TEST_UNKNOWN_DRIVER';
 const RUN_ID = 'run-unknown-1';
 
 type Args = {
+    where?: Record<string, unknown>;
     select?: Record<string, unknown>;
     omit?: Record<string, unknown>;
     include?: Record<string, unknown>;
@@ -69,7 +70,8 @@ function project(row: Record<string, unknown>, args: Args | undefined): Record<s
     return out;
 }
 
-const findFirst = jest.fn(async (args: Args) => project(stored, args));
+/** No run here is a module's, which the queries of proposals ask of the workspace (module-record-visibility.ts). */
+const findFirst = jest.fn(async (args: Args) => (args?.where?.sourceModule ? null : project(stored, args)));
 const findMany = jest.fn(async (args: Args) => [project(stored, args)]);
 const update = jest.fn(async (args: Args) => {
     // The statement RUNS — Prisma maps the RETURNING row afterwards, which is

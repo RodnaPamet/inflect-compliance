@@ -20,6 +20,8 @@
  */
 const db = {
     agentProposal: { findFirst: jest.fn(), updateMany: jest.fn() },
+    // Whether a workspace without a module still keeps a run of one: it keeps none (module-record-visibility.ts).
+    workflowRun: { findFirst: jest.fn(async () => null) },
     // The four-eyes signature table. `approveAgentProposal` records the
     // reviewer's signature and counts DISTINCT approvers BEFORE it reaches the
     // claim, so a mock without these two never gets to the code under test.
