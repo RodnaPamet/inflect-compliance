@@ -180,6 +180,19 @@ model AgentProposal {
   sourceModule GrantedModule?
   moduleAction String?
 
+  /// WHERE THE MODULE KEEPS WHAT IS PROPOSED (Islestone module 8.4c). The
+  /// module's record it is about (PM: the work item; NULL for one that would
+  /// be made, or a plan) and the group of records that stands in NOW (PM: the
+  /// project), as the module said when it was proposed
+  /// (`src/lib/modules/record-scopes.ts`). They mean nothing here but one
+  /// question: `usecases/module-record-visibility.ts` asks the module which
+  /// groups a reader may not see, and leaves those proposals out. When the
+  /// record moves, the module moves the group (`moveModuleProposals`). A
+  /// module's row without a group (written by the build before) is shown, once
+  /// something is hidden, to nobody from whom it is hidden.
+  moduleRecordId String?
+  moduleScopeId  String?
+
   /// ─── A write no person decided (Islestone module 6.3e) ───
   ///
   /// The person whose agent session the write was made for, and as whom it was
@@ -269,6 +282,8 @@ model AgentProposal {
   /// would be a prefix it never supplies. The tenant-leading index above still
   /// exists and still serves every per-tenant read.
   @@index([status, expiresAt])
+  /// A module's record that moves takes its proposals along (`moveModuleProposals`).
+  @@index([tenantId, moduleRecordId])
   @@schema("public")
 }
 
@@ -727,6 +742,16 @@ model WorkflowRun {
   /// itself to it, also when the card was widened meanwhile. NULL on a run
   /// started before the column existed, which reads as the engine's ceiling.
   tokenCap                Int?
+  /// The module that asked for this run, and the group of its records the run
+  /// is about (Islestone module 8.4c; PM: the project the work item was in when
+  /// the run started). Both NULL for every other run. Copied from the request
+  /// (`ModuleAgentRun.module` and `groupId`) by the trigger that names the run on
+  /// it, so no writer can leave them out, and kept here because requests are
+  /// deleted by age. Never changed: the run read that group's records, wherever
+  /// its own went since. Readers of runs ask `usecases/module-record-visibility.ts`;
+  /// the run itself reads no hidden group but this one (`RequestContext.agentRun`).
+  sourceModule            GrantedModule?
+  moduleScopeId           String?
   createdAt               DateTime                     @default(now())
   updatedAt               DateTime                     @updatedAt
   tenant                  Tenant                       @relation(fields: [tenantId], references: [id], onDelete: Cascade)

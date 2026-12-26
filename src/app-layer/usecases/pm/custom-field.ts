@@ -41,6 +41,7 @@ import { ConflictError, badRequest, notFound } from '@/lib/errors/types';
 import { runInPmContext, runInPmReadContext } from '@/lib/pm/db-context';
 import { CUSTOM_FIELD_LIMITS, CUSTOM_FIELD_TYPE_SPECS } from '@/lib/pm/work-items/custom-fields';
 import { sanitizePlainText, sanitizeUrlText } from '@/lib/security/sanitize';
+import { auditWords } from './audit-words';
 import { recordWorkItemEvent } from './automation-events';
 import { assertFieldWrite } from './field-set';
 import { assertActiveMember, getWorkItem } from './work-item';
@@ -144,11 +145,12 @@ export async function createCustomField(ctx: RequestContext, projectId: string, 
             return { ...o, sortKey: last };
         });
         const field = await CustomFieldRepository.createField(db, ctx, { projectId: project.id, name, type: input.type, sortKey, options: optionRows });
+        const say = await auditWords(db, ctx, project.id);
         await logEvent(db, ctx, {
             action: 'CUSTOM_FIELD_CREATED',
             entityType: 'CustomField',
             entityId: field.id,
-            details: `Created field ${name} in ${project.keyPrefix}`,
+            details: `Created field ${say(name)} in ${project.keyPrefix}`,
             detailsJson: { category: 'entity_lifecycle', entityName: 'CustomField', operation: 'created' },
             metadata: { projectId: project.id, type: input.type, optionCount: optionRows.length },
         });
@@ -207,11 +209,12 @@ export async function updateCustomField(ctx: RequestContext, projectId: string, 
                         ? 'CUSTOM_FIELD_ARCHIVED'
                         : 'CUSTOM_FIELD_RESTORED'
                     : 'CUSTOM_FIELD_UPDATED';
+            const say = await auditWords(db, ctx, project.id);
             await logEvent(db, ctx, {
                 action,
                 entityType: 'CustomField',
                 entityId: field.id,
-                details: `Changed field ${field.name} in ${project.keyPrefix}`,
+                details: `Changed field ${say(field.name)} in ${project.keyPrefix}`,
                 detailsJson: { category: 'entity_lifecycle', entityName: 'CustomField', operation: 'updated', changedFields },
                 metadata: { projectId: project.id },
             });
@@ -243,11 +246,12 @@ export async function addCustomFieldOption(
         }
         const sortKey = keyBetween(await CustomFieldRepository.lastOptionSortKey(db, ctx, field.id), null);
         const option = await CustomFieldRepository.createOption(db, ctx, { fieldId: field.id, name, color: input.color ?? null, sortKey });
+        const say = await auditWords(db, ctx, project.id);
         await logEvent(db, ctx, {
             action: 'CUSTOM_FIELD_OPTION_CREATED',
             entityType: 'CustomFieldOption',
             entityId: option.id,
-            details: `Added option ${name} to field ${field.name}`,
+            details: `Added option ${say(name)} to field ${say(field.name)}`,
             detailsJson: { category: 'entity_lifecycle', entityName: 'CustomFieldOption', operation: 'created' },
             metadata: { projectId: project.id, fieldId: field.id },
         });
@@ -285,11 +289,12 @@ export async function updateCustomFieldOption(
         const changedFields = Object.keys(data);
         if (changedFields.length > 0) {
             await CustomFieldRepository.updateOption(db, ctx, option.id, data);
+            const say = await auditWords(db, ctx, project.id);
             await logEvent(db, ctx, {
                 action: 'CUSTOM_FIELD_OPTION_UPDATED',
                 entityType: 'CustomFieldOption',
                 entityId: option.id,
-                details: `Changed option ${option.name} of field ${field.name}`,
+                details: `Changed option ${say(option.name)} of field ${say(field.name)}`,
                 detailsJson: { category: 'entity_lifecycle', entityName: 'CustomFieldOption', operation: 'updated', changedFields },
                 metadata: { projectId: project.id, fieldId: field.id },
             });
@@ -314,11 +319,12 @@ export async function deleteCustomFieldOption(ctx: RequestContext, projectId: st
             });
         }
         await CustomFieldRepository.deleteOption(db, ctx, option.id);
+        const say = await auditWords(db, ctx, project.id);
         await logEvent(db, ctx, {
             action: 'CUSTOM_FIELD_OPTION_DELETED',
             entityType: 'CustomFieldOption',
             entityId: option.id,
-            details: `Deleted option ${option.name} of field ${field.name}`,
+            details: `Deleted option ${say(option.name)} of field ${say(field.name)}`,
             detailsJson: { category: 'entity_lifecycle', entityName: 'CustomFieldOption', operation: 'deleted' },
             metadata: { projectId: project.id, fieldId: field.id },
         });
@@ -454,18 +460,19 @@ export async function setWorkItemCustomFieldValue(ctx: RequestContext, workItemI
         const count = await WorkItemRepository.updateVersioned(db, ctx, v, item.id, expectedVersion, {});
         if (count === 0) await throwWriteConflict(db, ctx, v, item.id);
         await CustomFieldRepository.replaceValues(db, ctx, item, field, rows);
+        const say = await auditWords(db, ctx, item.projectId);
         await logEvent(db, ctx, {
             action: 'WORK_ITEM_CUSTOM_FIELD_SET',
             entityType: 'WorkItem',
             entityId: item.id,
-            details: rows.length ? `Set ${field.name} on ${keyOf(item)}` : `Cleared ${field.name} on ${keyOf(item)}`,
+            details: rows.length ? `Set ${say(field.name)} on ${keyOf(item)}` : `Cleared ${say(field.name)} on ${keyOf(item)}`,
             detailsJson: {
                 category: 'entity_lifecycle',
                 entityName: 'WorkItem',
                 operation: 'updated',
                 changedFields: [`customField:${field.id}`],
             },
-            metadata: { fieldId: field.id, fieldName: field.name, fieldType: field.type, cleared: rows.length === 0 },
+            metadata: { fieldId: field.id, fieldName: say(field.name), fieldType: field.type, cleared: rows.length === 0 },
         });
         recordWorkItemEvent(db, ctx, 'WORK_ITEM_FIELD_CHANGED', item, { fieldId: field.id });
     });

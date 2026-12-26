@@ -35,6 +35,7 @@ import { badRequest, notFound } from '@/lib/errors/types';
 import { runInPmContext, runInPmReadContext } from '@/lib/pm/db-context';
 import { PmSavedViewConfigSchema, type PmSavedViewConfig } from '@/lib/pm/work-items/saved-view';
 import { sanitizePlainText } from '@/lib/security/sanitize';
+import { auditWords } from './audit-words';
 import { assertPm, refusePm } from './policy';
 
 function toSavedViewDto(row: SavedViewRow, ctx: Pick<RequestContext, 'userId'>, unseen: ReadonlySet<string>) {
@@ -127,11 +128,12 @@ export async function createSavedView(ctx: RequestContext, input: CreateSavedVie
             if (!project) throw notFound('Project not found');
         }
         const view = await SavedViewRepository.create(db, ctx, { name, visibility: input.visibility, projectId, layout: input.layout, configJson });
+        const say = await auditWords(db, ctx, projectId);
         await logEvent(db, ctx, {
             action: 'SAVED_VIEW_CREATED',
             entityType: 'SavedView',
             entityId: view.id,
-            details: `Saved ${input.visibility === 'SHARED' ? 'shared' : 'personal'} view ${name}`,
+            details: `Saved ${input.visibility === 'SHARED' ? 'shared' : 'personal'} view ${say(name)}`,
             detailsJson: { category: 'entity_lifecycle', entityName: 'SavedView', operation: 'created' },
             metadata: { visibility: input.visibility, projectId, layout: input.layout },
         });
@@ -171,11 +173,12 @@ export async function updateSavedView(ctx: RequestContext, id: string, input: Up
         const changedFields = Object.keys(data);
         if (changedFields.length > 0) {
             await SavedViewRepository.update(db, ctx, view, data);
+            const say = await auditWords(db, ctx, view.projectId);
             await logEvent(db, ctx, {
                 action: 'SAVED_VIEW_UPDATED',
                 entityType: 'SavedView',
                 entityId: view.id,
-                details: `Changed view ${view.name}`,
+                details: `Changed view ${say(view.name)}`,
                 detailsJson: { category: 'entity_lifecycle', entityName: 'SavedView', operation: 'updated', changedFields },
                 metadata: { visibility: data.visibility ?? view.visibility, projectId: view.projectId },
             });
@@ -201,11 +204,12 @@ export async function deleteSavedView(ctx: RequestContext, id: string) {
             );
         }
         await SavedViewRepository.delete(db, ctx, view);
+        const say = await auditWords(db, ctx, view.projectId);
         await logEvent(db, ctx, {
             action: basis === 'moderation' ? 'SAVED_VIEW_MODERATED' : 'SAVED_VIEW_DELETED',
             entityType: 'SavedView',
             entityId: view.id,
-            details: basis === 'moderation' ? `Removed a shared view, ${view.name}, saved by another member` : `Deleted view ${view.name}`,
+            details: basis === 'moderation' ? `Removed a shared view, ${say(view.name)}, saved by another member` : `Deleted view ${say(view.name)}`,
             detailsJson: { category: 'entity_lifecycle', entityName: 'SavedView', operation: 'deleted' },
             // The creator, by id only (#5950).
             metadata: { visibility: view.visibility, projectId: view.projectId, createdByUserId: view.createdByUserId },
