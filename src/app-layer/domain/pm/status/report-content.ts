@@ -11,6 +11,8 @@
  *   the two risks read off them, are of the day of reading, so a report on a
  *   period that ended more than `STATUS_REPORT_NOW_DAYS` days before does not
  *   take them ({@link isAboutNow}): it says it does not know.
+ * - **An item of a project its reader does not see is counted, not named** (8.4b,
+ *   {@link withItemsUnnamed}). Which items those are, the use case asks.
  * - **The texts** are kept by section, as an object each. A section, or a field
  *   of one, that this release does not know is kept as it is when a text is
  *   saved, so a newer release beside this one loses nothing (7.4d marks a
@@ -27,7 +29,7 @@ import {
     type StatusReportSectionData,
     type StatusReportSectionKey,
 } from '@/lib/pm/status/report-types';
-import { STATUS_ADDED_HOW, STATUS_LEFT_HOW, type ProjectStatusFacts } from '@/lib/pm/status/types';
+import { STATUS_ADDED_HOW, STATUS_LEFT_HOW, type ProjectStatusFacts, type StatusList } from '@/lib/pm/status/types';
 
 // ─── The figures ──────────────────────────────────────────────────────────
 
@@ -115,6 +117,66 @@ export function reportFactsOf(facts: ProjectStatusFacts, sections: readonly Stat
 /** A stored report's figures. */
 export function parseReportFacts(json: string): StatusReportFacts {
     return FactsSchema.parse(JSON.parse(json));
+}
+
+type Named = StatusList<{ workItemId: string }> | null | undefined;
+
+/** Every list of a report's items, those inside another among them. */
+function listsOf({ done, added, left, slipped, blocked, risks }: StatusReportFacts): Named[] {
+    return [done, added, left, slipped, slipped?.undated, blocked, risks?.longStarted?.items, risks?.criticalBlockers?.items];
+}
+
+/** The items a report names, those that block one or wait for one included. */
+export function itemsNamedIn(facts: StatusReportFacts): string[] {
+    const beside = [...(facts.blocked?.items ?? []).flatMap((i) => i.blockers), ...(facts.risks?.criticalBlockers?.items.items ?? []).flatMap((i) => i.holdsUp)];
+    return [...new Set([...listsOf(facts).flatMap((list) => list?.items ?? []), ...beside].map((i) => i.workItemId))];
+}
+
+/** A report with these items counted where it named them (8.4b): no total changes. */
+export function withItemsUnnamed(facts: StatusReportFacts, unnamed: ReadonlySet<string>): StatusReportFacts {
+    if (unnamed.size === 0) return facts;
+    const kept = <T extends { workItemId: string }>(items: readonly T[]) => items.filter((i) => !unnamed.has(i.workItemId));
+    const list = <L extends StatusList<{ workItemId: string }>>(l: L): L => {
+        const items = kept(l.items);
+        return { ...l, items, more: l.more + l.items.length - items.length };
+    };
+    const { done, added, left, slipped, blocked, risks } = facts;
+    return {
+        ...facts,
+        ...(done ? { done: list(done) } : {}),
+        ...(added ? { added: list(added) } : {}),
+        ...(left ? { left: list(left) } : {}),
+        ...(slipped ? { slipped: { ...list(slipped), undated: list(slipped.undated) } } : {}),
+        ...(blocked
+            ? {
+                  blocked: list({
+                      ...blocked,
+                      items: blocked.items.map((i) => {
+                          const blockers = kept(i.blockers);
+                          return { ...i, blockers, hiddenBlockers: i.hiddenBlockers + i.blockers.length - blockers.length };
+                      }),
+                  }),
+              }
+            : {}),
+        ...(risks
+            ? {
+                  risks: {
+                      ...risks,
+                      longStarted: risks.longStarted && { ...risks.longStarted, items: list(risks.longStarted.items) },
+                      criticalBlockers: risks.criticalBlockers && {
+                          ...risks.criticalBlockers,
+                          items: list({
+                              ...risks.criticalBlockers.items,
+                              items: risks.criticalBlockers.items.items.map((i) => {
+                                  const holdsUp = kept(i.holdsUp);
+                                  return { ...i, holdsUp, moreHeldUp: i.moreHeldUp + i.holdsUp.length - holdsUp.length };
+                              }),
+                          }),
+                      },
+                  },
+              }
+            : {}),
+    };
 }
 
 // ─── The texts ────────────────────────────────────────────────────────────

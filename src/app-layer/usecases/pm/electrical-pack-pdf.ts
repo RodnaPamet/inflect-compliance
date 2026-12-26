@@ -36,7 +36,7 @@ import { storageOff } from './file-upload';
 import { loadReadablePage } from './page';
 
 export type PackRefusal = 'NOT_FOUND' | 'NOT_ELECTRICAL_DESIGN' | 'SETTING_OFF';
-export type PackCanvas = Pick<PageRow, 'id' | 'title' | 'contentUpdatedAt'>;
+export type PackCanvas = Pick<PageRow, 'id' | 'title' | 'projectId' | 'contentUpdatedAt'>;
 export type PackPage = { page: PackCanvas; archived: boolean } | { refused: PackRefusal };
 
 /** When the canvas's drawing was last stored, as a PDF made from it keeps it. */
