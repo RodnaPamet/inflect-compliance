@@ -131,6 +131,24 @@ describe('an upload to an S3-compatible store', () => {
     });
 });
 
+describe('deleting', () => {
+    it('an object that is not there is done, whichever way the store says so', async () => {
+        await expect(s3.delete('tenants/t1/none')).resolves.toBeUndefined();
+        await expect(local.delete('tenants/t1/none')).resolves.toBeUndefined();
+    });
+
+    it('a missing bucket, though also a 404, and a refusal are failures', async () => {
+        mockEnv.S3_BUCKET = 'another';
+        const elsewhere = new S3StorageProvider();
+        mockEnv.S3_BUCKET = 'files';
+        await expect(elsewhere.delete('tenants/t1/none')).rejects.toMatchObject({ name: 'NoSuchBucket' });
+        store.objects.set('tenants/t1/kept', { size: 1 });
+        store.failNext = { method: 'DELETE', status: 403 };
+        await expect(s3.delete('tenants/t1/kept')).rejects.toMatchObject({ $metadata: { httpStatusCode: 403 } });
+        expect(store.objects.has('tenants/t1/kept')).toBe(true);
+    });
+});
+
 describe('an object over 5 GB', () => {
     it('is measured, read in part and deleted', async () => {
         const size = 6 * GB + 5;

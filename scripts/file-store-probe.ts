@@ -206,6 +206,11 @@ export async function run(out: (line: string) => void = (line) => console.info(l
         await store.delete(`${own}small`);
         expect(!(await listed(own)).includes(`${own}small`), 'STILL_LISTED');
     });
+    // Google answers 404 for this where AWS answers 204, and the product deletes a
+    // file from every store it may be in.
+    await step('delete a file that is not there', async () => {
+        await store.delete(`${own}small`);
+    });
     await step('remove everything the check wrote', async () => {
         for (const key of await listed(PROBE_PREFIX)) await store.delete(key);
         expect((await listed(PROBE_PREFIX)).length === 0, 'OBJECTS_LEFT');
