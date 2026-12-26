@@ -10162,7 +10162,8 @@
       "assistant": {
         "name": "Assistant",
         "description": "The in-product assistant in the corner of every page. It answers questions about this workspace's data and can raise proposals for review.",
-        "whoAndLimit": "Owners, Admins and Editors have it, and so does everyone whose role in {modules} lets them change work. All of them share the workspace's {limit, number} AI requests a day with the other AI features, so the more people ask, the sooner the day's requests run out."
+        "whoAndLimit": "Owners, Admins and Editors have it, and so does everyone whose role in {modules} lets them change work. All of them share the workspace's {limit, number} AI requests a day with the other AI features, so the more people ask, the sooner the day's requests run out.",
+        "drafts": "The same switch covers the texts that people ask the AI for inside a module, such as the text of a status report. Those have a number of their own: {limit, number} a day for the whole workspace."
       },
       "risk": {
         "name": "Risk suggestions",
@@ -44396,6 +44397,7 @@
           "openItem": "Open the work item",
           "openMyWork": "Open your work",
           "openStatusReport": "Open the status report",
+          "reportDraftedByModel": "An AI model drafted the text of: {sections}.",
           "assigned": {
             "subject": "Assigned to you: {label}",
             "heading": "A work item was assigned to you",
@@ -45538,6 +45540,10 @@
           "filed": "Filed",
           "drafted": "Drafted",
           "byOn": "{name}, {when}",
+          "aiText": "Written with AI",
+          "aiSections": "{sections} (model: {models})",
+          "aiWritten": "An AI model drafted this text.",
+          "aiChanged": "An AI model drafted this text, and a person changed it.",
           "revision": "Revision",
           "correctsRevision": "{revision, number}, which replaces revision {corrected, number}",
           "startedByItself": "By itself, {when}",
@@ -45584,6 +45590,26 @@
           "hint": "This is a draft. Write what the figures do not say, then file the report. After that nobody can change it.",
           "text": "Text for “{section}”",
           "textPlaceholder": "Write here…",
+          "ai": {
+            "action": "Draft the text",
+            "hint": "An AI model drafts a text for the sections from this report's figures and the items they list. Nothing is saved until you save it.",
+            "figuresFirst": "Update the figures first: the text is drafted from them.",
+            "waiting": "The AI is writing. This can take up to two minutes, and you can go on working here.",
+            "filled": "{count, plural, one {# section has a drafted text.} other {# sections have a drafted text.}} Check it before you file the report.",
+            "waits": "{count, plural, one {# section already had your text. The draft stands below it.} other {# sections already had your text. The drafts stand below them.}}",
+            "takeBack": "Take the draft back",
+            "takenBack": "The draft is gone, and your own text is as it was.",
+            "tookBackOnly": "The draft is gone. What you changed in it stays: {sections}.",
+            "offered": "Drafted text",
+            "use": "Use the draft",
+            "useNamed": "Use the draft for “{section}”",
+            "putBack": "Put my text back",
+            "putBackNamed": "Put my text back for “{section}”",
+            "olderFigures": "The figures were read again after this. Check that the text still fits them.",
+            "switchedOff": "An AI model can draft this text, but the assistant is switched off for this workspace.",
+            "switchOn": "Open the AI features",
+            "fileCheck": "An AI model drafted the text of: {sections}. Read it once more, because you file it as yours."
+          },
           "save": "Save",
           "saved": "The draft is saved.",
           "unsaved": "There are changes you have not saved.",
@@ -45612,6 +45638,21 @@
           "conflict": "Somebody else changed this draft. Your text is still here. Load theirs to see it, or save again to replace it with yours.",
           "loadTheirs": "Load theirs"
         }
+      },
+      "modelQuestion": {
+        "offHere": "The AI cannot write drafts in this workspace at the moment.",
+        "notForRole": "Your role here does not let you ask the AI for a draft.",
+        "notEvaluated": "This is not open yet: no AI model has passed its test.",
+        "stopped": "The AI is stopped here for now. Ask again later, or write the text yourself.",
+        "usedUp": "This workspace has used all of today's AI drafts. Ask again tomorrow, or write the text yourself.",
+        "tooFast": "That was a lot of requests in a short time. Ask again in a minute.",
+        "tooLittle": "There is not enough here for the AI to write about.",
+        "tooMuch": "There is more here than the AI can take in at once.",
+        "readsAsOrder": "A title in one of these reads like an instruction to the AI, so nothing was sent to it: {items}. Change the title, or write the text yourself.",
+        "readsAsOrderSomewhere": "Something in these records reads like an instruction to the AI, so nothing was sent to it. You can write the text yourself.",
+        "holdsSecret": "Something in these records looks like a password or a key, so nothing was sent to the AI.",
+        "notSupported": "The AI wrote something that the records do not say, so the draft was dropped. Ask again, or write the text yourself.",
+        "unusable": "The AI gave no usable answer. Ask again in a while, or write the text yourself."
       },
       "whyLate": {
         "title": {

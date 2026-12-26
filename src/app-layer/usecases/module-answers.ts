@@ -56,7 +56,7 @@ import {
     type ModuleQuestion,
     type SentFact,
 } from '@/lib/modules/question-types';
-import { moduleQuestionNamed, overCeilings } from '@/lib/modules/questions';
+import { MODULE_QUESTIONS, moduleQuestionNamed, overCeilings } from '@/lib/modules/questions';
 import { requireAssistantAccess } from '@/lib/server/assistant-access.server';
 import { logger } from '@/lib/observability/logger';
 import { recordAiGeneration } from '@/lib/observability/integration-metrics';
@@ -132,6 +132,16 @@ export async function moduleQuestionRefusal<Input>(ctx: RequestContext, question
         if (err instanceof AppError && err.status < 500) return (err.details as { reason?: string } | undefined)?.reason ?? err.code;
         throw err;
     }
+}
+
+/**
+ * How many answers a day the modules of this workspace may ask for, or null where none
+ * of them has a question a model has passed, or the deployment keeps them closed: for
+ * the page of the AI switches, which says what the assistant's covers.
+ */
+export function moduleAnswersADay(ctx: RequestContext): number | null {
+    const open = env.AI_MODULE_QUESTIONS === '1' && (ctx.heldModules ?? []).some((held) => MODULE_QUESTIONS[held].some((question) => evaluatedQuestion(question.name)));
+    return open ? MODULE_ANSWERS_BUDGET.daily : null;
 }
 
 /** The facts as this person may read them, in the form they are sent, or a refusal: none, or more than one answer takes in. */
@@ -282,6 +292,21 @@ export async function askModuleQuestion<Input>(
 }
 
 const ANSWER_ID = 'module-answer:';
+
+/**
+ * The model that wrote an answer this person was shown to this question, by the
+ * log's own row, or null for any other id. A module that writes "drafted by" into a
+ * record asks here: what a browser says of it is not a source.
+ */
+export async function moduleAnswerModel(ctx: RequestContext, question: Pick<ModuleQuestion, 'name'>, answerId: string): Promise<string | null> {
+    if (!answerId.startsWith(ANSWER_ID) || !isPersonContext(ctx)) return null;
+    const row = await runInTenantContext(ctx, (db) => db.aiDecisionLog.findFirst({
+        // A dropped answer (`AUTONOMOUS`) was shown to nobody.
+        where: { tenantId: ctx.tenantId, sessionRef: answerId, feature: `${ANSWER_ID}${question.name}`, userId: ctx.userId, humanOutcome: { not: 'AUTONOMOUS' } },
+        select: { model: true },
+    }));
+    return row?.model ?? null;
+}
 
 /**
  * What the person did with an answer: filed it as it was, filed it changed, or

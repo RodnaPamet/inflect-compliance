@@ -76,10 +76,22 @@ export interface StatusReportPeriod {
     to: string;
 }
 
+/** That a model drafted a section's text (7.4d), as a reader is told it. */
+export interface StatusReportDrafted {
+    /** The model that wrote it. */
+    by: string;
+    /** Whether a person changed the text after. */
+    changed: boolean;
+    /** The report's figures were read again since the text was drafted or last changed. */
+    olderFigures: boolean;
+}
+
 export interface StatusReportSectionData {
     key: StatusReportSectionKey;
-    /** What a person wrote; plain text, line breaks kept. */
+    /** The section's text, plain, line breaks kept. */
     text: string | null;
+    /** Absent from a text that a person wrote alone. */
+    drafted?: StatusReportDrafted;
 }
 
 /** A recipient list as a reader of the reports is shown it (7.4c): its name, never who is on it. */
@@ -124,6 +136,45 @@ export interface StatusReportDefinitionList {
     today: string;
     /** Whether this deployment sends reports and starts drafts by itself (`PM_STATUS_REPORT_SENDING`, 7.4c). */
     sending: boolean;
+}
+
+/** The sections a model may draft (7.4d). The figures speak for themselves, and what comes next is a person's to say. */
+export const STATUS_REPORT_DRAFTED_SECTIONS = ['SUMMARY', 'DONE', 'ADDED', 'LEFT', 'SLIPPED', 'BLOCKED', 'RISKS'] as const satisfies readonly StatusReportSectionKey[];
+
+/** A drafted text for one section, not saved yet. */
+export interface StatusReportDraftedText {
+    key: StatusReportSectionKey;
+    text: string;
+}
+
+/** What the model wrote for a draft (7.4d): kept nowhere until the person saves the sections. */
+export interface StatusReportTextDraft {
+    /** Names the answer when a section is saved, or when the draft is taken back. */
+    answerId: string;
+    model: string;
+    /** When the figures it was written from were read. */
+    figuresReadAt: string;
+    /** At least one, in the report's order. */
+    texts: StatusReportDraftedText[];
+}
+
+/** Of a section that is saved: which answer its text comes from. */
+export interface StatusReportDraftedFrom {
+    answerId: string;
+    /** How many sections that answer drafted, so that a draft kept in part counts as a changed one. */
+    of: number;
+    /** Whether the person changed the text. */
+    changed: boolean;
+    /** The answer's own `figuresReadAt`: the figures may have been read again before the text is saved. */
+    figuresReadAt: string;
+}
+
+/**
+ * Whether the page offers "Draft the text" (7.4d). `SWITCHED_OFF` is said only to
+ * whoever can switch it on; to everybody else the button is simply not there.
+ */
+export interface StatusReportTextOffer {
+    offer: 'OPEN' | 'SWITCHED_OFF' | null;
 }
 
 /** `FILED` is read-only; `REPLACED` was filed and a filed correction followed it. */
