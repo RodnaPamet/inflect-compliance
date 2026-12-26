@@ -13,7 +13,8 @@ a Google Cloud Storage bucket in the EU.
 - **The switch is a file, not a pull request.** `.env.file-store` is an optional
   second `env_file`, read after `.env.prod`. Only `files-bucket-on` / `-off` write
   it. On proves the bucket first and undoes itself unless `/api/readyz` answers
-  with the bucket's own check `ok`.
+  with the bucket's own check `ok`. The file says what the next container will do,
+  so every action that depends on it also asks the running ones.
 - **The copy walks the disk** (`scripts/files-to-bucket.ts`): photos, generated
   reports and exports, and originals whose `FileRecord` was purged are known by
   key alone, so no table lists every file.
@@ -39,3 +40,24 @@ a Google Cloud Storage bucket in the EU.
 - **`scripts/migrate-files-to-cloud.ts` was removed.** It paged with a cursor over
   a filter that migrated rows leave, so it could skip a file per batch, saw only
   `FileRecord`, failed over 50 MB, deleted at once and was not in the image.
+- **Deleting what a store does not hold succeeds.** Google answers 404 `NoSuchKey`
+  where AWS answers 204, and a delete asks every store in reach, so without this a
+  photo upload would fail and a queued deletion stick from the first `apply` with a
+  key. The name decides, not the status: a missing bucket is a 404 too.
+- **A project module file changes store only between two writes, never under one.**
+  An allowance, a re-check and the image copies name the store they wrote to in
+  their `WHERE`, so a row `files-rows` moved meanwhile is refused or done again.
+
+## Risk and rollback
+
+- **Merging and applying** change nothing without the key. The migration only
+  replaces a trigger's function with one that admits a single extra change; the
+  running version never makes it, so it needs no order.
+- **The highest risk is after the switch**: a deleted bucket or a key turned off
+  makes the files there unreadable. The runbook says so where a key is changed.
+- **Rolling the image back** to the version just before this one is safe for reads
+  and uploads while the bucket is on: it already reads each record's own store. It
+  deletes a file from one store only, so a copy in the other stays behind. Turn the
+  switch off before going back further than that.
+- **Rolling the switch back** is `files-bucket-off`. **Rolling the migration back**
+  is a forward fix, and is not needed: the function is a superset of the old one.

@@ -136,12 +136,12 @@ export async function allowHeldFile(ctx: RequestContext, attachmentId: string, i
     );
     await providerOf(held.provider).copy(held.heldKey, held.openKey);
     const allowed = await runInPmContext(ctx, async (db) => {
-        const count = await FileRepository.allowFile(db, ctx, held.id, { allowedAt: now, allowedByUserId: ctx.userId, allowReason: reason, fromKey: held.heldKey, toKey: held.openKey });
+        const count = await FileRepository.allowFile(db, ctx, held.id, { allowedAt: now, allowedByUserId: ctx.userId, allowReason: reason, provider: held.provider, fromKey: held.heldKey, toKey: held.openKey });
         if (count === 1) await FileRepository.clearUploadsHeld(db, ctx, held.id);
         return count === 1;
     });
     if (!allowed) {
-        // Lost to a re-check, a removal or another allowance.
+        // Lost to a re-check, a removal, another allowance or the move to the bucket.
         await dropUnusedCopy(ctx, held);
         throw notHeld();
     }

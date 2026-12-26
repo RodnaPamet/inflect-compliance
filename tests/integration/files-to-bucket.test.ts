@@ -25,6 +25,8 @@ for (const [name, value] of Object.entries(SETTINGS)) if (value !== undefined) p
 
 const { filesToBucket, main, MOVED, NOT_MOVED } = require('../../scripts/files-to-bucket') as typeof import('../../scripts/files-to-bucket');
 const { deleteStoredObject, getProviderByName, replaceObjectByKey, resetStorageProvider } = require('@/lib/storage') as typeof import('@/lib/storage');
+const { uploadOwnAvatar } = require('@/lib/account/avatar') as typeof import('@/lib/account/avatar');
+const { deleteQueuedObjects } = require('@/app-layer/usecases/pm/file-sweep') as typeof import('@/app-layer/usecases/pm/file-sweep');
 const { prismaTestClient } = require('../helpers/db') as typeof import('../helpers/db');
 const { startS3StandIn } = require('../helpers/s3-stand-in') as typeof import('../helpers/s3-stand-in');
 const { encryptField, hashForLookup } = require('@/lib/security/encryption') as typeof import('@/lib/security/encryption');
@@ -68,7 +70,7 @@ async function moduleFile(): Promise<{ id: string; keys: string[] }> {
     const id = `ftb${randomUUID().replace(/-/g, '')}`;
     const now = new Date();
     const month = `${now.getUTCFullYear()}/${String(now.getUTCMonth() + 1).padStart(2, '0')}`;
-    const keys = [`tenants/${TENANT}/pm-files/${month}/${id}`, `tenants/${TENANT}/pm-derived/${month}/${id}-t`, `tenants/${TENANT}/pm-derived/${month}/${id}-p`];
+    const keys = [`tenants/${TENANT}/pm-files/${month}/${id}`, `tenants/${TENANT}/pm-derived/${month}/${id}.thumbnail`, `tenants/${TENANT}/pm-derived/${month}/${id}.preview`];
     const [body] = keys.map((k) => onDisk(k, `bytes of ${k}`));
     await prisma.storedFile.create({
         data: {
@@ -378,6 +380,24 @@ describe('while a file has a copy in both places', () => {
         await replaceObjectByKey(k, { avatarOf: userId }, Buffer.from('new photo'));
         expect(store.objects.has(k)).toBe(false);
         expect((await getProviderByName('local').head(k)).sizeBytes).toBe(9);
+    });
+});
+
+/** From the first `apply` with the key on the server until files-copy has run. */
+describe('while the bucket is in reach and holds nothing yet', () => {
+    it('a first profile photo is stored and shown', async () => {
+        const photo = Buffer.concat([Buffer.from('RIFF0000WEBP', 'latin1'), Buffer.alloc(32)]);
+        await uploadOwnAvatar(userId, photo);
+        expect(fs.readFileSync(disk(`avatars/${userId}.webp`))).toEqual(photo);
+        expect(await prisma.user.findUniqueOrThrow({ where: { id: userId } })).toMatchObject({ image: `/api/account/avatar/${userId}` });
+        expect(store.seen.map((r) => r.method)).toEqual(['DELETE']);
+    });
+
+    it('a removed project module file leaves the queue', async () => {
+        const { keys } = await moduleFile();
+        const queued = keys.map((storageKey, i) => ({ id: BigInt(i + 1), storageKey, provider: 'LOCAL' as const }));
+        expect(await deleteQueuedObjects(TENANT, queued)).toEqual(queued.map((r) => r.id));
+        expect(keys.filter((k) => fs.existsSync(disk(k)))).toEqual([]);
     });
 });
 

@@ -324,14 +324,32 @@ files_connected() {
     echo "precondition: the running app and worker hold the bucket's settings"
 }
 
+# How many of the app's running containers send new files to the bucket. The file
+# says what the next container will do; only these say what happens now, and a run
+# cut between the two leaves them apart.
+files_on_s3() {
+    local service n=0
+    for service in "${FILE_STORE_SERVICES[@]}"; do
+        # shellcheck disable=SC2016  # expanded in the container
+        if compose -f docker-compose.prod.yml exec -T "$service" sh -c '[ "$STORAGE_PROVIDER" = s3 ]' </dev/null >/dev/null 2>&1; then n=$((n + 1)); fi
+    done
+    echo "$n"
+}
+
 files_on_required() {
     [ "$(file_store)" = s3 ] || { echo "precondition: new files do not go to the bucket yet; run files-bucket-on first. Nothing was changed." >&2; exit 1; }
+    local n
+    n="$(files_on_s3)"
+    [ "$n" = "${#FILE_STORE_SERVICES[@]}" ] || { echo "precondition: only $n of the app's ${#FILE_STORE_SERVICES[@]} containers send new files to the bucket. An earlier run was cut short, or one is not running; run files-bucket-on again. Nothing was changed." >&2; exit 1; }
 }
 
 # Send new files to $1 and recreate the app's containers, on the image they have.
+# A file that already says so is kept: it holds the day the records moved.
 file_store_set() {
-    (umask 077 && printf '# Written by the VM apply actions files-bucket-on and files-bucket-off.\nSTORAGE_PROVIDER=%s\n' "$1" >"$FILE_STORE_ENV.new")
-    mv "$FILE_STORE_ENV.new" "$FILE_STORE_ENV"
+    if [ "$(file_store)" != "$1" ]; then
+        (umask 077 && printf '# Written by the VM apply actions files-bucket-on and files-bucket-off.\nSTORAGE_PROVIDER=%s\n' "$1" >"$FILE_STORE_ENV.new")
+        mv "$FILE_STORE_ENV.new" "$FILE_STORE_ENV"
+    fi
     compose -f docker-compose.prod.yml up -d --no-deps --pull never "${FILE_STORE_SERVICES[@]}" 2>&1 | shape
 }
 
@@ -899,13 +917,16 @@ files-copy)
 
 files-bucket-on-preflight)
     files_bucket_on_preflight
-    echo "new files go to: $(file_store) (never: as .env.prod says, the disk)"
+    echo "new files go to: $(file_store) (never: as .env.prod says, the disk); containers that send them to the bucket now: $(files_on_s3) of ${#FILE_STORE_SERVICES[@]}"
     ;;
 
 files-bucket-on)
     if [ "$(file_store)" = s3 ]; then
-        echo "nothing to do: new files already go to the bucket"
-        exit 0
+        if [ "$(files_on_s3)" = "${#FILE_STORE_SERVICES[@]}" ] && files_app_ready ok; then
+            echo "nothing to do: new files already go to the bucket, and the app is ready"
+            exit 0
+        fi
+        echo "it was turned on, but the running app does not work that way: finishing it"
     fi
     files_bucket_on_preflight
     echo "turning it on:"
@@ -921,7 +942,7 @@ files-bucket-on)
     ;;
 
 files-bucket-off)
-    if [ "$(file_store)" != s3 ]; then
+    if [ "$(file_store)" != s3 ] && [ "$(files_on_s3)" = 0 ]; then
         echo "nothing to do: new files go to the disk"
         exit 0
     fi

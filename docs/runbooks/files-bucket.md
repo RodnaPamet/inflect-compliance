@@ -229,14 +229,22 @@ action again, and it goes on from where it stopped. Red with a number of files
 or records means those were left exactly as they were and still work; ask for
 help with them.
 
-**What changes for users after step 3**
+**What changes for users.** A file is served from where its record says it is, so
+this holds for new files after step 3, and for files already stored after step 4:
 
-- Files published in the Trust Center can be downloaded. Until then that
+- A file published in the Trust Center can be downloaded. Until then that
   download refuses, because it needs an address only a bucket can give. It is
   the one download that asks for no sign-in: it opens what somebody published,
   through the link the visitor was given.
 - A download of evidence is served from Google's address (`storage.googleapis.com`)
   through a link that works for a short time.
+
+**If a run of step 3 is cut off** (cancelled, or the connection broke), run it
+again. It asks the running app, not only the setting, and finishes what was left.
+Steps 4 and 5 refuse until it has.
+
+**If the server is rebuilt**, run steps 3 and 4 again: the choice is kept on the
+server, so a new one sends new files to its own disk until then.
 
 **Going back.** `files-bucket-off`, at any time and in any order: new files go
 to the server again, and everything in the bucket is still read from it. It does

@@ -53,9 +53,14 @@ describe('the compose file', () => {
     });
 });
 
+/** The containers of the app that write files. */
+const ALL = ['app', 'worker', 'a2a-grpc', 'collab'];
+
 interface Vm {
     /** What .env.file-store holds; absent: the bucket was never turned on. */
     store?: string;
+    /** The containers that write to the bucket now; absent: as the file says, so all or none. */
+    running?: string[];
     /** The running containers have no bucket settings. */
     notConnected?: boolean;
     /** The app comes back ready with these stores only. */
@@ -75,6 +80,8 @@ function act(action: string, vm: Vm = {}) {
         fs.writeFileSync(path.join(root, 'docker-compose.prod.yml'), vm.oldCompose ? 'services: {}\n' : read('deploy/docker-compose.prod.yml'));
         const bin = path.join(root, 'bin');
         fs.mkdirSync(bin);
+        const onS3 = vm.running ?? (/^STORAGE_PROVIDER=s3$/m.test(vm.store ?? '') ? ALL : []);
+        fs.writeFileSync(path.join(root, 'running'), onS3.join('\n'));
         fs.writeFileSync(path.join(bin, 'sleep'), '#!/usr/bin/env bash\n', { mode: 0o755 });
         fs.writeFileSync(
             path.join(bin, 'docker'),
@@ -82,11 +89,14 @@ function act(action: string, vm: Vm = {}) {
 args="$*"
 fails() { case "|${(vm.failing ?? []).join('|')}|" in *"|$1|"*) return 0 ;; esac; return 1; }
 case "$args" in
-    *" up -d "*) echo "up \${args##* up -d }" >> "${root}/did"; echo "Container inflect-app-1 Started"; echo "SECRET=in a warning" ;;
+    *" up -d "*) echo "up \${args##* up -d }" >> "${root}/did"
+        if grep -qx STORAGE_PROVIDER=s3 "${file}"; then printf '%s\\n' ${ALL.join(' ')}; fi > "${root}/running"
+        echo "Container inflect-app-1 Started"; echo "SECRET=in a warning" ;;
     *"api/readyz"*)
         store="$(sed -n 's/^STORAGE_PROVIDER=//p' "${file}")"
         [ "$store" = s3 ] && want=ok || want=skipped
         case " ${(vm.readyWith ?? ['s3', 'local']).join(' ')} " in *" $store "*) [ "\${args##* }" = "$want" ] ;; *) exit 1 ;; esac ;;
+    *'"$STORAGE_PROVIDER" = s3'*) service="\${args#* exec -T }"; grep -qx "\${service%% *}" "${root}/running" ;;
     *" exec -T "*) exit ${vm.notConnected ? 1 : 0} ;;
     *" run --rm "*)
         what="\${args#*dist/}"; what="\${what#files-to-bucket.mjs }"; echo "$what" >> "${root}/did"
@@ -167,6 +177,17 @@ describe('files-bucket-on', () => {
         const before = movedDaysAgo(3);
         expect(act('files-bucket-on', { store: before })).toMatchObject({ status: 0, after: before, did: [] });
     });
+
+    it.each([[[]], [['app']], [['worker', 'a2a-grpc', 'collab']]])('finishes a run that was cut after it wrote the file (on the bucket so far: %j)', (running) => {
+        const r = act('files-bucket-on', { store: ON, running });
+        expect(r).toMatchObject({ status: 0, store: 's3', did: ['file-store-probe.mjs', UP] });
+        expect(r.out).not.toContain('nothing to do');
+        expect(act('files-bucket-on', { store: ON, running, readyWith: ['local'] })).toMatchObject({ status: 1, store: 'local', did: ['file-store-probe.mjs', UP, UP] });
+    });
+
+    it('does not say it is done while the app is not ready with the bucket', () => {
+        expect(act('files-bucket-on', { store: ON, readyWith: ['local'] })).toMatchObject({ status: 1, store: 'local' });
+    });
 });
 
 describe('files-bucket-off', () => {
@@ -176,6 +197,9 @@ describe('files-bucket-off', () => {
     });
     it('does nothing when it is not on', () => {
         expect(act('files-bucket-off')).toMatchObject({ status: 0, store: null, did: [] });
+    });
+    it('finishes a run that was cut after it wrote the file', () => {
+        expect(act('files-bucket-off', { store: 'STORAGE_PROVIDER=local\n', running: ['worker'] })).toMatchObject({ status: 0, store: 'local', did: [UP] });
     });
 });
 
@@ -194,6 +218,13 @@ describe('files-rows', () => {
 
     it.each<[string, Vm]>([['never on', {}], ['off again', { store: 'STORAGE_PROVIDER=local\n' }]])('refuses while new files go to the disk (%s)', (_name, vm) => {
         for (const action of ['files-rows-preflight', 'files-rows']) expect(act(action, vm)).toMatchObject({ status: 1, did: [] });
+    });
+
+    it('it and files-remove-local refuse while one container still writes to the disk, whatever the file says', () => {
+        for (const action of ['files-rows-preflight', 'files-rows', 'files-remove-local-preflight', 'files-remove-local']) {
+            expect(act(action, { store: movedDaysAgo(40), running: ALL.filter((s) => s !== 'worker') }))
+                .toMatchObject({ status: 1, did: [], out: expect.stringContaining('only 3 of the app\'s 4 containers') });
+        }
     });
 });
 

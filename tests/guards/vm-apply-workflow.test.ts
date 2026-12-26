@@ -595,17 +595,18 @@ describe('the scripts it runs print shape, never content', () => {
         // word is not a call).
         const unquoted = (l: string) => l.replace(/"(?:[^"\\]|\\.)*"|'[^']*'/g, '""');
         const calls = lines.filter((l) => l.trim() !== DEFINITION && /(^|[\s;&|(!{])compose\s/.test(unquoted(l)));
-        expect(calls.length).toBe(14);
-        // Four exceptions: the DSAR erasure command (#5940), whose own lines are
+        expect(calls.length).toBe(15);
+        // Five exceptions: the DSAR erasure command (#5940), whose own lines are
         // the report and which `dsar_lines` keeps by their prefix; the knowledge
         // backfill and the files programs, kept by `backfill_lines` and
-        // `files_lines` the same way; and the app's readiness question, which
-        // prints nothing at all.
+        // `files_lines` the same way; and two questions that print nothing at
+        // all: whether the app is ready, and which store a container writes to.
         const DSAR_RUN = 'compose -f docker-compose.prod.yml exec -T app node dist/dsar-erase.mjs "$@" 2>&1 | dsar_lines';
         const FILES_RUN = 'compose -f docker-compose.prod.yml run --rm --no-deps --pull never -T --interactive=false --label com.centurylinklabs.watchtower.enable=false --entrypoint node worker "$@" 2>&1 | files_lines || {';
+        const STORE_ASKED = `if compose -f docker-compose.prod.yml exec -T "$service" sh -c '[ "$STORAGE_PROVIDER" = s3 ]' </dev/null >/dev/null 2>&1; then n=$((n + 1)); fi`;
         const readiness = calls.map((l) => l.trim()).filter((l) => /^if compose -f docker-compose\.prod\.yml exec -T app node -e '[^']*api\/readyz[^']*' "\$1" >\/dev\/null 2>&1; then$/.test(l));
         expect(readiness).toHaveLength(1);
-        const own = [DSAR_RUN, BACKFILL_RUN, FILES_RUN, ...readiness];
+        const own = [DSAR_RUN, BACKFILL_RUN, FILES_RUN, STORE_ASKED, ...readiness];
         expect(calls.map((l) => l.trim()).filter((l) => own.includes(l)).sort()).toEqual([...own].sort());
         expect(calls.filter((l) => !own.includes(l.trim()) && !/\bcompose\s[^|]*2>&1 \| shape\b/.test(l))).toEqual([]);
     });

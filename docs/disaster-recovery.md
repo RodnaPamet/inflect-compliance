@@ -190,6 +190,11 @@ it is in the bucket.
 - **Losing the VM, its disk or its zone does not lose it.** The bucket is in the
   EU multi-region, so its files are kept in more than one place. A rebuilt VM reads
   them with the key in `.env.prod`, or with a new key.
+- **A rebuilt VM sends NEW files to its own disk until it is told again.** That
+  choice is one line in `/opt/inflect/.env.file-store`, on the lost disk and in no
+  backup. Nothing says so on a screen. Run the `VM apply` actions
+  `files-bucket-on`, then `files-rows`, which also starts the 30 days of
+  `files-remove-local` again.
 - **There is no second copy.** Neither the nightly dump nor continuous backup
   copies the bucket: continuous backup copies the uploads volume, which holds only
   what is still on the disk.
@@ -403,8 +408,12 @@ stay lost.
    login`), then follow the runbook above from its step 2, with the time just
    before the loss, `--image ghcr.io/rodnapamet/postgres-pgvector:16-alpine` and
    `--files-to <empty directory>`. Copy the files into the `app-uploads` volume.
+   If files had been moved to the bucket, put its key back first
+   (`docs/runbooks/files-bucket.md`, step 5 of its part 1).
 5. Start the rest, and go on from step 5. If continuous backup was off, the
-   evidence files are gone; the records that name them remain.
+   files that were on the disk are gone; the records that name them remain.
+   **If files had been moved to the bucket**, run `VM apply` → `files-bucket-on`,
+   then `files-rows`, before people work again.
 
 ### 2. Create a disk from it in another zone
 
