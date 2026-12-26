@@ -43262,7 +43262,7 @@
         "labelPrivate": "{name} ({key}, private)",
         "labelOpen": "{name} ({key})",
         "whoCanSee": "Who can see this",
-        "whoCanSeeNamed": "Who can see {name}",
+        "whoCanSeeNamed": "Who can see this: {name}",
         "title": "Who can see this project",
         "listLabel": "People who can see this project",
         "you": "(you)",

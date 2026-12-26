@@ -43262,7 +43262,7 @@
         "labelPrivate": "{name} ({key}, частен)",
         "labelOpen": "{name} ({key})",
         "whoCanSee": "Кой вижда това",
-        "whoCanSeeNamed": "Кой вижда {name}",
+        "whoCanSeeNamed": "Кой вижда това: {name}",
         "title": "Кой вижда този проект",
         "listLabel": "Хора, които виждат този проект",
         "you": "(вие)",

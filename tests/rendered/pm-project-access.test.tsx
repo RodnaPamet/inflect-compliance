@@ -330,6 +330,8 @@ describe('the mark and the questions', () => {
         show(<ProjectsSettings affordances={{ manageWorkConfig: true, createProject: true, editProject: true, archiveProject: true, manageCustomFields: true }} templates={{ manageItemTemplates: true, useProjectTemplates: true, manageProjectTemplates: true }} />);
         await screen.findByRole('link', { name: /Roof/ });
         expect(screen.getByTestId('pm-private-mark')).toBeInTheDocument();
+        // Named by what is written on it, then by the project (WCAG 2.5.3).
+        expect(screen.getByText('Who can see this').closest('button')).toHaveAccessibleName('Who can see this: Roof');
         await userEvent.click(screen.getByRole('button', { name: /save.*template/i }));
         const dialog = within(await screen.findByRole('dialog'));
         const save = dialog.getAllByRole('button').at(-1)!;
