@@ -16,6 +16,8 @@
  * opened attachments (A32c, `./attachments/PageAttachmentsPanel.tsx`).
  * A canvas (A29b) is a page with another body, and its comments are on the
  * whole of it.
+ * A page that anyone with an address can read says so beside its title, and
+ * whoever may make or end such a link does it here (8.4e).
  */
 import type { HocuspocusProvider } from '@hocuspocus/provider';
 import { useRouter } from 'next/navigation';
@@ -31,10 +33,12 @@ import { Button } from '@/components/ui/button';
 import { buttonVariants } from '@/components/ui/button-variants';
 import type { CanvasPageItems } from '@/lib/pm/canvas/work-items';
 import type { PageData, PageDetail, PageTreeOption } from '@/lib/pm/pages/types';
+import type { PublicLinkState } from '@/lib/pm/public-links/types';
 import { useTenantApiUrl, useTenantHref } from '@/lib/tenant-context-provider';
 import { Heading } from '@inflect/ui/components/ui/typography';
 
 import { LazyPageHereNow } from '../presence/lazy-here-now';
+import { usePublicLink } from '../public-links/use-public-link';
 import type { CommentBridgeSlot } from './comments/comment-bridge';
 import { PageBodySlot } from './editor/PageBodySlot';
 import { MovePageDialog } from './MovePageDialog';
@@ -45,18 +49,22 @@ import { PAGE_PATHS, usePage, usePageWrites } from './use-pages';
 
 const PageAttachmentsPanel = dynamic(() => import('./attachments/PageAttachmentsPanel').then((m) => m.PageAttachmentsPanel), { ssr: false });
 const PageCommentsPanel = dynamic(() => import('./comments/PageCommentsPanel'), { ssr: false });
+const PublicLinkDialog = dynamic(() => import('../public-links/PublicLinkDialog'), { ssr: false });
 const PageWatchButton = dynamic(() => import('./PageWatchButton').then((m) => m.PageWatchButton), { ssr: false });
 
 export function PageView({
     initialDetail,
     trees,
     canvas,
+    publicLink = null,
     back,
 }: {
     initialDetail: PageDetail;
     trees: readonly PageTreeOption[];
     /** What a canvas offers with work items (A30a). */
     canvas?: CanvasPageItems;
+    /** Its public link and whether the reader may make one (8.4e); null where there is nothing to say of one. */
+    publicLink?: PublicLinkState | null;
     /** The page's back affordance: where the reader came from, else its tree. */
     back?: { smart: true };
 }) {
@@ -74,6 +82,8 @@ export function PageView({
     const [comments] = useState<CommentBridgeSlot>(() => ({}));
     // The page's own connection while it is open, whose awareness says who is here (A28c).
     const [connection, setConnection] = useState<HocuspocusProvider | null>(null);
+    const share = usePublicLink({ pageId: page.id }, publicLink);
+    const [sharing, setSharing] = useState(false);
     const tree = treeKeyOf(scope);
     const treeHref = scope.kind === 'project' ? tenantHref(`/pm/projects/${encodeURIComponent(scope.keyPrefix)}/pages`) : tenantHref('/pm/pages');
 
@@ -96,10 +106,11 @@ export function PageView({
             breadcrumbs={breadcrumbs}
             title={page.title}
             meta={
-                (scope.kind === 'project' && (scope.archived || scope.isPrivate)) || connection ? (
+                (scope.kind === 'project' && (scope.archived || scope.isPrivate)) || connection || share.link ? (
                     <span className="flex flex-wrap items-center gap-tight">
                         {scope.kind === 'project' && scope.isPrivate && <PrivateMark />}
                         {scope.kind === 'project' && scope.archived && <span className="text-xs text-content-muted">{t('archived')}</span>}
+                        {share.link && <span className="text-xs text-content-warning">{share.label}</span>}
                         {connection && <LazyPageHereNow provider={connection} />}
                     </span>
                 ) : undefined
@@ -120,6 +131,11 @@ export function PageView({
                                 <Button variant="secondary" text={t('tree.move')} onClick={() => setMoving(page)} />
                             </OverflowAction>
                         </>
+                    )}
+                    {share.shown && (
+                        <OverflowAction label={share.action} onSelect={() => setSharing(true)}>
+                            <Button variant="secondary" text={share.action} aria-haspopup="dialog" onClick={() => setSharing(true)} />
+                        </OverflowAction>
                     )}
                     <OverflowAction label={t('versions.heading')} href={versionsHref}>
                         <Link href={versionsHref} prefetch={false} className={buttonVariants({ variant: 'secondary' })}>
@@ -177,6 +193,7 @@ export function PageView({
                 <PageCommentsPanel key={page.id} pageId={page.id} projectId={page.projectId} bridge={page.kind === 'CANVAS' ? null : comments} files={detail.files === true} />
             </section>
             <PageTitleDialog target={titleTarget} onClose={() => setTitleTarget(null)} />
+            {sharing && <PublicLinkDialog of="page" name={page.title} control={share} onClose={() => setSharing(false)} />}
             <MovePageDialog page={moving} trees={trees} onClose={() => setMoving(null)} />
         </EntityDetailLayout>
     );
