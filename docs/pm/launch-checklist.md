@@ -16,12 +16,13 @@ into "Today", in the same pull request as the work or in one of its own.
 
 What still stands between today and the launch:
 
-1. The owner's decisions in part 2. The first is how the module is sold.
-2. Guests, links for outsiders and selling, which are not finished (part 3).
+1. What the owner has still to decide in part 2: the price and the monthly limit first.
+2. Guests and selling, which are not built (part 3).
 3. Five checks that need a person: a restore, a screen reader, a walk in a browser,
    an outside penetration test, and one real run of each connection (parts 1 and 5).
 4. A second copy of uploaded files, and of the key that opens encrypted text.
-5. A support address, a status page and a price page. There is none of them.
+5. A support address, a status page and a price page. How the first two are set up is
+   decided; there is none of the three yet.
 
 ## Roadmap: what has to happen, in this order
 
@@ -39,15 +40,24 @@ What still stands between today and the launch:
 
 ### 2. What the owner decides
 
-Nothing in part 3 or 7 can be finished without the first four.
+Five answers of 26 December 2026 stand in the
+[module map](../inflect-business/islestone-module.md) as decisions 851 to 855, each as
+recommended. What each of them leaves open:
+
+| Decided | Still open | What waits for it |
+|---|---|---|
+| Sold by the seat, the use of AI in it up to a monthly limit (853) | The price of a seat, the size of the limit | Selling (part 3), the price page |
+| One outside penetration test, after guests and before the launch (854) | The company, the budget | Part 5, and the launch itself |
+| One support address for the whole product, a status page hosted outside our own server (855) | The address, the provider | Part 7 |
+| The runs that test what an agent writes are paid for, once and then every week (851) | Nothing | The scores of H7 |
+| A module may ask a model one question, through one shared door of the Platform (852) | What is kept of a meeting's transcript | Drafted status reports, a hint for similar requests |
+
+Not decided yet. Guests and selling cannot be finished without the first.
 
 | Decision | Recommended | What waits for it |
 |---|---|---|
-| How is it sold, at what price, and is the use of AI in it? | By the seat like the other modules, AI inside a monthly limit | Selling (part 3), the price page |
 | Does a guest from another company cost a seat? | No, up to five for each paid seat | Guests, selling |
 | May somebody outside start a workspace with it alone? | By invitation until after the first customers | The sign-up page |
-| Who does the outside penetration test, when, for how much? | After guests are built, before the launch | Part 5 |
-| Which address answers customers, and who runs the status page? | One address for the whole product; a page hosted outside our own server | Part 7 |
 | May a workspace have it beside CRM or ERP? | Not before the launch | Nothing. It is refused today |
 | May a roadmap or a page be shown to anyone with a link? | Yes, off until a workspace's Owner allows it, always with an end date | The switch of that part |
 | May an agent ever write without somebody's approval? | Yes, off until an Owner allows it for one agent and one tool | One pull request. Without it every write waits for a person |
@@ -57,10 +67,10 @@ Nothing in part 3 or 7 can be finished without the first four.
 
 | What | Proof | Today |
 |---|---|---|
-| A project can be private to the people in it | `tests/integration/pm-project-canary.test.ts` | Every read knows it. Making one private is in work |
-| A roadmap or a page can be shown by a link that ends | Its tests; the link refused after its end | In work |
+| A project can be private to the people in it | `tests/integration/pm-project-canary.test.ts` | Built (8.4c, 8.4d). A project can be made private once every container runs the release before that one |
+| A roadmap or a page can be shown by a link that ends | `tests/integration/pm-public-links.test.ts` | Built (8.4e), and closed until the operator opens it (part 6) |
 | Guests from outside, in the projects they are named in and nowhere else | The permission table, `tests/integration/pm-permission-matrix.test.ts`, with guests in it | Not built |
-| A customer can read the offer, buy, pay, lose a seat and get money back | The offer's page; the Platform's billing tests with this module in them | The offer is in work. Buying is not built |
+| A customer can read the offer, buy, pay, lose a seat and get money back | The offer's page; the Platform's billing tests with this module in them | The offer can be read (8.1a). Buying is not built |
 | One calendar connection for the whole product, not one of the module's own | [deployment.md](../deployment.md), "Calendar sync" | Not built |
 | A guide for every page | `tests/guards/pm-pages-have-guides.test.ts` | Yes. The organization's page "Modules and plans" has none |
 | Guides for moving here from Jira, Linear and Asana | `docs/user/how-to/projects/` | Written |
@@ -80,7 +90,7 @@ and "(H8, …)".
 | H4 | Live editing, uploads | Proved by tests |
 | H5 | Calls to other servers, imports, automation, the public API | Proved by tests. 50,000 rows were imported once by hand |
 | H6 | Agents: hostile text, the stop switch, budgets, nothing private in logs | Proved by tests. One exception is the Platform's: the log line of a slow query shows the start of its values |
-| H7 | A quality score for each thing an agent writes; limits on cost; what an agent wrote is marked | The scores: a model passed the questions of the plan and answer skills on 27 December 2026, so both are open. The limits and the marks are built, and nobody has gone through them as a gate |
+| H7 | A quality score for each thing an agent writes; limits on cost; what an agent wrote is marked | The scores: a model passed the questions of the plan and answer skills on 27 December 2026, so both are open. The paid runs were agreed to (851). The limits and the marks are built, and nobody has gone through them as a gate |
 | H8: load | Scripts and levels, [slos.md](../slos.md), SLO 8 | Ten people at once, every night. How many customers the server must carry at once: nobody has said, so not measured |
 | H8: deletion for good | `tests/integration/pm-workspace-purge.test.ts`; in production `VM check`: `workspace-purge` | Proved by the test, and on 10,000 items by hand. The check: not run in production yet |
 | H8: the rest | The restore (part 1), billing (part 3), the outside test (part 5), a first SOC 2 pass over our own controls | None of them is done; of the SOC 2 pass there is no record |
@@ -114,6 +124,7 @@ says how. What the server has set today: not checked.
 | `PM_CALENDAR_SYNC` | Due dates in Google and Outlook | Google's review of the app, Microsoft's permissions, the register of processors |
 | `PM_SLACK` | Slack | The Slack app, its data agreement, one real run |
 | `PM_STATUS_REPORT_SENDING` | Status reports by email, drafts that start by themselves | One release in every container |
+| `PM_PUBLIC_LINKS` | A roadmap or a page shown to anyone with a link | One release in every container. Each workspace's Owner turns it on for their own |
 | `PM_KNOWLEDGE` | Search by meaning | One free measuring run, and its number in the code (`MIN_SIMILARITY`) |
 | `AI_ASSISTANT_MODULE_ACCESS` | The assistant for people who hold only this module | The daily limit of AI requests looked at |
 
