@@ -12,11 +12,11 @@
  * (5b), a sign-out, and the namespace's one
  * navigation link, Requests (60; 3b, #6237).
  */
-import { getTranslations } from 'next-intl/server';
+import { getLocale, getTranslations } from 'next-intl/server';
 import { LocaleSwitcher } from '@/components/layout/LocaleSwitcher';
 import { NotificationsBell } from '@/components/layout/notifications-bell';
 import { TextLink } from '@/components/ui/text-link';
-import { AUDIT_CLIENT_HELP_URL } from '@/lib/edition/help-links';
+import { auditClientHelpUrl } from '@/lib/edition/help-links';
 import { loadClient } from './load';
 import { SignOutButton } from './SignOutButton';
 
@@ -55,9 +55,10 @@ export default async function ClientLayout({
                     <div className="flex flex-wrap items-center gap-default">
                         <NotificationsBell client />
                         <LocaleSwitcher />
-                        {/* The client's guides on the help site (5b). */}
+                        {/* The client's guides on the help site, in the
+                            language of the page (5b). */}
                         <TextLink
-                            href={AUDIT_CLIENT_HELP_URL}
+                            href={auditClientHelpUrl(await getLocale())}
                             external
                             target="_blank"
                             rel="noopener noreferrer"
