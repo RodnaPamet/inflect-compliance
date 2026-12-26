@@ -1481,8 +1481,8 @@ As built (A4b, projects):
 - **`admin/pm/projects`**: every project, archived ones included, with its
   key prefix and team; create, rename, archive behind a typed confirmation
   (the key prefix, `TypedConfirmModal`) and unarchive, on A2's routes and
-  their keys (`pm_projects.create`, `.edit`, `.archive`). Delete, restore and
-  a key-prefix change stay the API's. The landing page counts live projects.
+  their keys (`pm_projects.create`, `.edit`, `.archive`). Delete and
+  restore came with f5; a key-prefix change stays the API's. The landing page counts live projects.
 - **One create dialog** (`ProjectCreateDialog`): a team, a name and an
   upper-case key prefix; with no team it refuses to submit and links the
   module's Teams settings only when the server handed the link
@@ -7343,6 +7343,48 @@ As built (8.4b, a project can be private and every read knows it), 2026-12-26:
 - **Tests.** `tests/integration/pm-private-projects.test.ts` (the migration, who is in a project, what the
   workspace hears, settings, hours, bells), the canary, `tests/unit/pm/unseen-projects.test.ts`, and one plan
   check more: a page of the bells of fifty people who lost a project, and what they name.
+
+As built (f5, a project is deleted and brought back on a page, and its page leads to its requests), 2026-12-26:
+
+- **Delete.** Settings → Projects has "Delete" beside "Archive", for a live and an archived project, on the
+  key the route always asked (`pm_projects.archive`: Owner and Admin). It types the key prefix, as archiving
+  does, in a dialog with a red button (`TypedConfirmModal`, `tone="danger"`): what goes with a project is
+  more than an undo toast's few seconds can take back (`CLAUDE.md`, Epic 67).
+- **"Deleted".** `GET /pm/projects/deleted` (new, the same key) lists who deleted each project, when, and
+  until when it can come back; "Restore" brings everything back, an archived project as archived. A private
+  project is listed and restored only by whom it would be shown to (`deletedProjectVisibilityWhere`), and
+  the canary asks the list. Somebody who has left is "Former member". What the purge leaves of a project with
+  recorded time is in no list.
+- **Thirty days are thirty days.** `DELETED_DAYS` is one number for the purge, the list and the texts. A
+  restore after them is now a 404, where it worked until the night's purge came: the purge takes a large
+  project in several transactions, so one that is due could come back with half of its items.
+- **What holds a team.** The refusal (409 `TEAM_HAS_PROJECTS`) names the first three projects its reader sees
+  (live, then archived, then deleted ones with their last day), counts the others, and counts the private
+  ones they may not see without a name. When only deleted ones are left, the page says to wait and not what
+  to delete. A team that only purged projects named goes, as before.
+- **No move to another team.** The old sentence said "Move or delete its projects first", and nothing moves
+  one: Islestone's plan left the move out of its first version (`PROJECT_TEAM_FIXED`) and nobody took it up
+  or decided against it. It is not small. Each item holds its project's team, its state's team and its
+  cycle's team by foreign keys that are checked at once, so a project and all its items, deleted ones too,
+  would have to change in one statement; every item writes a row of its history by trigger; states, cycles
+  and labels of the old team are named by id in rules, saved views, dashboards, item templates, import
+  mappings and proposals that wait; and the estimate's unit and the team's working calendar change what the
+  numbers and dates say. The sentence now says that it cannot be done. Whether to build it is the owner's
+  question.
+- **Requests.** A project's page has "Intake" for whoever reads requests, with the number of new ones. The
+  number is read after the page, by the count route with `?projectId=`, so the page waits for nothing; when
+  it cannot be read there is only the link. Under row-level security the count read every request a project
+  ever had, because comparing an enum is not leakproof: 33.5 ms and 892 pages for 20,000 requests with 20 new
+  ones. The partial index `IntakeRequest_waiting` holds the new ones alone, and the query says the status as a
+  literal so that it answers: 0.07 ms and 21 pages. Settings → Intake uses the same count.
+- **The sample project** (8.2) is an ordinary project here too; its texts no longer say that only the API
+  brings it back.
+- **Guides.** Projects, teams, a project and its requests; Modules (it said the process canvas is the only
+  module, and says now who gives and switches off the others, and how records are taken away) and Members (the
+  column of the module's role, and which role follows from the workspace's).
+- **Tests.** `tests/integration/pm-deleted-projects.test.ts`, `tests/rendered/pm-deleted-projects.test.tsx`
+  (English and Bulgarian, with axe), `pm-project-tombstone.test.ts`, `pm-intake.test.ts` (the index and the
+  count), the canary, and the plan check of the queue and the counts.
 
 As built (6.3b, the delegate where people work):
 
