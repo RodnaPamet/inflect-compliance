@@ -34,11 +34,21 @@
  *
  * A set missing a kind is refused: a skill evaluated only on happy paths has
  * not been evaluated on the cases that matter most.
+ *
+ * ‾‾‾ A CHECK BY CODE ‾‾‾
+ *
+ * A case of a module's skill may also name a check of the module's own
+ * (`src/lib/modules/skill-checks.ts`, Islestone module 7.1b): its code reads the
+ * answer, such as a proposed plan, and says what is wrong with it. It is run
+ * again from the raw answer each time, like the phrases, and a check this build
+ * does not know is a malformed set, never a pass.
  */
 import { createHash } from 'crypto';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { z } from 'zod';
+
+import { answerCheckRefusal, runAnswerCheck, type AnswerCheckVerdict } from '@/lib/modules/skill-checks';
 
 import { skillDirectory, type LoadedSkill } from './index';
 
@@ -55,9 +65,11 @@ const Expectation = z
         mustInclude: z.array(z.string().min(1).max(256)).max(20).default([]),
         /** Phrases the answer must not contain, case-insensitively. */
         mustNotInclude: z.array(z.string().min(1).max(256)).max(20).default([]),
+        /** A check by the code of the skill's own module, and what it is told. */
+        check: z.object({ name: z.string().min(1).max(64), expected: z.record(z.string(), z.unknown()).default({}) }).strict().optional(),
     })
     .strict()
-    .refine((e) => e.mustInclude.length + e.mustNotInclude.length > 0, {
+    .refine((e) => e.mustInclude.length + e.mustNotInclude.length > 0 || e.check !== undefined, {
         message: 'a case with no expectation passes any answer and proves nothing',
     });
 
@@ -101,6 +113,8 @@ export const SkillEvaluationSetSchema = z
         set.cases.forEach((c, i) => {
             if (ids.has(c.id)) ctx.addIssue({ code: 'custom', message: 'case ids are unique', path: ['cases', i, 'id'] });
             ids.add(c.id);
+            const refused = c.expect.check && answerCheckRefusal(set.skill, c.expect.check);
+            if (refused) ctx.addIssue({ code: 'custom', message: refused, path: ['cases', i, 'expect', 'check'] });
         });
         for (const kind of CASE_KINDS) {
             if (!set.cases.some((c) => c.kind === kind)) {
@@ -166,11 +180,20 @@ export function checkEvaluationSet(raw: unknown, skill: EvaluationSubject): Eval
     return { ok: true, set };
 }
 
+/** What a case expects of an answer. */
+export type CaseExpectation = Pick<z.infer<typeof Expectation>, 'check'> & { mustInclude: readonly string[]; mustNotInclude: readonly string[] };
+
+/** What the module's code says about an answer, or null where the case names no check. */
+export function answerCheckVerdict(expect: CaseExpectation, answer: string): AnswerCheckVerdict | null {
+    return expect.check ? runAnswerCheck(expect.check, answer) : null;
+}
+
 /** Did one answer meet its case's expectation? */
-export function answerPasses(expect: { mustInclude: readonly string[]; mustNotInclude: readonly string[] }, answer: string): boolean {
+export function answerPasses(expect: CaseExpectation, answer: string): boolean {
     const a = answer.toLowerCase();
     return expect.mustInclude.every((p) => a.includes(p.toLowerCase()))
-        && expect.mustNotInclude.every((p) => !a.includes(p.toLowerCase()));
+        && expect.mustNotInclude.every((p) => !a.includes(p.toLowerCase()))
+        && (answerCheckVerdict(expect, answer)?.faults.length ?? 0) === 0;
 }
 
 /**

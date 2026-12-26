@@ -466,10 +466,21 @@ function assertProfileMemory(input: Parameters<typeof checkProfileMemory>[0], to
  * accepted before it writes anything else: the agent builder registers the
  * agent first and saves its first version after (Inflect Business P11.3c).
  * Throws the save's own refusals, by name; reads and writes nothing. The save
- * still asks everything again, the grants and the skills included.
+ * still asks everything again, the grants and the skills included; the skills can
+ * be asked before it too ({@link checkAgentProfileSkills}).
  */
 export function checkAgentProfileVersionInput(input: AgentProfileVersionInput): void {
     prepareVersion(input);
+}
+
+/**
+ * The skills half of the same question (Islestone module 7.1b): would a save
+ * accept these skills? A read of its own, with the save's own refusals.
+ */
+export async function checkAgentProfileSkills(ctx: RequestContext, refs: readonly ProfileSkillRef[]): Promise<void> {
+    if (refs.length === 0) return;
+    await assertMayManageProfiles(ctx);
+    await runInTenantContext(ctx, (db) => assertSkillsKnownAndWithinBudget(db, ctx, refs));
 }
 
 /** A prepared version's settings in the persona hash's shape (agent personas, Step 2). */
