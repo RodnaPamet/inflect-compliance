@@ -12,11 +12,15 @@
 import { useTranslations } from 'next-intl';
 import { useMemo, useState } from 'react';
 
+import { sightOfRefusedMove } from '@/components/pm/projects/access/access-data';
+import { MoveSightNotice } from '@/components/pm/projects/access/AccessEnds';
+import { useProjectLabel } from '@/components/pm/projects/access/PrivateMark';
 import { SettingsFormModal } from '@/components/pm/settings/SettingsFormModal';
 import { Combobox, type ComboboxOption } from '@/components/ui/combobox';
 import { FormField } from '@/components/ui/form-field';
 import { useToast } from '@/components/ui/hooks';
 import type { PageData, PageTreeKey, PageTreeOption } from '@/lib/pm/pages/types';
+import type { MoveChangesSight } from '@/lib/pm/projects/access';
 
 import { pageRefusal, usePageSearch, usePageWrites } from './use-pages';
 
@@ -32,6 +36,9 @@ export function MovePageDialog({ page, trees, onClose }: { page: PageData | null
     const [parent, setParent] = useState<ComboboxOption | null>(null);
     const [search, setSearch] = useState('');
 
+    /** The server's question: the move changes who sees the page (8.4d). Another place asks anew. */
+    const [sight, setSight] = useState<MoveChangesSight | null>(null);
+
     const [shown, setShown] = useState<PageData | null>(null);
     if (page !== shown) {
         setShown(page);
@@ -39,12 +46,14 @@ export function MovePageDialog({ page, trees, onClose }: { page: PageData | null
             setTreeKey(keyOf(page.projectId ? { kind: 'project', projectId: page.projectId } : WORKSPACE));
             setParent(null);
             setSearch('');
+            setSight(null);
         }
     }
 
     const tree = trees.find((t) => keyOf(t.key) === treeKey)?.key ?? WORKSPACE;
     const found = usePageSearch(search, tree).data?.pages;
-    const treeOptions: ComboboxOption[] = trees.map((t) => ({ value: keyOf(t.key), label: t.label }));
+    const labelOf = useProjectLabel();
+    const treeOptions: ComboboxOption[] = trees.map((t) => ({ value: keyOf(t.key), label: t.project ? labelOf(t.project) : t.label }));
     const pageId = page?.id;
     const parentOptions = useMemo<ComboboxOption[]>(
         () => [{ value: TOP_LEVEL, label: tMove('topLevel') }, ...(found ?? []).filter((p) => p.id !== pageId).map((p) => ({ value: p.id, label: p.title }))],
@@ -57,11 +66,14 @@ export function MovePageDialog({ page, trees, onClose }: { page: PageData | null
             await writes.move(page, {
                 projectId: tree.kind === 'project' ? tree.projectId : null,
                 parentId: parent && parent.value !== TOP_LEVEL ? parent.value : null,
+                ...(sight ? { confirmWhoSees: true } : {}),
             });
             toast.success(tMove('moved', { title: page.title }));
             return null;
         } catch (err) {
-            return pageRefusal(err, tMove('failed'));
+            const asked = sightOfRefusedMove(err);
+            if (asked) setSight(asked);
+            return asked ? '' : pageRefusal(err, tMove('failed'));
         }
     };
 
@@ -71,7 +83,7 @@ export function MovePageDialog({ page, trees, onClose }: { page: PageData | null
             onOpenChange={(o) => !o && onClose()}
             title={tMove('title', { title: page?.title ?? '' })}
             description={tMove('description')}
-            submitLabel={tMove('submit')}
+            submitLabel={sight ? tMove('submitAnyway') : tMove('submit')}
             onSubmit={submit}
         >
             <FormField label={tMove('tree')}>
@@ -82,6 +94,7 @@ export function MovePageDialog({ page, trees, onClose }: { page: PageData | null
                         if (!o) return;
                         setTreeKey(o.value);
                         setParent(null);
+                        setSight(null);
                     }}
                     options={treeOptions}
                     caret
@@ -98,6 +111,7 @@ export function MovePageDialog({ page, trees, onClose }: { page: PageData | null
                     caret
                 />
             </FormField>
+            {sight && <MoveSightNotice sight={sight} />}
         </SettingsFormModal>
     );
 }

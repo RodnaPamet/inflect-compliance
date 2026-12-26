@@ -15,6 +15,8 @@ export interface DeletedProjectData {
     id: string;
     name: string;
     keyPrefix: string;
+    /** It was private, and is again once restored, to the same people (8.4d). */
+    isPrivate: boolean;
     deletedAt: string;
     /** Who deleted it: their name, or their address when they gave none; null once they are no longer in the workspace. */
     deletedBy: string | null;
