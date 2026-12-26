@@ -6,7 +6,6 @@
  * link to its own page, the status of a rule and of an execution, and the
  * address parameter that opens a record's sheet.
  */
-import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { useCallback } from 'react';
@@ -15,39 +14,15 @@ import { StatusBadge } from '@/components/ui/status-badge';
 import { AUTOMATION_PAGES, type AutomationExecutionStatusName } from '@/lib/pm/automation/types';
 import { useTenantHref } from '@/lib/tenant-context-provider';
 
+import { SectionTabs } from '../SectionTabs';
 import type { RuleStatusKey } from './rule-words';
 
 /** The three tabs as links, the current one marked. */
 export function AutomationsTabs() {
     const t = useTranslations('modules.pm.automations.tabs');
     const tenantHref = useTenantHref();
-    const pathname = usePathname();
-    const tabs = [
-        { key: 'rules', href: tenantHref(AUTOMATION_PAGES.rules) },
-        { key: 'executions', href: tenantHref(AUTOMATION_PAGES.executions) },
-        { key: 'analytics', href: tenantHref(AUTOMATION_PAGES.analytics) },
-    ] as const;
-    return (
-        <nav aria-label={t('label')} className="flex gap-tight border-b border-border-subtle" data-testid="pm-automations-tabs">
-            {tabs.map((tab) => {
-                const current = pathname === tab.href;
-                return (
-                    <Link
-                        key={tab.key}
-                        href={tab.href}
-                        aria-current={current ? 'page' : undefined}
-                        className={
-                            current
-                                ? 'border-b-2 border-[var(--brand-default)] px-3 py-2 text-sm font-medium text-content-emphasis'
-                                : 'border-b-2 border-transparent px-3 py-2 text-sm text-content-muted hover:text-content-emphasis'
-                        }
-                    >
-                        {t(tab.key)}
-                    </Link>
-                );
-            })}
-        </nav>
-    );
+    const tabs = (['rules', 'executions', 'analytics'] as const).map((key) => ({ href: tenantHref(AUTOMATION_PAGES[key]), text: t(key) }));
+    return <SectionTabs label={t('label')} tabs={tabs} testId="pm-automations-tabs" />;
 }
 
 const RULE_VARIANT = { held: 'warning', DRAFT: 'neutral', ENABLED: 'success', DISABLED: 'neutral', ARCHIVED: 'neutral' } as const satisfies Record<RuleStatusKey, string>;
