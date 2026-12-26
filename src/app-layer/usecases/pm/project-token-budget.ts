@@ -26,6 +26,8 @@ import { ConflictError, notFound } from '@/lib/errors/types';
 import type { ModuleRunUse } from '@/lib/modules/agent-run-types';
 import { runInPmContext, runInPmReadContext } from '@/lib/pm/db-context';
 
+import { auditWords } from './audit-words';
+
 /** The budget, and what the project's runs of this month (UTC) used and may still use. */
 export async function getProjectTokenBudget(ctx: RequestContext, projectId: string): Promise<{ budget: number | null } & ModuleRunUse> {
     await assertCanEditProject(ctx, projectId);
@@ -48,11 +50,12 @@ export async function setProjectTokenBudget(ctx: RequestContext, projectId: stri
         if (project.archivedAt) throw new ConflictError('The project is archived.', { reason: 'PROJECT_ARCHIVED' });
         if (project.agentMonthlyTokenBudget === budget) return { budget };
         await ProjectRepository.setAgentBudget(db, ctx, projectId, budget);
+        const say = await auditWords(db, ctx, projectId);
         await logEvent(db, ctx, {
             action: 'PROJECT_UPDATED',
             entityType: 'Project',
             entityId: projectId,
-            details: `${budget === null ? 'Removed' : 'Set'} the monthly token budget of agents on project ${project.name}`,
+            details: `${budget === null ? 'Removed' : 'Set'} the monthly token budget of agents on project ${say(project.name)}`,
             detailsJson: { category: 'entity_lifecycle', entityName: 'Project', operation: 'updated', changedFields: ['agentMonthlyTokenBudget'] },
             metadata: { previousBudget: project.agentMonthlyTokenBudget, budget },
         });

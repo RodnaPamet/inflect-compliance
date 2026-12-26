@@ -7451,6 +7451,60 @@ As built (8.5, on a phone), 2026-12-26:
   AA asks; wider, it would take the taps of the tab beneath it) and the seven day cells of a time-off form
   (40 px at 360).
 
+As built (8.4c, what the Platform shows of a private project), 2026-12-26:
+
+- **One question, asked by the Platform of the module.** `src/lib/modules/pm/record-scopes.ts` is PM's
+  declared hook (registry `record-scopes.ts`, contract `record-scope-types.ts`, a reviewed seam):
+  `hiddenFrom` answers the projects a reader may not see, `placeOf` where a proposal belongs. Its one reader
+  is `usecases/module-record-visibility.ts`, and `tests/guards/module-record-visibility-readers.test.ts` holds
+  that every server file that reads runs, proposals or the decision log asks it, or is named with a reason.
+- **With nothing private nothing changes:** one read of the empty index in a workspace with the module, none in
+  one without, and every query and answer is the one it was. The columns ship filled by nobody's action.
+- **The queue of proposals.** `AgentProposal.moduleRecordId` and `moduleScopeId` are written with the proposal,
+  from its payload, while the item is held `FOR SHARE`, and move with the item (`moveModuleProposals`). So a
+  proposal is where its item is NOW. An item that would stand beneath another goes where that one is, whose
+  title it quotes. A row without the project (every one written before this release) is shown, once a project is
+  private, to those who see every project. Nobody can approve, reject or audit what they do not see: 404.
+- **`reliedOn`.** A plan is read again for each reader (`plansShown`, the action's `shownTo`): an item they may
+  not see is a line that says so. A drafted answer did that since 7.8a. The quarantine page prints a payload
+  whole, so there both are what the review would show of them, once something is closed to the reader.
+- **Runs.** `WorkflowRun.sourceModule` and `moduleScopeId` say what a run was started about. The trigger that
+  names the module's run writes them, so a run started by an older container has them too, and the migration
+  fills in the runs whose request is still there. They never change: a run stays with the people of the project
+  it read, wherever its item goes. **A run about a private project is hidden whole**: the list, its page, steps,
+  stream, checkpoint, decisions and files, the decision log, and everything it proposed, a risk for the
+  workspace's register as well. Nobody outside resumes or stops it; the kill switch and an agent's suspension
+  still stop it. Hiding parts would have needed to find a project's words in a model's text.
+- **What an agent reads in a run** (`RequestContext.agentRun`, set by `executeFrom` for every segment): every open
+  project, and of the private ones the one the run is about, for whomever it works, an Owner and the workspace
+  itself as well. So nothing of a private project is in a run its people are not the readers of. The assistant
+  is no run: it reads as whoever asks, keeps no conversation, and its one row a turn shows its text to them alone.
+- **After the run** nothing of it goes into the agent's memory, nor its text to Microsoft Agent 365.
+- **The audit log.** New entries about a private project name keys and ids, and `[private]` where a name stood
+  (`usecases/pm/audit-words.ts`, some 100 places in 23 files). `tests/guards/pm-audit-words.test.ts` reads every
+  `logEvent` of the module and every write the Platform keeps the values of. The log's page, export and stream are
+  as they were. An entry about an item of a private project also leaves out the state, goal, cycle or type it
+  names, because they say what the work is; an entry about the team's or the workspace's own record keeps them.
+  A failed approval's error is its code.
+- **Purge.** A private project that a run or a proposal still names leaves a tombstone, as one with hours does:
+  without the row nobody could say any more that it was private.
+- **Not hidden, on purpose.** Numbers that name no record: an agent's month, the governance reports, runs in
+  flight, the review-quality figures. The quarantine bell names the agent alone, and goes to whom it went.
+- **Known limits.** In a workspace that gave the module up, its runs about private projects are shown to nobody,
+  but a risk or a finding such a run proposed is shown to that register's reviewers. A receipt that a customer's
+  own proxy submitted holds what the proxy wrote. A key whose list names a private project may quote it in the
+  words of what it proposes elsewhere, as a person may.
+- **8.4d must know.** Its writes (private on and off, people in and out) say names through `auditWords`. Its
+  dialog says: "Entries the audit log already holds keep the names they were written with. From now on, new
+  entries about this project name only keys and ids." When a workspace's first project becomes private, proposals
+  older than this release leave the queue of everybody but those who see every project. What an agent or the
+  assistant answered while the project was open stays with whoever asked. The user guides of the queue and of the
+  runs say nothing of private projects yet, as nobody can make one.
+- **Tests.** The canary asks the Platform's pages too (the queue, a proposal, the second look, runs, a run, its
+  steps, stream, checkpoint, files and decisions, the bell, the audit log), as an Admin, a Member and a key
+  outside, and the insider and the Owner, who must see all of it; its marked project is private before its first
+  record, so the audit log is read whole. `tests/integration/module-record-visibility.test.ts` holds the rest.
+
 As built (6.3b, the delegate where people work):
 
 - **On the item's page.** "Delegate" stands beside the assignee: whoever may hand work over picks

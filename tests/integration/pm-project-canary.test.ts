@@ -14,8 +14,12 @@
  *     limited key's and an agent's;
  *   - every kind of live notice, a calendar's events, a link's preview in Slack, and
  *     the live editing of a page;
- *   - and what writes to people (bells, emails, the reminders, the daily digest) is
- *     made to speak of both projects by the Owner and by the jobs.
+ *   - what writes to people (bells, emails, the reminders, the daily digest) is made
+ *     to speak of both projects by the Owner and by the jobs;
+ *   - and the Platform's own pages that show something of a module (8.4c): the queue
+ *     of what agents proposed, the runs of agents, the AI decision log, the bell and
+ *     the audit log. Their readers need a role in the workspace and none in the
+ *     module, so there the Member and the insider are given the Admin's.
  *
  * Numbers hold no word, so those are compared: the two projects are built alike.
  *
@@ -32,10 +36,10 @@
  * another project or to none. Somebody who IS in it asks too, and has to be told of
  * it wherever they are told of the open one.
  *
- * NOT ASKED HERE: what Platform shows of the module on its own pages (the queue of
- * proposals, agents' runs, the bell, the audit log: rows 1 to 3, 7 and 8 of the
- * plan's 4.1 C), and search by meaning, which needs an index
- * (`pm-find-related.test.ts` and `pm-knowledge-index.test.ts` hold its scopes).
+ * NOT ASKED HERE: search by meaning, which needs an index (`pm-find-related.test.ts`
+ * and `pm-knowledge-index.test.ts` hold its scopes), and what the audit log holds from
+ * before a project was private, which nothing can change: the marked one is private
+ * before its first record, and only later loses its people.
  */
 const mockSession = jest.fn();
 jest.mock('@/lib/auth', () => ({ __esModule: true, ...jest.requireActual('@/lib/auth'), getSessionOrThrow: (...a: unknown[]) => mockSession(...a) }));
@@ -51,6 +55,15 @@ import { NextRequest } from 'next/server';
 
 import { buildTenantSystemJobContext } from '@/app-layer/context-system';
 import type { RequestContext } from '@/app-layer/types';
+import { buildProposalDiffs } from '@/app-layer/usecases/agent-proposal-diff';
+import { listSampleAuditsForReview } from '@/app-layer/usecases/agent-proposal-sample-audit';
+import { approveAgentProposal, bulkRejectAgentProposals, countAgentProposalsAwaitingReview, getAgentProposal, listAgentProposals, listQuarantinedAgentProposals, rejectAgentProposal } from '@/app-layer/usecases/agent-proposals';
+import { listRunCodeFiles } from '@/app-layer/usecases/agent-run-code';
+import { readAiDecisionPage } from '@/app-layer/usecases/ai-decision-log';
+import { createApiKey } from '@/app-layer/usecases/api-keys';
+import { listAuditLogPage } from '@/app-layer/usecases/auditLog';
+import { UNSAID } from '@/app-layer/usecases/pm/audit-words';
+import { finishBellsOfProject } from '@/app-layer/usecases/pm/bell-projects';
 import { ringAssigned, ringRuleHeld, ringWaitingOn, ringWebhookHeld, sendAutomationNotice } from '@/app-layer/usecases/pm/bells';
 import { generateDesiredEvents } from '@/app-layer/usecases/pm/calendar-sync-run';
 import { openChangeNoticeStream } from '@/app-layer/usecases/pm/change-notice-stream';
@@ -65,6 +78,7 @@ import { assignWorkItem, createWorkItem, setWorkItemState, setWorkItemWaitingOn 
 import { addComment, addWatcher } from '@/app-layer/usecases/pm/work-item-collab';
 import { remindWorkspaceDueItems, remindWorkspaceDueReviews } from '@/app-layer/usecases/pm/work-item-due';
 import { listPmMembers } from '@/app-layer/usecases/pm/work-item-views';
+import { abortWorkflowRun, resumeWorkflowRun } from '@/app-layer/usecases/workflow-runs';
 import { PM_AGENT_TOOLS, PM_PERSON_TOOLS } from '@/lib/modules/pm/agent-tools';
 import { PM_API_KEY_SCOPES } from '@/lib/modules/pm/contract/api-keys';
 import { emailChoicesFor, PREFERENCE_TYPES } from '@/lib/modules/pm/notification-preferences';
@@ -75,7 +89,7 @@ import { CHANGE_NOTICE_KINDS } from '@/lib/pm/live/notice-schema';
 import { prismaTestClient } from '../helpers/db';
 import { NOTICES, NOTICES_OF_ANY_PROJECT, NUMBERS, ONLY_THE_ID, QUERIES, SAYS_NOTHING, TOOL_ARGS, TOOLS_ONLY_THE_ID, TOOLS_SAY_NOTHING, type OnlyTheId } from '../helpers/pm-canary-asks';
 import { CANARY_RECORDS, CANARY_RECORDS_BY_ID } from '../helpers/pm-canary-records';
-import { MARK, PLAIN, PmCanaryWorld, type CanaryIds, type CanaryPerson } from '../helpers/pm-canary-world';
+import { MARK, MARK_PREFIX, PLAIN, PmCanaryWorld, type CanaryIds, type CanaryPerson } from '../helpers/pm-canary-world';
 import { isPublicApiRow, MATRIX, type MatrixRow } from '../helpers/pm-permission-table';
 import { readPdf } from '../helpers/read-pdf';
 import { DB_AVAILABLE } from './db-helper';
@@ -133,6 +147,8 @@ describeFn('the canary: a project nobody asking may see', () => {
                 if (found.length === 0) without.push(`${model} (${name})`);
                 for (const { id } of found) if (typeof id === 'string') recordsOf[name].set(id, model);
             }
+            // The Platform's own rows about it: a run, what it decided and what it proposed.
+            for (const [id, model] of [['runId', 'WorkflowRun'], ['decisionId', 'AiDecisionLog'], ['commentProposalId', 'AgentProposal'], ['riskProposalId', 'AgentProposal']] as const) recordsOf[name].set(ids[id]!, model);
         }
         for (const who of Object.keys(w.users) as CanaryPerson[]) {
             const row = await prisma.userSession.create({ data: { sessionId: `${who}-${randomUUID()}`, userId: w.users[who], expiresAt: new Date(Date.now() + 86_400_000) } });
@@ -180,7 +196,7 @@ describeFn('the canary: a project nobody asking may see', () => {
         return [...out.values()];
     }
 
-    /** One GET, answered by its own route: what its body says, a PDF's as its text. */
+    /** One GET, answered by its own route: what its body says, a PDF's as its text. A route of the Platform's is named from the module's (`../agent-runs`). */
     async function get(route: string, at: string, params: Record<string, string>, headers: Record<string, string> = {}): Promise<{ status: number; head: string; body: string }> {
         const handler = ((await import(path.join(process.cwd(), 'src/app/api/t/[tenantSlug]/pm', route, 'route.ts'))) as Record<string, Handler>).GET!;
         const leave = new AbortController();
@@ -188,11 +204,24 @@ describeFn('the canary: a project nobody asking may see', () => {
         const res = await handler(req, { params: Promise.resolve({ tenantSlug: w.tenantId, ...params }) });
         const type = res.headers.get('content-type') ?? '';
         let body = '';
-        if (type.includes('event-stream')) await res.body?.cancel().catch(() => undefined);
+        if (type.includes('event-stream')) body = await begun(res);
         else if (type.includes('pdf')) body = (await readPdf(new Uint8Array(await res.arrayBuffer()))).text;
         else body = Buffer.from(await res.arrayBuffer()).toString('utf8');
         leave.abort();
         return { status: res.status, head: [...res.headers.values()].join('\n'), body };
+    }
+
+    /** What a stream says at once, before it waits for something to happen. */
+    async function begun(res: Response): Promise<string> {
+        const reader = res.body!.getReader();
+        let text = '';
+        for (;;) {
+            const next = await Promise.race([reader.read(), new Promise<null>((stop) => { setTimeout(() => stop(null), 100); })]);
+            if (next === null || next.done) break;
+            text += Buffer.from(next.value).toString('utf8');
+        }
+        await reader.cancel().catch(() => undefined);
+        return text;
     }
 
     async function ask({ route }: MatrixRow, address: ReturnType<typeof addressesOf>[number], headers: Record<string, string>): Promise<Answer> {
@@ -392,5 +421,154 @@ describeFn('the canary: a project nobody asking may see', () => {
         expect(await names(undefined)).toEqual(await names(w.open.projectId));
         // Whoever may not see the project may not ask for its people either.
         await expect(listPmMembers(w.as('member'), { projectId: w.marked.projectId! })).rejects.toMatchObject({ status: 404 });
+    });
+
+    // ─── The Platform's own pages (8.4c) ────────────────────────────────────
+
+    /** Who opens them: the workspace's Admin role, whatever theirs is in the module. */
+    const ADMINS = ['admin', 'member', 'insider'] as const;
+    const asAdmin = (who: CanaryPerson) => w.as(who, who === 'owner' ? 'OWNER' : 'ADMIN');
+    /** What each route shows a person of a module, with the ids it is asked by. */
+    const PLATFORM: ReadonlyArray<readonly [route: string, asked?: (ids: CanaryIds) => string]> = [
+        ['../agent-proposals'],
+        ['../agent-proposals/sample-audits'],
+        ['../agent-runs'],
+        ['../agent-runs/[id]', (ids) => ids.runId!],
+        ['../agent-runs/[id]/steps', (ids) => ids.runId!],
+        ['../agent-runs/[id]/checkpoint', (ids) => ids.runId!],
+        ['../agent-runs/[id]/decisions', (ids) => ids.runId!],
+        ['../agent-runs/[id]/stream', (ids) => ids.runId!],
+        ['../notifications'],
+    ];
+    /** What is read on a page and by no route: the same readers the pages call. */
+    const PAGES: Readonly<Record<string, (ctx: RequestContext, ids: CanaryIds) => Promise<unknown>>> = {
+        'the queue, as it is reviewed': async (ctx) => {
+            const rows = await listAgentProposals(ctx);
+            // The page sends no browser the stored payload, only what the review makes of it for this reader.
+            return [rows.map(({ payloadJson: _kept, ...row }) => row), [...(await buildProposalDiffs(ctx, rows))]];
+        },
+        'a proposal': (ctx, ids) => getAgentProposal(ctx, ids.commentProposalId!),
+        'what a run proposed for a register': (ctx, ids) => getAgentProposal(ctx, ids.riskProposalId!),
+        'the files of a run': async (ctx, ids) => [ids.runId, await listRunCodeFiles(ctx, ids.runId!)],
+        // Printed whole there, so its payload is read here too.
+        'the quarantine': listQuarantinedAgentProposals,
+        'the second look': listSampleAuditsForReview,
+        'the AI decision log': readAiDecisionPage,
+    };
+    const OF_ONE = ['a proposal', 'what a run proposed for a register', 'the files of a run'];
+
+    interface Shown { readonly page: string; readonly status: number; readonly marked: readonly string[]; readonly plain: boolean; readonly ofMarked: boolean }
+
+    /** Every page of the Platform, as somebody signed in with the workspace's Admin role (the Owner with theirs), or as a key. */
+    async function readPlatform(who: CanaryPerson | { key: string }): Promise<Shown[]> {
+        const shown: Shown[] = [];
+        if (typeof who === 'string') signIn(who);
+        else mockSession.mockRejectedValue(new Error('a key was not read as a key'));
+        for (const [route, asked] of PLATFORM)
+            for (const [ids, ofMarked] of asked ? ([[w.marked, true], [w.open, false]] as const) : ([[w.open, false]] as const)) {
+                const id = asked?.(ids) ?? '';
+                const at = route.replace('[id]', id);
+                const { status, body } = await get(route, at, id ? { id } : {}, typeof who === 'string' ? {} : { authorization: `Bearer ${who.key}` });
+                shown.push({ page: route, status, ofMarked, ...said(body, at) });
+            }
+        if (typeof who !== 'string') return shown;
+        for (const [page, read] of Object.entries(PAGES))
+            for (const [ids, ofMarked] of OF_ONE.includes(page) ? ([[w.marked, true], [w.open, false]] as const) : ([[w.open, false]] as const)) {
+                const answer = await read(asAdmin(who), ids).then((out) => ({ status: 200, body: JSON.stringify(out) }), (err: { status?: number }) => ({ status: err.status ?? 500, body: String(err) }));
+                shown.push({ page, status: answer.status, ofMarked, ...said(answer.body, '') });
+            }
+        return shown;
+    }
+
+    describe("the Platform's pages", () => {
+        let platformKey = '';
+        beforeAll(async () => {
+            await prisma.tenantMembership.updateMany({ where: { tenantId: w.tenantId, userId: { in: ADMINS.map((who) => w.users[who]) } }, data: { role: 'ADMIN' } });
+            platformKey = (await createApiKey(w.as('owner'), { name: 'canary of the workspace', scopes: ['*', ...PM_API_KEY_SCOPES], moduleLimits: { PM: { projectIds: null } } } as never)).plaintext;
+            for (const [ids, word] of [[w.marked, MARK], [w.open, PLAIN]] as const) {
+                await prisma.agentProposalSampleAudit.create({ data: { tenantId: w.tenantId, proposalId: ids.commentProposalId!, samplingEpoch: 'canary' } });
+                // Whoever is in it is told by the bell, as they are of the open one.
+                for (const [from, to] of [['owner', 'insider'], ['insider', 'owner']] as const) await addComment(w.as(from), ids.workItemId!, { body: w.telling(`${word} for one of its people`, w.users[to]) } as never);
+            }
+            // The open project's plan, held back by the content check: its payload still names what its agent had read.
+            const { id: _id, ...plan } = await prisma.agentProposal.findUniqueOrThrow({ where: { id: w.shared.planProposalId! } });
+            await prisma.agentProposal.create({ data: { ...plan, status: 'QUARANTINED' } as never });
+            // What 8.4d's act does to the bells of whoever loses the project (row 7).
+            await finishBellsOfProject(w.as('owner'), w.marked.projectId!, [w.users.admin, w.users.member, w.users.viewer]);
+        });
+
+        it('say nothing of it to an Admin, a Member and a key outside, and everything to whoever is in it', async () => {
+            const read = { owner: await readPlatform('owner'), insider: await readPlatform('insider'), admin: await readPlatform('admin'), member: await readPlatform('member'), key: await readPlatform({ key: platformKey }) };
+            const lines = (shown: readonly Shown[]) => shown.map((a) => `${a.page} -> ${a.status}, ${a.marked.slice(0, 3).join(', ')}`);
+
+            for (const who of ['admin', 'member', 'key'] as const) {
+                expect({ who, told: lines(read[who].filter((a) => a.marked.length > 0)) }).toEqual({ who, told: [] });
+                expect({ who, opened: lines(read[who].filter((a) => a.ofMarked && a.status !== 404 && a.status !== 403)) }).toEqual({ who, opened: [] });
+            }
+            // Teeth: all of them speak of the open project to the same people, and of both to whoever may see both.
+            const silent = (shown: readonly Shown[], says: (a: Shown) => boolean) => [...new Set(shown.map((a) => a.page))].filter((page) => !shown.some((a) => a.page === page && a.status === 200 && says(a)));
+            expect(silent(read.admin, (a) => a.plain)).toEqual([]);
+            expect(silent(read.member, (a) => a.plain)).toEqual([]);
+            // No key may hold the register of agents, which the second look and a run's decisions ask for, and the bell is a person's.
+            expect(silent(read.key, (a) => a.plain)).toEqual(['../agent-proposals/sample-audits', '../agent-runs/[id]/decisions', '../notifications']);
+            for (const who of ['owner', 'insider'] as const) {
+                expect({ who, silent: silent(read[who], (a) => a.plain) }).toEqual({ who, silent: [] });
+                expect({ who, silent: silent(read[who], (a) => a.marked.length > 0) }).toEqual({ who, silent: [] });
+            }
+        });
+
+        it('count without it, and leave it to whoever is in it to decide', async () => {
+            const waiting = async (who: CanaryPerson) => countAgentProposalsAwaitingReview(asAdmin(who));
+            // Of each project a new item and a plan (the job's rows), a comment and a risk; and the open one's own plan.
+            expect([await waiting('owner'), await waiting('insider'), await waiting('admin'), await waiting('member')]).toEqual([9, 9, 5, 5]);
+
+            const { commentProposalId, riskProposalId, runId } = w.marked as Record<string, string>;
+            for (const who of ['admin', 'member'] as const) {
+                const refused = await Promise.allSettled([
+                    approveAgentProposal(asAdmin(who), commentProposalId!), rejectAgentProposal(asAdmin(who), commentProposalId!), approveAgentProposal(asAdmin(who), riskProposalId!), rejectAgentProposal(asAdmin(who), riskProposalId!),
+                    resumeWorkflowRun(asAdmin(who), runId!), abortWorkflowRun(asAdmin(who), runId!),
+                ]);
+                expect(refused.map((r) => r.status === 'rejected' && (r.reason as { status?: number }).status)).toEqual([404, 404, 404, 404, 404, 404]);
+                const all = await bulkRejectAgentProposals(asAdmin(who), [commentProposalId!, riskProposalId!] as never);
+                expect(JSON.stringify(all)).toContain('NOT_FOUND');
+            }
+            expect(await prisma.agentProposal.count({ where: { id: { in: [commentProposalId!, riskProposalId!] }, status: 'PENDING' } })).toBe(2);
+            expect(await prisma.workflowRun.findUniqueOrThrow({ where: { id: runId! }, select: { status: true } })).toEqual({ status: 'AWAITING_APPROVAL' });
+
+            await rejectAgentProposal(asAdmin('insider'), commentProposalId!);
+            expect(await prisma.agentProposal.findUniqueOrThrow({ where: { id: commentProposalId! }, select: { status: true } })).toEqual({ status: 'REJECTED' });
+        });
+
+        it('a plan of an open project does not name what its agent read in it', async () => {
+            const lines = async (who: CanaryPerson) => {
+                const ctx = asAdmin(who);
+                return JSON.stringify([...(await buildProposalDiffs(ctx, [await getAgentProposal(ctx, w.shared.planProposalId!)]))]);
+            };
+            for (const who of ['admin', 'member'] as const) expect(said(await lines(who), '')).toEqual({ marked: [], plain: true });
+            for (const who of ['owner', 'insider'] as const) expect(said(await lines(who), '').marked.length).toBeGreaterThan(0);
+        });
+    });
+
+    it('the audit log names it by its keys and ids alone, from the day it is private, whatever is done in it', async () => {
+        for (const ids of [w.open, w.marked]) await w.changeEverything(ids);
+        const rows = await prisma.auditLog.findMany({ where: { tenantId: w.tenantId }, orderBy: { createdAt: 'asc' } });
+        const text = (row: (typeof rows)[number]) => [row.details, JSON.stringify(row.detailsJson), JSON.stringify(row.diffJson), JSON.stringify(row.metadataJson)].join('\n');
+        const act = (row: (typeof rows)[number]) => `${row.entity} ${row.action}`;
+
+        // Its key is said in capitals, and a key may be: only the word itself is a name.
+        const since = rows.filter((row) => row.createdAt > w.closedAt);
+        expect(since.filter((row) => text(row).includes(MARK)).map((row) => `${act(row)}: ${text(row).slice(0, 200)}`)).toEqual([]);
+        // Teeth: whatever names something of the open project says of the marked one that it names nothing.
+        const named = new Set(rows.filter((row) => text(row).includes(PLAIN)).map(act));
+        const unsaid = new Set(since.filter((row) => text(row).includes(UNSAID)).map(act));
+        // But its own first entry, from the moment before the world made it private.
+        expect([...named].filter((a) => !unsaid.has(a)).sort()).toEqual(['Project PROJECT_CREATED']);
+        expect(named.size).toBeGreaterThan(40);
+        // And so it is read, on its page and by its route, by whoever reads the workspace's log.
+        signIn('admin');
+        const { status, body } = await get('../audit-log', '../audit-log', {});
+        const page = JSON.stringify((await listAuditLogPage(asAdmin('admin'))).rows);
+        for (const read of [body, page]) expect([read.includes(MARK), read.includes(MARK_PREFIX), read.includes(UNSAID)]).toEqual([false, true, true]);
+        expect(status).toBe(200);
     });
 });

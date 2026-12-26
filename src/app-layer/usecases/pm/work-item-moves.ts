@@ -26,6 +26,7 @@ import type { WorkflowStateCategory } from '@prisma/client';
 
 import { logEvent } from '@/app-layer/events/audit';
 import type { RequestContext } from '@/app-layer/types';
+import { moveModuleProposals } from '@/app-layer/usecases/module-agent-proposals';
 import { formatKey } from '@/app-layer/domain/pm/work-item-key';
 import { checkWorkflowStateTransition, formatStateTransitionError, isClosedCategory, stateTransitionEffects } from '@/app-layer/domain/pm/workflow-state';
 import { visibleProjects } from '@/app-layer/policies/pm/project-visibility';
@@ -251,6 +252,7 @@ export async function moveWorkItemToProject(ctx: RequestContext, id: string, inp
             }
             await WorkItemRepository.createAliases(db, ctx, aliases);
             await moveKnowledgeOf(db, ctx, { workItemIds: rows.map((r) => r.id) }, dest.id);
+            await moveModuleProposals(db, ctx, 'PM', rows.map((r) => r.id), dest.id);
             if (crossTeam) await LabelRepository.detachTeamLabels(db, ctx, rows.map((r) => r.id), item.teamId);
 
             const fromKey = keyOf(item);
