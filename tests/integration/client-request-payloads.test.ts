@@ -170,6 +170,8 @@ const ITEM_KEYS = [
     'canRemove',
     'createdAt',
     'description',
+    // That the firm no longer keeps the file, never when it was deleted.
+    'fileDeleted',
     'fileName',
     'id',
     'kind',

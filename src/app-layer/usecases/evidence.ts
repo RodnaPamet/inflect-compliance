@@ -10,6 +10,7 @@ import {
 } from '../policies/evidence.policies';
 import { logEvent } from '../events/audit';
 import { assertMayChangeEvidenceControlLinks } from './evidence-control-links';
+import { replacedFileRetentionInTx } from './client-file-retention';
 import { ConflictError, notFound, badRequest, forbidden, conflict } from '@/lib/errors/types';
 import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
 import { cachedListRead, bumpEntityCacheVersion } from '@/lib/cache/list-cache';
@@ -1446,8 +1447,10 @@ export async function replaceEvidenceFile(ctx: RequestContext, evidenceId: strin
             });
         }
 
-        // Repoint the Evidence at the new file + bump the version. Retention
-        // and control links are untouched.
+        const retention = await replacedFileRetentionInTx(db, ctx.tenantId, evidenceId, fileRecord.createdAt);
+        // Repoint the Evidence at the new file + bump the version. Control links
+        // are untouched, and so is retention, except a date an audit firm's
+        // period for client files set: it counts from this upload.
         const updated = await db.evidence.update({
             where: { id: evidenceId },
             data: {
@@ -1456,6 +1459,7 @@ export async function replaceEvidenceFile(ctx: RequestContext, evidenceId: strin
                 fileSize: writeResult.sizeBytes,
                 content: pathKey,
                 fileVersion: target.fileVersion + 1,
+                ...retention,
                 ...(fileSubmitted ? { status: 'SUBMITTED' } : {}),
             },
         });

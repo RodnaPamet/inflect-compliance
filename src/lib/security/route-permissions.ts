@@ -1728,7 +1728,8 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
         permission: 'admin.members',
         note:
             'Inviting the people at an audited company as Clients, with their level, ' +
-            'and changing a Client’s level. Changes who can reach the client namespace — the members key.',
+            'and changing a Client’s level. Changes who can reach the client namespace — the members key. ' +
+            'Also how long the client’s files are kept (owner decision 24), the same partner’s or manager’s.',
     },
 
     // ── Trust Center — publish toggle (OWNER) ───────────────────────
