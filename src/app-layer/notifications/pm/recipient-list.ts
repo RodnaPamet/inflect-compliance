@@ -11,8 +11,9 @@
  *   - the list is not archived, and is the workspace's or the named project's
  *     (another project's list names nobody here; with no project named, only
  *     the workspace's lists do);
- *   - the person is an ACTIVE member whose role in the module holds what the
- *     caller needs (`may`). A Guest holds no key, so none is ever named.
+ *   - the person is an ACTIVE member who sees the named project (8.4a) and whose
+ *     role in the module holds what the caller needs (`may`). A Guest holds no
+ *     key, so none is ever named.
  *
  * Each person is counted once across the lists and `alsoUserIds`. Their own
  * preference is asked by the bell writer, as for every bell (A12e).
@@ -42,6 +43,6 @@ export async function resolveListRecipients(
     const named = [...new Set([...(input.alsoUserIds ?? []), ...listed.map((m) => m.userId)])];
     const via = new Map<string, string | null>((input.alsoUserIds ?? []).map((id) => [id, null]));
     for (const listId of listIds) for (const m of listed) if (m.listId === listId && !via.has(m.userId)) via.set(m.userId, listId);
-    const allowed = await PmMemberRepository.activeUserIdsWho(db, ctx, named, input.may);
+    const allowed = await PmMemberRepository.activeUserIdsWho(db, ctx, input.projectId, named, input.may);
     return { userIds: named.filter((id) => allowed.has(id)), named, via };
 }
