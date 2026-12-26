@@ -14,6 +14,7 @@
  *   /invite/org/<43 base64url>                                     — org-invites.ts
  *   /crm-booking/cbk_<43 base64url>                                — usecases/crm/bookings.ts
  *   /pm-forms/confirm/<43 base64url>                               — usecases/pm/intake-public.ts
+ *   /pm-share/<43 base64url>                                       — usecases/pm/public-link.ts
  *
  * and the database deliberately stores only a SHA-256 hash of each. `ID_SEGMENT`
  * collapsed neither: a hex token matches `c[a-z0-9]{20,}` only when it happens
@@ -52,6 +53,7 @@ describe('a route label never contains a bearer capability', () => {
         [`/crm-booking/cbk_${B64}`, '/crm-booking/[token]'],
         [`/pm-forms/${B64}`, '/pm-forms/[token]'],
         [`/pm-forms/confirm/${B64}`, '/pm-forms/confirm/[token]'],
+        [`/pm-share/${B64}`, '/pm-share/[token]'],
     ])('collapses %s', (pathname, expected) => {
         const label = normalizeVitalRoute(pathname);
         expect(label).toBe(expected);

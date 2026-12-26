@@ -70,7 +70,7 @@ The page is a column of cards, and each appears when the import reaches it. It r
 
 When an import ends, the person who started it gets one notification in the {{ui:modules.pm.nav.inbox}}. Nobody gets an email or a notification for a single imported item, and automation rules do not run for them.
 
-An undo clears the way for another mapping. Importing the same project, team or file again makes the deleted items anew, as the new mapping says. They get their old keys back when you choose the same key prefix. An item that stayed after the undo is not made twice.
+An undo clears the way for another mapping. Importing the same project, team or file again makes the deleted items anew, as the new mapping says. They get their old keys back when you choose the same key prefix. An item that stayed after the undo is not made twice. If the project of the undone import was private, the new one is private with the same people from its first moment, and the page says so before you start.
 
 ## Empty and error states
 

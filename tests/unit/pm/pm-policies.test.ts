@@ -102,6 +102,8 @@ const TESTED_CASE_BY_CASE: ReadonlySet<string> = new Set<string>([
     'file.ts mayRemovePageCommentFile',
     'import.ts missingImportKey',
     'import.ts assertCanDeleteImported',
+    'public-link.ts assertCanReadSubject',
+    'public-link.ts assertCanShareWithAnyone',
     'recipient-list.ts assertCanManageListsOf',
     'review.ts reviewStandingBasis',
     'review.ts isOwnWork',
@@ -118,6 +120,7 @@ const TESTED_CASE_BY_CASE: ReadonlySet<string> = new Set<string>([
     'time.ts assertCanDecideTime',
     'workload.ts mayReadTimeOffType',
     'workload.ts assertCanWriteTimeOff',
+    'work-config.ts mayManageWhoSees',
 ]);
 /** Exports the generic rules do not read (no `may`, `assertCan` or `Affordances` name), with why. */
 const NOT_A_RULE: Readonly<Record<string, string>> = {
@@ -128,6 +131,8 @@ const NOT_A_RULE: Readonly<Record<string, string>> = {
     'project-visibility.ts isOpenProject': 'Whether everybody sees a project, tested by case in project-visibility.test.ts.',
     'project-visibility.ts unseenProjects': 'The private projects a caller does not see, tested by case in project-visibility.test.ts.',
     'project-visibility.ts seesProject': 'Whether a visibility covers a project, tested by case in project-visibility.test.ts.',
+    'project-visibility.ts seesEveryPrivateProject': "Whose role sees every private project, tested by case in project-visibility.test.ts.",
+    'project-visibility.ts whoWouldSee': 'The rule asked of a project as it would stand (8.4d), tested by case in project-visibility.test.ts.',
     'project-visibility.ts seesProjectOrNone': 'The same of what may belong to no project, tested by case in project-visibility.test.ts.',
     'project-visibility.ts ofVisibleProjectWhere': 'A query fragment, tested by case in project-visibility.test.ts.',
     'project-visibility.ts projectRowVisibilityWhere': 'A query fragment, tested by case below.',
@@ -524,6 +529,25 @@ describe("the PM module's pages, read by a tool (6.4e, 6.5d)", () => {
     });
 });
 
+describe('who changes who sees a project (8.4d)', () => {
+    const { mayManageWhoSees } = jest.requireActual('@/app-layer/policies/pm/work-config') as typeof import('@/app-layer/policies/pm/work-config');
+
+    it.each([
+        ['OWNER', true, true],
+        ['ADMIN', true, true],
+        ['MEMBER', false, true],
+        ['VIEWER', false, false],
+        ['GUEST', false, false],
+        [null, false, false],
+    ] as const)('role %s: of a project they see %s, of one they put themselves in %s', (role, seen, own) => {
+        expect([mayManageWhoSees(ctxOf(role), false), mayManageWhoSees(ctxOf(role), true)]).toEqual([seen, own]);
+    });
+
+    it('never a key, an agent or a job, whatever it holds', () => {
+        for (const by of [{ apiKeyId: 'k-1' }, { agentId: 'a-1' }, { actorType: 'JOB' as const }]) expect(mayManageWhoSees({ ...OWNER, ...by }, true)).toBe(false);
+    });
+});
+
 describe("the PM module's review rules (A13a)", () => {
     const { isOwnWork, mayRespondToReview, reviewAffordances, reviewStandingBasis } = jest.requireActual('@/app-layer/policies/pm/review') as typeof import('@/app-layer/policies/pm/review');
     const item = (assigneeId: string | null = 'u-mia') => ({ assigneeId, closed: false, projectArchived: false });
@@ -603,6 +627,39 @@ describe("the PM module's goal rules", () => {
             expect(mockAudit).toHaveBeenCalledTimes(1);
         }
         await expect(assertCanSetHealth(ctxOf('VIEWER'), 'Initiative', 'i-1')).rejects.toMatchObject({ status: 403 });
+    });
+});
+
+describe("the PM module's public links (8.4e)", () => {
+    const links = jest.requireActual('@/app-layer/policies/pm/public-link') as typeof import('@/app-layer/policies/pm/public-link');
+    const ROLES = ['OWNER', 'ADMIN', 'MEMBER', 'VIEWER', 'GUEST', null];
+    const PROJECT = { projectId: 'p-1' };
+    const PAGE = { pageId: 'page-1' };
+    async function holders(ask: (ctx: ReturnType<typeof ctxOf>) => Promise<void>) {
+        const out: Array<string | null> = [];
+        for (const role of ROLES) if (await ask(ctxOf(role)).then(() => true, () => false)) out.push(role);
+        return out;
+    }
+
+    it('an Owner or an Admin makes and ends one, an Owner alone turns them on, and whoever reads the subject reads of its link', async () => {
+        for (const of of [PROJECT, PAGE]) expect(await holders((ctx) => links.assertCanShareWithAnyone(ctx, of))).toEqual(['OWNER', 'ADMIN']);
+        expect(ROLES.filter((role) => links.mayShareWithAnyone(ctxOf(role)))).toEqual(['OWNER', 'ADMIN']);
+        expect(await holders(links.assertCanSwitchPublicLinks)).toEqual(['OWNER']);
+        expect(ROLES.filter((role) => links.maySwitchPublicLinks(ctxOf(role)))).toEqual(['OWNER']);
+        expect(await holders((ctx) => links.assertCanReadSubject(ctx, PROJECT))).toEqual(ROLES.filter((role) => ctxOf(role).appPermissions.pm_projects?.view === true));
+        expect(await holders((ctx) => links.assertCanReadSubject(ctx, PAGE))).toEqual(ROLES.filter((role) => ctxOf(role).appPermissions.pm_pages?.view === true));
+    });
+
+    it('an API key, an agent and a job never open a door to the outside, whoever made them; each refusal is audited', async () => {
+        for (const extra of [{ apiKeyId: 'k-1' }, { agentId: 'a-1' }, { actorType: 'JOB' as const }]) {
+            const actor = { ...OWNER, ...extra };
+            expect([links.mayShareWithAnyone(actor), links.maySwitchPublicLinks(actor)]).toEqual([false, false]);
+            for (const ask of [() => links.assertCanShareWithAnyone(actor, PROJECT), () => links.assertCanShareWithAnyone(actor, PAGE), () => links.assertCanSwitchPublicLinks(actor)]) {
+                mockAudit.mockClear();
+                await expect(ask()).rejects.toMatchObject({ status: 403, details: { reason: 'NOT_A_PERSON' } });
+                expect(mockAudit).toHaveBeenCalledTimes(1);
+            }
+        }
     });
 });
 

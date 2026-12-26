@@ -23,6 +23,7 @@ import { getTranslations } from 'next-intl/server';
 import { auth } from '@/auth';
 import { Heading } from '@/components/ui/typography';
 import { readSignInDestinations } from '@/lib/auth/sign-in-destinations';
+import { isConfinedRole } from '@/lib/roles';
 import { readModuleAccessByTenantIds } from '@/lib/server/module-grants.server';
 
 import { PickerRow } from '../PickerRow';
@@ -36,7 +37,7 @@ export default async function NewWorkItemPage() {
     const { workspaces } = await readSignInDestinations(session.user.id, session.user.ssoTenantId, session.user.entraGateDeniedTenantIds);
     const access = await readModuleAccessByTenantIds(workspaces.map((w) => w.id));
     // An External auditor's and a Client's screens are their own; neither reaches a module.
-    const open = workspaces.filter((w) => w.role !== 'EXTERNAL_AUDITOR' && w.role !== 'CLIENT' && access.get(w.id)?.full.includes('PM'));
+    const open = workspaces.filter((w) => !isConfinedRole(w.role) && access.get(w.id)?.full.includes('PM'));
     if (open.length === 0) redirect('/tenants');
     if (open.length === 1) redirect(newWorkItemIn(open[0].slug));
 

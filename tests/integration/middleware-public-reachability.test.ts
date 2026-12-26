@@ -118,6 +118,29 @@ describe('middleware reachability — token/slug-authed public API routes (H1)',
         expect((await middleware(req('GET', `/pm-forms/${id}`), {} as any)).status).toBe(429);
     });
 
+    // 8.4e: a public link and its pictures, with no session, each under its own meter, and with nothing for a search engine, a referrer or a cache.
+    it('a PM public link and its pictures reach their handlers with no session, metered apart', async () => {
+        const token = 'D'.repeat(43);
+        for (const path of [`/pm-share/${token}`, `/api/pm-share/${token}/pictures/${'E'.repeat(22)}`]) {
+            const res = await middleware(req('GET', path), {} as any);
+            expect(res.status).not.toBe(401);
+            expect(res.headers.get('location')).toBeNull();
+            expect(res.headers.get('referrer-policy')).toBe('no-referrer');
+            expect(res.headers.get('x-robots-tag')).toBe('noindex, nofollow, noarchive');
+            expect(res.headers.get('cache-control')).toBe('private, no-store');
+        }
+        const calls = (checkApiReadRateLimit as jest.Mock).mock.calls;
+        expect(calls.map((c) => c[2])).toEqual(['pmshare', 'pmsharepicture']);
+        // The token is in no key and in no log line of a refusal.
+        expect(JSON.stringify(calls.map((c) => c.slice(1)))).not.toContain(token);
+
+        (checkApiReadRateLimit as jest.Mock).mockResolvedValueOnce({ ok: false, response: new Response(null, { status: 429 }) });
+        expect((await middleware(req('GET', `/pm-share/${token}`), {} as any)).status).toBe(429);
+        for (const path of ['/api/pm-share', `/api/pm-share/${token}`, `/api/pm-share/${token}/pictures/x/y`]) {
+            expect((await middleware(req('GET', path), {} as any)).status).toBe(401);
+        }
+    });
+
     it('a CRM booking link page over its limit is refused before it renders', async () => {
         const limited = new Response(null, { status: 429 });
         (checkApiReadRateLimit as jest.Mock).mockResolvedValueOnce({ ok: false, response: limited });
