@@ -238,7 +238,7 @@ const GOVERNED: Readonly<Record<string, Format>> = {
         // `pm-perf.yml:latency` before `pm-perf.yml:plans` ('l' < 'p'). One
         // mid-file insert, +5/-0.
         // Both are in the digest, recomputed over the merged file.
-        keyOrderSha: '280fd7850d9ce9dfdc0a61f517d92b405fa5044a1e4aa3de5947a8b1d1f7bf86',
+        keyOrderSha: '418d56ed2bbd0a4965d459292520ea6c22b44ea981aa6740b9d376bb2fdf147f',
     },
     'docs/_status/doc-classification.json': {
         indent: 4,

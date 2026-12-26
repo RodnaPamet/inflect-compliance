@@ -689,7 +689,7 @@ function membershipTenantIds(token: JWT): Set<string> {
  * Bring `mfaPendingTenantIds` in line with re-read memberships: a workspace
  * the session left drops out, and one it gained since sign-in is asked whether
  * it wants a code, as sign-in would have asked (`pendingAfterMembershipRefresh`).
- * A failed read leaves the set as it was.
+ * A failed read leaves the set as it was, except for a Client's workspace.
  */
 async function refreshPendingMfaWorkspaces(
     token: JWT,
@@ -716,6 +716,22 @@ async function refreshPendingMfaWorkspaces(
         }
     } catch {
         // Unchanged.
+    }
+    // A Client's workspace always owes a code (Infleqt Audit 2d). Read off the
+    // claim, as sign-in does: the read above can fail, and it asks nothing of a
+    // workspace the person already reached in another role before they became a
+    // Client there. A read that fails is not a pass.
+    const alwaysAsked = alwaysAskedTenantIds(token.memberships);
+    if (alwaysAsked.length > 0) {
+        const passed = await workspacesPassedBySession(token.userId, token.userSessionId).catch(
+            () => new Set<string>(),
+        );
+        const owed = alwaysAsked.filter((id) => !passed.has(id));
+        if (token.tenantId && owed.includes(token.tenantId)) token.mfaPending = true;
+        const others = owed.filter((id) => id !== token.tenantId);
+        if (others.length > 0) {
+            token.mfaPendingTenantIds = [...new Set([...(token.mfaPendingTenantIds ?? []), ...others])];
+        }
     }
     // Every sign-in owes one code (src/lib/auth/second-factor-floor.ts). A
     // session that signed in with no workspace had nowhere to give it, and one
