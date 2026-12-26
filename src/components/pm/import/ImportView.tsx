@@ -20,6 +20,7 @@ import { EntityDetailLayout } from '@/components/layout/EntityDetailLayout';
 import type { PageHeaderBack } from '@/components/layout/PageHeader';
 import { refusalText } from '@/components/pm/settings/settings-data';
 import { TypedConfirmModal } from '@/components/pm/settings/TypedConfirmModal';
+import { ProjectName } from '@/components/pm/projects/access/PrivateMark';
 import { Button } from '@/components/ui/button';
 import { buttonVariants } from '@/components/ui/button-variants';
 import { useToast } from '@/components/ui/hooks';
@@ -128,7 +129,11 @@ function FileCard({ imp }: { imp: WorkImportDto }) {
                     {t('failed', { code: say(imp.failureCode) })}
                 </p>
             )}
-            {imp.project && <p className="text-sm">{t('projectLine', { prefix: imp.project.keyPrefix, name: imp.project.name })}</p>}
+            {imp.project && (
+                <p className="text-sm">
+                    <ProjectName isPrivate={imp.project.isPrivate}>{t('projectLine', { prefix: imp.project.keyPrefix, name: imp.project.name })}</ProjectName>
+                </p>
+            )}
         </Card>
     );
 }
@@ -170,6 +175,8 @@ function CheckCard({ imp }: { imp: WorkImportDto }) {
             {dryRun ? (
                 <>
                     <p className="text-sm">{t(key('dryRunLine'), { rows: dryRun.rows, kept: dryRun.keys.kept, renumbered: dryRun.keys.renumbered })}</p>
+                    {/* The project of the undone import was private, and the one this makes is again (8.4d). */}
+                    {dryRun.privateTo !== undefined && !imp.project && <p className="text-sm">{t('privateAgain', { count: dryRun.privateTo })}</p>}
                     <CountsTable counts={dryRun.counts} caption={t('willDo')} />
                     <CodeList kind={sourceKind} codes={dryRun.refused} label={t(key('willRefuse'))} />
                     <CodeList kind={sourceKind} codes={dryRun.notes} label={t(key('notes'))} />

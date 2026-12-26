@@ -116,6 +116,7 @@ export function ReviewSteps({ workItemId, projectId, viewerId }: ReviewStepsProp
                                     return (
                                         <ReviewStepItem
                                             key={step.id}
+                                            projectId={projectId}
                                             step={step}
                                             round={live}
                                             review={review}
@@ -146,6 +147,7 @@ export function ReviewSteps({ workItemId, projectId, viewerId }: ReviewStepsProp
                                         {round.steps.map((step) => (
                                             <ReviewStepItem
                                                 key={step.id}
+                                                projectId={projectId}
                                                 step={step}
                                                 round={round}
                                                 review={review}
