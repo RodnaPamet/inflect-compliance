@@ -44,7 +44,7 @@ import { mayReadPages } from '@/app-layer/policies/pm/page';
 import { commentAffordances, commentDeleteBasis, isMarkedAnswer, mayEditComment } from '@/app-layer/policies/pm/comment';
 import { mayRemoveCommentFile } from '@/app-layer/policies/pm/file';
 import { visibleProjects, type ProjectVisibility } from '@/app-layer/policies/pm/project-visibility';
-import { assertCanCommentOnWorkItems, assertCanEditWorkItems, assertCanReadWorkItems, mayDelegateWorkItems, mayEditWorkItems } from '@/app-layer/policies/pm/work-item';
+import { assertCanCommentOnWorkItems, assertCanEditWorkItems, assertCanReadWorkItems, mayCommentOnWorkItems, mayDelegateWorkItems, mayEditWorkItems } from '@/app-layer/policies/pm/work-item';
 import { AutomationRuleRepository } from '@/app-layer/repositories/pm/AutomationRuleRepository';
 import { AttachmentSearchVectorRepository } from '@/app-layer/repositories/pm/AttachmentSearchVectorRepository';
 import { FileRepository, onItem } from '@/app-layer/repositories/pm/FileRepository';
@@ -77,6 +77,7 @@ import { ringWatchers } from './bells';
 import { askedAgentsOf, writingAgentsOf } from './comment-agents';
 import { askAgentInTx, cleanPrompt, followAsk, type AgentAsked } from './delegate-ask';
 import { answerShownInTx } from './field-set';
+import { offeredIn } from './guest-offers';
 import { itemTextFromInput, itemTextFromStored, NO_AGENTS, tokenAllowance, type AgentAllowance, type ItemText, type ItemTextInput } from './item-text';
 import { recordMentionsInTx, writesAsPerson } from './mention';
 import { loadReadablePage } from './page';
@@ -107,6 +108,8 @@ export async function listComments(ctx: RequestContext, workItemId: string, quer
         // so the panel never restates the rule.
         const mayMark = page.items.length > 0 && mayEditWorkItems(ctx) && !item.project.archivedAt && (await answerShownInTx(db, ctx, item));
         const answer = { answerCommentId: item.answerCommentId, mayMark };
+        // A guest whose level has been lowered since keeps what they wrote, and changes it no more (8.4g).
+        const mayChange = !ctx.projectGuest || mayCommentOnWorkItems(await offeredIn(db, ctx, item.projectId));
         const mentions = await MentionRepository.listForComments(db, ctx, page.items.map((c) => c.id));
         const attachments = await commentAttachmentsInTx(db, ctx, onItem(item.id), page.items, (c) => mayRemoveCommentFile(ctx, c, item));
         const asked = await askedAgentsOf(db, ctx, page.items.map((c) => c.id));
@@ -124,7 +127,7 @@ export async function listComments(ctx: RequestContext, workItemId: string, quer
                     byAgent: wrote.get(c.id) ?? null,
                     drafted: drafted.get(c.id) ?? null,
                     attachments: attachments.get(c.id) ?? [],
-                    affordances: commentAffordances(ctx, c, answer),
+                    affordances: mayChange ? commentAffordances(ctx, c, answer) : { ...commentAffordances(ctx, c, answer), edit: false, delete: false },
                 };
             }),
         };
