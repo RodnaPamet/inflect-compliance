@@ -56,6 +56,8 @@ export interface ProjectPersonData extends PersonInProject {
     isOwner: boolean;
     /** Their membership is deactivated: they see the project again once they are back. */
     isAway: boolean;
+    /** The firm they are from, where they are from one (8.4h). */
+    firm: string | null;
 }
 
 export interface ProjectAccessData {

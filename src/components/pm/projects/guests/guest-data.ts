@@ -42,7 +42,10 @@ export function useProjectGuestWrites(projectId: string) {
             return answer;
         };
         return {
-            invite: async (email: string, level: PmGuestLevel) => kept(await pmSend<GuestInvited>('POST', apiUrl(PROJECT_GUEST_PATHS.invites(projectId)), { email, level })),
+            invite: async (email: string, level: PmGuestLevel, firmId: string | null) =>
+                kept(await pmSend<GuestInvited>('POST', apiUrl(PROJECT_GUEST_PATHS.invites(projectId)), { email, level, ...(firmId ? { firmId } : {}) })),
+            /** A firm the workspace has no record of yet, made while somebody from it is invited (8.4h). */
+            createFirm: async (name: string) => (await pmSend<{ firmId: string }>('POST', apiUrl('/pm/firms'), { name })).firmId,
             withdraw: async (inviteId: string) => kept({ guests: await pmSend<ProjectGuestsData>('DELETE', apiUrl(PROJECT_GUEST_PATHS.invite(projectId, inviteId))) }),
             change: async (userId: string, level: PmGuestLevel) => kept(await pmSend<GuestLevelChanged>('PATCH', apiUrl(PROJECT_GUEST_PATHS.guest(projectId, userId)), { level })),
             ends: (userId: string) => apiGet<GuestEnds>(apiUrl(PROJECT_GUEST_PATHS.ends(projectId, userId))),

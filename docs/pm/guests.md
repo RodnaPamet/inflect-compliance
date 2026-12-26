@@ -51,6 +51,18 @@ After signing in they land on their projects, in `GuestFrame` (`src/components/g
 - **Notices:** an item assigned to them, one that waits for them, a mention, a due date and what they watch, in the Inbox and by email, with their own choices about each. No daily digest, no answer by email, and nobody's address in a text. A notice about a project they are no longer in is not shown.
 - **Once their access has ended**, an old link leads to `/no-tenant`, which says so and whom to ask.
 
+## Firms
+
+A firm (8.4h) is one name a workspace keeps for a company its people come from, used by all its projects: `Firm`, and `FirmMember` for who is from which. A guest or a member is from one or from none. `src/app-layer/usecases/pm/firms.ts` is the one writer, the page is `/admin/pm/firms`.
+
+- **Who.** Whoever may invite a guest manages firms: `pm_projects.manage_members`, signed in as a person. The settings page is read with `pm_admin.view`, and names a guest only to somebody who sees a project they are in.
+- **The name is a customer's text**, encrypted under the workspace's key. `nameHash` holds what may not be there twice, compared without capitals, spaces and marks that nobody sees. An audit entry says the firm's id.
+- **It gives nothing.** No access, level or seat is asked of a firm. A guest's firm is said on their invitation or later.
+- **Retired, never deleted**, so that an item's history can name it. A retired one is offered nowhere new.
+- **Shown** beside a name among a project's people, on the Members page and in the pickers of people. A guest reads the firm of those they see and never the list, whose routes are closed to them.
+
+**An item waits on a firm** in its one field "Waiting on", in a person's place: `WorkItem.waitingOnFirmId` beside `waitingOnUserId`, of which the database admits one. The rules stand in [work-items.md](work-items.md). A guest reads it on the items they see and neither sets nor ends it (`FIRM_WAIT_GUEST`): it is what the workspace says about their own company, and its figures count the time.
+
 ## What a guest may open
 
 **A list, and everything else refuses:** `src/lib/modules/pm/contract/guest-routes.ts`. Each entry names a route and method, or a page, and the level it asks. Three gates read it, each by itself:
@@ -86,6 +98,7 @@ They get nothing of workload, analytics, goals, cycles, the time of others, auto
 | Each write asks its project's level | `tests/integration/pm-guest-in-one-project.test.ts` |
 | Every route against every role | `tests/integration/pm-permission-matrix.test.ts` |
 | A guest of one project learns nothing of another | `tests/integration/pm-project-canary.test.ts` |
+| Firms, and a wait on one | `tests/integration/pm-firms.test.ts`, `tests/integration/pm-firm-tables.test.ts` |
 | What the database refuses | `tests/integration/project-guest-database-rules.test.ts`, `tests/integration/pm-project-guest-tables.test.ts` |
 | Every page they have asks only for what is on the list, and leads nowhere else | `tests/rendered/pm-guest-area.test.tsx` |
 
@@ -108,4 +121,4 @@ They get nothing of workload, analytics, goals, cycles, the time of others, auto
 
 ## Not built
 
-Writing pages, labels, choosing to watch an item and answering a review are for members. A guest downloads no PDF of a record or a report and drags nothing on a board, a timeline or a calendar. There is no bell for another level, only the email. A company as such is unknown: every guest is a person (8.4h).
+Writing pages, labels, choosing to watch an item and answering a review are for members. A guest downloads no PDF of a record or a report and drags nothing on a board, a timeline or a calendar. There is no bell for another level, only the email. A firm has no level, no invitation of its own and no figures that add its people up: it is a name (8.4h).
