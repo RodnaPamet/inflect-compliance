@@ -11,7 +11,7 @@
  *     median and 85th percentile, and how many items wait now. Without them, a
  *     sentence saying other people's figures and the totals are shown to the
  *     module's Owners and Admins.
- *   - **Per person**, the rows the server gave: everyone's for a holder of
+ *   - **Per person or firm** (8.4h), the rows the server gave: everyone's for a holder of
  *     `pm_analytics.people`, else the reader's own. Each a bar of the time
  *     waited in the window, split into waiting on and as a reviewer, with a
  *     table of the same figures and of what waits now. The component never
@@ -28,6 +28,7 @@ import { scaleBand, scaleLinear } from '@visx/scale';
 import { Bar } from '@visx/shape';
 
 import type { WaitingPartyRow, WaitingResponse } from '@/lib/pm/analytics/types';
+import { withFirm } from '@/lib/pm/firms/firm';
 
 import type { AnalyticsRead } from './use-analytics';
 import { ChartSection, FiguresTable, type SectionOverrides } from './ChartSection';
@@ -38,10 +39,11 @@ const ROW_HEIGHT = 32;
 const FIELD_CLASS = 'text-content-info';
 const REVIEW_CLASS = 'text-content-warning';
 
-/** A party's name as the page shows it: a member by name, a deactivated one marked, removed members as one row. */
-export function partyName(labels: { former: string; unnamed: string; deactivated: (name: string) => string }, row: WaitingPartyRow): string {
+/** A party's name as the page shows it: a member by name with their firm, a deactivated one marked; a firm; removed members as one row. */
+export function partyName(labels: { former: string; unnamed: string; deactivated: (name: string) => string; firm: (name: string) => string }, row: WaitingPartyRow): string {
     if (row.party.kind === 'former') return labels.former;
-    const name = row.party.name ?? labels.unnamed;
+    if (row.party.kind === 'firm') return labels.firm(row.party.name);
+    const name = withFirm(row.party.name ?? labels.unnamed, row.party.firm);
     return row.party.active ? name : labels.deactivated(name);
 }
 
@@ -77,7 +79,7 @@ export function TimeWaitingChart({ read, section }: { read: AnalyticsRead<Waitin
     const tWait = useTranslations('modules.pm.analytics.waiting');
     const data = read.data;
     const rows = data ? (data.people ?? (data.self ? [data.self] : [])) : [];
-    const labels = { former: tWait('former'), unnamed: tWait('unnamed'), deactivated: (name: string) => tWait('deactivated', { name }) };
+    const labels = { former: tWait('former'), unnamed: tWait('unnamed'), deactivated: (name: string) => tWait('deactivated', { name }), firm: (name: string) => tWait('firm', { name }) };
     const names = rows.map((r) => partyName(labels, r));
     const says = rows.map((r, i) => tWait('aria', { name: names[i]!, days: r.waited, review: r.asReviewer }));
     const totals = data?.totals;

@@ -116,6 +116,7 @@ const TESTED_CASE_BY_CASE: ReadonlySet<string> = new Set<string>([
     'saved-view.ts savedViewDeleteBasis',
     'goal.ts assertCanSetHealth',
     'guests.ts assertCanManageGuests',
+    'firms.ts assertCanManageFirms',
     'status-report.ts readsStatusReports',
     'status-report.ts writesStatusReports',
     'status-report.ts assertScheduledDraft',
@@ -126,6 +127,7 @@ const TESTED_CASE_BY_CASE: ReadonlySet<string> = new Set<string>([
 ]);
 /** Exports the generic rules do not read (no `may`, `assertCan` or `Affordances` name), with why. */
 const NOT_A_RULE: Readonly<Record<string, string>> = {
+    'firms.ts namesFirms': 'Whether the caller is no guest (8.4h), tested by case below; the key of the item is asked beside it.',
     'guests.ts letsGuestsIn': "Whether the keys of an inviter's role let a guest in (8.4g), tested by case below.",
     'project-visibility.ts visibleProjects': 'The visibility, tested by case below and in project-visibility.test.ts.',
     'project-visibility.ts sightOf': 'The visibility of several people, tested by case in project-visibility.test.ts.',
@@ -252,6 +254,26 @@ describe("the PM module's checklists (A33)", () => {
             [false, true, true],
             [false, false, false],
         ]);
+    });
+});
+
+describe('firms (8.4h)', () => {
+    const firms = jest.requireActual('@/app-layer/policies/pm/firms') as typeof import('@/app-layer/policies/pm/firms');
+    const ROLES = ['OWNER', 'ADMIN', 'MEMBER', 'VIEWER', 'GUEST', null] as const;
+
+    it('an Owner and an Admin keep them, and only a signed-in person; the page is read with the settings', async () => {
+        expect(ROLES.filter((r) => firms.mayManageFirms(ctxOf(r)))).toEqual(['OWNER', 'ADMIN']);
+        for (const role of ['OWNER', 'ADMIN']) await expect(firms.assertCanManageFirms(ctxOf(role), 'f-1')).resolves.toBeUndefined();
+        for (const role of ['MEMBER', 'VIEWER', 'GUEST', null]) await expect(firms.assertCanManageFirms(ctxOf(role), 'f-1')).rejects.toMatchObject({ status: 403 });
+        for (const over of [{ apiKeyId: 'key-1' }, { agentId: 'agent-1' }, { actorType: 'JOB' as const }]) {
+            expect(firms.mayManageFirms({ ...OWNER, ...over })).toBe(false);
+            await expect(firms.assertCanManageFirms({ ...OWNER, ...over })).rejects.toMatchObject({ status: 403 });
+        }
+        await expect(firms.assertCanReadFirms(ctxOf('MEMBER'))).rejects.toMatchObject({ status: 403 });
+    });
+
+    it('a guest says of no item that it waits on a firm', () => {
+        expect([firms.namesFirms(OWNER), firms.namesFirms({ ...ctxOf('GUEST'), projectGuest: { needs: 'CONTRIBUTE' } })]).toEqual([true, false]);
     });
 });
 

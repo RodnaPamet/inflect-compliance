@@ -32,6 +32,8 @@ It depends on the project role you were given. It can differ from project to pro
 
 A button that you do not see is one your role does not allow. Ask whoever invited you if you need it. People of the workspace who see a project know who its guests are.
 
+A work item can say that it waits on your company. Write your answer in a comment. The people of the workspace then end the wait.
+
 ## Choose what you are told
 
 Open **{{ui:guestArea.menu.inbox}}** and click **{{ui:modules.pm.inbox.preferencesLink}}**. For each kind of notification you choose whether it comes to your Inbox, by email, or not at all. An email's last line leads to the same page.

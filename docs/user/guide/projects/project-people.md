@@ -36,6 +36,8 @@ A deactivated person stays in the list, marked **{{ui:modules.pm.projectAccess.a
 
 Below stand the project's **{{ui:modules.pm.guests.list.heading}}**, if it has any or you may invite one: each with what they may do, since when, and who let them in. Whoever may invite also sees the guests' addresses and the invitations that wait.
 
+The firm somebody is from stands beside their name, if [it was said](../projects-settings/firms.md).
+
 The word **{{ui:modules.pm.projectAccess.private}}** stands beside the project's name on its pages, in lists, and wherever you choose a project.
 
 ## What you can do

@@ -31,6 +31,7 @@ import { createCycle, setWorkItemCycle } from '@/app-layer/usecases/pm/cycle';
 import { createDashboard, setDashboardWidgets } from '@/app-layer/usecases/pm/dashboard';
 import { setElectricalDesignSettings } from '@/app-layer/usecases/pm/electrical-design-settings';
 import { createEquipment } from '@/app-layer/usecases/pm/electrical-equipment';
+import { createFirm, putPersonInFirm } from '@/app-layer/usecases/pm/firms';
 import { setProjectTypeField } from '@/app-layer/usecases/pm/field-set';
 import { createGoal } from '@/app-layer/usecases/pm/goal';
 import { createInitiative, setProjectInitiative } from '@/app-layer/usecases/pm/initiative';
@@ -250,6 +251,8 @@ export class PmCanaryWorld {
         const initiative = await createInitiative(owner, { name: 'Outdoor works', goalId: goal.id });
         const cycle = await createCycle(owner, { teamId, startsOn: dateOnly(-3), endsOn: dateOnly(10) });
         const label = await createLabel(owner, { name: 'Steel' });
+        const { firmId } = await createFirm(owner, { name: 'Harbour Works' });
+        await putPersonInFirm(owner, firmId, users.member);
         const list = await createRecipientList(owner, null, { name: 'Everybody', userIds: [users.admin, users.member] });
         const equipment = await createEquipment(owner, { kind: 'pv-module', manufacturer: 'Acme', model: 'M400', values: { pmaxWp: 400 } } as never);
         const states = await listWorkflowStates(owner, teamId);
