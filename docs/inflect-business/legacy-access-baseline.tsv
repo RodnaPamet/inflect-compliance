@@ -229,8 +229,8 @@ page	frameworks	-	ADMIT	ADMIT	ADMIT
 page	frameworks/[frameworkKey]	-	ADMIT	ADMIT	ADMIT
 page	frameworks/[frameworkKey]/diff	-	ADMIT	ADMIT	ADMIT
 page	frameworks/[frameworkKey]/install	-	ADMIT	ADMIT	ADMIT
-page	frameworks/[frameworkKey]/readiness	-	ADMIT	ADMIT	ADMIT
-page	frameworks/[frameworkKey]/self-assessment	-	ADMIT	ADMIT	ADMIT
+page	frameworks/[frameworkKey]/readiness	-	ADMIT	ADMIT	REFUSE
+page	frameworks/[frameworkKey]/self-assessment	-	ADMIT	ADMIT	REFUSE
 page	frameworks/[frameworkKey]/templates	-	ADMIT	ADMIT	ADMIT
 page	incidents	-	ADMIT	ADMIT	REFUSE
 page	incidents/[incidentId]	-	ADMIT	ADMIT	REFUSE

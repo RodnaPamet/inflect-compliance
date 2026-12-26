@@ -312,6 +312,8 @@
     "page:audits/nis2-gap/external": {"owner": "GRC", "note": "NIS2 is not part of the audit edition (AUDIT_EDITION_REFUSED_SUBROOTS), so this is not shared with AUDIT as its root is."},
     "page:audits/nis2-gap/external/[assessmentId]": {"owner": "GRC", "note": "NIS2 is not part of the audit edition (AUDIT_EDITION_REFUSED_SUBROOTS), so this is not shared with AUDIT as its root is."},
     "page:audits/nis2-gap/respond/[assignmentId]": {"owner": "GRC", "note": "NIS2 is not part of the audit edition (AUDIT_EDITION_REFUSED_SUBROOTS), so this is not shared with AUDIT as its root is."},
+    "page:frameworks/[frameworkKey]/readiness": {"owner": "GRC", "note": "NIS2 is not part of the audit edition (AUDIT_EDITION_REFUSED_FRAMEWORK_PAGES), so this is not shared with AUDIT as its root is."},
+    "page:frameworks/[frameworkKey]/self-assessment": {"owner": "GRC", "note": "NIS2 is not part of the audit edition (AUDIT_EDITION_REFUSED_FRAMEWORK_PAGES), so this is not shared with AUDIT as its root is."},
     "page:risks/ai": {"owner": "GRC", "note": "AI is not part of the audit edition (AUDIT_EDITION_REFUSED_SUBROOTS), so this is not shared with AUDIT as its root is."},
     "page:risks/ai-systems": {"owner": "GRC", "note": "AI is not part of the audit edition (AUDIT_EDITION_REFUSED_SUBROOTS), so this is not shared with AUDIT as its root is."},
     "page:risks/ai-systems/[systemId]": {"owner": "GRC", "note": "AI is not part of the audit edition (AUDIT_EDITION_REFUSED_SUBROOTS), so this is not shared with AUDIT as its root is."},
