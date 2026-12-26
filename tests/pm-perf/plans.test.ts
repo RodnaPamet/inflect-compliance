@@ -70,6 +70,7 @@ import { MODULE_AGENTS_MAX } from '@/app-layer/usecases/module-agents';
 import { getAnalyticsCounts, getDurations, getFlow, getThroughput } from '@/app-layer/usecases/pm/analytics';
 import { getForecast, type ForecastQuery } from '@/app-layer/usecases/pm/analytics-forecast';
 import { syncWindow } from '@/app-layer/usecases/pm/calendar-sync-run';
+import { readPmExportPage } from '@/app-layer/usecases/pm/owner-export';
 import { getTimeWaiting } from '@/app-layer/usecases/pm/analytics-waiting';
 import { ITEM_TITLES_COMPARED, ITEMS_COMPARED, REQUESTS_COMPARED } from '@/app-layer/usecases/pm/intake-similar';
 import { getWorkItemCalendar } from '@/app-layer/usecases/pm/work-item-calendar';
@@ -715,6 +716,16 @@ const RUNNERS: Record<string, Runner> = {
             const { missing, outdated } = await KnowledgeSourceRepository.behind(db, c, kind, 'c', 1_000);
             await KnowledgeSourceRepository.add(db, c, kind, missing);
             await KnowledgeSourceRepository.markOutdated(db, c, outdated);
+        }
+    },    // ── The workspace's export (8.3a) ────────────────────────────────────
+    // As its job reads them: the first page of each kind that grows by the thousand, and the one after it. Not the
+    // checklist records: a page of them holds half of the seed's check results, which are rightly read in one go.
+    'job: the export, two pages of each large kind': async (db, c) => {
+        const scope = { tenantId: c.tenantId, userId: c.userId };
+        for (const kind of ['items', 'item-history', 'comments', 'page-versions', 'time-entries', 'files'] as const) {
+            const { nextCursor } = await readPmExportPage(db, scope, kind, null, 200);
+            if (nextCursor === null) throw new Error(`pm-perf: the seed has one page at most of ${kind}`);
+            await readPmExportPage(db, scope, kind, nextCursor, 200);
         }
     },
 };

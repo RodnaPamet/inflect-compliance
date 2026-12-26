@@ -114,6 +114,7 @@ describe('moduleOfJobName', () => {
             'pm-electrical-pack-pdf',
             'pm-file-sweep',
             'pm-attachment-purge',
+            'pm-workspace-export',
             'pm-automation-event-dispatch',
             'pm-automation-rule-chain-dispatch',
             'pm-automation-execution-run',
