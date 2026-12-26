@@ -485,7 +485,11 @@ const GOVERNED: Readonly<Record<string, Format>> = {
         // Moved 2026-12-26 by one sorted ADDITION, docs/module-questions.md
         // (Islestone module 7.9): +3/-0, recomputed with the guard's own
         // `keyOrderSha`.
-        keyOrderSha: '65b0f31546a6d9bcda3411a2316748985703f17377dedfb6e1dfe8e862647eb4',
+        //
+        // Moved 2026-12-26 by one sorted ADDITION, docs/pm/guests.md
+        // (Islestone module 8.4f), after `docs/pm/goals.md` ('go' < 'gu'):
+        // +3/-0, recomputed with the guard's own `keyOrderSha`.
+        keyOrderSha: 'e27e4cc6a785ef97b39975ad9e67343ef9c48b7ad673d343e91f7662271b807b',
     },
     // NO keyOrderSha for the two catalogues, deliberately. They gain keys on
     // essentially every i18n PR — #3289 added eighteen while this guard was in
