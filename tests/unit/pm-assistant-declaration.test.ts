@@ -150,6 +150,28 @@ describe('the page of a list it read', () => {
     });
 });
 
+describe('the list it shows a person (7.3)', () => {
+    const { tool, shown } = PM_ASSISTANT.list.shows!;
+    const A = `c${'a'.repeat(24)}`;
+    const PAGE = `/pm/work-items?assigneeId=${A}&due=next7d`;
+
+    it('has an argument for every filter of the list, and is said to the browser as an address', () => {
+        const { inputSchema } = PM_PERSON_TOOLS.find((t) => t.name === tool)!;
+        const takes = Object.keys((inputSchema as { properties: Record<string, unknown> }).properties);
+        const NAMES: Record<string, string> = { stateCategory: 'statusGroup', stateId: 'status', typeId: 'type', labelId: 'label', assigneeId: 'assignee', projectId: 'project', cycleId: 'cycle', milestoneId: 'milestone', waitingOnId: 'waitingOn', reviewerId: 'reviewer', delegate: 'agent', goalId: 'goal', initiativeId: 'initiative' };
+        // A new filter of the list belongs here too: one the tool does not know is one it cannot say it left out.
+        for (const key of WORK_ITEM_FILTER_KEYS) expect({ key, takes: takes.includes(NAMES[key] ?? key) }).toEqual({ key, takes: true });
+        expect(takes.filter((name) => !WORK_ITEM_FILTER_KEYS.some((key) => (NAMES[key] ?? key) === name)).sort()).toEqual(['fields', 'groupBy', 'layout', 'leftOut', 'sort', 'words']);
+
+        expect(shown({ shown: true, understood: 'Assigned to Maria.', page: PAGE, leftOut: ['created in May'], notes: [{ code: 'WEEK', says: 'x' }] })).toEqual({ path: PAGE, leftOut: ['created in May'], notes: ['WEEK'] });
+    });
+
+    it('is none where the request was not clear, and none that is not a page of the list', () => {
+        for (const result of [null, 'x', { shown: false, unclear: [] }, { shown: true }, { shown: true, page: 7 }, { shown: true, page: 'https://evil.test/pm/work-items' }, { shown: true, page: '/admin/users' }, { shown: true, page: `${PAGE}&save=view` }]) expect(shown(result)).toBeNull();
+        expect(shown({ shown: true, page: PAGE, leftOut: ['a', 7, null], notes: [{ code: 1 }, 'x'] })).toEqual({ path: PAGE, leftOut: ['a'], notes: [] });
+    });
+});
+
 describe('the pages its figures are shown on (6.4e)', () => {
     const A = `c${'a'.repeat(24)}`;
     const B = `c${'b'.repeat(24)}`;

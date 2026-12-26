@@ -34,6 +34,7 @@ jest.mock('@/app-layer/usecases/pm/assistant-pages', () => ({
     readPageText: (...a: unknown[]) => calls.pageText!(...a),
 }));
 jest.mock('@/app-layer/usecases/pm/assistant-why-late', () => ({ answerWhyLate: (...a: unknown[]) => calls.whyLate!(...a) }));
+jest.mock('@/app-layer/usecases/pm/shown-list', () => ({ showList: (...a: unknown[]) => calls.showList!(...a) }));
 jest.mock('@/app-layer/usecases/pm/work-item', () => ({ listWorkItems: (...a: unknown[]) => calls.items!(...a) }));
 
 import { agentMayHoldModuleScope } from '@/lib/auth/api-key-modules';
@@ -72,7 +73,7 @@ beforeEach(() => {
     mocked('held', { items: [], hidden: 0 });
     mocked('session', { sessionId: 's1' });
     mocked('report', { seq: 1 });
-    for (const name of ['figures', 'progress', 'forecast', 'findPages', 'pageText', 'whyLate']) mocked(name, {});
+    for (const name of ['figures', 'progress', 'forecast', 'findPages', 'pageText', 'whyLate', 'showList']) mocked(name, {});
     mocked('items', { items: [], pageInfo: { hasNextPage: true, nextCursor: 'bjE' } });
 });
 
@@ -195,6 +196,7 @@ describe('the tools a person’s assistant alone has (6.4e)', () => {
         pm_search_pages: { query: 'ledger' },
         pm_get_page: { pageId: 'p1' },
         pm_explain_dates: { about: 'work_item', id: 'ENG-12' },
+        pm_show_list: { leftOut: [] },
     };
     const person = (name: string) => PM_PERSON_TOOLS.find((t) => t.name === name)!;
     const properties = (name: string) => (person(name).inputSchema as { properties: Record<string, { enum?: string[] }> }).properties;
@@ -250,6 +252,16 @@ describe('the tools a person’s assistant alone has (6.4e)', () => {
         expect(calls.pageText).toHaveBeenCalledWith(ctx, 'p1', 900);
         await person('pm_explain_dates').run(ctx, { about: 'milestone', id: 'm1' });
         expect(calls.whyLate).toHaveBeenCalledWith(ctx, { about: 'milestone', id: 'm1' });
+    });
+
+    it('show a list by names alone, and always say what no filter does (7.3)', async () => {
+        const takes = (args: Record<string, unknown>) => person('pm_show_list').argsSchema.safeParse({ leftOut: [], ...args }).success;
+        // What was left out is asked for even where it is nothing.
+        expect(person('pm_show_list').argsSchema.safeParse({ due: 'overdue' }).success).toBe(false);
+        expect([takes({ due: 'this_week', statusGroup: ['open'], priority: ['HIGH'], groupBy: 'Severity' }), takes({ due: '2026-12-31' }), takes({ statusGroup: ['late'] }), takes({ assignee: Array(9).fill('a') }), takes({ assignee: [' '] })]).toEqual([true, false, false, false, false]);
+        const request = { assignee: ['Maria'], leftOut: ['created in May'] };
+        await person('pm_show_list').run(ctx, request);
+        expect(calls.showList).toHaveBeenCalledWith(ctx, request);
     });
 
     it('are for somebody signed in who asks the assistant, by both terms', () => {

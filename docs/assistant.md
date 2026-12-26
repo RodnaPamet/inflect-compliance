@@ -139,9 +139,10 @@ otherwise. A sentence the server composed itself, such as the outcome of a
 proposal, names no records.
 
 A module may give a signed-in person's assistant read tools that agents do not
-have (`MCP_MODULE_PERSON_TOOL_NAMES`; today PM's six: the figures of its
+have (`MCP_MODULE_PERSON_TOOL_NAMES`; today PM's seven: the figures of its
 Analytics page, the progress of a cycle, a forecast, the search and the text of
-written pages, and why a work item or a milestone is late). They are ordinary read tools, with the same funnel, the same
+written pages, why a work item or a milestone is late, and a list of work items
+shown to the person). They are ordinary read tools, with the same funnel, the same
 permission keys as the pages and the same guards. One function,
 `mayUsePersonTools` in `src/lib/modules/person-tools.ts`, says whose they are: the
 assistant's own call, for a person. An API key, a registered agent, a run, a
@@ -150,6 +151,15 @@ opens one. The module's rules name each only to a person who holds its key. What
 an answer was read from is linked with it: a page whose text was read, named or
 not, and the pages where its figures are shown (`viewsIn`; `views` in the
 `records` event).
+
+A person may ask for a list in their own words. A module whose list page can
+show it declares the tool that puts it together (`list.shows`; PM's
+`pm_show_list`). The `records` event then carries `shown`: the page's address
+with the filters, what was asked for that no filter says, and codes for what a
+filter does otherwise than was asked. The module's card (`MODULE_LISTS`) reads
+the address as the person and says what it is filtered by. What was left out is
+the model's wording, so it passes the outbound guard with the answer. A later
+request that was not clear takes an earlier list of the turn away.
 
 ## A proposal, where it was asked for
 

@@ -188,6 +188,11 @@ const SEAMS = [
         reason: "Islestone 6.4c (U25): what the one assistant proposed about a module's records is read and decided below the answer, by the person who asked. Only the module knows which of its items it is about and who may decide; the registry loads its component as a chunk of its own, by `import()`, and hands it ids. The dependency points from the platform to the module, never back.",
     },
     {
+        importer: 'src/components/assistant/module-records',
+        target: 'src/components/{m}/assistant/AnswerList',
+        reason: "Islestone 7.3 (U25): a list a person asked the one assistant for is told below the answer in the module's own words: what it is filtered by, what was left out, and the way to open and to save it. Only the module can read its list's address; the registry loads its component as a chunk of its own, by `import()`, and hands it the address. The dependency points from the platform to the module, never back.",
+    },
+    {
         importer: 'src/components/agentic/module-proposal-previews',
         target: 'src/components/{m}/proposals/ProposalPreview',
         reason: "Islestone 7.1a (U25): a proposal that a flat list of fields reads poorly, such as a plan of sixty items, is drawn by its module inside the platform's one review panel, above the platform's own Approve. The registry loads each module's component as a chunk of its own, by `import()`, and hands it the payload the action's schema read. The dependency points from the platform to the module, never back.",

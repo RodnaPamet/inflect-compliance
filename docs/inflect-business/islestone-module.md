@@ -6839,6 +6839,51 @@ As built (6.6e, skills a module declares and a tool that stands behind one), 202
   starts; beside them the assistant and an agent at `/api/mcp`. A question to an agent and a test run
   only read, and a run that a rule starts holds no module.
 
+As built (7.3, a list from a sentence), 2026-12-26:
+
+- **What it is.** A person tells the assistant which work items they want to see, and gets them as the
+  filters the list has already: a sentence, chips, what was left out, a link that opens the list, and a
+  link that opens it with its own "Save view". Nothing is saved from the assistant.
+- **One reading tool, `pm_show_list`**, a seventh for a person alone (6.4e, `mayUsePersonTools`): no key,
+  agent, run or `/api/mcp` is offered it or can call it. Its scope is `pm_lists`, which no key can be
+  given; its key is `pm_work_items.view`. No other tool changed. It takes names, as people say them, for
+  every filter a saved view stores, a project's custom fields, search words, the order, the board's
+  lanes and the layout. A unit test fails when the list gets a filter the tool has no argument for.
+- **One source for the filters.** What the filter bar offers is now `listFilters`
+  (`lib/pm/work-items/list-choices.ts`), and the bar, the tool and the card all ask it. The mapping is
+  pure (`domain/pm/list-request.ts`): a name counts whole, by its id, key, address or number; a person
+  also by a part of their name when nobody else has it; a label, a cycle and a milestone are looked for
+  in the projects named beside them.
+- **Code never guesses.** A name nobody has, one that several have, and a filter the page does not have
+  come back in `unclear`, with the reason and at most eight it could be, and then there is no list, not
+  even one of the rest. The choices are the person's own, so what they may not see reads as what there
+  is not, letter for letter.
+- **What no filter says** the model has to pass on in `leftOut` (required, also when empty), and the card
+  shows it as it stands, even when the read of the filters fails. Where nothing else is left there is no
+  list, since every work item there is would pass for an answer. These words are the model's, so they go
+  through the outbound guard with the answer.
+- **A calendar week is no filter of the list.** It has "Overdue" and "Due in the next 7 days", both by
+  the UTC day and over open work only. "This week" becomes the second, and the answer says so; the same
+  goes for a due date beside finished work, for an archived project and for an order on a board
+  (`LIST_NOTES`). Any other date, "not", an amount and "created by" go to `leftOut`.
+- **A single status and a custom field** are filters of one project's page. With one project named the
+  list opens there; without, the answer asks for the project and names those that have the status.
+- **The count and the first five** are the list's own reads (`listWorkItems`, and `countWorkItems` over
+  the same `where`). The test holds the count and the rows to what the page lists at that address.
+- **The sentence is code's** (`list-words.ts`): in English for the model, in the reader's language on the
+  card.
+- **The browser gets an address, no name.** The `records` event of 6.4b carries `shown`: the address,
+  what was left out and the codes of the notes. The card reads the address as whoever looks
+  (`GET pm/work-items/shown-list?address=`), so a name that is gone or hidden is "not available", and it
+  says whether they may save. `list` still carries the address, for a sheet from before this release. An
+  address is read strictly: one of the list's two pages, with parameters the page reads.
+- **The list's pages read more of their address:** beside the filters and `layout`, now `sort`, `lanes`,
+  the calendar, and once `save=view`, which opens the dialog for who may save and then leaves the
+  address. Like `layout`, an order and lanes are remembered as a choice is.
+- **No table, column, index, migration or permission key.** Evaluations (6.6): as for the figures' tools
+  there is no gate and no record, since the tool is a read for the person who asks.
+- **Not here:** a direction for an order (the list has none to set), other filters by date, and "not".
+
 As built (6.3b, the delegate where people work):
 
 - **On the item's page.** "Delegate" stands beside the assignee: whoever may hand work over picks
