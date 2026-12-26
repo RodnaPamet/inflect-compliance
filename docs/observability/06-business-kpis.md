@@ -24,7 +24,7 @@ boundaries through the SAME meter (`inflect-compliance`). The module is
 ## The catalogue (canonical reference)
 
 `BUSINESS_METRIC_NAMES` in `business-metrics.ts` is the machine-readable
-source of truth; this table is its prose mirror. 21 metrics.
+source of truth; this table is its prose mirror. 22 metrics.
 
 ### Tenant growth
 | Metric | Type | Labels |
@@ -60,6 +60,19 @@ source of truth; this table is its prose mirror. 21 metrics.
 | `business.control.created` | Counter | `source` (`manual`/`library`/`framework_install`) |
 | `business.automation.rule.created` | Counter | — |
 
+### Islestone (the PM module)
+| Metric | Type | Labels |
+|--------|------|--------|
+| `business.pm.first_item` | Counter | `way` (`created`/`import`), `time_to_first_item.bucket` |
+
+One count in a workspace's life: when it makes its first work item, or when
+the import that brought it ends. The time runs from the day its organization
+was granted the module, or from the day the workspace was made where that is
+later. The sample project's items never count, and do not stand in the way of
+the first real one. The count says nothing of which workspace, person or item
+it was. A workspace that never makes an item is not counted at all, so read it
+beside the number of workspaces that hold the module.
+
 ### Billing
 | Metric | Type | Labels |
 |--------|------|--------|
@@ -74,7 +87,7 @@ source of truth; this table is its prose mirror. 21 metrics.
 - **`plan` is a label** — 4 bounded enum values (FREE/TRIAL/PRO/
   ENTERPRISE).
 - `signup.source`, `step`, `framework.key`, `resource`, `method`,
-  `source`, `reason` are all **bounded enums** — fine.
+  `source`, `reason`, `way` are all **bounded enums** — fine.
 - **Duration labels are pre-rounded bucket strings** —
   `lt_1h`/`lt_1d`/`lt_1w`/`gt_1w` via `bucketTimeTo()`. A raw duration
   must NEVER become a label.

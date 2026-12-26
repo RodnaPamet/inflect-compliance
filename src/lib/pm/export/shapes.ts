@@ -148,6 +148,7 @@ export const PROJECT = {
     initiativeId: true,
     timeBillableByDefault: true,
     agentMonthlyTokenBudget: true,
+    isSample: true,
     archivedAt: true,
     createdAt: true,
     updatedAt: true,
