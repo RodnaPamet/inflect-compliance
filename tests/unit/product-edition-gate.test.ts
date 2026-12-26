@@ -92,6 +92,9 @@ describe('the audit edition allowlist', () => {
         '/api/t/firm/audits/evidence-requests',
         '/api/t/firm/admin/members',
         '/api/t/firm/security/mfa/challenge',
+        // A refused sub-root is matched whole: a risk's own page is not one.
+        '/t/firm/risks/ai-1',
+        '/t/firm/audits/business-continuity',
     ])('admits %s', (p) => {
         expect(editionAdmitsTenantPath('AUDIT', p)).toBe(true);
     });
@@ -108,6 +111,11 @@ describe('the audit edition allowlist', () => {
         '/api/t/firm/vendors',
         '/api/t/firm/admin',
         '/api/t/firm/admin/mcp/quarantine',
+        // Hidden pages under a root the edition keeps.
+        '/t/firm/risks/ai',
+        '/t/firm/risks/ai-systems/sys-1',
+        '/t/firm/audits/nis2-gap/external',
+        '/api/t/firm/audits/nis2-gap/rerun',
         // A prefix is matched on a segment boundary, never as a string.
         '/t/firm/auditsx',
         '/api/t/firm/risks-extra',

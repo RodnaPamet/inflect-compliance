@@ -174,16 +174,20 @@ async function flush() {
     });
 }
 
-async function renderHub(role: Role, initialAudits: unknown[] = [LIST_ROW]) {
+async function renderHub(
+    role: Role,
+    initialAudits: unknown[] = [LIST_ROW],
+    over: { hasNis2?: boolean; edition?: 'AUDIT' } = {},
+) {
     // A fresh SWR cache per render: the list key is the same in every test,
     // and a cache shared across tests would hand one test the last one's rows.
     render(
         <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
-            <TenantProvider value={tenantCtx(role)}>
+            <TenantProvider value={{ ...tenantCtx(role), ...(over.edition ? { edition: over.edition } : {}) }}>
                 <AuditsClient
                     initialAudits={initialAudits as never}
                     tenantSlug="acme"
-                    hasNis2={false}
+                    hasNis2={over.hasNis2 ?? false}
                     canWrite={role === 'EDITOR'}
                     // As the page computes them (#6035): the fieldwork floor,
                     // and for the Finding button `findings.create` too.
@@ -219,6 +223,20 @@ async function openViewsMenu() {
     if (trigger) await userEvent.setup().click(trigger);
     await flush();
 }
+
+describe('the Views menu follows the edition', () => {
+    it.each([
+        [undefined, true],
+        ['AUDIT' as const, false],
+    ])('NIS2 in use, edition %s: the NIS2, scans and incidents entries shown is %s, and business continuity stays', async (edition, shown) => {
+        await renderHub('EDITOR', undefined, { hasNis2: true, edition });
+        await openViewsMenu();
+        expect(document.getElementById('audits-business-continuity-link')).not.toBeNull();
+        for (const id of ['audits-nis2-gap-link', 'audits-scans-link', 'audits-incidents-link']) {
+            expect([id, document.getElementById(id) !== null]).toEqual([id, shown]);
+        }
+    });
+});
 
 describe('write controls follow the write tier the server asserts', () => {
     it('a writer is offered create, the status step, the result picker, Edit and Finding', async () => {
