@@ -810,9 +810,10 @@ are no longer offered it. Nothing they asked for before is undone.
 
 Closed, no module can ask a model a question. Open, a person who has the assistant may
 have a module draft a text from its own records, on a click
-([`docs/module-questions.md`](module-questions.md)). There is one, the text of a project's
-status report. It has no passing record in this release, so opening this changes nothing
-yet: the button **Draft the text** is not on the page.
+([`docs/module-questions.md`](module-questions.md)). In this release there are two such
+questions: the text of a project's status report, and what a request in the project
+management queue could be accepted with. No model has passed the evaluation of either, so
+opening the switch changes nothing yet: neither button is on its page.
 
 1. **Each question has passed its evaluation.** One without a passing record in the code
    stays closed, whatever this switch says.
