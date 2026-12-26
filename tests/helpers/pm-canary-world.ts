@@ -13,7 +13,7 @@
  * would read back, and by rows where only a job, a provider or an agent writes it.
  * `pm-canary-records.ts` says which models the word has to reach.
  */
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 
 import type { AttachmentParent, PrismaClient, Role } from '@prisma/client';
 import * as Y from 'yjs';
@@ -47,6 +47,7 @@ import { createProject, deleteProject, restoreProject, setProjectArchived, updat
 import { makeProjectPrivate, takeOutOfProject } from '@/app-layer/usecases/pm/project-access';
 import { saveProjectAsTemplate } from '@/app-layer/usecases/pm/project-template';
 import { setProjectTokenBudget } from '@/app-layer/usecases/pm/project-token-budget';
+import { setPublicLinksOn } from '@/app-layer/usecases/pm/public-link';
 import { addRecipientListAsWatchers, changeRecipientListMembers, createRecipientList, setRecipientListArchived, updateRecipientList } from '@/app-layer/usecases/pm/recipient-list';
 import { setWorkItemRecurrence } from '@/app-layer/usecases/pm/recurrence';
 import { createSavedView, deleteSavedView, updateSavedView } from '@/app-layer/usecases/pm/saved-view';
@@ -103,6 +104,7 @@ const SWITCHES: Readonly<Record<string, string>> = {
     PM_STATUS_REPORT_SENDING: '1',
     PM_WORKSPACE_EXPORT: '1',
     PM_INTAKE_PUBLIC_FORMS: '1',
+    PM_PUBLIC_LINKS: '1',
     PM_SLACK: '1',
     PM_SLACK_APP_ID: 'A0CANARY',
     PM_SLACK_CLIENT_ID: 'canary.client',
@@ -232,6 +234,7 @@ export class PmCanaryWorld {
         const { teamId, users } = this;
         await setTimeSettings(owner, { currency: 'EUR', approvalRequired: true });
         await setElectricalDesignSettings(owner, { enabled: true });
+        await setPublicLinksOn(owner, true);
         const goal = await createGoal(owner, { title: 'Finish the season' });
         const initiative = await createInitiative(owner, { name: 'Outdoor works', goalId: goal.id });
         const cycle = await createCycle(owner, { teamId, startsOn: dateOnly(-3), endsOn: dateOnly(10) });
@@ -406,6 +409,9 @@ export class PmCanaryWorld {
         const webhook = await prisma.webhook.create({
             data: { tenantId, projectId, name: say('webhook'), urlEncrypted: sealed(`https://${say('host').replace(' ', '-')}.example.com/x`), urlHost: `${say('host').replace(' ', '-').toLowerCase()}.example.com`, signingSecretEncrypted: sealed('made-up'), eventNames: ['WORK_ITEM_CREATED'], createdByUserId: users.admin, updatedByUserId: users.admin },
         });
+        // A link of a private project is one that should not be (8.4e): no use case makes it, and none may list it.
+        const lastDay = new Date(`${dateOnly(20)}T00:00:00Z`);
+        await prisma.publicLink.createMany({ data: [{ projectId }, { pageId }].map((of) => ({ tenantId, ...of, tokenHash: randomBytes(32).toString('hex'), lastDay, createdByUserId: users.member })) });
         const delivery = await prisma.webhookDelivery.create({
             data: { tenantId, webhookId: webhook.id, cause: 'EVENT', eventName: 'WORK_ITEM_CREATED', entityType: 'WorkItem', entityId: itemId, idempotencyKey: `whd_${randomUUID().replaceAll('-', '')}`, payloadJson: sealed({ title: say('item') }), occurredAt: new Date(), status: 'FAILED', finishedAt: new Date(), attemptCount: 1 } as never,
         });

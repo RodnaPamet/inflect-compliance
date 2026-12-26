@@ -201,6 +201,8 @@ model Project {
   statusReports       StatusReport[]
   /// 8.4b: who is in it, which decides only while it is private.
   people              ProjectMember[]
+  /// 8.4e: the address that shows its roadmap to anyone; at most one.
+  publicLinks         PublicLink[]
   initiative          Initiative?   @relation(fields: [initiativeId, tenantId], references: [id, tenantId], onDelete: SetNull, onUpdate: NoAction)
 
   @@unique([id, tenantId])

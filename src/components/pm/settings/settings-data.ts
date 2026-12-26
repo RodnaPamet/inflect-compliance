@@ -137,6 +137,7 @@ export const PM_SETTINGS_PAGES = {
     chat: '/admin/pm/chat',
     timeTracking: '/admin/pm/time-tracking',
     files: '/admin/pm/files',
+    publicLinks: '/admin/pm/public-links',
     webhooks: '/admin/pm/webhooks',
     webhook: (webhookId: string) => `/admin/pm/webhooks/${encodeURIComponent(webhookId)}`,
     import: '/admin/pm/import',

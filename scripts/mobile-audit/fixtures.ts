@@ -35,6 +35,7 @@ export interface MintedTokens {
     tenantInvite?: string;
     orgInvite?: string;
     vendorAssessment?: { assessmentId: string; token: string };
+    pmPublicLink?: string;
 }
 
 export interface SetupOutcome {
@@ -729,6 +730,20 @@ export const FIXTURES: readonly Fixture[] = [
         run: async ({ sessions }) => {
             const rows = ['What to do,What we want to show,Where it stands,Needed by', 'Photograph the new shop,Six pictures,Todo,2027-02-01', 'Write the opening hours,,Done,2027-02-08'];
             await (await pmOwner(sessions)).postText(`${PM_API}/imports/csv?name=site-ideas.csv`, `${rows.join('\n')}\n`);
+        },
+    },
+    {
+        // One link a project: each run's takes the place of the last one's, so no row is added.
+        what: 'PM public link',
+        audience: 'tenant',
+        run: async ({ c, sessions, tokens }) => {
+            const project = await pmProject(c);
+            const owner = await pmOwner(sessions);
+            await owner.put(`${PM_API}/public-links`, { linksOn: true });
+            const nextWeek = new Date(Date.now() + 7 * 86_400_000).toISOString().slice(0, 10);
+            const { address } = await owner.post<{ address: string }>(`${PM_API}/projects/${project.id}/public-link`, { lastDay: nextWeek });
+            // The whole address where the app knows its own, else the path.
+            tokens.pmPublicLink = tokenFromUrl(new URL(address, 'http://audit.invalid').pathname, '/pm-share/');
         },
     },
 ];

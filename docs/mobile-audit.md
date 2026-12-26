@@ -166,8 +166,9 @@ DATABASE_URL=… npm run mobile:audit -- --base-url http://localhost:3006 --crea
   workspace its records only while `MODULE_PREVIEW_PM_TENANTS` names it, and
   the app opens it on the same condition: set it for both. The setup makes what
   the seed does not: a form for members with one request sent through it, a form
-  anyone with its link opens (the app needs `PM_INTAKE_PUBLIC_FORMS=1`), a
-  checklist record, a webhook that is off, and an import (`PM_IMPORTS=1`). A
+  anyone with its link opens (the app needs `PM_INTAKE_PUBLIC_FORMS=1`), a link
+  that shows the project's dates to anyone (`PM_PUBLIC_LINKS=1`), a checklist
+  record, a webhook that is off, and an import (`PM_IMPORTS=1`). A
   page of the module that answers 404 or sends the reader elsewhere is listed as
   not captured.
 - **Configurations** (`configs.ts`): 390 px dark Bulgarian, 390 px light
