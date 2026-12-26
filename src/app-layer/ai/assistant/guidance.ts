@@ -49,14 +49,37 @@ export function pathTokensIn(text: string): string[] {
 }
 
 /**
+ * The paths in a tool's result. The result is JSON, where a line break in an
+ * item's text is a backslash and a letter: read as it stands, the letter would
+ * hide the path that follows it (`\\n/api/login`), so both readings count.
+ */
+export function pathTokensInResult(raw: string): string[] {
+    return [...new Set([...pathTokensIn(raw), ...pathTokensIn(raw.replace(/\\[bfnrt/]/g, (e) => (e === '\\/' ? '/' : ' ')))])];
+}
+
+/** What an answer may hold beside the product's own nav routes (Islestone module 6.4a). */
+export interface AllowedPaths {
+    /** The rail entries of the held modules this person may open. */
+    readonly routes?: readonly string[];
+    /**
+     * Paths the model did not think up: they stand in what the person wrote or
+     * in what a tool returned this turn. An item called "Fix /api/login" can
+     * then be named. A quotation is text and never a link.
+     */
+    readonly quoted?: ReadonlySet<string>;
+}
+
+/**
  * The paths in this text that the nav table does not contain.
  *
  * A sub-path of a real route counts as unknown, which is the point: the table
  * can vouch for `/controls`, and cannot vouch for `/controls/missing-evidence`
  * being a page rather than a 404.
  */
-export function unknownRoutesIn(text: string): string[] {
-    return pathTokensIn(text).filter((p) => !isKnownAssistantRoute(p));
+export function unknownRoutesIn(text: string, allowed: AllowedPaths = {}): string[] {
+    return pathTokensIn(text).filter(
+        (p) => !isKnownAssistantRoute(p) && !allowed.routes?.includes(p) && !allowed.quoted?.has(p),
+    );
 }
 
 /**
@@ -86,7 +109,7 @@ export interface GuidanceVerdict {
     readonly unknownRoutes: readonly string[];
 }
 
-export function checkGuidanceRoutes(text: string): GuidanceVerdict {
-    const unknownRoutes = unknownRoutesIn(text);
+export function checkGuidanceRoutes(text: string, allowed: AllowedPaths = {}): GuidanceVerdict {
+    const unknownRoutes = unknownRoutesIn(text, allowed);
     return { ok: unknownRoutes.length === 0, unknownRoutes };
 }

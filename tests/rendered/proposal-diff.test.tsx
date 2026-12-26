@@ -281,6 +281,40 @@ describe('an UPDATE proposal renders field-level before/after', () => {
     });
 });
 
+describe("a module's proposal that changes a record", () => {
+    // As the module's own comparison answers it: the row itself is always a CREATE.
+    const change: ProposalRow = {
+        ...CREATE_ROW,
+        id: 'p-module-change',
+        kind: 'MODULE',
+        sourceModule: 'PM',
+        moduleAction: 'work_item_change',
+        diff: {
+            status: 'UPDATE',
+            baseDigest: null,
+            comparedFieldCount: 2,
+            fields: [
+                { field: 'priority', before: 'LOW', after: 'HIGH', changed: true, baseHasField: true },
+                { field: 'title', before: 'HIGH', after: 'LOW', changed: true, baseHasField: true },
+            ],
+        },
+    };
+
+    it('is called an update, as any other change is', () => {
+        renderQueue([change]);
+        const card = screen.getByTestId(`proposal-kind-${change.id}`).parentElement!;
+        expect(within(card).getByText('Update')).toBeInTheDocument();
+        expect(within(card).queryByText('Create')).toBeNull();
+    });
+
+    it("shows a priority by the word its work item shows, and no other field's text", () => {
+        renderQueue([change]);
+        const shown = (side: string, field: string) => screen.getByTestId(`proposal-diff-${side}-${change.id}-${field}`).textContent;
+        expect([shown('before', 'priority'), shown('after', 'priority')]).toEqual(['Low', 'High']);
+        expect([shown('before', 'title'), shown('after', 'title')]).toEqual(['HIGH', 'LOW']);
+    });
+});
+
 describe('a CREATE proposal renders the full proposed content', () => {
     it('lists every field of the payload, with no before column', () => {
         renderQueue();

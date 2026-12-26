@@ -13,11 +13,16 @@
  * An assignment is an AUDITOR `TenantMembership` tagged with the firm
  * (`provisionedByOrgId`), the way the org-admin fan-out tags its ADMIN rows,
  * so the firm's own machinery can tell its assignments from every other
- * membership: leaving the firm releases them (`releaseFirmStaffAssignments`,
- * called by `removeOrgMember`), and being promoted to the firm's Admin
- * replaces them with the fan-out. A membership the client workspace made
- * itself (an invitation, a client user) is never read, changed or removed
- * here: unassigning deletes only a tagged AUDITOR row.
+ * membership: being promoted to the firm's Admin replaces them with the
+ * fan-out (`releaseFirmStaffAssignments`). The TAG says whose row it is, never
+ * the role: the client's own Members page may change the role and keeps the
+ * tag. The Team panel never reads, changes or removes a membership the client
+ * workspace made itself (an invitation, a client user): unassigning deletes
+ * only a tagged row, and never an Owner's.
+ *
+ * LEAVING asks less: whoever leaves the firm, or becomes its staff, keeps no
+ * client at all, however they came to it (`releaseLeaverClients`), but a
+ * Client's or an External auditor's membership, which is not the firm's.
  *
  * GLOBAL PRISMA, as the other org usecases: an assignment crosses from the
  * organization into a workspace the caller need not be a member of, so there
@@ -28,12 +33,13 @@ import { Prisma, Role } from '@prisma/client';
 import prisma from '@/lib/prisma';
 import { appendAuditEntry } from '@/lib/audit';
 import { ConflictError, forbidden, notFound } from '@/lib/errors/types';
-import { NOT_IN_EDITION } from '@/lib/edition/edition';
+import { NOT_IN_EDITION, type ProductEdition } from '@/lib/edition/edition';
 import type { OrgContext } from '../types';
-import { lockTenantOwners } from './tenant-owner-lock';
+import { lockOrgMembership } from './org-membership-lock';
+import { lockTenantOwners, lockTenantOwnersAcross } from './tenant-owner-lock';
 import { lockAuditorIndependenceAcross } from './auditor-independence';
 import { readStandingInTx, reportAuditorsAcrossInTx, standingClearedDetails } from './membership-standing';
-import { BUILT_IN_SCOPE_REFUSAL } from '@/lib/roles';
+import { BUILT_IN_SCOPE_REFUSAL, CONFINED_ROLES } from '@/lib/roles';
 
 /** The workspace role a firm's staff hold on a client (decision 7). */
 export const FIRM_STAFF_CLIENT_ROLE = Role.AUDITOR;
@@ -110,10 +116,11 @@ export async function listClientTeam(ctx: OrgContext, tenantId: string): Promise
         if (!membership) {
             available.push(person);
         } else if (
-            membership.role === FIRM_STAFF_CLIENT_ROLE &&
+            membership.role !== Role.OWNER &&
             membership.status === 'ACTIVE' &&
             membership.provisionedByOrgId === ctx.organizationId
         ) {
+            // Whatever role the client has given them since.
             assigned.push(person);
         }
         // Any other membership of the client (made in the workspace itself)
@@ -130,11 +137,9 @@ export async function listClientTeam(ctx: OrgContext, tenantId: string): Promise
 export async function assignStaffToClient(ctx: OrgContext, tenantId: string, userId: string): Promise<{ assigned: boolean }> {
     assertMayManageClientTeam(ctx);
     const outcome = await prisma.$transaction(async (tx) => {
+        // First: their leaving the firm, or promotion in it, waits for this or is seen here.
+        const staff = await lockOrgMembership(tx, ctx.organizationId, userId);
         await readClient(tx, ctx, tenantId);
-        const staff = await tx.orgMembership.findUnique({
-            where: { organizationId_userId: { organizationId: ctx.organizationId, userId } },
-            select: { role: true, acceptedAt: true },
-        });
         if (!staff || staff.role !== FIRM_STAFF_ORG_ROLE) {
             throw forbidden('Only a member of the firm’s staff can be assigned to a client.');
         }
@@ -144,7 +149,7 @@ export async function assignStaffToClient(ctx: OrgContext, tenantId: string, use
         });
         if (existing) {
             if (
-                existing.role === FIRM_STAFF_CLIENT_ROLE &&
+                existing.role !== Role.OWNER &&
                 existing.status === 'ACTIVE' &&
                 existing.provisionedByOrgId === ctx.organizationId
             ) {
@@ -187,16 +192,24 @@ export async function assignStaffToClient(ctx: OrgContext, tenantId: string, use
 export async function unassignStaffFromClient(ctx: OrgContext, tenantId: string, userId: string): Promise<void> {
     assertMayManageClientTeam(ctx);
     await readClient(prisma, ctx, tenantId);
-    const ended = await prisma.$transaction(async (tx) => {
-        // First, before any row: they may own an auditor agent there.
+    const { role, held } = await prisma.$transaction(async (tx) => {
+        const person = await lockOrgMembership(tx, ctx.organizationId, userId);
+        // Then before any workspace row: they may own an auditor agent there,
+        // and a role change on the Members page waits for the owner lock.
         await lockAuditorIndependenceAcross(tx, [tenantId]);
-        const held = await readStandingInTx(tx, { tenantId, userId });
-        const removed = await tx.tenantMembership.deleteMany({
-            where: { tenantId, userId, role: FIRM_STAFF_CLIENT_ROLE, provisionedByOrgId: ctx.organizationId },
+        await lockTenantOwners(tx, tenantId);
+        const assignment = await tx.tenantMembership.findFirst({
+            where: { tenantId, userId, role: { not: Role.OWNER }, provisionedByOrgId: ctx.organizationId },
+            select: { id: true, role: true },
         });
-        if (removed.count === 0) throw notFound('That person is not assigned to this client.');
-        await reportAuditorsAcrossInTx(tx, ctx.requestId, held);
-        return held;
+        // A partner's or manager's tagged row is the fan-out, not an assignment.
+        if (!assignment || (person && person.role !== FIRM_STAFF_ORG_ROLE)) {
+            throw notFound('That person is not assigned to this client.');
+        }
+        const standing = await readStandingInTx(tx, { tenantId, userId });
+        await tx.tenantMembership.delete({ where: { id: assignment.id } });
+        await reportAuditorsAcrossInTx(tx, ctx.requestId, standing);
+        return { role: assignment.role, held: standing };
     });
     await appendAuditEntry({
         tenantId,
@@ -208,52 +221,86 @@ export async function unassignStaffFromClient(ctx: OrgContext, tenantId: string,
         detailsJson: {
             category: 'access',
             targetUserId: userId,
-            role: FIRM_STAFF_CLIENT_ROLE,
+            role,
             organizationId: ctx.organizationId,
-            ...standingClearedDetails(ended[0]),
+            ...standingClearedDetails(held[0]),
         },
     });
 }
 
+/** A client a person was taken off, and the role they held there. */
+export interface ReleasedAssignment {
+    tenantId: string;
+    role: Role;
+}
+
 /**
- * Release every client assignment the firm made for one person: on leaving
- * the firm, and on promotion to its Admin (whose fan-out then gives every
- * client). Only rows the firm tagged as staff assignments; returns the
- * workspaces released, for the caller's audit.
+ * Release every client assignment the firm made for one person: on promotion
+ * to its Admin, whose fan-out then gives every client. In an audit firm that
+ * is every row the firm tagged, whatever role the client has given it since,
+ * but an Owner's. In Inflect Compliance it is a tagged AUDITOR row, as before,
+ * and on leaving too. Returns the workspaces released, for the caller's audit.
  */
 export async function releaseFirmStaffAssignments(
     db: Prisma.TransactionClient,
     organizationId: string,
     userId: string,
-): Promise<string[]> {
-    const where = { userId, provisionedByOrgId: organizationId, role: FIRM_STAFF_CLIENT_ROLE };
-    const rows = await db.tenantMembership.findMany({ where, select: { tenantId: true } });
+    edition: ProductEdition | undefined,
+): Promise<ReleasedAssignment[]> {
+    const role = edition === 'AUDIT' ? { not: Role.OWNER } : FIRM_STAFF_CLIENT_ROLE;
+    const where = { userId, provisionedByOrgId: organizationId, role };
+    const rows = await db.tenantMembership.findMany({ where, select: { tenantId: true, role: true } });
     if (rows.length === 0) return [];
     await db.tenantMembership.deleteMany({ where });
-    return rows.map((r) => r.tenantId);
+    return rows;
 }
 
-/** A client's ownership moved when a partner left the firm (Infleqt Audit 1H, decision 41). */
+/**
+ * Release what a person who left an audit firm, or became its staff, still
+ * holds in its clients once `handOverLeaverClientOwnership` has run. By the
+ * client and never by the tag, so no way into one outlasts the firm: a direct
+ * invitation, a role changed there, an ownership transfer, a row older than
+ * the tag. An audit workspace holds only the firm's own roles and the two
+ * confined ones, which are the client's people and outside auditors.
+ */
+export async function releaseLeaverClients(
+    db: Prisma.TransactionClient,
+    organizationId: string,
+    userId: string,
+): Promise<ReleasedAssignment[]> {
+    const where = { userId, role: { notIn: [...CONFINED_ROLES] }, tenant: { organizationId } };
+    const rows = await db.tenantMembership.findMany({ where, select: { tenantId: true, role: true } });
+    if (rows.length === 0) return [];
+    await db.tenantMembership.deleteMany({ where });
+    return rows;
+}
+
+/** A client's ownership moved when a partner left the firm, or became its staff (Infleqt Audit 1H, decision 41). */
 export interface ClientOwnershipHandover {
     tenantId: string;
     /** The remover was made the client's Owner: the leaver was its only one. */
     promoted: boolean;
 }
 
-/** Why a partner's leaving is refused until somebody can take their clients. */
+/** Why a partner's leaving or demotion is refused until somebody can take their clients. */
 export const CLIENT_OWNERSHIP_NEEDS_HANDOVER = 'CLIENT_OWNERSHIP_NEEDS_HANDOVER' as const;
 
 /**
- * A partner or manager who opened a client holds its Owner membership, and
- * that row is not the firm's (`provisionedByOrgId` is unset), so the fan-in
- * never takes it. When such a person leaves an audit firm (decision 41), the
- * person removing them takes each client they were the only Owner of (their
- * own ACTIVE membership there becomes Owner, and stops being the firm's
- * fan-out row so it outlives their own role), and the leaver's Owner
- * membership goes. Nobody who left keeps a client, and no client is left
- * without an Owner. Runs in `removeOrgMember`'s transaction, which has
- * already taken the organization's lock; each client's owner lock is taken
- * in id order before its rows are read.
+ * A partner or manager who opened a client holds its Owner membership, which
+ * the fan-in never takes; nor does it take a fan-out row a client's Owner has
+ * since made an Owner. When such a person leaves an audit firm (decision 41),
+ * or becomes its staff, the person making the change takes each client they
+ * were the only Owner of (their own ACTIVE membership there becomes Owner, and
+ * loses the firm's tag, as below), and the leaver's Owner membership goes. Nobody who
+ * left keeps a client, and no client is left without an Owner. Runs in the
+ * transaction of `removeOrgMember` or `changeOrgMemberRole`, which has already
+ * taken the organization's lock, and before their other writes: it takes the
+ * owner lock of every workspace the person is on, so no role there changes
+ * until the transaction ends.
+ *
+ * Only an ACTIVE Owner row in a client the firm still has is handed over. An
+ * ended one, as every Owner's is in a client the firm deleted, owns nothing:
+ * `releaseLeaverClients` takes it with the rest.
  *
  * Refused, writing nothing, when the remover is the leaver (somebody else must
  * take the clients), holds no ACTIVE membership in a client to promote, or
@@ -266,27 +313,26 @@ export async function handOverLeaverClientOwnership(
     leaverId: string,
     removerId: string,
 ): Promise<ClientOwnershipHandover[]> {
+    const theirs = await db.tenantMembership.findMany({
+        where: { userId: leaverId, tenant: { organizationId } },
+        select: { tenantId: true },
+    });
+    await lockTenantOwnersAcross(db, theirs.map((m) => m.tenantId));
     const owned = await db.tenantMembership.findMany({
-        where: {
-            userId: leaverId,
-            role: Role.OWNER,
-            provisionedByOrgId: null,
-            tenant: { organizationId },
-        },
+        where: { userId: leaverId, role: Role.OWNER, status: 'ACTIVE', tenant: { organizationId, deletedAt: null } },
         select: { id: true, tenantId: true },
         orderBy: { tenantId: 'asc' },
     });
     if (owned.length === 0) return [];
     if (removerId === leaverId) {
         throw new ConflictError(
-            'You own clients of this firm. Another partner or manager must remove you, and takes your clients.',
+            'You own clients of this firm. Another partner or manager must make this change, and takes your clients.',
             { reason: CLIENT_OWNERSHIP_NEEDS_HANDOVER, tenantIds: owned.map((o) => o.tenantId) },
         );
     }
 
     const out: ClientOwnershipHandover[] = [];
-    for (const row of owned) { // guardrail-allow: n+1 — each client's owners are counted only after its own owner lock (#5388); one pass per client the leaver opened
-        await lockTenantOwners(db, row.tenantId);
+    for (const row of owned) { // guardrail-allow: n+1 — one pass per client the leaver owned, under the owner locks taken above (#5388)
         const otherOwners = await db.tenantMembership.count({
             where: { tenantId: row.tenantId, role: Role.OWNER, status: 'ACTIVE', userId: { not: leaverId } },
         });
@@ -311,7 +357,10 @@ export async function handOverLeaverClientOwnership(
                     { reason: BUILT_IN_SCOPE_REFUSAL, tenantIds: [row.tenantId] },
                 );
             }
-            // An Owner row is never the firm's fan-out, which leaving the firm would delete.
+            // Untagged, as the row of whoever opened a client is: leaving no
+            // longer reads the tag, but the release before this one hands over
+            // only an untagged Owner row, and may still be running, or be
+            // rolled back to.
             await db.tenantMembership.update({
                 where: { id: remover.id },
                 data: { role: Role.OWNER, provisionedByOrgId: null },

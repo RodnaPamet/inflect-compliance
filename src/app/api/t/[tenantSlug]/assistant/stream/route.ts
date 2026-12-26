@@ -42,6 +42,7 @@ import { streamAuthority } from '@/app-layer/stream-authority';
 import { AskAssistantSchema, streamAssistant } from '@/app-layer/usecases/assistant';
 import { parseJsonBody } from '@/lib/validation/route';
 import { sseComment, sseData, type AssistantStreamEvent } from '@/app-layer/ai/assistant/stream-events';
+import type { SaidSentence } from '@/app-layer/ai/assistant/sentences';
 import { acquireStreamSlot } from '@/app-layer/ai/assistant/stream-capacity';
 import { guardStream } from '@/lib/http/stream-guard';
 
@@ -52,8 +53,14 @@ export const dynamic = 'force-dynamic';
 /** Matches the notifications stream, which is tuned against the same proxies. */
 const HEARTBEAT_INTERVAL_MS = 25_000;
 
-const ACCESS_CHANGED = 'Your access to this workspace has changed, so the assistant stopped this turn.';
-const ACCESS_UNCONFIRMED = 'Your access could not be confirmed just now, so the assistant stopped this turn. Try again shortly.';
+const ACCESS_CHANGED: SaidSentence = {
+    text: 'Your access to this workspace has changed, so the assistant stopped this turn.',
+    sentence: { code: 'ACCESS_CHANGED' },
+};
+const ACCESS_UNCONFIRMED: SaidSentence = {
+    text: 'Your access could not be confirmed just now, so the assistant stopped this turn. Try again shortly.',
+    sentence: { code: 'ACCESS_UNCONFIRMED' },
+};
 
 const encoder = new TextEncoder();
 
@@ -70,8 +77,11 @@ export const POST = withApiErrorHandling(
         // `stream-capacity.ts`. It is filled in once the stream exists, because
         // the slot has to be taken before any work (including building the
         // stream) so a refusal costs nothing.
-        const cut: { fire?: (reason: string) => void } = {};
-        const lease = acquireStreamSlot(ctx.tenantId, (reason) => cut.fire?.(reason));
+        const cut: { fire?: (said: SaidSentence) => void } = {};
+        // The one cutter is the process going down (`observability/shutdown.ts`).
+        const lease = acquireStreamSlot(ctx.tenantId, (reason) =>
+            cut.fire?.({ text: reason, sentence: { code: 'SHUTDOWN' } }),
+        );
         if (lease === 'TENANT_AT_CAPACITY' || lease === 'PROCESS_AT_CAPACITY') {
             const reason =
                 lease === 'TENANT_AT_CAPACITY'
@@ -172,8 +182,8 @@ export const POST = withApiErrorHandling(
                 // and the upstream call is aborted so the tenant stops paying
                 // for tokens nobody will read. Sent directly: these are words
                 // about the stream, never workspace data.
-                cut.fire = (reason: string) => {
-                    send({ type: 'refusal', reason });
+                cut.fire = ({ text, sentence }) => {
+                    send({ type: 'refusal', reason: text, sentence });
                     send({ type: 'done', truncatedAny: false });
                     abandon?.();
                 };
@@ -201,6 +211,7 @@ export const POST = withApiErrorHandling(
                                 'The assistant could not complete this turn. If you asked it to ' +
                                 'raise something, check the agent-proposals review queue before ' +
                                 'asking again — it may already be there.',
+                            sentence: { code: 'NOT_COMPLETED' },
                         });
                         // `done` AFTER the refusal, so there is exactly ONE
                         // terminal signal whichever path ends the turn. Without

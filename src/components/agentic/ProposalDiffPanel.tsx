@@ -6,7 +6,7 @@ import { useTranslations } from 'next-intl';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { cn } from '@inflect/ui/lib/cn';
 import { isDiffReviewable, type ProposalDiff } from '@/lib/agentic/proposal-diff-status';
-import { proposalFieldLabelKey } from '@/lib/agentic/proposal-labels';
+import { proposalFieldLabelKey, proposalFieldValueKey } from '@/lib/agentic/proposal-labels';
 import { ProcessMapProposalPreview } from '@/components/agentic/ProcessMapProposalPreview';
 import { ShadedRow } from '@/components/ui/shaded-row';
 import { useContentText } from '@/lib/content-i18n/use-content-text';
@@ -43,8 +43,13 @@ const CATALOGUE_TEXT_FIELDS: ReadonlySet<string> = new Set([
 
 /** A field's value as the reviewer reads it. Display only: approval sends nothing from here. */
 function useFieldValue(): (field: string, value: string | null) => string | null {
+    const t = useTranslations('agents');
     const tc = useContentText();
-    return (field, value) => (CATALOGUE_TEXT_FIELDS.has(field) ? tc(value) ?? null : value);
+    return (field, value) => {
+        const key = proposalFieldValueKey(field, value);
+        if (key) return t(key);
+        return CATALOGUE_TEXT_FIELDS.has(field) ? tc(value) ?? null : value;
+    };
 }
 
 /**

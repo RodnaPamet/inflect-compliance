@@ -1,0 +1,107 @@
+/**
+ * What the held modules add to one person's assistant (Islestone module 6.4a):
+ * lines of the prompt, pages the answer may name, and where the person stands.
+ *
+ * The words come from each module's declaration (`src/lib/modules/assistant.ts`)
+ * and the pages from its manifest, so a page added to a module is described
+ * here with no change, and one removed from its rail can no longer be named.
+ *
+ * With no module held, or none this person may open, the scope is empty and
+ * every reader of it behaves as it did before modules existed:
+ * `tests/unit/ai/assistant-module-scope.test.ts` compares the prompt byte for
+ * byte.
+ */
+import type { RequestContext } from '@/app-layer/types';
+import { moduleAssistantsFor, type HeldModuleAssistant } from '@/lib/modules/assistant';
+import type { ModuleAssistant } from '@/lib/modules/assistant-types';
+import { holdsDottedKey } from '@/lib/modules/dotted-key';
+import { moduleRail } from '@/lib/modules/navigation';
+import { GRANTED_MODULE_MANIFESTS } from '@/lib/modules/registry';
+
+import { normaliseRoute } from './nav-routes';
+
+export interface AssistantModuleScope {
+    readonly modules: readonly HeldModuleAssistant[];
+    /** The modules' rail entries this person may open, as paths: nameable beside the product's own. */
+    readonly routes: readonly string[];
+    readonly tenantSlug: string | undefined;
+}
+
+export const NO_MODULE_SCOPE: AssistantModuleScope = { modules: [], routes: [], tenantSlug: undefined };
+
+export function assistantModuleScope(
+    ctx: Pick<RequestContext, 'heldModules' | 'appPermissions' | 'tenantSlug'>,
+): AssistantModuleScope {
+    const holds = (key: string): boolean => holdsDottedKey(ctx.appPermissions, key);
+    const modules = moduleAssistantsFor(ctx.heldModules, holds);
+    if (modules.length === 0) return NO_MODULE_SCOPE;
+    const routes = modules
+        .flatMap(({ module }) => moduleRail(module))
+        .filter((entry) => entry.permission === undefined || holds(entry.permission))
+        .map((entry) => `/${entry.href}`);
+    return { modules, routes, tenantSlug: ctx.tenantSlug };
+}
+
+/** Where in a module a person stands, in references alone. */
+export interface ModulePlace {
+    readonly assistant: ModuleAssistant;
+    /** The page's fixed path, up to the first record it names. */
+    readonly route: string;
+    /** The records its address names, outermost first. */
+    readonly records: readonly { readonly kind: string; readonly ref: string }[];
+    /** What of the last record it shows, when the address goes on: `checklists`. */
+    readonly part: string | null;
+}
+
+/** One path segment, decoded, or `null` for one no page of the product has. */
+function decoded(segment: string): string | null {
+    try {
+        return decodeURIComponent(segment);
+    } catch {
+        return null;
+    }
+}
+
+/** `path` read against one page template of a manifest, or `null` where they differ. */
+function placeOnPage(template: string, segments: readonly string[], assistant: ModuleAssistant): ModulePlace | null {
+    const parts = template.split('/');
+    if (parts.length !== segments.length) return null;
+    const records: { kind: string; ref: string }[] = [];
+    const fixed: string[] = [];
+    let after: string[] = [];
+    for (const [i, part] of parts.entries()) {
+        const param = /^\[(\w+)\]$/.exec(part)?.[1];
+        if (param === undefined) {
+            if (segments[i] !== part) return null;
+            (records.length === 0 ? fixed : after).push(part);
+            continue;
+        }
+        const record = assistant.records[param];
+        const segment = decoded(segments[i]!);
+        const ref = record && segment !== null ? record.ref(segment) : null;
+        if (!record || ref === null) return null;
+        records.push({ kind: record.kind, ref });
+        after = [];
+    }
+    return { assistant, route: `/${fixed.join('/')}`, records, part: after.length > 0 ? after.join(' ') : null };
+}
+
+/**
+ * The module page `route` is, or `null`. Closed on both sides: the page must be
+ * one the module has, and each record in its address a key or an id in the form
+ * the module writes. The address comes from the browser, so one that names
+ * another workspace, or carries anything else, says nothing at all.
+ */
+export function modulePlaceOf(route: string, scope: AssistantModuleScope): ModulePlace | null {
+    if (scope.modules.length === 0) return null;
+    const slug = /^\/t\/([^/?#]+)/.exec(route.trim())?.[1];
+    if (slug !== undefined && scope.tenantSlug !== undefined && slug !== scope.tenantSlug) return null;
+    const segments = normaliseRoute(route)?.split('/').slice(1) ?? [];
+    for (const { module, assistant } of scope.modules) {
+        for (const page of GRANTED_MODULE_MANIFESTS[module].pages) {
+            const place = placeOnPage(page, segments, assistant);
+            if (place) return place;
+        }
+    }
+    return null;
+}
