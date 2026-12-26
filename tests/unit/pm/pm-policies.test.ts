@@ -118,6 +118,7 @@ const TESTED_CASE_BY_CASE: ReadonlySet<string> = new Set<string>([
     'time.ts assertCanDecideTime',
     'workload.ts mayReadTimeOffType',
     'workload.ts assertCanWriteTimeOff',
+    'work-config.ts mayManageWhoSees',
 ]);
 /** Exports the generic rules do not read (no `may`, `assertCan` or `Affordances` name), with why. */
 const NOT_A_RULE: Readonly<Record<string, string>> = {
@@ -128,6 +129,8 @@ const NOT_A_RULE: Readonly<Record<string, string>> = {
     'project-visibility.ts isOpenProject': 'Whether everybody sees a project, tested by case in project-visibility.test.ts.',
     'project-visibility.ts unseenProjects': 'The private projects a caller does not see, tested by case in project-visibility.test.ts.',
     'project-visibility.ts seesProject': 'Whether a visibility covers a project, tested by case in project-visibility.test.ts.',
+    'project-visibility.ts seesEveryPrivateProject': "Whose role sees every private project, tested by case in project-visibility.test.ts.",
+    'project-visibility.ts whoWouldSee': 'The rule asked of a project as it would stand (8.4d), tested by case in project-visibility.test.ts.',
     'project-visibility.ts seesProjectOrNone': 'The same of what may belong to no project, tested by case in project-visibility.test.ts.',
     'project-visibility.ts ofVisibleProjectWhere': 'A query fragment, tested by case in project-visibility.test.ts.',
     'project-visibility.ts projectRowVisibilityWhere': 'A query fragment, tested by case below.',
@@ -521,6 +524,25 @@ describe("the PM module's pages, read by a tool (6.4e, 6.5d)", () => {
         for (const role of ['GUEST', null]) expect(mayReadPagesByTool(ctxOf(role), ASSISTANT)).toBe(false);
         expect(mayReadPagesByTool(OWNER, {})).toBe(false);
         for (const by of [{ apiKeyId: 'k-1' }, { agentId: 'a-1' }, { actorType: 'JOB' as const }]) expect(mayReadPagesByTool({ ...OWNER, ...by }, ASSISTANT)).toBe(false);
+    });
+});
+
+describe('who changes who sees a project (8.4d)', () => {
+    const { mayManageWhoSees } = jest.requireActual('@/app-layer/policies/pm/work-config') as typeof import('@/app-layer/policies/pm/work-config');
+
+    it.each([
+        ['OWNER', true, true],
+        ['ADMIN', true, true],
+        ['MEMBER', false, true],
+        ['VIEWER', false, false],
+        ['GUEST', false, false],
+        [null, false, false],
+    ] as const)('role %s: of a project they see %s, of one they put themselves in %s', (role, seen, own) => {
+        expect([mayManageWhoSees(ctxOf(role), false), mayManageWhoSees(ctxOf(role), true)]).toEqual([seen, own]);
+    });
+
+    it('never a key, an agent or a job, whatever it holds', () => {
+        for (const by of [{ apiKeyId: 'k-1' }, { agentId: 'a-1' }, { actorType: 'JOB' as const }]) expect(mayManageWhoSees({ ...OWNER, ...by }, true)).toBe(false);
     });
 });
 

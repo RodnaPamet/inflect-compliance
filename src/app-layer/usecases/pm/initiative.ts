@@ -136,6 +136,7 @@ export async function getInitiative(ctx: RequestContext, id: string): Promise<In
                     id: p.id,
                     name: p.name,
                     keyPrefix: p.keyPrefix,
+                    ...(p.isPrivate ? { isPrivate: true } : {}),
                     teamId: p.teamId,
                     archived: p.archivedAt !== null,
                     dueDate: dateOnly(p.dueDate),

@@ -334,7 +334,7 @@ async function changeWatcher(ctx: RequestContext, workItemId: string, userId: st
         const item = await loadVisibleItem(db, ctx, await visibleProjects(ctx, db), workItemId);
         if (add) {
             const active = await PmMemberRepository.lockActiveUserIds(db, ctx, item.projectId, [userId]);
-            if (!active.has(userId)) throw badRequest('A watcher must be an active member of this workspace with a role in projects.', { reason: 'NOT_A_MEMBER' });
+            if (!active.has(userId)) throw badRequest('A watcher must be an active member who can see this project.', { reason: 'NOT_A_MEMBER' });
             await WorkItemWatcherRepository.add(db, ctx, workItemId, userId);
         } else {
             await WorkItemWatcherRepository.remove(db, ctx, workItemId, userId);

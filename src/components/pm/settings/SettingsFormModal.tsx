@@ -4,7 +4,8 @@
  * The Settings pages' create and rename dialog: a title, the fields the
  * caller passes, and the server's refusal shown in the dialog with the
  * person's text kept. `onSubmit` answers `null` on success (the dialog
- * closes) or the sentence to show.
+ * closes) or the sentence to show; an empty one keeps the dialog open and says
+ * nothing, where the caller shows a question or a next step itself (8.4d).
  *
  * Islestone module A4: Islestone's `SettingsFormModal.tsx`, same licensor, on the
  * shared `Modal`.
@@ -24,6 +25,7 @@ export function SettingsFormModal({
     onSubmit,
     submitDisabled,
     tone = 'neutral',
+    onBack,
     children,
 }: {
     open: boolean;
@@ -35,6 +37,8 @@ export function SettingsFormModal({
     submitDisabled?: boolean;
     /** `danger` for what deletes (f5): the button says so by its colour, as `ConfirmDialog`'s does. */
     tone?: 'neutral' | 'danger';
+    /** The second step of two: a button back to the first. */
+    onBack?: () => void;
     children: ReactNode;
 }) {
     const t = useTranslations('modules.pm.settings.common');
@@ -52,7 +56,7 @@ export function SettingsFormModal({
         setError(null);
         const refusal = await onSubmit();
         setSubmitting(false);
-        if (refusal) setError(refusal);
+        if (refusal !== null) setError(refusal);
         else close();
     };
 
@@ -81,6 +85,7 @@ export function SettingsFormModal({
                 <Modal.Footer>
                     <Modal.Actions>
                         <Button type="button" variant="secondary" onClick={close} text={t('cancel')} />
+                        {onBack && <Button type="button" variant="secondary" onClick={onBack} text={t('back')} />}
                         <Button type="submit" variant={tone === 'danger' ? 'destructive' : 'primary'} loading={submitting} disabled={submitDisabled} text={submitLabel} />
                     </Modal.Actions>
                 </Modal.Footer>
