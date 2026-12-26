@@ -1291,6 +1291,17 @@ export class WorkItemRepository {
         return new Map(rows.map((r) => [r.id, r.projectId]));
     }
 
+    /**
+     * The project an item is in, deleted or not, and the item held there until the
+     * transaction ends (8.4c): for a row outside the module that keeps the project
+     * beside the item, which a move at that moment would miss. Null for one that is gone.
+     */
+    static async projectIdHeld(db: PrismaTx, ctx: Pick<RequestContext, 'tenantId'>, id: string): Promise<string | null> {
+        const rows = await db.$queryRaw<Array<{ projectId: string }>>`
+            SELECT "projectId" FROM pm."WorkItem" WHERE "tenantId" = ${ctx.tenantId} AND "id" = ${id} FOR SHARE`;
+        return rows[0]?.projectId ?? null;
+    }
+
     /** The live items among `ids` the caller sees, archived projects included (A19c: the items a week's time names). */
     static async findVisibleByIds(db: PrismaTx, ctx: RequestContext, v: ProjectVisibility, ids: readonly string[]): Promise<WorkItemGateRow[]> {
         return db.workItem.findMany({
