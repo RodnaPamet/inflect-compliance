@@ -360,6 +360,7 @@
     "audit-outbox-flush": {"owner": "PLATFORM"},
     "module-outbox-dispatch": {"owner": "PLATFORM"},
     "module-agent-run-results": {"owner": "PLATFORM", "note": "Islestone module 6.3c: hands the end of an agent's run to the module that asked for it, through the handler the module registers; names no module's logic."},
+    "module-weekly-numbers": {"owner": "PLATFORM", "note": "Islestone module 9.1: once a week, reads which workspaces hold the PM module and has the module count its last whole week over them; sets numbers on the metrics, names no workspace, stores nothing."},
     "module-maintenance-dispatch": {"owner": "PLATFORM", "note": "Islestone module A2d: enqueues each module's nightly jobs once a day for every live workspace holding the module."},
     "module-quarter-hour-dispatch": {"owner": "PLATFORM", "note": "Islestone module A18a: enqueues each module's quarter-hourly jobs for every live workspace holding the module, and reads nothing while the jobs' deployment switch is closed."},
     "pm-calendar-sync-dispatch": {"owner": "PM", "note": "Islestone module A18a: queues one workspace's calendar sync runs and teardowns. Nothing while PM_CALENDAR_SYNC is closed."},

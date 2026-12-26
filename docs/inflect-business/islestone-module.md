@@ -7242,6 +7242,43 @@ As built (8.3b, a role in the module from a directory group), 2026-12-26:
   `entra-role-mapping.test.ts` and `module-role-layer.test.ts`,
   `tests/rendered/entra-group-mappings-module-role.test.tsx`.
 
+As built (9.1, "Send feedback" and the weekly numbers), 2026-12-26:
+
+- **"Send feedback" is a link, not a post.** A button on the module's home opens a short dialog that says
+  what is sent, and from it the form at `PM_FEEDBACK_FORM_URL` in a new tab. The plan has the app post to
+  the form. A public form takes a post only from its own page, with its signed token, three seconds and a
+  proof of work, and refuses one from another site: posting from here would mean a way around our own
+  protection. And on the form's page the person sees everything that goes out.
+- **Nothing is added.** The address is used to the letter, `referrerPolicy` is `no-referrer`, and the
+  environment refuses an address with a query, a fragment or an account, since each could carry something
+  the dialog does not say. With none named the server passes no address and there is no button.
+- **The weekly numbers** (`usecases/pm/weekly-numbers.ts`): items created and done, active people,
+  proposals approved and refused, and how far forecasts were off, of the last whole week in UTC, over every
+  workspace that holds the module. Definitions: `docs/observability/06-business-kpis.md`.
+- **How far forecasts were off** is not what people asked, because no forecast is stored. It
+  is the replay the product shows as a forecast's own record: each team's next ten items, forecast as of
+  every Monday of the last year, those whose tenth item was done in the week, against the day as likely as
+  not. The median over the deployment, and how many there were.
+- **One job of the Platform's, `module-weekly-numbers`,** not the plan's `pm-weekly-numbers`: a `pm-` job
+  runs for one workspace, and people are counted once over all of them. Each workspace is read as its
+  system user in its own tenant context; one that cannot be read is left out and counted as failed.
+- **Gauges, reported for one day after the count.** A counter that grows once a week in a process replaced
+  more often than that reads as no growth. After a day they stop, so two weeks never stand side by side;
+  the panels read six days back. Five names in `business-metrics.ts`, four panels in the KPI dashboard.
+- **Numbers only.** The metrics, their log line and the job's result name no workspace, team or person; ids
+  of people are held while they are counted. A workspace that could not be read is named by its id in a
+  warning, as other jobs do, and none of its numbers with it. Nothing is stored, so there is no
+  migration, no table and no row to delete, and nothing leaves the deployment.
+- **Proposals are counted by the Platform's door** (`countAnsweredModuleProposals` in
+  `usecases/module-agent-proposals.ts`), since a module does not touch the engine's tables.
+- **Limits.** The week is UTC's for everybody. People who only read are not counted, as in DAU. At most 200
+  teams of a workspace are replayed. Nobody is told the numbers: they are on the dashboard and in the log.
+- **Releases side by side.** An older worker does not know the job and fails it; the queue tries three
+  times, and at worst one week has no mark.
+- **Tests.** `tests/integration/pm-weekly-numbers.test.ts`, `tests/unit/pm/weekly-numbers.test.ts`,
+  `tests/unit/security/feedback-form-address.test.ts`, `tests/unit/observability/pm-weekly-gauges.test.ts`,
+  `tests/rendered/pm-send-feedback.test.tsx`.
+
 As built (6.3b, the delegate where people work):
 
 - **On the item's page.** "Delegate" stands beside the assignee: whoever may hand work over picks

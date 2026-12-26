@@ -10,6 +10,7 @@
  *   6. "An agent asks you" (6.3b) stands above the sections, only while an agent does.
  *   7. The first steps (8.2) stand above everything while the server hands them over; an item begun
  *      there, or anywhere on the page, starts in a real project and not in the sample.
+ *   8. "Send feedback" (9.1) stands in the header only where the deployment names a form.
  */
 import * as React from 'react';
 import { render, screen, waitFor, within } from '@testing-library/react';
@@ -122,13 +123,13 @@ const MINE: WorkItemRow = {
     updatedAt: '2026-12-18T10:00:00.000Z',
 };
 
-function renderMyWork(opts: { affordances?: WorkItemAffordances; search?: string; settingsHref?: string; showWorkload?: boolean; firstSteps?: FirstStepsData; projects?: ViewProject[] } = {}) {
+function renderMyWork(opts: { affordances?: WorkItemAffordances; search?: string; settingsHref?: string; feedbackHref?: string; showWorkload?: boolean; firstSteps?: FirstStepsData; projects?: ViewProject[] } = {}) {
     mockSearch = opts.search ?? '';
     window.history.replaceState({}, '', `/t/acme/pm${mockSearch ? `?${mockSearch}` : ''}`);
     return render(
         <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
             <WorkConfigProvider config={opts.projects ? { ...CONFIG, projects: opts.projects } : CONFIG} affordances={opts.affordances ?? ALL}>
-                <MyWorkView userId="u-ana" title="Islestone" description="Your work items" serverFilters={Object.fromEntries(new URLSearchParams(mockSearch))} settingsHref={opts.settingsHref} showWorkload={opts.showWorkload} firstSteps={opts.firstSteps} />
+                <MyWorkView userId="u-ana" title="Islestone" description="Your work items" serverFilters={Object.fromEntries(new URLSearchParams(mockSearch))} settingsHref={opts.settingsHref} feedbackHref={opts.feedbackHref} showWorkload={opts.showWorkload} firstSteps={opts.firstSteps} />
             </WorkConfigProvider>
         </SWRConfig>,
     );
@@ -282,6 +283,15 @@ describe('My Work', () => {
         renderMyWork({ affordances: READ });
         await within(screen.getByTestId('pm-my-work-assigned')).findByText('Fix the footer');
         expect(screen.queryByRole('link', { name: 'Settings' })).toBeNull();
+    });
+
+    it('offers "Send feedback" only where the deployment names a form (9.1)', async () => {
+        const { unmount } = renderMyWork();
+        await screen.findByTestId('pm-my-work');
+        expect(screen.queryByRole('button', { name: 'Send feedback' })).toBeNull();
+        unmount();
+        renderMyWork({ feedbackHref: 'https://feedback.example.com/pm-forms/abc123' });
+        expect(await screen.findByRole('button', { name: 'Send feedback' })).toBeInTheDocument();
     });
 
     it("says the person's load in one line, and reads none for a person who may not see workload (A21c)", async () => {
