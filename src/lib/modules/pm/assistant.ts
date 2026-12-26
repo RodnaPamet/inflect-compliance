@@ -10,7 +10,7 @@
 import { formatKey, isValidKeyPrefix, normaliseKeyPrefix, parseKey } from '@/app-layer/domain/pm/work-item-key';
 
 import type { ModuleAssistant, ModuleAssistantRecord } from '../assistant-types';
-import { FILTER_NAMES, ID, listPage, recordsIn, viewsIn } from './assistant-records';
+import { FILTER_NAMES, ID, listPage, recordsIn, shownList, viewsIn } from './assistant-records';
 
 const byId = (kind: string): ModuleAssistantRecord => ({ kind, ref: (segment) => (ID.test(segment) ? segment : null) });
 
@@ -59,6 +59,11 @@ export const PM_ASSISTANT: ModuleAssistant = {
             : []),
         ...(holds('pm_work_items.view')
             ? [
+                  '- A person who asks to see, open or save a list of work items gets it with pm_show_list. Pass on the',
+                  '  names as they said them, and in leftOut every part of the request that no filter says. Say in one',
+                  '  sentence what the list holds, as understood has it, and name each part that was left out. Where a',
+                  '  name is unclear, ask which one they mean: never choose one for them. The filters, the link to the',
+                  '  list and the way to save it are shown below your answer.',
                   '- Why a work item or a milestone is late, or will be, is what pm_explain_dates returns: give its first',
                   '  cause first, with the keys and dates as they stand there. Its days are what the plan comes to, not a',
                   '  forecast. Never work such a day out from start and due dates yourself.',
@@ -110,7 +115,7 @@ export const PM_ASSISTANT: ModuleAssistant = {
     recordPages: { 'work-item': '/pm/work-items', project: '/pm/projects', page: '/pm/pages' },
     recordsIn,
     viewsIn,
-    list: { tool: 'pm_list_work_items', page: listPage },
+    list: { tool: 'pm_list_work_items', page: listPage, shows: { tool: 'pm_show_list', shown: shownList } },
     starters: [
         { key: 'itemBlocked', permission: 'pm_work_items.view', on: ITEM },
         { key: 'itemDiscussed', permission: 'pm_work_items.view', on: ITEM },
