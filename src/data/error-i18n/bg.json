@@ -142,6 +142,7 @@
   "A description can be at most {0} characters.": "Описанието може да е най-много {0} знака.",
   "A description is at most {0} characters.": "Описанието е най-много {0} знака.",
   "A dimension is COST_CENTER, PROJECT or DEPARTMENT.": "Измерението е COST_CENTER, PROJECT или DEPARTMENT.",
+  "A directory group cannot give this module role.": "Група от директорията не може да дава тази роля в модула.",
   "A disable needs a target account id": "Деактивирането изисква идентификатор на целевия акаунт",
   "A disable needs the link it acts through": "Деактивирането изисква връзката, чрез която се извършва",
   "A disabled connection issues nothing.": "Изключена връзка не издава нищо.",
