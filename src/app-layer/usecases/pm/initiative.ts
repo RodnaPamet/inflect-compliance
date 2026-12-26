@@ -31,6 +31,7 @@ import { visibleProjects } from '@/app-layer/policies/pm/project-visibility';
 import { groupRoots } from '@/app-layer/domain/pm/goal-tree';
 import { isLate, NO_PROGRESS } from '@/app-layer/domain/pm/progress';
 import { toEpochDay } from '@/app-layer/domain/pm/schedule/calendar';
+import { auditWords } from './audit-words';
 import { initiativeSummariesInTx, NO_SUMMARY, projectProgressInTx, workspaceToday } from './goal-progress';
 import { healthHistoryInTx } from './goal-health';
 import { lateMilestoneCountsInTx } from './milestone';
@@ -384,11 +385,12 @@ export async function setProjectInitiative(ctx: RequestContext, projectId: strin
             if (!current) throw notFound('Project not found');
             throw new ConflictError('The project changed since you read it.', { reason: 'VERSION_CONFLICT', version: current.version, project: { ...current, dueDate: dateOnly(current.dueDate) } });
         }
+        const say = await auditWords(db, ctx, project.id);
         await logEvent(db, ctx, {
             action: 'PROJECT_UPDATED',
             entityType: 'Project',
             entityId: project.id,
-            details: to ? `Linked project ${project.name} to initiative ${to.name}` : `Took project ${project.name} off its initiative`,
+            details: to ? `Linked project ${say(project.name)} to initiative ${say(to.name)}` : `Took project ${say(project.name)} off its initiative`,
             detailsJson: { category: 'entity_lifecycle', entityName: 'Project', operation: 'updated', changedFields: ['initiativeId'] },
             metadata: { fromInitiativeId: project.initiativeId, toInitiativeId: to?.id ?? null },
         });
