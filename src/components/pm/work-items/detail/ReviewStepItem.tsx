@@ -19,7 +19,7 @@ import { ShadedRow } from '@/components/ui/shaded-row';
 import { StatusBadge } from '@/components/ui/status-badge';
 import type { ReviewOutcomeValue, ReviewRoundData, ReviewStepData, WorkItemReviewData } from '@/lib/pm/work-items/types';
 
-import { memberLabel, useMembers } from '../data/use-work-config';
+import { memberLabel, useMembersOf } from '../data/use-work-config';
 
 export type NameOf = (userId: string | null) => string;
 
@@ -45,7 +45,10 @@ export function ReviewStepItem({
     pendingIndex,
     pendingCount,
     actions,
+    projectId,
 }: {
+    /** The item's project, whose people a step may ask. */
+    projectId: string;
     step: ReviewStepData;
     round: ReviewRoundData;
     review: WorkItemReviewData;
@@ -59,7 +62,7 @@ export function ReviewStepItem({
 }) {
     const tStep = useTranslations('modules.pm.workItems.review');
     const tItem = useTranslations('modules.pm.workItems');
-    const { members } = useMembers();
+    const { members } = useMembersOf(projectId, actions !== null);
     const headingId = useId();
     const viewer = review.viewer;
     const live = round.status === 'PLANNED' || round.status === 'OPEN';

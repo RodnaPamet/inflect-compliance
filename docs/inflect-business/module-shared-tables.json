@@ -95,21 +95,16 @@
     },
     "TenantApiKey": {
       "kinds": [
-        "read"
+        "read",
+        "raw"
       ],
-      "reason": "GET /pm/v1/workspace answers the calling key's expiry with its workspace's slug and name (ApiKeyLimitRepository.callingKey, A37b). As a service, PM would be handed the verified key with those three."
+      "reason": "GET /pm/v1/workspace answers the calling key's expiry with its workspace's slug and name (ApiKeyLimitRepository.callingKey, A37b). As a service, PM would be handed the verified key with those three. Raw: how many live keys with the module's scope name no project, a number of the question whether a project becomes private (ProjectHoldingsRepository.around, 8.4d); as a service, a count asked of the keys' owner."
     },
     "Tenant": {
       "kinds": [
         "read"
       ],
       "reason": "The workspace's name, printed on a checklist record's PDF (ChecklistRecordRepository.workspaceNameOf, A33d). As a service, PM would call the identity service's workspace lookup."
-    },
-    "TenantApiKey": {
-      "kinds": [
-        "read"
-      ],
-      "reason": "GET /pm/v1/workspace answers the calling key's expiry with its workspace's slug and name (ApiKeyLimitRepository.callingKey, A37b). As a service, PM would be handed the verified key with those three."
     },
     "TenantCustomRole": {
       "kinds": [

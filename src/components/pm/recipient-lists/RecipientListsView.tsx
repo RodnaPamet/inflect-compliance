@@ -16,7 +16,8 @@ import { useMemo, useState } from 'react';
 import { Heading } from '@inflect/ui/components/ui/typography';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import type { PageHeaderBack } from '@/components/layout/PageHeader';
-import { memberLabel, useMembers } from '@/components/pm/work-items/data/use-work-config';
+import { ProjectName } from '@/components/pm/projects/access/PrivateMark';
+import { memberLabel, useMembers, useMembersOf } from '@/components/pm/work-items/data/use-work-config';
 import { SettingsFormModal } from '@/components/pm/settings/SettingsFormModal';
 import { Button } from '@/components/ui/button';
 import { Combobox, type ComboboxOption } from '@/components/ui/combobox';
@@ -30,11 +31,12 @@ import { useRecipientLists, useRecipientListWrites } from './use-recipient-lists
 function ListCard({ list, canManage, writes, onEdit }: { list: RecipientListData; canManage: boolean; writes: ReturnType<typeof useRecipientListWrites>; onEdit: () => void }) {
     const t = useTranslations('modules.pm.recipientLists');
     const { members, byId } = useMembers();
+    const { members: offered } = useMembersOf(list.projectId, canManage && !list.archived);
     // No name before the members arrive: "a former member" would be untrue of everybody.
     const nameOf = (id: string) => memberLabel(byId.get(id)) ?? (members.length === 0 ? '…' : t('formerMember'));
     const addable = useMemo<ComboboxOption[]>(
-        () => members.filter((m) => !list.memberUserIds.includes(m.id)).map((m) => ({ value: m.id, label: memberLabel(m) ?? m.id })),
-        [members, list.memberUserIds],
+        () => offered.filter((m) => !list.memberUserIds.includes(m.id)).map((m) => ({ value: m.id, label: memberLabel(m) ?? m.id })),
+        [offered, list.memberUserIds],
     );
     const canChange = canManage && !list.archived;
     const headingId = `pm-recipient-list-${list.id}`;
@@ -91,7 +93,7 @@ function ListCard({ list, canManage, writes, onEdit }: { list: RecipientListData
 
 export interface RecipientListsViewProps {
     /** The project whose lists these are; null is the workspace. */
-    project: { id: string; name: string; archived: boolean } | null;
+    project: { id: string; name: string; isPrivate?: boolean; archived: boolean } | null;
     /** Whether the server lets this viewer change the scope's lists. */
     canManage: boolean;
     back?: PageHeaderBack;
@@ -126,7 +128,7 @@ export function RecipientListsView({ project, canManage, back }: RecipientListsV
         <DashboardLayout
             header={{
                 title: project ? t('projectTitle', { project: project.name }) : t('workspaceTitle'),
-                description: project ? t('projectDescription') : t('workspaceDescription'),
+                description: project ? <ProjectName isPrivate={project.isPrivate}>{t('projectDescription')}</ProjectName> : t('workspaceDescription'),
                 back,
                 actions: canManage ? <Button id="pm-new-recipient-list-btn" variant="primary" icon={<Plus className="size-4" aria-hidden />} text={t('create')} onClick={() => open('new')} /> : undefined,
             }}

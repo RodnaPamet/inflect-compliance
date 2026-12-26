@@ -27,7 +27,7 @@ export const savedViewSelect = {
     createdByUserId: true,
     createdAt: true,
     updatedAt: true,
-    project: { select: { keyPrefix: true, name: true } },
+    project: { select: { keyPrefix: true, name: true, isPrivate: true } },
 } satisfies Prisma.SavedViewSelect;
 
 export type SavedViewRow = Prisma.SavedViewGetPayload<{ select: typeof savedViewSelect }>;
