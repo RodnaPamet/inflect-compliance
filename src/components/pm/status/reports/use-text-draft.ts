@@ -8,7 +8,7 @@
 import { useTranslations } from 'next-intl';
 import { useEffect, useRef, useState } from 'react';
 
-import { questionRefusal } from '@/components/pm/questions/refusal';
+import { modelQuestionMessage } from '@/components/pm/questions/refusal';
 import { ApiClientError, refusalReasonOf } from '@/lib/pm/data/api-client';
 import type { StatusReportData, StatusReportTextDraft } from '@/lib/pm/status/report-types';
 
@@ -26,9 +26,10 @@ function itemsOf(err: unknown): string[] {
 function useQuestionRefusalText(): (err: unknown) => string | null {
     const t = useTranslations('modules.pm.modelQuestion');
     return (err) => {
+        const message = modelQuestionMessage(refusalReasonOf(err));
+        if (message !== 'order') return message && t(message);
         const items = itemsOf(err);
-        const key = questionRefusal(refusalReasonOf(err), items);
-        return key && t(key, { items: items.join(', ') });
+        return items.length > 0 ? t('order', { items: items.join(', ') }) : t('orderUnnamed');
     };
 }
 
