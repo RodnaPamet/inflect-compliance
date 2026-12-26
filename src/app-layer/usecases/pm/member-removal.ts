@@ -244,7 +244,7 @@ export const pmMemberRemovalHook: MemberRemovalHook = {
     // A workspace that no longer holds the module reads no rule and no sign-off here, and tells nobody.
     afterCommit: async (ctx, member) => {
         await runInPmContext(ctx, async (db) => {
-            await tellRuleAuthorLeft(db, ctx, member.userId, await AutomationRuleRepository.liveNamesMadeBy(db, ctx, member.userId, AUTHOR_RULES_READ));
+            await tellRuleAuthorLeft(db, ctx, member.userId, await AutomationRuleRepository.liveMadeBy(db, ctx, member.userId, AUTHOR_RULES_READ));
             await tellSignOffsWithoutSigner(db, ctx);
         });
     },
