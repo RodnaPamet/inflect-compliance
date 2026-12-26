@@ -34,6 +34,8 @@ export interface ModuleProposalActionEntry {
     readonly alsoRequires?: readonly PermissionKey[];
     /** `false`: this release reads and decides such proposals and offers nobody the tool (`ModuleProposalAction.offered`). */
     readonly offered?: false;
+    /** The module's skill whose evaluation record opens the tool (`ModuleProposalAction.behindSkill`). */
+    readonly behindSkill?: string;
 }
 
 export const MODULE_PROPOSAL_ACTION_ENTRIES = [
