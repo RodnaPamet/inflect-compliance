@@ -12,6 +12,7 @@ import { useTranslations } from 'next-intl';
 import { useMemo, useState } from 'react';
 
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
+import { ProjectName } from '@/components/pm/projects/access/PrivateMark';
 import { buttonVariants } from '@/components/ui/button-variants';
 import { DateRangePicker } from '@/components/ui/date-picker/date-range-picker';
 import { addUtcDays, fromDateRangeValue, parseYMD, toYMD } from '@/components/ui/date-picker/date-utils';
@@ -126,7 +127,7 @@ function Answer({ facts, notForReports }: ProjectStatusResponse) {
     );
 }
 
-export function ProjectStatusView({ project, today, reportsPath, back }: { project: { id: string; name: string; archived: boolean }; today: string; /** Its status reports (7.4b), for a reader who may read them. */ reportsPath?: string; /** The page's back affordance: its project. */ back?: { smart: true } }) {
+export function ProjectStatusView({ project, today, reportsPath, back }: { project: { id: string; name: string; isPrivate?: boolean; archived: boolean }; today: string; /** Its status reports (7.4b), for a reader who may read them. */ reportsPath?: string; /** The page's back affordance: its project. */ back?: { smart: true } }) {
     const t = useTranslations('modules.pm.projectStatus');
     const tReports = useTranslations('modules.pm.statusReports');
     const tenantHref = useTenantHref();
@@ -138,7 +139,7 @@ export function ProjectStatusView({ project, today, reportsPath, back }: { proje
     const [dates, setDates] = useState<StatusDates>(() => lastWeeks(today, DEFAULT_STATUS_PERIOD_WEEKS));
     const { data, error, tooLarge } = useProjectStatus(project.id, dates);
     return (
-        <DashboardLayout header={{ title: t('title'), description: t('description', { project: project.name }), ...(back ? { back } : {}), ...(reports ? { actions: reports } : {}) }} data-testid="pm-project-status-page">
+        <DashboardLayout header={{ title: t('title'), description: <ProjectName isPrivate={project.isPrivate}>{t('description', { project: project.name })}</ProjectName>, ...(back ? { back } : {}), ...(reports ? { actions: reports } : {}) }} data-testid="pm-project-status-page">
             {project.archived && <p className="text-sm text-content-muted">{t('archived')}</p>}
             <PeriodControls today={today} dates={dates} onChange={setDates} />
             {tooLarge ? (

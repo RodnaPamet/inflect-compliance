@@ -26,6 +26,7 @@ import { useMemo, useState } from 'react';
 
 import { EntityDetailLayout } from '@/components/layout/EntityDetailLayout';
 import { OverflowAction } from '@/components/layout/PageActions';
+import { PrivateMark } from '@/components/pm/projects/access/PrivateMark';
 import { Button } from '@/components/ui/button';
 import { buttonVariants } from '@/components/ui/button-variants';
 import type { CanvasPageItems } from '@/lib/pm/canvas/work-items';
@@ -95,8 +96,9 @@ export function PageView({
             breadcrumbs={breadcrumbs}
             title={page.title}
             meta={
-                (scope.kind === 'project' && scope.archived) || connection ? (
+                (scope.kind === 'project' && (scope.archived || scope.isPrivate)) || connection ? (
                     <span className="flex flex-wrap items-center gap-tight">
+                        {scope.kind === 'project' && scope.isPrivate && <PrivateMark />}
                         {scope.kind === 'project' && scope.archived && <span className="text-xs text-content-muted">{t('archived')}</span>}
                         {connection && <LazyPageHereNow provider={connection} />}
                     </span>
@@ -143,7 +145,7 @@ export function PageView({
                 <Heading level={2} id="pm-page-body-heading" className="sr-only">
                     {t('bodyHeading')}
                 </Heading>
-                <PageBodySlot pageId={page.id} kind={page.kind} canvasKind={page.canvasKind} comments={comments} files={detail.files === true} canvas={canvas} onProvider={setConnection} />
+                <PageBodySlot pageId={page.id} projectId={page.projectId} kind={page.kind} canvasKind={page.canvasKind} comments={comments} files={detail.files === true} canvas={canvas} onProvider={setConnection} />
             </section>
             <section aria-labelledby="pm-page-subpages-heading" className="space-y-default">
                 <Heading level={2} id="pm-page-subpages-heading">
@@ -172,7 +174,7 @@ export function PageView({
                 <Heading level={2} id="pm-page-comments-heading">
                     {t('comments.heading')}
                 </Heading>
-                <PageCommentsPanel key={page.id} pageId={page.id} bridge={page.kind === 'CANVAS' ? null : comments} files={detail.files === true} />
+                <PageCommentsPanel key={page.id} pageId={page.id} projectId={page.projectId} bridge={page.kind === 'CANVAS' ? null : comments} files={detail.files === true} />
             </section>
             <PageTitleDialog target={titleTarget} onClose={() => setTitleTarget(null)} />
             <MovePageDialog page={moving} trees={trees} onClose={() => setMoving(null)} />

@@ -26,7 +26,7 @@ export const PAGE_KINDS = ['TEXT', 'CANVAS'] as const;
 export type PageKindValue = (typeof PAGE_KINDS)[number];
 
 /** Which tree a page is in: a project's, or the workspace's (Islestone's decision 341). */
-export type PageScope = { kind: 'workspace' } | { kind: 'project'; projectId: string; keyPrefix: string; name: string; archived: boolean };
+export type PageScope = { kind: 'workspace' } | { kind: 'project'; projectId: string; keyPrefix: string; name: string; archived: boolean; /** Only its people and the Owners see it (8.4d). */ isPrivate?: boolean };
 
 /** A page as the tree, the header and the routes show it. */
 export interface PageData {
@@ -118,6 +118,8 @@ export type PageTreeKey = { kind: 'workspace' } | { kind: 'project'; projectId: 
 export interface PageTreeOption {
     key: PageTreeKey;
     label: string;
+    /** The project of the tree, so that whoever chooses it reads that it is private (8.4d). */
+    project?: { name: string; keyPrefix: string; isPrivate: boolean };
 }
 
 /** What the token route answers the editor's provider (A25). */

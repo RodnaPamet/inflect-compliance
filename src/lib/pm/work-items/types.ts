@@ -125,6 +125,8 @@ export interface ViewProject {
     dueDate?: string | null;
     /** It was made as the workspace's sample (8.2); absent on every other project. */
     sample?: true;
+    /** Only its people and the Owners see it (8.4d); absent on a project everybody sees. */
+    isPrivate?: true;
 }
 
 export interface ViewState {
@@ -359,7 +361,7 @@ export interface SavedViewData {
     name: string;
     visibility: 'PERSONAL' | 'SHARED';
     projectId: string | null;
-    project: { keyPrefix: string; name: string } | null;
+    project: { keyPrefix: string; name: string; isPrivate?: boolean } | null;
     layout: 'LIST' | 'BOARD' | 'TIMELINE' | 'CALENDAR';
     config: PmSavedViewConfig;
     createdByUserId: string;

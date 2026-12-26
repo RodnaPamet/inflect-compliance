@@ -44,6 +44,7 @@ import { addPageComment, deletePageComment, editPageComment, resolvePageComment 
 import { storePageContent } from '@/app-layer/usecases/pm/page-content-store';
 import { watchPage } from '@/app-layer/usecases/pm/page-links';
 import { createProject, deleteProject, restoreProject, setProjectArchived, updateProject } from '@/app-layer/usecases/pm/project';
+import { makeProjectPrivate, takeOutOfProject } from '@/app-layer/usecases/pm/project-access';
 import { saveProjectAsTemplate } from '@/app-layer/usecases/pm/project-template';
 import { setProjectTokenBudget } from '@/app-layer/usecases/pm/project-token-budget';
 import { addRecipientListAsWatchers, changeRecipientListMembers, createRecipientList, setRecipientListArchived, updateRecipientList } from '@/app-layer/usecases/pm/recipient-list';
@@ -193,25 +194,25 @@ export class PmCanaryWorld {
     /**
      * The marked project is private from the moment it stands, with everybody of the
      * module but the Guest in it: whatever {@link build} does in it, the audit log
-     * hears of a private project. Written as rows, here and in {@link makePrivate}:
-     * 8.4d's use cases are what will write them.
+     * hears of a private project.
      */
     private async close(projectId: string): Promise<void> {
-        const { prisma, tenantId, users } = this;
-        await prisma.project.update({ where: { id: projectId }, data: { isPrivate: true } });
-        const people = [users.owner, users.admin, users.member, users.viewer, users.insider];
-        await prisma.projectMember.createMany({ data: people.map((userId) => ({ tenantId, projectId, userId, addedById: users.owner })) });
+        const { users } = this;
+        // Before the act, so that its own entry in the audit log is read too.
         this.closedAt.set(projectId, new Date());
+        await makeProjectPrivate(this.as('owner'), projectId, { userIds: [users.owner, users.admin, users.member, users.viewer, users.insider] });
     }
 
     /**
      * Everybody but the insider leaves the marked project, after everything above was
-     * done in it: whoever was assigned, asked, watching or told stays so.
+     * done in it. Whoever was assigned, asked, watching or told stays so: the job that
+     * takes them off (`pm-access-cleanup`) is not run here, since what a read answers
+     * must not wait for it.
      */
     async makePrivate(): Promise<void> {
         const { prisma, tenantId, users } = this;
-        await prisma.projectMember.deleteMany({ where: { tenantId, projectId: this.marked.projectId!, userId: { not: users.insider } } });
-        // The open project has its people written too: they say nothing while it is open.
+        for (const who of ['admin', 'member', 'viewer', 'owner'] as const) await takeOutOfProject(this.as('owner'), this.marked.projectId!, users[who]);
+        // The open project has its people written too, as rows, which no act leaves: they say nothing while it is open.
         await prisma.projectMember.create({ data: { tenantId, projectId: this.open.projectId!, userId: users.insider, addedById: users.owner } });
     }
 
@@ -219,9 +220,9 @@ export class PmCanaryWorld {
     async withDeletedProjects(): Promise<void> {
         const owner = this.as('owner');
         for (const [say, keyPrefix, isPrivate] of [[plain, `${PLAIN_PREFIX}B`, false], [marked, `${MARK_PREFIX}B`, true]] as const) {
-            const { id } = await createProject(owner, { teamId: this.teamId, name: say('deleted project'), keyPrefix });
-            await this.prisma.project.update({ where: { id }, data: { isPrivate } });
-            if (isPrivate) this.closedAt.set(id, new Date());
+            const from = new Date();
+            const { id } = await createProject(owner, { teamId: this.teamId, name: say('deleted project'), keyPrefix, ...(isPrivate ? { isPrivate } : {}) });
+            if (isPrivate) this.closedAt.set(id, from);
             await deleteProject(owner, id);
         }
     }
@@ -271,10 +272,10 @@ export class PmCanaryWorld {
     private async project(owner: RequestContext, name: string, keyPrefix: string, say: (what: string) => string): Promise<CanaryIds> {
         const { prisma, tenantId, teamId, typeId, users, shared } = this;
         const member = this.as('member');
-        const project = await createProject(owner, { teamId, name, keyPrefix });
-        const projectId = project.id;
+        const projectId = (await createProject(owner, { teamId, name, keyPrefix })).id;
         if (keyPrefix === MARK_PREFIX) await this.close(projectId);
-        await setProjectInitiative(owner, projectId, { initiativeId: shared.initiativeId! }, project.version);
+        const { version: asItStands } = await prisma.project.findUniqueOrThrow({ where: { id: projectId } });
+        await setProjectInitiative(owner, projectId, { initiativeId: shared.initiativeId! }, asItStands);
 
         const milestone = await createMilestone(owner, projectId, { name: say('milestone'), dueDate: dateOnly(5) });
         const field = await createCustomField(owner, projectId, { name: say('field'), type: 'TEXT' });
@@ -519,7 +520,7 @@ export class PmCanaryWorld {
         const dashboard = await createDashboard(owner, { name: 'Both sites', visibility: 'SHARED' });
         await setDashboardWidgets(owner, dashboard.id, [{ type: 'COUNTS', title: null, position: { x: 0, y: 0 }, size: { w: 4, h: 4 }, config: { scope, window: { kind: 'weeks', weeks: 4 } } }] as never, dashboard.version);
         const view = await createSavedView(owner, { name: 'Both sites', visibility: 'SHARED', projectId: null, layout: 'LIST', config: { ...scope, sort: 'manual', laneBy: 'none' } } as never);
-        const template = await saveProjectAsTemplate(owner, { fromProjectId: hidden.projectId!, name: 'Roof job' } as never);
+        const template = await saveProjectAsTemplate(owner, { fromProjectId: hidden.projectId!, name: 'Roof job', confirmPrivate: true } as never);
         const sheet = await prisma.timesheet.create({ data: { tenantId, userId: users.member, weekStart: this.monday(), status: 'SUBMITTED', submittedAt: new Date() } });
         const connection = await prisma.chatConnection.create({ data: { tenantId, provider: 'SLACK', providerWorkspaceId: 'T0CANARY', workspaceNameEncrypted: encryptField('Site chat'), tokenEncrypted: encryptField('made-up'), connectedByUserId: users.owner } });
         await prisma.importSource.create({ data: { tenantId, kind: 'JIRA', sourceHost: 'site.example.com', sourceWorkspaceId: 'ws', label: 'Jira', credentialEncrypted: encryptField('made-up') } });
