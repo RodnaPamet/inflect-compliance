@@ -5,7 +5,7 @@
  * project says that everybody with a role in Islestone sees it; a private one lists its
  * people, then the Owners who see it without being in it. Whoever sees the project may
  * read the page; the server says who may change it (`canManage`), and anybody in it may
- * leave.
+ * leave. Below stand its guests, people of other companies (8.4g; `ProjectGuests`).
  */
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
@@ -15,6 +15,8 @@ import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import type { PageHeaderBack } from '@/components/layout/PageHeader';
 import { Button } from '@/components/ui/button';
 import { StatusBadge } from '@/components/ui/status-badge';
+import { ProjectGuests } from '@/components/pm/projects/guests/ProjectGuests';
+import type { ProjectGuestsData } from '@/lib/pm/guests/types';
 import type { ProjectAccessData, ProjectPersonData } from '@/lib/pm/projects/access';
 import { useCurrentUserId, useTenantHref } from '@/lib/tenant-context-provider';
 
@@ -24,7 +26,21 @@ import { PrivateMark } from './PrivateMark';
 
 type Asking = { kind: 'make' | 'open' | 'add' } | { kind: 'without'; person: ProjectPersonData };
 
-export function ProjectPeopleView({ project, access: initial, isOwner, back }: { project: { id: string; name: string; keyPrefix: string }; access: ProjectAccessData; /** The reader is an Owner in Islestone. */ isOwner: boolean; back?: PageHeaderBack }) {
+export function ProjectPeopleView({
+    project,
+    access: initial,
+    guests,
+    isOwner,
+    back,
+}: {
+    project: { id: string; name: string; keyPrefix: string };
+    access: ProjectAccessData;
+    /** Null where the deployment has no guests, and the project none either. */
+    guests: ProjectGuestsData | null;
+    /** The reader is an Owner in Islestone. */
+    isOwner: boolean;
+    back?: PageHeaderBack;
+}) {
     const t = useTranslations('modules.pm.projectAccess');
     const router = useRouter();
     const tenantHref = useTenantHref();
@@ -92,6 +108,7 @@ export function ProjectPeopleView({ project, access: initial, isOwner, back }: {
                     ))}
                 </ul>
             )}
+            {guests && <ProjectGuests project={project} initial={guests} />}
             {asking?.kind === 'make' && <MakePrivateDialog {...dialog} seesAll={isOwner} />}
             {asking?.kind === 'open' && <OpenProjectDialog {...dialog} />}
             {asking?.kind === 'add' && <AddPeopleDialog {...dialog} inIt={people.filter((p) => p.isIn).map((p) => p.userId)} />}

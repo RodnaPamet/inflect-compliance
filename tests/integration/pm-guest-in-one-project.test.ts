@@ -13,12 +13,15 @@
  * (`pm-permission-matrix.test.ts`); that nothing of a hidden project comes back is the
  * canary's (`pm-project-canary.test.ts`).
  *
- * Nothing makes anybody a guest yet (8.4g), so the rows are written here.
+ * How somebody becomes a guest is `pm-project-guests.test.ts`'s (8.4g): the rows are
+ * written here as it leaves them, and the workspace admits guests.
  */
 const mockSession = jest.fn();
 jest.mock('@/lib/auth', () => ({ __esModule: true, ...jest.requireActual('@/lib/auth'), getSessionOrThrow: (...a: unknown[]) => mockSession(...a) }));
 const mockSessionId = jest.fn(async (): Promise<string | null> => null);
 jest.mock('@/lib/security/session-tracker', () => ({ __esModule: true, ...jest.requireActual('@/lib/security/session-tracker'), currentSessionIdOf: () => mockSessionId(), boundSessionOf: async () => ({ userSessionId: await mockSessionId(), sessionVersion: 0 }) }));
+const mockMail = jest.fn(async (_mail: { to: string; subject: string; text: string; html?: string }): Promise<{ delivered: boolean }> => ({ delivered: true }));
+jest.mock('@/lib/mailer', () => ({ __esModule: true, ...jest.requireActual('@/lib/mailer'), sendEmail: (mail: { to: string; subject: string; text: string; html?: string }) => mockMail(mail) }));
 jest.mock('@/app-layer/jobs/queue', () => ({ ...jest.requireActual('@/app-layer/jobs/queue'), enqueue: async () => ({ id: 'job' }) }));
 
 import { randomUUID } from 'node:crypto';
@@ -31,9 +34,11 @@ import { NextRequest } from 'next/server';
 
 import { buildTenantSystemJobContext, resolveMemberContext } from '@/app-layer/context-system';
 import type { RequestContext } from '@/app-layer/types';
+import { commentMailInTx } from '@/app-layer/usecases/pm/comment-mail';
 import { createCustomField } from '@/app-layer/usecases/pm/custom-field';
 import { createCycle } from '@/app-layer/usecases/pm/cycle';
 import { attachFileInTx } from '@/app-layer/usecases/pm/file-upload';
+import { offeredIn } from '@/app-layer/usecases/pm/guest-offers';
 import { createLabel } from '@/app-layer/usecases/pm/label';
 import { createMilestone } from '@/app-layer/usecases/pm/milestone';
 import { createPage } from '@/app-layer/usecases/pm/page';
@@ -47,12 +52,13 @@ import { updateTeam } from '@/app-layer/usecases/pm/team';
 import { assignWorkItem, createWorkItem, getWorkItem } from '@/app-layer/usecases/pm/work-item';
 import { addComment, addWorkItemLink } from '@/app-layer/usecases/pm/work-item-collab';
 import { addWorkItemRelation } from '@/app-layer/usecases/pm/work-item-relations';
-import { listPmMembers } from '@/app-layer/usecases/pm/work-item-views';
-import { isPmGuestLevel, PM_GUEST_API, PM_GUEST_LEVELS, pmGuestLevelsFrom, type PmGuestLevel } from '@/lib/modules/pm/contract/guest-routes';
+import { getPmWorkItemViewConfig, listPmMembers, workItemAffordances } from '@/app-layer/usecases/pm/work-item-views';
+import { isPmGuestLevel, PM_GUEST_API, PM_GUEST_LEVELS, pmGuestLevelsFrom, pmGuestPermissions, type PmGuestLevel } from '@/lib/modules/pm/contract/guest-routes';
 import { runInPmContext } from '@/lib/pm/db-context';
 import { resetScannerHealthForTests } from '@/lib/pm/files/scanner';
 import { resetTusServerForTests } from '@/lib/pm/files/tus';
 import { encryptField } from '@/lib/security/encryption';
+import { clearAllRateLimits } from '@/lib/security/rate-limit-middleware';
 
 import { prismaTestClient } from '../helpers/db';
 import { PmAnalyticsWorld } from '../helpers/pm-analytics-world';
@@ -147,6 +153,8 @@ describeFn('a guest in one project', () => {
         return made.id;
     };
     const uploadOf = async (o: On) => (await prisma.fileUpload.create({ data: { tenantId: w.tenantId, uploadedByUserId: o.by, parent: 'WORK_ITEM', workItemId: o.item, fileName: encryptField('plan.txt'), byteCount: 4, expiresAt: new Date(Date.now() + 86_400_000) } })).id;
+    /** A bell of theirs about an item, as an assignment rings it. */
+    const bellOf = async (o: Pick<On, 'item' | 'by'>) => (await prisma.notification.create({ data: { tenantId: w.tenantId, userId: o.by, sourceModule: 'PM', type: 'PM_WORK_ITEM_ASSIGNED', title: 'Assigned', message: 'Assigned', dedupeKey: `${w.tenantId}:PM_WORK_ITEM_ASSIGNED:${o.item}:${o.by}:${randomUUID()}` } })).id;
     const b64 = (s: string) => Buffer.from(s).toString('base64');
     const onItem = (o: On) => ({ workItemId: o.item });
 
@@ -180,9 +188,13 @@ describeFn('a guest in one project', () => {
         'POST pages/[pageId]/comments': { params: (o) => ({ pageId: o.page }), body: () => ({ body: 'Read.' }) },
         'PATCH pages/[pageId]/comments/[commentId]': { params: async (o) => ({ pageId: o.page, commentId: await commentOf({ pageId: o.page }, o.by) }), body: () => ({ body: 'Read twice.' }) },
         'DELETE pages/[pageId]/comments/[commentId]': { params: async (o) => ({ pageId: o.page, commentId: await commentOf({ pageId: o.page }, o.by) }) },
+        // Their own Inbox and what they are told: every row is found by the person (8.4g).
+        'POST inbox/mark-all-read': {},
+        'PATCH inbox/[notificationId]': { params: async (o) => ({ notificationId: await bellOf(o) }), body: () => ({ read: true }) },
+        'PUT notification-preferences': { body: () => ({ rows: [{ type: 'PM_WORK_ITEM_ASSIGNED', inApp: true, email: 'OFF' }] }) },
     };
     /** By the person and not the project, see above. */
-    const OWN_UPLOAD = ['DELETE uploads/[uploadId]'];
+    const THEIR_OWN = ['DELETE uploads/[uploadId]', 'POST inbox/mark-all-read', 'PATCH inbox/[notificationId]', 'PUT notification-preferences'];
     const LISTED = Object.entries(PM_GUEST_API).flatMap(([route, methods]) => Object.entries(methods).filter(([m]) => m !== 'GET').map(([method, { needs }]) => ({ name: `${method} ${route}`, method, route, needs })));
 
     beforeAll(async () => {
@@ -192,6 +204,7 @@ describeFn('a guest in one project', () => {
         resetScannerHealthForTests();
         resetTusServerForTests();
         await w.open();
+        await prisma.tenantGuestSettings.create({ data: { tenantId: w.tenantId, guestsOn: true, levels: [...PM_GUEST_LEVELS] } });
         await prisma.tenantModuleRole.deleteMany({ where: { tenantId: w.tenantId } });
         owner = w.as('owner');
         typeId = w.typeId;
@@ -220,6 +233,7 @@ describeFn('a guest in one project', () => {
         await clamd.stop();
         fs.rmSync(store, { recursive: true, force: true });
         await prisma.userSession.deleteMany({ where: { userId: { in: Object.values(w.users) } } });
+        await prisma.tenantInvite.deleteMany({ where: { tenantId: w.tenantId } });
         await clearProjects(w);
         await w.close();
     });
@@ -240,7 +254,7 @@ describeFn('a guest in one project', () => {
                 const o = await on(where, who);
                 const { status, text } = await call(who, method, route, await write.params?.(o), { body: write.body?.(o), headers: write.headers?.(o) });
                 const cell = `${who} in the ${where}`;
-                const may = OWN_UPLOAD.includes(name) || (where === 'bridge' && pmGuestLevelsFrom(needs).includes(LEVEL_OF[who]));
+                const may = THEIR_OWN.includes(name) || (where === 'bridge' && pmGuestLevelsFrom(needs).includes(LEVEL_OF[who]));
                 // Not a refusal of the level: a project where it is too low is one the request does not find.
                 answers[cell] = status < 400 ? 200 : name === 'PATCH uploads/[uploadId]' && status === 412 ? 200 : status;
                 expected[cell] = may ? 200 : 404;
@@ -283,7 +297,7 @@ describeFn('a guest in one project', () => {
         // The same of one project, and of none they are not in.
         expect((await call('reads', 'GET', 'members', {}, { query: `projectId=${project.bridge}` })).status).toBe(200);
         expect((await call('reads', 'GET', 'members', {}, { query: `projectId=${project.tower}` })).status).toBe(404);
-        // A Member's list has everybody with a role in the module and no guest: who may be put to work is 8.4g's to widen.
+        // A Member's list has everybody with a role in the module and no guest.
         const all = (await listPmMembers(w.as('member'))).map((m) => m.id);
         expect([all.includes(w.users.stranger!), GUESTS.some((g) => all.includes(w.users[g]!))]).toEqual([true, false]);
     });
@@ -345,7 +359,7 @@ describeFn('a guest in one project', () => {
 
         expect((await call('contributes', 'GET', 'work-items/[workItemId]', { workItemId: o.item })).status).toBe(200);
         expect(await getWorkItem(owner, o.item)).toMatchObject({ assigneeId: w.users.contributes });
-        // The people of a private project are its members; the guests are listed by 8.4g.
+        // The people of a private project are its members; the guests are another list (`getProjectGuests`).
         const access = await getProjectAccess(owner, project.bridge);
         expect(access.people.map((p) => p.userId).sort()).toEqual([w.users.member, w.users.owner].sort());
         // The levels are what they were.
@@ -363,6 +377,81 @@ describeFn('a guest in one project', () => {
         await expect(getWorkItem({ ...most, projectGuest: { needs: 'READ' }, apiKeyId: 'key' } as RequestContext, o.item)).rejects.toMatchObject({ status: 404 });
         // The same with what a listed request holds is there.
         await expect(getWorkItem({ ...most, projectGuest: { needs: 'READ' } } as RequestContext, o.item)).resolves.toMatchObject({ id: o.item });
+    });
+
+    it('their Inbox holds what happened to them in projects they are still in, and their choices offer no digest', async () => {
+        const [seen, gone] = [await on('bridge', 'owner'), await on('tower', 'owner')];
+        const by = w.users.comments!;
+        await prisma.notification.deleteMany({ where: { tenantId: w.tenantId, userId: by } });
+        const mine = await bellOf({ item: seen.item, by });
+        await bellOf({ item: gone.item, by });
+        const inbox = (await call('comments', 'GET', 'inbox', {}, { query: 'view=all' })).json<{ items: Array<{ id: string }>; unreadCount: number }>();
+        // The other is about a project they are not in (any more): neither shown nor counted.
+        expect([inbox.items.map((i) => i.id), inbox.unreadCount]).toEqual([[mine], 1]);
+        expect((await call('comments', 'GET', 'inbox/unread-count')).text).toContain('1');
+        // Somebody else's bell is changed by nobody but them.
+        expect((await call('reads', 'PATCH', 'inbox/[notificationId]', { notificationId: mine }, { body: { read: true } })).json<{ updated: number }>().updated).toBe(0);
+
+        const { rows } = (await call('comments', 'GET', 'notification-preferences')).json<{ rows: Array<{ type: string; email: string; emailChoices: string[] }> }>();
+        expect(rows.map((r) => r.type)).not.toEqual(expect.arrayContaining(['PM_TIMESHEET_REMINDER']));
+        expect(rows.map((r) => r.type)).toEqual(expect.arrayContaining(['PM_WORK_ITEM_ASSIGNED', 'PM_WORK_ITEM_MENTIONED']));
+        expect(rows.flatMap((r) => [r.email, ...r.emailChoices])).not.toContain('DAILY');
+        const daily = await call('comments', 'PUT', 'notification-preferences', {}, { body: { rows: [{ type: 'PM_WORK_ITEM_DUE', inApp: true, email: 'DAILY' }] } });
+        expect([daily.status, daily.text.includes('DAILY_NOT_OFFERED')]).toEqual([400, true]);
+        expect((await call('comments', 'PUT', 'notification-preferences', {}, { body: { rows: [{ type: 'PM_TIMESHEET_REMINDER', inApp: true, email: 'OFF' }] } })).status).toBe(400);
+    });
+
+    it('the email of a comment holds nobody\'s address once a guest is among those it goes to', async () => {
+        const o = await on('bridge', 'owner');
+        const nameless = w.users.insider ?? w.users.owner!;
+        const { name, email } = await prisma.user.findUniqueOrThrow({ where: { id: nameless }, select: { name: true, email: true } });
+        await prisma.user.update({ where: { id: nameless }, data: { name: null } });
+        const kept = process.env.PM_EMAIL_COMMENTS;
+        process.env.PM_EMAIL_COMMENTS = '1';
+        try {
+            const comment = await addComment(owner, o.item, { body: `<@${nameless}> Ready on Monday` });
+            const said = async (to: string[]) => (await runInPmContext(owner, (db) => commentMailInTx(db, owner, { id: o.item, projectId: o.projectId }, comment.id, to))).text!.text;
+            expect(await said([w.users.owner!])).toContain(email);
+            const withGuest = await said([w.users.owner!, w.users.comments!]);
+            // The `@` of the mention itself stays, before the word for somebody without a name.
+            expect([withGuest.includes('Ready on Monday'), withGuest.includes(email), /\S@\S/.test(withGuest)]).toEqual([true, false, false]);
+        } finally {
+            if (kept === undefined) delete process.env.PM_EMAIL_COMMENTS;
+            else process.env.PM_EMAIL_COMMENTS = kept;
+            await prisma.user.update({ where: { id: nameless }, data: { name } });
+        }
+    });
+
+    it('what a page offers follows the level in each project, though the page only asks to read', async () => {
+        const reading = async (who: Guest) => {
+            const ctx = (await resolveMemberContext({ tenantId: w.tenantId, userId: w.users[who]!, job: 'test' }))!;
+            return { ...ctx, appPermissions: { ...ctx.appPermissions, ...pmGuestPermissions({ needs: 'READ' }) }, projectGuest: { needs: 'READ' as const } } as RequestContext;
+        };
+        const offers = async (who: Guest, projectKeyPrefix?: string) => {
+            const ctx = await reading(who);
+            const config = await getPmWorkItemViewConfig(ctx, { projectKeyPrefix });
+            const { create, edit, assign, comment, delete: may } = workItemAffordances(ctx, { config, projectKeyPrefix });
+            return { create, edit, assign, comment, delete: may };
+        };
+        const nothing = { create: false, edit: false, assign: false, comment: false, delete: false };
+        expect(await offers('reads', 'BRG')).toEqual(nothing);
+        expect(await offers('comments', 'BRG')).toEqual({ ...nothing, comment: true });
+        expect(await offers('contributes', 'BRG')).toEqual({ ...nothing, create: true, edit: true, assign: true, comment: true });
+        // In the other project they read, and on a list of both what both give.
+        for (const at of ['QUY', undefined]) expect(await offers('contributes', at)).toEqual(nothing);
+        // One thing asks its own project, and a colleague is offered what their request may do.
+        const mayEdit = async (ctx: RequestContext, projectId: string) => (await runInPmContext(ctx, (db) => offeredIn(db, ctx, projectId))).appPermissions.pm_work_items.edit;
+        const ctx = await reading('contributes');
+        expect(await Promise.all([project.bridge, project.quay, project.tower].map((id) => mayEdit(ctx, id)))).toEqual([true, false, false]);
+        expect(await runInPmContext(owner, (db) => offeredIn(db, owner, project.quay))).toBe(owner);
+
+        // Their own comment is theirs to change where they may comment, and nowhere else.
+        for (const [who, may] of [['reads', false], ['comments', true]] as const) {
+            const o = await on('bridge', who);
+            await commentOf({ workItemId: o.item }, o.by);
+            const [comment] = (await call(who, 'GET', 'work-items/[workItemId]/comments', { workItemId: o.item })).json<{ items: Array<{ affordances: { edit: boolean; delete: boolean } }> }>().items;
+            expect([who, comment!.affordances.edit, comment!.affordances.delete]).toEqual([who, may, may]);
+        }
     });
 
     it('another project’s milestone is not named to whoever does not see it, on the way in or on an item', async () => {
@@ -415,5 +504,53 @@ describeFn('a guest in one project', () => {
         expect((await read()).status).toBe(404);
         await prisma.tenantMembership.updateMany({ where: { tenantId: w.tenantId, userId: w.users.reads! }, data: { status: 'DEACTIVATED' } });
         expect((await read()).status).toBe(403);
+    });
+
+    describe('the requests that invite and change', () => {
+        const invite = (email: string, headers: Record<string, string> = {}) => call('owner', 'POST', 'projects/[projectId]/guest-invites', { projectId: project.tower }, { body: { email, level: 'COMMENT' }, headers });
+        beforeEach(() => mockMail.mockClear());
+
+        it('send the invitation, in the language of whoever invites, and give its link away only when no email went out', async () => {
+            const to = `post-${w.suite}@partner.test`;
+            const sent = await invite(to, { cookie: 'inflect_locale=bg' });
+            expect([sent.status, sent.json()]).toEqual([201, expect.objectContaining({ did: 'INVITED', emailSent: true, link: null })]);
+            const mail = mockMail.mock.calls[0]![0];
+            expect([mail.to, mail.subject]).toEqual([to, expect.stringContaining('Покана')]);
+            const path = /\/invite\/([\w-]+)/.exec(mail.text)![1]!;
+            expect([mail.html!.includes(path), sent.text.includes(path)]).toEqual([true, false]);
+
+            mockMail.mockResolvedValueOnce({ delivered: false });
+            const byHand = (await invite(to)).json<{ emailSent: boolean; link: string }>();
+            expect(byHand).toMatchObject({ emailSent: false, link: expect.stringMatching(/^https?:\/\/.+\/invite\/[\w-]+$/) });
+            mockMail.mockRejectedValueOnce(new Error('the mail server is away'));
+            expect((await invite(to)).json()).toMatchObject({ emailSent: false, link: expect.stringContaining('/invite/') });
+        });
+
+        it('tell a guest of another level, with the way to the project and no invitation, and nothing when nothing changed', async () => {
+            await addGuest('told', { tower: 'READ' });
+            const change = (level: string) => call('owner', 'PATCH', 'projects/[projectId]/guests/[userId]', { projectId: project.tower, userId: w.users.told! }, { body: { level } });
+            expect((await change('COMMENT')).json()).toMatchObject({ emailSent: true });
+            const { keyPrefix } = await prisma.project.findUniqueOrThrow({ where: { id: project.tower }, select: { keyPrefix: true } });
+            expect(mockMail.mock.calls[0]![0].text).toContain(`/pm/projects/${keyPrefix}`);
+            expect(mockMail.mock.calls[0]![0].text).not.toContain('/invite/');
+            expect((await change('COMMENT')).json()).toMatchObject({ emailSent: false });
+            expect(mockMail).toHaveBeenCalledTimes(1);
+        });
+
+        it('spend the hourly budget of invitations, which a refused one spends too', async () => {
+            const was = process.env.RATE_LIMIT_ENABLED;
+            process.env.RATE_LIMIT_ENABLED = '1';
+            clearAllRateLimits();
+            try {
+                const statuses: number[] = [];
+                for (let i = 0; i < 21; i++) statuses.push((await invite('not an address')).status);
+                expect(statuses).toEqual([...Array(20).fill(400), 429]);
+                expect(mockMail).not.toHaveBeenCalled();
+            } finally {
+                if (was === undefined) delete process.env.RATE_LIMIT_ENABLED;
+                else process.env.RATE_LIMIT_ENABLED = was;
+                clearAllRateLimits();
+            }
+        });
     });
 });
