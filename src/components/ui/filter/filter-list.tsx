@@ -1,5 +1,5 @@
 import { cn } from "@inflect/ui/lib/cn";
-import { pluralize, truncate } from "@/lib/text-utils";
+import { truncate } from "@/lib/text-utils";
 import { Command } from "cmdk";
 import { X } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
@@ -125,7 +125,9 @@ export function FilterList({
                       String(value)
                     );
                   })()
-                : `${values.length} ${filter.labelPlural ?? pluralize(filter.label, values.length)}`;
+                : filter.labelPlural
+                  ? `${values.length} ${filter.labelPlural}`
+                  : t("severalValues", { count: values.length });
 
               const OptionDisplay = ({ className }: { className?: string }) => {
                 let iconDisplay;

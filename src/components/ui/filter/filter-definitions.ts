@@ -45,7 +45,7 @@ import type {
 export interface FilterDefInput {
   /** Display label. */
   label: string;
-  /** Plural form (auto-derived if omitted). */
+  /** Said after the number of chosen values. Left out, the bar says "3 values". */
   labelPlural?: string;
   /** Optional short help text for accessible descriptions / tooltips. */
   description?: string;
