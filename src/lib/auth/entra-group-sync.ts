@@ -275,6 +275,13 @@ export async function syncEntraMembershipRole(
         recordEntraRoleSync({ outcome: 'no_match' });
         return NO_OP;
     }
+    // A guest of a project (module map, 8.4f) came in by a project's own
+    // invitation. A group of the workspace's directory that also names them, where
+    // a person of another company may well be a guest account, makes them no member.
+    if (membership?.role === 'PROJECT_GUEST') {
+        recordEntraRoleSync({ outcome: 'role_protected' });
+        return { effectiveRole: membership.role, changed: false, gateDenied: false };
+    }
     // An audit firm's workspace holds Partner, Manager and Auditor only
     // (Infleqt Audit 1c). A mapping to Editor, Reader or AI admin there
     // decides nothing: the membership keeps its role, and a sign-in is never

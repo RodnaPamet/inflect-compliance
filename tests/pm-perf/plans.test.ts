@@ -700,6 +700,9 @@ const RUNNERS: Record<string, Runner> = {
         if (held.length === 0) throw new Error('pm-perf: nobody is named in the big project');
         await ProjectHoldingsRepository.around(db, c, w.bigProjectId, new Date());
     },
+    'a guest: whom their project names': async (db, c) => {
+        if ((await PmMemberRepository.namedIn(db, c, [w.bigProjectId])).length === 0) throw new Error('pm-perf: nobody is named in the big project');
+    },
     'job: the clean-up of a project people lost': async (db, c) => {
         const named = await ProjectHoldingsRepository.namedOnItemsOf(db, c, w.bigProjectId);
         const page = await ProjectHoldingsRepository.itemsHeldBy(db, c, w.bigProjectId, named, { after: null }, 1_000);

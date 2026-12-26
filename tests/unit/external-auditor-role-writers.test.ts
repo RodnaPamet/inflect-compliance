@@ -77,7 +77,6 @@ const NAMING_FILES: Readonly<Record<string, string>> = {
     'src/app-layer/notifications/evidence-request.ts': 'mayHearOfEvidenceRequest: an External auditor hears of no request; reads only',
     'src/app-layer/jobs/evidence-request-due-notification.ts': 'no due reminder reaches it; reads only',
     'src/app-layer/usecases/audit-evidence-requests.ts': 'emailOpenedRequests writes to no External auditor; reads only',
-    'src/app-layer/usecases/evidence-request-bells.ts': 'refuses an External auditor a request bell (4Uk); reads only',
     'src/lib/roles.ts': 'TENANT_ROLES (readers), BUILT_IN_SCOPE_ROLES, CONFINED_ROLES (what senders, grants and actor pickers leave out), and its unassignable wording',
     'src/lib/permissions.ts': 'getPermissionsForRole: noPermissions()',
     'src/lib/modules/layered-admin-section.ts': 'LAYERED_ADMIN_SECTION_REFUSED_ROLES: an External auditor is refused a layered module\'s admin section (decision 822); writes no membership',
@@ -96,17 +95,12 @@ const NAMING_FILES: Readonly<Record<string, string>> = {
     'src/app/api/t/[tenantSlug]/admin/_lib/create-invite-handler.ts': 'the invite email’s role label',
     'src/lib/email/invite-email.ts': 'the invite email’s worded roles',
     'src/app-layer/usecases/access-review.ts': 'a campaign never MODIFIES it (submission and close)',
-    'src/app-layer/usecases/policy.ts': 'whom a new policy version asks to acknowledge it: an External auditor is left out; reads only',
-    'src/app-layer/usecases/agent-365-messages.ts': 'a Teams or Outlook message from it starts no run (ROLES_THAT_RUN_NO_AGENT); reads only',
-    'src/app-layer/usecases/erp/close/runs.ts': 'an External auditor is never given a close’s tasks (P18.2); reads only',
     'src/app/t/[tenantSlug]/(app)/admin/rbac/page.tsx': 'an all-false column in the permission matrix',
     'src/app/t/[tenantSlug]/(app)/admin/members/page.tsx': 'a badge tone; no role editor on its row',
     // Not the role: a task's finding-source value (a plain string, "an
     // external auditor found it"), which happens to share the spelling.
     'src/app/t/[tenantSlug]/(app)/tasks/[taskId]/page.tsx': 'finding source label, not a role',
     'src/app/t/[tenantSlug]/(app)/tasks/_form/NewTaskFields.tsx': 'finding source option, not a role',
-    'src/app-layer/usecases/scim-users.ts': 'findOrganizationTie: an External auditor membership elsewhere in the organization ties nobody to this workspace; reads only',
-    'src/lib/server/module-grants.server.ts': 'seatHolderMembership: an External auditor’s membership keeps no module seat (P12.1c); reads only',
 };
 
 /** Files that WRITE EXTERNAL_AUDITOR to an invitation or a membership. */

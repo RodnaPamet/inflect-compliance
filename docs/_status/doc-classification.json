@@ -587,6 +587,9 @@
         "docs/pm/goals.md": {
             "class": "authoritative"
         },
+        "docs/pm/guests.md": {
+            "class": "authoritative"
+        },
         "docs/pm/imports.md": {
             "class": "authoritative"
         },
