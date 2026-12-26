@@ -11036,7 +11036,7 @@
     },
     "clientPeople": {
       "title": "Client people",
-      "description": "People at the audited company. They see only the client area, and only what is asked of them.",
+      "description": "People at the audited company. They see only the client area.",
       "inviteButton": "Client",
       "empty": "No client people yet.",
       "loadFailed": "Client people could not be loaded.",
@@ -11064,7 +11064,7 @@
         "CONTRIBUTOR": "Client contributor"
       },
       "levelHint": {
-        "MANAGER": "Sees every request to the company, reassigns them and adds colleagues.",
+        "MANAGER": "Sees every request to the company and adds colleagues to them.",
         "CONTRIBUTOR": "Sees and answers only the requests sent to them."
       },
       "invite": {
@@ -19370,7 +19370,7 @@
       "noStaff": "No staff left to add yet",
       "noStaffHint": "Every member of the firm’s staff is on this client, or the firm has none yet. Invite staff from Members.",
       "addLabel": "Add a staff member",
-      "addHint": "Only the firm’s staff can be assigned. Owners and Admins reach every client already.",
+      "addHint": "Only the firm’s staff can be assigned. Partners and managers reach every client already.",
       "addPlaceholder": "Choose a staff member",
       "assign": "Assign",
       "assignFailed": "The staff member could not be assigned.",
@@ -19382,7 +19382,7 @@
     },
     "newClient": {
       "title": "New client",
-      "subtitle": "Open a workspace for a client. You become its owner, and your firm's admins can work in it.",
+      "subtitle": "Open a workspace for a client. You become its partner, and your firm's partners and managers can work in it.",
       "backToClients": "Back to clients",
       "yearEndDesc": "The last day of the client's financial year. You can set or change it later in the client's settings.",
       "yearEndIncomplete": "Choose the day as well, or clear the month.",
