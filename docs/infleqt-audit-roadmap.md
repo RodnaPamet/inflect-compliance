@@ -311,6 +311,11 @@
   firm's guides in a new tab, and the client frame's header a Help link to the
   client's (`src/lib/edition/help-links.ts`). An Inflect Compliance frame has
   no Help row. The Bulgarian guides are a follow-up.
+- **Setting up a firm by hand** (5c, #6248). The runbook
+  [Setting up an audit firm by hand](runbooks/infleqt-audit-first-firm.md)
+  takes the operator from the domain and the sender address, through the
+  organization, its edition and its partner, to a client's first submitted
+  answer, with a checklist and how to undo each step.
 - **Unchanged for everyone else.** A workspace under a `COMPLIANCE`
   organization, or with no organization, is Inflect Compliance as before. The
   request list, page and form are shared; what 4Ud to 4Up add to them is an
