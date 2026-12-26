@@ -183,17 +183,17 @@ export function checkEvaluationSet(raw: unknown, skill: EvaluationSubject): Eval
 /** What a case expects of an answer. */
 export type CaseExpectation = Pick<z.infer<typeof Expectation>, 'check'> & { mustInclude: readonly string[]; mustNotInclude: readonly string[] };
 
-/** What the module's code says about an answer, or null where the case names no check. */
-export function answerCheckVerdict(expect: CaseExpectation, answer: string): AnswerCheckVerdict | null {
-    return expect.check ? runAnswerCheck(expect.check, answer) : null;
+/** What the module's code says about an answer to this input, or null where the case names no check. */
+export function answerCheckVerdict(expect: CaseExpectation, answer: string, input = ''): AnswerCheckVerdict | null {
+    return expect.check ? runAnswerCheck(expect.check, answer, input) : null;
 }
 
-/** Did one answer meet its case's expectation? */
-export function answerPasses(expect: CaseExpectation, answer: string): boolean {
+/** Did one answer meet its case's expectation? A check that holds the answer to the case's input fails it where no input is given. */
+export function answerPasses(expect: CaseExpectation, answer: string, input = ''): boolean {
     const a = answer.toLowerCase();
     return expect.mustInclude.every((p) => a.includes(p.toLowerCase()))
         && expect.mustNotInclude.every((p) => !a.includes(p.toLowerCase()))
-        && (answerCheckVerdict(expect, answer)?.faults.length ?? 0) === 0;
+        && (answerCheckVerdict(expect, answer, input)?.faults.length ?? 0) === 0;
 }
 
 /**
@@ -245,7 +245,7 @@ export function checkEvaluationRecord(
             // incomplete, so no rate computed from it would mean anything. That
             // is a different class from a rate that is simply too low.
             if (answer === undefined) return { ok: false, reason: 'UNANSWERED_CASE', detail: c.id };
-            if (answerPasses(c.expect, answer)) passed += 1;
+            if (answerPasses(c.expect, answer, c.input)) passed += 1;
         }
         rates[kind] = passed / cases.length;
         if (rates[kind] < record.set.thresholds[kind]) {

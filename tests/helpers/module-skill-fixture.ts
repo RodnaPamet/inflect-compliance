@@ -78,6 +78,19 @@ export function moduleSkillDirectory(module: GrantedModuleId = 'PM') {
             }
             resetSkillCache();
         },
+        /** One of the module's own skills as the repository has it, with these answers for its record; without any, as if no model had answered. */
+        ship(name: string, answers?: ReadonlyArray<{ caseId: string; answer: string }>): void {
+            const at = path.join(dir, name);
+            fs.rmSync(at, { recursive: true, force: true });
+            fs.mkdirSync(at);
+            for (const file of ['SKILL.md', 'evaluation-set.json']) fs.copyFileSync(path.join(shipped, name, file), path.join(at, file));
+            if (answers) {
+                const set = JSON.parse(fs.readFileSync(path.join(at, 'evaluation-set.json'), 'utf8')) as unknown;
+                const record = { set, model: { provider: 'anthropic', revision: 'made-up-by-a-test' }, ranAt: '2026-12-25T12:00:00.000Z', answers };
+                fs.writeFileSync(path.join(at, EVALUATION_RECORD_FILE), JSON.stringify(record));
+            }
+            resetSkillCache();
+        },
         restore(): void {
             directories[module] = shipped;
             fs.rmSync(dir, { recursive: true, force: true });

@@ -7,13 +7,18 @@
  * source is quoted as saying, it says.
  */
 import type { AnswerSource } from '@/lib/pm/answer/types';
+import { searchableText } from '@/lib/pm/search/configuration';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 
 /** A text on one line. Composed, because an agent writes "й" as one letter where a file from a Mac holds two. */
 const oneLine = (text: string) => text.normalize('NFC').replace(/\s+/g, ' ').trim();
 
-/** A quoted line as it is stored and compared. */
-export const quotedLine = (line: string): string => oneLine(sanitizePlainText(line));
+/**
+ * A quoted line as it is stored and compared. A person called in it is taken out,
+ * as they are of the text it is compared with (`sourceTexts`): a reading tool gives
+ * an agent their token, which is an id and nobody's word.
+ */
+export const quotedLine = (line: string): string => oneLine(sanitizePlainText(searchableText(line)));
 
 /** Whether `text`, a record's text as it is now, says `line` (from {@link quotedLine}). */
 export function saysLine(text: string, line: string): boolean {
