@@ -284,6 +284,8 @@ const CLOSED_API: ReadonlyArray<{ why: string; routes: readonly string[] }> = [
             'intake/requests/[requestId]/reopen POST',
             'intake/requests/[requestId] GET PATCH',
             'intake/requests/[requestId]/similar GET',
+            'intake/requests/[requestId]/suggestion POST',
+            'intake/requests/[requestId]/suggestion/dismiss POST',
             'intake/requests/[requestId]/snooze POST',
             'intake/requests/count GET',
             'intake/requests GET',
