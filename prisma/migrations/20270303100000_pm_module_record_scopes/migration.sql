@@ -14,9 +14,9 @@
 -- Nothing can be private in this release (8.4d lets people say so, a release later),
 -- so no reader's answer changes with it.
 
--- Each table is locked for a moment: behind a long transaction this waits five
--- seconds and fails, rather than queueing every read of the agents' pages after it.
-SET LOCAL lock_timeout = '5s';
+-- Each table is locked for a moment, and the locks are waited for without a limit: a
+-- migration that gives up is recorded as failed, and the application then does not
+-- start until somebody repairs it by hand.
 
 -- ─── 1) The proposals ─────────────────────────────────────────────
 -- AlterTable

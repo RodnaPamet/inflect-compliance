@@ -6,9 +6,7 @@
 -- `IntakeRepository.countPendingByProject` writes the condition as a literal, which a
 -- partial index needs (tests/integration/pm-intake.test.ts).
 
--- Building it stops writes to the table for as long as it takes to read it once. Behind
--- a long transaction this waits five seconds and fails, rather than queueing every write
--- after it.
-SET LOCAL lock_timeout = '5s';
-
+-- The build reads the table once and holds off new requests for that long. It waits for
+-- its lock without a limit: a migration that gives up is recorded as failed, and the
+-- application then does not start until somebody repairs it by hand.
 CREATE INDEX "IntakeRequest_waiting" ON "pm"."IntakeRequest"("tenantId", "projectId") WHERE "status" = 'PENDING';
