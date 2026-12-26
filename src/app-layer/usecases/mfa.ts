@@ -232,7 +232,7 @@ export async function getUserMfaStatus(
     ]);
 
     const policy = settings?.mfaPolicy ?? 'DISABLED';
-    // A Client is always held to REQUIRED (Infleqt Audit 2d).
+    // A Client and a guest of a project are always held to REQUIRED (`ALWAYS_ASKED_ROLES`).
     const heldToRequired = effectiveMfaPolicy(policy, ctx.role) === 'REQUIRED';
 
     return {

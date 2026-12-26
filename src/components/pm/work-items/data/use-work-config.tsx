@@ -124,6 +124,18 @@ export function WorkConfigProvider({
     );
 }
 
+/**
+ * What is offered on something of one project. For everybody but a guest that is what the
+ * page offers; a guest's differs from project to project (`ViewProject.offers`, 8.4g), and
+ * a list, or an item opened from one, may stand among several.
+ */
+export function OffersInProject({ projectId, children }: { projectId: string | undefined; children: ReactNode }) {
+    const config = useWorkConfig();
+    const offers = projectId === undefined ? undefined : config.projectById.get(projectId)?.offers;
+    const value = useMemo(() => (offers ? { ...config, affordances: offers } : config), [config, offers]);
+    return <ConfigContext.Provider value={value}>{children}</ConfigContext.Provider>;
+}
+
 export function useWorkConfig(): WorkConfigIndex {
     const ctx = useContext(ConfigContext);
     return useMemo(() => ctx ?? indexConfig(EMPTY), [ctx]);
