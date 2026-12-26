@@ -389,7 +389,7 @@ export const MODULE_ACTIVITY_ENTITIES: readonly string[] = [
     'WorkItemReviewer', 'WorkItemTypeReviewStep', 'WorkItemTypeReviewStepReviewer', 'TimeEntry',
     'Timesheet', 'TenantTimeSettings', 'BillableRate', 'Webhook', 'WebhookDelivery',
     'WebhookDeliveryAttempt', 'Mention', 'SearchVector', 'TenantWorkloadSettings', 'MemberCapacity',
-    'TimeOff',
+    'TimeOff', 'FirstStepsEnd',
     // ERP's fixed asset register, the one part of ERP not named for it.
     'FixedAsset', 'FixedAssetComponent', 'FixedAssetSchedule', 'FixedAssetAllocation', 'FixedAssetEvent',
     // Platform rows that carry a module's event, or what a rule matched, whole.
