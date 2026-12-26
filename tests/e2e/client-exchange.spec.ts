@@ -309,7 +309,11 @@ test.describe('Client exchange', () => {
                 await b.setInputFiles('#client-request-file', {
                     name: `leavers-${uid}.csv`,
                     mimeType: 'text/csv',
-                    buffer: Buffer.from('name,last_day\nA. Person,2026-06-30\n'),
+                    // Past the 10 MB the framework once cut a request at.
+                    buffer: Buffer.concat([
+                        Buffer.from('name,last_day\nA. Person,2026-06-30\n'),
+                        Buffer.alloc(12 * 1024 * 1024, '\n'),
+                    ]),
                 });
                 await expect(b.locator('#client-request-upload-refused')).toHaveCount(0);
                 await b.fill('#client-request-file-description', 'Leavers of the first half.');

@@ -9,6 +9,7 @@ import { getTenantCtx } from '@/app-layer/context';
 import { uploadEvidenceFile } from '@/app-layer/usecases/evidence';
 import { withApiErrorHandling } from '@/lib/errors/api';
 import { jsonResponse } from '@/lib/api-response';
+import { readUploadForm } from '@/lib/http/read-upload-form';
 import { EVIDENCE_DESCRIPTION_MAX } from '@/lib/evidence-description';
 
 // R5-P3 #6 — the metadata fields were raw formData.get casts with no
@@ -38,7 +39,7 @@ export const POST = withApiErrorHandling(async (req: NextRequest, { params: para
     const params = await paramsPromise;
     const ctx = await getTenantCtx(params, req);
 
-    const formData = await req.formData();
+    const formData = await readUploadForm(req);
     const file = formData.get('file');
 
     if (!file || !(file instanceof File)) {

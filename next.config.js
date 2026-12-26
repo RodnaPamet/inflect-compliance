@@ -87,6 +87,12 @@ const defaultOptions = {
     enablePrerenderSourceMaps: false,
 
     experimental: {
+        // How much of a request body reaches a route behind the middleware.
+        // Unset it is 10 MB, and the rest is cut off without an error, so every
+        // file between 10 MB and the 25 MB the pages promise failed to upload.
+        // `PROXY_BODY_BYTES` in src/lib/upload-size.ts, which this file cannot
+        // import; tests/unit/upload-size.test.ts holds the two together.
+        proxyClientMaxBodySize: 27 * 1024 * 1024,
 
         // Client Router Cache stale times (Next 15+). The hot app routes are
         // `force-dynamic` (per-tenant auth + URL filters), so their default
