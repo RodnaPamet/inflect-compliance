@@ -94,7 +94,7 @@ export function reviewSummaryOfRows(rounds: WorkItemListRow['reviewRounds']): Re
 
 /** The list and response shape of a work item. */
 export function toWorkItemDto(row: WorkItemListRow) {
-    const { project, labels, startDate, dueDate, customFieldValues, occurrenceOn, repeat, reviewRounds, ...all } = row;
+    const { project, labels, startDate, dueDate, customFieldValues, occurrenceOn, repeat, reviewRounds, waitingOnFirm, ...all } = row;
     // A row read with its description never carries the stored text out here:
     // the detail read answers the description as a document. Nor does the bare
     // id of its agent: `withDelegates` answers the agent, where a read shows it.
@@ -104,6 +104,8 @@ export function toWorkItemDto(row: WorkItemListRow) {
     void _agent;
     return {
         ...rest,
+        /** The firm it waits on (8.4h), by name: whoever sees the item sees whom it waits on, a guest too. */
+        waitingOnFirm: waitingOnFirm ? { id: waitingOnFirm.id, name: waitingOnFirm.firmName } : null,
         key: formatKey(project.keyPrefix, row.number),
         labelIds: labels.map((l) => l.labelId),
         /** The row's custom-field values by field id, when the list read them (a one-project list, A5b). */

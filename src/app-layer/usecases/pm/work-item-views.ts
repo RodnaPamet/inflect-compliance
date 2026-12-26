@@ -14,6 +14,7 @@ import { assertCanReadWorkItems, mayAssignWorkItems, mayCommentOnWorkItems, mayC
 import { mayReadGoals } from '@/app-layer/policies/pm/goal';
 import { mayManageCustomFields } from '@/app-layer/policies/pm/work-config';
 import { CustomFieldRepository } from '@/app-layer/repositories/pm/CustomFieldRepository';
+import { FirmRepository } from '@/app-layer/repositories/pm/FirmRepository';
 import { LabelRepository } from '@/app-layer/repositories/pm/LabelRepository';
 import { PmMemberRepository } from '@/app-layer/repositories/pm/PmMemberRepository';
 import { ProjectAccessRepository } from '@/app-layer/repositories/pm/ProjectAccessRepository';
@@ -26,6 +27,7 @@ import { isPmFilesOpen } from '@/lib/pm/files/config';
 import { isPmKnowledgeOpen } from '@/lib/pm/search/knowledge-config';
 import { viewCyclesInTx } from './cycle';
 import { fieldSetEntriesForViewsInTx } from './field-set';
+import { firmsForViewsInTx } from './firms';
 import { viewGoalsInTx } from './goal';
 import { withKeysOf } from './guest-offers';
 import { viewMilestonesInTx } from './milestone';
@@ -64,6 +66,8 @@ export async function getPmWorkItemViewConfig(ctx: RequestContext, opts: { proje
         const milestones = await viewMilestonesInTx(db, ctx, projects.map((p) => p.id));
         // A16c: the goals and initiatives a picker and the filters name ([] without `pm_goals.view`).
         const { goals, initiatives } = await viewGoalsInTx(db, ctx);
+        // 8.4h: whom an item may wait on beside the people. A guest is told of none but those they meet.
+        const firms = forGuest ? null : await firmsForViewsInTx(db, ctx);
         return {
             projects: projects.map((p) => ({ id: p.id, teamId: p.teamId, name: p.name, keyPrefix: p.keyPrefix, archived: p.archivedAt !== null, dueDate: dateOnly(p.dueDate), ...(p.isSample ? { sample: true as const } : {}), ...(p.isPrivate ? { isPrivate: true as const } : {}), ...(levels ? { offers: offersOf(withKeysOf(ctx, levels.get(p.id) ?? 'READ')) } : {}) })),
             teams: teams.map((t) => ({ id: t.id, name: t.name, estimateUnit: t.estimateUnit })),
@@ -74,6 +78,7 @@ export async function getPmWorkItemViewConfig(ctx: RequestContext, opts: { proje
             milestones,
             goals,
             initiatives,
+            ...(firms ? { firms } : {}),
             customFields: fields.map((f) => ({
                 id: f.id,
                 projectId: f.projectId,
@@ -91,7 +96,8 @@ export async function getPmWorkItemViewConfig(ctx: RequestContext, opts: { proje
  * The members a picker offers: the ACTIVE members who see the project the picker is
  * in, or every one of several (8.4a; a 404 when the reader does not), or with none named, those holding a role
  * in the module that sees its projects. A guest is told the people of the projects
- * asked about, or of all of theirs, by name alone (8.4f).
+ * asked about, or of all of theirs, by name alone (8.4f). Each with their firm (8.4h), so
+ * that two people of one name are told apart.
  */
 export async function listPmMembers(ctx: RequestContext, { projectId: of }: { projectId?: readonly string[] } = {}): Promise<Member[]> {
     await assertCanReadWorkItems(ctx);
@@ -101,8 +107,9 @@ export async function listPmMembers(ctx: RequestContext, { projectId: of }: { pr
             // guardrail-allow: n+1 — the few private projects of one choice (`PEOPLE_OF_MANY_MAX`).
             if (!(await ProjectRepository.getVisible(db, ctx, v, id))) throw notFound('Project not found');
         }
-        if (v.kind === 'GRANTED' && v.projectsOnly) return (await PmMemberRepository.namedIn(db, ctx, of ?? v.projectIds)).map((m) => ({ ...m, email: '', image: null }));
-        return PmMemberRepository.listNameable(db, ctx, of ?? null);
+        const people: Member[] = v.kind === 'GRANTED' && v.projectsOnly ? (await PmMemberRepository.namedIn(db, ctx, of ?? v.projectIds)).map((m) => ({ ...m, email: '', image: null })) : await PmMemberRepository.listNameable(db, ctx, of ?? null);
+        const firmOf = await FirmRepository.firmNamesOfPeople(db, ctx, people.map((m) => m.id));
+        return firmOf.size === 0 ? people : people.map((m) => ({ ...m, ...(firmOf.has(m.id) ? { firm: firmOf.get(m.id) } : {}) }));
     });
 }
 

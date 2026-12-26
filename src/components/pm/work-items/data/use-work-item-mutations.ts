@@ -26,6 +26,7 @@ import { useMemo } from 'react';
 import { useToast, useToastWithUndo } from '@/components/ui/hooks';
 import { ApiClientError, pmSend, refusalReasonOf } from '@/lib/pm/data/api-client';
 import { useTenantApiUrl } from '@/lib/tenant-context-provider';
+import { waitingOnColumns } from '@/lib/pm/firms/firm';
 import type { ItemTextDocument } from '@/lib/pm/item-text';
 import type { CustomFieldValueData } from '@/lib/pm/work-items/custom-fields';
 import { estimateColumnOf, type EstimateUnitValue } from '@/lib/pm/work-items/estimate';
@@ -58,6 +59,7 @@ export function toRow(item: WorkItemRow): WorkItemRow {
         milestoneId: item.milestoneId ?? null,
         goalId: item.goalId ?? null,
         waitingOnUserId: item.waitingOnUserId ?? null,
+        waitingOnFirm: item.waitingOnFirm ?? null,
         answerCommentId: item.answerCommentId ?? null,
         recurrenceId: item.recurrenceId ?? null,
         occurrenceOn: item.occurrenceOn ?? null,
@@ -173,7 +175,7 @@ export interface BulkResult {
 function stateRowFields(state: { category: WorkflowStateCategory } | undefined): Partial<WorkItemRow> {
     if (!state) return {};
     const closed = state.category === 'DONE' || state.category === 'CANCELLED';
-    return { stateCategory: state.category, ...(closed ? { waitingOnUserId: null } : {}) };
+    return { stateCategory: state.category, ...(closed ? { waitingOnUserId: null, waitingOnFirm: null } : {}) };
 }
 
 export function useWorkItemMutations() {
@@ -309,10 +311,12 @@ export function useWorkItemMutations() {
                 });
             },
 
-            /** Name whom the open item waits on, or nobody (A10a; `PUT`, `If-Match`). */
-            setWaitingOn(item: WorkItemRow, userId: string | null) {
-                return write(item, { waitingOnUserId: userId }, (version) =>
-                    pmSend<WorkItemDetailData>('PUT', url(`/${item.id}/waiting-on`), { userId }, { ifMatch: version }),
+            /** Name whom the open item waits on: a person's id, a firm's key (8.4h), or nobody (A10a; `PUT`, `If-Match`). */
+            setWaitingOn(item: WorkItemRow, key: string | null) {
+                const { waitingOnUserId, waitingOnFirmId } = waitingOnColumns(key);
+                const firm = waitingOnFirmId === null ? null : { id: waitingOnFirmId, name: config.firms?.find((f) => f.id === waitingOnFirmId)?.name ?? '' };
+                return write(item, { waitingOnUserId, waitingOnFirm: firm }, (version) =>
+                    pmSend<WorkItemDetailData>('PUT', url(`/${item.id}/waiting-on`), firm ? { firmId: firm.id } : { userId: waitingOnUserId }, { ifMatch: version }),
                 ).then((saved) => {
                     // "Waiting on me" lists cannot place the row on the client (A12a): read them again.
                     if (saved) cache.revalidateLists(waitsOnMe);
