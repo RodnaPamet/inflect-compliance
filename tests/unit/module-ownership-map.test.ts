@@ -224,6 +224,7 @@ describe('owners', () => {
             'jobs.crm-marketing-optout-push',
             'jobs.crm-marketing-sink-events',
             'jobs.erp-crm-request-answer',
+            'jobs.pm-access-cleanup',
             'jobs.pm-api-idempotency-purge',
             'jobs.pm-attachment-purge',
             'jobs.pm-automation-date-sweep',

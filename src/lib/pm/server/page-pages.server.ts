@@ -29,7 +29,7 @@ import { orNotFound } from './work-item-pages.server';
 /** The workspace's tree and every live, unarchived project the reader sees, by name. */
 async function moveTrees(ctx: RequestContext, workspaceLabel: string): Promise<PageTreeOption[]> {
     const projects = mayReadWorkConfig(ctx) ? await listProjects(ctx) : [];
-    return [{ key: { kind: 'workspace' }, label: workspaceLabel }, ...projects.map((p) => ({ key: { kind: 'project' as const, projectId: p.id }, label: `${p.name} (${p.keyPrefix})` }))];
+    return [{ key: { kind: 'workspace' }, label: workspaceLabel }, ...projects.map((p) => ({ key: { kind: 'project' as const, projectId: p.id }, label: `${p.name} (${p.keyPrefix})`, project: { name: p.name, keyPrefix: p.keyPrefix, isPrivate: p.isPrivate } }))];
 }
 
 /** The project's tree, by the key prefix in the address (an archived project's is readable). */

@@ -10,7 +10,8 @@
 import { useTranslations } from 'next-intl';
 import { useMemo } from 'react';
 
-import { memberLabel, useMembers, useWorkConfig } from '@/components/pm/work-items/data/use-work-config';
+import { useProjectLabel } from '@/components/pm/projects/access/PrivateMark';
+import { memberLabel, useMembersOf, useWorkConfig, type PeopleOf } from '@/components/pm/work-items/data/use-work-config';
 import { Combobox, type ComboboxOption } from '@/components/ui/combobox';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { WORK_ITEM_PRIORITIES } from '@/lib/pm/automation/action-config';
@@ -56,19 +57,20 @@ export function ChooseRadio<T extends string>({ idPrefix, label, value, options,
     );
 }
 
-/** Every option list the builder offers. */
-export function useBuilderOptions() {
+/** Every option list the builder offers; `peopleOf`: the projects its people are chosen for. */
+export function useBuilderOptions(peopleOf: PeopleOf) {
     const t = useTranslations('modules.pm.automations');
     const tCycle = useTranslations('modules.pm.workItems.cycle');
     const config = useWorkConfig();
-    const { members } = useMembers();
+    const { members } = useMembersOf(peopleOf);
+    const labelOf = useProjectLabel();
     return useMemo(() => {
         const teamName = new Map(config.teams.map((team) => [team.id, team.name]));
         const withTeam = (name: string, teamId: string) => (teamName.has(teamId) ? `${name} (${teamName.get(teamId)})` : name);
         const live = config.projects.filter((p) => !p.archived);
         const milestones = (projectId: string | null) => config.milestones.filter((m) => !projectId || m.projectId === projectId).map((m) => ({ value: m.id, label: m.name }));
         const lists = {
-            project: live.map((p) => ({ value: p.id, label: `${p.name} (${p.keyPrefix})` })),
+            project: live.map((p) => ({ value: p.id, label: labelOf(p) })),
             team: config.teams.map((team) => ({ value: team.id, label: team.name })),
             type: config.types.map((type) => ({ value: type.id, label: type.name })),
             state: config.states.map((s) => ({ value: s.id, label: withTeam(s.name, s.teamId) })),
@@ -95,7 +97,7 @@ export function useBuilderOptions() {
                 return typeof kind === 'string' ? lists[kind] : kind.map((v) => ({ value: v, label: t(`values.${v}`) }));
             },
         };
-    }, [config, members, t, tCycle]);
+    }, [config, labelOf, members, t, tCycle]);
 }
 
 export type BuilderOptions = ReturnType<typeof useBuilderOptions>;
