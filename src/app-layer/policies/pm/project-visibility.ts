@@ -162,6 +162,16 @@ export function projectRowVisibilityWhere(v: ProjectVisibility, opts: Visibility
 }
 
 /**
+ * The `Project` fragment of a deleted project the caller would see once it is
+ * restored (f5): deleted since `since`, and not purged (a tombstone is read by time
+ * alone). A private one is hidden from the same people as before it was deleted:
+ * `visibleProjects` answers for deleted projects too.
+ */
+export function deletedProjectVisibilityWhere(v: ProjectVisibility, since: Date): Prisma.ProjectWhereInput {
+    return { deletedAt: { gte: since }, purgedAt: null, ...(v.kind === 'ALL' ? {} : { id: { in: [...v.projectIds] } }) };
+}
+
+/**
  * The fragment of a row that belongs to a project or to the whole workspace (a
  * rule, a webhook, an import): it is the workspace's, or its project is visible.
  * Nothing is asked while every project is, so those reads stay as they were.

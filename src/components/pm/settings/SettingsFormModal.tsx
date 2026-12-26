@@ -23,6 +23,7 @@ export function SettingsFormModal({
     submitLabel,
     onSubmit,
     submitDisabled,
+    tone = 'neutral',
     children,
 }: {
     open: boolean;
@@ -32,6 +33,8 @@ export function SettingsFormModal({
     submitLabel: string;
     onSubmit: () => Promise<string | null>;
     submitDisabled?: boolean;
+    /** `danger` for what deletes (f5): the button says so by its colour, as `ConfirmDialog`'s does. */
+    tone?: 'neutral' | 'danger';
     children: ReactNode;
 }) {
     const t = useTranslations('modules.pm.settings.common');
@@ -78,7 +81,7 @@ export function SettingsFormModal({
                 <Modal.Footer>
                     <Modal.Actions>
                         <Button type="button" variant="secondary" onClick={close} text={t('cancel')} />
-                        <Button type="submit" variant="primary" loading={submitting} disabled={submitDisabled} text={submitLabel} />
+                        <Button type="submit" variant={tone === 'danger' ? 'destructive' : 'primary'} loading={submitting} disabled={submitDisabled} text={submitLabel} />
                     </Modal.Actions>
                 </Modal.Footer>
             </Modal.Form>

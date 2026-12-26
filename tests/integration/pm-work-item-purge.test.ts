@@ -258,6 +258,9 @@ describeFn('the PM nightly jobs', () => {
         const read = WorkItemRepository.purgeableProjectIds.bind(WorkItemRepository);
         const spy = jest.spyOn(WorkItemRepository, 'purgeableProjectIds').mockImplementationOnce(async (...args) => {
             const ids = await read(...args);
+            // One that is due comes back no more (f5): the restore that is under way began before its last moment.
+            await expect(restoreProject(ctx, projectId)).rejects.toMatchObject({ status: 404 });
+            await prisma.project.updateMany({ where: { tenantId: A, id: projectId }, data: { deletedAt: new Date() } });
             await restoreProject(ctx, projectId);
             return ids;
         });

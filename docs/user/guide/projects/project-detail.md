@@ -4,7 +4,7 @@ route: /t/[tenantSlug]/pm/projects/[projectKey]
 
 # One project
 
-A project's page shows its work items, and leads to everything else that belongs to the project: its status, milestones, pages, checklists and recipient lists.
+A project's page shows its work items, and leads to everything else that belongs to the project: its status, requests, milestones, pages, checklists and recipient lists.
 
 ## Where to find it
 
@@ -31,6 +31,7 @@ Use it to run a project from day to day: what is open, who does it, what comes n
 | --- | --- |
 | {{ui:modules.pm.workItems.projects.dueDate.change}} | The date by which everything in the project should be finished |
 | [{{ui:modules.pm.projectStatus.open}}](project-status.md) | What was done, added and moved in a period, what is blocked, and what puts the project at risk |
+| [{{ui:modules.pm.intake.open}}](project-intake.md) | The requests sent to the project. A number beside it says how many are new |
 | [{{ui:modules.pm.milestones.open}}](milestones.md) | The dates on the way, and how much of each is done |
 | [{{ui:modules.pm.pages.open}}](project-pages.md) | The project's documents and drawings |
 | [{{ui:modules.pm.checklists.open}}](project-checklists.md) | Lists of steps people work through and sign |
@@ -62,14 +63,14 @@ Use it to run a project from day to day: what is open, who does it, what comes n
 
 ## What happens next
 
-Changes show for everybody in the project at once. When a project is finished, an Owner or Admin of the module archives it in the settings.
+Changes show for everybody in the project at once. When a project is finished, an Owner or Admin of the module archives it in the [settings](../projects-settings/projects.md). They can delete it there too, and bring it back for 30 days.
 
 ## Empty and error states
 
 | What you see | What it means | What to do |
 | --- | --- | --- |
 | {{ui:modules.pm.workItems.list.empty}} | The project has no items | Click **{{ui:modules.pm.workItems.list.create}}**, or [import some](../projects-settings/import.md) |
-| Page not found | No project has this prefix | Look for it on the {{ui:modules.pm.workItems.projects.title}} page |
+| Page not found | No project has this prefix, or it was deleted | Look for it on the {{ui:modules.pm.workItems.projects.title}} page, or ask an Owner or Admin of the module |
 | No button to change anything, and items that cannot be changed | The project is archived, or your role only reads | Ask an Owner or Admin of the module |
 
 ## Related

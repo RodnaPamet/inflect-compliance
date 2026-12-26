@@ -4,7 +4,9 @@ route: /t/[tenantSlug]/admin/modules
 
 # {{ui:admin.modules.heading}}
 
-The {{ui:admin.modules.heading}} page turns optional parts of the product on or off for this workspace. Today there is one optional module, the process canvas.
+On the {{ui:admin.modules.heading}} page an Owner turns the process canvas on or off for this workspace, and takes away the records of the modules the workspace uses.
+
+The other modules, {{ui:modules.names.CRM}}, {{ui:modules.names.ERP}} and {{ui:modules.names.PM}}, are not switched on here. Whoever runs your Inflect installation gives them to your organization and its workspaces. An organization Owner or Admin can switch one off for a workspace, on the organization's **{{ui:org.nav.modules}}** page.
 
 ## Where to find it
 
@@ -14,7 +16,8 @@ Click **{{ui:nav.admin}}** at the bottom of the sidebar. Under {{ui:admin.sectio
 
 | Action | Roles |
 | --- | --- |
-| Open the page and turn a module on or off | Owner |
+| Open the page, turn the process canvas on or off, and export a module's records | Owner |
+| Switch {{ui:modules.names.CRM}}, {{ui:modules.names.ERP}} or {{ui:modules.names.PM}} off for a workspace, or on again | Owner or Admin of the organization, on the organization's **{{ui:org.nav.modules}}** page |
 
 The {{ui:admin.nav.modules}} button on the {{ui:admin.title}} page is shown to Owners only. An Admin who opens the page's address sees **{{ui:admin.modules.forbidden}}** Editors, Readers, Auditors and AI admins see **{{ui:admin.forbidden.title}}**.
 
@@ -24,18 +27,20 @@ The {{ui:admin.nav.modules}} button on the {{ui:admin.title}} page is shown to O
 
 ## What you see
 
-One card per module, with its name, an **{{ui:admin.modules.on}}** or **{{ui:admin.modules.off}}** badge, a description and a **{{ui:admin.modules.turnOn}}** or **{{ui:admin.modules.turnOff}}** button.
+**{{ui:admin.modules.processCanvas.name}}.** A card with an **{{ui:admin.modules.on}}** or **{{ui:admin.modules.off}}** badge and a **{{ui:admin.modules.turnOn}}** or **{{ui:admin.modules.turnOff}}** button. {{ui:admin.modules.processCanvas.description}} It is off until an Owner turns it on.
 
-**{{ui:admin.modules.processCanvas.name}}.** {{ui:admin.modules.processCanvas.description}} It is off until an Owner turns it on.
+**{{ui:admin.modules.records.title}}.** {{ui:admin.modules.records.description}} The section is there only while a module of this workspace has records to take away, or had them until its exit window closed.
 
 ## What you can do
 
-Click **{{ui:admin.modules.turnOn}}** or **{{ui:admin.modules.turnOff}}**. The change is saved at once and applies to everyone in the workspace.
+**Turn the process canvas on or off.** Click **{{ui:admin.modules.turnOn}}** or **{{ui:admin.modules.turnOff}}**. The change is saved at once and applies to everyone in the workspace.
 
 - **On.** **{{ui:nav.processes}}** appears under **{{ui:nav.manage}}** in the sidebar, for everyone in the workspace.
 - **Off.** The sidebar entry goes, and the process page reports that it was not found. Nothing is deleted: the processes, their steps and the controls placed on them are kept, and reappear unchanged when the module is turned back on.
 
 If the change fails, **{{ui:admin.modules.saveFailedHeading}}** appears with the reason the server gave, and the module stays as it was.
+
+**Take a module's records away.** Under **{{ui:admin.modules.records.title}}**, click the kind of record you want. A module with many kinds, such as {{ui:modules.names.PM}}, has a list instead: choose a kind, or **{{ui:admin.modules.records.everything}}**, and click **{{ui:admin.modules.records.download}}**.
 
 ## Empty and error states
 
@@ -48,4 +53,5 @@ If the change fails, **{{ui:admin.modules.saveFailedHeading}}** appears with the
 ## Related
 
 - [{{ui:admin.nav.aiFeatures}}](ai-features.md), the other switches for what the workspace has.
-- [{{ui:nav.processes}}](../manage/processes.md), the pages this module shows and hides.
+- [{{ui:nav.processes}}](../manage/processes.md), the pages the process canvas shows and hides.
+- [{{ui:admin.members.title}}](members.md), where each person's role in {{ui:modules.names.PM}} is set.

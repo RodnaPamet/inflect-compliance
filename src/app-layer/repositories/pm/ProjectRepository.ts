@@ -15,10 +15,14 @@ import type { PrismaTx } from '@/lib/db-context';
 import { recordNotice } from '@/lib/pm/live/collector';
 import { SEARCH_ROW_CAP, containsPattern, prefixPattern } from '@/lib/pm/search/query';
 import type { RequestContext } from '@/app-layer/types';
-import { projectRowVisibilityWhere, projectVisibilityArgs, type ProjectVisibility } from '@/app-layer/policies/pm/project-visibility';
+import { deletedProjectVisibilityWhere, projectRowVisibilityWhere, projectVisibilityArgs, type ProjectVisibility } from '@/app-layer/policies/pm/project-visibility';
 import { projectNotices } from './work-item-notices';
 
 export const PROJECT_LIST_TAKE = 200;
+/** How many projects of one team are read to say what keeps it from being deleted; past it the count is a floor. */
+const PROJECT_OF_TEAM_TAKE = 2_000;
+/** The rows of one read of Settings' deleted projects. */
+export const DELETED_PROJECTS_TAKE = 200;
 /** How many prefixes alike are read to find a free one: far above the samples one workspace makes. */
 const PREFIXES_TAKE = 5_000;
 
@@ -177,6 +181,26 @@ export class ProjectRepository {
     static async getAny(db: PrismaTx, ctx: RequestContext, id: string) {
         const row = await db.project.findFirst({ where: { id, tenantId: ctx.tenantId, purgedAt: null }, select: projectSelect });
         return row ? withTeam(row) : null;
+    }
+
+    /** The visible projects deleted since `since`, the last deleted first, one more than a page to tell whether there are more (f5). */
+    static async listDeleted(db: PrismaTx, ctx: RequestContext, v: ProjectVisibility, since: Date) {
+        return db.project.findMany({
+            where: { tenantId: ctx.tenantId, AND: [deletedProjectVisibilityWhere(v, since)] },
+            orderBy: [{ deletedAt: 'desc' }, { id: 'desc' }],
+            take: DELETED_PROJECTS_TAKE + 1,
+            select: { id: true, name: true, keyPrefix: true, deletedAt: true, deletedByUserId: true },
+        });
+    }
+
+    /** Every project that names a team, whoever sees it: what `deleteTeam` refuses with. A tombstone names none. */
+    static async listOfTeam(db: PrismaTx, ctx: RequestContext, teamId: string) {
+        return db.project.findMany({
+            where: { tenantId: ctx.tenantId, teamId },
+            orderBy: [{ name: 'asc' }, { id: 'asc' }],
+            take: PROJECT_OF_TEAM_TAKE,
+            select: { id: true, name: true, keyPrefix: true, archivedAt: true, deletedAt: true },
+        });
     }
 
     /** Lock the project row for the rest of the transaction. */

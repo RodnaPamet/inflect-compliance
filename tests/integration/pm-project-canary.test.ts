@@ -123,6 +123,7 @@ describeFn('the canary: a project nobody asking may see', () => {
     beforeAll(async () => {
         await w.build();
         await w.makePrivate();
+        await w.withDeletedProjects();
         const rows = prisma as unknown as Record<string, { findMany(args: unknown): Promise<Array<Record<string, unknown>>> }>;
         for (const [name, ids] of [['marked', w.marked], ['open', w.open]] as const) {
             const wheres = [...Object.entries(CANARY_RECORDS).map(([model, of]) => [model, of(ids.projectId!)] as const), ...Object.entries(CANARY_RECORDS_BY_ID).map(([model, of]) => [model, of(ids)] as const)];

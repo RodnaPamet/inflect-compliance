@@ -9,7 +9,8 @@
  *   - A project belongs to one team for life (`PROJECT_TEAM_FIXED`).
  *   - Deleting a project sets its `deletedAt` and nothing on its items: the
  *     visibility predicate hides them everywhere, and every write to them is
- *     a 404. A restore brings every item back as it was.
+ *     a 404. A restore brings every item back as it was, for `DELETED_DAYS` days
+ *     (f5): after them the nightly purge may have taken part of it.
  *   - Archiving keeps the items readable but out of the default list, and
  *     refuses writes with `PROJECT_ARCHIVED` (409).
  *   - A project's due date (A14; Islestone's decision 188) is optional and
@@ -26,15 +27,17 @@ import { logEvent } from '@/app-layer/events/audit';
 import type { RequestContext } from '@/app-layer/types';
 import { toEpochDay } from '@/app-layer/domain/pm/schedule/calendar';
 import { isValidKeyPrefix, normaliseKeyPrefix } from '@/app-layer/domain/pm/work-item-key';
-import { visibleProjects } from '@/app-layer/policies/pm/project-visibility';
+import { seesProject, visibleProjects } from '@/app-layer/policies/pm/project-visibility';
 import { assertCanReadGoals } from '@/app-layer/policies/pm/goal';
 import { assertCanArchiveProject, assertCanCreateProject, assertCanEditProject, assertCanReadWorkConfig } from '@/app-layer/policies/pm/work-config';
 import { PageRepository } from '@/app-layer/repositories/pm/PageRepository';
-import { ProjectRepository } from '@/app-layer/repositories/pm/ProjectRepository';
+import { PmMemberRepository } from '@/app-layer/repositories/pm/PmMemberRepository';
+import { DELETED_PROJECTS_TAKE, ProjectRepository } from '@/app-layer/repositories/pm/ProjectRepository';
 import { TeamRepository } from '@/app-layer/repositories/pm/TeamRepository';
 import type { PrismaTx } from '@/lib/db-context';
 import { ConflictError, badRequest, notFound } from '@/lib/errors/types';
 import { runInPmContext, runInPmReadContext } from '@/lib/pm/db-context';
+import { DELETED_DAYS, restorableUntil, type DeletedProjects } from '@/lib/pm/work-items/deleted-projects';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 
 import { syncCalendars } from './calendar-sync-enqueue';
@@ -340,13 +343,44 @@ export async function deleteProject(ctx: RequestContext, projectId: string) {
     });
 }
 
+/** The oldest deletion that can still be taken back. */
+const restorableSince = (now: Date): Date => new Date(now.getTime() - DELETED_DAYS * 86_400_000);
+
+/**
+ * The deleted projects somebody may restore (f5), with who deleted each and until
+ * when it can come back. It asks the key a restore asks, and names no project the
+ * reader could not see once it is restored.
+ */
+export async function listDeletedProjects(ctx: RequestContext): Promise<DeletedProjects> {
+    await assertCanArchiveProject(ctx);
+    return runInPmReadContext(ctx, async (db) => {
+        const rows = await ProjectRepository.listDeleted(db, ctx, await visibleProjects(ctx, db), restorableSince(new Date()));
+        const shown = rows.slice(0, DELETED_PROJECTS_TAKE);
+        const people = await PmMemberRepository.contactsOf(db, ctx, shown.flatMap((r) => r.deletedByUserId ?? []));
+        return {
+            projects: shown.map((r) => {
+                const by = r.deletedByUserId ? people.get(r.deletedByUserId) : undefined;
+                return {
+                    id: r.id,
+                    name: r.name,
+                    keyPrefix: r.keyPrefix,
+                    deletedAt: r.deletedAt!.toISOString(),
+                    deletedBy: by ? (by.name ?? by.email) : null,
+                    restorableUntil: restorableUntil(r.deletedAt!).toISOString(),
+                };
+            }),
+            truncated: rows.length > shown.length,
+        };
+    });
+}
+
 export async function restoreProject(ctx: RequestContext, projectId: string) {
     await assertCanArchiveProject(ctx, projectId);
     return runInPmContext(ctx, async (db) => {
         const v = await visibleProjects(ctx, db);
         const project = await ProjectRepository.getAny(db, ctx, projectId);
-        // A guest restores nothing it could not see once restored.
-        if (!project || !project.deletedAt || (v.kind === 'GRANTED' && !v.projectIds.includes(projectId))) {
+        // Nobody restores what they could not see once restored, nor what the purge may have begun to take.
+        if (!project || !project.deletedAt || project.deletedAt < restorableSince(new Date()) || !seesProject(v, projectId)) {
             throw notFound('Deleted project not found');
         }
         await ProjectRepository.restore(db, ctx, projectId);

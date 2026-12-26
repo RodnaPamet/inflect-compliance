@@ -3,8 +3,10 @@
 /**
  * The PM module's settings → Projects: every project, archived ones
  * included; create (a team, a name and a key prefix), rename, archive behind
- * a typed confirmation (its work items stop taking changes), and unarchive.
- * Delete, restore and a key-prefix change stay the API's. The create dialog
+ * a typed confirmation (its work items stop taking changes), unarchive, and
+ * delete behind the same confirmation (f5): everything in the project goes with it,
+ * which no undo toast is long enough for, so "Deleted" lists what can be restored
+ * (`DeletedProjectsView`). A key-prefix change stays the API's. The create dialog
  * is `ProjectCreateDialog`, shared with the Projects page.
  *
  * Islestone module A4b: Islestone's `ProjectsSettings.tsx`, same licensor,
@@ -37,10 +39,12 @@ import { createColumns } from '@/components/ui/table';
 import { TableTitleCell } from '@/components/ui/table-title-cell';
 import { formatDate } from '@inflect/ui/lib/format-date';
 import type { GoalAffordances } from '@/lib/pm/goals/types';
+import { DELETED_DAYS } from '@/lib/pm/work-items/deleted-projects';
 import { TEMPLATE_LIMITS } from '@/lib/pm/work-items/templates';
 import type { TemplateAffordances } from '@/lib/pm/work-items/types';
 import { useTenantHref } from '@/lib/tenant-context-provider';
 
+import { DeletedProjectsView } from './DeletedProjectsView';
 import { ProjectCreateDialog } from './ProjectCreateDialog';
 import { MoreRowAction, RowAction, RowActions } from './RowActions';
 import { PM_SETTINGS_PAGES, refusalText, SETTINGS_PATHS, type PmSettingsAffordances, type SettingsProject, useInitiatives, useProjects, useSettingsApi, useTeams } from './settings-data';
@@ -69,6 +73,8 @@ export function ProjectsSettings({
     back?: PageHeaderBack;
 }) {
     const t = useTranslations('modules.pm.settings');
+    // The delete's button through the catalogue's root, as the destructive-vocabulary guard reads it.
+    const tm = useTranslations('modules');
     const toast = useToast();
     const tenantHref = useTenantHref();
     const { data, error, isLoading } = useProjects();
@@ -77,6 +83,8 @@ export function ProjectsSettings({
     const [creating, setCreating] = useState(false);
     const [renaming, setRenaming] = useState<SettingsProject | null>(null);
     const [archiving, setArchiving] = useState<SettingsProject | null>(null);
+    const [deleting, setDeleting] = useState<SettingsProject | null>(null);
+    const [showDeleted, setShowDeleted] = useState(false);
     const [fieldsOf, setFieldsOf] = useState<SettingsProject | null>(null);
     const [timeOf, setTimeOf] = useState<SettingsProject | null>(null);
     const [savingAsTemplate, setSavingAsTemplate] = useState<SettingsProject | null>(null);
@@ -187,6 +195,9 @@ export function ProjectsSettings({
                                           ) : (
                                               <RowAction label={t('common.archive')} named={t('common.archiveNamed', { name: project.name })} onClick={() => setArchiving(project)} />
                                           ))}
+                                      {affordances.archiveProject && (
+                                          <RowAction label={t('common.delete')} named={t('common.deleteNamed', { name: project.name })} onClick={() => setDeleting(project)} />
+                                      )}
                                   </RowActions>
                               );
                           },
@@ -267,15 +278,36 @@ export function ProjectsSettings({
         }
     };
 
+    const remove = async (): Promise<string | null> => {
+        const project = deleting;
+        if (!project) return null;
+        try {
+            await send('DELETE', SETTINGS_PATHS.project(project.id));
+            await revalidate(SETTINGS_PATHS.projects, SETTINGS_PATHS.deletedProjects);
+            toast.success(t('projects.deletedToast', { name: project.name, days: DELETED_DAYS }));
+            return null;
+        } catch (err) {
+            return refusalText(err, t('common.failed'));
+        }
+    };
+
+    if (showDeleted) return <DeletedProjectsView onBack={() => setShowDeleted(false)} />;
+
     return (
         <EntityListPage<SettingsProject>
             header={{
                 title: t('projects.title'),
                 description: t('projects.description'),
                 back,
-                actions: affordances.createProject ? (
-                    <Button id="pm-new-project-btn" variant="primary" icon={<Plus className="size-4" aria-hidden />} text={t('projects.create')} onClick={() => setCreating(true)} />
-                ) : undefined,
+                actions:
+                    affordances.createProject || affordances.archiveProject ? (
+                        <div className="flex flex-wrap items-center gap-tight">
+                            {affordances.archiveProject && <Button id="pm-deleted-projects-btn" variant="ghost" text={t('projects.deleted.open')} onClick={() => setShowDeleted(true)} />}
+                            {affordances.createProject && (
+                                <Button id="pm-new-project-btn" variant="primary" icon={<Plus className="size-4" aria-hidden />} text={t('projects.create')} onClick={() => setCreating(true)} />
+                            )}
+                        </div>
+                    ) : undefined,
             }}
             table={{
                 data: data ?? [],
@@ -362,6 +394,17 @@ export function ProjectsSettings({
                 fieldLabel={t('projects.archiveTypeToConfirm', { prefix: archiving?.keyPrefix ?? '' })}
                 confirmLabel={t('projects.archiveConfirm')}
                 onConfirm={archive}
+            />
+            <TypedConfirmModal
+                open={deleting !== null}
+                onOpenChange={(v) => !v && setDeleting(null)}
+                tone="danger"
+                title={t('projects.deleteTitle', { name: deleting?.name ?? '' })}
+                body={t('projects.deleteBody', { days: DELETED_DAYS })}
+                word={deleting?.keyPrefix ?? ''}
+                fieldLabel={t('projects.archiveTypeToConfirm', { prefix: deleting?.keyPrefix ?? '' })}
+                confirmLabel={tm('pm.settings.projects.deleteConfirm')}
+                onConfirm={remove}
             />
             {fieldsOf && (
                 <CustomFieldsManager projectId={fieldsOf.id} projectName={fieldsOf.name} open onOpenChange={(open) => !open && setFieldsOf(null)} />
