@@ -3,7 +3,9 @@
  * A34j; Islestone's `usecases/electrical-pack-pdf-render.ts`, sub-phase 4.6g, same
  * licensor; its owner decisions 408, 417 and 593), run by the
  * `pm-electrical-pack-pdf` job as the person who asked, re-resolved: never as the
- * workspace's system user, so it names only the work items that person may read.
+ * workspace's system user. It is one file for everybody who reads the canvas, so it names
+ * the work items of the canvas's own project and of those everybody sees, and one of a
+ * private project (8.4b) as the drawing names it to whoever may not read it.
  *
  *   1. in one read transaction, whether that person may still ask is asked again,
  *      then the stored drawing, the work items it names, the canvas's files and its
@@ -21,7 +23,7 @@ import { createHash } from 'node:crypto';
 import { formatKey } from '@/app-layer/domain/pm/work-item-key';
 import { logEvent } from '@/app-layer/events/audit';
 import { mayEditPages } from '@/app-layer/policies/pm/page';
-import { visibleProjects } from '@/app-layer/policies/pm/project-visibility';
+import { openProjects, type ProjectVisibility } from '@/app-layer/policies/pm/project-visibility';
 import { ChecklistRecordRepository } from '@/app-layer/repositories/pm/ChecklistRecordRepository';
 import { FileRepository, onPage, type PackFileRow } from '@/app-layer/repositories/pm/FileRepository';
 import { PageContentRepository } from '@/app-layer/repositories/pm/PageContentRepository';
@@ -68,13 +70,19 @@ export function drawingItemIds(records: readonly CanvasRecord[]): string[] {
     return [...ids].sort().slice(0, DRAWING_ITEMS_MAX);
 }
 
+/** What everybody who reads the canvas may be told of: whoever asked for the PDF may be in more. */
+async function readersSight(db: PrismaTx, ctx: RequestContext, projectId: string | null): Promise<ProjectVisibility> {
+    const open = await openProjects(db, ctx.tenantId);
+    return open.kind === 'ALL' || projectId === null ? open : { kind: 'GRANTED', projectIds: [...open.projectIds, projectId] };
+}
+
 async function readForPdf(db: PrismaTx, ctx: RequestContext, pageId: string) {
     const found = await packPage(db, ctx, pageId);
     if ('refused' in found) return found.refused;
     if (found.archived) return 'ARCHIVED' as const;
     const contentJson = (await PageContentRepository.readProjection(db, ctx, pageId))?.contentJson ?? null;
     const records = contentJson === null ? [] : [...(canvasContentRecords(contentJson)?.values() ?? [])];
-    const items = await WorkItemRepository.refsByIds(db, ctx, await visibleProjects(ctx, db), drawingItemIds(records));
+    const items = await WorkItemRepository.refsByIds(db, ctx, await readersSight(db, ctx, found.page.projectId), drawingItemIds(records));
     const { datasheets, underlayRows } = await readPackFiles(db, ctx, pageId, records);
     return {
         page: found.page,

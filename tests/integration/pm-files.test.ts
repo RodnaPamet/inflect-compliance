@@ -295,6 +295,30 @@ describeFn("the PM module's files, end to end against a local store and scanner"
             expect(fs.existsSync(stagedUploadPath(id))).toBe(false);
         });
 
+        it('ends for whoever loses the project while it goes up: nothing more is taken, nothing attached, and stopping it returns the bytes (8.4b)', async () => {
+            const closed = (await createProject(ctx('owner'), { teamId: (await prisma.project.findUniqueOrThrow({ where: { id: ids['a:project']! } })).teamId!, name: 'Tender', keyPrefix: 'FILT' })).id;
+            const inIt = { tenantId: A, projectId: closed, userId: users.meg! };
+            await prisma.projectMember.create({ data: { ...inIt, addedById: users.owner! } });
+            await prisma.project.update({ where: { id: closed }, data: { isPrivate: true } });
+            const make = async (title: string) => (await createWorkItem(ctx('meg'), { projectId: closed, typeId: ids['a:type']!, title } as never)).id;
+            const [half, whole] = [await make('Half'), await make('Whole')];
+            const begin = async (workItemId: string) => (await startUpload(ctx('meg'), { parent: 'WORK_ITEM', workItemId, fileName: 'offer.pdf', byteCount: BigInt(PDF.length) })).id;
+            const begun = await call('meg', 'POST', null, { 'upload-length': String(PDF.length), 'upload-metadata': `filename ${b64('offer.pdf')},parent ${b64('WORK_ITEM')},workItemId ${b64(half)}` });
+            const uploading = begun.headers.get('location')!.split('/').pop()!;
+            expect((await chunk('meg', uploading, 0, PDF.subarray(0, 10))).status).toBe(204);
+            const sent = await begin(whole);
+            const before = await usage();
+
+            await prisma.projectMember.deleteMany({ where: inIt });
+            expect((await chunk('meg', uploading, 10, PDF.subarray(10))).status).toBe(404);
+            expect((await call('meg', 'HEAD', uploading)).status).toBe(404);
+            // The last byte arrived a moment before; what is asked as it is attached refuses it.
+            expect(await reasonOf(finishUpload(ctx('meg'), sent))).toBe('404 Upload not found');
+            expect(await prisma.attachment.count({ where: { workItemId: { in: [half, whole] } } })).toBe(0);
+            for (const id of [uploading, sent]) expect((await call('meg', 'DELETE', id)).status).toBe(204);
+            expect((await usage()).reserved).toBe(before.reserved - 2 * PDF.length);
+        });
+
         it('refuses another site, a viewer, an empty file and headers that say nothing', async () => {
             const bodies = async (r: Response) => ({ status: r.status, body: await r.json() }) as { status: number; body: { error?: { code?: string; details?: { reason?: string } } } };
             const cross = await bodies(await create('meg', KB, 'a.pdf', { 'sec-fetch-site': 'cross-site' }));
