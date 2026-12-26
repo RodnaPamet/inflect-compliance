@@ -49,6 +49,7 @@ import { PROFILE_MESSAGE_INPUT_KEY, profileRunKey } from '@/lib/agentic/agent-pr
 import { sideDoorTenantWhere } from '@/lib/edition/edition';
 import { AppError } from '@/lib/errors/types';
 import { logger } from '@/lib/observability/logger';
+import { CONFINED_ROLES } from '@/lib/roles';
 import { buildSystemContext, resolveMemberContextWithReason } from '../context-system';
 import { logEvent } from '../events/audit';
 import type { RequestContext } from '../types';
@@ -57,8 +58,8 @@ import { readAgentActivity, type AgentMessageActivity } from '../integrations/pr
 import { verifyBotFrameworkToken } from '../integrations/providers/microsoft-agent-365/bot-framework-token';
 import { readAgent365Connection, resolveOwnerSponsor, type WithDb } from './agent-entra-identity';
 
-/** The roles that run no agent: their reach is a namespace of their own. */
-const ROLES_THAT_RUN_NO_AGENT: ReadonlySet<string> = new Set(['EXTERNAL_AUDITOR', 'CLIENT']);
+/** The roles that run no agent: their reach is a namespace of their own, or the projects that name them. */
+const ROLES_THAT_RUN_NO_AGENT: ReadonlySet<string> = new Set(CONFINED_ROLES);
 
 /** The Entra directory provider whose sync matches a sender to a member. */
 const ENTRA_DIRECTORY_PROVIDER = 'entra-id';

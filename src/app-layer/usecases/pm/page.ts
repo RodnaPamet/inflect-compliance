@@ -43,7 +43,7 @@ import type { RequestContext } from '@/app-layer/types';
 import { keyBetween } from '@/app-layer/domain/pm/fractional-index';
 import { MAX_PAGE_DEPTH, pageGroupRoots, pageMoveRefusal, subpageFits } from '@/app-layer/domain/pm/page-tree';
 import { assertCanCreatePages, assertCanDeletePages, assertCanEditPages, assertCanReadPages, pageAffordances } from '@/app-layer/policies/pm/page';
-import { isOpenProject, seesProject, visibleProjects, type ProjectVisibility } from '@/app-layer/policies/pm/project-visibility';
+import { isOpenProject, seesProject, seesTheWorkspacesOwn, visibleProjects, type ProjectVisibility } from '@/app-layer/policies/pm/project-visibility';
 import { ElectricalDesignSettingsRepository } from '@/app-layer/repositories/pm/ElectricalDesignSettingsRepository';
 import { PageItemMentionRepository } from '@/app-layer/repositories/pm/PageItemMentionRepository';
 import { PageSearchVectorRepository } from '@/app-layer/repositories/pm/PageSearchVectorRepository';
@@ -143,9 +143,9 @@ export function treeRefOf(input: { projectId?: string | null }): PageTreeKey {
     return input.projectId ? { kind: 'project', projectId: input.projectId } : { kind: 'workspace' };
 }
 
-/** The tree as the caller may read it: the workspace's, or a visible, live project's (archived included); `null` otherwise. */
+/** The tree as the caller may read it: the workspace's, but for a guest, or a visible, live project's (archived included); `null` otherwise. */
 async function findTree(db: PrismaTx, ctx: RequestContext, v: ProjectVisibility, ref: PageTreeKey): Promise<PageScope | null> {
-    if (ref.kind === 'workspace') return { kind: 'workspace' };
+    if (ref.kind === 'workspace') return seesTheWorkspacesOwn(v) ? { kind: 'workspace' } : null;
     const project = await ProjectRepository.getVisible(db, ctx, v, ref.projectId);
     if (!project) return null;
     return { kind: 'project', projectId: project.id, keyPrefix: project.keyPrefix, name: project.name, archived: project.archivedAt !== null, ...(project.isPrivate ? { isPrivate: true } : {}) };
@@ -292,8 +292,9 @@ export async function getPage(ctx: RequestContext, id: string): Promise<PageDeta
 /** The visibility of one tree, so that the match's bound is not spent on other projects' pages: never wider than `v`. */
 function narrowedToTree(v: ProjectVisibility, projectId: string | null | undefined): ProjectVisibility {
     if (projectId === undefined) return v;
-    if (projectId === null || (v.kind === 'GRANTED' && !v.projectIds.includes(projectId))) return { kind: 'GRANTED', projectIds: [] };
-    return { kind: 'GRANTED', projectIds: [projectId] };
+    const only = seesTheWorkspacesOwn(v) ? {} : { projectsOnly: true as const };
+    if (projectId === null || !seesProject(v, projectId)) return { kind: 'GRANTED', projectIds: [], ...only };
+    return { kind: 'GRANTED', projectIds: [projectId], ...only };
 }
 
 /**

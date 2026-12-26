@@ -26,6 +26,7 @@ import { fitsDepthCap, MAX_SUB_ITEM_DEPTH } from '@/app-layer/domain/pm/work-ite
 import { templateToCreateInput, type TemplateItemText, type TemplateOverrides, type TemplateProjection } from '@/app-layer/domain/pm/work-item-template';
 import { formatKey, parseKey } from '@/app-layer/domain/pm/work-item-key';
 import { checkWorkflowStateTransition, formatStateTransitionError, isClosedCategory, stateTransitionEffects } from '@/app-layer/domain/pm/workflow-state';
+import { assertCanReadCycles } from '@/app-layer/policies/pm/cycle';
 import { assertCanReadGoals, mayReadGoals } from '@/app-layer/policies/pm/goal';
 import { visibleProjects, type OfProjects, type ProjectVisibility } from '@/app-layer/policies/pm/project-visibility';
 import {
@@ -109,6 +110,7 @@ import { inProjectSequenceQueue } from './project-sequence-queue';
 import { lockWorkItemGraph } from './work-item-graph-lock';
 import { inWorkItemGraphQueue } from './work-item-graph-queue';
 import {
+    answeredDto,
     assertProjectWritable,
     assertStartNotAfterDue,
     customFieldsOf,
@@ -997,7 +999,7 @@ export async function createWorkItemInTx(db: PrismaTx, ctx: RequestContext, inpu
     const allSkipped = [...new Set([...(fromTemplate?.skipped ?? []), ...checked.skipped, ...subSkipped])];
     const skipped = allSkipped.length > 0 ? { templateSkipped: allSkipped } : {};
     // A new item has no agent yet: handing one over is its own act (6.3a).
-    const made = { ...toWorkItemDto(withLabels), delegate: null, ...skipped };
+    const made = { ...answeredDto(ctx, withLabels), delegate: null, ...skipped };
     if (customFieldIds.length === 0) return made;
     return { ...made, customFields: (await readWorkItem(db, ctx, v, row.id)).customFields };
 }
@@ -1151,6 +1153,8 @@ export function inCreateTurn<T>(ctx: RequestContext, input: Pick<CreateWorkItemI
 export async function createWorkItem(ctx: RequestContext, input: CreateWorkItemInput, steps?: CreateWorkItemSteps): Promise<CreatedWorkItemDto> {
     await assertCanCreateWorkItem(ctx);
     if (input.goalId) await assertCanReadGoals(ctx, 'Goal', input.goalId);
+    // The cycles are closed to a guest (8.4f), who names none and is not told whose one is.
+    if (input.cycleId && ctx.projectGuest) await assertCanReadCycles(ctx, input.cycleId);
     return inCreateTurn(ctx, input, async (db) => {
         await steps?.before(db);
         const made = await createWorkItemInTx(db, ctx, input, { ownRequest: true });
