@@ -41,6 +41,7 @@ import { logEvent } from '@/app-layer/events/audit';
 import { mayReadGoals } from '@/app-layer/policies/pm/goal';
 import { visibleProjects } from '@/app-layer/policies/pm/project-visibility';
 import { mayCreateWorkItem } from '@/app-layer/policies/pm/work-item';
+import { FirmRepository } from '@/app-layer/repositories/pm/FirmRepository';
 import { GoalRepository } from '@/app-layer/repositories/pm/GoalRepository';
 import { PmMemberRepository } from '@/app-layer/repositories/pm/PmMemberRepository';
 import { RecurrenceRepository, type RecurrenceRow } from '@/app-layer/repositories/pm/RecurrenceRepository';
@@ -169,7 +170,10 @@ async function makeOccurrenceInTx(db: PrismaTx, owner: RequestContext, rule: Rec
     // nobody, named in `skipped`.
     const waiting = source.waitingOnUserId;
     const waitingActive = waiting ? (await PmMemberRepository.activeUserIds(db, owner, found.projectId, [waiting])).has(waiting) && !(await startsClosed(db, owner, found.teamId)) : false;
-    const skipped = [...projected.skipped, ...(waiting && !waitingActive ? [`waitingOn:${waiting}`] : []), ...(lead !== null && lead < 0 ? ['startDate:afterDue'] : [])];
+    // Or the firm (8.4h), while it is not retired.
+    const firm = source.waitingOnFirm?.id;
+    const firmOffered = firm ? (await FirmRepository.holdOffered(db, owner, firm)) !== null && !(await startsClosed(db, owner, found.teamId)) : false;
+    const skipped = [...projected.skipped, ...(waiting && !waitingActive ? [`waitingOn:${waiting}`] : []), ...(firm && !firmOffered ? [`waitingOnFirm:${firm}`] : []), ...(lead !== null && lead < 0 ? ['startDate:afterDue'] : [])];
     const item = await createWorkItemInTx(
         db,
         owner,
@@ -188,6 +192,7 @@ async function makeOccurrenceInTx(db: PrismaTx, owner: RequestContext, rule: Rec
             estimatePoints: projected.estimatePoints,
             estimateMinutes: projected.estimateMinutes,
             waitingOnUserId: waitingActive ? waiting : null,
+            waitingOnFirmId: firmOffered ? firm : null,
             customFields: projected.customFields,
         },
         {
