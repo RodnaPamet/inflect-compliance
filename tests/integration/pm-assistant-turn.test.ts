@@ -39,6 +39,7 @@ import { WORK_ITEM_FILTER_KEYS } from '@/components/pm/work-items/filter-defs';
 import { parseUrlToFilterState } from '@/components/ui/filter/filter-state';
 import { MODULE_PROPOSAL_ACTION_ENTRIES, type ModuleProposalActionEntry } from '@/lib/agentic/module-proposal-catalogue';
 import { resolveMcpInvocation } from '@/lib/mcp/auth';
+import { toolMounted } from '@/lib/mcp/mount-gated-tools';
 import { MCP_PROPOSE_TOOL_NAMES, moduleOfMcpTool } from '@/lib/mcp/tool-catalogue';
 import { holdsDottedKey } from '@/lib/modules/dotted-key';
 import { PM_AGENT_TOOLS } from '@/lib/modules/pm/agent-tools';
@@ -137,7 +138,7 @@ describeFn('a person asks the assistant about their projects', () => {
         expect((await ask(as('olive'), says(answer))).message).not.toContain('/api/login');
     });
 
-    const OFFERED = (MODULE_PROPOSAL_ACTION_ENTRIES as readonly ModuleProposalActionEntry[]).filter((e) => e.module === 'PM' && e.offered !== false);
+    const OFFERED = (MODULE_PROPOSAL_ACTION_ENTRIES as readonly ModuleProposalActionEntry[]).filter((e) => e.module === 'PM' && e.offered !== false && toolMounted(e.toolName));
 
     it.each(['OWNER', 'ADMIN', 'MEMBER', 'VIEWER', 'GUEST', null])('with the role %s in the module, is offered what it may propose', async (pmRole) => {
         const ctx = as('mia', pmRole, 'READER');

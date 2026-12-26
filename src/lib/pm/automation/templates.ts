@@ -4,9 +4,9 @@
  * person starts from. A template fills the builder; the person completes it and
  * saves it as a draft or on, so choosing one creates nothing. Each names only an
  * emitted trigger and recipients by role, so it needs no id a workspace may lack,
- * but for the two that post to a Slack channel and the one that hands the item to
+ * but for the two that post to a Slack channel and the two that hand the item to
  * an agent, whose drafts ask for it; a unit test parses every template's action, in
- * both languages, against the server's schemas (those three's once it is chosen).
+ * both languages, against the server's schemas (those four's once it is chosen).
  */
 import type { AutomationActionConfig, NotifyRole } from './action-config';
 import type { AutomationEventName } from './events';
@@ -17,7 +17,7 @@ import type { ScheduleConfig } from './schedule';
 export const AUTOMATION_TEMPLATE_CATEGORIES = ['notices', 'channels', 'assignment', 'agents', 'reviews', 'checklists'] as const;
 export type AutomationTemplateCategory = (typeof AUTOMATION_TEMPLATE_CATEGORIES)[number];
 
-export type AutomationTemplateId = 'commentToAssignee' | 'cancelledToWatchers' | 'urgentToAssignee' | 'newItemsToChannel' | 'doneToChannel' | 'unassignedToCreator' | 'dueToAgent' | 'reviewReturnedComment' | 'failedCheckComment';
+export type AutomationTemplateId = 'commentToAssignee' | 'cancelledToWatchers' | 'urgentToAssignee' | 'newItemsToChannel' | 'doneToChannel' | 'unassignedToCreator' | 'dueToAgent' | 'questionToAgent' | 'reviewReturnedComment' | 'failedCheckComment';
 
 export interface AutomationTemplate {
     id: AutomationTemplateId;
@@ -33,6 +33,12 @@ export interface AutomationTemplate {
     asksChannel?: true;
     /** It hands the item to an agent, which the person chooses the same way (6.3d). */
     asksAgent?: true;
+    /**
+     * It runs on questions alone (7.8b): on the types whose field set shows the
+     * answer, which are the workspace's own, so whoever draws the library names them,
+     * and offers it to a workspace that has one.
+     */
+    forQuestions?: true;
 }
 
 const tell = (roles: NotifyRole[]) => (words: string): AutomationActionConfig => ({ actionType: 'NOTIFY', config: { words, userIds: [], recipientListIds: [], roles, chatChannelIds: [] } });
@@ -84,6 +90,16 @@ export const AUTOMATION_TEMPLATES: readonly AutomationTemplate[] = [
         action: (text) => ({ actionType: 'HAND_TO_AGENT', config: { agentId: '', text } }),
         asksAgent: true,
     },
+    {
+        id: 'questionToAgent',
+        category: 'agents',
+        triggerEvent: 'WORK_ITEM_CREATED',
+        filter: [],
+        conditions: null,
+        action: (text) => ({ actionType: 'HAND_TO_AGENT', config: { agentId: '', text } }),
+        asksAgent: true,
+        forQuestions: true,
+    },
     { id: 'reviewReturnedComment', category: 'reviews', triggerEvent: 'REVIEW_ROUND_RETURNED', filter: [], conditions: null, action: say },
     {
         id: 'failedCheckComment',
@@ -95,8 +111,8 @@ export const AUTOMATION_TEMPLATES: readonly AutomationTemplate[] = [
     },
 ];
 
-/** The builder's draft a template starts: a draft, the workspace's, with the template's words. */
-export function draftFromTemplate(template: AutomationTemplate, texts: { name: string; description: string; text: string }): RuleDraft {
+/** The builder's draft a template starts: a draft, the workspace's, with the template's words, on `questionTypeIds` where it is for questions. */
+export function draftFromTemplate(template: AutomationTemplate, texts: { name: string; description: string; text: string }, questionTypeIds: readonly string[] = []): RuleDraft {
     const { actionType, config } = template.action(texts.text);
     const at = new Date(0).toISOString();
     const draft = draftFromRule({
@@ -108,7 +124,7 @@ export function draftFromTemplate(template: AutomationTemplate, texts: { name: s
         held: null,
         triggerEvent: template.triggerEvent,
         triggerFilter: template.filter.length > 0 ? { logic: 'AND', conditions: template.filter } : null,
-        conditions: template.conditions,
+        conditions: template.forQuestions ? { typeId: questionTypeIds } : template.conditions,
         scheduleConfig: template.schedule ?? null,
         nextFireAt: null,
         actionType,

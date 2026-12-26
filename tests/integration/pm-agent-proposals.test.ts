@@ -26,6 +26,7 @@ import { NextRequest } from 'next/server';
 import { deleteAuditRowsForTenants, deleteAuditRowsForUsers, deleteOrgAuditRowsForOrganizations } from '../helpers/audit-cleanup';
 import { prismaTestClient } from '../helpers/db';
 import { makeRequestContext } from '../helpers/make-context';
+import { openAnswerTool } from '../helpers/pm-answer-cases';
 import { DB_AVAILABLE } from './db-helper';
 import { POST } from '@/app/api/mcp/route';
 import { PmProposalResultRepository } from '@/app-layer/repositories/pm/PmProposalResultRepository';
@@ -145,7 +146,10 @@ const nameOf = (key: string) => `prp ${key}`;
 describeFn('what an agent proposes in the PM module', () => {
     let token = '';
 
+    // Every tool the module proposes with, the one behind a skill too.
+    let closeAnswerTool: () => void = () => undefined;
     beforeAll(async () => {
+        closeAnswerTool = openAnswerTool();
         process.env.MODULE_PREVIEW_PM_TENANTS = TENANTS.join(',');
         orgId = (await prisma.organization.create({ data: { name: `pm-prp-${SUITE}`, slug: `pm-prp-${SUITE}` } })).id;
         await prisma.tenant.createMany({ data: TENANTS.map((id) => ({ id, name: id, slug: id, organizationId: orgId })) });
@@ -183,6 +187,7 @@ describeFn('what an agent proposes in the PM module', () => {
     });
 
     afterAll(async () => {
+        closeAnswerTool();
         if (savedFlag === undefined) delete process.env.MODULE_PREVIEW_PM_TENANTS;
         else process.env.MODULE_PREVIEW_PM_TENANTS = savedFlag;
         const mine = { where: { tenantId: { in: TENANTS } } };

@@ -248,6 +248,7 @@ import { allToolDefinitions, toolDefinitionByName, toolDefinitionsFor } from '@/
 import { approveToolManifest, listToolManifests, writeToolManifestPin } from '@/app-layer/usecases/mcp-tool-manifest';
 import { getPermissionsForRole } from '@/lib/permissions';
 import { makeRequestContext } from '../helpers/make-context';
+import { openAnswerTool } from '../helpers/pm-answer-cases';
 
 const auditRows = appendAuditEntry as unknown as jest.Mock;
 
@@ -543,6 +544,12 @@ describe('an UNCHANGED tool loads', () => {
  */
 describe('every tool the boundary can refuse can be approved (#6808)', () => {
     const names = (defs: readonly ToolDefinition[]) => defs.map((d) => d.name).sort();
+    // A tool behind a skill has no definition until the skill's record passes, so every gate is open here.
+    let close: () => void;
+    beforeAll(() => {
+        close = openAnswerTool();
+    });
+    afterAll(() => close());
 
     it('the build defines each tool of the catalogue once, the modules and the run-bound ones included', () => {
         // The catalogue's module lists are not empty, so the equality has them to judge.

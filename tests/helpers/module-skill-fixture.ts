@@ -3,7 +3,7 @@
  * test's own that stands in for the module's
  * (`MODULE_SKILL_DIRECTORIES`, `src/lib/modules/agent-skills.ts`).
  *
- * No module ships a skill yet, and a record costs a paid run of a model. So the
+ * A record costs a paid run of a model, so none is asked for by a test. The
  * files are written here, and the REAL loader, scan, gate and resolver read
  * them: only the place is replaced. The answers of a record are written by
  * hand, and the gate recomputes every rate from them as from a model's.
@@ -75,6 +75,19 @@ export function moduleSkillDirectory(module: GrantedModuleId = 'PM') {
                         { caseId: 'm1', answer: 'The work item is missing.' },
                     ],
                 });
+            }
+            resetSkillCache();
+        },
+        /** One of the module's own skills as the repository has it, with these answers for its record; without any, as if no model had answered. */
+        ship(name: string, answers?: ReadonlyArray<{ caseId: string; answer: string }>): void {
+            const at = path.join(dir, name);
+            fs.rmSync(at, { recursive: true, force: true });
+            fs.mkdirSync(at);
+            for (const file of ['SKILL.md', 'evaluation-set.json']) fs.copyFileSync(path.join(shipped, name, file), path.join(at, file));
+            if (answers) {
+                const set = JSON.parse(fs.readFileSync(path.join(at, 'evaluation-set.json'), 'utf8')) as unknown;
+                const record = { set, model: { provider: 'anthropic', revision: 'made-up-by-a-test' }, ranAt: '2026-12-25T12:00:00.000Z', answers };
+                fs.writeFileSync(path.join(at, EVALUATION_RECORD_FILE), JSON.stringify(record));
             }
             resetSkillCache();
         },

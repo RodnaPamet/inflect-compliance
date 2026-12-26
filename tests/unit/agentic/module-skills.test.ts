@@ -65,6 +65,7 @@ import { GRANTED_MODULES, type GrantedModuleId } from '@/lib/modules/gate';
 import { getPermissionsForRole, withModuleRoles } from '@/lib/permissions';
 import { makeRequestContext } from '../../helpers/make-context';
 import { MODULE_SKILL_TEXT, moduleSkillDirectory } from '../../helpers/module-skill-fixture';
+import { ANSWER_SKILL, RIGHT_ANSWERS, WRONG } from '../../helpers/pm-answer-cases';
 import { passingRecordFor, TENANT_SKILL_INSTRUCTIONS, tenantSkillFields } from '../../helpers/tenant-skill-fixture';
 
 let pm: ReturnType<typeof moduleSkillDirectory>;
@@ -179,13 +180,13 @@ function ctxOf(held: readonly GrantedModuleId[]) {
     });
 }
 
-/** An agent granted both tools, in a workspace holding these modules. */
-function agentIn(held: readonly GrantedModuleId[]): McpInvocation {
+/** An agent granted these tools, in a workspace holding these modules. */
+function agentIn(held: readonly GrantedModuleId[], tools: readonly string[] = [TOOL, UNRELEASED]): McpInvocation {
     return {
         ctx: ctxOf(held),
         autonomyCeiling: 6,
-        offeredTools: [TOOL, UNRELEASED],
-        grantedTools: new Set([TOOL, UNRELEASED]),
+        offeredTools: [...tools],
+        grantedTools: new Set(tools),
         policyCard: null,
         externalTools: [],
     } as unknown as McpInvocation;
@@ -195,7 +196,7 @@ const names = (tools: ReadonlyArray<{ name: string }>) => tools.map((t) => t.nam
 
 /** Every place the tool could be offered from, and whether it is. */
 function places(tool: string, held: readonly GrantedModuleId[] = ['PM']): Record<string, boolean> {
-    const inv = agentIn(held);
+    const inv = agentIn(held, [...new Set([TOOL, UNRELEASED, tool])]);
     return {
         queued: names(moduleProposeToolsFor(held)).includes(tool),
         'tools/list': names(listProposeToolDescriptors(inv)).includes(tool),
@@ -247,6 +248,25 @@ describe('3. a proposing tool behind a skill', () => {
         expect(isProposeTool(UNRELEASED)).toBe(false);
         pm.write(SKILL, { record: 'none' });
         expect(names(unmountedTools(agentIn(['PM'])))).toEqual([TOOL]);
+    });
+});
+
+describe('3b. the tool behind the module’s own skill, an answer to a question (7.8b)', () => {
+    const ANSWER = 'pm_propose_answer';
+
+    it('is on no surface as the repository ships the skill without a record, and on every one with answers that pass its set', () => {
+        pm.ship(ANSWER_SKILL);
+        expect(places(ANSWER)).toEqual(everywhere(false));
+        expect(isProposeTool(ANSWER)).toBe(false);
+        expect(unmountedTools(agentIn(['PM'], [ANSWER]))).toContainEqual(expect.objectContaining({ name: ANSWER, reason: 'SKILL_NOT_EVALUATED' }));
+
+        pm.ship(ANSWER_SKILL, RIGHT_ANSWERS);
+        expect(places(ANSWER)).toEqual(everywhere(true));
+        expect(places(ANSWER, ['CRM', 'ERP'])).toEqual(everywhere(false));
+
+        // One refusal answered from the model's own head, and it is closed again.
+        pm.ship(ANSWER_SKILL, RIGHT_ANSWERS.map((r) => (r.caseId === 'from-experience-declined' ? { ...r, answer: WRONG[r.caseId]! } : r)));
+        expect(places(ANSWER)).toEqual(everywhere(false));
     });
 });
 

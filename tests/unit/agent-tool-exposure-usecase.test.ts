@@ -45,6 +45,7 @@ import { externalToolName } from '@/lib/mcp/external-tool-name';
 import { a2aSendToolName } from '@/lib/agentic/a2a/send-tool';
 import { ceilingForRiskTier, DENY_CEILING } from '@/lib/agentic/autonomy-ceiling';
 import { makeRequestContext } from '../helpers/make-context';
+import { openAnswerTool } from '../helpers/pm-answer-cases';
 
 const mockRunInTx = runInTenantContext as jest.MockedFunction<any>;
 const mockLogEvent = logEvent as jest.MockedFunction<any>;
@@ -196,12 +197,18 @@ describe('grantAgentTool', () => {
         // Paired positive, and over the WHOLE catalogue rather than one
         // example: a validator keyed on a stale copy of the list would refuse
         // a real tool, which is the same defect pointing the other way.
-        for (const toolName of MCP_TOOL_NAMES) {
-            const { upserts } = makeDb();
-            await expect(grantAgentTool(ctxHoldingEveryModule, 'agent-1', { toolName })).resolves.toMatchObject({
-                toolName,
-            });
-            expect(upserts[0].create.toolName).toBe(toolName);
+        // One stands behind a skill, and is granted once its record passes.
+        const close = openAnswerTool();
+        try {
+            for (const toolName of MCP_TOOL_NAMES) {
+                const { upserts } = makeDb();
+                await expect(grantAgentTool(ctxHoldingEveryModule, 'agent-1', { toolName })).resolves.toMatchObject({
+                    toolName,
+                });
+                expect(upserts[0].create.toolName).toBe(toolName);
+            }
+        } finally {
+            close();
         }
     });
 
