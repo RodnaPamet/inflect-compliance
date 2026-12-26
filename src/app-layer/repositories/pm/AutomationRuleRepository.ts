@@ -243,9 +243,9 @@ export class AutomationRuleRepository {
         };
     }
 
-    /** The rules' names, archived ones included. */
-    static async namesByIds(db: PrismaTx, ctx: Ctx, ids: readonly string[]): Promise<Map<string, string>> {
-        const rows = ids.length === 0 ? [] : await db.pmAutomationRule.findMany({ where: { tenantId: ctx.tenantId, id: { in: [...ids] } }, take: ids.length, select: { id: true, name: true } });
+    /** The rules' names, archived ones included. An item keeps what a rule did to it when it moves on, so a rule of a project the reader does not see is left out (8.4b). */
+    static async namesByIds(db: PrismaTx, ctx: Ctx, v: ProjectVisibility, ids: readonly string[]): Promise<Map<string, string>> {
+        const rows = ids.length === 0 ? [] : await db.pmAutomationRule.findMany({ where: { tenantId: ctx.tenantId, id: { in: [...ids] }, ...ofVisibleProjectWhere(v) }, take: ids.length, select: { id: true, name: true } });
         return new Map(rows.map((r) => [r.id, r.name]));
     }
 }

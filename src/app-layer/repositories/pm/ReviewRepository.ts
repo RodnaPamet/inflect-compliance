@@ -288,7 +288,7 @@ export class ReviewRepository {
             orderBy: { id: 'asc' },
             // A state's items whose type requires review: far above a real state's.
             take: 10_000,
-            select: { id: true, number: true, project: { select: { keyPrefix: true } } },
+            select: { id: true, number: true, projectId: true, project: { select: { keyPrefix: true } } },
         });
     }
 

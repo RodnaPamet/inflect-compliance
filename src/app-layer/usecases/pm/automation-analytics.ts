@@ -85,7 +85,7 @@ export async function getAutomationAnalytics(ctx: RequestContext, windowDays: nu
         const rows = await AutomationExecutionRepository.measuredSince(db, ctx, v, new Date(now.getTime() - windowDays * DAY_MS), AUTOMATION_ANALYTICS_MAX_ROWS + 1);
         const counts = await AutomationRuleRepository.counts(db, ctx, v);
         const summary = summariseExecutions(rows.slice(0, AUTOMATION_ANALYTICS_MAX_ROWS));
-        const names = await AutomationRuleRepository.namesByIds(db, ctx, [...new Set([...summary.topRules, ...summary.slowestRules].map((r) => r.ruleId))]);
+        const names = await AutomationRuleRepository.namesByIds(db, ctx, v, [...new Set([...summary.topRules, ...summary.slowestRules].map((r) => r.ruleId))]);
         const named = <T extends { ruleId: string }>(rules: readonly T[]) => rules.map((r) => ({ ...r, name: names.get(r.ruleId) ?? null }));
         return { windowDays, ...counts, ...summary, topRules: named(summary.topRules), slowestRules: named(summary.slowestRules), truncated: rows.length > AUTOMATION_ANALYTICS_MAX_ROWS };
     });

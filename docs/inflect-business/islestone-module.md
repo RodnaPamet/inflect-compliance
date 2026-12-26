@@ -7316,6 +7316,13 @@ As built (8.4b, a project can be private and every read knows it), 2026-12-26:
   who must be told of it wherever they are told of the open one, and a key with no list. Three answers may
   name a record by its id and no word: the other end of a relation, that a relation was added, and an entry
   of a week.
+- **What outlives the access is asked again.** An upload lives a day: its next chunk, and the file it would become,
+  ask whether the place is still open to them (404), and stopping it is always theirs. The stored PDF of a
+  drawing is one file for everybody, so it names what those who read the canvas may all know, not what the
+  person who asked for it sees. An item that came out of a private project says that a rule was at work on it
+  and not the rule's name, and a milestone moved in a calendar after the project closed to its owner has no
+  name in the bell. A state's delete that a review holds counts the items one does not see and names no key,
+  and another project's milestone, given by its id, is named only to those who see that project.
 - **What it costs.** With nothing private, one read of an empty index: 0.8 ms and one page, with 10 projects
   as with 2,010. Every plan of the 159 checked queries is the one it was, compared with 8.4a's on one
   database. With private projects, on the scale seed (10,000 items in ten projects, five of them private;

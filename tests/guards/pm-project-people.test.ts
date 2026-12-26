@@ -76,6 +76,7 @@ const ABOUT_NO_PROJECT: Readonly<Record<string, string>> = {
 const SEES_EVERY_PROJECT: Readonly<Record<string, string>> = {
     'policies/pm/project-visibility.ts#<top level>: 1': 'the one place that answers it',
     'policies/pm/project-visibility.ts#projectVisibilityWhere: 1': 'the part of a fragment that leaves out deleted projects; the ids stand beside it',
+    'usecases/pm/bells.ts#writeWorkItemBells: 1': "the name of the rule that handed an item over, told to the item's own people as it does",
     'usecases/pm/checklist-record.ts#ringSignOffsAfterEvidence: 1': "the job that checked a file asks a section's signer",
     'usecases/pm/checklist-record-email.ts#finishChecklistRecordEmail: 1': 'the outbox, which asks again whether the reader may read the record',
     'usecases/pm/checklist-record-pdf-file.ts#readForPdf: 1': "the job that draws a record's PDF",
