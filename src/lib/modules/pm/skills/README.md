@@ -2,9 +2,11 @@
 
 One directory per skill, named `pm-<name>`, with its `SKILL.md`, its evaluation set and the
 record of a model's answers. The rules are in `docs/agent-skill-standard.md`, "A module's
-skills".
+skills". The text of a question the module puts to a model lives here too, and no agent can
+be taught it (`docs/module-questions.md`).
 
 | Skill | What it teaches | What stands behind it | Record |
 |---|---|---|---|
 | `pm-project-planning` | Breaking a brief into one plan of a project, and asking when the brief says too little | `pm_propose_plan` | of 27 December 2026, every case passed; the tool is open |
 | `pm-question-answering` | Drafting an answer to a question from the workspace's own texts, and saying when there is no source | `pm_propose_answer` | of 27 December 2026, every case passed; the tool is open |
+| `pm-status-report` (a question) | Drafting the text of a status report from the figures it holds | "Draft the text" on a report's draft | none yet, so the button is nowhere |
