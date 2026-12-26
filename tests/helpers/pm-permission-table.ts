@@ -128,6 +128,9 @@ const ROUTES_BY_KEY: Readonly<Record<string, readonly string[]>> = {
         'PUT public-links',
     ],
     'pm_projects.manage_members': [
+        'POST firms',
+        'PATCH firms/[firmId]',
+        'PUT DELETE firms/[firmId]/people/[userId]',
         'POST DELETE pages/[pageId]/public-link',
         'POST DELETE projects/[projectId]/public-link',
         'POST projects/[projectId]/guest-invites',
@@ -187,6 +190,7 @@ const ROUTES_BY_KEY: Readonly<Record<string, readonly string[]>> = {
     'pm_admin.view': [
         'GET electrical-design-settings',
         'GET file-settings',
+        'GET firms',
         'GET guests',
         'GET public-links',
         'GET file-usage',
