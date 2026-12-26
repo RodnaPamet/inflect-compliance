@@ -172,14 +172,18 @@ in `src/lib/billing/entitlements.ts`, read with
 feature)`), from the `PLAN_FEATURES` table beside `PLAN_LIMITS`.
 The caller refuses with its own named reason.
 
-The one feature today is `hostedManagedAgents`: Managed Agents runs
-hosted in Inflect's own Anthropic organisation (Step 6b of
+There are two features. `hostedManagedAgents` is Managed Agents runs
+hosted in Inflect's own Anthropic organisation (Steps 6b and 6c of
 `docs/claude-managed-agents-design.md`), whose session-hours and
-tokens Inflect pays for. **No plan includes it**, ENTERPRISE (and so
-every self-hosted tenant) included, so every hosted run is refused
-`managed_agents_hosted_not_entitled` and no workspace can opt in.
-Which plans include it is a product and pricing decision for the
-owner; opening one is a one-line diff in `PLAN_FEATURES`.
+tokens Inflect pays for. **Only ENTERPRISE includes it** (owner
+decision, 2026-12-26); on FREE, TRIAL and PRO every hosted run is
+refused `managed_agents_hosted_not_entitled` and the workspace cannot
+opt in. Every self-hosted tenant resolves to ENTERPRISE, so a
+deployment without `STRIPE_SECRET_KEY` entitles every workspace: there
+each workspace still needs its OWNER's opt-in, in person, and the
+deployment's hosted workspace key. `codeExecution` is in PRO and
+ENTERPRISE (owner decision D-CX-7). Changing a plan is a one-line diff
+in `PLAN_FEATURES`.
 
 ### Failure shape
 

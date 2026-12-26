@@ -407,9 +407,15 @@ describe('getUserMfaStatus', () => {
         for (const policy of ['DISABLED', 'OPTIONAL'] as const) {
             mockSettingsFind.mockResolvedValue({ ...settingsRow, mfaPolicy: policy } as never);
             const client = await getUserMfaStatus(makeRequestContext('CLIENT' as never));
-            expect({ policy, mfaRequired: client.mfaRequired, tenantMfaPolicy: client.tenantMfaPolicy }).toEqual({
+            expect({
+                policy,
+                mfaRequired: client.mfaRequired,
+                lastFactorStays: client.lastFactorStays,
+                tenantMfaPolicy: client.tenantMfaPolicy,
+            }).toEqual({
                 policy,
                 mfaRequired: true,
+                lastFactorStays: true,
                 tenantMfaPolicy: policy,
             });
             const member = await getUserMfaStatus(makeRequestContext('EDITOR'));
@@ -427,6 +433,7 @@ describe('getUserMfaStatus', () => {
             verifiedAt: null,
             tenantMfaPolicy: 'DISABLED',
             mfaRequired: false,
+            lastFactorStays: false,
             passkeys: [],
             passkeysAvailable: false,
         });

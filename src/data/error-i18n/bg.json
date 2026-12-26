@@ -3385,6 +3385,7 @@
   "This is posted already. Approve it again to finish it.": "Това вече е осчетоводено. Одобрете го отново, за да приключи.",
   "This is the public API: call it with an API key.": "Това е публичният API: извиквайте го с API ключ.",
   "This is the template’s latest version already.": "Това вече е последната версия на шаблона.",
+  "This is your last second factor, and this workspace requires one. Set up another first, or ask an administrator of the workspace to reset your MFA.": "Това е последният ви втори фактор, а това работно пространство изисква такъв. Първо настройте друг или помолете администратор на работното пространство да нулира вашето MFA.",
   "This issuer is already in force; a new authority names another issuer.": "Този издател вече е в сила; новото правомощие посочва друг издател.",
   "This item already has an open dispute.": "Тази позиция вече има открит спор.",
   "This item changed while you were editing it. Reload the request and try again.": "Елементът се промени, докато го редактирахте. Заредете заявката отново и опитайте пак.",
