@@ -153,7 +153,8 @@ export const PROJECT = {
     archivedAt: true,
     createdAt: true,
     updatedAt: true,
-    people: { select: { userId: true }, orderBy: { userId: 'asc' } },
+    // A guest of the project (8.4f) is not one of its people.
+    people: { where: { guestLevel: null }, select: { userId: true }, orderBy: { userId: 'asc' } },
     intake: { select: { enabled: true, emailEnabled: true, recipientListId: true } },
     intakeNotifyMembers: { select: { userId: true }, orderBy: { userId: 'asc' } },
 } satisfies Prisma.ProjectSelect;
