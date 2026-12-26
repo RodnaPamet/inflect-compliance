@@ -94,7 +94,7 @@ export function PanelTabs<T extends string>({
                         onClick={() => onSelect(tab.id)}
                         onKeyDown={(e) => onKeyDown(e, tab.id)}
                         className={cn(
-                            "-mb-px cursor-pointer rounded-sm border-b-2 px-3 py-1.5 text-sm transition-colors",
+                            "-mb-px cursor-pointer rounded-sm border-b-2 px-3 py-1.5 text-sm transition-colors pointer-coarse:min-h-11",
                             "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
                             selected
                                 ? "border-[var(--brand-default)] text-content-emphasis"

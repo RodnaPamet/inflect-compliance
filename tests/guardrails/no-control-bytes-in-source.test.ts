@@ -150,7 +150,7 @@ const MIN_BYTES_READ = 10_000_000;
 
 /**
  * Cap on how much of the tracked tree the structural exclusions may remove.
- * Measured 2026-12-26, they remove 44 files: 6 under `public/` (Swagger UI,
+ * Measured 2026-12-26, they remove 48 files: 6 under `public/` (Swagger UI,
  * openapi.json, .gitkeep, and the PM module's API document `openapi-pm-v1.json`,
  * Islestone module A37b, which took this cap from 42), the 19 under `public/vendor/tldraw/<version>/fonts/`
  * (16 fonts, two licences, a notice; #5870 — a tldraw upgrade replaces that
@@ -160,14 +160,16 @@ const MIN_BYTES_READ = 10_000_000;
  * worker and its licence, which took this cap from 40; an upgrade replaces that
  * folder too), the text of tldraw's licence at the installed version beside the
  * package's own file, which only links to it (Islestone module 8.6a, which took
- * this cap from 43), `src/app/favicon.ico` and the two Noto Sans fonts under
+ * this cap from 43), `src/app/favicon.ico`, the app's icons on a phone's home
+ * screen (three `public/app-icon-*.png` and `src/app/apple-icon.png`; Islestone
+ * module 8.5, which took this cap from 44) and the two Noto Sans fonts under
  * `src/data/fonts/`. Plus the ten documents of the parse-fidelity set under
  * `tests/fixtures/parse/` (five PDFs with text, a scanned PDF, a PNG, two XLSX
  * and a DOCX; ragflow.md Phase 0.1), which are the bytes a document parser is
  * measured on. A widened exclusion is the one change that would gut this sweep
  * silently, so the count is asserted.
  */
-const MAX_EXCLUDED_FILES = 44;
+const MAX_EXCLUDED_FILES = 48;
 
 interface Hit {
     byte: number;
