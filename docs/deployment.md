@@ -672,6 +672,22 @@ back and let the nightly job run once.
 SELECT "tenantId", "status" FROM pm."WorkspaceExport" WHERE "removedAt" IS NULL;
 ```
 
+### Send feedback (`PM_FEEDBACK_FORM_URL`)
+
+Named, "Send feedback" stands on the module's home for every workspace that has the
+module, and opens this address in a new tab. It is a link: the app sends nothing itself
+and adds nothing to the address. With none named there is no button.
+
+1. In the workspace that is to receive the feedback, make a public form ("Public intake
+   forms" above) with one text field. Do not make a name or an email required: the button
+   promises that only what the person writes is sent.
+2. Set `PM_FEEDBACK_FORM_URL` to the form's address and recreate `app`. It must be https
+   and hold no account, `?` or `#`; the app does not start with one that does.
+3. Open it once from the button and look for the request in Intake.
+
+A form somewhere else works too. Whoever keeps it then receives what people write, from
+their browsers and not through this deployment.
+
 ### Imports from Jira Cloud (`PM_IMPORT_JIRA`)
 
 Open beside `PM_IMPORTS`, an administrator can connect their company's Jira Cloud
