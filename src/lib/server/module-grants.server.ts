@@ -378,7 +378,6 @@ export async function readOrganizationGrantedModules(organizationId: string): Pr
 
 /** Why a workspace's owner may not export a module's records now (P12.2a). */
 export type ModuleExportRefusal =
-    | 'MODULE_EXPORT_NOT_OFFERED'
     | 'MODULE_EXPORT_NOT_RELEASED'
     | 'MODULE_EXPORT_NOT_GRANTED'
     | 'MODULE_EXPORT_WINDOW_CLOSED';
@@ -395,14 +394,13 @@ export type ModuleExportStanding =
  * the exit window (`exportOpen`). A revoked grant closes it at once: the
  * export follows a commercial end, never a withdrawal. A workspace's own
  * opt-out does not close it: the records are the workspace's, and switching a
- * module off is not giving them up. A module not sold by the module (PM) has
- * no export here.
+ * module off is not giving them up. A module not sold by the module (PM) has no
+ * term, so its grant alone decides, and once it is sold its term does.
  */
 export async function readModuleExportStanding(
     tenantId: string,
     moduleId: GrantedModuleId,
 ): Promise<ModuleExportStanding> {
-    if (!isCommerciallyGoverned(moduleId)) return { open: false, reason: 'MODULE_EXPORT_NOT_OFFERED' };
     const tenant = await prisma.tenant.findUnique({
         where: { id: tenantId },
         select: { slug: true, organizationId: true, deletedAt: true },

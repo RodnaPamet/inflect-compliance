@@ -1587,8 +1587,40 @@ executorRegistry.register('pm-attachment-purge', async (payload) => {
     const { tenantId } = payload;
     const { runPmAttachmentPurge } = await import('@/lib/modules/pm/jobs');
     const r = await runPmAttachmentPurge({ tenantId });
-    const purged = r.files + r.heldAttachments + r.removedAttachments;
-    return makeResult('pm-attachment-purge', startedAt, startMs, purged, purged, 0, { tenantId, ...r });
+    const purged = r.files + r.heldAttachments + r.removedAttachments + r.exports;
+    // An export whose files the store would not delete is an error, so the run is tried again.
+    return makeResult(
+        'pm-attachment-purge',
+        startedAt,
+        startMs,
+        purged + r.exportsLeft,
+        purged,
+        r.exportsLeft,
+        { tenantId, ...r },
+        r.exportsLeft > 0 ? { status: 'ERROR', errorMessage: `expired exports whose files are still there: ${r.exportsLeft}` } : { status: 'PASSED' },
+    );
+});
+
+// Islestone module 8.3a: an export of all of a workspace's project data; with no export named, those whose job was lost are asked for again.
+executorRegistry.register('pm-workspace-export', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { tenantId, exportId } = payload;
+    const { runPmWorkspaceExport } = await import('@/lib/modules/pm/jobs');
+    const r = await runPmWorkspaceExport({ tenantId, exportId });
+    // Given up after several runs is an error for whoever runs the deployment; it is over, so nothing is retried.
+    // Somebody who may not export any more is the refusal working. Both are told on the export's own row.
+    const failure = r.outcome === 'FAILED' ? r.failure : undefined;
+    return makeResult(
+        'pm-workspace-export',
+        startedAt,
+        startMs,
+        r.outcome === 'SWEPT' ? r.asked : 1,
+        r.outcome === 'READY' ? 1 : 0,
+        0,
+        { tenantId, exportId, status: r.outcome, failure, ...(r.outcome === 'READY' ? { parts: r.parts, records: r.records } : {}) },
+        failure === 'GAVE_UP' ? { status: 'ERROR', errorMessage: 'workspace export: GAVE_UP', noRetry: true } : { status: 'PASSED' },
+    );
 });
 
 // Islestone module A35b: one automation event's rules, a rule that follows another, and a workspace's sweep and purge.

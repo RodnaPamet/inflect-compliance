@@ -171,6 +171,8 @@ export const ADMIN_PAGE_REQUIREMENTS = {
     '/admin/pm/webhooks/[webhookId]': { keys: ['pm_admin.view'], roles: LAYERED_ADMIN_SECTION_ROLES },
     '/admin/pm/import': { keys: ['pm_admin.view'], roles: LAYERED_ADMIN_SECTION_ROLES },
     '/admin/pm/import/[importId]': { keys: ['pm_admin.view'], roles: LAYERED_ADMIN_SECTION_ROLES },
+    // An export holds every project: the module's Owners alone (8.3a).
+    '/admin/pm/export': { keys: ['pm.export'], roles: LAYERED_ADMIN_SECTION_ROLES },
     '/admin/pm/electrical-design': { keys: ['pm_admin.view'], roles: LAYERED_ADMIN_SECTION_ROLES },
     '/admin/pm/electrical-equipment': { keys: ['pm_admin.view'], roles: LAYERED_ADMIN_SECTION_ROLES },
     // ERP's second approver (P16.H): its route takes the approver's key, held by a person and never a key.

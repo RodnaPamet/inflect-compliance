@@ -98,7 +98,10 @@ const EVERY_DOMAIN: Grants = Object.fromEntries(
  *
  *   OWNER   every key.
  *   ADMIN   every key but `pm_admin.allow_files` (Islestone's ADMIN holds no
- *           `admin.tenant_lifecycle`, which "Allow this file" asked).
+ *           `admin.tenant_lifecycle`, which "Allow this file" asked) and
+ *           `pm.export` (8.3a): an export holds every project, and private ones are
+ *           coming. Question 36 of the plan, on its recommended answer: the module's
+ *           Owners see a private project besides its people, its Admins do not.
  *   MEMBER  does the work (Islestone's MEMBER: decisions 92, 213, 265, 298,
  *           329, 339, 467); no module configuration.
  *   VIEWER  reads every project, records its own time off, saves personal
@@ -113,6 +116,7 @@ export function pmPermissionsForRole(role: PmModuleRole | null): PmPermissionSet
         case 'ADMIN': {
             const set = setOf(EVERY_DOMAIN);
             set.pm_admin.allow_files = false;
+            set.pm.export = false;
             return set;
         }
         case 'MEMBER':

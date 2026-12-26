@@ -577,6 +577,8 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     StatusReport: 'tests/integration/pm-status-reports.test.ts',
     // PM 7.4c — what became of a filed one's sending.
     StatusReportSend: 'tests/integration/pm-status-report-sending.test.ts',
+    // PM 8.3a — an export of everything a workspace has in the module.
+    WorkspaceExport: 'tests/integration/pm-workspace-export.test.ts',
     // PM 6.5b1 — what the knowledge index has of each text.
     KnowledgeSource: 'tests/integration/pm-knowledge-source-rows.test.ts',
     // PM A21a — capacity and time off.
