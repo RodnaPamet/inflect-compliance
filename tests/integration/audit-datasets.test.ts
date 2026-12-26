@@ -12,7 +12,7 @@
  *     complete one;
  *   - the end: a deleted audit and a purged workspace leave nothing.
  */
-import { randomUUID } from 'crypto';
+import { createHash, randomUUID } from 'crypto';
 import { Role, type Prisma, type PrismaClient } from '@prisma/client';
 
 import { prismaTestClient } from '../helpers/db';
@@ -150,6 +150,7 @@ async function reasonOf(p: Promise<unknown>): Promise<unknown> {
 
 /** Every dataset gone, so a hash sealed by one test is not found by the next. */
 async function clearDatasets() {
+    await prisma.auditDatasetMapping.deleteMany({ where: { tenantId: { in: TENANTS } } });
     await prisma.auditDataset.deleteMany({ where: { tenantId: { in: TENANTS } } });
 }
 
@@ -391,6 +392,27 @@ describe('the loader', () => {
         expect(await hashOf([first, second, { ...third, lineNo: 40 }])).toBe(base);
     });
 
+    it('hashes the header, then each batch of lines onto what came before', async () => {
+        // Version 1 written out again, so that changing how it is worked out is a new version and never a quiet edit.
+        const digest = (...parts: (string | Buffer)[]) => parts.reduce((hash, part) => hash.update(part), createHash('sha256')).digest();
+        const lines = sales(DATASET_BATCH_ROWS + 3).map((line, n) => (n === 1 ? sale(2, { itemName: 'Кран 1/2"', costAmount: '-0.5' }) : line));
+        const text = (part: CanonicalLine[]) => part.map((line) => `${line.values.map((v) => v ?? '').join('\u001f')}\u001e`).join('');
+        const header = `{"columns":${JSON.stringify(COLUMNS.SALES_LINES)},"currency":"EUR","kind":"SALES_LINES","periodEnd":"2025-12-31","periodStart":"2025-01-01","v":"inflect-audit-dataset/1","vatBasis":"EXCLUDED"}`;
+        const first = digest(digest(header), digest(text(lines.slice(0, DATASET_BATCH_ROWS))));
+        expect((await stored(await complete(A, lines))).contentHash).toBe(digest(first, digest(text(lines.slice(DATASET_BATCH_ROWS)))).toString('hex'));
+    });
+
+    it('goes on only over the same lines it stopped at', async () => {
+        const lines = sales(DATASET_BATCH_ROWS * 2 + 1);
+        const id = await queued(A);
+        await expect(run(A, id, sourceOf(lines, { stopAt: DATASET_BATCH_ROWS }), 'x')).rejects.toThrow();
+        const changed = lines.map((line, n) => (n === 9 ? sale(10, { itemCode: 'B-9' }) : line));
+        expect(await loadDataset(ctxOf(A), id, 'x', sourceOf(changed))).toEqual({ status: 'FAILED', code: 'SOURCE_CHANGED' });
+        // Found at the cursor, before one more line was written.
+        expect((await stored(id)).rowsStored).toBe(DATASET_BATCH_ROWS);
+        expect(await salesRows(id)).toBe(0);
+    });
+
     it('is found out when a line is altered behind the triggers', async () => {
         const id = await complete(A, sales(5));
         await prisma.$transaction([
@@ -601,7 +623,6 @@ describe('who may read and delete it', () => {
         ).rejects.toThrow();
         // The client's headers are not in the trail (EXCLUDED_MODELS).
         expect(await prisma.auditLog.count({ where: { tenantId: A, entity: 'AuditDatasetMapping' } })).toBe(0);
-        await prisma.auditDatasetMapping.deleteMany({ where: { tenantId: A } });
     });
 
     it('is refused in Inflect Compliance, with an organization and without', async () => {
