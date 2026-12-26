@@ -9,7 +9,7 @@ import * as path from 'node:path';
 
 import { answersIn, draftedSections, emptyContent, reportFactsOf, sectionsOf, withItemsUnnamed, withTexts, type DraftMark } from '@/app-layer/domain/pm/status/report-content';
 import { NAMED, namesBehind, questionFactsOf, textsFrom } from '@/app-layer/domain/pm/status/report-question';
-import { questionRefusal } from '@/components/pm/questions/refusal';
+import { modelQuestionMessage } from '@/components/pm/questions/refusal';
 import { hidesOwnText, inUse, markOf, NOTHING_YET, offeredText, putBack, saved, takeBack, takeIn, textOf, theirs, toSave, withDraftFor, write, type Report, type Work } from '@/components/pm/status/reports/text-draft';
 import { factsToSend } from '@/lib/modules/question-message';
 import { STATUS_REPORT_SECTIONS, type StatusReportSectionKey, type StatusReportTextDraft } from '@/lib/pm/status/report-types';
@@ -247,13 +247,13 @@ describe('a refusal of the question', () => {
         const source = ['src/app-layer/usecases/module-answers.ts', 'src/app-layer/usecases/pm/status-report-text.ts', 'src/app-layer/ai/risk-assessment/feature-gate.ts', 'src/app-layer/ai/risk-assessment/rate-limiter.ts'].map((f) => fs.readFileSync(path.join(process.cwd(), f), 'utf8')).join('\n');
         const codes = [...new Set([...source.matchAll(/(?:reason|[A-Z_]+): '((?:AI|LOCAL|MODEL|MODULE)_[A-Z_]+)'/g)].map((m) => m[1]!))];
         expect(codes.length).toBeGreaterThan(20);
-        expect(codes.filter((code) => questionRefusal(code) === null)).toEqual([]);
-        for (const language of ['en', 'bg'] as const) for (const code of codes) expect(messages(language)[questionRefusal(code, ['PLT-1'])!]).toBeTruthy();
+        expect(codes.filter((code) => modelQuestionMessage(code) === null)).toEqual([]);
+        for (const language of ['en', 'bg'] as const) for (const code of codes) expect(messages(language)[modelQuestionMessage(code)!]).toBeTruthy();
     });
 
-    it('names the items whose titles read as an order, where it knows them, and is silent on other refusals', () => {
-        expect([questionRefusal('AI_FACT_READS_AS_ORDER', ['PLT-1']), questionRefusal('AI_FACT_READS_AS_ORDER')]).toEqual(['readsAsOrder', 'readsAsOrderSomewhere']);
-        expect(messages('bg').readsAsOrder).toContain('{items}');
-        for (const other of ['VERSION_CONFLICT', 'REPORT_FIGURES_OLD', 'toString', undefined]) expect(questionRefusal(other)).toBeNull();
+    it('has one that names the items whose titles read as an order, and none for other refusals', () => {
+        expect(modelQuestionMessage('AI_FACT_READS_AS_ORDER')).toBe('order');
+        for (const language of ['en', 'bg'] as const) expect(messages(language).order).toContain('{items}');
+        for (const other of ['VERSION_CONFLICT', 'REPORT_FIGURES_OLD', 'toString', undefined]) expect(modelQuestionMessage(other)).toBeNull();
     });
 });
