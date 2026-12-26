@@ -288,6 +288,31 @@ export async function revokeOrgInvite(
     }
 }
 
+/**
+ * Revoke the pending invitation to an audit firm addressed to somebody who
+ * leaves it: a person invited and then added directly still holds the link,
+ * and it would make them a member again, with every client as a manager. In
+ * the removal's transaction; the caller audits it.
+ */
+export async function withdrawLeaverOrgInvitesInTx(
+    db: Pick<Prisma.TransactionClient, 'user' | 'orgInvite'>,
+    organizationId: string,
+    userId: string,
+): Promise<Array<{ id: string; role: OrgRole }>> {
+    const person = await db.user.findUnique({ where: { id: userId }, select: { email: true } });
+    if (!person?.email) return [];
+    return db.orgInvite.updateManyAndReturn({
+        where: {
+            organizationId,
+            email: person.email.toLowerCase().trim(),
+            acceptedAt: null,
+            revokedAt: null,
+        },
+        data: { revokedAt: new Date() },
+        select: { id: true, role: true },
+    });
+}
+
 // ─── listPendingOrgInvites ──────────────────────────────────────────
 
 /**

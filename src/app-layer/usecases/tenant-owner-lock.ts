@@ -28,3 +28,19 @@ export async function lockTenantOwners(
 ): Promise<void> {
     await db.$executeRawUnsafe(`SELECT pg_advisory_xact_lock(hashtext($1))`, tenantOwnerLockKey(tenantId));
 }
+
+/**
+ * The same lock for several tenants, for an act of the organization on one
+ * person's memberships. In one order, so two such acts never wait on each
+ * other.
+ */
+export async function lockTenantOwnersAcross(
+    db: Pick<Prisma.TransactionClient, '$executeRawUnsafe'>,
+    tenantIds: readonly string[],
+): Promise<void> {
+    if (tenantIds.length === 0) return;
+    await db.$executeRawUnsafe(
+        `SELECT pg_advisory_xact_lock(hashtext(k)) FROM (SELECT unnest($1::text[]) AS k ORDER BY 1) AS keys`,
+        [...new Set(tenantIds)].map(tenantOwnerLockKey),
+    );
+}

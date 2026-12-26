@@ -100,6 +100,16 @@ function ctxFor(overrides: Partial<OrgContext> = {}): OrgContext {
     };
 }
 
+const ROW_LOCK = 'SELECT 1 FROM "OrgMembership" WHERE "organizationId" = $1 AND "userId" = $2 FOR UPDATE';
+
+/** When the person's row and the organization's lock were taken (`org-membership-lock.ts`). */
+function lockOrder(): number[] {
+    const { calls, invocationCallOrder } = executeRawUnsafeMock.mock;
+    return [ROW_LOCK, 'org-owner:org-1'].map(
+        (what) => invocationCallOrder[calls.findIndex((c: unknown[]) => c.includes(what))] ?? 0,
+    );
+}
+
 beforeEach(() => {
     userUpsertMock.mockReset();
     orgMembershipFindUniqueMock.mockReset();
@@ -311,6 +321,7 @@ function wireTransactionPassthrough() {
             // No workspace membership to end: what was given to one is cleared with it.
             tenantMembership: { findMany: async () => [] },
             orgMembership: {
+                findUnique: orgMembershipFindUniqueMock,
                 update: orgMembershipUpdateMock,
                 delete: orgMembershipDeleteMock,
                 count: orgMembershipCountMock,
@@ -361,9 +372,9 @@ describe('removeOrgMember', () => {
             'SELECT pg_advisory_xact_lock(hashtext($1))',
             'org-owner:org-1',
         );
-        expect(executeRawUnsafeMock.mock.invocationCallOrder[0]).toBeLessThan(
-            orgMembershipCountMock.mock.invocationCallOrder[1] ?? 0,
-        );
+        const [rowLock, orgLock] = lockOrder();
+        expect(rowLock).toBeLessThan(orgLock);
+        expect(orgLock).toBeLessThan(orgMembershipCountMock.mock.invocationCallOrder[1] ?? 0);
         expect(result.wasOrgAdmin).toBe(true);
         expect(result.deprovision).toEqual({ deleted: 3, tenantIds: ['t-1', 't-2', 't-3'] });
         expect(result.deletedMembershipId).toBe('mem-1');
@@ -376,7 +387,9 @@ describe('removeOrgMember', () => {
         const result = await removeOrgMember(ctxFor(), { userId: 'user-3' });
 
         expect(orgMembershipCountMock).not.toHaveBeenCalled();
-        expect(executeRawUnsafeMock).not.toHaveBeenCalled();
+        // The person's own row, and not the organization's lock.
+        expect(executeRawUnsafeMock).toHaveBeenCalledTimes(1);
+        expect(executeRawUnsafeMock).toHaveBeenCalledWith(ROW_LOCK, 'org-1', 'user-3');
         expect(deprovisionOrgAdminMock).not.toHaveBeenCalled();
         expect(appendAuditEntryMock).not.toHaveBeenCalled();
         expect(result.wasOrgAdmin).toBe(false);
@@ -441,6 +454,19 @@ describe('removeOrgMember', () => {
         const orgDelete = orgMembershipDeleteMock.mock.invocationCallOrder[0] ?? 0;
         const audit = appendAuditEntryMock.mock.invocationCallOrder[0] ?? 0;
         expect(audit).toBeGreaterThan(orgDelete);
+    });
+
+    it('refuses when the role changed between the first read and the lock, and changes nothing', async () => {
+        orgMembershipFindUniqueMock
+            .mockResolvedValueOnce({ id: 'mem-2', role: 'ORG_READER' })
+            .mockResolvedValueOnce({ role: 'ORG_ADMIN', acceptedAt: null });
+
+        await expect(removeOrgMember(ctxFor(), { userId: 'user-3' })).rejects.toMatchObject({
+            status: 409,
+            details: { reason: 'ORG_MEMBER_CHANGED_MEANWHILE' },
+        });
+
+        expect(orgMembershipDeleteMock).not.toHaveBeenCalled();
     });
 
     it('refuses to remove the last ORG_ADMIN (last-admin guard)', async () => {
@@ -674,9 +700,9 @@ describe('changeOrgMemberRole', () => {
             'SELECT pg_advisory_xact_lock(hashtext($1))',
             'org-owner:org-1',
         );
-        expect(executeRawUnsafeMock.mock.invocationCallOrder[0]).toBeLessThan(
-            orgMembershipCountMock.mock.invocationCallOrder[1] ?? 0,
-        );
+        const [rowLock, orgLock] = lockOrder();
+        expect(rowLock).toBeLessThan(orgLock);
+        expect(orgLock).toBeLessThan(orgMembershipCountMock.mock.invocationCallOrder[1] ?? 0);
         expect(orgMembershipUpdateMock).not.toHaveBeenCalled();
         expect(deprovisionOrgAdminMock).not.toHaveBeenCalled();
     });

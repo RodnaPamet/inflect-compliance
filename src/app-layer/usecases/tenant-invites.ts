@@ -38,6 +38,7 @@ import { SCIM_ASSIGNABLE_ROLES, type ScimAssignableRole } from '@/lib/scim/roles
 import { isTenantSystemUserId } from '@/lib/tenant-system-user';
 import {
     BUILT_IN_SCOPE_REFUSAL,
+    CONFINED_ROLES,
     builtInScopeRoleMessage,
     customRoleCarriageRefusal,
     isAssignableTenantRole,
@@ -600,6 +601,44 @@ export async function revokePendingInviteInTx(
     });
     if (count === 1) await releaseInviteReservationsInTx(db, inviteId, 'INVITE_REVOKED');
     return count === 1;
+}
+
+/** An invitation withdrawn because the person it was for left the firm. */
+export interface WithdrawnInvite {
+    inviteId: string;
+    tenantId: string;
+    role: Role;
+}
+
+/**
+ * Revoke the pending invitations to an audit firm's clients addressed to a
+ * person who leaves the firm, or becomes its staff: one is redeemed by its
+ * link, or by signing in, and would put them back on the client. A Client's
+ * and an External auditor's stay, as their memberships do.
+ */
+export async function withdrawLeaverInvitesInTx(
+    db: PrismaTx,
+    organizationId: string,
+    userId: string,
+): Promise<WithdrawnInvite[]> {
+    const person = await db.user.findUnique({ where: { id: userId }, select: { email: true } });
+    if (!person?.email) return [];
+    const pending = await db.tenantInvite.findMany({
+        where: {
+            email: person.email.toLowerCase().trim(),
+            acceptedAt: null,
+            revokedAt: null,
+            role: { notIn: [...CONFINED_ROLES] },
+            tenant: { organizationId },
+        },
+        select: { id: true, tenantId: true, role: true },
+    });
+    const now = new Date();
+    const withdrawn: WithdrawnInvite[] = [];
+    for (const { id, tenantId, role } of pending) {
+        if (await revokePendingInviteInTx(db, tenantId, id, now)) withdrawn.push({ inviteId: id, tenantId, role });
+    }
+    return withdrawn;
 }
 
 // ─── SCIM invitations ────────────────────────────────────────────────

@@ -1,6 +1,7 @@
 'use client';
 
 import { useFirmOrgRoleLabel } from '@/lib/edition/use-firm-role-label';
+import { useOrgEdition } from '@/lib/org-context-provider';
 import { useMemo, useState, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
@@ -83,7 +84,14 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
  * language from `members.refused.<reason>` rather than as the server's English
  * sentence, which used to print stored role values such as ORG_ADMIN.
  */
-const MEMBER_REFUSALS = ['LAST_ORG_OWNER', 'LAST_ORG_ADMIN', 'OWNER_MEMBERSHIP_NEEDS_OWNER'] as const;
+const MEMBER_REFUSALS = [
+    'LAST_ORG_OWNER',
+    'LAST_ORG_ADMIN',
+    'OWNER_MEMBERSHIP_NEEDS_OWNER',
+    'ORG_MEMBER_CHANGED_MEANWHILE',
+    'CLIENT_OWNERSHIP_NEEDS_HANDOVER',
+    'BUILT_IN_SCOPE_ROLE_CARRIES_NO_CUSTOM_ROLE',
+] as const;
 
 type OrgTranslate = ReturnType<typeof useTranslations>;
 
@@ -525,6 +533,7 @@ function RemoveMemberModal({
     onSuccess,
 }: RemoveMemberModalProps) {
     const t = useTranslations('org');
+    const isFirm = useOrgEdition() === 'AUDIT';
     const [submitting, setSubmitting] = useState(false);
     const [error, setError] = useState<string | null>(null);
 
@@ -584,7 +593,7 @@ function RemoveMemberModal({
                                     ),
                                 })}
                             </p>
-                            {isOrgAdminTier(target.role) && (
+                            {(isFirm || isOrgAdminTier(target.role)) && (
                                 <div
                                     className="flex gap-tight rounded-lg border border-border-warning bg-bg-warning/30 p-3 text-content-warning"
                                     role="alert"
@@ -594,7 +603,7 @@ function RemoveMemberModal({
                                         aria-hidden="true"
                                     />
                                     <p>
-                                        {t('members.orgAdminWarning')}
+                                        {t(isFirm ? 'members.firmRemovalWarning' : 'members.orgAdminWarning')}
                                     </p>
                                 </div>
                             )}
@@ -656,6 +665,7 @@ function ChangeRoleModal({
     onSuccess,
 }: ChangeRoleModalProps) {
     const t = useTranslations('org');
+    const isFirm = useOrgEdition() === 'AUDIT';
     const roleLabel = useOrgRoleLabel();
     // Cache the chosen role independently of the target prop so the
     // radio's controlled state survives re-renders while the modal
@@ -819,7 +829,7 @@ function ChangeRoleModal({
                         >
                             <AlertTriangle className="size-4 mt-0.5 flex-shrink-0" aria-hidden="true" />
                             <p>
-                                {t('members.demotionCallout')}
+                                {t(isFirm ? 'members.firmDemotionCallout' : 'members.demotionCallout')}
                             </p>
                         </div>
                     )}

@@ -5,11 +5,14 @@
  * - The firm's Members table: each member's role.
  * - The firm's audit log: a role change and the workspace role the
  *   provisioning fan-out wrote.
+ * - What the Members page says before a partner or manager becomes an Auditor
+ *   or leaves: the clients they own pass to whoever makes the change.
  * - Beside each, the same component under an Inflect Compliance organization
  *   keeps its own words, on the same render path.
  */
 import * as React from 'react';
 import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 
 jest.setTimeout(60_000);
 
@@ -131,6 +134,50 @@ describe('the firm’s Members table', () => {
         const table = document.getElementById('org-members-table') ?? document.body;
         expect(table.textContent).toContain('Org admin');
         expect(table.textContent).not.toContain('Manager');
+    });
+});
+
+describe('before a partner or manager loses their clients', () => {
+    it.each([
+        ['AUDIT', /access to every client of the firm.*You become the Partner/],
+        ['COMPLIANCE', /by other means stays/],
+    ] as const)('%s: the page says what becoming a reader, or leaving, does', async (edition, says) => {
+        const user = userEvent.setup();
+        const view = inOrg(edition, members());
+        await user.click(screen.getByTestId('org-member-role-manager'));
+        await user.click(await screen.findByTestId('org-change-role-ORG_READER'));
+        expect(await screen.findByTestId('org-change-role-demotion-callout')).toHaveTextContent(says);
+        view.unmount();
+
+        inOrg(edition, members());
+        await user.click(screen.getByTestId('org-member-remove-manager'));
+        expect(await screen.findByTestId('org-remove-member-body')).toHaveTextContent(says);
+    });
+
+    it.each([
+        ['AUDIT', true],
+        ['COMPLIANCE', false],
+    ] as const)('%s: removing a member who is neither warns only in a firm', async (edition, warns) => {
+        const user = userEvent.setup();
+        inOrg(edition, members());
+        await user.click(screen.getByTestId('org-member-remove-staff'));
+        await screen.findByTestId('org-remove-member-body');
+        expect(screen.queryByText(/lose access to every client of the firm/) !== null).toBe(warns);
+        expect(screen.queryByText(/by other means stays/)).toBeNull();
+    });
+
+    it('a refused handover is said in the page’s words', async () => {
+        (globalThis as { fetch?: unknown }).fetch = jest.fn(async () => ({
+            ok: false,
+            status: 409,
+            json: async () => ({ error: { message: 'server', details: { reason: 'CLIENT_OWNERSHIP_NEEDS_HANDOVER' } } }),
+        }));
+        const user = userEvent.setup();
+        inOrg('AUDIT', members());
+        await user.click(screen.getByTestId('org-member-remove-manager'));
+        await user.click(await screen.findByTestId('org-remove-member-confirm'));
+        expect(await screen.findByTestId('org-remove-member-error')).toHaveTextContent('clients that cannot pass to you');
+        delete (globalThis as { fetch?: unknown }).fetch;
     });
 });
 

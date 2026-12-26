@@ -83,6 +83,7 @@ Every addition, removal, role change and invitation is recorded in the organizat
 | A red message in a dialog | The change was refused, for example because the person is already a member | Read the reason, and try again |
 | **{{ui:org.members.refused.LAST_ORG_OWNER}}** | The change would leave the organization without an Owner | Make another member an Owner first |
 | **{{ui:org.members.refused.LAST_ORG_ADMIN}}** | The change would leave the organization without an Owner or Admin | Make another member an Admin first |
+| **{{ui:org.members.refused.ORG_MEMBER_CHANGED_MEANWHILE}}** | Somebody else changed this member's role while you had the page open | Reload the page and make the change again |
 | **{{ui:org.forbidden.title}}** | You are a Reader | Ask an Owner or Admin |
 | **{{ui:org.members.ownerNeedsOwner}}**, or **{{ui:org.members.refused.OWNER_MEMBERSHIP_NEEDS_OWNER}}** | You are an Admin and the row is an Owner's | Ask an Owner |
 
