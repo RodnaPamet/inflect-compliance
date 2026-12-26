@@ -15,8 +15,10 @@
  *      approval is recorded, though the approver cannot see it; a question closed
  *      or answered is shown.
  *
- * No release offers the tool yet (`offered: false`); one test holds that, and the
- * rest take the mark out, as 7.8b will.
+ * What an agent is offered, and how it comes by a source, is
+ * `pm-answer-drafting.test.ts`. Whether the tool is open is asked where it is
+ * offered and called, and not here: an answer drafted while it was is read, shown
+ * and approved after it closes.
  */
 import type { PrismaClient } from '@prisma/client';
 import { randomUUID } from 'crypto';
@@ -27,21 +29,16 @@ import { makeRequestContext } from '../helpers/make-context';
 import { PmKnowledgeWorld } from '../helpers/pm-knowledge-world';
 import { DB_AVAILABLE } from './db-helper';
 
-let mockOffered = true;
-jest.mock('@/lib/modules/pm/agent-proposals', () => {
-    const actual = jest.requireActual<typeof import('@/lib/modules/pm/agent-proposals')>('@/lib/modules/pm/agent-proposals');
-    const PM_AGENT_PROPOSALS = actual.PM_AGENT_PROPOSALS.map((a) => (a.offered === false ? Object.defineProperty({ ...a }, 'offered', { enumerable: true, get: () => (mockOffered ? undefined : false) }) : a));
-    return { ...actual, PM_AGENT_PROPOSALS };
-});
-
+import { sourceKey } from '@/app-layer/domain/pm/answer';
 import type { RequestContext } from '@/app-layer/types';
 import { buildProposalDiffs } from '@/app-layer/usecases/agent-proposal-diff';
-import { approveAgentProposal, createAgentProposal, getAgentProposal, MODULE_PROPOSAL_APPROVER_NEEDS_KEY, MODULE_PROPOSALS_NOT_AVAILABLE, type ProposeInput } from '@/app-layer/usecases/agent-proposals';
+import { approveAgentProposal, createAgentProposal, getAgentProposal, MODULE_PROPOSAL_APPROVER_NEEDS_KEY, type ProposeInput } from '@/app-layer/usecases/agent-proposals';
 import { createApiKey } from '@/app-layer/usecases/api-keys';
 import { makeProposedAnswer, PM_ANSWER_INVALID, PM_ANSWER_SOURCE_CHANGED, PM_NOT_AN_OPEN_QUESTION } from '@/app-layer/usecases/pm/answer-proposal';
 import { listAgentWorkItemComments } from '@/app-layer/usecases/pm/agent-reads';
-import { recordsSeen, sourcesThatStand } from '@/app-layer/usecases/pm/answer-sources';
+import { recordsSeen, sourcesThatStand, sourceTexts } from '@/app-layer/usecases/pm/answer-sources';
 import { deletePage } from '@/app-layer/usecases/pm/page';
+import { addPageComment } from '@/app-layer/usecases/pm/page-comment';
 import { setProjectArchived } from '@/app-layer/usecases/pm/project';
 import { decideSuggestion, getSuggestions } from '@/app-layer/usecases/pm/suggestions';
 import { createWorkItem, deleteWorkItem, getWorkItem, setWorkItemState } from '@/app-layer/usecases/pm/work-item';
@@ -156,10 +153,6 @@ describeFn('an answer an agent drafts, with what it rests on', () => {
         ids.hidden = await world.item('Contoso dispute', { projectId: world.two, description: HIDDEN });
     });
 
-    beforeEach(() => {
-        mockOffered = true;
-    });
-
     afterAll(async () => {
         const mine = { where: { tenantId: { in: [world.tenantId, world.other] } } };
         await prisma.agentProposalApproval.deleteMany(mine);
@@ -216,7 +209,7 @@ describeFn('an answer an agent drafts, with what it rests on', () => {
             ]);
             // Not a word of a record is in a refusal.
             expect(faults.join(' ')).not.toMatch(/14 days|Easter|signature|Refund rules/);
-            expect((await faultsOf(propose(key, []))).join()).toContain('propose nothing and say so in your report');
+            expect((await faultsOf(propose(key, []))).join()).toContain('propose nothing and say so, with where you looked');
         });
 
         it('tells one the agent may not see, one of another workspace, a deleted one and an archived one as one that never was', async () => {
@@ -274,12 +267,40 @@ describeFn('an answer an agent drafts, with what it rests on', () => {
             await expect(approveAgentProposal(adam(), id)).rejects.toMatchObject({ status: expect.any(Number) });
         });
 
-        it('is refused to everybody while this release only reads answers', async () => {
-            const { key } = await question('Not offered');
-            const before = await queued();
-            mockOffered = false;
-            await expect(propose(key)).rejects.toMatchObject(refusedAs(MODULE_PROPOSALS_NOT_AVAILABLE, 400));
-            expect(await queued()).toBe(before);
+        it('takes a line as the reading tools give it: of a comment of two words, and of one that calls a person', async () => {
+            const about = await world.item('The gate');
+            const short = (await addComment(olive(), about, { body: '2600 mm' })).id;
+            const calls = (await addComment(olive(), about, { body: `<@${adamId}> measured it.\n\nThe posts stand <@${adamId}> outside.` })).id;
+            const read = new Map((await listAgentWorkItemComments(agent(), about, {})).items.map((c) => [c.id, c.bodyText]));
+            const { key } = await question('How wide is the gate?');
+            const sources = [short, calls].flatMap((id) => read.get(id)!.split('\n\n').map((line) => from('WorkItemComment', id, line)));
+            // What was read, and so what is quoted, holds the person's id; what is kept does not.
+            expect(sources.map((s) => s.line).join()).toContain(adamId);
+            const proposal = await propose(key, sources);
+            expect((await stored(proposal)).sources.map((s) => s.line)).toEqual(['2600 mm', 'measured it.', 'The posts stand outside.']);
+            await expect(approveAgentProposal(adam(), proposal)).resolves.toMatchObject({ createdEntityId: expect.any(String) });
+            // Not a line of it is taken on trust for being short.
+            expect(await faultsOf(propose(key, [from('WorkItemComment', short, '2800 mm')]))).toEqual([expect.stringMatching(/^Source 1 does not say/)]);
+        });
+
+        it('reads what each kind of source says now, a comment of two words too, and nothing of one deleted or of another workspace', async () => {
+            const about = await world.item('The fence');
+            const short = (await addComment(olive(), about, { body: `<@${adamId}> 1800 mm` })).id;
+            const gone = (await addComment(olive(), about, { body: '1900 mm' })).id;
+            await deleteComment(olive(), about, gone);
+            const onPage = (await addPageComment(olive(), ids.page!, { body: 'Ask Eve' })).id;
+            const there = [rule(), page(), from('WorkItemComment', short, '1800 mm'), from('PageComment', onPage, 'Ask Eve')];
+            const absent = [from('WorkItemComment', gone, '1900 mm'), from('Page', ids.rule!, RULE)];
+
+            const texts = await runInTenantContext(olive(), (db) => sourceTexts(db, olive(), [...there, ...absent]));
+            expect([...texts.keys()].sort()).toEqual(there.map(sourceKey).sort());
+            for (const s of there) expect(texts.get(sourceKey(s))).toContain(s.line);
+            expect([...texts.values()].join()).not.toContain(adamId);
+
+            const changed = from('PageComment', onPage, 'Ask Adam');
+            expect(await runInTenantContext(olive(), (db) => sourcesThatStand(db, olive(), [...there, ...absent, changed]))).toEqual(new Set(there));
+            const elsewhere = world.owner(world.other);
+            expect((await runInTenantContext(elsewhere, (db) => sourceTexts(db, elsewhere, there))).size).toBe(0);
         });
     });
 
@@ -287,8 +308,6 @@ describeFn('an answer an agent drafts, with what it rests on', () => {
         it('posts the text as the approver’s comment, once with two approvals at once, and marks nothing as the answer', async () => {
             const { id, key } = await question('When is it paid?');
             const proposal = await propose(key, [rule(), talk()]);
-            // Written by the release after, read, shown and carried out by this one.
-            mockOffered = false;
             const before = await getWorkItem(olive(), id);
             const outcomes = await Promise.allSettled([approveAgentProposal(adam(), proposal), approveAgentProposal(adam(), proposal)]);
             expect(outcomes.filter((o) => o.status === 'fulfilled')).toHaveLength(1);
