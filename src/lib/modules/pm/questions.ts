@@ -5,8 +5,10 @@
  */
 import type { AnyModuleQuestion } from '@/lib/modules/question-types';
 
+import { REQUEST_TRIAGE } from './questions/request-triage';
 import { STATUS_REPORT_TEXT } from './questions/status-report';
 
 export const PM_QUESTIONS: readonly AnyModuleQuestion[] = [
     STATUS_REPORT_TEXT,
+    REQUEST_TRIAGE,
 ];
