@@ -1,8 +1,8 @@
 'use client';
 
 /**
- * A confirmation for a change with a large consequence (archiving a PM
- * project): the person types a word the dialog names (the project's key
+ * A confirmation for a change with a large consequence (archiving or deleting a
+ * PM project): the person types a word the dialog names (the project's key
  * prefix) before the button enables. CLAUDE.md (Epic 67): a typed
  * confirmation where the undo window is too short for what the change does.
  *
@@ -24,6 +24,7 @@ export function TypedConfirmModal({
     word,
     fieldLabel,
     confirmLabel,
+    tone,
     onConfirm,
 }: {
     open: boolean;
@@ -34,6 +35,8 @@ export function TypedConfirmModal({
     word: string;
     fieldLabel: string;
     confirmLabel: string;
+    /** `danger` for a delete. */
+    tone?: 'neutral' | 'danger';
     onConfirm: () => Promise<string | null>;
 }) {
     const t = useTranslations('modules.pm.settings.common');
@@ -50,6 +53,7 @@ export function TypedConfirmModal({
             description={body}
             submitLabel={confirmLabel}
             submitDisabled={!matches}
+            tone={tone}
             onSubmit={async () => (matches ? onConfirm() : t('failed'))}
         >
             <FormField label={fieldLabel} required>
