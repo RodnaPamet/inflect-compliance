@@ -45,6 +45,7 @@ export const QUERIES: Readonly<Record<string, QueriesOf>> = {
     inbox: () => ['view=unread', 'view=all'],
     'intake/forms': everythingAndOf,
     'intake/requests': everythingAndOf,
+    'intake/requests/count': everythingAndOf,
     members: everythingAndOf,
     pages: (m) => ['scope=workspace', `projectId=${m.projectId}`],
     'pages/[pageId]/export': () => ['format=md'],

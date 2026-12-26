@@ -13,6 +13,7 @@ import { useSWRConfig } from 'swr';
 
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
 import { ApiClientError, pmSend } from '@/lib/pm/data/api-client';
+import type { DeletedProjects } from '@/lib/pm/work-items/deleted-projects';
 import type { EstimateUnitValue } from '@/lib/pm/work-items/estimate';
 import type { BuiltInField, FieldRequirementValue } from '@/lib/pm/work-items/field-sets';
 import type { TeamWorkingCalendarData, WorkingCalendarsOverview } from '@/lib/pm/scheduling/working-calendar';
@@ -100,6 +101,8 @@ export const SETTINGS_PATHS = {
     typeReviewSteps: (typeId: string) => `/pm/work-item-types/${encodeURIComponent(typeId)}/review-steps`,
     projects: '/pm/projects?includeArchived=true',
     project: (projectId: string) => `/pm/projects/${encodeURIComponent(projectId)}`,
+    /** The deleted projects the reader may restore (f5; `pm_projects.archive`). */
+    deletedProjects: '/pm/projects/deleted',
     /** What agents may use on the project's items in a month, with what they used (6.3f). */
     projectTokenBudget: (projectId: string) => `/pm/projects/${encodeURIComponent(projectId)}/token-budget`,
     state: (teamId: string, stateId: string) => `/pm/teams/${encodeURIComponent(teamId)}/workflow-states/${encodeURIComponent(stateId)}`,
@@ -150,6 +153,7 @@ export const useTeam = (teamId: string) => useTenantSWR<SettingsTeamDetail>(team
 export const useWorkItemTypes = (enabled = true) => useTenantSWR<SettingsType[]>(enabled ? SETTINGS_PATHS.types : null);
 export const useTypeFields = (typeId: string) => useTenantSWR<SettingsTypeFields>(SETTINGS_PATHS.typeFields(typeId));
 export const useProjects = () => useTenantSWR<SettingsProject[]>(SETTINGS_PATHS.projects);
+export const useDeletedProjects = () => useTenantSWR<DeletedProjects>(SETTINGS_PATHS.deletedProjects);
 export const useLabels = () => useTenantSWR<SettingsLabel[]>(SETTINGS_PATHS.labels);
 /** The live project templates, read only while `enabled` (a dialog that is open). */
 export const useProjectTemplates = (enabled = true) => useTenantSWR<ProjectTemplateSummary[]>(enabled ? SETTINGS_PATHS.projectTemplates : null);

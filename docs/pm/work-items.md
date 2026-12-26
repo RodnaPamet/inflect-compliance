@@ -48,6 +48,10 @@ Every write that changes more than one work item locks all of them first, in id 
 
 A delete takes an item and its live sub-items as one group; a restore brings back exactly that group, each row in its place. Deletes in the browser go through the undo toast.
 
+A **project** is deleted in Settings → Projects (`pm_projects.archive`), its key prefix typed. Only its own `deletedAt` is written: its items and everything else it holds are hidden by the project's, so a restore brings back all of it as it was. `GET /pm/projects/deleted` lists what the reader may restore, a private project only to those who see it. After 30 days a project is neither listed nor restored, even before the purge has come, because the purge takes a large one in several transactions.
+
+**A team** is deleted only when no project names it, a deleted one included; the refusal (409 `TEAM_HAS_PROJECTS`) names the first three it can show, counts the rest, and counts the private ones its reader may not see. A project keeps its team for life: every item holds the team's state and cycle by composite keys, and labels, rules, views and dashboards name them by id.
+
 ### The purge
 
 `pm-work-item-purge` runs nightly and removes for good what was deleted more than 30 days ago: items in batches of 500, then projects with everything in them. **A project in which somebody recorded time leaves a tombstone** (decisions 281 and 305): its row with its name and its key prefix, no team and no items (and, when it is private, its people), so that recorded hours keep their project and the key is not used again. Nothing but the time reads names it, and it cannot be restored.

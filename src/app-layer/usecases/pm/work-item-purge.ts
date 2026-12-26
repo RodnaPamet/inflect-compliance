@@ -35,12 +35,13 @@ import { WorkItemRepository } from '@/app-layer/repositories/pm/WorkItemReposito
 import { isLocked } from '@/app-layer/repositories/pm/work-item-locks';
 import type { CursorPayload } from '@/lib/pm/pagination';
 import { runInPmContext } from '@/lib/pm/db-context';
+import { DELETED_DAYS } from '@/lib/pm/work-items/deleted-projects';
 
 import { deleteKnowledgeOf, purgeProjectKnowledge } from './knowledge-records';
 import { deleteUnusedTeamInTx } from './team';
 
-/** Days a deleted item or project is kept before the purge (Islestone's owner decision of 2026-11-19). */
-export const WORK_ITEM_PURGE_DAYS = 30;
+/** Days a deleted item or project is kept before the purge. The pages say the same number, so it stands where they can read it. */
+export const WORK_ITEM_PURGE_DAYS = DELETED_DAYS;
 export const PURGE_BATCH = 500;
 const REBALANCE_PAGE = 1000;
 
