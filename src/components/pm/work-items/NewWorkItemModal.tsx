@@ -111,7 +111,8 @@ export function NewWorkItemModal({
     const liveProjects = useMemo(() => config.projects.filter((p) => !p.archived), [config]);
 
     const blank = useMemo<FormState>(() => {
-        const projectId = initial?.projectId ?? liveProjects[0]?.id ?? '';
+        // The first open project, a real one before the sample (8.2).
+        const projectId = initial?.projectId ?? (liveProjects.find((p) => !p.sample) ?? liveProjects[0])?.id ?? '';
         const teamId = config.projectById.get(projectId)?.teamId ?? '';
         const states = config.statesOfTeam(teamId);
         return {

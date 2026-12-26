@@ -20,7 +20,7 @@
  *   - `plan` IS a label — 4 bounded enum values (FREE/TRIAL/PRO/
  *     ENTERPRISE).
  *   - `signupSource`, `step`, `frameworkKey`, `resource`, `method`,
- *     `source`, `reason` are all bounded enums — fine.
+ *     `source`, `reason`, `way` are all bounded enums — fine.
  *   - Duration labels are PRE-ROUNDED bucket strings
  *     (`lt_1h`/`lt_1d`/`lt_1w`/`gt_1w`) via {@link bucketTimeTo} —
  *     NEVER raw durations.
@@ -68,6 +68,8 @@ export const BUSINESS_METRIC_NAMES = [
     'business.risk.created',
     'business.control.created',
     'business.automation.rule.created',
+    // Islestone (PM)
+    'business.pm.first_item',
     // Billing
     'business.plan.upgraded',
     'business.plan.downgraded',
@@ -86,6 +88,8 @@ export type SignupSource =
 export type RiskSource = 'manual' | 'imported' | 'ai_generated';
 export type ControlSource = 'manual' | 'library' | 'framework_install';
 export type MfaMethod = 'totp' | 'webauthn';
+/** Whether a workspace's first work item was made here or came with an import. */
+export type PmFirstItemWay = 'created' | 'import';
 export type LimitResource = 'control' | 'risk' | 'user' | 'automation_rule';
 
 /** Pre-rounded duration buckets — the ONLY allowed time-label values. */
@@ -219,6 +223,15 @@ export function recordControlCreated(attrs: { source: ControlSource }): void {
 
 export function recordAutomationRuleCreated(): void {
     counter('business.automation.rule.created', 'Automation rules created').add(1);
+}
+
+// ─── Islestone (PM) ───
+
+export function recordPmFirstItem(attrs: { timeToFirstItemMs: number; way: PmFirstItemWay }): void {
+    counter('business.pm.first_item', 'Workspaces that made their first work item').add(1, {
+        way: attrs.way,
+        'time_to_first_item.bucket': bucketTimeTo(attrs.timeToFirstItemMs),
+    });
 }
 
 // ─── Billing ───

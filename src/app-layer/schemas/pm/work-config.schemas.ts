@@ -10,6 +10,7 @@ import { z } from 'zod';
 
 import { WORKFLOW_STATE_CATEGORIES } from '@/app-layer/domain/pm/workflow-state';
 import { COLOR_PATTERN, WORK_ITEM_TYPE_ICONS } from '@/app-layer/domain/pm/work-item-type-icons';
+import { SAMPLE_LANGUAGES } from '@/lib/pm/sample/plan';
 import { ESTIMATE_UNITS } from '@/lib/pm/work-items/estimate';
 import { CONFIGURABLE_BUILT_IN_FIELDS, FIELD_REQUIREMENTS } from '@/lib/pm/work-items/field-sets';
 
@@ -52,6 +53,8 @@ export const CreateProjectSchema = z
 export const UpdateProjectSchema = z
     .object({ name: Name.optional(), keyPrefix: KeyPrefix.optional(), teamId: Id.optional(), dueDate: DateOnly.nullable().optional() })
     .strict();
+/** The language the sample project is written in (8.2): the one the person reads the product in. */
+export const SampleProjectSchema = z.object({ language: z.enum(SAMPLE_LANGUAGES) }).strict();
 export const ArchiveProjectSchema = z.object({ archived: z.boolean() }).strict();
 /** The project's monthly token budget for agents' runs (6.3f): `null` is none, 0 is no runs. The usecase holds the bounds. */
 export const ProjectTokenBudgetSchema = z.object({ budget: z.number().int().nullable() }).strict();
