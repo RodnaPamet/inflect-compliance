@@ -445,7 +445,7 @@ export async function buildAgent(ctx: RequestContext, input: unknown) {
     const version = versionInputOf(parsed.behaviour);
     assertToolsOffered(ctx, version.toolNames ?? []);
     if (parsed.templateKey && !agentTemplateFor(ctx.heldModules, parsed.templateKey)) {
-        throw new ValidationError('This template is not one of the modules this workspace holds.', {
+        throw new ValidationError('This template is not offered in this workspace.', {
             reason: 'TEMPLATE_NOT_OFFERED' satisfies BuilderRefusal,
             templateKey: parsed.templateKey,
         });

@@ -60,8 +60,11 @@ export function guardCountLines(cases: readonly CaseOutcome[]): string[] {
     ];
 }
 
-/** `file` is the record as the block names it; a skill's is in its own directory. */
-export function recordBlockMarkers(skill: string, sha256Hex: string, file = `${skill}/evaluation-record.json`): { begin: string; end: string } {
+/** A skill's record as its block names it: in its own directory, wherever that is. */
+export const skillRecordName = (skill: string): string => `${skill}/evaluation-record.json`;
+
+/** `file` is the record as the block names it. */
+export function recordBlockMarkers(skill: string, sha256Hex: string, file = skillRecordName(skill)): { begin: string; end: string } {
     const label = `${file} sha256:${sha256Hex}`;
     return { begin: `----- BEGIN ${label} -----`, end: `----- END ${label} -----` };
 }
@@ -74,4 +77,28 @@ export function recordLogBlock(skill: string, bytes: Buffer, file?: string): str
     const body: string[] = [];
     for (let i = 0; i < b64.length; i += BASE64_COLUMNS) body.push(b64.slice(i, i + BASE64_COLUMNS));
     return [begin, ...body, end];
+}
+
+/** A record found in a log; `fault` says why its bytes are not to be trusted. */
+export interface LoggedRecord {
+    readonly name: string;
+    readonly bytes: Buffer;
+    readonly fault: string | null;
+}
+
+/** GitHub writes the time in front of every line of a job's log, and `gh run view --log` the job and the step before that. */
+const LOG_TIME = /^(?:[^\t]*\t[^\t]*\t)?\uFEFF?\d{4}-\d\d-\d\dT[\d:.]+Z /;
+const BEGIN = /^----- BEGIN (\S+) sha256:([0-9a-f]{64}) -----$/;
+
+/** The records of a saved job log, each read back from between its markers and held to the hash they carry. */
+export function recordsInLog(log: string): LoggedRecord[] {
+    const lines = log.split(/\r?\n/).map((l) => l.replace(LOG_TIME, '').trimEnd());
+    return lines.flatMap((line, at): LoggedRecord[] => {
+        const [, name, hex] = BEGIN.exec(line) ?? [];
+        if (name === undefined || hex === undefined) return [];
+        const end = lines.indexOf(recordBlockMarkers('', hex, name).end, at);
+        const bytes = Buffer.from(end === -1 ? '' : lines.slice(at + 1, end).join(''), 'base64');
+        const ok = createHash('sha256').update(bytes).digest('hex') === hex;
+        return [{ name, bytes, fault: end === -1 ? 'its end is not in the log' : ok ? null : 'its bytes do not have the hash it names' }];
+    });
 }
