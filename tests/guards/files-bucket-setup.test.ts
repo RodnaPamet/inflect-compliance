@@ -43,7 +43,8 @@ describe('the bucket’s settings', () => {
 });
 
 describe('store-key.sh', () => {
-    const SECRET = 'S3cret/With+Base64==';
+    /** What Google shows once, with the characters a real one has. */
+    const SHOWN_ONCE = 'aB3/cD+eF==';
     const NEW_ID = 'GOOG1ENEWKEY';
     /** The VM is a directory; `gcloud` logs its arguments and runs what it would send there. */
     function run(opts: { env: string; args?: string[]; vmRefuses?: boolean }) {
@@ -60,7 +61,7 @@ describe('store-key.sh', () => {
                 `#!/usr/bin/env bash
 printf '%s\\n' "$*" >> "${root}/calls"
 case "$1 $2 $3" in
-    "storage hmac create") printf '%s\\t%s\\n' '${NEW_ID}' '${SECRET}' ;;
+    "storage hmac create") printf '%s\\t%s\\n' '${NEW_ID}' '${SHOWN_ONCE}' ;;
     "storage hmac "*) ;;
     "compute ssh "*)
         for a in "$@"; do cmd="$a"; done
@@ -94,10 +95,10 @@ esac
     it('adds the two lines, keeps every other, and never shows the secret or puts it on a command line', () => {
         const r = run({ env: BEFORE });
         expect(r.status).toBe(0);
-        expect(r.env).toBe(`${BEFORE}\nS3_ACCESS_KEY_ID=${NEW_ID}\nS3_SECRET_ACCESS_KEY=${SECRET}\n`);
-        expect(r.shown).not.toContain(SECRET);
+        expect(r.env).toBe(`${BEFORE}\nS3_ACCESS_KEY_ID=${NEW_ID}\nS3_SECRET_ACCESS_KEY=${SHOWN_ONCE}\n`);
+        expect(r.shown).not.toContain(SHOWN_ONCE);
         expect(r.shown).not.toContain('keep-me');
-        expect(r.calls).not.toContain(SECRET);
+        expect(r.calls).not.toContain(SHOWN_ONCE);
         // The live file and its backup, both for root alone.
         expect(r.backups).toEqual([BEFORE]);
         expect(r.files).toHaveLength(2);
@@ -115,7 +116,7 @@ esac
     it('--replace puts the new key in place of the old one, once', () => {
         const r = run({ env: `S3_ACCESS_KEY_ID=OLD\nS3_SECRET_ACCESS_KEY=OLDSECRET\n${BEFORE}\n`, args: ['--replace'] });
         expect(r.status).toBe(0);
-        expect(r.env).toBe(`${BEFORE}\nS3_ACCESS_KEY_ID=${NEW_ID}\nS3_SECRET_ACCESS_KEY=${SECRET}\n`);
+        expect(r.env).toBe(`${BEFORE}\nS3_ACCESS_KEY_ID=${NEW_ID}\nS3_SECRET_ACCESS_KEY=${SHOWN_ONCE}\n`);
         expect(r.calls).not.toContain('--deactivate');
     });
 
