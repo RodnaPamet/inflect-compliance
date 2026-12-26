@@ -16,7 +16,8 @@
 #  `docs/performance.md`, "Findings"), never a budget to raise by hand.
 #
 #  The second job (A41b) builds the app, serves it over the same seed and times
-#  what people wait for against `scripts/pm-perf/budgets.json`.
+#  what people wait for against `scripts/pm-perf/budgets.json`, one person at a
+#  time. Then ten people at once ask the same server (H8, `tests/load/pm-*.js`).
 #
 #  `workflow_dispatch` runs it off schedule, at another shape if asked.
 # ─────────────────────────────────────────────────────────────────────
@@ -150,6 +151,8 @@ jobs:
       NEXTAUTH_URL: http://localhost:3006
       PORT: '3006'
       SKIP_ENV_VALIDATION: '1'
+      # Closed, the search over file names answers none without searching.
+      PM_FILES: '1'
       PM_PERF_SHAPE: ${{ github.event.inputs.shape || '10k' }}
       MODULE_PREVIEW_PM_TENANTS: pm-perf-${{ github.event.inputs.shape || '10k' }},pm-perf-${{ github.event.inputs.shape || '10k' }}-sib
 
@@ -207,11 +210,36 @@ jobs:
       - name: Measure against the budgets
         run: npm run perf:pm-latency -- --base-url http://localhost:3006 --shape "$PM_PERF_SHAPE" --enforce
 
+      - name: Setup k6
+        if: ${{ env.PM_PERF_SHAPE != 'mini' }}
+        uses: grafana/setup-k6-action@c47136d33d365efbeb9ae7266908b5dcf98cdece # v1.3.0
+
+      # H8: ten people at once. The gate is on correctness, as in load-test.yml:
+      # k6 ends with an error when a time is over its limit, which on a runner
+      # with the server, the database and the ten people on it is reported and
+      # not held. A script that measured nothing, or whose answers were not what
+      # it asked for, fails the job. The one that writes comes last.
+      - name: Ten people at once (k6)
+        if: ${{ env.PM_PERF_SHAPE != 'mini' }}
+        env:
+          PM_LOAD_SHAPE: ${{ env.PM_PERF_SHAPE }}
+          DURATION: 1m
+        run: |
+          mkdir -p tests/load/results
+          failed=0
+          for script in list board search writes; do
+            k6 run "tests/load/pm-$script.js" || echo "::warning::pm-$script: k6 ended with $? (99 is a time over its limit)"
+            node scripts/k6-summary-gate.mjs "tests/load/results/pm-$script-summary.json" --min checks=0.95 || failed=1
+          done
+          exit "$failed"
+
       - name: Keep the figures
         if: always()
         uses: actions/upload-artifact@v7
         with:
           name: pm-latency
-          path: pm-perf-report/
+          path: |
+            pm-perf-report/
+            tests/load/results/
           if-no-files-found: ignore
           retention-days: 30
