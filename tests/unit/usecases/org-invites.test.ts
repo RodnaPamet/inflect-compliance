@@ -428,6 +428,14 @@ describe('redeemOrgInvite', () => {
         userEmail: 'bob@example.com',
         requestId: 'req-r',
     };
+    // The redeemer's own account, asked for before any claim.
+    beforeEach(() => mockPrisma.user.findUnique.mockResolvedValue({ id: 'u-redeemer' }));
+
+    it('refuses a user id that names no account, and claims nothing', async () => {
+        mockPrisma.user.findUnique.mockResolvedValue(null);
+        await expect(redeemOrgInvite(redeemInput)).rejects.toMatchObject({ status: 404 });
+        expect(mockPrisma.orgInvite.updateMany).not.toHaveBeenCalled();
+    });
 
     it('atomic-claim-fails + invite missing → notFound', async () => {
         mockPrisma.orgInvite.updateMany.mockResolvedValueOnce({ count: 0 });

@@ -15,11 +15,15 @@ const existing = { id: 'existing-user', email: 'owner@example.com', emailVerifie
 
 jest.mock('@/lib/prisma', () => {
     const prisma: any = {
-        user: { findUnique: jest.fn(async () => existing) },
+        user: {
+            findUnique: jest.fn(async () => existing),
+            create: jest.fn(async () => ({ id: 'created-user' })),
+        },
         account: {
             findUnique: jest.fn(async () => null),
             create: jest.fn(async () => ({})),
         },
+        $transaction: jest.fn(async (fn: any) => fn(prisma)),
     };
     return { __esModule: true, default: prisma, prisma };
 });
@@ -100,7 +104,7 @@ describe('linking an OAuth sign-in to an existing account', () => {
     });
 });
 
-describe('redeeming invites by address', () => {
+describe('a new person, whose `user.id` is the provider’s subject', () => {
     beforeEach(() => p.user.findUnique.mockResolvedValueOnce(null));
 
     it('a new Microsoft user without xms_edov redeems nothing by address', async () => {
@@ -110,7 +114,39 @@ describe('redeeming invites by address', () => {
 
     it('a new Microsoft user with xms_edov redeems by address', async () => {
         await expect(oauth('microsoft-entra-id', { xms_edov: true })).resolves.toBe(true);
-        expect(redeemPendingInvitesByEmail).toHaveBeenCalled();
+        expect(redeemPendingInvitesByEmail).toHaveBeenCalledWith({
+            userId: 'created-user',
+            userEmail: 'owner@example.com',
+        });
+    });
+
+    it('stores the link by column, whatever else the token answer carries', async () => {
+        await signIn({
+            user: { id: 'sub-1', email: 'owner@example.com', name: 'Ana', image: null },
+            account: { provider: 'microsoft-entra-id', type: 'oauth', providerAccountId: 'sub-1', ext_expires_in: 3600 },
+            profile: { email: 'owner@example.com' },
+        });
+        const { data } = p.account.create.mock.calls[0][0];
+        expect(data).toMatchObject({ userId: 'created-user', providerAccountId: 'sub-1' });
+        expect(data).not.toHaveProperty('ext_expires_in');
+    });
+
+    it('is told the sign-in failed, with no database text, when the account cannot be created', async () => {
+        const error = jest.spyOn(edgeLogger, 'error').mockImplementation(() => undefined);
+        try {
+            p.user.create.mockRejectedValueOnce(new Error('Unique constraint failed'));
+            await expect(oauth('google', { email_verified: true })).resolves.toBe('/login?error=OAuthCreateAccount');
+            expect(redeemPendingInvitesByEmail).not.toHaveBeenCalled();
+        } finally {
+            error.mockRestore();
+        }
+    });
+
+    it('creates nobody when the provider account already opens a user', async () => {
+        p.account.findUnique.mockResolvedValueOnce({ userId: 'existing-user' });
+        await expect(oauth('google', { email_verified: true }, 'existing-user')).resolves.toBe(true);
+        expect(p.user.create).not.toHaveBeenCalled();
+        expect(redeemPendingInvitesByEmail).toHaveBeenCalledWith(expect.objectContaining({ userId: 'existing-user' }));
     });
 });
 
