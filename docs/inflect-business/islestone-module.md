@@ -7533,6 +7533,74 @@ As built (8.4c, what the Platform shows of a private project), 2026-12-26:
   outside, and the insider and the Owner, who must see all of it; its marked project is private before its first
   record, so the audit log is read whole. `tests/integration/module-record-visibility.test.ts` holds the rest.
 
+As built (8.1a, the offer "PM" can be read and nothing is sold), 2026-12-26:
+
+- **What it is.** `ModuleOffer` has a fourth value, `PM`, the offer that covers this module. Every reader knows it
+  and nobody writes it. No price, page, checkout, grant or plan changes, and no question of the owner's is answered.
+- **Why a release of its own.** Tried on a copy of the database: a container whose client was generated without the
+  value fails the whole read of a subscription that carries it ("Value 'PM' not found in enum"), and that read
+  decides whether a workspace holds CRM or ERP.
+- **Known is not sold.** `src/lib/billing/module-plans.ts` keeps `MODULE_OFFERS` (what a stored row may name) apart
+  from `SOLD_OFFERS` (what the plans page lists, the two routes take and the one writer records). An event or a trial
+  for `PM` is refused with 409 `MODULE_OFFER_NOT_SOLD_YET` before anything is read or logged, whoever sends it.
+- **The guard on the switch is asked where the rows are.** The plan wanted a guard that refuses to put the module on
+  the list of sold modules while an organization that holds it has no subscription. That list is a line of source: no
+  test sees who holds the module in production, and a migration or a start-up check that refused would stop the
+  application for everybody. So the module's reader asks each organization by itself (`awaitsSubscription`,
+  `MODULES_HELD_BEFORE_SALE`): once the module is on the list, an organization that holds it with no subscription for
+  it goes on as before, in full and with no seat asked for. From its first subscription on, that decides. Nobody can
+  lose the module by the switch, also not one that was granted it between a count and the release.
+- **An offer this build does not know closes.** It protects nobody and offers no trial. The gate reads one row more
+  than there are offers, so that such a row fails the read and never hides another.
+- **After a rollback.** A `PM` row that a later release wrote is read here, moves nobody's access, is not ended by the
+  daily pass and is told to nobody.
+- **Migration** `20270304120000_module_offer_pm`: one `ALTER TYPE … ADD VALUE IF NOT EXISTS`, which can run twice.
+- **Tests.** `tests/integration/pm-module-offer.test.ts` (a hosted server on real rows), `tests/guards/module-sale.test.ts`
+  (the lists, the first line of the writer, no migration, seed or script that writes a subscription, a name for each
+  offer in both languages) and the units in `tests/unit/billing/`. `withModuleOnSale` (`tests/helpers/module-on-sale.ts`)
+  runs the real readers as on the day of the switch.
+
+**How the module goes on sale.** Nothing below is decided or built. The order matters.
+
+1. **The owner decides**: by the seat or included, the price, whether AI use is charged (question 41 of the list for
+   the owner), whether guests cost a seat (39), who may start a workspace alone (42), and whether the module may stand
+   beside CRM or ERP (decision 836, question 43). U07 is the same question for CRM and ERP.
+2. **This release runs in every container** (`VM check`, `containers`). From the first `PM` row on, nothing may be
+   rolled back past it.
+3. **See whether production is hosted.** It is where `STRIPE_SECRET_KEY` is set; the operator's read of an organization
+   says so (`GET /api/admin/organizations/<slug>/module-subscriptions`, `billingMode`). A self-hosted server asks for no
+   plan. Setting the key for the first time is a switch of its own: it closes CRM and ERP at once for every organization
+   that has no subscription for them.
+4. **One release puts the module on sale**, without a migration: `PM` moves into `SOLD_OFFERS` and onto
+   `COMMERCIALLY_GOVERNED_MODULES` in one change (a test holds the two together), and stays in
+   `MODULES_HELD_BEFORE_SALE`. The plans page then lists it, and seats can be given. What the same change owes:
+   - an owner's trial must be refused where the organization already holds the module without a plan. The rule of today
+     would let the owner start one and so turn full use without an end into 30 days and 7 of grace;
+   - the bytes of attachments need a door for an organization whose plan has ended: their routes are the module's own
+     (see 8.3a), so in the exit window an owner could take the records and not the files;
+   - the module must be walked through once while it may only be read: its public forms, its mail, Slack and page editing;
+   - its guides, and `tests/guards/module-sale.test.ts`.
+5. **The operator gives each organization its subscription**, in any order and at any time after that, by the route in
+   step 3: `{"provider": "OPERATOR", "eventId": "<its own>", "offer": "PM", "kind": "ACTIVATED", "seats": null}`. It costs
+   nothing and counts no seats. A number of seats closes the module at once to everybody without one, so people get
+   their seats first, while there is no limit.
+6. **Who is left** is a count for a new read-only `VM check`: live `PM` rows in `OrganizationModuleGrant` whose
+   organization has no `PM` row in `OrganizationModuleSubscription`.
+7. **If a grant without a plan should then open nothing**, as for CRM: when the count is 0, and once the grant writes a
+   subscription in its own transaction, `PM` leaves `MODULES_HELD_BEFORE_SALE`. Not needed for selling.
+8. **Payment in the product** is a project of its own for CRM, ERP and this module together. There is no Stripe product,
+   price or mapping for any of them. It needs, in this order:
+   - a Stripe customer for the organization: today's belong to a workspace (`BillingAccount.tenantId`);
+   - **the webhook must tell a module's subscription from a workspace's plan first.** Today `src/lib/stripe.ts` writes
+     any completed checkout onto the workspace's account, in place of the plan stored there, and reads a subscription
+     without a known `metadata.plan` as PRO. So no checkout and no payment link for a module may be made for one of the
+     existing customers before that;
+   - one product for each offer with a monthly price for a seat, whose id is set in the environment like
+     `STRIPE_PRICE_ID_PRO` and never written in the source; the seats are the quantity;
+   - the webhook hands each event to `recordModuleBillingEvent` as provider `STRIPE`, with Stripe's own event id and time;
+   - `MODULE_PAID_CHECKOUT_ACTIVE` last, in a change of its own.
+9. **Going back**: taking `PM` off both lists gives everybody full use at once and keeps every row.
+
 As built (6.3b, the delegate where people work):
 
 - **On the item's page.** "Delegate" stands beside the assignee: whoever may hand work over picks
