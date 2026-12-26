@@ -226,6 +226,8 @@ export const RESOLVERS: Readonly<Record<string, Resolver>> = {
     // A confirmation token is stored hashed and sent by email, which the audit
     // reads none of: what a link that is used or too old shows is measured.
     ['/pm-forms/confirm/[token]']: async () => ({ token: 'mobile-audit-no-such-link' }),
+    // A project's roadmap shown to anyone with a link (8.4e): its address is said once, to the setup that made it.
+    ['/pm-share/[token]']: async (c) => minted(c, 'token', 'PM public link', c.setup?.tokens.pmPublicLink),
     [`${T}/pm/pages/[pageId]`]: pmPage,
     [`${T}/pm/analytics/dashboards/[dashboardId]`]: inPm('dashboardId', 'PM dashboard', ({ db, tenantId }) => db.dashboard.findFirst({ where: { tenantId, visibility: 'SHARED' }, orderBy: OLDEST, select: { id: true } })),
     [`${T}/pm/pages/[pageId]/print`]: pmPage,
