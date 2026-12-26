@@ -4,7 +4,9 @@
  *
  * It is as strict as Google Cloud Storage may be: a checksum header of the
  * SDK's own, or a chunk-signed body, is refused, and a body that does not match
- * its `Content-MD5`, or arrives with none, is not kept. It holds no bytes, only
+ * its `Content-MD5`, or arrives with none, is not kept. A part sent to a signed
+ * address carries no MD5; its signature is recomputed instead, over the length
+ * it has. It keeps the bytes of small objects only and of the others their
  * hashes and sizes, so an object may be larger than memory.
  */
 import crypto from 'node:crypto';
@@ -13,6 +15,8 @@ import type { AddressInfo } from 'node:net';
 import { Readable } from 'node:stream';
 
 const PIECE = 64 * 1024;
+/** Objects up to this size are served with the bytes they were given. */
+const KEPT_BYTES = 64 * 1024 * 1024;
 
 /** Byte `i` of a generated object is `i % 251`, so a range is checked by its content. */
 export function generatedBytes(start: number, length: number): Buffer {
@@ -45,6 +49,8 @@ export interface S3StandIn {
     failNext: { method: string; query?: string; status: number } | null;
     /** Send this many bytes of each GET body and then nothing more; -1: never answer at all. */
     stallAfter: number | null;
+    /** Parts listed per page. */
+    partsPerPage: number;
     /** Requests in progress whose connection the client closed. */
     hungUp: number;
     close(): Promise<void>;
@@ -52,10 +58,33 @@ export interface S3StandIn {
 
 const xml = (tag: string, body: string) => `<?xml version="1.0" encoding="UTF-8"?><${tag}>${body}</${tag}>`;
 
-export async function startS3StandIn(bucket: string): Promise<S3StandIn> {
+const hmac = (key: crypto.BinaryLike, text: string) => crypto.createHmac('sha256', key).update(text).digest();
+const uriEncode = (text: string) => encodeURIComponent(text).replace(/[!'()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
+
+/** Whether a signed address was signed for this very request, its length included, and still works. */
+function signedAddressHolds(req: http.IncomingMessage, url: URL, secret: string): boolean {
+    const q = url.searchParams;
+    const at = q.get('X-Amz-Date') ?? '';
+    const signedAt = Date.parse(at.replace(/^(\d{4})(\d\d)(\d\d)T(\d\d)(\d\d)(\d\d)Z$/, '$1-$2-$3T$4:$5:$6Z'));
+    if (!(Date.now() < signedAt + Number(q.get('X-Amz-Expires')) * 1000)) return false;
+    const [, day, region, service] = (q.get('X-Amz-Credential') ?? '').split('/');
+    const query = [...q].filter(([k]) => k !== 'X-Amz-Signature').map(([k, v]) => `${uriEncode(k)}=${uriEncode(v)}`).sort().join('&');
+    const names = (q.get('X-Amz-SignedHeaders') ?? '').split(';');
+    const canonical = [req.method, url.pathname, query, ...names.map((h) => `${h}:${req.headers[h] ?? ''}`), '', names.join(';'), 'UNSIGNED-PAYLOAD'].join('\n');
+    const text = ['AWS4-HMAC-SHA256', at, `${day}/${region}/${service}/aws4_request`, crypto.createHash('sha256').update(canonical).digest('hex')].join('\n');
+    const key = hmac(hmac(hmac(hmac(`AWS4${secret}`, day), region), service), 'aws4_request');
+    return names.includes('content-length') && hmac(key, text).toString('hex') === q.get('X-Amz-Signature');
+}
+
+export async function startS3StandIn(bucket: string, secret = 'secret'): Promise<S3StandIn> {
     const uploads = new Map<string, Array<{ size: number; md5: string; bytes: Buffer }>>();
+    const kept = new WeakMap<object, Buffer>();
+    const keep = (key: string, bytes: Buffer | null, object: { size: number; sha256: string }) => {
+        state.objects.set(key, object);
+        if (bytes) kept.set(object, bytes);
+    };
     const state: S3StandIn = {
-        url: '', seen: [], objects: new Map(), openUploads: new Set(), sent: 0, abandoned: 0, failNext: null, stallAfter: null, hungUp: 0,
+        url: '', seen: [], objects: new Map(), openUploads: new Set(), sent: 0, abandoned: 0, failNext: null, stallAfter: null, partsPerPage: 1000, hungUp: 0,
         close: () => new Promise((done) => { server.closeAllConnections(); server.close(() => done()); }),
     };
 
@@ -86,15 +115,17 @@ export async function startS3StandIn(bucket: string): Promise<S3StandIn> {
             }
             const uploadId = query.get('uploadId');
             const parts = uploadId ? uploads.get(uploadId) : undefined;
-            if (uploadId && !parts) return fail(404, 'NoSuchUpload');
+            if (uploadId && (!parts || !state.openUploads.has(uploadId))) return fail(404, 'NoSuchUpload');
 
             if (req.method === 'PUT') {
                 const md5 = crypto.createHash('md5').update(bytes);
                 const [base64, hex] = [md5.copy().digest('base64'), md5.digest('hex')];
-                if (!req.headers['content-md5']) return fail(400, 'MissingContentMD5');
-                if (req.headers['content-md5'] !== base64) return fail(400, 'BadDigest');
+                if (query.has('X-Amz-Signature')) {
+                    if (!signedAddressHolds(req, url, secret)) return fail(403, 'SignatureDoesNotMatch');
+                } else if (!req.headers['content-md5']) return fail(400, 'MissingContentMD5');
+                else if (req.headers['content-md5'] !== base64) return fail(400, 'BadDigest');
                 if (parts) parts[Number(query.get('partNumber')) - 1] = { size: bytes.length, md5: hex, bytes };
-                else state.objects.set(key, { size: bytes.length, sha256: crypto.createHash('sha256').update(bytes).digest('hex') });
+                else keep(key, bytes, { size: bytes.length, sha256: crypto.createHash('sha256').update(bytes).digest('hex') });
                 res.setHeader('ETag', `"${hex}"`);
                 return res.end();
             }
@@ -104,7 +135,8 @@ export async function startS3StandIn(bucket: string): Promise<S3StandIn> {
                 if (parts.slice(0, -1).some((p) => p.size < 5 * 1024 * 1024 || p.size !== parts[0].size)) return fail(400, 'EntityTooSmall');
                 const whole = crypto.createHash('sha256');
                 for (const p of parts) whole.update(p.bytes);
-                state.objects.set(key, { size: parts.reduce((n, p) => n + p.size, 0), sha256: whole.digest('hex') });
+                const size = parts.reduce((n, p) => n + p.size, 0);
+                keep(key, size <= KEPT_BYTES ? Buffer.concat(parts.map((p) => p.bytes)) : null, { size, sha256: whole.digest('hex') });
                 state.openUploads.delete(uploadId!);
                 return res.end(xml('CompleteMultipartUploadResult', `<Key>${key}</Key><ETag>"x"</ETag>`));
             }
@@ -117,6 +149,14 @@ export async function startS3StandIn(bucket: string): Promise<S3StandIn> {
             if (req.method === 'GET' && query.get('list-type') === '2') {
                 const keys = [...state.objects].filter(([k]) => k.startsWith(query.get('prefix') ?? ''));
                 return res.end(xml('ListBucketResult', keys.map(([k, o]) => `<Contents><Key>${k}</Key><Size>${o.size}</Size></Contents>`).join('') + '<IsTruncated>false</IsTruncated>'));
+            }
+
+            if (req.method === 'GET' && parts) {
+                const after = Number(query.get('part-number-marker') ?? 0);
+                const held = Object.keys(parts).map(Number).filter((i) => i + 1 > after);
+                const page = held.slice(0, state.partsPerPage);
+                return res.end(xml('ListPartsResult', page.map((i) => `<Part><PartNumber>${i + 1}</PartNumber><ETag>"${parts[i].md5}"</ETag><Size>${parts[i].size}</Size></Part>`).join('')
+                    + `<IsTruncated>${held.length > page.length}</IsTruncated><NextPartNumberMarker>${(page.at(-1) ?? 0) + 1}</NextPartNumberMarker>`));
             }
 
             const object = state.objects.get(key);
@@ -138,10 +178,12 @@ export async function startS3StandIn(bucket: string): Promise<S3StandIn> {
             res.statusCode = range ? 206 : 200;
             res.setHeader('Content-Length', String(to - from + 1));
             let at = from;
+            const held = kept.get(object);
             const out = new Readable({
                 read() {
                     if (at > to) return void this.push(null);
-                    const piece = generatedBytes(at, Math.min(PIECE, to - at + 1));
+                    const length = Math.min(PIECE, to - at + 1);
+                    const piece = held ? held.subarray(at, at + length) : generatedBytes(at, length);
                     at += piece.length;
                     state.sent += piece.length;
                     this.push(piece);

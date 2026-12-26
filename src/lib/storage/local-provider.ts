@@ -5,13 +5,14 @@
  * Used for development and as the default when no cloud provider is configured.
  */
 import fs from 'fs/promises';
-import { createReadStream, createWriteStream } from 'fs';
+import { constants, createReadStream, createWriteStream } from 'fs';
 import path from 'path';
 import crypto from 'crypto';
 import { Readable } from 'stream';
 import { pipeline } from 'stream/promises';
 import { env } from '@/env';
 import { InternalError } from '@/lib/errors/types';
+import { PartLengthError, PartsGoneError } from './types';
 import type {
     StorageProvider,
     WriteResult,
@@ -22,6 +23,9 @@ import type {
     DownloadUrlOptions,
     UploadUrlOptions,
     SignedUploadTarget,
+    PartLayout,
+    PartsRef,
+    PartSpec,
 } from './types';
 import { assertTenantPrefix } from './tenant-prefix';
 
@@ -49,6 +53,20 @@ async function filesUnder(dir: string): Promise<string[]> {
         if ((err as NodeJS.ErrnoException).code === 'ENOENT') return [];
         throw err;
     }
+}
+
+function isAbsent(err: unknown): boolean {
+    return (err as NodeJS.ErrnoException).code === 'ENOENT';
+}
+
+/**
+ * Where an unfinished object's parts wait: a folder beside the object, so the
+ * tenant's prefix covers it. In it `<n>` is a part, `<n>.joined` a part already
+ * copied into `whole`, and anything else a part still arriving.
+ */
+function partsDir({ pathKey, ref }: PartsRef): string {
+    if (!/^[0-9a-f-]{36}$/.test(ref)) throw new Error('Not a reference this store gave');
+    return path.join(path.dirname(resolveStoragePath(pathKey)), `.parts-${ref}`);
 }
 
 export class LocalStorageProvider implements StorageProvider {
@@ -167,5 +185,127 @@ export class LocalStorageProvider implements StorageProvider {
         const destDir = path.dirname(destPath);
         await fs.mkdir(destDir, { recursive: true });
         await fs.copyFile(srcPath, destPath);
+    }
+
+    // ─── An object the browser sends in parts ───
+
+    async startParts(pathKey: string): Promise<string> {
+        const ref = crypto.randomUUID();
+        await fs.mkdir(partsDir({ pathKey, ref }), { recursive: true, mode: 0o700 });
+        return ref;
+    }
+
+    async signPart(): Promise<string> {
+        throw new InternalError('The local storage provider has no signed URL; send the part through the API.');
+    }
+
+    async writePart(object: PartsRef, { partNumber, sizeBytes }: PartSpec, source: Readable): Promise<void> {
+        const dir = partsDir(object);
+        const arriving = path.join(dir, `${partNumber}.tmp.${crypto.randomUUID()}`);
+        let received = 0;
+        try {
+            await pipeline(
+                source,
+                async function* (src) {
+                    for await (const chunk of src) {
+                        const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+                        received += buf.length;
+                        if (received > sizeBytes) throw new PartLengthError();
+                        yield buf;
+                    }
+                    if (received !== sizeBytes) throw new PartLengthError();
+                },
+                createWriteStream(arriving, { flags: 'wx', mode: 0o600 }),
+            );
+            // Whole before it counts: `<n>` appears in one step.
+            await fs.rename(arriving, path.join(dir, String(partNumber)));
+        } catch (err) {
+            await fs.rm(arriving, { force: true }).catch(() => undefined);
+            // The folder is gone: the upload was stopped or finished meanwhile.
+            throw isAbsent(err) ? new PartsGoneError() : err;
+        }
+    }
+
+    async listParts(object: PartsRef): Promise<PartSpec[] | null> {
+        const dir = partsDir(object);
+        try {
+            const names = (await fs.readdir(dir)).filter((name) => /^\d+$/.test(name));
+            const parts = await Promise.all(names.map(async (name) => ({ partNumber: Number(name), sizeBytes: (await fs.stat(path.join(dir, name))).size })));
+            return parts.sort((a, b) => a.partNumber - b.partNumber);
+        } catch (err) {
+            if (isAbsent(err)) return null;
+            throw err;
+        }
+    }
+
+    /**
+     * Copy the parts into one file, each removed once its bytes are on the disk,
+     * so the join needs room for one part more and not for a second copy. A part
+     * goes to its own offset and is then marked, so a join that died half way is
+     * carried on, and one running twice writes the same bytes to the same place.
+     */
+    async joinParts(object: PartsRef, { partCount, partSizeBytes }: PartLayout): Promise<void> {
+        const finalPath = resolveStoragePath(object.pathKey);
+        const dir = partsDir(object);
+        if (await exists(finalPath)) {
+            await fs.rm(dir, { recursive: true, force: true });
+            return;
+        }
+        const whole = path.join(dir, 'whole');
+        try {
+            const out = await fs.open(whole, constants.O_CREAT | constants.O_WRONLY, 0o600);
+            try {
+                for (let n = 1; n <= partCount; n++) {
+                    await joinPart(out, path.join(dir, String(n)), (n - 1) * partSizeBytes);
+                }
+            } finally {
+                await out.close();
+            }
+            await fs.rename(whole, finalPath);
+        } catch (err) {
+            // Absent because the same join, running twice, has finished it; or gone.
+            if (!isAbsent(err)) throw err;
+            if (!(await exists(finalPath))) throw new PartsGoneError();
+        }
+        await fs.rm(dir, { recursive: true, force: true });
+    }
+
+    async dropParts(object: PartsRef): Promise<void> {
+        await fs.rm(partsDir(object), { recursive: true, force: true });
+    }
+
+    async diskSpace(): Promise<{ freeBytes: number; totalBytes: number }> {
+        await fs.mkdir(path.resolve(FILE_STORAGE_ROOT), { recursive: true });
+        const disk = await fs.statfs(path.resolve(FILE_STORAGE_ROOT));
+        return { freeBytes: disk.bavail * disk.bsize, totalBytes: disk.blocks * disk.bsize };
+    }
+}
+
+async function exists(file: string): Promise<boolean> {
+    try {
+        await fs.stat(file);
+        return true;
+    } catch (err) {
+        if (isAbsent(err)) return false;
+        throw err;
+    }
+}
+
+/** Copy one part to its place in the whole, then let its own bytes go. */
+async function joinPart(out: fs.FileHandle, part: string, offset: number): Promise<void> {
+    const joined = `${part}.joined`;
+    if (await exists(joined)) return;
+    try {
+        let at = offset;
+        for await (const chunk of createReadStream(part) as AsyncIterable<Buffer>) {
+            for (let from = 0; from < chunk.length;) from += (await out.write(chunk, from, chunk.length - from, at + from)).bytesWritten;
+            at += chunk.length;
+        }
+        // On the disk first: a part let go before its bytes are safe would be lost with the machine.
+        await out.datasync();
+        await fs.rename(part, joined);
+        await fs.truncate(joined, 0);
+    } catch (err) {
+        if (!isAbsent(err) || !(await exists(joined))) throw err;
     }
 }

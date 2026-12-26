@@ -21,7 +21,8 @@ jest.mock('@/env', () => ({ env: mockEnv }));
 
 import { servedFileResponse } from '@/lib/http/served-file-response';
 import { LocalStorageProvider } from '@/lib/storage/local-provider';
-import { multipartPartSize, S3StorageProvider } from '@/lib/storage/s3-provider';
+import { multipartPartSize } from '@/lib/storage/part-size';
+import { S3StorageProvider } from '@/lib/storage/s3-provider';
 import type { StorageProvider } from '@/lib/storage/types';
 import { generatedBytes, startS3StandIn, type S3StandIn } from '../helpers/s3-stand-in';
 
