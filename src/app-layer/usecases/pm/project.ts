@@ -13,6 +13,8 @@
  *     (f5): after them the nightly purge may have taken part of it.
  *   - Archiving keeps the items readable but out of the default list, and
  *     refuses writes with `PROJECT_ARCHIVED` (409).
+ *   - Archiving and deleting end the public links of the project and of its
+ *     pages (8.4e); neither unarchiving nor a restore brings one back.
  *   - A project's due date (A14; Islestone's decision 188) is optional and
  *     date-only: a deadline for the schedule and nothing else. It moves no
  *     item or milestone, is never refused against their dates, and rings
@@ -51,6 +53,7 @@ import { refusePm } from './policy';
 import { holdPeopleOfNewProjectInTx, peopleOfImportedProject } from './project-access';
 import { askCleanupIfPrivate } from './project-outsiders';
 import { applyProjectTemplateInTx } from './project-template';
+import { endPublicLinks } from './public-link-end';
 import { dateOnly } from './work-item-shared';
 import { ensureDefaultWorkItemTypes } from './work-item-type';
 
@@ -264,8 +267,10 @@ export async function createSampleProjectRowInTx(db: PrismaTx, ctx: RequestConte
 export async function setImportedProjectDeletedInTx(db: PrismaTx, ctx: RequestContext, projectId: string, deleted: boolean, importId: string): Promise<boolean> {
     const project = await ProjectRepository.getAny(db, ctx, projectId);
     if (!project || Boolean(project.deletedAt) === deleted) return false;
-    if (deleted) await ProjectRepository.softDelete(db, ctx, projectId);
-    else {
+    if (deleted) {
+        await ProjectRepository.softDelete(db, ctx, projectId);
+        await endPublicLinks(db, ctx, { projectId }, 'PROJECT_DELETED');
+    } else {
         await ProjectRepository.restore(db, ctx, projectId);
         await askCleanupIfPrivate(db, ctx, projectId);
     }
@@ -340,6 +345,7 @@ export async function setProjectArchived(ctx: RequestContext, projectId: string,
         if (!project) throw notFound('Project not found');
         if (Boolean(project.archivedAt) === archived) return toProjectDto(project);
         await ProjectRepository.setArchived(db, ctx, projectId, archived ? new Date() : null);
+        if (archived) await endPublicLinks(db, ctx, { projectId }, 'PROJECT_ARCHIVED');
         syncCalendars(db, ctx, 'workspace');
         await PageRepository.recordProjectScopeNotices(db, ctx, projectId);
         const say = await auditWords(db, ctx, projectId);
@@ -360,6 +366,7 @@ export async function deleteProject(ctx: RequestContext, projectId: string) {
         const project = await ProjectRepository.getVisible(db, ctx, await visibleProjects(ctx, db), projectId);
         if (!project) throw notFound('Project not found');
         await ProjectRepository.softDelete(db, ctx, projectId);
+        await endPublicLinks(db, ctx, { projectId }, 'PROJECT_DELETED');
         syncCalendars(db, ctx, 'workspace');
         await PageRepository.recordProjectScopeNotices(db, ctx, projectId);
         const say = await auditWords(db, ctx, projectId);
