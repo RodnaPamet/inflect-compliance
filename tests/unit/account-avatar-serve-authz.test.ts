@@ -36,6 +36,8 @@ const MEMBERSHIPS: ReadonlyArray<{
     userId: string;
     tenantId: string;
     status: 'ACTIVE' | 'INVITED' | 'DEACTIVATED' | 'REMOVED';
+    /** A member who works there, unless said otherwise. */
+    role?: string;
 }> = [
     { id: 'm-alice', userId: 'alice', tenantId: 't-acme', status: 'ACTIVE' },
     { id: 'm-bob', userId: 'bob', tenantId: 't-acme', status: 'ACTIVE' },
@@ -52,6 +54,10 @@ const MEMBERSHIPS: ReadonlyArray<{
     // A member of BOTH live tenants, who signs in through one tenant's SSO.
     { id: 'm-zoe-acme', userId: 'zoe', tenantId: 't-acme', status: 'ACTIVE' },
     { id: 'm-zoe-globex', userId: 'zoe', tenantId: 't-globex', status: 'ACTIVE' },
+    // Let into one corner of t-acme, and into nothing else of it.
+    { id: 'm-paul', userId: 'paul', tenantId: 't-acme', status: 'ACTIVE', role: 'PROJECT_GUEST' },
+    { id: 'm-cleo', userId: 'cleo', tenantId: 't-acme', status: 'ACTIVE', role: 'CLIENT' },
+    { id: 'm-otto', userId: 'otto', tenantId: 't-acme', status: 'ACTIVE', role: 'EXTERNAL_AUDITOR' },
     // 'dave' appears nowhere: a signed-in account with zero memberships.
 ];
 
@@ -64,6 +70,7 @@ const STORED_AVATARS = new Set([
     'erin',
     'gina',
     'hank',
+    'paul',
 ]);
 
 /**
@@ -93,7 +100,7 @@ function findFirstMembership(args: {
     const subjectStatus = where.status as string;
     const tenantFilter = where.tenant as {
         deletedAt: Date | null;
-        memberships: { some: { userId: string; status: string } };
+        memberships: { some: { userId: string; status: string; role: { notIn: string[] } } };
     };
     const tenantKeys = Object.keys(tenantFilter).sort().join(',');
     if (tenantKeys !== 'deletedAt,memberships' || tenantFilter.deletedAt !== null) {
@@ -120,7 +127,8 @@ function findFirstMembership(args: {
                 (v) =>
                     v.tenantId === m.tenantId &&
                     v.userId === viewer.userId &&
-                    v.status === viewer.status,
+                    v.status === viewer.status &&
+                    !viewer.role.notIn.includes(v.role ?? 'EDITOR'),
             ),
     );
     return row ? { id: row.id } : null;
@@ -264,6 +272,15 @@ describe('avatar serve route — the audience', () => {
         expect((await get('erin', 'bob')).status).toBe(404);
         // Positive companion: the same subject, from an ACTIVE colleague.
         expect((await get('alice', 'bob')).status).toBe(200);
+    });
+
+    it.each(['paul', 'cleo', 'otto'])('refuses %s, who was let into one corner of the workspace and nothing else of it', async (confined) => {
+        expect((await get(confined, 'bob')).status).toBe(404);
+        // Nor each other's: a guest of one project knows nobody of the next.
+        expect((await get('otto', 'paul')).status).toBe(404);
+        // Whoever works there sees theirs, and they see their own.
+        expect((await get('alice', 'paul')).status).toBe(200);
+        expect((await get('paul', 'paul')).status).toBe(200);
     });
 
     it('refuses a caller whose membership is only INVITED', async () => {

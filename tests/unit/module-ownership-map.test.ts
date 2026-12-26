@@ -340,6 +340,7 @@ describe('owners', () => {
             'schemaFiles.pm-fields.prisma',
             'schemaFiles.pm-files.prisma',
             'schemaFiles.pm-goals.prisma',
+            'schemaFiles.pm-guests.prisma',
             'schemaFiles.pm-imports.prisma',
             'schemaFiles.pm-intake.prisma',
             'schemaFiles.pm-knowledge.prisma',
