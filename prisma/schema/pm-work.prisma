@@ -131,6 +131,11 @@ model Project {
   /// is no runs. Handed to the Platform with each request for a run, which
   /// counts and refuses there.
   agentMonthlyTokenBudget Int?
+  /// Module 8.2: made as the workspace's sample ("Add a sample project" on My
+  /// Work), never set or cleared afterwards. Its items are not anybody's first
+  /// work: the first steps and the first-item metric leave them out, and the
+  /// purge takes its own team with it.
+  isSample        Boolean   @default(false)
   version         Int       @default(1)
   archivedAt      DateTime?
   deletedAt       DateTime?

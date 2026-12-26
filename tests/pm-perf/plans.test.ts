@@ -53,6 +53,7 @@ import { CommentEmailRepository } from '@/app-layer/repositories/pm/CommentEmail
 import { ImportedChangeRepository, ImportedEntityRepository, ImportStagedRepository } from '@/app-layer/repositories/pm/ImportRepository';
 import { ChecklistRecordRepository } from '@/app-layer/repositories/pm/ChecklistRecordRepository';
 import { ChecklistRepository } from '@/app-layer/repositories/pm/ChecklistRepository';
+import { FirstStepsRepository } from '@/app-layer/repositories/pm/FirstStepsRepository';
 import { DashboardRepository } from '@/app-layer/repositories/pm/DashboardRepository';
 import { PmMemberRepository } from '@/app-layer/repositories/pm/PmMemberRepository';
 import { ProjectRepository, withTeam } from '@/app-layer/repositories/pm/ProjectRepository';
@@ -215,6 +216,7 @@ const recordScope = async (db: PrismaTx, c: RequestContext, over: Partial<Record
 
 /** One runner per listed query, by name. */
 const RUNNERS: Record<string, Runner> = {
+    'my work: which first steps are done': async (db, c) => FirstStepsRepository.standing(db, c, await visibleProjects(c, db)),
     // As the list's filters are resolved (`resolveListFiltersInTx`): stemmed titles and contents, then the substring, then the list.
     'list: q (titles, stemmed titles, contents)': async (db, c) => {
         const v = await visibleProjects(c, db);

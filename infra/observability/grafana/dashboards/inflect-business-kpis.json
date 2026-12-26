@@ -564,6 +564,50 @@
       "description": "Where tenants stalled: last step completed before \u22657 days idle."
     },
     {
+      "id": 23,
+      "type": "barchart",
+      "title": "Islestone: time to the first work item (30d)",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 24
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "fillOpacity": 80
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "orientation": "horizontal",
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "expr": "sum by (time_to_first_item_bucket) (increase(business_pm_first_item_total[30d]))",
+          "legendFormat": "{{time_to_first_item_bucket}}",
+          "instant": true
+        }
+      ],
+      "description": "Workspaces that made their first Islestone work item, by the time since they were given the module. Items that came with an import count; the sample project's do not."
+    },
+    {
       "id": 14,
       "type": "row",
       "title": "Feature Adoption",

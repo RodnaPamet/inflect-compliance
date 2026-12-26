@@ -7151,6 +7151,50 @@ As built (8.6b and 8.6c, the module's guides for people), 2026-12-26:
   group, 9.1 a feedback button, 8.4 private projects. Each changes a page that has a guide now.
 - **No code of the product changed**, no migration, route, permission key or text of the interface.
 
+As built (8.2, the first steps, a sample project and the time to the first item), 2026-12-26:
+
+- **What a person gets.** On My Work, above everything, five first steps: a project, a work item, people, an
+  import, a view. Each is ticked off once the thing exists, whoever made it, and leads to where it is made
+  until then. Under them, for whoever may, a button makes a sample project.
+- **Who sees which step** (`policies/pm/first-steps.ts`): only somebody who may do it, asked with the act's
+  own predicate. People asks the Platform's `admin.members`, because inviting is the Platform's act; the
+  import also asks the deployment's switch. Whoever creates no work item, a Viewer or a Guest, sees no card.
+- **Gone for good.** The card ends for one person when all of their steps are done or they close it: a row in
+  `pm."FirstStepsEnd"`, written once and deleted with the membership. That row is read first, by its key. Only
+  without it is the workspace asked, in one statement of `EXISTS` questions, which has a plan check. A read
+  that fails is logged and the page shows its lists without the card.
+- **One way of showing first steps.** The Platform had a card for it, `ChecklistCard`, which nothing used. It
+  now renders a step's `href` as a link and takes its words from the caller, so it can be translated.
+- **The sample project** (`usecases/pm/sample-project.ts`, the plan and its words in `src/lib/pm/sample/`):
+  nine work items with three sub-items, a cycle that is the current one, four dependencies, a milestone, a
+  checklist and a page that explains the rest, in English or Bulgarian by the language the person reads. It
+  is made in one transaction through the functions a person's own acts go through. Its dates are counted from
+  the day it is made, so none is over, and none falls on a weekend.
+- **Whom it is for.** The module's Owners and Admins, in person: it asks the keys to manage, to create a
+  project and to archive one, so nobody makes a sample they could not delete. One at a time; a second is a 409.
+- **Making it tells nobody.** No bell, no email, no rule and no webhook (`sayNothing` in
+  `automation-events.ts`). The one item with somebody's name is the asker's own and has no date, so no
+  reminder comes from it. What somebody does in the sample afterwards is ordinary work, and so are its
+  dates to a rule of the whole workspace that waits for one.
+- **It says what it is** in its name, its first item, its page and a notice above its items
+  (`SampleProjectNotice`). A project has no description here. The notice holds "Delete the sample project",
+  the only button that deletes a project: for every other one, deleting stays the API's.
+- **It leaves nothing behind.** It has a team of its own, because a cycle belongs to a team and may overlap no
+  other of its cycles. The purge after 30 days takes the team too, unless another project was put into it.
+  `Project.isSample` is written when the project is made and never changed; a trigger holds that, because the
+  purge trusts it. Its items count neither as first steps nor as the first item, and a new work item starts in
+  a real project before the sample.
+- **The page's body** is written by hand as the editor would store it, because a route may not load the editor.
+  `tests/unit/pm-sample-project-page.test.ts` holds it to the collaboration server's own projection, and
+  `tests/guards/pm-page-content-write-seam.test.ts` says that no other page starts with a body.
+- **The metric** `business.pm.first_item` counts a workspace once, by the time from the grant (or from the day
+  the workspace was made, where that is later) in four ranges, and by whether the item was made here or came
+  with an import. It names nobody (`docs/observability/06-business-kpis.md`).
+- **One migration** (`20270302110000_pm_first_steps`): a column with a constant default, a table and a
+  trigger. The previous release runs beside it.
+- **Not in it.** After a person closes the card, nothing offers them the sample project again, and an end
+  cannot be taken back. Nobody but the person sees that they closed it.
+
 As built (6.3b, the delegate where people work):
 
 - **On the item's page.** "Delegate" stands beside the assignee: whoever may hand work over picks

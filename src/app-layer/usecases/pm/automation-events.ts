@@ -33,7 +33,20 @@ import { enqueueAutomationEvents } from './automation-enqueue';
 /** What each open transaction has said so far, by its client. */
 const GATHERED = new WeakMap<object, NewAutomationEvent[]>();
 
+/** The transactions that say nothing ({@link sayNothing}). */
+const SILENT = new WeakSet<object>();
+
+/**
+ * What this transaction does is nobody's news: no rule acts on it and no webhook
+ * tells another system of it. For the making of the sample project (8.2), whose
+ * items are examples, not work that arrived.
+ */
+export function sayNothing(db: PrismaTx): void {
+    SILENT.add(db);
+}
+
 function gather(db: PrismaTx, ctx: RequestContext, event: NewAutomationEvent): void {
+    if (SILENT.has(db)) return;
     const known = GATHERED.get(db);
     if (known) {
         known.push(event);

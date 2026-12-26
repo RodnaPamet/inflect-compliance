@@ -2185,14 +2185,14 @@ export class WorkItemRepository {
         const [rates] = await db.$queryRaw<Array<{ rows: string | null }>>`
             SELECT jsonb_agg(to_jsonb(r))::text AS "rows" FROM pm."BillableRate" r WHERE r."tenantId" = ${ctx.tenantId} AND r."projectId" = ${projectId}`;
         const [row] = await db.$queryRaw<
-            Array<{ id: string; name: string; keyPrefix: string; version: number; archivedAt: Date | null; deletedAt: Date; deletedByUserId: string | null; createdAt: Date }>
+            Array<{ id: string; name: string; keyPrefix: string; isSample: boolean; version: number; archivedAt: Date | null; deletedAt: Date; deletedByUserId: string | null; createdAt: Date }>
         >`DELETE FROM pm."Project"
            WHERE "id" = ${projectId} AND "tenantId" = ${ctx.tenantId} AND "deletedAt" < ${before} AND "purgedAt" IS NULL
-          RETURNING "id", "name", "keyPrefix", "version", "archivedAt", "deletedAt", "deletedByUserId", "createdAt"`;
+          RETURNING "id", "name", "keyPrefix", "isSample", "version", "archivedAt", "deletedAt", "deletedByUserId", "createdAt"`;
         if (!row) return 0;
         await db.$executeRaw`
-            INSERT INTO pm."Project" ("id", "tenantId", "teamId", "name", "keyPrefix", "version", "archivedAt", "deletedAt", "deletedByUserId", "purgedAt", "createdAt", "updatedAt")
-            VALUES (${row.id}, ${ctx.tenantId}, NULL, ${row.name}, ${row.keyPrefix}, ${row.version + 1}, ${row.archivedAt}, ${row.deletedAt}, ${row.deletedByUserId}, ${now}, ${row.createdAt}, ${now})`;
+            INSERT INTO pm."Project" ("id", "tenantId", "teamId", "name", "keyPrefix", "isSample", "version", "archivedAt", "deletedAt", "deletedByUserId", "purgedAt", "createdAt", "updatedAt")
+            VALUES (${row.id}, ${ctx.tenantId}, NULL, ${row.name}, ${row.keyPrefix}, ${row.isSample}, ${row.version + 1}, ${row.archivedAt}, ${row.deletedAt}, ${row.deletedByUserId}, ${now}, ${row.createdAt}, ${now})`;
         if (rates?.rows) {
             await db.$executeRaw`INSERT INTO pm."BillableRate" SELECT * FROM jsonb_populate_recordset(NULL::pm."BillableRate", ${rates.rows}::jsonb)`;
         }

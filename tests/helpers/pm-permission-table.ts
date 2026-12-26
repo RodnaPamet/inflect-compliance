@@ -102,6 +102,7 @@ const ROUTES_BY_KEY: Readonly<Record<string, readonly string[]>> = {
         'POST inbox/mark-all-read',
         'GET inbox/unread-count',
         'GET PUT notification-preferences',
+        'POST first-steps/close',
         'GET v1/workspace',
     ],
     'pm.export': [
@@ -144,6 +145,7 @@ const ROUTES_BY_KEY: Readonly<Record<string, readonly string[]>> = {
         'POST recipient-lists/[listId]/archive',
         'PUT PATCH recipient-lists/[listId]/members',
         'POST search-index/rebuild',
+        'POST sample-project',
         'POST teams',
         'PATCH DELETE teams/[teamId]',
         'POST teams/[teamId]/workflow-states',

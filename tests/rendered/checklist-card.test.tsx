@@ -10,6 +10,10 @@
  *   5. Done steps do NOT render their CTA (already complete).
  *   6. When every step is done, the card collapses to a success state
  *      and steps disappear (replaced by the completed-label).
+ *   7. A CTA with an `href` is a link, not a button.
+ *   8. Every word can be the caller's: the count, and what is read out
+ *      after a done step; and the title's level, a control beside the
+ *      count and what stands under the steps are theirs too.
  */
 import * as React from 'react';
 import { render, screen } from '@testing-library/react';
@@ -97,5 +101,41 @@ describe('ChecklistCard', () => {
         expect(
             screen.getByText('Five steps to your first audit.'),
         ).toBeInTheDocument();
+    });
+
+    test('a CTA that names an href is a link to it, and one that does not is a button', () => {
+        const onClick = jest.fn();
+        render(
+            <ChecklistCard
+                title="Get started"
+                steps={makeSteps([
+                    { action: { label: 'Open', href: '/t/acme/frameworks' } },
+                    { action: { label: 'Add', onClick } },
+                ])}
+            />,
+        );
+        expect(screen.getByRole('link', { name: 'Open' })).toHaveAttribute('href', '/t/acme/frameworks');
+        screen.getByRole('button', { name: 'Add' }).click();
+        expect(onClick).toHaveBeenCalledTimes(1);
+    });
+
+    test('a caller gives its own words, heading level, control and footer', () => {
+        render(
+            <ChecklistCard
+                title="Първи стъпки"
+                headingAs="h2"
+                steps={makeSteps([{ done: true }])}
+                progressLabel="1 от 3"
+                doneLabel="(готово)"
+                headerAction={<button type="button">Затвори</button>}
+                footer={<p>Още нещо</p>}
+            />,
+        );
+        expect(screen.getByRole('heading', { level: 2, name: 'Първи стъпки' })).toBeInTheDocument();
+        expect(screen.getByTestId('checklist-card-progress')).toHaveTextContent(/^1 от 3$/);
+        expect(screen.getByTestId('checklist-card-step-a')).toHaveTextContent('Install a framework (готово)');
+        expect(screen.getByTestId('checklist-card-step-b')).not.toHaveTextContent('(готово)');
+        expect(screen.getByRole('button', { name: 'Затвори' })).toBeInTheDocument();
+        expect(screen.getByText('Още нещо')).toBeInTheDocument();
     });
 });

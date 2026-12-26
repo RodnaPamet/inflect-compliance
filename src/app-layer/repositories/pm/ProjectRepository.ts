@@ -19,6 +19,8 @@ import { projectRowVisibilityWhere, projectVisibilityArgs, type ProjectVisibilit
 import { projectNotices } from './work-item-notices';
 
 export const PROJECT_LIST_TAKE = 200;
+/** How many prefixes alike are read to find a free one: far above the samples one workspace makes. */
+const PREFIXES_TAKE = 5_000;
 
 export const projectSelect = {
     id: true,
@@ -28,6 +30,7 @@ export const projectSelect = {
     initiativeId: true,
     dueDate: true,
     timeBillableByDefault: true,
+    isSample: true,
     version: true,
     archivedAt: true,
     deletedAt: true,
@@ -192,6 +195,44 @@ export class ProjectRepository {
         return row !== null;
     }
 
+    /** Whether the workspace has a sample project that is not deleted, archived or not, whoever asks (8.2). */
+    static async hasSample(db: PrismaTx, ctx: RequestContext): Promise<boolean> {
+        return (await db.project.findFirst({ where: { tenantId: ctx.tenantId, isSample: true, deletedAt: null }, select: { id: true } })) !== null;
+    }
+
+    /** The team a sample project was made with; null for any other project (8.2). */
+    static async sampleTeamOf(db: PrismaTx, ctx: RequestContext, projectId: string): Promise<string | null> {
+        const row = await db.project.findFirst({ where: { id: projectId, tenantId: ctx.tenantId, isSample: true }, select: { teamId: true } });
+        return row?.teamId ?? null;
+    }
+
+    /**
+     * A purged sample leaves no count of its items (8.2). A sequence outlives its
+     * project so that no number is written twice, and with the project's row goes
+     * the word that it was a sample; `hasNumberedItems` would then take the
+     * examples for the workspace's work. The prefix stays spent, so the numbers
+     * cannot come again.
+     */
+    static async forgetSampleNumbers(db: PrismaTx, ctx: RequestContext, projectId: string): Promise<void> {
+        await db.projectKeySequence.updateMany({ where: { projectId, tenantId: ctx.tenantId }, data: { lastValue: 0 } });
+    }
+
+    /** Whether a work item was ever numbered in a project other than `exceptProjectId`, purged ones included; a sample's do not count (8.2). */
+    static async hasNumberedItems(db: PrismaTx, ctx: RequestContext, exceptProjectId: string): Promise<boolean> {
+        const [row] = await db.$queryRaw<Array<{ found: boolean }>>`
+            SELECT EXISTS (SELECT 1 FROM pm."ProjectKeySequence" s
+                             LEFT JOIN pm."Project" p ON p."id" = s."projectId" AND p."tenantId" = s."tenantId"
+                            WHERE s."tenantId" = ${ctx.tenantId} AND s."projectId" <> ${exceptProjectId} AND s."lastValue" > 0
+                              AND p."isSample" IS NOT TRUE) AS "found"`;
+        return row!.found;
+    }
+
+    /** Every prefix the workspace has held that begins with `start`, at most `PREFIXES_TAKE`. */
+    static async prefixesFrom(db: PrismaTx, ctx: RequestContext, start: string): Promise<string[]> {
+        const rows = await db.projectKeyPrefix.findMany({ where: { tenantId: ctx.tenantId, prefix: { startsWith: start } }, take: PREFIXES_TAKE, select: { prefix: true } });
+        return rows.map((r) => r.prefix);
+    }
+
     /** The project a prefix (current or retired) belongs to. */
     static async projectIdForPrefix(db: PrismaTx, ctx: RequestContext, prefix: string) {
         return db.projectKeyPrefix.findUnique({
@@ -201,9 +242,9 @@ export class ProjectRepository {
     }
 
     /** A project with its first prefix and an empty key sequence, in the caller's transaction. */
-    static async create(db: PrismaTx, ctx: RequestContext, data: { teamId: string; name: string; keyPrefix: string; dueDate?: Date | null; initiativeId?: string | null }) {
+    static async create(db: PrismaTx, ctx: RequestContext, data: { teamId: string; name: string; keyPrefix: string; dueDate?: Date | null; initiativeId?: string | null; isSample?: boolean }) {
         const project = await db.project.create({
-            data: { tenantId: ctx.tenantId, teamId: data.teamId, name: data.name, keyPrefix: data.keyPrefix, dueDate: data.dueDate ?? null, initiativeId: data.initiativeId ?? null },
+            data: { tenantId: ctx.tenantId, teamId: data.teamId, name: data.name, keyPrefix: data.keyPrefix, dueDate: data.dueDate ?? null, initiativeId: data.initiativeId ?? null, isSample: data.isSample ?? false },
             select: projectSelect,
         });
         await db.projectKeyPrefix.create({ data: { tenantId: ctx.tenantId, prefix: data.keyPrefix, projectId: project.id } });

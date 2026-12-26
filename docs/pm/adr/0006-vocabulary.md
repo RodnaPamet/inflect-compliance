@@ -657,3 +657,5 @@ A new concept of the module gets a row here before its first model or label.
 | Proposal's result | What approving an agent's proposal made in the module. | `PmProposalResult` | Not shown as a noun |
 | Knowledge source | One text of the module that search by meaning may find. | `KnowledgeSource` | Not shown as a noun |
 | Automation event | An event kept until the rules that listen to it have run. | `AutomationEvent` | Not shown as a noun |
+| First steps | What a new workspace usually needs first, on My Work: a project, a work item, people, an import, a view. Each is done when the thing exists. | The end of them for one person: `FirstStepsEnd` | First steps |
+| Sample project | A small project that shows how work is kept here, made when somebody asks for it and deleted like any other. | `Project.isSample` | Sample project |
