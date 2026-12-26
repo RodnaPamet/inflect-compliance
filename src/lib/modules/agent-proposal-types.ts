@@ -54,6 +54,17 @@ export interface ModuleProposalAction<Item = unknown, Stored extends Record<stri
      * Absent: offered.
      */
     readonly offered?: false;
+    /**
+     * A skill of the module's own (`skills/<m>-<name>`) this tool stands behind:
+     * it is offered only while the skill's evaluation record passes the mount
+     * gate for the skill's exact text (Islestone module 6.6e;
+     * `src/lib/mcp/mount-gated-tools.ts`). Until then nobody is offered it,
+     * granted it or can call it, and committing the record opens it, with no
+     * change here. Of the two marks each closes the tool by itself: `offered`
+     * waits for a release, this for evidence. A proposal already queued is read
+     * and decided whatever the record says.
+     */
+    readonly behindSkill?: string;
     /** What the model is told the tool does, and the shape of an item. */
     readonly description: string;
     /** The record, as the tool's input and result name it ("CRM follow-up task"). */
