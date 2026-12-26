@@ -236,7 +236,8 @@ describe('canViewAvatar — shared-tenant audience gate', () => {
         // load-bearing: drop `status` on either side and a removed
         // employee keeps reading their ex-colleagues' avatars; drop
         // `deletedAt` and a soft-deleted tenant still grants an
-        // audience; widen either userId and the gate is gone.
+        // audience; widen either userId and the gate is gone; drop the
+        // roles and a guest of one project reads the pictures of a workspace.
         expect(mockMembershipFindFirst).toHaveBeenCalledWith({
             where: {
                 userId: 'subject',
@@ -244,7 +245,7 @@ describe('canViewAvatar — shared-tenant audience gate', () => {
                 tenant: {
                     deletedAt: null,
                     memberships: {
-                        some: { userId: 'viewer', status: 'ACTIVE' },
+                        some: { userId: 'viewer', status: 'ACTIVE', role: { notIn: ['EXTERNAL_AUDITOR', 'CLIENT', 'PROJECT_GUEST'] } },
                     },
                 },
             },

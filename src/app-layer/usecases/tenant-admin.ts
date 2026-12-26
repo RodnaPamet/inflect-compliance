@@ -36,6 +36,7 @@ import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
 import { notFound, badRequest, forbidden, ConflictError } from '@/lib/errors/types';
 import { getPermissionsForRole } from '@/lib/permissions';
 import { announceAccessChange } from '@/lib/modules/access-changes';
+import { loadGuestInvites } from '@/lib/modules/guest-invites';
 import type { Role } from '@prisma/client';
 import {
     BUILT_IN_SCOPE_REFUSAL,
@@ -55,7 +56,7 @@ import {
     writeCustomRoleInTx,
 } from './custom-roles';
 import { lockTenantOwners } from './tenant-owner-lock';
-import { runAfterMemberRemoved, runMemberRemovalHooks } from './member-removal-hooks';
+import { runAfterMemberRemoved, runMemberRemovalHooks, type AfterRemovalWork } from './member-removal-hooks';
 import { lockAuditorIndependence } from './auditor-independence';
 import {
     clearStandingInTx,
@@ -128,9 +129,14 @@ export async function listTenantMembers(ctx: RequestContext) {
     } catch {
         counts = {};
     }
+    // Where a guest of a project is one (module map, 8.4g): the module's rows, asked
+    // through its hook, and only in a workspace that has guests.
+    const guests = memberships.filter((m) => m.role === 'PROJECT_GUEST').map((m) => m.userId);
+    const places = guests.length > 0 ? await (await loadGuestInvites()).places(ctx.tenantId, guests) : null;
     return memberships.map((m) => ({
         ...m,
         activeSessionCount: counts[m.userId] ?? 0,
+        ...(m.role === 'PROJECT_GUEST' ? { guestProjects: places?.get(m.userId) ?? 0 } : {}),
     }));
 }
 
@@ -696,49 +702,91 @@ export async function removeTenantMember(
             await assertNotLastActiveAdmin(db, ctx, 'Cannot remove the last admin. Promote another member first.');
         }
 
-        // Each module's rows naming the person are cleared, around the
-        // membership's row lock, before the delete (P8; `member-removal-hooks.ts`).
-        const left = await runMemberRemovalHooks(db, ctx, {
-            tenantId: ctx.tenantId,
-            userId: membership.userId,
-            membershipId: membership.id,
-        });
-
-        // Deleting the row takes what was given to it; the audit row says what.
-        const ended = await readStandingInTx(db, { tenantId: ctx.tenantId, userId: membership.userId });
-
-        await db.tenantMembership.delete({
-            where: { id: input.membershipId },
-        });
-
-        await logEvent(db, ctx, {
-            action: 'MEMBER_REMOVED',
-            entityType: 'TenantMembership',
-            entityId: membership.id,
-            // By id only (#5950): `targetUserId` below names the person.
-            details: 'Removed member',
-            // `logEvent` validates detailsJson.category against the 6-value
-            // AuditDetailsJsonSchema enum — a hard delete is `entity_lifecycle`
-            // + operation:'delete' (NOT the 'membership' category, which is
-            // only accepted by the lower-level appendAuditEntry path).
-            detailsJson: {
-                category: 'entity_lifecycle',
-                entityName: 'TenantMembership',
-                operation: 'delete',
-                event: 'member_removed',
-                // The person, by id (#5940): the membership row this names is
-                // deleted, so without it nothing ties the removal to them.
-                targetUserId: membership.userId,
-                ...standingClearedDetails(ended[0]),
-            },
-        });
-        await reportAuditorsOfEndedMembersInTx(db, ctx, ended);
+        const left = await deleteMembershipInTx(db, ctx, membership);
 
         return { removed: { id: membership.id, userId: membership.userId }, left };
     });
+    await tellMembershipDeleted(ctx, removed, left);
+    return removed;
+}
+
+/**
+ * End the membership of a project's guest, because they are in no project any more
+ * (module map, 8.4g; through `usecases/module-guests.ts`).
+ *
+ * The one act on a membership that does not ask `admin.members`: whoever may let a guest
+ * into a project may also end the last of it. So it ends a guest's membership and no
+ * other, and `stillEnds`, which the module's use case hands in, is asked inside the
+ * transaction, before anything is written: it throws where they are in another project
+ * now, and what it answers comes back. `ended` writes the module's own audit entry beside
+ * this one's. All of the rest is what removing them on the Members page does.
+ */
+export async function endGuestMembership<T>(
+    ctx: RequestContext,
+    userId: string,
+    module: { stillEnds(db: PrismaTx): Promise<T>; ended(db: PrismaTx, answer: T): Promise<void> },
+): Promise<T> {
+    if (!ctx.appPermissions.pm_projects.manage_members) {
+        throw forbidden('You may not end the access of a guest.');
+    }
+    const { removed, left, answer } = await runInTenantContext(ctx, async (db) => {
+        const answer = await module.stillEnds(db);
+        const membership = await db.tenantMembership.findFirst({ where: { tenantId: ctx.tenantId, userId, role: { equals: 'PROJECT_GUEST' } }, select: { id: true, userId: true } });
+        if (!membership) throw notFound('Membership not found.');
+        const left = await deleteMembershipInTx(db, ctx, membership);
+        await module.ended(db, answer);
+        return { removed: membership, left, answer };
+    });
+    await tellMembershipDeleted(ctx, removed, left);
+    return answer;
+}
+
+/** Delete a membership whose end has been decided: what the modules hold of the person first, then the row, and the audit entry that says what went with it. */
+async function deleteMembershipInTx(db: PrismaTx, ctx: RequestContext, membership: { id: string; userId: string }): Promise<AfterRemovalWork[]> {
+    // Each module's rows naming the person are cleared, around the
+    // membership's row lock, before the delete (P8; `member-removal-hooks.ts`).
+    const left = await runMemberRemovalHooks(db, ctx, {
+        tenantId: ctx.tenantId,
+        userId: membership.userId,
+        membershipId: membership.id,
+    });
+
+    // Deleting the row takes what was given to it; the audit row says what.
+    const ended = await readStandingInTx(db, { tenantId: ctx.tenantId, userId: membership.userId });
+
+    await db.tenantMembership.delete({
+        where: { id: membership.id },
+    });
+
+    await logEvent(db, ctx, {
+        action: 'MEMBER_REMOVED',
+        entityType: 'TenantMembership',
+        entityId: membership.id,
+        // By id only (#5950): `targetUserId` below names the person.
+        details: 'Removed member',
+        // `logEvent` validates detailsJson.category against the 6-value
+        // AuditDetailsJsonSchema enum — a hard delete is `entity_lifecycle`
+        // + operation:'delete' (NOT the 'membership' category, which is
+        // only accepted by the lower-level appendAuditEntry path).
+        detailsJson: {
+            category: 'entity_lifecycle',
+            entityName: 'TenantMembership',
+            operation: 'delete',
+            event: 'member_removed',
+            // The person, by id (#5940): the membership row this names is
+            // deleted, so without it nothing ties the removal to them.
+            targetUserId: membership.userId,
+            ...standingClearedDetails(ended[0]),
+        },
+    });
+    await reportAuditorsOfEndedMembersInTx(db, ctx, ended);
+    return left;
+}
+
+/** After the commit of such an end. */
+async function tellMembershipDeleted(ctx: RequestContext, removed: { id: string; userId: string }, left: AfterRemovalWork[]): Promise<void> {
     await announceAccessChange(ctx.tenantId, [removed.userId]);
     await runAfterMemberRemoved(ctx, { tenantId: ctx.tenantId, userId: removed.userId, membershipId: removed.id }, left);
-    return removed;
 }
 
 // ─── Tenant Admin Settings ───
