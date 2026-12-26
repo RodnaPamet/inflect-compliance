@@ -2024,6 +2024,11 @@ model TenantIdentityProvider {
 /// their tenant-membership role. `priority` breaks ties when a user is in
 /// several mapped groups (higher wins). OWNER is intentionally not a permitted
 /// target — ownership stays manually granted (see the Zod schema).
+///
+/// `pmRole` is the role the group also gives in the PM module (Islestone, part
+/// 8.3b): ADMIN, MEMBER or VIEWER, by a CHECK, never OWNER or GUEST; null, the
+/// group says nothing about the module. It is decided on its own, by the
+/// highest-priority group that names one (`usecases/module-roles-from-groups.ts`).
 model TenantEntraGroupMapping {
   id              String   @id @default(cuid())
   tenantId        String
@@ -2032,6 +2037,8 @@ model TenantEntraGroupMapping {
   /// Cached Graph display name, for the admin UI only (never load-bearing).
   aadGroupName    String?
   role            Role
+  /// Text with a CHECK, as `TenantModuleRole.role` is.
+  pmRole          String?
   /// Higher wins when a user matches multiple mappings.
   priority        Int      @default(0)
   createdByUserId String?

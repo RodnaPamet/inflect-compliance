@@ -42,6 +42,7 @@ import {
 import { GRANTED_MODULE_MANIFESTS } from '@/lib/modules/registry';
 import { GRANTED_MODULES } from '@/lib/modules/gate';
 import { TENANT_ROLES } from '@/lib/roles';
+import { SCIM_GROUP_PM_ROLES } from '@/lib/scim/roles';
 
 const PM_DOMAINS = Object.keys(PM_PERMISSION_SCHEMA);
 const asRecord = (set: PermissionSet) => set as unknown as Record<string, Record<string, boolean>>;
@@ -67,6 +68,24 @@ describe('the layer is declared once', () => {
         for (const d of PM_DOMAINS) expect(PERMISSION_SCHEMA[d as keyof PermissionSet]).toEqual(PM_PERMISSION_SCHEMA[d as keyof typeof PM_PERMISSION_SCHEMA]);
         for (const d of ['controls', 'tasks', 'crm', 'erp', 'admin']) expect(layerOfPermissionDomain(d)).toBeNull();
         expect(layerOfPermissionDomain('pm_projects')).toBe(PM_ROLE_LAYER);
+    });
+});
+
+describe('what a directory group may give (part 8.3b)', () => {
+    it("is every role a person may be given but the module's owner, each holding all the next holds", () => {
+        const { groupRoles, assignableRoles, roles } = PM_ROLE_LAYER;
+        expect(groupRoles).toEqual(assignableRoles.filter((r) => r !== roles[0]));
+        // The tie between two groups goes to the first, so it must take nothing away.
+        groupRoles.slice(1).forEach((role, i) => {
+            const more = pmKeysHeld(PM_ROLE_LAYER.permissionsForRole(groupRoles[i]) as unknown as PermissionSet);
+            const less = pmKeysHeld(PM_ROLE_LAYER.permissionsForRole(role) as unknown as PermissionSet);
+            expect(less.length).toBeGreaterThan(0);
+            expect(less.filter((key) => !more.includes(key))).toEqual([]);
+        });
+    });
+
+    it("a SCIM push gives those but the module's Admin", () => {
+        expect(SCIM_GROUP_PM_ROLES).toEqual(PM_ROLE_LAYER.groupRoles.filter((r) => r !== 'ADMIN'));
     });
 });
 

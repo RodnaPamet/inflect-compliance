@@ -840,6 +840,9 @@ person's rows in that transaction (`usecases/membership-standing.ts`), and the
 act's audit row names them. A person who returns has the default from their
 inflect role (decision 817) until somebody gives them a role again.
 
+A directory group can give a role too, never the module's OWNER or a GUEST, and
+never over one a person gave (`setModuleRoleFromGroupInTx`; "As built (8.3b …)").
+
 As built (P5):
 - The body is `{ module, role, version }`. `role: null` removes the row, so the
   member takes the default again (decision 817). `version` is the row's version
@@ -7198,6 +7201,46 @@ As built (8.2, the first steps, a sample project and the time to the first item)
   trigger. The previous release runs beside it.
 - **Not in it.** After a person closes the card, nothing offers them the sample project again, and an end
   cannot be taken back. Nobody but the person sees that they closed it.
+
+As built (8.3b, a role in the module from a directory group), 2026-12-26:
+
+- **What it is.** A group mapping on the Microsoft Entra page names, beside the workspace role, a role in
+  Islestone: Admin, Member, Viewer or none. The page shows it where the workspace holds the module, in the
+  add row and as a picker on each mapping, with the rule in words above the list.
+- **The rule** (`usecases/module-roles-from-groups.ts`). Of a person's groups that name a role, the highest
+  priority decides, and at the same priority the role that may do more. It is decided apart from the
+  workspace role: a group that names none says nothing about it. Somebody whose groups name none any more
+  has the default of their workspace role again (decision 817). A role given by hand stands; set back to
+  "Default" on the members page, the groups decide again.
+- **Otherwise than the workspace role,** which the last matching group leaves behind when somebody leaves it,
+  and which a mapping sets over a choice made by hand. Here what a group gave goes with the group, because the
+  default is always there to fall back on, and an exception an Owner made for one person is not undone at
+  the next sign-in.
+- **Never the module's OWNER or a GUEST**: the schema, the writer and a CHECK on each of the two tables. The
+  workspace's OWNER and the confined roles are not asked about.
+- **Who gave a role** is `TenantModuleRole.groupVersion`, the `version` a group's write made. The role is a
+  group's while the two are equal. This is the second column the plan did not have: without it nobody could
+  tell a role to take back from one to leave alone.
+- **When.** At a Microsoft sign-in from the workspace's own directory and allowed domains, once every group
+  was read; where nothing is mapped it costs one read. And at a SCIM push, at once, under two limits: a push
+  knows only the groups the provider pushes, so it decides nothing while another mapped group exists that
+  it does not push; and it never gives the module's ADMIN (`SCIM_GROUP_PM_ROLES`), nor touches a workspace
+  admin, because whoever holds the SCIM token can push a group of any id.
+- **Who maps.** `admin.manage` for the page, and for whatever changes what such a mapping gives the members
+  page's rule (decision 818): `admin.members` and a person. To name a role the workspace must hold the module.
+- **One writer still.** `module-roles.ts` writes both kinds through one conditional write; the census test
+  names the callers of each. Every change is `MEMBER_MODULE_ROLE_CHANGED`, with the groups that decided it.
+- **One release, not two** (migration `20270302120000_module_role_from_directory_group`, two nullable
+  columns and two CHECKs). An older container beside this one reads neither column: it gives no role from a
+  group, which the next sign-in on a new one mends, and a role it writes by hand raises `version` and leaves
+  `groupVersion` behind, so it counts as a person's. A test writes what that container writes.
+- **Limits.** A mapping always gives a workspace role as well, so a group made only for Islestone needs a low
+  priority. Making the workspace role optional would be a value the older release cannot read. Nothing
+  changes between sign-ins without SCIM. The members page does not say which roles a group gave; the audit
+  log does.
+- **Tests.** `tests/integration/module-role-from-groups.test.ts`, `tests/unit/entra-module-role-sync.test.ts`,
+  `entra-role-mapping.test.ts` and `module-role-layer.test.ts`,
+  `tests/rendered/entra-group-mappings-module-role.test.tsx`.
 
 As built (6.3b, the delegate where people work):
 

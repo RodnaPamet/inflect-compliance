@@ -1039,6 +1039,17 @@ export const authOptions: NextAuthOptions = {
                             for (const { tenantId, result } of results) {
                                 applyEntraSyncToToken(token, tenantId, result);
                             }
+                            // The same groups may give a role in a module
+                            // (Islestone, 8.3b), after the workspace role and
+                            // apart from it: this never throws.
+                            const { syncModuleRolesAtSignIn } = await import('@/lib/auth/entra-module-role-sync');
+                            await syncModuleRolesAtSignIn({
+                                userId: token.userId,
+                                aadGroups: groups,
+                                aadGroupsComplete: complete,
+                                signInDirectoryId: typeof tid === 'string' ? tid : null,
+                                signInEmail: user.email ?? null,
+                            });
                         } catch (err) {
                             edgeLogger.error('Entra group role-sync failed', {
                                 component: 'entra',
