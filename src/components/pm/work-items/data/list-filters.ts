@@ -11,6 +11,7 @@
  * decide on the client (free text, due windows, watching, reviewers, an agent's question), in which case the
  * row keeps its place and the next revalidation settles it.
  */
+import { waitingOnKeyOf } from '@/lib/pm/firms/firm';
 import type { WorkItemRow } from '@/lib/pm/work-items/types';
 
 /** Comma-separated values, as the filter system and the API both spell them. */
@@ -32,7 +33,7 @@ export interface WorkItemListFilters {
     goalId?: string;
     /** Initiative ids (A16c): the server resolves their projects. */
     initiativeId?: string;
-    /** Member ids an item waits on, `none` (nobody) (A10a) and `me` (the caller, A12a). */
+    /** Whom an item waits on: member ids, `firm:<id>` (8.4h), `none` (nobody) (A10a) and `me` (the caller, A12a). */
     waitingOnId?: string;
     /** Member ids and `me` (A13d): items whose open review step still asks them. Reviewers are not on the row, so the client never decides it. */
     reviewerId?: string;
@@ -143,7 +144,7 @@ export function rowBelongs(filters: WorkItemListFilters, row: WorkItemRow): 'yes
         // `current` names cycles only the server resolves: undecided here.
         f.cycleId && !f.cycleId.split(',').includes('current') ? inList(f.cycleId, row.cycleId ?? null) : undefined,
         inList(f.milestoneId, row.milestoneId ?? null),
-        f.waitingOnId && !waitsOnMe(f) ? inList(f.waitingOnId, row.waitingOnUserId ?? null) : undefined,
+        f.waitingOnId && !waitsOnMe(f) ? inList(f.waitingOnId, waitingOnKeyOf(row)) : undefined,
         delegateMatches(f.delegate, row.delegate),
         f.labelId ? f.labelId.split(',').some((id) => row.labelIds.includes(id)) : undefined,
     ];
