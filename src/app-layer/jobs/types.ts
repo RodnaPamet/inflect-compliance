@@ -1202,6 +1202,8 @@ export interface JobPayloadMap {
     'agent-365-telemetry-export': Agent365TelemetryExportPayload;
     'agent-365-message-reply': Agent365MessageReplyPayload;
     'module-agent-run-results': ModuleAgentRunResultsPayload;
+    /** Islestone module 9.1: the PM module's last whole week over the deployment, as numbers. */
+    'module-weekly-numbers': Record<string, never>;
     'rule-chain-dispatch': RuleChainDispatchPayload;
     'subflow-dispatch': SubflowDispatchPayload;
     'agent-invoke-dispatch': AgentInvokeDispatchPayload;
@@ -2101,6 +2103,14 @@ export const JOB_DEFAULTS: Record<JobName, {
         backoff: { type: 'fixed', delay: 0 },
         removeOnComplete: 100,
         removeOnFail: 500,
+    },
+    // Tried again: a count writes nothing but the metrics, and a second one of
+    // the same week sets the same numbers. The next would be a week away.
+    'module-weekly-numbers': {
+        attempts: 3,
+        backoff: { type: 'exponential', delay: 60_000 },
+        removeOnComplete: 10,
+        removeOnFail: 50,
     },
     // One attempt, as the replies above: each request keeps its own attempt
     // count and back-off in its row, and the next sweep is the retry.
