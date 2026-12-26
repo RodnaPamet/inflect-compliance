@@ -4,8 +4,9 @@
  * of `assistant.ts`, and light for the same reason: the sheet loads it.
  */
 import { formatKey, isValidKeyPrefix, parseKey } from '@/app-layer/domain/pm/work-item-key';
+import { readListAddress } from '@/lib/pm/work-items/list-address';
 
-import type { ModuleAnswerView, ModuleSeenRecord } from '../assistant-types';
+import type { ModuleAnswerView, ModuleSeenRecord, ModuleShownList } from '../assistant-types';
 
 /** An id as the module's tables write it, or one of the words a filter reads in its place. */
 const ids = (...words: string[]): RegExp => new RegExp(`^(?:${['c[a-z0-9]{24}', ...words].join('|')})$`);
@@ -46,6 +47,7 @@ const RECORDS: Readonly<Record<string, (result: Fields) => ModuleSeenRecord[]>> 
     // Passages: a page is linked where the answer names it, and not as one that was read.
     pm_find_related: (r) => listOf(r.hits).flatMap((h) => (h.type === 'workItem' ? item(h.id, h.key) : h.type === 'page' ? page(h.id, h.title) : [])),
     pm_list_work_items: (r) => listOf(r.items).flatMap((i) => item(i.id, i.key)),
+    pm_show_list: (r) => listOf(r.first).flatMap((i) => item(i.id, i.key)),
     pm_get_work_item: (r) => [
         ...item(r.id, r.key),
         ...listOf(fieldsOf(r.subItems).items).flatMap((i) => item(i.id, i.key)),
@@ -124,6 +126,15 @@ export function listPage(args: Fields, seen: readonly ModuleSeenRecord[]): strin
     }
     const query = filters.toString();
     return query === '' ? path : `${path}?${query}`;
+}
+
+const textsOf = (value: unknown): string[] => (Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string') : []);
+
+/** The list one result of `pm_show_list` shows (7.3). The address is read back, so only one the list's page takes goes to the browser. */
+export function shownList(result: unknown): ModuleShownList | null {
+    const { shown, page: path, leftOut, notes } = fieldsOf(result);
+    if (shown !== true || typeof path !== 'string' || readListAddress(path) === null) return null;
+    return { path, leftOut: textsOf(leftOut), notes: listOf(notes).flatMap((n) => textsOf([n.code])) };
 }
 
 /** What an answer about figures is over (`AnswerScope`): the ids of each kind, or `null` where one is not an id. */
