@@ -10,6 +10,8 @@
  * with Tiptap's own undo; `@` picks a person (`./person-suggestion.ts`);
  * `Mod-Enter` submits. An agent stands only in the text the caller lets hold it
  * (`agents`, 6.3d): one pasted into any other is left out, as the server would.
+ * A new comment that may ask one (`onAgentsWanted`) offers them after the people,
+ * while its text names none.
  * Its value is the editor's JSON document, which the server validates and
  * sanitises. The caller gives a new `key` to start it over.
  *
@@ -26,10 +28,11 @@ import { Card } from '@/components/ui/card';
 import type { ItemTextDocument } from '@/lib/pm/item-text';
 import { AgentMention, itemTextSchemaExtensions, PersonMention } from '@/lib/pm/item-text-schema';
 import { isAllowedPageUri } from '@/lib/pm/link-uri';
+import { agentIdsOf } from '@/lib/pm/mention-token';
 
 import { ITEM_TEXT_CLASS, PERSON_CHIP_CLASS } from './item-text-styles';
 import { PersonPickList } from './PersonPickList';
-import { findPeople, PersonSuggestion, type PersonOption, type PersonPickState } from './person-suggestion';
+import { findPeople, PersonSuggestion, refind, type PersonOption, type PersonPickState } from './person-suggestion';
 
 export interface ItemTextEditorProps {
     id?: string;
@@ -41,8 +44,10 @@ export interface ItemTextEditorProps {
     onSubmit?: () => void;
     /** The people `@` may name; none where a text mentions nobody. */
     people: readonly PersonOption[];
-    /** The agents this text may hold (6.3d): of a comment being edited, the one it asked. */
+    /** The agents this text may hold (6.3d): of a comment being edited the one it asked, of a new one those that can be asked now. */
     agents?: readonly PersonOption[];
+    /** Given where `@` offers `agents` too: called when the person first writes an `@`, for the caller to read them then. */
+    onAgentsWanted?: () => void;
     /** The text box's accessible name. */
     label: string;
     placeholder?: string;
@@ -68,6 +73,8 @@ function DraftMention({ node }: NodeViewProps) {
 
 const DRAFTED = [PersonMention, AgentMention].map((mention) => mention.extend({ addNodeView: () => ReactNodeViewRenderer(DraftMention) }));
 
+const agentsIn = (doc: PMNode): string[] => agentIdsOf(doc.toJSON() as ItemTextDocument);
+
 /** What was pasted or dropped, without the agents the text may not hold. */
 function withoutAgents(slice: Slice, keeps: (agentId: string) => boolean): Slice {
     const kept = (content: PMFragment): PMFragment => {
@@ -81,14 +88,19 @@ function withoutAgents(slice: Slice, keeps: (agentId: string) => boolean): Slice
     return new Slice(kept(slice.content), slice.openStart, slice.openEnd);
 }
 
-export function ItemTextEditor({ id, initial, onChange, onSubmit, people, agents = NO_AGENTS, label, placeholder = '', autoFocus = false }: ItemTextEditorProps) {
+export function ItemTextEditor({ id, initial, onChange, onSubmit, people, agents = NO_AGENTS, onAgentsWanted, label, placeholder = '', autoFocus = false }: ItemTextEditorProps) {
     const listId = useId();
     const [pick, setPick] = useState<PersonPickState | null>(null);
+    const [mentioned, setMentioned] = useState(false);
+    const offersAgents = onAgentsWanted !== undefined;
     // The extensions are built once per editor; what they call changes, so they read the latest.
-    const latest = useRef({ people, agents, onChange, onSubmit });
+    const latest = useRef({ people, agents, offersAgents, onAgentsWanted, onChange, onSubmit });
     useEffect(() => {
-        latest.current = { people, agents, onChange, onSubmit };
+        latest.current = { people, agents, offersAgents, onAgentsWanted, onChange, onSubmit };
     });
+    useEffect(() => {
+        if (mentioned && offersAgents) latest.current.onAgentsWanted?.();
+    }, [mentioned, offersAgents]);
     const names = useMemo(() => ({ people: namesOf(people), agents: namesOf(agents) }), [people, agents]);
 
     const editor = useEditor({
@@ -99,8 +111,12 @@ export function ItemTextEditor({ id, initial, onChange, onSubmit, people, agents
             // eslint-disable-next-line react-hooks/refs
             PersonSuggestion.configure({
                 listId,
-                find: (query) => findPeople(latest.current.people, query),
+                find: (query, doc) => [
+                    ...findPeople(latest.current.people, query),
+                    ...(latest.current.offersAgents && agentsIn(doc).length === 0 ? findPeople(latest.current.agents, query).map((agent) => ({ ...agent, agent: true })) : []),
+                ],
                 onState: setPick,
+                onOpen: () => setMentioned(true),
             }),
         ],
         content: initial ?? undefined,
@@ -108,7 +124,11 @@ export function ItemTextEditor({ id, initial, onChange, onSubmit, people, agents
         autofocus: autoFocus ? 'end' : false,
         onUpdate: ({ editor: e }) => latest.current.onChange(e.getJSON() as ItemTextDocument),
         editorProps: {
-            transformPasted: (slice) => withoutAgents(slice, (agentId) => latest.current.agents.some((a) => a.id === agentId)),
+            // One agent a text: the one it names already, or the first pasted.
+            transformPasted: (slice, view) => {
+                let [named] = agentsIn(view.state.doc);
+                return withoutAgents(slice, (agentId) => latest.current.agents.some((a) => a.id === agentId) && (named ??= agentId) === agentId);
+            },
             // `Mod-Enter`, once however long it is held.
             handleKeyDown: (_view, event) => {
                 if (event.key !== 'Enter' || !(event.ctrlKey || event.metaKey)) return false;
@@ -124,6 +144,10 @@ export function ItemTextEditor({ id, initial, onChange, onSubmit, people, agents
             },
         },
     });
+
+    useEffect(() => {
+        if (editor && !editor.isDestroyed) refind(editor);
+    }, [editor, people, agents, offersAgents]);
 
     return (
         <NamesContext.Provider value={names}>
