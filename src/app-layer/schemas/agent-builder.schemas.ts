@@ -13,17 +13,20 @@
  */
 import { z } from 'zod';
 
-import { PROFILE_INSTRUCTIONS_MAX_CHARS, PROFILE_MAX_TOOLS, PROFILE_MAX_TURNS } from '@/lib/agentic/agent-profile';
+import { PROFILE_INSTRUCTIONS_MAX_CHARS, PROFILE_MAX_SKILLS, PROFILE_MAX_TOOLS, PROFILE_MAX_TURNS } from '@/lib/agentic/agent-profile';
 import { AGENT_TEMPLATE_TRIGGERS } from '@/lib/modules/agent-template-types';
+import { SkillRefSchema } from './agent-profile.schemas';
 import { ClassifyAiSystemSchema } from './ai-system.schemas';
 
-/** What a builder agent is told, reads with and runs on. */
+/** What a builder agent is told, taught, reads with and runs on. */
 export const BuilderBehaviourSchema = z
     .object({
         instructions: z.string().min(1).max(PROFILE_INSTRUCTIONS_MAX_CHARS),
         toolNames: z.array(z.string().min(1).max(100)).min(1).max(PROFILE_MAX_TOOLS),
         allowedTriggers: z.array(z.enum(AGENT_TEMPLATE_TRIGGERS)).min(1).max(AGENT_TEMPLATE_TRIGGERS.length),
         maxTurns: z.number().int().min(1).max(PROFILE_MAX_TURNS).optional(),
+        /** The skills the version mounts, whole; none when absent. */
+        skillRefs: z.array(SkillRefSchema).max(PROFILE_MAX_SKILLS).optional(),
     })
     .strict();
 export type BuilderBehaviourInput = z.infer<typeof BuilderBehaviourSchema>;
