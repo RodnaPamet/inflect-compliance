@@ -54,6 +54,7 @@ import { runInPmContext, runInPmReadContext } from '@/lib/pm/db-context';
 import { countedEstimate, estimateColumnOf, type EstimateColumns } from '@/lib/pm/work-items/estimate';
 import { PROJECT_TEMPLATE_CONTENT_VERSION, TEMPLATE_LIMITS, type ProjectTemplateSummary } from '@/lib/pm/work-items/templates';
 import { sanitizePlainText } from '@/lib/security/sanitize';
+import { auditWords } from './audit-words';
 import { applyTemplateChecklistsInTx, captureProjectChecklists, sanitizedTemplateChecklist } from './checklist';
 import { cycleToday } from './cycle';
 import { loadFieldSets } from './field-set';
@@ -367,6 +368,7 @@ export async function applyProjectTemplateInTx(
     const content = parseContent(template.contentJson);
     const on = cycleToday();
     const skipped: string[] = [];
+    const say = await auditWords(db, ctx, project.id);
     const audit = (action: string, entityType: string, entityId: string, details: string) =>
         logEvent(db, ctx, {
             action,
@@ -426,7 +428,7 @@ export async function applyProjectTemplateInTx(
         // guardrail-allow: n+1 — a template's fields, at most TEMPLATE_LIMITS.fields (50).
         const field = await CustomFieldRepository.createField(db, ctx, { projectId: project.id, name: f.name, type: f.type, sortKey: fieldKey, options });
         fieldIdByName.set(f.name, field.id);
-        await audit('CUSTOM_FIELD_CREATED', 'CustomField', field.id, `Created field ${f.name} in ${project.keyPrefix} from a template`);
+        await audit('CUSTOM_FIELD_CREATED', 'CustomField', field.id, `Created field ${say(f.name)} in ${project.keyPrefix} from a template`);
         counts.customFields++;
     }
 
@@ -473,7 +475,7 @@ export async function applyProjectTemplateInTx(
         const dueDate = m.dueInDays !== null ? addDays(on, m.dueInDays) : null;
         // guardrail-allow: n+1 — a template's milestones, at most TEMPLATE_LIMITS.milestones (50).
         const row = await MilestoneRepository.create(db, ctx, { projectId: project.id, name: m.name, dueDate, sortKey: milestoneKey });
-        await audit('MILESTONE_CREATED', 'Milestone', row.id, `Created milestone ${m.name} in ${project.keyPrefix} from a template`);
+        await audit('MILESTONE_CREATED', 'Milestone', row.id, `Created milestone ${say(m.name)} in ${project.keyPrefix} from a template`);
         milestoneByName.set(m.name, row.id);
         milestoneIds.push(row.id);
         counts.milestones++;
@@ -513,7 +515,7 @@ export async function applyProjectTemplateInTx(
             sortKey: templateKey,
             labelIds: labelsOf(t.labelNames),
         });
-        await audit('ITEM_TEMPLATE_CREATED', 'WorkItemTemplate', row.id, `Created item template ${t.name} in ${project.keyPrefix} from a template`);
+        await audit('ITEM_TEMPLATE_CREATED', 'WorkItemTemplate', row.id, `Created item template ${say(t.name)} in ${project.keyPrefix} from a template`);
         counts.itemTemplates++;
     }
 

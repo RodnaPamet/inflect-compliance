@@ -43,6 +43,7 @@ import { runInPmContext, runInPmReadContext } from '@/lib/pm/db-context';
 import { TEMPLATE_LIMITS } from '@/lib/pm/work-items/templates';
 import type { WorkItemPriority, WorkItemTemplateData } from '@/lib/pm/work-items/types';
 import { sanitizePlainText } from '@/lib/security/sanitize';
+import { auditWords } from './audit-words';
 import { checkCustomFieldValues } from './custom-field';
 import { cycleToday } from './cycle';
 import { itemTextFromInput, itemTextFromStored, NO_MENTIONS, type ItemTextInput } from './item-text';
@@ -292,11 +293,12 @@ export async function createWorkItemTemplate(
             sortKey,
             labelIds: labelIds ?? [],
         });
+        const say = await auditWords(db, ctx, project.id);
         await logEvent(db, ctx, {
             action: 'ITEM_TEMPLATE_CREATED',
             entityType: 'WorkItemTemplate',
             entityId: row.id,
-            details: `Created item template ${row.name} in ${project.keyPrefix}`,
+            details: `Created item template ${say(row.name)} in ${project.keyPrefix}`,
             detailsJson: { category: 'entity_lifecycle', entityName: 'WorkItemTemplate', operation: 'created', summary: 'ITEM_TEMPLATE_CREATED' },
             metadata: { projectId: project.id },
         });
@@ -343,12 +345,13 @@ export async function updateWorkItemTemplate(
                         ? 'ITEM_TEMPLATE_ARCHIVED'
                         : 'ITEM_TEMPLATE_RESTORED'
                     : 'ITEM_TEMPLATE_UPDATED';
+            const say = await auditWords(db, ctx, project.id);
             await logEvent(db, ctx, {
                 action,
                 entityType: 'WorkItemTemplate',
                 entityId: row.id,
                 // Field names only, never the description's text.
-                details: `Changed item template ${data.name ?? row.name} in ${project.keyPrefix}`,
+                details: `Changed item template ${say(data.name ?? row.name)} in ${project.keyPrefix}`,
                 detailsJson: { category: 'entity_lifecycle', entityName: 'WorkItemTemplate', operation: 'updated', changedFields },
                 metadata: { projectId: project.id, changedFields },
             });
@@ -364,11 +367,12 @@ export async function deleteWorkItemTemplate(ctx: RequestContext, projectId: str
         assertProjectWritable(project);
         const row = await loadTemplate(db, ctx, project.id, templateId);
         await WorkItemTemplateRepository.delete(db, ctx, row.id);
+        const say = await auditWords(db, ctx, project.id);
         await logEvent(db, ctx, {
             action: 'ITEM_TEMPLATE_DELETED',
             entityType: 'WorkItemTemplate',
             entityId: row.id,
-            details: `Deleted item template ${row.name} in ${project.keyPrefix}`,
+            details: `Deleted item template ${say(row.name)} in ${project.keyPrefix}`,
             detailsJson: { category: 'entity_lifecycle', entityName: 'WorkItemTemplate', operation: 'deleted', summary: 'ITEM_TEMPLATE_DELETED' },
             metadata: { projectId: project.id },
         });

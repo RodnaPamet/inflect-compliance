@@ -289,6 +289,24 @@ describe('a run reaches Microsoft', () => {
         }
     });
 
+    it('nor of a run about a project of the PM module that is private', async () => {
+        const team = await prisma.team.create({ data: { tenantId: T1, name: 'Site' } });
+        const project = await prisma.project.create({ data: { tenantId: T1, teamId: team.id, name: 'Closed', keyPrefix: 'CLO' } });
+        const about = async () => {
+            const runId = await finishedRun(T1);
+            await prisma.workflowRun.update({ where: { id: runId }, data: { sourceModule: 'PM', moduleScopeId: project.id } });
+            await sweep(T1);
+            expect((await exportOf(runId)).status).toBe('SENT');
+            return posted.pop()!.body;
+        };
+        expect(await about()).toContain('Two controls lack evidence.');
+        await prisma.project.update({ where: { id: project.id }, data: { isPrivate: true } });
+        const body = await about();
+        for (const text of ['all controls', 'Two controls lack evidence.', 'I will list the controls.']) expect(body).not.toContain(text);
+        await prisma.project.delete({ where: { id: project.id } });
+        await prisma.team.delete({ where: { id: team.id } });
+    });
+
     it('is sent once, however many sweeps run', async () => {
         const runId = await finishedRun(T1);
         await Promise.all([sweep(T1), sweep(T1), sweep(T1)]);

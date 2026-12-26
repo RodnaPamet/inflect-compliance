@@ -37955,6 +37955,7 @@
         "openQuestions": "Open questions",
         "assumptions": "Taken for granted",
         "reliedOn": "Existing work it relies on",
+        "unseenItem": "A work item you cannot see, or one that is gone.",
         "milestoneDue": "Due {date}",
         "alreadyThere": "Already in the project",
         "withoutMilestone": "Without a milestone",
