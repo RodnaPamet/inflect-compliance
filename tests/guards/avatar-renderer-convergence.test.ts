@@ -116,7 +116,7 @@ describe('Avatar upload flow (avatar roadmap P3)', () => {
         expect(src).toMatch(/AVATAR_MAX_BYTES/);
         // It persists through the storage abstraction, never a raw fs
         // write, and points User.image at the serve URL.
-        expect(src).toMatch(/getStorageProvider\(\)/);
+        expect(src).toMatch(/replaceObjectByKey\(avatarStorageKey\(userId\)/);
         expect(src).toMatch(/prisma\.user\.update/);
     });
 

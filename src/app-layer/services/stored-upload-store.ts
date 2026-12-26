@@ -8,7 +8,7 @@ import type { StoredUpload } from '@prisma/client';
 import { withTenantDb } from '@/lib/db-context';
 import { failureCode } from '@/lib/errors/failure-code';
 import { logger } from '@/lib/observability/logger';
-import { getProviderByName, type StorageProviderType } from '@/lib/storage';
+import { deleteStoredObject, getProviderByName, type StorageProviderType } from '@/lib/storage';
 import { enqueue } from '../jobs/queue';
 
 type UploadBytes = Pick<StoredUpload, 'id' | 'tenantId' | 'pathKey' | 'storageProvider' | 'storeUploadRef'>;
@@ -28,9 +28,9 @@ export async function clearUploadBytes(upload: UploadBytes): Promise<boolean> {
         const held = await withTenantDb(upload.tenantId, (db) =>
             db.fileRecord.count({ where: { tenantId: upload.tenantId, pathKey: upload.pathKey } }));
         if (held === 0) {
-            const store = storeNamed(upload.storageProvider);
-            if (upload.storeUploadRef) await store.dropParts({ pathKey: upload.pathKey, ref: upload.storeUploadRef });
-            await store.delete(upload.pathKey);
+            if (upload.storeUploadRef) await storeNamed(upload.storageProvider).dropParts({ pathKey: upload.pathKey, ref: upload.storeUploadRef });
+            // From every store: a joined file may have been copied to the bucket meanwhile.
+            await deleteStoredObject(upload.pathKey, upload.storageProvider as StorageProviderType);
         }
         await withTenantDb(upload.tenantId, (db) => db.storedUpload.updateMany({
             where: { id: upload.id, tenantId: upload.tenantId, endedAt: { not: null }, storeClearedAt: null },

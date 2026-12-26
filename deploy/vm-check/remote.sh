@@ -7,6 +7,8 @@
 # on the VM, and its database queries run in read-only transactions.
 # tei-embed-timing sends tei-embed a bounded, serial, synthetic load to time it;
 # that changes no state, and it starts, stops and recreates nothing.
+# file-store starts one container of its own, removed when it ends, which writes
+# and removes objects under one prefix of the files bucket.
 #
 #   remote.sh <check>
 #
@@ -100,6 +102,13 @@
 #                        the last copy of the uploaded files, what waits to be
 #                        sent, and the watch's verdict; fails on a fault. If it
 #                        is off, whether anything of it is left behind
+#   file-store           whether the files bucket works from the app's image
+#                        (docs/runbooks/files-bucket.md): write, read, part of
+#                        a file, list, an upload in two parts, an abandoned
+#                        one, a signed upload address and the length it
+#                        refuses, delete, and what a browser on each of our
+#                        sites is told. Steps, codes and counts only. Says so,
+#                        and passes, while the bucket is not configured
 #
 # THE WORKFLOW'S LOGS ARE PUBLIC, because the repository is. So this prints
 # names, states, versions and counts, and never a log line, a row, an
@@ -120,6 +129,27 @@ need() {
     id="$(container "$1")"
     [ -n "$id" ] || { echo "no running '$1' container" >&2; exit 1; }
     printf '%s' "$id"
+}
+
+# The files bucket. None of these is a secret; the key that opens it is, and is
+# read by the container alone, out of .env.prod. Given here, so the bucket can be
+# checked before the compose file names it to the running app.
+FILES_BUCKET=inflect-files-hazel
+FILES_ENDPOINT=https://storage.googleapis.com
+FILES_REGION=auto
+
+# The bucket check's own lines, and nothing else: every line it means to print
+# starts `[file-store-probe] ` (scripts/file-store-probe.ts). No verdict is a
+# failure, whatever the exit code: an image without the program prints only
+# node's error, which is withheld.
+probe_lines() {
+    awk '
+        /^\[file-store-probe\] / { print substr($0, 20); if ($2 == "RESULT:" || $2 == "NOT") seen = 1; next }
+        { n++ }
+        END {
+            if (0 < n) printf "[%d line(s) withheld: this log is public]\n", n
+            if (!seen) { print "no verdict: the check failed to run, or the app image is older than it"; exit 1 }
+        }'
 }
 
 # ── tei-embed-timing ──────────────────────────────────────────────────────────
@@ -1387,6 +1417,17 @@ SQL
         echo "NOT WELL."
         exit 1
     fi
+    ;;
+
+file-store)
+    # A container of its own from the worker service (its image, environment and
+    # networks), removed when it ends: it reads .env.prod as it is now, so a key
+    # the owner has just added is seen with nothing restarted. `--pull never`
+    # keeps to the image already on the VM; the label keeps Watchtower off it.
+    echo "## The files bucket"
+    echo
+    cd /opt/inflect
+    docker compose --env-file .env --env-file .env.prod -f docker-compose.prod.yml run --rm --no-deps --pull never -T --interactive=false --label com.centurylinklabs.watchtower.enable=false -e S3_BUCKET="$FILES_BUCKET" -e S3_ENDPOINT="$FILES_ENDPOINT" -e S3_REGION="$FILES_REGION" --entrypoint node worker dist/file-store-probe.mjs 2>&1 | probe_lines
     ;;
 
 *)
