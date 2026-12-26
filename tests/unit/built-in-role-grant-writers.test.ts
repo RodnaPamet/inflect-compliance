@@ -78,6 +78,9 @@ const WRITERS: Readonly<Record<string, Writer>> = {
     'src/app-layer/usecases/tenant-invites.ts#writeClientInviteInTx': {
         notConcerned: 'CLIENT holds no permission; its reach is its own namespace',
     },
+    'src/app-layer/usecases/tenant-invites.ts#writeProjectGuestInviteInTx': {
+        notConcerned: 'PROJECT_GUEST holds no permission of the workspace; its reach is a level in named projects, which the module asks the sender for',
+    },
 
     // ── Not a member of the workspace handing out their own authority ──
     'src/app-layer/usecases/tenant-lifecycle.ts#createTenantWithOwner': {
