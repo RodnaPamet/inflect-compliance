@@ -19317,6 +19317,7 @@
       "actionModuleSubscriptionChanged": "Module subscription changed",
       "moduleSubscriptionChangedSummary": "{offer}: {from} → {to}",
       "moduleBusiness": "Inflect Business (CRM and ERP)",
+      "modulePm": "Islestone",
       "moduleSubscriptionStatus": {
         "TRIALING": "Trial",
         "ACTIVE": "Active",
@@ -19741,7 +19742,8 @@
         "offer": {
           "CRM": "CRM",
           "ERP": "ERP",
-          "BUSINESS": "Business (CRM and ERP)"
+          "BUSINESS": "Business (CRM and ERP)",
+          "PM": "Islestone"
         },
         "noSubscription": "No plan",
         "status": {

@@ -59,6 +59,11 @@
  * audit-edition organization is refused (409 `MODULE_NOT_OFFERED_TO_EDITION`),
  * as a module grant is.
  *
+ * Whoever sends it, an event for an offer that is not sold is refused (409
+ * `MODULE_OFFER_NOT_SOLD_YET`) before anything is read or logged: a row of the
+ * event log names its offer too, and a container that does not know the offer
+ * fails on either table. `PM` is that offer today (`SOLD_OFFERS`).
+ *
  * The platform's own schedule sends one kind (P12.2c): `ENDED`, from the
  * `LIFECYCLE` provider, for a subscription left read-only
  * `MODULE_LIFECYCLE.readOnlyDaysBeforeEnd` after its grace, through
@@ -99,7 +104,9 @@ import {
     MODULE_OFFERS,
     MODULE_PLAN_DEFAULTS,
     OFFER_MODULES,
+    SOLD_OFFERS,
     commercialTermsOf,
+    isSoldOffer,
     type ModuleCommercialTerm,
     type ModuleOfferId,
     type ModuleSubscriptionStatusId,
@@ -124,6 +131,9 @@ import { MODULE_NOT_OFFERED_TO_EDITION } from './org-module-grants';
 
 /** The refusal code for a provider event id already used for another event. */
 export const MODULE_BILLING_EVENT_ID_REUSED = 'MODULE_BILLING_EVENT_ID_REUSED' as const;
+
+/** The refusal code for an offer the readers know and nobody may write yet (`SOLD_OFFERS`). */
+export const MODULE_OFFER_NOT_SOLD_YET = 'MODULE_OFFER_NOT_SOLD_YET' as const;
 
 /** The refusal code while the plan-change brake is on. */
 export const MODULE_PLAN_CHANGES_PAUSED = 'MODULE_PLAN_CHANGES_PAUSED' as const;
@@ -278,6 +288,12 @@ async function answerRecorded(
     };
 }
 
+function assertOfferSold(offer: ModuleOfferId): void {
+    if (!isSoldOffer(offer)) {
+        throw new ConflictError('This plan is not offered yet.', { reason: MODULE_OFFER_NOT_SOLD_YET });
+    }
+}
+
 function codeOf(plan: ModuleBillingPlan): string | null {
     return plan.outcome === 'APPLIED' ? null : plan.code;
 }
@@ -288,6 +304,7 @@ function codeOf(plan: ModuleBillingPlan): string | null {
  * before it calls this, and no other caller exists yet.
  */
 export async function recordModuleBillingEvent(input: ModuleBillingEventInput): Promise<ModuleBillingEventResult> {
+    assertOfferSold(input.offer);
     if (!MODULE_PLAN_CHANGES_ACTIVE) {
         throw new ConflictError('Module plan changes are paused. Send the event again later.', {
             reason: MODULE_PLAN_CHANGES_PAUSED,
@@ -626,14 +643,14 @@ async function readTrialFacts(organizationId: string) {
         billingMode: getBillingMode(),
         granted,
         rows,
-        subscribedOffers: rows.map((r) => r.offer as ModuleOfferId),
+        subscribedOffers: rows.map((r) => r.offer),
     };
 }
 
 /**
  * The organization's module plans as its owners and admins read them: each
- * offer, the organization's subscription to it, whether a trial would start
- * now, and the terms the subscriptions give. The route takes
+ * offer that is sold, the organization's subscription to it, whether a trial
+ * would start now, and the terms the subscriptions give. The route takes
  * `canManageModules`; only an owner is offered a trial (`canStartTrials`).
  */
 export async function readModulePlansForOrganization(ctx: OrgContext): Promise<OrganizationModulePlansView> {
@@ -646,7 +663,7 @@ export async function readModulePlansForOrganization(ctx: OrgContext): Promise<O
         canStartTrials: isOrgOwner(ctx.orgRole),
         trial: { trialDays: MODULE_PLAN_DEFAULTS.trialDays, graceDays: MODULE_PLAN_DEFAULTS.graceDays },
         granted: facts.granted,
-        offers: MODULE_OFFERS.map((offer) => ({
+        offers: SOLD_OFFERS.map((offer) => ({
             offer,
             modules: [...OFFER_MODULES[offer]],
             subscription: viewOf(facts.rows.find((r) => r.offer === offer) ?? null),
@@ -715,6 +732,7 @@ export async function startModuleTrialAsOwner(
         await auditTrialRefusal(ctx, input.offer);
         throw forbidden('Only an organization owner starts a module trial.', { reason: MODULE_TRIAL_OWNER_ONLY });
     }
+    assertOfferSold(input.offer);
     const providerEventId = ownerTrialEventId(ctx.organizationId, input.commandId);
     const send = (occurredAt: Date) =>
         recordModuleBillingEvent({

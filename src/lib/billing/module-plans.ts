@@ -18,10 +18,31 @@
  *
  * CRM and ERP are sold separately or together as Inflect Business. An offer
  * covers modules (`OFFER_MODULES`); an organization may hold several offers,
- * and a module's term is the best term of every offer covering it. PM
- * (Islestone) is not sold through these offers: it is not commercially
- * governed here, and its term is always FULL. GRC and Audit keep the
- * workspace plans of `entitlements.ts`, untouched.
+ * and a module's term is the best term of every offer covering it. GRC and
+ * Audit keep the workspace plans of `entitlements.ts`, untouched.
+ *
+ * ═══ PM IS KNOWN AND NOT SOLD (Islestone 8.1a) ═══
+ *
+ * The offer `PM` covers Islestone's module. Every reader knows it, and nobody
+ * writes it: a container whose Prisma client was generated without the value
+ * fails the whole read of a row that carries it, so the readers ship a release
+ * before the first writer. Three lists say how far the sale has come. The
+ * first two move together, in one reviewed diff (`module-sale.test.ts`):
+ *
+ *   - `SOLD_OFFERS`: the offers a page lists, a route takes and the one writer
+ *     records. `PM` is not on it, so no organization can be given, try or be
+ *     charged for it.
+ *   - `COMMERCIALLY_GOVERNED_MODULES`: the modules whose use a subscription
+ *     decides. PM is not on it, so its term is always FULL and an
+ *     organization's grant alone decides.
+ *   - `MODULES_HELD_BEFORE_SALE`: the modules organizations were already using
+ *     before anybody could buy them. Being governed takes such a module from
+ *     no organization that has no subscription for it (`awaitsSubscription`).
+ *
+ * The last one is the guard on the switch. A list in the source cannot know
+ * who holds the module in production, no test can see it, and a migration or a
+ * start-up check that refused would stop the application for everybody. So the
+ * question is asked where the rows are read, of each organization by itself.
  *
  * ═══ HOSTED AND SELF-HOSTED ═══
  *
@@ -43,14 +64,36 @@
 import type { GrantedModuleId } from '@/lib/modules/gate';
 import type { BillingMode } from './billing-mode';
 
-export const MODULE_OFFERS = ['CRM', 'ERP', 'BUSINESS'] as const;
+/**
+ * The offers that are sold: what the plans page lists, what the two routes
+ * take and what the one writer records.
+ */
+export const SOLD_OFFERS = ['CRM', 'ERP', 'BUSINESS'] as const;
+
+/**
+ * Every offer a stored row may name (the Prisma enum `ModuleOffer`), the ones
+ * nobody may write yet included. What reads a row asks this list; what offers
+ * or records one asks `SOLD_OFFERS`.
+ */
+export const MODULE_OFFERS = [...SOLD_OFFERS, 'PM'] as const;
 export type ModuleOfferId = (typeof MODULE_OFFERS)[number];
+
+/** Whether this build knows the offer a stored row names. */
+export function isKnownOffer(offer: string): offer is ModuleOfferId {
+    return (MODULE_OFFERS as readonly string[]).includes(offer);
+}
+
+/** Whether the offer is sold; one this build does not know is not. */
+export function isSoldOffer(offer: string): boolean {
+    return (SOLD_OFFERS as readonly string[]).includes(offer);
+}
 
 /** The modules each offer covers. Inflect Business is CRM and ERP together. */
 export const OFFER_MODULES: Readonly<Record<ModuleOfferId, readonly GrantedModuleId[]>> = {
     CRM: ['CRM'],
     ERP: ['ERP'],
     BUSINESS: ['CRM', 'ERP'],
+    PM: ['PM'],
 };
 
 /** The modules whose use is subject to an organization's subscription. */
@@ -58,6 +101,29 @@ export const COMMERCIALLY_GOVERNED_MODULES: readonly GrantedModuleId[] = ['CRM',
 
 export function isCommerciallyGoverned(moduleId: GrantedModuleId): boolean {
     return COMMERCIALLY_GOVERNED_MODULES.includes(moduleId);
+}
+
+/**
+ * The modules organizations held before they were sold: the platform operator
+ * granted PM from the start, and nobody holds a subscription for it.
+ */
+export const MODULES_HELD_BEFORE_SALE: readonly GrantedModuleId[] = ['PM'];
+
+/**
+ * Whether a governed module is not sold to THIS organization yet: it was held
+ * before it was sold, and none of the organization's subscriptions covers it.
+ * It then stays what it was before the switch, in full by its grant and with
+ * no seat asked for. From the first subscription that covers it, in any
+ * status, the subscription decides: a row goes only with its organization, so
+ * nobody comes back here by letting one lapse or end. An offer this build does
+ * not know may be the one that covers the module, so with one there the answer
+ * is no and the module is closed.
+ */
+function awaitsSubscription(moduleId: GrantedModuleId, subs: readonly ModuleSubscriptionFacts[]): boolean {
+    return (
+        MODULES_HELD_BEFORE_SALE.includes(moduleId) &&
+        subs.every((s) => isKnownOffer(s.offer) && !OFFER_MODULES[s.offer].includes(moduleId))
+    );
 }
 
 /** The offers covering a module, in catalogue order. */
@@ -101,7 +167,7 @@ const ACCESS_RANK: Readonly<Record<CommercialAccess, number>> = { NONE: 0, READ_
 
 /** Why a term is what it is, for the console and the audit trail. */
 export type CommercialPhase =
-    /** PM: not sold through these offers. */
+    /** Not sold, or not sold to this organization yet (PM). */
     | 'NOT_GOVERNED'
     /** Self-hosted, and no subscription covers the module. */
     | 'SELF_HOSTED_DEFAULT'
@@ -189,6 +255,11 @@ export interface ModuleCommercialTerm {
     readonly exportOpen: boolean;
 }
 
+/** The term of a module its grant alone decides. */
+function notGoverned(moduleId: GrantedModuleId): ModuleCommercialTerm {
+    return { module: moduleId, access: 'FULL', phase: 'NOT_GOVERNED', seats: null, decidedBy: [], exportOpen: false };
+}
+
 /**
  * Every module's commercial term for one organization at `now`. `subs` are
  * the organization's subscriptions (any order); a subscription for an offer
@@ -201,11 +272,10 @@ export function commercialTermsOf(
     modules: readonly GrantedModuleId[],
 ): ModuleCommercialTerm[] {
     return modules.map((moduleId) => {
-        if (!isCommerciallyGoverned(moduleId)) {
-            return { module: moduleId, access: 'FULL', phase: 'NOT_GOVERNED', seats: null, decidedBy: [], exportOpen: false };
-        }
+        if (!isCommerciallyGoverned(moduleId)) return notGoverned(moduleId);
         const covering = subs.filter((s) => (OFFER_MODULES[s.offer as ModuleOfferId] ?? []).includes(moduleId));
         if (covering.length === 0) {
+            if (mode === 'SAAS' && awaitsSubscription(moduleId, subs)) return notGoverned(moduleId);
             return mode === 'SELFHOSTED'
                 ? { module: moduleId, access: 'FULL', phase: 'SELF_HOSTED_DEFAULT', seats: null, decidedBy: [], exportOpen: false }
                 : { module: moduleId, access: 'NONE', phase: 'NO_SUBSCRIPTION', seats: null, decidedBy: [], exportOpen: false };
