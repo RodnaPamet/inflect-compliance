@@ -8,7 +8,7 @@
  */
 import { DEFAULT_LOOP_BOUNDS } from '@/app-layer/ai/assistant/tool-loop';
 import { MAX_TOKENS } from '@/app-layer/ai/assistant/turn-provider';
-import { drawPlan, layOutPlan, type DrawnItem, type PlanFault, type PlanSetting } from '@/app-layer/domain/pm/plan';
+import { drawPlan, layOutPlan, missedSinceProposed, type DrawnItem, type PlanFault, type PlanSetting } from '@/app-layer/domain/pm/plan';
 import { scanInjection } from '@/app-layer/ai/guard/injection-scanner';
 import { labelsByName, namedIn } from '@/app-layer/domain/pm/by-name';
 import { fromEpochDay, toEpochDay } from '@/app-layer/domain/pm/schedule/calendar';
@@ -306,6 +306,20 @@ describe('what a reviewer is shown', () => {
         // What is stored always names it: who may not see it is asked each time it is read.
         expect(PlanStored.safeParse(reader).success).toBe(false);
         expect(planLines(reader)).toEqual({ ...planLines(shown), reliedOn: '—\nPRA-1 Договор' });
+    });
+
+    it('knows a due date that its work now ends after, and that it was not shown to miss', () => {
+        const missed = (project: string | null, milestone: string | null = null, warnings = shown.warnings) => missedSinceProposed({ ...shown, warnings }, { project, milestones: [milestone] });
+        // The plan ends on the 5th, and what aims at the milestone on the 4th.
+        expect([missed(null), missed('2027-03-05'), missed(null, '2027-03-04')]).toEqual([null, null, null]);
+        // The finish that was wished for is another day than the project's own.
+        expect(missed('2027-03-04')).toEqual({ date: '2027-03-04', milestone: null });
+        expect(missed(null, '2027-03-03')).toEqual({ date: '2027-03-03', milestone: 0 });
+        // Shown to miss that very day, and no other.
+        const told = [{ code: 'AFTER_PROJECT_DUE' as const, date: '2027-03-04', items: [3], milestone: null }];
+        expect([missed('2027-03-04', null, told), missed('2027-03-03', null, told)]).toEqual([null, { date: '2027-03-03', milestone: null }]);
+        // A parent's own dates are no work: only what stands beneath it can miss a day.
+        expect(missedSinceProposed({ warnings: [], items: [{ ...shown.items[0]!, dueDate: '2027-03-31' }, shown.items[1]!] }, { project: '2027-03-30', milestones: [null] })).toBeNull();
     });
 
     // A workspace whose AI guard is strict refuses any finding, so no key of a plan may be one.

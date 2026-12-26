@@ -17,7 +17,7 @@
  */
 import { MILESTONE_NAME_MAX } from '@/app-layer/schemas/pm/milestone.schemas';
 import type { PlanRequestItem } from '@/lib/pm/plan/request';
-import { PLAN_LIMITS, type PlanWarning } from '@/lib/pm/plan/types';
+import { PLAN_LIMITS, type PlanProposal, type PlanWarning } from '@/lib/pm/plan/types';
 
 import { addWorkingDays, compileCalendar, fromEpochDay, nextWorkingDay, type CalendarSpec, type EpochDay } from './schedule/calendar';
 import { computeSchedule } from './schedule/engine';
@@ -242,4 +242,24 @@ export function layOutPlan(items: ReadonlyArray<Pick<DrawnItem, 'key' | 'parent'
         warn('AFTER_MILESTONE_DUE', due, work.filter((w) => items[w.at]!.milestone === m && w.conflicts.includes('MISSES_MILESTONE_DUE_DATE')).map((w) => w.at), m),
     );
     return { ok: true, start: Math.min(...dated.map((d) => d.start)), finish: schedule.finish, items: dated, warnings };
+}
+
+/**
+ * A due date that work of a stored plan now ends after and that its warnings do
+ * not name: the project's (`milestone` is null) or a milestone's, by its position.
+ * `due` holds the days as they are now.
+ */
+export function missedSinceProposed(
+    plan: Pick<PlanProposal, 'items' | 'warnings'>,
+    due: { readonly project: string | null; readonly milestones: ReadonlyArray<string | null> },
+): { date: string; milestone: number | null } | null {
+    const parents = new Set(plan.items.map((i) => i.parent));
+    const work = plan.items.filter((_, at) => !parents.has(at));
+    const told = (date: string, milestone: number | null) => plan.warnings.some((w) => w.code !== 'AFTER_WISHED_FINISH' && w.milestone === milestone && w.date === date);
+    const days = [{ date: due.project, milestone: null }, ...due.milestones.map((date, milestone) => ({ date, milestone }))];
+    for (const { date, milestone } of days) {
+        if (date === null || told(date, milestone)) continue;
+        if (work.some((i) => (milestone === null || i.milestone === milestone) && i.dueDate > date)) return { date, milestone };
+    }
+    return null;
 }

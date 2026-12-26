@@ -23,7 +23,7 @@
 import type { EstimateUnit } from '@prisma/client';
 
 import { labelsByName, namedIn } from '@/app-layer/domain/pm/by-name';
-import { drawPlan, layOutPlan, type PlanFault } from '@/app-layer/domain/pm/plan';
+import { drawPlan, layOutPlan, missedSinceProposed, type PlanFault } from '@/app-layer/domain/pm/plan';
 import { fromEpochDay, toEpochDay, todayIn } from '@/app-layer/domain/pm/schedule/calendar';
 import { isClosedCategory } from '@/app-layer/domain/pm/workflow-state';
 import { assertCanManageMilestones } from '@/app-layer/policies/pm/milestone';
@@ -359,6 +359,15 @@ export async function assertPlanStillStands(ctx: RequestContext, plan: PlanPropo
             const held = ground.milestones.find((other) => (m.existingId ? other.id === m.existingId : other.name === m.name));
             if (m.existingId && !held) throw new ConflictError(`The project no longer has the milestone ${m.name}. Reject the plan and ask for a new one.`, { reason: PM_PLAN_OUTDATED, changed: 'milestone' });
             if (!m.existingId && held) throw new ConflictError(`The project now has a milestone ${m.name}, which this plan would make. Reject the plan and ask for a new one.`, { reason: PM_PLAN_OUTDATED, changed: 'milestone' });
+        }
+        const missed = missedSinceProposed(plan, {
+            project: dateOnly(ground.project.dueDate),
+            milestones: plan.milestones.map((m) => dateOnly(ground.milestones.find((held) => held.id === m.existingId)?.dueDate ?? null)),
+        });
+        if (missed) {
+            const details = { reason: PM_PLAN_OUTDATED, changed: 'dueDate' };
+            if (missed.milestone === null) throw new ConflictError(`The project is now due on ${missed.date}, before this plan ends. Reject the plan and ask for a new one.`, details);
+            throw new ConflictError(`The milestone ${plan.milestones[missed.milestone]!.name} is now due on ${missed.date}, before its work in this plan ends. Reject the plan and ask for a new one.`, details);
         }
         const labels = new Set(ground.labels.map((l) => l.id));
         const lost = plan.items.flatMap((i) => i.labels).find((l) => !labels.has(l.id));

@@ -6519,8 +6519,9 @@ As built (7.1a, a plan of a project can be read), 2026-12-25:
 - **Stored as it will be made**: ids beside names, positions in place of keys, the computed days, and
   what the schedule says against it. Approving computes nothing again. What the project no longer
   takes, a required or hidden field, a lost type, label or milestone, another estimate unit, an
-  archived project, or a day of the plan that has passed, is refused by name before the approval is
-  recorded (`PM_PLAN_OUTDATED`, `PM_PLAN_DATES_PASSED`), and the row waits.
+  archived project, a due date the plan now ends after and was not shown to miss, or a day of the plan
+  that has passed, is refused by name before the approval is recorded (`PM_PLAN_OUTDATED`,
+  `PM_PLAN_DATES_PASSED`), and the row waits.
 - **All of it or nothing.** `makeProposedPlan` runs the module's own creates for milestones, items and
   relations in one transaction (60 seconds, as a project template has), in the graph's and the
   project's turn and under the graph lock. `createMilestoneInTx` and `relateWorkItemsInTx` were taken
