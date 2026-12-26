@@ -381,4 +381,22 @@ describe('a PM page', () => {
         expect(sent()[0]).toMatchObject({ url: `${ONE}/move`, method: 'POST', body: { projectId: 'p-1', parentId: null } });
         expect(await within(dialog).findByText('A page can hold ten levels')).toBeInTheDocument();
     });
+
+    it('asks in the dialog where the move changes who sees the page, and sends it again once that is said (8.4d)', async () => {
+        mockReads[ONE] = DETAIL;
+        const sight = { reason: 'MOVE_CHANGES_WHO_SEES', losing: { count: 2, names: ['Ana', 'Boris'] }, gaining: 0, held: { PAGE_WATCHER: 1 } };
+        fetchMock.mockResolvedValueOnce(answer({ error: { code: 'CONFLICT', message: 'This move changes who can see it. Confirm it to go on.', details: sight } }, 409));
+        fetchMock.mockResolvedValue(answer(node('pg-3', 'Goals')));
+        show(<PageView initialDetail={DETAIL} trees={TREES} />);
+        fireEvent.click(screen.getByRole('button', { name: 'Move…' }));
+        const dialog = await screen.findByRole('dialog', { name: 'Move Goals' });
+        fireEvent.click(within(dialog).getByRole('button', { name: 'Move page' }));
+        expect(await within(dialog).findByText('2 people will no longer see it: Ana, Boris')).toBeInTheDocument();
+        expect(within(dialog).getByText('Pages they watch: 1')).toBeInTheDocument();
+        expect(sent()).toHaveLength(1);
+        fireEvent.click(within(dialog).getByRole('button', { name: 'Move anyway' }));
+        await waitFor(() => expect(sent()).toHaveLength(2));
+        expect(sent()[1]).toMatchObject({ url: `${ONE}/move`, body: { projectId: 'p-1', parentId: null, confirmWhoSees: true } });
+        await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    });
 });

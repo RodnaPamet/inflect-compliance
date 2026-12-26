@@ -10,6 +10,7 @@ import { useState } from 'react';
 
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import type { PageHeaderBack } from '@/components/layout/PageHeader';
+import { ProjectName } from '@/components/pm/projects/access/PrivateMark';
 import { Button } from '@/components/ui/button';
 import { TextLink } from '@/components/ui/text-link';
 import { intakeFormsPath } from '@/lib/pm/intake/paths';
@@ -28,7 +29,7 @@ export function IntakeFormPage({ form, back }: { form: OpenIntakeForm; back?: Pa
 
     return (
         <DashboardLayout
-            header={{ title: form.name, description: t('in', { project: `${form.projectName} (${form.projectKeyPrefix})` }), back }}
+            header={{ title: form.name, description: <ProjectName isPrivate={form.isPrivate}>{t('in', { project: `${form.projectName} (${form.projectKeyPrefix})` })}</ProjectName>, back }}
             data-testid="pm-intake-form-page"
         >
             {sent ? (

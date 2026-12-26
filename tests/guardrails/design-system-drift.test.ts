@@ -185,6 +185,8 @@ const MIGRATED_PAGES = [
     // Islestone module A12g2 — a project's recipient lists.
     'pm/projects/[projectKey]/recipient-lists/page.tsx',
     'pm/projects/[projectKey]/recipient-lists/loading.tsx',
+    // Islestone module 8.4d: who can see a project.
+    'pm/projects/[projectKey]/people/page.tsx',
     // Islestone module 7.4a: a project's status.
     'pm/projects/[projectKey]/status/page.tsx',
     'pm/projects/[projectKey]/status/loading.tsx',

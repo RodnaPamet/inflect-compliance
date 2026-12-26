@@ -15,6 +15,7 @@ import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
+import { ProjectName } from '@/components/pm/projects/access/PrivateMark';
 import { Button } from '@/components/ui/button';
 import { CANVAS_STARTER_PARAM } from '@/lib/pm/canvas/kind';
 import type { PageAffordances, PageChildren, PageData, PageScope, PageTreeKey, PageTreeOption } from '@/lib/pm/pages/types';
@@ -61,7 +62,7 @@ export function PageTreeView({
         <DashboardLayout
             header={{
                 title,
-                description: scope.kind === 'project' ? t('projectDescription', { project: scope.name }) : t('workspaceDescription'),
+                description: scope.kind === 'project' ? <ProjectName isPrivate={scope.isPrivate}>{t('projectDescription', { project: scope.name })}</ProjectName> : t('workspaceDescription'),
                 ...(back ? { back } : {}),
                 actions: affordances.create ? (
                     <span className="flex flex-wrap gap-tight">
