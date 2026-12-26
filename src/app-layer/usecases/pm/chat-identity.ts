@@ -90,7 +90,7 @@ export async function completeSlackLink(ctx: RequestContext, input: { code: stri
             // Locked, so a disconnect or a stop in flight is seen first.
             const connection = named ? await ChatRepository.lockConnection(db, ctx, named.id) : null;
             if (connection?.state !== 'CONNECTED') return 'not_connected';
-            if (!(await PmMemberRepository.lockActiveUserIds(db, ctx, [ctx.userId])).has(ctx.userId)) throw forbidden('Only an active member links a Slack account.');
+            if (!(await PmMemberRepository.lockActiveUserIds(db, ctx, null, [ctx.userId])).has(ctx.userId)) throw forbidden('Only an active member links a Slack account.');
             const theirs = await ChatRepository.identityOfSlackUser(db, ctx, connection.id, slack.userId);
             if (theirs) return theirs.userId === ctx.userId ? 'linked' : 'in_use';
             if ((await ChatRepository.identitiesOfUser(db, ctx, ctx.userId)).some((l) => l.connectionId === connection.id)) return 'already_linked';

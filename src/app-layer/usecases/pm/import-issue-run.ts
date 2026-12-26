@@ -93,7 +93,7 @@ import {
 import { markImportSourceRefused, sourceFailureCode, touchImportSource } from './import-source';
 import { createImportedMilestoneInTx, importedMilestoneName } from './milestone';
 import { inProjectSequenceQueue } from './project-sequence-queue';
-import { parseIssueScope, parseOutcome, type ImportCursor, type IssueCounter, type IssueScope, type IssueStageProgress } from './work-import';
+import { parseIssueScope, parseOutcome, targetProjectOf, type ImportCursor, type IssueCounter, type IssueScope, type IssueStageProgress } from './work-import';
 import { lockWorkItemGraph } from './work-item-graph-lock';
 import { inWorkItemGraphQueue } from './work-item-graph-queue';
 import { addImportedRelationInTx } from './work-item-relations';
@@ -252,7 +252,7 @@ export async function issueDryRun(ctx: RequestContext, row: WorkImportRow, mappi
         return { id: r.id, seq: r.payload.seq, ident: issueIdentity(r.payload) };
     });
     index.sort((a, b) => a.seq - b.seq);
-    await runInPmContext(ctx, (db) => matchPeople(db, ctx, row, people));
+    await runInPmContext(ctx, (db) => matchPeople(db, ctx, row, targetProjectOf(mapping), people));
     const order = orderCsvRows(index.map((r) => ({ sourceEntityId: r.ident.sourceEntityId, names: r.ident.names, parentRef: r.ident.parentRef, refused: false, keyNumber: r.ident.keyNumber })));
     const position = new Array<number>(index.length);
     order.order.forEach((i, ordinal) => {
