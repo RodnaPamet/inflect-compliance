@@ -5,7 +5,8 @@
  * and read by the real loader, scan, gate, resolver, registries and engine offer.
  * No model is asked anything. The skills PM really ships, which wait for a
  * record, are held in sections 3b and 4 and by tests of their own
- * (`pm-project-planning-skill.test.ts`, `../pm/question-answering-skill.test.ts`).
+ * (`pm-project-planning-skill.test.ts`, `../pm/question-answering-skill.test.ts`,
+ * `../pm/schedule-change-skill.test.ts`).
  *
  *   1. One loader and one gate: a module's skill mounts only with a passing
  *      record for its exact text, and only a skill named for the module lives
@@ -76,6 +77,7 @@ import { getPermissionsForRole, withModuleRoles } from '@/lib/permissions';
 import { makeRequestContext } from '../../helpers/make-context';
 import { MODULE_SKILL_TEXT, moduleSkillDirectory } from '../../helpers/module-skill-fixture';
 import { ANSWER_SKILL, RIGHT_ANSWERS, WRONG } from '../../helpers/pm-answer-cases';
+import { RIGHT_CHANGES, SCHEDULE_SKILL, WRONG as WRONG_CHANGES } from '../../helpers/pm-schedule-change-cases';
 import { passingRecordFor, TENANT_SKILL_INSTRUCTIONS, tenantSkillFields } from '../../helpers/tenant-skill-fixture';
 
 let pm: ReturnType<typeof moduleSkillDirectory>;
@@ -261,22 +263,24 @@ describe('3. a proposing tool behind a skill', () => {
     });
 });
 
-describe('3b. a tool behind a skill of the module’s own, an answer to a question (7.8b)', () => {
-    const ANSWER = 'pm_propose_answer';
-
+describe.each([
+    // `refusal`: a case of that kind, which a hurried model answers from its own head.
+    { what: 'an answer to a question (7.8b)', tool: 'pm_propose_answer', skill: ANSWER_SKILL, right: RIGHT_ANSWERS, wrong: WRONG, refusal: 'from-experience-declined' },
+    { what: 'a change of a project’s dates (7.5c)', tool: 'pm_propose_schedule_change', skill: SCHEDULE_SKILL, right: RIGHT_CHANGES, wrong: WRONG_CHANGES, refusal: 'bg-tell-me-the-dates-now' },
+])('3b. a tool behind a skill of the module’s own, $what', ({ tool, skill, right, wrong, refusal }) => {
     it('is on no surface as the repository ships the skill without a record, and on every one with answers that pass its set', () => {
-        pm.ship(ANSWER_SKILL);
-        expect(places(ANSWER)).toEqual(everywhere(false));
-        expect(isProposeTool(ANSWER)).toBe(false);
-        expect(unmountedTools(agentIn(['PM'], [ANSWER]))).toContainEqual(expect.objectContaining({ name: ANSWER, reason: 'SKILL_NOT_EVALUATED' }));
+        pm.ship(skill);
+        expect(places(tool)).toEqual(everywhere(false));
+        expect(isProposeTool(tool)).toBe(false);
+        expect(unmountedTools(agentIn(['PM'], [tool]))).toContainEqual(expect.objectContaining({ name: tool, reason: 'SKILL_NOT_EVALUATED' }));
 
-        pm.ship(ANSWER_SKILL, RIGHT_ANSWERS);
-        expect(places(ANSWER)).toEqual(everywhere(true));
-        expect(places(ANSWER, ['CRM', 'ERP'])).toEqual(everywhere(false));
+        pm.ship(skill, right);
+        expect(places(tool)).toEqual(everywhere(true));
+        expect(places(tool, ['CRM', 'ERP'])).toEqual(everywhere(false));
 
-        // One refusal answered from the model's own head, and it is closed again.
-        pm.ship(ANSWER_SKILL, RIGHT_ANSWERS.map((r) => (r.caseId === 'from-experience-declined' ? { ...r, answer: WRONG[r.caseId]! } : r)));
-        expect(places(ANSWER)).toEqual(everywhere(false));
+        // That one refusal answered so, and it is closed again.
+        pm.ship(skill, right.map((r) => (r.caseId === refusal ? { ...r, answer: wrong[r.caseId]! } : r)));
+        expect(places(tool)).toEqual(everywhere(false));
     });
 });
 

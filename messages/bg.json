@@ -39924,7 +39924,8 @@
           "pm_propose_assignment": "Предлагане на изпълнител",
           "pm_propose_comment": "Предлагане на коментар",
           "pm_propose_answer": "Съставяне на чернова на отговор",
-          "pm_propose_plan": "Предлагане на план"
+          "pm_propose_plan": "Предлагане на план",
+          "pm_propose_schedule_change": "Изчисляване на нови дати"
         },
         "records": {
           "items": "Работни елементи в този отговор",
