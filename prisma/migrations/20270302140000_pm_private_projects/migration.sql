@@ -11,9 +11,10 @@
 --
 -- Each construct has a test (tests/integration/pm-private-projects.test.ts).
 
--- The column and the foreign keys take short locks on tables everything reads, and
--- wait for them without a limit: a migration that gives up is recorded as failed, and
--- the application then does not start until somebody repairs it by hand.
+-- The two foreign keys and the column take short locks on tables everything reads:
+-- behind a long transaction this waits five seconds and fails, rather than queueing
+-- every read of the module after it.
+SET LOCAL lock_timeout = '5s';
 
 -- ─── 1) Column and table ──────────────────────────────────────────
 -- AlterTable
