@@ -20,8 +20,9 @@
  *
  * `readModuleExportStanding`: the module is released for the workspace, the
  * organization's grant stands, and its term is FULL, READ_ONLY, or ENDED
- * inside the exit window. A revoked grant closes it at once. Asked again on
- * every page, so a window that closes mid-export closes the next page (409
+ * inside the exit window. A revoked grant closes it at once. A module may wait
+ * for a deployment switch of its own as well (`ModuleExporter.isOpen`). Asked
+ * again on every page, so a window that closes mid-export closes the next page (409
  * `MODULE_EXPORT_CLOSED`, naming the reason).
  *
  * ═══ HOW, AND THE ONE EXCEPTION IT MAKES ═══
@@ -51,7 +52,7 @@ import { appendAuditEntry } from '@/lib/audit';
 import { GRANTED_MODULES, GRANTED_MODULE_ROOTS, MODULE_TASK_READ_KEY, type GrantedModuleId } from '@/lib/modules/gate';
 import { moduleExporter } from '@/lib/modules/exports';
 import type { ModuleExporter } from '@/lib/modules/export-types';
-import { readModuleExportStanding, type ModuleExportRefusal } from '@/lib/server/module-grants.server';
+import { readModuleExportStanding, type ModuleExportRefusal, type ModuleExportStanding } from '@/lib/server/module-grants.server';
 import type { CommercialPhase } from '@/lib/billing/module-plans';
 import { logEvent } from '../events/audit';
 
@@ -129,13 +130,19 @@ function exportReadContext(ctx: RequestContext, moduleId: GrantedModuleId): Requ
     return { ...ctx, heldModules: [moduleId], readOnlyModules: [moduleId], appPermissions };
 }
 
+/** The standing of the module, and the switch its own exporter waits for. */
+async function standingOf(tenantId: string, moduleId: GrantedModuleId, exporter: ModuleExporter | null): Promise<ModuleExportStanding> {
+    if (exporter?.isOpen && !(await exporter.isOpen())) return { open: false, reason: 'MODULE_EXPORT_NOT_RELEASED' };
+    return readModuleExportStanding(tenantId, moduleId);
+}
+
 /** Whether the owner may export `moduleId` now, and what an export holds. */
 export async function readModuleExportStatus(ctx: RequestContext, moduleIdValue: string): Promise<ModuleExportStatus> {
     const moduleId = parseExportModule(moduleIdValue);
     await assertExportingPerson(ctx, moduleId);
-    const standing = await readModuleExportStanding(ctx.tenantId, moduleId);
-    if (!standing.open) return { module: moduleId, open: false, reason: standing.reason };
     const exporter = moduleExporter(moduleId);
+    const standing = await standingOf(ctx.tenantId, moduleId, exporter);
+    if (!standing.open) return { module: moduleId, open: false, reason: standing.reason };
     return {
         module: moduleId,
         open: true,
@@ -168,7 +175,7 @@ export async function exportModuleRecordsPage(
     if (!exporter.kinds.includes(kind)) {
         throw badRequest('Name one of the kinds this export holds.', { reason: 'MODULE_EXPORT_UNKNOWN_KIND', kinds: exporter.kinds });
     }
-    const standing = await readModuleExportStanding(ctx.tenantId, moduleId);
+    const standing = await standingOf(ctx.tenantId, moduleId, exporter);
     if (!standing.open) {
         throw new ConflictError('This module’s records cannot be exported now.', {
             reason: MODULE_EXPORT_CLOSED,

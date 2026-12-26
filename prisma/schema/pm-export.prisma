@@ -1,0 +1,62 @@
+// ─────────────────────────────────────────────────────────────────
+//  The PM module's export of a whole workspace (Islestone module 8.3a), in the
+//  `pm` schema: "Export everything" in the module's settings. The rows are the
+//  account of each export; the data itself is in the files its parts name, in the
+//  Platform's store, for a week.
+//
+//  What Prisma cannot declare lives in migration
+//  `20270301100000_pm_workspace_export`: the CHECKs that a row is finished whole
+//  and says why it failed, the partial unique index that keeps a workspace to one
+//  export under way, row-level security with the module-visibility policy, and the
+//  grants (no DELETE for `app_user`).
+// ─────────────────────────────────────────────────────────────────
+
+/// Where an export stands. `EXPIRED`: its files were deleted after their week.
+enum WorkspaceExportStatus {
+  QUEUED
+  RUNNING
+  READY
+  FAILED
+  EXPIRED
+
+  @@schema("pm")
+}
+
+/// One export of everything the module holds for a workspace (8.3a), asked for by
+/// one of the module's Owners and made by the job `pm-workspace-export`.
+model WorkspaceExport {
+  id                String                @id @default(cuid())
+  tenantId          String
+  status            WorkspaceExportStatus @default(QUEUED)
+  /// An actor stamp, no foreign key. The export is read with this person's rights,
+  /// asked again as it goes on.
+  requestedByUserId String
+  requestedAt       DateTime              @default(now())
+  /// The last sign of life of whoever is making it: an export nobody works on any
+  /// more is taken up again.
+  progressedAt      DateTime              @default(now())
+  finishedAt        DateTime?
+  /// Which run holds it: a run that another one took over writes nothing more.
+  runNumber         Int                   @default(0)
+  /// The runs since the last part was stored: after a few of them it has failed.
+  runsWithoutPart   Int                   @default(0)
+  /// Where the next part begins; NULL before the first and after the last.
+  nextKind          String?
+  nextCursor        String?
+  /// The rows of each kind in the parts stored so far.
+  rowCountsJson     Json                  @default("{}")
+  /// The parts, in order: the store that keeps each, its key there, its size, its
+  /// SHA-256 and its files. A part is named here before it is written, so its bytes
+  /// are found and deleted whatever happened in between.
+  partsJson         Json                  @default("[]")
+  /// Why it failed, by code.
+  failureCode       String?
+  /// When its files were deleted.
+  removedAt         DateTime?
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  /// A workspace's exports, the last asked for first.
+  @@index([tenantId, requestedAt])
+  @@schema("pm")
+}

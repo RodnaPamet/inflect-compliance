@@ -407,6 +407,7 @@ import PmWebhooksSettingsPage from '@/app/t/[tenantSlug]/(app)/admin/pm/webhooks
 import PmWebhookDeliveriesPage from '@/app/t/[tenantSlug]/(app)/admin/pm/webhooks/[webhookId]/page';
 import PmImportSettingsPage from '@/app/t/[tenantSlug]/(app)/admin/pm/import/page';
 import PmImportPage from '@/app/t/[tenantSlug]/(app)/admin/pm/import/[importId]/page';
+import PmExportSettingsPage from '@/app/t/[tenantSlug]/(app)/admin/pm/export/page';
 import PmElectricalDesignSettingsPage from '@/app/t/[tenantSlug]/(app)/admin/pm/electrical-design/page';
 import PmElectricalEquipmentSettingsPage from '@/app/t/[tenantSlug]/(app)/admin/pm/electrical-equipment/page';
 import PmWorkloadSettingsPage from '@/app/t/[tenantSlug]/(app)/admin/pm/workload/page';
@@ -490,6 +491,7 @@ const PAGES: Record<string, unknown> = {
     '/admin/pm/webhooks/[webhookId]': PmWebhookDeliveriesPage,
     '/admin/pm/import': PmImportSettingsPage,
     '/admin/pm/import/[importId]': PmImportPage,
+    '/admin/pm/export': PmExportSettingsPage,
     '/admin/pm/electrical-design': PmElectricalDesignSettingsPage,
     '/admin/pm/electrical-equipment': PmElectricalEquipmentSettingsPage,
     '/admin/privacy': PrivacyPage,
@@ -711,13 +713,13 @@ describe('audit log — paged, so an entry older than one page can be reached', 
 describe("the PM module's settings — its own Admins' (Islestone module A4a, decision 822)", () => {
     const PM_PAGES = ['/admin/pm', '/admin/pm/teams', '/admin/pm/teams/[teamId]', '/admin/pm/work-item-types', '/admin/pm/work-item-types/[typeId]', '/admin/pm/work-item-types/[typeId]/review-steps', '/admin/pm/labels', '/admin/pm/projects', '/admin/pm/project-templates', '/admin/pm/intake', '/admin/pm/recipient-lists', '/admin/pm/calendar-sync', '/admin/pm/chat', '/admin/pm/time-tracking', '/admin/pm/working-calendars', '/admin/pm/working-calendars/[teamId]', '/admin/pm/workload', '/admin/pm/files', '/admin/pm/webhooks', '/admin/pm/webhooks/[webhookId]', '/admin/pm/import', '/admin/pm/import/[importId]', '/admin/pm/electrical-design', '/admin/pm/electrical-equipment'] as const;
     /** A built-in membership holding `moduleRole` in the PM module. */
-    const withPmRole = (role: string, moduleRole: 'ADMIN' | 'MEMBER' | null) =>
+    const withPmRole = (role: string, moduleRole: 'OWNER' | 'ADMIN' | 'MEMBER' | null) =>
         makeRequestContext(role, {
             tenantSlug: 'acme',
             membershipRole: role as RequestContext['role'],
             appPermissions: { ...getPermissionsForRole(role as never), ...pmPermissionsForRole(moduleRole) },
         });
-    const renderAs = (route: (typeof PM_PAGES)[number], ctx: RequestContext) => {
+    const renderAs = (route: (typeof PM_PAGES)[number] | '/admin/pm/export', ctx: RequestContext) => {
         currentCtx = ctx;
         return (PAGES[route] as PageFn)({
             params: Promise.resolve({ tenantSlug: 'acme', teamId: 'team-1', typeId: 'type-1', webhookId: 'webhook-1', importId: 'import-1' }),
@@ -787,6 +789,17 @@ describe("the PM module's settings — its own Admins' (Islestone module A4a, de
     test.each(PM_PAGES)('%s: a confined membership is refused even holding the key', async (route) => {
         expectAdminForbidden(await renderAs(route, withPmRole('CLIENT', 'ADMIN')));
         expectAdminForbidden(await renderAs(route, withPmRole('EXTERNAL_AUDITOR', 'ADMIN')));
+    });
+
+    // On a key of its own, `pm.export` (8.3a): a private project is in the files, so the module's Admins do not hold it.
+    test.each(['READER', 'EDITOR', 'AUDITOR'])("/admin/pm/export: a %s membership opens it holding the module's OWNER role, and not holding ADMIN", async (role) => {
+        const el = await renderAs('/admin/pm/export', withPmRole(role, 'OWNER'));
+        expect(el.type).not.toBe(ForbiddenPage);
+        // Closed until the deployment lets exports out.
+        expect(el.props).toMatchObject({ open: false });
+        expectAdminForbidden(await renderAs('/admin/pm/export', withPmRole(role, 'ADMIN')));
+        expectAdminForbidden(await renderAs('/admin/pm/export', withPmRole('CLIENT', 'OWNER')));
+        expect(readsStarted()).toEqual([]);
     });
 
     test.each(['/admin/pm/teams/[teamId]', '/admin/pm/working-calendars/[teamId]'] as const)('%s: a team\'s page names the team in the URL', async (route) => {

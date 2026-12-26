@@ -42,6 +42,7 @@ const OWNERS = ['OWNER'];
 
 /** The module roles that hold each key, as Islestone's decisions 92, 213, 265, 298, 329, 339, 467 and 616 state them. */
 export const HOLDERS: Readonly<Record<string, readonly string[]>> = {
+    'pm.export': OWNERS,
     'pm.view (asked by the usecase)': EVERYONE,
     'pm.view': EVERYONE,
     'pm_admin.allow_files': OWNERS,
@@ -102,6 +103,10 @@ const ROUTES_BY_KEY: Readonly<Record<string, readonly string[]>> = {
         'GET inbox/unread-count',
         'GET PUT notification-preferences',
         'GET v1/workspace',
+    ],
+    'pm.export': [
+        'GET POST exports',
+        'GET exports/[exportId]/parts/[part]',
     ],
     'pm_admin.allow_files': [
         'POST checklist-records/[recordId]/files/[attachmentId]/allow',

@@ -131,6 +131,25 @@ export class PageVersionRepository {
         });
     }
 
+    /** The export's versions (8.3a): the ids of a page of them, in the order of `id`. */
+    static async exportIds(db: PrismaTx, ctx: Ctx, where: Prisma.PageVersionWhereInput, take: number): Promise<string[]> {
+        return (await db.pageVersion.findMany({ where: { AND: [{ tenantId: ctx.tenantId }, where] }, select: { id: true }, orderBy: { id: 'asc' }, take })).map((r) => r.id);
+    }
+
+    /** How many bytes each version's content takes as stored, read without the text. */
+    static async storedBytes(db: PrismaTx, ctx: Ctx, ids: readonly string[]): Promise<Map<string, number>> {
+        if (ids.length === 0) return new Map();
+        const rows = await db.$queryRaw<{ id: string; bytes: number }[]>`
+            SELECT "id", octet_length("contentJson")::int AS "bytes"
+              FROM "pm"."PageVersion" WHERE "tenantId" = ${ctx.tenantId} AND "id" = ANY(${[...ids]})`;
+        return new Map(rows.map((r) => [r.id, r.bytes]));
+    }
+
+    /** Those versions, in the order of `id`, with the columns the export writes. */
+    static async exportRows<S extends Prisma.PageVersionSelect>(db: PrismaTx, ctx: Ctx, ids: readonly string[], select: S) {
+        return db.pageVersion.findMany({ where: { tenantId: ctx.tenantId, id: { in: [...ids] } }, select, orderBy: { id: 'asc' }, take: ids.length });
+    }
+
     /**
      * Pages of the workspace whose automatic versions the compaction may thin:
      * more than one older than `olderThan`, or more than `cap` in all. A
