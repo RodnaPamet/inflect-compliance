@@ -97,6 +97,13 @@ its end, ZIP64 included, and then one file at a time as a stream, with ranged
 reads that both stores answer. Each file goes to the store as it is unpacked and
 is hashed on the way.
 
+Some tools, the macOS Finder among them, write an archive past 4 GiB with no
+64-bit numbers: each size and place has lost whole times 4 GiB. The reader finds
+the true place of each file by its own header, and its packed size by where the
+next file begins. The unpacked size of a packed file it cannot know, so when one
+passes the size it states, the import holds the next size it can be to the same
+rules (100:1, 1 TiB, room on the disk) and goes on.
+
 | Way in | Archive | Becomes |
 |---|---|---|
 | `POST /evidence/imports` | up to 25 MB, in the request | evidence |
@@ -113,9 +120,15 @@ of import may hold and what a file of it becomes are in
 **Refused before anything is unpacked**, with a reason
 (`ARCHIVE_IMPORT_FAILURES`): a file that is no ZIP, an archive with no files, one
 of more than 10,000 files (1,000 for an assessment), one that says it unpacks to
-more than 1 TiB, one whose files share the same packed bytes, and one the local
-disk has no room for. The free-room rule of uploads holds here too, and is asked
-again before every file.
+more than 1 TiB, one whose files share the same packed bytes, and one that a local
+disk with nothing else on it could not hold.
+
+**Room on a local disk** follows the rule of uploads. An archive sent in pieces is
+refused before its first piece unless twice its size fits, because it stays until
+all of it is unpacked. When the import begins, and again before every file, it asks
+for what comes next. While there is no room the import waits, its archive kept, and
+looks every five minutes; the import page's `waitsForRoom` says so. After a day it
+ends as `NO_SPACE`.
 
 **Left out one by one**, each with a reason (`ENTRY_SKIPS`, `ENTRY_ERRORS`): an
 unsafe path, a link, a file with a password, an archive inside the archive, a type
@@ -124,16 +137,24 @@ same path, and one whose bytes do not match the archive's own checksum. A file
 that turns out larger than the archive said stops the import: what came before it
 is kept.
 
-**One archive is unpacked at a time in the whole deployment**, for five minutes a
-turn, and then goes behind the others that wait. The row says which file is next,
-and moves on in the transaction that records a file. The key a file is unpacked to
-is written on the row before its first byte. So a job that died goes on with the
-file it was at: none is lost, none is added twice, and no bytes are left without a
-name. The starter's membership, permission and target are asked before the archive
+**Two archives are unpacked at a time in the whole deployment, one large one at
+most** (past 25 MB, or 500 MB unpacked), so a small one goes past an archive of
+many gigabytes. Each works for five minutes, and then goes behind the others of its
+kind that wait. A person has at most ten unfinished imports, and at most ten
+archives of assessments that wait.
+
+The row says which file is next, and moves on in the transaction that records a
+file. The key a file is unpacked to is written on the row before its first byte. So
+a job that died goes on with the file it was at: none is lost, none is added twice,
+and no bytes are left without a name. Each run writes its own lease on the row
+before it reads it, and only the run whose lease it is may write there, so a run
+that lost its turn while it worked records nothing. A worker that is told to stop
+(`jobs/worker-stopping.ts`) puts its import back in the queue at once. The starter's membership, permission and target are asked before the archive
 is opened, before a file once a minute has passed, and inside every recording.
 
 An evidence archive is deleted when its import ends, however it ends. An
-assessment keeps its archives. The daily `data-lifecycle` job asks again for an
+assessment keeps its archives. A look at an import, or at an assessment, asks again
+for a job that has said nothing for two minutes. The daily `data-lifecycle` job asks again for an
 import whose job was lost, ends one that did not finish in a week, and deletes
 rows 30 days after they ended.
 

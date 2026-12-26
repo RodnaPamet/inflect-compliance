@@ -356,17 +356,20 @@ export async function eraseUser(
     return erased.receipt;
 }
 
-/** Never throws: what the store does not let go of keeps its row, and the daily sweep tries again. */
+/** Never throws, and neither step waits on the other: what the store does not let go of keeps its row, and the daily sweep tries again. */
 async function removeUnfinishedUploads(): Promise<void> {
-    try {
-        const { removeUploadsWithoutSender } = await import('@/app-layer/services/stored-upload-sweep');
-        await removeUploadsWithoutSender();
-        const { removeImportsWithoutStarter } = await import('@/app-layer/services/archive-import-sweep');
-        await removeImportsWithoutStarter();
-    } catch (err) {
-        logger.warn('The unfinished uploads of an erased person wait for the daily sweep', {
-            component: 'dsar-erasure', code: failureCode(err),
-        });
+    const steps = {
+        uploads: async () => (await import('@/app-layer/services/stored-upload-sweep')).removeUploadsWithoutSender(),
+        archives: async () => (await import('@/app-layer/services/archive-import-sweep')).removeImportsWithoutStarter(),
+    };
+    for (const [what, step] of Object.entries(steps)) {
+        try {
+            await step();
+        } catch (err) {
+            logger.warn('The unfinished uploads of an erased person wait for the daily sweep', {
+                component: 'dsar-erasure', what, code: failureCode(err),
+            });
+        }
     }
 }
 

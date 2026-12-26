@@ -3852,6 +3852,8 @@
   "Writes cannot be turned on for this connection now.": "Записът не може да бъде включен за тази връзка сега.",
   "You already belong to this workspace in another role, so this client invitation cannot be used.": "Вече сте в това работно пространство с друга роля, затова тази покана за клиент не може да се използва.",
   "You already decided this batch. Another approver decides next.": "Вече взехте решение за този пакет. Следващото решение е на друг одобряващ.",
+  "You already have ten ZIP archives that wait to be unpacked. Try again when some of them are done.": "Вече имате десет ZIP архива, които чакат да бъдат разархивирани. Опитайте отново, когато някои от тях са готови.",
+  "You already have ten unfinished ZIP imports. Try again when some of them have finished.": "Вече имате десет незавършени импортирания от ZIP. Опитайте отново, когато някои от тях приключат.",
   "You already have three unfinished uploads. Wait until one is saved, or cancel one that is still being sent.": "Вече имате три незавършени качвания. Изчакайте едно от тях да бъде записано или отменете някое, което още се изпраща.",
   "You already have {0} passkeys here. Remove one first.": "Вече имате {0} ключа за достъп тук. Първо премахнете един.",
   "You are already a member of this workspace, so this External auditor invitation cannot be used.": "Вече сте член на това работно пространство, затова тази покана за външен одитор не може да се използва.",

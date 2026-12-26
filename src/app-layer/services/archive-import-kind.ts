@@ -4,7 +4,7 @@
  *
  * @module app-layer/services/archive-import-kind
  */
-import type { ArchiveImport } from '@prisma/client';
+import type { ArchiveImport, Prisma } from '@prisma/client';
 import { extensionOf } from '@/lib/archive/entry-rules';
 import type { PrismaTx } from '@/lib/db-context';
 import { isAllowedMime } from '@/lib/storage';
@@ -26,6 +26,14 @@ export interface EntryRecorded {
     readonly bytesRedundant: boolean;
 }
 
+/** Archives past either of these take turns at one place, so none of them holds back a small one. */
+const SMALL_ARCHIVE_BYTES = 25 * 1024 ** 2;
+const SMALL_UNPACKED_BYTES = 500 * 1024 ** 2;
+
+export function isLargeArchive(size: { packedBytes: number } | { unpackedBytes: number }): boolean {
+    return 'packedBytes' in size ? size.packedBytes > SMALL_ARCHIVE_BYTES : size.unpackedBytes > SMALL_UNPACKED_BYTES;
+}
+
 export interface ArchiveImportRules {
     /** More files than this, and nothing is unpacked. */
     readonly maxFiles: number;
@@ -42,8 +50,14 @@ export interface ArchiveImportRules {
     /** What follows the commit of a record. Safe to repeat. */
     after(ctx: RequestContext, row: ArchiveImport, recordId: string): Promise<void>;
     /** What else is written when the import ends, in the same transaction. */
-    ended(db: PrismaTx, row: ArchiveImport, failure: ArchiveImportFailure | null): Promise<void>;
+    ended(db: PrismaTx, row: EndingImport, failure: ArchiveImportFailure | null): Promise<void>;
 }
+
+/** What ending an import reads of its row. Nothing encrypted, so an import whose key is gone ends too. */
+export const ENDING_IMPORT_SELECT = {
+    id: true, tenantId: true, importKind: true, targetId: true, archiveFileRecordId: true, reportJson: true, createdAt: true,
+} as const satisfies Prisma.ArchiveImportSelect;
+export type EndingImport = Prisma.ArchiveImportGetPayload<{ select: typeof ENDING_IMPORT_SELECT }>;
 
 /** The type an extension stands for, when the deployment takes that type. */
 export function typeByExtension(types: Readonly<Record<string, string>>, name: string): { mimeType: string } | { refused: EntryLeftOut } {

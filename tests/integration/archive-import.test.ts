@@ -7,7 +7,7 @@
  * is unpacked before the whole archive was judged; and when the import is over
  * the archive is gone and no nameless bytes are left.
  */
-import { createHash, randomUUID } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { Readable } from 'node:stream';
@@ -17,20 +17,25 @@ import type { PrismaClient, Prisma } from '@prisma/client';
 import type { RequestContext } from '@/app-layer/types';
 import { prismaTestClient } from '../helpers/db';
 import { freshBytes, MIB, openTestStore, openWorkspace, removeWorkspaces, sendParts, sha256, start, type TestStore, type Workspace } from '../helpers/pieces-fixture';
+import { bigZip, deflatedOver, smallPart } from '../helpers/big-zip';
 import { buildZip, type ZipPart } from '../helpers/zip-builder';
 import { understateUncompressedSize } from '../helpers/zip-size-lie';
 import { enqueue } from '@/app-layer/jobs/queue';
 import { eraseUser } from '@/app-layer/jobs/dsar-erasure';
+import { runEvidenceImport } from '@/app-layer/jobs/evidence-import';
 import { runNis2ExternalUnpackJob } from '@/app-layer/jobs/nis2-external-unpack';
 import type { EvidenceArchiveDetails } from '@/app-layer/schemas/stored-upload.schemas';
 import { runArchiveImport } from '@/app-layer/services/archive-import';
 import { ARCHIVE_IMPORT_RULES } from '@/app-layer/services/archive-import-rules';
 import { sweepArchiveImports } from '@/app-layer/services/archive-import-sweep';
+import * as uploadSweep from '@/app-layer/services/stored-upload-sweep';
 import { finishStoredUpload } from '@/app-layer/services/stored-upload-finish';
 import { getEvidenceImport, listEvidenceImports, startEvidenceImport } from '@/app-layer/usecases/evidence-bulk-import';
 import { addNis2ExternalAssessmentFiles, createNis2ExternalAssessment, getNis2ExternalAssessment } from '@/app-layer/usecases/nis2-external-assessment';
 import { completeStoredUpload, getStoredUpload, STAFF_UPLOADS } from '@/app-layer/usecases/stored-uploads';
 import { getPermissionsForRole } from '@/lib/permissions';
+import { decryptField, encryptField } from '@/lib/security/encryption';
+import type { RangedBytes } from '@/lib/archive/zip-reader';
 import { getStorageProvider } from '@/lib/storage';
 import type { StorageProvider } from '@/lib/storage/types';
 
@@ -52,13 +57,41 @@ describe.each(['local', 's3'] as const)('ZIP import, on the %s store', (storeNam
     /** Every instance of the store: the one new files go to and the one a row names. */
     const provider = () => Object.getPrototypeOf(getStorageProvider()) as StorageProvider;
     const row = (id: string) => prisma.archiveImport.findUniqueOrThrow({ where: { id } });
-    const run = (importId: string, options?: { workMs?: number }) => runArchiveImport({ tenantId: A.id, importId }, options);
+    const run = (importId: string, options?: { workMs?: number; stop?: AbortSignal }) => runArchiveImport({ tenantId: A.id, importId }, options);
     const taken = async (folder: string) => (await prisma.evidence.findMany({ where: { tenantId: A.id, folder }, orderBy: { createdAt: 'asc' } })).map((e) => e.title);
     const objects = async () => (await prisma.fileRecord.findMany({ where: { tenantId: A.id }, select: { pathKey: true } })).map((f) => f.pathKey);
     /** Objects of the workspace at the store that no live record names. */
     async function nameless(): Promise<string[]> {
         const named = new Set((await prisma.fileRecord.findMany({ where: { tenantId: A.id, status: 'STORED' }, select: { pathKey: true } })).map((f) => f.pathKey));
         return (await store.keys(`tenants/${A.id}/`)).filter((key) => !named.has(key));
+    }
+    /** Every live record of the workspace has its bytes at the store. */
+    async function expectNoRecordWithoutBytes(): Promise<void> {
+        const files = await prisma.fileRecord.findMany({ where: { tenantId: A.id, status: 'STORED', scanStatus: { not: 'INFECTED' } }, select: { pathKey: true } });
+        const held = new Set(await store.keys(`tenants/${A.id}/`));
+        expect(files.filter((file) => !held.has(file.pathKey))).toEqual([]);
+    }
+    const GIB = 1024 ** 3;
+    const disk = (freeBytes: number) => ({ freeBytes, totalBytes: 100 * GIB });
+    /** Let the import read this instead of the archive it has. */
+    async function readsInstead(importId: string, archive: RangedBytes): Promise<void> {
+        await prisma.fileRecord.update({ where: { id: (await row(importId)).archiveFileRecordId! }, data: { sizeBytes: archive.sizeBytes } });
+        jest.spyOn(provider(), 'readStream').mockImplementation((_key, range) => archive.read(range!.start!, range!.end!));
+    }
+    /** Something that happens while the store takes the next file, and then the write itself. */
+    function duringNextWrite(what: (key: string) => Promise<unknown>, order: 'before' | 'after' = 'before') {
+        const { write } = provider();
+        jest.spyOn(provider(), 'write').mockImplementationOnce(async function (this: StorageProvider, ...args) {
+            if (order === 'before') await what(args[0]);
+            const written = await write.apply(this, args);
+            if (order === 'after') await what(args[0]);
+            return written;
+        });
+    }
+    /** From now on it is so much later. Undone by `restoreAllMocks`. */
+    function later(ms: number): void {
+        const at = performance.timeOrigin + performance.now() + ms;
+        jest.spyOn(Date, 'now').mockImplementation(() => at);
     }
     async function begin(parts: ZipPart[] | Buffer, options: EvidenceArchiveDetails = {}, ctx = editor): Promise<string> {
         const bytes = Buffer.isBuffer(parts) ? parts : buildZip(parts);
@@ -78,8 +111,11 @@ describe.each(['local', 's3'] as const)('ZIP import, on the %s store', (storeNam
     });
     afterEach(async () => {
         jest.restoreAllMocks();
-        // One archive at a time in the deployment: none may be left holding the turn.
-        await prisma.archiveImport.updateMany({ where: { tenantId: { in: [A.id, B.id] }, endedAt: null }, data: { workingUntil: null } });
+        // A few archives at a time in the deployment: none may be left holding a turn.
+        await prisma.archiveImport.updateMany({
+            where: { tenantId: { in: [A.id, B.id] }, endedAt: null },
+            data: { status: 'FAILED', failureCode: 'IMPORT_FAILED', endedAt: new Date(), workingUntil: null, archiveFileRecordId: null },
+        });
     });
     afterAll(async () => {
         await removeWorkspaces(prisma, [A.id, B.id]);
@@ -242,10 +278,118 @@ describe.each(['local', 's3'] as const)('ZIP import, on the %s store', (storeNam
             await refused([{ name: 'a.txt', body: 'x'.repeat(500) }, { name: 'b.txt', body: 'x'.repeat(500), sharesWith: 0 }], 'ARCHIVE_UNSAFE');
         });
 
-        it('one the disk has no room for in full, though its first file would fit', async () => {
-            const GIB = 1024 ** 3;
-            jest.spyOn(provider(), 'diskSpace').mockResolvedValue({ freeBytes: 10 * GIB + 3000, totalBytes: 100 * GIB });
-            await refused([{ name: 'a.txt', body: freshBytes(2000), store: true }, { name: 'b.txt', body: freshBytes(2000), store: true }], 'NO_SPACE');
+        it('one that a disk with nothing else on it could not hold', async () => {
+            jest.spyOn(provider(), 'diskSpace').mockResolvedValue(disk(95 * GIB));
+            await refused([{ ...text('a.txt'), zip64: true, claimsBytes: 60 * GIB }, { ...text('b.txt'), zip64: true, claimsBytes: 60 * GIB }], 'NO_SPACE');
+        });
+    });
+
+    describe('room on the disk', () => {
+        const two = () => [{ name: 'a.txt', body: freshBytes(2000), store: true }, { name: 'b.txt', body: freshBytes(2000), store: true }];
+
+        it('is waited for with the archive kept, when all of it does not fit though its first file would', async () => {
+            const f = folder();
+            const write = jest.spyOn(provider(), 'write');
+            const id = await begin(two(), { folder: f });
+            write.mockClear();
+            const space = jest.spyOn(provider(), 'diskSpace').mockResolvedValue(disk(10 * GIB + 3000));
+            expect(await run(id)).toMatchObject({ outcome: 'WAITING', waitMs: 300_000, imported: 0 });
+            expect(await run(id)).toMatchObject({ outcome: 'WAITING' });
+            expect(write).not.toHaveBeenCalled();
+            expect(await getEvidenceImport(editor, id)).toMatchObject({ state: 'active', waitsForRoom: true, failure: null });
+            expect((await row(id)).workingUntil).toBeNull();
+            space.mockResolvedValue(disk(50 * GIB));
+            expect(await run(id)).toMatchObject({ outcome: 'DONE', imported: 2 });
+            expect(await getEvidenceImport(editor, id)).toMatchObject({ waitsForRoom: false });
+            expect(await taken(f)).toEqual(['a.txt', 'b.txt']);
+        });
+
+        it('is waited for on the way too, and what was taken in stays', async () => {
+            const f = folder();
+            const id = await begin(two(), { folder: f });
+            const space = jest.spyOn(provider(), 'diskSpace').mockResolvedValue(disk(10 * GIB));
+            // The whole archive, whether it could ever fit, and the first file.
+            for (let i = 0; i < 3; i++) space.mockResolvedValueOnce(disk(50 * GIB));
+            expect(await run(id)).toMatchObject({ outcome: 'WAITING', imported: 1 });
+            space.mockResolvedValue(disk(50 * GIB));
+            expect(await run(id)).toMatchObject({ outcome: 'DONE', imported: 2 });
+            expect(await taken(f)).toEqual(['a.txt', 'b.txt']);
+        });
+
+        it('is waited for a day, and then the import ends by name and its archive goes', async () => {
+            const id = await begin(two());
+            jest.spyOn(provider(), 'diskSpace').mockResolvedValue(disk(10 * GIB));
+            await run(id);
+            await prisma.archiveImport.update({ where: { id }, data: { roomShortSince: new Date(Date.now() - 25 * 3_600_000) } });
+            expect(await run(id)).toMatchObject({ outcome: 'FAILED', failureCode: 'NO_SPACE' });
+            expect(await nameless()).toEqual([]);
+        });
+
+        it('is asked for the archive and what comes out of it before the first piece is sent', async () => {
+            const ctx = await person();
+            const zip = { purpose: 'EVIDENCE_ARCHIVE' as const, fileName: 'a.zip', mimeType: 'application/zip' };
+            const bytes = freshBytes(MIB);
+            jest.spyOn(provider(), 'diskSpace').mockResolvedValue(disk(10 * GIB + 1.5 * MIB));
+            await expect(start(ctx, bytes, zip)).rejects.toMatchObject({ details: { reason: 'UPLOAD_NO_SPACE' } });
+            // The same bytes that are no archive fit.
+            await expect(start(ctx, bytes)).resolves.toMatchObject({ status: 'OPEN' });
+        });
+    });
+
+    describe('an archive past 4 GiB from a tool that knows no 64-bit numbers', () => {
+        /** Take what is written and keep none of it: only what the store is given counts here. */
+        const keepNothing = () => {
+            const names: string[] = [];
+            jest.spyOn(provider(), 'write').mockImplementation(async (key, source) => {
+                names.push(key);
+                const hash = createHash('sha256');
+                let sizeBytes = 0;
+                for await (const chunk of source as Readable) { hash.update(chunk as Buffer); sizeBytes += (chunk as Buffer).length; }
+                return { sha256: hash.digest('hex'), sizeBytes };
+            });
+            return names;
+        };
+
+        it('gives every file, the ones after 4 GiB too', async () => {
+            const f = folder();
+            const id = await begin([text('x.txt')], { folder: f });
+            await readsInstead(id, bigZip([
+                smallPart('Документи/a.txt', 'first'), { name: 'film.mov', packed: [{ piece: freshBytes(MIB), times: 5 * 1024 }], sizeBytes: 5 * GIB }, smallPart('c.txt', 'third'),
+            ]));
+            expect(await run(id)).toMatchObject({ outcome: 'DONE', imported: 2, leftOut: 1 });
+            const files = await prisma.evidence.findMany({ where: { tenantId: A.id, folder: f }, include: { fileRecord: true }, orderBy: { createdAt: 'asc' } });
+            expect(files.map((e) => [e.title, e.fileRecord!.sha256])).toEqual([['a.txt', sha256(Buffer.from('first'))], ['c.txt', sha256(Buffer.from('third'))]]);
+        });
+
+        // 1 MiB that packs to a fiftieth, so 4 GiB of it is no bomb.
+        const mebibyte = Buffer.concat([randomBytes(20_000), Buffer.alloc(MIB - 20_000)]);
+        const table = (times: number) => ({ name: 'table.csv', deflated: true, ...deflatedOver(mebibyte, times) });
+
+        it('takes a file whose stated size lost 4 GiB, whole', async () => {
+            const f = folder();
+            const id = await begin([text('x.txt')], { folder: f });
+            await readsInstead(id, bigZip([table(4097), smallPart('b.txt', 'after it')]));
+            const names = keepNothing();
+            expect(await run(id)).toMatchObject({ outcome: 'DONE', imported: 2 });
+            const { fileRecord } = await prisma.evidence.findFirstOrThrow({ where: { tenantId: A.id, folder: f, title: 'table.csv' }, include: { fileRecord: true } });
+            expect(fileRecord!.sizeBytes).toBe(4097 * MIB);
+            await prisma.fileRecord.updateMany({ where: { tenantId: A.id, pathKey: { in: names } }, data: { status: 'DELETED' } });
+        });
+
+        it('asks for the room the larger size takes before going on, and waits for it', async () => {
+            const id = await begin([text('x.txt')]);
+            // What it holds passes the size it states at once.
+            await readsInstead(id, bigZip([{ ...table(4097), sizeBytes: 1000 }]));
+            jest.spyOn(provider(), 'diskSpace').mockResolvedValue(disk(11 * GIB));
+            expect(await run(id)).toMatchObject({ outcome: 'WAITING', waitMs: 300_000, imported: 0 });
+            await prisma.archiveImport.updateMany({ where: { id }, data: { roomShortSince: new Date(0) } });
+            expect(await run(id)).toMatchObject({ outcome: 'FAILED', failureCode: 'NO_SPACE' });
+        });
+
+        it('still reads one that the larger size would make a bomb as a false size', async () => {
+            const id = await begin([text('x.txt')]);
+            await readsInstead(id, bigZip([{ name: 'zeros.csv', deflated: true, ...deflatedOver(Buffer.alloc(MIB), 4097), sizeBytes: 1000 }]));
+            expect(await run(id)).toMatchObject({ outcome: 'FAILED', failureCode: 'ARCHIVE_UNSAFE', imported: 0 });
         });
     });
 
@@ -258,17 +402,6 @@ describe.each(['local', 's3'] as const)('ZIP import, on the %s store', (storeNam
             expect(await taken(f)).toEqual(['a.txt']);
             expect((await getEvidenceImport(editor, id)).result!.details).toMatchObject({ extracted: 1, skipReasons: [{ path: 'liar.txt', reason: 'damaged' }] });
             expect(await nameless()).toEqual([]);
-        });
-
-        it('a disk that filled meanwhile', async () => {
-            const f = folder();
-            const GIB = 1024 ** 3;
-            const id = await begin([text('a.txt'), text('b.txt')], { folder: f });
-            jest.spyOn(provider(), 'diskSpace')
-                .mockResolvedValueOnce({ freeBytes: 50 * GIB, totalBytes: 100 * GIB }).mockResolvedValueOnce({ freeBytes: 50 * GIB, totalBytes: 100 * GIB })
-                .mockResolvedValue({ freeBytes: 10 * GIB, totalBytes: 100 * GIB });
-            expect(await run(id)).toMatchObject({ outcome: 'FAILED', failureCode: 'NO_SPACE', imported: 1 });
-            expect(await taken(f)).toEqual(['a.txt']);
         });
 
         it.each([
@@ -401,6 +534,86 @@ describe.each(['local', 's3'] as const)('ZIP import, on the %s store', (storeNam
             expect(await nameless()).toEqual([]);
         });
 
+        it('a run that lost its turn while the next one was starting records nothing, so no record loses its bytes', async () => {
+            const f = folder();
+            const id = await begin([text('a.txt'), text('b.txt')], { folder: f });
+            const { authorize } = ARCHIVE_IMPORT_RULES.EVIDENCE;
+            let started!: () => void;
+            let goOn!: () => void;
+            const nextStarted = new Promise<void>((resolve) => { started = resolve; });
+            const firstIsOver = new Promise<void>((resolve) => { goOn = resolve; });
+            let next: Promise<unknown> = Promise.resolve();
+            duringNextWrite(async () => {
+                // Its turn could not be moved on, as when the database is away for two minutes.
+                await prisma.archiveImport.update({ where: { id }, data: { workingUntil: new Date(0) } });
+                // The next run has read the row, and asks for the starter's permission as this one records.
+                jest.spyOn(ARCHIVE_IMPORT_RULES.EVIDENCE, 'authorize').mockImplementationOnce(async (...args) => { started(); await firstIsOver; return authorize(...args); });
+                next = run(id);
+                await nextStarted;
+            }, 'after');
+            expect(await run(id)).toMatchObject({ outcome: 'NOT_RUNNING' });
+            goOn();
+            expect(await next).toMatchObject({ outcome: 'DONE', imported: 2 });
+            expect(await taken(f)).toEqual(['a.txt', 'b.txt']);
+            await expectNoRecordWithoutBytes();
+            expect(await nameless()).toEqual([]);
+        });
+
+        it('never removes an object that a record names, whatever the row says', async () => {
+            const f = folder();
+            const first = await begin([text('a.txt')], { folder: f });
+            await run(first);
+            const { fileRecord } = await prisma.evidence.findFirstOrThrow({ where: { tenantId: A.id, folder: f }, include: { fileRecord: true } });
+            const id = await begin([text('b.txt')], { folder: f });
+            await prisma.archiveImport.update({ where: { id }, data: { status: 'RUNNING', entryCount: 1, entryPathKey: fileRecord!.pathKey, entryStorage: storeName } });
+            expect(await run(id)).toMatchObject({ outcome: 'DONE', imported: 1 });
+            await expectNoRecordWithoutBytes();
+        });
+
+        it.each([[90_000], [0]])('leaves no bytes when its starter was erased while a file was written, and it took %i ms more', async (ms) => {
+            const ctx = await person();
+            const id = await begin([text('a.txt'), text('b.txt')], {}, ctx);
+            const { write } = provider();
+            jest.spyOn(provider(), 'write').mockImplementationOnce(async function (this: StorageProvider, key, source, options) {
+                const bytes = Buffer.concat(await (source as Readable).toArray());
+                await prisma.tenantMembership.deleteMany({ where: { userId: ctx.userId } });
+                await prisma.fileRecord.updateMany({ where: { uploadedByUserId: ctx.userId }, data: { uploadedByUserId: editor.userId } });
+                await eraseUser(ctx.userId);
+                expect(await prisma.archiveImport.count({ where: { id } })).toBe(0);
+                const written = await write.call(this, key, bytes, options);
+                if (ms > 0) later(ms);
+                return written;
+            });
+            expect(await run(id)).toMatchObject({ outcome: 'NOT_RUNNING' });
+            jest.restoreAllMocks();
+            expect(await nameless()).toEqual([]);
+        });
+
+        it('stops between two files, and inside a long one, when the worker is told to stop, and goes on after it', async () => {
+            const f = folder();
+            const id = await begin([text('a.txt'), text('b.txt'), text('c.txt')], { folder: f });
+            const between = new AbortController();
+            duringNextWrite(async () => between.abort(), 'after');
+            expect(await run(id, { stop: between.signal })).toMatchObject({ outcome: 'WAITING', waitMs: 5000, imported: 1 });
+
+            const inside = new AbortController();
+            const { write } = provider();
+            jest.spyOn(provider(), 'write').mockImplementationOnce(function (this: StorageProvider, key, source, options) {
+                // A source that says nothing more: without the signal this write would never end.
+                const silent = source as Readable;
+                setTimeout(() => inside.abort(), 50);
+                return write.call(this, key, Readable.from((async function* () {
+                    yield Buffer.from('half');
+                    await new Promise((_resolve, reject) => silent.once('error', reject));
+                })()), options);
+            });
+            expect(await run(id, { stop: inside.signal })).toMatchObject({ outcome: 'WAITING', waitMs: 5000, imported: 1 });
+            expect(await row(id)).toMatchObject({ faults: 0, workingUntil: null });
+            expect(await run(id)).toMatchObject({ outcome: 'DONE', imported: 3 });
+            expect(await taken(f)).toEqual(['a.txt', 'b.txt', 'c.txt']);
+            expect(await nameless()).toEqual([]);
+        });
+
         it('gives up on a file that never stores, and takes the others', async () => {
             const f = folder();
             const id = await begin([text('a.txt'), text('b.txt')], { folder: f });
@@ -413,21 +626,105 @@ describe.each(['local', 's3'] as const)('ZIP import, on the %s store', (storeNam
             expect(await taken(f)).toEqual(['b.txt']);
         });
 
-        it('unpacks one archive at a time in the deployment, and steps back for another after a while', async () => {
+        it('unpacks two archives at a time in the deployment, one large one at most, so a small one goes past it', async () => {
             const f = folder();
-            const [first, second] = [await begin([text('a.txt'), text('b.txt')], { folder: f }), await begin([text('c.txt')], { folder: f })];
-            await prisma.archiveImport.update({ where: { id: first }, data: { status: 'RUNNING', workingUntil: new Date(Date.now() + 60_000) } });
-            expect(await run(second)).toMatchObject({ outcome: 'WAITING', waitMs: expect.any(Number) });
-            expect(await row(second)).toMatchObject({ status: 'WAITING', nextEntry: 0 });
+            const large = { data: { isLarge: true } };
+            const held = { data: { status: 'RUNNING', workingUntil: new Date(Date.now() + 60_000) } };
+            const [big, bigToo, small, smallToo] = [
+                await begin([text('a.txt'), text('b.txt')], { folder: f }), await begin([text('c.txt')], { folder: f }),
+                await begin([text('d.txt')], { folder: f }), await begin([text('e.txt')], { folder: f }),
+            ];
+            for (const id of [big, bigToo]) await prisma.archiveImport.update({ where: { id }, ...large });
+            await prisma.archiveImport.update({ where: { id: big }, ...held });
+            // Somebody's archive of many gigabytes is being unpacked.
+            expect(await run(bigToo)).toMatchObject({ outcome: 'WAITING', waitMs: expect.any(Number) });
+            expect(await row(bigToo)).toMatchObject({ status: 'WAITING', nextEntry: 0 });
+            expect(await run(big)).toMatchObject({ outcome: 'WAITING' });
+            expect(await run(small)).toMatchObject({ outcome: 'DONE' });
+            await prisma.archiveImport.update({ where: { id: bigToo }, data: { status: 'RUNNING', isLarge: true, workingUntil: new Date(Date.now() + 60_000) } });
+            expect(await run(smallToo)).toMatchObject({ outcome: 'WAITING' });
 
-            await prisma.archiveImport.update({ where: { id: first }, data: { workingUntil: null } });
-            // Out of time at once, and another archive waits.
-            expect(await run(first, { workMs: -1 })).toMatchObject({ outcome: 'WAITING', waitMs: expect.any(Number) });
-            expect((await row(first)).workingUntil).toBeNull();
-            expect(await run(second)).toMatchObject({ outcome: 'DONE' });
-            // Nobody waits any more, so it goes on whatever the time.
-            expect(await run(first, { workMs: -1 })).toMatchObject({ outcome: 'DONE', imported: 2 });
-            expect((await taken(f)).sort()).toEqual(['a.txt', 'b.txt', 'c.txt']);
+            await prisma.archiveImport.updateMany({ where: { id: { in: [big, bigToo] } }, data: { workingUntil: null } });
+            // Out of time at once, and another large one waits.
+            expect(await run(big, { workMs: -1 })).toMatchObject({ outcome: 'WAITING', waitMs: expect.any(Number) });
+            expect((await row(big)).workingUntil).toBeNull();
+            expect(await run(bigToo)).toMatchObject({ outcome: 'DONE' });
+            // Only a small one waits any more, and it has its own place.
+            expect(await run(big, { workMs: -1 })).toMatchObject({ outcome: 'DONE', imported: 2 });
+            expect(await run(smallToo)).toMatchObject({ outcome: 'DONE' });
+            expect((await taken(f)).sort()).toEqual(['a.txt', 'b.txt', 'c.txt', 'd.txt', 'e.txt']);
+        });
+
+        it('never starts an import beside itself', async () => {
+            const id = await begin([text('a.txt')]);
+            await prisma.archiveImport.update({ where: { id }, data: { status: 'RUNNING', leaseHolder: 'the other run', workingUntil: new Date(Date.now() + 60_000) } });
+            expect(await run(id)).toMatchObject({ outcome: 'WAITING' });
+            expect(await row(id)).toMatchObject({ leaseHolder: 'the other run', importedCount: 0 });
+        });
+
+        it('one waiting for room holds nobody back', async () => {
+            const [waits, goes] = [await begin([text('a.txt')]), await begin([text('b.txt')])];
+            await prisma.archiveImport.update({ where: { id: waits }, data: { roomShortSince: new Date() } });
+            expect(await run(goes, { workMs: -1 })).toMatchObject({ outcome: 'DONE' });
+        });
+
+        it('counts one as large by its own size, or once its list says what it unpacks to', async () => {
+            const { id: fileId } = await prisma.fileRecord.findFirstOrThrow({ where: { id: (await row(await begin([text('a.txt')]))).archiveFileRecordId! } });
+            expect(await prisma.archiveImport.findFirstOrThrow({ where: { archiveFileRecordId: fileId } })).toMatchObject({ isLarge: false });
+            const id = await begin([{ ...text('a.txt'), zip64: true, claimsBytes: 600 * MIB }]);
+            const write = jest.spyOn(provider(), 'write');
+            expect(await run(id)).toMatchObject({ outcome: 'WAITING', waitMs: 1000 });
+            expect(await row(id)).toMatchObject({ isLarge: true, workingUntil: null });
+            expect(write).not.toHaveBeenCalled();
+            expect(await run(id)).toMatchObject({ outcome: 'DONE' });
+            expect((await row(await begin(freshBytes(26 * MIB)))).isLarge).toBe(true);
+        });
+
+        it('a person has ten unfinished imports at most, whichever way the archive comes', async () => {
+            const ctx = await person();
+            for (let i = 0; i < 10; i++) await begin([text(`${i}.txt`)], {}, ctx);
+            const refusal = { status: 409, details: { reason: 'TOO_MANY_IMPORTS' } };
+            const write = jest.spyOn(provider(), 'write');
+            await expect(begin([text('x.txt')], {}, ctx)).rejects.toMatchObject(refusal);
+            expect(write).not.toHaveBeenCalled();
+            await expect(start(ctx, freshBytes(10), { purpose: 'EVIDENCE_ARCHIVE', fileName: 'a.zip', mimeType: 'application/zip' })).rejects.toMatchObject(refusal);
+            await expect(begin([text('x.txt')])).resolves.toEqual(expect.any(String));
+            await prisma.archiveImport.updateMany({ where: { startedByUserId: ctx.userId }, data: { status: 'FAILED', failureCode: 'IMPORT_FAILED', endedAt: new Date(), archiveFileRecordId: null } });
+            await expect(begin([text('x.txt')], {}, ctx)).resolves.toEqual(expect.any(String));
+        });
+
+        describe('a job queued before imports had rows', () => {
+            /** What the version before this left in the queue. */
+            async function old(ctx = editor) {
+                const f = folder();
+                const { archiveFileRecordId } = await row(await begin([text('a.txt'), text('b.txt')], {}, ctx));
+                await prisma.archiveImport.deleteMany({ where: { archiveFileRecordId } });
+                const { pathKey } = await prisma.fileRecord.findUniqueOrThrow({ where: { id: archiveFileRecordId! } });
+                const payload = {
+                    tenantId: A.id, initiatedByUserId: ctx.userId, stagingPathKey: pathKey, stagingFileRecordId: archiveFileRecordId!, controlId: null,
+                    category: 'Policy', folder: f, retentionUntilIso: null,
+                };
+                return { f, payload: payload as unknown as Parameters<typeof runEvidenceImport>[0] };
+            }
+
+            it('is imported when no worker had it yet, once', async () => {
+                const { f, payload } = await old();
+                const dying = dieAt('write', 2);
+                await expect(runEvidenceImport(payload, true)).rejects.toThrow('killed');
+                dying.mockRestore();
+                expect(await runEvidenceImport(payload, false)).toMatchObject({ outcome: 'DONE', imported: 2 });
+                expect(await taken(f)).toEqual(['a.txt', 'b.txt']);
+                expect(await prisma.evidence.count({ where: { tenantId: A.id, folder: f, category: 'Policy' } })).toBe(2);
+                expect(await runEvidenceImport(payload, false)).toMatchObject({ outcome: 'NOT_RUNNING' });
+                expect(await nameless()).toEqual([]);
+            });
+
+            it('is not begun again when one had, and its archive goes', async () => {
+                const { f, payload } = await old();
+                expect(await runEvidenceImport(payload)).toMatchObject({ outcome: 'NOT_RUNNING' });
+                expect(await taken(f)).toEqual([]);
+                expect(await nameless()).toEqual([]);
+            });
         });
 
         it('does nothing for an import that is over', async () => {
@@ -509,8 +806,43 @@ describe.each(['local', 's3'] as const)('ZIP import, on the %s store', (storeNam
             expect(await nameless()).toEqual([]);
         });
 
-        it('an erased person leaves no import and no archive', async () => {
+        it('one import that cannot be ended holds back no other', async () => {
+            const [stuck, lost] = [await begin([text('a.txt')]), await begin([text('b.txt')])];
+            await aged(stuck, 9);
+            await aged(lost, 8);
+            const { ended } = ARCHIVE_IMPORT_RULES.EVIDENCE;
+            jest.spyOn(ARCHIVE_IMPORT_RULES.EVIDENCE, 'ended').mockImplementation(async (db, of, failure) => {
+                if (of.id === stuck) throw new Error('stuck');
+                return ended(db, of, failure);
+            });
+            expect(await sweepArchiveImports({ tenantId: A.id })).toMatchObject({ givenUp: 1 });
+            expect([(await row(stuck)).status, (await row(lost)).status]).toEqual(['WAITING', 'FAILED']);
+            jest.restoreAllMocks();
+            await sweepArchiveImports({ tenantId: A.id });
+        });
+
+        it('what a person wrote beside an archive is encrypted, and no sweep needs to read it', async () => {
+            const id = await begin([text('a.txt')], { folder: 'Клиент Х' });
+            const stored = async () => (await prisma.$queryRaw<Array<{ importOptions: string }>>`SELECT "importOptions" FROM "ArchiveImport" WHERE "id" = ${id}`)[0].importOptions;
+            expect(await stored()).toMatch(/^v[12]:/);
+            const rewrite = (value: string) => prisma.$executeRaw`UPDATE "ArchiveImport" SET "importOptions" = ${value} WHERE "id" = ${id}`;
+            await expect(rewrite('{"folder":"other"}')).rejects.toThrow('ARCHIVE_IMPORT_IMMUTABLE');
+            // A key rotation writes the same text again, as another ciphertext.
+            await rewrite(encryptField(JSON.stringify({ folder: 'Клиент Х' })));
+            expect(JSON.parse(decryptField(await stored()))).toEqual({ folder: 'Клиент Х' });
+            // Under a key that is gone.
+            const spoiled = Buffer.from((await stored()).slice(3), 'base64');
+            spoiled[spoiled.length - 1] ^= 1;
+            await rewrite(`v1:${spoiled.toString('base64')}`);
+            await expect(getEvidenceImport(editor, id)).rejects.toThrow();
+            await aged(id, 8);
+            expect(await sweepArchiveImports({ tenantId: A.id })).toMatchObject({ givenUp: 1 });
+            expect(await nameless()).toEqual([]);
+        });
+
+        it('an erased person leaves no import and no archive, whatever became of their other uploads', async () => {
             const ctx = await person();
+            jest.spyOn(uploadSweep, 'removeUploadsWithoutSender').mockRejectedValue(new Error('one of them cannot be read'));
             const id = await begin([text('a.txt')], {}, ctx);
             const { pathKey } = await prisma.fileRecord.findFirstOrThrow({ where: { id: (await row(id)).archiveFileRecordId! } });
             await prisma.tenantMembership.deleteMany({ where: { userId: ctx.userId } });
@@ -564,6 +896,36 @@ describe.each(['local', 's3'] as const)('ZIP import, on the %s store', (storeNam
             expect((await addNis2ExternalAssessmentFiles(admin, id, [file])).archives).toHaveLength(1);
         });
 
+        it('a look at the assessment asks again for an archive that went quiet, and only for that one', async () => {
+            const { id } = await createNis2ExternalAssessment(admin, { title: 'Client' });
+            const add = async (name: string) => (await addNis2ExternalAssessmentFiles(admin, id, [zipFile([text(name)])])).archives[0].id;
+            const [lost, quiet, works, fresh, done] = [await add('a.txt'), await add('b.txt'), await add('c.txt'), await add('d.txt'), await add('e.txt')];
+            await unpack(done);
+            for (const archiveId of [quiet, works]) await prisma.archiveImport.create({ data: { tenantId: A.id, importKind: 'NIS2_EXTERNAL', targetId: archiveId, startedByUserId: admin.userId, archiveName: 'x' } });
+            const old = [lost, quiet, works, done];
+            await prisma.$executeRaw`UPDATE "Nis2ExternalAssessmentArchive" SET "createdAt" = now() - interval '3 hours' WHERE "id" = ANY(${old})`;
+            await prisma.$executeRaw`UPDATE "ArchiveImport" SET "updatedAt" = now() - interval '3 minutes' WHERE "targetId" = ${quiet}`;
+            queued.mockClear();
+            const asked = () => queued.mock.calls.map((call) => call[1].archiveId).sort();
+            await getNis2ExternalAssessment(admin, id);
+            expect(asked()).toEqual([lost, quiet].sort());
+            expect(asked()).not.toContain(fresh);
+            // A queue that is away fails neither the page nor the archive.
+            queued.mockRejectedValueOnce(new Error('redis is away'));
+            expect((await getNis2ExternalAssessment(admin, id)).archives.filter((a) => a.status === 'PENDING')).toHaveLength(4);
+        });
+
+        it('takes ten waiting archives from one person, and names the next as one too many', async () => {
+            const busy = await person('ADMIN');
+            const { id } = await createNis2ExternalAssessment(admin, { title: 'Client' });
+            const added = await addNis2ExternalAssessmentFiles(busy, id, Array.from({ length: 11 }, (_, i) => zipFile([text(`${i}.txt`)], `${i}.zip`)));
+            expect(added.archives).toHaveLength(10);
+            expect(added.refused).toEqual([{ originalName: '10.zip', code: 'TOO_MANY_WAITING' }]);
+            const piece = { purpose: 'NIS2_EXTERNAL_ARCHIVE' as const, targetId: id, fileName: 'a.zip', mimeType: 'application/zip' };
+            await expect(start(busy, freshBytes(10), piece)).rejects.toMatchObject({ status: 409, details: { reason: 'TOO_MANY_WAITING' } });
+            await expect(start(admin, freshBytes(10), piece)).resolves.toMatchObject({ status: 'OPEN' });
+        });
+
         it('stops when the uploader is no administrator any more, or the assessment is over, and says so on its row', async () => {
             const other = await person('ADMIN');
             const { id } = await createNis2ExternalAssessment(admin, { title: 'Client' });
@@ -608,7 +970,6 @@ describe.each(['local', 's3'] as const)('ZIP import, on the %s store', (storeNam
 
     describe('memory', () => {
         it('stays flat while an entry of a gigabyte goes through', async () => {
-            const GIB = 1024 * MIB;
             const f = folder();
             const id = await begin([text('a.txt')], { folder: f });
             const piece = freshBytes(MIB);
@@ -630,6 +991,8 @@ describe.each(['local', 's3'] as const)('ZIP import, on the %s store', (storeNam
                 for await (const chunk of source as Readable) { hash.update(chunk as Buffer); sizeBytes += (chunk as Buffer).length; }
                 return { sha256: hash.digest('hex'), sizeBytes };
             });
+            // A gigabyte is a large one: it goes back for the large ones' place.
+            expect(await run(id)).toMatchObject({ outcome: 'WAITING', waitMs: 1000 });
             const peak = watchMemory();
             expect(await run(id)).toMatchObject({ outcome: 'DONE', imported: 1 });
             expect(peak()).toBeLessThan(150 * MIB);

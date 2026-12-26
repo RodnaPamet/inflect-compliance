@@ -28,7 +28,7 @@ import {
     type ArchiveEntryRefusalCode,
     type Nis2ExternalArchiveEntry,
 } from '../usecases/nis2-external-assessment';
-import { readReport, typeByExtension, type ArchiveImportRules } from './archive-import-kind';
+import { isLargeArchive, readReport, typeByExtension, type ArchiveImportRules } from './archive-import-kind';
 import { recordStoredFileInTx } from './stored-upload';
 
 /** Why an archive as a whole was not unpacked, as its row says it. */
@@ -80,7 +80,7 @@ function entryDisplayName(path: string): string {
     return (sanitizePlainText(path).trim() || 'unnamed').slice(0, 255);
 }
 
-async function archiveRow(db: PrismaTx, { tenantId, targetId }: ArchiveImport) {
+async function archiveRow(db: PrismaTx, { tenantId, targetId }: Pick<ArchiveImport, 'tenantId' | 'targetId'>) {
     const row = await db.nis2ExternalAssessmentArchive.findFirst({
         where: { id: targetId ?? '', tenantId },
         select: { assessmentId: true, fileRecord: { select: { pathKey: true, storageProvider: true, sizeBytes: true, scanStatus: true } } },
@@ -160,14 +160,17 @@ export async function importOfNis2Archive({ tenantId, archiveId }: { tenantId: s
     return withTenantDb(tenantId, async (db) => {
         const archive = await db.nis2ExternalAssessmentArchive.findFirst({
             where: { id: archiveId, tenantId, status: 'PENDING' },
-            select: { uploadedById: true, originalName: true },
+            select: { uploadedById: true, originalName: true, fileRecord: { select: { sizeBytes: true } } },
         });
         if (!archive) return null;
         // The archive names its uploader without a foreign key, so the account may be gone.
         const uploader = await db.user.findFirst({ where: { id: archive.uploadedById ?? '' }, select: { id: true } });
         const row = await db.archiveImport.upsert({
             where: { tenantId_importKind_targetId: { tenantId, importKind: 'NIS2_EXTERNAL', targetId: archiveId } },
-            create: { tenantId, importKind: 'NIS2_EXTERNAL', targetId: archiveId, startedByUserId: uploader?.id ?? null, archiveName: archive.originalName },
+            create: {
+                tenantId, importKind: 'NIS2_EXTERNAL', targetId: archiveId, startedByUserId: uploader?.id ?? null, archiveName: archive.originalName,
+                isLarge: isLargeArchive({ packedBytes: archive.fileRecord.sizeBytes }),
+            },
             update: {},
             select: { id: true },
         });

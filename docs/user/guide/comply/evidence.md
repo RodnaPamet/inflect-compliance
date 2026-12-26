@@ -104,7 +104,7 @@ When you save any form on this page, markup such as HTML tags is removed from th
 
 Choose **{{ui:evidence.list.createBulkImport}}**. In **{{ui:evidence.bulkImport.title}}**, drop one .zip file of up to 25 MB. If you want, choose a **{{ui:evidence.bulkImport.defaultControlLabel}}** and type a **{{ui:evidence.bulkImport.folderLabel}}** for every record it creates. Click **{{ui:evidence.bulkImport.startImport}}**. Inflect unpacks the file in the background, and each PDF, Office, image, CSV or JSON file in it becomes its own record; other files are skipped. An archive inside the archive is not opened: import it on its own. The form shows the progress and, at the end, how many files were extracted, skipped or failed, with the name of each one that was left out (up to 500) and why.
 
-An archive may hold up to 10,000 files, and up to 1 TB once unpacked. A larger one is refused before anything is added: split it. An import that stops on its way keeps the files it has already added, and says why it stopped. If you lose your right to upload evidence while it runs, it stops.
+An archive may hold up to 10,000 files, and up to 1 TB once unpacked. A larger one is refused before anything is added: split it. If there is no free space for its files, the import waits up to a day for it and then stops. You can have ten unfinished imports at a time. An import that stops on its way keeps the files it has already added, and says why it stopped. If you lose your right to upload evidence while it runs, it stops.
 
 ### Edit evidence or replace a file
 

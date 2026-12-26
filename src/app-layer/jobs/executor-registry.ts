@@ -67,6 +67,8 @@ export interface JobExecutorContext {
      * immediately.
      */
     updateProgress?: (progress: unknown) => Promise<void>;
+    /** No worker had this job before: not a retry, not a job put back, not one a killed worker left. */
+    neverRanBefore?: boolean;
 }
 
 /**
@@ -2445,12 +2447,12 @@ function archiveImportResult(name: 'evidence-import' | 'nis2-external-unpack', s
 // import's row, which its page reads. A refusal is recorded there and is an
 // ERROR no retry would change; a fault throws, and the queue tries again. One
 // whose turn has not come, or is over, goes back to the queue.
-executorRegistry.register('evidence-import', async (payload) => {
+executorRegistry.register('evidence-import', async (payload, ctx) => {
     const startedAt = new Date().toISOString();
     const startMs = performance.now();
     const { runEvidenceImport } = await import('./evidence-import');
     // The payload whole: one queued by an earlier version names its archive instead of an import.
-    return archiveImportResult('evidence-import', startedAt, startMs, await runEvidenceImport({ ...payload, tenantId: payload.tenantId }));
+    return archiveImportResult('evidence-import', startedAt, startMs, await runEvidenceImport({ ...payload, tenantId: payload.tenantId }, ctx?.neverRanBefore));
 });
 
 // SP-3 — SharePoint delta sync (one connection).

@@ -13,16 +13,23 @@
  * import's row before its first byte, and its record, the row's cursor and its
  * counts commit together under the row's lock, so a run that died, or ran
  * twice, neither loses a file nor adds one twice, and leaves no nameless bytes.
+ * Each run writes its own lease on the row first, and only the run whose lease
+ * it is writes there: one that lost its turn while it worked records nothing.
  *
- * One archive is unpacked at a time in the whole deployment, and a long one
- * steps back for another every few minutes. A refusal that will not change ends
- * the import with its reason; anything else is thrown, and the queue tries again.
+ * Two archives are unpacked at a time in the whole deployment, one large one at
+ * most, and a long one steps back for another every few minutes. One the disk has
+ * no room for waits a day for it. A refusal that will not change ends the import
+ * with its reason; anything else is thrown, and the queue tries again.
  *
  * @module app-layer/services/archive-import
  */
-import type { ArchiveImport } from '@prisma/client';
-import { admitEntry, isMetadataEntry } from '@/lib/archive/entry-rules';
-import { openZipEntry, readZipDirectory, ZipEntryDamagedError, ZipError, ZipSizeClaimError, type RangedBytes, type ZipEntry, type ZipProblem } from '@/lib/archive/zip-reader';
+import { randomUUID } from 'node:crypto';
+import { addAbortSignal } from 'node:stream';
+import type { ArchiveImport, Prisma } from '@prisma/client';
+import { admitEntry, isLikelyZipBombEntry, isMetadataEntry, MAX_RATIO } from '@/lib/archive/entry-rules';
+import {
+    openZipEntry, readZipDirectory, WRAP_BYTES, ZipEntryDamagedError, ZipError, ZipSizeClaimError, type RangedBytes, type ZipEntry, type ZipProblem,
+} from '@/lib/archive/zip-reader';
 import { runInTenantContext, withTenantDb } from '@/lib/db-context';
 import { AppError } from '@/lib/errors/types';
 import { failureCode } from '@/lib/errors/failure-code';
@@ -31,14 +38,15 @@ import { prisma } from '@/lib/prisma';
 import { buildTenantObjectKey, getStorageProvider } from '@/lib/storage';
 import { ENTRY_ERRORS, type ArchiveImportFailure, type ArchiveImportKind, type EntryLeftOut } from '@/lib/upload/archive-import';
 import { resolveInitiatorContext, resolveKeyInitiatorContext } from '../context-system';
+import { workerStopping } from '../jobs/worker-stopping';
 import type { RequestContext } from '../types';
 import { refuseIfHashKnownInfected } from '../usecases/evidence';
 import { importFailureOf, importRefusal } from './archive-import-failure';
 import { dropUnpackedObject, endImport } from './archive-import-end';
-import { readReport, type ArchiveImportRules, type ReportedEntry } from './archive-import-kind';
+import { isLargeArchive, readReport, type ArchiveImportRules, type ReportedEntry } from './archive-import-kind';
 import { ARCHIVE_IMPORT_RULES } from './archive-import-rules';
 import { storeNamed } from './stored-upload-store';
-import { hasRoomForPart, hasRoomForUpload } from './upload-disk-room';
+import { couldEverFit, hasRoomForPart, hasRoomForUpload } from './upload-disk-room';
 import { takeTurn, type WorkPool } from './work-turn';
 
 export interface ArchiveImportRun {
@@ -59,6 +67,13 @@ const LISTED_PER_FILE = 4;
 /** How long a run works before it steps back for another archive. */
 const WORK_MS = 5 * 60_000;
 const STEP_BACK_MS = 45_000;
+/** Imports unpacked at once in the whole deployment. */
+const AT_ONCE = 2;
+/** How long an import waits for room on the disk, and how often it looks. */
+const ROOM_PATIENCE_MS = 24 * 60 * 60_000;
+const ROOM_ASKED_MS = 5 * 60_000;
+/** After a restart the new worker takes the job up. */
+const RESTART_MS = 5_000;
 /** The starter's authority is read again when it was last read this long ago. */
 const AUTHORITY_AGE_MS = 60_000;
 /** Faults at one place before it is given up: some three rounds of the queue's own tries, over an hour. */
@@ -75,30 +90,63 @@ const ZIP_FAILURES: Readonly<Record<ZipProblem, ArchiveImportFailure>> = {
 
 /** Another run took the import over. It carries on; this one stops where it is. */
 class TakenOver extends Error {}
+/** The disk has no room now for what comes next. It may later. */
+class NoRoom extends Error {}
+/** Stop here and go on after a while, with nothing gone wrong. */
+class StepBack extends Error {
+    constructor(readonly waitMs: number) { super('archive-import: steps back'); }
+}
 
-export async function runArchiveImport({ tenantId, importId }: { tenantId: string; importId: string }, { workMs = WORK_MS } = {}): Promise<ArchiveImportRun> {
-    const pool = importPool({ id: importId, tenantId });
+export async function runArchiveImport(
+    { tenantId, importId }: { tenantId: string; importId: string },
+    { workMs = WORK_MS, stop = workerStopping }: { workMs?: number; stop?: AbortSignal } = {},
+): Promise<ArchiveImportRun> {
+    const nothing = { outcome: 'NOT_RUNNING', entries: 0, imported: 0, leftOut: 0 } as const;
+    const row = await withTenantDb(tenantId, (db) => db.archiveImport.findFirst({ where: { id: importId, tenantId }, select: { isLarge: true } }));
+    if (!row) return nothing;
+    const lease = { id: importId, tenantId, leaseHolder: randomUUID() };
+    const pool = importPool(lease, row.isLarge);
     const turn = await takeTurn(pool);
-    if (!turn) return { outcome: 'NOT_RUNNING', entries: 0, imported: 0, leftOut: 0 };
-    if ('waitMs' in turn) return { outcome: 'WAITING', waitMs: turn.waitMs, entries: 0, imported: 0, leftOut: 0 };
+    if (!turn) return nothing;
+    if ('waitMs' in turn) return { ...nothing, outcome: 'WAITING', waitMs: turn.waitMs };
     try {
-        return await new Import(tenantId, importId, pool, Date.now() + workMs).run();
+        return await new Import(lease, pool, Date.now() + workMs, stop).run();
     } finally {
         await turn.release();
     }
 }
 
-/** One archive at a time in the whole deployment. */
-function importPool({ id, tenantId }: { id: string; tenantId: string }): WorkPool {
-    const mine = { id, tenantId, status: { in: ['WAITING', 'RUNNING'] } };
+/** One run's hold on an import. */
+interface Lease {
+    readonly id: string;
+    readonly tenantId: string;
+    readonly leaseHolder: string;
+}
+
+/**
+ * Two at a time in the whole deployment, one large one at most: a file of many
+ * gigabytes takes hours, and the small archives of everybody go past it.
+ */
+function importPool({ id, tenantId, leaseHolder }: Lease, isLarge: boolean): WorkPool {
+    const open = { in: ['WAITING', 'RUNNING'] };
     return {
         name: 'archive-import',
-        mayStart: async (db, now) => (await db.archiveImport.count({ where: { status: 'RUNNING', workingUntil: { gt: now } } })) === 0,
+        mayStart: async (db, now) => {
+            const held = await db.archiveImport.findMany({
+                where: { status: 'RUNNING', workingUntil: { gt: now } }, orderBy: { id: 'asc' }, take: AT_ONCE, select: { id: true, isLarge: true },
+            });
+            return held.length < AT_ONCE && held.every((other) => other.id !== id && !(isLarge && other.isLarge));
+        },
+        // The ones it stands in the way of: not the other size, and not one that waits for room.
         waiting: (db, now) => db.archiveImport.count({
-            where: { id: { not: id }, status: { in: ['WAITING', 'RUNNING'] }, OR: [{ workingUntil: null }, { workingUntil: { lte: now } }] },
+            where: { id: { not: id }, isLarge, status: open, roomShortSince: null, OR: [{ workingUntil: null }, { workingUntil: { lte: now } }] },
         }),
-        start: async (db, until) => (await db.archiveImport.updateMany({ where: mine, data: { status: 'RUNNING', workingUntil: until } })).count > 0,
-        move: async (from, to) => (await prisma.archiveImport.updateMany({ where: { ...mine, workingUntil: from }, data: { workingUntil: to } })).count > 0,
+        start: async (db, until) => (await db.archiveImport.updateMany({
+            where: { id, tenantId, status: open }, data: { status: 'RUNNING', workingUntil: until, leaseHolder },
+        })).count > 0,
+        move: async (from, to) => (await prisma.archiveImport.updateMany({
+            where: { id, tenantId, leaseHolder, status: 'RUNNING', workingUntil: from }, data: { workingUntil: to },
+        })).count > 0,
     };
 }
 
@@ -120,29 +168,52 @@ class Import {
     /** The cursor as the row has it. */
     private saved = 0;
     private authority: { ctx: RequestContext; at: number } | null = null;
+    /** What the whole archive unpacks to, as far as is known. */
+    private unpackedBytes = 0;
+    private readonly tenantId: string;
+    private readonly importId: string;
 
     constructor(
-        private readonly tenantId: string,
-        private readonly importId: string,
+        private readonly lease: Lease,
         private readonly pool: WorkPool,
         private readonly workUntil: number,
-    ) {}
+        private readonly stop: AbortSignal,
+    ) {
+        this.tenantId = lease.tenantId;
+        this.importId = lease.id;
+    }
 
     async run(): Promise<ArchiveImportRun> {
+        // Read after the lease was written: an earlier run has recorded all it ever will.
         this.row = await withTenantDb(this.tenantId, (db) => db.archiveImport.findFirstOrThrow({ where: { id: this.importId, tenantId: this.tenantId } }));
         this.rules = ARCHIVE_IMPORT_RULES[this.row.importKind as ArchiveImportKind];
         this.saved = this.row.nextEntry;
         const { nextEntry, importedCount, skippedCount, erroredCount } = this.row;
         this.settled = { nextEntry, importedCount, skippedCount, erroredCount, report: readReport(this.row.reportJson) };
         try {
-            return await this.unpack();
+            try {
+                return await this.unpack();
+            } catch (err) {
+                if (err instanceof NoRoom) return await this.waitForRoom();
+                const failure = importFailureOf(err);
+                if (!failure) throw err;
+                return await this.end(failure);
+            }
         } catch (err) {
             if (err instanceof TakenOver) return this.result('NOT_RUNNING');
-            const failure = importFailureOf(err);
-            if (failure) return this.end(failure);
+            if (err instanceof StepBack) return { ...this.result('WAITING'), waitMs: err.waitMs };
+            if (this.stop.aborted) return { ...this.result('WAITING'), waitMs: RESTART_MS };
             await this.countFault(err);
             throw err;
         }
+    }
+
+    /** Go back to the queue until the disk has room, for a day. The archive stays, so nobody sends it twice. */
+    private async waitForRoom(): Promise<ArchiveImportRun> {
+        const since = this.row.roomShortSince ?? new Date();
+        if (Date.now() - since.getTime() > ROOM_PATIENCE_MS) return this.end('NO_SPACE');
+        await this.save({ roomShortSince: since });
+        throw new StepBack(ROOM_ASKED_MS);
     }
 
     private async unpack(): Promise<ArchiveImportRun> {
@@ -161,9 +232,10 @@ class Import {
                 if (this.settled.nextEntry - this.saved >= SETTLED_AT_ONCE) await this.save();
                 continue;
             }
-            if (Date.now() > this.workUntil && (await this.pool.waiting(prisma, new Date())) > 0) {
+            const restarting = this.stop.aborted;
+            if (restarting || (Date.now() > this.workUntil && (await this.pool.waiting(prisma, new Date())) > 0)) {
                 await this.save();
-                return { ...this.result('WAITING'), waitMs: STEP_BACK_MS };
+                throw new StepBack(restarting ? RESTART_MS : STEP_BACK_MS);
             }
             await this.take(source, item);
         }
@@ -205,9 +277,17 @@ class Import {
 
         const bytes = plan.reduce((sum, item) => sum + ('leftOut' in item ? 0 : item.entry.sizeBytes), 0);
         if (bytes > MAX_UNPACKED_BYTES) throw importRefusal('TOO_LARGE_UNPACKED');
+        this.unpackedBytes = bytes;
+        const store = getStorageProvider();
+        if (this.row.entryCount === null && !(await couldEverFit(store, bytes))) throw importRefusal('NO_SPACE');
+        if (!this.row.isLarge && isLargeArchive({ unpackedBytes: bytes })) {
+            // It has a small one's place. It comes back for a large one's.
+            await this.update({ isLarge: true });
+            throw new StepBack(1000);
+        }
         if (this.row.entryCount === null) {
-            if (!(await hasRoomForUpload(getStorageProvider(), this.row.startedByUserId ?? '', bytes))) throw importRefusal('NO_SPACE');
-            await this.update({ entryCount: plan.length });
+            if (!(await hasRoomForUpload(store, this.row.startedByUserId ?? '', bytes))) throw new NoRoom();
+            await this.update({ entryCount: plan.length, roomShortSince: null });
         }
         return { source, plan };
     }
@@ -225,24 +305,29 @@ class Import {
     /** Unpack one entry to the store and record it. */
     private async take(source: RangedBytes, { entry, name, mimeType }: Extract<Planned, { name: string }>): Promise<void> {
         const store = getStorageProvider();
-        if (!(await hasRoomForPart(store, entry.sizeBytes))) throw importRefusal('NO_SPACE');
+        if (!(await hasRoomForPart(store, entry.sizeBytes))) throw new NoRoom();
         const pathKey = buildTenantObjectKey(this.tenantId, 'evidence', name);
-        await this.save({ entryPathKey: pathKey, entryStorage: store.name });
+        // One that may be larger may still lack room further on, which counts from when it was first short.
+        await this.save({ entryPathKey: pathKey, entryStorage: store.name, ...(!entry.mayBeLarger && { roomShortSince: null }) });
         try {
-            const written = await store.write(pathKey, openZipEntry(source, entry), { mimeType, maxSizeBytes: entry.sizeBytes });
+            const written = await store.write(pathKey, addAbortSignal(this.stop, openZipEntry(source, entry, (toBytes) => this.mayGrow(entry, toBytes))), {
+                mimeType,
+                maxSizeBytes: entry.mayBeLarger ? Math.max(entry.sizeBytes, Math.min(entry.packedBytes * MAX_RATIO, MAX_UNPACKED_BYTES)) : entry.sizeBytes,
+            });
             // A long entry takes minutes, in which the permission may have gone.
             const ctx = await this.starter();
             await refuseIfHashKnownInfected(ctx, store, written, { pathKey, originalName: name, via: 're-upload' }, { keepBytes: true });
             await this.record(ctx, entry, { pathKey, originalName: name, mimeType, storageProvider: store.name, ...written });
         } catch (err) {
-            if (err instanceof TakenOver) {
-                // The run that took over removed what it saw, which this one has just written again.
-                await store.delete(pathKey);
-                throw err;
-            }
             const leftOut = err instanceof ZipEntryDamagedError || err instanceof ZipSizeClaimError ? 'damaged'
                 : err instanceof AppError && err.message === 'FILE_INFECTED' ? 'infected' : null;
-            if (!leftOut) throw err;
+            if (!leftOut) {
+                // The next run removes what the row still names. One that was ended, erased or taken over
+                // meanwhile had its object removed while this run was still writing it.
+                if (await this.stillHeld()) throw err;
+                await dropUnpackedObject({ ...this.row, entryPathKey: pathKey, entryStorage: store.name });
+                throw new TakenOver();
+            }
             this.settle(entry.path, leftOut);
             await this.dropUnpacked(pathKey, store.name);
             // One false size, and every check made before unpacking read false sizes.
@@ -250,20 +335,41 @@ class Import {
         }
     }
 
+    /**
+     * An entry whose size may have lost whole times 4 GiB has passed what it
+     * stated. The larger size is held to every rule the stated one was.
+     */
+    private async mayGrow({ packedBytes }: ZipEntry, toBytes: number): Promise<boolean> {
+        if (isLikelyZipBombEntry({ packedBytes, sizeBytes: toBytes })) return false;
+        this.unpackedBytes += WRAP_BYTES;
+        if (this.unpackedBytes > MAX_UNPACKED_BYTES) throw importRefusal('TOO_LARGE_UNPACKED');
+        if (!(await hasRoomForPart(getStorageProvider(), WRAP_BYTES))) throw new NoRoom();
+        return true;
+    }
+
+    /** Whether the import is still this run's. True when nobody can say: the row then still names the object. */
+    private async stillHeld(): Promise<boolean> {
+        try {
+            return (await withTenantDb(this.tenantId, (db) => db.archiveImport.count({ where: { ...this.lease, status: 'RUNNING' } }))) > 0;
+        } catch {
+            return true;
+        }
+    }
+
     /** The record, the cursor and the counts, in one commit; only while this run still has the entry. */
     private async record(ctx: RequestContext, entry: ZipEntry, stored: Parameters<ArchiveImportRules['record']>[3]): Promise<void> {
         const before = this.settled;
         const recorded = await runInTenantContext(ctx, async (db) => {
-            const [locked] = await db.$queryRaw<Array<{ status: string; nextEntry: number; entryPathKey: string | null }>>`
-                SELECT "status", "nextEntry", "entryPathKey" FROM "ArchiveImport" WHERE "id" = ${this.importId} AND "tenantId" = ${this.tenantId} FOR UPDATE`;
-            if (locked?.status !== 'RUNNING' || locked.nextEntry !== before.nextEntry || locked.entryPathKey !== stored.pathKey) throw new TakenOver();
+            const [locked] = await db.$queryRaw<Array<{ status: string; leaseHolder: string | null }>>`
+                SELECT "status", "leaseHolder" FROM "ArchiveImport" WHERE "id" = ${this.importId} AND "tenantId" = ${this.tenantId} FOR UPDATE`;
+            if (locked?.status !== 'RUNNING' || locked.leaseHolder !== this.lease.leaseHolder) throw new TakenOver();
             const result = await this.rules.record(db, ctx, this.row, stored, entry.path);
             const kept = result.recordId !== undefined && !result.bytesRedundant;
             const after = next(before, this.rules, entry.path, result.leftOut ?? (result.recordId ? null : 'already-there'));
             await db.archiveImport.update({
                 where: { id: this.importId, tenantId: this.tenantId },
                 data: {
-                    ...columns(after), faults: 0, ...(result.recordId && { lastRecordId: result.recordId }),
+                    ...columns(after), faults: 0, roomShortSince: null, ...(result.recordId && { lastRecordId: result.recordId }),
                     // The record's own file now.
                     ...(kept && { entryPathKey: null, entryStorage: null }),
                 },
@@ -272,6 +378,7 @@ class Import {
         });
         this.settled = recorded.after;
         this.saved = recorded.after.nextEntry;
+        this.row = { ...this.row, roomShortSince: null };
         if (!recorded.kept) await this.dropUnpacked(stored.pathKey, stored.storageProvider);
         if (recorded.recordId) await this.rules.after(ctx, this.row, recorded.recordId);
     }
@@ -282,23 +389,24 @@ class Import {
     }
 
     /** Write down what is settled, if the row is still where this run left it. */
-    private async save(also: { entryPathKey?: string | null; entryStorage?: string | null } = {}): Promise<void> {
+    private async save(also: Pick<Partial<ArchiveImport>, 'entryPathKey' | 'entryStorage' | 'roomShortSince'> = {}): Promise<void> {
         const moved = this.settled.nextEntry > this.saved;
         if (!moved && Object.keys(also).length === 0) return;
         await this.update({ ...(moved && { ...columns(this.settled), faults: 0 }), ...also });
         this.saved = this.settled.nextEntry;
     }
 
-    private async update(data: Partial<Pick<ArchiveImport, 'entryCount' | 'entryPathKey' | 'entryStorage' | 'faults' | 'nextEntry'>>): Promise<void> {
+    private async update(data: Prisma.ArchiveImportUpdateManyMutationInput): Promise<void> {
         const { count } = await withTenantDb(this.tenantId, (db) => db.archiveImport.updateMany({
             where: {
-                id: this.importId, tenantId: this.tenantId, status: 'RUNNING', nextEntry: this.saved,
+                ...this.lease, status: 'RUNNING',
                 // A second object is never named while one waits to be removed.
                 ...(data.entryPathKey && { entryPathKey: null }),
             },
             data,
         }));
         if (count === 0) throw new TakenOver();
+        if (data.roomShortSince !== undefined) this.row = { ...this.row, roomShortSince: data.roomShortSince as Date | null };
     }
 
     private async dropUnpacked(entryPathKey: string, entryStorage: string): Promise<void> {
@@ -307,7 +415,7 @@ class Import {
 
     private async end(failure: ArchiveImportFailure | null): Promise<ArchiveImportRun> {
         await this.save();
-        const ended = await endImport({ id: this.importId, tenantId: this.tenantId }, failure);
+        const ended = await endImport(this.lease, failure);
         if (!ended) return this.result('NOT_RUNNING');
         logger.info('A ZIP import ended', {
             component: 'archive-import', importId: this.importId, importKind: this.row.importKind, ...(failure && { code: failure }),
@@ -322,7 +430,7 @@ class Import {
         });
         try {
             await withTenantDb(this.tenantId, (db) => db.archiveImport.updateMany({
-                where: { id: this.importId, tenantId: this.tenantId, status: 'RUNNING' }, data: { faults: { increment: 1 } },
+                where: { ...this.lease, status: 'RUNNING' }, data: { faults: { increment: 1 } },
             }));
         } catch { /* the database is what is away: the queue's own tries count */ }
     }

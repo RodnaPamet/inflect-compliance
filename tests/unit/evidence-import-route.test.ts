@@ -16,6 +16,7 @@ const getTenantCtxMock = jest.fn();
 const enqueueMock = jest.fn();
 const writeMock = jest.fn();
 const createMock = jest.fn();
+const unfinishedMock = jest.fn();
 
 jest.mock('@/app-layer/context', () => ({ __esModule: true, getTenantCtx: (...a: unknown[]) => getTenantCtxMock(...a) }));
 jest.mock('@/app-layer/jobs/queue', () => ({ __esModule: true, enqueue: (...a: unknown[]) => enqueueMock(...a) }));
@@ -33,7 +34,7 @@ jest.mock('@/app-layer/repositories/EvidenceRepository', () => ({
     EvidenceRepository: { filterExistingControlIds: jest.fn(async (_db: unknown, _ctx: unknown, ids: string[]) => new Set(ids.filter((id) => id !== 'gone'))) },
 }));
 jest.mock('@/lib/db-context', () => {
-    const run = (_ctx: unknown, fn: (db: unknown) => unknown) => fn({ archiveImport: { create: createMock } });
+    const run = (_ctx: unknown, fn: (db: unknown) => unknown) => fn({ archiveImport: { create: createMock, count: unfinishedMock } });
     return { __esModule: true, ...jest.requireActual('@/lib/db-context'), runInTenantContext: run, runInTenantReadContext: run };
 });
 
@@ -77,6 +78,7 @@ beforeEach(() => {
     createMock.mockImplementation(async ({ data }: { data: object }) => ({ id: 'imp-1', status: 'WAITING', importedCount: 0, skippedCount: 0, erroredCount: 0, ...data }));
     writeMock.mockResolvedValue({ sha256: 'abc', sizeBytes: 4 });
     enqueueMock.mockResolvedValue({ id: 'job-1' });
+    unfinishedMock.mockResolvedValue(0);
 });
 
 it('stores the archive, answers with the import and queues its one job', async () => {

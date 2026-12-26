@@ -380,6 +380,9 @@ export const ENCRYPTED_FIELDS: Readonly<Record<string, readonly string[]>> = {
     //  folder…), as JSON, until its record is made. Named `uploadDetails`, a
     //  name no other model carries.
     StoredUpload: ['uploadDetails'],
+    //  The same words beside a ZIP (folder, category), as JSON, from its arrival
+    //  until 30 days after its import ended.
+    ArchiveImport: ['importOptions'],
 
     // ─── Policy ────────────────────────────────────────
     //  Policy.description omitted — searched via PolicyRepository.

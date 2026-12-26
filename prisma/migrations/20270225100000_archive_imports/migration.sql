@@ -29,6 +29,9 @@ CREATE TABLE "ArchiveImport" (
     "entryStorage" TEXT,
     "faults" INTEGER NOT NULL DEFAULT 0,
     "workingUntil" TIMESTAMP(3),
+    "leaseHolder" TEXT,
+    "isLarge" BOOLEAN NOT NULL DEFAULT false,
+    "roomShortSince" TIMESTAMP(3),
     "endedAt" TIMESTAMP(3),
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
@@ -96,13 +99,17 @@ ALTER TABLE "ArchiveImport" ADD CONSTRAINT "ArchiveImport_entry_key_in_tenant"
 -- ═══════════════════════════════════════════════════════════════════
 -- What was asked for never changes, no count and no cursor goes back, and what
 -- ended stays as it ended, but for the leftover object it may still name. The
+-- options are encrypted, so a key rotation may write them again as another
+-- ciphertext. The
 -- starter leaves the row only with their account: the foreign key's own SET
 -- NULL, which runs inside another trigger.
 CREATE FUNCTION archive_import_one_way() RETURNS trigger AS $$
 BEGIN
-    IF (NEW."id", NEW."tenantId", NEW."importKind", NEW."targetId", NEW."apiKeyId", NEW."archiveName", NEW."importOptions", NEW."createdAt")
+    IF (NEW."id", NEW."tenantId", NEW."importKind", NEW."targetId", NEW."apiKeyId", NEW."archiveName", NEW."createdAt")
        IS DISTINCT FROM
-       (OLD."id", OLD."tenantId", OLD."importKind", OLD."targetId", OLD."apiKeyId", OLD."archiveName", OLD."importOptions", OLD."createdAt")
+       (OLD."id", OLD."tenantId", OLD."importKind", OLD."targetId", OLD."apiKeyId", OLD."archiveName", OLD."createdAt")
+       OR (NEW."importOptions" IS DISTINCT FROM OLD."importOptions"
+           AND NOT (COALESCE(OLD."importOptions", '') ~ '^v[12]:' AND COALESCE(NEW."importOptions", '') ~ '^v[12]:'))
        OR (NEW."startedByUserId" IS DISTINCT FROM OLD."startedByUserId"
            AND NOT (NEW."startedByUserId" IS NULL AND pg_trigger_depth() > 1))
        OR (NEW."archiveFileRecordId" IS DISTINCT FROM OLD."archiveFileRecordId" AND NEW."archiveFileRecordId" IS NOT NULL)

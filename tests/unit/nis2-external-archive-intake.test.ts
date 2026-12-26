@@ -41,6 +41,7 @@ function fakeDb(existing: ArchiveRow[] = []) {
             updateMany: jest.fn(async () => ({ count: 1 })),
         },
         nis2ExternalAssessmentArchive: {
+            count: jest.fn(async () => archives.filter((a) => a.status === 'PENDING').length),
             findFirst: jest.fn(async ({ where }: { where: { fileRecordId: string } }) =>
                 archives.find((a) => a.fileRecordId === where.fileRecordId) ?? null,
             ),

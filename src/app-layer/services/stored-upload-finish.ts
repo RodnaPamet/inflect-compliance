@@ -22,7 +22,7 @@ import type { RequestContext } from '../types';
 import { refuseIfHashKnownInfected } from '../usecases/evidence';
 import { uploadRefusal, uploadFailureOf } from './stored-upload-failure';
 import { subjectOf, UPLOAD_PURPOSES, type UploadRecorded } from './stored-upload-purposes';
-import { clearUploadBytes, storeNamed } from './stored-upload-store';
+import { clearUploadBytes, storeNamed, type UploadBytes } from './stored-upload-store';
 import { takeFinishingTurn } from './stored-upload-turn';
 
 export interface FinishUploadResult {
@@ -68,7 +68,7 @@ export async function finishStoredUpload({ tenantId, uploadId }: { tenantId: str
 }
 
 /** End a received upload that will not become a record, and remove its bytes. */
-export async function failReceivedUpload(upload: StoredUpload, failure: StoredUploadFailure): Promise<FinishUploadResult> {
+export async function failReceivedUpload(upload: UploadBytes, failure: StoredUploadFailure): Promise<FinishUploadResult> {
     const { count } = await withTenantDb(upload.tenantId, (db) => db.storedUpload.updateMany({
         where: { id: upload.id, tenantId: upload.tenantId, status: 'RECEIVED' },
         data: { status: 'FAILED', failureCode: failure, endedAt: new Date(), finishingUntil: null },

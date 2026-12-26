@@ -14,8 +14,10 @@
  *     and its checksum is the declared one (`ZipEntryDamagedError`).
  *
  * ZIP64 is read, and an archive with something before it (a self-extracting
- * one). An archive split over several files, and a packing other than none or
- * deflate, are not.
+ * one). So is one past 4 GiB from a tool that knows no ZIP64, the macOS Finder
+ * among them: its sizes and places are what is left of the true ones after whole
+ * times 4 GiB (`unwrappedPlaces`). An archive split over several files, and a packing
+ * other than none or deflate, are not read.
  *
  * @module lib/archive/zip-reader
  */
@@ -38,8 +40,13 @@ export interface ZipEntry {
     /** Packed in a way `openZipEntry` can undo. */
     readonly readable: boolean;
     readonly packedBytes: number;
-    /** The size the entry declares. */
+    /** The size the entry declares; the least it can be when it `mayBeLarger`. */
     readonly sizeBytes: number;
+    /**
+     * The size is stated in 32 bits and the packed bytes could hold 4 GiB more,
+     * so it may be short of whole times 4 GiB. Only unpacking tells.
+     */
+    readonly mayBeLarger: boolean;
     readonly deflated: boolean;
     readonly crc32: number;
     readonly headerAt: number;
@@ -95,6 +102,10 @@ const FILE_HEADER_BYTES = 30;
 const ZIP64_FIELD = 0x0001;
 const FULL_16 = 0xffff;
 const FULL_32 = 0xffffffff;
+/** What a number written in 32 bits loses whole times of. */
+export const WRAP_BYTES = 2 ** 32;
+/** Deflate packs nothing tighter than this. */
+const DEFLATE_MOST = 1032;
 /** The most a directory may take: some 200,000 ordinary entries. */
 const MAX_DIRECTORY_BYTES = 32 * 1024 * 1024;
 
@@ -128,6 +139,8 @@ interface DirectoryPlace {
     readonly entries: number;
     /** What every stated position is short of: the bytes before the archive. */
     readonly shift: number;
+    /** Past 4 GiB with no 64-bit numbers: each place and size may have lost whole times 4 GiB. */
+    readonly wrapped: boolean;
 }
 
 /** The end record, and the ZIP64 one it defers to. */
@@ -144,7 +157,8 @@ async function findDirectory(source: RangedBytes): Promise<DirectoryPlace> {
     ];
     let directoryEnd = tailAt + end;
     const locator = end - END64_LOCATOR_BYTES;
-    if (locator >= 0 && tail.readUInt32LE(locator) === END64_LOCATOR) {
+    const has64 = locator >= 0 && tail.readUInt32LE(locator) === END64_LOCATOR;
+    if (has64) {
         const end64 = await findEnd64(source, big(tail, locator + 8), tailAt + locator);
         [disk, diskEntries, entries, bytes, start] = [
             end64.record.readUInt32LE(16), big(end64.record, 24), big(end64.record, 32), big(end64.record, 40), big(end64.record, 48),
@@ -155,9 +169,10 @@ async function findDirectory(source: RangedBytes): Promise<DirectoryPlace> {
     }
     if (disk !== 0 || diskEntries !== entries) throw unreadable('it is one part of a split archive');
     if (bytes > MAX_DIRECTORY_BYTES) throw new ZipError('TOO_MANY_ENTRIES', 'The archive lists too many entries');
-    const shift = directoryEnd - bytes - start;
-    if (shift < 0) throw unreadable('its directory is misplaced');
-    return { start: start + shift, bytes, entries, shift };
+    const place = directoryEnd - bytes;
+    if (place < start) throw unreadable('its directory is misplaced');
+    const wrapped = !has64 && place >= WRAP_BYTES && (place - start) % WRAP_BYTES === 0;
+    return { start: place, bytes, entries, shift: wrapped ? 0 : place - start, wrapped };
 }
 
 /** The ZIP64 end record: where the locator says, or right before the locator when something precedes the archive. */
@@ -179,6 +194,8 @@ interface RawEntry extends RawZipName {
     readonly sizeBytes: number;
     readonly attributes: number;
     readonly headerAt: number;
+    /** It has the field for 64-bit numbers, so the ones outside it are whole. */
+    readonly has64: boolean;
 }
 
 /** One directory record at `at`, or `null` when it is not all there yet. */
@@ -217,6 +234,7 @@ function rawEntry(from: Buffer, at: number): { entry: RawEntry; next: number } |
             sizeBytes,
             attributes: from.readUInt32LE(at + 38),
             headerAt: widened(sizes.header),
+            has64: Boolean(wide),
         },
         next,
     };
@@ -258,37 +276,88 @@ export async function readZipDirectory(source: RangedBytes, { maxEntries }: { ma
     if (found.length !== place.entries && found.length % (FULL_16 + 1) !== place.entries) throw unreadable('its directory is incomplete');
 
     const paths = decodeZipNames(found);
-    const ends = entryEnds(found, place);
-    return found.map((raw, i) => ({
-        path: paths[i],
-        kind: kindOf(raw, paths[i]),
-        encrypted: (raw.flags & 0x1) !== 0,
-        readable: raw.method === STORED || raw.method === DEFLATED,
-        packedBytes: raw.packedBytes,
-        sizeBytes: raw.sizeBytes,
-        deflated: raw.method === DEFLATED,
-        crc32: raw.crc32,
-        headerAt: raw.headerAt + place.shift,
-        endsAt: ends[i],
-    }));
+    const headers = place.wrapped ? await unwrappedPlaces(source, found, place.start) : found.map((raw) => raw.headerAt + place.shift);
+    const extents = entryExtents(found, headers, place);
+    return found.map((raw, i) => {
+        const { packedBytes, endsAt } = extents[i];
+        const sizeBytes = place.wrapped && !raw.has64 ? leastSize(raw, packedBytes) : raw.sizeBytes;
+        return {
+            path: paths[i],
+            kind: kindOf(raw, paths[i]),
+            encrypted: (raw.flags & 0x1) !== 0,
+            readable: raw.method === STORED || raw.method === DEFLATED,
+            packedBytes,
+            sizeBytes,
+            mayBeLarger: !raw.has64 && raw.method === DEFLATED && packedBytes * DEFLATE_MOST >= sizeBytes + WRAP_BYTES,
+            deflated: raw.method === DEFLATED,
+            crc32: raw.crc32,
+            headerAt: headers[i],
+            endsAt,
+        };
+    });
 }
 
-/** Where each entry must end: at the next one, or at the directory. */
-function entryEnds(entries: readonly RawEntry[], { start, shift }: DirectoryPlace): number[] {
-    const ends = new Array<number>(entries.length);
-    const byPlace = entries.map((_, i) => i).sort((a, b) => entries[b].headerAt - entries[a].headerAt);
+/**
+ * Where the entries of a wrapped archive begin. Such a tool writes them in the
+ * directory's order, so what each place lost never falls from one entry to the
+ * next, and the entries that lost the same are found by halving: a few reads
+ * for every 4 GiB, whatever the number of entries. The entry's own header, with
+ * its name, says which place is the true one.
+ */
+async function unwrappedPlaces(source: RangedBytes, entries: readonly RawEntry[], directoryAt: number): Promise<number[]> {
+    const places = new Array<number>(entries.length);
+    const settle = async (from: number, to: number, least: number, most: number): Promise<void> => {
+        if (from >= to) return;
+        if (least === most) {
+            for (let i = from; i < to; i++) places[i] = entries[i].headerAt + least * WRAP_BYTES;
+            return;
+        }
+        const middle = (from + to) >>> 1;
+        let laps = least;
+        while (!(await hasHeaderAt(source, entries[middle], entries[middle].headerAt + laps * WRAP_BYTES, directoryAt))) {
+            if (++laps > most) throw unreadable('an entry is not where it says');
+        }
+        places[middle] = entries[middle].headerAt + laps * WRAP_BYTES;
+        await settle(from, middle, least, laps);
+        await settle(middle + 1, to, laps, most);
+    };
+    await settle(0, entries.length, 0, Math.floor(directoryAt / WRAP_BYTES));
+    return places;
+}
+
+async function hasHeaderAt(source: RangedBytes, { bytes: name }: RawEntry, at: number, directoryAt: number): Promise<boolean> {
+    const end = at + FILE_HEADER_BYTES + name.length;
+    if (end > directoryAt) return false;
+    const header = await readRange(source, at, end - 1);
+    return header.readUInt32LE(0) === FILE_HEADER && header.readUInt16LE(26) === name.length && header.subarray(FILE_HEADER_BYTES).equals(name);
+}
+
+/** The least an entry of a wrapped archive can hold, by its packed bytes. */
+function leastSize({ method, sizeBytes }: RawEntry, packedBytes: number): number {
+    // What does not pack grows by a few bytes for every 16 KB.
+    const least = method === STORED ? packedBytes : packedBytes * 0.99 - 1024;
+    return sizeBytes + Math.max(0, Math.ceil((least - sizeBytes) / WRAP_BYTES)) * WRAP_BYTES;
+}
+
+/** How many packed bytes each entry has, and where it must end: at the next one, or at the directory. */
+function entryExtents(entries: readonly RawEntry[], headers: readonly number[], { start, wrapped }: DirectoryPlace): Array<{ packedBytes: number; endsAt: number }> {
+    const extents = new Array<{ packedBytes: number; endsAt: number }>(entries.length);
+    const byPlace = entries.map((_, i) => i).sort((a, b) => headers[b] - headers[a]);
     let limit = start;
     for (const i of byPlace) {
-        const { headerAt, packedBytes, bytes } = entries[i];
-        if (headerAt + shift + FILE_HEADER_BYTES + bytes.length + packedBytes > limit) {
+        const { packedBytes, bytes, has64 } = entries[i];
+        const spare = limit - (headers[i] + FILE_HEADER_BYTES + bytes.length + packedBytes);
+        if (spare < 0) {
             throw limit === start
                 ? unreadable('an entry runs past the end')
                 : new ZipError('ENTRIES_OVERLAP', 'Two entries of the archive claim the same bytes');
         }
-        ends[i] = limit;
-        limit = headerAt + shift;
+        // Nothing but its own bytes takes 4 GiB between one entry and the next.
+        const lost = wrapped && !has64 ? Math.floor(spare / WRAP_BYTES) * WRAP_BYTES : 0;
+        extents[i] = { packedBytes: packedBytes + lost, endsAt: limit };
+        limit = headers[i];
     }
-    return ends;
+    return extents;
 }
 
 /** The entry's packed bytes alone: what follows its own header, to its declared packed size. */
@@ -323,21 +392,29 @@ async function* packedBytesOf(source: RangedBytes, entry: ZipEntry): AsyncGenera
  * One entry's own bytes, unpacked as they are read and checked against what the
  * entry declared. Destroying the stream stops the reading. Only for an entry
  * that is a `readable`, unencrypted file.
+ *
+ * One that `mayBeLarger` and passes its size is asked about: `mayGrow` gets the
+ * next size it can be, and says whether the caller still takes it.
  */
-export function openZipEntry(source: RangedBytes, entry: ZipEntry): Readable {
-    return Readable.from(unpacked(source, entry), { objectMode: false });
+export function openZipEntry(source: RangedBytes, entry: ZipEntry, mayGrow?: (toBytes: number) => Promise<boolean>): Readable {
+    return Readable.from(unpacked(source, entry, mayGrow), { objectMode: false });
 }
 
-async function* unpacked(source: RangedBytes, entry: ZipEntry): AsyncGenerator<Buffer> {
+async function* unpacked(source: RangedBytes, entry: ZipEntry, mayGrow?: (toBytes: number) => Promise<boolean>): AsyncGenerator<Buffer> {
     const packed = Readable.from(packedBytesOf(source, entry));
     // The callback is where a fault of the source would go; the loop below throws it too.
     const plain: Readable = entry.deflated ? pipeline(packed, createInflateRaw({ chunkSize: 64 * 1024 }), () => undefined) : packed;
     let size = 0;
+    let declared = entry.sizeBytes;
     let sum = 0;
+    const falseSize = () => new ZipSizeClaimError(entry.path, entry.sizeBytes);
     try {
         for await (const chunk of plain) {
             size += (chunk as Buffer).length;
-            if (size > entry.sizeBytes) throw new ZipSizeClaimError(entry.path, entry.sizeBytes);
+            while (size > declared) {
+                if (!entry.mayBeLarger || !(await mayGrow?.(declared + WRAP_BYTES))) throw falseSize();
+                declared += WRAP_BYTES;
+            }
             sum = crc32(chunk as Buffer, sum);
             yield chunk as Buffer;
         }
@@ -348,5 +425,6 @@ async function* unpacked(source: RangedBytes, entry: ZipEntry): AsyncGenerator<B
         plain.destroy();
         packed.destroy();
     }
-    if (size !== entry.sizeBytes || sum !== entry.crc32) throw new ZipEntryDamagedError(entry.path);
+    if (size !== declared && declared > entry.sizeBytes) throw falseSize();
+    if (size !== declared || sum !== entry.crc32) throw new ZipEntryDamagedError(entry.path);
 }

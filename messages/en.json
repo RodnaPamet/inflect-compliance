@@ -5548,6 +5548,7 @@
         "FILE_INFECTED": "This file was found to contain malware before, so it is not accepted.",
         "EMPTY_FILE": "The file is empty.",
         "ASSESSMENT_FULL": "The assessment already holds the most files it can.",
+        "TOO_MANY_WAITING": "You already have ten ZIP archives that wait to be unpacked. Upload it when some of them are done.",
         "STORE_FAILED": "The file could not be stored. Try again.",
         "ENQUEUE_FAILED": "The file was stored but could not be queued to be read. Read it again.",
         "EMPTY_DOCUMENT": "No text was found in the file. A scanned document needs to be text-searchable.",

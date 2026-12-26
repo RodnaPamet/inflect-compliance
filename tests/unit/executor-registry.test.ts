@@ -284,7 +284,7 @@ jest.mock('@/app-layer/jobs/incident-notification-deadlines', () => ({
 // (the public API is generic over the closed `JobName` union).
 const reg = executorRegistry as unknown as {
     register(name: string, fn: () => Promise<JobRunResult>): void;
-    execute(name: string, payload: unknown): Promise<JobRunResult>;
+    execute(name: string, payload: unknown, ctx?: { neverRanBefore?: boolean }): Promise<JobRunResult>;
     getExecutor(name: string): unknown;
     has(name: string): boolean;
     listRegistered(): string[];
@@ -433,6 +433,13 @@ describe('a ZIP import', () => {
     ] as const))('%s: %s %s reports %j', async (name, module, run, outcome, expected) => {
         jest.requireMock(module)[run].mockResolvedValueOnce(outcome);
         expect(await reg.execute(name, { tenantId: 't', importId: 'i', archiveId: 'a' })).toMatchObject(expected);
+    });
+
+    it('evidence-import is told whether a worker had the job before', async () => {
+        const { runEvidenceImport } = jest.requireMock('@/app-layer/jobs/evidence-import');
+        await reg.execute('evidence-import', { tenantId: 't', importId: 'i' }, { neverRanBefore: true });
+        await reg.execute('evidence-import', { tenantId: 't', importId: 'i' });
+        expect(runEvidenceImport.mock.calls.slice(-2).map((call: unknown[]) => call[1])).toEqual([true, undefined]);
     });
 });
 

@@ -30,6 +30,7 @@ import {
     type EvidenceUploadMetadata,
 } from '../usecases/evidence';
 import {
+    assertMayAddNis2ExternalArchive,
     assertMayAddNis2ExternalFile,
     displayName,
     enqueueNis2ExternalExtraction,
@@ -39,7 +40,7 @@ import {
     recordNis2ExternalArchiveInTx,
     recordNis2ExternalFileInTx,
 } from '../usecases/nis2-external-assessment';
-import { askToImport, recordEvidenceArchiveInTx } from './archive-import-start';
+import { askToImport, assertMayStartImport, recordEvidenceArchiveInTx } from './archive-import-start';
 import { afterEvidenceFileReplaced, afterEvidenceRecorded } from './evidence-file-recorded';
 import { recordStoredFileInTx } from './stored-upload';
 import { uploadRefusal } from './stored-upload-failure';
@@ -59,6 +60,10 @@ export interface UploadRecorded {
 }
 
 export interface UploadPurposeRules {
+    /** The file is an archive: unpacking it takes at least its own size again, while it is still there. */
+    readonly isUnpacked?: boolean;
+    /** What else is asked before the first piece, and not again. */
+    mayStart?(ctx: RequestContext): Promise<void>;
     accepts(file: { name: string; type: string }): boolean;
     /** The permission and the target. Asked at every request and again when the file is recorded. */
     authorize(ctx: RequestContext, subject: UploadSubject, surface: { method: string; path: string }): Promise<void>;
@@ -114,6 +119,8 @@ export const UPLOAD_PURPOSES: Readonly<Record<StoredUploadPurpose, UploadPurpose
     CONTROL_EVIDENCE: evidencePurpose((subject) => ({ ...parsed(ControlEvidenceDetailsSchema, subject.details), controlId: target(subject) })),
 
     EVIDENCE_ARCHIVE: {
+        isUnpacked: true,
+        mayStart: assertMayStartImport,
         accepts: isZipFile,
         authorize: async (ctx, subject, surface) => {
             const { controlId } = parsed(EvidenceArchiveDetailsSchema, subject.details);
@@ -168,6 +175,8 @@ export const UPLOAD_PURPOSES: Readonly<Record<StoredUploadPurpose, UploadPurpose
         },
     },
     NIS2_EXTERNAL_ARCHIVE: {
+        isUnpacked: true,
+        mayStart: assertMayAddNis2ExternalArchive,
         accepts: isZipFile,
         authorize: mayAddToAssessment,
         record: async (db, ctx, subject, stored) => {

@@ -36,7 +36,8 @@ import { logEvent } from '../events/audit';
 import { FileRepository } from '../repositories/FileRepository';
 import { storeUpload } from '../services/stored-upload';
 import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
-import { AppError, badRequest, conflict, notFound } from '@/lib/errors/types';
+import { failureCode } from '@/lib/errors/failure-code';
+import { AppError, badRequest, conflict, ConflictError, notFound } from '@/lib/errors/types';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 import { enqueue } from '@/app-layer/jobs/queue';
 import { logger } from '@/lib/observability/logger';
@@ -66,6 +67,10 @@ export const EXTERNAL_ASSESSMENT_MIME_TYPES: ReadonlySet<string> = new Set([
 const ZIP_MIME_TYPES: ReadonlySet<string> = new Set(['application/zip', 'application/x-zip-compressed']);
 /** What an archive is stored as before it is unpacked. */
 const ARCHIVE_STORE_TYPES: ReadonlySet<string> = new Set(['application/zip']);
+/** How many archives a person may have waiting to be unpacked. Each one that waits makes the others ask for their turn less often. */
+const MAX_WAITING_ARCHIVES = 10;
+/** An archive nobody said anything of for this long is asked for again. */
+const ARCHIVE_SILENCE_MS = 2 * 60_000;
 /** How many archives the detail view lists, newest first. */
 export const MAX_ARCHIVES_LISTED = 100;
 
@@ -155,6 +160,8 @@ export type UploadRefusalCode =
     | 'FILE_INFECTED'
     | 'EMPTY_FILE'
     | 'ASSESSMENT_FULL'
+    /** The person has ten archives that wait to be unpacked. */
+    | 'TOO_MANY_WAITING'
     | 'STORE_FAILED';
 
 export interface UploadResult {
@@ -217,7 +224,7 @@ export async function getNis2ExternalAssessment(
     assessmentId: string,
 ): Promise<Nis2ExternalAssessmentDetail> {
     assertCanRead(ctx);
-    return runInTenantContext(ctx, async (db) => {
+    const detail = await runInTenantContext(ctx, async (db): Promise<Nis2ExternalAssessmentDetail> => {
         const row = await db.nis2ExternalAssessment.findFirst({
             where: { id: assessmentId, tenantId: ctx.tenantId },
             select: {
@@ -291,6 +298,8 @@ export async function getNis2ExternalAssessment(
             })),
         };
     });
+    await askForQuietArchives(ctx, detail.archives);
+    return detail;
 }
 
 export async function createNis2ExternalAssessment(
@@ -501,6 +510,7 @@ async function stageArchive(
     originalName: string,
 ): Promise<{ kind: 'staged' | 'duplicate'; id: string } | { kind: 'refused'; code: UploadRefusalCode }> {
     if (file.size === 0) return { kind: 'refused', code: 'EMPTY_FILE' };
+    if (await hasTooManyWaiting(ctx)) return { kind: 'refused', code: 'TOO_MANY_WAITING' };
     // Browsers name a ZIP several ways (application/x-zip-compressed on
     // Windows, nothing at all elsewhere); it is stored under the one name the
     // storage allowlist carries.
@@ -512,6 +522,41 @@ async function stageArchive(
         return { kind: 'refused', code: storeRefusalCode(err, assessmentId) };
     }
     return runInTenantContext(ctx, (db) => recordNis2ExternalArchiveInTx(db, ctx, assessmentId, stored, originalName));
+}
+
+async function hasTooManyWaiting(ctx: RequestContext): Promise<boolean> {
+    return (await runInTenantContext(ctx, (db) => db.nis2ExternalAssessmentArchive.count({
+        where: { tenantId: ctx.tenantId, uploadedById: ctx.userId, status: 'PENDING' },
+    }))) >= MAX_WAITING_ARCHIVES;
+}
+
+/** Asked before the first piece of an archive is sent. */
+export async function assertMayAddNis2ExternalArchive(ctx: RequestContext): Promise<void> {
+    if (await hasTooManyWaiting(ctx)) {
+        throw new ConflictError('You already have ten ZIP archives that wait to be unpacked. Try again when some of them are done.', { reason: 'TOO_MANY_WAITING' });
+    }
+}
+
+/**
+ * Ask again for the archives whose unpacking said nothing for a while: a job
+ * that two restarts met is gone from the queue. Asking for one that is still
+ * there adds nothing.
+ */
+async function askForQuietArchives(ctx: RequestContext, archives: ReadonlyArray<{ id: string; status: string; createdAt: Date }>): Promise<void> {
+    const before = new Date(Date.now() - ARCHIVE_SILENCE_MS);
+    const waiting = archives.filter((archive) => archive.status === 'PENDING' && archive.createdAt < before).map((archive) => archive.id);
+    if (waiting.length === 0) return;
+    const heard = await runInTenantContext(ctx, (db) => db.archiveImport.findMany({
+        where: { tenantId: ctx.tenantId, importKind: 'NIS2_EXTERNAL', targetId: { in: waiting }, updatedAt: { gte: before } },
+        orderBy: { id: 'asc' }, take: waiting.length, select: { targetId: true },
+    }));
+    const said = new Set(heard.map((row) => row.targetId));
+    try {
+        for (const id of waiting) if (!said.has(id)) await enqueue('nis2-external-unpack', { tenantId: ctx.tenantId, archiveId: id }, { jobId: unpackJobId(id) });
+    } catch (err) {
+        // Nothing is lost: the next look, or the daily sweep, asks again.
+        logger.warn('nis2-external: a quiet archive could not be asked for again', { component: 'nis2-external-assessment', code: failureCode(err) });
+    }
 }
 
 /** Write a stored archive's row, unless the assessment already took an archive of those bytes, in the caller's transaction. */

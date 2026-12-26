@@ -12,6 +12,7 @@ import JSZip from 'jszip';
 
 import { admitEntry, isMetadataEntry } from '@/lib/archive/entry-rules';
 import { openZipEntry, readZipDirectory, ZipEntryDamagedError, ZipError, ZipSizeClaimError, type RangedBytes, type ZipEntry } from '@/lib/archive/zip-reader';
+import { bigZip, deflatedOver, smallPart, type BigZipPart } from '../helpers/big-zip';
 import { buildZip, type ZipPart } from '../helpers/zip-builder';
 import { understateUncompressedSize } from '../helpers/zip-size-lie';
 
@@ -99,6 +100,79 @@ describe('archives other tools make', () => {
         const source = served(buildZip([{ name: 'same.txt', body: 'one' }, { name: 'same.txt', body: 'two' }]));
         const entries = await readZipDirectory(source, { maxEntries: 10 });
         expect(await Promise.all(entries.map(async (e) => [e.path, (await contentOf(source, e)).toString()]))).toEqual([['same.txt', 'one'], ['same.txt', 'two']]);
+    });
+});
+
+describe('past 4 GiB from a tool that knows no 64-bit numbers, as the macOS Finder', () => {
+    const GIB = 1024 * MIB;
+    const piece = Buffer.alloc(MIB, 'p');
+    /** A stored file of whole gibibytes. */
+    const long = (name: string, gib: number): BigZipPart => ({ name, packed: [{ piece, times: gib * 1024 }], sizeBytes: gib * GIB });
+
+    it.each<[string, BigZipPart[]]>([
+        ['two files that pass it together', [smallPart('a.txt', 'first'), long('b.pdf', 3), smallPart('c.txt', 'third'), long('d.pdf', 2), smallPart('e.txt', 'fifth')]],
+        ['one file that passes it alone', [smallPart('a.txt', 'first'), long('b.pdf', 5), smallPart('c.txt', 'third')]],
+        ['one that passes it twice, first of all', [long('a.pdf', 9), smallPart('b.txt', 'second')]],
+        ['files of exactly 4 GiB', [smallPart('a.txt', 'first'), long('b.pdf', 4), smallPart('c.txt', 'third'), long('d.pdf', 8), smallPart('e.txt', 'fifth')]],
+    ])('finds every file at its true place and size: %s', async (_label, parts) => {
+        const source = bigZip(parts);
+        const entries = await readZipDirectory(source, { maxEntries: 100 });
+        expect(entries.map((e) => [e.path, e.sizeBytes, e.packedBytes, e.mayBeLarger])).toEqual(parts.map((p) => [p.name, p.sizeBytes, p.sizeBytes, false]));
+        for (const [i, part] of parts.entries()) {
+            if (part.sizeBytes < MIB) expect(await contentOf(source, entries[i])).toEqual(part.packed[0]);
+            else for await (const chunk of openZipEntry(source, entries[i])) { expect((chunk as Buffer)[0]).toBe(piece[0]); break; }
+        }
+    });
+
+    it('asks for few places, however many files there are', async () => {
+        const parts = Array.from({ length: 3000 }, (_, i) => (i % 500 === 250 ? long(`${i}.pdf`, 3) : smallPart(`${i}.txt`, `file ${i}`)));
+        const source = bigZip(parts);
+        const entries = await readZipDirectory(source, { maxEntries: 5000 });
+        expect((await contentOf(source, entries[2999])).toString()).toBe('file 2999');
+        expect(source.reads).toBeLessThan(150);
+        expect(source.asked).toBeLessThan(1 * MIB);
+    });
+
+    it('refuses one whose file is at none of the places it can be', async () => {
+        const parts = [smallPart('a.txt', 'first'), long('b.pdf', 5), smallPart('c.txt', 'third')];
+        const source = bigZip(parts);
+        const { read } = source;
+        // The name in the middle file's own header is another one.
+        source.read = (start, end) => (end - start === 30 + 'b.pdf'.length - 1 ? Readable.from([Buffer.alloc(end - start + 1)]) : read(start, end));
+        expect(await problemOf(readZipDirectory(source, { maxEntries: 10 }))).toBe('UNREADABLE');
+    });
+
+    describe('a packed file whose size lost 4 GiB', () => {
+        const times = 4097;
+        const table = { name: 'table.csv', deflated: true, ...deflatedOver(Buffer.alloc(MIB), times) };
+        const open = async (part: BigZipPart, parts: BigZipPart[] = []) => {
+            const source = bigZip([part, ...parts]);
+            const [entry] = await readZipDirectory(source, { maxEntries: 10 });
+            return { source, entry };
+        };
+        const drain = async (stream: Readable) => { let n = 0; for await (const chunk of stream) n += (chunk as Buffer).length; return n; };
+
+        it('is read whole when the caller takes the next size it can have, though the archive itself is small', async () => {
+            const { source, entry } = await open(table);
+            expect(entry).toMatchObject({ sizeBytes: MIB, mayBeLarger: true });
+            const asked: number[] = [];
+            expect(await drain(openZipEntry(source, entry, async (to) => { asked.push(to); return true; }))).toBe(times * MIB);
+            expect(asked).toEqual([times * MIB]);
+        }, 120_000);
+
+        it('is a false size when the caller does not, when nobody is asked, and when it still ends elsewhere', async () => {
+            const { source, entry } = await open(table);
+            await expect(drain(openZipEntry(source, entry, async () => false))).rejects.toBeInstanceOf(ZipSizeClaimError);
+            await expect(drain(openZipEntry(source, entry))).rejects.toBeInstanceOf(ZipSizeClaimError);
+            const liar = await open({ ...table, ...deflatedOver(Buffer.alloc(MIB), 4090), sizeBytes: 1000 });
+            await expect(drain(openZipEntry(liar.source, liar.entry, async () => true))).rejects.toBeInstanceOf(ZipSizeClaimError);
+        }, 120_000);
+
+        it('is held to be at least as large as what it is packed in', async () => {
+            // 5 GiB that do not pack: 1 GiB is what the directory says.
+            const { entry } = await open({ name: 'noise.pdf', deflated: true, packed: [{ piece, times: 5 * 1024 }], sizeBytes: 5 * GIB }, [smallPart('b.txt', 'b')]);
+            expect(entry).toMatchObject({ sizeBytes: 5 * GIB, packedBytes: 5 * GIB, mayBeLarger: true });
+        });
     });
 });
 

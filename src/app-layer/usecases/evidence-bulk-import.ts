@@ -16,7 +16,7 @@ import type { ArchiveImportFailure, EntryLeftOut } from '@/lib/upload/archive-im
 import type { EvidenceArchiveDetails } from '../schemas/stored-upload.schemas';
 import { archiveImportFailureMessage } from '../services/archive-import-failure';
 import { readReport } from '../services/archive-import-kind';
-import { askToImport, recordEvidenceArchiveInTx } from '../services/archive-import-start';
+import { askToImport, assertMayStartImport, recordEvidenceArchiveInTx } from '../services/archive-import-start';
 import { runWithWrittenFile } from '../services/written-file';
 import type { RequestContext } from '../types';
 import { assertEvidenceUploadTargets, assertMayUploadEvidence } from './evidence';
@@ -29,6 +29,8 @@ export interface EvidenceImportView {
     state: 'waiting' | 'active' | 'completed' | 'failed';
     /** Null until the archive's list of files was read. */
     progress: { extracted: number; skipped: number; errored: number; totalEntries: number } | null;
+    /** It goes on by itself once the server has room for the next file, and ends if it has none for a day. */
+    waitsForRoom: boolean;
     /** Once it has ended, whichever way. */
     result: { details: { extracted: number; skipped: number; errored: number; skipReasons: Array<{ path: string; reason: EntryLeftOut }> } } | null;
     failure: { code: ArchiveImportFailure; message: string } | null;
@@ -54,6 +56,7 @@ function toView(row: ArchiveImport): EvidenceImportView {
         fileName: row.archiveName,
         state: STATES[row.status as keyof typeof STATES],
         progress: row.entryCount === null ? null : { ...counts, totalEntries: row.entryCount },
+        waitsForRoom: row.endedAt === null && row.roomShortSince !== null,
         result: row.endedAt
             ? { details: { ...counts, skipReasons: readReport(row.reportJson).map(({ path, reason }) => ({ path, reason: reason ?? 'not-saved' })) } }
             : null,
@@ -68,6 +71,7 @@ function toView(row: ArchiveImport): EvidenceImportView {
 export async function startEvidenceImport(ctx: RequestContext, file: File, options: EvidenceArchiveDetails): Promise<{ import: EvidenceImportView; sizeBytes: number }> {
     await assertMayUploadEvidence(ctx, options, SURFACE);
     await runInTenantContext(ctx, (db) => assertEvidenceUploadTargets(db, ctx, { controlId: options.controlId }));
+    await assertMayStartImport(ctx);
 
     const storage = getStorageProvider();
     const originalName = file.name || 'archive.zip';

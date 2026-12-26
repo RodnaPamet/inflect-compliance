@@ -276,7 +276,7 @@ model ArchiveImport {
   archiveFileRecordId String?
   /// The archive's own file name, for the person's list.
   archiveName         String
-  /// What every file of the archive is given (control, folder, category, retention), as JSON.
+  /// What every file of the archive is given (control, folder, category, retention), as JSON. Encrypted: what a person typed.
   importOptions       String?
   status              String      @default("WAITING")
   failureCode         String?
@@ -298,6 +298,12 @@ model ArchiveImport {
   faults              Int         @default(0)
   /// A job holds the import until then, and moves it on while it works.
   workingUntil        DateTime?
+  /// The run that took it last. Only that run writes here, so one that lost its turn records nothing more.
+  leaseHolder         String?
+  /// Past 25 MB, or 500 MB unpacked: it waits for the place of the large ones.
+  isLarge             Boolean     @default(false)
+  /// Since when the disk has had no room for what comes next.
+  roomShortSince      DateTime?
   endedAt             DateTime?
   createdAt           DateTime    @default(now())
   updatedAt           DateTime    @updatedAt

@@ -30,6 +30,7 @@ the reasons.
 | `src/app-layer/services/archive-import.ts` | The job's work |
 | `src/app-layer/services/archive-import-rules.ts`, `nis2-external-unpack.ts` | What each kind of import may hold, asks, and makes of a file |
 | `src/app-layer/services/archive-import-{start,end,sweep}.ts` | The row's beginning and end, and the daily tidying |
+| `src/app-layer/jobs/worker-stopping.ts` | Says that the worker was told to stop |
 | `src/app-layer/services/work-turn.ts` | The turn, shared with the job that finishes uploads in pieces |
 | `src/app-layer/usecases/evidence-bulk-import.ts` | What the page asks |
 | `prisma/migrations/20270225100000_archive_imports` | The table, its one-way trigger and its row security |
@@ -59,14 +60,37 @@ the reasons.
 - **The record and the cursor are one commit.** What follows a record (its control's
   automation, the knowledge index, reading a document) is asked again by the next
   run for the last record only, and each of those is safe to ask twice.
-- **One archive at a time in the deployment.** Unpacking keeps a processor and the
-  disk busy, and the worker has five places for every job of the product.
+- **Two archives at a time, one large one at most.** Unpacking keeps a processor and
+  the disk busy, and the worker has five places for every job of the product. One
+  place for all of them made a 1 MB import wait for a 200 GB one, because a turn is
+  given up only between files. An archive is large past 25 MB, or once its list says
+  it unpacks to more than 500 MB.
+- **A lease, not only a turn.** The turn is a time and can lapse under a run that is
+  alive, for example while the database is away. The next run then read the row,
+  the first one recorded the file in between, and the next removed that file's bytes
+  as a leftover. Now a run writes its own id on the row before it reads it, and every
+  write asks for that id. As a second lock, an object some `FileRecord` names is
+  never removed.
+- **A run that finds the import is not its own any more removes what it just wrote.**
+  An erasure in the middle of a long file removes the row, and with it the only name
+  those bytes had.
+- **4 GiB without 64-bit numbers is read, not refused.** The macOS Finder writes such
+  archives, and a person learns of a refusal only after sending gigabytes. The
+  directory's order and each file's own header are enough to undo what was lost,
+  with a few reads for every 4 GiB. No archive made on a real Mac was tried: the
+  tests make theirs by the format's rules.
+- **No room is waited for.** Ending the import deletes the archive, and the shortage
+  may be the person's own other upload. A day is long enough for somebody to free
+  room and short enough not to hold the archive's own bytes for ever.
+- **What a person typed beside the archive is encrypted** (`importOptions`), as it is
+  beside any upload in pieces. The one-way trigger lets a key rotation write it again.
 - **BullMQ's progress and job id are not the page's any more.** The row says how it
   stands, so an import can be found again after the page was closed, and the queue
   can lose the job without losing the import. The route's `jobId` is the import's id.
-- **An import queued by the version before this is not continued.** Its job kept no
-  record of how far it had come, so going on would add its files twice. It ends, and
-  its archive is removed.
+- **An import that was running when this was deployed is not continued.** Its job kept
+  no record of how far it had come, so going on would add its files twice. It ends,
+  and its archive is removed. One that still waited in the queue is given a row and
+  imported.
 - **A failed archive may be uploaded to an assessment again.** It used to be a
   duplicate of itself, which left no way to repeat it after freeing room.
 - **SharePoint documents and exports keep JSZip.** They are small and bounded.
