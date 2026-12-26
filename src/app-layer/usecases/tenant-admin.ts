@@ -133,10 +133,13 @@ export async function listTenantMembers(ctx: RequestContext) {
     // through its hook, and only in a workspace that has guests.
     const guests = memberships.filter((m) => m.role === 'PROJECT_GUEST').map((m) => m.userId);
     const places = guests.length > 0 ? await (await loadGuestInvites()).places(ctx.tenantId, guests) : null;
+    // Whose firm somebody is from (8.4h), a member's too: asked where the module is held.
+    const firms = guests.length > 0 || ctx.heldModules?.includes('PM') ? await (await loadGuestInvites()).firms(ctx.tenantId, memberships.map((m) => m.userId)) : null;
     return memberships.map((m) => ({
         ...m,
         activeSessionCount: counts[m.userId] ?? 0,
         ...(m.role === 'PROJECT_GUEST' ? { guestProjects: places?.get(m.userId) ?? 0 } : {}),
+        ...(firms?.has(m.userId) ? { firm: firms.get(m.userId) } : {}),
     }));
 }
 
