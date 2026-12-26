@@ -171,6 +171,15 @@ export class TimeEntryRepository {
         return new Map(rows.map((r) => [r.workItemId, Number(r.minutes ?? 0)]));
     }
 
+    /** Of `workItemIds`, those somebody recorded time on, a running timer included (an import's undo keeps them, f4). */
+    static async itemsWithTime(db: PrismaTx, ctx: Ctx, workItemIds: readonly string[]): Promise<string[]> {
+        if (workItemIds.length === 0) return [];
+        const rows = await db.$queryRaw<Array<{ id: string }>>(Prisma.sql`
+            SELECT i."id" FROM unnest(${[...new Set(workItemIds)]}::text[]) AS i("id")
+             WHERE EXISTS (SELECT 1 FROM pm."TimeEntry" t WHERE t."tenantId" = ${ctx.tenantId} AND t."workItemId" = i."id")`);
+        return rows.map((r) => r.id);
+    }
+
     /**
      * One page of the item's finished entries, newest first: `limit + 1`
      * rows after the cursor, each with its person's name. `onlyUserId` narrows
