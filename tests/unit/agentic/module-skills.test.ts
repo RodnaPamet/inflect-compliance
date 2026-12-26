@@ -4,8 +4,8 @@
  * What a module would ship is made up here (`tests/helpers/module-skill-fixture.ts`)
  * and read by the real loader, scan, gate, resolver, registries and engine offer.
  * No model is asked anything. The skills PM really ships, which wait for a
- * record, are held in section 4 and by tests of their own
- * (`pm-project-planning-skill.test.ts`).
+ * record, are held in sections 3b and 4 and by tests of their own
+ * (`pm-project-planning-skill.test.ts`, `../pm/question-answering-skill.test.ts`).
  *
  *   1. One loader and one gate: a module's skill mounts only with a passing
  *      record for its exact text, and only a skill named for the module lives
@@ -17,22 +17,30 @@
  *      by itself, whatever the record says.
  *   4. What the repository really ships holds to all of it.
  *
- * `pm_propose_comment` stands in for a tool behind a skill, and `answer`, which
- * this release does not offer, for one that is both.
+ * `pm_propose_comment` stands in for a tool behind a skill, and a made-up action
+ * for one that is behind it and that this release does not offer either.
  */
 const SKILL = 'pm-made-up-skill';
 const TOOL = 'pm_propose_comment';
-const UNRELEASED = 'pm_propose_answer';
+const UNRELEASED = 'pm_propose_made_up';
+
+const mockWaits = { behindSkill: 'pm-made-up-skill' };
+const mockUnreleased = (real: ReadonlyArray<{ toolName: string }>) => ({
+    ...real.find((a) => a.toolName === 'pm_propose_comment')!,
+    ...mockWaits,
+    action: 'made_up',
+    toolName: 'pm_propose_made_up',
+    offered: false,
+});
 
 jest.mock('@/lib/agentic/module-proposal-catalogue', () => {
     const real = jest.requireActual('@/lib/agentic/module-proposal-catalogue');
-    const behind = ['pm_propose_comment', 'pm_propose_answer'];
-    return {
-        ...real,
-        MODULE_PROPOSAL_ACTION_ENTRIES: real.MODULE_PROPOSAL_ACTION_ENTRIES.map((e: { toolName: string }) =>
-            behind.includes(e.toolName) ? { ...e, behindSkill: 'pm-made-up-skill' } : e,
-        ),
-    };
+    const entries = real.MODULE_PROPOSAL_ACTION_ENTRIES as ReadonlyArray<{ toolName: string }>;
+    return { ...real, MODULE_PROPOSAL_ACTION_ENTRIES: [...entries.map((e) => (e.toolName === 'pm_propose_comment' ? { ...e, ...mockWaits } : e)), mockUnreleased(entries)] };
+});
+jest.mock('@/lib/modules/pm/agent-proposals', () => {
+    const real = jest.requireActual('@/lib/modules/pm/agent-proposals');
+    return { ...real, PM_AGENT_PROPOSALS: [...real.PM_AGENT_PROPOSALS, mockUnreleased(real.PM_AGENT_PROPOSALS)] };
 });
 
 import * as fs from 'node:fs';
@@ -67,6 +75,7 @@ import { GRANTED_MODULES, type GrantedModuleId } from '@/lib/modules/gate';
 import { getPermissionsForRole, withModuleRoles } from '@/lib/permissions';
 import { makeRequestContext } from '../../helpers/make-context';
 import { MODULE_SKILL_TEXT, moduleSkillDirectory } from '../../helpers/module-skill-fixture';
+import { ANSWER_SKILL, RIGHT_ANSWERS, WRONG } from '../../helpers/pm-answer-cases';
 import { passingRecordFor, TENANT_SKILL_INSTRUCTIONS, tenantSkillFields } from '../../helpers/tenant-skill-fixture';
 
 let pm: ReturnType<typeof moduleSkillDirectory>;
@@ -252,6 +261,25 @@ describe('3. a proposing tool behind a skill', () => {
     });
 });
 
+describe('3b. a tool behind a skill of the module’s own, an answer to a question (7.8b)', () => {
+    const ANSWER = 'pm_propose_answer';
+
+    it('is on no surface as the repository ships the skill without a record, and on every one with answers that pass its set', () => {
+        pm.ship(ANSWER_SKILL);
+        expect(places(ANSWER)).toEqual(everywhere(false));
+        expect(isProposeTool(ANSWER)).toBe(false);
+        expect(unmountedTools(agentIn(['PM'], [ANSWER]))).toContainEqual(expect.objectContaining({ name: ANSWER, reason: 'SKILL_NOT_EVALUATED' }));
+
+        pm.ship(ANSWER_SKILL, RIGHT_ANSWERS);
+        expect(places(ANSWER)).toEqual(everywhere(true));
+        expect(places(ANSWER, ['CRM', 'ERP'])).toEqual(everywhere(false));
+
+        // One refusal answered from the model's own head, and it is closed again.
+        pm.ship(ANSWER_SKILL, RIGHT_ANSWERS.map((r) => (r.caseId === 'from-experience-declined' ? { ...r, answer: WRONG[r.caseId]! } : r)));
+        expect(places(ANSWER)).toEqual(everywhere(false));
+    });
+});
+
 /** What a module's directory has to be, asked of the shipped ones and of a made-up one, so that an empty directory is not the only thing it has seen. */
 function faultsIn(module: GrantedModuleId): string[] {
     return loadSkillCorpus(MODULE_SKILL_DIRECTORIES[module]).skills.flatMap((skill) => {
@@ -279,7 +307,7 @@ describe('4. what the repository ships', () => {
             expect(fs.existsSync(MODULE_SKILL_DIRECTORIES[owner])).toBe(true);
             expect(faultsIn(owner)).toEqual([]);
         }
-        expect(faultsBehind(moduleProposalActions())).toEqual([]);
+        expect(faultsBehind(moduleProposalActions().filter((a) => a.toolName !== UNRELEASED))).toEqual([]);
     });
 
     it('and the two checks find what they are for', () => {
