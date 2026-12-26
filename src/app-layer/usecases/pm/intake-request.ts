@@ -54,7 +54,7 @@ import {
     assertCanTriageIntake,
     mayReadIntake,
 } from '@/app-layer/policies/pm/intake';
-import { visibleProjects, type ProjectVisibility } from '@/app-layer/policies/pm/project-visibility';
+import { seesProject, visibleProjects, type ProjectVisibility } from '@/app-layer/policies/pm/project-visibility';
 import { CustomFieldRepository } from '@/app-layer/repositories/pm/CustomFieldRepository';
 import { IntakeEmailRepository } from '@/app-layer/repositories/pm/IntakeEmailRepository';
 import {
@@ -86,6 +86,7 @@ import { ringIntakeReceived } from './bells';
 import { cycleToday } from './cycle';
 import { blockSenderInTx } from './intake-blocked-senders';
 import { formIsOpen } from './intake-form';
+import { askWhoSees, holdBothEnds, settleArrival } from './project-crossing';
 import { inProjectSequenceQueue } from './project-sequence-queue';
 import { createWorkItemInTx } from './work-item';
 
@@ -662,7 +663,7 @@ export async function snoozeIntakeRequest(ctx: RequestContext, id: string, input
 }
 
 /** Move to another visible, live project whose intake is on. */
-export async function moveIntakeRequest(ctx: RequestContext, id: string, input: { projectId: string }, expectedVersion?: number): Promise<IntakeRequestDetail> {
+export async function moveIntakeRequest(ctx: RequestContext, id: string, input: { projectId: string; confirmWhoSees?: boolean }, expectedVersion?: number): Promise<IntakeRequestDetail> {
     await assertCanTriageIntake(ctx, id);
     if (expectedVersion === undefined) throw triagePreconditionRequired();
     return runInPmContext(ctx, async (db) => {
@@ -675,7 +676,14 @@ export async function moveIntakeRequest(ctx: RequestContext, id: string, input: 
         if (project.archivedAt || intake?.enabled !== true) {
             throw new ConflictError(`${project.name} does not take requests.`, { reason: 'INTAKE_OFF' });
         }
+        // 8.4d: who sees either project stands still until this commits, and the mover still sees both. A request names nobody of the workspace who works on it.
+        const crossing = { from: r.projectId, to: project.id };
+        const sees = await holdBothEnds(db, ctx, crossing);
+        if (!seesProject(sees, r.projectId)) throw notFound('Request not found');
+        if (!seesProject(sees, project.id)) throw notFound('Project not found');
+        await askWhoSees(db, ctx, crossing, input.confirmWhoSees, async () => []);
         await claim(db, ctx, r, 'move', { projectId: project.id });
+        await settleArrival(db, ctx, project.id);
         await auditTriage(db, ctx, r, 'move', { fromProjectId: r.projectId, toProjectId: project.id });
         return detailOf(db, ctx, v, (await IntakeRepository.getRequest(db, ctx, v, id))!);
     });

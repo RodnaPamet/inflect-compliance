@@ -8,8 +8,9 @@
  */
 import { useTranslations } from 'next-intl';
 import { useRouter } from 'next/navigation';
-import { useMemo } from 'react';
+import { useMemo, type ReactNode } from 'react';
 
+import { ProjectName } from '@/components/pm/projects/access/PrivateMark';
 import { Button } from '@/components/ui/button';
 import { Plus } from 'lucide-react';
 import { EntityListPage } from '@/components/layout/EntityListPage';
@@ -24,9 +25,9 @@ import { ChecklistsTabs } from './record/ChecklistsTabs';
 export interface ChecklistsViewProps {
     scope: ChecklistListScope;
     title: string;
-    description: string;
+    description: ReactNode;
     /** The visible projects, for the scope column (the Checklists page). */
-    projects?: ReadonlyArray<{ id: string; name: string; keyPrefix: string }>;
+    projects?: ReadonlyArray<{ id: string; name: string; keyPrefix: string; isPrivate?: boolean }>;
     /** Where "Checklist" opens a new one; absent when the viewer may not create one here (asked on the server). */
     newHref?: string;
     /** The tabs' base path: `/pm/checklists`, or a project's checklists page. */
@@ -62,8 +63,11 @@ export function ChecklistsView({ scope, title, description, projects, newHref, r
                           {
                               id: 'scope',
                               header: t('col.scope'),
-                              cell: ({ row }: { row: { original: ChecklistSummary } }) =>
-                                  row.original.projectId ? (projectById.get(row.original.projectId)?.name ?? t('scopeProject')) : t('scopeWorkspace'),
+                              cell: ({ row }: { row: { original: ChecklistSummary } }) => {
+                                  if (!row.original.projectId) return t('scopeWorkspace');
+                                  const of = projectById.get(row.original.projectId);
+                                  return of ? <ProjectName isPrivate={of.isPrivate}>{of.name}</ProjectName> : t('scopeProject');
+                              },
                           },
                       ]
                     : []),
@@ -78,7 +82,7 @@ export function ChecklistsView({ scope, title, description, projects, newHref, r
             header={{
                 title,
                 ...(back ? { back } : {}),
-                description: readOnlyNote ? `${description} ${readOnlyNote}` : description,
+                description: readOnlyNote ? <>{description} {readOnlyNote}</> : description,
                 actions: newHref ? <Button variant="primary" icon={<Plus className="size-4" aria-hidden />} text={t('new')} onClick={() => router.push(tenantHref(newHref))} /> : undefined,
             }}
             kpis={<ChecklistsTabs base={tabsBase} />}

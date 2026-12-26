@@ -4,7 +4,7 @@
  * where they are read (`ProjectAccessRepository.accessOf`), whose own reads
  * `tests/integration/pm-private-projects.test.ts` asks of the database.
  */
-import { deletedProjectVisibilityWhere, isOpenProject, ofVisibleProjectWhere, openProjects, peopleWhoSee, seesProject, seesProjectOrNone, sightOf, unseenProjects, visibleProjects } from '@/app-layer/policies/pm/project-visibility';
+import { deletedProjectVisibilityWhere, isOpenProject, ofVisibleProjectWhere, openProjects, peopleWhoSee, seesEveryPrivateProject, seesProject, seesProjectOrNone, sightOf, unseenProjects, visibleProjects, whoWouldSee } from '@/app-layer/policies/pm/project-visibility';
 import { ProjectAccessRepository, type ProjectAccess } from '@/app-layer/repositories/pm/ProjectAccessRepository';
 import type { RequestContext } from '@/app-layer/types';
 import type { PrismaTx } from '@/lib/db-context';
@@ -180,4 +180,22 @@ it('a visibility covers the projects it names, and no visibility covers none', (
     expect(seesProject({ kind: 'GRANTED', projectIds: ['open'] }, 'open')).toBe(true);
     expect(seesProject({ kind: 'GRANTED', projectIds: ['open'] }, 'closed')).toBe(false);
     expect(seesProject(undefined, 'open')).toBe(false);
+});
+
+describe('who would see a project as it is about to be (8.4d)', () => {
+    const VIEWERS = (['OWNER', 'ADMIN', 'MEMBER', 'VIEWER', 'GUEST', null] as const).map((role) => ({ userId: `the ${role}`, role }));
+    const would = (isPrivate: boolean, people: string[]) => [...whoWouldSee({ id: 'p', isPrivate, people }, VIEWERS as never)];
+
+    it('is the rule every read asks: everybody with a role but a guest, or its people and the Owners', () => {
+        expect(would(false, [])).toEqual(['the OWNER', 'the ADMIN', 'the MEMBER', 'the VIEWER']);
+        expect(would(true, [])).toEqual(['the OWNER']);
+        // Somebody in it whose role sees no project sees this one no more than any other.
+        expect(would(true, ['the VIEWER', 'the GUEST', 'the null'])).toEqual(['the OWNER', 'the VIEWER']);
+        // Whoever is written into an open project changes nothing there.
+        expect(would(false, ['the GUEST'])).toEqual(would(false, []));
+    });
+
+    it('is sure of a private project for an Owner alone', () => {
+        expect(VIEWERS.filter((v) => seesEveryPrivateProject(v.role)).map((v) => v.userId)).toEqual(['the OWNER']);
+    });
 });

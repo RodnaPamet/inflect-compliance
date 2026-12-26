@@ -11,6 +11,7 @@ import { useTranslations } from 'next-intl';
 import { useMemo } from 'react';
 
 import { EntityListPage } from '@/components/layout/EntityListPage';
+import { ProjectName } from '@/components/pm/projects/access/PrivateMark';
 import { createColumns } from '@/components/ui/table';
 import { TableTitleCell } from '@/components/ui/table-title-cell';
 import { useSavedViews } from '@/components/pm/work-items/data/use-saved-views';
@@ -39,7 +40,7 @@ export function ViewsList({ title }: { title: string }) {
                         </TableTitleCell>
                     ),
                 },
-                { id: 'scope', header: tList('col.scope'), cell: ({ row }) => row.original.project?.name ?? tList('scopeWorkspace') },
+                { id: 'scope', header: tList('col.scope'), cell: ({ row }) => (row.original.project ? <ProjectName isPrivate={row.original.project.isPrivate}>{row.original.project.name}</ProjectName> : tList('scopeWorkspace')) },
                 { id: 'layout', header: tList('col.layout'), cell: ({ row }) => tList(`layout.${row.original.layout}`) },
                 {
                     id: 'visibility',
