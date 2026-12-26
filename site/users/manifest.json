@@ -46,6 +46,14 @@
         },
         {
             "group": "Page guides",
+            "label": "{{ui:modules.pm.settings.title}}",
+            "docs": [
+                "docs/user/guide/projects-settings/import.md",
+                "docs/user/guide/projects-settings/"
+            ]
+        },
+        {
+            "group": "Page guides",
             "label": "Organization",
             "docs": [
                 "docs/user/guide/organization/portfolio-overview.md",
@@ -102,6 +110,15 @@
             "docs": [
                 "docs/user/how-to/access-reviews/run-an-access-review.md",
                 "docs/user/how-to/access-reviews/"
+            ]
+        },
+        {
+            "group": "How-to guides",
+            "label": "Move to {{ui:modules.names.PM}}",
+            "docs": [
+                "docs/user/how-to/projects/move-from-jira.md",
+                "docs/user/how-to/projects/move-from-linear.md",
+                "docs/user/how-to/projects/"
             ]
         },
         {
