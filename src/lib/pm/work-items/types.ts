@@ -25,6 +25,9 @@ export type { ReviewOutcomeValue, ReviewRoundStatusValue, ReviewStepModeValue, R
 /** The categories in their life-cycle order (ADR 0002 §3 of Islestone). */
 export const WORKFLOW_STATE_CATEGORIES: readonly WorkflowStateCategory[] = ['BACKLOG', 'UNSTARTED', 'STARTED', 'DONE', 'CANCELLED'];
 
+/** The most pressing first, as the views list them. */
+export const PRIORITY_ORDER: readonly WorkItemPriority[] = ['URGENT', 'HIGH', 'MEDIUM', 'LOW', 'NONE'];
+
 /** One work item as the list, the board and the sub-items table read it. */
 export interface WorkItemRow {
     id: string;

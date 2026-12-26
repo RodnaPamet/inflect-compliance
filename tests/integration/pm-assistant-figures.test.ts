@@ -462,7 +462,7 @@ describeFn('what the assistant reads for a person', () => {
             expect(await without('pm_pages')).toEqual(['pm_search_pages', 'pm_get_page']);
             expect(await without('pm_analytics')).toEqual(['pm_get_analytics', 'pm_get_forecast']);
             expect(await without('pm_cycles')).toEqual(['pm_get_cycle_progress']);
-            expect(await without('pm_work_items')).toEqual(['pm_explain_dates']);
+            expect(await without('pm_work_items')).toEqual(['pm_explain_dates', 'pm_show_list']);
         });
 
         it('nobody where the workspace does not hold the module', async () => {

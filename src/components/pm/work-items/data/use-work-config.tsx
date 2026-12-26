@@ -15,7 +15,8 @@ import { createContext, useContext, useEffect, useMemo, useRef, type ReactNode }
 import { useChangeNotices } from '@/components/pm/live/live-updates';
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
 import type { EstimateUnitValue } from '@/lib/pm/work-items/estimate';
-import { WORKFLOW_STATE_CATEGORIES, type Member, type ViewCycle, type ViewMilestone, type ViewState, type WorkItemAffordances, type WorkItemViewConfig, type WorkflowStateCategory } from '@/lib/pm/work-items/types';
+import { statesByTeam } from '@/lib/pm/work-items/list-choices';
+import { type Member, type ViewCycle, type ViewMilestone, type ViewState, type WorkItemAffordances, type WorkItemViewConfig, type WorkflowStateCategory } from '@/lib/pm/work-items/types';
 
 export interface WorkConfigIndex extends WorkItemViewConfig {
     projectById: Map<string, WorkItemViewConfig['projects'][number]>;
@@ -45,20 +46,7 @@ const EMPTY: WorkItemViewConfig = { projects: [], teams: [], states: [], types: 
 const NOTHING: WorkItemAffordances = { create: false, edit: false, assign: false, comment: false, delete: false, manageCustomFields: false };
 
 export function indexConfig(config: WorkItemViewConfig, affordances: WorkItemAffordances = NOTHING): WorkConfigIndex {
-    const byTeam = new Map<string, ViewState[]>();
-    for (const s of config.states) byTeam.set(s.teamId, [...(byTeam.get(s.teamId) ?? []), s]);
-    // Each team's states by category, in the category order, keeping the
-    // workflow's own order inside a category.
-    const rank = new Map<string, number>(WORKFLOW_STATE_CATEGORIES.map((c, i) => [c, i]));
-    for (const [team, list] of byTeam) {
-        byTeam.set(
-            team,
-            list
-                .map((s, i) => ({ s, i }))
-                .sort((a, b) => (rank.get(a.s.category) ?? 0) - (rank.get(b.s.category) ?? 0) || a.i - b.i)
-                .map((x) => x.s),
-        );
-    }
+    const byTeam = statesByTeam(config.states);
     const teamUnit = new Map(config.teams.map((t) => [t.id, t.estimateUnit ?? null]));
     const projectTeam = new Map(config.projects.map((p) => [p.id, p.teamId]));
     const estimateUnitOfTeam = (teamId: string | null | undefined) => (teamId ? teamUnit.get(teamId) : undefined);
