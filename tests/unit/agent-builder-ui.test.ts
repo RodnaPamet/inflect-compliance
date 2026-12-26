@@ -59,9 +59,10 @@ function version(over: Partial<BuilderVersionWire> = {}): BuilderVersionWire {
         skillRefs: [],
         modelTier: 'balanced',
         effort: 'medium',
-        maxTurns: 10,
+        maxTurns: 12,
         compactionThresholdTokens: null,
         deferredToolNames: [],
+        memory: { mode: 'OFF', retentionDays: null, categories: [] },
         outputKind: 'ANSWER_ONLY',
         allowedTriggers: ['ASK', 'TEST_RUN'],
         author: { label: 'Avery', isViewer: false },
@@ -240,6 +241,24 @@ describe('the form', () => {
         expect(form.instructions).toBe('Review the open deals every Monday.');
         expect(form.allowedTriggers).toEqual(['TEST_RUN', 'DELEGATION']);
         expect(form.name).toBe('');
+    });
+
+    it('names every setting of a version from the full register that a new version would be without', () => {
+        expect(formFromVersion(version(), []).settingsLeftOut).toEqual([]);
+        const full = version({
+            flow: { nodes: [], edges: [] } as unknown as BuilderVersionWire['flow'],
+            subagents: [{ name: 'reader' }] as unknown as BuilderVersionWire['subagents'],
+            modelTier: 'deep',
+            effort: 'high',
+            maxTurns: 40,
+            compactionThresholdTokens: 0,
+            deferredToolNames: ['crm_propose_task'],
+            memory: { mode: 'RECALL', retentionDays: 30, categories: [] } as unknown as BuilderVersionWire['memory'],
+            allowedTriggers: ['ASK', 'MESSAGE', 'SOMETHING_ELSE'],
+        });
+        const form = formFromVersion(full, []);
+        expect(form.settingsLeftOut).toEqual(['flow', 'subagents', 'modelTier', 'effort', 'maxTurns', 'compaction', 'deferral', 'memory', 'trigger.MESSAGE']);
+        expect(behaviourBody(form)).not.toHaveProperty('settingsLeftOut');
     });
 
     it('starts a revision without the tools that are offered no more, and names them', () => {
