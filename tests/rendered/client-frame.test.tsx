@@ -11,11 +11,12 @@
  */
 import { render, screen, within } from '@testing-library/react';
 
+let mockLocale = 'en';
 jest.mock('next-intl/server', () => {
     const { useTranslations: translatorFor } = jest.requireMock('next-intl') as {
         useTranslations: (ns: string) => unknown;
     };
-    return { getTranslations: async (ns: string) => translatorFor(ns) };
+    return { getTranslations: async (ns: string) => translatorFor(ns), getLocale: async () => mockLocale };
 });
 jest.mock('next/navigation', () => ({ useRouter: () => ({ refresh: jest.fn() }) }));
 jest.mock('next-auth/react', () => ({ signOut: jest.fn() }));
@@ -31,7 +32,7 @@ jest.mock('@/app/t/[tenantSlug]/client/load', () => ({
 }));
 
 import ClientLayout from '@/app/t/[tenantSlug]/client/layout';
-import { AUDIT_CLIENT_HELP_URL } from '@/lib/edition/help-links';
+import { auditClientHelpUrl } from '@/lib/edition/help-links';
 
 async function renderFrame() {
     render(
@@ -44,6 +45,7 @@ async function renderFrame() {
 }
 
 beforeEach(() => {
+    mockLocale = 'en';
     loadClientMock.mockReset().mockResolvedValue({
         ctx: {},
         workspaceName: 'Acme Client Ltd',
@@ -104,7 +106,7 @@ describe('the client frame', () => {
         expect(within(nav).getAllByRole('link').map((a) => a.getAttribute('href'))).toEqual(['/t/acme-client/client']);
         expect(screen.getAllByRole('link').map((a) => a.getAttribute('href'))).toEqual([
             '/t/acme-client/client',
-            AUDIT_CLIENT_HELP_URL,
+            auditClientHelpUrl('en'),
             '/account/profile',
         ]);
         // The guides are on the public help site: a new tab, and no opener.
@@ -112,5 +114,11 @@ describe('the client frame', () => {
         expect(help).toHaveAttribute('target', '_blank');
         expect(help).toHaveAttribute('rel', 'noopener noreferrer');
         expect(screen.getByText('page body')).toBeInTheDocument();
+    });
+
+    it('opens the Bulgarian guides for a person reading in Bulgarian', async () => {
+        mockLocale = 'bg';
+        await renderFrame();
+        expect(document.getElementById('client-area-help')).toHaveAttribute('href', auditClientHelpUrl('bg'));
     });
 });

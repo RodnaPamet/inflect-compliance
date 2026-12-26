@@ -12,11 +12,12 @@ import * as path from 'node:path';
 import * as stage from '../../site/scripts/stage-docs.js';
 import { repoRelativeFiles } from '../helpers/repo-files';
 import {
-    AUDIT_CLIENT_HELP_URL,
-    AUDIT_FIRM_HELP_URL,
     HELP_SITE_ORIGIN,
+    auditClientHelpUrl,
+    auditFirmHelpUrl,
     frameHelpHref,
 } from '@/lib/edition/help-links';
+import { SUPPORTED_LOCALES } from '@/lib/locale-constants';
 
 const ROOT = path.resolve(__dirname, '../..');
 const listFolder = (folder: string): string[] => repoRelativeFiles().filter((f) => f.startsWith(folder));
@@ -43,10 +44,17 @@ describe('Infleqt Audit Help links', () => {
         expect(HELP_SITE_ORIGIN).toBe(`${siteOrigin}${usersSite.base}`);
     });
 
-    it.each([
-        ['the audit firm guides', AUDIT_FIRM_HELP_URL, 'docs/user/how-to/audit-firm/'],
-        ['the client guides', AUDIT_CLIENT_HELP_URL, 'docs/user/how-to/audit-client/'],
-    ])('open %s, a page the help site publishes', (_name, url, folder) => {
+    // Every language the product is shown in, so adding one fails here until
+    // its link names a page that exists.
+    it.each(
+        SUPPORTED_LOCALES.flatMap((locale) => {
+            const folder = locale === 'en' ? 'docs/user/' : `docs/user/${locale}/`;
+            return [
+                [`the audit firm guides (${locale})`, auditFirmHelpUrl(locale), `${folder}how-to/audit-firm/`],
+                [`the client guides (${locale})`, auditClientHelpUrl(locale), `${folder}how-to/audit-client/`],
+            ];
+        }),
+    )('open %s, a page the help site publishes', (_name, url, folder) => {
         const address = url.slice(siteOrigin!.length);
         const doc = published.get(address);
         expect(doc).toBeDefined();
@@ -55,7 +63,12 @@ describe('Infleqt Audit Help links', () => {
     });
 
     it('gives only an audit-edition frame a Help row', () => {
-        expect(frameHelpHref('AUDIT')).toBe(AUDIT_FIRM_HELP_URL);
-        expect(frameHelpHref('COMPLIANCE')).toBeUndefined();
+        expect(frameHelpHref('AUDIT', 'bg')).toBe(auditFirmHelpUrl('bg'));
+        expect(frameHelpHref('COMPLIANCE', 'bg')).toBeUndefined();
+    });
+
+    it('opens the English guides for a language it does not know', () => {
+        expect(auditFirmHelpUrl('de')).toBe(auditFirmHelpUrl('en'));
+        expect(auditClientHelpUrl('../bg')).toBe(auditClientHelpUrl('en'));
     });
 });

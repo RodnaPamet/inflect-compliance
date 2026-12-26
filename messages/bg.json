@@ -583,7 +583,7 @@
     "brandHome": "Inflect Compliance — към таблото",
     "brandHomeNamed": "{initials}: Inflect Compliance — към таблото",
     "brandHomeAuditNamed": "{initials}: Infleqt Audit — към таблото",
-    "help": "Помощ (на английски)",
+    "help": "Помощ",
     "accountMenu": "Меню на акаунта",
     "noBreadcrumbs": "Няма навигационна пътека",
     "openOrgNavigationMenu": "Отвори навигационното меню на организацията",
@@ -25551,7 +25551,7 @@
     }
   },
   "clientArea": {
-    "help": "Помощ (на английски)",
+    "help": "Помощ",
     "signOut": "Изход",
     "auditedBy": "Одитор: {firm}",
     "account": "Профил",
