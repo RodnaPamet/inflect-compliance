@@ -38,6 +38,9 @@
  * asked for, and a run in which two answers report different revisions writes
  * nothing.
  *
+ * A module's question (Islestone module 7.9) is asked like a skill, by the same
+ * `--skill`, and with the answer's shape that its door sends beside the text.
+ *
  * The cases are synthetic and authored in this repository; no tenant data is
  * sent. The request goes to the same API, under the same credential, that the
  * runtime's external provider already uses.
@@ -93,13 +96,14 @@ import {
     type EvaluationSubject,
 } from '../src/lib/agentic/flue/skills/evaluation-record';
 import { EVALUATION_RECORD_FILE } from '../src/lib/agentic/flue/skills/mount-gate';
-import { shippedCorpus } from '../src/lib/agentic/flue/skills/resolve';
+import { shippedDocuments } from '../src/lib/agentic/flue/skills/resolve';
 import { takesAdaptiveThinking } from '../src/lib/agentic/flue/thinking-shape';
 import { AGENT_PERSONAS } from '../src/lib/agentic/personas';
 import { canonicalJson } from '../src/lib/canonical-json';
 import { toolRunnerModelFor } from '../src/lib/agentic/tool-runner/client';
 import { GRANTED_MODULES } from '../src/lib/modules/gate';
 import { modelTextSubject } from '../src/lib/modules/model-texts';
+import { questionFormat } from '../src/lib/modules/questions';
 import { modelTextRecordPath, modelTextSetPath, moduleModelTexts } from './module-text-evaluation';
 import { personaRecordPath, personaSubject, personaSystemPrompt, readPersonaSet } from './persona-evaluation';
 import { caseDiagnosisLines, exitOncePrinted, guardCountLines, recordLogBlock, recordsInLog, skillRecordName } from './skills-evaluate-log';
@@ -178,7 +182,8 @@ interface ApiAuth {
 }
 
 /** One case, one request. Returns the text the model gave and the revision the API reported. */
-async function ask(auth: ApiAuth, model: string, effort: string | null, system: string, input: string): Promise<{ answer: string; revision: string }> {
+async function ask(auth: ApiAuth, { model, effort, system, format }: Target, input: string): Promise<{ answer: string; revision: string }> {
+    const adaptive = effort !== null && takesAdaptiveThinking(model);
     for (let attempt = 1; ; attempt++) {
         const controller = new AbortController();
         const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
@@ -195,9 +200,8 @@ async function ask(auth: ApiAuth, model: string, effort: string | null, system: 
                 body: JSON.stringify({
                     model,
                     max_tokens: MAX_TOKENS,
-                    ...(effort !== null && takesAdaptiveThinking(model)
-                        ? { thinking: { type: 'adaptive' }, output_config: { effort } }
-                        : {}),
+                    ...(adaptive ? { thinking: { type: 'adaptive' } } : {}),
+                    ...(adaptive || format ? { output_config: { ...(adaptive ? { effort } : {}), ...(format ? { format } : {}) } } : {}),
                     system,
                     messages: [{ role: 'user', content: input }],
                 }),
@@ -237,6 +241,8 @@ async function ask(auth: ApiAuth, model: string, effort: string | null, system: 
 interface Target {
     subject: EvaluationSubject;
     system: string;
+    /** A module's question alone: the shape its door holds the answer to. */
+    format?: ReturnType<typeof questionFormat>;
     rawSet: unknown;
     model: string;
     /** Null sends no thinking configuration at all. */
@@ -257,7 +263,7 @@ async function evaluate(auth: ApiAuth, target: Target): Promise<boolean> {
     const answers: Array<{ caseId: string; answer: string }> = [];
     const revisions = new Set<string>();
     for (const c of setCheck.set.cases) {
-        const { answer, revision } = await ask(auth, target.model, target.effort, target.system, c.input);
+        const { answer, revision } = await ask(auth, target, c.input);
         answers.push({ caseId: c.id, answer });
         revisions.add(revision);
     }
@@ -395,13 +401,14 @@ function textTargets({ text: name, model }: Pick<Args, 'text' | 'model'>): Targe
 }
 
 function skillTargets({ skill: name, model }: Pick<Args, 'skill' | 'model'>): Target[] {
-    const { skills, refused } = shippedCorpus(GRANTED_MODULES);
+    const { skills, refused } = shippedDocuments(GRANTED_MODULES);
     for (const r of refused) console.error(`- ${r.name}: refused by the text scan (${r.rules.join(', ')}); not evaluated`);
     return skills
         .filter((s) => s.metadata.evaluation !== undefined && (name === null || s.name === name))
         .map((s) => ({
             subject: s,
             system: s.instructions,
+            format: questionFormat(s.name),
             rawSet: readEvaluationSet(s),
             model: model ?? (process.env.AGENT_FLUE_MODEL || DEFAULT_MODEL),
             effort: RUNTIME_EFFORT,
