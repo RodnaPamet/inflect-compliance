@@ -6,6 +6,7 @@
  */
 import { randomUUID } from 'crypto';
 
+import { deleteAuditRowsForUsers, deleteOrgAuditRowsForOrganizations } from '../helpers/audit-cleanup';
 import { prismaTestClient } from '../helpers/db';
 import { DB_AVAILABLE } from './db-helper';
 import { lockOrgMembership } from '@/app-layer/usecases/org-membership-lock';
@@ -28,6 +29,8 @@ describeFn('lockOrgMembership', () => {
     });
 
     afterEach(async () => {
+        await deleteOrgAuditRowsForOrganizations(db, [organizationId]);
+        await deleteAuditRowsForUsers(db, [userId]);
         await db.organization.deleteMany({ where: { id: organizationId } });
         await db.user.deleteMany({ where: { id: userId } });
     });
