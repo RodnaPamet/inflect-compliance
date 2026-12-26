@@ -6804,6 +6804,120 @@ As built (6.3f1, the budgets counted, reserved and shown; no route sets one yet)
   refusals have their sentence on the session, in both languages, and in a rule's execution, whose
   details are in English as all of them are.
 
+As built (6.3f2, setting both budgets):
+
+- **An agent's budget** is set in the card "Tokens this month" on its page, through
+  `PATCH admin/agents/[agentId]/budget`, by whoever sets the workspace's (`admin.agent_registry` and
+  the same floor). Audited as `AGENT_TOKEN_BUDGET_SET` with both values. A retired agent takes none.
+- **A project's budget** is set behind "Agent budget" on the project's page, through
+  `GET` and `PUT pm/projects/[projectId]/token-budget`, by whoever may edit the project
+  (`pm_projects.edit`). The path does not say "agent": no route of a module may be an agent surface.
+  Audited as `PROJECT_UPDATED` with both values. An archived project takes none. The project's own
+  read does not carry the budget, so a person who may not edit the project does not see it.
+- **The bounds are the workspace's**: none, 0 for no runs, or from one run's ceiling (200,000) up. An
+  agent whose card caps a run lower takes no smaller budget either: its card may be widened later,
+  and the budget would then refuse every run while it reads as one.
+- **One form** (`src/components/agentic/MonthlyBudgetFields.tsx`), taken out of the register page's
+  panel, serves all three budgets. It refuses what the server would refuse, with the reason.
+- **Beside each setting** stand the month's use and what open runs may still use; the dialog and the
+  page say that a run which works elsewhere is not counted, and what holds it instead.
+- **A new budget decides about the next start.** A start that read the budget a moment before it was
+  changed is held to the one it read.
+
+Plan (6.4, the assistant and projects), written 2026-12-25. The module gets no assistant of its own.
+The product's one learns the module, which declares what it needs as data; the engine, its guards and
+its limits stay one:
+
+| Part | Contents |
+|---|---|
+| **6.4a** It understands projects | The declaration; scope and nameable pages; the page with its filters and the item open beside it; quoted paths; proposing tools by key; words, first questions, coded sentences; the palette's question |
+| **6.4b** It shows and links | Item cards and links to the records an answer names, "open this list" |
+| **6.4c** Its suggestions can be decided | All proposals of a turn, decided in the conversation by whoever may |
+| **6.4d** Everyone who should have it | Workspaces that hold only this module, the module's role in the gate, the answer without a model |
+| **6.4e** It reads analytics and pages | Read tools for counts, throughput, flow and forecast, and one for a page's text |
+
+6.4d follows 6.4c: a workspace with only this module has no page where a suggestion could be decided.
+
+As built (6.4a, the assistant understands projects):
+
+- **The declaration** is `src/lib/modules/pm/assistant.ts`, read through `src/lib/modules/assistant.ts`:
+  the module's subject, eight fixed rules, the records its pages' addresses name, its filters' names in
+  the list tool, first questions with their keys, and where its words are. Pages and nameable routes are
+  the manifest's, never repeated. CRM and ERP declare nothing yet, and nothing changes for them.
+- **For whom.** A module speaks to a person when the workspace holds it and they hold its opening key
+  (`pm.view`). For everybody else the prompt is what it was, to the byte: two fixtures captured from the
+  code before this part hold it so.
+- **Who is asking** stands in the rules as a member id. No read tool says it, and "my work" had no "my".
+- **Where the person stands** (`module-scope.ts`) is said in keys and ids alone, in the form the module
+  writes them. An address with words where a key belongs, or of another workspace, says nothing.
+- **The item in the side sheet** reaches the assistant through the page context, with no new request
+  field. The hook for that had no caller, and called from an effect it would have reported without end.
+  The launcher and its shortcut are out of reach under an open sheet, so today the palette is the way.
+- **Filters**: several values are sent together, and one that cannot be sent is named without its value.
+  Both used to be left out without a word, on every list of the product, and the assistant then
+  answered about a longer list than the one on screen.
+- **Paths.** The check that replaces an answer naming an invented page let no path through that is not a
+  page. An answer about an item called "Fix /api/login" was thrown away whole. A path that stands in the
+  person's words or in what a tool returned this turn is a quotation: it stays, and is never a link.
+- **Proposing tools** are offered to a person only with the key each asks (`assistantTools`). Before, the
+  model was told it could, tried, and left a denial in the audit log under the name of someone who had
+  only asked. An agent or a key is offered what it was: its refusal is a signal worth a row.
+- **The server's own sentences** (what became of a proposal, a refusal, an early stop) carry a code beside
+  the English text (`sentences.ts`), and the sheet words them. The text stays the record: it is sealed,
+  logged and sent back as history. A code the sheet does not know shows the text. The two request limits
+  are now said as limits; both read "could not complete this" and sent people to the review queue.
+- **The palette** offers "Ask the assistant: ..." as its last row once every search has answered, so it
+  never takes the Enter meant for a record. It fills the question box and sends nothing.
+- **Left for 6.4d**: the answers without a model, which are English and about compliance.
+
+Plan (6.5, the knowledge index), written 2026-12-25:
+
+- **PM's text goes into the Platform's knowledge store**, not a second one: what an item and its
+  comments, and a page and its comments, say. The same embedder, chunker, encryption and rebuild.
+- **The module says whose a passage is and who may read it.** The Platform keeps a module's name and
+  an opaque scope on each row, admits the scopes the module hands it, and gives each hit back to the
+  module, which reads the live record again before anything is shown.
+- **Two releases before a row.** A container that searches every vector as GRC's must be gone before
+  a module writes one, so the readers go out first and the writers with the next release. A switch
+  of the module's own, off, is the second barrier.
+
+| Part | Contents |
+|---|---|
+| 6.5a | The two columns, their policy, two graphs; search, count and rebuild say whose rows. Nothing writes a module's row |
+| 6.5b1 | The sources a module declares, the Platform's index, move and delete functions, the switch; the first index goes. Only after 6.5a is released |
+| 6.5b2 | Marking at every write, delete, restore, purge and move; the jobs and the first fill |
+| 6.5c | Search by meaning, "Related by meaning" on the item, the measurements at scale |
+| 6.5d | The evaluation, the similarity floor and the agent's tool |
+
+As built (6.5a, readers of a module's knowledge rows; nothing writes one yet):
+
+- **The columns** `sourceModule` and `moduleScopeId` stand on `KnowledgeChunk` and
+  `KnowledgeChunkEmbedding`. The plan called the second one `scopeId`, a name the schema may not hold
+  since the certification scopes were removed (`tests/unit/scope-guardrails.test.ts`). The vector's
+  row repeats its chunk's two values, because a partial index and a filter inside the vector scan
+  read only their own table. The store copies them from the chunk at every write, so no caller can
+  name them. A CHECK refuses a scope without a module.
+- **Saying nothing means "no module"**, in a search, in the count behind it and in a rebuild. So a
+  caller that forgets misses a module's rows and never reads them, and GRC's search did not change.
+  The policy `module_visibility` holds the rest: a request without the module reads, writes and
+  deletes none of its rows, whatever it asks for.
+- **Two graphs.** One vector scan reads at most 20,000 rows and filters afterwards, so 100,000
+  comments in one graph with 100 policy passages would hide the passages. Measured with 40,000 rows
+  of the module beside 5,000 of GRC's in one workspace: GRC's search is planned on its own graph, and
+  with few rows of its own it stays on the exact scan.
+- **Few rows are read exactly**, whatever stands beside them: the count takes the module and the
+  scopes, so a person or a key with one small project gets the exact answer.
+- **An enum is no index condition under row-level security**, so the statements spell out `IS NULL`
+  and `IS NOT NULL`, which are the graphs' own conditions, and the B-tree reaches a project's rows by
+  its scope.
+- **The dimension check reads one row.** It asked for every distinct count, which read each vector's
+  row of the workspace at every search and every write of eight.
+- **The rebuild takes a module** (`scripts/knowledge-reindex.ts --module=pm`) and never deletes the
+  other kind's rows. A workspace that does not hold the module is refused.
+- **For 6.5b.** A move changes the chunk and then its vectors, in one transaction; an index run at
+  the same moment can leave the vector the old scope until its next write, so the live read decides
+  what is shown. `reconcileSource` does not take a module yet.
+
 ### Retirement of Islestone
 
 1. **The freeze** (decision 801): after 5.4b, 5.5b and the imports
