@@ -41,7 +41,7 @@ import {
     DEFAULT_AGENT_MEMORY_REPLACED_KEEP_DAYS,
     readAgentMemoryReplacedKeepDays,
 } from '@/lib/agentic/memory/replaced-keep-days';
-import { holdPeriodInTx, itemPastPeriod, readPeriod, REQUEST_IS_OVER, templatePastPeriod } from '../usecases/client-file-retention';
+import { heldPeriodInTx, itemPastPeriod, REQUEST_IS_OVER, templatePastPeriod } from '../usecases/client-file-retention';
 import { clientFileCutoff } from '@/lib/client/file-retention';
 import { recordAgentMemoryPurge } from '@/lib/observability/integration-metrics';
 
@@ -1325,8 +1325,7 @@ async function dropRequestFiles(
     if (over.length === 0) return null; // Reopened since the list was read.
     // Held until the deletion commits: a change of the period either commits
     // first and is read here, or waits until this is done.
-    await holdPeriodInTx(tx, tenantId);
-    if ((await readPeriod(tx, tenantId)) !== years) return null; // The next run decides by the new one.
+    if ((await heldPeriodInTx(tx, tenantId)) !== years) return null; // The next run decides by the new one.
     const select = { id: true, fileRecordId: true, fileRecord: { select: { originalName: true } } } as const;
     const items = await tx.auditEvidenceRequestClientItem.findMany({
         where: { tenantId, requestId, ...itemPastPeriod(cutoff) },

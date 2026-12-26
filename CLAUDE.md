@@ -1416,7 +1416,7 @@ new tenant-membership creation path).
   firm's template files, only once the request or its audit is over, leaving
   name and date on the row. The client is never given a date. A job that
   deletes by a date or a period asks again in the transaction that deletes:
-  `holdPeriodInTx` before the period is read (after a request's own lock), and
+  the period through `heldPeriodInTx` (after a request's own lock), and
   a lapsed evidence row under its lock.
 - **A read that turns members into recipients names the role.** A person
   re-invited as an External auditor or a Client can still be named on older
