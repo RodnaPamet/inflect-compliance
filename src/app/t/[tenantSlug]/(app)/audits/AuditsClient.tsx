@@ -49,6 +49,7 @@ import { formatDate } from '@inflect/ui/lib/format-date';
 import { cn } from '@inflect/ui/lib/cn';
 import { useContentText } from '@/lib/content-i18n/use-content-text';
 import { useTenantContext } from '@/lib/tenant-context-provider';
+import { useEditionAdmits } from '@/lib/edition/use-edition';
 import { membershipOpensAdminConsole } from '@/lib/auth/edge-admin-roles';
 import { mayOpenDsarRegister } from '@/lib/auth/dsar-register-access';
 import { mayOpenExternalAuditorsPane } from '@/lib/external-audit/pane-access';
@@ -398,6 +399,7 @@ function AuditsPageInner({
     // Every other audit surface, offered on the rule each page's own gate
     // reads, so a link is shown exactly where it opens.
     const tenantCtx = useTenantContext();
+    const editionAdmits = useEditionAdmits();
     // #6033 — the DSAR register, for a member with no admin console to reach
     // it from (an Auditor).
     const offersDsarRegister =
@@ -433,9 +435,9 @@ function AuditsPageInner({
                     id: 'assessments',
                     label: t('hub.assessments'),
                     items: [
-                        // Only while NIS2 is in use: the button is absent, not
-                        // disabled, otherwise.
-                        hasNis2 && { id: 'audits-nis2-gap-link', label: t('nav.nis2Gap'), icon: <AppIcon name="shield" size={16} />, href: href('/audits/nis2-gap') },
+                        // Only while NIS2 is in use, in an edition that has it:
+                        // the button is absent, not disabled, otherwise.
+                        hasNis2 && editionAdmits(href('/audits/nis2-gap')) && { id: 'audits-nis2-gap-link', label: t('nav.nis2Gap'), icon: <AppIcon name="shield" size={16} />, href: href('/audits/nis2-gap') },
                         { id: 'audits-business-continuity-link', label: t('nav.businessContinuity'), icon: <AppIcon name="activity" size={16} />, href: href('/audits/business-continuity') },
                     ],
                 },
@@ -445,9 +447,9 @@ function AuditsPageInner({
                     label: t('hub.related'),
                     items: [
                         { id: 'audits-frameworks-link', label: t('nav.frameworks'), icon: <AppIcon name="frameworks" size={16} />, href: href('/frameworks') },
-                        { id: 'audits-scans-link', label: t('nav.scans'), icon: <AppIcon name="bug" size={16} />, href: href('/security-testing') },
+                        editionAdmits(href('/security-testing')) && { id: 'audits-scans-link', label: t('nav.scans'), icon: <AppIcon name="bug" size={16} />, href: href('/security-testing') },
                         { id: 'findings-link-btn', label: t('findingsTab'), icon: <AppIcon name="warning" size={16} />, href: href('/findings') },
-                        { id: 'audits-incidents-link', label: t('nav.incidents'), icon: <AppIcon name="alertCircle" size={16} />, href: href('/incidents') },
+                        editionAdmits(href('/incidents')) && { id: 'audits-incidents-link', label: t('nav.incidents'), icon: <AppIcon name="alertCircle" size={16} />, href: href('/incidents') },
                     ],
                 },
             ]}

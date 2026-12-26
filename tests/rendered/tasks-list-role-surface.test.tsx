@@ -58,6 +58,7 @@ let currentPermissions = {
 };
 
 jest.mock('@/lib/tenant-context-provider', () => ({
+    useStoredEdition: () => undefined,
     useTenantApiUrl: () => (p: string) => `/api/t/acme${p.startsWith('/') ? p : `/${p}`}`,
     useTenantHref: () => (p: string) => `/t/acme${p}`,
     useTenantContext: () => ({

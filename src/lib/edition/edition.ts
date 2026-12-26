@@ -55,6 +55,16 @@ export const AUDIT_EDITION_PAGE_ROOTS: readonly string[] = [
     'admin',
 ];
 
+/**
+ * First TWO segments refused under a root the edition keeps, pages and API
+ * alike: AI risk assessment, the AI system register and the NIS2 assessments
+ * (owner decision 6). Risks and Audits keep every other subpage (decision 5).
+ */
+export const AUDIT_EDITION_REFUSED_SUBROOTS: readonly string[] = ['risks/ai', 'risks/ai-systems', 'audits/nis2-gap'];
+
+/** The two pages under a framework that exist for NIS2 alone, refused with it. */
+export const AUDIT_EDITION_REFUSED_FRAMEWORK_PAGES: readonly string[] = ['self-assessment', 'readiness'];
+
 /** Second segments under `/t/[slug]/admin/`. The admin index itself is admitted. */
 export const AUDIT_EDITION_ADMIN_PAGE_ROOTS: readonly string[] = [
     'members',
@@ -193,17 +203,19 @@ export function isEditionGatedTenantPath(pathname: string): boolean {
 /**
  * Whether an edition admits a tenant page or tenant API path. `COMPLIANCE`
  * admits everything. `AUDIT` admits a path only when its first segment is
- * listed, and under `admin` only when its second is.
+ * listed, and under `admin` only when its second is; a refused sub-root
+ * (`AUDIT_EDITION_REFUSED_SUBROOTS`) is out whatever its root.
  */
 export function editionAdmitsTenantPath(edition: ProductEdition, pathname: string): boolean {
     if (edition === 'COMPLIANCE') return true;
     const path = parseTenantPath(pathname);
     if (!path) return false;
-    const [first, second] = path.segments;
+    const [first, second, third] = path.segments;
     if (first === undefined) return !path.api;
     const roots = path.api ? AUDIT_EDITION_API_ROOTS : AUDIT_EDITION_PAGE_ROOTS;
     if (!roots.includes(first)) return false;
-    if (first !== 'admin') return true;
+    if (first === 'frameworks' && AUDIT_EDITION_REFUSED_FRAMEWORK_PAGES.includes(third)) return false;
+    if (first !== 'admin') return !AUDIT_EDITION_REFUSED_SUBROOTS.includes(`${first}/${second}`);
     if (second === undefined) return !path.api;
     return (path.api ? AUDIT_EDITION_ADMIN_API_ROOTS : AUDIT_EDITION_ADMIN_PAGE_ROOTS).includes(second);
 }
