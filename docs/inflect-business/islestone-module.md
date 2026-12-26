@@ -5735,7 +5735,8 @@ A39b, Jira A39c to A39e):
   thirty seconds a transaction, so its counts are the dry run's.
 - **`ImportedEntity`** holds each source thing once, by its unique key: a repeated
   chunk writes nothing twice, and an import again leaves the unchanged, updates what
-  nobody edited here, keeps what somebody did and restores what an undo deleted.
+  nobody edited here, keeps what somebody did and restores what an undo deleted
+  (part f4 changed the last: it makes them anew).
 - **The writes** are the module's own creates and updates, inside the chunk's
   transaction: field sets, plain text without mentions, search vectors, change
   notices and audit entries (`via: import`) hold; no bell, email, automation event
@@ -8203,6 +8204,55 @@ As built (6.6d, the traces: a run's calls without its words):
   tool's arguments and the answer, looked for in every span of the run), `tests/unit/agentic/gen-ai-spans.test.ts`, the four
   engines' own suites, and `tests/guards/flue-telemetry-carries-no-content.test.ts`, which pins the list by name and that no
   other agent code opens a span.
+
+As built (f4, imports say what they leave out, and can be made afresh after an undo), 2026-12-26:
+
+- **The faults were real, all four**; the first three were shown by tests that failed on the code as it was.
+  After an undo the same source only brought its old items back, whatever the new mapping said, and after the 30-day purge it brought nothing.
+  Jira's "Original Estimate" is seconds and was read as hours: a quarter of an hour became 900 hours, and a row with
+  more was refused. Asana's id, notes, tags, section and parent were not known. Reporters, watchers and custom fields
+  were left without a word.
+- **What was found beside them.** An undo deleted, without a word, items somebody had commented on, recorded time on or
+  linked: only an edit moves an item's version, and that was all it asked. After the purge the same prefix passed the
+  mapping and failed the import. A second import with another team or prefix, the first not undone, went to the first
+  one's project and said nothing.
+- **An undo keeps what people worked on** (`WorkItemRepository.workedOn`, `TimeEntryRepository.itemsWithTime`): beside an
+  edit and a move, a comment, a file, a link, a relation, recorded time, a checklist, a review sent, an agent's session.
+  What the import wrote of these is not a person's. The project stays if anybody made anything in it
+  (`anythingLeftInProject`), not only an item. It costs 2,648 buffers for a page of a hundred items on the 10k seed, nine
+  tables each probed by its own index for those items alone, and does not grow with the workspace.
+- **An import after an undo makes things anew** through the ordinary create, so everything the new mapping says holds:
+  type, state, people, labels, estimate, team. `ImportedEntity` is pointed at the new item and belongs to the new
+  import, whose own undo takes it back (`madeAnew`). The deleted copy is not touched. Nothing that is still here is made
+  twice: kept, moved or restored by hand. `import-chain.ts` holds the plan (`planProject`, `predictPage`), read alike by the
+  dry run and the import, so their counts stay equal.
+- **Keys.** The new project takes the undone project's prefix back, also after its purge, so `APP-12` names the same source
+  issue; the deleted one goes on under a spare (`APP2`) and its numbers are not given to anything else. Where the undo
+  left the project, each item takes its own number back and the deleted copy is renumbered. This is one exception to
+  "prefixes are never reused" (decisions 725 and 733, ADR 0002), for the project of the same source, undone, and nothing
+  else. **The owner is asked to confirm it.**
+- **`RESTORED` has one case left**: an import's project deleted by hand, not undone.
+- **A refusal in place of a silence**: another team or prefix while the earlier import's project is here is 409
+  `IMPORT_PROJECT_STILL_HERE`.
+- **Jira's seconds**: a target of their own, "Estimate in seconds (Jira)", suggested only in a file with Jira's own key or
+  id column. Hours teams get time; points teams take Story Points. In a file with both columns points are never read as
+  hours.
+- **Asana's columns** are suggested, "Assignee Email" before "Assignee". Asana names a parent by title only, so a parent is
+  found by title when exactly one other row has it, else `PARENT_NOT_UNIQUE`. The staged row keeps its parent's identity
+  (`ImportStagedEntity.parentSourceEntityId`, migration `20270303110000_pm_import_row_parent`), since a title is no key.
+- **"What it will not import"** (`ImportLeft.tsx`) stands on the import's page with a count for each: the columns left, by
+  name; Jira's reporters, watchers, affected versions, environments and custom fields, by name; estimates in a unit the
+  team has not; values the item's type hides. What is never read is named there before the first check. The makers'
+  documentation the readings rest on is named in [imports.md](../pm/imports.md).
+- **Jira's search is a POST now**, because it names each custom field it counts and an address holds only so many. A page
+  too full for one answer is read again without them, and says so.
+- **Releases side by side.** An import checked by the older container says `RESTORED` where the new one creates, so its
+  outcome differs from its check once. The older container cannot read a mapping with the new target and asks for the
+  mapping again. The new column is empty on rows staged before it, and the old names answer then.
+- **Not checked against a real site**: no Jira, Linear or Asana account was at hand, as before.
+- **Tests.** `tests/integration/pm-import-afresh.test.ts`, the CSV, Jira and Linear suites, `import-csv-mapping`,
+  `import-csv-plan`, `import-chain` and `import-jira-reader` under `tests/unit/pm/`, `tests/rendered/pm-import.test.tsx`, and
+  the plan check "imports: what an undo's items were worked on".
 
 ### Retirement of Islestone
 
