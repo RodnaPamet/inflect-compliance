@@ -8,8 +8,8 @@
  * bill is a new bill flagged as a duplicate number even though the file
  * hashes differ, and at most one bill per supplier and number is approved; a
  * misread total and a misread or changed bank account need a person's
- * acknowledgement and correction; approval is a second person's; an infected
- * or unscanned file is never kept; the stored original is served only while
+ * acknowledgement and correction; approval is a second person's; a file
+ * found infected before is never kept; the stored original is served only while
  * it checks out; the brakes stop intake and an external OCR provider; the
  * database refuses what the usecases refuse; another workspace sees nothing
  * and a workspace without ERP reaches nothing.
