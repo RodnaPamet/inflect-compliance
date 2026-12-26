@@ -149,6 +149,26 @@ describeFn("a work item's dates in the transition record", () => {
             const forged = runInTenantContext(owner, (db) => db.$executeRaw`UPDATE "pm"."WorkItemTransition" SET "dueDate" = NULL WHERE "tenantId" = ${w.tenantId}`);
             await expect(forged).rejects.toThrow(/permission denied/);
         });
+
+        it('the rows in which a due date moved have an index of their own, and the Status page reads them through it (f6)', async () => {
+            const [index] = await prisma.$queryRaw<Array<{ def: string }>>`SELECT indexdef::text AS def FROM pg_indexes WHERE schemaname = 'pm' AND indexname = 'WorkItemTransition_due_date_moves'`;
+            expect(index?.def).toMatch(/\("tenantId", "projectId", at\) WHERE \(\("fromStateCategory" IS NOT NULL\) AND \("dueDate" IS DISTINCT FROM "fromDueDate"\)\)$/);
+
+            const id = await make('moved, for the index', { dueDate: '2031-04-01' });
+            await updateWorkItem(owner, id, { dueDate: '2031-04-03' }, 1);
+            const { scans, moves } = await runInPmReadContext(owner, async (db) => {
+                // The table is a few pages long here, which a scan of it would answer as well.
+                await db.$executeRaw`SET LOCAL enable_seqscan = off`;
+                const used = async () => Number((await db.$queryRaw<Array<{ n: bigint }>>`SELECT pg_stat_get_xact_numscans('pm."WorkItemTransition_due_date_moves"'::regclass) AS n`)[0]!.n);
+                const before = await used();
+                const to = new Date(Date.now() + 86_400_000);
+                const found = await WorkItemTransitionRepository.dueDateMoves(db, owner, projectId, { from: new Date(Date.now() - 86_400_000), to, asOf: to }, 1000);
+                return { scans: (await used()) - before, moves: found };
+            });
+            // The predicate in the read is the index's, word for word: another spelling is not matched, and the read then takes every row of the project.
+            expect(scans).toBeGreaterThan(0);
+            expect(moves.filter((m) => m.workItemId === id)).toEqual([expect.objectContaining({ from: on('2031-04-01'), after: on('2031-04-03') })]);
+        });
     });
 
     describe('one row an item and act', () => {
