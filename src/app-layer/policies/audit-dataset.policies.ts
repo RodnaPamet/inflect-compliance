@@ -6,7 +6,9 @@
  * A PERSON ONLY, also to read: a key with `audits:read` holds `audits.view`, and
  * would otherwise read a client's lines.
  *
- * A refusal about WHO acts is recorded; one about WHEN is not.
+ * A refusal to REMOVE is recorded where the person's role is what refuses it: off
+ * the fieldwork floor, or a complete dataset and not a manager. The rest write
+ * nothing here: no view of audits, not a person, or a state that forbids it.
  */
 import { appendAuditEntry } from '@/lib/audit';
 import { mayDoAuditFieldwork } from '@/lib/audit-fieldwork';
