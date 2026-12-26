@@ -664,6 +664,7 @@ export const EDITION_READERS: Readonly<Record<string, { kind: EditionReaderKind;
     'src/app/invite/[token]/page.tsx': reader('BEHAVIOUR', 'Role label'),
     'src/app/invite/org/[token]/page.tsx': reader('BEHAVIOUR', 'Role label'),
     'src/app/login/page.tsx': reader('BEHAVIOUR', 'Sign-in branding'),
+    'src/app/manifest.webmanifest/route.ts': reader('BEHAVIOUR', 'The app\'s name on a home screen, and no shortcut into a module in the audit edition'),
     'src/app/org/[orgSlug]/(app)/audit/AuditLogTable.tsx': reader('BEHAVIOUR', 'Labels'),
     'src/app/org/[orgSlug]/(app)/members/MembersTable.tsx': reader('BEHAVIOUR', 'Role label'),
     'src/app/org/[orgSlug]/(app)/settings/FirmDetailsCard.tsx': reader('BEHAVIOUR', 'Brand name'),

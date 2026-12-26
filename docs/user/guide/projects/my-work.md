@@ -57,6 +57,17 @@ An item can stand in several lists. The number beside a list's name counts the i
 - **See closed work.** Choose {{ui:modules.pm.workItems.category.DONE}} or {{ui:modules.pm.workItems.category.CANCELLED}} in the {{ui:modules.pm.workItems.filters.category}} filter.
 - **Open the module's settings.** Click **{{ui:modules.pm.workItems.myWork.settings}}**. Only Owners and Admins of the module see it.
 
+## On your phone
+
+Put the app on your phone's home screen, and it opens like any other app, without the browser's address bar. Do it from any page you are signed in to:
+
+- **Android, in Chrome.** Open the browser's menu and choose the entry that adds the page to the home screen.
+- **iPhone, in Safari.** Tap the share button, then **Add to Home Screen**. The app may ask you to sign in once more when you first open it from there.
+
+On Android, press and hold the app's icon and choose **{{ui:modules.pm.workItems.new.title}}**. This page opens with the form for a new item. If several of your workspaces have {{ui:modules.names.PM}}, you [choose one](../account/workspaces.md) first. An iPhone shows no such entry.
+
+The app keeps nothing of your work on the phone. Without a network it opens no page.
+
 ## What happens next
 
 The page follows changes by itself. When a colleague assigns an item to you or closes one, your lists change without a reload.
