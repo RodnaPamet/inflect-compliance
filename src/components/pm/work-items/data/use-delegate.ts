@@ -19,6 +19,7 @@ import { useEffect, useMemo } from 'react';
 
 import { useToast } from '@/components/ui/hooks';
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
+import type { ModuleProposalDecision } from '@/lib/modules/agent-proposal-view';
 import { ApiClientError, pmSend } from '@/lib/pm/data/api-client';
 import { delegateDoing } from '@/lib/pm/delegate/doing';
 import type { DelegateOption, WorkItemDelegateDto } from '@/lib/pm/delegate/types';
@@ -123,9 +124,34 @@ export function useDelegateWrites(itemId: string) {
                 return failure;
             },
 
+            /** After a comment that named an agent was posted (6.3d), or refused since the item changed meanwhile. */
+            async askedInComment(): Promise<void> {
+                void cache.revalidatePath(path);
+                void cache.revalidatePath(DELEGATES_IN_USE_PATH);
+                await readAgain();
+            },
+
             /** Write to the agent at work. */
             send(text: string): Promise<DelegateWriteResult> {
                 return write(() => pmSend<WorkItemDelegateDto>('POST', url('/messages'), { text }));
+            },
+
+            /**
+             * Approve or reject what the item's agent proposed (6.3e). A refusal comes back with the answer
+             * itself, since the review words the queue's own refusals.
+             */
+            async decide(proposalId: string, decision: ModuleProposalDecision): Promise<{ error: unknown; text: string } | null> {
+                let error: unknown = null;
+                const text = await write(() =>
+                    pmSend<WorkItemDelegateDto>('POST', url(`/proposals/${encodeURIComponent(proposalId)}/${decision}`)).catch((err: unknown) => {
+                        error = err;
+                        throw err;
+                    }),
+                );
+                // What was approved may be a comment here, or a work item in any list.
+                void cache.revalidatePath(itemPaths(itemId).comments);
+                if (text === null && decision === 'approve') cache.revalidateLists();
+                return text === null ? null : { error, text };
             },
 
             /** Stop the agent; it stays the item's delegate. */

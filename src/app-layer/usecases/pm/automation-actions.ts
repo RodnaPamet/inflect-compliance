@@ -398,6 +398,8 @@ const RUN_REFUSED: Readonly<Record<Exclude<ModuleRunRefusal, 'BUSY'>, string>> =
     NOT_RUNNABLE: 'The agent is stopped or not active, or has no approved version that a work item may start.',
     TEXT_REFUSED: "The workspace's AI safety check held back what the rule asks the agent.",
     BUDGET: "The workspace's agent budget for this month is used up.",
+    AGENT_BUDGET: "The agent's own token budget for this month has no room for another run: it is used up, or held by runs that are still open.",
+    GROUP_BUDGET: "The project's token budget for agents has no room for another run this month: it is used up, or held by runs that are still open.",
     OTHER: 'Something went wrong while the run was started.',
 };
 

@@ -450,25 +450,84 @@ describeFn('a rule that hands its item to an agent', () => {
         expect(waited.map((e) => [e.status, (e.outcomeJson as { waitsForPlace?: boolean }).waitsForPlace ?? false])).toEqual([['SUCCEEDED', false], ['SUCCEEDED', true]]);
     });
 
-    describe('in this release', () => {
-        const input = () => ({ name: 'New', triggerEvent: 'WORK_ITEM_CREATED', status: 'ENABLED' as const, actionType: 'HAND_TO_AGENT' as const, actionConfig: { agentId: agents.distant!, text: TEXT } });
+    describe('saved', () => {
+        const input = (over: Record<string, unknown> = {}) => ({ name: 'New', triggerEvent: 'WORK_ITEM_CREATED', status: 'ENABLED' as const, actionType: 'HAND_TO_AGENT' as const, actionConfig: { agentId: agents.distant!, text: TEXT }, ...over }) as Parameters<typeof createAutomationRule>[1];
+        const asksAs = async (id: string) => nameOf((await prisma.pmAutomationRule.findUniqueOrThrow({ where: { id } })).asksAsUserId ?? 'nobody');
 
-        it('is read by everyone who reads rules, and saved by nobody; it can be turned off', async () => {
-            const r = await rule('distant');
-            expect(await getAutomationRule(as('max'), r.id)).toMatchObject({ actionType: 'HAND_TO_AGENT', actionConfig: { agentId: agents.distant, text: TEXT }, asksAsUserId: users.max, agent: { id: agents.distant, name: 'Distant', ready: true } });
+        it('lends the agent the rights of whoever made it, changed it or turned it on last, and of nobody who only stopped it', async () => {
+            const made = await createAutomationRule(as('olive'), input({ actionConfig: { agentId: agents.distant!, text: ' <b>Read</b> {title} ' } }));
+            // The words are plain text, and a placeholder is not one: it reaches the agent as it was typed.
+            expect(made).toMatchObject({ actionConfig: { agentId: agents.distant, text: 'Read {title}' }, asksAsUserId: users.olive, agent: { id: agents.distant, name: 'Distant', ready: true } });
             expect((await listAutomationRules(as('max'))).rules.map((x) => x.agent?.name)).toEqual(['Distant']);
-            expect(await refusal(createAutomationRule(as('olive'), input()))).toBe('400 ACTION_NOT_AVAILABLE_YET');
-            expect(await refusal(updateAutomationRule(as('olive'), r.id, { name: 'Renamed' }, r.version))).toBe('400 ACTION_NOT_AVAILABLE_YET');
-            const off = await updateAutomationRule(as('olive'), r.id, { status: 'DISABLED' }, r.version);
-            // Stopping it lends it nothing.
-            expect(off).toMatchObject({ status: 'DISABLED', asksAsUserId: users.max });
-            expect(await refusal(updateAutomationRule(as('olive'), r.id, { status: 'ENABLED' }, off.version))).toBe('400 ACTION_NOT_AVAILABLE_YET');
+            const handed = await item();
+            await drain();
+            expect(await sessions(handed.id)).toMatchObject([{ startedByUserId: users.olive, startedByRuleId: made.id, invocation: 'AUTOMATION' }]);
+
+            const renamed = await updateAutomationRule(as('adam'), made.id, { name: 'Renamed' }, made.version);
+            expect(await asksAs(made.id)).toBe('adam');
+            const off = await updateAutomationRule(as('olive'), made.id, { status: 'DISABLED' }, renamed.version);
+            expect(await asksAs(made.id)).toBe('adam');
+            const on = await updateAutomationRule(as('olive'), made.id, { status: 'ENABLED' }, off.version);
+            expect(await asksAs(made.id)).toBe('olive');
+            const other = await updateAutomationRule(as('adam'), made.id, { actionType: 'ADD_COMMENT', actionConfig: { body: 'Hello' } }, on.version);
+            expect(other).toMatchObject({ actionType: 'ADD_COMMENT', asksAsUserId: null, agent: null });
         });
 
-        it('lends nobody’s rights once it does something else', async () => {
+        it('takes a rule off hold with the rights of whoever turns it on again', async () => {
+            await setRole('max', 'READER', 'VIEWER');
             const r = await rule('distant');
-            const changed = await updateAutomationRule(as('olive'), r.id, { actionType: 'ADD_COMMENT', actionConfig: { body: 'Hello' } }, r.version);
-            expect(changed).toMatchObject({ actionType: 'ADD_COMMENT', asksAsUserId: null, agent: null });
+            await item();
+            await drain();
+            await setRole('max', 'EDITOR', 'MEMBER');
+            expect(await heldAs(r.id)).toBe('SETTING_GONE');
+            const { version } = await getAutomationRule(as('olive'), r.id);
+            await updateAutomationRule(as('olive'), r.id, { status: 'ENABLED' }, version);
+            const next = await item();
+            await drain();
+            expect(await sessions(next.id)).toMatchObject([{ startedByUserId: users.olive, startedByRuleId: r.id }]);
+            expect(await heldAs(r.id)).toBeNull();
+        });
+
+        it('is refused to whoever may not hand work over, on a new rule and on every change of one but its stop', async () => {
+            // Whoever manages rules without the right to hand work to an agent: no role of today's, so its key is taken away.
+            const adam = as('adam');
+            const { pm_work_items: may, ...rest } = adam.appPermissions as unknown as Record<string, Record<string, boolean>>;
+            const without = { ...adam, appPermissions: { ...rest, pm_work_items: { ...may, delegate: false } } } as unknown as RequestContext;
+            expect(await refusal(createAutomationRule(without, input()))).toBe('403 ACTION_KEY_MISSING');
+            const r = await rule('distant');
+            for (const change of [{ name: 'Mine' }, { status: 'ENABLED' as const }, { actionConfig: { agentId: agents.distant!, text: 'Other' } }]) {
+                expect(await refusal(updateAutomationRule(without, r.id, change, r.version))).toBe('403 ACTION_KEY_MISSING');
+            }
+            expect(await asksAs(r.id)).toBe('max');
+            await updateAutomationRule(without, r.id, { status: 'DISABLED' }, r.version);
+            expect(await asksAs(r.id)).toBe('max');
+        });
+
+        it('takes only an agent that can take work now, words that say something, and a trigger about an item', async () => {
+            expect(await refusal(createAutomationRule(as('olive'), input({ actionConfig: { agentId: 'none', text: TEXT } })))).toBe('409 DELEGATE_NOT_AVAILABLE');
+            for (const actionConfig of [{ agentId: agents.distant!, text: ' ' }, { agentId: agents.distant!, text: '<i></i>' }, { agentId: agents.distant!, text: 'x'.repeat(2_001) }, { agentId: agents.distant!, text: TEXT, asUserId: users.olive }]) {
+                expect(await refusal(createAutomationRule(as('olive'), input({ actionConfig })))).toBe('400 ACTION_CONFIG_INVALID');
+            }
+            expect(await refusal(createAutomationRule(as('olive'), input({ triggerEvent: 'PAGE_EDITED' })))).toMatch(/^400 /);
+
+            // An agent that is stopped: no change of the rule is taken until it can work again, but the rule can be turned off.
+            const r = await rule('distant');
+            await prisma.registeredAgent.update({ where: { id: agents.distant! }, data: { status: 'SUSPENDED' } });
+            try {
+                expect((await getAutomationRule(as('max'), r.id)).agent).toEqual({ id: agents.distant, name: 'Distant', ready: false });
+                expect(await refusal(updateAutomationRule(as('olive'), r.id, { name: 'Other' }, r.version))).toBe('409 DELEGATE_NOT_AVAILABLE');
+                expect(await updateAutomationRule(as('olive'), r.id, { status: 'DISABLED' }, r.version)).toMatchObject({ status: 'DISABLED', asksAsUserId: users.max });
+            } finally {
+                await prisma.registeredAgent.update({ where: { id: agents.distant! }, data: { status: 'ACTIVE' } });
+            }
+        });
+
+        it('takes one of two saves at the same moment, and lends the rights of the one it took', async () => {
+            const r = await rule('distant');
+            const answers = await Promise.allSettled([updateAutomationRule(as('olive'), r.id, { name: 'By Olive' }, r.version), updateAutomationRule(as('adam'), r.id, { name: 'By Adam' }, r.version)]);
+            expect(answers.map((a) => a.status).sort()).toEqual(['fulfilled', 'rejected']);
+            const saved = await prisma.pmAutomationRule.findUniqueOrThrow({ where: { id: r.id } });
+            expect([saved.name, nameOf(saved.asksAsUserId!)]).toEqual(answers[0]!.status === 'fulfilled' ? ['By Olive', 'olive'] : ['By Adam', 'adam']);
         });
     });
 });
