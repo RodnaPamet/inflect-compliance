@@ -12,7 +12,7 @@
  * or a report was filed (7.4c), and the daily digest.
  *
  * They name an item's key, title and type, a page's title, a checklist record and
- * its section, a status report and its period, a due date, a review step, who did it, a bell's own sentence, and the words an automation rule was
+ * its section, a status report, its period and which of its sections a model drafted, a due date, a review step, who did it, a bell's own sentence, and the words an automation rule was
  * given to say: never a description's, a page's, a comment's, a review
  * response's or a returned timesheet's text, which are encrypted at rest while
  * an email is not (Islestone's decision 130), but for the comment an email about a
@@ -25,6 +25,7 @@ import type { EmailNotificationType } from '@prisma/client';
 import { workspaceTranslator, type WorkspaceTranslator } from '@/lib/i18n/workspace-text';
 import type { Locale } from '@/lib/locale-constants';
 import type { ModuleEmailContent, ModuleEmailFields, ModuleEmailLine } from '@/lib/modules/email-templates';
+import { STATUS_REPORT_SECTIONS } from '@/lib/pm/status/report-types';
 import { sanitizeRichTextHtml } from '@/lib/security/sanitize';
 
 import { button, escapeHtml, field, htmlEmail, lines, oneLine, paragraph, text } from './email-html';
@@ -65,6 +66,16 @@ function quoted(fields: ModuleEmailFields, t: WorkspaceTranslator): Quoted | und
         html: `<div style="border: 1px solid #d9dee8; padding: 4px 16px; margin: 16px 0; border-radius: 4px; color: #1a1a2e;">${sanitizeRichTextHtml(html)}</div>`,
         reply: text(fields, 'replyable') ? t('commented.reply') : null,
     };
+}
+
+/** That a model drafted some of a filed status report's texts, and which (7.4d); nothing where people wrote them all. */
+async function draftedByModel(fields: ModuleEmailFields, t: WorkspaceTranslator, locale: Locale): Promise<Quoted | undefined> {
+    const keys = text(fields, 'draftedByModel')?.split(' ') ?? [];
+    const known = STATUS_REPORT_SECTIONS.filter((key) => keys.includes(key));
+    if (known.length === 0) return undefined;
+    const title = await workspaceTranslator(locale, 'modules.pm.statusReports.sections');
+    const says = t('reportDraftedByModel', { sections: known.map((key) => title(key)).join(', ') });
+    return { text: says, html: paragraph(says), reply: null };
 }
 
 /** The acts these emails tell a member of. */
@@ -124,8 +135,9 @@ export async function buildNoticeEmail(type: EmailNotificationType, fields: Modu
         case 'PM_STATUS_REPORT_FILED': {
             // The bell's own words, so the two never say different things.
             const said = (await bellWords(locale))({ type, title: field(fields, 'title'), message: field(fields, 'message') });
+            const drafted = await draftedByModel(fields, t, locale);
             const open = type === 'PM_STATUS_REPORT_DRAFTED' || type === 'PM_STATUS_REPORT_FILED' ? 'openStatusReport' : 'openItem';
-            return act(`${said.title}: ${label}`, said.title, greeting, said.message, [label], href, t(open));
+            return act(`${said.title}: ${label}`, said.title, greeting, said.message, [label], href, t(open), drafted);
         }
         case 'PM_WORK_ITEM_REVIEW_REQUESTED':
         case 'PM_WORK_ITEM_REVIEW_RETURNED': {
