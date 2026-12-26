@@ -170,6 +170,19 @@ export interface RequestContext {
     a2aInbound?: A2aInboundOrigin;
 
     /**
+     * Set on the context of every segment of every RUN of the engine, by
+     * `executeFrom` alone (Islestone module 8.4c), from the run's own columns: the
+     * module that asked for the run and the group of its records the run is about
+     * (`WorkflowRun.sourceModule` and `moduleScopeId`), or two nulls for a run nobody
+     * in a module asked for. A module that can close a group of its records to some
+     * people reads it: whoever the run works for, it reads what is open to everybody
+     * and, of what is closed, the one group it is about (PM's `visibleProjects`), so
+     * that what it says of closed records is said where those people read it. It
+     * grants nothing; it only ever narrows.
+     */
+    agentRun?: { readonly sourceModule: GrantedModuleId | null; readonly moduleScopeId: string | null };
+
+    /**
      * Set on the context a READ-ONLY run's tools execute on (#5365): a run whose
      * definition declares `readOnly` — a Test run of an agent profile, an Ask
      * run, a Flue workflow with no PROPOSE step.

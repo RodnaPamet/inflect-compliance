@@ -54,6 +54,7 @@ import { todayClock } from '@/lib/pm/clock';
 import { runInPmContext, runInPmReadContext } from '@/lib/pm/db-context';
 import type { BurnUpData, CycleCounts, CycleData, CycleScheduleData, ViewCycle } from '@/lib/pm/work-items/types';
 import { sanitizePlainText } from '@/lib/security/sanitize';
+import { auditWords, auditWordsByProject } from './audit-words';
 import { recordWorkItemEvent } from './automation-events';
 import { ringWatchers } from './bells';
 import { assertFieldWrite } from './field-set';
@@ -402,13 +403,15 @@ async function clearCycleItemsInTx(db: PrismaTx, ctx: RequestContext, cycle: Cyc
     // Locked in id order before the write (Islestone's decision 173).
     const locked = await WorkItemRepository.lockForWrite(db, ctx, rows.map((r) => r.id));
     const count = await WorkItemRepository.clearCycleIncludingDeleted(db, ctx, locked, cycle.id);
+    const wordsOf = await auditWordsByProject(db, ctx, rows.map((r) => r.projectId));
     for (const r of rows) {
+        const say = wordsOf(r.projectId);
         // guardrail-allow: n+1 — one audit entry per item the cycle's delete cleared, at most CYCLE_CLEAR_CAP.
         await logEvent(db, ctx, {
             action: 'WORK_ITEM_CYCLE_CHANGED',
             entityType: 'WorkItem',
             entityId: r.id,
-            details: `Took ${keyOf(r)} out of ${cycleLabel(cycle)}`,
+            details: `Took ${keyOf(r)} out of ${say(cycleLabel(cycle))}`,
             detailsJson: { category: 'custom', event: 'cycle_changed', fromCycleId: cycle.id, toCycleId: null, reason },
             metadata: { fromCycleId: cycle.id, toCycleId: null, reason },
         });
@@ -583,11 +586,12 @@ export async function setWorkItemCycle(ctx: RequestContext, id: string, input: {
         const to = input.cycleId ? await assertCycleTakesItems(db, ctx, input.cycleId, item.teamId) : null;
         const count = await WorkItemRepository.updateVersioned(db, ctx, v, id, expectedVersion, { cycleId: to?.id ?? null });
         if (count === 0) await throwWriteConflict(db, ctx, v, id);
+        const say = await auditWords(db, ctx, item.projectId);
         await logEvent(db, ctx, {
             action: 'WORK_ITEM_CYCLE_CHANGED',
             entityType: 'WorkItem',
             entityId: id,
-            details: to ? `Put ${keyOf(item)} in ${cycleLabel(to)}` : `Took ${keyOf(item)} out of its cycle`,
+            details: to ? `Put ${keyOf(item)} in ${say(cycleLabel(to))}` : `Took ${keyOf(item)} out of its cycle`,
             detailsJson: { category: 'custom', event: 'cycle_changed', fromCycleId: item.cycleId, toCycleId: to?.id ?? null },
             metadata: { fromCycleId: item.cycleId, toCycleId: to?.id ?? null },
         });
