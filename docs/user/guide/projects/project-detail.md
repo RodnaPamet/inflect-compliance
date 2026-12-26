@@ -18,6 +18,7 @@ On the [{{ui:modules.pm.workItems.projects.title}}](projects.md) page, click a p
 | Work with its items | See [{{ui:modules.pm.workItems.list.title}}](work-items.md) |
 | Change the due date, the fields, the item templates and the agent budget | {{ui:admin.members.moduleRole.roles.OWNER}}, {{ui:admin.members.moduleRole.roles.ADMIN}}, {{ui:admin.members.moduleRole.roles.MEMBER}} |
 | Set the project's billable rates | {{ui:admin.members.moduleRole.roles.OWNER}}, {{ui:admin.members.moduleRole.roles.ADMIN}} |
+| Show its dates and milestones to anyone with a link, and end the link | {{ui:admin.members.moduleRole.roles.OWNER}}, {{ui:admin.members.moduleRole.roles.ADMIN}} |
 
 ## What it is for
 
@@ -43,6 +44,7 @@ Use it to run a project from day to day: what is open, who does it, what comes n
 | {{ui:modules.pm.workItems.projects.tokenBudget.open}} | How much agents may use in a month on this project's items |
 | {{ui:modules.pm.workItems.templates.open}} | What a new work item can start from |
 | {{ui:modules.pm.workItems.customFields.manage}} | Fields of your own on this project's items |
+| {{ui:modules.pm.publicLinks.share.open}} | The project's dates and milestones, for people without an account. Once there is a link, the button says until when, and everybody who can open the project sees it |
 
 **A forecast** of when the open items are likely to be done, if your role may see analytics.
 
@@ -61,6 +63,8 @@ Use it to run a project from day to day: what is open, who does it, what comes n
 **Make item templates.** Click **{{ui:modules.pm.workItems.templates.open}}**, then fill in a name, a title and whatever else a new item should start with, sub-items too. The template is then offered when somebody makes an item in this project.
 
 **Hold down what agents cost.** Click **{{ui:modules.pm.workItems.projects.tokenBudget.open}}** and set a number of tokens for a month. A budget of 0 lets no agent begin on this project's items.
+
+**Show the project to somebody outside.** Click **{{ui:modules.pm.publicLinks.share.open}}**, choose the last day and click **{{ui:modules.pm.publicLinks.share.make}}**. Copy the address then: it is shown only once. Anyone who has it sees the project's name, its dates and its milestones, and [nothing else](public-link.md). To stop it, click the same button and **{{ui:modules.pm.publicLinks.share.end}}**. A private or archived project cannot have a link, and an Owner of the module has to [allow them](../projects-settings/public-links.md) first.
 
 **Save a view of this project.** Click **{{ui:modules.pm.views.save}}**. The view belongs to this page.
 
