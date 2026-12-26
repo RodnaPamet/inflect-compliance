@@ -112,7 +112,7 @@ export function CustomFieldInput(props: CustomFieldInputProps) {
                 />
             );
         case 'PERSON':
-            return <AssigneePicker id={id} label={field.name} disabled={disabled} value={typeof value === 'string' ? value : null} onChange={(userId) => onChange(userId)} />;
+            return <AssigneePicker id={id} projectId={field.projectId} label={field.name} disabled={disabled} value={typeof value === 'string' ? value : null} onChange={(userId) => onChange(userId)} />;
         case 'DATE':
             return <DatePicker id={id} value={parseYMD(typeof value === 'string' ? value : null)} disabled={disabled} clearable onChange={(d) => onChange(toYMD(d))} />;
         case 'CHECKBOX':

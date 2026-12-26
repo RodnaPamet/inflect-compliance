@@ -43,13 +43,14 @@ import type { RequestContext } from '@/app-layer/types';
 import { keyBetween } from '@/app-layer/domain/pm/fractional-index';
 import { MAX_PAGE_DEPTH, pageGroupRoots, pageMoveRefusal, subpageFits } from '@/app-layer/domain/pm/page-tree';
 import { assertCanCreatePages, assertCanDeletePages, assertCanEditPages, assertCanReadPages, pageAffordances } from '@/app-layer/policies/pm/page';
-import { visibleProjects, type ProjectVisibility } from '@/app-layer/policies/pm/project-visibility';
+import { seesProject, visibleProjects, type ProjectVisibility } from '@/app-layer/policies/pm/project-visibility';
 import { ElectricalDesignSettingsRepository } from '@/app-layer/repositories/pm/ElectricalDesignSettingsRepository';
 import { PageItemMentionRepository } from '@/app-layer/repositories/pm/PageItemMentionRepository';
 import { PageSearchVectorRepository } from '@/app-layer/repositories/pm/PageSearchVectorRepository';
 import { PageWatcherRepository } from '@/app-layer/repositories/pm/PageWatcherRepository';
 import { PmMemberRepository } from '@/app-layer/repositories/pm/PmMemberRepository';
 import { PageRepository, PAGE_SUBTREE_CAP, type PageRow, type PageTreeSpot } from '@/app-layer/repositories/pm/PageRepository';
+import { ProjectHoldingsRepository } from '@/app-layer/repositories/pm/ProjectHoldingsRepository';
 import { ProjectRepository } from '@/app-layer/repositories/pm/ProjectRepository';
 import type { PrismaTx } from '@/lib/db-context';
 import { ConflictError, badRequest, notFound } from '@/lib/errors/types';
@@ -82,6 +83,8 @@ import { auditWords } from './audit-words';
 import { recordPageEvent } from './automation-events';
 import { moveKnowledgeOf } from './knowledge-records';
 import { inPageTreeQueue, lockPageTree } from './page-tree-lock';
+import { askWhoSees, holdBothEnds, settleArrival } from './project-crossing';
+import { takeOutsidersOffPages } from './project-outsiders';
 import { preconditionRequired } from './work-item-shared';
 
 // ─── Shapes ─────────────────────────────────────────────────────────────
@@ -144,7 +147,7 @@ async function findTree(db: PrismaTx, ctx: RequestContext, v: ProjectVisibility,
     if (ref.kind === 'workspace') return { kind: 'workspace' };
     const project = await ProjectRepository.getVisible(db, ctx, v, ref.projectId);
     if (!project) return null;
-    return { kind: 'project', projectId: project.id, keyPrefix: project.keyPrefix, name: project.name, archived: project.archivedAt !== null };
+    return { kind: 'project', projectId: project.id, keyPrefix: project.keyPrefix, name: project.name, archived: project.archivedAt !== null, ...(project.isPrivate ? { isPrivate: true } : {}) };
 }
 
 /** As {@link findTree}; an unknown, invisible or deleted project is a 404. */
@@ -490,6 +493,8 @@ export interface MovePageInput {
     parentId: string | null;
     afterId?: string | null;
     beforeId?: string | null;
+    /** The mover was told who loses and who gains the pages, and wants it (8.4d). */
+    confirmWhoSees?: boolean;
 }
 
 /** The page and everything below it, deleted rows included, or a 409 past the cap naming the act. */
@@ -520,6 +525,14 @@ export async function movePage(ctx: RequestContext, id: string, input: MovePageI
         if (expectedVersion !== undefined && page.version !== expectedVersion) await throwPageConflict(db, ctx, page.id);
         const projectId = projectIdOf(await resolveWritableTree(db, ctx, v, treeRefOf(input)));
         const parentId = input.parentId;
+        const changesTree = projectId !== page.projectId;
+        const crossing = { from: page.projectId, to: projectId };
+        if (changesTree) {
+            // 8.4d: who sees either project stands still until this commits, and the mover still sees both.
+            const sees = await holdBothEnds(db, ctx, crossing);
+            if (page.projectId !== null && !seesProject(sees, page.projectId)) pageNotFound();
+            if (projectId !== null && !seesProject(sees, projectId)) throw notFound('Project not found');
+        }
 
         const subtree = await boundedSubtree(db, ctx, page.id, 'move');
         let chain: string[] = [];
@@ -535,10 +548,12 @@ export async function movePage(ctx: RequestContext, id: string, input: MovePageI
         // Every row of the subtree in id order before the first write.
         const locked = await PageRepository.lockForWrite(db, ctx, subtree.map((s) => s.id));
         const sortKey = await placementKey(db, ctx, { projectId, parentId }, input, page.id);
-        const changesTree = projectId !== page.projectId;
         if (changesTree) {
+            await askWhoSees(db, ctx, crossing, input.confirmWhoSees, async () => (await ProjectHoldingsRepository.watchersOfPages(db, ctx, locked)).map((w) => ({ as: 'PAGE_WATCHER' as const, ...w })));
             await PageRepository.setTree(db, ctx, locked, projectId, page.projectId);
             await moveKnowledgeOf(db, ctx, { pageIds: locked }, projectId);
+            await takeOutsidersOffPages(db, ctx, projectId, locked);
+            await settleArrival(db, ctx, projectId);
         }
         const count = await PageRepository.place(db, ctx, locked, page.id, { parentId, sortKey });
         if (count === 0) pageNotFound();
@@ -630,6 +645,8 @@ export async function restorePage(ctx: RequestContext, id: string): Promise<Page
             replaced = true;
         }
         const pages = await PageRepository.restoreGroup(db, ctx, locked, page.deletionId);
+        // 8.4d: whoever lost the project while the pages were deleted still watches them.
+        await takeOutsidersOffPages(db, ctx, page.projectId, locked);
         const say = await auditWords(db, ctx, page.projectId);
         await logEvent(db, ctx, {
             action: 'PAGE_RESTORED',

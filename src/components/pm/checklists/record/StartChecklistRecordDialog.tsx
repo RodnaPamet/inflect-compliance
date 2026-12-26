@@ -15,7 +15,7 @@ import { SettingsFormModal } from '@/components/pm/settings/SettingsFormModal';
 import { Combobox, type ComboboxOption } from '@/components/ui/combobox';
 import { FormField } from '@/components/ui/form-field';
 import { Input } from '@/components/ui/input';
-import { memberLabel, useMembers } from '@/components/pm/work-items/data/use-work-config';
+import { memberLabel, useMembersOf } from '@/components/pm/work-items/data/use-work-config';
 import { RECORD_NAME_MAX, recordPage } from '@/lib/pm/checklists/record-types';
 import { useTenantHref } from '@/lib/tenant-context-provider';
 
@@ -46,7 +46,6 @@ export function StartChecklistRecordDialog({ open, onOpenChange, projects, proje
     const [chosen, setChosen] = useState<Record<string, string>>({});
     const { data: all } = useChecklistList({ kind: 'all' });
     const { data: checklist } = useChecklist(open && checklistId ? checklistId : null);
-    const { members } = useMembers(open);
 
     const projectOptions = useMemo<ComboboxOption[]>(() => projects.map((p) => ({ value: p.id, label: `${p.name} (${p.keyPrefix})` })), [projects]);
     // A project may use its own checklists and the workspace's; archived ones start nothing.
@@ -54,12 +53,13 @@ export function StartChecklistRecordDialog({ open, onOpenChange, projects, proje
         () => (all ?? []).filter((c) => !c.archived && (c.projectId === null || !projectId || c.projectId === projectId)).map((c) => ({ value: c.id, label: c.name })),
         [all, projectId],
     );
-    const memberOptions = useMemo<ComboboxOption[]>(() => members.map((m) => ({ value: m.id, label: memberLabel(m) ?? m.id })), [members]);
-    const signOffSections = (checklist?.id === checklistId ? checklist.current.sections : []).filter((s) => s.signOffRequired);
-    const signerOf = (sectionKey: string, suggested: string | null) => chosen[sectionKey] ?? (suggested && members.some((m) => m.id === suggested) ? suggested : '');
     // A project checklist fixes the project.
     const checklistProjectId = (all ?? []).find((c) => c.id === checklistId)?.projectId ?? null;
     const effectiveProjectId = checklistProjectId ?? projectId;
+    const { members } = useMembersOf(effectiveProjectId, open);
+    const memberOptions = useMemo<ComboboxOption[]>(() => members.map((m) => ({ value: m.id, label: memberLabel(m) ?? m.id })), [members]);
+    const signOffSections = (checklist?.id === checklistId ? checklist.current.sections : []).filter((s) => s.signOffRequired);
+    const signerOf = (sectionKey: string, suggested: string | null) => chosen[sectionKey] ?? (suggested && members.some((m) => m.id === suggested) ? suggested : '');
     const ready = Boolean(checklistId && effectiveProjectId && signOffSections.every((s) => signerOf(s.sectionKey, s.defaultSignerUserId)));
 
     return (
