@@ -28,6 +28,7 @@ import { assertSsoEnforcementAdmits, type SignInMethod } from '@/lib/auth/sso-en
 import { ENTRA_GATE_REFUSAL, isRefusedByEntraGate } from '@/lib/auth/entra-gate-scope';
 import type { SessionMfaClaims } from '@/lib/auth/session-mfa';
 import { WORKSPACE_MFA_REQUIRED, workspaceStillAsksThisSession } from '@/lib/auth/workspace-mfa';
+import { projectGuestPageAccess, permissionsOfProjectGuest } from '@/lib/auth/project-guest';
 import { isOwnMfaPage } from '@/lib/server/external-auditor-frame.server';
 import type { Role } from '@prisma/client';
 import type { Permissions } from '@/lib/tenant-context';
@@ -255,6 +256,10 @@ export async function getTenantServerContext(params: {
 
     const policy = await readTenantModulePolicy({ organizationId: ctx.tenant.organizationId });
 
+    // A project's guest: what the page they opened holds (module map, 8.4f), so the
+    // screens offer what its reads give and no act; on any other page nothing.
+    const guest = ctx.membership.role === 'PROJECT_GUEST' ? projectGuestPageAccess(params.pathname) : null;
+
     // Map to a plain serializable shape (strip Prisma model internals)
     return {
         tenant: {
@@ -266,7 +271,7 @@ export async function getTenantServerContext(params: {
         role: ctx.role,
         membershipRole: ctx.membership.role,
         permissions: ctx.permissions,
-        appPermissions: ctx.appPermissions,
+        appPermissions: guest ? permissionsOfProjectGuest(ctx, guest) : ctx.appPermissions,
         // Every root of the registry, none named here: while this named CRM and
         // ERP, a workspace holding PM got no switcher and no rail.
         modules: { ...held, processCanvas: settings?.processCanvasEnabled === true },
