@@ -41,7 +41,9 @@ enum DelegateSessionStatus {
   @@schema("pm")
 }
 
-/// What started an agent session. Only DELEGATION is written in 6.3a.
+/// What started an agent session: a person who handed the item over, one who
+/// named the agent in a comment, or a rule (6.3d; a rule on a date is one too).
+/// SCHEDULE is written by nothing.
 enum DelegateInvocation {
   DELEGATION
   MENTION
@@ -111,6 +113,9 @@ model DelegateSession {
   /// Why the run did not start, from a closed list (a CHECK): what ended the
   /// session (`NOT_STARTED`), or BUSY, after which the job asks again.
   startRefusal    String?
+  /// 6.3d: the automation rule that handed the item over, for AUTOMATION and
+  /// nothing else (CHECK); no FK, since a rule may go and the session stays.
+  startedByRuleId String?
 
   tenant   Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   workItem WorkItem        @relation(fields: [workItemId, tenantId], references: [id, tenantId], onDelete: Cascade)
@@ -142,6 +147,10 @@ model DelegateEntry {
   entryText    String
   /// An ACTION that queued a proposal names it (the Platform's `AgentProposal`; no FK).
   proposalId   String?
+  /// 6.3d: the comment a PROMPT was written in, naming the agent; no FK, since a
+  /// comment may be deleted and what the agent was told stays. A comment asks one
+  /// agent, once (the partial unique index `DelegateEntry_comment_once` in SQL).
+  commentId    String?
   createdAt    DateTime          @default(now())
 
   tenant  Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)

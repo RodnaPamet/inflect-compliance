@@ -16666,7 +16666,7 @@
         "AUTOMATION": "Started by an automation",
         "TEST_RUN": "Test run",
         "MESSAGE": "Message in Teams or Outlook",
-        "DELEGATION": "Delegated work"
+        "DELEGATION": "Handed a work item"
       },
       "compaction": {
         "default": "Engine default",
@@ -16781,6 +16781,8 @@
         "memoryCategoriesHint": "What the agent recalls and keeps. The agent is told not to keep anything about a person’s private life or health.",
         "outputKindHint": "Proposals are never applied by the agent. A person decides each one.",
         "triggersHint": "What may start a run of this profile.",
+        "delegationHint": "Somebody hands it a work item in Islestone, and it starts at once.",
+        "delegationLacksTool": "Without the tool {tool} the agent cannot read the work item, so nobody can hand it one.",
         "cancel": "Cancel",
         "save": "Save draft",
         "saving": "Saving…",
@@ -21644,6 +21646,8 @@
       "PM_WORK_ITEM_REVIEW_RETURNED": "Work item returned",
       "PM_WORK_ITEM_REVIEW_COMPLETED": "Review completed",
       "PM_WORK_ITEM_WATCH_UPDATE": "Watched work item updated",
+      "PM_DELEGATE_STARTED_RULE": "Your work item was handed to an agent",
+      "PM_DELEGATE_STARTED_RULE_UNNAMED": "Your work item was handed to an agent",
       "PM_DELEGATE_STARTED": "Your work item was handed to an agent",
       "PM_DELEGATE_STARTED_UNNAMED": "Your work item was handed to an agent",
       "PM_DELEGATE_QUESTION": "An agent has a question",
@@ -21658,6 +21662,8 @@
       "PM_DELEGATE_ENDED_STOPPED_UNNAMED": "Agent session ended",
       "PM_DELEGATE_ENDED_STARTER": "Agent session ended",
       "PM_DELEGATE_ENDED_STARTER_UNNAMED": "Agent session ended",
+      "PM_DELEGATE_ENDED_ASKER": "Agent session ended",
+      "PM_DELEGATE_ENDED_ASKER_UNNAMED": "Agent session ended",
       "PM_DELEGATE_ENDED_PERSON": "Agent session ended",
       "PM_DELEGATE_ENDED_PERSON_UNNAMED": "Agent session ended",
       "PM_PAGE_MENTIONED": "You were mentioned on a page",
@@ -21710,6 +21716,7 @@
       "PM_AUTOMATION_RULE_HELD_FAILURES": "Automation rule on hold",
       "PM_AUTOMATION_RULE_HELD_PROJECT": "Automation rule on hold",
       "PM_AUTOMATION_RULE_HELD_SETTING": "Automation rule on hold",
+      "PM_AUTOMATION_RULE_HELD_ASKER": "Automation rule on hold",
       "PM_AUTOMATION_LIMIT_RULE": "Automation limit reached",
       "PM_AUTOMATION_LIMIT_WORKSPACE": "Automation limit reached",
       "PM_AUTOMATION_AUTHOR_LEFT_MORE": "Automation rules to review",
@@ -24671,6 +24678,8 @@
       "PM_WORK_ITEM_REVIEW_RETURNED": "{who} returned {label} at the review step \"{step}\".",
       "PM_WORK_ITEM_REVIEW_COMPLETED": "Round {round} of the review of {label} is complete.",
       "PM_WORK_ITEM_WATCH_UPDATE": "{label}: {detail}",
+      "PM_DELEGATE_STARTED_RULE": "The rule \"{rule}\" handed {label} to the agent {agent}.",
+      "PM_DELEGATE_STARTED_RULE_UNNAMED": "The rule \"{rule}\" handed {label} to an agent.",
       "PM_DELEGATE_STARTED": "{who} handed {label} to the agent {agent}.",
       "PM_DELEGATE_STARTED_UNNAMED": "{who} handed {label} to an agent.",
       "PM_DELEGATE_QUESTION": "The agent {agent} asks something about {label}.",
@@ -24685,6 +24694,8 @@
       "PM_DELEGATE_ENDED_STOPPED_UNNAMED": "An agent was stopped or is no longer active, so its work on {label} has ended.",
       "PM_DELEGATE_ENDED_STARTER": "The agent {agent} stopped working on {label}: whoever handed it over may no longer hand work to agents.",
       "PM_DELEGATE_ENDED_STARTER_UNNAMED": "An agent stopped working on {label}: whoever handed it over may no longer hand work to agents.",
+      "PM_DELEGATE_ENDED_ASKER": "The agent {agent} stopped working on {label}: the person whose rights it worked with may no longer hand work to agents.",
+      "PM_DELEGATE_ENDED_ASKER_UNNAMED": "An agent stopped working on {label}: the person whose rights it worked with may no longer hand work to agents.",
       "PM_DELEGATE_ENDED_PERSON": "{who} stopped the agent {agent} from working on {label}.",
       "PM_DELEGATE_ENDED_PERSON_UNNAMED": "{who} stopped an agent from working on {label}.",
       "PM_PAGE_MENTIONED": "{who} mentioned you on \"{page}\".",
@@ -24737,6 +24748,7 @@
       "PM_AUTOMATION_RULE_HELD_FAILURES": "The rule \"{rule}\" is on hold: it failed ten times in a row.",
       "PM_AUTOMATION_RULE_HELD_PROJECT": "The rule \"{rule}\" is on hold: its project is archived or deleted.",
       "PM_AUTOMATION_RULE_HELD_SETTING": "The rule \"{rule}\" is on hold: something it names is gone.",
+      "PM_AUTOMATION_RULE_HELD_ASKER": "The rule \"{rule}\" is on hold: the person whose rights its agent works with may no longer hand work to agents.",
       "PM_AUTOMATION_LIMIT_RULE": "The rule \"{rule}\" reached its limit for this hour. Until the next hour it does nothing.",
       "PM_AUTOMATION_LIMIT_WORKSPACE": "Automation rules reached the workspace limit for this hour. Until the next hour they do nothing.",
       "PM_AUTOMATION_AUTHOR_LEFT_MORE": "The person who made the rules {rules} and {count} more left this workspace. The rules keep running.",
@@ -39573,6 +39585,7 @@
       },
       "itemText": {
         "unknownPerson": "Unknown person",
+        "unknownAgent": "Unknown agent",
         "people": "People to mention",
         "format": {
           "toolbar": "Formatting",
@@ -39760,6 +39773,9 @@
           "answer": "Your answer",
           "message": "Message to the agent",
           "handedOver": "Handed over by {who} on {date}",
+          "handedOverByRule": "Handed over by the rule “{rule}” on {date}, with the rights of {who}",
+          "handedOverByARule": "Handed over by an automation rule on {date}, with the rights of {who}",
+          "byRule": "Automation rule",
           "waits": "{agent} is waiting for an answer.",
           "notReady": "This agent cannot take work now.",
           "earlierEntries": "{count, plural, one {# earlier entry is not shown} other {# earlier entries are not shown}}",
@@ -39767,6 +39783,33 @@
           "earlierSessions": "Earlier agent sessions",
           "openProposal": "Open the proposal",
           "withProposal": "With a proposal that waits for approval or was decided",
+          "startsHere": "Starts at once",
+          "worksElsewhere": "Works elsewhere, picks the work up when it looks",
+          "startsAtOnce": "{agent} starts at once.",
+          "picksUpLater": "{agent} works elsewhere and picks the work up when it next looks for it.",
+          "textMax": "At most {max, number} characters.",
+          "openRun": "Open the run",
+          "readsLater": "The agent reads your message when its current run ends.",
+          "run": {
+            "STARTING": "Starting",
+            "WORKING": "Working",
+            "WAITING_FOR_APPROVAL": "Waits for approval",
+            "PAUSED": "Paused",
+            "BUSY": "Waits for a free place"
+          },
+          "runNote": {
+            "WAITING_FOR_APPROVAL": "{agent} waits for somebody to approve a step before it goes on.",
+            "PAUSED": "The run of {agent} is paused. It goes on when somebody resumes it.",
+            "BUSY": "{agent} waits for a free place: as many agents are working as this workspace allows. It tries again by itself."
+          },
+          "notStarted": {
+            "NOT_ALLOWED": "The person the agent works for has left the workspace or may not start agent runs.",
+            "NOT_RUNNABLE": "The agent is stopped or not active, or it has no approved version that a work item may start.",
+            "TEXT_REFUSED": "The workspace's AI safety check held back what was written to it.",
+            "BUDGET": "The workspace's agent budget for this month is used up.",
+            "BUSY": "As many agents were working as this workspace allows.",
+            "OTHER": "Something went wrong on our side. Hand the item over again, and tell an administrator if it keeps happening."
+          },
           "kind": {
             "THOUGHT": "Note",
             "ACTION": "Action",
@@ -39785,9 +39828,13 @@
             "AGENT_FAILED": "The agent could not finish, {date}",
             "KILLED": "Ended on {date}: the agent was stopped",
             "AGENT_NOT_ACTIVE": "Ended on {date}: the agent is no longer active",
-            "STARTER_NOT_AUTHORISED": "Ended on {date}: whoever handed the item over may no longer hand work to agents",
+            "STARTER_NOT_AUTHORISED": "Ended on {date}: the person the agent worked for may no longer hand work to agents",
             "NOT_PICKED_UP": "Ended on {date}: the agent never started",
-            "SILENT": "Ended on {date}: the agent showed no activity"
+            "SILENT": "Ended on {date}: the agent showed no activity",
+            "NOT_STARTED": "Ended on {date}: the agent could not start",
+            "RUN_FAILED": "Ended on {date}: the agent's run failed",
+            "RUN_STOPPED": "Ended on {date}: the agent's run was stopped",
+            "ANSWER_WITHHELD": "Ended on {date}: the workspace's AI safety check held back the agent's answer"
           }
         },
         "delegateList": {
@@ -42980,7 +43027,8 @@
             "heading": "New comment",
             "line": "{who} commented on a work item you watch:",
             "reply": "Reply to this email to comment. Write your reply above the quoted email.",
-            "unknownPerson": "someone"
+            "unknownPerson": "someone",
+            "unknownAgent": "an agent"
           },
           "pageMentioned": {
             "subject": "Mentioned on the page {label}",
@@ -44134,7 +44182,8 @@
           "ASSIGN": "Assign",
           "ADD_COMMENT": "Add comment",
           "ADD_REVIEW_STEP": "Add review step",
-          "WEBHOOK": "Call webhook"
+          "WEBHOOK": "Call webhook",
+          "HAND_TO_AGENT": "Hand to an agent"
         },
         "col": {
           "name": "Name",
@@ -44175,7 +44224,9 @@
           "addComment": "Add a comment",
           "addReviewStep": "Add the review step \"{name}\" for {who}, due in {days, plural, one {# working day} other {# working days}}",
           "callWebhook": "Call the webhook {name}",
-          "callAWebhook": "Call a webhook"
+          "callAWebhook": "Call a webhook",
+          "handToAgent": "Hand the item to the agent {agent}",
+          "handToAnAgent": "Hand the item to an agent that is no longer registered"
         },
         "operators": {
           "eq": "is",
@@ -44317,12 +44368,14 @@
           "pm_work_items_assign": "assign work items",
           "pm_work_items_comment": "comment on work items",
           "pm_work_items_create": "create work items",
-          "pm_integrations_manage": "manage integrations"
+          "pm_integrations_manage": "manage integrations",
+          "pm_work_items_delegate": "hand work to agents"
         },
         "hold": {
           "REPEATED_FAILURES": "It failed ten times in a row. Turn it on again once its cause is fixed.",
           "PROJECT_ARCHIVED": "Its project is archived or deleted.",
-          "SETTING_GONE": "Something it names (a state, label, person or list) is gone. Change the rule, then turn it on again."
+          "SETTING_GONE": "Something it names (a state, label, person or list) is gone. Change the rule, then turn it on again.",
+          "AGENT_GONE": "The agent it hands work to is no longer registered, or the person whose rights the agent works with may no longer hand work to agents. Check the rule, then turn it on again: the agent then works with your rights."
         },
         "writes": {
           "archived": "Archived \"{name}\"",
@@ -44355,7 +44408,10 @@
           "archive": "Archive",
           "recent": "Recent executions",
           "recentEmpty": "This rule has not run yet",
-          "nextFire": "Next: {at}"
+          "nextFire": "Next: {at}",
+          "asksAgent": "Asks the agent",
+          "agentRights": "The agent works with the rights of {name}: whoever last saved the rule or turned it on.",
+          "agentNotReady": "This agent cannot take work now."
         },
         "tools": {
           "heading": "Test and run",
@@ -44422,6 +44478,13 @@
           "NOT_ALLOWED_FOR_AUTOMATION": "Automation is not allowed to do this",
           "REFUSED": "The action was refused",
           "CONFLICT": "Another change came first",
+          "DELEGATE_ASKER_GONE": "The person whose rights the agent works with may no longer hand work to agents",
+          "DELEGATE_ITEM_NOT_SEEN": "The person whose rights the agent works with does not see the work item",
+          "DELEGATE_AT_WORK": "An agent is already working on the item",
+          "DELEGATE_NEEDS_ASSIGNEE": "Nobody is assigned to the work item",
+          "DELEGATE_ITEM_CLOSED": "The work item is done or cancelled",
+          "DELEGATE_NOT_AVAILABLE": "The agent could not take work",
+          "DELEGATE_NOT_STARTED": "The item was handed over, but the agent could not start",
           "ACTION_FAILED": "The action failed",
           "TIMED_OUT": "It ran past its time limit",
           "NEVER_STARTED": "It never started"

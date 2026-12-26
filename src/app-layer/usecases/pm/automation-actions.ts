@@ -1,5 +1,5 @@
 /**
- * What a rule does (Islestone modules A35b, A35c, A36b and A38e; Islestone's
+ * What a rule does (Islestone modules A35b, A35c, A36b, A38e and 6.3d; Islestone's
  * `automation/action-executor.ts`, sub-phases 5.1a and 5.1d, same licensor; its
  * owner decisions 617, 626, 627 and 659 and its map's rules 3, 4 and 7).
  *
@@ -25,19 +25,26 @@
  *   - Call webhook: one delivery to the webhook the rule names, on the webhook
  *     engine, keyed by the execution. It says what the event says, and the item's
  *     names. One Off, on hold or of another project by now fails the execution.
+ *   - Hand to an agent (6.3d): the item goes to the agent the rule names, with the
+ *     rights of whoever saved the rule last, read again each time
+ *     (`handToAgent`). The execution itself holds no key to hand work over.
  *
  * Something the action names that is gone (a state, a label, a member, a
- * project) answers `hold: 'SETTING_GONE'`, and the engine holds the rule.
+ * project, an agent) answers `hold: 'SETTING_GONE'`, and the engine holds the
+ * rule.
  */
 import { fromEpochDay, todayIn } from '@/app-layer/domain/pm/schedule/calendar';
 import { formatKey } from '@/app-layer/domain/pm/work-item-key';
 import { visibleProjects } from '@/app-layer/policies/pm/project-visibility';
 import { AutomationCreatedWorkItemRepository, AutomationReviewStepAdditionRepository } from '@/app-layer/repositories/pm/AutomationExecutionRepository';
+import { DelegateRepository } from '@/app-layer/repositories/pm/DelegateRepository';
 import { WorkItemWatcherRepository } from '@/app-layer/repositories/pm/WorkItemCollabRepository';
 import { WorkItemRepository } from '@/app-layer/repositories/pm/WorkItemRepository';
 import type { RequestContext } from '@/app-layer/types';
+import { readModuleAgentNames } from '@/app-layer/usecases/module-agents';
 import { env } from '@/env';
 import { AppError } from '@/lib/errors/types';
+import type { ModuleRunRefusal } from '@/lib/modules/agent-run-types';
 import { logger } from '@/lib/observability/logger';
 import type {
     AddCommentActionConfig,
@@ -45,6 +52,7 @@ import type {
     AssignActionConfig,
     AutomationActionConfig,
     CreateWorkItemActionConfig,
+    HandToAgentActionConfig,
     NotifyActionConfig,
     SetFieldActionConfig,
     WebhookActionConfig,
@@ -58,6 +66,8 @@ import { sendAutomationNotice, type AutomationNotice } from './bells';
 import { queueChannelPosts, type ChannelPostResult } from './chat-channel';
 import { setWorkItemCustomFieldValue } from './custom-field';
 import { setWorkItemCycle } from './cycle';
+import { askAgentInTx, cleanPrompt, followAsk, type AgentAsked } from './delegate-ask';
+import { starterContext } from './delegate-shared';
 import { setWorkItemMilestone } from './milestone';
 import { queueDeliveryToWebhook, type WebhookRefusal } from './webhook-delivery';
 import { assignWorkItem, createWorkItem, setWorkItemState, setWorkItemWaitingOn, updateWorkItem } from './work-item';
@@ -79,6 +89,8 @@ export interface ActionRun {
     ruleName: string;
     executionId: string;
     action: AutomationActionConfig;
+    /** Whoever saved a rule that hands work to an agent, last: whose rights the agent works with. Null for every other rule. */
+    asksAsUserId: string | null;
     /** What the event is about (the source of an item the rule makes when there is no item, and what a notice is about), what it says, and when the change happened: the day a relative date counts from. */
     event: { event: string; entityType: string; entityId: string; projectId: string | null; at: Date; data: Readonly<Record<string, unknown>> };
 }
@@ -153,6 +165,7 @@ export async function runRuleAction(ctx: RequestContext, run: ActionRun, item: I
         if (!item) return { status: 'SKIPPED', code: 'NO_ITEM' };
         if (run.action.actionType === 'ADD_COMMENT') return await comment(ctx, run.action.config, item);
         if (run.action.actionType === 'ADD_REVIEW_STEP') return await addReviewStep(ctx, run.ruleId, run.action.config, item);
+        if (run.action.actionType === 'HAND_TO_AGENT') return await handToAgent(ctx, run, run.action.config, item);
         const write = run.action.actionType === 'ASSIGN' ? assignTo(ctx, run.action.config) : setField(ctx, run.action.config, run.event.at);
         return await onItsVersion(ctx, item, write);
     } catch (err) {
@@ -374,4 +387,77 @@ async function callWebhook(ctx: RequestContext, run: ActionRun, { webhookId }: W
     if (out.refused === null) return { status: 'SUCCEEDED', outcome: { webhookId, deliveryId: out.deliveryId } };
     if (out.refused === 'WEBHOOK_NOT_FOUND') return { status: 'FAILED', code: 'SETTING_GONE', detail: 'The webhook this rule calls was deleted.', hold: 'SETTING_GONE' };
     return { status: 'FAILED', code: out.refused, detail: WEBHOOK_REFUSED[out.refused] };
+}
+
+/** Why an item is left alone, by the code an ask is refused with. Nobody's failure: ten in a row hold no rule. */
+const ITEM_LEFT_ALONE: ReadonlySet<string> = new Set(['DELEGATE_AT_WORK', 'DELEGATE_NEEDS_ASSIGNEE', 'DELEGATE_ITEM_CLOSED']);
+
+/** An agent's run that could not start, in the words the execution keeps. The item stays handed over, and its page says the same. */
+const RUN_REFUSED: Readonly<Record<Exclude<ModuleRunRefusal, 'BUSY'>, string>> = {
+    NOT_ALLOWED: 'The person whose rights the agent works with may not start agent runs.',
+    NOT_RUNNABLE: 'The agent is stopped or not active, or has no approved version that a work item may start.',
+    TEXT_REFUSED: "The workspace's AI safety check held back what the rule asks the agent.",
+    BUDGET: "The workspace's agent budget for this month is used up.",
+    OTHER: 'Something went wrong while the run was started.',
+};
+
+/**
+ * Hand the item to the agent the rule names, with the rights of the person the
+ * rule asks as, as they are now (6.3d). Nobody watches a rule, so each of these is
+ * told apart:
+ *
+ *   - that person left, or may no longer hand work to agents: it fails and the
+ *     rule is held at once, since only a person who saves it again can mend it;
+ *   - they do not see this item: it is left alone, and the rule goes on;
+ *   - an agent is at work on it, nobody is assigned to it, or it is closed: left
+ *     alone too;
+ *   - the agent cannot take work now: it fails, and the rule goes on. An agent that
+ *     is stopped comes back by itself, and a rule held for it would stay off after
+ *     that; ten failures in a row hold it. Only an agent that is no longer
+ *     registered holds it at once;
+ *   - the item was handed over and the agent's run was refused: it fails, with why,
+ *     though something was done, as a notice no channel takes does.
+ *
+ * It starts one session at most. The session and its run's request are written in
+ * one transaction, an execution is never begun twice, and what a crash leaves
+ * after that commit the job starts, by the same request.
+ */
+async function handToAgent(ctx: RequestContext, run: ActionRun, config: HandToAgentActionConfig, item: ItemSnapshot): Promise<ActionResult> {
+    const text = cleanPrompt(config.text);
+    if (!text) return { status: 'SKIPPED', code: 'NOTHING_TO_SAY' };
+    const asker = run.asksAsUserId ? await starterContext(ctx.tenantId, run.asksAsUserId) : null;
+    if (!asker) {
+        return { status: 'FAILED', code: 'DELEGATE_ASKER_GONE', detail: 'The person whose rights the agent works with left the workspace or may no longer hand work to agents.', hold: 'SETTING_GONE' };
+    }
+    let asked: AgentAsked | null;
+    try {
+        asked = await runInPmContext(ctx, async (db) => {
+            if (!(await WorkItemRepository.findVisible(db, asker, await visibleProjects(asker, db), item.id))) return null;
+            await WorkItemRepository.lockForWrite(db, ctx, [item.id]);
+            return askAgentInTx(db, ctx, await visibleProjects(ctx, db), item.id, { agentId: config.agentId, text, invocation: 'AUTOMATION', asUserId: asker.userId, ruleId: run.ruleId });
+        });
+    } catch (err) {
+        const reason = reasonOf(err);
+        if (reason && ITEM_LEFT_ALONE.has(reason)) return { status: 'SKIPPED', code: reason };
+        if (reason === 'DELEGATE_NOT_AVAILABLE' && !(await isRegistered(ctx, config.agentId))) {
+            return { status: 'FAILED', code: 'SETTING_GONE', detail: 'The agent this rule hands work to is no longer registered.', hold: 'SETTING_GONE' };
+        }
+        throw err;
+    }
+    if (!asked) return { status: 'SKIPPED', code: 'DELEGATE_ITEM_NOT_SEEN' };
+    await followAsk(ctx, asked);
+    return handedOver(ctx, item, config.agentId, asked.sessionId);
+}
+
+const isRegistered = async (ctx: RequestContext, agentId: string): Promise<boolean> => runInPmReadContext(ctx, async (db) => (await readModuleAgentNames(db, ctx, [agentId])).has(agentId));
+
+/** What became of an item handed over: read again, since the start of an agent's run answers to its session. */
+async function handedOver(ctx: RequestContext, item: ItemSnapshot, agentId: string, sessionId: string): Promise<ActionResult> {
+    const session = await runInPmReadContext(ctx, (db) => DelegateRepository.byId(db, ctx, sessionId));
+    if (session?.endReason === 'NOT_STARTED') {
+        const why = RUN_REFUSED[session.startRefusal as keyof typeof RUN_REFUSED] ?? RUN_REFUSED.OTHER;
+        return { status: 'FAILED', code: 'DELEGATE_NOT_STARTED', detail: `The item was handed over, but the agent could not start. ${why}` };
+    }
+    const waitsForPlace = session?.endedAt === null && session.startRefusal === 'BUSY';
+    return { status: 'SUCCEEDED', outcome: { workItemId: item.id, agentId, delegateSessionId: sessionId, ...(waitsForPlace ? { waitsForPlace } : {}) } };
 }

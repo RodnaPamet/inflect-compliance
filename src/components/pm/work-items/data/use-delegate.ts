@@ -8,15 +8,19 @@
  * delegate, which replaces the cached one. What the page offers comes from the
  * answer's `affordances`; nothing here decides who may.
  *
+ * An agent that runs here is read again at a slow beat too while it works
+ * (6.3c2, `useRereadWhileRunning`).
+ *
  * Handing over and taking off name the item's version, so a person never
  * replaces an agent somebody else has put on the item meanwhile.
  */
 import { useTranslations } from 'next-intl';
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 
 import { useToast } from '@/components/ui/hooks';
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
 import { ApiClientError, pmSend } from '@/lib/pm/data/api-client';
+import { delegateDoing } from '@/lib/pm/delegate/doing';
 import type { DelegateOption, WorkItemDelegateDto } from '@/lib/pm/delegate/types';
 import type { WorkItemDetailData } from '@/lib/pm/work-items/types';
 import { useTenantApiUrl } from '@/lib/tenant-context-provider';
@@ -32,6 +36,32 @@ export const delegatePath = (itemId: string) => `${workItemDetailPath(itemId)}/d
 
 export function useWorkItemDelegate(itemId: string) {
     return useTenantSWR<WorkItemDelegateDto>(delegatePath(itemId));
+}
+
+/** How often the item's page reads an agent that runs here again: one at work, and one that waits for a person or a place. */
+export const RUN_REREAD_MS = { atWork: 10_000, waiting: 60_000 } as const;
+
+/**
+ * Read the delegate again while its agent runs here and is not waiting for an
+ * answer. What the session itself goes through (an entry, a question, its end)
+ * is told by the `delegate` part notice, whoever wrote it, a job too. That its
+ * run began, waits for an approval or was paused is the engine's own, which
+ * tells the module nothing, so only a read finds it. A hidden tab, an ended
+ * session and a read that failed are left alone. A timer of its own: SWR asks a
+ * function `refreshInterval` only when it mounts, before the first answer.
+ */
+export function useRereadWhileRunning({ data, error, mutate }: Pick<ReturnType<typeof useWorkItemDelegate>, 'data' | 'error' | 'mutate'>) {
+    const latest = data?.sessions[0];
+    const doing = latest ? delegateDoing(latest) : null;
+    const running = latest?.runsHere === true && latest.endedAt === null && latest.status !== 'AWAITING_INPUT' && !error;
+    const every = !running ? 0 : doing === 'STARTING' || doing === 'WORKING' ? RUN_REREAD_MS.atWork : RUN_REREAD_MS.waiting;
+    useEffect(() => {
+        if (every === 0) return;
+        const timer = setInterval(() => {
+            if (!document.hidden) void mutate();
+        }, every);
+        return () => clearInterval(timer);
+    }, [every, mutate]);
 }
 
 const NO_OPTIONS: readonly DelegateOption[] = [];

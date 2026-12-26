@@ -5,6 +5,8 @@
  * Islestone's ADR 0003): the session at work, or the last one, with everything
  * the agent and people wrote in it, in order; a box to answer it; stopping it,
  * handing the item over again, taking the agent off; and the earlier sessions.
+ * Of an agent that runs here (6.3c2) it says what its run is doing, leads whoever
+ * may open agent runs to it, and says why one could not start or how it ended.
  *
  * An agent's words are shown as text, never as markup, and its name stands
  * beside each. What the reader may do is the server's answer (`affordances`).
@@ -22,13 +24,14 @@ import { FormField } from '@/components/ui/form-field';
 import { ShadedRow } from '@/components/ui/shaded-row';
 import { Textarea } from '@/components/ui/textarea';
 import { mayReadAgentActivity } from '@/lib/permissions';
-import { DELEGATE_LIMITS, type DelegateEntryDto, type DelegateSessionDto, type LiveDelegateStatus } from '@/lib/pm/delegate/types';
+import { delegateDoing, delegateTextMax } from '@/lib/pm/delegate/doing';
+import type { DelegateEntryDto, DelegateSessionDto, LiveDelegateStatus } from '@/lib/pm/delegate/types';
 import { isClosedCategory } from '@/lib/pm/work-items/field-sets';
 import type { WorkItemDetailData } from '@/lib/pm/work-items/types';
 import { usePermissions, useTenantHref } from '@/lib/tenant-context-provider';
 
 import { DelegateMark } from '../badges';
-import { useDelegateWrites, useWorkItemDelegate, type DelegateWriteResult } from '../data/use-delegate';
+import { useDelegateOptions, useDelegateWrites, useRereadWhileRunning, useWorkItemDelegate, type DelegateWriteResult } from '../data/use-delegate';
 import { memberLabel, useMembers, useWorkConfig } from '../data/use-work-config';
 import { HandOverDialog } from './HandOverDialog';
 
@@ -50,7 +53,7 @@ function Entry({ entry, session }: { entry: DelegateEntryDto; session: DelegateS
     return (
         <ShadedRow as="li" padding="sm" className="space-y-1">
             <p className="flex flex-wrap gap-tight text-xs text-content-muted">
-                <span className="font-medium text-content-default">{entry.authorUserId ? names.person(entry.authorUserId) : names.agent(session)}</span>
+                <span className="font-medium text-content-default">{entry.seq === 1 && session.startedByRule ? tEntry('byRule') : entry.authorUserId ? names.person(entry.authorUserId) : names.agent(session)}</span>
                 {entry.kind !== 'PROMPT' && <span>{tEntry(`kind.${entry.kind}`)}</span>}
                 <span>{formatDateTime(entry.createdAt)}</span>
             </p>
@@ -84,12 +87,17 @@ function Entries({ session }: { session: DelegateSessionDto }) {
     );
 }
 
-/** The answer to a question, or a further word. The text stays in the box until it is sent. */
-function MessageForm({ asked, onSend }: { asked: boolean; onSend: (text: string) => Promise<DelegateWriteResult> }) {
+/**
+ * The answer to a question, or a further word. The text stays in the box until
+ * it is sent. An agent that runs here has one run at a time, so what is written
+ * while it works is read when that run ends, and the box says so.
+ */
+function MessageForm({ asked, session, onSend }: { asked: boolean; session: DelegateSessionDto; onSend: (text: string) => Promise<DelegateWriteResult> }) {
     const tForm = useTranslations('modules.pm.workItems.delegate');
     const [text, setText] = useState('');
     const [error, setError] = useState<string | null>(null);
     const [sending, setSending] = useState(false);
+    const max = delegateTextMax(session.runsHere);
     const submit = async (e: FormEvent) => {
         e.preventDefault();
         if (!text.trim()) return;
@@ -101,8 +109,8 @@ function MessageForm({ asked, onSend }: { asked: boolean; onSend: (text: string)
     };
     return (
         <form onSubmit={submit} className="space-y-tight">
-            <FormField label={asked ? tForm('answer') : tForm('message')}>
-                <Textarea id="pm-delegate-message" rows={3} maxLength={DELEGATE_LIMITS.entryText} value={text} onChange={(e) => setText(e.target.value)} />
+            <FormField label={asked ? tForm('answer') : tForm('message')} description={session.run && !asked ? `${tForm('readsLater')} ${tForm('textMax', { max })}` : tForm('textMax', { max })}>
+                <Textarea id="pm-delegate-message" rows={3} maxLength={max} value={text} onChange={(e) => setText(e.target.value)} />
             </FormField>
             {error && (
                 <p role="alert" className="text-sm text-content-error">
@@ -114,23 +122,45 @@ function MessageForm({ asked, onSend }: { asked: boolean; onSend: (text: string)
     );
 }
 
+/** Who handed the item over, and when: a person, or a rule (6.3d) and with whose rights, since that person did nothing then. */
+function HandedOver({ session }: { session: DelegateSessionDto }) {
+    const tHanded = useTranslations('modules.pm.workItems.delegate');
+    const by = { who: useNames().person(session.startedByUserId), date: formatDateTime(session.createdAt) };
+    const rule = session.startedByRule;
+    return <p className="text-xs text-content-muted">{!rule ? tHanded('handedOver', by) : rule.name ? tHanded('handedOverByRule', { rule: rule.name, ...by }) : tHanded('handedOverByARule', by)}</p>;
+}
+
+/** What a run's state means for whoever reads it, where the badge's word is not enough. */
+const NOTED = ['WAITING_FOR_APPROVAL', 'PAUSED', 'BUSY'] as const;
+
 export function DelegatePanel({ item }: { item: WorkItemDetailData }) {
     const tPanel = useTranslations('modules.pm.workItems.delegate');
-    const { data, error } = useWorkItemDelegate(item.id);
+    const read = useWorkItemDelegate(item.id);
+    useRereadWhileRunning(read);
+    const { data, error } = read;
     const writes = useDelegateWrites(item.id);
     const names = useNames();
+    const tenantHref = useTenantHref();
     const mayAssign = useWorkConfig().affordances.assign;
     const headingId = useId();
     const [handingOver, setHandingOver] = useState(false);
 
     const [latest, ...earlier] = data?.sessions ?? [];
+    const mayHandOverAgain = latest !== undefined && latest.endedAt !== null && data?.affordances.delegate === true && data.delegate?.ready === true && !isClosedCategory(item.stateCategory);
+    // The agent may have come to run here since its last session, or no longer does.
+    const again = useDelegateOptions(mayHandOverAgain).find((a) => a.id === data?.delegate?.id);
     if (!latest) return error && item.delegate ? <p role="alert">{tPanel('loadFailed')}</p> : null;
 
     const { delegate, affordances } = data!;
     const live = latest.endedAt === null;
     const asks = latest.status === 'AWAITING_INPUT';
-    const endLine = (s: DelegateSessionDto) => (s.endReason ? tPanel(`ended.${s.endReason}`, { date: formatDateTime(s.endedAt), who: names.person(s.endedByUserId) }) : '');
-    const mayHandOverAgain = !live && affordances.delegate && delegate?.ready === true && !isClosedCategory(item.stateCategory);
+    const doing = delegateDoing(latest);
+    const noted = NOTED.find((state) => state === doing);
+    const endLine = (s: DelegateSessionDto) => {
+        if (!s.endReason) return '';
+        const ended = tPanel(`ended.${s.endReason}`, { date: formatDateTime(s.endedAt), who: names.person(s.endedByUserId) });
+        return s.endReason === 'NOT_STARTED' && s.startRefusal ? `${ended}. ${tPanel(`notStarted.${s.startRefusal}`)}` : ended;
+    };
 
     return (
         <section aria-labelledby={headingId} className="space-y-default" data-testid="pm-delegate-panel">
@@ -139,9 +169,9 @@ export function DelegatePanel({ item }: { item: WorkItemDetailData }) {
                     {tPanel('title')}
                 </Heading>
                 <div className="text-sm">
-                    <DelegateMark delegate={{ agentId: latest.agent.id, name: latest.agent.name, status: live ? (latest.status as LiveDelegateStatus) : null }} />
+                    <DelegateMark delegate={{ agentId: latest.agent.id, name: latest.agent.name, status: live ? (latest.status as LiveDelegateStatus) : null }} doing={doing} />
                 </div>
-                <p className="text-xs text-content-muted">{tPanel('handedOver', { who: names.person(latest.startedByUserId), date: formatDateTime(latest.createdAt) })}</p>
+                <HandedOver session={latest} />
                 {!live && <p className="text-sm text-content-muted">{endLine(latest)}</p>}
                 {!live && delegate && !delegate.ready && <p className="text-sm text-content-muted">{tPanel('notReady')}</p>}
                 {asks && (
@@ -149,9 +179,21 @@ export function DelegatePanel({ item }: { item: WorkItemDetailData }) {
                         {tPanel('waits', { agent: names.agent(latest) })}
                     </p>
                 )}
+                {noted && (
+                    <p role="status" className={noted === 'BUSY' ? 'text-sm text-content-muted' : 'text-sm text-content-warning'}>
+                        {tPanel(`runNote.${noted}`, { agent: names.agent(latest) })}
+                    </p>
+                )}
+                {latest.run?.id && (
+                    <p>
+                        <Link href={tenantHref(`/agents/runs/${encodeURIComponent(latest.run.id)}`)} className="text-sm underline">
+                            {tPanel('openRun')}
+                        </Link>
+                    </p>
+                )}
             </div>
             <Entries session={latest} />
-            {live && affordances.steer && <MessageForm key={latest.id} asked={asks} onSend={writes.send} />}
+            {live && affordances.steer && <MessageForm key={latest.id} asked={asks} session={latest} onSend={writes.send} />}
             <div className="flex flex-wrap gap-tight">
                 {live && affordances.steer && <Button id="pm-delegate-stop-btn" variant="secondary" size="sm" text={tPanel('stop')} onClick={() => void writes.stop()} />}
                 {mayHandOverAgain && <Button id="pm-delegate-again-btn" variant="secondary" size="sm" text={tPanel('handOverAgain')} onClick={() => setHandingOver(true)} />}
@@ -176,6 +218,7 @@ export function DelegatePanel({ item }: { item: WorkItemDetailData }) {
             {handingOver && delegate && (
                 <HandOverDialog
                     agentName={delegate.name ?? names.agent(latest)}
+                    runsHere={again?.runsHere ?? latest.runsHere}
                     stops={null}
                     unassigned={item.assigneeId === null && mayAssign}
                     onClose={() => setHandingOver(false)}
