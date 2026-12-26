@@ -437,6 +437,28 @@ What bounds it is in the code and not in the environment: 200 requests a day for
 a form and 2,000 for a workspace, a proof of work in the browser, and one email a
 day to an address for each form. No other company is asked anything.
 
+### Public links (`PM_PUBLIC_LINKS`)
+
+Open, a project's dates and milestones, or one page, can be shown to anyone who has
+its address, with no sign-in, until a day somebody chose. Closed, every address answers "not
+found", no link can be made, and the pages do not speak of them.
+
+1. **Every container first.** Wait until the release that brings this section, or a
+   later one, runs as `app`: an earlier one does not end a link when its project is
+   archived.
+2. Set `PM_PUBLIC_LINKS=1` and recreate `app` and `worker`.
+3. In the workspace: Settings, Public links, turned on by an Owner of the module. Then
+   "Share with a link" on a project or a page, and open the address in a private window.
+
+What a link shows is served by this deployment and by nobody else, its pictures
+included. It is never cached, indexed or given a referrer, and one address of the
+internet asks 120 times a minute at most. Every link made and ended is in the audit
+trail by its id; the address is written nowhere.
+
+Closed again, nothing opens from the moment `app` runs without it. The links are kept,
+and open again if the switch is set before their last day; to end them for good, turn
+public links off in the workspace first.
+
 ### Intake by email (`PM_INTAKE_EMAIL`)
 
 Open, a project can have an address, and an email to it becomes a request.

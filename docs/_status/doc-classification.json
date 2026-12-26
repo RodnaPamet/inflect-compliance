@@ -605,6 +605,9 @@
         "docs/pm/pages.md": {
             "class": "authoritative"
         },
+        "docs/pm/public-links.md": {
+            "class": "authoritative"
+        },
         "docs/pm/scheduling.md": {
             "class": "authoritative"
         },
