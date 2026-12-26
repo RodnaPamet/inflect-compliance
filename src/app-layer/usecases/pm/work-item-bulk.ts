@@ -28,6 +28,7 @@ import { runInPmContext } from '@/lib/pm/db-context';
 import { dateChangePhrase, watchPhrase } from '@/lib/modules/pm/notification-sentences';
 import { isClosedCategory, type FieldValues } from '@/lib/pm/work-items/field-sets';
 
+import { auditWordsByProject } from './audit-words';
 import { recordWorkItemEvent } from './automation-events';
 import { ringAssigned, ringDue, ringWatchers } from './bells';
 import { syncCalendars } from './calendar-sync-enqueue';
@@ -101,12 +102,14 @@ export async function bulkDeleteWorkItems(ctx: RequestContext, workItemIds: read
         await endOpenRoundsOnClose(db, ctx, rows, 'ITEM_DELETED');
         const count = await WorkItemRepository.softDelete(db, ctx, lockedSubset(locked, rows), deletionId, new Date());
         syncCalendars(db, ctx, { workItemIds: rows });
+        const wordsOf = await auditWordsByProject(db, ctx, items.map((i) => i.projectId));
         for (const item of items) {
+            const say = wordsOf(item.projectId);
             await logEvent(db, ctx, {
                 action: 'WORK_ITEM_DELETED',
                 entityType: 'WorkItem',
                 entityId: item.id,
-                details: `Deleted work item ${keyOf(item)}: ${item.title}`,
+                details: `Deleted work item ${keyOf(item)}: ${say(item.title)}`,
                 detailsJson: { category: 'entity_lifecycle', entityName: 'WorkItem', operation: 'deleted' },
                 metadata: { key: keyOf(item), typeId: item.typeId, deletionId, bulk: true },
             });
