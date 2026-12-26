@@ -4,6 +4,7 @@ import { ForecastSection } from '@/components/pm/analytics/forecast';
 import { WorkConfigProvider } from '@/components/pm/work-items/data/use-work-config';
 import { WorkItemsView } from '@/components/pm/work-items/WorkItemsView';
 import { ProjectChecklistsLink } from '@/components/pm/checklists/ProjectChecklistsLink';
+import { ProjectIntakeLink } from '@/components/pm/intake/ProjectIntakeLink';
 import { ProjectMilestonesLink } from '@/components/pm/milestones/ProjectMilestonesLink';
 import { ProjectPagesLink } from '@/components/pm/pages/ProjectPagesLink';
 import { ProjectRecipientListsLink } from '@/components/pm/recipient-lists/ProjectRecipientListsLink';
@@ -14,6 +15,7 @@ import { ProjectStatusLink } from '@/components/pm/status/ProjectStatusLink';
 import { ProjectTimeButton } from '@/components/pm/time/ProjectTimeButton';
 import { mayViewAnalytics } from '@/app-layer/policies/pm/analytics';
 import { mayReadChecklists } from '@/app-layer/policies/pm/checklist';
+import { mayReadIntake } from '@/app-layer/policies/pm/intake';
 import { mayReadMilestones } from '@/app-layer/policies/pm/milestone';
 import { mayReadPages } from '@/app-layer/policies/pm/page';
 import { mayManageItemTemplates } from '@/app-layer/policies/pm/template';
@@ -69,6 +71,8 @@ export default async function PmProjectPage({
                         <ProjectDueDate projectId={project.id} projectName={project.name} dueDate={project.dueDate ?? null} canEdit={mayEditProject(ctx) && !project.archived} />
                         {/* What happened in a period and what puts it at risk (7.4a). */}
                         {forecast && <ProjectStatusLink keyPrefix={project.keyPrefix} />}
+                        {/* The requests sent to it, and how many are new (f5). */}
+                        {mayReadIntake(ctx) && <ProjectIntakeLink projectId={project.id} keyPrefix={project.keyPrefix} />}
                         {mayReadMilestones(ctx) && <ProjectMilestonesLink keyPrefix={project.keyPrefix} />}
                         {mayReadPages(ctx) && <ProjectPagesLink keyPrefix={project.keyPrefix} />}
                         {mayReadChecklists(ctx) && <ProjectChecklistsLink keyPrefix={project.keyPrefix} />}
