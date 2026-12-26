@@ -21,6 +21,7 @@ import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
+import { useIsGuest } from '@/components/guest/guest-view';
 import { Button } from '@/components/ui/button';
 import { Combobox, type ComboboxOption } from '@/components/ui/combobox';
 import { Input } from '@/components/ui/input';
@@ -95,7 +96,10 @@ export function CommentsPanel({
     const section = useRef<HTMLElement>(null);
     // One that is not among those shown leads to the comments themselves.
     useArrival(arriveAt, data, (id) => document.getElementById(commentElementId(id)) ?? section.current, onArrived);
-    const files = useWorkConfig().affordances.files === true;
+    // Whoever may comment may send a file with it, and a guest who only comments may not (8.4g).
+    const offers = useWorkConfig().affordances;
+    const guest = useIsGuest();
+    const files = offers.files === true && (!guest || offers.edit);
     useRereadWhileChecking(data?.items.some((c) => c.attachments?.some((a) => a.state === 'checking')) === true, mutate);
     const [writing, setWriting] = useState(false);
     const [draft, setDraft] = useState<ItemTextDocument | null>(null);
