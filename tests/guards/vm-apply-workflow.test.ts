@@ -169,7 +169,7 @@ describe('the action list is the same in the workflow and the script', () => {
 });
 
 describe('every write is preceded by its preflight, in the same run', () => {
-    const REMOTE_ACTIONS = ['retire-lab-containers', 'recreate-legacy-mcp-proving', 'retire-legacy-mcp-proving', 'retire-capacity-recorder', 'refresh-env-prod-example', 'retire-tei-embed', 'retire-tei-rerank', 'dsar-erase-preflight', 'dsar-erase', 'prune-images', 'postgres-refresh-preflight', 'postgres-refresh', 'audit-entity-index-preflight', 'audit-entity-index', 'continuous-backup-preflight', 'continuous-backup-on', 'continuous-backup-off', 'knowledge-backfill-preflight', 'knowledge-backfill'];
+    const REMOTE_ACTIONS = ['retire-lab-containers', 'recreate-legacy-mcp-proving', 'retire-legacy-mcp-proving', 'retire-capacity-recorder', 'refresh-env-prod-example', 'retire-tei-embed', 'retire-tei-rerank', 'dsar-erase-preflight', 'dsar-erase', 'prune-images', 'postgres-refresh-preflight', 'postgres-refresh', 'audit-entity-index-preflight', 'audit-entity-index', 'continuous-backup-preflight', 'continuous-backup-on', 'continuous-backup-off', 'knowledge-backfill-preflight', 'knowledge-backfill', 'files-copy-preflight', 'files-copy', 'files-bucket-on-preflight', 'files-bucket-on', 'files-bucket-off', 'files-rows-preflight', 'files-rows', 'files-remove-local-preflight', 'files-remove-local'];
     const isPreflight = (a: string) => a === 'preflight' || a.endsWith('-preflight');
 
     it('a preflight action never writes', () => {
@@ -316,8 +316,9 @@ describe('the DSAR erasure runs the one due request, with fixed arguments, prefl
         expect(branch('dsar-erase')).toEqual(['dsar_erase_present', 'dsar_erase --due --check', 'dsar_erase --due --confirm']);
         // `--confirm` is written nowhere else in remote.sh, and the stamping
         // form (`--due` alone) only in the preflight.
-        // (the knowledge backfill's own `--confirm` is held with its action).
-        expect(code(REMOTE_SH).filter((l) => l.includes('--confirm'))).toEqual(['    dsar_erase --due --confirm', '    knowledge_backfill --confirm']);
+        // (the knowledge backfill's own `--confirm` is held with its action, the
+        // files' in files-bucket-switch.test.ts).
+        expect(code(REMOTE_SH).filter((l) => l.includes('--confirm') && !l.includes('dist/files-to-bucket.mjs'))).toEqual(['    dsar_erase --due --confirm', '    knowledge_backfill --confirm']);
         expect(code(REMOTE_SH).filter((l) => l.trim() === 'dsar_erase --due')).toHaveLength(1);
     });
 
@@ -594,12 +595,17 @@ describe('the scripts it runs print shape, never content', () => {
         // word is not a call).
         const unquoted = (l: string) => l.replace(/"(?:[^"\\]|\\.)*"|'[^']*'/g, '""');
         const calls = lines.filter((l) => l.trim() !== DEFINITION && /(^|[\s;&|(!{])compose\s/.test(unquoted(l)));
-        expect(calls.length).toBe(10);
-        // Two exceptions, the DSAR erasure command (#5940), whose own lines are
-        // the report and which `dsar_lines` keeps by their prefix, and the
-        // knowledge backfill, kept by `backfill_lines` the same way: held below.
+        expect(calls.length).toBe(14);
+        // Four exceptions: the DSAR erasure command (#5940), whose own lines are
+        // the report and which `dsar_lines` keeps by their prefix; the knowledge
+        // backfill and the files programs, kept by `backfill_lines` and
+        // `files_lines` the same way; and the app's readiness question, which
+        // prints nothing at all.
         const DSAR_RUN = 'compose -f docker-compose.prod.yml exec -T app node dist/dsar-erase.mjs "$@" 2>&1 | dsar_lines';
-        const own = [DSAR_RUN, BACKFILL_RUN];
+        const FILES_RUN = 'compose -f docker-compose.prod.yml run --rm --no-deps --pull never -T --interactive=false --label com.centurylinklabs.watchtower.enable=false --entrypoint node worker "$@" 2>&1 | files_lines || {';
+        const readiness = calls.map((l) => l.trim()).filter((l) => /^if compose -f docker-compose\.prod\.yml exec -T app node -e '[^']*api\/readyz[^']*' "\$1" >\/dev\/null 2>&1; then$/.test(l));
+        expect(readiness).toHaveLength(1);
+        const own = [DSAR_RUN, BACKFILL_RUN, FILES_RUN, ...readiness];
         expect(calls.map((l) => l.trim()).filter((l) => own.includes(l)).sort()).toEqual([...own].sort());
         expect(calls.filter((l) => !own.includes(l.trim()) && !/\bcompose\s[^|]*2>&1 \| shape\b/.test(l))).toEqual([]);
     });
@@ -917,7 +923,7 @@ describe('apply.sh on a runner with no ssh key', () => {
                 return { status: x.status, out: `${x.stdout}${x.stderr}` };
             }
         };
-        return { run, cleanup: () => fs.rmSync(root, { recursive: true, force: true }) };
+        return { dir: vm, run, cleanup: () => fs.rmSync(root, { recursive: true, force: true }) };
     }
 
     it('rollback-preflight names the newest backup that differs from the live file, skipping identical newer ones', () => {
@@ -935,6 +941,22 @@ describe('apply.sh on a runner with no ssh key', () => {
             expect(r.out.split('\n').filter((l) => BANNER.some((b) => l.includes(b)))).toEqual([]);
         } finally {
             vm.cleanup();
+        }
+    });
+
+    it('refuses a compose file from before the files bucket, once the bucket was turned on', () => {
+        // Its containers would have no bucket, and every file kept there would be unreadable.
+        const refused = fakeVm({ '20261112-090000': 'before\n' }, 'now\n');
+        const allowed = fakeVm({ '20261112-090000': 'reads .env.file-store\n' }, 'now\n');
+        try {
+            for (const vm of [refused, allowed]) fs.writeFileSync(path.join(vm.dir, '.env.file-store'), 'STORAGE_PROVIDER=s3\n');
+            const r = refused.run();
+            expect(r.status).toBe(1);
+            expect(r.out).toContain('older than the files bucket');
+            expect(allowed.run().status).toBe(0);
+        } finally {
+            refused.cleanup();
+            allowed.cleanup();
         }
     });
 

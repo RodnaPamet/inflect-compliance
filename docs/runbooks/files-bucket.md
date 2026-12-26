@@ -1,13 +1,18 @@
-# The files bucket: setting it up
+# The files bucket: setting it up and moving to it
 
-Uploaded files are kept on the production server's own disk. This runbook makes
-a Google Cloud Storage bucket in the EU for them and proves that it works.
+Uploaded files are kept on the production server's own disk. Part 1 makes a
+Google Cloud Storage bucket in the EU for them and proves that it works. Part 2
+moves the files there.
 
-**Nothing changes for users.** After every step here, production still stores
-and reads its files on the server. Moving to the bucket is a later, separate act.
+**Part 1 changes nothing for users.** After it, production still stores and
+reads its files on the server. Part 2 starts only when you say so, in named
+steps you approve one by one, and new files can be sent back to the server at
+any time.
 
-You need to be an owner of the Google Cloud project. It takes about 20 minutes,
-and each step can be done again without harm.
+You need to be an owner of the Google Cloud project. Part 1 takes about 20
+minutes, and each step can be done again without harm.
+
+# Part 1. Setting it up
 
 ## Before you start
 
@@ -198,6 +203,50 @@ it wrote.
 
 The check can be run as often as you like. It touches no stored file.
 
+# Part 2. Moving to the bucket
+
+Every step is a **VM apply** action: on GitHub, **Actions** → **VM apply** →
+**Run workflow**, branch `main`, choose the action, and approve the run. Each has
+a twin ending in `-preflight` that only reports. The log is public, so it shows
+counts and sizes, never a file's name.
+
+Do it on a quiet evening. Nobody has to stop working.
+
+| # | Action | What it does | Users notice |
+| --- | --- | --- | --- |
+| 1 | `apply` | The app learns about the bucket. New files still go to the server. A file somebody deletes from now on is deleted in both places. | A restart of a minute or two |
+| 2 | `files-copy` | Copies every file on the server to the bucket and reads each one back. Deletes nothing. | Nothing |
+| 3 | `files-bucket-on` | New files go to the bucket. It proves the bucket first, and undoes itself if the app does not come back within 3 minutes. | A restart of a minute or two |
+| 4 | `files-rows` | Copies what came in since step 2, then makes each record point at the bucket, but only where the bucket's file has exactly the size and fingerprint (SHA-256) the record holds. | Nothing |
+| 5 | `files-remove-local`, **at least 30 days later** | Deletes the server's copy of each file the bucket holds, after comparing the two once more. Refused earlier. | Nothing |
+
+**How to read a run.** The last line starts `RESULT:`. Green means the step did
+all its work. Red with `NOT FINISHED` means its 15 minutes were up: run the same
+action again, and it goes on from where it stopped. Red with a number of files
+or records means those were left exactly as they were and still work; ask for
+help with them.
+
+**What changes for users after step 3**
+
+- Files published in the Trust Center can be downloaded. Until then that
+  download refuses, because it needs an address only a bucket can give. It is
+  the one download that asks for no sign-in: it opens what somebody published,
+  through the link the visitor was given.
+- A download of evidence is served from Google's address (`storage.googleapis.com`)
+  through a link that works for a short time.
+
+**Going back.** `files-bucket-off`, at any time and in any order: new files go
+to the server again, and everything in the bucket is still read from it. It does
+not move anything back. From step 3 on, never delete the bucket and never turn
+its key off, because files exist only there. Files stored before step 3 are on
+the server as well until step 5.
+
+`rollback`, which puts back an earlier version of the server's set-up, refuses a
+version from before the bucket once step 3 has run, because with it the app
+could not read the files kept there.
+
+# Looking after it
+
 ## Changing the key
 
 A key does not expire. Change it if it may have leaked, and otherwise once a year.
@@ -227,7 +276,7 @@ gcloud storage hmac update ACCESS_ID --deactivate
 ```
 
 `--activate` turns it on again. Once production keeps its files in the bucket,
-turning the key off makes every file unreadable until it is on again.
+turning the key off makes every file there unreadable until it is on again.
 
 ## Bringing back a deleted file
 
@@ -241,9 +290,10 @@ gcloud storage restore "gs://$BUCKET/THE/KEY#GENERATION"
 The first command prints the `GENERATION`. The record in the database is a
 separate matter: a file that was deleted in the product stays deleted there.
 
-## What was not proved when this was written
+# What was not proved when this was written
 
 The commands' names and options were checked against the `gcloud` program
 (version 570), and the check of step 6 against a stand-in that verifies the same
-signatures. None of it had been run against Google Cloud itself. Step 6 is what
-proves it.
+signatures. The move of part 2 was run against the same stand-in, a real database
+and a real disk. None of it had been run against Google Cloud itself. Step 6 of
+part 1 is what proves that, and `files-bucket-on` asks it again.

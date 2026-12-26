@@ -180,6 +180,30 @@ none of them has run on production:
 An uploaded file changed in place under the same name is not copied again until
 the next 14-day copy. The product writes each upload once, under a new name.
 
+## Files in the bucket
+
+Files can be moved from the VM's disk to a Google Cloud Storage bucket
+(`docs/runbooks/files-bucket.md`). It is an operator's act, and it has not been
+done: production keeps its files on the disk. This is what holds for a file once
+it is in the bucket.
+
+- **Losing the VM, its disk or its zone does not lose it.** The bucket is in the
+  EU multi-region, so its files are kept in more than one place. A rebuilt VM reads
+  them with the key in `.env.prod`, or with a new key.
+- **There is no second copy.** Neither the nightly dump nor continuous backup
+  copies the bucket: continuous backup copies the uploads volume, which holds only
+  what is still on the disk.
+- **A file deleted by mistake or by an attacker can be brought back for 30 days**,
+  by a person with rights on the project, because the bucket has soft delete. That
+  is the whole of its protection against deletion. The app's own key can delete and
+  overwrite files; it cannot change the bucket, shorten the 30 days or empty what
+  soft delete keeps.
+- **Losing the Google Cloud project loses the database, its backups and the files
+  together.**
+- **The database and the bucket are restored apart.** A database restored to an
+  earlier day names files deleted since; those are in soft delete for 30 days. A
+  file added after that day stays in the bucket with no record naming it.
+
 ## What this does NOT protect against
 
 - **Loss of `DATA_ENCRYPTION_KEY`.** The only copy this repository knows of is
@@ -187,15 +211,17 @@ the next 14-day copy. The product writes each upload once, under a new name.
   **a restored database without that key has unreadable encrypted columns**
   (`docs/slos.md`, SLO 7). Losing the disk loses both unless the key is also
   kept somewhere else.
-- **Loss of uploaded evidence files**, while continuous backup is off. They are
-  on a Docker volume on the same disk (`STORAGE_PROVIDER=local`). There is no
-  object store and the dump does not hold them. A restored database lists files
-  that are not there.
+- **Loss of uploaded files on the VM's disk**, while continuous backup is off.
+  Until files are moved to the bucket (`STORAGE_PROVIDER=local`, today's setting)
+  they are all on a Docker volume on the same disk, and the dump does not hold
+  them. A restored database lists files that are not there. See "Files in the
+  bucket" below for what the move changes.
 - **Up to 24 hours of writes**, while continuous backup is off. Everything
   written after the last dump is lost with the database. There is no replica.
 - **Loss of the GCP project.** The bucket is in the same project as the VM, so
   a project-level loss or compromise reaches both. Continuous backup writes to
-  the same bucket, so this holds with it on too.
+  the same bucket, so this holds with it on too, and the files bucket is in the
+  same project again.
 - **Redis state.** The dump does not hold it. After a rebuild the queue is
   empty: jobs that were waiting are gone, and scheduled ones are registered
   again when the worker starts.
