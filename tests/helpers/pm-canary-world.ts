@@ -46,7 +46,9 @@ import { watchPage } from '@/app-layer/usecases/pm/page-links';
 import { createProject, deleteProject, restoreProject, setProjectArchived, updateProject } from '@/app-layer/usecases/pm/project';
 import { makeProjectPrivate, takeOutOfProject } from '@/app-layer/usecases/pm/project-access';
 import { saveProjectAsTemplate } from '@/app-layer/usecases/pm/project-template';
+import { inviteProjectGuest } from '@/app-layer/usecases/pm/project-guests';
 import { setProjectTokenBudget } from '@/app-layer/usecases/pm/project-token-budget';
+import { saveGuestSettings } from '@/app-layer/usecases/pm/guest-settings';
 import { setPublicLinksOn } from '@/app-layer/usecases/pm/public-link';
 import { addRecipientListAsWatchers, changeRecipientListMembers, createRecipientList, setRecipientListArchived, updateRecipientList } from '@/app-layer/usecases/pm/recipient-list';
 import { setWorkItemRecurrence } from '@/app-layer/usecases/pm/recurrence';
@@ -106,6 +108,7 @@ const SWITCHES: Readonly<Record<string, string>> = {
     PM_WORKSPACE_EXPORT: '1',
     PM_INTAKE_PUBLIC_FORMS: '1',
     PM_PUBLIC_LINKS: '1',
+    PM_PROJECT_GUESTS: '1',
     PM_SLACK: '1',
     PM_SLACK_APP_ID: 'A0CANARY',
     PM_SLACK_CLIENT_ID: 'canary.client',
@@ -221,7 +224,7 @@ export class PmCanaryWorld {
         for (const who of ['admin', 'member', 'viewer', 'owner'] as const) await takeOutOfProject(this.as('owner'), this.marked.projectId!, users[who]);
         // The open project has its people written too, as rows, which no act leaves: they say nothing while it is open.
         await prisma.projectMember.create({ data: { tenantId, projectId: this.open.projectId!, userId: users.insider, addedById: users.owner } });
-        // The guest's one project. Written past the use cases: nothing writes a level before 8.4g.
+        // The guest's one project, as an accepted invitation leaves it (`tests/integration/pm-project-guests.test.ts` lets one in by the use cases).
         await prisma.projectMember.create({ data: { tenantId, projectId: this.open.projectId!, userId: users.guest, addedById: users.owner, guestLevel: 'CONTRIBUTE' } });
     }
 
@@ -242,6 +245,7 @@ export class PmCanaryWorld {
         await setTimeSettings(owner, { currency: 'EUR', approvalRequired: true });
         await setElectricalDesignSettings(owner, { enabled: true });
         await setPublicLinksOn(owner, true);
+        await saveGuestSettings(owner, { guestsOn: true, levels: ['READ', 'COMMENT', 'CONTRIBUTE'] });
         const goal = await createGoal(owner, { title: 'Finish the season' });
         const initiative = await createInitiative(owner, { name: 'Outdoor works', goalId: goal.id });
         const cycle = await createCycle(owner, { teamId, startsOn: dateOnly(-3), endsOn: dateOnly(10) });
@@ -286,6 +290,8 @@ export class PmCanaryWorld {
         if (keyPrefix === MARK_PREFIX) await this.close(projectId);
         const { version: asItStands } = await prisma.project.findUniqueOrThrow({ where: { id: projectId } });
         await setProjectInitiative(owner, projectId, { initiativeId: shared.initiativeId! }, asItStands);
+        // Somebody of another company who has not answered yet (8.4g): their address is on the page of its people, for whoever may invite.
+        await inviteProjectGuest(owner, projectId, { email: `${say('waiting').replace(' ', '.')}-${tenantId}@example.com`, level: 'READ' });
 
         const milestone = await createMilestone(owner, projectId, { name: say('milestone'), dueDate: dateOnly(5) });
         const field = await createCustomField(owner, projectId, { name: say('field'), type: 'TEXT' });
@@ -649,6 +655,7 @@ export class PmCanaryWorld {
         await prisma.timeEntry.deleteMany({ where: { tenantId } });
         await prisma.workItem.deleteMany({ where: { tenantId } });
         await prisma.project.deleteMany({ where: { tenantId } });
+        await prisma.tenantInvite.deleteMany({ where: { tenantId } });
         await prisma.tenantModuleRole.deleteMany({ where: { tenantId } });
         await prisma.tenantMembership.deleteMany({ where: { tenantId } });
         await prisma.tenant.deleteMany({ where: { id: tenantId } });

@@ -560,6 +560,7 @@
     "pm-intake.prisma": "PM",
     "pm-fields.prisma": "PM",
     "pm-goals.prisma": "PM",
+    "pm-guests.prisma": "PM",
     "pm-checklists.prisma": "PM",
     "pm-chat.prisma": "PM",
     "pm-comment-email.prisma": "PM",

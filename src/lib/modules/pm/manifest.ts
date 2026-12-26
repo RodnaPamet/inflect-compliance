@@ -110,6 +110,7 @@ export const PM_MANIFEST: GrantedModuleManifest = {
         'pm/goals/[goalId]/archive',
         'pm/goals/[goalId]/health',
         'pm/goals/[goalId]/restore',
+        'pm/guests',
         'pm/initiatives',
         'pm/initiatives/[initiativeId]',
         'pm/initiatives/[initiativeId]/archive',
@@ -160,6 +161,11 @@ export const PM_MANIFEST: GrantedModuleManifest = {
         'pm/projects/[projectId]/access/preview',
         'pm/projects/[projectId]/people',
         'pm/projects/[projectId]/people/[userId]',
+        'pm/projects/[projectId]/guests',
+        'pm/projects/[projectId]/guests/[userId]',
+        'pm/projects/[projectId]/guests/[userId]/ends',
+        'pm/projects/[projectId]/guest-invites',
+        'pm/projects/[projectId]/guest-invites/[inviteId]',
         'pm/projects/[projectId]/archive',
         'pm/projects/deleted',
         'pm/projects/[projectId]/billable-default',
@@ -387,7 +393,7 @@ export const PM_MANIFEST: GrantedModuleManifest = {
     // The module's section of the admin console (A4a; decision 822): its own
     // Admins' pages, behind `pm_admin.view`. Its writes are the `pm/` config
     // routes above, which take `pm_admin.manage`.
-    adminPages: ['admin/pm', 'admin/pm/calendar-sync', 'admin/pm/chat', 'admin/pm/electrical-design', 'admin/pm/electrical-equipment', 'admin/pm/export', 'admin/pm/files', 'admin/pm/import', 'admin/pm/import/[importId]', 'admin/pm/intake', 'admin/pm/labels', 'admin/pm/project-templates', 'admin/pm/projects', 'admin/pm/public-links', 'admin/pm/recipient-lists', 'admin/pm/teams', 'admin/pm/teams/[teamId]', 'admin/pm/time-tracking', 'admin/pm/webhooks', 'admin/pm/webhooks/[webhookId]', 'admin/pm/work-item-types', 'admin/pm/work-item-types/[typeId]', 'admin/pm/work-item-types/[typeId]/review-steps', 'admin/pm/working-calendars', 'admin/pm/working-calendars/[teamId]', 'admin/pm/workload'],
+    adminPages: ['admin/pm', 'admin/pm/calendar-sync', 'admin/pm/chat', 'admin/pm/electrical-design', 'admin/pm/electrical-equipment', 'admin/pm/export', 'admin/pm/files', 'admin/pm/guests', 'admin/pm/import', 'admin/pm/import/[importId]', 'admin/pm/intake', 'admin/pm/labels', 'admin/pm/project-templates', 'admin/pm/projects', 'admin/pm/public-links', 'admin/pm/recipient-lists', 'admin/pm/teams', 'admin/pm/teams/[teamId]', 'admin/pm/time-tracking', 'admin/pm/webhooks', 'admin/pm/webhooks/[webhookId]', 'admin/pm/work-item-types', 'admin/pm/work-item-types/[typeId]', 'admin/pm/work-item-types/[typeId]/review-steps', 'admin/pm/working-calendars', 'admin/pm/working-calendars/[teamId]', 'admin/pm/workload'],
     adminApis: [],
     adminNavigation: [
         { href: 'admin/pm', labelKey: 'pm.settings.nav.overview', permission: 'pm_admin.view' },
@@ -404,6 +410,7 @@ export const PM_MANIFEST: GrantedModuleManifest = {
         { href: 'admin/pm/time-tracking', labelKey: 'pm.settings.nav.timeTracking', permission: 'pm_admin.view' },
         { href: 'admin/pm/workload', labelKey: 'pm.settings.nav.workload', permission: 'pm_admin.view' },
         { href: 'admin/pm/files', labelKey: 'pm.settings.nav.files', permission: 'pm_admin.view' },
+        { href: 'admin/pm/guests', labelKey: 'pm.settings.nav.guests', permission: 'pm_admin.view' },
         ...(PUBLIC_LINKS_OFFERED ? [{ href: 'admin/pm/public-links', labelKey: 'pm.settings.nav.publicLinks', permission: 'pm_admin.view' } as const] : []),
         { href: 'admin/pm/webhooks', labelKey: 'pm.settings.nav.webhooks', permission: 'pm_admin.view' },
         { href: 'admin/pm/import', labelKey: 'pm.settings.nav.import', permission: 'pm_admin.view' },

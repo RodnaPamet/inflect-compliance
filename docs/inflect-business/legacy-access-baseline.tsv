@@ -58,6 +58,7 @@ page	admin/pm/electrical-design	-	REFUSE	REFUSE	REFUSE
 page	admin/pm/electrical-equipment	-	REFUSE	REFUSE	REFUSE
 page	admin/pm/export	-	REFUSE	REFUSE	REFUSE
 page	admin/pm/files	-	REFUSE	REFUSE	REFUSE
+page	admin/pm/guests	-	REFUSE	REFUSE	REFUSE
 page	admin/pm/import	-	REFUSE	REFUSE	REFUSE
 page	admin/pm/import/[importId]	-	REFUSE	REFUSE	REFUSE
 page	admin/pm/intake	-	REFUSE	REFUSE	REFUSE
@@ -1653,6 +1654,8 @@ api	pm/goals/[goalId]	DELETE	REFUSE	REFUSE	REFUSE
 api	pm/goals/[goalId]/archive	POST	REFUSE	REFUSE	REFUSE
 api	pm/goals/[goalId]/health	PUT	REFUSE	REFUSE	REFUSE
 api	pm/goals/[goalId]/restore	POST	REFUSE	REFUSE	REFUSE
+api	pm/guests	GET	REFUSE	REFUSE	REFUSE
+api	pm/guests	PUT	REFUSE	REFUSE	REFUSE
 api	pm/import-sources	GET	REFUSE	REFUSE	REFUSE
 api	pm/import-sources	POST	REFUSE	REFUSE	REFUSE
 api	pm/import-sources/[sourceId]	DELETE	REFUSE	REFUSE	REFUSE
@@ -1785,6 +1788,12 @@ api	pm/projects/[projectId]/custom-fields/[fieldId]	PATCH	REFUSE	REFUSE	REFUSE
 api	pm/projects/[projectId]/custom-fields/[fieldId]/options	POST	REFUSE	REFUSE	REFUSE
 api	pm/projects/[projectId]/custom-fields/[fieldId]/options/[optionId]	PATCH	REFUSE	REFUSE	REFUSE
 api	pm/projects/[projectId]/custom-fields/[fieldId]/options/[optionId]	DELETE	REFUSE	REFUSE	REFUSE
+api	pm/projects/[projectId]/guest-invites	POST	REFUSE	REFUSE	REFUSE
+api	pm/projects/[projectId]/guest-invites/[inviteId]	DELETE	REFUSE	REFUSE	REFUSE
+api	pm/projects/[projectId]/guests	GET	REFUSE	REFUSE	REFUSE
+api	pm/projects/[projectId]/guests/[userId]	PATCH	REFUSE	REFUSE	REFUSE
+api	pm/projects/[projectId]/guests/[userId]	DELETE	REFUSE	REFUSE	REFUSE
+api	pm/projects/[projectId]/guests/[userId]/ends	GET	REFUSE	REFUSE	REFUSE
 api	pm/projects/[projectId]/initiative	PUT	REFUSE	REFUSE	REFUSE
 api	pm/projects/[projectId]/intake	PUT	REFUSE	REFUSE	REFUSE
 api	pm/projects/[projectId]/intake/email-address	POST	REFUSE	REFUSE	REFUSE

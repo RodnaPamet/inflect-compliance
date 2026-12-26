@@ -91,6 +91,7 @@ import { runInPmContext } from '@/lib/pm/db-context';
 import { noticeReaches } from '@/lib/pm/live/notice-filter';
 import { CHANGE_NOTICE_KINDS } from '@/lib/pm/live/notice-schema';
 import { projectChecklistRecordsPageContext, recordPageContext } from '@/lib/pm/server/checklist-pages.server';
+import { inboxPageContext, notificationPreferencesPageContext } from '@/lib/pm/server/inbox-pages.server';
 import { milestonePageContext, milestonesPageContext } from '@/lib/pm/server/milestone-pages.server';
 import { pagePageContext, pageTreePageContext } from '@/lib/pm/server/page-pages.server';
 import { statusReportsPageContext } from '@/lib/pm/server/status-report-pages.server';
@@ -206,6 +207,7 @@ describeFn('the canary: a project nobody asking may see', () => {
             if (route.startsWith('checklist-records/')) all.attachmentId = ids.evidenceId!;
             if (route === 'checklist-records/[recordId]/pdf') all.recordId = ids.finishedRecordId!;
             if (route === 'pages/[pageId]/electrical-pdf') all.pageId = ids.sketchId!;
+            if (route.startsWith('projects/[projectId]/guests/')) all.userId = w.users.guest;
             const params = Object.fromEntries(names.map((n) => [n, all[n] ?? `nothing-named-${n}`]));
             const at = route.replaceAll(PARAM, (_m, n: string) => params[n]!);
             const queries = QUERIES[route]?.(project, w.shared, word) ?? [''];
@@ -348,13 +350,17 @@ describeFn('the canary: a project nobody asking may see', () => {
             'projects/[projectKey]/status/reports/[reportId]': [`projects/${prefix}/status/reports/${reportId}`, () => statusReportsPageContext(slug, prefix, reportId)],
             'pages/[pageId]': [`pages/${pageId}`, () => pagePageContext(slug, pageId!, 'All')],
             'checklists/records/[recordId]': [`checklists/records/${recordId}`, () => recordPageContext(slug, recordId!)],
+            inbox: ['inbox', () => inboxPageContext(slug, undefined)],
+            'inbox/notification-preferences': ['inbox/notification-preferences', () => notificationPreferencesPageContext(slug)],
         };
+        /** About the reader themselves: these name no project, and what the Inbox lists is one of the reads above. */
+        const ofThemselves = ['inbox', 'inbox/notification-preferences'];
         expect(Object.keys(drawn).sort()).toEqual(Object.keys(PM_GUEST_PAGES).sort());
         for (const [page, [at, read]] of Object.entries(drawn)) {
             mockPath = `/t/${slug}/pm/${at}`;
             // The caller's own context stays on the server.
             const given = JSON.stringify(await read(), (name, value: unknown) => (name === 'ctx' ? undefined : value));
-            expect({ page, marked: said(given, at).marked, workspace: WORDS_OF_THE_WORKSPACE(w).filter((word) => given.includes(word)), plain: said(given, at).plain }).toEqual({ page, marked: [], workspace: [], plain: true });
+            expect({ page, marked: said(given, at).marked, workspace: WORDS_OF_THE_WORKSPACE(w).filter((word) => given.includes(word)), plain: said(given, at).plain }).toEqual({ page, marked: [], workspace: [], plain: !ofThemselves.includes(page) });
         }
         // A page that is not theirs has no context at all: they are sent to their projects.
         mockPath = `/t/${slug}/pm/goals`;

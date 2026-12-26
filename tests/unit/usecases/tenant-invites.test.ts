@@ -546,6 +546,14 @@ describe('inviteSignInOutcome — what became of an invite redeemed at sign-in (
         await expect(inviteSignInOutcome(input)).resolves.toMatchObject({ reason: 'INVITE_NOT_COMPLETED' });
     });
 
+    it("a guest's own (module map, 8.4g): it opens nothing any more, or it was sent to another address", async () => {
+        mockMembershipFindFirst.mockResolvedValue(null);
+        mockInviteFindUnique.mockResolvedValue(row({ acceptedAt: new Date(), role: 'PROJECT_GUEST' }) as never);
+        await expect(inviteSignInOutcome(input)).resolves.toMatchObject({ reason: 'PROJECT_GUEST_INVITE_OPENS_NOTHING' });
+        mockInviteFindUnique.mockResolvedValue(row({ acceptedAt: new Date(), role: 'PROJECT_GUEST', email: 'other@example.com' }) as never);
+        await expect(inviteSignInOutcome(input)).resolves.toMatchObject({ reason: 'INVITE_EMAIL_MISMATCH' });
+    });
+
     it('REVOKED, EXPIRED and NOT_FOUND', async () => {
         mockInviteFindUnique.mockResolvedValue(row({ revokedAt: new Date() }) as never);
         await expect(inviteSignInOutcome(input)).resolves.toMatchObject({ reason: 'INVITE_REVOKED' });
