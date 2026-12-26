@@ -90,7 +90,7 @@ and "(H8, …)".
 | H4 | Live editing, uploads | Proved by tests |
 | H5 | Calls to other servers, imports, automation, the public API | Proved by tests. 50,000 rows were imported once by hand |
 | H6 | Agents: hostile text, the stop switch, budgets, nothing private in logs | Proved by tests. One exception is the Platform's: the log line of a slow query shows the start of its values |
-| H7 | A quality score for each thing an agent writes; limits on cost; what an agent wrote is marked | The scores: a model passed the questions of the plan and answer skills on 27 December 2026, so both are open. The paid runs were agreed to (851). The limits and the marks are built, and nobody has gone through them as a gate |
+| H7 | A quality score for each thing an agent writes; limits on cost; what an agent wrote is marked | The scores: a model passed the questions of the plan and answer skills on 27 December 2026, so both are open. The two agent templates that use them wait for a score of their own. Four texts in use have their questions too and wait for their score in the open (`TEXTS_WAITING_FOR_A_RECORD`, `src/lib/modules/model-texts.ts`). The paid runs are agreed to (851) and the others have not been made: "Skill evaluation records", once as it is and once with `text` set to `all`. The limits and the marks are built, and nobody has gone through them as a gate |
 | H8: load | Scripts and levels, [slos.md](../slos.md), SLO 8 | Ten people at once, every night. How many customers the server must carry at once: nobody has said, so not measured |
 | H8: deletion for good | `tests/integration/pm-workspace-purge.test.ts`; in production `VM check`: `workspace-purge` | Proved by the test, and on 10,000 items by hand. The check: not run in production yet |
 | H8: the rest | The restore (part 1), billing (part 3), the outside test (part 5), a first SOC 2 pass over our own controls | None of them is done; of the SOC 2 pass there is no record |
@@ -129,8 +129,9 @@ says how. What the server has set today: not checked.
 | `AI_ASSISTANT_MODULE_ACCESS` | The assistant for people who hold only this module | The daily limit of AI requests looked at |
 
 Two more are not switches of the server. The skills that propose a plan and draft an
-answer open with their score (H7). Asking an agent in a comment or from a rule opens
-with a release, once every container runs the one before it.
+answer open with their score (H7), and their agent templates with a score of their own.
+Asking an agent in a comment or from a rule opens with a release, once every container
+runs the one before it.
 
 ### 7. The day of the launch, in this order
 
