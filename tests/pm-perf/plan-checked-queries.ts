@@ -152,6 +152,9 @@ export const PM_PLAN_CHECKED_QUERIES: readonly PlanCheckedQuery[] = [
     // The item's probe by id may take `WorkItem_search_live_ids` (A11a), the partial index of live items: the same probe
     // by key on a smaller index (Islestone's owner decision 548). Measured at 10k: 16 buffers.
     { name: 'timeline: what an item pushes', methods: ['WorkItemRelationRepository.liveBlocksReach'], indexes: ['WorkItemRelation_tenantId_fromId_type_toId_key', 'WorkItem_pkey|WorkItem_id_tenantId_key|WorkItem_id_projectId_tenantId_key|WorkItem_search_live_ids'], maxBuffers: 1000, maxBuffers100k: 1000 },
+    // 7.5b: whether the items a proposed schedule change rests on still have the versions they had, probed by id on a key or on
+    // the partial index of live items. Measured at 10k (2026-12-26): 284 buffers. By key it costs the same at 100k, not measured.
+    { name: 'schedule change: the versions it rests on (100 ids)', methods: ['WorkItemRepository.versionsOf'], indexes: ['WorkItem_pkey|WorkItem_id_tenantId_key|WorkItem_id_projectId_tenantId_key|WorkItem_tenantId_id_covering|WorkItem_search_live_ids'], maxBuffers: 450, maxBuffers100k: 450 },
     // ── The calendar (A17): a month grid's 42 days, its count and the undated items; Islestone's entries of its
     // 3.3a and their budgets ──
     { name: 'calendar: workspace, a month grid', methods: ['WorkItemRepository.listForCalendar', 'WorkItemRepository.countForCalendar', 'WorkItemRepository.countWithoutDueDate'], indexes: ['WorkItem_tenantId_dueDate_id_idx|WorkItem_tenantId_projectId_dueDate_id_idx'], maxBuffers: 5200, maxBuffers100k: 40000 },
