@@ -87,7 +87,11 @@ describe('a text that is cut', () => {
     });
 
     it('never ends in half a character', () => {
-        for (let max = 10; max < 20; max += 1) expect(cutText('🏗'.repeat(20), max)).toMatch(new RegExp(`^(?:🏗)*${CUT_MARK.replace(/[[\]]/g, '\\$&')}$`, 'u'));
+        for (let max = 10; max < 20; max += 1) {
+            const cut = cutText('🏗'.repeat(20), max);
+            expect(cut.slice(-CUT_MARK.length)).toBe(CUT_MARK);
+            expect(cut.slice(0, -CUT_MARK.length)).toMatch(/^(?:🏗)*$/u);
+        }
     });
 });
 
