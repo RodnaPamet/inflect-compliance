@@ -107,7 +107,7 @@ async function streamText(result: Awaited<ReturnType<typeof downloadRequestTempl
 /** Strict scanning holds a fresh upload; the test scanner never answers, so clear it by hand. */
 async function cleared<T extends { id: string }>(template: T): Promise<T> {
     const row = await prisma.auditEvidenceRequestTemplate.findUniqueOrThrow({ where: { id: template.id } });
-    await prisma.fileRecord.update({ where: { id: row.fileRecordId }, data: { scanStatus: 'CLEAN', scannedAt: new Date() } });
+    await prisma.fileRecord.update({ where: { id: row.fileRecordId! }, data: { scanStatus: 'CLEAN', scannedAt: new Date() } });
     return template;
 }
 
@@ -230,7 +230,7 @@ describe('removing', () => {
         const { fileRecordId } = await prisma.auditEvidenceRequestTemplate.findUniqueOrThrow({ where: { id: t.id } });
         await removeRequestTemplate(ctx.lead, id, t.id);
         expect(await prisma.auditEvidenceRequestTemplate.count({ where: { id: t.id } })).toBe(0);
-        expect((await prisma.fileRecord.findUniqueOrThrow({ where: { id: fileRecordId } })).status).toBe('DELETED');
+        expect((await prisma.fileRecord.findUniqueOrThrow({ where: { id: fileRecordId! } })).status).toBe('DELETED');
         expect(await auditActions()).toEqual(
             expect.arrayContaining(['EVIDENCE_REQUEST_TEMPLATE_ADDED', 'EVIDENCE_REQUEST_TEMPLATE_REMOVED']),
         );
@@ -252,7 +252,7 @@ describe('copying forward', () => {
 
         await removeRequestTemplate(ctx.lead, source, t.id);
         const rows = await prisma.auditEvidenceRequestTemplate.findMany({ where: { requestId: copy.createdIds[0] } });
-        expect((await prisma.fileRecord.findUniqueOrThrow({ where: { id: rows[0].fileRecordId } })).status).toBe('STORED');
+        expect((await prisma.fileRecord.findUniqueOrThrow({ where: { id: rows[0].fileRecordId! } })).status).toBe('STORED');
         expect(await streamText(await downloadRequestTemplate(ctx.lead, copy.createdIds[0], rows[0].id))).toBe('y');
     });
 
