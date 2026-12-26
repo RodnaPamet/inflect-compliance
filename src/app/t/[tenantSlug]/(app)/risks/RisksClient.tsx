@@ -1,6 +1,7 @@
 'use client';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useMoneyFormatter, useTenantApiUrl, useTenantHref } from '@/lib/tenant-context-provider';
+import { useEditionAdmits } from '@/lib/edition/use-edition';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useGuardedPush } from '@/lib/nav/use-guarded-push';
@@ -306,6 +307,7 @@ function RisksPageInner({
     // Stable across renders — a bare arrow here rebuilds the table model
     // mid-double-click and kills row navigation (#1678).
     const tenantHref = useTenantHref();
+    const editionAdmits = useEditionAdmits();
     // B1-4 — the tenant's configured symbol. This file imported
     // `formatCompactCurrency` directly, which defaults to €, so a tenant on
     // '$' saw $ on the dashboard (which uses the hook) and € on the register
@@ -1164,8 +1166,9 @@ function RisksPageInner({
     // generate and apply routes take `risks.create` and the usecases the
     // write tier (#4327). `defaultCollapsed`
     // so it lands as a quiet 44px spine, not a 320px land-grab — the
-    // user expands it when they want to engage.
-    const aiAssistRail = canCreate ? (
+    // user expands it when they want to engage. Absent where the workspace's
+    // edition has no AI.
+    const aiAssistRail = canCreate && editionAdmits(tenantHref('/risks/ai')) ? (
         <AsidePanel
             title={tx('aiAssist')}
             surfaceKey="risks-list"
@@ -1345,7 +1348,7 @@ function RisksPageInner({
                                         // their own shelf.
                                         label: tx('viewsRegistry'),
                                         items: [
-                                            {
+                                            editionAdmits(tenantHref('/risks/ai-systems')) && {
                                                 id: 'views-menu-ai-systems',
                                                 'data-testid': 'views-menu-ai-systems',
                                                 label: tx('viewLinks.aiSystems'),
@@ -1370,7 +1373,7 @@ function RisksPageInner({
                                             // discoverability comes from inbound links
                                             // like this one (the assets list + asset
                                             // detail carry the same affordance).
-                                            {
+                                            editionAdmits(tenantHref('/vulnerabilities')) && {
                                                 id: 'risks-view-vulnerabilities',
                                                 label: tx('viewVulnerabilities'),
                                                 icon: <AppIcon name="shield" size={16} />,

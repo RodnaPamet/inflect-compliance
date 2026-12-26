@@ -19,6 +19,7 @@ jest.setTimeout(180_000);
 configure({ asyncUtilTimeout: 20_000 });
 
 jest.mock('@/lib/tenant-context-provider', () => ({
+    useStoredEdition: () => undefined,
     useTenantApiUrl: () => (p: string) => `/api/t/acme${p.startsWith('/') ? p : `/${p}`}`,
     useTenantHref: () => (p: string) => `/t/acme${p}`,
     useTenantContext: () => ({

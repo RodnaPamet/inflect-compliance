@@ -359,6 +359,16 @@ export async function readModuleSeatTerms(
     return { granted: true, access: term.access, seats: term.seats };
 }
 
+/** Every module the organization holds a live grant for, PM included, whatever its term or release flag. */
+export async function readOrganizationLiveGrants(organizationId: string): Promise<GrantedModuleId[]> {
+    const grants = await prisma.organizationModuleGrant.findMany({
+        where: { organizationId, revokedAt: null },
+        select: { module: true },
+        take: GRANTED_MODULES.length,
+    });
+    return GRANTED_MODULES.filter((m) => grants.some((g) => g.module === m));
+}
+
 /**
  * The commercially governed modules the platform operator has granted to the
  * organization now (revoked grants left out), for the organization's plans
@@ -368,12 +378,7 @@ export async function readModuleSeatTerms(
  * organization's, not a workspace's.
  */
 export async function readOrganizationGrantedModules(organizationId: string): Promise<GrantedModuleId[]> {
-    const grants = await prisma.organizationModuleGrant.findMany({
-        where: { organizationId, revokedAt: null },
-        select: { module: true },
-        take: GRANTED_MODULES.length,
-    });
-    return GRANTED_MODULES.filter((m) => isCommerciallyGoverned(m) && grants.some((g) => g.module === m));
+    return (await readOrganizationLiveGrants(organizationId)).filter(isCommerciallyGoverned);
 }
 
 /** Why a workspace's owner may not export a module's records now (P12.2a). */
