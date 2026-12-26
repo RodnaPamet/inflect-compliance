@@ -7900,6 +7900,40 @@ As built (8.4f, a guest of a project: the role, its gates and the list of what t
   the project, in one they may only read and in one they are not in), and the matrix and the canary with a guest.
   Twenty suites that stored a GUEST on somebody else's membership make a real guest, or somebody with no role.
 
+As built (7.4d, the text of a status report, drafted by a model and filed by a person), 2026-12-26:
+
+- **What it is.** The first question through the door of 7.9. On a report's draft, "Draft the text" has a model write
+  the seven sections that say what the figures show. `docs/user/guide/projects/status-report.md` says what a person
+  sees, `docs/sub-processors.md` (i) what is sent. **The button is nowhere yet:** the question
+  `pm-status-report` has no passing record, and a test holds that.
+- **The facts are the report's own figures, not a new reading.** The plan said `getProjectStatusFacts`, as the person
+  reads them. A report holds a copy of exactly those, cut in 8.4b to what every reader of it may know. A new reading
+  could differ from the figures under the text, and could put an item of a private project that only the asker sees
+  into words that everybody reads. Figures of an earlier day are read again first.
+- **What it does not write.** "Figures" speaks for itself, and "Next" is a promise, which only a person makes.
+- **Nothing a person wrote is written over.** The answer fills what is empty, also when they wrote while it was
+  awaited. Elsewhere it stands under their text, and one click changes the two about. Taking the draft back leaves
+  what they changed in it. All of it is unsaved changes of the page (`text-draft.ts`, pure), saved by the save there was.
+- **The mark is a field of the section** in `contentJson`, so there is no column and no migration: `drafted`, with the
+  model, the answer, whether a person changed the text, and which figures it was drafted from. It is under the
+  report's hash, a correction begins with it, and a release that does not know it keeps it. The model's name comes
+  from the decision log and never from the browser. An answer this person was not given is refused.
+- **The page, the PDF and the email to the readers say it**, the email with the sections alone.
+- **Outcomes.** ACCEPTED: filed as it was drafted. EDITED: changed, or filed in part. REJECTED: written over, thrown
+  away with the draft, or taken back. A page that is left without a word stays PENDING, for nobody decided.
+- **The module's check** has three rules that are surely right. What moved, is blocked or was found to be a risk is
+  said. A sentence under a heading rests on a fact of that heading. Nothing is "on track" or "will" be, because no
+  fact knows a plan or the future. The status has no goals, so "a goal that is late" is late work on the critical path.
+- **Who is offered it.** Nobody who could not use it. The Owner of a workspace that switched the assistant off reads
+  where the switch is. A stop and a used-up day leave the button and are said on the click, for both pass.
+- **The refusals' words** are in `src/components/pm/questions/refusal.ts` and `modules.pm.modelQuestion`, for every
+  question of the module.
+- **For later:** a scheduled draft has no text of a model, since a question is asked by a person. A report whose
+  lists are all full of very long titles could reach the door's limit on one message. It is refused with that reason.
+- **Tests.** `pm-status-report-question.test.ts` (the facts, the check, the twelve cases, "waits for a record"),
+  `status-report-text.test.ts` (the fields, the marks), `status-report-answers.test.ts`, `pm-status-report-text.test.ts`
+  twice: the use cases against the database with a scripted model, and the page in both languages.
+
 As built (6.3b, the delegate where people work):
 
 - **On the item's page.** "Delegate" stands beside the assignee: whoever may hand work over picks
