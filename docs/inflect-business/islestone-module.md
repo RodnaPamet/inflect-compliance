@@ -800,7 +800,7 @@ GUEST); those read `ctx.moduleRoles.PM` through one helper, `pmRoleOf(ctx)`.
   through the one door Platform code has into a module. The layer is registered
   in `src/lib/modules/role-layers.ts`, and `PM_MANIFEST.roleLayer` names the
   same object.
-- `pm_admin` holds `view`, `manage` and `allow_files`.
+- `pm_admin` holds `view`, `manage` and `allow_files`, and since 8.4e `public_links`, the module's OWNER's alone.
 - `withModuleRoles` takes the resolved roles (`resolveModuleRoles`) rather than
   the rows. `systemModuleRoles` gives a job's system context the layer's
   `systemRole` (PM's ADMIN) where the module is held.
@@ -7657,6 +7657,42 @@ As built (8.4d, people make a project private), 2026-12-26:
   while another adds an item, moves one in, assigns, is put in or leaves), `pm-project-crossing.test.ts`,
   `pm-access-loss.test.ts`, `tests/rendered/pm-project-access.test.tsx` in both languages, and the canary, which
   makes its private project through the use case now.
+
+As built (8.4e, a roadmap or a page shown to anyone with a link), 2026-12-26:
+
+- **What it is.** [docs/pm/public-links.md](../pm/public-links.md) says how it works. Here is why.
+- **The owner's question 40 is one constant**, `PUBLIC_LINKS_OFFERED`, built on the recommended answer: yes, off
+  until an Owner of the module turns it on for their workspace, and always with an end. `false` closes all of it:
+  `tests/unit/pm/public-link-closed.test.ts` turns it and finds no address, no link, no settings page and no
+  question to the database. After it come `PM_PUBLIC_LINKS`, closed in production, and the workspace's switch.
+- **The answer is made, not trimmed.** `domain/pm/public-view.ts` names each field, and the finished answer is held
+  against a strict schema. No use case that answers a person is in the reader, because whatever those learn to show
+  would leave with it. The walk of the editor's own schema (`public-link-view.test.ts`) fails when a kind of block
+  or mark is added, until somebody says what an outsider reads of it.
+- **Ending a link deletes its row**, so an ended address and one that never was need no equal treatment: they are
+  the same question. A link has no states, and undoing what ended it cannot bring it back.
+- **The door asks for itself.** Every cause ends the links in its own transaction (`endPublicLinks`), and the reader
+  asks each question again, so a cause that forgot would still show nothing. The suite proves the two apart: with
+  the row still there and only the project, page, switch or module changed underneath, the address is a 404.
+- **Two at once.** A link is made under the locks of whoever makes it, the switch, the project and the page, and
+  every cause but the loss of the module writes one of those rows first. Either the link sees what happened, or the
+  cause sees the link. (A module withdrawn is refused by the reader, whatever rows are left.)
+- **Whoever made a link and is removed from the workspace takes it with them**, as a CRM quote's link does. Somebody
+  who only loses a role in the module does not: the workspace knows them, and the list shows the link.
+- **A deployment closed again keeps the rows** and opens nothing meanwhile; the addresses open again when it returns,
+  until their last day. So will a workspace whose plan ended, once the module is sold (8.1a): the reader asks for a
+  module held in full. A module withdrawn or switched off ends the links.
+- **Owner and Admin make links** (`pm_projects.manage_members`, the key that says who sees a project). A Member does
+  not. Everybody who reads the project or page is told that it is public and until when.
+- **The first door outside that streams a picture.** Always the preview copy, made again from the picture without what
+  a camera writes into a file; never a redirect to the store, whose address names the workspace.
+- **8.4d calls** `endPublicLinks(db, ctx, { projectId })` in its act of making a project private, after it wrote the
+  project's row. Its dialog could say how many links stop.
+- **Not built:** a later last day for a link that exists (make a new one), several links to one thing, a password, a
+  link to a canvas, a board or a list of items.
+- **Tests.** `pm-public-links.test.ts` (the life of a link, causes, races, pictures), `pm-public-link-canary.test.ts` (a
+  workspace full of marker words), `pm-public-link-tables.test.ts` (row-level security, CHECKs, grants), the
+  boundary guard, and the pages in both languages with axe.
 
 As built (6.3b, the delegate where people work):
 

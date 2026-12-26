@@ -43,7 +43,7 @@ import type { RequestContext } from '@/app-layer/types';
 import { keyBetween } from '@/app-layer/domain/pm/fractional-index';
 import { MAX_PAGE_DEPTH, pageGroupRoots, pageMoveRefusal, subpageFits } from '@/app-layer/domain/pm/page-tree';
 import { assertCanCreatePages, assertCanDeletePages, assertCanEditPages, assertCanReadPages, pageAffordances } from '@/app-layer/policies/pm/page';
-import { seesProject, visibleProjects, type ProjectVisibility } from '@/app-layer/policies/pm/project-visibility';
+import { isOpenProject, seesProject, visibleProjects, type ProjectVisibility } from '@/app-layer/policies/pm/project-visibility';
 import { ElectricalDesignSettingsRepository } from '@/app-layer/repositories/pm/ElectricalDesignSettingsRepository';
 import { PageItemMentionRepository } from '@/app-layer/repositories/pm/PageItemMentionRepository';
 import { PageSearchVectorRepository } from '@/app-layer/repositories/pm/PageSearchVectorRepository';
@@ -85,6 +85,7 @@ import { moveKnowledgeOf } from './knowledge-records';
 import { inPageTreeQueue, lockPageTree } from './page-tree-lock';
 import { askWhoSees, holdBothEnds, settleArrival } from './project-crossing';
 import { takeOutsidersOffPages } from './project-outsiders';
+import { endPublicLinks } from './public-link-end';
 import { preconditionRequired } from './work-item-shared';
 
 // ─── Shapes ─────────────────────────────────────────────────────────────
@@ -554,6 +555,8 @@ export async function movePage(ctx: RequestContext, id: string, input: MovePageI
             await moveKnowledgeOf(db, ctx, { pageIds: locked }, projectId);
             await takeOutsidersOffPages(db, ctx, projectId, locked);
             await settleArrival(db, ctx, projectId);
+            // 8.4e: nothing of a private project is public; pages moved into an open one keep their links.
+            if (!(await isOpenProject(db, ctx.tenantId, projectId))) await endPublicLinks(db, ctx, { pageIds: locked }, 'PAGE_MOVED_INTO_PRIVATE_PROJECT');
         }
         const count = await PageRepository.place(db, ctx, locked, page.id, { parentId, sortKey });
         if (count === 0) pageNotFound();
@@ -597,6 +600,7 @@ export async function deletePage(ctx: RequestContext, id: string): Promise<{ del
         const locked = await PageRepository.lockForWrite(db, ctx, subtree.filter((s) => s.deletedAt === null).map((s) => s.id));
         const deletionId = randomUUID();
         const pages = await PageRepository.softDeleteMany(db, ctx, locked, deletionId, new Date());
+        await endPublicLinks(db, ctx, { pageIds: locked }, 'PAGE_DELETED');
         const say = await auditWords(db, ctx, page.projectId);
         await logEvent(db, ctx, {
             action: 'PAGE_DELETED',
