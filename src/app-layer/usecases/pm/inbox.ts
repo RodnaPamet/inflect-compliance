@@ -30,7 +30,7 @@ import { mayReadChecklists } from '@/app-layer/policies/pm/checklist';
 import { mayImport } from '@/app-layer/policies/pm/import';
 import { mayReadIntake } from '@/app-layer/policies/pm/intake';
 import { mayReadPages } from '@/app-layer/policies/pm/page';
-import { resolveProjectVisibility } from '@/app-layer/policies/pm/project-visibility';
+import { visibleProjects } from '@/app-layer/policies/pm/project-visibility';
 import { mayApproveTime, mayTrackTime } from '@/app-layer/policies/pm/time';
 import { mayReadStatusReports } from '@/app-layer/policies/pm/status-report';
 import { mayManageWebhooks } from '@/app-layer/policies/pm/webhook';
@@ -65,7 +65,7 @@ type Keyed = { type: string; dedupeKey: string | null };
 async function visibleOf<T extends Keyed>(db: PrismaTx, ctx: RequestContext, rows: readonly T[]): Promise<T[]> {
     const named = rows.map((row) => ({ row, subject: bellSubject(row) }));
     const idsAbout = (about: 'workItem' | 'page' | 'checklistRecord' | 'statusReport') => [...new Set(named.flatMap(({ subject }) => (subject?.about === about ? [subject.id] : [])))];
-    const v = resolveProjectVisibility(ctx);
+    const v = await visibleProjects(ctx, db);
     const itemIds = mayReadWorkItems(ctx) ? idsAbout('workItem') : [];
     const items = itemIds.length > 0 ? await WorkItemRepository.findVisibleByIds(db, ctx, v, itemIds) : [];
     const pages = mayReadPages(ctx) ? await PageRepository.refsByIds(db, ctx, v, idsAbout('page')) : [];
