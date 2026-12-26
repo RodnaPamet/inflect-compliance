@@ -548,7 +548,7 @@ describeFn('the PM pages and their tree', () => {
             expect(tree.children.pages.map((p) => p.title)).toEqual(['Shown page']);
             expect(tree.affordances).toEqual({ view: true, create: true, edit: true, delete: true });
             expect(tree.trees[0]).toEqual({ key: { kind: 'workspace' }, label: 'Workspace pages' });
-            expect(tree.trees).toContainEqual({ key: { kind: 'project', projectId: live.id }, label: 'Shown (SHW)' });
+            expect(tree.trees).toContainEqual({ key: { kind: 'project', projectId: live.id }, label: 'Shown (SHW)', project: { name: 'Shown', keyPrefix: 'SHW', isPrivate: false } });
             expect(tree.trees.map((t) => t.label)).not.toContain('Archived (OLD)');
 
             // An archived project's pages are read, with no write offered.
