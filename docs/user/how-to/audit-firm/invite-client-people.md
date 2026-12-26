@@ -28,7 +28,7 @@ The people at the client company who answer your requests are client users. Invi
 - The invitation email is written in your language, the language you are using Inflect in, not the workspace's.
 - The invitation appears under {{ui:admin.clientPeople.pendingTitle}}, with its level and its {{ui:admin.clientPeople.columns.expires}} date. An invitation lasts 7 days.
 - The person opens the link and signs in with the invited address. They become a client user at the level you chose, and appear in the {{ui:admin.clientPeople.title}} list as {{ui:admin.clientPeople.status.active}}.
-- A client user always signs in with a code from an authenticator app, whatever the workspace's own multi-factor setting says, and whichever way they sign in. On their first sign-in they set one up before they reach anything.
+- A client user always signs in with a second step, a code from an authenticator app or a passkey, whatever the workspace's own multi-factor setting says, and whichever way they sign in. On their first sign-in they set one up before they reach anything.
 - Inviting the same address again, while the invitation is waiting, sends a new invitation with the level you choose now.
 - Every other email a client user gets about your requests is in the workspace's language, which a partner or manager sets under {{ui:workspaceLanguage.title}} on the client's {{ui:admin.title}} page. When you send a request, you choose whether the people asked are emailed. See [Send evidence requests](send-evidence-requests.md).
 
@@ -46,7 +46,7 @@ If a client user has lost the phone or app that gives them their code, reset it.
 1. In the {{ui:admin.clientPeople.title}} list, click **{{ui:admin.members.resetMfa}}** in the person's row. The dialog {{ui:admin.clientPeople.resetMfaTitle}} opens.
 2. Click **{{ui:admin.members.resetMfa}}** to confirm.
 
-The person sets up an authenticator app again the next time they sign in, and gets an email saying you did this. If they had not set one up yet, the message says there was nothing to reset.
+The person sets up an authenticator app or a passkey again the next time they sign in, and gets an email saying you did this. If they had not set one up yet, the message says there was nothing to reset.
 
 ## If something goes wrong
 

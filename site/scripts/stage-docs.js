@@ -50,6 +50,15 @@
  * request: renaming a label in the app must never fail an unrelated code
  * change. The docs build, which is not a required check, is what reports it.
  *
+ * TRANSLATIONS. The user site is written in English, and a manifest section may
+ * also be published in another of the site's languages: naming one under the
+ * section's `translations` publishes, for each doc in it, the doc at the same
+ * path under that language's folder (`docs/user/how-to/x.md` →
+ * `docs/user/bg/how-to/x.md`, at `/bg/how-to/x/`). A translation is never listed
+ * by itself. `{{ui:<key>}}` in it prints the label in ITS language, and it must
+ * carry the same set of tokens as the English doc, so an English guide that
+ * gains or loses a button cannot leave its translation behind unnoticed.
+ *
  * Links are rewritten so the site has no dead ends:
  *   - to a published doc      → its page on the site;
  *   - to an unpublished doc   → the label as plain text, so the site does not
@@ -81,6 +90,23 @@ const APP_DIR = 'src/app';
  * The two sites. `folders` are the folders a site's manifest may list whole;
  * `only` restricts everything a site publishes to one folder, `never` keeps a
  * folder off it. Together they make `docs/user/` the user site's alone.
+ * `translations` are the languages beside English, by the segment their pages
+ * live under: English keeps every address without one.
+ */
+/**
+ * One language a site is also published in. `folder` holds its docs, laid out
+ * as the site's `only` folder is; `messages` is the app's catalogue its labels
+ * are read from.
+ *
+ * @typedef {Readonly<{
+ *   label: string,
+ *   lang: string,
+ *   title: string,
+ *   description: string,
+ *   overview: string,
+ *   folder: string,
+ *   messages: string,
+ * }>} Translation
  */
 /**
  * @typedef {Readonly<{
@@ -90,6 +116,7 @@ const APP_DIR = 'src/app';
  *   folders: readonly string[],
  *   only: string | null,
  *   never: string | null,
+ *   translations: Readonly<Record<string, Translation>>,
  * }>} Site
  */
 
@@ -102,6 +129,17 @@ const SITES = Object.freeze({
         folders: Object.freeze(['docs/user/']),
         only: 'docs/user/',
         never: null,
+        translations: Object.freeze({
+            bg: Object.freeze({
+                label: 'Български',
+                lang: 'bg',
+                title: 'Помощ за Inflect Compliance',
+                description: 'Ръководства за работа с Infleqt Audit на български: за одиторски фирми и за техните клиенти.',
+                overview: 'Начало',
+                folder: 'docs/user/bg/',
+                messages: 'messages/bg.json',
+            }),
+        }),
     }),
     developers: Object.freeze({
         name: 'developers',
@@ -110,13 +148,15 @@ const SITES = Object.freeze({
         folders: Object.freeze(['docs/reference/']),
         only: null,
         never: 'docs/user/',
+        translations: Object.freeze({}),
     }),
 });
 
 const siteDir = (site) => path.join(SITE_DIR, site.name);
 const manifestPath = (site) => path.join(siteDir(site), 'manifest.json');
 const contentDir = (site) => path.join(siteDir(site), 'src', 'content', 'docs');
-const landingPage = (site) => `site/${site.name}/index.md`;
+/** A site's landing page, or the one written in `locale`. */
+const landingPage = (site, locale) => `site/${site.name}/index${locale ? `.${locale}` : ''}.md`;
 
 /**
  * Every folder a manifest may list whole, on either site. Each is classified
@@ -187,6 +227,23 @@ const HTML_TAGS = new Set([
 
 // ── Pure helpers (unit-tested) ──────────────────────────────────────────────
 
+/** Which language a doc is a translation into, and of which doc; `null` for a doc that is not one. */
+function translationOf(repoPath) {
+    for (const site of Object.values(SITES)) {
+        for (const [locale, t] of Object.entries(site.translations)) {
+            if (repoPath.startsWith(t.folder)) {
+                return { locale, translation: t, source: `${site.only ?? 'docs/'}${repoPath.slice(t.folder.length)}` };
+            }
+        }
+    }
+    return null;
+}
+
+/** The translation of `doc` into `locale`: `docs/user/how-to/x.md` → `docs/user/bg/how-to/x.md`. */
+function twinOf(doc, site, locale) {
+    return `${site.translations[locale].folder}${doc.slice((site.only ?? 'docs/').length)}`;
+}
+
 /**
  * `docs/adr/0001-x.md` → `adr/0001-x`; `CONTRIBUTING.md` → `contributing`.
  * A user doc loses `docs/user/` as well: the whole help site is user docs, so
@@ -195,6 +252,16 @@ const HTML_TAGS = new Set([
 function slugFor(repoPath) {
     return repoPath.replace(/^docs\/(user\/)?/, '').replace(/\.md$/i, '').toLowerCase();
 }
+
+/**
+ * @typedef {{
+ *   label: string,
+ *   group?: string,
+ *   docs?: string[],
+ *   translations?: Record<string, { label: string, group?: string }>,
+ * }} Section
+ * @typedef {{ sections?: Section[] }} Manifest
+ */
 
 /** A manifest entry ending in `/` names a folder rather than a doc. */
 function isFolderEntry(entry) {
@@ -206,9 +273,10 @@ function isFolderEntry(entry) {
  * `.md` under it, in path order, that the manifest does not already list by
  * name — so a section can list a few docs first to put them in the order the
  * app shows them, and let the folder pick up the rest. `listFolder(folder)`
- * returns the repo paths of the files under `folder`, at any depth.
+ * returns the repo paths of the files under `folder`, at any depth. A
+ * translation is never picked up by a folder: it is published by its section.
  *
- * @param {{ sections?: { label: string, group?: string, docs?: string[] }[] }} manifest
+ * @param {Manifest} manifest
  * @param {((folder: string) => string[]) | undefined} [listFolder]
  * @param {Site} [site]
  */
@@ -223,40 +291,71 @@ function expandSections(manifest, listFolder, site = SITES.developers) {
             // refuses it, and nothing in it is ever staged on the way there.
             if (!listFolder || !site.folders.some((f) => entry.startsWith(f))) return [];
             return listFolder(entry)
-                .filter((f) => f.startsWith(entry) && /\.md$/i.test(f) && !named.has(f))
+                .filter((f) => f.startsWith(entry) && /\.md$/i.test(f) && !named.has(f) && !translationOf(f))
                 .sort();
         }),
     }));
 }
 
 /**
- * Every doc in the manifest, in order, folder entries expanded.
+ * Every translation the manifest publishes, beside the doc it translates: for
+ * each section that names a language, each of its docs at the same path in that
+ * language's folder. Whether the file exists is the policy's question.
  *
- * @param {{ sections?: { label: string, group?: string, docs?: string[] }[] }} manifest
+ * @param {Manifest} manifest
+ * @param {((folder: string) => string[]) | undefined} listFolder
+ * @param {Site} site
+ * @returns {{ locale: string, source: string, doc: string }[]}
+ */
+function translatedDocs(manifest, listFolder, site) {
+    return expandSections(manifest, listFolder, site).flatMap((s) =>
+        Object.keys(s.translations ?? {})
+            .filter((locale) => site.translations[locale])
+            .flatMap((locale) => s.docs.map((source) => ({ locale, source, doc: twinOf(source, site, locale) }))),
+    );
+}
+
+/**
+ * Every doc in the manifest, in order, folder entries expanded, then every
+ * translation it publishes.
+ *
+ * @param {Manifest} manifest
  * @param {((folder: string) => string[]) | undefined} [listFolder]
  * @param {Site} [site]
  */
 function manifestDocs(manifest, listFolder, site = SITES.developers) {
-    return expandSections(manifest, listFolder, site).flatMap((s) => s.docs);
+    return [
+        ...expandSections(manifest, listFolder, site).flatMap((s) => s.docs),
+        ...translatedDocs(manifest, listFolder, site).map((t) => t.doc),
+    ];
 }
 
 /**
  * Starlight sidebar groups, in manifest order. A section that names a
  * `group` sits inside it — "Page guides", "How-tos" — and groups appear in
  * the order their first section does. `label(text)` resolves `{{ui:…}}` in a
- * section's label, so a sidebar heading follows the app's own name for it.
+ * section's label, so a sidebar heading follows the app's own name for it;
+ * `label(text, locale)` does the same for a translated one, which Starlight
+ * shows on that language's pages.
  *
- * @param {{ sections?: { label: string, group?: string, docs?: string[] }[] }} manifest
+ * @param {Manifest} manifest
  * @param {((folder: string) => string[]) | undefined} [listFolder]
- * @param {(text: string) => string} [label]
+ * @param {(text: string, locale?: string) => string} [label]
  * @param {Site} [site]
  */
 function sidebarFrom(manifest, listFolder, label = (text) => text, site = SITES.developers) {
     const out = [];
     const groups = new Map();
+    /** Starlight's `translations` for a heading, or nothing when the section has none. */
+    const translated = (s, field) => {
+        const entries = Object.entries(s.translations ?? {}).filter(([, t]) => t[field]);
+        if (!entries.length) return {};
+        return { translations: Object.fromEntries(entries.map(([locale, t]) => [site.translations[locale].lang, label(t[field], locale)])) };
+    };
     for (const s of expandSections(manifest, listFolder, site)) {
         const item = {
             label: label(s.label),
+            ...translated(s, 'label'),
             collapsed: true,
             items: s.docs.map((d) => ({ slug: slugFor(d) })),
         };
@@ -265,7 +364,7 @@ function sidebarFrom(manifest, listFolder, label = (text) => text, site = SITES.
             continue;
         }
         if (!groups.has(s.group)) {
-            const group = { label: label(s.group), collapsed: false, items: [] };
+            const group = { label: label(s.group), ...translated(s, 'group'), collapsed: false, items: [] };
             groups.set(s.group, group);
             out.push(group);
         }
@@ -297,7 +396,7 @@ function forbiddenContentIn(text) {
  * `null` when the file does not exist) and, for folder entries, the files
  * under a folder (`listFolder`). Empty means publishable.
  *
- * @param {{ sections?: { label: string, group?: string, docs?: string[] }[] }} manifest
+ * @param {Manifest} manifest
  * @param {(repoPath: string) => string | null} readDoc
  * @param {((folder: string) => string[]) | undefined} [listFolder]
  * @param {Site} [site]
@@ -322,8 +421,18 @@ function publicationRefusals(manifest, readDoc, listFolder, site = SITES.develop
         if (site.only && !entry.startsWith(site.only)) {
             refusals.push(`${entry}: the ${site.name} site publishes only ${site.only}`);
         }
+        if (translationOf(entry)) {
+            refusals.push(`${entry}: a translation is published by naming its language under its section's "translations", never by listing it`);
+        }
         if (site.never && entry.startsWith(site.never)) {
             refusals.push(`${entry}: ${site.never} is published on the users site, not the ${site.name} site`);
+        }
+    }
+    for (const s of manifest.sections) {
+        for (const [locale, t] of Object.entries(s.translations ?? {})) {
+            if (!site.translations[locale]) refusals.push(`${s.label}: the ${site.name} site has no language "${locale}"`);
+            if (!t.label) refusals.push(`${s.label}: its "${locale}" translation has no label`);
+            if (s.group && !t.group) refusals.push(`${s.label}: its "${locale}" translation does not name its group`);
         }
     }
     for (const doc of manifestDocs(manifest, listFolder, site)) {
@@ -348,6 +457,47 @@ function publicationRefusals(manifest, readDoc, listFolder, site = SITES.develop
         slugs.set(s, doc);
     }
     return refusals;
+}
+
+/** Every distinct `{{ui:…}}` key in a doc. */
+function uiKeysIn(markdown) {
+    return new Set([...markdown.matchAll(UI_TOKEN_RE)].map((m) => m[1]));
+}
+
+/**
+ * Where a site's languages have drifted apart, each named by the file to open:
+ * a published pair whose label tokens differ, and a translation of a doc that
+ * no longer exists, as a renamed English guide leaves behind. A published
+ * translation that is missing is refused by `publicationRefusals`, which every
+ * listed doc passes.
+ *
+ * It compares two docs and never reads the message catalogue, so the guardrail
+ * can hold it on every pull request: renaming a label in the app changes
+ * neither side.
+ *
+ * @param {Manifest} manifest
+ * @param {(repoPath: string) => string | null} readDoc
+ * @param {(folder: string) => string[]} listFolder
+ * @param {Site} site
+ */
+function translationProblems(manifest, readDoc, listFolder, site) {
+    const problems = [];
+    for (const { source, doc } of translatedDocs(manifest, listFolder, site)) {
+        const [from, to] = [readDoc(source), readDoc(doc)];
+        if (from === null || to === null) continue;
+        const [want, have] = [uiKeysIn(from), uiKeysIn(to)];
+        const missing = [...want].filter((k) => !have.has(k));
+        const extra = [...have].filter((k) => !want.has(k));
+        if (missing.length) problems.push(`${doc}: does not name ${missing.map((k) => `{{ui:${k}}}`).join(', ')}, which ${source} does`);
+        if (extra.length) problems.push(`${doc}: names ${extra.map((k) => `{{ui:${k}}}`).join(', ')}, which ${source} does not`);
+    }
+    for (const t of Object.values(site.translations)) {
+        for (const doc of listFolder(t.folder).filter((f) => /\.md$/i.test(f))) {
+            const { source } = translationOf(doc);
+            if (readDoc(source) === null) problems.push(`${doc}: translates ${source}, which does not exist`);
+        }
+    }
+    return problems;
 }
 
 /**
@@ -406,13 +556,13 @@ function displayRoute(route) {
  * A message with ICU arguments (`{count}`) is a sentence the app fills in,
  * not a label, and printing it raw would show the braces.
  */
-function uiLabel(messages, key) {
+function uiLabel(messages, key, catalogue = MESSAGES_PATH) {
     let v = messages;
     for (const part of key.split('.')) {
         v = v !== null && typeof v === 'object' && Object.prototype.hasOwnProperty.call(v, part) ? v[part] : undefined;
     }
     if (typeof v !== 'string') {
-        return { problem: `{{ui:${key}}} names ${v === undefined ? 'no message' : 'a group of messages, not one'} in ${MESSAGES_PATH}` };
+        return { problem: `{{ui:${key}}} names ${v === undefined ? 'no message' : 'a group of messages, not one'} in ${catalogue}` };
     }
     if (/[{}]/.test(v)) return { problem: `{{ui:${key}}} is a message with arguments, not a label: ${v}` };
     return { value: v };
@@ -424,7 +574,7 @@ function escapeLabel(text) {
 }
 
 /** Replace every `{{ui:…}}` in `text`, recording any that cannot resolve. */
-function resolveUiTokens(text, messages, problems, escape = escapeLabel) {
+function resolveUiTokens(text, messages, problems, escape = escapeLabel, catalogue = MESSAGES_PATH) {
     for (const shaped of text.match(UI_TOKEN_SHAPE_RE) ?? []) {
         if (!new RegExp(`^${UI_TOKEN_RE.source}$`).test(shaped)) problems.push(`malformed label token ${shaped}`);
     }
@@ -433,7 +583,7 @@ function resolveUiTokens(text, messages, problems, escape = escapeLabel) {
             problems.push(`${whole} cannot resolve: no message catalogue was loaded`);
             return whole;
         }
-        const r = uiLabel(messages, key);
+        const r = uiLabel(messages, key, catalogue);
         if (r.problem) {
             problems.push(r.problem);
             return whole;
@@ -580,7 +730,7 @@ function rewriteProse(chunk, fromPath, ctx, missing, problems) {
             /^[A-Z]/.test(name) || !HTML_TAGS.has(name.toLowerCase()) ? `&lt;${slash}${name}` : whole,
         );
     // Last, so a label's own characters are never read as a link or a tag.
-    return unmask(resolveUiTokens(rewritten, ctx.messages, problems));
+    return unmask(resolveUiTokens(rewritten, ctx.messages, problems, escapeLabel, ctx.catalogue));
 }
 
 /**
@@ -634,10 +784,10 @@ function stagePage(markdown, fromPath, ctx, extraFrontmatter = {}) {
     const problems = [...fm.problems];
     const split = splitTitle(fm.body);
     if (!split) throw new Error(`${fromPath}: no "# " title`);
-    const title = resolveUiTokens(split.title, ctx.messages, problems, (v) => v);
+    const title = resolveUiTokens(split.title, ctx.messages, problems, (v) => v, ctx.catalogue);
     const body = expandGenerated(split.body, ctx.generated, problems);
     const route = fm.data.route;
-    if (fromPath.startsWith(GUIDE_FOLDER) && !route) {
+    if ((translationOf(fromPath)?.source ?? fromPath).startsWith(GUIDE_FOLDER) && !route) {
         problems.push('a page guide names the page it documents in "route:" frontmatter');
     }
     if (route && (!ctx.routes || !ctx.routes.has(route))) {
@@ -697,17 +847,25 @@ function listRepoFolder(folder) {
  * through the same object, so the two cannot disagree about a folder.
  */
 function repoIo() {
-    const raw = readRepoFile(MESSAGES_PATH);
-    let messages = null;
-    try {
-        messages = raw === null ? null : JSON.parse(raw);
-    } catch {
-        messages = null;
-    }
+    const catalogues = new Map();
+    const messagesIn = (file) => {
+        if (!catalogues.has(file)) {
+            let messages = null;
+            try {
+                const raw = readRepoFile(file);
+                messages = raw === null ? null : JSON.parse(raw);
+            } catch {
+                messages = null;
+            }
+            catalogues.set(file, messages);
+        }
+        return catalogues.get(file);
+    };
     return {
         readDoc: readRepoFile,
         listFolder: listRepoFolder,
-        messages,
+        messages: messagesIn(MESSAGES_PATH),
+        messagesIn,
         routes: appRoutes(listRepoFolder(`${APP_DIR}/`)),
         generated: (name) => {
             try {
@@ -719,9 +877,9 @@ function repoIo() {
     };
 }
 
-/** A sidebar label with its `{{ui:…}}` tokens resolved, as plain text. */
-function sidebarLabel(io) {
-    return (text) => resolveUiTokens(text, io.messages, [], (v) => v);
+/** A sidebar label with its `{{ui:…}}` tokens resolved, as plain text, in the language it is shown in. */
+function sidebarLabel(io, site) {
+    return (text, locale) => resolveUiTokens(text, locale ? io.messagesIn(site.translations[locale].messages) : io.messages, [], (v) => v);
 }
 
 /** Each site's manifest, read from disk. */
@@ -773,11 +931,24 @@ function main() {
     );
     const { published, refusals: shared } = publishedAddresses(sites, io.listFolder);
     refusals.push(...shared);
+    for (const { site, manifest } of sites) {
+        refusals.push(...translationProblems(manifest, io.readDoc, io.listFolder, site).map((p) => `[${site.name}] ${p}`));
+    }
     if (refusals.length) {
         process.stderr.write(`docs site: refusing to publish\n  ${refusals.join('\n  ')}\n`);
         process.exit(1);
     }
-    const ctx = { published, kindOf: kindOnDisk, messages: io.messages, routes: io.routes, generated: io.generated };
+    const english = {
+        published,
+        kindOf: kindOnDisk,
+        messages: io.messages,
+        catalogue: MESSAGES_PATH,
+        routes: io.routes,
+        generated: io.generated,
+    };
+    /** What a page is rewritten with: a translation's labels come from its own catalogue. */
+    const ctxIn = (translation) =>
+        translation ? { ...english, messages: io.messagesIn(translation.messages), catalogue: translation.messages } : english;
 
     // Everything is staged in memory first, so a page that cannot be built
     // leaves the previous staging untouched rather than half-replaced.
@@ -787,17 +958,28 @@ function main() {
     for (const { site, manifest } of sites) {
         const pages = new Map();
         const manifestRel = path.relative(REPO_ROOT, manifestPath(site));
-        for (const label of manifest.sections.flatMap((s) => [s.group, s.label]).filter(Boolean)) {
+        const labels = manifest.sections.flatMap((s) => [
+            { in: null, texts: [s.group, s.label] },
+            ...Object.entries(s.translations ?? {}).map(([locale, t]) => ({ in: site.translations[locale], texts: [t.group, t.label] })),
+        ]);
+        for (const { in: translation, texts } of labels) {
+            const ctx = ctxIn(translation);
             const labelProblems = [];
-            resolveUiTokens(label, io.messages, labelProblems, (v) => v);
+            for (const text of texts.filter(Boolean)) resolveUiTokens(text, ctx.messages, labelProblems, (v) => v, ctx.catalogue);
             problems.push(...labelProblems.map((p) => `${manifestRel}: ${p}`));
         }
         const docs = manifestDocs(manifest, io.listFolder, site);
         for (const doc of docs) {
             // A developer can edit the doc a page came from; a reader of the
             // help site is not offered the repository.
-            const extra = site.name === 'developers' ? { editUrl: `${GITHUB}/edit/main/${doc}` } : {};
-            const page = stagePage(io.readDoc(doc), doc, ctx, extra);
+            const translation = translationOf(doc)?.translation;
+            const extra = {
+                ...(site.name === 'developers' ? { editUrl: `${GITHUB}/edit/main/${doc}` } : {}),
+                // The site has one description, in English; a translated page
+                // carries its own language's.
+                ...(translation ? { description: translation.description } : {}),
+            };
+            const page = stagePage(io.readDoc(doc), doc, ctxIn(translation), extra);
             problems.push(...page.problems.map((p) => `${doc}: ${p}`));
             // Checked again AFTER labels are resolved: the source passed, but a
             // label printed into it is text the policy has not seen yet.
@@ -809,11 +991,18 @@ function main() {
         }
         // A site's landing page links to docs by their repo paths, so it goes
         // through the same rewrite and fails the same way if it points at a
-        // page that is not published.
-        const landingRel = landingPage(site);
-        const landing = transformMarkdown(io.readDoc(landingRel), landingRel, ctx);
-        problems.push(...landingPageRefusals(landing, landingRel));
-        pages.set('index.md', landing.text);
+        // page that is not published. Each language has one of its own.
+        for (const locale of [undefined, ...Object.keys(site.translations)]) {
+            const landingRel = landingPage(site, locale);
+            const source = io.readDoc(landingRel);
+            if (source === null) {
+                problems.push(`${landingRel}: does not exist`);
+                continue;
+            }
+            const landing = transformMarkdown(source, landingRel, ctxIn(locale && site.translations[locale]));
+            problems.push(...landingPageRefusals(landing, landingRel));
+            pages.set(locale ? `${locale}/index.md` : 'index.md', landing.text);
+        }
         staged.set(site, { pages, count: docs.length });
     }
     if (problems.length) {
@@ -829,7 +1018,7 @@ function main() {
             fs.mkdirSync(path.dirname(dest), { recursive: true });
             fs.writeFileSync(dest, page);
         }
-        process.stdout.write(`docs site: staged ${count} docs + landing page for the ${site.name} site into ${path.relative(REPO_ROOT, dir)}\n`);
+        process.stdout.write(`docs site: staged ${count} docs + landing page${Object.keys(site.translations).length ? 's' : ''} for the ${site.name} site into ${path.relative(REPO_ROOT, dir)}\n`);
     }
     if (warnings.length) process.stdout.write(`docs site: ${warnings.length} warning(s)\n  ${warnings.join('\n  ')}\n`);
 }
@@ -847,6 +1036,7 @@ module.exports = {
     expandGenerated,
     expandSections,
     forbiddenContentIn,
+    landingPage,
     landingPageRefusals,
     manifestDocs,
     neverPublishReason,
@@ -863,6 +1053,10 @@ module.exports = {
     splitTitle,
     stagePage,
     transformMarkdown,
+    translatedDocs,
+    translationOf,
+    translationProblems,
+    uiKeysIn,
     uiLabel,
 };
 

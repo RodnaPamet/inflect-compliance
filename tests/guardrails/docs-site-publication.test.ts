@@ -101,6 +101,21 @@ describe('docs site — the published set', () => {
     });
 
     /*
+     * The guides published in two languages say the same thing. A person
+     * changes the English guide with the screen it describes, and nothing else
+     * would tell them its translation now describes the old one. Each failure
+     * names the file to open. This compares two docs, never the message
+     * catalogue, so a label renamed in the app does not reach it.
+     */
+    it('publishes every guide of a translated section in both languages, each naming the same labels', () => {
+        const users = sites.find((s) => s.site.name === 'users')!;
+        const pairs = stage.translatedDocs(users.manifest, listFolder, users.site);
+        expect(pairs.length).toBeGreaterThan(0);
+        expect(pairs.filter((p) => read(p.doc) === null).map((p) => `${p.source} has no translation at ${p.doc}`)).toEqual([]);
+        expect(stage.translationProblems(users.manifest, read, listFolder, users.site)).toEqual([]);
+    });
+
+    /*
      * Deliberately NOT checked here: that every `{{ui:…}}` label resolves and
      * every guide's `route:` matches a page. Both are prose describing the
      * app, and this file runs in Ratchets on every pull request — checking
@@ -170,8 +185,10 @@ describe('docs site — the landing pages', () => {
         },
     };
 
-    it.each(Object.values(stage.SITES).map((s) => [s.name]))('the %s landing page links only to published pages, the repository, or anchors', (name) => {
-        const rel = `site/${name}/index.md`;
+    const landingPages = Object.values(stage.SITES).flatMap((s) =>
+        [undefined, ...Object.keys(s.translations)].map((locale) => [stage.landingPage(s, locale)]),
+    );
+    it.each(landingPages)('%s links only to published pages, the repository, or anchors', (rel) => {
         const landing = read(rel);
         expect(landing).not.toBeNull();
         const { text, missing } = stage.transformMarkdown(landing as string, rel, ctx);
