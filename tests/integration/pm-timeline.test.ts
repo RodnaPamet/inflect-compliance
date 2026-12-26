@@ -245,7 +245,7 @@ describeFn('the PM timeline', () => {
             expect(await reason(getWorkItemTimeline(as('boris', 'GUEST'), { projectId }))).toMatch(/^403/);
             expect(await reason(getWorkItemTimeline(as('boris', null), { projectId }))).toMatch(/^403/);
             expect(await prisma.auditLog.count({ where: { tenantId: A, action: 'AUTHZ_DENIED', userId: users.boris } })).toBeGreaterThanOrEqual(2);
-            // A guest once they hold the read key (Islestone's 8.4): a grant of no project, so no item and no relation.
+            // A guest's context that no listed request made (8.4f) sees no project whatever keys it holds, so no item and no relation.
             const guest = { ...as('boris', 'GUEST'), appPermissions: as('boris', 'VIEWER').appPermissions };
             expect(await getWorkItemTimeline(guest, { projectId })).toMatchObject({ rows: [], edges: [], projects: [], hiddenDependencies: 0 });
             expect(await getWorkItemTimeline(as('ownerB', 'OWNER', 'OWNER', B), { projectId })).toMatchObject({ rows: [], edges: [], projects: [], milestones: [], hiddenDependencies: 0 });

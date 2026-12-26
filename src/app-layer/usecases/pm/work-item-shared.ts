@@ -132,9 +132,11 @@ export async function toWorkItemListDtos(db: PrismaTx, ctx: RequestContext, rows
 /**
  * The rows with the agent each is handed to: its name in the register and where
  * its live session stands (6.3b). Two reads for the page, and none when no row
- * of it has an agent.
+ * of it has an agent. A guest (8.4f) is answered no agent, no cycle and no goal of
+ * an item: the lists those stand in are closed to them.
  */
 export async function withDelegates(db: PrismaTx, ctx: RequestContext, rows: readonly WorkItemListRow[]): Promise<Array<WorkItemDto & { delegate: DelegateGlance | null }>> {
+    if (ctx.projectGuest) return rows.map((r) => ({ ...toWorkItemDto(r), cycleId: null, goalId: null, delegate: null }));
     const delegated = rows.filter((r) => r.delegateAgentId !== null);
     if (delegated.length === 0) return rows.map((r) => ({ ...toWorkItemDto(r), delegate: null }));
     const names = await readModuleAgentNames(db, ctx, delegated.map((r) => r.delegateAgentId!));

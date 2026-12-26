@@ -58,6 +58,7 @@ import { logger } from '@/lib/observability/logger';
 import { hashForLookup } from '@/lib/security/encryption';
 import { hashEmailForLog } from '@/lib/auth/security-events';
 import { readPersonReach } from '@/lib/auth/membership-agreement';
+import { CONFINED_ROLES } from '@/lib/roles';
 import { scimRoleForEdition } from '@/lib/scim/edition-role';
 import { parseScimEqFilter } from '@/lib/scim/filter';
 import { ScimForbiddenError, type ScimContext } from '@/lib/scim/auth';
@@ -342,9 +343,9 @@ function sentName(input: ScimCreateUserInput): string | undefined {
 
 /**
  * The membership that already ties this account to the workspace's own
- * organization: an ACTIVE one in another of its live workspaces. The two
- * roles held by a person from outside it (a client, an External auditor)
- * tie nobody. The one that records the person's own joining comes first, so
+ * organization: an ACTIVE one in another of its live workspaces. The
+ * roles held by a person from outside it (a client, an External auditor, a
+ * project's guest) tie nobody. The one that records the person's own joining comes first, so
  * the new membership can carry that record over.
  */
 async function findOrganizationTie(tenantId: string, userId: string): Promise<{ acceptedAt: Date | null } | null> {
@@ -355,7 +356,7 @@ async function findOrganizationTie(tenantId: string, userId: string): Promise<{ 
             userId,
             tenantId: { not: tenantId },
             status: 'ACTIVE',
-            role: { notIn: ['CLIENT', 'EXTERNAL_AUDITOR'] },
+            role: { notIn: [...CONFINED_ROLES] },
             tenant: { organizationId: tenant.organizationId, deletedAt: null },
         },
         orderBy: { acceptedAt: { sort: 'asc', nulls: 'last' } },
