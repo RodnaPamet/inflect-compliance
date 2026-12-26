@@ -19,7 +19,7 @@
  * To open one to agents: move its name to `MCP_MODULE_READ_TOOL_NAMES` and its
  * definition to the module's list of agent tools, and decide the scope a key
  * needs for it. The scopes these tools name (`pm_analytics`, `pm_pages`,
- * `pm_cycles`, `pm_schedule`) are ones no key can be given.
+ * `pm_cycles`, `pm_schedule`, `pm_lists`) are ones no key can be given.
  */
 import { isPersonContext } from '@/app-layer/request-context-kind';
 import type { RequestContext } from '@/app-layer/types';

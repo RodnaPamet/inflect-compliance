@@ -32,19 +32,21 @@ export interface SavedViewsMenuProps {
     onApply: (view: SavedViewData) => void;
     activeViewId: string | null;
     onActiveChange: (id: string | null) => void;
+    /** Opened to save the state it opens with: a list the assistant showed (7.3). */
+    startSaving?: boolean;
 }
 
 type Dialog = { mode: 'create' } | { mode: 'rename'; view: SavedViewData } | null;
 
-export function SavedViewsMenu({ projectId, affordances, snapshot, onApply, activeViewId, onActiveChange }: SavedViewsMenuProps) {
+export function SavedViewsMenu({ projectId, affordances, snapshot, onApply, activeViewId, onActiveChange, startSaving = false }: SavedViewsMenuProps) {
     const tViews = useTranslations('modules.pm.views');
     const saved = useSavedViews(projectId);
-    const [dialog, setDialog] = useState<Dialog>(null);
+    const canSave = affordances.savePersonal || affordances.saveShared;
+    const [dialog, setDialog] = useState<Dialog>(startSaving && canSave ? { mode: 'create' } : null);
     const [name, setName] = useState('');
     const [shared, setShared] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const active = saved.views.find((v) => v.id === activeViewId) ?? null;
-    const canSave = affordances.savePersonal || affordances.saveShared;
     const canChange = !!active && active.mine && (active.visibility === 'PERSONAL' || affordances.saveShared);
     const canDelete = !!active && (canChange || (active.visibility === 'SHARED' && affordances.moderate));
 

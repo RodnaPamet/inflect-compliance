@@ -35170,6 +35170,7 @@
           "pm_search_pages": "Searching the pages",
           "pm_get_page": "Reading a page",
           "pm_explain_dates": "Working out what holds it up",
+          "pm_show_list": "Putting the list together",
           "pm_propose_work_item": "Proposing a work item",
           "pm_propose_work_item_change": "Proposing a change to a work item",
           "pm_propose_assignment": "Proposing an assignee",
@@ -35188,6 +35189,88 @@
           "goal": "Open this goal",
           "initiative": "Open this initiative",
           "forecastList": "Open these work items"
+        },
+        "list": {
+          "label": "The list you asked for",
+          "loading": "Reading the list…",
+          "failed": "What this list is filtered by could not be shown. The link still opens it.",
+          "count": "{count, plural, one {# work item now} other {# work items now}}",
+          "filters": "Filters",
+          "search": "Search",
+          "gone": "not available",
+          "leftOut": "Left out, because the list has no filter for it:",
+          "open": "Open this list",
+          "save": "Save as a view",
+          "all": "all work items",
+          "or": "{list} or {last}",
+          "openWork": "open",
+          "words": "with the words “{words}”",
+          "lanes": "as a board {lanes}",
+          "filter": {
+            "stateCategory": "{names}",
+            "stateId": "with the state {names}",
+            "priority": "with the priority {names}",
+            "typeId": "of the type {names}",
+            "labelId": "labelled {names}",
+            "assigneeId": "assigned to {names}",
+            "projectId": "in the project {names}",
+            "cycleId": "in the cycle {names}",
+            "milestoneId": "in the milestone {names}",
+            "waitingOnId": "waiting on {names}",
+            "reviewerId": "to be reviewed by {names}",
+            "delegate": "handed to the agent {names}",
+            "goalId": "for the goal {names}",
+            "initiativeId": "in the initiative {names}",
+            "due": "{names}",
+            "field": "{field}: {names}"
+          },
+          "alone": {
+            "priority": {
+              "NONE": "without a priority"
+            },
+            "assigneeId": {
+              "none": "assigned to nobody"
+            },
+            "waitingOnId": {
+              "none": "waiting on nobody"
+            },
+            "delegate": {
+              "any": "handed to an agent",
+              "none": "not handed to an agent"
+            },
+            "cycleId": {
+              "current": "in the current cycle",
+              "none": "in no cycle"
+            },
+            "milestoneId": {
+              "none": "in no milestone"
+            },
+            "due": {
+              "overdue": "overdue",
+              "next7d": "due in the next 7 days"
+            }
+          },
+          "layout": {
+            "list": "as a list",
+            "board": "as a board",
+            "timeline": "as a timeline",
+            "calendar": "as a calendar"
+          },
+          "sort": {
+            "manual": "in the manual order",
+            "updated": "the last changed first",
+            "created": "the newest first",
+            "due": "the soonest due first",
+            "priority": "the most urgent first",
+            "key": "in the order of their keys",
+            "field": "sorted by {field}"
+          },
+          "notes": {
+            "WEEK": "There is no filter for a calendar week. This shows the next 7 days.",
+            "DUE_IS_OPEN": "A filter by due date finds open work only, so nothing done or cancelled is here.",
+            "ARCHIVED": "The work of an archived project is not listed.",
+            "ORDER_IN_LIST": "The order shows when you switch to the list layout."
+          }
         },
         "suggestions": {
           "label": "Suggested changes",

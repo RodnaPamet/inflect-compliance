@@ -507,7 +507,9 @@ async function runGoverned(
     let { answer, by } = await produce(question, contextBlock, history, access);
 
     // Guard the outbound message before it leaves the boundary.
-    assertGuardAllowed(await guardEgress(ctx, { message: answer.message }, { source: 'assistant:outbound' }));
+    // With it what a list left out (roadmap 7.3): the model's words too, shown below the answer as they are.
+    const leftOut = by.moduleReads.flatMap((read) => read.shown?.leftOut ?? []);
+    assertGuardAllowed(await guardEgress(ctx, { message: answer.message, ...(leftOut.length > 0 ? { leftOut } : {}) }, { source: 'assistant:outbound' }));
 
     // ── GUIDANCE MUST STAY INSIDE THE REAL IA (#3845) ──
     //

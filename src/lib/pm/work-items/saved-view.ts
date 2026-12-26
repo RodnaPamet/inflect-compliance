@@ -18,17 +18,12 @@
 import { z } from 'zod';
 
 import { isListOrder, LIST_SORTS } from './list-sorts';
+import { FIELD_LANE, VIEW_FILTER_KEYS, VIEW_FILTER_LIMITS, VIEW_LANES } from './view-keys';
 
-/** The filter keys a view stores: the work-item filters (`filter-defs.ts`) or a field's `cf.<fieldId>`. */
-export const VIEW_FILTER_KEYS = ['stateCategory', 'stateId', 'priority', 'typeId', 'labelId', 'assigneeId', 'projectId', 'cycleId', 'milestoneId', 'waitingOnId', 'reviewerId', 'delegate', 'goalId', 'initiativeId', 'due'] as const;
+export { VIEW_FILTER_KEYS, VIEW_LANES };
 
 /** The named list orders a view stores (the list route's `order`); a field's `cf:<fieldId>` is accepted too. */
 export const VIEW_ORDERS = LIST_SORTS;
-
-/** The board's lanes a view stores (`LANE_BY_VALUES`, `board/board-model.ts`); a field's `cf:<fieldId>` too (A5c3). */
-export const VIEW_LANES = ['none', 'assignee', 'priority', 'type', 'label', 'project', 'cycle', 'milestone', 'waitingOn'] as const;
-
-const FIELD_LANE = /^cf:[A-Za-z0-9_-]{1,64}$/;
 
 /** The layouts a view stores: every one the database's `ViewLayout` holds. */
 export const SAVED_VIEW_LAYOUTS = ['LIST', 'BOARD', 'TIMELINE', 'CALENDAR'] as const;
@@ -59,14 +54,14 @@ export const FilterKey = z
 
 /** The filter system's state: key → selected values. */
 export const SavedViewFiltersSchema = z
-    .record(FilterKey, z.array(z.string().min(1).max(64)).max(100))
-    .refine((r) => Object.keys(r).length <= 30, 'At most 30 filters.');
+    .record(FilterKey, z.array(z.string().min(1).max(VIEW_FILTER_LIMITS.valueLength)).max(VIEW_FILTER_LIMITS.values))
+    .refine((r) => Object.keys(r).length <= VIEW_FILTER_LIMITS.filters, 'At most 30 filters.');
 
 export const PmSavedViewConfigSchema = z
     .object({
         filters: SavedViewFiltersSchema.default({}),
         /** The search text. */
-        q: z.string().max(200).optional(),
+        q: z.string().max(VIEW_FILTER_LIMITS.words).optional(),
         sort: z
             .string()
             .max(70)

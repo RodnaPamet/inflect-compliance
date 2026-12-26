@@ -583,6 +583,7 @@ const ROUTES_BY_KEY: Readonly<Record<string, readonly string[]>> = {
         'GET work-items/calendar',
         'GET work-items/refs',
         'GET work-items/rows',
+        'GET work-items/shown-list',
         'GET work-items/timeline',
     ],
     'pm_workload.manage': [

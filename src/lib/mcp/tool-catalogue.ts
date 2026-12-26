@@ -96,7 +96,7 @@ export const MCP_OWN_RECORD_TOOL_NAMES: readonly string[] = ['pm_list_delegated_
  * module's, and is recorded and drawn as such.
  */
 export const MCP_MODULE_PERSON_TOOL_NAMES = {
-    PM: ['pm_get_analytics', 'pm_get_cycle_progress', 'pm_get_forecast', 'pm_search_pages', 'pm_get_page', 'pm_explain_dates'],
+    PM: ['pm_get_analytics', 'pm_get_cycle_progress', 'pm_get_forecast', 'pm_search_pages', 'pm_get_page', 'pm_explain_dates', 'pm_show_list'],
 } as const satisfies Readonly<Partial<Record<keyof typeof MCP_MODULE_READ_TOOL_NAMES, readonly string[]>>>;
 
 const MODULE_PERSON_TOOL_NAMES: Readonly<Partial<Record<string, readonly string[]>>> = MCP_MODULE_PERSON_TOOL_NAMES;
