@@ -51,6 +51,7 @@ import type { FirstStepsData } from '@/lib/pm/first-steps/types';
 import { QUESTION_ORDER } from '@/lib/pm/work-items/list-sorts';
 import type { WorkItemRow } from '@/lib/pm/work-items/types';
 
+import { SendFeedback } from '../feedback/SendFeedback';
 import type { WorkItemListFilters } from './data/list-filters';
 import { useWorkConfig } from './data/use-work-config';
 import { RecentMatchesNote } from './RecentMatchesNote';
@@ -102,6 +103,8 @@ export interface MyWorkViewProps {
      * refuses, so the module's home links its section (decision 822).
      */
     settingsHref?: string;
+    /** The form "Send feedback" opens (9.1); absent, no button. */
+    feedbackHref?: string;
     /** The workspace's first steps for this person (8.2); absent once they are past them. */
     firstSteps?: FirstStepsData | null;
     /** For the first steps' project dialog: the module's Teams settings, for a holder of `pm_admin.view`. */
@@ -119,7 +122,7 @@ export function MyWorkView(props: MyWorkViewProps) {
     );
 }
 
-function MyWorkBody({ userId, title, description, showWorkload, settingsHref, firstSteps, teamsHref, offerInitiative, filterDefs }: MyWorkViewProps & { filterDefs: ReturnType<typeof useWorkItemFilterContext>['filterDefs'] }) {
+function MyWorkBody({ userId, title, description, showWorkload, settingsHref, feedbackHref, firstSteps, teamsHref, offerInitiative, filterDefs }: MyWorkViewProps & { filterDefs: ReturnType<typeof useWorkItemFilterContext>['filterDefs'] }) {
     const tMyWork = useTranslations('modules.pm.workItems');
     const { affordances: can, projects } = useWorkConfig();
     const router = useRouter();
@@ -146,8 +149,9 @@ function MyWorkBody({ userId, title, description, showWorkload, settingsHref, fi
                 title,
                 description,
                 actions:
-                    can.create || settingsHref ? (
+                    can.create || settingsHref || feedbackHref ? (
                         <div className="flex flex-wrap items-center gap-tight">
+                            {feedbackHref && <SendFeedback href={feedbackHref} />}
                             {settingsHref && (
                                 <Link id="pm-settings-link" href={settingsHref} className={buttonVariants({ variant: 'secondary' })}>
                                     <Settings className="size-4" aria-hidden />
