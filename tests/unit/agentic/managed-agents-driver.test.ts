@@ -242,8 +242,8 @@ jest.mock('@/lib/mcp/tools/registry', () => ({
                 : {}),
         })),
     ),
-    unmountedReadTools: jest.fn(() => []),
-    withheldReadToolNames: jest.fn(() => []),
+    unmountedTools: jest.fn(() => []),
+    withheldToolNames: jest.fn(() => []),
     runReadTool: jest.fn(async (_inv: unknown, name: string, args: unknown) => {
         if (mockKilled()) {
             const { forbidden } = jest.requireActual('@/lib/errors/types');
