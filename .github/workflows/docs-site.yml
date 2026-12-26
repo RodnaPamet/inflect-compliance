@@ -9,9 +9,9 @@
 #  owner kept off the sites or carries a production coordinate, and keeps
 #  docs/user/ on the user site alone. See docs/docs-site.md.
 #
-#  BUILD runs on every pull request that touches the docs, the site, the
-#  English message catalogue, src/ or the reference generator, so a broken
-#  page, a refused doc, a label that no longer exists or a guide whose page was
+#  BUILD runs on every pull request that touches the docs, the site, either
+#  message catalogue (English, or Bulgarian for the translated guides), src/ or
+#  the reference generator, so a broken page, a refused doc, a label that no longer exists or a guide whose page was
 #  removed fails the PR that caused it. It first generates the reference pages
 #  (roles, page inventory, page actions, refusal codes) from the code. This is not a required check: a label rename shows red here
 #  without blocking the merge. The publication policy — what may be published
@@ -34,10 +34,11 @@ on:
       - 'site/**'
       - 'CONTRIBUTING.md'
       # The build reads these too: `{{ui:…}}` labels come from the message
-      # catalogue, a guide's `route:` must match a page under src/app/, and
-      # the reference pages are generated from the permission code, the
+      # catalogue of the page's language, a guide's `route:` must match a
+      # page under src/app/, and the reference pages are generated from the permission code, the
       # error classes, the sidebar and every page's API calls.
       - 'messages/en.json'
+      - 'messages/bg.json'
       - 'src/**'
       - 'prisma/schema/enums.prisma'
       - 'scripts/docs-reference/**'
@@ -53,10 +54,11 @@ on:
       - 'site/**'
       - 'CONTRIBUTING.md'
       # The build reads these too: `{{ui:…}}` labels come from the message
-      # catalogue, a guide's `route:` must match a page under src/app/, and
-      # the reference pages are generated from the permission code, the
+      # catalogue of the page's language, a guide's `route:` must match a
+      # page under src/app/, and the reference pages are generated from the permission code, the
       # error classes, the sidebar and every page's API calls.
       - 'messages/en.json'
+      - 'messages/bg.json'
       - 'src/**'
       - 'prisma/schema/enums.prisma'
       - 'scripts/docs-reference/**'
