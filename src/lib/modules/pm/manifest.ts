@@ -228,6 +228,7 @@ export const PM_MANIFEST: GrantedModuleManifest = {
         'pm/search/related',
         'pm/status-reports/[reportId]',
         'pm/status-reports/[reportId]/correct',
+        'pm/status-reports/[reportId]/draft-text',
         'pm/status-reports/[reportId]/figures',
         'pm/status-reports/[reportId]/file',
         'pm/status-reports/[reportId]/pdf',
