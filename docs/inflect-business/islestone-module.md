@@ -8492,6 +8492,50 @@ As built (f4, imports say what they leave out, and can be made afresh after an u
   `import-csv-plan`, `import-chain` and `import-jira-reader` under `tests/unit/pm/`, `tests/rendered/pm-import.test.tsx`, and
   the plan check "imports: what an undo's items were worked on".
 
+As built (H8, load, service levels and evidence), 2026-12-26:
+
+- **Four load scripts beside the Platform's** (`tests/load/pm-list.js`, `pm-board.js`, `pm-search.js`, `pm-writes.js`,
+  what they share in `tests/load/lib/pm.js`): ten people at once over the scale seed, which they only read but for
+  the items `pm-writes.js` makes. A limit is the budget of `scripts/pm-perf/budgets.json` with its own quarter of
+  tolerance, read when the script starts, so H2's gates are written once. An answer counts only when it holds what
+  was asked for. They refuse a host that is not this machine unless it is named twice, and know no account but the
+  seed's. `tests/unit/pm/load-scripts.test.ts` holds all of that without k6.
+- **They run every night** after the one-person run, a minute each, in the job `PM latency` of `PM perf`. A slow answer
+  is a warning, because a shared runner is not a measure for ten people; a wrong one fails.
+- **The nightly file search measured nothing.** With `PM_FILES` closed the route answers none without searching, and
+  the harness took any list for an answer. The job opens the switch now, and `run.mjs` demands a row of both
+  searches, of the webhook's log and of the request queue.
+- **SLO 8** in [slos.md](../slos.md): the times, what measures each, and what nothing measures.
+- **The restore drill looks at the module's records.** It compared tables, policies, grants and triggers of every schema
+  already. Now each table of `pm` that says when a row was made, and holds one from before the backup, must hold one in
+  the copy (`check_module` in `deploy/restore-drill/remote.sh`). 24 of the 118 tables have no such column: they
+  are compared by name.
+- **A purge can be shown.** `VM check` has `workspace-purge`: how many deleted workspaces are past their 90 days, and
+  every table of the module that still holds a row of one. `tests/integration/pm-workspace-purge.test.ts` fills
+  the module with the canary's workspace, purges it, finds no row in any table the catalogue names, and runs the
+  check's own two statements before and after. What to keep is in [data-retention.md](../data-retention.md),
+  "Proof of a purge".
+- **Measured here on the 10,000-item seed**: a virtual machine with 4 cores and 16 GB that three other builds kept busy
+  (load 9 to 15). What does not depend on that first:
+
+| What | Result |
+|---|---|
+| Pages of the database each read touches (`test:pm-perf`, 163 reads) | 160 within their budget; two over it are held at a figure of their own (My Work's "to review" 1,084 of 200, the names of 100 items 562 of 420). The third, the age of started items, read 2,140 of 2,000 just after the load's 109 new items, and 1,224 without them and after a vacuum |
+| Restore of the 1 GB database from a 119 MB dump, by the drill's own functions | 58 s with one core and 1 GB; every check passed: 629 tables, 118 of the module, 2,053 policies, 366 triggers, 48 module tables with old rows. With one table emptied and another dropped in the copy, it failed and named both |
+| Purge of one workspace of 10,000 items | 549,236 rows in 64 tables of the module, under 20 s. `workspace-purge` named 64 tables before it (exit 1) and none after (exit 0) |
+| Making the seed | 187 s |
+
+- **Times, from a development server on that machine**, which compiles and renders on one thread: they show that the
+  scripts work, and are not to be held against a budget. One person, p95 of 10 to 12: the four lists 136 to 205 ms, a
+  column 123, search 175, files 159, the four writes 284 to 466. Ten people, p95 over a minute: lists 0.75 to 0.96 s, search
+  1.9 s, writes 2.4 to 5.5 s, a column 10 s, because ten board pages were being rendered in front of it, each a
+  second of that one thread. Every check held. An item's sheet (five reads together) and My Work (its page and
+  six) took 1.3 and 2.3 s for one person there; what they read of the database is within the figures held. The
+  built app's times come from the nightly run.
+- **No read was found over its budget of database pages** but the two that were known.
+- **Not measured**: the built app, 100,000 items, how many customers the server carries. Nobody has said yet how
+  many it must.
+
 ### Retirement of Islestone
 
 1. **The freeze** (decision 801): after 5.4b, 5.5b and the imports
