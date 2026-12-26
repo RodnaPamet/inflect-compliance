@@ -553,6 +553,7 @@ const EXEMPT: Record<string, string> = {
     copyTemplatesInTx: IN_TX,
     acceptedFileRetentionInTx: IN_TX,
     replacedFileRetentionInTx: IN_TX,
+    heldPeriodInTx: IN_TX,
     countChecklistItemThreads: IN_TX,
     commentRecipients: IN_TX,
     listClientPeople: `${NO_REQUEST}: the firm's Members page`,
