@@ -13,8 +13,10 @@ on a run is `resolve.ts` beside it, and the evaluation format is
 working directory, so the production image must carry the directory: the
 `Dockerfile` copies it into the runtime stage, and
 `tests/guardrails/catalogue-reaches-production.test.ts` fails when a directory read
-that way is not copied (#4301). A tenant may also author its own skills inside the
-product, under the same rules; see [Tenant-authored skills](#tenant-authored-skills).
+that way is not copied (#4301). An Inflect Business module may ship skills of its
+own, in a directory of its own; see [A module's skills](#a-modules-skills). A tenant
+may also author its own skills inside the product, under the same rules; see
+[Tenant-authored skills](#tenant-authored-skills).
 
 ## The nine rules
 
@@ -161,6 +163,51 @@ change to the column once the row exists, including filling in a `NULL`. When a
 run resumes after a checkpoint, the skills it would mount are compared with the
 pin, and a mismatch (a deploy changed a skill mid-run) fails the run before
 anything reaches the model. The run detail page lists the pin.
+
+## A module's skills
+
+A granted module (CRM, ERP, PM) ships a skill by putting its directory into the
+module's own: `src/lib/modules/<module>/skills/<module>-<name>/`, with the
+`SKILL.md`, the evaluation set and the record this standard asks of every skill.
+There is nothing to register. The one loader, scan, resolver, gate and pin hold for
+it, `npm run skills:evaluate` and its workflow make its record, and the `Dockerfile`
+copies each module's directory (`src/lib/modules/agent-skills.ts`).
+
+- **The name says whose it is.** `pm-…` is PM's and lives in PM's directory; a skill
+  named for no module is the product's. One in the wrong directory is a load error,
+  so no two directories can ship one name.
+- **Only where the module is held.** Elsewhere the skill is on no list and in no
+  picker, a profile version that names it is refused when saved and when approved
+  (`SKILL_UNKNOWN`), and a run that would mount it is refused
+  (`SKILL_NOT_MOUNTABLE`); each says that the module is not held. A run holds the
+  modules of its workspace only when a person or a key started it, as with the
+  modules' tools, so one that an automation rule started mounts none.
+- **Named by a profile, not by a workflow.** A registered workflow runs in every
+  workspace, so it can declare no module's skill.
+- **Its name is taken.** No new tenant skill may have it, whichever modules the
+  workspace holds. A tenant skill that had the name before the module shipped its own
+  goes on mounting; one run cannot mount both.
+- **First the reader, then the user.** A container that does not have a skill yet
+  refuses a run that names it. That is safe, and it is seen for as long as two
+  releases run side by side.
+
+### A proposing tool behind a skill
+
+A module's proposal action may name the skill its tool stands behind (`behindSkill`,
+`src/lib/modules/agent-proposal-types.ts`, and the same in
+`src/lib/agentic/module-proposal-catalogue.ts`). While that skill's record does not
+pass, the tool is on no list, in no template, granted to no agent, offered by no
+engine and unknown at `/api/mcp`; a run whose agent was granted it earlier records
+`SKILL_NOT_EVALUATED`. Committing the passing record opens it, and changing the
+skill's text closes it again until there is a new one. The gate is of the tool, not
+of the run: an open tool may also be used by an agent that does not mount the skill,
+as an agent at `/api/mcp` never does.
+
+`offered: false` on the same action is the other way to keep a tool closed, and each
+closes by itself: that one waits for a release, whatever the record says, and this one
+for evidence. The skill lists the tool in `metadata.tools`, and
+`tests/unit/agentic/module-skills.test.ts` holds that it is shipped, is its own
+module's and does.
 
 ## Who may author skills
 

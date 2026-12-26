@@ -33,6 +33,14 @@
  * tenant skill that takes a repository skill's name is refused rather than
  * mounted beside it, because the runtime mounts a name once and a specialist
  * narrows the parent's skills by name.
+ *
+ * A MODULE'S SKILLS (Islestone module 6.6e, `src/lib/modules/agent-skills.ts`)
+ * are repository skills that a workspace has only while it holds the module.
+ * Whoever asks says which modules are held (`RequestContext.heldModules`), and
+ * whoever does not say holds none: a workflow of the product, which runs in
+ * every workspace, can therefore declare no module's skill. Each module's
+ * directory is read when one of its skills is first asked for, so a fault there
+ * stops nothing else.
  */
 import {
     loadSkillCorpus,
@@ -45,6 +53,8 @@ import {
     type SkillCorpus,
 } from './index';
 import { canonicalJson } from '@/lib/canonical-json';
+import { MODULE_SKILL_DIRECTORIES, moduleOfSkill } from '@/lib/modules/agent-skills';
+import { GRANTED_MODULES, type GrantedModuleId } from '@/lib/modules/gate';
 
 import {
     checkSkillMountable,
@@ -70,18 +80,33 @@ export interface ResolvedSkillDocument {
     readonly instructions: string;
 }
 
-/** Cached: the corpus is read-only files, and re-reading per run buys nothing. */
-let corpus: SkillCorpus | null = null;
+/** The modules a workspace holds, as a request's or a run's context names them. */
+export type HeldModules = readonly GrantedModuleId[] | null | undefined;
+
+/** Cached: a corpus is read-only files, and re-reading per run buys nothing. The product's own is under `null`. */
+const corpora = new Map<GrantedModuleId | null, SkillCorpus>();
 /** Cached per skill name, for the same reason. */
 const verdicts = new Map<string, MountVerdict>();
 
-function shippedCorpus(): SkillCorpus {
-    if (!corpus) corpus = loadSkillCorpus();
-    return corpus;
+function corpusOf(owner: GrantedModuleId | null): SkillCorpus {
+    let c = corpora.get(owner);
+    if (!c) corpora.set(owner, (c = owner === null ? loadSkillCorpus() : loadSkillCorpus(MODULE_SKILL_DIRECTORIES[owner])));
+    return c;
+}
+
+/** What a workspace could be taught: the product's skills, then those of each module it holds. */
+export function shippedCorpus(held?: HeldModules): SkillCorpus {
+    const parts = [corpusOf(null), ...GRANTED_MODULES.filter((m) => held?.includes(m)).map(corpusOf)];
+    return { skills: parts.flatMap((c) => c.skills), refused: parts.flatMap((c) => c.refused) };
 }
 
 /** The loaded skill of this name, or a refusal naming why it cannot be had. */
-function lookup(c: SkillCorpus, name: string, unknownReason: string): LoadedSkill {
+function lookup(held: HeldModules, name: string, unknownReason: string): LoadedSkill {
+    const owner = moduleOfSkill(name);
+    if (owner !== null && !held?.includes(owner)) {
+        throw new SkillLoadError(name, `belongs to the ${owner} module, which this workspace, or whoever started the run, does not hold`);
+    }
+    const c = corpusOf(owner);
     const skill = c.skills.find((s) => s.name === name);
     if (skill) return skill;
     const refused = c.refused.find((r) => r.name === name);
@@ -99,9 +124,24 @@ function verdictFor(skill: LoadedSkill): MountVerdict {
     return v;
 }
 
+/**
+ * Has a real model passed this shipped skill's evaluation, by the gate's own
+ * verdict? What opens a module's proposing tool that stands behind the skill
+ * (`src/lib/mcp/mount-gated-tools.ts`). A skill that cannot be read is no
+ * evidence: it answers no rather than take every catalogue of tools down.
+ */
+export function shippedSkillPasses(name: string): boolean {
+    try {
+        const skill = corpusOf(moduleOfSkill(name)).skills.find((s) => s.name === name);
+        return skill !== undefined && verdictFor(skill).ok;
+    } catch {
+        return false;
+    }
+}
+
 /** A skill a run may mount, with its pin — or a refusal naming why not. */
-function mountable(c: SkillCorpus, name: string, unknownReason: string): { skill: LoadedSkill; pin: MountedSkillPin } {
-    const skill = lookup(c, name, unknownReason);
+function mountable(held: HeldModules, name: string, unknownReason: string): { skill: LoadedSkill; pin: MountedSkillPin } {
+    const skill = lookup(held, name, unknownReason);
     const v = verdictFor(skill);
     if (!v.ok) throw new SkillNotMountableError(name, v.reason, v.detail);
     return { skill, pin: v.pin };
@@ -109,10 +149,9 @@ function mountable(c: SkillCorpus, name: string, unknownReason: string): { skill
 
 export function resolveSkillsFor(declared: readonly string[] | undefined): ResolvedSkillDocument[] {
     if (!declared || declared.length === 0) return [];
-    const c = shippedCorpus();
     const resolved: ResolvedSkillDocument[] = [];
     for (const name of declared) {
-        const { skill } = mountable(c, name, 'declared by a workflow definition but not in the shipped corpus');
+        const { skill } = mountable(null, name, 'declared by a workflow definition but not in the shipped corpus');
         resolved.push({ name: skill.name, description: skill.description, instructions: skill.instructions });
     }
     // The per-turn cost of THIS run's catalog, not the whole corpus's. A
@@ -129,8 +168,7 @@ export function resolveSkillsFor(declared: readonly string[] | undefined): Resol
  */
 export function resolveSkillPins(declared: readonly string[] | undefined): MountedSkillPin[] {
     resolveSkillsFor(declared);
-    const c = shippedCorpus();
-    return (declared ?? []).map((name) => mountable(c, name, 'declared by a workflow definition but not in the shipped corpus').pin);
+    return (declared ?? []).map((name) => mountable(null, name, 'declared by a workflow definition but not in the shipped corpus').pin);
 }
 
 /** What a run mounts and what its row pins, in the same order. */
@@ -154,19 +192,20 @@ function byName<T extends { readonly name: string }>(a: T, b: T): number {
  * be narrowed to the run's tenant and to versions naming this workflow;
  * `tenant-mount.ts` is the read that does both.
  *
- * Fails closed on every refusal `resolveSkillsFor` applies, on a tenant version
- * the gate refuses, on a tenant skill named like a repository skill, and on a
- * combined catalogue over budget.
+ * Fails closed on every refusal `resolveSkillsFor` applies, on a skill of a
+ * module that is not `held`, on a tenant version the gate refuses, on a tenant
+ * skill named like one of the product's own, and on a combined catalogue over
+ * budget.
  */
 export function resolveRunSkills(
     declared: readonly string[] | undefined,
     tenantVersions: readonly TenantSkillVersionForMount[],
+    held?: HeldModules,
 ): RunSkillMount {
-    const c = shippedCorpus();
     const documents: ResolvedSkillDocument[] = [];
     const pins: MountedSkillPin[] = [];
     for (const name of declared ?? []) {
-        const { skill, pin } = mountable(c, name, 'declared by a workflow definition but not in the shipped corpus');
+        const { skill, pin } = mountable(held, name, 'declared by a workflow definition but not in the shipped corpus');
         documents.push({ name: skill.name, description: skill.description, instructions: skill.instructions });
         pins.push(pin);
     }
@@ -192,9 +231,15 @@ export type TenantVersionMount =
     | { readonly ok: true; readonly document: ResolvedSkillDocument; readonly pin: MountedSkillPin }
     | { readonly ok: false; readonly error: SkillLoadError };
 
-/** A tenant skill named like a shipped skill: the runtime mounts a name once. */
+/**
+ * A tenant skill named like one of the product's own: the runtime mounts a name
+ * once. A MODULE's name is not refused here. No new skill can take it
+ * (`repositorySkillNames`), and one a workspace had before the module shipped its
+ * own goes on working: what the two share is a run that mounts both, and
+ * `resolveRunSkills` refuses that one.
+ */
 function tenantNameRefusal(name: string): SkillLoadError | null {
-    return repositorySkillNames().has(name)
+    return namesIn(corpusOf(null)).has(name)
         ? new SkillLoadError(name, 'a tenant skill may not take the name of a repository skill')
         : null;
 }
@@ -246,18 +291,23 @@ export function mountableTenantSkillLines(versions: readonly TenantSkillVersionF
     });
 }
 
-/**
- * Every name the shipped corpus holds, refused skills included: a tenant skill
- * may take none of them (the usecase refuses at creation; the resolver refuses
- * again, because a later deploy may add a repository skill of that name).
- */
-export function repositorySkillNames(): ReadonlySet<string> {
-    const c = shippedCorpus();
+function namesIn(c: SkillCorpus): ReadonlySet<string> {
     return new Set([...c.skills.map((s) => s.name), ...c.refused.map((r) => r.name)]);
 }
 
 /**
- * The catalogue-line fields of every MOUNTABLE repository skill, by name.
+ * Every name the product and its modules ship, refused skills included: a new
+ * tenant skill may take none of them, whichever modules the workspace holds
+ * (the usecase refuses at creation; for the product's own names the resolver
+ * refuses again, because a later deploy may add a repository skill of that name).
+ */
+export function repositorySkillNames(): ReadonlySet<string> {
+    return namesIn(shippedCorpus(GRANTED_MODULES));
+}
+
+/**
+ * The catalogue-line fields of every repository skill MOUNTABLE where these
+ * modules are held, by name.
  *
  * Mountable is what `mountable` asks of a run, from the same cache: the text
  * scan did not refuse the skill (it is in the corpus's `skills`, not its
@@ -272,8 +322,8 @@ export function repositorySkillNames(): ReadonlySet<string> {
  * a caller pricing a catalogue must not read that absence as "costs nothing to
  * mount". It costs a refusal.
  */
-export function repositorySkillCatalogue(): ReadonlyMap<string, { readonly name: string; readonly description: string }> {
-    const c = shippedCorpus();
+export function repositorySkillCatalogue(held?: HeldModules): ReadonlyMap<string, { readonly name: string; readonly description: string }> {
+    const c = shippedCorpus(held);
     return new Map(
         c.skills.filter((s) => verdictFor(s).ok).map((s) => [s.name, { name: s.name, description: s.description }]),
     );
@@ -281,7 +331,7 @@ export function repositorySkillCatalogue(): ReadonlyMap<string, { readonly name:
 
 /** Test seam: drop the cache so a suite can vary the corpus. */
 export function resetSkillCache(): void {
-    corpus = null;
+    corpora.clear();
     verdicts.clear();
 }
 
@@ -319,7 +369,7 @@ export function workflowCatalogs(
                 refused.push(name);
                 continue;
             }
-            declared.push(lookup(c, name, `declared by workflow "${d.key}" but not in the shipped corpus`));
+            declared.push(lookup(null, name, `declared by workflow "${d.key}" but not in the shipped corpus`));
         }
         // The tenant's approved skills that name this workflow pay the same
         // per-turn price as the repository's (#3680).
@@ -357,10 +407,9 @@ export function workflowsOverBudget(
  * the corpus as a whole: the corpus may hold more than any one prompt pays for.
  */
 export function assertWorkflowCatalogsWithinBudget(defs: readonly DeclaresSkills[]): void {
-    const c = shippedCorpus();
     for (const d of defs) {
         const declared: LoadedSkill[] = (d.skills ?? []).map((name) =>
-            lookup(c, name, `declared by workflow "${d.key}" but not in the shipped corpus`),
+            lookup(null, name, `declared by workflow "${d.key}" but not in the shipped corpus`),
         );
         assertCatalogWithinBudget(declared);
     }
@@ -373,9 +422,8 @@ export function assertWorkflowCatalogsWithinBudget(defs: readonly DeclaresSkills
  * failed run.
  */
 export function assertWorkflowSkillsMountable(defs: readonly DeclaresSkills[]): void {
-    const c = shippedCorpus();
     for (const d of defs) {
-        for (const name of d.skills ?? []) mountable(c, name, `declared by workflow "${d.key}" but not in the shipped corpus`);
+        for (const name of d.skills ?? []) mountable(null, name, `declared by workflow "${d.key}" but not in the shipped corpus`);
     }
 }
 
