@@ -278,7 +278,8 @@ function keyOf(n: ChangeNotice): string {
         case 'notification':
             return `${n.kind}:${n.userId}`;
         case 'page':
-            return `page:${n.op}:${n.pageId}`;
+            // A page that changes trees is told to both.
+            return `page:${n.op}:${n.pageId}:${n.projectId ?? ''}`;
         case 'workItem':
         case 'workItemOrder':
             return `${n.kind}:${n.id}`;
