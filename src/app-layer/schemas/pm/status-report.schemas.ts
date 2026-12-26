@@ -5,7 +5,7 @@
  */
 import { z } from 'zod';
 
-import { STATUS_REPORT_FREQUENCIES, STATUS_REPORT_NAME_MAX, STATUS_REPORT_SECTIONS, STATUS_REPORT_TEXT_MAX, STATUS_REPORTS_PAGE } from '@/lib/pm/status/report-types';
+import { STATUS_REPORT_DRAFTED_SECTIONS, STATUS_REPORT_FREQUENCIES, STATUS_REPORT_NAME_MAX, STATUS_REPORT_SECTIONS, STATUS_REPORT_TEXT_MAX, STATUS_REPORTS_PAGE } from '@/lib/pm/status/report-types';
 
 import { DateOnly } from './work-item.schemas';
 
@@ -40,13 +40,21 @@ export const ListStatusReportsQuerySchema = z
 export const DraftStatusReportSchema = z.object({ definitionId: Id, from: DateOnly, to: DateOnly }).strict();
 export type DraftStatusReportInput = z.infer<typeof DraftStatusReportSchema>;
 
+const AnswerId = z.string().min(1).max(100);
+
+/** Which answer a section's text comes from (7.4d); `null` says that the text is the person's own. */
+const DraftedFrom = z.object({ answerId: AnswerId, of: z.number().int().min(1).max(STATUS_REPORT_DRAFTED_SECTIONS.length), changed: z.boolean(), figuresReadAt: z.iso.datetime() }).strict();
+
 /** The texts that changed; a section left out keeps its own. */
 export const StatusReportTextsSchema = z
     .object({
         sections: z
-            .array(z.object({ key: Section, text: z.string().max(STATUS_REPORT_TEXT_MAX * 2).nullable() }).strict())
+            .array(z.object({ key: Section, text: z.string().max(STATUS_REPORT_TEXT_MAX * 2).nullable(), drafted: DraftedFrom.nullable().optional() }).strict())
             .min(1)
             .max(STATUS_REPORT_SECTIONS.length),
     })
     .strict();
 export type StatusReportTextsInput = z.infer<typeof StatusReportTextsSchema>;
+
+/** The draft a person takes back (7.4d), in the query: a DELETE carries no body. */
+export const TakeBackTextDraftSchema = z.object({ answer: AnswerId }).strict();
