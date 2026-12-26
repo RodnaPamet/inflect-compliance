@@ -9,7 +9,8 @@
  * request, then `applyTemplateChanges` removes the templates marked for
  * removal and uploads the chosen files, one at a time, and reports the names
  * of any that did not go through: the request is saved either way, and its
- * page offers the same section to try again.
+ * page offers the same section to try again. A large file is begun and then
+ * goes on by itself, whatever page is open.
  */
 import { useLocale, useTranslations } from 'next-intl';
 import { FileDown, Undo2, X } from 'lucide-react';
@@ -20,8 +21,9 @@ import { FormField } from '@/components/ui/form-field';
 import { FormSection } from '@/components/ui/form-section';
 import { type RequestTemplate } from '@/components/evidence-requests/RequestTemplateList';
 import { formatBytes } from '@/lib/format-bytes';
+import { goesInPieces, sendInPieces } from '@/lib/upload/any-size';
 
-import { REQUEST_TEMPLATE_CAP } from './RequestTemplatesSection';
+import { REQUEST_TEMPLATE_CAP, TEMPLATE_UPLOADS_ENDPOINT } from './RequestTemplatesSection';
 import { EVIDENCE_REQUESTS_ENDPOINT } from './request-types';
 
 export interface TemplateChanges {
@@ -38,17 +40,19 @@ export function hasTemplateChanges(c: TemplateChanges): boolean {
 }
 
 /**
- * Remove, then upload, one at a time. Returns the names of the files that did
- * not go through (a removal that failed names the template's file).
+ * Remove, then upload, one at a time. `failed` names the files that did not go
+ * through (a removal that failed names the template's file); `sending` says a
+ * large one is still on its way.
  */
 export async function applyTemplateChanges(
     apiUrl: (path: string) => string,
     requestId: string,
     changes: TemplateChanges,
     existing: readonly RequestTemplate[],
-): Promise<string[]> {
+): Promise<{ failed: string[]; sending: boolean }> {
     const base = `${EVIDENCE_REQUESTS_ENDPOINT}/${encodeURIComponent(requestId)}/templates`;
     const failed: string[] = [];
+    let sending = false;
     for (const id of changes.removing) {
         const ok = await fetch(apiUrl(`${base}/${encodeURIComponent(id)}`), { method: 'DELETE' })
             .then((r) => r.ok)
@@ -56,6 +60,14 @@ export async function applyTemplateChanges(
         if (!ok) failed.push(existing.find((x) => x.id === id)?.fileName ?? id);
     }
     for (const file of changes.pending) {
+        if (goesInPieces(file)) {
+            const begun = await sendInPieces(apiUrl(TEMPLATE_UPLOADS_ENDPOINT), file, { purpose: 'REQUEST_TEMPLATE_FILE', targetId: requestId })
+                .then(() => true)
+                .catch(() => false);
+            if (begun) sending = true;
+            else failed.push(file.name || 'file');
+            continue;
+        }
         const form = new FormData();
         form.set('file', file);
         const ok = await fetch(apiUrl(base), { method: 'POST', body: form })
@@ -63,7 +75,7 @@ export async function applyTemplateChanges(
             .catch(() => false);
         if (!ok) failed.push(file.name || 'file');
     }
-    return failed;
+    return { failed, sending };
 }
 
 export function RequestFormTemplates({
@@ -148,7 +160,7 @@ export function RequestFormTemplates({
                 </ul>
             )}
             {room > 0 ? (
-                <FormField label={t('fileLabel')}>
+                <FormField label={t('fileLabel')} description={t('fileHint')}>
                     <FilePicker
                         key={pickerKey}
                         inputId="evidence-request-form-template-file"

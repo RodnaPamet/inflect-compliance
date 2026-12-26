@@ -346,6 +346,7 @@ describe('what the person does', () => {
     });
 
     it('is told by the server why it may not start, and sees the uploads in the way', async () => {
+        light.setUploadDoors([UPLOADS]);
         server.open({ fileName: 'yesterday.csv' });
         server.refuse.start = { status: 409, reason: 'TOO_MANY_OPEN_UPLOADS', message: 'You already have 3 unfinished uploads.' };
         await expect(begin()).rejects.toThrow('You already have 3 unfinished uploads.');

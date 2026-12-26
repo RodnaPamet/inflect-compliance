@@ -9,12 +9,13 @@
  * this workspace, leads, and the audit firm, its organization, stands beside
  * it as the auditor. It carries the language switch (58), a link to the
  * person's own account pages (59), a link to the client's help guides
- * (5b), a sign-out, and the namespace's one
- * navigation link, Requests (60; 3b, #6237).
+ * (5b), a sign-out, the namespace's one navigation link, Requests (60; 3b,
+ * #6237), and the files being sent in pieces.
  */
 import { getLocale, getTranslations } from 'next-intl/server';
 import { LocaleSwitcher } from '@/components/layout/LocaleSwitcher';
 import { NotificationsBell } from '@/components/layout/notifications-bell';
+import { UploadsHost } from '@/components/upload-panel/UploadsHost';
 import { TextLink } from '@/components/ui/text-link';
 import { auditClientHelpUrl } from '@/lib/edition/help-links';
 import { loadClient } from './load';
@@ -78,6 +79,8 @@ export default async function ClientLayout({
             {/* The page's main content is a landmark, as the product frame's is
                 (`AppShellFrame`): assistive technology jumps to it (3H). */}
             <main className="mx-auto max-w-6xl px-4 py-6">{children}</main>
+            {/* A large file goes on while the person looks at another request. */}
+            <UploadsHost uploadsPaths={[`/api/t/${tenantSlug}/client/uploads`]} />
         </div>
     );
 }

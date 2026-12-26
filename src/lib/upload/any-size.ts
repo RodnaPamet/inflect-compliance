@@ -46,6 +46,12 @@ export async function sendInPieces(uploadsPath: string, file: File, what: Pieces
     await beginUpload(uploadsPath, file, what);
 }
 
+/** Bring the person's unfinished uploads into sight, from wherever they began them. */
+export async function showUnfinished(): Promise<void> {
+    const { offerEveryDoor } = await import('./upload-queue');
+    await offerEveryDoor();
+}
+
 /** A file that has become its record. */
 export interface SavedUpload {
     readonly purpose: string;
@@ -63,6 +69,17 @@ export function onUploadSaved(listener: (upload: SavedUpload) => void): () => vo
 
 export function announceSaved(upload: SavedUpload): void {
     for (const listener of [...savedListeners]) listener(upload);
+}
+
+// ─── Which doors this frame has ─────────────────────────────────────
+
+let doors: readonly string[] = [];
+
+/** The uploads routes of the frame the person is in. The limit on unfinished uploads counts every one of them. */
+export const uploadDoors = (): readonly string[] => doors;
+
+export function setUploadDoors(paths: readonly string[]): void {
+    doors = paths;
 }
 
 // ─── Whether the panel is wanted ────────────────────────────────────

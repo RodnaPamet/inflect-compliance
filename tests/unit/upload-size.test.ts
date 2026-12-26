@@ -7,7 +7,6 @@
  * evidence page promises failed to upload. The browser proof is in
  * `tests/e2e/large-uploads.spec.ts`; this holds the numbers together.
  */
-import { uploadLimits } from '@/app-layer/services/file-safety';
 import { readUploadForm } from '@/lib/http/read-upload-form';
 import {
     MAX_UPLOAD_FILE_BYTES,
@@ -30,10 +29,6 @@ describe('one number for an upload', () => {
         expect(config.experimental.proxyClientMaxBodySize).toBe(PROXY_BODY_BYTES);
         expect(PROXY_BODY_BYTES).toBeGreaterThan(MAX_UPLOAD_REQUEST_BYTES);
         expect(MAX_UPLOAD_REQUEST_BYTES).toBeGreaterThan(MAX_UPLOAD_FILE_BYTES);
-    });
-
-    it('a client is told the size that works, not the deployment’s higher ceiling', () => {
-        expect(uploadLimits().maxBytes).toBe(MAX_UPLOAD_FILE_BYTES);
     });
 });
 

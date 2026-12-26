@@ -188,7 +188,12 @@ export default async function AppLayout({
             }
         >
             <NavigationTracker />
-            <UploadsHost uploadsPath={`/api/t/${tenantSlug}/uploads`} />
+            <UploadsHost
+                uploadsPaths={[
+                    `/api/t/${tenantSlug}/uploads`,
+                    ...(edition === 'AUDIT' ? [`/api/t/${tenantSlug}/audits/evidence-requests/template-uploads`] : []),
+                ]}
+            />
             {children}
         </AppShell>
         </ClientProviders>

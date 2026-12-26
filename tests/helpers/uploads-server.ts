@@ -40,11 +40,14 @@ export class UploadsServer {
     private attempts = new Map<number, number>();
     private n = 0;
 
+    /** One server is one door. */
+    constructor(private readonly path: string = UPLOADS) {}
+
     open(over: Partial<UploadOnServer> & { sent?: number[] } = {}): UploadOnServer {
         const sizeBytes = over.sizeBytes ?? 40 * MB;
         const { sent, ...rest } = over;
         const upload = {
-            id: `up-${++this.n}`, purpose: 'EVIDENCE_FILE', targetId: null, fileName: 'records.csv', sizeBytes,
+            id: `${this.path === UPLOADS ? 'up' : 'other'}-${++this.n}`, purpose: 'EVIDENCE_FILE', targetId: null, fileName: 'records.csv', sizeBytes,
             fileModifiedAt: 1_700_000_000_000, partSizeBytes: 8 * MB, partCount: Math.ceil(sizeBytes / (8 * MB)),
             status: 'OPEN' as const, result: null, failure: null, ...rest, parts: new Set(sent ?? []),
         };
@@ -61,7 +64,7 @@ export class UploadsServer {
         const method = init.method ?? 'GET';
         this.asked.push(`${method} ${url}`);
         if (this.offline) throw new TypeError('Failed to fetch');
-        const [, id, verb] = url.slice(UPLOADS.length).split('/');
+        const [, id, verb] = url.slice(this.path.length).split('/');
         const what = verb === 'parts' ? 'parts' : verb === 'complete' ? 'complete' : method === 'DELETE' ? 'cancel' : method === 'POST' ? 'start' : 'read';
         const refusal = this.refuse[what];
         if (refusal) return this.refusal(refusal);
@@ -81,7 +84,7 @@ export class UploadsServer {
         }
         if (what === 'parts') {
             this.addressed.push(...body.partNumbers);
-            return answer(200, { parts: body.partNumbers.map((n: number) => ({ partNumber: n, method: 'PUT', url: `${this.urlPrefix}${UPLOADS}/${id}/parts/${n}` })) });
+            return answer(200, { parts: body.partNumbers.map((n: number) => ({ partNumber: n, method: 'PUT', url: `${this.urlPrefix}${this.path}/${id}/parts/${n}` })) });
         }
         if (what === 'complete') {
             const missingParts = Array.from({ length: upload.partCount }, (_, i) => i + 1).filter((n) => !upload.parts.has(n));

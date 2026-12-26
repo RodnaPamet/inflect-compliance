@@ -38,7 +38,6 @@ import {
     uploadClientRequestFile,
 } from '@/app-layer/usecases/client-evidence-requests';
 import { downloadEvidenceFile } from '@/app-layer/usecases/evidence';
-import { MAX_UPLOAD_FILE_BYTES } from '@/lib/upload-size';
 import type { ClientLevel } from '@/lib/client/scope-rules';
 import type { RequestContext } from '@/app-layer/types';
 
@@ -186,9 +185,9 @@ describe('drafts and the firm side stay out of the client frame', () => {
 });
 
 describe('what both sides see of an upload (decisions 77 and 188)', () => {
-    it('the request carries the limits an upload is held to', async () => {
+    it('the request carries the kinds of file an upload takes, and no size', async () => {
         const view = await getClientEvidenceRequest(ctx.ana, r2);
-        expect(view.uploadLimits.maxBytes).toBe(MAX_UPLOAD_FILE_BYTES);
+        expect(Object.keys(view.uploadLimits)).toEqual(['acceptedTypes']);
         expect(view.uploadLimits.acceptedTypes).toContain('application/pdf');
     });
 

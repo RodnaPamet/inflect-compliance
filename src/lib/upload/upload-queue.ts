@@ -11,6 +11,7 @@ import {
     rememberedUploads,
     rememberUploads,
     setPanelWanted,
+    uploadDoors,
     type PiecesFor,
 } from './any-size';
 import { ApiRefusal, askApi, PieceTransfer, type TransferView, type UploadOnServer } from './piece-transfer';
@@ -106,7 +107,7 @@ export async function beginUpload(uploadsPath: string, file: File, what: PiecesF
         });
     } catch (err) {
         // The ones in the way may be from another day or another computer: show them.
-        if (err instanceof ApiRefusal && err.reason === 'TOO_MANY_OPEN_UPLOADS') await offerUnfinished(uploadsPath, true).catch(() => undefined);
+        if (err instanceof ApiRefusal && err.reason === 'TOO_MANY_OPEN_UPLOADS') await offerEveryDoor();
         // Without words for the person the page says its own.
         throw err instanceof ApiRefusal ? err : new Error('');
     }
@@ -132,6 +133,11 @@ export async function offerUnfinished(uploadsPath: string, all = false): Promise
     }
     // What the list no longer has was saved or has ended, and is not asked for again.
     remember(uploadsPath);
+}
+
+/** Everything the person has unfinished, whichever of the page's doors it came through. */
+export async function offerEveryDoor(): Promise<void> {
+    await Promise.all(uploadDoors().map((path) => offerUnfinished(path, true).catch(() => undefined)));
 }
 
 function find(id: string): Entry | undefined {

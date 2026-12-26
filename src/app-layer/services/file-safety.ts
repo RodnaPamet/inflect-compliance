@@ -5,13 +5,11 @@
  * sides of the exchange see that instead of a file that refuses to open. The
  * answer is the download gate's own (`isDownloadAllowed`).
  *
- * Also the limits an upload is held to, so the page can state them before a
- * file is chosen: what one upload request can carry, which is what the server
- * refuses on.
+ * Also the types an upload is held to, so the page can state them before a file
+ * is chosen. There is no size: a file may be of any (owner decision, 2026-12-26).
  */
 import { FILE_ALLOWED_MIME } from '@/lib/storage';
 import { isDownloadAllowed } from '@/lib/storage/av-scan';
-import { MAX_UPLOAD_FILE_BYTES } from '@/lib/upload-size';
 
 export type FileSafety = 'AVAILABLE' | 'FLAGGED';
 
@@ -20,12 +18,10 @@ export function fileSafetyOf(scanStatus: string | null | undefined): FileSafety 
 }
 
 export interface UploadLimits {
-    /** The largest file accepted, in bytes. */
-    maxBytes: number;
     /** The MIME types accepted. */
     acceptedTypes: string[];
 }
 
 export function uploadLimits(): UploadLimits {
-    return { maxBytes: MAX_UPLOAD_FILE_BYTES, acceptedTypes: [...FILE_ALLOWED_MIME] };
+    return { acceptedTypes: [...FILE_ALLOWED_MIME] };
 }

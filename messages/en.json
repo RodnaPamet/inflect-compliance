@@ -25682,9 +25682,8 @@
       "saveFailed": "Your choice could not be saved. Try again.",
       "close": "Close"
     },
-    "uploadLimits": "Up to {size}. Accepted: {types}.",
+    "uploadLimits": "Any size. Large files can be paused and resumed. Accepted: {types}.",
     "uploadRefused": {
-      "tooLarge": "This file is larger than {size}, the most one upload can be. Choose a smaller file, or split it into parts.",
       "wrongType": "This kind of file cannot be uploaded. Accepted: {types}.",
       "infected": "This file was found to be unsafe before, so it was not kept. Please choose another file."
     },
@@ -25760,12 +25759,13 @@
     "removed": "{name} removed",
     "removeFailed": "The template could not be removed.",
     "fileLabel": "Template file",
+    "fileHint": "Any size. Large files can be paused and resumed.",
+    "sendingLarge": "A large template is still being sent. The client sees it once it is saved, so keep this tab open until then.",
     "choose": "Choose a file",
     "attach": "Attach",
     "attachFailed": "The template could not be attached.",
     "full": "A request holds at most {max} templates.",
     "refused": {
-      "TOO_LARGE": "This file is larger than an upload may be.",
       "WRONG_TYPE": "This kind of file cannot be attached.",
       "INFECTED": "This file was found to be unsafe before, so it was not kept."
     },

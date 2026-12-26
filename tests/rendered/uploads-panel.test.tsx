@@ -34,7 +34,7 @@ beforeEach(() => {
 afterEach(() => act(() => resetUploadsForTests()));
 
 it('shows nothing and asks the server nothing while there is no upload', async () => {
-    render(<UploadsHost uploadsPath={UPLOADS} />);
+    render(<UploadsHost uploadsPaths={[UPLOADS]} />);
     await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
     expect(screen.queryByTestId('uploads-panel')).not.toBeInTheDocument();
     expect(server.asked).toEqual([]);
@@ -42,7 +42,7 @@ it('shows nothing and asks the server nothing while there is no upload', async (
 
 it('opens by itself when a file starts, wherever it was started', async () => {
     server.partMs = 60_000;
-    render(<UploadsHost uploadsPath={UPLOADS} />);
+    render(<UploadsHost uploadsPaths={[UPLOADS]} />);
     await begin();
     expect(await screen.findByTestId('uploads-panel')).toBeInTheDocument();
     expect(within(row()).getByText('records.csv')).toBeInTheDocument();
@@ -53,7 +53,7 @@ it('opens by itself when a file starts, wherever it was started', async () => {
 it('brings an unfinished file back after a reload', async () => {
     const left = server.open({ sent: [1, 2] });
     rememberUploads(UPLOADS, [left.id]);
-    render(<UploadsHost uploadsPath={UPLOADS} />);
+    render(<UploadsHost uploadsPaths={[UPLOADS]} />);
     expect(await screen.findByText('Not finished. Choose the same file to go on.')).toBeInTheDocument();
     expect(within(row()).getByText('16.0 MB of 40.0 MB')).toBeInTheDocument();
     expect(within(row()).getByRole('progressbar')).toHaveAttribute('aria-valuenow', '40');
@@ -63,6 +63,26 @@ it('brings an unfinished file back after a reload', async () => {
     fireEvent.change(screen.getByTestId('upload-file-again'), { target: { files: [bigFile()] } });
     await waitFor(() => expect(row()).toHaveAttribute('data-phase', 'finishing'));
     expect([...server.put].sort()).toEqual([3, 4, 5]);
+});
+
+it('refused for too many, shows the unfinished ones of every way in the page has', async () => {
+    const TEMPLATES = '/api/t/acme/audits/evidence-requests/template-uploads';
+    const templates = new UploadsServer(TEMPLATES);
+    templates.open({ fileName: 'template.csv', sent: [1] });
+    server.open({ fileName: 'records.csv' });
+    server.refuse.start = { status: 409, reason: 'TOO_MANY_OPEN_UPLOADS', message: 'You already have 3 unfinished uploads.' };
+    global.fetch = ((url: string, init: RequestInit) => (url.startsWith(TEMPLATES) ? templates : server).fetch(url, init)) as typeof fetch;
+    render(<UploadsHost uploadsPaths={[UPLOADS, TEMPLATES]} />);
+    let said: unknown;
+    await act(() => beginUpload(UPLOADS, bigFile(), { purpose: 'EVIDENCE_FILE' }).catch((err: unknown) => { said = err; }));
+    expect(said).toMatchObject({ message: 'You already have 3 unfinished uploads.' });
+    expect((await screen.findAllByTestId('upload-row')).map((each) => within(each).getByText(/\.csv$/).textContent).sort()).toEqual(['records.csv', 'template.csv']);
+    // Each is thrown away at the door it came through.
+    const template = screen.getAllByTestId('upload-row').find((each) => within(each).queryByText('template.csv'))!;
+    fireEvent.click(within(template).getByRole('button', { name: 'Cancel: template.csv' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Discard upload' }));
+    await waitFor(() => expect(templates.uploads.size).toBe(0));
+    expect(server.uploads.size).toBe(1);
 });
 
 it('pauses, resumes and names each button by its file', async () => {
@@ -104,7 +124,7 @@ it('shows the reason a file was not saved, and lets it go', async () => {
     server.open({ status: 'FAILED', failure: { code: 'TARGET_GONE', message: 'The control was deleted.' } });
     server.open({ sent: [] });
     rememberUploads(UPLOADS, ['up-1', 'up-2']);
-    render(<UploadsHost uploadsPath={UPLOADS} />);
+    render(<UploadsHost uploadsPaths={[UPLOADS]} />);
     expect(await screen.findByText('The control was deleted.')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Dismiss: records.csv' }));
     expect(screen.queryByText('The control was deleted.')).not.toBeInTheDocument();
