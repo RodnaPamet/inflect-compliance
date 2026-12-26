@@ -494,6 +494,26 @@ describe('the PM work-item detail', () => {
         expect(JSON.parse(init.body as string)).toEqual({ userId: 'u-bob' });
     });
 
+    it('waits on a firm in the same field, offered after the people by its name; a retired one only where it stands (8.4h)', async () => {
+        const firms = [{ id: 'f-acme', name: 'Acme' }, { id: 'f-old', name: 'Globex', retired: true as const }];
+        const picker = () => document.getElementById('pm-waiting-on-w-1')!;
+        const { unmount } = renderSheet(ALL, { ...CONFIG, firms });
+        fetchMock.mockResolvedValue({ ok: true, status: 200, text: async () => JSON.stringify({ ...ITEM, waitingOnFirm: { id: 'f-acme', name: 'Acme' }, version: 5 }) });
+        await userEvent.click(picker());
+        expect((await screen.findAllByRole('option')).map((o) => o.textContent)).toEqual(['Nobody', 'Ana Petrova', 'Bob Stone', 'Acme (firm)']);
+        await userEvent.click(screen.getByRole('option', { name: 'Acme (firm)' }));
+        await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+        const [url, init] = fetchMock.mock.calls[0]! as [string, RequestInit];
+        expect([url, JSON.parse(init.body as string)]).toEqual(['/api/t/acme/pm/work-items/w-1/waiting-on', { firmId: 'f-acme' }]);
+        unmount();
+        const retired = renderSheet(ALL, { ...CONFIG, firms }, { waitingOnFirm: { id: 'f-old', name: 'Globex' } });
+        expect(picker()).toHaveTextContent('Globex (retired firm)');
+        retired.unmount();
+        // One that the workspace got after this page was opened.
+        renderSheet(ALL, { ...CONFIG, firms }, { waitingOnFirm: { id: 'f-new', name: 'Initech' } });
+        expect(picker()).toHaveTextContent('Initech (firm)');
+    });
+
     it('says a closed item waits on nobody, and offers no picker there (A10a)', () => {
         renderSheet(ALL, CONFIG, { stateCategory: 'DONE' });
         expect(screen.getByText('A closed item waits on nobody.')).toBeInTheDocument();
@@ -528,6 +548,11 @@ describe('the PM work-item detail', () => {
                 { ...change, id: 'a-1', automation: { ruleId: 'r/1', name: 'Assign Ana', linkable: true } },
                 { ...change, id: 'a-2', automation: { ruleId: 'r-2', name: null, linkable: false } },
                 { ...change, id: 'a-3', actorUserId: 'u-bob' },
+                { ...change, id: 'a-4', actorUserId: 'u-bob', action: 'WORK_ITEM_WAITING_ON_CHANGED', firmWait: { from: null, to: 'Acme', toPerson: false } },
+                { ...change, id: 'a-5', actorUserId: 'u-bob', action: 'WORK_ITEM_WAITING_ON_CHANGED', firmWait: { from: 'Acme', to: 'Globex', toPerson: false } },
+                { ...change, id: 'a-6', actorUserId: 'u-bob', action: 'WORK_ITEM_WAITING_ON_CHANGED', firmWait: { from: 'Acme', to: null, toPerson: true } },
+                { ...change, id: 'a-7', actorUserId: 'u-bob', action: 'WORK_ITEM_WAITING_ON_CHANGED', firmWait: { from: 'Acme', to: null, toPerson: false } },
+                { ...change, id: 'a-8', actorUserId: 'u-bob', action: 'WORK_ITEM_STATE_CHANGED', detailsJson: { fromStateId: 's-todo', toStateId: 's-doing' }, firmWait: { from: 'Acme', to: null, toPerson: false } },
             ],
             pageInfo: { hasNextPage: false },
         };
@@ -539,6 +564,14 @@ describe('the PM work-item detail', () => {
             expect(entries[1]).toHaveTextContent(/^Automation: a removed rule /);
             expect(within(entries[1]!).queryByRole('link')).toBeNull();
             expect(entries[2]).toHaveTextContent(/^Bob Stone /);
+            // 8.4h: who set it, and when and how it ended.
+            expect(entries.slice(3).map((e) => e.textContent!.split(' · ')[0])).toEqual([
+                'Bob Stone set this to wait on Acme',
+                'Bob Stone changed what this waits on from Acme to Globex',
+                'Bob Stone ended the wait on Acme and named a person instead',
+                'Bob Stone ended the wait on Acme',
+                'Bob Stone moved this from Todo to In progress, which ended the wait on Acme',
+            ]);
         } finally {
             delete mockReads['/pm/work-items/w-1/activity'];
         }

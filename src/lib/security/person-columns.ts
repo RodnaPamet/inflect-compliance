@@ -285,6 +285,8 @@ export const NOT_PERSON_COLUMNS: Readonly<Record<string, string>> = {
     'Project.name': "A PM module project's name.",
     'WorkItemType.name': "A PM module work item type's name.",
     'Label.name': "A PM module label's name.",
+    'Firm.firmName': 'The name of a company that people of a workspace come from (Islestone module 8.4h); encrypted at rest.',
+    'Firm.nameHash': "A keyed hash of a firm's name, which keeps it unique (Islestone module 8.4h).",
     'CustomField.name': "A PM module project's custom field's name.",
     'CustomFieldOption.name': "A PM module custom field option's name.",
     'SavedView.name': "A PM module saved view's name, chosen by the person who saved it.",

@@ -8084,6 +8084,49 @@ As built (8.4g, guests are invited, have a place of their own, and are shown out
   comment), the matrix and the canary with the new routes and pages, and `pm-guest-area.test.tsx`,
   `pm-project-guests.test.tsx`, `members-project-guests.test.tsx` rendered.
 
+As built (8.4h, the firms people come from, and an item that waits on one), 2026-12-26:
+
+- **What it is.** [docs/pm/guests.md](../pm/guests.md), "Firms", says how it works. Here is why.
+- **A firm is a name and gives nothing.** No access, level or seat is asked of one: who sees what stays a guest's place in
+  a project (8.4f). So a mistake about somebody's firm tells nobody anything they could not read, and the one writer
+  (`usecases/pm/firms.ts`) needs no lock with the projects.
+- **It belongs to the workspace, and is managed by whoever may invite** (`pm_projects.manage_members`), since it is asked
+  for while a guest is invited. The key of the guests' switch (`pm_admin.guests`) is the Owners' alone and would have sent
+  every Admin away from their own invitation.
+- **The name is unique without being readable.** It is encrypted, so the database cannot compare it; an HMAC of it with
+  the workspace's id does (`firms/name-hash.ts`), after capitals, spaces and marks nobody sees are taken out. Two people
+  who add one firm at the same time make one, and the second is told that it exists. A guest reaches no route that says so.
+- **"Waits on a firm" is the field "Waiting on", and no second one.** The brief asked for one field and no second status.
+  A link to an item was the other way, and says something else: "Blocked by" names work that has to be done, here or in
+  another project, and the timeline plans with it. An answer from outside is nobody's work item, has no date of ours and
+  would need an item made up for it. "Waiting on" already says who must act next, ends when the item closes, is a lane, a
+  filter and a figure. A column beside the person's (`waitingOnFirmId`) keeps the foreign keys; a CHECK admits one of the
+  two; wherever a single value stands for both it is `firm:<id>`.
+- **Who sets and ends it.** Whoever may change the item, except a guest. A guest reads it. They may not end it, because it
+  is what the workspace says about the guest's own company, the time is counted from it, and it may be about somebody else
+  there. They answer in a comment, which rings the item's watchers. Closing the item ends it, whoever closes.
+- **Nobody at the firm is rung.** The item is said to wait on a company because nobody here knows on whom. An item that
+  waits on one person there names that person, who is rung as before.
+- **Its history** is the item's Activity: who named the firm, when, and when it ended, also by a close and by an opening
+  review round. The entries hold ids. A guest reads that the field changed and no firm's name there, since a past one may
+  be a firm of people they never saw.
+- **The previous release beside this one** does not know the column. A trigger ends the firm's wait when an item is closed
+  or a person is named in the field, so that release's writes pass the CHECKs; the transition record, a trigger's too,
+  carries the firm from either.
+- **Figures.** "Time waiting" gives a firm a row of its own for the time it was named. The time of its people is not added
+  up under it: they stand in their own rows, with the firm's name beside them. Only a holder of the key that sees other
+  people's rows sees a firm's. Status reports name no person, so no firm either.
+- **Outside.** API v1 reads `waitingOnFirm` and filters by it, and does not set it; webhooks and rules carry the ids. The
+  export of the project data holds the firms with who is from them, guests too by name: a wait on a firm would otherwise
+  name nothing in it. An import that names an assignee's company leaves it alone.
+- **Left out.** A firm's people added up in one figure, a page for one firm with its projects and items, firms from an
+  address's domain, and setting a wait on a firm through v1, a rule's action or an agent's tool.
+- **The owner's question 38** (the word "Firm") stands in one message for each place.
+- **Tests.** `pm-firms.test.ts` (names, people, inviting, waits, what a guest reads and is refused, two at once),
+  `pm-firm-tables.test.ts` (policies, CHECKs, the trigger, the record), `pm-analytics-waiting.test.ts` (random histories with
+  firms), the matrix, the canary and the exports with a firm in them, and `pm-firms.test.tsx`, `pm-work-item-detail.test.tsx`,
+  `pm-work-item-board.test.tsx` rendered.
+
 As built (6.3b, the delegate where people work):
 
 - **On the item's page.** "Delegate" stands beside the assignee: whoever may hand work over picks
