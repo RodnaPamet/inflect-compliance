@@ -34,7 +34,9 @@ Both routes take `controls.view` or `pm.view`, and a turn then passes, in order:
 One function answers it, `assistantAccess` in `src/lib/modules/assistant-access.ts`.
 The feature gate, both routes, an open stream while it runs, and the shell that
 offers the button, the shortcut and the palette's row all ask it, so nobody is
-offered what they are refused. There are two grounds:
+offered what they are refused. A module's question to a model
+([module-questions.md](module-questions.md)) goes to the same people, by the same
+switch. There are two grounds:
 
 | Ground | Who | What about |
 |---|---|---|
