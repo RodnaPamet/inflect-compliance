@@ -115,6 +115,7 @@ const KEEPS_VALUES: Readonly<Record<string, string>> = {
     'repositories/pm/CalendarSyncRepository.ts#upsertConnected: calendarConnection.upsert': "a person's own calendar",
     'repositories/pm/CycleRepository.ts#upsertSchedule: cycleSchedule.upsert': "how long a team's cycles are",
     'repositories/pm/FileRepository.ts#setUsage: tenantFileUsage.update': 'how much room files take',
+    'repositories/pm/FirmRepository.ts#putIn: firmMember.upsert': 'which firm somebody is from, by id',
     'repositories/pm/IntakeEmailRepository.ts#setProjectEmail: projectIntake.update': 'whether a project takes mail, and since when',
     'repositories/pm/IntakeRepository.ts#upsertProjectIntake: projectIntake.upsert': 'whether a project takes requests',
     'repositories/pm/PmNotificationPreferenceRepository.ts#set: pmNotificationPreference.upsert': 'what a person wants to be told',

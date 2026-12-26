@@ -61,5 +61,6 @@ Every change is in the audit log.
 ## Related
 
 - [Invite a guest to a project](../../how-to/projects/invite-a-guest-to-a-project.md)
+- [Firms](firms.md), the companies that guests come from
 - [Who can see a project](../projects/project-people.md)
 - [Public links](public-links.md), to show dates or a page without an account
