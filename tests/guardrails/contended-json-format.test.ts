@@ -472,7 +472,12 @@ const GOVERNED: Readonly<Record<string, Format>> = {
         // Moved 2026-12-26 by ADDING the 45 entries of `docs/pm/` (Islestone
         // module 8.6a) in one sorted block after `docs/pm-external-agents.md`
         // ('-' < '/'), +135/-0, recomputed with the guard's own `keyOrderSha`.
-        keyOrderSha: 'cf6d25b3c6d2e5411e56aa496a2a720a7b31bad884351d7a7ee8072cdae425bb',
+        //
+        // Moved 2026-12-26 by one sorted ADDITION, docs/pm/launch-checklist.md
+        // (PM module, 9.2), after `docs/pm/intake.md` and before
+        // `docs/pm/live-updates.md` ('la' < 'li'), +3/-0; the previous digest
+        // matched the file before the insert.
+        keyOrderSha: 'fb92fd6555685a797d20cbf949656c361bd4ae262a59a4e98b67ecf178ae937b',
     },
     // NO keyOrderSha for the two catalogues, deliberately. They gain keys on
     // essentially every i18n PR — #3289 added eighteen while this guard was in
