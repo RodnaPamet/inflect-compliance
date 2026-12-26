@@ -1,6 +1,6 @@
 # Intake
 
-Requests that wait for a person's decision before they become work: from members through a form, from anyone through a public form, and by email. The rules are owner decisions 85 to 99, 120 to 123, 682, 683, 715 and 716, and this repository's decisions 823 and 845. What an operator opens is in [docs/deployment.md](../deployment.md), "Public intake forms" and "Intake by email".
+Requests that wait for a person's decision before they become work: from members through a form, from anyone through a public form, and by email. The rules are owner decisions 85 to 99, 120 to 123, 682, 683, 715 and 716, and this repository's decisions 823, 845 and 852. What an operator opens is in [docs/deployment.md](../deployment.md), "Public intake forms" and "Intake by email".
 
 ## The model
 
@@ -28,6 +28,11 @@ One schema a form (`src/lib/pm/intake/form-definition.ts`): what the browser che
 - **Merge** into a work item or into another open request. **Snooze** until a date; `pm-intake-snooze-wake` brings it back. **Move** to another project. **Reopen** a decided one.
 - Every act names the version read, and a request that somebody decided meanwhile is refused, never decided twice.
 - **Similar** (`GET /pm/intake/requests/:id/similar`): under an open request, up to five work items and open requests that look like it, each with why. By words always, by meaning too where that search is open ([search.md](search.md)). It suggests; the person merges.
+- **Suggest with AI** (`POST /pm/intake/requests/:id/suggestion`): on a click, a model reads the request and the lists it can be accepted with, and the Accept dialog opens with a project, a type, labels and a priority filled in, and a line of why under each. The person changes what they like and accepts, through the accept above. An assignee is never suggested. The question is `pm-request-triage` ([module-questions.md](../module-questions.md)); what is sent stands in [sub-processors.md](../sub-processors.md), entry (i).
+  - The button is there where the question can be asked: `AI_MODULE_QUESTIONS`, a model that passed the evaluation, the workspace's own AI switches. Whoever can turn on a switch of the workspace that is off sees that instead, with the way there.
+  - Strangers write these texts. One that reads like an instruction to a model is not sent (`AI_FACT_READS_AS_ORDER`), and the person accepts by hand. What is sent can at most lead to a wrong choice from the workspace's own lists.
+  - The answer is checked against the lists again before the dialog opens. A label or project that went meanwhile is left out, and the dialog says so.
+  - Whether the suggestion was accepted as it was, changed, or not used is on the answer's row of the AI decision log (`/agents/decisions`). One nobody decided about, because the tab was closed, stays pending there.
 - `pm-intake-purge` deletes a decided request after 90 days, and one declined as spam after 7.
 
 ## Public forms
