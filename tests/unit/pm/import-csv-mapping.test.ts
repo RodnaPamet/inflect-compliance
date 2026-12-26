@@ -60,6 +60,46 @@ describe('suggestColumns', () => {
             'ignore',
         ]);
     });
+
+    const suggested = (headers: readonly string[]) => Object.fromEntries(suggestColumns(headers).map((c, i) => [headers[i]!, c.target]));
+
+    it("reads Jira's Original Estimate as the seconds Jira writes, beside its story points; another tool's as an estimate", () => {
+        const jira = ['Summary', 'Issue key', 'Issue id', 'Issue Type', 'Status', 'Reporter', 'Original Estimate', 'Remaining Estimate', 'Time Spent', 'Custom field (Story Points)', 'Story Points'];
+        expect(suggested(jira)).toMatchObject({ 'Original Estimate': 'estimateSeconds', 'Story Points': 'estimate', 'Remaining Estimate': 'ignore', 'Time Spent': 'ignore' });
+        expect(suggested(['ID', 'Title', 'Original Estimate'])['Original Estimate']).toBe('estimate');
+    });
+
+    it("knows every column of an Asana project's export that an item can hold", () => {
+        const asana = ['Task ID', 'Created At', 'Completed At', 'Last Modified', 'Name', 'Section/Column', 'Assignee', 'Assignee Email', 'Start Date', 'Due Date', 'Tags', 'Notes', 'Projects', 'Parent task', 'Blocked By (Dependencies)', 'Blocking (Dependencies)', 'Effort'];
+        expect(suggested(asana)).toEqual({
+            'Task ID': 'sourceId',
+            'Created At': 'createdAt',
+            'Completed At': 'completedAt',
+            'Last Modified': 'ignore',
+            Name: 'title',
+            'Section/Column': 'status',
+            Assignee: 'ignore',
+            'Assignee Email': 'assignee',
+            'Start Date': 'startDate',
+            'Due Date': 'dueDate',
+            Tags: 'labels',
+            Notes: 'description',
+            Projects: 'ignore',
+            'Parent task': 'parent',
+            'Blocked By (Dependencies)': 'ignore',
+            'Blocking (Dependencies)': 'ignore',
+            Effort: 'ignore',
+        });
+        // Its own guide's names for two of them.
+        expect(suggested(['Creation Date', 'Completion Date'])).toEqual({ 'Creation Date': 'createdAt', 'Completion Date': 'completedAt' });
+    });
+
+    it('takes the better of two columns for one field, wherever they stand', () => {
+        expect(suggested(['Assignee', 'Assignee Email']).Assignee).toBe('ignore');
+        expect(suggested(['Assignee Email', 'Assignee']).Assignee).toBe('ignore');
+        expect(suggested(['Notes', 'Description'])).toEqual({ Notes: 'ignore', Description: 'description' });
+        expect(suggested(['Section/Column', 'Status'])).toEqual({ 'Section/Column': 'ignore', Status: 'status' });
+    });
 });
 
 describe('the value readers', () => {
