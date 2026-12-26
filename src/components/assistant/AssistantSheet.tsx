@@ -53,11 +53,11 @@ import { pathTokensIn } from '@/app-layer/ai/assistant/guidance';
 // shows is the number the server schema enforces, with no server code shipped.
 import { ASSISTANT_QUESTION_MAX_CHARS, selectHistoryWindow } from '@/app-layer/ai/assistant/limits';
 
-import { AnswerText, linkedRecords } from './answer-links';
+import { AnswerPageLink, AnswerText, linkedRecords } from './answer-links';
 import { AssistantStarters } from './AssistantStarters';
 import { useAssistantOpen, type AssistantDraft } from './assistant-open-context';
 import { useAssistantPageContext } from './assistant-page-context';
-import { MODULE_RECORDS, MODULE_SUGGESTIONS } from './module-records';
+import { MODULE_LISTS, MODULE_RECORDS, MODULE_SUGGESTIONS } from './module-records';
 import {
     historyTurnOf,
     isHistoryEligible,
@@ -601,6 +601,16 @@ function AssistantTurnView({
                         </div>
                     ) : null}
 
+                    {/* ── THE LIST THAT WAS ASKED FOR (Islestone module 7.3) ──
+                        By the module's card, with the link to it. A list that
+                        was only read keeps its plain link below. */}
+                    {state.records.map(({ module, shown }) => {
+                        const List = MODULE_LISTS[module];
+                        return List && shown ? (
+                            <List key={module} shown={shown} tenantHref={tenantHref} fallback={<AnswerPageLink href={tenantHref(shown.path)}>{t('openList')}</AnswerPageLink>} />
+                        ) : null;
+                    })}
+
                     {/* ── WHAT IT NAMES, DRAWN BY THE MODULE (Islestone module 6.4b) ──
                         Read again as the person, so a card is the record as it
                         is now, whatever the sentence above says of it. */}
@@ -615,7 +625,7 @@ function AssistantTurnView({
                     <AssistantDeepLinks
                         answer={assistant?.compliance ? state.answer : null}
                         pages={state.pages}
-                        lists={state.records.flatMap((r) => r.list ?? [])}
+                        lists={state.records.flatMap((r) => (r.shown && MODULE_LISTS[r.module] ? [] : (r.list ?? [])))}
                         views={state.records.flatMap((r) =>
                             (r.views ?? []).flatMap(({ key, path }) => {
                                 const text = words.view(r.module, key);
@@ -718,13 +728,7 @@ function AssistantDeepLinks({
         <ul className="flex flex-wrap gap-tight" data-testid="assistant-links">
             {links.map(({ path, text }) => (
                 <li key={`${text} ${path}`}>
-                    <a
-                        href={tenantHref(path)}
-                        className="inline-flex items-center gap-1 rounded-md border border-border-subtle px-2 py-1 text-xs text-content-default hover:bg-bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-focus"
-                    >
-                        {text}
-                        <ArrowRight className="h-3 w-3" aria-hidden="true" />
-                    </a>
+                    <AnswerPageLink href={tenantHref(path)}>{text}</AnswerPageLink>
                 </li>
             ))}
         </ul>
