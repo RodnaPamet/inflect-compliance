@@ -13,8 +13,8 @@ A notice names what changed and nothing else (decision 428): a kind, ids, an ope
 | `access` | the Platform's access changes: a role, a module role, a deactivation, a removal, a revoked session, a changed password |
 | `workItem`, `workItemOrder`, `workItemPart` | every write that changes what an item shows; its order; one of its sections (comments, activity, watchers, links, relations, labels, review, fields, sub-items) |
 | `resync` | more than 50 item notices for one project in one transaction, or a workspace over its rate |
-| `project`, `cycle`, `milestone`, `savedView` | their writes |
-| `page`, `pageTree` | a page deleted, moved, or whose tree's access changed; its comments or files changed; a tree changed |
+| `project`, `cycle`, `milestone`, `savedView` | their writes; a project's view carries its project, which the hub reads and takes out |
+| `page`, `pageTree` | a page deleted, moved, or whose tree's access changed; its comments or files changed; a tree changed. A project's page carries its project, as a view does |
 | `notification` | a bell for one person |
 | `checklist`, `checklistRecord` | a checklist saved or archived; a record, its results, evidence, sign-offs or PDF |
 | `automationRule` | a rule made, changed, held, turned on or off, or archived |

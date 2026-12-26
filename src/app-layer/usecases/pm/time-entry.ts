@@ -26,7 +26,8 @@
  *     description.
  *   - **Who sees what** (decision 266): an item's entries to a `pm_time.view`
  *     holder, only one's own to a caller with `pm_time.track` alone; another
- *     member's week only with `pm_time.approve`.
+ *     member's week only with `pm_time.approve`. What an entry says of an item its
+ *     reader does not see, theirs or another's: {@link entriesFor} (8.4b).
  *
  * A timer's act takes the person's timer lock first; then every write takes
  * the week's advisory lock (`timesheet:<workspace>:<person>:<Monday>`, both
@@ -39,7 +40,7 @@
  */
 import { logEvent } from '@/app-layer/events/audit';
 import { fromEpochDay, isKnownTimeZone, todayIn } from '@/app-layer/domain/pm/schedule/calendar';
-import { visibleProjects, type ProjectVisibility } from '@/app-layer/policies/pm/project-visibility';
+import { seesProject, visibleProjects, type ProjectVisibility } from '@/app-layer/policies/pm/project-visibility';
 import { assertCanTrackTime, assertCanRecordTime, mayApproveTime, mayRecordTime, mayTrackTime, mayViewTime } from '@/app-layer/policies/pm/time';
 import { assertCanReadWorkItems } from '@/app-layer/policies/pm/work-item';
 import { ITEM_TIME_ORDER, TimeEntryRepository, WEEK_ENTRIES_TAKE, type TimeEntryPatch, type TimeEntryRow } from '@/app-layer/repositories/pm/TimeEntryRepository';
@@ -67,7 +68,7 @@ import { formatDuration } from '@/lib/pm/work-items/estimate';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 
 import { pmGate, refusePm } from './policy';
-import { keyOf, loadVisibleItem, loadWritableItem } from './work-item-shared';
+import { itemsOutOfSight, keyOf, loadVisibleItem, loadWritableItem } from './work-item-shared';
 
 // ─── Refusals ───────────────────────────────────────────────────────
 
@@ -87,8 +88,8 @@ function entryNotFound(): never {
     throw notFound('Time entry not found');
 }
 
-function versionConflict(current: TimeEntryRow): ConflictError {
-    return new ConflictError('The entry changed since you read it.', { reason: 'VERSION_CONFLICT', version: current.version, entry: toEntryData(current) });
+function versionConflict(current: TimeEntryRow, v: ProjectVisibility): ConflictError {
+    return new ConflictError('The entry changed since you read it.', { reason: 'VERSION_CONFLICT', version: current.version, entry: toEntryData(current, v) });
 }
 
 /** 409 `TIMER_OFF`: none is on, or another tab stopped it first. */
@@ -137,12 +138,13 @@ async function lockTimer(db: PrismaTx, ctx: RequestContext, userId: string): Pro
 
 // ─── Shapes ─────────────────────────────────────────────────────────
 
-export function toEntryData(row: TimeEntryRow): TimeEntryData {
+/** An entry to whoever sees its item. The project it was written in may be another one since (decision 261), and one they do not see. */
+function toEntryData(row: TimeEntryRow, v: ProjectVisibility): TimeEntryData {
     return {
         id: row.id,
         userId: row.userId,
         workItemId: row.workItemId,
-        projectId: row.projectId,
+        projectId: seesProject(v, row.projectId) ? row.projectId : null,
         workDate: dateKeyOf(row.workDate),
         minutes: row.minutes,
         source: row.source,
@@ -154,7 +156,7 @@ export function toEntryData(row: TimeEntryRow): TimeEntryData {
     };
 }
 
-export function itemOf(row: WorkItemGateRow): TimeEntryItem {
+function itemOf(row: WorkItemGateRow): TimeEntryItem {
     return {
         kind: 'visible',
         id: row.id,
@@ -166,10 +168,29 @@ export function itemOf(row: WorkItemGateRow): TimeEntryItem {
     };
 }
 
-/** What an entry's item reads as: visible, or deleted (purged or soft-deleted), or out of the reader's sight. */
-export function itemFor(workItemId: string | null, items: ReadonlyMap<string, TimeEntryItem>, v: ProjectVisibility): TimeEntryItem {
-    if (!workItemId) return { kind: 'deleted' };
-    return items.get(workItemId) ?? (v.kind === 'ALL' ? { kind: 'deleted' } : { kind: 'hidden' });
+/** What time's items read as: visible, or out of the reader's sight, or deleted (soft-deleted, or purged and so in no project). */
+export async function itemsForTime(db: PrismaTx, ctx: RequestContext, v: ProjectVisibility, ids: readonly string[]): Promise<(id: string) => TimeEntryItem> {
+    const distinct = [...new Set(ids)];
+    const rows = distinct.length > 0 ? await WorkItemRepository.findVisibleByIds(db, ctx, v, distinct) : [];
+    const items = new Map(rows.map((r) => [r.id, itemOf(r)]));
+    const outside = await itemsOutOfSight(db, ctx, v, distinct.filter((id) => !items.has(id)));
+    return (id) => items.get(id) ?? { kind: outside.has(id) ? 'hidden' : 'deleted' };
+}
+
+/**
+ * Entries with their items, as their reader may know them (8.4b). Of an entry on an
+ * item in a project they do not see they are told when, how long and whether it is
+ * billed, so a week still adds up and may be approved; never the item, the project or
+ * what was written beside the time. So it is with one's own after losing a project, as
+ * with a comment one left there.
+ */
+export async function entriesFor(db: PrismaTx, ctx: RequestContext, v: ProjectVisibility, rows: readonly TimeEntryRow[]): Promise<Array<TimeEntryData & { item: TimeEntryItem }>> {
+    const itemAt = await itemsForTime(db, ctx, v, rows.flatMap((r) => r.workItemId ?? []));
+    return rows.map((row) => {
+        const item = row.workItemId ? itemAt(row.workItemId) : { kind: seesProject(v, row.projectId) ? ('deleted' as const) : ('hidden' as const) };
+        const data = toEntryData(row, v);
+        return item.kind === 'hidden' ? { ...data, workItemId: null, projectId: null, description: null, item } : { ...data, item };
+    });
 }
 
 // ─── Inputs ─────────────────────────────────────────────────────────
@@ -247,7 +268,7 @@ export async function addTimeEntry(ctx: RequestContext, input: CreateTimeEntryIn
             description,
         }));
         await auditEntry(db, ctx, 'TIME_ENTRY_CREATED', created, `Added ${formatDuration(input.minutes)} on ${keyOf(item)} for ${input.workDate}`);
-        return toEntryData(created);
+        return toEntryData(created, v);
     });
 }
 
@@ -265,12 +286,12 @@ export async function updateTimeEntry(ctx: RequestContext, id: string, input: Up
         // Read again under the lock: the day's total is checked with the minutes the entry has now.
         const before = await TimeEntryRepository.get(db, ctx, id);
         if (!before) entryNotFound();
-        if (before.version !== read.version) throw versionConflict(before);
-        if (before.minutes === null) throw timerOn();
         // The entry's current item must still take time (decision 261), and so must a new one.
         const targetItemId = input.workItemId ?? before.workItemId;
         if (!targetItemId) throw new ConflictError("This entry's item was deleted; it can be deleted, not changed.", { reason: 'ITEM_DELETED' });
         const item = await loadWritableItem(db, ctx, v, targetItemId);
+        if (before.version !== read.version) throw versionConflict(before, v);
+        if (before.minutes === null) throw timerOn();
         const minutes = input.minutes ?? before.minutes;
         if (input.minutes !== undefined || input.workDate !== undefined) await assertDayHolds(db, ctx, ctx.userId, toDate, minutes, before.id);
         const patch: TimeEntryPatch = {};
@@ -300,17 +321,17 @@ export async function updateTimeEntry(ctx: RequestContext, id: string, input: Up
             patch.description = description;
             changed.push('description');
         }
-        if (expectedVersion !== undefined && expectedVersion !== before.version) throw versionConflict(before);
-        if (changed.length === 0) return toEntryData(before);
+        if (expectedVersion !== undefined && expectedVersion !== before.version) throw versionConflict(before, v);
+        if (changed.length === 0) return toEntryData(before, v);
         const count = await freezeAware(TimeEntryRepository.updateVersioned(db, ctx, id, ctx.userId, before.version, patch));
         const after = await TimeEntryRepository.get(db, ctx, id);
         if (!after) entryNotFound();
-        if (count === 0) throw versionConflict(after);
+        if (count === 0) throw versionConflict(after, v);
         await auditEntry(db, ctx, 'TIME_ENTRY_UPDATED', after, `Changed a time entry on ${keyOf(item)}`, {
             changedFields: changed,
             metadata: { fromWorkDate: fromDate, fromMinutes: before.minutes },
         });
-        return toEntryData(after);
+        return toEntryData(after, v);
     });
 }
 
@@ -426,13 +447,13 @@ export async function startTimer(ctx: RequestContext, input: StartTimerInput): P
             throw err;
         }
         await auditEntry(db, ctx, 'TIME_ENTRY_CREATED', created, `Started a timer on ${keyOf(item)}`);
-        return runningData(created, itemOf(item), now);
+        return runningData(created, { ...toEntryData(created, v), item: itemOf(item) }, now);
     });
 }
 
-function runningData(row: TimeEntryRow, item: TimeEntryItem, now: Date): RunningTimerData {
+function runningData(row: TimeEntryRow, { item, ...entry }: TimeEntryData & { item: TimeEntryItem }, now: Date): RunningTimerData {
     return {
-        entry: toEntryData(row),
+        entry,
         timerStartedAt: row.timerStartedAt!.toISOString(),
         item,
         serverNow: now.toISOString(),
@@ -453,7 +474,9 @@ export async function stopTimer(ctx: RequestContext, input: StopTimerInput = {})
         const running = await TimeEntryRepository.running(db, ctx, ctx.userId);
         if (!running) throw timerOff();
         const finished = await stopRunningInTx(db, ctx, running, { stated: input.minutes, now, reason: 'stopped' });
-        return { entry: finished ? toEntryData(finished) : null, discarded: finished === null };
+        if (!finished) return { entry: null, discarded: true };
+        const [entry] = await entriesFor(db, ctx, await visibleProjects(ctx, db), [finished]);
+        return { entry: entry!, discarded: false };
     });
 }
 
@@ -464,10 +487,8 @@ export async function getRunningTimer(ctx: RequestContext): Promise<{ timer: Run
     return runInPmContext(ctx, async (db) => {
         const running = await TimeEntryRepository.running(db, ctx, ctx.userId);
         if (!running) return { timer: null };
-        const v = await visibleProjects(ctx, db);
-        const visible = running.workItemId ? await WorkItemRepository.findVisibleByIds(db, ctx, v, [running.workItemId]) : [];
-        const items = new Map<string, TimeEntryItem>(visible.map((i) => [i.id, itemOf(i)]));
-        return { timer: runningData(running, itemFor(running.workItemId, items, v), now) };
+        const [entry] = await entriesFor(db, ctx, await visibleProjects(ctx, db), [running]);
+        return { timer: runningData(running, entry!, now) };
     });
 }
 
@@ -510,9 +531,6 @@ export async function getTimeWeek(ctx: RequestContext, input: { week: string; us
         if (rows.length > WEEK_ENTRIES_TAKE) {
             throw new AppError(`This week holds more than ${WEEK_ENTRIES_TAKE} entries.`, 'TIME_WEEK_TOO_LARGE', 422, true, { reason: 'TIME_WEEK_TOO_LARGE', limit: WEEK_ENTRIES_TAKE });
         }
-        const itemIds = [...new Set(rows.map((r) => r.workItemId).filter((id): id is string => id !== null))];
-        const visible = itemIds.length > 0 ? await WorkItemRepository.findVisibleByIds(db, ctx, v, itemIds) : [];
-        const items = new Map<string, TimeEntryItem>(visible.map((i) => [i.id, itemOf(i)]));
         const totals = new Map<string, number>();
         for (const r of rows) {
             const date = dateKeyOf(r.workDate);
@@ -522,7 +540,7 @@ export async function getTimeWeek(ctx: RequestContext, input: { week: string; us
         return {
             userId,
             weekStart,
-            entries: rows.map((r) => ({ ...toEntryData(r), item: itemFor(r.workItemId, items, v) })),
+            entries: await entriesFor(db, ctx, v, rows),
             dayTotals,
             totalMinutes: dayTotals.reduce((sum, d) => sum + d.minutes, 0),
             viewer: { edit: own && mayRecordTime(ctx) },
@@ -560,7 +578,7 @@ export async function getWorkItemTime(ctx: RequestContext, workItemId: string, i
             workItemId,
             totalMinutes: viewAll ? totals.total : null,
             ownMinutes: totals.own,
-            entries: page.items.map(({ user, ...row }) => ({ ...toEntryData(row), personName: user.name })),
+            entries: page.items.map(({ user, ...row }) => ({ ...toEntryData(row, v), personName: user.name })),
             pageInfo: page.pageInfo,
             billableByDefault: item.project.timeBillableByDefault,
             viewer: { track: mayRecordTime(ctx) && !item.project.archivedAt, viewAll },

@@ -50,7 +50,7 @@ Allocation is computed on every read and never stored (decisions 292 to 296; ADR
 
 ### What counts
 
-An item counts toward its **assignee** when it is live, open (Backlog, Unstarted or Started), in a visible, unarchived project, and its team estimates in hours with an estimate (decision 292). Each item counts its own estimate: a parent and its sub-items each count what they hold. Waiting on and reviewers carry no allocation. Beside the hours each row names what could not be placed:
+An item counts toward its **assignee** when it is live, open (Backlog, Unstarted or Started), in a visible, unarchived project, and its team estimates in hours with an estimate (decision 292). Each item counts its own estimate: a parent and its sub-items each count what they hold. A person's work in a [private project](work-items.md#private-projects) the reader does not see counts in the hours too, or they would look free; the week's items say it as one figure, "Other projects", and nothing else does. Waiting on and reviewers carry no allocation. Beside the hours each row names what could not be placed:
 
 - **No dates**: counted items with neither date (their count and remaining hours);
 - **Not estimated**: open assigned items with no hours estimate, in hours teams and in teams that do not estimate (their count);

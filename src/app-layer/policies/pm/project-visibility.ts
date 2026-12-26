@@ -6,20 +6,21 @@
  * The question is always asked about a PERSON, never about a role alone (8.4a):
  * who asks, and what their role in the module is (`moduleRoleOf`, owner decision
  * 802), never an inflect role. The module's OWNER, ADMIN, MEMBER and VIEWER see
- * every live project but the private ones they are not in; there are no private
- * ones until 8.4b, which says in `ProjectAccessRepository.accessOf` which they
- * are and who is in them, and changes nothing else. A GUEST sees none until 8.4f
- * gives guests their projects; no module role (and anything unrecognised) fails
- * closed to the same empty grant.
+ * every live project but the private ones they are not in (8.4b;
+ * `ProjectAccessRepository.accessOf` says which those are and who is in them). A
+ * GUEST sees none until 8.4f gives guests their projects; no module role (and
+ * anything unrecognised) fails closed to the same empty grant.
  *
- * Three ways to ask, one rule (`sightFrom`):
+ * Four ways to ask, one rule (`sightFrom`):
  *
  *   - {@link visibleProjects}: what the caller of a request sees. Every read and
  *     write asks it;
  *   - {@link sightOf}: what each of several people sees, for a job that writes to
  *     many (the daily digest, the bells);
  *   - {@link peopleWhoSee}: of several people, those who see one project, for every
- *     list of people who may be named, asked or told (`PmMemberRepository`).
+ *     list of people who may be named, asked or told (`PmMemberRepository`);
+ *   - {@link openProjects}: what everybody sees, for what speaks to nobody in
+ *     particular: a rule or a webhook of the whole workspace, a Slack channel.
  *
  * An API key sees what its creator sees, narrowed to the projects the key is
  * limited to (A37; Islestone's owner decisions 645 and 648). The limit was read
@@ -99,19 +100,21 @@ export async function visibleProjects(ctx: RequestContext, db: PrismaTx): Promis
     const viewer: ProjectViewer = { userId: ctx.userId, role: moduleRoleOf(ctx, 'PM') };
     if (!seesProjects(viewer.role)) return NO_PROJECT;
     if (actsForNobody(ctx)) return EVERY_PROJECT;
+    const byKey = Boolean(ctx.apiKeyId || ctx.apiKeyModuleLimits);
+    if (!byKey && PRIVATE_PROJECT_ROLES.has(viewer.role!)) return EVERY_PROJECT;
     const access = await ProjectAccessRepository.accessOf(db, ctx.tenantId, [ctx.userId]);
     const own = sightFrom(viewer, access);
-    if (!ctx.apiKeyId && !ctx.apiKeyModuleLimits) return own;
+    if (!byKey) return own;
     const limit = ctx.apiKeyModuleLimits?.PM;
     if (!limit) return NO_PROJECT;
     if (limit.projectIds === null) return without(access.privateIds, access);
     return { kind: 'GRANTED', projectIds: limit.projectIds.filter((id) => seesProject(own, id)) };
 }
 
-/** What each of these people sees, by their id. */
-export async function sightOf(db: PrismaTx, tenantId: string, viewers: readonly ProjectViewer[]): Promise<ReadonlyMap<string, ProjectVisibility>> {
+/** What each of these people sees, by their id; with `among`, of those projects alone. */
+export async function sightOf(db: PrismaTx, tenantId: string, viewers: readonly ProjectViewer[], among?: readonly string[]): Promise<ReadonlyMap<string, ProjectVisibility>> {
     if (viewers.length === 0) return new Map();
-    const access = await ProjectAccessRepository.accessOf(db, tenantId, viewers.map((v) => v.userId));
+    const access = await ProjectAccessRepository.accessOf(db, tenantId, viewers.map((v) => v.userId), among);
     return new Map(viewers.map((v) => [v.userId, sightFrom(v, access)]));
 }
 
@@ -119,8 +122,26 @@ export async function sightOf(db: PrismaTx, tenantId: string, viewers: readonly 
 export async function peopleWhoSee(db: PrismaTx, tenantId: string, of: OfProjects, viewers: readonly ProjectViewer[]): Promise<Set<string>> {
     const projectIds = of === null ? [] : typeof of === 'string' ? [of] : of;
     if (projectIds.length === 0) return new Set(viewers.filter((v) => seesProjects(v.role)).map((v) => v.userId));
-    const sight = await sightOf(db, tenantId, viewers);
+    const sight = await sightOf(db, tenantId, viewers, projectIds);
     return new Set(viewers.filter((v) => projectIds.every((id) => seesProject(sight.get(v.userId), id))).map((v) => v.userId));
+}
+
+/** The projects everybody in the module sees: all but the private ones; with `among`, of those projects alone. */
+export async function openProjects(db: PrismaTx, tenantId: string, among?: readonly string[]): Promise<ProjectVisibility> {
+    const access = await ProjectAccessRepository.accessOf(db, tenantId, [], among);
+    return without(access.privateIds, access);
+}
+
+/** The private projects a caller with this visibility does not see: what a stored setting must not name to them (`domain/pm/unseen-projects.ts`). */
+export async function unseenProjects(ctx: RequestContext, db: PrismaTx, v: ProjectVisibility): Promise<ReadonlySet<string>> {
+    if (v.kind === 'ALL') return new Set();
+    const { privateIds } = await ProjectAccessRepository.accessOf(db, ctx.tenantId, []);
+    return new Set(privateIds.filter((id) => !seesProject(v, id)));
+}
+
+/** Whether everybody in the module sees a project; what belongs to none, everybody sees. */
+export async function isOpenProject(db: PrismaTx, tenantId: string, projectId: string | null): Promise<boolean> {
+    return projectId === null || seesProject(await openProjects(db, tenantId, [projectId]), projectId);
 }
 
 /** Whether a visibility covers a project; no visibility covers none. */
@@ -139,6 +160,18 @@ export function projectRowVisibilityWhere(v: ProjectVisibility, opts: Visibility
     if (v.kind === 'ALL') return base;
     return { ...base, id: { in: [...v.projectIds] } };
 }
+
+/**
+ * The fragment of a row that belongs to a project or to the whole workspace (a
+ * rule, a webhook, an import): it is the workspace's, or its project is visible.
+ * Nothing is asked while every project is, so those reads stay as they were.
+ */
+export function ofVisibleProjectWhere(v: ProjectVisibility): { OR?: [{ projectId: null }, { projectId: { in: string[] } }] } {
+    return v.kind === 'ALL' ? {} : { OR: [{ projectId: null }, { projectId: { in: [...v.projectIds] } }] };
+}
+
+/** The same question of one such row that has been read. */
+export const seesProjectOrNone = (v: ProjectVisibility, projectId: string | null): boolean => projectId === null || seesProject(v, projectId);
 
 /** The `WorkItem` fragment: the item's project is visible. */
 export function projectVisibilityWhere(v: ProjectVisibility, opts: VisibilityOptions = {}): Prisma.WorkItemWhereInput {

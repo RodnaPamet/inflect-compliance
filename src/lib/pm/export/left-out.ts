@@ -132,6 +132,7 @@ export const COLUMNS_LEFT_OUT: Readonly<Record<string, Readonly<Record<string, s
         createdAt: ORDER,
         updatedAt: SAVES,
     },
+    ProjectMember: { projectId: PARENT, addedById: 'Who put a person in the project is in the audit trail.', createdAt: ORDER },
     RecipientListMember: { listId: PARENT, addedById: 'Who put a person on the list is in the audit trail.', createdAt: ORDER },
     StatusReport: { version: SAVES, updatedAt: SAVES },
     StatusReportDefinition: { autoDraftedTo: 'How far the schedule has got.', version: SAVES },

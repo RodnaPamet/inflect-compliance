@@ -1,16 +1,17 @@
 /**
  * Whose sight of a project the PM module's rule gives (Islestone module 8.4a;
- * `src/app-layer/policies/pm/project-visibility.ts`). No project can be private
- * yet, so the private ones here are put in where 8.4b will read them
- * (`ProjectAccessRepository.accessOf`): the rule is asked before its column is.
+ * `src/app-layer/policies/pm/project-visibility.ts`). The private ones are put in
+ * where they are read (`ProjectAccessRepository.accessOf`), whose own reads
+ * `tests/integration/pm-private-projects.test.ts` asks of the database.
  */
-import { peopleWhoSee, seesProject, sightOf, visibleProjects } from '@/app-layer/policies/pm/project-visibility';
+import { isOpenProject, ofVisibleProjectWhere, openProjects, peopleWhoSee, seesProject, seesProjectOrNone, sightOf, unseenProjects, visibleProjects } from '@/app-layer/policies/pm/project-visibility';
 import { ProjectAccessRepository, type ProjectAccess } from '@/app-layer/repositories/pm/ProjectAccessRepository';
 import type { RequestContext } from '@/app-layer/types';
 import type { PrismaTx } from '@/lib/db-context';
 import { tenantSystemUserId } from '@/lib/tenant-system-user';
 
-const DB = {} as PrismaTx;
+const queryRaw = jest.fn(async () => [] as Array<{ id: string }>);
+const DB = { $queryRaw: queryRaw } as unknown as PrismaTx;
 const ALL = { kind: 'ALL' };
 const NONE = { kind: 'GRANTED', projectIds: [] };
 const OPEN_ONLY = { kind: 'GRANTED', projectIds: ['open'] };
@@ -40,6 +41,8 @@ describe('what the caller sees', () => {
 
     it('is every project for an Owner, who can help when its people leave (question 36)', async () => {
         expect(await sees('outside', 'OWNER')).toEqual(ALL);
+        // Whatever is private changes nothing for them, so nothing is read.
+        expect(accessOf).not.toHaveBeenCalled();
     });
 
     it('is none for a guest and for no role, whoever is in the project, and asks nothing', async () => {
@@ -47,8 +50,11 @@ describe('what the caller sees', () => {
         expect(accessOf).not.toHaveBeenCalled();
     });
 
-    it('is everything while nothing is private, so no list of projects is ever bound', async () => {
+    it('is everything while nothing is private, after one read, so no list of projects is ever bound', async () => {
         accessOf.mockImplementation(asBuilt);
+        queryRaw.mockClear();
+        expect(await sees('outside', 'MEMBER')).toEqual(ALL);
+        expect(queryRaw).toHaveBeenCalledTimes(1);
         for (const role of ['OWNER', 'ADMIN', 'MEMBER', 'VIEWER']) expect(await sees('outside', role)).toEqual(ALL);
     });
 });
@@ -115,10 +121,49 @@ describe('what several people see', () => {
         expect(await who([])).toEqual(['owner', 'inside', 'outside']);
     });
 
-    it('asks nothing for what belongs to no project', async () => {
+    it('asks nothing for what belongs to no project, and about the projects named alone for what does', async () => {
         await peopleWhoSee(DB, 't1', null, viewers);
         expect(accessOf).not.toHaveBeenCalled();
+        await peopleWhoSee(DB, 't1', ['open', 'closed'], viewers);
+        expect(accessOf).toHaveBeenLastCalledWith(DB, 't1', viewers.map((v) => v.userId), ['open', 'closed']);
     });
+});
+
+describe('what everybody sees', () => {
+    it('is every project but the private ones, whoever is in them', async () => {
+        expect(await openProjects(DB, 't1')).toEqual(OPEN_ONLY);
+        expect(accessOf).toHaveBeenLastCalledWith(DB, 't1', [], undefined);
+        expect(await isOpenProject(DB, 't1', 'open')).toBe(true);
+        expect(await isOpenProject(DB, 't1', 'closed')).toBe(false);
+        expect(accessOf).toHaveBeenLastCalledWith(DB, 't1', [], ['closed']);
+    });
+
+    it('is what belongs to no project, without a read', async () => {
+        expect(await isOpenProject(DB, 't1', null)).toBe(true);
+        expect(accessOf).not.toHaveBeenCalled();
+    });
+});
+
+describe('what a setting must not name to somebody', () => {
+    const ctx = { tenantId: 't1', userId: 'outside' } as RequestContext;
+
+    it('is the private projects they do not see: an open one they were not granted is no secret', async () => {
+        expect(await unseenProjects(ctx, DB, { kind: 'GRANTED', projectIds: ['open'] })).toEqual(new Set(['closed']));
+        expect(await unseenProjects(ctx, DB, { kind: 'GRANTED', projectIds: ['closed'] })).toEqual(new Set());
+    });
+
+    it('is nothing for whoever sees every project, without a read', async () => {
+        expect(await unseenProjects(ctx, DB, { kind: 'ALL' })).toEqual(new Set());
+        expect(accessOf).not.toHaveBeenCalled();
+    });
+});
+
+it('a row of the whole workspace is everybody\'s, and one of a project is seen with its project', () => {
+    const open = { kind: 'GRANTED', projectIds: ['open'] } as const;
+    expect([null, 'open', 'closed'].map((id) => seesProjectOrNone(open, id))).toEqual([true, true, false]);
+    expect(ofVisibleProjectWhere(open)).toEqual({ OR: [{ projectId: null }, { projectId: { in: ['open'] } }] });
+    // Nothing is asked while every project is visible, so the plans of those reads stay as they were.
+    expect(ofVisibleProjectWhere({ kind: 'ALL' })).toEqual({});
 });
 
 it('a visibility covers the projects it names, and no visibility covers none', () => {

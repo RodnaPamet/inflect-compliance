@@ -6,7 +6,7 @@ A webhook sends a signed `POST` to a URL you choose each time something happens 
 
 A webhook is the workspace's, not a person's. It is made and changed in **Settings → Webhooks** (`/admin/pm/webhooks`) by a holder of `pm_integrations.manage` (Owners and Admins), a signed-in person: an API key, an automation or an agent never configures where data goes. Deliveries are built as the workspace's system user, so nothing stops when the person who made a webhook leaves.
 
-A webhook is either the workspace's (it hears every project's events and the workspace's pages) or one project's (it hears only that project's events). A workspace holds at most 25 webhooks.
+A webhook is either the workspace's (it hears the events of every project but the [private](work-items.md#private-projects) ones, and the workspace's pages) or one project's (it hears only that project's events). What came into a project from a private one says `unseen-project` where the other project's id would be. A workspace holds at most 25 webhooks.
 
 Each webhook has:
 

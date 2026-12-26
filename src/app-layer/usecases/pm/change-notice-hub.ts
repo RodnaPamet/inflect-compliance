@@ -15,8 +15,9 @@
  * Server-only. Adapted from Islestone (`src/app-layer/live/change-notice-hub.ts`).
  */
 import { env } from '@/env';
+import { seesProject } from '@/app-layer/policies/pm/project-visibility';
 import type { ChangeNotice } from '@/lib/pm/live/notice-schema';
-import { noticeReaches } from '@/lib/pm/live/notice-filter';
+import { noticeReaches, type NoticeViewer } from '@/lib/pm/live/notice-filter';
 import { subscribeToChangeNotices, type NoticeSubscription } from '@/lib/pm/live/notice-subscriber';
 import {
     openNoticeStreamsOf,
@@ -119,11 +120,27 @@ export function attachChangeNoticeStream(tenantId: string, holder: StreamHolder,
     };
 }
 
+/**
+ * A notice as a browser is sent it. The project of a page or a view is for
+ * `noticeReaches` alone, so it stays here: the tab has no use for it, and one opened
+ * before 8.4b reads a notice strictly and would drop it. An item that was moved names
+ * two projects, and reaches whoever sees either: only the one they see is named.
+ */
+function forTheTab(notice: ChangeNotice, viewer: NoticeViewer): ChangeNotice {
+    if (notice.kind === 'page' || notice.kind === 'savedView') {
+        const { projectId: _stays, ...rest } = notice;
+        return rest;
+    }
+    if (notice.kind !== 'workItem' || !notice.fromProjectId) return notice;
+    const { fromProjectId, ...rest } = notice;
+    const seen = [notice.projectId, fromProjectId].filter((id) => seesProject(viewer.visibility, id));
+    return seen.length === 2 ? notice : { ...rest, projectId: seen[0] ?? notice.projectId };
+}
+
 /** Fan one notice out to the open streams of its workspace (the subscriber's callback). */
 export function deliverChangeNotice(tenantId: string, notice: ChangeNotice): void {
     const streams = openNoticeStreamsOf(tenantId) as HubStream[];
     if (streams.length === 0) return;
-    const data = JSON.stringify(notice);
     let written = 0;
     for (const s of streams) {
         if (notice.kind === 'access' && notice.userId === s.userId) {
@@ -131,7 +148,7 @@ export function deliverChangeNotice(tenantId: string, notice: ChangeNotice): voi
             continue;
         }
         if (!noticeReaches(notice, s.holder.viewer)) continue;
-        s.write('notice', data);
+        s.write('notice', JSON.stringify(forTheTab(notice, s.holder.viewer)));
         written += 1;
     }
     if (written > 0) recordPmNotices(notice.kind, 'written', written);

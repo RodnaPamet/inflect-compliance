@@ -469,6 +469,7 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     Team: 'tests/integration/pm-work-core.test.ts',
     WorkflowState: 'tests/integration/pm-work-core.test.ts',
     Project: 'tests/integration/pm-work-core.test.ts',
+    ProjectMember: 'tests/integration/pm-private-projects.test.ts',
     ProjectKeyPrefix: 'tests/integration/pm-work-core.test.ts',
     ProjectKeySequence: 'tests/integration/pm-work-core.test.ts',
     WorkItemType: 'tests/integration/pm-work-core.test.ts',

@@ -22188,6 +22188,7 @@
       "MEMBER_LINE_OF_DEFENCE_CHANGED": "Промяна на линията на защита на член",
       "MEMBER_REMOVED": "Премахване на член",
       "WORK_ITEMS_UNASSIGNED_ON_MEMBER_REMOVAL": "Работни елементи без изпълнител при премахване на член",
+      "PROJECT_MEMBERS_REMOVED_ON_MEMBER_REMOVAL": "Изваден от проекти при премахване на член",
       "MEMBER_ROLE_CHANGED": "Промяна на ролята на член",
       "MFA_CHALLENGE_FAILED": "Неуспешна MFA проверка",
       "MFA_CHALLENGE_PASSED": "Успешна MFA проверка",
@@ -23587,6 +23588,7 @@
       "team": "Екип",
       "workflow_state": "Състояние на работния процес",
       "project": "Проект",
+      "project_member": "Участник в проект",
       "project_key_prefix": "Префикс на ключ на проект",
       "project_key_sequence": "Брояч на ключове на проект",
       "work_item_type": "Тип работен елемент",
@@ -40539,7 +40541,8 @@
           "attemptsEmpty": "Още не е изпратена",
           "attempt": "Опит {n}, {when}",
           "answered": "{answer}, {ms} мс",
-          "payload": "Съдържание"
+          "payload": "Съдържание",
+          "unseen": "Тази доставка е за проект, който не виждате, затова съдържанието ѝ не се показва."
         }
       },
       "automations": {
@@ -41441,6 +41444,7 @@
           "itemsHeading": "Елементи, които запълват седмицата",
           "empty": "Няма отчитана работа в тази седмица",
           "moreItems": "Още {count, plural, one {# елемент не е показан} other {# елемента не са показани}}.",
+          "otherProjects": "Други проекти: {hours}",
           "itemsHidden": "Не виждате работните елементи, затова те не са изброени.",
           "loading": "Зареждане на седмицата…",
           "loadFailed": "Седмицата не можа да бъде заредена.",

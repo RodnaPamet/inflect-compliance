@@ -12,6 +12,11 @@
  *   `REPORT_FIGURES_OLD`), so what is filed is what the project said then and what
  *   the person who files it saw. Who is over capacity is not among them: 7.4a keeps
  *   it apart (`StatusNotForReports`) and nothing here reads it.
+ * - **A project its readers do not see is never named** (8.4b). An item outside the
+ *   report's project may block one of its own, or have left it. A draft names only
+ *   those of projects everybody sees ({@link factsToStore}), and a report is read with
+ *   its reader's own sight ({@link factsSeenBy}), because a project may be closed after
+ *   the report was filed. The stored report and its hash never change.
  * - **Filing** stamps who and when with a hash of the whole report. From then on the
  *   database refuses every change of it (the trigger `status_report_frozen`).
  * - **A correction** is the same report's next revision: a new draft with the filed
@@ -34,7 +39,8 @@
  * search index, knowledge source, agent or assistant reads a report.
  */
 import { logEvent } from '@/app-layer/events/audit';
-import { emptyContent, orderedSections, parseReportFacts, reportFactsOf, reportHash, sectionsOf, withTexts } from '@/app-layer/domain/pm/status/report-content';
+import { emptyContent, itemsNamedIn, orderedSections, parseReportFacts, reportFactsOf, reportHash, sectionsOf, withItemsUnnamed, withTexts } from '@/app-layer/domain/pm/status/report-content';
+import { openProjects, visibleProjects, type ProjectVisibility } from '@/app-layer/policies/pm/project-visibility';
 import { assertCanReadStatusReports, assertCanWriteStatusReports, mayWriteStatusReports } from '@/app-layer/policies/pm/status-report';
 import { PmMemberRepository } from '@/app-layer/repositories/pm/PmMemberRepository';
 import { StatusReportRepository, type StatusReportCursor, type StatusReportHeaderRow, type StatusReportPlace, type StatusReportRow } from '@/app-layer/repositories/pm/StatusReportRepository';
@@ -62,7 +68,7 @@ import { tenantSystemUserId } from '@/lib/tenant-system-user';
 import { getProjectStatusFacts } from './project-status';
 import { listRefOf, loadDefinition, loadReportProject, projectToday, versionConflict } from './status-report-definition';
 import { queueStatusReportSend, sentOf, statusReportPeople } from './status-report-send';
-import { assertProjectWritable, dateOnly, parseDateOnly, preconditionRequired } from './work-item-shared';
+import { assertProjectWritable, dateOnly, itemsOutOfSight, parseDateOnly, preconditionRequired } from './work-item-shared';
 
 type Project = Awaited<ReturnType<typeof loadReportProject>>;
 type Definition = Awaited<ReturnType<typeof loadDefinition>>;
@@ -75,6 +81,20 @@ const refOf = (r: StatusReportHeaderRow | undefined): StatusReportRevisionRef | 
 
 /** A correction that still holds the filed report's figures: they are the same figures, however old. */
 const carriesFiguresOf = (r: StatusReportHeaderRow, corrected: StatusReportHeaderRow | undefined) => corrected?.factsReadAt.getTime() === r.factsReadAt.getTime();
+
+// ─── What it may name ─────────────────────────────────────────────────────
+
+/** A report's figures with the items of every project outside `v` counted and not named. */
+async function factsSeenBy(db: PrismaTx, ctx: RequestContext, v: ProjectVisibility, facts: StatusReportFacts): Promise<StatusReportFacts> {
+    return withItemsUnnamed(facts, await itemsOutOfSight(db, ctx, v, itemsNamedIn(facts)));
+}
+
+/** The figures a draft keeps: what everybody who sees the report's project may be told, whoever reads them. */
+async function factsToStore(db: PrismaTx, ctx: RequestContext, projectId: string, facts: StatusReportFacts): Promise<string> {
+    const open = await openProjects(db, ctx.tenantId);
+    const readers: ProjectVisibility = open.kind === 'ALL' ? open : { kind: 'GRANTED', projectIds: [...open.projectIds, projectId] };
+    return JSON.stringify(await factsSeenBy(db, ctx, readers, facts));
+}
 
 // ─── Reads ────────────────────────────────────────────────────────────────
 
@@ -109,7 +129,7 @@ export async function readStatusReportInTx(db: PrismaTx, ctx: RequestContext, id
     const { row, project } = await loadReport(db, ctx, id);
     const { corrected, next } = await neighboursOf(db, ctx, row);
     const { today } = await projectToday(db, ctx, project, now);
-    const facts = parseReportFacts(row.factsJson);
+    const facts = await factsSeenBy(db, ctx, await visibleProjects(ctx, db), parseReportFacts(row.factsJson));
     const people = await PmMemberRepository.partiesOf(db, ctx, [row.createdByUserId, ...(row.filedByUserId ? [row.filedByUserId] : [])]);
     return {
         id: row.id,
@@ -240,7 +260,7 @@ export async function startDraft<T>(
             periodTo: parseDateOnly(input.to)!,
             revision: 1,
             contentJson: emptyContent(sections),
-            factsJson: JSON.stringify(reportFactsOf(status, sections)),
+            factsJson: await factsToStore(db, ctx, project.id, reportFactsOf(status, sections)),
             factsReadAt: now,
             createdByUserId: ctx.userId,
         });
@@ -327,7 +347,7 @@ export async function refreshStatusReportFigures(ctx: RequestContext, id: string
     const status = await getProjectStatusFacts(ctx, row.projectId, periodOf(row), now);
     return changeDraft(ctx, id, expectedVersion, now, async (db, draft) => {
         const sections = sectionsOf(draft.contentJson).map((s) => s.key);
-        await StatusReportRepository.updateDraft(db, ctx, id, { factsJson: JSON.stringify(reportFactsOf(status, sections)), factsReadAt: now });
+        await StatusReportRepository.updateDraft(db, ctx, id, { factsJson: await factsToStore(db, ctx, draft.projectId, reportFactsOf(status, sections)), factsReadAt: now });
         return { action: 'STATUS_REPORT_FIGURES_UPDATED', details: 'Read the figures of a status report draft again', changedFields: ['facts'] };
     });
 }

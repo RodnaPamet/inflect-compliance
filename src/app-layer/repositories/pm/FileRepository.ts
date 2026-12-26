@@ -22,6 +22,7 @@ import { recordNotice, rowNotices, type RowResolver } from '@/lib/pm/live/collec
 import type { ChangeNotice } from '@/lib/pm/live/notice-schema';
 
 import { ChecklistRecordRepository } from './ChecklistRecordRepository';
+import { pageNotice, pageNotices } from './page-notices';
 import { itemPartNotices } from './work-item-notices';
 
 type Ctx = Pick<RequestContext, 'tenantId'>;
@@ -181,14 +182,15 @@ const RECORDS: RowResolver = async (db, tenantId, recordIds) => {
 /** A file whose check ended (or whose thumbnail was made) changes the attachments of the items, pages and checklist records that show it. */
 const PLACES_OF_FILES: RowResolver = async (db, tenantId, fileIds) => {
     const rows = (await (db as unknown as PrismaTx).$queryRaw`
-        SELECT DISTINCT a."pageId", a."checkResultId", a."checklistRecordId", w."id", w."projectId"
+        SELECT DISTINCT a."pageId", g."projectId" AS "pageProjectId", a."checkResultId", a."checklistRecordId", w."id", w."projectId"
           FROM "pm"."Attachment" a
           LEFT JOIN "pm"."WorkItem" w ON w."id" = a."workItemId" AND w."tenantId" = a."tenantId"
-         WHERE a."tenantId" = ${tenantId} AND a."storedFileId" = ANY(${[...fileIds]}::text[])`) as Array<{ pageId: string | null; checkResultId: string | null; checklistRecordId: string | null; id: string | null; projectId: string | null }>;
+          LEFT JOIN "pm"."Page" g ON g."id" = a."pageId" AND g."tenantId" = a."tenantId"
+         WHERE a."tenantId" = ${tenantId} AND a."storedFileId" = ANY(${[...fileIds]}::text[])`) as Array<{ pageId: string | null; pageProjectId: string | null; checkResultId: string | null; checklistRecordId: string | null; id: string | null; projectId: string | null }>;
     const results = rows.flatMap((r) => r.checkResultId ?? []);
     const records = rows.flatMap((r) => r.checklistRecordId ?? []);
     const notices = rows.flatMap((r): ChangeNotice[] => {
-        if (r.pageId) return [{ kind: 'page', op: 'attachments', pageId: r.pageId }];
+        if (r.pageId) return [pageNotice('attachments', r.pageId, r.pageProjectId)];
         return r.id && r.projectId ? [{ kind: 'workItemPart', id: r.id, projectId: r.projectId, part: 'attachments' }] : [];
     });
     if (results.length > 0) notices.push(...(await RECORDS_OF_RESULTS(db, tenantId, results)));
@@ -206,7 +208,7 @@ function recordPlaces(db: PrismaTx, ctx: Ctx, places: ReadonlyArray<PlaceColumns
         db,
         ctx.tenantId,
         ...itemPartNotices('attachments', items),
-        ...pages.map((pageId): ChangeNotice => ({ kind: 'page', op: 'attachments', pageId })),
+        ...pageNotices('attachments', pages),
         ...(results.length > 0 ? rowNotices(RECORDS_OF_RESULTS, results) : []),
         ...(records.length > 0 ? rowNotices(RECORDS, records) : []),
     );

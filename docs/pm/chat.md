@@ -44,7 +44,7 @@ Every act runs as the member the Slack user linked, resolved again on each act w
 
 **`/islestone`**: `new <title>`, `link`, `channel add`, `channel remove`, `help`.
 
-**Item previews** (decisions 708, 709, 712 and 786). At most five links of a posted message, to `/t/<slug>/pm/work-items/<key>` on `APP_URL` in the connection's own workspace, are shown as the poster sees them (`pm-chat-preview`): key, title, state, assignee, due date and project, never a description, comment, field value or label. None in a direct message, nor where Slack does not say that the channel is the organization's own. A poster with no link is asked, privately, to link.
+**Item previews** (decisions 708, 709, 712 and 786). At most five links of a posted message, to `/t/<slug>/pm/work-items/<key>` on `APP_URL` in the connection's own workspace, are shown as the poster sees them (`pm-chat-preview`): key, title, state, assignee, due date and project, never a description, comment, field value or label. None of an item in a [private project](work-items.md#private-projects), whoever posts it, none in a direct message, nor where Slack does not say that the channel is the organization's own. A poster with no link is asked, privately, to link.
 
 ## Chat channels
 
