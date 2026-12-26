@@ -85,6 +85,20 @@ describe('what is told', () => {
         expect([request!.values.title, words!.values.requestText, answer!.values.filledIn]).toEqual(['[name] needs help', '[name]', '[name], [address]']);
     });
 
+    // The door takes the hidden characters out of what it sends, so a name or an address they part is whole again there.
+    it.each([
+        ['an address parted by a hidden character', 'Write to maria\u200b@example.com, maria@\u00adexample.com', null, 'Write to [address], [address]'],
+        ['an address with a wide "@", and one in a link', 'maria\uff20example.com https://example.org/?to=maria%40example.com', null, '[address] https://example.org/?to=[address]'],
+        ['a name parted by a hidden character', 'Regards, Pet\u00adrova', 'Maria Petrova', 'Regards, [name]'],
+        ['a short name over a line, and over a space that does not break', 'I am Li\nWu. Li\u00a0Wu', 'Li  Wu', 'I am [name]. [name]'],
+        ['a name in capitals', 'MARIA PETROVA, or PETROVA', 'Maria Petrova', '[name], or [name]'],
+        ['a name we hold in small letters', 'Maria Petrova, or Petrova', 'maria petrova', '[name], or [name]'],
+        ['a name we hold in capitals', 'Maria Petrova, or Petrova', 'MARIA PETROVA', '[name], or [name]'],
+    ])('and as it is sent: %s', (_which, text, name, sent) => {
+        const words = factsToSend(suggestionFacts({ ...REQUEST, text }, name, CHOICES)).find((f) => f.ref === 'text:1');
+        expect(words!.values.requestText).toBe(sent);
+    });
+
     it('goes in pieces that each fit a fact, parted where a reader would, and nothing is left out', () => {
         expect(inPieces('')).toEqual([]);
         expect(inPieces('short')).toEqual(['short']);
