@@ -54,6 +54,7 @@ import {
 } from '@/lib/pm/work-items/field-sets';
 import { typeShowsAnswer } from '@/lib/pm/work-items/question-preset';
 
+import { auditWords } from './audit-words';
 import { assertProjectWritable } from './work-item-shared';
 
 export const FIELD_SET_UNMET = 'FIELD_SET_UNMET' as const;
@@ -366,11 +367,12 @@ export async function setProjectTypeField(
         if (field.archivedAt) throw badRequest(`The field ${field.name} is archived.`);
         const stored = input.requirement === 'OPTIONAL' ? null : (input.requirement as FieldRequirement);
         await FieldSetRepository.setCustom(db, ctx, type.id, project.id, field.id, stored);
+        const say = await auditWords(db, ctx, project.id);
         await logEvent(db, ctx, {
             action: 'WORK_ITEM_TYPE_FIELD_SET',
             entityType: 'WorkItemType',
             entityId: type.id,
-            details: `Set the field ${field.name} to ${input.requirement} for the type ${type.name} in ${project.keyPrefix}`,
+            details: `Set the field ${say(field.name)} to ${input.requirement} for the type ${say(type.name)} in ${project.keyPrefix}`,
             detailsJson: { category: 'entity_lifecycle', entityName: 'WorkItemTypeField', operation: 'updated', changedFields: ['requirement'] },
             metadata: { projectId: project.id, customFieldId: field.id, requirement: input.requirement },
         });

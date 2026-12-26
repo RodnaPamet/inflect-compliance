@@ -86,6 +86,7 @@ import { sanitizePlainText } from '@/lib/security/sanitize';
 import { isTenantSystemUserId } from '@/lib/tenant-system-user';
 
 import { draftedAnswersOf } from './answer-sources';
+import { auditWords } from './audit-words';
 import { recordAutomationEvent, recordWorkItemEvent } from './automation-events';
 import { ringAssigned, ringDue, ringWaitingOn, ringWatchers } from './bells';
 import { askedAgentsOf, writingAgentsOf } from './comment-agents';
@@ -942,11 +943,12 @@ export async function createWorkItemInTx(db: PrismaTx, ctx: RequestContext, inpu
     const creatorWatching = await watchIfAnswerShown(db, ctx, fieldSet, project.id, row.id);
     // The type's default review steps, round 1 PLANNED (A13b).
     const reviewDefaults = await copyTypeReviewDefaultsInTx(db, ctx, { id: row.id, typeId: type.id, projectId: project.id, assigneeId: row.assigneeId, stateCategory: state.category, key });
+    const say = await auditWords(db, ctx, project.id);
     await logEvent(db, ctx, {
         action: 'WORK_ITEM_CREATED',
         entityType: 'WorkItem',
         entityId: row.id,
-        details: `Created work item ${key}: ${title}`,
+        details: `Created work item ${key}: ${say(title)}`,
         detailsJson: { category: 'entity_lifecycle', entityName: 'WorkItem', operation: 'created', ...(opts.import ? { via: 'import' } : {}) },
         metadata: {
             ...(opts.import ? { importId: opts.import.importId } : {}),
@@ -1099,11 +1101,12 @@ export async function insertTemplateItemInTx(
     const creatorWatching = await watchIfAnswerShown(db, ctx, loaded, project.id, row.id);
     // The type's default review steps, round 1 PLANNED (A13b).
     const reviewDefaults = await copyTypeReviewDefaultsInTx(db, ctx, { id: row.id, typeId: sub.typeId, projectId: project.id, assigneeId: null, stateCategory: state.category, key });
+    const say = await auditWords(db, ctx, project.id);
     await logEvent(db, ctx, {
         action: 'WORK_ITEM_CREATED',
         entityType: 'WorkItem',
         entityId: row.id,
-        details: `Created work item ${key}: ${title}`,
+        details: `Created work item ${key}: ${say(title)}`,
         detailsJson: { category: 'entity_lifecycle', entityName: 'WorkItem', operation: 'created' },
         metadata: {
             typeId: sub.typeId,
@@ -1307,11 +1310,12 @@ export async function applyStateAudit(
     from: { id: string; name: string; category: WorkflowStateCategory },
     to: { id: string; name: string; category: WorkflowStateCategory },
 ) {
+    const say = await auditWords(db, ctx, item.projectId);
     await logEvent(db, ctx, {
         action: 'WORK_ITEM_STATE_CHANGED',
         entityType: 'WorkItem',
         entityId: item.id,
-        details: `Changed the state of ${keyOf(item)}: ${from.name} → ${to.name}`,
+        details: `Changed the state of ${keyOf(item)}: ${say(from.name)} → ${say(to.name)}`,
         detailsJson: { category: 'custom', event: 'state_changed', fromStateId: from.id, toStateId: to.id, fromCategory: from.category, toCategory: to.category },
         metadata: { fromStateId: from.id, toStateId: to.id },
     });
@@ -1468,11 +1472,12 @@ export async function deleteWorkItem(ctx: RequestContext, id: string) {
         const v = await visibleProjects(ctx, db);
         const item = await loadWritableItem(db, ctx, v, id);
         const { deletionId, count } = await softDeleteSubtrees(db, ctx, [id]);
+        const say = await auditWords(db, ctx, item.projectId);
         await logEvent(db, ctx, {
             action: 'WORK_ITEM_DELETED',
             entityType: 'WorkItem',
             entityId: id,
-            details: `Deleted work item ${keyOf(item)}: ${item.title}`,
+            details: `Deleted work item ${keyOf(item)}: ${say(item.title)}`,
             detailsJson: { category: 'entity_lifecycle', entityName: 'WorkItem', operation: 'deleted' },
             metadata: { key: keyOf(item), typeId: item.typeId, deletionId, subtreeCount: count },
         });

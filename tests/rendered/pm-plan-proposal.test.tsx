@@ -92,6 +92,14 @@ describe.each(['en', 'bg'] as const)('in %s', (language) => {
         expect(drawn).toHaveTextContent(says().approving);
     });
 
+    it('says of an item it relied on that the reader may not see no more than that there is one', async () => {
+        const payload = { ...planOf(), reliedOn: [null, { id: 'w2', key: 'ENG-2', title: 'Second sketch' }] };
+        show(planDiff(planOf(), { modulePreview: { module: 'PM', action: 'plan', payload } }));
+        const drawn = await screen.findByTestId('pm-plan');
+        const notes = within(within(drawn).getByRole('list', { name: says().reliedOn })).getAllByRole('listitem');
+        expect(notes.map((li) => li.textContent)).toEqual([says().unseenItem, 'ENG-2 Second sketch']);
+    });
+
     it('of a small plan shows one list, with no heading, figure or notice for what it has not', async () => {
         const items = planOf().items.slice(5);
         const { container } = show(planDiff(planOf({ milestones: [], items, estimateUnit: null, wishedFinish: null, warnings: [], assumptions: [], openQuestions: [], reliedOn: [] })));

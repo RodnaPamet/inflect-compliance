@@ -6,7 +6,7 @@
  */
 import { estimateColumnOf, formatDuration } from '@/lib/pm/work-items/estimate';
 
-import type { PlanItem, PlanMilestone, PlanProposal } from './types';
+import type { PlanItem, PlanMilestone, PlanProposal, PlanShownTo } from './types';
 
 export interface PlanNode {
     /** Its position in the plan's `items`. */
@@ -36,7 +36,7 @@ export function planNumbers(items: readonly PlanItem[]): readonly string[] {
 }
 
 /** The plan as its reader sees it: by milestone in its order, the items of none last; a milestone's items as trees. */
-export function planSections(plan: PlanProposal): readonly PlanSection[] {
+export function planSections(plan: Pick<PlanProposal, 'milestones' | 'items'>): readonly PlanSection[] {
     const numbers = planNumbers(plan.items);
     const under = new Map<number | null, number[]>();
     plan.items.forEach((item, at) => under.set(item.parent, [...(under.get(item.parent) ?? []), at]));
@@ -54,15 +54,16 @@ export function planEstimate(items: readonly Pick<PlanItem, 'estimate'>[]): numb
 }
 
 /** An estimate without words, for the lines below: points as a number, hours as the audit trail writes them. */
-const estimateText = (plan: PlanProposal, value: number | null): string | null =>
+const estimateText = (plan: Pick<PlanProposal, 'estimateUnit'>, value: number | null): string | null =>
     value === null || plan.estimateUnit === null ? null : plan.estimateUnit === 'HOURS' ? formatDuration(value) : String(value);
 
 /**
  * Every text of the plan in plain lines, one item a line and its description
  * beneath it. What is approved can be read here whole, without the tree. No
- * word of ours is in it, because it is stored in no language.
+ * word of ours is in it, because it is stored in no language: an item it relied on
+ * that the reader may not see is a dash.
  */
-export function planLines(plan: PlanProposal): { milestones: string | null; items: string; reliedOn: string | null; warnings: string | null } {
+export function planLines(plan: PlanShownTo): { milestones: string | null; items: string; reliedOn: string | null; warnings: string | null } {
     const numbers = planNumbers(plan.items);
     const list = (lines: readonly string[]) => (lines.length > 0 ? lines.join('\n') : null);
     return {
@@ -80,7 +81,7 @@ export function planLines(plan: PlanProposal): { milestones: string | null; item
                 return `${numbers[at]} ${item.title} (${facts.join('; ')})${item.description ? `\n${item.description}` : ''}`;
             })
             .join('\n'),
-        reliedOn: list(plan.reliedOn.map((w) => `${w.key} ${w.title}`)),
+        reliedOn: list(plan.reliedOn.map((w) => (w ? `${w.key} ${w.title}` : '—'))),
         warnings: list(plan.warnings.map((w) => `${w.date}: ${w.items.map((i) => numbers[i]).join(', ')}`)),
     };
 }

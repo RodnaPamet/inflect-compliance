@@ -80,6 +80,7 @@ import { isLiveRunStatus, LIVE_RUN_STATUSES } from '@/lib/agentic/run-concurrenc
 import { parseEnumListFilter } from '@/app-layer/domain/list-filter';
 import { assertCanRead, assertCanWrite } from '@/app-layer/policies/common';
 import { runsWithheldFrom } from '@/app-layer/services/personal-run-text';
+import { assertRunShown, isRunHidden, readShownRuns, withoutClosedProposals } from '@/app-layer/usecases/module-record-visibility';
 import { withholdStepText } from '@/lib/agentic/run-step-projection';
 import { badRequest, notFound, forbidden, staleData } from '@/lib/errors/types';
 import { appendAuditEntry, appendAuditEntryOrQueue } from '@/lib/audit';
@@ -1191,6 +1192,9 @@ export async function resumeWorkflowRun(
  *  are proposals, so aborting simply stops the run. */
 export async function abortWorkflowRun(ctx: RequestContext, runId: string): Promise<void> {
     assertCanWrite(ctx);
+    // Whoever may not see the run is told what they would be told of none. The
+    // agent's own stops (its kill switch, a suspension) ask nothing of the kind.
+    await assertRunShown(ctx, await getRunRow(ctx, runId));
     await stopLiveRun(ctx, runId, 'OPERATOR');
 }
 
@@ -1294,12 +1298,14 @@ async function stopLiveRun(ctx: RequestContext, runId: string, by: 'OPERATOR' | 
  * A run's own text columns as this reader may see them: whole, or kept back
  * and said to be (`services/personal-run-text.ts`). The status, the error, the
  * spend and who started it stay, because standing over a run is not standing
- * over the records it read.
+ * over the records it read. What the run is about is a module's id, which said
+ * whether this reader sees the run at all and goes no further.
  */
-function withRunTextFor<T extends { contextJson: string | null; summary: string | null }>(row: T, withheld: boolean) {
+function withRunTextFor<T extends { contextJson: string | null; summary: string | null; sourceModule: unknown; moduleScopeId: unknown }>(row: T, withheld: boolean) {
+    const { sourceModule: _module, moduleScopeId: _about, ...run } = row;
     return withheld
-        ? { ...row, contextJson: null, summary: null, textWithheld: true }
-        : { ...row, textWithheld: false };
+        ? { ...run, contextJson: null, summary: null, textWithheld: true }
+        : { ...run, textWithheld: false };
 }
 
 export async function getWorkflowRun(ctx: RequestContext, runId: string) {
@@ -1329,6 +1335,7 @@ export async function getWorkflowRun(ctx: RequestContext, runId: string) {
                 // sorted list; `null` sorts first, which is correct for a
                 // proposal that names no step.
                 proposals: {
+                    where: await withoutClosedProposals(db, ctx),
                     select: {
                         id: true,
                         kind: true,
@@ -1342,7 +1349,7 @@ export async function getWorkflowRun(ctx: RequestContext, runId: string) {
                 },
             },
         });
-        if (!row) return null;
+        if (!row || (await isRunHidden(db, ctx, row))) return null;
         const withheld = (await runsWithheldFrom(db, ctx, [row.id])).has(row.id);
         return {
             ...withRunTextFor(row, withheld),
@@ -1382,7 +1389,8 @@ export async function listWorkflowRuns(
         'workflow run status',
     );
     return runInTenantContext(ctx, async (db) => {
-        const runs = await db.workflowRun.findMany({
+        const proposals = await withoutClosedProposals(db, ctx);
+        const runs = await readShownRuns(db, ctx, (shown) => db.workflowRun.findMany({
             where: {
                 tenantId: ctx.tenantId,
                 status,
@@ -1390,6 +1398,7 @@ export async function listWorkflowRuns(
                 // which Prisma treats the same way, and which a reader has to
                 // know to be sure. Spread so the shape says it.
                 ...(opts.agentId ? { agentId: opts.agentId } : {}),
+                ...shown,
             },
             orderBy: { startedAt: 'desc' },
             take: opts.take ?? 50,
@@ -1408,9 +1417,9 @@ export async function listWorkflowRuns(
             // queued nothing at all. Without this the list can only guess,
             // and it guessed wrong in one direction for every such run.
             include: {
-                _count: { select: { proposals: { where: { status: 'PENDING' } } } },
+                _count: { select: { proposals: { where: { status: 'PENDING', ...proposals } } } },
             },
-        });
+        }));
         // ONE text read for the page, not one per row.
         const driverOf = await readRecordedRunDrivers(db, ctx.tenantId, runs.map((r) => r.id));
         // WHICH PARKED RUNS WAIT ON A PROPOSAL (Step 2f): the list offers "Open
@@ -1451,7 +1460,7 @@ export async function listWorkflowRuns(
  * decision, with no database in it.
  *
  * Separated from the read so it can be tested directly, because the thing that
- * matters is not reachable from the start of a run: `withInboundOrigin` rebuilds
+ * matters is not reachable from the start of a run: `withRunOrigin` rebuilds
  * this flag on EVERY later segment — a person's resume and a queued Flue segment
  * alike — and the two narrowings keyed on it (the `PROPOSE_ONLY` clamp, R17, and
  * the refusal of an outbound send, R14) are lost on that segment if this returns
@@ -1488,7 +1497,14 @@ export function inboundOriginFromRow(
     return undefined;
 }
 
-async function withInboundOrigin(ctx: RequestContext, runId: string): Promise<RequestContext> {
+/**
+ * The context a segment of this run works with: the caller's, narrowed by what the
+ * run's own row says of where it came from. A run an A2A peer started keeps that
+ * (above); and every run carries which module asked for it and what it is about
+ * (`RequestContext.agentRun`, Islestone module 8.4c), nulls included, so that a
+ * module can tell a run's reads from those of the person it works for.
+ */
+async function withRunOrigin(ctx: RequestContext, runId: string): Promise<RequestContext> {
     const row = await runInTenantContext(ctx, (db) =>
         db.workflowRun.findFirst({
             where: { id: runId, tenantId: ctx.tenantId },
@@ -1497,11 +1513,14 @@ async function withInboundOrigin(ctx: RequestContext, runId: string): Promise<Re
                 inboundMessageId: true,
                 inboundHostConsumerId: true,
                 inboundHostMessageId: true,
+                sourceModule: true,
+                moduleScopeId: true,
             },
         }),
     );
     const a2aInbound = inboundOriginFromRow(row) ?? ctx.a2aInbound;
-    return a2aInbound ? { ...ctx, a2aInbound } : ctx;
+    const agentRun = { sourceModule: row?.sourceModule ?? null, moduleScopeId: row?.moduleScopeId ?? null };
+    return { ...ctx, agentRun, ...(a2aInbound ? { a2aInbound } : {}) };
 }
 
 async function executeFrom(
@@ -1540,7 +1559,9 @@ async function executeFrom(
     // above PROPOSE_ONLY) and R14 (no outbound A2A send) for every step after
     // the checkpoint. It only ever narrows: an origin already on the context is
     // kept if the row somehow carried none.
-    const runCtx = await withInboundOrigin(ctx, runId);
+    // Beside it, what the run is about, for a module whose records some people of
+    // it may not see: that narrows the segment's reads too.
+    const runCtx = await withRunOrigin(ctx, runId);
 
     // THE ONE SEAM BOTH ENGINES PASS THROUGH (#3484). The static driver and
     // Flue each settle their own runs — four `status: 'COMPLETED'` sites
@@ -1948,7 +1969,7 @@ async function createSealedRun(
                     // …and, for a run a third party's request started, WHICH
                     // principal and WHICH record (#3679 for a peer, #3861 for a
                     // host consumer). Write-once at the database; R17 and R14
-                    // are keyed on these columns, and `withInboundOrigin` reads
+                    // are keyed on these columns, and `withRunOrigin` reads
                     // them back on every later segment — which is why a host
                     // consumer has its OWN pair rather than borrowing
                     // `inboundPeerId`.
@@ -2699,6 +2720,7 @@ async function runAgentStillInService(tenantId: string, agentId: string | null):
 
 async function loadRunAndDef(ctx: RequestContext, runId: string) {
     const run = await getRunRow(ctx, runId);
+    await assertRunShown(ctx, run);
     // The registry for a registered workflow, the PINNED version for a profile
     // run (Step 2c): a resume continues what admission admitted.
     const def = await resolvePinnedRunDefinition(ctx, run);
