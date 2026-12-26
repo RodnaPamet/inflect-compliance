@@ -7,11 +7,11 @@
  */
 import { useTranslations } from 'next-intl';
 
+import { QuestionSwitchedOff } from '@/components/pm/questions/SwitchedOff';
 import { Button } from '@/components/ui/button';
 import { InlineNotice } from '@/components/ui/inline-notice';
-import { TextLink } from '@/components/ui/text-link';
-import type { StatusReportSectionKey, StatusReportTextOffer } from '@/lib/pm/status/report-types';
-import { useTenantHref } from '@/lib/tenant-context-provider';
+import type { QuestionOffer } from '@/lib/pm/question-offer';
+import type { StatusReportSectionKey } from '@/lib/pm/status/report-types';
 
 import type { TextMark } from './text-draft';
 import type { Says } from './use-text-draft';
@@ -26,7 +26,7 @@ export function TextDraftBar({
     onDraft,
     onTakeBack,
 }: {
-    offer: StatusReportTextOffer['offer'];
+    offer: QuestionOffer;
     asking: boolean;
     says: Says;
     /** Whether there is a draft to take back. */
@@ -37,15 +37,8 @@ export function TextDraftBar({
     onTakeBack: () => void;
 }) {
     const t = useTranslations('modules.pm.statusReports');
-    const tenantHref = useTenantHref();
     if (offer === null) return null;
-    if (offer === 'SWITCHED_OFF') {
-        return (
-            <p className="text-sm text-content-muted" data-testid="pm-report-text-switched-off">
-                {t('draft.ai.switchedOff')} <TextLink href={tenantHref('/admin/ai-features')}>{t('draft.ai.switchOn')}</TextLink>
-            </p>
-        );
-    }
+    if (!offer.ask) return <QuestionSwitchedOff by={offer.switchedOff} />;
     const status = () => {
         if (asking) return t('draft.ai.waiting');
         if (says?.tone === 'done') return [...(says.filled > 0 ? [t('draft.ai.filled', { count: says.filled })] : []), ...(says.waits > 0 ? [t('draft.ai.waits', { count: says.waits })] : [])].join(' ');
