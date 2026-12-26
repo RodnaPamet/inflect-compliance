@@ -639,6 +639,39 @@ UPDATE "TenantNotificationSettings"
  WHERE "mutedInAppTypes" && ARRAY['PM_STATUS_REPORT_DRAFTED', 'PM_STATUS_REPORT_FILED']::"NotificationType"[];
 ```
 
+### Taking a workspace's project data away (`PM_WORKSPACE_EXPORT`)
+
+Open, two doors give a workspace's project data in one piece. "Export everything" in the
+module's settings (`admin/pm/export`) is for the module's Owners: once a day, a job makes
+zip files of JSON lines, which are fetched through the app and deleted after seven days.
+And the workspace owner's records page (`admin/modules`) reads the same pages in the
+browser, also after the workspace switched the module off. Both hold what is in every
+project; neither holds what was deleted, a person's own drafts and views, or a secret.
+Every request, every file fetched and every deletion is in the audit trail.
+
+1. **Every container first.** Wait until the release that brings this section, or a later
+   one, runs as `app` and `worker`. Open, the app queues a job (`pm-workspace-export`)
+   that an earlier worker does not know and fails.
+2. The files go to the store the deployment already uses (`STORAGE_PROVIDER`), under the
+   workspace's own prefix. `PM_FILES` does not have to be open.
+3. Set `PM_WORKSPACE_EXPORT=1` and recreate `app` and `worker`.
+
+A worker makes one export at a time and holds one part of it in memory: 32 MB of text
+and its zip. The module may be sold only once this is open: a workspace whose plan ended
+takes its records away through it.
+
+Closed again, nothing is asked for, made or fetched, and the pages say so. The nightly
+job (`pm-attachment-purge`) still deletes the files made before, seven days after each.
+
+**To go back to a release before this one** after it was open: close it, recreate `app`
+and `worker`, and wait until this gives no row, so that no copy of a workspace's data is
+left that nothing deletes. To wait less, set `finishedAt` of the `READY` rows eight days
+back and let the nightly job run once.
+
+```sql
+SELECT "tenantId", "status" FROM pm."WorkspaceExport" WHERE "removedAt" IS NULL;
+```
+
 ### Imports from Jira Cloud (`PM_IMPORT_JIRA`)
 
 Open beside `PM_IMPORTS`, an administrator can connect their company's Jira Cloud

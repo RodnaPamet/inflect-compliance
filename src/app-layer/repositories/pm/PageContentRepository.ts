@@ -157,6 +157,15 @@ export class PageContentRepository {
         return { ids, next: ids.length === size ? ids[ids.length - 1]! : null };
     }
 
+    /** How many bytes each page's projections take as stored, read without the text (the export's pages, 8.3a). */
+    static async storedBytes(db: PrismaTx, ctx: Ctx, pageIds: readonly string[]): Promise<Map<string, number>> {
+        if (pageIds.length === 0) return new Map();
+        const rows = await db.$queryRaw<{ id: string; bytes: number }[]>`
+            SELECT "pageId" AS "id", (COALESCE(octet_length("contentJson"), 0) + COALESCE(octet_length("plainText"), 0))::int AS "bytes"
+              FROM "pm"."PageContent" WHERE "tenantId" = ${ctx.tenantId} AND "pageId" = ANY(${[...pageIds]})`;
+        return new Map(rows.map((r) => [r.id, r.bytes]));
+    }
+
     /**
      * The decrypted plain-text projections of `pageIds`, deleted pages
      * included: the search rebuild's source, fed only to the search seam,

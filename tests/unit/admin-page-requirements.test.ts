@@ -218,13 +218,16 @@ describe('the membership\'s own role, as the edge reads it (#4581 B)', () => {
 
 describe("a role-layered module's section (decision 822)", () => {
     test('the PM section is exactly the layered rows', () => {
-        expect(LAYERED_ROUTES.sort()).toEqual(['/admin/pm', '/admin/pm/calendar-sync', '/admin/pm/chat', '/admin/pm/electrical-design', '/admin/pm/electrical-equipment', '/admin/pm/files', '/admin/pm/import', '/admin/pm/import/[importId]', '/admin/pm/intake', '/admin/pm/labels', '/admin/pm/project-templates', '/admin/pm/projects', '/admin/pm/recipient-lists', '/admin/pm/teams', '/admin/pm/teams/[teamId]', '/admin/pm/time-tracking', '/admin/pm/webhooks', '/admin/pm/webhooks/[webhookId]', '/admin/pm/work-item-types', '/admin/pm/work-item-types/[typeId]', '/admin/pm/work-item-types/[typeId]/review-steps', '/admin/pm/working-calendars', '/admin/pm/working-calendars/[teamId]', '/admin/pm/workload']);
+        expect(LAYERED_ROUTES.sort()).toEqual(['/admin/pm', '/admin/pm/calendar-sync', '/admin/pm/chat', '/admin/pm/electrical-design', '/admin/pm/electrical-equipment', '/admin/pm/export', '/admin/pm/files', '/admin/pm/import', '/admin/pm/import/[importId]', '/admin/pm/intake', '/admin/pm/labels', '/admin/pm/project-templates', '/admin/pm/projects', '/admin/pm/recipient-lists', '/admin/pm/teams', '/admin/pm/teams/[teamId]', '/admin/pm/time-tracking', '/admin/pm/webhooks', '/admin/pm/webhooks/[webhookId]', '/admin/pm/work-item-types', '/admin/pm/work-item-types/[typeId]', '/admin/pm/work-item-types/[typeId]/review-steps', '/admin/pm/working-calendars', '/admin/pm/working-calendars/[teamId]', '/admin/pm/workload']);
     });
+
+    /** Pages of the section on a key of their own: exporting everything is the module's Owners' alone (8.3a). */
+    const OWN_KEY: Readonly<Record<string, string>> = { '/admin/pm/export': 'pm.export' };
 
     test('every row asks the module\'s own key and admits every product role, as the edge does', () => {
         for (const route of LAYERED_ROUTES) {
             const row: AdminPageRequirement = ADMIN_PAGE_REQUIREMENTS[route];
-            expect({ route, keys: row.keys }).toEqual({ route, keys: ['pm_admin.view'] });
+            expect({ route, keys: row.keys }).toEqual({ route, keys: [OWN_KEY[route] ?? 'pm_admin.view'] });
             expect({ route, roles: row.roles }).toEqual({ route, roles: LAYERED_ADMIN_SECTION_ROLES });
         }
     });
@@ -235,14 +238,15 @@ describe("a role-layered module's section (decision 822)", () => {
     });
 
     test.each(['OWNER', 'ADMIN', 'EDITOR', 'READER', 'AUDITOR', 'AI_ADMIN'] as Role[])(
-        "a %s membership holding the module's ADMIN role opens every page; holding MEMBER, none",
+        "a %s membership holding the module's OWNER role opens every page; holding ADMIN, all but those of the Owners'; holding MEMBER, none",
         (membershipRole) => {
-            const as = (moduleRole: 'ADMIN' | 'MEMBER') =>
+            const as = (moduleRole: 'OWNER' | 'ADMIN' | 'MEMBER') =>
                 makeRequestContext(membershipRole, {
                     membershipRole,
                     appPermissions: { ...getPermissionsForRole(membershipRole), ...pmPermissionsForRole(moduleRole) },
                 });
-            expect(LAYERED_ROUTES.filter((r) => !admitsAdminPage(as('ADMIN'), ADMIN_PAGE_REQUIREMENTS[r]))).toEqual([]);
+            expect(LAYERED_ROUTES.filter((r) => !admitsAdminPage(as('OWNER'), ADMIN_PAGE_REQUIREMENTS[r]))).toEqual([]);
+            expect(LAYERED_ROUTES.filter((r) => !admitsAdminPage(as('ADMIN'), ADMIN_PAGE_REQUIREMENTS[r]))).toEqual(Object.keys(OWN_KEY));
             expect(LAYERED_ROUTES.filter((r) => admitsAdminPage(as('MEMBER'), ADMIN_PAGE_REQUIREMENTS[r]))).toEqual([]);
         },
     );
