@@ -3192,6 +3192,7 @@
   "This pipeline has as many open stages as it can.": "Тази фуния вече има максималния брой отворени етапи.",
   "This places more than {0} work items; narrow it.": "Това обхваща повече от {0} работни елемента; стеснете го.",
   "This plan cannot be proposed yet. {0}": "Този план още не може да бъде предложен. {0}",
+  "This plan is not offered yet.": "Този план все още не се предлага.",
   "This planned shift is already confirmed as worked.": "Тази планирана смяна вече е потвърдена като отработена.",
   "This policy already has an approval request awaiting a decision. Decide or withdraw it before requesting another.": "По тази политика вече има заявка за одобрение, която очаква решение. Вземете решение по нея или я оттеглете, преди да поискате друго одобрение.",
   "This policy is archived. Restore it before marking it reviewed.": "Тази политика е архивирана. Възстановете я, преди да я отбележите като прегледана.",
