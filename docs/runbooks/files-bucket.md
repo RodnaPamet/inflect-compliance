@@ -107,7 +107,7 @@ gcloud projects get-iam-policy "$PROJECT" --flatten="bindings[].members" --filte
 The first prints the two roles. The second prints **nothing**: the account has no
 role on the project.
 
-**Undo:** `gcloud iam service-accounts delete "$ACCOUNT"`
+**Undo:** `gcloud iam service-accounts delete "inflect-files@$PROJECT.iam.gserviceaccount.com"`
 
 ## Step 3. A cost alert
 
@@ -155,8 +155,8 @@ bash deploy/files-bucket/store-key.sh
 
 It makes a key for the account of step 2 and writes it into the server's settings
 file as `S3_ACCESS_KEY_ID` and `S3_SECRET_ACCESS_KEY`. The names say S3 because
-the bucket is spoken to in that common language. The key is never shown on the
-screen, and there is nothing to copy. The first time, it may take a minute to
+the bucket is spoken to in that common language. The key's secret is never
+shown on the screen, and there is nothing to copy. The first time, it may take a minute to
 connect.
 
 **It worked** if it ends with `The key is in /opt/inflect/.env.prod on the VM.`
@@ -166,6 +166,9 @@ If it says:
 
 - **"a bucket key is already set"**: an earlier one is there. Run
   `bash deploy/files-bucket/store-key.sh --replace` to make a new one in its place.
+- **"the VM did not take the key"**: nothing changed. Run the command it names.
+- **"the VM does not answer"**: the connection broke and nobody knows yet whether
+  the key arrived. Nothing was deleted. Run the command it names a little later.
 - **403 or a word like `restrictAuthTypes`**: the organisation forbids this kind
   of key. Stop here and say so; another way of signing in is needed
   ([HMAC keys](https://docs.cloud.google.com/storage/docs/authentication/hmackeys)).
@@ -187,7 +190,7 @@ it wrote.
 
 | What it says | What it means |
 | --- | --- |
-| `RESULT: the bucket works (15 of 15 steps)` | Done. |
+| `RESULT: the bucket works (16 of 16 steps)` | Done. |
 | `NOT CONFIGURED: … not set` | The key is not on the server yet: step 5. |
 | `no verdict: … older than it` | The server does not run the version with this check yet. Wait for the next release and run it again. |
 | `FAIL reach the bucket: …(403)` | The second role of step 2 is missing, or the key is less than a minute old. |
@@ -203,26 +206,45 @@ The check can be run as often as you like. It touches no stored file.
 A key does not expire. Change it if it may have leaked, and otherwise once a year.
 
 ```bash
-cd ~/inflect && git pull
-gcloud storage hmac list --service-account="inflect-files@$PROJECT.iam.gserviceaccount.com" --format="table(accessId,state,timeCreated)"
+export PROJECT=hazel-design-419410 BUCKET=inflect-files-hazel
+gcloud config set project "$PROJECT"
+rm -rf ~/inflect && git clone --depth 1 https://github.com/RodnaPamet/inflect-compliance.git ~/inflect && cd ~/inflect
 bash deploy/files-bucket/store-key.sh --replace
 ```
 
+It ends by naming **the key to keep**. Write that name down (it is not a secret).
+
 1. Run the check of step 6. It uses the new key at once.
 2. Run **VM apply** → `apply`, so the app uses it too. This restarts the app.
-3. Turn the old one off. Its `accessId` is the older row of the list above:
+   **Do not go on until it is green:** until then the app uses the old key.
+3. List the keys:
+
+```bash
+gcloud storage hmac list --long --service-account="inflect-files@$PROJECT.iam.gserviceaccount.com" --format="table(accessId,state,timeCreated)"
+```
+
+4. Turn off every one that is `ACTIVE` and is **not** the key to keep:
 
 ```bash
 gcloud storage hmac update OLD_ACCESS_ID --deactivate
 ```
 
-4. If nothing is wrong after a day, delete it:
-   `gcloud storage hmac delete OLD_ACCESS_ID`.
+5. Run the check of step 6 once more. If something is wrong, the same command with
+   `--activate` turns the key on again. If nothing is wrong after a day, delete
+   it: `gcloud storage hmac delete OLD_ACCESS_ID`.
+
+If the key script says the VM does not answer, turn no key off. Do what it says
+first.
 
 ## Turning the key off
 
 ```bash
-gcloud storage hmac list --service-account="inflect-files@$PROJECT.iam.gserviceaccount.com" --format="table(accessId,state)"
+export PROJECT=hazel-design-419410 BUCKET=inflect-files-hazel
+gcloud config set project "$PROJECT"
+gcloud storage hmac list --long --service-account="inflect-files@$PROJECT.iam.gserviceaccount.com" --format="table(accessId,state,timeCreated)"
+```
+
+```bash
 gcloud storage hmac update ACCESS_ID --deactivate
 ```
 
@@ -234,12 +256,15 @@ turning the key off makes every file unreadable until it is on again.
 Within 30 days, with the file's key (`FileRecord.pathKey`):
 
 ```bash
+export PROJECT=hazel-design-419410 BUCKET=inflect-files-hazel
+gcloud config set project "$PROJECT"
 gcloud storage ls -L --soft-deleted "gs://$BUCKET/THE/KEY"
 gcloud storage restore "gs://$BUCKET/THE/KEY#GENERATION"
 ```
 
-The first command prints the `GENERATION`. The record in the database is a
-separate matter: a file that was deleted in the product stays deleted there.
+The first of the two `storage` commands prints the `GENERATION`. The record in the
+database is a separate matter: a file that was deleted in the product stays deleted
+there.
 
 ## What was not proved when this was written
 

@@ -378,13 +378,13 @@ describe('file-store', () => {
     });
 
     it('prints the program’s own lines, and withholds every other', () => {
-        const r = check('[file-store-probe] PASS write\n{"level":30,"msg":"s3://x"}\n[file-store-probe] RESULT: the bucket works (15 of 15 steps)\n');
+        const r = check('[file-store-probe] PASS write\n{"level":30,"msg":"s3://x"}\n[file-store-probe] RESULT: the bucket works (16 of 16 steps)\n');
         expect(r.status).toBe(0);
-        expect(r.out.split('\n').filter(Boolean)).toEqual(['## The files bucket', 'PASS write', 'RESULT: the bucket works (15 of 15 steps)', '[2 line(s) withheld: this log is public]']);
+        expect(r.out.split('\n').filter(Boolean)).toEqual(['## The files bucket', 'PASS write', 'RESULT: the bucket works (16 of 16 steps)', '[2 line(s) withheld: this log is public]']);
     });
 
     it('fails when a step failed, and passes when the bucket is not configured yet', () => {
-        expect(check('[file-store-probe] FAIL list: AccessDenied (403)\n[file-store-probe] RESULT: 1 of 15 steps FAILED\n', 1).status).toBe(1);
+        expect(check('[file-store-probe] FAIL list: AccessDenied (403)\n[file-store-probe] RESULT: 1 of 16 steps FAILED\n', 1).status).toBe(1);
         expect(check('[file-store-probe] NOT CONFIGURED: S3_ACCESS_KEY_ID not set.\n').status).toBe(0);
     });
 

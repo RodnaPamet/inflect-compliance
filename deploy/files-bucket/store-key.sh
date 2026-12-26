@@ -16,8 +16,13 @@
 # then replaces it; the file as it was is kept beside it, readable by root only,
 # under the name apply.sh keeps and later shreds its own backups by.
 #
-# If the VM does not take the key, the key is deleted again, so none is left that
-# nobody holds.
+# If sending it fails, the VM is asked whether it has the key: a connection can
+# break after the file was written. It has it: that is success. It has not: the key
+# is deleted again, so none is left that nobody holds. No answer: nothing is
+# deleted, because that could be the key the app is about to use.
+#
+# A key's access id may be shown: it names the key, and signs nothing without the
+# secret.
 #
 # Nothing restarts: the running app does not have the key until the next
 # `VM apply`.
@@ -46,6 +51,12 @@ if [ "$HELD" != 0 ] && [ "$REPLACE" = 0 ]; then
     exit 1
 fi
 
+# The key in use now, to be named when it can be turned off.
+OLD_ID=''
+if [ "$REPLACE" = 1 ]; then
+    OLD_ID="$(on_vm "sudo sed -n 's/^S3_ACCESS_KEY_ID=//p' /opt/inflect/.env.prod" </dev/null | tr -dc 'A-Za-z0-9')"
+fi
+
 KEY="$(gcloud storage hmac create "$ACCOUNT" --project "$PROJECT" --format='value(metadata.accessId,secret)')"
 read -r ACCESS_ID SECRET <<<"$KEY"
 if [ -z "$ACCESS_ID" ] || [ -z "$SECRET" ]; then
@@ -69,14 +80,40 @@ printf "S3_ACCESS_KEY_ID=%s\nS3_SECRET_ACCESS_KEY=%s\n" "$id" "$secret" >> .env.
 mv .env.prod.new .env.prod
 [ "$(grep -cE "^S3_(ACCESS_KEY_ID|SECRET_ACCESS_KEY)=." .env.prod)" = 2 ]
 '
+
+# yes, no, or unknown: whether .env.prod names this key. The file is replaced in
+# one step, so it holds both of the key's lines or neither.
+vm_has_key() {
+    local _ found
+    for _ in 1 2 3; do
+        sleep 10
+        found="$(on_vm "sudo sh -c 'grep -cxF S3_ACCESS_KEY_ID=$ACCESS_ID /opt/inflect/.env.prod || true'" </dev/null 2>/dev/null | tr -dc '0-9')" || true
+        case "$found" in 0) echo no; return ;; 1) echo yes; return ;; esac
+    done
+    echo unknown
+}
+
+AGAIN="bash deploy/files-bucket/store-key.sh"
 if ! printf '%s %s\n' "$ACCESS_ID" "$SECRET" | on_vm "sudo sh -c '$WRITE'"; then
-    gcloud storage hmac update "$ACCESS_ID" --project "$PROJECT" --deactivate --quiet >/dev/null 2>&1 || true
-    gcloud storage hmac delete "$ACCESS_ID" --project "$PROJECT" --quiet >/dev/null 2>&1 || true
-    echo "the VM did not take the key, so it was deleted again. Run this once more." >&2
-    exit 1
+    echo "the connection to the VM ended with an error. Asking the VM whether it has the key (up to a minute)." >&2
+    case "$(vm_has_key)" in
+        yes) echo "it has the key." >&2 ;;
+        no)
+            gcloud storage hmac update "$ACCESS_ID" --project "$PROJECT" --deactivate --quiet >/dev/null 2>&1 || true
+            gcloud storage hmac delete "$ACCESS_ID" --project "$PROJECT" --quiet >/dev/null 2>&1 || true
+            [ "$REPLACE" = 0 ] || AGAIN="$AGAIN --replace"
+            echo "the VM did not take the key, so it was deleted again and .env.prod is as it was. Run this again: $AGAIN" >&2
+            exit 1 ;;
+        *)
+            echo "the VM does not answer, so it is NOT KNOWN whether it has the new key, $ACCESS_ID. No key was deleted: do not turn any off now." >&2
+            echo "When the VM answers, run: $AGAIN --replace" >&2
+            echo "That works either way, and names the one key to keep." >&2
+            exit 1 ;;
+    esac
 fi
 
-echo "The key is in /opt/inflect/.env.prod on the VM. It was not shown, and nothing was restarted."
+echo "The key is in /opt/inflect/.env.prod on the VM. Its secret was not shown, and nothing was restarted."
+echo "The key to keep: $ACCESS_ID"
 if [ "$REPLACE" = 1 ]; then
-    echo "The old key still works. Once the new one is in use, retire it (docs/runbooks/files-bucket.md, \"Changing the key\")."
+    echo "The app still uses the old key${OLD_ID:+, $OLD_ID,} until the next \`VM apply\`. Turn it off only after that (docs/runbooks/files-bucket.md, \"Changing the key\")."
 fi

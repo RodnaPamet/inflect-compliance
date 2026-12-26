@@ -47,7 +47,15 @@ describe('store-key.sh', () => {
     const SHOWN_ONCE = 'aB3/cD+eF==';
     const NEW_ID = 'GOOG1ENEWKEY';
     /** The VM is a directory; `gcloud` logs its arguments and runs what it would send there. */
-    function run(opts: { env: string; args?: string[]; vmRefuses?: boolean }) {
+    interface Fake {
+        env: string;
+        args?: string[];
+        /** What becomes of sending the key: refused, or written and then the connection breaks. */
+        sending?: 'refused' | 'cut';
+        /** The VM answers nothing after that. */
+        thenSilent?: boolean;
+    }
+    function run(opts: Fake) {
         const root = fs.mkdtempSync(path.join(os.tmpdir(), 'files-bucket-key-'));
         try {
             const vm = path.join(root, 'vm');
@@ -56,6 +64,7 @@ describe('store-key.sh', () => {
             fs.mkdirSync(bin);
             fs.writeFileSync(path.join(vm, '.env.prod'), opts.env, { mode: 0o600 });
             fs.writeFileSync(path.join(bin, 'sudo'), '#!/usr/bin/env bash\nexec "$@"\n', { mode: 0o755 });
+            fs.writeFileSync(path.join(bin, 'sleep'), '#!/usr/bin/env bash\n', { mode: 0o755 });
             fs.writeFileSync(
                 path.join(bin, 'gcloud'),
                 `#!/usr/bin/env bash
@@ -65,7 +74,11 @@ case "$1 $2 $3" in
     "storage hmac "*) ;;
     "compute ssh "*)
         for a in "$@"; do cmd="$a"; done
-        ${opts.vmRefuses ? 'case "$cmd" in *"read -r id"*) cat >/dev/null; exit 1 ;; esac' : ''}
+        [ ! -e "${root}/silent" ] || exit 255
+        case "$cmd" in *"read -r id"*)
+            ${opts.thenSilent ? `touch "${root}/silent"` : ''}
+            ${{ refused: 'cat >/dev/null; exit 1', cut: 'bash -c "$cmd"; exit 255', none: '' }[opts.sending ?? 'none']} ;;
+        esac
         exec bash -c "$cmd" ;;
 esac
 `,
@@ -120,11 +133,75 @@ esac
         expect(r.calls).not.toContain('--deactivate');
     });
 
-    it('deletes the key again when the VM did not take it', () => {
-        const r = run({ env: BEFORE, vmRefuses: true });
-        expect(r.status).toBe(1);
-        expect(r.env).toBe(BEFORE);
-        const after = r.calls.split('\n').filter((l) => l.startsWith('storage hmac')).map((l) => l.split(' ').slice(0, 4).join(' '));
-        expect(after).toEqual([expect.stringContaining('storage hmac create'), `storage hmac update ${NEW_ID}`, `storage hmac delete ${NEW_ID}`]);
+    const keyCalls = (calls: string) => calls.split('\n').filter((l) => l.startsWith('storage hmac')).map((l) => l.split(' ').slice(2, 4).join(' '));
+    const OLD = `${BEFORE}\nS3_ACCESS_KEY_ID=GOOG1EOLDKEY\nS3_SECRET_ACCESS_KEY=OLDSECRET\n`;
+    const NEW_LINES = `S3_ACCESS_KEY_ID=${NEW_ID}\nS3_SECRET_ACCESS_KEY=${SHOWN_ONCE}\n`;
+    const SCRIPT = 'bash deploy/files-bucket/store-key.sh';
+
+    it('deletes the key again when the VM did not take it, and names the command that works next', () => {
+        const first = run({ env: BEFORE, sending: 'refused' });
+        expect(first).toMatchObject({ status: 1, env: BEFORE });
+        expect(keyCalls(first.calls)).toEqual([expect.stringContaining('create'), `update ${NEW_ID}`, `delete ${NEW_ID}`]);
+        expect(first.shown).toMatch(new RegExp(`Run this again: ${SCRIPT}$`, 'm'));
+
+        const replacing = run({ env: OLD, args: ['--replace'], sending: 'refused' });
+        expect(replacing).toMatchObject({ status: 1, env: OLD });
+        expect(replacing.shown).toMatch(new RegExp(`Run this again: ${SCRIPT} --replace$`, 'm'));
+    });
+
+    it('keeps the key when the connection broke after the VM had written it', () => {
+        for (const [env, args] of [[BEFORE, []], [OLD, ['--replace']]] as const) {
+            const r = run({ env, args: [...args], sending: 'cut' });
+            expect(r).toMatchObject({ status: 0, env: `${BEFORE}\n${NEW_LINES}` });
+            expect(keyCalls(r.calls)).toEqual([expect.stringContaining('create')]);
+            expect(r.shown).toContain(`The key to keep: ${NEW_ID}`);
+            expect(r.shown).not.toContain(SHOWN_ONCE);
+        }
+    });
+
+    it('deletes nothing when the VM cannot say whether it has the key', () => {
+        for (const sending of ['cut', 'refused'] as const) {
+            const r = run({ env: OLD, args: ['--replace'], sending, thenSilent: true });
+            expect(r.status).toBe(1);
+            expect(keyCalls(r.calls)).toEqual([expect.stringContaining('create')]);
+            expect(r.shown).toContain('NOT KNOWN');
+            expect(r.shown).toContain(`${SCRIPT} --replace`);
+        }
+    });
+
+    it('--replace names the key to turn off, and when', () => {
+        const r = run({ env: OLD, args: ['--replace'] });
+        expect(r.shown).toContain(`The key to keep: ${NEW_ID}`);
+        expect(r.shown).toContain('GOOG1EOLDKEY, until the next `VM apply`');
+        expect(r.shown).not.toContain('OLDSECRET');
+    });
+});
+
+/**
+ * These are read a year after the set-up, in a Cloud Shell that remembers none of
+ * its names, and turning off the wrong key makes every file unreadable. So each
+ * section's commands are RUN from nothing, against a `gcloud` that writes down
+ * what it was asked.
+ */
+describe('looking after the bucket, from a new Cloud Shell', () => {
+    it.each(['Changing the key', 'Turning the key off', 'Bringing back a deleted file'])('%s: its commands name the project, the account and the bucket', (title) => {
+        const section = read('docs/runbooks/files-bucket.md').split(`\n## ${title}\n`)[1].split(/\n##? /)[0];
+        const commands = [...section.matchAll(/```bash\n([\s\S]*?)```/g)].map((m) => m[1]).join('');
+        const home = fs.mkdtempSync(path.join(os.tmpdir(), 'files-bucket-later-'));
+        try {
+            const bin = path.join(home, 'bin');
+            fs.mkdirSync(bin);
+            fs.writeFileSync(path.join(bin, 'git'), `#!/usr/bin/env bash\nmkdir -p "\${@: -1}/deploy/files-bucket"; echo 'echo "script $*" >> ${home}/calls' > "\${@: -1}/deploy/files-bucket/store-key.sh"\n`, { mode: 0o755 });
+            fs.writeFileSync(path.join(bin, 'gcloud'), `#!/usr/bin/env bash\necho "$*" >> ${home}/calls\n`, { mode: 0o755 });
+            const r = spawnSync('bash', ['--norc', '-euc', commands], { env: { NODE_ENV: 'test', PATH: `${bin}:/usr/bin:/bin`, HOME: home }, encoding: 'utf8' });
+            expect([r.status, r.stderr]).toEqual([0, '']);
+            const calls = fs.readFileSync(path.join(home, 'calls'), 'utf8').trim().split('\n');
+            expect(calls[0]).toBe('config set project hazel-design-419410');
+            expect(calls.filter((c) => /@\.|gs:\/\/\//.test(c))).toEqual([]);
+            // Without --long, gcloud leaves the date it is asked to print empty.
+            expect(calls.filter((c) => c.includes('timeCreated') && !c.includes(' --long '))).toEqual([]);
+        } finally {
+            fs.rmSync(home, { recursive: true, force: true });
+        }
     });
 });

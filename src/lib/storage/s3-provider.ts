@@ -253,11 +253,14 @@ export class S3StorageProvider implements StorageProvider {
     }
 
     async delete(pathKey: string): Promise<void> {
-        // S3 DeleteObject is idempotent — no error if key doesn't exist
-        await this.client.send(new DeleteObjectCommand({
-            Bucket: this.bucket,
-            Key: pathKey,
-        }));
+        try {
+            await this.client.send(new DeleteObjectCommand({ Bucket: this.bucket, Key: pathKey }));
+        } catch (err) {
+            // An object that is not there is deleted. AWS answers 204 for it, Google
+            // Cloud Storage 404 NoSuchKey. A missing BUCKET is also a 404, so the
+            // name decides, never the status.
+            if ((err as { name?: string }).name !== 'NoSuchKey') throw err;
+        }
     }
 
     async deletePrefix(prefix: string): Promise<PrefixDeleteResult> {

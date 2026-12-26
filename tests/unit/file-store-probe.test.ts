@@ -46,7 +46,7 @@ it('passes every step on a bucket set up as the runbook says, and leaves nothing
     const { code, lines, failed } = await probe();
     expect(failed).toEqual([]);
     expect(code).toBe(0);
-    expect(lines[lines.length - 1]).toBe('[file-store-probe] RESULT: the bucket works (15 of 15 steps)');
+    expect(lines[lines.length - 1]).toBe('[file-store-probe] RESULT: the bucket works (16 of 16 steps)');
     expect([...store.objects.keys()]).toEqual(['tenants/t1/evidence/2026/12/kept']);
     expect(store.openUploads.size).toBe(0);
     const written = store.seen.filter((r) => ['PUT', 'POST', 'DELETE'].includes(r.method));
