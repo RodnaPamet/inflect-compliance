@@ -120,7 +120,7 @@ import {
 
 const EN = jest.requireActual('../../messages/en.json') as {
     admin: { agentBuilder: Record<string, unknown> };
-    agents: { behaviour: { trigger: Record<string, string>; editor: Record<string, string>; testRun: { reason: Record<string, string> } }; runs: { status: Record<string, string> } };
+    agents: { behaviour: { field: Record<string, string>; trigger: Record<string, string>; editor: Record<string, string>; testRun: { reason: Record<string, string> } }; runs: { status: Record<string, string> } };
 };
 const B = EN.admin.agentBuilder as {
     form: Record<string, string>;
@@ -173,9 +173,10 @@ function version(over: Partial<BuilderVersionWire> = {}): BuilderVersionWire {
         skillRefs: [],
         modelTier: 'balanced',
         effort: 'medium',
-        maxTurns: 10,
+        maxTurns: 12,
         compactionThresholdTokens: null,
         deferredToolNames: [],
+        memory: { mode: 'OFF', retentionDays: null, categories: [] },
         outputKind: 'ANSWER_ONLY',
         allowedTriggers: ['ASK', 'TEST_RUN'],
         author: { label: 'Avery', isViewer: false },
@@ -413,6 +414,16 @@ describe('the agent sheet', () => {
         });
         expect(document.getElementById('agent-builder-tools-left-out')!.textContent).toBe(B.form.toolsLeftOut.replace('{tools}', 'crm_gone'));
         expect(document.getElementById(`agent-builder-tool-${TOOLS[0]!.name}`)!.getAttribute('aria-checked')).toBe('true');
+    });
+
+    it('says what else a new version is without, in the words of the agent’s own page (#6823)', async () => {
+        openSheet({ agent: agent(), profile: profile([version({ flow: { nodes: [], edges: [] } as unknown as BuilderVersionWire['flow'], modelTier: 'deep', allowedTriggers: ['ASK', 'MESSAGE'] })]) });
+        await act(async () => {
+            fireEvent.click(document.getElementById('agent-builder-revise')!);
+        });
+        const { field, trigger } = EN.agents.behaviour;
+        expect(document.getElementById('agent-builder-settings-left-out')!.textContent).toBe(B.form.settingsLeftOut.replace('{settings}', [B.form.drawnFlow, field.modelTier, trigger.MESSAGE].join(', ')));
+        expect(document.getElementById('agent-builder-tools-left-out')).toBeNull();
     });
 
     it('shows whoever approves which skills a version is taught with, and a new version keeps them', async () => {
