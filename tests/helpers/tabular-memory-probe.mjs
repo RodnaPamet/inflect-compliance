@@ -1,7 +1,7 @@
 /**
  * How much memory reading a table takes, measured in a process of its own.
  *
- *   node --max-old-space-size=64 tests/helpers/tabular-memory-probe.mjs <csv|xlsx> <rows> [shared texts]
+ *   node --max-old-space-size=64 --max-semi-space-size=8 tests/helpers/tabular-memory-probe.mjs <csv|xlsx> <rows> [shared texts]
  *
  * Bundles the reader as `scripts/build-worker.mjs` bundles the worker, writes a
  * table of that many rows a piece at a time, reads it, and prints one JSON

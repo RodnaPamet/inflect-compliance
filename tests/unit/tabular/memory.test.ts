@@ -4,6 +4,11 @@
  * heap that is not allowed past 64 MB. A reader that kept its rows, or a whole
  * worksheet, would not fit either.
  *
+ * The young generation is held to 8 MB a side. It is Node's own working area,
+ * filled whatever the reader does, and its default size changes with the
+ * version: the same file peaks at 104 MB on Node 22 and at 209 MB on Node 24,
+ * where a file three times as long peaks at 209 MB too.
+ *
  * A workbook's shared text comes on top, up to its own limit of 96 MB, outside
  * the JavaScript heap.
  *
@@ -26,7 +31,7 @@ const SHARED_TEXT_MB = TABULAR_LIMITS.maxSharedStringBytes / 1024 ** 2;
 async function probe(kind: 'csv' | 'xlsx', rows: number, texts: number): Promise<{ rows: number; issues: number; cells: number; peakRssMb: number }> {
     // Jest's own NODE_OPTIONS would raise the heap this is about.
     const env = { ...process.env, NODE_OPTIONS: '' };
-    const { stdout } = await promisify(execFile)(process.execPath, [`--max-old-space-size=${HEAP_MB}`, PROBE, kind, String(rows), String(texts)], { env, timeout: TIME_LIMIT_MS });
+    const { stdout } = await promisify(execFile)(process.execPath, [`--max-old-space-size=${HEAP_MB}`, '--max-semi-space-size=8', PROBE, kind, String(rows), String(texts)], { env, timeout: TIME_LIMIT_MS });
     return JSON.parse(stdout) as Awaited<ReturnType<typeof probe>>;
 }
 

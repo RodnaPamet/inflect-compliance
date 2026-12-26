@@ -91,6 +91,12 @@ The last is the worst case for one file: about 160 MB, 96 of them outside the
 heap that `--max-old-space-size` bounds. Five at once would add some 480 MB to a
 768 MB container, so an import should run one at a time.
 
+Those figures are Node 22's. Node 24, which production runs, starts with a
+larger young generation and fills it whatever the program does: the same CSV
+file then peaks at about 205 MB, at one million rows and at three. With
+`--max-semi-space-size=8` it is 96 MB. A worker pays for that area once, not once
+per file, but a memory budget has to be measured on Node 24.
+
 The longest the event loop was held was 43 ms, most of it the generator's.
 
 ## Known limits
