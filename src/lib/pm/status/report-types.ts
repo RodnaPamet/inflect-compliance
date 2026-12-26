@@ -9,6 +9,8 @@
  *
  * Dates are `YYYY-MM-DD`, instants ISO 8601.
  */
+import type { QuestionOffer } from '@/lib/pm/question-offer';
+
 import type { CriticalBlockersSignal, LongStartedSignal, ProjectStatusFacts, ScopeGrowthSignal } from './types';
 
 /** How often a report is due: it only proposes the next one's dates. */
@@ -169,12 +171,9 @@ export interface StatusReportDraftedFrom {
     figuresReadAt: string;
 }
 
-/**
- * Whether the page offers "Draft the text" (7.4d). `SWITCHED_OFF` is said only to
- * whoever can switch it on; to everybody else the button is simply not there.
- */
+/** Whether the page offers "Draft the text" (7.4d). */
 export interface StatusReportTextOffer {
-    offer: 'OPEN' | 'SWITCHED_OFF' | null;
+    offer: QuestionOffer;
 }
 
 /** `FILED` is read-only; `REPLACED` was filed and a filed correction followed it. */
