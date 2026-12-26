@@ -7,6 +7,7 @@
  * keys a saver lacks; and the template library's rules, in both languages.
  */
 import { CreateAutomationRuleSchema } from '@/app-layer/schemas/pm/automation.schemas';
+import { scanInjection } from '@/app-layer/ai/guard/injection-scanner';
 import { automationPageAffordances } from '@/app-layer/policies/pm/automation';
 import { getPermissionsForRole, withModuleRoles } from '@/lib/permissions';
 import { parseActionConfig } from '@/lib/pm/automation/action-config';
@@ -214,8 +215,10 @@ describe('the template library', () => {
     it.each(cases)('%s: %s makes a rule the server takes, on a trigger the engine hears', (locale, id, template) => {
         const t = pmIntlMock(() => locale).useTranslations('modules.pm.automations.templates.items');
         const text = t(`${id}.text`, TEXT_PLACEHOLDERS);
-        const made = draftFromTemplate(template, { name: t(`${id}.name`), description: t(`${id}.description`), text });
-        // The two that post to a Slack channel ask for one first, and the one that hands the item over for its agent; the words are the template's own already.
+        const made = draftFromTemplate(template, { name: t(`${id}.name`), description: t(`${id}.description`), text }, ['type-q']);
+        // One for questions runs on the types it was given, and every other as it says itself.
+        expect(made.conditions).toEqual(template.forQuestions ? { typeId: ['type-q'] } : (template.conditions ?? {}));
+        // The two that post to a Slack channel ask for one first, and the two that hand the item over for their agent; the words are the template's own already.
         const placed = template.asksAgent ? made.handToAgent.text : template.asksChannel ? made.notify.words : text;
         expect([draftProblems(made), placed]).toEqual([template.asksChannel ? ['chatChannel'] : template.asksAgent ? ['agent'] : [], text]);
         const draft: RuleDraft = template.asksChannel
@@ -230,6 +233,8 @@ describe('the template library', () => {
         expect(body.scheduleConfig).toEqual(template.schedule ?? null);
         // An agent's task takes none: an item's title is other people's words.
         if (template.asksAgent) expect(text).not.toContain('{');
+        // And it starts a run, so it is one the guard lets through.
+        if (template.asksAgent) expect(scanInjection(text).verdict).toBe('clean');
         // The placeholders reach the engine as it reads them, never filled in by the page.
         expect(text.replace(/\{(key|title|state)\}/g, '')).not.toContain('{');
     });
