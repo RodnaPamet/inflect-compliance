@@ -76,6 +76,7 @@ const MAY_STAND: Readonly<Record<string, string>> = {
     'usecases/pm/project-template.ts#deleteProjectTemplate: row.name': WORKSPACE,
     'usecases/pm/project-template.ts#saveProjectAsTemplate: cleanName(input.name)': WORKSPACE,
     'usecases/pm/project-template.ts#updateProjectTemplate: data.name, row.name': WORKSPACE,
+    'usecases/pm/project-access.ts#act: written.words': 'which of four acts it was: each writes its words out',
     'usecases/pm/project.ts#createProject: fromTemplate.skipped': 'names a template of the workspace holds, before the project has a record',
     'usecases/pm/recipient-list.ts#changeMembers: scopeLabel(project)': 'the project\'s key, or "the workspace"',
     'usecases/pm/recipient-list.ts#createRecipientList: scopeLabel(project)': 'the same',

@@ -1350,6 +1350,12 @@ export class WorkItemRepository {
         return withReviewRounds(db, ctx, rows);
     }
 
+    /** How many of these items are in a project of `v`, deleted ones among them: fewer than were named, and one of them is closed or gone. */
+    static async countOfThoseSeen(db: PrismaTx, ctx: RequestContext, v: ProjectVisibility, ids: readonly string[]): Promise<number> {
+        if (ids.length === 0) return 0;
+        return db.workItem.count({ where: { tenantId: ctx.tenantId, id: { in: [...ids] }, AND: [projectVisibilityWhere(v, { includeArchived: true })] } });
+    }
+
     /**
      * The keys and titles of up to 50,000 visible, live items (the time
      * export, A20d; Islestone's `keyTitlesByIds`): one statement whatever

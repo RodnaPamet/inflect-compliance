@@ -728,13 +728,14 @@ export class ChecklistRecordRepository {
      * sign-off rows (never a record's lock: a record write that
      * waits for the membership would otherwise deadlock the removal).
      */
-    static async clearSignerOf(db: PrismaTx, ctx: Ctx, userId: string) {
+    static async clearSignerOf(db: PrismaTx, ctx: Ctx, who: string | readonly string[], projectId?: string) {
+        const people = typeof who === 'string' ? [who] : [...who];
         const rows = await db.$queryRaw<Array<{ id: string; recordId: string; sectionId: string; projectId: string; version: number; startedByUserId: string }>>`
             UPDATE "pm"."ChecklistSignOff" o
                SET "signerUserId" = NULL
               FROM "pm"."ChecklistRecord" w
-             WHERE o."tenantId" = ${ctx.tenantId} AND o."signerUserId" = ${userId} AND o."signedAt" IS NULL AND o."supersededAt" IS NULL
-               AND w."id" = o."recordId" AND w."tenantId" = o."tenantId" AND w."status" = 'STARTED'
+             WHERE o."tenantId" = ${ctx.tenantId} AND o."signerUserId" = ANY(${people}::text[]) AND o."signedAt" IS NULL AND o."supersededAt" IS NULL
+               AND w."id" = o."recordId" AND w."tenantId" = o."tenantId" AND w."status" = 'STARTED' ${projectId === undefined ? Prisma.empty : Prisma.sql`AND w."projectId" = ${projectId}`}
          RETURNING o."id", o."recordId", o."sectionId", w."projectId", w."version", w."startedByUserId"`;
         const seen = new Set<string>();
         for (const row of rows) {
