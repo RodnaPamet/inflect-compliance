@@ -29,7 +29,7 @@ auditor can verify the inventory is accurate, not merely asserted.
 | Stripe | Tenant billing contact email; plan; payment method (held by Stripe — we do not store it) | Billing | US | Per Stripe agreement | Yes (self-hosted mode disables) |
 | SMTP relay (operator-chosen) | Recipient email; message body (verification tokens, notification text — may include names + tenant slug) | Email delivery | Per operator | Per operator | No (delivery surface) |
 | OpenRouter | Risk-assessment prompt text (risk titles/descriptions — business content) | AI risk suggestions | US/global | Per OpenRouter | Yes (default `stub`; off unless enabled) |
-| Anthropic (Claude API) | Posture summary: aggregate metrics only (counts + percentages — no PII, no entity text). Risk suggestions: risk-assessment prompt text (risk titles/descriptions, asset names — business content). Agent runs (Flue, tenants with `aiResidency=EXTERNAL`): the run's prompt — workflow description, declared run input and read-tool output; for `discovered-agent-review` that includes a discovered agent's source owner reference (`DiscoveredAgent.ownerRef`, a person reference from the customer's directory). Agent profile runs (Tool Runner engine, tenants with `aiResidency=EXTERNAL`): tenant-authored agent instructions, and the output of the read tools the profile names. A version that uses agent memory also sends the memories that `recall_memory` returns: facts its agent kept from earlier runs, and facts a person gave it; one that remembers makes two further Messages API calls when the run completes, carrying the run's task, its tool results and its answer, then the new facts with the agent's stored memories they resemble. Memories are short facts and can name workspace members by work email address (see (d)). Retrieved knowledge passages (the `search_knowledge` read tool, tenants with `aiResidency=EXTERNAL`, only once its mount gate is open): decrypted passages of the tenant's approved policy text and evidence files' text with the cited record's title, which can name people the files name, as a read-tool result in an agent run or an assistant turn. Assistant turns (tenants with `aiResidency=EXTERNAL`, the default): the person's question, up to six earlier exchanges of the conversation as their browser sends them, the page they are on (route, entity type, filters, selected record ids), the system prompt, and the output of the read tools the asker may call — which includes personal data: control owners' and task and finding assignees' names and work email addresses, audit-log actors' names, and a discovered agent's source owner reference. External NIS2 assessment evaluation (tenants with `aiResidency=EXTERNAL` and the business-data acknowledgement): the gap questions and the client evidence passages uploaded into an external NIS2 assessment that are nearest them, which can name people the client's documents name — see (h) **Hosted Managed Agents runs — PROPOSED, NOT IN EFFECT (see (g)): no tenant's data reaches Inflect's own Anthropic organisation today.** As proposed, for a tenant that opts in: each run's session event history, stored at Anthropic until Inflect deletes the session when the run ends — the tenant-authored agent instructions, the run's task and declared input, the model's messages and tool calls, and every tool result (read-tool output, which includes personal data as in (f), and the instructions of any skill the run mounts); and agent objects that cannot be deleted, only archived, holding Inflect's fixed preamble and tool schemas and no tenant text | AI posture summary; AI risk suggestions; agent runtime (Flue, Tool Runner); the in-product assistant; external NIS2 assessment evaluation; hosted Managed Agents runs for tenants with no Anthropic account of their own (PROPOSED, NOT IN EFFECT) | US/global; hosted Managed Agents (proposed): stored in the US | Per Anthropic; hosted Managed Agents (proposed): sessions deleted when the run ends, archived agents kept indefinitely, no Zero Data Retention | Yes, but NOT off by default: the posture summary and risk suggestions default `stub`, while the assistant calls Anthropic wherever `ANTHROPIC_API_KEY` is set, unless `AI_ASSISTANT_ENABLED` or `AI_RISK_ENABLED` is `false` or the workspace turns it off or sets `aiResidency=LOCAL_ONLY` — see (f); hosted Managed Agents (proposed): operator-optional, and per-tenant opt-in only — see (g) |
+| Anthropic (Claude API) | Posture summary: aggregate metrics only (counts + percentages — no PII, no entity text). Risk suggestions: risk-assessment prompt text (risk titles/descriptions, asset names — business content). Agent runs (Flue, tenants with `aiResidency=EXTERNAL`): the run's prompt — workflow description, declared run input and read-tool output; for `discovered-agent-review` that includes a discovered agent's source owner reference (`DiscoveredAgent.ownerRef`, a person reference from the customer's directory). Agent profile runs (Tool Runner engine, tenants with `aiResidency=EXTERNAL`): tenant-authored agent instructions, and the output of the read tools the profile names. A version that uses agent memory also sends the memories that `recall_memory` returns: facts its agent kept from earlier runs, and facts a person gave it; one that remembers makes two further Messages API calls when the run completes, carrying the run's task, its tool results and its answer, then the new facts with the agent's stored memories they resemble. Memories are short facts and can name workspace members by work email address (see (d)). Retrieved knowledge passages (the `search_knowledge` read tool, tenants with `aiResidency=EXTERNAL`, only once its mount gate is open): decrypted passages of the tenant's approved policy text and evidence files' text with the cited record's title, which can name people the files name, as a read-tool result in an agent run or an assistant turn. Assistant turns (tenants with `aiResidency=EXTERNAL`, the default): the person's question, up to six earlier exchanges of the conversation as their browser sends them, the page they are on (route, entity type, filters, selected record ids), the system prompt, and the output of the read tools the asker may call — which includes personal data: control owners' and task and finding assignees' names and work email addresses, audit-log actors' names, and a discovered agent's source owner reference. External NIS2 assessment evaluation (tenants with `aiResidency=EXTERNAL` and the business-data acknowledgement): the gap questions and the client evidence passages uploaded into an external NIS2 assessment that are nearest them, which can name people the client's documents name — see (h) **Hosted Managed Agents runs — IN EFFECT since 2026-12-26 (see (g)), only for a workspace whose Owner opts in.** For such a tenant: each run's session event history, stored at Anthropic until Inflect deletes the session when the run ends — the tenant-authored agent instructions, the run's task and declared input, the model's messages and tool calls, and every tool result (read-tool output, which includes personal data as in (f), and the instructions of any skill the run mounts); and agent objects that cannot be deleted, only archived, holding Inflect's fixed preamble and tool schemas and no tenant text | AI posture summary; AI risk suggestions; agent runtime (Flue, Tool Runner); the in-product assistant; external NIS2 assessment evaluation; hosted Managed Agents runs for tenants with no Anthropic account of their own (opt-in, see (g)) | US/global; hosted Managed Agents: stored in the US | Per Anthropic; hosted Managed Agents: sessions deleted when the run ends, archived agents kept indefinitely, no Zero Data Retention | Yes, but NOT off by default: the posture summary and risk suggestions default `stub`, while the assistant calls Anthropic wherever `ANTHROPIC_API_KEY` is set, unless `AI_ASSISTANT_ENABLED` or `AI_RISK_ENABLED` is `false` or the workspace turns it off or sets `aiResidency=LOCAL_ONLY` — see (f); hosted Managed Agents: operator-optional, and per-tenant opt-in only — see (g) |
 | HaveIBeenPwned | SHA-1 prefix of a chosen password (k-anonymity; no PII) | Password breach check | Global | Volatile (no log) | No (security primitive) |
 | tldraw (`cdn.tldraw.com`) | What any web request carries, from the browser of a person who opens a process canvas or a canvas page of the PM module: their IP address, their browser's version and this deployment's address. No cookie, no account or workspace, nothing of the canvas | The drawing library's own licence check: it asks for one small image when it runs in production without a licence key. Not a service Inflect uses; the owner decides whether it stays | Global (a content network) | Per tldraw | No (the library asks by itself) |
 | GitHub | Repo metadata (per-tenant integration only) | Repo sync | Global | Token lifetime | Yes (per-tenant opt-in) |
@@ -223,9 +223,10 @@ key is set, until it is turned off. The NIS2 assessment evaluation (h) runs only
 when an administrator presses its button, and only for a workspace that has
 acknowledged sending business data to an external model.
 
-(g), hosted Managed Agents runs, is **proposed and not in effect**. It is set
-out after the common terms of (a) to (f), with terms of its own, because it is
-the first use that would store data at Anthropic beyond a Messages API call.
+(g), hosted Managed Agents runs, is **in effect since 2026-12-26**, for a
+workspace whose Owner opts in. It is set out after the common terms of (a) to
+(f), with terms of its own, because it is the first use that stores data at
+Anthropic beyond a Messages API call.
 
 **(a) Compliance-posture summary** — `AI_POSTURE_PROVIDER=anthropic`
 - **PII shared:** **none** — only AGGREGATE metrics (control-coverage %, per-framework coverage counts, open-risk counts by severity, overdue evidence/task/policy counts). No entity names, free text, IDs, or account PII leave the process.
@@ -307,27 +308,27 @@ Common to (a) to (f) and (h):
 - **Model:** the two features above share `ANTHROPIC_MODEL` (default `claude-haiku-4-5`). The Flue agent runtime's external provider, which uses the same key, names its own model, `AGENT_FLUE_MODEL` (default `claude-sonnet-5-5`), so the agent runtime and these two features can run on different models without a second credential. The assistant names `AGENT_FLUE_MODEL` too, through the same model selection, whether or not the Flue engine is switched on. Neither variable changes what any payload contains.
 - **Env:** `AI_POSTURE_PROVIDER`, `AI_RISK_PROVIDER`, `AI_RISK_ENABLED`, `AI_ASSISTANT_ENABLED`, `AI_RISK_PLAN_REQUIRED`, `ANTHROPIC_API_KEY`, `ANTHROPIC_MODEL`, `ANTHROPIC_WORKSPACE_ID`, `AGENT_FLUE_MODEL`, `AGENT_FLUE_WORKER_MODEL`, `AGENT_DRIVER_TOOL_RUNNER`, `AGENT_TOOL_RUNNER_MODEL_BALANCED`, `AGENT_TOOL_RUNNER_MODEL_DEEP` (`src/env.ts`).
 
-**(g) Hosted Managed Agents runs (shape MA-C1) — PROPOSED, NOT IN EFFECT**
+**(g) Hosted Managed Agents runs (shape MA-C1) — IN EFFECT since 2026-12-26**
 
 This is step 1 of the [sub-processor change policy](./sub-processor-change-policy.md)
 for new processing by Anthropic as **Inflect's own** sub-processor: agent runs
 on Claude Managed Agents in Inflect's own Anthropic organisation, for a tenant
 that has no Anthropic account of its own (`docs/claude-managed-agents-design.md`,
-"MA-C1", Step 6a). It is a proposal. **No tenant's data reaches Inflect's
-Anthropic organisation today**, and nothing in this deployment can send it
-there. The hosted path is built (Step 6b of that design) behind the source
-constant `HOSTED_MANAGED_AGENTS_ACTIVE`, which is `false`
-(`src/lib/agentic/managed-agents/hosted-activation.ts`). While it is false the
-one reader of Inflect's workspace pair, `inflectHostedWorkspace`
-(`src/lib/agentic/managed-agents/workspace.ts`), returns before it reads either
-variable, so no run, provisioning or clean-up resolves Inflect's workspace or
-builds a client with its key, and no workspace can opt in (the writer refuses
-`HOSTED_NOT_OFFERED`). The Managed Agents engine therefore reaches only a
-workspace the customer itself connected (the separate `anthropic-workspace`
-row below), with that connection's own key. Hosting is switched on only by
-Step 6c, a one-line diff setting the constant `true`, after the notice window
-below has closed with no sustained objection. The common terms of (a) to (f)
-above do not apply to (g).
+"MA-C1", Steps 6a to 6c). **It is in effect since 2026-12-26** (Step 6c): the
+notice window closed on 2026-12-24 and no objection was sustained. The hosted
+path (Step 6b of that design) sits behind the source constant
+`HOSTED_MANAGED_AGENTS_ACTIVE`, which is `true`
+(`src/lib/agentic/managed-agents/hosted-activation.ts`). Data of a workspace
+reaches Inflect's Anthropic organisation only when all of these hold: the
+deployment names its hosted workspace pair, the workspace's Owner has opted in,
+in person, its residency is not `LOCAL_ONLY`, its plan includes the entitlement
+(ENTERPRISE), and it has not connected an Anthropic workspace of its own (the
+separate `anthropic-workspace` row below, which then wins). Setting the
+constant back to `false` withdraws hosting: the one reader of Inflect's
+workspace pair, `inflectHostedWorkspace`
+(`src/lib/agentic/managed-agents/workspace.ts`), then returns before it reads
+either variable, and no run, provisioning or opt-in reaches Inflect's
+workspace. The common terms of (a) to (f) above do not apply to (g).
 
 - **What is stored at Anthropic, per run** — the session's event history. A
   session of the Step 5b engine holds exactly this:
@@ -408,7 +409,8 @@ above do not apply to (g).
   reads anything (`MANAGED_AGENTS_LOCAL_ONLY_UNSERVED`,
   `src/lib/agentic/managed-agents/driver.ts`). Hosted runs also need the plan
   entitlement `hostedManagedAgents` (`src/lib/billing/entitlements.ts`), which
-  no plan includes until the owner opens one, and are capped per tenant and per
+  ENTERPRISE includes and FREE, TRIAL and PRO do not (owner decision,
+  2026-12-26; a self-hosted workspace resolves to ENTERPRISE), and are capped per tenant and per
   deployment (`src/lib/agentic/managed-agents/hosted-capacity.ts`).
 - **Env:** `AGENT_MANAGED_AGENTS_HOSTED_WORKSPACE_ID` (not a secret) and
   `AGENT_MANAGED_AGENTS_HOSTED_API_KEY` (a secret), one pair per deployment,
@@ -442,8 +444,8 @@ above do not apply to (g).
   at settle :1248), `driver.ts` (`runManagedAgentsDriver`), `cleanup.ts`
   (purge: session delete and agent archive by recorded id); the one client
   constructor, `managedAgentsClientFor`
-  (`src/lib/agentic/tool-runner/client.ts:577`). The Step 6b hosted path, every
-  part of it unreachable while the constant is false: `hosted-activation.ts`
+  (`src/lib/agentic/tool-runner/client.ts:577`). The Step 6b hosted path,
+  switched on by Step 6c and unreachable again whenever the constant is false: `hosted-activation.ts`
   (`HOSTED_MANAGED_AGENTS_ACTIVE`), `workspace.ts` (`inflectHostedWorkspace`,
   the key's one reader; `resolveManagedAgentsWorkspace`, the one resolution;
   `INFLECT_HOSTED_CONNECTION_ID`, the connection id every hosted record
@@ -466,9 +468,13 @@ above do not apply to (g).
   change and the notice on the Step 6a pull request.
 - Step 3, customer notice (30 days): issued 2026-11-24; the objection window
   closes 2026-12-24.
-- Step 4, activation: not started. The hosted path is built behind
-  `HOSTED_MANAGED_AGENTS_ACTIVE = false` (Step 6b), and is switched on only by
-  Step 6c, which sets it true.
+- Step 4, activation: done 2026-12-26 (Step 6c). The window closed on
+  2026-12-24, and the repo owner confirmed on 2026-12-26 that no objection was
+  sustained. `HOSTED_MANAGED_AGENTS_ACTIVE` is set `true` in a commit of its
+  own; setting it back to `false` is the rollback. The members of Inflect's
+  Anthropic organisation who can see transcripts are listed on the Step 6c pull
+  request. Production proof (one opted-in run, one refused tenant) is recorded
+  in the Phase 6 evidence row of `docs/claude-managed-agents-design.md`.
 
 ### HaveIBeenPwned — password breach check
 - **PII shared:** **none** — only the first 5 hex chars of the SHA-1 of a candidate password (k-anonymity range query). The full hash/password never leaves the server.
@@ -504,7 +510,7 @@ above do not apply to (g).
 - **Codebase:** `src/app-layer/integrations/providers/sharepoint/` (`client.ts`, `docx.ts`).
 
 ### Anthropic — the customer's own workspace (per-tenant, optional)
-- **Framing (owner decision 5, 2026-10-30):** Anthropic acts as the customer's own processor, used at the customer's direction, listed as an opt-in per-tenant integration like GitHub and SharePoint. It is a separate relationship from the Anthropic row above, which is Inflect's own sub-processor for the Messages API and, proposed and not in effect, for hosted Managed Agents runs in Inflect's own organisation ((g)).
+- **Framing (owner decision 5, 2026-10-30):** Anthropic acts as the customer's own processor, used at the customer's direction, listed as an opt-in per-tenant integration like GitHub and SharePoint. It is a separate relationship from the Anthropic row above, which is Inflect's own sub-processor for the Messages API and, for workspaces that opt in, for hosted Managed Agents runs in Inflect's own organisation ((g)).
 - **PII shared today (Step 5a):** none. The connection stores the customer's workspace API key, encrypted at rest through the connection-secret path, and the workspace ID. Testing the connection sends one `GET /v1/agents?limit=1` with that key and the `anthropic-workspace-id` header, keeps nothing it reads, and creates nothing in the workspace.
 - **Once the Managed Agents engine is on (Steps 5b to 5d):** agents holding Inflect's fixed preamble and tool schemas, one environment, and sessions holding the run's tenant-authored instructions and read-tool output, including the agent's stored memories a version with memory recalls. For a version that remembers (agent memory, Step 7), Inflect also makes two Messages API calls in that workspace after the session ends, with the same key and the run's model: the first carries the run's task, tool results and answer, the second the new facts and the agent's stored memories they resemble, which can name members by work email address. The Messages API stores nothing. Sessions are deleted at settle unless the customer keeps them (owner decision 4); kept sessions are deleted on tenant purge, connection removal and a DSAR erasure (Step 5c).
 - **Host:** `api.anthropic.com`, fixed. The connection's host field is a `vendorOrigin` rule naming that one host, and no surface offers it for typing.
