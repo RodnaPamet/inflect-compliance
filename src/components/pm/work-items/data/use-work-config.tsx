@@ -14,6 +14,7 @@ import { createContext, useContext, useEffect, useMemo, useRef, type ReactNode }
 
 import { useChangeNotices } from '@/components/pm/live/live-updates';
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
+import { withFirm } from '@/lib/pm/firms/firm';
 import { PEOPLE_OF_MANY_MAX } from '@/lib/pm/projects/access';
 import type { EstimateUnitValue } from '@/lib/pm/work-items/estimate';
 import { statesByTeam } from '@/lib/pm/work-items/list-choices';
@@ -166,6 +167,12 @@ function usePeople(path: string | null) {
     const members = useMemo(() => data ?? [], [data]);
     const byId = useMemo(() => new Map(members.map((m) => [m.id, m])), [members]);
     return { members, byId, error, isLoading };
+}
+
+/** A member where one is chosen: their name with their firm beside it (8.4h), so that two people of one name are told apart. */
+export function memberChoice(member: Pick<Member, 'name' | 'email' | 'firm'> | undefined): string | null {
+    const name = memberLabel(member);
+    return name === null ? null : withFirm(name, member?.firm);
 }
 
 /** A member's display name: the name, else the email, never a ciphertext envelope. A guest is answered no email (8.4f), so whoever has no name has none here. */
