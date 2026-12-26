@@ -7,6 +7,8 @@
  *   • the form refuses what the save refuses, by field, with the server's own
  *     limits, and a revision never asks for a name;
  *   • a template fills the form with only the tools the workspace is offered;
+ *   • a version keeps the skills it is taught with when it is revised, and names
+ *     those no run may mount any more;
  *   • a Test run is offered as the start path decides it: a waiting or
  *     approved version, the Test-run trigger, the workspace's state, the
  *     version in force on Managed Agents, a runnable flow, a read tool;
@@ -247,6 +249,25 @@ describe('the form', () => {
         expect(behaviourBody(form)).toMatchObject({ toolNames: ['crm_list_deals'] });
         expect(behaviourBody(form)).not.toHaveProperty('toolsLeftOut');
         expect(formFromVersion(version({ toolNames: ['crm_list_deals'] }), offered).toolsLeftOut).toEqual([]);
+    });
+
+    it('takes the skills a template names, and sends them only where there are some', () => {
+        const [plan, other] = [{ origin: 'repository' as const, name: 'crm-plan' }, { origin: 'repository' as const, name: 'crm-other' }];
+        const form = formFromTemplate({ ...TEMPLATE, skillNames: ['crm-plan'] }, [], 'Weekly', [plan, other]);
+        expect(form).toMatchObject({ skillRefs: [plan], skillChoices: [plan, other], skillsLeftOut: [] });
+        expect(behaviourBody(form)).toMatchObject({ skillRefs: [plan] });
+        expect(behaviourBody(form)).not.toHaveProperty('skillChoices');
+        expect(behaviourBody({ ...form, skillRefs: [] })).not.toHaveProperty('skillRefs');
+        expect(formFromTemplate(TEMPLATE, [], 'Weekly', [plan]).skillRefs).toEqual([]);
+    });
+
+    it('keeps the skills of the version a revision starts from, and names those that are gone', () => {
+        const [plan, own, gone] = [{ origin: 'repository' as const, name: 'crm-plan' }, { origin: 'tenant' as const, name: 'our-words' }, { origin: 'repository' as const, name: 'crm-gone' }];
+        // The workspace's own skill is not the builder's to offer, and stays one of this version's.
+        const form = formFromVersion(version({ skillRefs: [plan, own, gone] } as Partial<BuilderVersionWire>), [], { offered: [plan], mountable: [plan, own] as BuilderProfileWire['options']['skills'] });
+        expect(form).toMatchObject({ skillRefs: [plan, own], skillsLeftOut: ['crm-gone'] });
+        expect(form.skillChoices).toEqual(expect.arrayContaining([plan, own]));
+        expect(behaviourBody(form)).toMatchObject({ skillRefs: expect.arrayContaining([plan, own]) });
     });
 
     it('refuses by field what the save refuses', () => {

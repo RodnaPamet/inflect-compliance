@@ -33,14 +33,17 @@ export interface AssistantModuleScope {
     readonly routes: readonly string[];
     /** What the person may do: a module's rules leave out what stands behind a key they lack. */
     readonly holds: (permission: string) => boolean;
+    /** Which tools this turn offers: a module's rule about one that is closed is left out too. */
+    readonly offers: (tool: string) => boolean;
     readonly tenantSlug: string | undefined;
 }
 
-export const NO_MODULE_SCOPE: AssistantModuleScope = { compliance: true, modules: [], routes: [], holds: () => false, tenantSlug: undefined };
+export const NO_MODULE_SCOPE: AssistantModuleScope = { compliance: true, modules: [], routes: [], holds: () => false, offers: () => false, tenantSlug: undefined };
 
 export function assistantModuleScope(
     ctx: Pick<RequestContext, 'appPermissions' | 'tenantSlug'>,
     { compliance, modules: open }: Pick<AssistantAccess, 'compliance' | 'modules'>,
+    tools: readonly { readonly name: string }[] = [],
 ): AssistantModuleScope {
     const holds = (key: string): boolean => holdsDottedKey(ctx.appPermissions, key);
     const modules = moduleAssistantsFor(open, holds);
@@ -50,7 +53,7 @@ export function assistantModuleScope(
         .flatMap(({ module }) => moduleRail(module))
         .filter((entry) => entry.permission === undefined || holds(entry.permission))
         .map((entry) => `/${entry.href}`);
-    return { compliance, modules, routes, holds, tenantSlug: ctx.tenantSlug };
+    return { compliance, modules, routes, holds, offers: (tool) => tools.some((t) => t.name === tool), tenantSlug: ctx.tenantSlug };
 }
 
 /** Where in a module a person stands, in references alone. */

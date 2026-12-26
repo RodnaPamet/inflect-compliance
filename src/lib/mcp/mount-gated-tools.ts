@@ -96,8 +96,8 @@ export function toolMounted(name: string): boolean {
  */
 export function unmountedTools(inv: McpInvocation): ReadonlyArray<{ readonly name: string; readonly reason: MountGatedTool['unmountedAs'] }> {
     return MOUNT_GATED_TOOLS.filter((g) => g.state() === 'UNMOUNTED')
-        .filter((g) => isToolLoadable(inv, g.name))
-        .filter((g) => canSee(inv, g.keys) && (g.module === undefined || inv.ctx.heldModules?.includes(g.module) === true))
+        .filter((g) => g.module === undefined || inv.ctx.heldModules?.includes(g.module) === true)
+        .filter((g) => isToolLoadable(inv, g.name) && canSee(inv, g.keys))
         .map((g) => ({ name: g.name, reason: g.unmountedAs }));
 }
 
