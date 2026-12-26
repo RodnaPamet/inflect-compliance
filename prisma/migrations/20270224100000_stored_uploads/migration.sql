@@ -7,7 +7,7 @@
 CREATE TABLE "StoredUpload" (
     "id" TEXT NOT NULL,
     "tenantId" TEXT NOT NULL,
-    "uploadedByUserId" TEXT NOT NULL,
+    "uploadedByUserId" TEXT,
     "uploadPurpose" TEXT NOT NULL,
     "targetId" TEXT,
     "uploadDetails" TEXT,
@@ -26,6 +26,7 @@ CREATE TABLE "StoredUpload" (
     "resultKind" TEXT,
     "failureCode" TEXT,
     "receivedAt" TIMESTAMP(3),
+    "finishingUntil" TIMESTAMP(3),
     "endedAt" TIMESTAMP(3),
     "storeClearedAt" TIMESTAMP(3),
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -52,8 +53,10 @@ CREATE INDEX "StoredUpload_storeClearedAt_endedAt_idx" ON "StoredUpload"("storeC
 -- AddForeignKey
 ALTER TABLE "StoredUpload" ADD CONSTRAINT "StoredUpload_tenantId_fkey" FOREIGN KEY ("tenantId") REFERENCES "Tenant"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
--- AddForeignKey: an upload is its sender's working state and goes with them.
-ALTER TABLE "StoredUpload" ADD CONSTRAINT "StoredUpload_uploadedByUserId_fkey" FOREIGN KEY ("uploadedByUserId") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+-- AddForeignKey: the row outlives its sender, because it is all that names the
+-- bytes at the store. Without a sender it is ended, cleared and deleted
+-- (`removeUploadsWithoutSender`).
+ALTER TABLE "StoredUpload" ADD CONSTRAINT "StoredUpload_uploadedByUserId_fkey" FOREIGN KEY ("uploadedByUserId") REFERENCES "User"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- ═══════════════════════════════════════════════════════════════════
 -- What a row may say
@@ -84,21 +87,25 @@ ALTER TABLE "StoredUpload" ADD CONSTRAINT "StoredUpload_status_shape"
         AND (("status" = 'DONE') = ("resultKind" IS NOT NULL))
         AND ("resultKind" IS NULL OR "resultKind" IN ('CREATED', 'REPLACED', 'DUPLICATE'))
         AND (("status" = 'FAILED') = ("failureCode" IS NOT NULL))
-        AND ("storeClearedAt" IS NULL OR "endedAt" IS NOT NULL));
+        AND ("storeClearedAt" IS NULL OR "endedAt" IS NOT NULL)
+        AND ("finishingUntil" IS NULL OR "status" = 'RECEIVED'));
 
 -- ═══════════════════════════════════════════════════════════════════
 -- One way
 -- ═══════════════════════════════════════════════════════════════════
 -- What was declared never changes, the status only moves forward, and what a
--- step stamped stays. `uploadDetails` is ciphertext: only the key-rotation
+-- step stamped stays. The sender leaves the row only with their account: the
+-- foreign key's own SET NULL, which runs inside another trigger. `uploadDetails` is ciphertext: only the key-rotation
 -- sweeps' re-wrap is admitted (`v1:` as well as `v2:`, as elsewhere).
 CREATE FUNCTION stored_upload_one_way() RETURNS trigger AS $$
 BEGIN
-    IF (NEW."id", NEW."tenantId", NEW."uploadedByUserId", NEW."uploadPurpose", NEW."targetId", NEW."originalName", NEW."mimeType",
+    IF (NEW."id", NEW."tenantId", NEW."uploadPurpose", NEW."targetId", NEW."originalName", NEW."mimeType",
         NEW."sizeBytes", NEW."fileModifiedAt", NEW."partSizeBytes", NEW."partCount", NEW."pathKey", NEW."storageProvider", NEW."createdAt")
        IS DISTINCT FROM
-       (OLD."id", OLD."tenantId", OLD."uploadedByUserId", OLD."uploadPurpose", OLD."targetId", OLD."originalName", OLD."mimeType",
+       (OLD."id", OLD."tenantId", OLD."uploadPurpose", OLD."targetId", OLD."originalName", OLD."mimeType",
         OLD."sizeBytes", OLD."fileModifiedAt", OLD."partSizeBytes", OLD."partCount", OLD."pathKey", OLD."storageProvider", OLD."createdAt")
+       OR (NEW."uploadedByUserId" IS DISTINCT FROM OLD."uploadedByUserId"
+           AND NOT (NEW."uploadedByUserId" IS NULL AND pg_trigger_depth() > 1))
        OR (NEW."uploadDetails" IS DISTINCT FROM OLD."uploadDetails"
            AND NOT (COALESCE(OLD."uploadDetails", '') ~ '^v[12]:' AND COALESCE(NEW."uploadDetails", '') ~ '^v[12]:'))
        OR (OLD."storeUploadRef" IS NOT NULL AND NEW."storeUploadRef" IS DISTINCT FROM OLD."storeUploadRef")

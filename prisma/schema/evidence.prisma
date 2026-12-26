@@ -201,7 +201,9 @@ model FileRecord {
 model StoredUpload {
   id               String    @id @default(cuid())
   tenantId         String
-  uploadedByUserId String
+  /// NULL once the sender's account is erased; the row then stays only until
+  /// the store has let go of the bytes it names.
+  uploadedByUserId String?
   /// What the file is for: a CHECK holds the list, `STORED_UPLOAD_PURPOSES` its twin.
   uploadPurpose    String
   /// The record the purpose names (the evidence replaced, the control, the
@@ -231,13 +233,15 @@ model StoredUpload {
   resultKind       String?
   failureCode      String?
   receivedAt       DateTime?
+  /// A finishing job holds the upload until then, and moves it on while it works.
+  finishingUntil   DateTime?
   endedAt          DateTime?
   /// Once the store holds nothing that belongs to this upload alone.
   storeClearedAt   DateTime?
   createdAt        DateTime  @default(now())
   updatedAt        DateTime  @updatedAt
   tenant           Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  uploadedBy       User      @relation("StoredUploadUploader", fields: [uploadedByUserId], references: [id], onDelete: Cascade)
+  uploadedBy       User?     @relation("StoredUploadUploader", fields: [uploadedByUserId], references: [id], onDelete: SetNull)
 
   @@index([tenantId, uploadedByUserId, status])
   @@index([tenantId, status])

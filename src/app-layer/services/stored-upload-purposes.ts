@@ -112,10 +112,7 @@ export const UPLOAD_PURPOSES: Readonly<Record<StoredUploadPurpose, UploadPurpose
         },
         record: async (db, ctx, subject, stored) => {
             const evidenceId = target(subject);
-            // Two replacements finishing together chain their versions, one after the other.
-            await db.$queryRaw`SELECT "id" FROM "Evidence" WHERE "id" = ${evidenceId} AND "tenantId" = ${ctx.tenantId} FOR UPDATE`;
-            const current = await readReplaceableEvidence(db, ctx, evidenceId);
-            await recordEvidenceReplacementInTx(db, ctx, evidenceId, current, stored);
+            await recordEvidenceReplacementInTx(db, ctx, evidenceId, stored);
             return { recordId: evidenceId, kind: 'REPLACED', bytesRedundant: false };
         },
         after: async (ctx, _subject, { recordId }) => {

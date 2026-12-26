@@ -5,7 +5,8 @@
  * Every step can be repeated. The parts join to one object however often it is
  * asked, and the record and the row's DONE commit together under the row's
  * lock, so a job that died, or ran twice, neither loses a record nor writes a
- * second. A refusal that will not change ends the upload with its reason and
+ * second. Only a few files are read at a time (`stored-upload-turn`); the rest
+ * wait in the queue. A refusal that will not change ends the upload with its reason and
  * removes the bytes; anything else is thrown, and the queue tries again.
  *
  * @module app-layer/services/stored-upload-finish
@@ -22,10 +23,13 @@ import { refuseIfHashKnownInfected } from '../usecases/evidence';
 import { uploadRefusal, uploadFailureOf } from './stored-upload-failure';
 import { subjectOf, UPLOAD_PURPOSES, type UploadRecorded } from './stored-upload-purposes';
 import { clearUploadBytes, storeNamed } from './stored-upload-store';
+import { takeFinishingTurn } from './stored-upload-turn';
 
 export interface FinishUploadResult {
-    outcome: 'DONE' | 'FAILED' | 'NOT_RECEIVED';
+    outcome: 'DONE' | 'FAILED' | 'NOT_RECEIVED' | 'WAITING';
     failureCode?: StoredUploadFailure;
+    /** WAITING only: when to ask again. */
+    waitMs?: number;
 }
 
 const SURFACE = { method: 'JOB', path: 'stored-upload-finish' } as const;
@@ -43,6 +47,9 @@ export async function finishStoredUpload({ tenantId, uploadId }: { tenantId: str
     }
     if (upload.status !== 'RECEIVED') return { outcome: 'NOT_RECEIVED' };
 
+    const turn = await takeFinishingTurn(upload);
+    if (!turn) return { outcome: 'NOT_RECEIVED' };
+    if ('waitMs' in turn) return { outcome: 'WAITING', waitMs: turn.waitMs };
     try {
         const ctx = await uploaderContext(upload);
         if (!ctx) throw uploadRefusal('UPLOADER_LEFT');
@@ -54,7 +61,9 @@ export async function finishStoredUpload({ tenantId, uploadId }: { tenantId: str
     } catch (err) {
         const failure = uploadFailureOf(err);
         if (!failure) throw err;
-        return failReceivedUpload(upload, failure);
+        return await failReceivedUpload(upload, failure);
+    } finally {
+        await turn.release();
     }
 }
 
@@ -62,7 +71,7 @@ export async function finishStoredUpload({ tenantId, uploadId }: { tenantId: str
 export async function failReceivedUpload(upload: StoredUpload, failure: StoredUploadFailure): Promise<FinishUploadResult> {
     const { count } = await withTenantDb(upload.tenantId, (db) => db.storedUpload.updateMany({
         where: { id: upload.id, tenantId: upload.tenantId, status: 'RECEIVED' },
-        data: { status: 'FAILED', failureCode: failure, endedAt: new Date() },
+        data: { status: 'FAILED', failureCode: failure, endedAt: new Date(), finishingUntil: null },
     }));
     // Another run settled it first, one way or the other.
     if (count === 0) return { outcome: 'NOT_RECEIVED' };
@@ -71,7 +80,8 @@ export async function failReceivedUpload(upload: StoredUpload, failure: StoredUp
 }
 
 /** The uploader as they stand now; `null` once they are no active member. */
-function uploaderContext(upload: StoredUpload): Promise<RequestContext | null> {
+async function uploaderContext(upload: StoredUpload): Promise<RequestContext | null> {
+    if (!upload.uploadedByUserId) return null;
     return resolveMemberContext({
         tenantId: upload.tenantId, userId: upload.uploadedByUserId, job: 'stored-upload-finish', discriminator: upload.id,
     });
@@ -108,7 +118,7 @@ async function recordUpload(ctx: RequestContext, upload: StoredUpload): Promise<
         await db.storedUpload.update({
             where: { id: upload.id, tenantId: upload.tenantId },
             data: {
-                status: 'DONE', endedAt: now, resultRecordId: recorded.recordId, resultKind: recorded.kind,
+                status: 'DONE', endedAt: now, finishingUntil: null, resultRecordId: recorded.recordId, resultKind: recorded.kind,
                 // The record's own file now, so nothing of this upload is left to clear.
                 ...(recorded.bytesRedundant ? {} : { storeClearedAt: now }),
             },

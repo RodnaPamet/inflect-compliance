@@ -66,6 +66,11 @@ export interface JobRunResult {
      */
     pausedFor?: { module: GrantedModuleId; reason: Exclude<ModuleJobRefusal, 'NEWER_POLICY'> };
     /**
+     * Set when the job did nothing because its turn has not come: the worker
+     * puts it back for this long (`put-back.ts`), and no attempt is spent.
+     */
+    putBackMs?: number;
+    /**
      * Set when a failure must NOT be retried by the queue.
      *
      * The queue defaults to `attempts: 3` with 5s exponential backoff, which is

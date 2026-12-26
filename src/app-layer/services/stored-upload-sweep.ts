@@ -1,5 +1,6 @@
 /**
- * The daily tidying of uploads in pieces, over every workspace: end the ones
+ * The daily tidying of uploads in pieces, over every workspace: remove what an
+ * erased person left, end the ones
  * nobody sent anything to for 48 hours, remove what ended uploads left at the
  * store, ask again for sealed ones whose job never ran, and drop old rows.
  *
@@ -32,10 +33,35 @@ export interface StoredUploadSweepResult {
     notCleared: number;
 }
 
+/**
+ * End, clear and forget the uploads whose sender's account was erased. Their
+ * rows stay only while the store holds bytes nothing else names. Run right
+ * after an erasure and by the daily sweep, which tries again what the store
+ * did not let go of.
+ */
+export async function removeUploadsWithoutSender(scope: { tenantId?: string } = {}): Promise<{ cleared: number; notCleared: number }> {
+    const orphaned = { ...scope, uploadedByUserId: null };
+    await prisma.storedUpload.updateMany({
+        where: { ...orphaned, status: { in: ['OPEN', 'RECEIVED'] } },
+        data: { status: 'FAILED', failureCode: 'UPLOADER_LEFT', endedAt: new Date(), finishingUntil: null },
+    });
+    const uncleared = await prisma.storedUpload.findMany({
+        where: { ...orphaned, storeClearedAt: null },
+        orderBy: [{ endedAt: 'desc' }, { id: 'asc' }],
+        take: BATCH,
+    });
+    let cleared = 0;
+    for (const upload of uncleared) if (await clearUploadBytes(upload)) cleared++;
+    await prisma.storedUpload.deleteMany({ where: { ...orphaned, storeClearedAt: { not: null } } });
+    return { cleared, notCleared: uncleared.length - cleared };
+}
+
 export async function sweepStoredUploads({ tenantId, now = new Date() }: { tenantId?: string; now?: Date } = {}): Promise<StoredUploadSweepResult> {
     const scope = tenantId ? { tenantId } : {};
     const before = (ms: number) => new Date(now.getTime() - ms);
-    const result: StoredUploadSweepResult = { expired: 0, cleared: 0, askedAgain: 0, givenUp: 0, rowsDeleted: 0, notCleared: 0 };
+    const result: StoredUploadSweepResult = {
+        expired: 0, askedAgain: 0, givenUp: 0, rowsDeleted: 0, ...(await removeUploadsWithoutSender(scope)),
+    };
 
     ({ count: result.expired } = await prisma.storedUpload.updateMany({
         where: { ...scope, status: 'OPEN', expiresAt: { lte: now } },
@@ -43,7 +69,11 @@ export async function sweepStoredUploads({ tenantId, now = new Date() }: { tenan
     }));
 
     const unfinished = await prisma.storedUpload.findMany({
-        where: { ...scope, status: 'RECEIVED', receivedAt: { lte: before(UNFINISHED_AFTER_MS) } },
+        where: {
+            ...scope, status: 'RECEIVED', receivedAt: { lte: before(UNFINISHED_AFTER_MS) },
+            // Not one being read at this moment.
+            OR: [{ finishingUntil: null }, { finishingUntil: { lte: now } }],
+        },
         orderBy: [{ receivedAt: 'asc' }, { id: 'asc' }],
         take: BATCH,
     });
@@ -57,7 +87,7 @@ export async function sweepStoredUploads({ tenantId, now = new Date() }: { tenan
     }
 
     const uncleared = await prisma.storedUpload.findMany({
-        where: { ...scope, endedAt: { not: null }, storeClearedAt: null },
+        where: { ...scope, uploadedByUserId: { not: null }, endedAt: { not: null }, storeClearedAt: null },
         orderBy: [{ endedAt: 'desc' }, { id: 'asc' }],
         take: BATCH,
     });

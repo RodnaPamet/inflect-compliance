@@ -419,6 +419,7 @@ describe('stored-upload-finish', () => {
     it.each([
         [{ outcome: 'DONE' }, { success: true, itemsActioned: 1 }],
         [{ outcome: 'NOT_RECEIVED' }, { success: true, itemsActioned: 0 }],
+        [{ outcome: 'WAITING', waitMs: 40_000 }, { success: true, itemsActioned: 0, itemsSkipped: 1, putBackMs: 40_000 }],
         [{ outcome: 'FAILED', failureCode: 'NOT_PERMITTED' }, { success: false, noRetry: true, errorMessage: 'stored-upload-finish: NOT_PERMITTED' }],
     ])('reports %j', async (outcome, expected) => {
         jest.requireMock('@/app-layer/jobs/stored-upload-finish').runStoredUploadFinishJob.mockResolvedValueOnce(outcome);

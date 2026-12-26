@@ -179,15 +179,16 @@ export async function startStoredUpload(ctx: RequestContext, door: UploadDoor, i
     const partSizeBytes = multipartPartSize(input.sizeBytes);
     const pathKey = buildTenantObjectKey(ctx.tenantId, 'evidence', input.fileName);
     const expiresAt = new Date(Date.now() + UPLOAD_IDLE_MS);
-    if (!(await hasRoomForUpload(store, input.sizeBytes))) throw noSpace();
+    if (!(await hasRoomForUpload(store, ctx.userId, input.sizeBytes))) throw noSpace();
 
     const row = await runInTenantContext(ctx, async (db) => {
         // Counted and added in one turn, so two starts at once cannot both be the last allowed.
         await db.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`stored-upload:${ctx.tenantId}`}))`;
-        const open = { tenantId: ctx.tenantId, status: 'OPEN', expiresAt: { gt: new Date() } };
+        // One waiting to be finished counts too: the worker has it still to read.
+        const open = { tenantId: ctx.tenantId, OR: [{ status: 'OPEN', expiresAt: { gt: new Date() } }, { status: 'RECEIVED' }] };
         if ((await db.storedUpload.count({ where: { ...open, uploadedByUserId: ctx.userId } })) >= MAX_OPEN_UPLOADS_PER_PERSON) {
             throw new ConflictError(
-                'You already have three unfinished uploads. Finish or cancel one of them first.',
+                'You already have three unfinished uploads. Wait until one is saved, or cancel one that is still being sent.',
                 { reason: 'TOO_MANY_OPEN_UPLOADS' },
             );
         }
@@ -217,24 +218,40 @@ export async function startStoredUpload(ctx: RequestContext, door: UploadDoor, i
         });
     });
 
-    // The row first: whatever the store holds is then always somebody's to remove.
+    // The row first, so an upload at the store has a row to name it.
+    let ref: string | null = null;
     try {
-        const ref = await store.startParts(pathKey, { mimeType });
-        return toView(await runInTenantContext(ctx, (db) => db.storedUpload.update({
-            where: { id: row.id, tenantId: ctx.tenantId },
+        ref = await store.startParts(pathKey, { mimeType });
+        const { count } = await runInTenantContext(ctx, (db) => db.storedUpload.updateMany({
+            where: { id: row.id, tenantId: ctx.tenantId, status: 'OPEN' },
             data: { storeUploadRef: ref },
-        })));
+        }));
+        if (count > 0) return toView({ ...row, storeUploadRef: ref });
     } catch (err) {
         logger.error('The file storage did not start an upload', { component: 'stored-upload', uploadId: row.id, code: failureCode(err) });
-        await failOpen(ctx, row, 'STORE_UNAVAILABLE');
+        // Now, because the database that would remember it may be what is away.
+        if (ref) await dropStarted(row, ref);
+        await failOpen(ctx, { ...row, storeUploadRef: ref }, 'STORE_UNAVAILABLE');
         throw uploadRefusal('STORE_UNAVAILABLE');
+    }
+    // Cancelled while the store was starting it.
+    await dropStarted(row, ref);
+    throw notOpen();
+}
+
+/** Let go of an upload the store has started and no row names yet. */
+async function dropStarted(row: StoredUpload, ref: string): Promise<void> {
+    try {
+        await storeNamed(row.storageProvider).dropParts({ pathKey: row.pathKey, ref });
+    } catch (err) {
+        logger.warn('An upload the store started was not dropped', { component: 'stored-upload', uploadId: row.id, code: failureCode(err) });
     }
 }
 
 async function failOpen(ctx: RequestContext, row: StoredUpload, code: StoredUploadFailure): Promise<void> {
     const { count } = await runInTenantContext(ctx, (db) => db.storedUpload.updateMany({
         where: { id: row.id, tenantId: ctx.tenantId, status: 'OPEN' },
-        data: { status: 'FAILED', failureCode: code, endedAt: new Date() },
+        data: { status: 'FAILED', failureCode: code, endedAt: new Date(), storeUploadRef: row.storeUploadRef },
     }));
     if (count > 0) await clearUploadBytes(row);
 }

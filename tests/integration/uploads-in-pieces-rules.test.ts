@@ -16,7 +16,7 @@ import { POST as COMPLETE } from '@/app/api/t/[tenantSlug]/uploads/[uploadId]/co
 import { PUT } from '@/app/api/t/[tenantSlug]/uploads/[uploadId]/parts/[partNumber]/route';
 import { POST as PARTS } from '@/app/api/t/[tenantSlug]/uploads/[uploadId]/parts/route';
 import { GET as LIST, POST as START } from '@/app/api/t/[tenantSlug]/uploads/route';
-import { completeStoredUpload, STAFF_UPLOADS } from '@/app-layer/usecases/stored-uploads';
+import { cancelStoredUpload, completeStoredUpload, listStoredUploads, STAFF_UPLOADS } from '@/app-layer/usecases/stored-uploads';
 import { diskReserveBytes, hasRoomForUpload } from '@/app-layer/services/upload-disk-room';
 import { runInTenantContext } from '@/lib/db-context';
 import { LocalStorageProvider } from '@/lib/storage/local-provider';
@@ -118,8 +118,28 @@ describe('the room on a local disk', () => {
         // What has arrived is on the disk already, so it is not counted twice.
         await sendParts(caller, first, Buffer.alloc(8 * MIB), [1]);
         disk(16 * GIB + 6 * GIB - 8 * MIB);
-        expect(await hasRoomForUpload(new LocalStorageProvider(), 6 * GIB)).toBe(true);
-        expect(await hasRoomForUpload(new LocalStorageProvider(), 6 * GIB + 1)).toBe(false);
+        expect(await hasRoomForUpload(new LocalStorageProvider(), caller.userId, 6 * GIB)).toBe(true);
+        expect(await hasRoomForUpload(new LocalStorageProvider(), caller.userId, 6 * GIB + 1)).toBe(false);
+    });
+
+    it('is not held back by what another person has announced and not sent', async () => {
+        await prisma.storedUpload.updateMany({ where: { status: 'OPEN' }, data: { status: 'CANCELLED', endedAt: new Date() } });
+        disk(30 * GIB);
+        const announced = await start(caller, { length: 19 * GIB } as Buffer);
+        const other = await person();
+        await start(other, { length: 19 * GIB } as Buffer);
+        await cancelStoredUpload(other, STAFF_UPLOADS, (await listStoredUploads(other, STAFF_UPLOADS))[0].id);
+
+        // What has really arrived says that as much again is coming.
+        const held = [{ partNumber: 1, sizeBytes: 5 * GIB }];
+        jest.spyOn(LocalStorageProvider.prototype, 'listParts').mockResolvedValue(held);
+        expect(await hasRoomForUpload(new LocalStorageProvider(), other.userId, 15 * GIB)).toBe(true);
+        expect(await hasRoomForUpload(new LocalStorageProvider(), other.userId, 15 * GIB + 1)).toBe(false);
+        // And never more than is left of it.
+        held[0].sizeBytes = 18 * GIB;
+        expect(await hasRoomForUpload(new LocalStorageProvider(), other.userId, 19 * GIB)).toBe(true);
+        expect(await hasRoomForUpload(new LocalStorageProvider(), other.userId, 19 * GIB + 1)).toBe(false);
+        await prisma.storedUpload.update({ where: { id: announced.id }, data: { status: 'CANCELLED', endedAt: new Date() } });
     });
 
     it('refuses a part once the disk filled up from elsewhere', async () => {
@@ -140,7 +160,7 @@ describe('what the database refuses', () => {
 
     it('a change of what was declared, and a step back', async () => {
         const id = await openRow();
-        for (const data of [{ sizeBytes: 99 }, { targetId: 'x' }, { uploadPurpose: 'CONTROL_EVIDENCE', targetId: 'x' }, { pathKey: `tenants/${TAG}/other` }, { uploadedByUserId: caller.userId, originalName: 'b.pdf' }, { storeUploadRef: randomUUID() }]) {
+        for (const data of [{ sizeBytes: 99 }, { targetId: 'x' }, { uploadPurpose: 'CONTROL_EVIDENCE', targetId: 'x' }, { pathKey: `tenants/${TAG}/other` }, { originalName: 'b.pdf' }, { uploadedByUserId: null }, { uploadedByUserId: (await person()).userId }, { storeUploadRef: randomUUID() }]) {
             await expect(change(id, data)).rejects.toThrow('STORED_UPLOAD_IMMUTABLE');
         }
         await expect(change(id, { status: 'DONE', endedAt: now(), receivedAt: now(), resultRecordId: 'r', resultKind: 'CREATED' })).rejects.toThrow('STORED_UPLOAD_ONE_WAY');
@@ -148,6 +168,9 @@ describe('what the database refuses', () => {
         await expect(change(id, { status: 'OPEN' })).rejects.toThrow('STORED_UPLOAD_ONE_WAY');
         await expect(change(id, { status: 'CANCELLED', endedAt: now() })).rejects.toThrow('STORED_UPLOAD_ONE_WAY');
         await expect(change(id, { status: 'DONE', endedAt: now() })).rejects.toThrow('StoredUpload_status_shape');
+        await change(id, { finishingUntil: now() });
+        await expect(change(id, { status: 'FAILED', endedAt: now(), failureCode: 'x' })).rejects.toThrow('StoredUpload_status_shape');
+        await change(id, { finishingUntil: null });
         await change(id, { status: 'DONE', endedAt: now(), resultRecordId: 'r', resultKind: 'CREATED' });
         await expect(change(id, { resultRecordId: 'other' })).rejects.toThrow('STORED_UPLOAD_IMMUTABLE');
     });

@@ -67,6 +67,26 @@ it('makes one whole file when two joins run at once', async () => {
     expect((await joined(object.pathKey)).equals(bytes)).toBe(true);
 });
 
+it('never puts an empty file in the place of a finished one', async () => {
+    const object = await sentObject();
+    // The second join looks before the first has finished, and opens after.
+    const open = fs.open.bind(fs);
+    const rm = fs.rm.bind(fs);
+    let letGo = () => {};
+    const cleaned = new Promise<void>((resolve) => { letGo = resolve; });
+    let done = () => {};
+    const placed = new Promise<void>((resolve) => { done = resolve; });
+    jest.spyOn(fs, 'open').mockImplementationOnce(async (...args) => { await placed; return open(...args); });
+    jest.spyOn(fs, 'rm').mockImplementationOnce(async (...args) => { done(); await cleaned; return rm(...args); });
+    const late = store.joinParts(object, layout);
+    const first = store.joinParts(object, layout);
+    await late;
+    letGo();
+    await first;
+    expect((await joined(object.pathKey)).equals(bytes)).toBe(true);
+    expect(await fs.readdir(path.join(ROOT, path.dirname(object.pathKey)))).toEqual(['file.bin']);
+});
+
 it('keeps the last sending of a part, and none that was cut short', async () => {
     const pathKey = 'tenants/t/evidence/again/file.bin';
     const object = { pathKey, ref: await store.startParts(pathKey) };

@@ -20,30 +20,48 @@ export function diskReserveBytes(totalBytes: number): number {
     return Math.min(10 * GIB, totalBytes / 5);
 }
 
-/** Open uploads whose sent bytes are counted one by one; the rest count as if nothing had arrived. */
+/** The largest open uploads, which are the ones that decide; each is read from the disk. */
 const COUNTED_UPLOADS = 200;
 
-/** Bytes that open uploads, in any workspace, have announced and not yet sent to this disk. */
-async function announcedBytes(now: Date): Promise<number> {
-    const where = { status: 'OPEN', storageProvider: 'local', expiresAt: { gt: now } };
-    const [total, largest] = await Promise.all([
-        prisma.storedUpload.aggregate({ where, _sum: { sizeBytes: true } }),
-        prisma.storedUpload.findMany({ where, orderBy: [{ sizeBytes: 'desc' }, { id: 'asc' }], take: COUNTED_UPLOADS, select: { pathKey: true, storeUploadRef: true } }),
+/**
+ * Bytes to keep for the open uploads on this disk, in any workspace, beyond
+ * what they have sent: all that is left of the person's own, and of anybody
+ * else's no more than they have sent already. Announcing costs nothing, so an
+ * announcement alone never holds back another person or workspace.
+ */
+async function expectedBytes(personId: string, now: Date): Promise<number> {
+    const open = { status: 'OPEN', storageProvider: 'local', expiresAt: { gt: now } };
+    const select = { sizeBytes: true, pathKey: true, storeUploadRef: true };
+    const orderBy = [{ sizeBytes: 'desc' as const }, { id: 'asc' as const }];
+    const [own, others] = await Promise.all([
+        prisma.storedUpload.findMany({ where: { ...open, uploadedByUserId: personId }, orderBy, take: COUNTED_UPLOADS, select }),
+        prisma.storedUpload.findMany({
+            where: { ...open, OR: [{ uploadedByUserId: null }, { uploadedByUserId: { not: personId } }] }, orderBy, take: COUNTED_UPLOADS, select,
+        }),
     ]);
-    let sent = 0;
-    for (const upload of largest) {
-        if (!upload.storeUploadRef) continue;
-        const parts = await getProviderByName('local').listParts({ pathKey: upload.pathKey, ref: upload.storeUploadRef });
-        for (const part of parts ?? []) sent += part.sizeBytes;
+    let expected = 0;
+    for (const upload of own) expected += upload.sizeBytes - (await sentBytes(upload));
+    for (const upload of others) {
+        const sent = await sentBytes(upload);
+        expected += Math.min(sent, upload.sizeBytes - sent);
     }
-    return Math.max(0, (total._sum.sizeBytes ?? 0) - sent);
+    return expected;
 }
 
-/** Whether a file of this size fits beside the open uploads and the reserve. */
-export async function hasRoomForUpload(store: Pick<StorageProvider, 'diskSpace'>, sizeBytes: number, now = new Date()): Promise<boolean> {
+async function sentBytes({ pathKey, storeUploadRef: ref }: { pathKey: string; storeUploadRef: string | null }): Promise<number> {
+    const parts = ref ? await getProviderByName('local').listParts({ pathKey, ref }) : null;
+    return (parts ?? []).reduce((sum, part) => sum + part.sizeBytes, 0);
+}
+
+/**
+ * Whether a file of this size, sent by this person, fits beside the open
+ * uploads and the reserve. A forecast: what protects the disk is the same
+ * question before every part (`hasRoomForPart`).
+ */
+export async function hasRoomForUpload(store: Pick<StorageProvider, 'diskSpace'>, personId: string, sizeBytes: number, now = new Date()): Promise<boolean> {
     const disk = await store.diskSpace();
     if (!disk) return true;
-    return disk.freeBytes - (await announcedBytes(now)) - sizeBytes >= diskReserveBytes(disk.totalBytes);
+    return disk.freeBytes - (await expectedBytes(personId, now)) - sizeBytes >= diskReserveBytes(disk.totalBytes);
 }
 
 /** Whether the next piece still fits: the disk also fills from elsewhere. */

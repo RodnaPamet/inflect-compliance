@@ -3082,7 +3082,7 @@ executorRegistry.register('nis2-external-extract', async (payload) => {
 // stored-upload-finish: one file received in pieces, turned into its record. On
 // demand, enqueued when the upload is sealed. A refusal is recorded on the
 // upload with its reason and is an ERROR no retry would change; a fault throws,
-// and the queue tries again.
+// and the queue tries again. One whose turn has not come goes back to the queue.
 executorRegistry.register('stored-upload-finish', async (payload) => {
     const startedAt = new Date().toISOString();
     const startMs = performance.now();
@@ -3092,18 +3092,19 @@ executorRegistry.register('stored-upload-finish', async (payload) => {
         uploadId: payload.uploadId,
     };
     const r = await runStoredUploadFinishJob(forwarded);
-    return makeResult(
+    const result = makeResult(
         'stored-upload-finish',
         startedAt,
         startMs,
         1,
         r.outcome === 'DONE' ? 1 : 0,
-        r.outcome === 'NOT_RECEIVED' ? 1 : 0,
+        r.outcome === 'NOT_RECEIVED' || r.outcome === 'WAITING' ? 1 : 0,
         { ...r, status: r.outcome },
         r.outcome === 'FAILED'
             ? { status: 'ERROR', errorMessage: `stored-upload-finish: ${r.failureCode}`, noRetry: true }
             : undefined,
     );
+    return r.waitMs === undefined ? result : { ...result, putBackMs: r.waitMs };
 });
 
 // nis2-external-unpack (#6294): one ZIP uploaded into an external NIS2

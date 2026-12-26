@@ -36,8 +36,10 @@ part size that fits the 10,000 parts one upload may have. Each request carries
 `Content-MD5`, which the store checks; the SDK's own checksum headers are not
 sent, because not every S3-compatible store (Google Cloud Storage's XML API, for
 one) accepts them. An upload that fails is
-aborted. A process killed half way leaves its parts, which no delete removes:
-give the bucket a lifecycle rule that aborts unfinished multipart uploads.
+aborted. A process killed half way leaves its parts, which no delete removes and
+no row names. **The bucket must have a lifecycle rule that aborts unfinished
+multipart uploads before the product is switched to it**, no sooner than seven
+days after they began: an upload in pieces may still be waiting to be joined then.
 
 ### Uploads in pieces
 
@@ -62,15 +64,27 @@ run twice at any point. A file that cannot become a record leaves a reason on th
 row (`STORED_UPLOAD_FAILURES`, worded in `services/stored-upload-failure.ts`) and
 no bytes.
 
-A person has at most three unfinished uploads and a workspace twenty. One that
-nothing was sent to for 48 hours ends. The daily `data-lifecycle` job ends those,
-removes what ended uploads left at the store, and asks again for a sealed file
-whose job was lost.
+Reading a large file holds one of the worker's five places for minutes, so two
+files are finished at a time in the whole deployment and one of a workspace
+(`services/stored-upload-turn.ts`). A job whose turn has not come goes back to
+the queue without spending an attempt.
+
+A person has at most three unfinished uploads and a workspace twenty, counting
+those that wait to be finished. One that nothing was sent to for 48 hours ends.
+The daily `data-lifecycle` job ends those, removes what ended uploads left at the
+store, and asks again for a sealed file whose job was lost.
+
+When a person is erased, the uploads they had not finished are ended and their
+bytes removed. The row stays, without a sender, only while the store has not let
+go of them, because nothing else names them.
 
 On a local store the parts go to `PUT /uploads/:id/parts/:n`, and a file is
 refused (`UPLOAD_NO_SPACE`) while it would leave less than 10 GiB free, or less
-than a fifth of a disk under 50 GiB. Every part asks again. The database is
-usually on the same disk, and it stops when the disk is full.
+than a fifth of a disk under 50 GiB. The person's own open uploads count in full.
+Another person's count for no more than has really arrived, so announcing a large
+file and never sending it holds nobody back. Every part asks again, and that is
+what keeps the reserve: the database is usually on the same disk, and it stops
+when the disk is full.
 
 With a bucket the browser sends each part to the bucket, so the bucket needs a
 CORS rule that allows `PUT` from the product's own addresses.

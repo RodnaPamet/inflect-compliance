@@ -19,7 +19,8 @@ import {
 import { enqueue } from '@/app-layer/jobs/queue';
 import { finishStoredUpload } from '@/app-layer/services/stored-upload-finish';
 import { sweepStoredUploads } from '@/app-layer/services/stored-upload-sweep';
-import { uploadEvidenceFile } from '@/app-layer/usecases/evidence';
+import { eraseUser } from '@/app-layer/jobs/dsar-erasure';
+import { replaceEvidenceFile, uploadEvidenceFile } from '@/app-layer/usecases/evidence';
 import { createNis2ExternalAssessment } from '@/app-layer/usecases/nis2-external-assessment';
 import {
     addressUploadParts, cancelStoredUpload, completeStoredUpload, getStoredUpload, listStoredUploads, receiveUploadPart, STAFF_UPLOADS, type StoredUploadView,
@@ -42,6 +43,7 @@ describe.each(['local', 's3'] as const)('uploads in pieces, on the %s store', (s
     let B: Workspace;
     let owner: RequestContext;
     let people = 0;
+    const opened: string[] = [];
 
     /** A new person each time, so no test meets another's open uploads. */
     const person = (role?: Parameters<Workspace['member']>[1]) => A.member(`p${(people += 1)}`, role);
@@ -68,7 +70,7 @@ describe.each(['local', 's3'] as const)('uploads in pieces, on the %s store', (s
     });
     afterEach(() => jest.restoreAllMocks());
     afterAll(async () => {
-        await removeWorkspaces(prisma, [A.id, B.id]);
+        await removeWorkspaces(prisma, [A.id, B.id, ...opened]);
         await store.close();
         await prisma.$disconnect();
     });
@@ -112,17 +114,37 @@ describe.each(['local', 's3'] as const)('uploads in pieces, on the %s store', (s
             const ctx = await person();
             const before = await uploadEvidenceFile(ctx, new File([new Uint8Array(freshBytes(100))], 'v1.pdf', { type: 'application/pdf' }), { title: 'Versioned' });
             await prisma.evidence.update({ where: { id: before.id }, data: { status: 'APPROVED' } });
-            const [one, two] = [freshBytes(1000), freshBytes(2000)];
-            const uploads = [await sent(ctx, one, { purpose: 'EVIDENCE_REPLACEMENT', targetId: before.id }), await sent(ctx, two, { purpose: 'EVIDENCE_REPLACEMENT', targetId: before.id })];
-            // Together: neither may take the version the other makes.
-            expect(await Promise.all(uploads.map(finish))).toEqual([{ outcome: 'DONE' }, { outcome: 'DONE' }]);
-
+            const [sentInPieces, sentWhole, last] = [freshBytes(1000), freshBytes(2000), freshBytes(3000)];
+            const replaceWhole = (bytes: Buffer) => replaceEvidenceFile(ctx, before.id, new File([new Uint8Array(bytes)], 'v.pdf', { type: 'application/pdf' }));
+            const upload = await sent(ctx, sentInPieces, { purpose: 'EVIDENCE_REPLACEMENT', targetId: before.id });
+            // It is finished while an ordinary replacement is on its way to the store.
+            const write = getStorageProvider().write.bind(getStorageProvider());
+            jest.spyOn(provider(), 'write').mockImplementationOnce(async (...args) => {
+                const written = await write(...args);
+                expect(await finish(upload)).toEqual({ outcome: 'DONE' });
+                return written;
+            });
+            await replaceWhole(sentWhole);
             const [evidence] = await evidenceNamed('Versioned');
             expect(evidence).toMatchObject({ id: before.id, status: 'SUBMITTED', fileVersion: 3 });
-            const previous = await prisma.fileRecord.findUniqueOrThrow({ where: { id: evidence.fileRecord!.previousFileRecordId! } });
-            expect(previous.previousFileRecordId).toBe(before.fileRecord.id);
-            expect([evidence.fileRecord!.sha256, previous.sha256].sort()).toEqual([sha256(one), sha256(two)].sort());
-            expect((await audits(before.id)).filter((a) => a.action === 'EVIDENCE_FILE_REPLACED')).toHaveLength(2);
+            const chain: string[] = [];
+            const walk = async () => {
+                chain.length = 0;
+                for (let id = (await evidenceNamed('Versioned'))[0].fileRecordId; id;) {
+                    const file = await prisma.fileRecord.findUniqueOrThrow({ where: { id } });
+                    chain.push(file.sha256);
+                    id = file.previousFileRecordId;
+                }
+                return chain;
+            };
+            expect(await walk()).toEqual([sha256(sentWhole), sha256(sentInPieces), before.fileRecord.sha256]);
+
+            // Two at the same moment: neither may take the version the other makes.
+            const next = await sent(ctx, last, { purpose: 'EVIDENCE_REPLACEMENT', targetId: before.id });
+            await Promise.all([finish(next), replaceWhole(freshBytes(500))]);
+            expect((await evidenceNamed('Versioned'))[0].fileVersion).toBe(5);
+            expect(await walk()).toHaveLength(5);
+            expect((await audits(before.id)).filter((a) => a.action === 'EVIDENCE_FILE_REPLACED')).toHaveLength(4);
         });
 
         it("is a NIS2 external assessment's file, and the text of it is asked for", async () => {
@@ -431,7 +453,7 @@ describe.each(['local', 's3'] as const)('uploads in pieces, on the %s store', (s
 
         it('lets one workspace have twenty', async () => {
             for (;;) {
-                const open = await prisma.storedUpload.count({ where: { tenantId: A.id, status: 'OPEN' } });
+                const open = await prisma.storedUpload.count({ where: { tenantId: A.id, status: { in: ['OPEN', 'RECEIVED'] } } });
                 if (open >= 20) break;
                 const ctx = await person();
                 for (let i = 0; i < Math.min(3, 20 - open); i++) await start(ctx, freshBytes(10));
@@ -440,9 +462,19 @@ describe.each(['local', 's3'] as const)('uploads in pieces, on the %s store', (s
             await start(await B.member(`b${(people += 1)}`), freshBytes(10));
         });
 
+        it('counts a file that waits to be finished as unfinished', async () => {
+            const ctx = await B.member(`b${(people += 1)}`);
+            for (let i = 0; i < 3; i++) await sent(ctx, freshBytes(10));
+            await expect(start(ctx, freshBytes(10))).rejects.toMatchObject({ details: { reason: 'TOO_MANY_OPEN_UPLOADS' } });
+            const [next] = await listStoredUploads(ctx, door);
+            await finishStoredUpload({ tenantId: B.id, uploadId: next.id });
+            await start(ctx, freshBytes(10));
+        });
+
         it('ends an upload nobody sent anything to for 48 hours, and removes its pieces', async () => {
             const [waiting] = await prisma.storedUpload.findMany({ where: { tenantId: A.id, status: 'OPEN' } });
-            const ctx = { ...owner, userId: waiting.uploadedByUserId };
+            const open = await prisma.storedUpload.count({ where: { tenantId: A.id, status: 'OPEN' } });
+            const ctx = { ...owner, userId: waiting.uploadedByUserId! };
             expect(waiting.expiresAt.getTime() - Date.now()).toBeGreaterThan(47 * 3_600_000);
             await prisma.storedUpload.updateMany({ where: { tenantId: A.id, status: 'OPEN' }, data: { expiresAt: new Date(Date.now() - 1000) } });
             // Past its time before any sweep has run.
@@ -450,9 +482,162 @@ describe.each(['local', 's3'] as const)('uploads in pieces, on the %s store', (s
             expect(await listStoredUploads(ctx, door)).toEqual([]);
 
             const swept = await sweepStoredUploads({ tenantId: A.id });
-            expect(swept).toMatchObject({ expired: 20, notCleared: 0 });
+            expect(swept).toMatchObject({ expired: open, notCleared: 0 });
             expect(await row(waiting.id)).toMatchObject({ status: 'EXPIRED' });
             expect(await pieces(waiting)).toBe(false);
+        });
+    });
+
+    describe('taking turns', () => {
+        const holds: Array<() => void> = [];
+        afterEach(() => holds.splice(0).forEach((go) => go()));
+
+        /** Hold a finishing job inside its reading of the file until told to go on, or until the test ends. */
+        function holdReading() {
+            const read = getStorageProvider().readStream.bind(getStorageProvider());
+            let go = () => {};
+            const gate = new Promise<void>((resolve) => { go = resolve; });
+            holds.push(() => go());
+            let begun = () => {};
+            const reading = new Promise<void>((resolve) => { begun = resolve; });
+            jest.spyOn(provider(), 'readStream').mockImplementationOnce((key) => Readable.from((async function* () { begun(); await gate; yield* read(key); })()));
+            return { reading, go };
+        }
+
+        it('reads one file of a workspace and two in all at a time, and sends the others back', async () => {
+            const C = await openWorkspace(prisma, `${TAG}-c-${randomUUID().slice(0, 4)}`);
+            opened.push(C.id);
+            const seal = async (space: Workspace) => {
+                const ctx = await space.member(`t${(people += 1)}`);
+                return { tenantId: space.id, uploadId: (await sent(ctx, freshBytes(100))).id };
+            };
+            const [a1, a2, b1, c1] = [await seal(A), await seal(A), await seal(B), await seal(C)];
+            const first = holdReading();
+            const runA = finishStoredUpload(a1);
+            await Promise.race([first.reading, runA]);
+            const waits = { outcome: 'WAITING', waitMs: expect.any(Number) };
+            expect(await finishStoredUpload(a2)).toEqual(waits);
+            // The same one, asked twice.
+            expect(await finishStoredUpload(a1)).toEqual(waits);
+            const second = holdReading();
+            const runB = finishStoredUpload(b1);
+            await Promise.race([second.reading, runB]);
+            const refused = await finishStoredUpload(c1);
+            expect(refused).toEqual(waits);
+            expect(refused.waitMs).toBeGreaterThanOrEqual(30_000);
+            // Nothing of a waiting one is touched, and the sweep gives up none that is being read.
+            expect(await row(c1.uploadId)).toMatchObject({ status: 'RECEIVED', finishingUntil: null });
+            const late = new Date(Date.now() + 8 * 24 * 3_600_000);
+            await prisma.storedUpload.update({ where: { id: b1.uploadId }, data: { finishingUntil: new Date(late.getTime() + 60_000) } });
+            await sweepStoredUploads({ tenantId: B.id, now: late });
+            expect((await row(b1.uploadId)).status).toBe('RECEIVED');
+
+            first.go();
+            second.go();
+            expect(await Promise.all([runA, runB])).toEqual([{ outcome: 'DONE' }, { outcome: 'DONE' }]);
+            expect(await finishStoredUpload(a2)).toEqual({ outcome: 'DONE' });
+            expect(await finishStoredUpload(c1)).toEqual({ outcome: 'DONE' });
+        });
+
+        it('gives the turn back after a fault, and takes the turn of a job that died', async () => {
+            const upload = await sent(await person(), freshBytes(100));
+            jest.spyOn(provider(), 'head').mockRejectedValueOnce(new Error('the store is away'));
+            await expect(finish(upload)).rejects.toThrow('the store is away');
+            expect(await row(upload.id)).toMatchObject({ status: 'RECEIVED', finishingUntil: null });
+            await prisma.storedUpload.update({ where: { id: upload.id }, data: { finishingUntil: new Date(Date.now() + 60_000) } });
+            expect((await finish(upload)).outcome).toBe('WAITING');
+            await prisma.storedUpload.update({ where: { id: upload.id }, data: { finishingUntil: new Date(Date.now() - 1) } });
+            expect(await finish(upload)).toEqual({ outcome: 'DONE' });
+        });
+
+        it('keeps the turn for as long as the file takes', async () => {
+            const upload = await sent(await person(), freshBytes(100));
+            const every = jest.spyOn(global, 'setInterval');
+            const held = holdReading();
+            const run = finish(upload);
+            await Promise.race([held.reading, run]);
+            const renew = every.mock.calls.find(([, ms]) => ms === 30_000)![0] as () => void;
+            const before = (await row(upload.id)).finishingUntil!;
+            expect(before.getTime()).toBeGreaterThan(Date.now() + 90_000);
+            await new Promise((resolve) => setTimeout(resolve, 5));
+            renew();
+            for (let i = 0; i < 100 && (await row(upload.id)).finishingUntil!.getTime() === before.getTime(); i++) await new Promise((resolve) => setTimeout(resolve, 20));
+            expect((await row(upload.id)).finishingUntil!.getTime()).toBeGreaterThan(before.getTime());
+            held.go();
+            expect(await run).toEqual({ outcome: 'DONE' });
+        });
+    });
+
+    describe('when the sender is erased', () => {
+        const erase = async (ctx: RequestContext) => {
+            await prisma.tenantMembership.deleteMany({ where: { userId: ctx.userId } });
+            await eraseUser(ctx.userId);
+        };
+
+        it('removes what they were sending from the store, and the rows', async () => {
+            const ctx = await person();
+            const bytes = freshBytes(9 * MIB);
+            const open = await start(ctx, bytes);
+            await sendParts(ctx, open, bytes);
+            const sealed = await sent(ctx, bytes);
+            const refs = [(await row(open.id)).storeUploadRef!, (await row(sealed.id)).storeUploadRef!];
+            await erase(ctx);
+            expect(await Promise.all(refs.map((ref) => store.holdsPieces(ref)))).toEqual([false, false]);
+            expect(await prisma.storedUpload.count({ where: { id: { in: [open.id, sealed.id] } } })).toBe(0);
+        });
+
+        it('keeps the row of bytes the store would not let go, and comes back for them', async () => {
+            const ctx = await person();
+            const bytes = freshBytes(100);
+            const upload = await start(ctx, bytes);
+            await sendParts(ctx, upload, bytes);
+            const { storeUploadRef: ref } = await row(upload.id);
+            jest.spyOn(provider(), 'dropParts').mockRejectedValueOnce(new Error('the store is away'));
+            await erase(ctx);
+            expect(await row(upload.id)).toMatchObject({ uploadedByUserId: null, status: 'FAILED', failureCode: 'UPLOADER_LEFT', storeClearedAt: null });
+            expect(await store.holdsPieces(ref!)).toBe(true);
+            expect(await sweepStoredUploads({ tenantId: A.id })).toMatchObject({ cleared: 1, notCleared: 0 });
+            expect(await store.holdsPieces(ref!)).toBe(false);
+            expect(await prisma.storedUpload.findUnique({ where: { id: upload.id } })).toBeNull();
+        });
+    });
+
+    describe('when the start is cut short', () => {
+        const begin = () => {
+            const refs: string[] = [];
+            const startParts = getStorageProvider().startParts.bind(getStorageProvider());
+            return { refs, spy: (after: (ref: string) => Promise<void>) => jest.spyOn(provider(), 'startParts').mockImplementationOnce(async (...args) => {
+                const ref = await startParts(...args);
+                refs.push(ref);
+                await after(ref);
+                return ref;
+            }) };
+        };
+
+        it('leaves nothing at the store when its reference could not be saved', async () => {
+            const ctx = await person();
+            const { refs, spy } = begin();
+            // The save of the reference is refused, once.
+            spy(async () => { await prisma.$executeRawUnsafe(`CREATE FUNCTION pieces_ref_refuse() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'refused for the test'; END $$`);
+                await prisma.$executeRawUnsafe(`CREATE TRIGGER pieces_ref_refuse BEFORE UPDATE ON "StoredUpload" FOR EACH ROW WHEN (NEW."status" = 'OPEN' AND NEW."storeUploadRef" IS NOT NULL AND NEW."tenantId" = '${A.id}') EXECUTE FUNCTION pieces_ref_refuse()`); });
+            await expect(start(ctx, freshBytes(100))).rejects.toMatchObject({ details: { reason: 'STORE_UNAVAILABLE' } });
+            await prisma.$executeRawUnsafe('DROP FUNCTION pieces_ref_refuse() CASCADE');
+            expect(await store.holdsPieces(refs[0])).toBe(false);
+            const [failed] = await prisma.storedUpload.findMany({ where: { uploadedByUserId: ctx.userId } });
+            // Named on the row too, so a store that was away is asked again.
+            expect(failed).toMatchObject({ status: 'FAILED', storeUploadRef: refs[0] });
+            expect(failed.storeClearedAt).not.toBeNull();
+        });
+
+        it('leaves nothing at the store when it was cancelled meanwhile', async () => {
+            const ctx = await person();
+            const { refs, spy } = begin();
+            spy(async () => {
+                const [mine] = await prisma.storedUpload.findMany({ where: { uploadedByUserId: ctx.userId } });
+                await cancelStoredUpload(ctx, door, mine.id);
+            });
+            await expect(start(ctx, freshBytes(100))).rejects.toMatchObject({ details: { reason: 'UPLOAD_NOT_OPEN' } });
+            expect(await store.holdsPieces(refs[0])).toBe(false);
         });
     });
 

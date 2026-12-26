@@ -1397,7 +1397,7 @@ export async function replaceEvidenceFile(ctx: RequestContext, evidenceId: strin
     }
 
     // Validate the evidence exists + is FILE-type BEFORE touching storage.
-    const target = await runInTenantContext(ctx, (db) => readReplaceableEvidence(db, ctx, evidenceId));
+    await runInTenantContext(ctx, (db) => readReplaceableEvidence(db, ctx, evidenceId));
 
     const storage = getStorageProvider();
     const originalName = file.name || 'unnamed';
@@ -1424,7 +1424,6 @@ export async function replaceEvidenceFile(ctx: RequestContext, evidenceId: strin
         db,
         ctx,
         evidenceId,
-        target,
         { pathKey, originalName, mimeType, sizeBytes: writeResult.sizeBytes, sha256: writeResult.sha256, storageProvider: storage.name },
     ));
     await afterEvidenceFileReplaced(ctx, result.fileRecord);
@@ -1435,7 +1434,7 @@ export async function replaceEvidenceFile(ctx: RequestContext, evidenceId: strin
 export async function readReplaceableEvidence(db: PrismaTx, ctx: RequestContext, evidenceId: string) {
     const ev = await db.evidence.findFirst({
         where: { id: evidenceId, tenantId: ctx.tenantId, deletedAt: null },
-        select: { id: true, type: true, fileRecordId: true, fileVersion: true, title: true },
+        select: { type: true, status: true, fileRecordId: true, fileVersion: true },
     });
     if (!ev) throw notFound('Evidence not found');
     if (ev.type !== 'FILE') throw badRequest('NOT_FILE_EVIDENCE', 'Only FILE-type evidence can have its file replaced');
@@ -1445,13 +1444,12 @@ export async function readReplaceableEvidence(db: PrismaTx, ctx: RequestContext,
 /**
  * Put stored bytes under an evidence record as its next version, in the
  * caller's transaction. As `recordEvidenceFileInTx`, it asks nothing about who
- * may; `target` is `readReplaceableEvidence`'s answer.
+ * may.
  */
 export async function recordEvidenceReplacementInTx(
     db: PrismaTx,
     ctx: RequestContext,
     evidenceId: string,
-    target: { fileRecordId: string | null; fileVersion: number },
     stored: StoredBytes,
 ) {
     const { pathKey, originalName, mimeType } = stored;
@@ -1461,14 +1459,11 @@ export async function recordEvidenceReplacementInTx(
     // SUBMITTED so it re-enters the review queue instead of silently carrying
     // an APPROVED badge over unreviewed bytes. As for an edited body, the
     // person replacing the file becomes a submitter of what is under review.
-    // Read here, not with `target`: an approval can land during the write
-    // to storage.
-    const current = await db.evidence.findFirst({
-        where: { id: evidenceId, tenantId: ctx.tenantId, deletedAt: null },
-        select: { status: true },
-    });
-    if (!current) throw notFound('Evidence not found');
-    const fileSubmitted = CHANGED_CONTENT_AWAITS_REVIEW.has(current.status);
+    // Read here, and held: an approval or another replacement can land while
+    // the bytes are on their way, and two replacements chain one after the other.
+    await EvidenceRepository.lockForReview(db, ctx, [evidenceId]);
+    const target = await readReplaceableEvidence(db, ctx, evidenceId);
+    const fileSubmitted = CHANGED_CONTENT_AWAITS_REVIEW.has(target.status);
 
     // New FileRecord, chained to the one it supersedes.
     const fileRecord = await FileRepository.createPending(db, ctx, {

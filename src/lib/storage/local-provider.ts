@@ -255,6 +255,9 @@ export class LocalStorageProvider implements StorageProvider {
         try {
             const out = await fs.open(whole, constants.O_CREAT | constants.O_WRONLY, 0o600);
             try {
+                // The same join, running twice, may have finished between the look above and
+                // this open, which then made a new, empty `whole`: never put that in its place.
+                if (await exists(finalPath)) return await fs.rm(dir, { recursive: true, force: true });
                 for (let n = 1; n <= partCount; n++) {
                     await joinPart(out, path.join(dir, String(n)), (n - 1) * partSizeBytes);
                 }
