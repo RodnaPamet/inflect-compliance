@@ -27,8 +27,8 @@ import { drawPlan, layOutPlan, type PlanFault } from '@/app-layer/domain/pm/plan
 import { fromEpochDay, toEpochDay, todayIn } from '@/app-layer/domain/pm/schedule/calendar';
 import { isClosedCategory } from '@/app-layer/domain/pm/workflow-state';
 import { assertCanManageMilestones } from '@/app-layer/policies/pm/milestone';
-import { visibleProjects } from '@/app-layer/policies/pm/project-visibility';
-import { assertCanCreateWorkItem, assertCanEditWorkItems, assertCanReadWorkItems } from '@/app-layer/policies/pm/work-item';
+import { unseenProjects, visibleProjects } from '@/app-layer/policies/pm/project-visibility';
+import { assertCanCreateWorkItem, assertCanEditWorkItems, assertCanReadWorkItems, mayReadWorkItems } from '@/app-layer/policies/pm/work-item';
 import { LabelRepository } from '@/app-layer/repositories/pm/LabelRepository';
 import { MilestoneRepository } from '@/app-layer/repositories/pm/MilestoneRepository';
 import { PmPlanResultRepository } from '@/app-layer/repositories/pm/PmPlanResultRepository';
@@ -44,7 +44,7 @@ import { todayClock } from '@/lib/pm/clock';
 import { runInPmContext, runInPmReadContext } from '@/lib/pm/db-context';
 import { planEstimateColumns, planNumbers } from '@/lib/pm/plan/outline';
 import type { PlanRequestItem } from '@/lib/pm/plan/request';
-import { PLAN_LIMITS, type PlanItem, type PlanProposal } from '@/lib/pm/plan/types';
+import { PLAN_LIMITS, type PlanItem, type PlanProposal, type PlanShownTo } from '@/lib/pm/plan/types';
 import { parseEstimate } from '@/lib/pm/work-items/estimate';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 
@@ -320,6 +320,20 @@ export async function readPlanProposal(ctx: RequestContext, sent: PlanRequestIte
             warnings: [...layout.warnings],
         };
     });
+}
+
+/**
+ * These plans as one reader is shown them (8.4c): an existing item one relied on is
+ * read again as they may see it, and is null where they may not, or where it is gone.
+ * While no project is closed to them a plan is what was stored, and no item is read.
+ */
+export async function plansShown(db: PrismaTx, ctx: RequestContext, plans: readonly PlanProposal[]): Promise<readonly PlanShownTo[]> {
+    const ids = [...new Set(plans.flatMap((p) => p.reliedOn.map((w) => w.id)))];
+    if (ids.length === 0) return plans;
+    const visible = await visibleProjects(ctx, db);
+    if ((await unseenProjects(ctx, db, visible)).size === 0) return plans;
+    const seen = new Set(mayReadWorkItems(ctx) ? (await WorkItemRepository.findVisibleByIds(db, ctx, visible, ids)).map((w) => w.id) : []);
+    return plans.map((p) => ({ ...p, reliedOn: p.reliedOn.map((w) => (seen.has(w.id) ? w : null)) }));
 }
 
 // ─── Approving ────────────────────────────────────────────────────────────
