@@ -16,6 +16,11 @@
  *   • An item is an upload or a web link, held on the request alone
  *     (decisions 61, 62). An upload is stored as a file record of
  *     its own (`storeUploadAlone`), never one reused by SHA-256 dedup.
+ *   • A file too large for one request comes in pieces through this
+ *     namespace's own door (`CLIENT_UPLOADS`), held at every step to what the
+ *     ordinary upload is held to. A request that takes no files when one
+ *     arrives refuses it by name; one the person is still sending keeps the
+ *     request from being submitted.
  *   • The person who added an item removes it while the request is Open or
  *     Returned and the item is not yet in the register (decision 64). A
  *     removed upload's file record is marked DELETED and its bytes dropped,
@@ -39,6 +44,7 @@ import type { Prisma } from '@prisma/client';
 
 import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
 import { badRequest, ConflictError, notFound } from '@/lib/errors/types';
+import { isAllowedMime } from '@/lib/storage';
 import { sanitizePlainText, sanitizeUrlText } from '@/lib/security/sanitize';
 import { isAuditReadOnly } from '@/lib/audit-lifecycle';
 import {
@@ -65,7 +71,10 @@ import {
     clientEvidenceRequestWhere,
     clientViewerOf,
 } from '../policies/client-scope';
-import { storeUploadAlone } from '../services/stored-upload';
+import { resolveClientContext } from '../context-system';
+import { ClientRequestFileDetailsSchema } from '../schemas/stored-upload.schemas';
+import { recordStoredFileAloneInTx, storeUploadAlone } from '../services/stored-upload';
+import { detailsOf, targetOf, type UploadDoor } from '../services/stored-upload-rules';
 import { claimUnheldFiles, releaseClaimedFiles } from '../services/stored-file-release';
 import { runWithWrittenFile } from '../services/written-file';
 import { fileSafetyOf, uploadLimits, type FileSafety, type UploadLimits } from '../services/file-safety';
@@ -696,6 +705,58 @@ async function logItem(
     });
 }
 
+/** Throws unless this Client may add a file to the request now, and it has room for one. */
+async function assertClientMayAddFile(db: PrismaTx, ctx: RequestContext, requestId: string, row: RequestRow): Promise<void> {
+    await assertClientMay(ctx, requestId, factsOf(row), 'LINK');
+    assertRoomForItem(await db.auditEvidenceRequestClientItem.count({ where: { tenantId: ctx.tenantId, requestId } }));
+}
+
+interface ClientFileInput {
+    title?: string | null;
+    description?: string | null;
+}
+
+/**
+ * Record a stored file as an item of the request, in the caller's transaction:
+ * everything about the act is asked again under the request's lock, so a
+ * request that moved while the file was on its way refuses.
+ */
+async function recordClientFileInTx(
+    db: PrismaTx,
+    ctx: RequestContext,
+    requestId: string,
+    file: { name: string; createRecord: () => Promise<{ fileRecordId: string }> },
+    input: ClientFileInput,
+): Promise<string> {
+    const title = cleanItemTitle(input.title, sanitizePlainText(file.name).trim() || 'File');
+    const description = cleanClientItemDescription(input.description);
+    const row = await lockVisibleRequest(db, ctx, requestId);
+    await assertClientMayAddFile(db, ctx, requestId, row);
+    const { fileRecordId } = await file.createRecord();
+    const item = await db.auditEvidenceRequestClientItem.create({
+        data: {
+            tenantId: ctx.tenantId,
+            requestId,
+            kind: 'FILE',
+            fileRecordId,
+            title,
+            itemDescription: description,
+            addedByUserId: ctx.userId,
+        },
+        select: { id: true },
+    });
+    await logItem(db, ctx, row, 'EVIDENCE_REQUEST_CLIENT_ITEM_ADDED', item.id, 'FILE');
+    return item.id;
+}
+
+/** What is asked before a file is taken: what the person wrote, the act, and the room. */
+async function assertClientFileWelcome(ctx: RequestContext, requestId: string, input: ClientFileInput): Promise<void> {
+    cleanClientItemDescription(input.description);
+    await runInTenantContext(ctx, async (db) => {
+        await assertClientMayAddFile(db, ctx, requestId, await loadVisibleRequest(db, ctx, requestId));
+    });
+}
+
 /**
  * Upload one file to a request. The act is asked before the bytes are
  * stored, and again under the request's lock in the transaction
@@ -706,37 +767,71 @@ export async function uploadClientRequestFile(
     ctx: RequestContext,
     requestId: string,
     file: File,
-    input: { title?: string | null; description?: string | null },
+    input: ClientFileInput,
 ): Promise<ClientRequestItemView> {
-    const description = cleanClientItemDescription(input.description);
-    await runInTenantContext(ctx, async (db) => {
-        const row = await loadVisibleRequest(db, ctx, requestId);
-        await assertClientMay(ctx, requestId, factsOf(row), 'LINK');
-        assertRoomForItem(await db.auditEvidenceRequestClientItem.count({ where: { tenantId: ctx.tenantId, requestId } }));
-    });
-    const title = cleanItemTitle(input.title, file.name || 'File');
+    await assertClientFileWelcome(ctx, requestId, input);
     const stored = await storeUploadAlone(ctx, file);
-    const itemId = await runWithWrittenFile(ctx, stored.write, async (db) => {
-        const row = await lockVisibleRequest(db, ctx, requestId);
-        await assertClientMay(ctx, requestId, factsOf(row), 'LINK');
-        assertRoomForItem(await db.auditEvidenceRequestClientItem.count({ where: { tenantId: ctx.tenantId, requestId } }));
-        const record = await stored.create(db);
-        const item = await db.auditEvidenceRequestClientItem.create({
-            data: {
-                tenantId: ctx.tenantId,
-                requestId,
-                kind: 'FILE',
-                fileRecordId: record.fileRecordId,
-                title,
-                itemDescription: description,
-                addedByUserId: ctx.userId,
-            },
-            select: { id: true },
-        });
-        await logItem(db, ctx, row, 'EVIDENCE_REQUEST_CLIENT_ITEM_ADDED', item.id, 'FILE');
-        return item.id;
-    });
+    const itemId = await runWithWrittenFile(ctx, stored.write, (db) =>
+        recordClientFileInTx(db, ctx, requestId, { name: file.name, createRecord: () => stored.create(db) }, input),
+    );
     return itemOf(ctx, requestId, itemId);
+}
+
+/** The Client's door for a file sent in pieces: the ordinary upload's rules, and no other purpose. */
+export const CLIENT_UPLOADS = {
+    purposes: {
+        CLIENT_REQUEST_FILE: {
+            accepts: (file) => isAllowedMime(file.type),
+            authorize: (ctx, subject) => assertClientFileWelcome(ctx, targetOf(subject), detailsOf(ClientRequestFileDetailsSchema, subject)),
+            record: async (db, ctx, subject, stored) => {
+                const recordId = await recordClientFileInTx(
+                    db,
+                    ctx,
+                    targetOf(subject),
+                    { name: stored.originalName, createRecord: () => recordStoredFileAloneInTx(db, ctx, stored) },
+                    detailsOf(ClientRequestFileDetailsSchema, subject),
+                );
+                return { recordId, kind: 'CREATED', bytesRedundant: false };
+            },
+            after: async () => {},
+            uploader: resolveClientContext,
+        },
+    },
+    // The role holds no permission key: its authority on the context is the whole of it.
+    assertMayEnter: (ctx) => {
+        if (!ctx.client) throw notFound('Upload not found');
+    },
+    partPath: (ctx, uploadId, partNumber) => `/api/t/${ctx.tenantSlug}/client/uploads/${uploadId}/parts/${partNumber}`,
+} satisfies UploadDoor;
+
+/** How long a file that has all arrived holds its request back from being submitted. It is saved in minutes. */
+const SAVING_HOLDS_MS = 60 * 60_000;
+
+/**
+ * Refuse to submit while a file is on its way to the request: once submitted
+ * the request takes no files, so hours of sending would be lost. It counts what
+ * the person themselves is still sending, which they can cancel, and any file
+ * that has arrived and is being saved. A colleague's unfinished one is not
+ * counted, or an upload nobody finishes would hold the answer back for days.
+ */
+async function assertNoFileOnItsWay(db: PrismaTx, ctx: RequestContext, requestId: string): Promise<void> {
+    const now = Date.now();
+    const onTheirWay = await db.storedUpload.count({
+        where: {
+            tenantId: ctx.tenantId,
+            uploadPurpose: 'CLIENT_REQUEST_FILE',
+            targetId: requestId,
+            OR: [
+                { status: 'OPEN', expiresAt: { gt: new Date(now) }, uploadedByUserId: ctx.userId },
+                { status: 'RECEIVED', receivedAt: { gt: new Date(now - SAVING_HOLDS_MS) } },
+            ],
+        },
+    });
+    if (onTheirWay > 0) {
+        throw new ConflictError('A file is still on its way to this evidence request. Wait until it is saved, or cancel it, and then submit.', {
+            reason: 'FILE_ON_ITS_WAY',
+        });
+    }
 }
 
 /** Add a web link to a request. */
@@ -890,6 +985,7 @@ export async function submitClientEvidenceRequest(
     await runInTenantContext(ctx, async (db) => {
         const row = await lockVisibleRequest(db, ctx, requestId);
         await assertClientMay(ctx, requestId, factsOf(row), 'SUBMIT');
+        await assertNoFileOnItsWay(db, ctx, requestId);
         const items = await db.auditEvidenceRequestClientItem.count({ where: { tenantId: ctx.tenantId, requestId } });
         if (items === 0 && !note) {
             throw badRequest('Add a file or a link, or write a note, before submitting.', { reason: 'NOTHING_SUBMITTED' });

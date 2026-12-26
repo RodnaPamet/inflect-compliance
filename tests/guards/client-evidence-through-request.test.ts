@@ -84,6 +84,8 @@ const REQUEST_SCOPE = /\b(clientEvidenceRequestWhere|assertClientMay)\s*\(/;
 const UPLOAD_SAFETY_READS: Readonly<Record<string, string>> = {
     'src/app-layer/usecases/evidence.ts#refuseIfHashKnownInfected':
         'Looks the uploaded bytes\' SHA-256 up in the tenant\'s quarantine verdicts to refuse a known-infected file; returns nothing, throws FILE_INFECTED.',
+    'src/app-layer/services/stored-upload-store.ts#clearUploadBytes':
+        'Counts the records naming the bytes of the Client\'s own ended upload, so bytes a record holds are never deleted; returns only whether they are gone.',
 };
 
 /** A declaration that reads evidence and does not ask the request scope beside it. */
@@ -219,6 +221,29 @@ describe('NAMESPACE — every evidence read the Client’s code reaches asks the
                 .filter((o) => !UPLOAD_SAFETY_READS[`${o.file}#${o.trail.split('/').pop()}`]),
         );
         expect(offenders).toEqual([]);
+    });
+
+    it('its uploads in pieces go through its own door, which takes one purpose and asks the request scope at every step', () => {
+        // The call graph follows calls, and a door's rules are called through the
+        // door: so each route is held to naming this one, and its rules are read here.
+        const routes = namespaceFiles.filter((rel) => rel.startsWith('src/app/api/t/[tenantSlug]/client/uploads/'));
+        expect(routes.length).toBe(5);
+        for (const rel of routes) {
+            const doors = new Set(codeOf(readFileSync(rel, 'utf8')).match(/\b[A-Z_]*UPLOADS\b/g));
+            expect({ rel, doors: [...doors] }).toEqual({ rel, doors: ['CLIENT_UPLOADS'] });
+        }
+
+        const usecase = 'src/app-layer/usecases/client-evidence-requests.ts';
+        const own = analyzer.reachedBodies(usecase, { roots: 'all' }).filter((b) => !b.trail.includes('/'));
+        const body = (name: string) => codeOf(own.find((b) => b.trail === name)!.text);
+        const door = body('CLIENT_UPLOADS');
+        expect(door.match(/\b[A-Z_]+(?=: \{)/g)).toEqual(['CLIENT_REQUEST_FILE']);
+        expect(door).toMatch(/authorize: \(ctx, subject\) => assertClientFileWelcome\(ctx,/);
+        expect(door).toMatch(/record: async \([^)]*\) => \{\s*const recordId = await recordClientFileInTx\(/);
+        for (const rule of ['assertClientFileWelcome', 'recordClientFileInTx']) expect(body(rule)).toContain('await assertClientMayAddFile(db, ctx, requestId,');
+        expect(body('assertClientMayAddFile')).toMatch(/await assertClientMay\(ctx, requestId, factsOf\(row\), 'LINK'\)/);
+        // And nothing in the module, a door's rule included, reads evidence without it.
+        expect(own.filter((b) => unscopedEvidenceRead(b.text)).map((b) => b.trail)).toEqual([]);
     });
 
     it('each upload-safety exemption names a declaration that exists and still reads', () => {

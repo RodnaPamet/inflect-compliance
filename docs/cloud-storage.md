@@ -94,10 +94,10 @@ one file. The browser remembers the ids it began and has not seen the end of, so
 page opened later asks for them, and a page with none asks nothing.
 
 What takes a file of any size: evidence and its new versions, a control's, a
-task's, a risk's and an asset's evidence, and a document of an external NIS2
-assessment. A ZIP import, a ZIP for that assessment, a client's answer to a
-request, a firm's template, a photo and the CRM, ERP and project modules keep
-their own limits. `FILE_MAX_SIZE_BYTES` caps no upload from a page: it is read
+task's, a risk's and an asset's evidence, a document of an external NIS2
+assessment, a client's file on an evidence request and the audit firm's template
+file on one. A ZIP import, a ZIP for that assessment, a photo and the CRM, ERP
+and project modules keep their own limits. `FILE_MAX_SIZE_BYTES` caps no upload from a page: it is read
 for the entries of an evidence ZIP, a SharePoint import, and a file an agent's
 code wrote that is proposed as evidence.
 
@@ -116,15 +116,41 @@ when the disk is full.
 With a bucket the browser sends each part to the bucket, so the bucket needs a
 CORS rule that allows `PUT` from the product's own addresses.
 
+**A door** (`UploadDoor`, `services/stored-upload-rules.ts`) is where uploads are
+offered: its own routes and context builder, who may enter, and the rules of each
+purpose it takes. An upload of another door is a 404 at this one, and the limit
+of three counts a person's files at every door.
+
+| Door | Routes | Who | Purposes |
+| --- | --- | --- | --- |
+| `STAFF_UPLOADS` | `/uploads` | a member | evidence, a new version, a control's evidence, a NIS2 document |
+| `CLIENT_UPLOADS` | `/client/uploads` (`getClientCtx`; each write an entry in `CLIENT_WRITE_TEMPLATES`) | an audit firm's Client | a file on an evidence request |
+| `REQUEST_TEMPLATE_UPLOADS` | `/audits/evidence-requests/template-uploads` | the firm, in an audit-edition workspace | a template file on an evidence request |
+
+The rules of the last two sit beside the ordinary upload of the same thing
+(`usecases/client-evidence-requests.ts`, `usecases/evidence-request-templates.ts`)
+and call the same functions, so the two ways cannot drift apart. The finishing
+job acts as the uploader stands then; for a Client that is `resolveClientContext`,
+which reads their level and the workspace's edition again.
+
+**When the request moves while a file is on its way:**
+
+| The request | The next step of the upload | A file already whole |
+| --- | --- | --- |
+| submitted, accepted, or its audit closed | refused; what arrived is kept, and it goes on if the request takes files again | `REQUEST_CLOSED` |
+| recalled or returned | goes on | saved |
+| deleted, cancelled or no longer visible to a Client | ends `TARGET_GONE`; its bytes go and its place is free | `TARGET_GONE` |
+| cancelled, for the firm's template | refused, until it runs out | `REQUEST_CLOSED` |
+| holds as many files as it can | refused | `REQUEST_FULL` |
+
+A Client cannot submit past their own unfinished file, or anybody's that has
+arrived and is being saved (`FILE_ON_ITS_WAY`). A colleague's unfinished file
+does not hold them back, and one the job has not saved within an hour stops
+counting.
+
 **A new purpose** is a name in `STORED_UPLOAD_PURPOSES` and in the CHECK
-`StoredUpload_purpose_known`, its rules in `services/stored-upload-purposes.ts`
-(whether the type is accepted, who may, how it is recorded, what follows), and a
-door that offers it. A door (`UploadDoor`) is a set of purposes with its own
-routes and context builder. The client's request files need one: routes under
-`/api/t/:slug/client/uploads` that build `getClientCtx`, an entry for each write
-in `CLIENT_WRITE_TEMPLATES` (`src/lib/auth/client-paths.ts`, which takes `PUT`
-only once its type does), and rules that ask `assertClientMay`. An upload of
-another door is a 404 at this one.
+`StoredUpload_purpose_known`, and its rules in a door (whether the type is
+accepted, who may, how it is recorded, what follows).
 
 ### Google Cloud Storage
 

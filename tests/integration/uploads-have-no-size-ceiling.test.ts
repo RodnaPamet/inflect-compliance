@@ -9,7 +9,8 @@ import { freshBytes, openTestStore, openWorkspace, removeWorkspaces, sendParts, 
 import { prismaTestClient } from '../helpers/db';
 import { finishStoredUpload } from '@/app-layer/services/stored-upload-finish';
 import { replaceEvidenceFile, uploadEvidenceFile } from '@/app-layer/usecases/evidence';
-import { completeStoredUpload, STAFF_UPLOADS } from '@/app-layer/usecases/stored-uploads';
+import { STAFF_UPLOADS } from '@/app-layer/services/stored-upload-purposes';
+import { completeStoredUpload } from '@/app-layer/usecases/stored-uploads';
 import type { RequestContext } from '@/app-layer/types';
 import { FILE_MAX_SIZE_BYTES } from '@/lib/storage';
 

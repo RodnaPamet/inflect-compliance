@@ -121,19 +121,20 @@ export async function storeUploadAlone(
     const write = await checkAndWrite(ctx, file, accept);
     return {
         write,
-        create: async (db) => {
-            const record = await FileRepository.createPending(db, ctx, {
-                pathKey: write.pathKey,
-                originalName: write.originalName,
-                mimeType: write.mimeType,
-                sizeBytes: write.written.sizeBytes,
-                sha256: write.written.sha256,
-                storageProvider: write.storage.name,
-                bucket: env.S3_BUCKET || null,
-                domain: 'evidence',
-            });
-            await FileRepository.markStored(db, ctx, record.id);
-            return { fileRecordId: record.id, deduplicated: false, sizeBytes: write.written.sizeBytes };
-        },
+        create: (db) => recordStoredFileAloneInTx(db, ctx, {
+            pathKey: write.pathKey,
+            originalName: write.originalName,
+            mimeType: write.mimeType,
+            sizeBytes: write.written.sizeBytes,
+            sha256: write.written.sha256,
+            storageProvider: write.storage.name,
+        }),
     };
+}
+
+/** Name stored bytes in a `FileRecord` of their own, whatever else holds the same bytes. */
+export async function recordStoredFileAloneInTx(db: PrismaTx, ctx: RequestContext, stored: StoredBytes): Promise<RecordedUpload> {
+    const record = await FileRepository.createPending(db, ctx, { ...stored, bucket: env.S3_BUCKET || null, domain: 'evidence' });
+    await FileRepository.markStored(db, ctx, record.id);
+    return { fileRecordId: record.id, deduplicated: false, sizeBytes: stored.sizeBytes };
 }

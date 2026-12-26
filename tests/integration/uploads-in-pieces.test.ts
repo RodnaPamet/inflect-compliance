@@ -22,8 +22,9 @@ import { sweepStoredUploads } from '@/app-layer/services/stored-upload-sweep';
 import { eraseUser } from '@/app-layer/jobs/dsar-erasure';
 import { replaceEvidenceFile, uploadEvidenceFile } from '@/app-layer/usecases/evidence';
 import { createNis2ExternalAssessment } from '@/app-layer/usecases/nis2-external-assessment';
+import { STAFF_UPLOADS } from '@/app-layer/services/stored-upload-purposes';
 import {
-    addressUploadParts, cancelStoredUpload, completeStoredUpload, getStoredUpload, listStoredUploads, receiveUploadPart, STAFF_UPLOADS, type StoredUploadView,
+    addressUploadParts, cancelStoredUpload, completeStoredUpload, getStoredUpload, listStoredUploads, receiveUploadPart, type StoredUploadView,
 } from '@/app-layer/usecases/stored-uploads';
 import { runInTenantContext } from '@/lib/db-context';
 import { getStorageProvider } from '@/lib/storage';
