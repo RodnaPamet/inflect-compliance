@@ -11,6 +11,7 @@
  *   7. The first steps (8.2) stand above everything while the server hands them over; an item begun
  *      there, or anywhere on the page, starts in a real project and not in the sample.
  *   8. "Send feedback" (9.1) stands in the header only where the deployment names a form.
+ *   9. `?create=1`, where the app's "New work item" shortcut leads, opens the dialog (8.5).
  */
 import * as React from 'react';
 import { render, screen, waitFor, within } from '@testing-library/react';
@@ -273,6 +274,21 @@ describe('My Work', () => {
         renderMyWork({ affordances: READ });
         await within(screen.getByTestId('pm-my-work-assigned')).findByText('Fix the footer');
         expect(document.getElementById('pm-new-work-item-btn')).toBeNull();
+    });
+
+    it("opens the create dialog for the app's shortcut, only where there is something to create in (8.5)", async () => {
+        const { unmount } = renderMyWork({ search: 'create=1' });
+        expect(await screen.findByRole('dialog', { name: 'New work item' })).toBeInTheDocument();
+        unmount();
+        for (const opts of [{ affordances: READ }, { projects: [] }, { projects: [{ ...CONFIG.projects[0], archived: true }] }]) {
+            const view = renderMyWork({ search: 'create=1', ...opts });
+            await within(screen.getByTestId('pm-my-work-assigned')).findByText('Fix the footer');
+            expect(screen.queryByRole('dialog')).toBeNull();
+            view.unmount();
+        }
+        renderMyWork();
+        await within(screen.getByTestId('pm-my-work-assigned')).findByText('Fix the footer');
+        expect(screen.queryByRole('dialog')).toBeNull();
     });
 
     it("links the module's settings only when the server hands the link (pm_admin.view)", async () => {
