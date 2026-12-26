@@ -178,6 +178,25 @@ export async function createImportedProjectInTx(db: PrismaTx, ctx: RequestContex
 }
 
 /**
+ * The sample project's row (8.2), marked as one, in the transaction that fills it.
+ * The caller asserted `pm_projects.create`, made the team and chose a prefix the
+ * workspace has never held.
+ */
+export async function createSampleProjectRowInTx(db: PrismaTx, ctx: RequestContext, input: { teamId: string; name: string; keyPrefix: string }) {
+    const keyPrefix = checkedPrefix(input.keyPrefix);
+    const created = await ProjectRepository.create(db, ctx, { ...input, keyPrefix, isSample: true });
+    await logEvent(db, ctx, {
+        action: 'PROJECT_CREATED',
+        entityType: 'Project',
+        entityId: created.id,
+        details: `Created project ${input.name} (${keyPrefix}) as the workspace's sample`,
+        detailsJson: { category: 'entity_lifecycle', entityName: 'Project', operation: 'created' },
+        metadata: { teamId: input.teamId, keyPrefix, sample: true },
+    });
+    return created;
+}
+
+/**
  * An import's project deleted by its undo, or restored by a later import of the
  * same source (A39a; Islestone's decision 733). Whether it changed. No calendar
  * push: the quarter-hourly sync reads what changed.

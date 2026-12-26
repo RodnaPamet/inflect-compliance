@@ -653,6 +653,15 @@ export const PM_PLAN_CHECKED_QUERIES: readonly PlanCheckedQuery[] = [
         maxBuffers: 17_000,
         maxBuffers100k: 24_000,
     },
+    // ── My Work's first steps (8.2) ───────────────────────────────────────
+    // One statement of existence questions; whether there is a work item is the one that reads a large table.
+    {
+        name: 'my work: which first steps are done',
+        methods: ['FirstStepsRepository.standing'],
+        indexes: ['WorkItem_search_live_ids'],
+        maxBuffers: 40,
+        maxBuffers100k: 40,
+    },
 ];
 
 /** A repository method that reads a guarded table and is not a list query, with why. */
