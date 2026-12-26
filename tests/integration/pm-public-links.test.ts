@@ -39,6 +39,7 @@ import { createPage, deletePage, movePage, restorePage } from '@/app-layer/useca
 import { storePageContent } from '@/app-layer/usecases/pm/page-content-store';
 import { createProject, deleteProject, restoreProject, setProjectArchived, updateProject } from '@/app-layer/usecases/pm/project';
 import { makeProjectPrivate, openPrivateProject, previewProjectAccess } from '@/app-layer/usecases/pm/project-access';
+import { endPublicLinks } from '@/app-layer/usecases/pm/public-link-end';
 import { endPublicLink, getPublicLinkSettings, getPublicLinkState, makePublicLink, setPublicLinksOn } from '@/app-layer/usecases/pm/public-link';
 import { openPublicLink, openPublicPicture } from '@/app-layer/usecases/pm/public-link-read';
 import { updateWorkItem } from '@/app-layer/usecases/pm/work-item';
@@ -379,6 +380,10 @@ describeFn('public links', () => {
             expect(await links()).toBe(before - 2);
             expect((await audited('PUBLIC_LINKS_ENDED')).at(-1)!.metadataJson).toMatchObject({ because: 'PROJECT_PRIVATE' });
             expect((await openPrivateProject(owner, projectId)).ends.workspace!.publicLinks).toBe(0);
+            // With no link left there is nothing to end, and the audit log says nothing.
+            const entries = (await audited('PUBLIC_LINKS_ENDED')).length;
+            expect(await runInPmContext(owner, (db) => endPublicLinks(db, owner, { projectId }))).toBe(0);
+            expect(await audited('PUBLIC_LINKS_ENDED')).toHaveLength(entries);
             expect((await Promise.all(tokens.map(shown))).map((v) => v !== null)).toEqual([false, false, true]);
         });
 
