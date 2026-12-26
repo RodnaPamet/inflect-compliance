@@ -536,6 +536,11 @@ export const env = createEnv({
         // of a workspace that has the compliance product. More people share
         // the same AI_RISK_DAILY_QUOTA.
         AI_ASSISTANT_MODULE_ACCESS: z.enum(['0', '1']).optional(),
+        // Whether a module may put its declared questions to the model
+        // (Islestone module 7.9, docs/module-questions.md). '1' opens them;
+        // anything else, and each is refused before a fact is read. They have
+        // a daily number of their own, apart from AI_RISK_DAILY_QUOTA.
+        AI_MODULE_QUESTIONS: z.enum(['0', '1']).optional(),
         AI_QUESTIONNAIRE_ENABLED: z.string().default('true'),
 
         // ─── Sandbox runtime (#3995) ───────────────────────────────────────
@@ -1312,6 +1317,7 @@ export const env = createEnv({
         AI_RISK_SUGGESTIONS_ENABLED: process.env.AI_RISK_SUGGESTIONS_ENABLED,
         AI_ASSISTANT_ENABLED: process.env.AI_ASSISTANT_ENABLED,
         AI_ASSISTANT_MODULE_ACCESS: process.env.AI_ASSISTANT_MODULE_ACCESS,
+        AI_MODULE_QUESTIONS: process.env.AI_MODULE_QUESTIONS,
         A2A_HOST_CONSUMERS: process.env.A2A_HOST_CONSUMERS,
         A2A_HOST_CONSUMER_TOKEN_SECRET: process.env.A2A_HOST_CONSUMER_TOKEN_SECRET,
         A2A_GRPC_PORT: process.env.A2A_GRPC_PORT,
