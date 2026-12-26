@@ -17,6 +17,12 @@ jest.mock('@/app-layer/services/audit-procedures', () => ({
     auditProcedureHandler: (...args: unknown[]) => mockAuditProcedureHandler(...args),
 }));
 
+jest.mock('@/lib/server/module-grants.server', () => ({
+    ...jest.requireActual('@/lib/server/module-grants.server'),
+    readHeldModulesById: (...args: unknown[]) => mockReadHeldModules(...args),
+}));
+
+const mockReadHeldModules = jest.fn();
 const mockLoadReviewObservations = jest.fn();
 const mockComputeReviewQuality = jest.fn();
 const mockAuditProcedureHandler = jest.fn();
@@ -46,6 +52,7 @@ function asDb(db: Record<string, unknown>): PrismaTx {
 }
 
 beforeEach(() => {
+    mockReadHeldModules.mockReset();
     mockLoadReviewObservations.mockReset();
     mockComputeReviewQuality.mockReset();
     mockAuditProcedureHandler.mockReset();
@@ -200,6 +207,31 @@ describe('checkToolManifestIntegrity', () => {
         expect(out.truncated).toBe(true);
         expect(out.verdict).toBe('PASS');
         expect(out.facts).toContain('orphanPins=500');
+    });
+
+    describe("a module's tool whose definition changed (#6808)", () => {
+        const pin = { toolName: 'pm_get_work_item', descriptionHash: 'd', annotationsHash: null, schemaHash: 's', manifestHash: 'm', revision: 3, approvedByUserId: null, approvalSource: 'BASELINE' };
+        const check = () => checkToolManifestIntegrity(asDb({ mcpToolManifestPin: { findMany: jest.fn().mockResolvedValue([pin]) } }), 't1');
+
+        it('is a breach where the workspace holds the module', async () => {
+            mockReadHeldModules.mockResolvedValue(['PM']);
+            const out = await check();
+            expect(mockReadHeldModules).toHaveBeenCalledWith('t1');
+            expect(out).toMatchObject({ verdict: 'FAIL', basis: 'PINNED_DEFINITION_CHANGED', breaches: 1 });
+            expect(out.facts.join(' ')).toContain('tool=pm_get_work_item code=DEFINITION_CHANGED revision=3');
+        });
+
+        it('is a fact and no breach where it does not: nobody can call the tool or approve it there', async () => {
+            mockReadHeldModules.mockResolvedValue(['CRM']);
+            const out = await check();
+            expect(out).toMatchObject({ verdict: 'PASS', breaches: 0 });
+            expect(out.facts).toEqual(expect.arrayContaining(['orphanPins=1', 'tool=pm_get_work_item code=PIN_FOR_MODULE_NOT_HELD revision=3']));
+        });
+
+        it('asks what a workspace holds only when a module tool is pinned', async () => {
+            await checkToolManifestIntegrity(asDb({ mcpToolManifestPin: { findMany: jest.fn().mockResolvedValue([{ ...pin, toolName: 'retired_tool' }]) } }), 't1');
+            expect(mockReadHeldModules).not.toHaveBeenCalled();
+        });
     });
 });
 

@@ -425,6 +425,14 @@ async function seedTenantOne(): Promise<void> {
             payloadJson: JSON.stringify({ title: 'timed out' }),
         },
     });
+    // Made at once (Islestone module 6.3e): counted by itself, and in no figure about what people decided.
+    await prisma.agentProposal.create({
+        data: {
+            tenantId: T1, agentId: s.agents.A1, kind: 'MODULE', sourceModule: 'PM', moduleAction: 'comment', status: 'AUTOMATIC',
+            automaticForUserId: s.secondUserId, guardVerdict: 'CLEAN', guardInputDigest: 'made-at-once', requiredApprovals: 1,
+            payloadJson: JSON.stringify({ body: 'made' }),
+        },
+    });
 
     // ── The monthly token budget, and the runs charged against it.
     //
@@ -1062,6 +1070,7 @@ describe('approval statistics', () => {
         // P6 ACCEPTED (2s). Plus one PENDING and one EXPIRED, neither decided.
         expectMeasured(m['approvals.decided'], 4);
         expectMeasured(m['approvals.approved'], 3);
+        expectMeasured(m['approvals.automatic'], 1);
         expectMeasured(m['approvals.rejected'], 1);
         expectMeasured(m['approvals.approval_rate'], 3 / 4);
         // Three distinct humans decided something.
@@ -1152,11 +1161,11 @@ describe('the content guard, counted in three states', () => {
     it('separates refused, scanned-clean and never-scanned over one queue', async () => {
         const report = await buildApprovalStatisticsReport(ctxFor(T1));
 
-        // Six proposals: P1 FLAGGED + P3 QUARANTINED refused, P2 scanned clean,
-        // P6 + PENDING + EXPIRED never scanned. Derived from the fixture above,
+        // Seven proposals: P1 FLAGGED + P3 QUARANTINED refused, P2 and the one
+        // made at once scanned clean, P6 + PENDING + EXPIRED never scanned. Derived from the fixture above,
         // not read back from the implementation.
         expectMeasured(report.metrics['approvals.guard_flagged'], 2);
-        expectMeasured(report.metrics['approvals.guard_clean'], 1);
+        expectMeasured(report.metrics['approvals.guard_clean'], 2);
         expectMeasured(report.metrics['approvals.guard_unscanned'], 3);
     });
 

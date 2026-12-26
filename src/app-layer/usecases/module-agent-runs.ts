@@ -15,11 +15,14 @@
  * `module-agent-run-results` (`./module-agent-run-results.ts`, apart because it
  * imports the modules' handlers, which import this).
  */
+import { Prisma } from '@prisma/client';
+
 import type { RequestContext } from '@/app-layer/types';
 import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
 import { PROFILE_DELEGATION_INPUT_KEY, profileRunKey } from '@/lib/agentic/agent-profile';
 import { readBreakerLatch } from '@/lib/agentic/circuit-breaker-store';
 import { resolveKillState } from '@/lib/agentic/kill-switch';
+import { assertWithinGroupBudget, groupMonthlyUse } from '@/lib/agentic/run-budgets-policy';
 import { AppError, badRequest } from '@/lib/errors/types';
 import {
     MODULE_RUN_TEXT_MAX,
@@ -28,6 +31,7 @@ import {
     type ModuleRunStanding,
     type ModuleRunStart,
     type ModuleRunState,
+    type ModuleRunUse,
 } from '@/lib/modules/agent-run-types';
 import { logger } from '@/lib/observability/logger';
 
@@ -43,6 +47,8 @@ export const MODULE_RUN_START_GRACE_MS = 10 * 60_000;
 const REFUSAL_OF_REASON: Readonly<Record<string, ModuleRunRefusal>> = {
     AGENT_RUN_CAP_REACHED: 'BUSY',
     MONTHLY_TOKEN_BUDGET_EXCEEDED: 'BUDGET',
+    AGENT_MONTHLY_TOKEN_BUDGET_EXCEEDED: 'AGENT_BUDGET',
+    GROUP_MONTHLY_TOKEN_BUDGET_EXCEEDED: 'GROUP_BUDGET',
     AI_GUARD_BLOCKED: 'TEXT_REFUSED',
     AI_GUARD_REVIEW_REQUIRED: 'TEXT_REFUSED',
     PROFILES_DISABLED: 'NOT_RUNNABLE',
@@ -99,7 +105,7 @@ async function delegationKeyOf(ctx: RequestContext, agentId: string): Promise<st
 
 /** Start the run a module asked for, or say why not. Outside any transaction; the same `id` twice is one run. */
 export async function startModuleAgentRun(ctx: RequestContext, request: ModuleRunRequest): Promise<ModuleRunStart> {
-    const { id, module, subjectId, agentId, asUserId, text } = request;
+    const { id, module, subjectId, agentId, asUserId, text, group } = request;
     const { tenantId } = ctx;
     if (text.trim() === '' || text.length > MODULE_RUN_TEXT_MAX) {
         throw badRequest(`module_agent_run_text: a run is started with 1 to ${MODULE_RUN_TEXT_MAX} characters.`);
@@ -163,12 +169,14 @@ export async function startModuleAgentRun(ctx: RequestContext, request: ModuleRu
     try {
         const { runId } = await startWorkflowRun({ ...member, agentId }, key, { [PROFILE_DELEGATION_INPUT_KEY]: text }, {
             profileTrigger: 'DELEGATION',
-            withRunRow: async (db, created) => {
+            withRunRow: async (db, created, startedAt) => {
                 const named = await db.moduleAgentRun.updateMany({
                     where: { id, tenantId, runId: null, runEndedAt: null },
-                    data: { runId: created, nextAttemptAt: null },
+                    data: { runId: created, nextAttemptAt: null, groupId: group?.id ?? null },
                 });
                 if (named.count === 0) throw new RequestNoLongerOpen();
+                // After it, so the group's sum counts this run with the others.
+                if (group) await assertWithinGroupBudget(db, ctx, { module, groupId: group.id }, group.monthlyTokenBudget, startedAt);
             },
         });
         return { started: true, runId };
@@ -241,4 +249,33 @@ export async function readModuleAgentRuns(db: PrismaTx, ctx: RequestContext, ids
     return new Map(
         rows.map((r) => [r.id, { runId: r.runId, state: r.run === null ? 'STARTING' : (STATE_OF_RUN[r.run.status] ?? 'ENDED') }]),
     );
+}
+
+/** What the runs a module started for one of its groups come to this month (UTC). In the caller's transaction. */
+export function readModuleGroupRunUse(db: PrismaTx, ctx: RequestContext, module: ModuleRunRequest['module'], groupId: string, now: Date = new Date()): Promise<ModuleRunUse> {
+    return groupMonthlyUse(db, ctx.tenantId, { module, groupId }, now);
+}
+
+/**
+ * The tokens the runs about these records have used, by the record's id; one
+ * without a run is absent. Requests are deleted by age
+ * (`MODULE_AGENT_RUN_RETENTION_DAYS`), so a record's older runs count no more:
+ * the module asks only about records younger than that. In the caller's
+ * transaction.
+ */
+export async function readModuleSubjectRunTokens(
+    db: PrismaTx,
+    ctx: RequestContext,
+    module: ModuleRunRequest['module'],
+    subjectIds: readonly string[],
+): Promise<Map<string, number>> {
+    const wanted = [...new Set(subjectIds)];
+    if (wanted.length === 0) return new Map();
+    const rows = await db.$queryRaw<{ subjectId: string; tokens: number }[]>(Prisma.sql`
+        SELECT m."subjectId", SUM(r."costTokens")::float8 AS "tokens"
+          FROM "ModuleAgentRun" m
+          JOIN "WorkflowRun" r ON r."id" = m."runId" AND r."tenantId" = m."tenantId"
+         WHERE m."tenantId" = ${ctx.tenantId} AND m."module" = ${module}::"GrantedModule" AND m."subjectId" IN (${Prisma.join(wanted)})
+         GROUP BY m."subjectId"`);
+    return new Map(rows.map((r) => [r.subjectId, r.tokens]));
 }
