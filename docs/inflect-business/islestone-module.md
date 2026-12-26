@@ -8039,6 +8039,52 @@ As built (7.5c, the tool that suggests a change of a project's dates), 2026-12-2
 - **For the owner:** decision 851 agrees to pay for the runs of 7.1b's and 7.8b's sets and names no later one. A run of all
   skills takes this one's thirteen cases too.
 
+As built (8.4g, guests are invited, have a place of their own, and are shown out), 2026-12-26:
+
+- **What it is.** [docs/pm/guests.md](../pm/guests.md) says how it works and what was tried against it. Here is why.
+- **Three switches, none open by itself.** The deployment's (`PM_PROJECT_GUESTS`, closed in production while unset), since
+  the release before 8.4f does not know the role; the workspace's, which only an Owner of the module turns on, by a key of
+  its own (`pm_admin.guests`); and the levels a project may give. Off, nobody is removed and nobody sees anything: the
+  sight of a guest asks both switches (`policies/pm/project-visibility.ts`). Ending access asks neither.
+- **One kind of invitation.** It is Platform's, with its link, its address and its one use. What it opens is the
+  module's (`ProjectGuestInvite`, one row for a project) and is asked when it is used, through a hook the module declares
+  (`lib/modules/guest-invites.ts`). So an inviter who left, a level taken away and a deleted project need nobody to
+  look for the invitations they touch. Where nothing opens, the redemption is refused and no membership is made. It is
+  used up all the same: a claim is committed before anything else, and that was left as it is.
+- **An address of somebody who is in the workspace is refused, and says so** to whoever invites, who may read the list of
+  members anyway. An address that has an account elsewhere is told to nobody.
+- **The writer.** `app_user` still may not update a `ProjectMember`. Another level is a delete and an insert in one
+  transaction that keep the day and who let them in, so the guard on history needed no exception.
+- **The last project ends the membership,** by the function that removes a member, in one transaction with the module's
+  part of it. Otherwise a guest of nothing would stay in the workspace, count towards the limit and be let in by the next
+  switch. The two orders, an end beside a new project, are taken in turn by one lock for the workspace's guests.
+- **What a page offers.** A page's request asks to read, so by its keys it would offer nothing. The offers are the
+  guest's level in each project (`usecases/pm/guest-offers.ts`), for a predicate alone: the write that follows is judged
+  by its own request. On a list of several projects a guest is offered what every one of them gives.
+- **What is closed is not drawn, and not asked for.** `GuestFrame` is a frame of its own and not the product's with parts
+  left out. Inside it a read that is not on the list is not sent, so a component nobody thought of shows nothing instead
+  of an error; the rendered suite asks every page for both, its requests and its links.
+- **The owner's questions, each in one place.** 37: as in 8.4f. 38: the page says "Guests" and "Project role". 39: no
+  seat, five guests to a paid one (`lib/pm/guests/config.ts`), and 200 in a workspace where nothing is bought by the
+  seat. New: a guest always owes a code (`ALWAYS_ASKED_ROLES`), as a Client does.
+- **A move between two projects** asks first when guests gain or lose sight, also between two open projects, which no
+  member would notice. In a workspace without a guest nothing more is read.
+- **Pictures.** `/api/account/avatar/[userId]` answers a confined role as a stranger: a guest, a Client or an External
+  auditor who knows an id gets the 404 of nobody. None of their pages shows a picture of somebody else.
+- **The export** of the project data leaves out guests, their invitations and the switch (`left-out.ts`): it is the work,
+  and who may open it is not. An Owner who wants it there is a question.
+- **Found on the way.** The refusal of a deactivated guest first said to turn them on again on the Members page, which
+  has no such act: they are removed and invited again. The people's page said "except guests" of an open project, which
+  is not so any more. In the frames of the External auditor and the Client, Ctrl+K still opens the command palette
+  (`command-palette.tsx`): its searches are refused, and it is closed for guests alone here.
+- **Left out, and nothing depends on it:** pages written by a guest, labels, choosing to watch, answering a review, the
+  PDF of a record or a report, dragging on a board, a timeline and a calendar, work on many items at once, and a bell for
+  another level (a new kind of notice is a new enum value, which the next release may write). Companies are 8.4h's.
+- **Tests.** `pm-project-guests.test.ts` (inviting, the level, the end, the limits and the hostile cases, two at once),
+  `pm-project-guest-tables.test.ts`, `pm-guest-in-one-project.test.ts` (their Inbox, what is offered, the email of a
+  comment), the matrix and the canary with the new routes and pages, and `pm-guest-area.test.tsx`,
+  `pm-project-guests.test.tsx`, `members-project-guests.test.tsx` rendered.
+
 As built (6.3b, the delegate where people work):
 
 - **On the item's page.** "Delegate" stands beside the assignee: whoever may hand work over picks

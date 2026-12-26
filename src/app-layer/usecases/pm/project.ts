@@ -51,7 +51,7 @@ import { syncCalendars } from './calendar-sync-enqueue';
 import { lockLinkableInitiative } from './initiative';
 import { refusePm } from './policy';
 import { holdPeopleOfNewProjectInTx, peopleOfImportedProject } from './project-access';
-import { askCleanupIfPrivate } from './project-outsiders';
+import { askCleanupIfClosed } from './project-outsiders';
 import { applyProjectTemplateInTx } from './project-template';
 import { endPublicLinks } from './public-link-end';
 import { dateOnly } from './work-item-shared';
@@ -281,7 +281,7 @@ export async function setImportedProjectDeletedInTx(db: PrismaTx, ctx: RequestCo
         await endPublicLinks(db, ctx, { projectId }, 'PROJECT_DELETED');
     } else {
         await ProjectRepository.restore(db, ctx, projectId);
-        await askCleanupIfPrivate(db, ctx, projectId);
+        await askCleanupIfClosed(db, ctx, projectId);
     }
     await PageRepository.recordProjectScopeNotices(db, ctx, projectId);
     const say = await auditWords(db, ctx, projectId);
@@ -432,7 +432,7 @@ export async function restoreProject(ctx: RequestContext, projectId: string) {
             throw notFound('Deleted project not found');
         }
         await ProjectRepository.restore(db, ctx, projectId);
-        await askCleanupIfPrivate(db, ctx, projectId);
+        await askCleanupIfClosed(db, ctx, projectId);
         syncCalendars(db, ctx, 'workspace');
         await PageRepository.recordProjectScopeNotices(db, ctx, projectId);
         const say = await auditWords(db, ctx, projectId);

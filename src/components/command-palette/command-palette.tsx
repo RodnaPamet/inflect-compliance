@@ -441,6 +441,7 @@ export function CommandPalette() {
                   ? t('noMatchesInCategories')
                   : t('noResults');
 
+    if (scopeHere?.closed) return null;
     return (
         <Dialog.Root open={isOpen} onOpenChange={(next) => !next && close()}>
             <Dialog.Portal>

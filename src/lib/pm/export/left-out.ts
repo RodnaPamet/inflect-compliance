@@ -21,6 +21,8 @@ export const MODELS_LEFT_OUT: Readonly<Record<string, string>> = {
     EmailCommentAddress: "A person's own reply address, kept as a hash.",
     PublicLink: 'An address on this installation that shows a roadmap or a page to anyone, kept as a hash. What it shows is in the export.',
     TenantPublicLinkSettings: 'Whether such addresses may be made here.',
+    TenantGuestSettings: 'Whether people of other companies may be let in here.',
+    ProjectGuestInvite: 'An invitation that waits, whose link opens this installation alone.',
     ImportSource: 'A connected source with its credential. What was imported from it is in `imports` and `imported-records`.',
 
     // One person's own, which nobody else reads in the module either.
