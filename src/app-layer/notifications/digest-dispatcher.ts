@@ -130,7 +130,7 @@ async function resolveRecipients(
     const memberships = await prisma.tenantMembership.findMany({
         where: {
             status: 'ACTIVE',
-            role: { not: 'EXTERNAL_AUDITOR' },
+            role: { notIn: ['EXTERNAL_AUDITOR', 'PROJECT_GUEST'] },
             OR: pairs.map(({ tenantId, userId }) => ({ tenantId, userId })),
         },
         select: {

@@ -26,6 +26,7 @@ jest.mock('@/env', () => {
 import { deleteAuditRowsForTenants, deleteAuditRowsForUsers, deleteOrgAuditRowsForOrganizations } from '../helpers/audit-cleanup';
 import { prismaTestClient } from '../helpers/db';
 import { makeRequestContext } from '../helpers/make-context';
+import { withoutModuleRole } from '../helpers/pm-no-module-role';
 import { DB_AVAILABLE } from './db-helper';
 import { POST } from '@/app/api/mcp/route';
 import { buildTenantSystemJobContext } from '@/app-layer/context-system';
@@ -399,9 +400,7 @@ describeFn("an agent session's notices", () => {
     it('only a member who still sees the item is told, by bell or email', async () => {
         const { item, sessionId, label } = await handed('Out of sight');
         await pickUp(sessionId);
-        // A guest of the module sees no project here.
-        await prisma.tenantModuleRole.create({ data: { tenantId: A, userId: users.ana!, module: 'PM', role: 'GUEST' } });
-        try {
+        await withoutModuleRole(prisma, A, users.ana!, async () => {
             await report(sessionId, 'QUESTION');
             expect(await rung()).toEqual([`olive: ${QUESTION} The agent Helper asks something about ${label}.`]);
             expect(await mailed()).toEqual([expect.stringContaining('olive: ')]);
@@ -409,9 +408,7 @@ describeFn("an agent session's notices", () => {
             await clear();
             await delegateWorkItem(max(), item.id, { agentId: agents.helper! });
             expect(await rung()).toEqual([]);
-        } finally {
-            await prisma.tenantModuleRole.deleteMany({ where: { tenantId: A, userId: users.ana } });
-        }
+        });
     });
 
     it("a type the workspace muted rings nobody, and each person's own choice is asked", async () => {
