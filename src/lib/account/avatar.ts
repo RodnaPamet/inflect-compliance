@@ -21,6 +21,7 @@ import type { Readable } from 'node:stream';
 import prisma from '@/lib/prisma';
 import { getStorageProvider } from '@/lib/storage';
 import { badRequest } from '@/lib/errors/types';
+import { CONFINED_ROLES } from '@/lib/roles';
 
 /**
  * Hard upload cap. A 256×256 webp off the client canvas is ~5–25KB;
@@ -126,6 +127,11 @@ export async function removeOwnAvatar(userId: string): Promise<void> {
  * `docs/implementation-notes/2026-08-22-avatar-shared-tenant-audience.md`
  * before changing it to make one page prettier.
  *
+ * Somebody let into one corner of a workspace (`CONFINED_ROLES`: an External
+ * auditor, a Client, a guest of a project) is nobody's colleague there, though
+ * their membership is ACTIVE: none of their pages shows a picture, and they may
+ * know an id. Those who work there see theirs.
+ *
  * ONE round trip, at most one row. The subject's ACTIVE memberships
  * are the driving scan (`TenantMembership_userId_status_idx`) and the
  * viewer's side is a correlated EXISTS over the same table, so
@@ -139,7 +145,8 @@ export async function removeOwnAvatar(userId: string): Promise<void> {
  *                    AND EXISTS (SELECT 1 FROM "TenantMembership" v
  *                                 WHERE v."tenantId" = t.id
  *                                   AND v."userId" = $viewer
- *                                   AND v.status = 'ACTIVE'))
+ *                                   AND v.status = 'ACTIVE'
+ *                                   AND v.role NOT IN (the confined roles)))
  *   LIMIT 1;
  *
  * Deliberately asked of the DATABASE rather than of the caller's JWT
@@ -171,7 +178,7 @@ export async function canViewAvatar(
             tenant: {
                 deletedAt: null,
                 memberships: {
-                    some: { userId: viewerUserId, status: 'ACTIVE' },
+                    some: { userId: viewerUserId, status: 'ACTIVE', role: { notIn: [...CONFINED_ROLES] } },
                 },
             },
         },

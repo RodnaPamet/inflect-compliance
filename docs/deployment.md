@@ -459,6 +459,30 @@ Closed again, nothing opens from the moment `app` runs without it. The links are
 and open again if the switch is set before their last day; to end them for good, turn
 public links off in the workspace first.
 
+### Guests of projects (`PM_PROJECT_GUESTS`)
+
+Open, a workspace whose Owner allows it can invite people of other companies to single
+projects of the module. Closed, nobody is invited, no such invitation opens anything,
+and a guest who is there sees no project.
+
+1. **Every container first.** Wait until the release that brings this section, or a
+   later one, runs as `app`, `worker`, `a2a-grpc` and `collab`: an earlier one does not
+   know in every place that a guest is no colleague.
+2. Outgoing email works. Without it the link of an invitation is shown to whoever
+   invites, to be sent by hand.
+3. Set `PM_PROJECT_GUESTS=1` and recreate `app` and `worker`.
+4. In the workspace: Settings, Guests, turned on by an Owner of the module. Then "Invite
+   a guest" on a project's page of its people, with an address of your own, and accept
+   it in a private window.
+
+A guest signs in like everybody and always owes a code from an authenticator. An
+invitation can be used once, within seven days, by the invited address. No other company
+is sent anything new: the emails go by the sender that all others go by.
+
+Closed again, every guest sees nothing from the moment `app` runs without it, and nobody
+is removed. Access can still be ended, on the project's page of its people or on the
+Members page.
+
 ### Intake by email (`PM_INTAKE_EMAIL`)
 
 Open, a project can have an address, and an email to it becomes a request.
@@ -810,8 +834,10 @@ are no longer offered it. Nothing they asked for before is undone.
 
 Closed, no module can ask a model a question. Open, a person who has the assistant may
 have a module draft a text from its own records, on a click
-([`docs/module-questions.md`](module-questions.md)). In this release no module has such a
-question, so opening it changes nothing.
+([`docs/module-questions.md`](module-questions.md)). In this release there are two such
+questions: the text of a project's status report, and what a request in the project
+management queue could be accepted with. No model has passed the evaluation of either, so
+opening the switch changes nothing yet: neither button is on its page.
 
 1. **Each question has passed its evaluation.** One without a passing record in the code
    stays closed, whatever this switch says.

@@ -663,6 +663,6 @@ A new concept of the module gets a row here before its first model or label.
 | Automation event | An event kept until the rules that listen to it have run. | `AutomationEvent` | Not shown as a noun |
 | First steps | What a new workspace usually needs first, on My Work: a project, a work item, people, an import, a view. Each is done when the thing exists. | The end of them for one person: `FirstStepsEnd` | First steps |
 | Sample project | A small project that shows how work is kept here, made when somebody asks for it and deleted like any other. | `Project.isSample` | Sample project |
-| Guest | A person of another company who is in one or more projects and in nothing else of the workspace. The module role above has meant this since 8.4f. | `Role.PROJECT_GUEST`, the module's `GUEST`; a `ProjectMember` with a level | Guest |
-| Project role | What a guest may do in one project: read, comment or contribute, each with all of the one before it. The owner's question 38. | `ProjectMember.guestLevel` | Project role; its three words come with 8.4g |
+| Guest | A person of another company who is in one or more projects and in nothing else of the workspace. The module role above has meant this since 8.4f. | `Role.PROJECT_GUEST`, the module's `GUEST`; a `ProjectMember` with a level; `ProjectGuestInvite` while their invitation waits; `TenantGuestSettings` | Guest |
+| Project role | What a guest may do in one project: read, comment or contribute, each with all of the one before it. The owner's question 38. | `ProjectMember.guestLevel` | Project role; "Can read", "Can comment", "Can contribute" |
 | Firm | The company a guest is from. Not built yet (8.4h). The owner's question 38. | None yet | Firm |
