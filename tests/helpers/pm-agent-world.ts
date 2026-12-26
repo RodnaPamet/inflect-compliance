@@ -12,7 +12,7 @@ import type { PrismaClient, Role } from '@prisma/client';
 import { randomUUID } from 'crypto';
 
 import type { RequestContext } from '@/app-layer/types';
-import { approveAgentProfileVersion, createAgentProfile, submitAgentProfileVersion } from '@/app-layer/usecases/agent-profiles';
+import { approveAgentProfileVersion, createAgentProfile, createAgentProfileVersion, submitAgentProfileVersion } from '@/app-layer/usecases/agent-profiles';
 import { deliverModuleAgentRunResults } from '@/app-layer/usecases/module-agent-run-results';
 import { delegateWorkItem, getWorkItemDelegate } from '@/app-layer/usecases/pm/delegate';
 import { createProject } from '@/app-layer/usecases/pm/project';
@@ -117,12 +117,20 @@ export class PmAgentWorld {
             })
         ).id;
         await prisma.registeredAgentTool.createMany({ data: granted.map((toolName) => ({ tenantId, agentId: this.agentId, toolName, grantedByUserId: users.olive })) });
-        const created = await createAgentProfile(this.olive(), this.agentId, {
-            instructions, toolNames: [...tools], skillRefs: [], modelTier: 'balanced', effort: 'medium', maxTurns: 10,
-            outputKind: 'ANSWER_AND_PROPOSALS', allowedTriggers: ['ASK', 'DELEGATION'],
-        });
-        await submitAgentProfileVersion(this.olive(), this.agentId, 1);
-        await approveAgentProfileVersion(this.as('adam', this.a, 'ADMIN', 'ADMIN'), this.agentId, 1, { instructionsHash: created.instructionsHash });
+        await this.inForce(1, await createAgentProfile(this.olive(), this.agentId, this.version(tools, instructions)));
+    }
+    private version = (tools: readonly string[], instructions: string, skills: readonly string[] = []) => ({
+        instructions, toolNames: [...tools], skillRefs: skills.map((name) => ({ origin: 'repository' as const, name })), modelTier: 'balanced' as const, effort: 'medium' as const, maxTurns: 10,
+        outputKind: 'ANSWER_AND_PROPOSALS' as const, allowedTriggers: ['ASK' as const, 'DELEGATION' as const],
+    });
+    private async inForce(version: number, { instructionsHash }: { instructionsHash: string }): Promise<void> {
+        await submitAgentProfileVersion(this.olive(), this.agentId, version);
+        await approveAgentProfileVersion(this.as('adam', this.a, 'ADMIN', 'ADMIN'), this.agentId, version, { instructionsHash });
+    }
+
+    /** The agent's second version: the same work, by these skills of the module. */
+    async teach({ tools, skills, instructions = 'Do the work you are handed, by the skills you have.' }: { tools: readonly string[]; skills: readonly string[]; instructions?: string }): Promise<void> {
+        await this.inForce(2, await createAgentProfileVersion(this.olive(), this.agentId, this.version(tools, instructions, skills)));
     }
 
     /** An item of the first workspace. */
