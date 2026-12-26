@@ -33,6 +33,12 @@
  * execution, mail and Slack coming in) sees every project, whatever is private.
  * Whom it then writes to is asked person by person, as above.
  *
+ * An agent's run (`ctx.agentRun`, 8.4c) sees what whoever it works for sees, less
+ * every private project but the one it was started about. What a run reads it may
+ * repeat, in what it proposes and in what it answers, and those are shown to the
+ * people of that one project. So an agent that somebody of a private project starts
+ * from anywhere else finds nothing of it, an Owner's and the workspace's own too.
+ *
  * Visibility is a PREDICATE, not a check: `projectVisibilityWhere` is the
  * Prisma fragment every `WorkItem` read and write carries, so no surface can
  * leak what another refuses. A deleted project hides its items everywhere; an
@@ -97,6 +103,21 @@ const actsForNobody = (ctx: Pick<RequestContext, 'userId' | 'actorType'>): boole
 
 /** What the caller sees. */
 export async function visibleProjects(ctx: RequestContext, db: PrismaTx): Promise<ProjectVisibility> {
+    const theirs = await callersProjects(ctx, db);
+    return ctx.agentRun ? withinRun(theirs, ctx.tenantId, ctx.agentRun, db) : theirs;
+}
+
+/** Of what the person a run works for sees, what the run sees: every open project, and of the private ones the one it is about. */
+async function withinRun(theirs: ProjectVisibility, tenantId: string, run: NonNullable<RequestContext['agentRun']>, db: PrismaTx): Promise<ProjectVisibility> {
+    const access = await ProjectAccessRepository.accessOf(db, tenantId, []);
+    const about = run.sourceModule === 'PM' ? run.moduleScopeId : null;
+    const left = without(access.privateIds.filter((id) => id !== about), access);
+    if (theirs.kind === 'ALL') return left;
+    return left.kind === 'ALL' ? theirs : { kind: 'GRANTED', projectIds: theirs.projectIds.filter((id) => seesProject(left, id)) };
+}
+
+/** The same, but for what a run of an agent leaves out of it. */
+async function callersProjects(ctx: RequestContext, db: PrismaTx): Promise<ProjectVisibility> {
     const viewer: ProjectViewer = { userId: ctx.userId, role: moduleRoleOf(ctx, 'PM') };
     if (!seesProjects(viewer.role)) return NO_PROJECT;
     if (actsForNobody(ctx)) return EVERY_PROJECT;

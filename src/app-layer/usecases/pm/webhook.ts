@@ -52,6 +52,7 @@ import {
 } from '@/lib/pm/webhooks/types';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 
+import { auditWords } from './audit-words';
 import { enqueueDeliveryAttempts, insertNamedDeliveryInTx } from './webhook-delivery';
 import { deliveriesOutside } from './webhook-sight';
 
@@ -262,13 +263,14 @@ export async function createWebhook(ctx: RequestContext, input: WebhookCreateInp
         }
         const projectId = await cleanProject(db, ctx, input.projectId);
         const row = await WebhookRepository.create(db, ctx.tenantId, { projectId, name, url, urlHost: host, signingSecret, eventNames, status: input.status ?? 'ENABLED', actorUserId: ctx.userId });
+        const say = await auditWords(db, ctx, projectId);
         await logEvent(db, ctx, {
             action: 'WEBHOOK_CREATED',
             entityType: 'Webhook',
             entityId: row.id,
-            details: `Made a webhook to ${host}`,
+            details: `Made a webhook to ${say(host)}`,
             detailsJson: { category: 'entity_lifecycle', entityName: 'Webhook', operation: 'created' },
-            metadata: { host, projectId, eventNames, status: row.status },
+            metadata: { host: say(host), projectId, eventNames, status: row.status },
         });
         return { webhook: toData(row, { withUrl: true }), signingSecret };
     });
@@ -299,13 +301,14 @@ export async function updateWebhook(ctx: RequestContext, id: string, input: Webh
         });
         if (!after) throw new ConflictError('The webhook changed since you read it.', { reason: 'VERSION_CONFLICT' });
         const changedFields = (['name', 'url', 'eventNames', 'projectId', 'status'] as const).filter((k) => input[k] !== undefined);
+        const say = await auditWords(db, ctx, [before.projectId, after.projectId]);
         await logEvent(db, ctx, {
             action: 'WEBHOOK_UPDATED',
             entityType: 'Webhook',
             entityId: id,
-            details: `Changed a webhook to ${after.urlHost}`,
+            details: `Changed a webhook to ${say(after.urlHost)}`,
             detailsJson: { category: 'entity_lifecycle', entityName: 'Webhook', operation: 'updated', changedFields },
-            metadata: { changedFields, host: after.urlHost, ...(cleaned && cleaned.host !== before.urlHost ? { fromHost: before.urlHost } : {}), version: after.version },
+            metadata: { changedFields, host: say(after.urlHost), ...(cleaned && cleaned.host !== before.urlHost ? { fromHost: say(before.urlHost) } : {}), version: after.version },
         });
         if (input.status !== undefined && (input.status !== before.status || turningOn)) {
             const on = input.status === 'ENABLED';
@@ -334,13 +337,14 @@ export async function replaceWebhookSecret(ctx: RequestContext, id: string, now:
         const endsAt = new Date(now.getTime() + WEBHOOK_LIMITS.previousSecretHours * HOUR_MS);
         const after = await WebhookRepository.replaceSecret(db, ctx.tenantId, id, ctx.userId, { current: signingSecret, previous: current, endsAt });
         if (!after) throw notFound('Webhook not found');
+        const say = await auditWords(db, ctx, after.projectId);
         await logEvent(db, ctx, {
             action: 'WEBHOOK_SECRET_REPLACED',
             entityType: 'Webhook',
             entityId: id,
             details: 'Replaced a webhook\'s signing secret',
             detailsJson: { category: 'entity_lifecycle', entityName: 'Webhook', operation: 'updated', changedFields: ['signingSecret'] },
-            metadata: { host: after.urlHost, previousSecretEndsAt: endsAt.toISOString() },
+            metadata: { host: say(after.urlHost), previousSecretEndsAt: endsAt.toISOString() },
         });
         return { webhook: toData(after, { withUrl: true }), signingSecret };
     });
@@ -354,13 +358,14 @@ export async function deleteWebhook(ctx: RequestContext, id: string, now: Date =
         const before = await liveWebhook(db, ctx, id);
         if (!(await WebhookRepository.softDelete(db, ctx.tenantId, id, ctx.userId, now))) throw notFound('Webhook not found');
         const cancelled = await WebhookRepository.cancelPendingOf(db, ctx.tenantId, id, 'WEBHOOK_DELETED', now);
+        const say = await auditWords(db, ctx, before.projectId);
         await logEvent(db, ctx, {
             action: 'WEBHOOK_DELETED',
             entityType: 'Webhook',
             entityId: id,
-            details: `Deleted a webhook to ${before.urlHost}`,
+            details: `Deleted a webhook to ${say(before.urlHost)}`,
             detailsJson: { category: 'entity_lifecycle', entityName: 'Webhook', operation: 'deleted' },
-            metadata: { host: before.urlHost, cancelledDeliveries: cancelled },
+            metadata: { host: say(before.urlHost), cancelledDeliveries: cancelled },
         });
         return { id, deleted: true as const, cancelled };
     });
@@ -393,13 +398,14 @@ export async function sendWebhookTest(ctx: RequestContext, id: string, now: Date
             now,
         );
         if (!row) throw new ConflictError('That test was already sent.', { reason: 'TEST_ALREADY_SENT' });
+        const say = await auditWords(db, ctx, w.projectId);
         await logEvent(db, ctx, {
             action: 'WEBHOOK_TEST_SENT',
             entityType: 'Webhook',
             entityId: id,
-            details: `Sent a test to ${w.urlHost}`,
+            details: `Sent a test to ${say(w.urlHost)}`,
             detailsJson: { category: 'custom', event: 'webhook_test_sent' },
-            metadata: { host: w.urlHost, deliveryId: row.id },
+            metadata: { host: say(w.urlHost), deliveryId: row.id },
         });
         const delivery = await WebhookRepository.getDetail(db, ctx.tenantId, row.id);
         if (!delivery) throw notFound('Delivery not found');
@@ -450,13 +456,14 @@ export async function sendDeliveryAgain(ctx: RequestContext, deliveryId: string,
         assertOn(w);
         const inserted = await sendAgainInTx(db, ctx, w, [deliveryId], now);
         if (inserted.length === 0) throw new ConflictError('The delivery is about a private project, which a webhook of the whole workspace does not hear.', { reason: 'PROJECT_PRIVATE' });
+        const say = await auditWords(db, ctx, w.projectId);
         await logEvent(db, ctx, {
             action: 'WEBHOOK_DELIVERIES_SENT_AGAIN',
             entityType: 'Webhook',
             entityId: w.id,
-            details: `Sent 1 delivery again to ${w.urlHost}`,
+            details: `Sent 1 delivery again to ${say(w.urlHost)}`,
             detailsJson: { category: 'custom', event: 'webhook_deliveries_sent_again', count: inserted.length },
-            metadata: { host: w.urlHost, count: inserted.length, deliveryId },
+            metadata: { host: say(w.urlHost), count: inserted.length, deliveryId },
         });
         return inserted;
     });
@@ -482,13 +489,14 @@ export async function sendFailedDeliveriesAgain(ctx: RequestContext, webhookId: 
             throw new AppError(`More than ${WEBHOOK_LIMITS.sendAgainMax} failed deliveries in that window; choose a shorter one.`, 'TOO_MANY_DELIVERIES', 422, true, { reason: 'TOO_MANY_DELIVERIES', limit: WEBHOOK_LIMITS.sendAgainMax });
         }
         const inserted = ids.length > 0 ? await sendAgainInTx(db, ctx, w, ids, now) : [];
+        const say = await auditWords(db, ctx, w.projectId);
         await logEvent(db, ctx, {
             action: 'WEBHOOK_DELIVERIES_SENT_AGAIN',
             entityType: 'Webhook',
             entityId: webhookId,
-            details: `Sent ${inserted.length} failed deliveries again to ${w.urlHost}`,
+            details: `Sent ${inserted.length} failed deliveries again to ${say(w.urlHost)}`,
             detailsJson: { category: 'custom', event: 'webhook_deliveries_sent_again', count: inserted.length },
-            metadata: { host: w.urlHost, count: inserted.length, from: from.toISOString(), to: to.toISOString() },
+            metadata: { host: say(w.urlHost), count: inserted.length, from: from.toISOString(), to: to.toISOString() },
         });
         return inserted;
     });
