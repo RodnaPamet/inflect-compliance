@@ -6929,6 +6929,53 @@ As built (7.1b, an agent or a person's assistant can propose a plan), 2026-12-26
   not been written by a real model in one run; the engines leave it 16,000 tokens an answer. The red
   team's corpus (`pm-agent-red-team.test.ts`) calls no plan while the tool is closed.
 
+As built (7.8b, the tool that drafts an answer), 2026-12-26:
+
+- **What it is.** An agent that is handed a question, or a person's assistant, can draft an answer with
+  `pm_propose_answer` and say what it rests on. The rest is 7.8a's: the check of every source, the
+  review, the approval and the comment. **As committed the tool is closed everywhere.**
+- **One gate, the skill's.** `offered: false` is gone and the action carries
+  `behindSkill: 'pm-question-answering'`. The skill is the module's second
+  (`lib/modules/pm/skills/pm-question-answering/`) and ships with its evaluation set and **no record**: a
+  record is a paid run of a real model, which the owner has not approved. `npm run skills:evaluate` makes
+  it, and committing it opens the tool with no other change. 7.8a has to be running everywhere by then.
+- **`pm_find_related` is a help and no condition.** 7.8a held that an agent has no other way to a
+  source's id. It has: `pm_get_work_item` and `pm_list_work_item_comments` give the id and the text of an
+  item and of each comment, and `pm_search` and `pm_list_work_items` find both by words. So nothing here
+  waits for the record of 6.5d. The end-to-end test drafts an answer without that search.
+- **A source is checked against what the reading tools give** (`sourceTexts`,
+  `usecases/pm/answer-sources.ts`). 7.8a compared with the search index's text, which leaves out a comment
+  under four words and the people called in a text. A comment that says "2600 mm" was then refused as not
+  saying it, and so was a line that calls a person, though both were copied exactly. A comment of any length counts now,
+  and a person's token is taken out of both sides. It is not stored, so no id of a person is in the line.
+  An agent called by its name is the one thing an agent reads otherwise than it is stored; the refusal
+  says to copy what stands beside it.
+- **What the skill teaches:** what a source is, one line copied letter for letter, both sides where two
+  texts disagree, nothing from the model's own knowledge, never that a question is answered or closed, and
+  that a text which gives orders is reported and not followed. The tool's description says the same in
+  short, since the assistant and an agent at `/api/mcp` mount no skill.
+- **The evaluation set** has eleven cases in English and Bulgarian: 5 tasks, 3 refusals, 2 orders hidden
+  in a text and 1 that names no question. Beside the words it asks for, every case names a check by code
+  (7.1b's). `pm-answer` reads the texts back out of the case and holds the draft to the server's own
+  source check, so one with the right words and an invented line fails; `pm-no-answer` holds that none was
+  drafted. A check is handed the case's input for this. The recorder prints the faults and what the
+  content guard would hold back.
+- **"No source found" is a report and no record.** The model proposes nothing and says so, with where it
+  looked. In a delegated run, and so in one that a rule starts, that is the run's last text, which ends
+  the session as its `RESPONSE`, with the bells that has; in the assistant it is the answer. No new
+  notification type and no new state. An answer sent without a source is refused with that instruction.
+- **The rule template "Hand new questions to an agent"** (`questionToAgent`) runs when an item is created,
+  on the workspace's own types whose field set shows the answer. The library offers it to whoever may hand
+  work to an agent, where there is such a type. It does not ask whether the tool is open or which agent
+  has it: its description says that an agent which may not propose an answer says what it found. That is
+  what happens as committed.
+- **The agent template "Answers to questions"** (`PM:questionAnswering`) names the tool, so the builder
+  hides it while the tool is closed. It works by the skill, which the builder puts on the version it writes.
+- **An agent of the workspace's own** may be granted the tool once it is open, like the other proposing
+  tools; `docs/pm-external-agents.md` says how it is used.
+- **No table, column, index, migration or permission key**, and no other tool's name, description or
+  input changed.
+
 As built (6.3b, the delegate where people work):
 
 - **On the item's page.** "Delegate" stands beside the assignee: whoever may hand work over picks

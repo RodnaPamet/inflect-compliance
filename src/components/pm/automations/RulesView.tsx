@@ -28,6 +28,7 @@ import { AUTOMATION_ACTION_TYPES } from '@/lib/pm/automation/action-config';
 import { AUTOMATION_EVENT_NAMES } from '@/lib/pm/automation/events';
 import type { RuleDraft } from '@/lib/pm/automation/rule-draft';
 import type { AutomationPageAffordances, AutomationRuleData } from '@/lib/pm/automation/types';
+import { typeShowsAnswer } from '@/lib/pm/work-items/question-preset';
 import { formatDateTime } from '@inflect/ui/lib/format-date';
 
 import { AutomationsTabs, RuleStatusBadge, useOpenInAddress } from './automation-parts';
@@ -87,6 +88,7 @@ export type BuilderTarget = { mode: 'create'; draft?: RuleDraft } | { mode: 'edi
 function RulesList({ affordances, configured, filterDefs }: Omit<RulesViewProps, 'serverFilters'> & { filterDefs: ReturnType<typeof createFilterDefs>['filters'] }) {
     const t = useTranslations('modules.pm.automations');
     const { state, search } = useFilters();
+    const { types, fieldSetEntries } = useWorkConfig();
     const { data, error, isLoading } = useAutomationRules();
     const rules = useMemo(() => data?.rules ?? [], [data]);
     const names = useRuleNames(rules, { webhooks: affordances.heldKeys.includes(MANAGES_WEBHOOKS), channels: affordances.chatChannels });
@@ -207,6 +209,7 @@ function RulesList({ affordances, configured, filterDefs }: Omit<RulesViewProps,
                 <TemplateLibrary
                     channels={affordances.chatChannels}
                     agents={affordances.heldKeys.includes(HANDS_TO_AGENTS)}
+                    questionTypeIds={types.filter((type) => typeShowsAnswer(fieldSetEntries, type.id)).map((type) => type.id)}
                     onClose={() => setLibrary(false)}
                     onChoose={(draft) => {
                         setLibrary(false);
