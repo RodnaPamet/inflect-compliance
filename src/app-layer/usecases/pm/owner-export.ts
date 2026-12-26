@@ -166,6 +166,10 @@ const READS: Readonly<Record<PmExportKind, Read>> = {
             cursorAt: (i) => rows[i]!.id,
         };
     },
+    firms: async (db, _scope, { tenantId, after, take }) => {
+        const rows = await db.firm.findMany({ where: { tenantId, ...after }, select: shapes.FIRM, orderBy: BY_ID, take });
+        return { rows: rows.map(({ firmName, people, ...firm }) => ({ ...firm, name: firmName, people: people.map((p) => ({ userId: p.userId, name: p.member.user.name })) })) };
+    },
     settings: (db, _scope, asked) => readSettings(db, asked),
     teams: (db, _scope, { tenantId, after, take }) => rowsOf(db.team.findMany({ where: { tenantId, ...after }, select: shapes.TEAM, orderBy: BY_ID, take })),
     calendars: (db, _scope, { tenantId, after, take }) => rowsOf(db.workingCalendar.findMany({ where: { tenantId, ...after }, select: shapes.CALENDAR, orderBy: BY_ID, take })),

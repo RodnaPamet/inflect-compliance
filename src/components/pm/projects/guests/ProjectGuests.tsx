@@ -25,7 +25,7 @@ type Asking = { kind: 'invite' } | { kind: 'change' | 'end'; guest: ProjectGuest
 export function ProjectGuests({ project, initial }: { project: { id: string; name: string }; initial: ProjectGuestsData }) {
     const t = useTranslations('modules.pm.guests');
     const { data } = useProjectGuests(project.id, initial);
-    const { on, guests, waiting, canManage, levels } = data ?? initial;
+    const { on, guests, waiting, canManage, levels, firms } = data ?? initial;
     const [asking, setAsking] = useState<Asking | null>(null);
     const nameOf = (g: ProjectGuestData) => g.name ?? g.email ?? t('list.someone');
     const dialog = { project, onClose: () => setAsking(null) };
@@ -52,6 +52,7 @@ export function ProjectGuests({ project, initial }: { project: { id: string; nam
                             <div className="min-w-0 space-y-tight">
                                 <p className="flex flex-wrap items-center gap-tight">
                                     <span className="font-medium wrap-anywhere">{nameOf(g)}</span>
+                                    {g.firm && <span className="text-content-muted wrap-anywhere">{g.firm}</span>}
                                     <StatusBadge variant="neutral" icon={null} size="sm">
                                         {t(`level.${g.level}`)}
                                     </StatusBadge>
@@ -84,6 +85,7 @@ export function ProjectGuests({ project, initial }: { project: { id: string; nam
                                 <div className="min-w-0 space-y-tight">
                                     <p className="flex flex-wrap items-center gap-tight">
                                         <span className="font-medium wrap-anywhere">{w.email}</span>
+                                        {w.firm && <span className="text-content-muted wrap-anywhere">{w.firm}</span>}
                                         <StatusBadge variant="neutral" icon={null} size="sm">
                                             {t(`level.${w.level}`)}
                                         </StatusBadge>
@@ -97,7 +99,7 @@ export function ProjectGuests({ project, initial }: { project: { id: string; nam
                     </ul>
                 </div>
             )}
-            {asking?.kind === 'invite' && <InviteGuestDialog {...dialog} levels={levels} />}
+            {asking?.kind === 'invite' && <InviteGuestDialog {...dialog} levels={levels} firms={firms ?? []} />}
             {asking?.kind === 'change' && <ChangeLevelDialog {...dialog} levels={levels} guest={{ userId: asking.guest.userId, name: nameOf(asking.guest), level: asking.guest.level }} />}
             {asking?.kind === 'end' && <EndAccessDialog {...dialog} guest={{ userId: asking.guest.userId, name: nameOf(asking.guest) }} />}
             {asking?.kind === 'withdraw' && <WithdrawInvitationDialog {...dialog} invite={asking.invite} />}
