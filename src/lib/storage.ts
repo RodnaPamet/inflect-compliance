@@ -96,6 +96,6 @@ export async function deleteStoredFile(pathKey: string): Promise<void> {
 
 // R5-P1 #2 — the deprecated `uploadFile(file)` helper was removed. It wrote to
 // a FLAT, non-tenant-prefixed local path (ignoring STORAGE_PROVIDER=s3), created
-// no FileRecord and never AV-scanned, so `assertTenantKey` could never pass on
+// no FileRecord, so `assertTenantKey` could never pass on
 // its keys. Its only caller (createEvidence's `data.file` branch) is gone. Use
 // `getStorageProvider().write()` with a tenant-prefixed `generatePathKey()`.

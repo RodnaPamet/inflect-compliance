@@ -139,7 +139,7 @@ export async function revisionWasApproved(db: PrismaTx, tenantId: string, revisi
  */
 export async function loadStoredDocumentBytes(doc: StoredDocument): Promise<Buffer> {
     if (!isDownloadAllowed(doc.fileRecord.scanStatus)) {
-        throw forbidden(getBlockedReason(doc.fileRecord.scanStatus));
+        throw forbidden(getBlockedReason());
     }
     if (doc.fileRecord.sha256 !== doc.sha256) {
         throw new ConflictError('The stored quote document does not check out.', { reason: 'CRM_QUOTE_DOCUMENT_ALTERED' });

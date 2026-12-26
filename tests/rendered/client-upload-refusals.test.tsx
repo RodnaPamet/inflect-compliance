@@ -1,14 +1,13 @@
 /**
- * Infleqt Audit 3H (#6241; owner decisions 77-79) — what a client user is told
- * about an upload, and what both sides see of a file its virus check has not
- * cleared.
+ * Infleqt Audit 3H (#6241; owner decisions 77, 78 and 188) — what a client user
+ * is told about an upload, and what both sides see of a file found infected.
  *
  *   - the limits are stated under the file field, read from the server's view;
  *   - a file over the limit is refused in place before anything is sent;
  *   - a refusal the server sends (too large, wrong type, flagged as unsafe) is
  *     said in place, in plain words, not as a passing toast or a code;
- *   - a file waiting for its check, or flagged, is named and labelled, never
- *     linked to a download that would refuse.
+ *   - a flagged file is named and labelled, never linked to a download that
+ *     would refuse; every other one links, and nothing is said of a check.
  */
 import * as React from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
@@ -111,7 +110,7 @@ describe('the upload states its limits and its refusals', () => {
         expect(refusalBeforeSending(zip, { maxBytes: MB, acceptedTypes: ['application/pdf'] })).toBe('WRONG_TYPE');
     });
 
-    it("says plainly that the virus check flagged a file, in place of the server's code", async () => {
+    it("says plainly that a file was found unsafe before, in place of the server's code", async () => {
         serve({ status: 400, body: { error: { code: 'BAD_REQUEST', message: 'FILE_INFECTED' } } });
         render(<ClientRequestDetail tenantSlug="acme" requestId="r-1" />);
         await screen.findByText('Up to 50 MB. Accepted: PDF, CSV, images.');
@@ -137,7 +136,7 @@ describe('the upload states its limits and its refusals', () => {
     });
 });
 
-describe('a file the virus check has not cleared', () => {
+describe('a file found infected', () => {
     const base = {
         kind: 'FILE' as const,
         url: null,
@@ -148,21 +147,17 @@ describe('a file the virus check has not cleared', () => {
         accepted: false,
     };
 
-    it('is named and labelled, never linked; a cleared one links to its download', () => {
+    it('is named and labelled, never linked; any other one links to its download', () => {
         render(
             <RequestItemList
                 idPrefix="items"
                 downloadHref={(i) => `/download/${i.id}`}
                 items={[
-                    { ...base, id: 'waiting', title: 'Waiting file', safety: 'WAITING_FOR_CHECK' },
                     { ...base, id: 'flagged', title: 'Flagged file', safety: 'FLAGGED' },
                     { ...base, id: 'clean', title: 'Clean file', safety: 'AVAILABLE' },
                 ]}
             />,
         );
-        expect(screen.getByText('Waiting file').closest('a')).toBeNull();
-        expect(screen.getByText(en.requestItems.waitingForCheck)).toBeInTheDocument();
-        expect(screen.getByText(en.requestItems.waitingForCheckHint)).toBeInTheDocument();
         expect(screen.getByText('Flagged file').closest('a')).toBeNull();
         expect(screen.getByText(en.requestItems.flagged)).toBeInTheDocument();
         expect(screen.getByText('Clean file').closest('a')?.getAttribute('href')).toBe('/download/clean');

@@ -147,12 +147,12 @@ export async function getFileRecordText(ctx: RequestContext, fileId: string): Pr
     // it. Matches the download gate in evidence.ts.
     if (file.status !== 'STORED') return null;
 
-    // AV gate. Extraction feeds the document text to the AI extractor and
+    // Infected-file gate. Extraction feeds the document text to the AI extractor and
     // persists it for the reviewer, so a malicious payload here reaches both
     // a model prompt and a human surface — the same shared predicate the
     // evidence download path uses, not a local reimplementation.
     if (!isDownloadAllowed(file.scanStatus)) {
-        throw forbidden(getBlockedReason(file.scanStatus));
+        throw forbidden(getBlockedReason());
     }
 
     // The row was fetched scoped to tenantId, but the pathKey it carries is

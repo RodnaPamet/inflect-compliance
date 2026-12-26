@@ -4,7 +4,7 @@
  * only, owner decision 2026-11-29).
  *
  * The grant must allow EVIDENCE downloads; then every gate a member's
- * download passes (stored, tenant key, AV scan, version chain, owning record
+ * download passes (stored, tenant key, not infected, version chain, owning record
  * neither orphaned, deleted nor archived); then the file must be held by
  * evidence the grant's scope reaches. It is recorded as a member's download
  * is: `EVIDENCE_DOWNLOADED` and a distribution row on channel

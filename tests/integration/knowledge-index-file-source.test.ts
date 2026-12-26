@@ -29,6 +29,7 @@ import { DB_URL, DB_AVAILABLE } from './db-helper';
 import { createVectorRepository } from '@/app-layer/repositories/VectorRepository';
 import { createPgvectorStore } from '@/app-layer/repositories/vector/pgvector-store';
 import { runKnowledgeIndexJob } from '@/app-layer/jobs/knowledge-index';
+import { KNOWLEDGE_CITATIONS } from '@/app-layer/services/knowledge-sources';
 import { deleteEvidence, purgeEvidence } from '@/app-layer/usecases/evidence';
 import { purgeSoftDeletedTenants } from '@/app-layer/usecases/tenant-purge';
 import { StubEmbeddingProvider } from '@/lib/ai/embeddings';
@@ -86,7 +87,7 @@ let owner: ReturnType<typeof makeRequestContext>;
 let uploaderId: string;
 const userIds: string[] = [];
 
-/** A STORED, CLEAN file held by one evidence record, and the bytes its SHA-256 names. */
+/** A STORED file held by one evidence record, as an upload leaves it (scanStatus PENDING), and the bytes its SHA-256 names. */
 async function storedFile(label: string, opts: { mime?: string; evidenceId?: string; previousFileRecordId?: string } = {}) {
     const bytes = new TextEncoder().encode(`${label} ${randomUUID()}`);
     const sha256 = createHash('sha256').update(bytes).digest('hex');
@@ -102,7 +103,6 @@ async function storedFile(label: string, opts: { mime?: string; evidenceId?: str
             sizeBytes: bytes.byteLength,
             sha256,
             status: 'STORED',
-            scanStatus: 'CLEAN',
             storageProvider: 'local',
             uploadedByUserId: uploaderId,
             previousFileRecordId: opts.previousFileRecordId ?? null,
@@ -269,6 +269,20 @@ describeFn('evidence files are a knowledge source (parser seam, pgvector, RLS li
         const f = await storedFile('tampered');
         const r = await run(f.fileId, filesDeps(new TextEncoder().encode('other bytes'), () => ({ ok: true, document: soaDocument('x') })));
         expect(r).toMatchObject({ outcome: 'SOURCE_UNREADABLE', parse: { result: 'UNREADABLE', reason: 'HASH_MISMATCH' } });
+        expect(await counts(f.fileId)).toEqual({ chunks: 0, embeddings: 0 });
+    });
+
+    it('4d. a file found infected is not indexed, loses what it had, and is no longer cited', async () => {
+        // `storedFile` leaves PENDING, as every upload does: test 1 indexes one.
+        const f = await storedFile('infected');
+        await run(f.fileId, filesDeps(f.bytes, () => ({ ok: true, document: soaDocument('harmful') })));
+        const cited = () => runInTenantContext(owner, (db) => KNOWLEDGE_CITATIONS.FileRecord(db, owner, [f.fileId]));
+        expect([...(await cited()).keys()]).toEqual([f.fileId]);
+
+        await prisma.fileRecord.update({ where: { id: f.fileId }, data: { scanStatus: 'INFECTED' } });
+        expect([...(await cited()).keys()]).toEqual([]);
+        const r = await run(f.fileId, filesDeps(f.bytes, () => { throw new Error('an infected file is never parsed'); }));
+        expect(r).toMatchObject({ outcome: 'SOURCE_NOT_INDEXABLE', notIndexable: 'INFECTED' });
         expect(await counts(f.fileId)).toEqual({ chunks: 0, embeddings: 0 });
     });
 

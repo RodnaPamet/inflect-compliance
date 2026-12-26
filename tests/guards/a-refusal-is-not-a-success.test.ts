@@ -307,9 +307,10 @@ describe('an executor that computes a refusal must report one', () => {
             // again; one whose people were told already is PASSED in words.
             // 132 since `pm-delegate-session-sweep` (Islestone module 6.3a): a session
             // that is not due to end is no refusal, and counts as skipped here.
-            callSites: 132,
+            // 131 on 2026-12-26: the virus rescan went with the virus check.
+            callSites: 131,
             carryingASignal: 27,
-            withoutASignal: 105,
+            withoutASignal: 104,
         });
     });
 

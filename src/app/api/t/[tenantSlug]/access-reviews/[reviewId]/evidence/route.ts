@@ -61,10 +61,9 @@ export const GET = withApiErrorHandling(
                 return fr;
             });
 
-            // R5-P1 #3 — single shared AV gate before serving (files are PENDING
-            // the moment they're stored; scanning is async).
+            // R5-P1 #3 — the shared infected-file gate before serving.
             if (!isDownloadAllowed(fileRecord.scanStatus)) {
-                throw forbidden(getBlockedReason(fileRecord.scanStatus));
+                throw forbidden(getBlockedReason());
             }
 
             const provider = getProviderByName(fileRecord.storageProvider as StorageProviderType);

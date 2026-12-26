@@ -63,12 +63,6 @@ const CONTRACTS: ReadonlyArray<{
         why: 'stripe-signature verified against the raw body',
     },
     {
-        prefix: '/api/storage/av-webhook',
-        handler: 'api/storage/av-webhook/route.ts',
-        gate: /timingSafeEqual/,
-        why: 'HMAC compared in constant time',
-    },
-    {
         prefix: '/api/webhooks/sharepoint',
         handler: 'api/webhooks/sharepoint/route.ts',
         gate: /clientState/,

@@ -533,7 +533,7 @@ whole index can be rebuilt from `KnowledgeChunk` rows.
       classification table's "Business (derivative)" row and the section
       under it.
 - [x] 2.5 First sources, in this order: `PolicyVersion.contentText` (approved
-      versions only), evidence file text (post-ClamAV, via the parser seam),
+      versions only), evidence file text (via the parser seam),
       control descriptions, the questionnaire answer library. *2026-11-16:*
       `PolicyVersion` is indexed (`services/knowledge-sources.ts`; HTML
       flattened to text, Markdown kept). *2026-12-04:* evidence files, through

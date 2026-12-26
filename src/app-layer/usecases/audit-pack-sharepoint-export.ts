@@ -65,10 +65,8 @@ export interface BundledFileIdentity { fileRecordId: string; sha256: string }
  * over 200MB" need different words to the person holding the pack.
  */
 export interface SkippedBreakdown {
-    /** Failed AV scan. Never bundled, in any scan mode. */
+    /** Found infected by an earlier virus check. Never bundled. */
     infected: number;
-    /** Scan still PENDING, or otherwise not yet cleared for download. */
-    unscanned: number;
     /** Soft-deleted, or not in STORED state. */
     deleted: number;
     /** Would have pushed the ZIP past SP_EXPORT_MAX_BYTES. */
@@ -94,11 +92,11 @@ export interface SkippedBreakdown {
 
 /** Total across every reason. */
 export function totalSkipped(s: SkippedBreakdown): number {
-    return s.infected + s.unscanned + s.deleted + s.sizeCapped + s.tooLarge + s.unreadable + s.foreignKey + s.restricted;
+    return s.infected + s.deleted + s.sizeCapped + s.tooLarge + s.unreadable + s.foreignKey + s.restricted;
 }
 
 const NO_SKIPS: SkippedBreakdown = {
-    infected: 0, unscanned: 0, deleted: 0, sizeCapped: 0, tooLarge: 0, unreadable: 0, foreignKey: 0, restricted: 0,
+    infected: 0, deleted: 0, sizeCapped: 0, tooLarge: 0, unreadable: 0, foreignKey: 0, restricted: 0,
 };
 
 /**
@@ -136,8 +134,8 @@ async function openBundleFile(f: BundleFile, tenantId: string) {
  * writes the bytes to the object store and records the item with
  * `entityId = pathKey` and the file's name and hash in `snapshotJson`. No
  * FileRecord exists for it, so it was looked up as one, never found, and
- * silently left out of the ZIP. It is our own output — not an upload, never
- * AV-scanned — so it is bundled from its key, under the same tenant-prefix
+ * silently left out of the ZIP. It is our own output — not an upload —
+ * so it is bundled from its key, under the same tenant-prefix
  * check and byte cap as everything else.
  */
 function generatedExportFile(item: { entityId: string; snapshotJson?: string | null }): BundleFile {
@@ -166,7 +164,7 @@ function generatedExportFile(item: { entityId: string; snapshotJson?: string | n
 
 /**
  * Add the pack's evidence binaries and generated exports to the ZIP under
- * `evidence/`, skipping unscanned/deleted files and stopping at
+ * `evidence/`, skipping infected/deleted files and stopping at
  * SP_EXPORT_MAX_BYTES.
  */
 async function bundleEvidenceBinaries(
@@ -205,14 +203,13 @@ async function bundleEvidenceBinaries(
     // must record what the auditor received, not what the pack listed.
     const identities: BundledFileIdentity[] = [];
     for (const f of files) {
-        // Only bundle scanned-clean, stored, non-deleted files. Each rejection
+        // Only bundle stored, non-deleted files not found infected. Each rejection
         // is counted under its OWN reason — the caller has to be able to tell
         // the auditor which it was.
         if (f.status !== 'STORED' || f.deletedAt) { skipped.deleted++; continue; }
         if (f.id !== null && withheld.has(f.id)) { skipped.restricted++; continue; }
         if (!isDownloadAllowed(f.scanStatus)) {
-            if (f.scanStatus === 'INFECTED') skipped.infected++;
-            else skipped.unscanned++;
+            skipped.infected++;
             continue;
         }
         // Defence-in-depth, matching `audit-hardening.ts`'s reference

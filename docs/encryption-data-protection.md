@@ -234,7 +234,6 @@ docker compose -f docker-compose.prod.yml exec app \
 | `JWT_SECRET` | Required by the env schema; signs nothing since the legacy `token` cookie was removed | Environment variable |
 | `POSTGRES_PASSWORD` | Database authentication | Environment variable |
 | `S3_SECRET_ACCESS_KEY` | S3/R2 authentication | Environment variable |
-| `AV_WEBHOOK_SECRET` | AV scan webhook HMAC | Environment variable |
 
 ### Key rotation
 

@@ -5,7 +5,7 @@ import { AUDIT_BRAND_INITIALS } from '@/lib/edition/brand';
 import { editionAdmitsOrgPath, orgEditionHome } from '@/lib/edition/edition';
 import { frameHelpHref } from '@/lib/edition/help-links';
 import { unstable_noStore as noStore } from 'next/cache';
-import { getTranslations } from 'next-intl/server';
+import { getLocale, getTranslations } from 'next-intl/server';
 import { auth } from '@/auth';
 import { challengeSlugOf, isWorkspaceMfaRefusal } from '@/lib/auth/workspace-mfa';
 import { mfaChallengeSlug } from '@/lib/auth/session-mfa';
@@ -127,8 +127,9 @@ export default async function OrgLayout({
                 // The palette's touch trigger (#5821), phone-only. No assistant
                 // here: it is mounted by the tenant layout alone.
                 topBarActions={<CommandPaletteTopBarButton />}
-                // The account menu's Help row: the audit firm's guides (5b).
-                helpHref={frameHelpHref(orgCtx.edition)}
+                // The account menu's Help row: the audit firm's guides (5b),
+                // in the language the page is rendered in.
+                helpHref={frameHelpHref(orgCtx.edition, await getLocale())}
             >
                 <ClientProviders>{children}</ClientProviders>
             </AppShell>

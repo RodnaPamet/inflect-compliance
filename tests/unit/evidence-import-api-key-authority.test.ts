@@ -58,8 +58,6 @@ jest.mock('@/app-layer/repositories/FileRepository', () => ({
     FileRepository: { findBySha256: jest.fn(), createPending: jest.fn(), markStored: jest.fn() },
 }));
 
-jest.mock('@/app-layer/services/file-scan', () => ({ scanUploadOrRefuse: jest.fn() }));
-
 jest.mock('@/lib/storage', () => ({
     getStorageProvider: jest.fn(),
     getProviderByName: jest.fn(),
@@ -98,7 +96,6 @@ import { runEvidenceImport } from '@/app-layer/jobs/evidence-import';
 import { runInTenantContext, withTenantDb } from '@/lib/db-context';
 import { EvidenceRepository } from '@/app-layer/repositories/EvidenceRepository';
 import { FileRepository } from '@/app-layer/repositories/FileRepository';
-import { scanUploadOrRefuse } from '@/app-layer/services/file-scan';
 import { getProviderByName, getStorageProvider } from '@/lib/storage';
 import { getPermissionsForRole } from '@/lib/permissions';
 import type { EvidenceImportPayload } from '@/app-layer/jobs/types';
@@ -168,7 +165,6 @@ beforeEach(() => {
     storage.delete.mockResolvedValue(undefined);
     (getStorageProvider as jest.Mock).mockReturnValue(storage);
     (getProviderByName as jest.Mock).mockReturnValue(storage);
-    (scanUploadOrRefuse as jest.Mock).mockResolvedValue(null);
     files.findBySha256.mockResolvedValue(null);
     files.createPending.mockResolvedValue({ id: 'fr-1' });
     files.markStored.mockResolvedValue(undefined);

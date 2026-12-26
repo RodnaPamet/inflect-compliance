@@ -15,8 +15,8 @@
  * Both used to be offered as a plain `<a download>`, so the refusal reached
  * the browser as a failed download with no reason on the page.
  *
- * The AV-scan gate is separate (`@/lib/evidence-scan`): the surfaces show a
- * scan state in place of the button, not nothing.
+ * An infected file is separate (`@/lib/evidence-scan`): the surfaces show that
+ * state in place of the button, not nothing.
  *
  * Pure `.ts` so node-only tests can import it.
  */

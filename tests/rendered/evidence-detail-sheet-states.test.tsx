@@ -215,6 +215,29 @@ describe('download and preview follow the route\'s record gates', () => {
     });
 });
 
+describe('only an infected file is held back (owner decision, 2026-12-26)', () => {
+    const withScan = (scanStatus: string) => {
+        const row = fileEvidence({ evidenceControlLinks: LINKED });
+        return { ...row, fileRecord: { ...row.fileRecord, scanStatus } };
+    };
+
+    it('a PENDING file previews and downloads, and nothing is said of a check', () => {
+        swr.detail = { data: withScan('PENDING'), isLoading: false, error: undefined };
+        renderSheet();
+        expect(screen.getByTestId('evidence-sheet-preview-image')).toBeInTheDocument();
+        expect(document.getElementById('evidence-sheet-download-btn')).not.toBeNull();
+        expect(document.body.textContent).not.toMatch(/virus|scan|pending/i);
+    });
+
+    it('an INFECTED file does neither, and says why', () => {
+        swr.detail = { data: withScan('INFECTED'), isLoading: false, error: undefined };
+        renderSheet();
+        expect(screen.queryByTestId('evidence-sheet-preview-image')).toBeNull();
+        expect(document.getElementById('evidence-sheet-download-btn')).toBeNull();
+        expect(screen.getByRole('alert')).toHaveTextContent(EN.evidence.scan.infectedPreview);
+    });
+});
+
 describe('a failed unlink is reported', () => {
     it('restores the control and shows the server reason', async () => {
         swr.detail = { data: fileEvidence({ evidenceControlLinks: LINKED }), isLoading: false, error: undefined };
