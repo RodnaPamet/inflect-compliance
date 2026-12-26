@@ -759,6 +759,11 @@
   "derivation": "audited",
   "reason": "Thin wrapper over the shared <ChecklistGearButton>. Its one string is routed through next-intl (`title={t('table.editKpiCards')}`), imports are only `@/components/ui/checklist-gear-button` / `checklist-order` + next-intl + lucide. The comment's phrase \"the filter domain's icon\" is the UI sense of \"domain\", not compliance vocabulary."
  },
+ "src/components/ui/filter/filter-chip.tsx": {
+  "classification": "GENERIC",
+  "derivation": "audited",
+  "reason": "One filter of a list, drawn to be read and not changed: an icon, a name and a value, all three handed in by the caller, in the frame `filter-list.tsx` shares with it. No copy of its own, no storage key, no brand token used as text and no domain import; the only import is the `ElementType` type from react."
+ },
  "src/components/ui/filter/filter-context.tsx": {
   "classification": "GENERIC",
   "derivation": "audited",

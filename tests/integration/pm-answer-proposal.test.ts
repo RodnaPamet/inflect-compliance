@@ -40,6 +40,7 @@ import { approveAgentProposal, createAgentProposal, getAgentProposal, MODULE_PRO
 import { createApiKey } from '@/app-layer/usecases/api-keys';
 import { makeProposedAnswer, PM_ANSWER_INVALID, PM_ANSWER_SOURCE_CHANGED, PM_NOT_AN_OPEN_QUESTION } from '@/app-layer/usecases/pm/answer-proposal';
 import { listAgentWorkItemComments } from '@/app-layer/usecases/pm/agent-reads';
+import { recordsSeen, sourcesThatStand } from '@/app-layer/usecases/pm/answer-sources';
 import { deletePage } from '@/app-layer/usecases/pm/page';
 import { setProjectArchived } from '@/app-layer/usecases/pm/project';
 import { decideSuggestion, getSuggestions } from '@/app-layer/usecases/pm/suggestions';
@@ -48,6 +49,7 @@ import { clearWorkItemAnswer, markWorkItemAnswer } from '@/app-layer/usecases/pm
 import { addComment, deleteComment, editComment, listComments } from '@/app-layer/usecases/pm/work-item-collab';
 import { addQuestionType } from '@/app-layer/usecases/pm/work-item-type';
 import { listWorkflowStates } from '@/app-layer/usecases/pm/workflow-state';
+import { runInTenantContext } from '@/lib/db-context';
 import { getPermissionsForRole, withModuleRoles } from '@/lib/permissions';
 import { AnswerShown, AnswerStored, type AnswerProposal, type AnswerRequestItem, type AnswerShownTo, type AnswerSourceModel } from '@/lib/pm/answer/types';
 import { itemTextPlainText } from '@/lib/pm/item-text';
@@ -383,6 +385,17 @@ describeFn('an answer an agent drafts, with what it rests on', () => {
             await approveAgentProposal(adam(), await propose(key, [from('WorkItem', passing, RULE), rule()]));
             await deleteWorkItem(olive(), passing);
             expect((await listComments(olive(), id)).items[0]!.drafted).toMatchObject({ unseen: 1, records: [{ title: 'Refund rules' }] });
+        });
+
+        it('is named only what they may open, though every source is checked for them', async () => {
+            const changed = from('WorkItem', ids.rule!, 'Refunds are paid within 30 days.');
+            const sources = [rule(), talk(), hidden(), changed];
+            const reader = adam({ sees: [world.one] });
+            const [seen, stands] = await runInTenantContext(reader, async (db) => [await recordsSeen(db, reader, sources), await sourcesThatStand(db, reader, sources)] as const);
+            // The item, and the comment on it, are one record; the item in the other project is none.
+            expect([...seen.values()].map((r) => r.title)).toEqual(['Refund rules', 'Refund rules']);
+            expect(JSON.stringify([...seen])).not.toContain(ids.hidden!);
+            expect([...stands]).toEqual(sources.slice(0, 3));
         });
     });
 

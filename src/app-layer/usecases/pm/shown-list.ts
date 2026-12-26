@@ -101,7 +101,7 @@ const WHY: Readonly<Record<WhyUnclear, string>> = {
     SEVERAL: 'More than one has this name.',
     ONE_PROJECT: 'Only the page of one project can be filtered, sorted or grouped by this. Name that project too.',
     NO_FILTER: 'There is nothing of this kind to filter by.',
-    PRESENCE_ONLY: 'This field is only filtered by whether it has a value: any or none.',
+    PRESENCE_ONLY: 'This field is only filtered by any or none, for whether it has a value.',
     ONE_VALUE: 'This field is filtered by one value at a time.',
     NOT_BY_THIS: 'The list is not sorted or grouped by this field.',
 };

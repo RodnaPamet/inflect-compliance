@@ -216,7 +216,7 @@ describe('3. a proposing tool behind a skill', () => {
         expect(isProposeTool(TOOL)).toBe(false);
         expect(names(allToolDefinitions())).not.toContain(TOOL);
         expect(omitted(['PM'])).toEqual([{ name: TOOL, reason: 'SKILL_NOT_EVALUATED' }]);
-        expect(emptyCatalogueMessage('tool_runner', { omitted: omitted(['PM']), profileTools: [TOOL] })).toMatch(/skill[^]*\(pm_propose_comment\)/);
+        expect(emptyCatalogueMessage('tool_runner', { omitted: omitted(['PM']), profileTools: [TOOL] })).toContain(`the evaluation of the skill behind them, and none has yet (${TOOL})`);
     });
 
     it('is on none while the skill is not there at all', () => {
