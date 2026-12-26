@@ -30,12 +30,22 @@ from Excel hash alike.
 
 **Starting again is a replay.** A run that finds lines stored reads the source
 from the start, stores nothing up to the cursor, and must reach the same hash
-there before it writes one more.
+and the same line number there before it writes one more.
+
+**What a source must give.** Exactly its kind's cells, in line order, nothing in
+a column that was not mapped, and text trimmed and Unicode-normalised (NFC,
+`canonicalText`). Both passes ask it of every line. A source that breaks it stops
+the check, because that is our fault and not the client's file; while loading it
+means the source changed. The import of files (6b) uses `canonicalText`, and adds
+the check of a line's day against the stated period beside `lineProblem`: until
+then nothing checks it.
 
 **The database holds the states.** Triggers admit only the moves of the state
 machine, admit lines only while the dataset loads, and refuse every change of a
-line for every role. A CHECK holds what COMPLETE needs. `app_user` holds no
-UPDATE and no DELETE on the lines.
+line for every role. A CHECK holds that COMPLETE's counts and hashes agree. Those
+are what the import wrote of itself; that the lines are there is the seal's part,
+which adds up the table under the dataset's lock. `app_user` holds no UPDATE and
+no DELETE on the lines.
 
 This part has no screen, no job and no file reading: four routes (list, detail,
 lines, delete) under `/api/t/:slug/audits/datasets`, audit edition only.
@@ -68,6 +78,13 @@ lines, delete) under `/api/t/:slug/audits/datasets`, audit edition only.
   retention period can still delete the file. The dataset keeps its SHA-256.
 - **The same data found at the seal ends FAILED `SAME_AS_EXISTING`,** not
   REFUSED: refused means the check stored nothing.
+- **Clearing chooses the lines by an ordered read and deletes exactly those.** A
+  delete by a range of line numbers read the whole dataset at each step while
+  Postgres's statistics did not know it yet, as just after an import: 540 ms a
+  step instead of 11 at a million lines.
+- **The slow-query log prints no value** (`src/lib/prisma.ts`): an insert of
+  2,500 lines is slow enough to be logged, and its parameters are the client's
+  cells.
 - **A saved mapping is left out of the automatic audit trail**
   (`EXCLUDED_MODELS`): an update would record the client's own headers, and the
   trail goes on to the customer's SIEM.
