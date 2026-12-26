@@ -10474,6 +10474,7 @@
         "kind": {
           "accounts": "Accounts",
           "people": "People",
+          "firms": "Firms",
           "accountPeople": "People at accounts",
           "leads": "Leads",
           "deals": "Deals",
@@ -22882,6 +22883,11 @@
       "WORK_ITEM_TYPE_REVIEW_STEPS_SET": "Default review steps set for a work item type",
       "WORK_ITEM_TYPE_UPDATED": "Work item type updated",
       "LABEL_CREATED": "Label created",
+      "FIRM_CREATED": "Firm added",
+      "FIRM_RENAMED": "Firm renamed",
+      "FIRM_RETIRED": "Firm retired",
+      "FIRM_BROUGHT_BACK": "Firm brought back",
+      "FIRM_PERSON_CHANGED": "Firm of a person changed",
       "LABEL_UPDATED": "Label updated",
       "LABEL_DELETED": "Label deleted",
       "PROJECT_CREATED": "Project created",
@@ -23938,6 +23944,8 @@
       "project": "Project",
       "project_member": "Person in a project",
       "project_guest_invite": "Project of a guest's invitation",
+      "firm": "Firm",
+      "firm_member": "Person of a firm",
       "project_key_prefix": "Project key prefix",
       "project_key_sequence": "Project key sequence",
       "work_item_type": "Work item type",
@@ -40291,6 +40299,9 @@
           "loadingAria": "Loading the work item",
           "linkUrlPlaceholder": "https://",
           "waitingOnNobody": "Nobody",
+          "waitingOnFirm": "{name} (firm)",
+          "waitingOnRetiredFirm": "{name} (retired firm)",
+          "waitingOnFirmGuest": "Set and ended by the people of the workspace. Answer them in a comment.",
           "waitingOnClosed": "A closed item waits on nobody.",
           "addRecipientList": "Add a recipient list",
           "searchRecipientLists": "Search recipient lists…",
@@ -40571,6 +40582,11 @@
         "activity": {
           "commented": "commented",
           "stateChangedFromTo": "moved this from {from} to {to}",
+          "firmWaitBegan": "set this to wait on {name}",
+          "firmWaitMoved": "changed what this waits on from {from} to {to}",
+          "firmWaitEnded": "ended the wait on {name}",
+          "firmWaitToPerson": "ended the wait on {name} and named a person instead",
+          "firmWaitEndedToo": "{what}, which ended the wait on {name}",
           "automation": "Automation: {name}",
           "automationRuleGone": "a removed rule",
           "byAgent": "{agent} for {person} (without an approval)"
@@ -40620,7 +40636,8 @@
           "announcements": "Board announcements",
           "noCycle": "No cycle",
           "noMilestone": "No milestone",
-          "noWaitingOn": "Waiting on nobody"
+          "noWaitingOn": "Waiting on nobody",
+          "waitingOn": "Waiting on {name}"
         },
         "layout": {
           "label": "Layout",
@@ -41463,6 +41480,11 @@
             "body": "Whether people of other companies may be let into single projects, and the project roles they may get.",
             "open": "Manage guests"
           },
+          "firms": {
+            "title": "Firms",
+            "body": "The firms that guests and other people come from, which stand beside their names, and which a work item can wait on.",
+            "open": "Manage firms"
+          },
           "export": {
             "title": "Export everything",
             "body": "A copy of all the project data of this workspace, as files to download.",
@@ -41641,6 +41663,7 @@
           "files": "Files",
           "publicLinks": "Public links",
           "guests": "Guests",
+          "firms": "Firms",
           "electricalDesign": "Electrical design",
           "electricalEquipment": "Equipment library",
           "import": "Import",
@@ -44642,7 +44665,7 @@
         },
         "waiting": {
           "title": "Time waiting",
-          "about": "How long open work waited on a person, named in Waiting on or asked for a review, in working days.",
+          "about": "How long open work waited on a person or a firm, named in Waiting on, or on a person asked for a review, in working days.",
           "legend": {
             "waitingOn": "Waiting on",
             "review": "As a reviewer"
@@ -44656,7 +44679,7 @@
             "ownRow": "You see your own row. Other people's figures and the totals are shown to the module's owners and admins."
           },
           "aria": "Work waited on {name} for {days, number} working days, {review, number} of them as a reviewer.",
-          "caption": "Time waited on each person in the window, in working days",
+          "caption": "Time waited on each person and firm in the window, in working days",
           "nowCaption": "What waits now, the oldest first",
           "nowCut": "Only the oldest waits are listed.",
           "person": "Waited on",
@@ -44678,7 +44701,8 @@
           "days": "{days, plural, one {# day} other {# days}}",
           "former": "Former members",
           "unnamed": "A member with no name",
-          "deactivated": "{name} (deactivated)"
+          "deactivated": "{name} (deactivated)",
+          "firm": "{name} (firm)"
         },
         "forecast": {
           "title": "Forecast",
@@ -45760,6 +45784,8 @@
           "toAssigneeId": "To assignee",
           "fromUserId": "From person",
           "toUserId": "To person",
+          "fromFirmId": "From firm",
+          "toFirmId": "To firm",
           "added": "Labels added",
           "removed": "Labels removed",
           "fieldId": "Custom field",
@@ -48053,6 +48079,11 @@
           "email": "Email address",
           "emailHint": "The invitation opens only for whoever signs in with this address. Add a colleague under the people of the project instead.",
           "emailRequired": "Write the address of the person you invite.",
+          "firm": "Firm",
+          "firmHint": "Shown beside their name in every project. Type a new name to add a firm.",
+          "firmNone": "None said",
+          "firmCreate": "Add the firm “{name}”",
+          "firmFailed": "The firm was not added. Try again.",
           "level": "Project role",
           "submit": "Invite",
           "sent": "Invitation sent to {email}.",
@@ -48114,6 +48145,52 @@
           "offTitle": "Turn guests off?",
           "offBody": "Every guest stops seeing every project at once, and no invitation can be accepted. Nobody is removed: turned on again, each is where they were.",
           "turnOff": "Turn guests off"
+        }
+      },
+      "firms": {
+        "title": "Firms",
+        "description": "The firms that people of this workspace come from. All projects share them, and work can wait on one.",
+        "col": {
+          "name": "Firm",
+          "people": "People"
+        },
+        "retired": "Retired",
+        "empty": "No firms yet. Add one here, or while you invite a guest.",
+        "resource": "firm",
+        "resourcePlural": "firms",
+        "create": {
+          "action": "New firm",
+          "title": "New firm",
+          "submit": "Add"
+        },
+        "renameTitle": "Rename firm",
+        "renameSays": "The new name shows wherever the firm is named, on past work too.",
+        "retire": {
+          "action": "Retire",
+          "named": "Retire {name}",
+          "done": "{name} is retired. It is offered nowhere new, and work that waits on it goes on waiting."
+        },
+        "bringBack": {
+          "action": "Bring back",
+          "named": "Bring back {name}",
+          "done": "{name} can be chosen again."
+        },
+        "people": {
+          "action": "People",
+          "named": "People of {name}",
+          "title": "People of {name}",
+          "says": "Somebody is from one firm or from none. It changes nothing about what they see or may do.",
+          "none": "Nobody",
+          "someone": "Somebody without a name",
+          "guest": "{name} (guest)",
+          "andMore": "{names} and {count, number} more",
+          "takeOut": "Take out",
+          "takeOutNamed": "Take out {name}",
+          "add": "Add somebody",
+          "choose": "Choose a person",
+          "everybody": "Everybody here is from a firm already.",
+          "retiredSays": "This firm is retired, so nobody new can be from it.",
+          "finished": "Done"
         }
       }
     }

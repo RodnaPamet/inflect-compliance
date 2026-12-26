@@ -24,6 +24,8 @@ export interface OfferedPlace {
     readonly level: PmGuestLevel;
     /** Who offered it: asked again when the invitation is accepted. */
     readonly addedById: string;
+    /** The firm they were said to be from (8.4h). */
+    readonly firmId: string | null;
 }
 
 export interface WaitingInvite extends OfferedPlace {
@@ -62,21 +64,21 @@ export class GuestRepository {
             where: { tenantId: ctx.tenantId, projectId, invite: waiting(now) },
             orderBy: [{ createdAt: 'asc' }, { inviteId: 'asc' }],
             take: WAITING_TAKE,
-            select: { inviteId: true, projectId: true, guestLevel: true, addedById: true, invite: { select: { email: true, expiresAt: true } } },
+            select: { inviteId: true, projectId: true, guestLevel: true, addedById: true, firmId: true, invite: { select: { email: true, expiresAt: true } } },
         });
         return rows.flatMap(({ guestLevel, invite, ...r }) => (isPmGuestLevel(guestLevel) ? [{ ...r, level: guestLevel, email: invite.email, expiresAt: invite.expiresAt }] : []));
     }
 
-    /** What an invitation offers, whatever became of it: whoever asks has read the invitation. */
+    /** What an invitation offers, in the order it was offered, whatever became of it: whoever asks has read the invitation. */
     static async offeredBy(db: PrismaTx, ctx: Tenant, inviteId: string): Promise<OfferedPlace[]> {
-        const rows = await db.projectGuestInvite.findMany({ where: { tenantId: ctx.tenantId, inviteId }, orderBy: { projectId: 'asc' }, take: WAITING_TAKE, select: { inviteId: true, projectId: true, guestLevel: true, addedById: true } });
+        const rows = await db.projectGuestInvite.findMany({ where: { tenantId: ctx.tenantId, inviteId }, orderBy: [{ createdAt: 'asc' }, { projectId: 'asc' }], take: WAITING_TAKE, select: { inviteId: true, projectId: true, guestLevel: true, addedById: true, firmId: true } });
         return rows.flatMap(({ guestLevel, ...r }) => (isPmGuestLevel(guestLevel) ? [{ ...r, level: guestLevel }] : []));
     }
 
     /** Offer a project in an invitation, in place of what it offered there. */
-    static async offer(db: PrismaTx, ctx: Tenant, { inviteId, projectId, level: guestLevel, addedById }: OfferedPlace): Promise<void> {
+    static async offer(db: PrismaTx, ctx: Tenant, { inviteId, projectId, level: guestLevel, addedById, firmId }: OfferedPlace): Promise<void> {
         await GuestRepository.withdraw(db, ctx, inviteId, projectId);
-        await db.projectGuestInvite.create({ data: { tenantId: ctx.tenantId, inviteId, projectId, guestLevel, addedById } });
+        await db.projectGuestInvite.create({ data: { tenantId: ctx.tenantId, inviteId, projectId, guestLevel, addedById, firmId } });
     }
 
     /** Take one project out of an invitation, or all of them. How many. */
