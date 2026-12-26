@@ -3,6 +3,7 @@
 import { useCallback, type ReactNode } from 'react';
 import { usePathname } from 'next/navigation';
 import { signOut } from 'next-auth/react';
+import { useTranslations } from 'next-intl';
 import { SidebarContent } from '@/components/layout/SidebarNav';
 import { MobileNavDrawer } from '@/components/layout/MobileNavDrawer';
 import { AppShellFrame } from '@/components/layout/AppShellFrame';
@@ -131,6 +132,7 @@ export function AppShell({
     helpHref,
     children,
 }: AppShellProps) {
+    const t = useTranslations('common');
     const handleLogout = useCallback(async () => {
         await signOut({ callbackUrl: '/login' });
     }, []);
@@ -154,6 +156,7 @@ export function AppShell({
     return (
         <AppShellFrame
             fullBleed={isCanvasFullBleed}
+            skipToContentLabel={t('skipToContent')}
             sidebar={({ collapsed, onToggleCollapse }) => (
                 <SidebarCollapseProvider collapsed={collapsed}>
                     <Sidebar
