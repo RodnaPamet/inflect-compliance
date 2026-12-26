@@ -56,6 +56,8 @@ export const STATUS = {
 export const TYPE = { epic: '10000', task: '10001', bug: '10002', subtask: '10003' } as const;
 export const LINK = { blocks: '10000', cloners: '10001', duplicate: '10002', relates: '10003' } as const;
 export const FIELD = { sprint: 'customfield_10020', storyPoints: 'customfield_10016', startDate: 'customfield_10015' } as const;
+/** Custom fields an import does not bring: two that people fill in, and the backlog's rank, which Jira does. */
+export const LEFT_FIELD = { severity: 'customfield_10031', customer: 'customfield_10032', rank: 'customfield_10019' } as const;
 
 /** `JIRA_FIXTURE_ISSUES`: unset is 2,000; else a whole number from 200 to 50,000. */
 export function jiraFixtureSize(raw: string | undefined): number {
@@ -83,6 +85,8 @@ const refusedIssue = (i: number) => noTitle(i) || startAfterDue(i);
 const statusOf = (i: number) => (i % 5 === 0 ? STATUS.done : i % 5 === 1 ? STATUS.progress : i % 5 === 4 ? STATUS.wontDo : STATUS.todo);
 const commentCount = (i: number) => (i % 97 === 0 ? 25 : i % 4 === 0 ? 2 : 0);
 const hasAttachment = (i: number) => i % 200 === 0;
+const storyPointsOf = (i: number) => (i % 2 === 1 ? i % 8 : i % 10 === 0 ? 2.5 : null);
+const estimateSecondsOf = (i: number) => (i % 3 === 0 ? 3_600 * ((i % 8) + 1) : null);
 /** The blocks chain ALP-1 → ALP-2 → … → ALP-31, and ALP-31 → ALP-1 closing it. */
 const CHAIN = 31;
 
@@ -99,7 +103,17 @@ export function expectedJira(n: number) {
     let worklogs = 0;
     let votes = 0;
     let changes = 0;
+    /** What the import does not bring, however the mapping is made. */
+    const left = { reporters: n, watchers: 0, affectedVersions: 0, environments: 0, severity: 0, customer: 0 };
+    /** Written issues with an estimate, on a team that has no unit for it. */
+    let estimates = 0;
     for (let i = 1; i <= n; i++) {
+        if (i % 5 === 0) left.watchers += 2;
+        if (i % 20 === 0) left.affectedVersions++;
+        if (i % 25 === 0) left.environments++;
+        if (i % 4 === 0) left.severity++;
+        if (i % 30 === 0) left.customer++;
+        if (!refusedIssue(i) && (storyPointsOf(i) !== null || estimateSecondsOf(i) !== null)) estimates++;
         if (noTitle(i)) titleMissing++;
         else if (startAfterDue(i)) startAfter++;
         if (refusedIssue(i)) refused++;
@@ -146,6 +160,8 @@ export function expectedJira(n: number) {
         worklogs,
         votes,
         changes,
+        left,
+        estimates,
         relations: { BLOCKS: blocks, RELATES: relates },
         linkRefused: { LINK_END_NOT_IMPORTED: linkEndRefused, WOULD_CYCLE: wouldCycle, LINK_OUTSIDE_IMPORT: 1 },
         /** Cloners links when the mapping ignores them. */
@@ -279,13 +295,19 @@ export function buildJiraSite(n: number, options: { seed?: number; emails?: read
             created,
             resolutiondate: status.statusCategory.key === 'done' ? iso(BASE, i + 48) : null,
             statuscategorychangedate: iso(BASE, i + 24),
-            timeoriginalestimate: i % 3 === 0 ? 3_600 * ((i % 8) + 1) : null,
+            timeoriginalestimate: estimateSecondsOf(i),
             worklog: { total: i % 13 === 0 ? 2 : 0 },
             votes: { votes: i % 17 === 0 ? 1 : 0 },
             issuelinks: links.get(i) ?? [],
             attachment: hasAttachment(i) ? [{ id: `3${i}`, filename: `notes ${i}.txt`, size: 0, mimeType: 'text/plain', created }] : [],
             [FIELD.sprint]: i % 2 === 0 ? [sprintOld, sprintFuture] : i % 3 === 0 ? [sprintOld] : null,
-            [FIELD.storyPoints]: i % 2 === 1 ? i % 8 : i % 10 === 0 ? 2.5 : null,
+            [FIELD.storyPoints]: storyPointsOf(i),
+            watches: { watchCount: i % 5 === 0 ? 2 : 0, isWatching: false },
+            versions: i % 20 === 0 ? [versions[0]] : [],
+            environment: i % 25 === 0 ? { version: 1, type: 'doc', content: [para(text('The harbour pump'))] } : null,
+            [LEFT_FIELD.severity]: i % 4 === 0 ? { id: '10200', value: 'Major' } : null,
+            [LEFT_FIELD.customer]: i % 30 === 0 ? 'Harbour Ltd' : '',
+            [LEFT_FIELD.rank]: `0|i${String(i).padStart(5, '0')}:`,
             [FIELD.startDate]: start,
         };
         if (hasAttachment(i)) {
@@ -326,6 +348,9 @@ export function buildJiraSite(n: number, options: { seed?: number; emails?: read
             { id: FIELD.sprint, name: 'Sprint', custom: true, schema: { custom: 'com.pyxis.greenhopper.jira:gh-sprint', type: 'array' } },
             { id: FIELD.storyPoints, name: 'Story point estimate', custom: true, schema: { custom: 'com.atlassian.jira.plugin.system.customfieldtypes:jsw-story-points', type: 'number' } },
             { id: FIELD.startDate, name: 'Start date', custom: true, schema: { custom: 'com.atlassian.jira.plugin.system.customfieldtypes:datepicker', type: 'date' } },
+            { id: LEFT_FIELD.severity, name: 'Severity', custom: true, schema: { custom: 'com.atlassian.jira.plugin.system.customfieldtypes:select', type: 'option' } },
+            { id: LEFT_FIELD.customer, name: 'Customer', custom: true, schema: { custom: 'com.atlassian.jira.plugin.system.customfieldtypes:textfield', type: 'string' } },
+            { id: LEFT_FIELD.rank, name: 'Rank', custom: true, schema: { custom: 'com.pyxis.greenhopper.jira:gh-lexo-rank', type: 'any' } },
         ],
         versions,
         people,
