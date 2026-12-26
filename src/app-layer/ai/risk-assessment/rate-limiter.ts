@@ -39,9 +39,24 @@ const USER_PER_MINUTE_LIMIT = parseInt(env.AI_RISK_USER_RPM ?? '5', 10);
 const ONE_DAY_SECONDS = 24 * 60 * 60;
 const ONE_MINUTE_SECONDS = 60;
 
+/**
+ * One daily number and one per-minute number. Every AI feature shares
+ * `SHARED_BUDGET`. A caller with a budget of its own counts apart from it, under
+ * its own name, so neither uses up the other's.
+ */
+export interface AiBudget {
+    /** Part of the counters' keys, so it is never renamed. The shared one has none. */
+    readonly name: string | null;
+    readonly daily: number;
+    readonly perMinute: number;
+}
+
+const SHARED_BUDGET: AiBudget = { name: null, daily: TENANT_DAILY_QUOTA, perMinute: USER_PER_MINUTE_LIMIT };
+
 const KEY_PREFIX = 'airl';
-const tenantKey = (tenantId: string) => `${KEY_PREFIX}:tenant-daily:${tenantId}`;
-const userKey = (tenantId: string, userId: string) => `${KEY_PREFIX}:user-rpm:${tenantId}:${userId}`;
+const scopeOf = ({ name }: AiBudget) => (name === null ? KEY_PREFIX : `${KEY_PREFIX}:${name}`);
+const tenantKey = (tenantId: string, budget = SHARED_BUDGET) => `${scopeOf(budget)}:tenant-daily:${tenantId}`;
+const userKey = (tenantId: string, userId: string, budget = SHARED_BUDGET) => `${scopeOf(budget)}:user-rpm:${tenantId}:${userId}`;
 
 // ─── In-Memory Fallback Store ───
 //
@@ -130,20 +145,20 @@ async function incr(key: string, windowSeconds: number): Promise<void> {
  *
  * Call this BEFORE generating suggestions.
  */
-export async function checkRateLimit(tenantId: string, userId: string): Promise<void> {
+export async function checkRateLimit(tenantId: string, userId: string, budget: AiBudget = SHARED_BUDGET): Promise<void> {
     // 1. Tenant daily quota
-    const tenant = await peek(tenantKey(tenantId));
-    if (tenant.count >= TENANT_DAILY_QUOTA) {
+    const tenant = await peek(tenantKey(tenantId, budget));
+    if (tenant.count >= budget.daily) {
         const resetIn = Math.max(1, Math.ceil(tenant.ttlMs / 1000 / 60));
         throw rateLimited(
-            `AI assessment daily limit reached (${TENANT_DAILY_QUOTA}/day). Resets in ~${resetIn} minutes.`,
-            { reason: 'AI_DAILY_LIMIT_REACHED', limit: TENANT_DAILY_QUOTA, resetInMinutes: resetIn },
+            `AI assessment daily limit reached (${budget.daily}/day). Resets in ~${resetIn} minutes.`,
+            { reason: 'AI_DAILY_LIMIT_REACHED', limit: budget.daily, resetInMinutes: resetIn },
         );
     }
 
     // 2. User per-minute burst limit
-    const user = await peek(userKey(tenantId, userId));
-    if (user.count >= USER_PER_MINUTE_LIMIT) {
+    const user = await peek(userKey(tenantId, userId, budget));
+    if (user.count >= budget.perMinute) {
         throw rateLimited(
             `Too many AI assessment requests. Please wait a moment before trying again.`,
             { reason: 'AI_TOO_MANY_REQUESTS' },
@@ -155,9 +170,9 @@ export async function checkRateLimit(tenantId: string, userId: string): Promise<
  * Record a successful generation (increment counters).
  * Call this AFTER a successful generation.
  */
-export async function recordGeneration(tenantId: string, userId: string): Promise<void> {
-    await incr(tenantKey(tenantId), ONE_DAY_SECONDS);
-    await incr(userKey(tenantId, userId), ONE_MINUTE_SECONDS);
+export async function recordGeneration(tenantId: string, userId: string, budget: AiBudget = SHARED_BUDGET): Promise<void> {
+    await incr(tenantKey(tenantId, budget), ONE_DAY_SECONDS);
+    await incr(userKey(tenantId, userId, budget), ONE_MINUTE_SECONDS);
 }
 
 /**
