@@ -146,6 +146,7 @@
                 "docs/user/guide/projects/work-item-detail.md",
                 "docs/user/guide/projects/projects.md",
                 "docs/user/guide/projects/project-detail.md",
+                "docs/user/guide/projects/project-people.md",
                 "docs/user/guide/projects/project-status.md",
                 "docs/user/guide/projects/status-reports.md",
                 "docs/user/guide/projects/status-report.md",
@@ -227,6 +228,14 @@
             "docs": [
                 "docs/user/how-to/projects/move-from-jira.md",
                 "docs/user/how-to/projects/move-from-linear.md",
+                "docs/user/how-to/projects/move-from-asana-or-a-csv-file.md"
+            ]
+        },
+        {
+            "group": "How-to guides",
+            "label": "Work in {{ui:modules.names.PM}}",
+            "docs": [
+                "docs/user/how-to/projects/make-a-project-private.md",
                 "docs/user/how-to/projects/"
             ]
         }

@@ -138,9 +138,15 @@ model Project {
   isSample        Boolean   @default(false)
   /// 8.4b: only its people (`ProjectMember`) and the module's Owners see it.
   /// Read in one place, `ProjectAccessRepository.accessOf`, by the partial
-  /// index `Project_private`. NOTHING WRITES IT before 8.4d: a release that
-  /// does not know the column shows every project.
+  /// index `Project_private`, and written there alone, by whoever may
+  /// (`usecases/pm/project-access.ts`, 8.4d). A release before 8.4b does not know
+  /// the column and shows every project.
   isPrivate       Boolean   @default(false)
+  /// 8.4d: when somebody last lost sight of the project, until the job
+  /// `pm-access-cleanup` has taken every person who cannot see it off its
+  /// records. NULL is "nothing to do"; the partial index
+  /// `Project_access_cleanup` holds the others alone.
+  accessCleanupAskedAt DateTime?
   version         Int       @default(1)
   archivedAt      DateTime?
   deletedAt       DateTime?
@@ -213,7 +219,8 @@ model Project {
 /// private they and the module's Owners are the only ones who see it; what they may
 /// do there is their role in the module. It leaves with the membership
 /// (`member-removal.ts`) and with the project. No level per person yet: 8.4f adds it
-/// for guests, once question 37 is answered. Nothing writes a row before 8.4d.
+/// for guests, once question 37 is answered. Opening a project takes its people out
+/// (8.4d), so that who sees it is chosen anew if it is made private again.
 model ProjectMember {
   tenantId  String
   projectId String

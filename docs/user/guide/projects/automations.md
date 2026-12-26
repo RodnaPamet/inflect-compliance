@@ -40,7 +40,7 @@ Each rule with what starts it, what it does, its project, who made it, its statu
 
 **Make a rule.** Click **{{ui:modules.pm.automations.newRule}}** and fill in:
 
-1. **{{ui:modules.pm.automations.builder.name}}** and, if the rule is for one project only, **{{ui:modules.pm.automations.builder.scope}}**. The project cannot be changed later.
+1. **{{ui:modules.pm.automations.builder.name}}** and, if the rule is for one project only, **{{ui:modules.pm.automations.builder.scope}}**. The project cannot be changed later. A rule of the whole workspace does not hear what happens in a private project, so make such a rule for that project.
 2. **{{ui:modules.pm.automations.builder.when}}:** what starts it. That can be a change, a date such as two days before an item is due, or a schedule such as every Monday. **{{ui:modules.pm.automations.builder.filter}}** narrows it.
 3. **{{ui:modules.pm.automations.builder.if}}:** what must be true of the work item, chosen like the filters of a list.
 4. **{{ui:modules.pm.automations.builder.then}}:** one action.
