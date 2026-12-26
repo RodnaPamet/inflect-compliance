@@ -29,6 +29,7 @@ import { NextRequest } from 'next/server';
 
 import { deleteAuditRowsForTenants, deleteAuditRowsForUsers, deleteOrgAuditRowsForOrganizations } from '../helpers/audit-cleanup';
 import { prismaTestClient } from '../helpers/db';
+import { openAnswerTool } from '../helpers/pm-answer-cases';
 import { DB_AVAILABLE } from './db-helper';
 
 import { POST as askRoute } from '@/app/api/t/[tenantSlug]/assistant/ask/route';
@@ -158,7 +159,10 @@ const PM_READS = [...MCP_MODULE_READ_TOOL_NAMES.PM.filter((n) => !MCP_OWN_RECORD
 const NOT_PM = MCP_TOOL_NAMES.filter((name) => moduleOfMcpTool(name) !== 'PM');
 
 describeFn('who has the assistant, and what it reaches for them', () => {
+    // Every tool the module proposes with, the one behind a skill too.
+    let closeAnswerTool: () => void = () => undefined;
     beforeAll(async () => {
+        closeAnswerTool = openAnswerTool();
         Object.assign(process.env, ENV);
         delete process.env.ANTHROPIC_API_KEY;
         for (const who of EVERYBODY) {
@@ -198,6 +202,7 @@ describeFn('who has the assistant, and what it reaches for them', () => {
     });
 
     afterAll(async () => {
+        closeAnswerTool();
         for (const k of TOUCHED) {
             if (saved[k] === undefined) delete process.env[k];
             else process.env[k] = saved[k];

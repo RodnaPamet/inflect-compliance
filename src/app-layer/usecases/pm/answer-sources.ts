@@ -23,6 +23,7 @@ import { readProposedByAgents } from '@/app-layer/usecases/module-agent-proposal
 import { readModuleAgentNames } from '@/app-layer/usecases/module-agents';
 import type { PrismaTx } from '@/lib/db-context';
 import type { AnswerProposal, AnswerRecord, AnswerSource, AnswerSourceModel, DraftedAnswer } from '@/lib/pm/answer/types';
+import { searchableText } from '@/lib/pm/search/configuration';
 
 import { pmKnowledge } from './knowledge-sources';
 import { keyOf } from './work-item-shared';
@@ -57,22 +58,35 @@ export async function recordsSeen(db: PrismaTx, ctx: RequestContext, sources: re
     );
 }
 
+/** A comment of any length: the index leaves out one of a few words, and "2600 mm" is what a question about a width is answered from. */
+const COMMENTS = new Map<string, typeof KnowledgeTextRepository.itemComments | typeof KnowledgeTextRepository.pageComments>([
+    ['WorkItemComment', KnowledgeTextRepository.itemComments],
+    ['PageComment', KnowledgeTextRepository.pageComments],
+]);
+
 /**
- * Which of these sources still say their line, whoever may see them: a check,
- * whose answer is a yes or a no and never a text. A record that is deleted, and
- * a comment cut to a few words, says nothing.
+ * What each source's record says now, by source, whoever may see it: the text an
+ * agent is given of it by any tool that reads it, without the people called in it.
+ * A deleted record is absent.
  */
-export async function sourcesThatStand(db: PrismaTx, ctx: RequestContext, sources: readonly AnswerSource[]): Promise<ReadonlySet<AnswerSource>> {
-    const texts = new Map(
-        (
-            await Promise.all(
-                pmKnowledge.sources.map(async ({ name, read }) => {
-                    const model = name as AnswerSourceModel;
-                    return [...(await read(db, ctx, idsOf(sources, model)))].map(([sourceId, { text }]) => [sourceKey({ sourceModel: model, sourceId }), text] as const);
-                }),
-            )
-        ).flat(),
+export async function sourceTexts(db: PrismaTx, ctx: RequestContext, sources: readonly SourceRef[]): Promise<ReadonlyMap<string, string>> {
+    const read = await Promise.all(
+        pmKnowledge.sources.map(async (source) => {
+            const model = source.name as AnswerSourceModel;
+            const ids = idsOf(sources, model);
+            const comments = COMMENTS.get(model);
+            const texts = comments
+                ? (await comments(db, ctx, ids)).map(({ id, body }) => [id, searchableText(body)] as const)
+                : [...(await source.read(db, ctx, ids))].map(([id, { text }]) => [id, text] as const);
+            return texts.map(([sourceId, text]) => [sourceKey({ sourceModel: model, sourceId }), text] as const);
+        }),
     );
+    return new Map(read.flat());
+}
+
+/** Which of these sources still say their line, whoever may see them: a check, whose answer is a yes or a no and never a text. */
+export async function sourcesThatStand(db: PrismaTx, ctx: RequestContext, sources: readonly AnswerSource[]): Promise<ReadonlySet<AnswerSource>> {
+    const texts = await sourceTexts(db, ctx, sources);
     return new Set(sources.filter((s) => saysLine(texts.get(sourceKey(s)) ?? '', s.line)));
 }
 

@@ -6,7 +6,7 @@
  * check instead, and the gate runs it again on the raw answer every time, as it
  * counts the phrases again. No model grades anything.
  *
- * Pure: the answer and what the case expects in, the faults out. No database,
+ * Pure: the answer, what the case expects and what the case gave the model in, the faults out. No database,
  * no clock and no `@/env`, because a verdict must be the same on every machine.
  */
 import type { z } from 'zod';
@@ -23,5 +23,6 @@ export interface ModuleAnswerCheck<Expected = unknown> {
     readonly name: string;
     /** What a case says beside the name; a case that says anything else is malformed. */
     readonly expected: z.ZodType<Expected>;
-    readonly run: (answer: string, expected: Expected) => AnswerCheckResult;
+    /** `input` is what the model was given, for a check that holds the answer to it. */
+    readonly run: (answer: string, expected: Expected, input: string) => AnswerCheckResult;
 }

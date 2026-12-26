@@ -40,9 +40,11 @@ An administrator does this once.
    `pm_search`, `pm_list_work_items`, `pm_get_work_item`,
    `pm_list_work_item_comments`, `pm_get_setup`, and the proposing tools
    `pm_propose_comment`, `pm_propose_work_item_change`, `pm_propose_work_item`
-   and `pm_propose_assignment`. `pm_propose_plan` proposes a whole plan of one
-   project ([below](#proposing-a-plan-of-a-project)); it can be granted once an
-   evaluation of the planning skill has passed, and is on no list before that.
+   and `pm_propose_assignment`. Two more can be granted once a model has passed
+   the evaluation of the skill behind them, and are on no list before that:
+   `pm_propose_plan` proposes a whole plan of one project
+   ([below](#proposing-a-plan-of-a-project)), and `pm_propose_answer` an answer to
+   a question with its sources ([below](#answering-a-question)).
 2. **Create an API key** under **Admin → API Keys**, bound to that agent. A key's
    agent is chosen when it is created and never changes. Give it the scopes
    `mcp:read` and `pm_work_items:read`; `mcp:propose` if it proposes changes;
@@ -140,6 +142,40 @@ For code, the usual end is a pull request in your own repository:
 
 The item stays open. Its assignee reviews the work and closes it, or hands it
 over again with what is missing, which starts a new session.
+
+### Answering a question
+
+A question is a work item whose type has an answer. `pm_propose_answer`, where the
+agent has it, drafts one, and takes only an answer that says what it rests on:
+
+```json
+{
+  "items": [
+    {
+      "workItem": "WEB-51",
+      "answer": "Exports are kept for 30 days.",
+      "sources": [
+        { "sourceModel": "WorkItemComment", "sourceId": "cmk…", "line": "We keep an export for 30 days, then it is deleted." }
+      ]
+    }
+  ]
+}
+```
+
+- A **source** is a work item (`WorkItem`: its title or description) or one comment
+  on a work item (`WorkItemComment`), by the `id` that `pm_get_work_item` or
+  `pm_list_work_item_comments` gave. Find them by words with `pm_search` and
+  `pm_list_work_items`. One to eight.
+- `line` is one line of that text, copied exactly, at most 300 characters. Inflect
+  looks it up in the record as it is now. A refusal names each source at fault by
+  its number, and nothing is queued until all of them stand.
+- What the agent knows itself is no source, nor is a comment an agent wrote, until a
+  person marked it as the answer.
+- **No source, no draft.** Finish with a `RESPONSE` that says no source was found and
+  where you looked.
+
+A person approves the draft, which posts it as a comment of theirs, and a person
+decides whether it is the answer.
 
 A proposal's outcome is not sent to the agent. Read the item again if you need to
 know whether a change was made.

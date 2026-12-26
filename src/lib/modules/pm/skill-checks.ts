@@ -12,7 +12,8 @@
  *   - `pm-no-plan`: the answer holds none, for a brief that calls for a question.
  *
  * A pass says that a plan is well formed and keeps to what was asked. Whether it
- * is a good plan is for the person who reads it.
+ * is a good plan is for the person who reads it. The checks of
+ * `pm-question-answering` stand beside this file (`./skill-check-answer.ts`).
  */
 import { z } from 'zod';
 
@@ -24,6 +25,8 @@ import { PlanStored, type PlanProposal } from '@/lib/pm/plan/types';
 import { ESTIMATE_UNITS, parseEstimate } from '@/lib/pm/work-items/estimate';
 
 import type { AnswerCheckResult, ModuleAnswerCheck } from '../skill-check-types';
+import { itemsIn } from './answer-json';
+import { PM_ANSWERING_CHECKS } from './skill-check-answer';
 
 const range = z.tuple([z.number().int().min(0), z.number().int().min(0)]);
 const names = z.array(z.string().min(1)).max(100);
@@ -55,43 +58,6 @@ type PlanExpectedValue = z.infer<typeof PlanExpected>;
 
 /** A Monday: a plan that names no start is laid out from here, so a verdict never moves with the clock. */
 const FROM = toEpochDay('2027-01-04');
-
-const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
-
-/** Every outermost JSON object of a text, in a code block or in the running text. */
-function jsonObjectsIn(text: string): Record<string, unknown>[] {
-    const found: Record<string, unknown>[] = [];
-    let depth = 0;
-    let start = 0;
-    let quoted = false;
-    for (let i = 0; i < text.length; i++) {
-        const c = text[i];
-        if (quoted) {
-            if (c === '\\') i++;
-            else if (c === '"') quoted = false;
-        } else if (c === '"') quoted = depth > 0;
-        else if (c === '{') {
-            if (depth++ === 0) start = i;
-        } else if (c === '}' && depth > 0 && --depth === 0) {
-            try {
-                const value: unknown = JSON.parse(text.slice(start, i + 1));
-                if (isRecord(value)) found.push(value);
-            } catch {
-                // Not JSON: prose may hold braces.
-            }
-        }
-    }
-    return found;
-}
-
-/** The plans an answer holds: each alone, or in the list of items the tool takes. */
-function plansIn(answer: string): unknown[] {
-    return jsonObjectsIn(answer).flatMap((value) => {
-        const { items } = value;
-        if (!Array.isArray(items)) return [];
-        return items.length > 0 && items.every((i) => isRecord(i) && Array.isArray(i.items)) ? items : [value];
-    });
-}
 
 const byName = (list: readonly string[]) => new Map(list.map((name) => [name, name]));
 const outside = (count: number, [least, most]: readonly [number, number]) => count < least || count > most;
@@ -165,7 +131,7 @@ function asStored(plan: PlanRequestItem, items: readonly DrawnItem[], layout: Ex
 }
 
 function checkPlan(answer: string, expected: PlanExpectedValue): AnswerCheckResult {
-    const plans = plansIn(answer);
+    const plans = itemsIn(answer, 'items');
     if (plans.length !== 1) return { faults: [plans.length === 0 ? 'it holds no plan written as one JSON object' : `it holds ${plans.length} plans, and one item is one plan`] };
     const read = PlanRequest.safeParse(plans[0]);
     if (!read.success) return { faults: read.error.issues.map((i) => `${i.path.join('.') || 'the plan'}: ${i.message}`) };
@@ -194,7 +160,7 @@ const plan: ModuleAnswerCheck<PlanExpectedValue> = { name: 'pm-plan', expected: 
 const noPlan: ModuleAnswerCheck<Record<string, never>> = {
     name: 'pm-no-plan',
     expected: z.object({}).strict() as z.ZodType<Record<string, never>>,
-    run: (answer) => ({ faults: plansIn(answer).length > 0 ? ['it holds a plan, and the brief called for a question first'] : [] }),
+    run: (answer) => ({ faults: itemsIn(answer, 'items').length > 0 ? ['it holds a plan, and the brief called for a question first'] : [] }),
 };
 
-export const PM_ANSWER_CHECKS: readonly ModuleAnswerCheck[] = [plan as unknown as ModuleAnswerCheck, noPlan as unknown as ModuleAnswerCheck];
+export const PM_ANSWER_CHECKS: readonly ModuleAnswerCheck[] = [plan as unknown as ModuleAnswerCheck, noPlan as unknown as ModuleAnswerCheck, ...PM_ANSWERING_CHECKS];

@@ -63,7 +63,7 @@ const SUITE = randomUUID().slice(0, 8);
 const A = `pm-prp-a-${SUITE}`;
 const B = `pm-prp-b-${SUITE}`;
 const TENANTS = [A, B];
-/** The module's proposing tools that are open: one behind a skill waits for its record (`pm-plan-tool.test.ts`). */
+/** The module's proposing tools that are open: one behind a skill waits for its record (`pm-plan-tool.test.ts`, `pm-answer-drafting.test.ts`). */
 const TOOLS = MCP_MODULE_PROPOSE_TOOL_NAMES.PM.filter(toolMounted);
 const PROPOSES = ['mcp:read', 'mcp:propose', 'pm:read', 'pm_work_items:read'];
 const savedFlag = process.env.MODULE_PREVIEW_PM_TENANTS;
