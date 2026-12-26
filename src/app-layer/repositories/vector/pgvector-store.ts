@@ -245,6 +245,45 @@ export function buildSearchQuery(
 }
 
 /**
+ * The chunks a write names, found by the unique key they are written under.
+ * Source, model and position are matched each on its own, so a call that names
+ * two sources may read a neighbour too; the exact key is matched in memory.
+ */
+export function buildChunkLookup(
+    ctx: RequestContext,
+    records: ReadonlyArray<Pick<VectorRecord, 'sourceModel' | 'sourceId' | 'chunkIndex'>>,
+): Prisma.Sql {
+    const distinct = <T>(values: T[]): T[] => [...new Set(values)];
+    return Prisma.sql`
+        SELECT c."id" AS "chunkId", c."sourceModel", c."sourceId", c."chunkIndex",
+               c."contentHash" AS "chunkHash", c."sourceModule", c."moduleScopeId"
+        FROM ${CHUNKS} c
+        WHERE c."tenantId" = ${ctx.tenantId}
+          AND c."sourceId" = ANY(${distinct(records.map((r) => r.sourceId))}::text[])
+          AND c."sourceModel" = ANY(${distinct(records.map((r) => r.sourceModel))}::text[])
+          AND c."chunkIndex" = ANY(${distinct(records.map((r) => r.chunkIndex))}::int[])`;
+}
+
+/**
+ * The hashes of the vectors those chunks have for one model.
+ *
+ * ASKED BY ITSELF, NEVER JOINED TO THE CHUNKS. While a table has grown and not
+ * been analysed since, the planner takes it to be empty, and then reading a
+ * tenant's vectors of a model looks as cheap as finding one by its key. Joined,
+ * that was one whole read of them for each chunk of the source: 2,400 passages
+ * of one source took 2.9 million row reads for every write. Alone, the wrong
+ * guess costs one read of them at most.
+ */
+export function buildStoredHashLookup(ctx: RequestContext, embeddingRevision: string, chunkIds: readonly string[]): Prisma.Sql {
+    return Prisma.sql`
+        SELECT e."chunkId", e."contentHash"
+        FROM ${TABLE} e
+        WHERE e."tenantId" = ${ctx.tenantId}
+          AND e."embeddingModel" = ${embeddingRevision}
+          AND e."chunkId" = ANY(${[...chunkIds]}::text[])`;
+}
+
+/**
  * Past this many vectors that a search may read, one whose indexed answer came
  * back short is NOT repeated exactly: the index's answer stands and the
  * shortfall is logged. Bounds the fallback's cost, so one search can never
@@ -340,11 +379,8 @@ export function createPgvectorStore(): VectorStoreBackend {
         // `void` cannot be deserialised by $queryRaw, hence $executeRaw.
         await tx.$executeRaw(Prisma.sql`SELECT pg_advisory_xact_lock_shared(${lockKey(ctx, embeddingRevision)})`);
 
-        // Each record's chunk, in this tenant, with whose it is and the hash of
-        // the vector it already has for this model (if any). Narrowed by source
-        // id and model first; the exact key is matched in memory.
-        const sourceIds = [...new Set(records.map((r) => r.sourceId))];
-        const sourceModels = [...new Set(records.map((r) => r.sourceModel))];
+        // Each record's chunk, in this tenant, with whose it is, and then the
+        // hash of the vector it already has for this model (if any).
         const chunks = await tx.$queryRaw<
             Array<{
                 chunkId: string;
@@ -354,17 +390,12 @@ export function createPgvectorStore(): VectorStoreBackend {
                 chunkHash: string;
                 sourceModule: GrantedModuleId | null;
                 moduleScopeId: string | null;
-                prior: string | null;
             }>
-        >(Prisma.sql`
-            SELECT c."id" AS "chunkId", c."sourceModel", c."sourceId", c."chunkIndex",
-                   c."contentHash" AS "chunkHash", c."sourceModule", c."moduleScopeId", e."contentHash" AS prior
-            FROM ${CHUNKS} c
-            LEFT JOIN ${TABLE} e
-              ON e."tenantId" = c."tenantId" AND e."chunkId" = c."id" AND e."embeddingModel" = ${embeddingRevision}
-            WHERE c."tenantId" = ${ctx.tenantId}
-              AND c."sourceId" = ANY(${sourceIds}::text[])
-              AND c."sourceModel" = ANY(${sourceModels}::text[])`);
+        >(buildChunkLookup(ctx, records));
+        const priors = await tx.$queryRaw<Array<{ chunkId: string; contentHash: string }>>(
+            buildStoredHashLookup(ctx, embeddingRevision, chunks.map((c) => c.chunkId)),
+        );
+        const priorOf = new Map(priors.map((p) => [p.chunkId, p.contentHash]));
         const byKey = new Map(chunks.map((c) => [chunkKeyOf({ ...c, chunkIndex: Number(c.chunkIndex) }), c]));
         const resolved = records.map((r) => {
             const chunk = byKey.get(chunkKeyOf(r));
@@ -386,8 +417,9 @@ export function createPgvectorStore(): VectorStoreBackend {
                     `${r.sourceModel} chunk ${r.chunkIndex} no longer holds the text this vector was computed from`,
                 );
             }
-            if (chunk.prior === null) outcome.inserted++;
-            else if (chunk.prior === r.contentHash) outcome.unchanged++;
+            const prior = priorOf.get(chunk.chunkId);
+            if (prior === undefined) outcome.inserted++;
+            else if (prior === r.contentHash) outcome.unchanged++;
             else outcome.updated++;
             return { record: r, chunk };
         });

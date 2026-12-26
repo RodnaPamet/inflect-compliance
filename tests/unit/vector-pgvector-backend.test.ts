@@ -32,7 +32,8 @@ jest.mock('@/lib/db/rls-middleware', () => ({
                 const sql = record(q);
                 if (sql.includes('pg_extension')) return [probe];
                 if (sql.includes('nextval')) return [{ seq: START_SEQ }];
-                if (sql.includes('LEFT JOIN')) return chunks;
+                if (sql.includes('AS "chunkHash"')) return chunks;
+                if (sql.includes('SELECT e."chunkId", e."contentHash"')) return chunks.filter((c) => c.prior !== null).map((c) => ({ chunkId: c.chunkId, contentHash: c.prior }));
                 return [];
             }),
             $executeRaw: jest.fn(async (q: Prisma.Sql) => {
@@ -331,9 +332,14 @@ describe('a vector belongs to a chunk of the caller’s tenant, and the backend 
     it('resolves the chunk in the caller’s tenant and inserts that chunk’s id, conflicting on (tenant, chunk, model)', async () => {
         const store = createPgvectorStore();
         await expect(store.upsert(CTX, [RECORD])).resolves.toEqual({ inserted: 1, updated: 0, unchanged: 0 });
-        const resolve = statements.find((s) => s.sql.includes('LEFT JOIN'));
+        const resolve = statements.find((s) => s.sql.includes('AS "chunkHash"'));
         expect(resolve?.sql).toMatch(/WHERE c\."tenantId" = \?/);
-        expect(resolve?.values[resolve.values.length - 3]).toBe(CTX.tenantId);
+        expect(resolve?.values).toEqual([CTX.tenantId, ['pv1'], ['PolicyVersion'], [0]]);
+        const stored = statements.find((s) => s.sql.includes('SELECT e."chunkId", e."contentHash"'));
+        expect(stored?.sql).toMatch(/WHERE e\."tenantId" = \?/);
+        expect(stored?.values).toEqual([CTX.tenantId, RECORD.embeddingRevision, ['chunk-1']]);
+        // Never one statement over both tables: a stale planner reads the vectors once for each chunk.
+        expect(statements.some((s) => s.sql.includes('LEFT JOIN'))).toBe(false);
         const insert = statements.find((s) => s.sql.includes('INSERT INTO'));
         expect(insert?.values).toContain('chunk-1');
         expect(insert?.sql).toMatch(/ON CONFLICT \("tenantId", "chunkId", "embeddingModel"\)/);
@@ -347,7 +353,7 @@ describe('a vector belongs to a chunk of the caller’s tenant, and the backend 
         expect(statements.some((s) => s.sql.includes('INSERT INTO'))).toBe(false);
         expect((err as Error).message).not.toContain('pv1');
         // The chunk's hash is read beside its id, in the same resolve.
-        const resolve = statements.find((s) => s.sql.includes('LEFT JOIN'));
+        const resolve = statements.find((s) => s.sql.includes('FROM "KnowledgeChunk" c'));
         expect(resolve?.sql).toMatch(/c\."contentHash" AS "chunkHash"/);
     });
 
