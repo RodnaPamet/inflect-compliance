@@ -15,6 +15,7 @@ import type { EmailDelivery } from '@prisma/client';
 import { useTranslations } from 'next-intl';
 import dynamic from 'next/dynamic';
 
+import { useIsGuest } from '@/components/guest/guest-view';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import { Button } from '@/components/ui/button';
 import { Combobox } from '@/components/ui/combobox';
@@ -38,18 +39,20 @@ export interface NotificationPreferencesViewProps {
 
 export function NotificationPreferencesView({ initial, calendarSync, linkedAccounts, back }: NotificationPreferencesViewProps) {
     const t = useTranslations('modules.pm.inbox');
+    const guest = useIsGuest();
     const { rows, loadFailed, saving, save } = useNotificationPreferences(initial);
 
     return (
-        <DashboardLayout header={{ title: t('preferences.title'), description: t('preferences.description'), ...(back ? { back } : {}) }} data-testid="pm-notification-preferences">
+        <DashboardLayout header={{ title: t('preferences.title'), description: t(guest ? 'preferences.descriptionForGuest' : 'preferences.description'), ...(back ? { back } : {}) }} data-testid="pm-notification-preferences">
             {loadFailed && (
                 <p role="alert" className="text-sm text-content-error">
                     {t('preferences.loadFailed')}
                 </p>
             )}
             <div className="space-y-tight text-sm text-content-muted">
-                <p>{t('preferences.digestHelp')}</p>
-                <p>{t('preferences.immediateHelp')}</p>
+                {/* A guest gets no digest (8.4g). */}
+                {!guest && <p>{t('preferences.digestHelp')}</p>}
+                <p>{t(guest ? 'preferences.immediateHelpForGuest' : 'preferences.immediateHelp')}</p>
             </div>
             {/*
               * Three columns are wider than a phone once the kinds have long names, so

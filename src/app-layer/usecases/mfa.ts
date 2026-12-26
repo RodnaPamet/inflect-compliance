@@ -234,7 +234,7 @@ export async function getUserMfaStatus(
         enrolledAt: enrollment?.createdAt ?? null,
         verifiedAt: enrollment?.verifiedAt ?? null,
         tenantMfaPolicy: policy,
-        // A Client is always held to REQUIRED (Infleqt Audit 2d).
+        // A Client and a guest of a project are always held to REQUIRED (`ALWAYS_ASKED_ROLES`).
         mfaRequired:
             effectiveMfaPolicy(policy, ctx.role) === 'REQUIRED' ||
             (sessionPrimaryTenantId === ctx.tenantId && everySignInOwesACode()),
