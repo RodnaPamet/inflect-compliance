@@ -36,8 +36,8 @@ export interface CommentMail {
 
 const NOTHING: CommentMail = { text: null, replyTo: new Map() };
 
-/** The comment's text, its mentions named as the workspace knows them now; null once it is deleted. */
-async function textOf(db: PrismaTx, ctx: RequestContext, workItemId: string, commentId: string): Promise<CommentEmailText | null> {
+/** The comment's text, its mentions named as the workspace knows them now, by their address only where `addresses` allows it; null once it is deleted. */
+async function textOf(db: PrismaTx, ctx: RequestContext, workItemId: string, commentId: string, addresses: boolean): Promise<CommentEmailText | null> {
     const comment = await CommentRepository.getWithBody(db, ctx, workItemId, commentId);
     const document = comment ? itemTextFromStored(comment.body, comment.bodyJson) : null;
     if (!document) return null;
@@ -48,7 +48,7 @@ async function textOf(db: PrismaTx, ctx: RequestContext, workItemId: string, com
     const agents = await readModuleAgentNames(db, ctx, agentIdsOf(document));
     const t = await workspaceTranslator(await readWorkspaceLocale(db, ctx.tenantId), 'modules.pm.emails.notice');
     return commentEmailText(document, {
-        person: (id) => contacts.get(id)?.name || contacts.get(id)?.email || t('commented.unknownPerson'),
+        person: (id) => contacts.get(id)?.name || (addresses && contacts.get(id)?.email) || t('commented.unknownPerson'),
         agent: (id) => agents.get(id) ?? t('commented.unknownAgent'),
     });
 }
@@ -88,7 +88,9 @@ async function replyAddressesInTx(db: PrismaTx, ctx: RequestContext, item: { id:
 /** What the emails of one comment carry to `userIds`, those who take it at once; nothing while closed, or once the comment is deleted. */
 export async function commentMailInTx(db: PrismaTx, ctx: RequestContext, item: { id: string; projectId: string }, commentId: string, userIds: readonly string[], now: Date = new Date()): Promise<CommentMail> {
     if (!isPmEmailCommentsOpen() || userIds.length === 0) return NOTHING;
-    const text = await textOf(db, ctx, item.id, commentId);
+    // One text for all of them: with a guest among them (8.4g), who is of another company, it holds nobody's address.
+    const forGuest = (await PmMemberRepository.viewersAmong(db, ctx, userIds)).some((v) => v.role === 'GUEST');
+    const text = await textOf(db, ctx, item.id, commentId, !forGuest);
     if (!text) return NOTHING;
     return { text, replyTo: await replyAddressesInTx(db, ctx, item, userIds, now) };
 }

@@ -17,6 +17,7 @@ import { useTranslations } from 'next-intl';
 import { useMemo, useRef, useState } from 'react';
 
 import { formatDateTime } from '@inflect/ui/lib/format-date';
+import { useIsGuest } from '@/components/guest/guest-view';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import { Button } from '@/components/ui/button';
 import { Combobox, type ComboboxOption } from '@/components/ui/combobox';
@@ -24,7 +25,7 @@ import { TextLink } from '@/components/ui/text-link';
 import { ToggleGroup } from '@/components/ui/toggle-group';
 import { useKeyboardShortcut } from '@/lib/hooks/use-keyboard-shortcut';
 import { INBOX_COUNT_CAP, INBOX_VIEWS, type InboxRowData, type InboxView as View } from '@/lib/modules/pm/inbox';
-import { PREFERENCE_TYPES, type PreferenceType } from '@/lib/modules/pm/notification-preferences';
+import { GUEST_PREFERENCE_TYPES, PREFERENCE_TYPES, type PreferenceType } from '@/lib/modules/pm/notification-preferences';
 import { localizedStockNotification } from '@/lib/notifications/stock-notifications';
 import { useTenantHref } from '@/lib/tenant-context-provider';
 
@@ -40,6 +41,7 @@ export function InboxView({ title, initialType }: { title: string; initialType: 
     const tBodies = useTranslations('notificationBodies');
     const router = useRouter();
     const pathname = usePathname();
+    const guest = useIsGuest();
     const tenantHref = useTenantHref();
     const [view, setView] = useState<View>('unread');
     const [type, setType] = useState<PreferenceType | null>(initialType);
@@ -54,7 +56,7 @@ export function InboxView({ title, initialType }: { title: string; initialType: 
     // A selection that left the view (Done, another tab) is no selection.
     const selected = rows[selectedIndex]?.row;
 
-    const kinds = useMemo<ComboboxOption[]>(() => [{ value: EVERY_KIND, label: t('kindFilter.all') }, ...PREFERENCE_TYPES.map((x) => ({ value: x, label: t(`types.${x}`) }))], [t]);
+    const kinds = useMemo<ComboboxOption[]>(() => [{ value: EVERY_KIND, label: t('kindFilter.all') }, ...PREFERENCE_TYPES.filter((x) => !guest || GUEST_PREFERENCE_TYPES.has(x)).map((x) => ({ value: x, label: t(`types.${x}`) }))], [t, guest]);
     const chooseKind = (next: PreferenceType | null) => {
         setType(next);
         setSelectedId(null);
