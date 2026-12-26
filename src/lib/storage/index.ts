@@ -266,7 +266,9 @@ const TENANT_KEY_REGEX = /^tenants\/([^/]+)\/(evidence|reports|exports|temp|gene
  * @throws Error if key doesn't match expected tenant prefix
  */
 export function assertTenantKey(pathKey: string, expectedTenantId: string): void {
-    if (!pathKey.startsWith(`tenants/${expectedTenantId}/`) && !pathKey.startsWith(`statutory/${expectedTenantId}/`)) {
+    const own = pathKey.startsWith(`tenants/${expectedTenantId}/`) || pathKey.startsWith(`statutory/${expectedTenantId}/`);
+    // The disk resolves `..`, so a key with one can carry the prefix and leave it.
+    if (!own || pathKey.split('/').includes('..')) {
         throw tenantIsolationViolation(`Tenant isolation violation: key "${pathKey}" does not belong to tenant "${expectedTenantId}"`);
     }
 }
