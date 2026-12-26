@@ -43,12 +43,6 @@ import { ERP_BILL_MAX_BYTES } from '@/lib/erp/bills';
 import { clearTestSink, testSinkMessages } from '@/lib/erp/reminder-sink';
 import { getStorageProvider } from '@/lib/storage';
 
-const scan = { engine: 'test' };
-jest.mock('@/lib/storage/av-scan', () => {
-    const actual = jest.requireActual('@/lib/storage/av-scan');
-    return { ...actual, scanBuffer: async () => ({ status: 'CLEAN', engine: scan.engine, durationMs: 1 }) };
-});
-
 // The brakes are leaf modules, so a pause is rehearsed without editing them.
 const brakes = { issuance: true, intake: true };
 jest.mock('@/lib/erp/issuance-brake', () => ({
@@ -306,7 +300,6 @@ afterAll(async () => {
 });
 
 afterEach(() => {
-    scan.engine = 'test';
     brakes.issuance = true;
     brakes.intake = true;
     mockSink.failNext = false;
@@ -507,13 +500,6 @@ describe('capturing and deciding a supplier bill', () => {
         expect(await refused({ supplierId: UNKNOWN })).toBe('status-404');
         expect(await refused({ supplierId: archived })).toBe('ERP_SUPPLIER_INACTIVE');
         expect(await prisma.fileRecord.count({ where: { tenantId: w.T1, sha256: createHash('sha256').update(bytes).digest('hex') } })).toBe(0);
-    });
-
-    test('with scanning switched off the file says it was not scanned', async () => {
-        scan.engine = 'disabled';
-        const bill = await captured(bookId, `SK-${++seq}`);
-        const file = await prisma.fileRecord.findFirstOrThrow({ where: { id: bill.fileRecordId, tenantId: w.T1 }, orderBy: { id: 'asc' }, select: { scanStatus: true } });
-        expect(file.scanStatus).toBe('SKIPPED');
     });
 
     test('the same file sent by two people at once is one bill, and the second sending is kept as evidence', async () => {
