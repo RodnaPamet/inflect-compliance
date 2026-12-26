@@ -31,6 +31,8 @@ export function useUndoDelete() {
             /** The DELETE's tenant-relative path, query included. */
             deletePath: string;
             message: string;
+            /** What a refusal says, where the page can say it better than the server's sentence; null for that sentence. */
+            refusal?: (err: unknown) => string | null;
             /** Other entries to revalidate once the delete is committed. */
             alsoRevalidate?: string[];
         }) => {
@@ -52,7 +54,7 @@ export function useUndoDelete() {
                 },
                 onError: (err) => {
                     void putBack().then(() => revalidate(input.path));
-                    toast.error(refusalText(err, t('failed')));
+                    toast.error(input.refusal?.(err) ?? refusalText(err, t('failed')));
                 },
             });
         },
