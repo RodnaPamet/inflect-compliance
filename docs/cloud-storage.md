@@ -26,8 +26,8 @@ A file is served as a stream that reads no faster than the client takes it and
 stops when the client leaves, so its size does not matter to memory. Work that
 has to hold a whole file (opening an archive, extracting text, adding a file to
 a ZIP) asks its size first and refuses or skips one over `MAX_IN_MEMORY_BYTES`
-(100 MB, `src/lib/storage/in-memory-limit.ts`), whatever the product's own upload
-limit is.
+(100 MB, `src/lib/storage/in-memory-limit.ts`), however large a file the product
+accepted.
 
 ### Large uploads
 
@@ -73,6 +73,33 @@ A person has at most three unfinished uploads and a workspace twenty, counting
 those that wait to be finished. One that nothing was sent to for 48 hours ends.
 The daily `data-lifecycle` job ends those, removes what ended uploads left at the
 store, and asks again for a sealed file whose job was lost.
+
+#### The page's half
+
+`src/lib/upload/any-size.ts` is what a page loads: a file one request can carry
+(`MAX_UPLOAD_FILE_BYTES`, 25 MB) goes the way it always did, and `sendInPieces`
+hands a larger one to `upload-queue.ts`, which loads only then. The queue belongs
+to the tab, not to a page, so a file goes on while the person works elsewhere.
+`UploadsHost` in the `(app)` layout shows `UploadsPanel` while there is a file;
+another frame mounts the same host with its own `uploadsPath`.
+
+`piece-transfer.ts` sends one file. It starts with one part at a time and takes up
+to three on a fast line, renews an address two minutes before it lapses, gives up
+a part that moved nothing for a minute, and tries a failure again after 1 to 30
+seconds for as long as it takes. It stops, and says why, only for what a person
+must deal with: an ended session, a refusal with the server's own sentence, a file
+that no longer reads, a store that refuses eight times in a row, or a network that
+lets our server through and not the store. A Web Lock keeps two tabs from sending
+one file. The browser remembers the ids it began and has not seen the end of, so a
+page opened later asks for them, and a page with none asks nothing.
+
+What takes a file of any size: evidence and its new versions, a control's, a
+task's, a risk's and an asset's evidence, and a document of an external NIS2
+assessment. A ZIP import, a ZIP for that assessment, a client's answer to a
+request, a firm's template, a photo and the CRM, ERP and project modules keep
+their own limits. `FILE_MAX_SIZE_BYTES` caps no upload from a page: it is read
+for the entries of an evidence ZIP, a SharePoint import, and a file an agent's
+code wrote that is proposed as evidence.
 
 When a person is erased, the uploads they had not finished are ended and their
 bytes removed. The row stays, without a sender, only while the store has not let

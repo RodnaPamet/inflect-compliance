@@ -4,6 +4,7 @@ import { getLocale, getTranslations } from 'next-intl/server';
 import { AppShell } from '@/components/layout/AppShell';
 import { ClientProviders } from '@/components/layout/ClientProviders';
 import { NavigationTracker } from '@/components/nav/NavigationTracker';
+import { UploadsHost } from '@/components/upload-panel/UploadsHost';
 import { isAiFeatureEnabled, isAIRiskEnabled } from '@/app-layer/ai/risk-assessment/feature-gate';
 import { AssistantLauncher } from '@/components/assistant/AssistantLauncher';
 import { AssistantTopBarButton } from '@/components/assistant/AssistantTopBarButton';
@@ -187,6 +188,7 @@ export default async function AppLayout({
             }
         >
             <NavigationTracker />
+            <UploadsHost uploadsPath={`/api/t/${tenantSlug}/uploads`} />
             {children}
         </AppShell>
         </ClientProviders>

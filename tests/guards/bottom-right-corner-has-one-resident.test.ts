@@ -78,6 +78,11 @@ const ALLOWED: Readonly<Record<string, string>> = {
         'the MOBILE drawer variant: a full-width bottom sheet at z-50. Transient, ' +
         'and above the launcher, so it covers rather than collides — the same ' +
         'relationship assistant-launcher.test.tsx asserts against a Sheet overlay',
+    'src/components/upload-panel/UploadsPanel.tsx':
+        'files being sent in pieces, only while there are some. From md up it sits ' +
+        'above the launcher (bottom-20), so both stay in reach; below md, where the ' +
+        'launcher is not rendered, it is a strip along the bottom edge. At z-[35], ' +
+        'over the launcher and under every dialog',
 };
 
 export interface BottomAnchored {

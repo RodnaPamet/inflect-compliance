@@ -102,6 +102,19 @@ describe.each(['local', 's3'] as const)('uploads in pieces, on the %s store', (s
             expect(await pieces(upload)).toBe(false);
         });
 
+        it('is kept until the date chosen beside it, by a person who may set one', async () => {
+            const ctx = await person();
+            const retentionUntil = '2031-05-01T00:00:00.000Z';
+            await finish(await sent(ctx, freshBytes(1000), { details: { title: 'Kept', retentionUntil } }));
+            const [evidence] = await evidenceNamed('Kept');
+            expect(evidence).toMatchObject({ retentionUntil: new Date(retentionUntil), retentionPolicy: 'FIXED_DATE' });
+
+            // The retention route takes `evidence.edit`, and so does this.
+            const uploader = { ...ctx, appPermissions: { ...ctx.appPermissions, evidence: { ...ctx.appPermissions.evidence, edit: false } } };
+            await expect(start(uploader, freshBytes(10), { details: { title: 'Not kept', retentionUntil } })).rejects.toMatchObject({ status: 403 });
+            await expect(start(uploader, freshBytes(10), { details: { title: 'Not kept' } })).resolves.toMatchObject({ status: 'OPEN' });
+        });
+
         it("is a control's evidence", async () => {
             const { id: controlId } = await control();
             const upload = await sent(await person(), freshBytes(1000), { purpose: 'CONTROL_EVIDENCE', targetId: controlId, details: { title: 'For the control' } });

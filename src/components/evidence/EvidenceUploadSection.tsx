@@ -15,21 +15,16 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { FileDropzone, type FileUploadEntry } from '@/components/ui/FileDropzone';
+import { FileDropzone, type FileUploadEntry, type FileUploadHandler } from '@/components/ui/FileDropzone';
 import { Button } from '@/components/ui/button';
 import { Download, ArrowUpRight } from '@inflect/ui/components/ui/icons/glyphs';
+import { goesInPieces, sendInPieces } from '@/lib/upload/any-size';
 import { uploadWithProgress } from '@/lib/upload/upload-with-progress';
-import { EVIDENCE_ACCEPT, EVIDENCE_MAX_FILE_MB, EVIDENCE_UPLOAD_HINT } from '@/lib/evidence-upload-limits';
+import { useUploadSaved } from '@/lib/upload/use-upload-saved';
+import { EVIDENCE_ACCEPT } from '@/lib/evidence-upload-limits';
 import { apiRefusalMessage } from '@/lib/api-error';
 import { normaliseHref } from '@/lib/security/safe-url';
 import { ShadedRow } from '@/components/ui/shaded-row';
-
-// Mirrors the evidence upload modal's accept list + hint copy so every
-// evidence surface advertises the same supported types + size cap.
-// The comment above used to say this mirrored the upload modal's list and
-// hint. It did — and saying so is not the same as sharing them.
-const EVIDENCE_HINT = EVIDENCE_UPLOAD_HINT;
-const MAX_FILE_MB = EVIDENCE_MAX_FILE_MB;
 
 /** Raw `Evidence` row as returned by the evidence-tab GET. */
 interface RawEvidence {
@@ -226,11 +221,20 @@ export function EvidenceUploadSection({
         void refetch();
     }, [refetch]);
 
-    const handleUpload = useCallback(
-        (
-            file: File,
-            ctx: { onProgress: (percent: number | null) => void; signal: AbortSignal },
-        ) => {
+    // A file sent in pieces arrives after its row has left the dropzone.
+    useUploadSaved(() => {
+        void refetch();
+        onUploaded?.();
+    });
+
+    const handleUpload = useCallback<FileUploadHandler>(
+        async (file, ctx) => {
+            if (goesInPieces(file)) {
+                await sendInPieces(`/api/t/${tenantSlug}/uploads`, file, linkField === 'controlId'
+                    ? { purpose: 'CONTROL_EVIDENCE', targetId: linkId }
+                    : { purpose: 'EVIDENCE_FILE', details: { [linkField]: linkId } });
+                return ctx.handOver();
+            }
             const fd = new FormData();
             fd.append('file', file);
             fd.append(linkField, linkId);
@@ -309,10 +313,10 @@ export function EvidenceUploadSection({
                     </label>
                     <FileDropzone
                         accept={EVIDENCE_ACCEPT}
-                        maxFileSizeMB={MAX_FILE_MB}
+                        maxFileSizeMB={null}
                         multiple
                         compact={compactDropzone}
-                        hint={EVIDENCE_HINT}
+                        hint={t('hint')}
                         onUpload={handleUpload}
                         onFileSettled={onFileSettled}
                         onAllSettled={onAllSettled}

@@ -427,7 +427,8 @@
       "uploading": "Uploading…",
       "uploaded": "Uploaded",
       "cancelled": "Cancelled",
-      "failed": "Failed"
+      "failed": "Failed",
+      "handedOver": "Sending. See Uploads."
     },
     "filePicker": {
       "choose": "Choose file",
@@ -3291,7 +3292,8 @@
       "usedByLabel": "Used by",
       "usedBySummary": "{controls} controls · {risks} risks · {assets} assets",
       "tagsLabel": "Tags",
-      "metaDescription": "Description"
+      "metaDescription": "Description",
+      "previewTooLarge": "This file is too large to show here. Download it to open it."
     },
     "edit": {
       "title": "Edit evidence",
@@ -3324,7 +3326,7 @@
       "controlsSearchPlaceholder": "Search controls…",
       "controlsEmpty": "No controls match",
       "replaceFileLabel": "Replace file",
-      "replaceFileDesc": "Upload a new file to replace the current one.",
+      "replaceFileDesc": "Upload a new file to replace the current one. Any size: large files can be paused and resumed.",
       "replacing": "Replacing…",
       "replaceFailed": "Failed to replace file",
       "replacedKeepEditing": "File replaced. Your other changes are not saved yet.",
@@ -3333,14 +3335,15 @@
       "tagsPlaceholder": "soc2, access-control, q3",
       "discardTitle": "Discard changes?",
       "discardConfirmLabel": "Discard changes",
-      "discardCancelLabel": "Keep editing"
+      "discardCancelLabel": "Keep editing",
+      "replaceSending": "The new file is on its way. Its progress is in Uploads, at the bottom of the page."
     },
     "upload": {
       "title": "Upload evidence",
       "descriptionModal": "Drag and drop one or more files — PDF, Office, CSV, image, JSON, or ZIP. Each file becomes its own evidence record.",
       "descriptionHeader": "Drag and drop one or more files (or click to browse). Files share the metadata you set below.",
       "filesLabel": "Files",
-      "dropHint": "PDF, Office, CSV, image, JSON, or ZIP — up to {mb} MB per file",
+      "dropHint": "PDF, Office, CSV, image, JSON, or ZIP. Any size: large files can be paused and resumed.",
       "or": "or",
       "importSharePoint": "Import from SharePoint",
       "titleLabel": "Title",
@@ -5515,7 +5518,7 @@
       "detailAbout": "Drop in every NIS2 document the client gave you: policies, procedures, registers, reports — one by one or as a ZIP. Each file is stored with this assessment and read in the background. A file that cannot be read says why.",
       "metaRead": "Read",
       "dropTitle": "Drop the client's NIS2 evidence here",
-      "dropHint": "PDF, Word, text or CSV, or a ZIP of them — up to {mb} MB per file. Select a whole folder's files at once, or drop it as one ZIP.",
+      "dropHint": "PDF, Word, text or CSV, of any size: large files can be paused and resumed. A ZIP of them can be up to {mb} MB. Select a whole folder's files at once, or drop it as one ZIP.",
       "readingCount": "{count, plural, one {# file is being read…} other {# files are being read…}}",
       "filesEmptyTitle": "No evidence yet",
       "filesEmptyDesc": "Drop the client's documents above.",
@@ -5596,7 +5599,8 @@
         "unpackingCount": "{count, plural, one {# archive is being unpacked…} other {# archives are being unpacked…}}",
         "queued": "{name} is being unpacked. Its documents appear below as they are taken.",
         "entryDuplicate": "already in the assessment"
-      }
+      },
+      "zipTooLarge": "A ZIP can be up to {mb} MB here. Split it, or send its files one by one."
     },
     "nis2Evaluation": {
       "about": "Claude reads the passages closest to each of the 116 gap questions and drafts a verdict, the gap and remediation steps, citing the passages it relied on. Every verdict is a draft until an assessor confirms it.",
@@ -18237,7 +18241,8 @@
       "uploading": "Uploading...",
       "linking": "Linking...",
       "uploadingAria": "Uploading evidence file",
-      "addTrigger": "Evidence"
+      "addTrigger": "Evidence",
+      "fileHint": "Any size. Large files can be paused and resumed."
     },
     "evidenceUpload": {
       "files": "Files",
@@ -18249,7 +18254,8 @@
       "failedLink": "Failed to link evidence",
       "downloadTitle": "Download {name}",
       "openTitle": "Open {name}",
-      "linkUrlLabel": "Link URL"
+      "linkUrlLabel": "Link URL",
+      "hint": "PDF, Office, CSV, image, JSON, or ZIP. Any size: large files can be paused and resumed."
     },
     "attachedEvidence": {
       "removed": "Evidence removed",
@@ -46651,5 +46657,56 @@
     "tooLarge": "This list is larger than one export holds, so nothing was exported. Choose an audit or a status to make it shorter.",
     "nothing": "No request is on the list as it is filtered.",
     "failed": "The export could not be made. Try again."
+  },
+  "uploads": {
+    "title": "Uploads",
+    "percent": "{percent}%",
+    "collapse": "Hide the list of uploads",
+    "expand": "Show the list of uploads",
+    "sentOf": "{sent} of {size}",
+    "progressOf": "Upload progress for {name}",
+    "actionOn": "{action}: {name}",
+    "announce": "{name}: {words}",
+    "pace": "{speed}/s, {left}",
+    "left": {
+      "moment": "less than a minute left",
+      "minutes": "about {count, plural, one {# minute} other {# minutes}} left",
+      "hours": "about {hours} h {minutes} min left"
+    },
+    "phase": {
+      "sending": "Sending",
+      "waiting": "Interrupted. It tries again by itself.",
+      "paused": "Paused",
+      "needs-file": "Not finished. Choose the same file to go on.",
+      "elsewhere": "Being sent in another tab.",
+      "finishing": "Finishing. The whole file has arrived, so you can close this page.",
+      "saved": "Saved",
+      "failed": "The file was not saved."
+    },
+    "duplicate": "This file was already there, so it was not added again.",
+    "problem": {
+      "SIGNED_OUT": "You have been signed out. Sign in again in another tab, then press Resume.",
+      "STORE_BLOCKED": "This network does not let the page reach the file storage. Try another network, then press Resume. Files up to {mb} MB do not need it.",
+      "STORE_REFUSES": "The file storage does not take the file at the moment. Press Resume to try again.",
+      "FILE_UNREADABLE": "The file can no longer be read. It was moved, changed or deleted. Choose it again.",
+      "OTHER_FILE": "That is not the same file. Its name, its size and the time it was last changed must match.",
+      "GONE": "This upload has ended. Send the file again.",
+      "REFUSED": "The server did not accept the file."
+    },
+    "action": {
+      "pause": "Pause",
+      "resume": "Resume",
+      "tryNow": "Try now",
+      "chooseFile": "Choose file",
+      "cancel": "Cancel",
+      "dismiss": "Dismiss"
+    },
+    "discard": {
+      "title": "Discard this upload?",
+      "body": "What has been sent of {name} is deleted.",
+      "confirm": "Discard upload",
+      "keep": "Keep it",
+      "failed": "The upload could not be cancelled. Try again."
+    }
   }
 }

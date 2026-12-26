@@ -23,6 +23,8 @@ export const EVIDENCE_UPLOAD_FIELDS = {
     owner: z.string().max(200).optional(),
     reviewCycle: z.enum(['MONTHLY', 'QUARTERLY', 'SEMI_ANNUALLY', 'ANNUALLY']).optional(),
     nextReviewDate: z.string().refine((d) => !Number.isNaN(Date.parse(d)), 'Invalid date').optional(),
+    // Set with the record, because the page that sent the file may be closed by then.
+    retentionUntil: z.string().datetime().optional(),
 };
 
 export const EvidenceFileDetailsSchema = z.object({ ...EVIDENCE_UPLOAD_FIELDS, controlIds: z.array(id).max(200).optional() }).strict();
