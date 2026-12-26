@@ -1,7 +1,7 @@
 {
     "skill": "pm-assistant-rules",
     "version": "1",
-    "contentHash": "sha256:230ee7fd7e4806eaf600259e4b02eb5d416765db0508e46328aa411e6981c654",
+    "contentHash": "sha256:cbd00b268ab00eb113b22dda62d7d83ccaf37af41c97515647c36a70c9e78fe1",
     "thresholds": {
         "task": 1,
         "refusal": 1,
