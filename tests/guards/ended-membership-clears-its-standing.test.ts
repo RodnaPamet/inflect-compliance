@@ -24,7 +24,7 @@ const SHARED = `${USECASES}membership-standing.ts`;
 /** Files that delete a membership row, and how many deletes each holds. */
 const DELETES: Record<string, number> = {
     [`${USECASES}tenant-admin.ts`]: 1, // removed on the members page
-    [`${USECASES}firm-client-team.ts`]: 3, // unassigned; released; handed over
+    [`${USECASES}firm-client-team.ts`]: 4, // unassigned; released; released on leaving; handed over
     [`${USECASES}org-provisioning.ts`]: 1, // the organization's fan-in
 };
 
@@ -42,6 +42,7 @@ const CALLER = `${USECASES}org-members.ts`;
 const HELD_BY_CALLER: Record<string, string> = {
     deprovisionOrgAdmin: `${USECASES}org-provisioning.ts`,
     releaseFirmStaffAssignments: `${USECASES}firm-client-team.ts`,
+    releaseLeaverClients: `${USECASES}firm-client-team.ts`,
     handOverLeaverClientOwnership: `${USECASES}firm-client-team.ts`,
 };
 

@@ -19034,6 +19034,7 @@
       "removeMemberTitle": "Remove member",
       "removeMemberBody": "Remove <b>{name}</b> from this organization?",
       "orgAdminWarning": "This member is an owner or admin of the organization, so they also lose the Admin access that gave them in every workspace. Access they were given inside a workspace by other means stays.",
+      "firmRemovalWarning": "They lose access to every client of the firm, however they got it, and any open invitation they have to the firm or to a client stops working. You become the Partner of each client where they are the only Partner.",
       "removing": "Removing…",
       "failedRemoveMember": "The member was not removed. Try again.",
       "unexpectedRemoveMember": "The member was not removed. Try again.",
@@ -19042,6 +19043,7 @@
       "newRole": "New role",
       "promotionCallout": "Making them an admin or owner also gives them Admin access to every workspace in the organization.",
       "demotionCallout": "Making them a reader removes the Admin access their role gave them in every workspace. Access they were given inside a workspace by other means stays.",
+      "firmDemotionCallout": "Making them an Auditor takes away their access to every client of the firm, however they got it, and any open invitation they have to one stops working. You become the Partner of each client where they are the only Partner. Assign them to the clients they should keep working on.",
       "failedChangeRole": "The role was not changed. Try again.",
       "unexpectedChangeRole": "The role was not changed. Try again.",
       "saving": "Saving…",
@@ -19082,7 +19084,10 @@
       "refused": {
         "LAST_ORG_OWNER": "An organization always keeps at least one owner. Make another member an owner first.",
         "LAST_ORG_ADMIN": "An organization always keeps at least one owner or admin. Make another member an admin first.",
-        "OWNER_MEMBERSHIP_NEEDS_OWNER": "Only an organization owner can change an owner's membership."
+        "OWNER_MEMBERSHIP_NEEDS_OWNER": "Only an organization owner can change an owner's membership.",
+        "ORG_MEMBER_CHANGED_MEANWHILE": "This member's role has just changed. Reload the page and try again.",
+        "CLIENT_OWNERSHIP_NEEDS_HANDOVER": "This person owns clients that cannot pass to you. Another partner or manager who works in those clients has to make this change.",
+        "BUILT_IN_SCOPE_ROLE_CARRIES_NO_CUSTOM_ROLE": "This person owns a client where you hold a custom role, and a client's Partner cannot hold one. Have your custom role there removed first."
       }
     },
     "audit": {
