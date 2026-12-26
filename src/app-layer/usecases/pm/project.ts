@@ -62,6 +62,15 @@ function toProjectDto<T extends { dueDate: Date | null }>(row: T): Omit<T, 'dueD
     return { ...row, dueDate: dateOnly(row.dueDate) };
 }
 
+/**
+ * The same for whoever asks. A guest (8.4f) is told neither the initiative a project
+ * stands under nor how its time is billed: goals and time are closed to them.
+ */
+function toProjectDtoFor<T extends { dueDate: Date | null; initiativeId: string | null; timeBillableByDefault: boolean }>(ctx: RequestContext, row: T) {
+    const project = toProjectDto(row);
+    return ctx.projectGuest ? { ...project, initiativeId: null, timeBillableByDefault: undefined } : project;
+}
+
 /** A request's `YYYY-MM-DD` as the date-only column's value; a non-date is a 400. */
 function parseProjectDueDate(raw: string | null): Date | null {
     if (raw === null) return null;
@@ -96,7 +105,7 @@ function checkedName(raw: string): string {
 
 export async function listProjects(ctx: RequestContext, opts: { teamId?: string; includeArchived?: boolean } = {}) {
     await assertCanReadWorkConfig(ctx);
-    return runInPmReadContext(ctx, async (db) => (await ProjectRepository.list(db, ctx, await visibleProjects(ctx, db), opts)).map(toProjectDto));
+    return runInPmReadContext(ctx, async (db) => (await ProjectRepository.list(db, ctx, await visibleProjects(ctx, db), opts)).map((p) => toProjectDtoFor(ctx, p)));
 }
 
 export async function getProject(ctx: RequestContext, projectId: string) {
@@ -104,7 +113,7 @@ export async function getProject(ctx: RequestContext, projectId: string) {
     return runInPmReadContext(ctx, async (db) => {
         const project = await ProjectRepository.getVisible(db, ctx, await visibleProjects(ctx, db), projectId);
         if (!project) throw notFound('Project not found');
-        return toProjectDto(project);
+        return toProjectDtoFor(ctx, project);
     });
 }
 

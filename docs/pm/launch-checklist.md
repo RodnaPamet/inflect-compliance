@@ -17,7 +17,7 @@ into "Today", in the same pull request as the work or in one of its own.
 What still stands between today and the launch:
 
 1. What the owner has still to decide in part 2: the price and the monthly limit first.
-2. Guests and selling, which are not built (part 3).
+2. Inviting guests, and selling, which are not built (part 3).
 3. Five checks that need a person: a restore, a screen reader, a walk in a browser,
    an outside penetration test, and one real run of each connection (parts 1 and 5).
 4. A second copy of uploaded files, and of the key that opens encrypted text.
@@ -69,7 +69,7 @@ Not decided yet. Guests and selling cannot be finished without the first.
 |---|---|---|
 | A project can be private to the people in it | `tests/integration/pm-project-canary.test.ts` | Built (8.4c, 8.4d). A project can be made private once every container runs the release before that one |
 | A roadmap or a page can be shown by a link that ends | `tests/integration/pm-public-links.test.ts` | Built (8.4e), and closed until the operator opens it (part 6) |
-| Guests from outside, in the projects they are named in and nowhere else | The permission table, `tests/integration/pm-permission-matrix.test.ts`, with guests in it | Not built |
+| Guests from outside, in the projects they are named in and nowhere else | The permission table, `tests/integration/pm-permission-matrix.test.ts`, with guests in it | Half. The role, its gates and the list of what a guest may open are built and tested (8.4f, [guests.md](guests.md)). Nobody can be invited yet |
 | A customer can read the offer, buy, pay, lose a seat and get money back | The offer's page; the Platform's billing tests with this module in them | The offer can be read (8.1a). Buying is not built |
 | One calendar connection for the whole product, not one of the module's own | [deployment.md](../deployment.md), "Calendar sync" | Not built |
 | A guide for every page | `tests/guards/pm-pages-have-guides.test.ts` | Yes. The organization's page "Modules and plans" has none |
