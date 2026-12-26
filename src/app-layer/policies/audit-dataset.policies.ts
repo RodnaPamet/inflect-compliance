@@ -1,0 +1,68 @@
+/**
+ * Who may read and remove the client data imported for an audit (Infleqt Audit
+ * 6a). A Client and an External auditor never reach it: their role is refused
+ * everywhere outside their own namespace.
+ *
+ * A PERSON ONLY, also to read: a key with `audits:read` holds `audits.view`, and
+ * would otherwise read a client's lines.
+ *
+ * A refusal about WHO acts is recorded; one about WHEN is not.
+ */
+import { appendAuditEntry } from '@/lib/audit';
+import { mayDoAuditFieldwork } from '@/lib/audit-fieldwork';
+import { ConflictError, forbidden } from '@/lib/errors/types';
+import { isRunningDataset } from '@/lib/audit-datasets/statuses';
+import type { RequestContext } from '../types';
+import { assertActingAsPerson } from './person-only.policies';
+
+async function recordDenial(ctx: RequestContext, datasetId: string, reason: string): Promise<void> {
+    await appendAuditEntry({
+        tenantId: ctx.tenantId,
+        userId: ctx.userId,
+        actorType: ctx.actorType ?? 'USER',
+        entity: 'AuditDataset',
+        entityId: datasetId,
+        action: 'AUTHZ_DENIED',
+        requestId: ctx.requestId,
+        detailsJson: { category: 'access', event: 'authz_denied', reason },
+        metadataJson: { role: ctx.role, reason },
+    }).catch(() => undefined);
+}
+
+export function assertCanReadDatasets(ctx: RequestContext): void {
+    if (ctx.appPermissions?.audits?.view !== true) {
+        throw forbidden('You do not have permission to view audits.', { reason: 'NO_AUDIT_VIEW' });
+    }
+    assertActingAsPerson(ctx, 'Work on client data');
+    if (ctx.actorType !== undefined && ctx.actorType !== 'USER') {
+        throw forbidden('Client data is read and removed by a signed-in person, not by a job.', { reason: 'NOT_A_PERSON' });
+    }
+}
+
+/** Removing an attempt is fieldwork. */
+export async function assertCanRemoveDatasets(ctx: RequestContext, datasetId: string): Promise<void> {
+    assertCanReadDatasets(ctx);
+    if (!mayDoAuditFieldwork(ctx)) {
+        await recordDenial(ctx, datasetId, 'NOT_FIELDWORK');
+        throw forbidden('Only someone doing fieldwork on audits can remove client data.', { reason: 'NOT_FIELDWORK' });
+    }
+}
+
+/**
+ * A complete dataset is a partner's or a manager's to delete, and only while its
+ * audit is not completed. A CANCELLED audit admits it on purpose: it accepts no
+ * change to itself, ever, and nothing deletes an audit, so its lines would
+ * otherwise count towards the workspace for as long as it exists.
+ */
+export async function assertCanRemoveThisDataset(ctx: RequestContext, dataset: { id: string; status: string }, auditStatus: string): Promise<void> {
+    if (dataset.status === 'COMPLETE' && ctx.appPermissions?.audits?.manage !== true) {
+        await recordDenial(ctx, dataset.id, 'NOT_AUDIT_MANAGER');
+        throw forbidden('Only a partner or a manager can delete imported client data.', { reason: 'NOT_AUDIT_MANAGER' });
+    }
+    if (auditStatus === 'COMPLETED') {
+        throw new ConflictError('This audit is completed, so its client data cannot be deleted. Reopen the audit first.', { reason: 'AUDIT_COMPLETED_READ_ONLY' });
+    }
+    if (isRunningDataset(dataset.status)) {
+        throw new ConflictError('This import is still running. Cancel it first.', { reason: 'DATASET_IS_RUNNING' });
+    }
+}

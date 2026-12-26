@@ -2436,6 +2436,20 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
             'Make a remediation task in this workspace for one confirmed gap of an external ' +
             'NIS2 assessment (#6290). Idempotent; createNis2ExternalGapTask asks the Admin tier again.',
     },
+    // Infleqt Audit 6a: the client data imported for an audit. A person only,
+    // and the audit edition only; the usecase refuses both.
+    {
+        path: new RegExp(`^${T}\\/audits\\/datasets(\\/[^/]+(\\/rows)?)?$`),
+        methods: ['GET'],
+        permission: 'audits.view',
+        note: 'List the client data imported for an audit, read one import, and page through the lines of a complete one.',
+    },
+    {
+        path: new RegExp(`^${T}\\/audits\\/datasets\\/[^/]+$`),
+        methods: ['DELETE'],
+        permission: 'audits.fieldwork',
+        note: 'Remove an attempt, or delete a complete dataset; the usecase asks audits.manage for the second and records a refusal.',
+    },
     // #6038 — evidence requests. Reading takes audits.view (drafts only for
     // fieldwork); the auditor side writes under audits.fieldwork, the client
     // side under evidence.upload. The usecase asks which side the caller is
