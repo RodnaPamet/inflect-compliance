@@ -58,6 +58,7 @@ page	admin/pm/electrical-design	-	REFUSE	REFUSE	REFUSE
 page	admin/pm/electrical-equipment	-	REFUSE	REFUSE	REFUSE
 page	admin/pm/export	-	REFUSE	REFUSE	REFUSE
 page	admin/pm/files	-	REFUSE	REFUSE	REFUSE
+page	admin/pm/firms	-	REFUSE	REFUSE	REFUSE
 page	admin/pm/guests	-	REFUSE	REFUSE	REFUSE
 page	admin/pm/import	-	REFUSE	REFUSE	REFUSE
 page	admin/pm/import/[importId]	-	REFUSE	REFUSE	REFUSE
@@ -1645,6 +1646,11 @@ api	pm/files/[attachmentId]	GET	REFUSE	REFUSE	REFUSE
 api	pm/files/[attachmentId]/allow	POST	REFUSE	REFUSE	REFUSE
 api	pm/files/[attachmentId]/content	GET	REFUSE	REFUSE	REFUSE
 api	pm/files/[attachmentId]/recheck	POST	REFUSE	REFUSE	REFUSE
+api	pm/firms	GET	REFUSE	REFUSE	REFUSE
+api	pm/firms	POST	REFUSE	REFUSE	REFUSE
+api	pm/firms/[firmId]	PATCH	REFUSE	REFUSE	REFUSE
+api	pm/firms/[firmId]/people/[userId]	PUT	REFUSE	REFUSE	REFUSE
+api	pm/firms/[firmId]/people/[userId]	DELETE	REFUSE	REFUSE	REFUSE
 api	pm/first-steps/close	POST	REFUSE	REFUSE	REFUSE
 api	pm/goals	GET	REFUSE	REFUSE	REFUSE
 api	pm/goals	POST	REFUSE	REFUSE	REFUSE

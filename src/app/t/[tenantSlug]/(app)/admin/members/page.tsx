@@ -105,6 +105,8 @@ interface Member {
     moduleRoles?: { module: string; role: string; version: number }[];
     /** How many projects a guest of projects is in (module map, 8.4g); on their rows alone. */
     guestProjects?: number;
+    /** The firm they are from (module map, 8.4h), where the workspace says one. */
+    firm?: string;
 }
 
 const LINES_OF_DEFENCE = ['FIRST', 'SECOND', 'THIRD'] as const;
@@ -886,6 +888,7 @@ export default function MembersAdminPage() {
                                 imageUrl={m.user.image}
                             />
                             <span className="text-sm font-medium text-content-emphasis">{m.user.name || '—'}</span>
+                            {m.firm && <span className="text-xs text-content-muted">{m.firm}</span>}
                         </div>
                     );
                 },
