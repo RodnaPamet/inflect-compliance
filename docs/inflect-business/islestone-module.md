@@ -6266,7 +6266,7 @@ What this repository already holds for each, from the research:
 | 8.4 Sharing and guests | Low | The module GUEST and a confined inflect role (decision 820), public read-only roadmap links. |
 | 8.5 Reach | Low | Module work; Bulgarian is already here. **Built (8.5, on a phone; below).** |
 | 8.6 Documentation | High | This repository's help and developer sites; the module's guides under `docs/user/guide/…` and its manifests. **Built (8.6a, the guides, the decision records and `PROVENANCE.md` in the repository; 8.6b, a guide for each page of the module; 8.6c, the guides for moving here; below).** |
-| 9 Launch | — | The module's general availability: the release flag removed (a reviewed change to `tenant-modules.ts`, D14) |
+| 9 Launch | — | The module's general availability: the release flag removed (a reviewed change to `tenant-modules.ts`, D14). What comes before it: [the launch checklist](../pm/launch-checklist.md) |
 
 As built (6.2a, the read tools; Islestone's ADR 0003 section 4: an agent's authority only
 narrows), 2026-12-25:
@@ -8535,6 +8535,16 @@ As built (H8, load, service levels and evidence), 2026-12-26:
 - **No read was found over its budget of database pages** but the two that were known.
 - **Not measured**: the built app, 100,000 items, how many customers the server carries. Nobody has said yet how
   many it must.
+
+As built (9.2, the launch checklist), 2026-12-26:
+
+- **[launch-checklist.md](../pm/launch-checklist.md)** is the owner's list: the server, the decisions, what must be built, the
+  gates, what only a person can check, the switches, the day itself, the first weeks, Islestone's own server. Each line
+  has who, how it is proved, and its state that day; "not checked" stands where nobody looked. It changes no flag.
+- **It was read against this map, the switches in [deployment.md](../deployment.md) and the tests**, not against the server,
+  GitHub or another company's account.
+- **`tests/guards/pm-pages-have-guides.test.ts`** holds that every page of the module, and each public form page, has a
+  guide that names it. All 76 did.
 
 ### Retirement of Islestone
 
