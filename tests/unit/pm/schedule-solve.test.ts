@@ -180,7 +180,7 @@ describe('what stays', () => {
 describe('what the engine refuses', () => {
     it('hands a loop on', () => {
         const input = { asOf: TODAY, calendars: [WEEK], items: [item('a', '11', '12'), item('b', '13', '14')], edges: edges('a>b', 'b>a') };
-        expect(solveSchedule({ schedule: input, constraints: [], movable: new Set() })).toEqual({ ok: false, error: 'CYCLE' });
+        expect(solveSchedule({ schedule: input, constraints: [], movable: new Set() })).toEqual({ ok: false, error: 'CYCLE', cycle: ['a', 'b'] });
     });
 });
 

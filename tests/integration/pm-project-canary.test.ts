@@ -574,9 +574,10 @@ describeFn('the canary: a project nobody asking may see', () => {
                 // Whoever is in it is told by the bell, as they are of the open one.
                 for (const [from, to] of [['owner', 'insider'], ['insider', 'owner']] as const) await addComment(w.as(from), ids.workItemId!, { body: w.telling(`${word} for one of its people`, w.users[to]) } as never);
             }
-            // The open project's plan, held back by the content check: its payload still names what its agent had read.
-            const { id: _id, ...plan } = await prisma.agentProposal.findUniqueOrThrow({ where: { id: w.shared.planProposalId! } });
-            await prisma.agentProposal.create({ data: { ...plan, status: 'QUARANTINED' } as never });
+            // The open project's plan and its new dates, held back by the content check: the payload still names what its agent had read.
+            for (const { id: _id, ...row } of await prisma.agentProposal.findMany({ where: { id: { in: [w.shared.planProposalId!, w.shared.scheduleChangeProposalId!] } } })) {
+                await prisma.agentProposal.create({ data: { ...row, status: 'QUARANTINED' } as never });
+            }
             // What the job does to the bells of whoever lost the project (row 7); the rest of it is not run (`PmCanaryWorld.makePrivate`).
             await finishBellsOfProject(w.as('owner'), w.marked.projectId!, [w.users.admin, w.users.member, w.users.viewer]);
         });
@@ -603,8 +604,8 @@ describeFn('the canary: a project nobody asking may see', () => {
 
         it('count without it, and leave it to whoever is in it to decide', async () => {
             const waiting = async (who: CanaryPerson) => countAgentProposalsAwaitingReview(asAdmin(who));
-            // Of each project a new item and a plan (the job's rows), a comment and a risk; and the open one's own plan.
-            expect([await waiting('owner'), await waiting('insider'), await waiting('admin'), await waiting('member')]).toEqual([9, 9, 5, 5]);
+            // Of each project a new item and a plan (the job's rows), a comment and a risk; and the open one's own plan and new dates.
+            expect([await waiting('owner'), await waiting('insider'), await waiting('admin'), await waiting('member')]).toEqual([10, 10, 6, 6]);
 
             const { commentProposalId, riskProposalId, runId } = w.marked as Record<string, string>;
             for (const who of ['admin', 'member'] as const) {
@@ -623,10 +624,13 @@ describeFn('the canary: a project nobody asking may see', () => {
             expect(await prisma.agentProposal.findUniqueOrThrow({ where: { id: commentProposalId! }, select: { status: true } })).toEqual({ status: 'REJECTED' });
         });
 
-        it('a plan of an open project does not name what its agent read in it', async () => {
+        it.each([
+            ['a plan', 'planProposalId'],
+            ['a change of dates', 'scheduleChangeProposalId'],
+        ] as const)('%s of an open project does not name what its agent read in this one', async (_what, proposal) => {
             const lines = async (who: CanaryPerson) => {
                 const ctx = asAdmin(who);
-                return JSON.stringify([...(await buildProposalDiffs(ctx, [await getAgentProposal(ctx, w.shared.planProposalId!)]))]);
+                return JSON.stringify([...(await buildProposalDiffs(ctx, [await getAgentProposal(ctx, w.shared[proposal]!)]))]);
             };
             for (const who of ['admin', 'member'] as const) expect(said(await lines(who), '')).toEqual({ marked: [], plain: true });
             for (const who of ['owner', 'insider'] as const) expect(said(await lines(who), '').marked.length).toBeGreaterThan(0);
