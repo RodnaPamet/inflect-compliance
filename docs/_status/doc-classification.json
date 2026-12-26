@@ -593,6 +593,9 @@
         "docs/pm/intake.md": {
             "class": "authoritative"
         },
+        "docs/pm/launch-checklist.md": {
+            "class": "living"
+        },
         "docs/pm/live-updates.md": {
             "class": "authoritative"
         },
