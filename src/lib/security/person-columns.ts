@@ -324,6 +324,13 @@ export const NOT_PERSON_COLUMNS: Readonly<Record<string, string>> = {
     'FileRecord.originalName': 'An uploaded file name.',
     'Nis2ExternalAssessmentFile.originalName': 'An uploaded file name (#6287).',
     'Nis2ExternalAssessmentArchive.originalName': 'An uploaded archive name (#6294).',
+    'AuditDataset.sourceFileName': 'The name of the client file a dataset was imported from (Infleqt Audit 6a).',
+    'AuditDataset.sheetName': 'The name of the sheet a dataset was imported from (Infleqt Audit 6a).',
+    'AuditDatasetStockRow.itemName': "A product's name in the client's file (Infleqt Audit 6a).",
+    'AuditDatasetMovementRow.itemName': "A product's name in the client's file (Infleqt Audit 6a).",
+    'AuditDatasetSalesRow.itemName': "A product's name in the client's file (Infleqt Audit 6a).",
+    'AuditDatasetCostRow.itemName': "A product's name in the client's file (Infleqt Audit 6a).",
+    'AuditDatasetPriceRow.itemName': "A product's name in the client's file (Infleqt Audit 6a).",
 };
 
 /** The person columns of one model, as a set; empty for a model with none. */

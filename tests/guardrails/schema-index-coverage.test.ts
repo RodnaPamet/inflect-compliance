@@ -2346,6 +2346,9 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
     AuditEvidenceRequestRelation:
         'read by one request through @@unique([tenantId, firstRequestId, secondRequestId]) for the first side and ' +
         '@@index([tenantId, secondRequestId]) for the second; at most 20 a request (Infleqt Audit 4Uo).',
+    AuditDataset:
+        'listed by one audit, newest first, through @@index([tenantId, auditId, createdAt]), 50 a page; an audit has a ' +
+        'few tens. Its lines are read by raw SQL along the primary key (tenantId, datasetId, lineNo) (Infleqt Audit 6a).',
     AuditEvidenceRequestBell:
         'read by one request and person through @@unique([tenantId, requestId, userId]), and by the bells of a few ' +
         'requests through the same unique (tenantId, requestId leading); one row per person per request (Infleqt Audit 4Uk).',

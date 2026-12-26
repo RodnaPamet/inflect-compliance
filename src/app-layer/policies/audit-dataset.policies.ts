@@ -13,7 +13,7 @@ import { mayDoAuditFieldwork } from '@/lib/audit-fieldwork';
 import { ConflictError, forbidden } from '@/lib/errors/types';
 import { isRunningDataset } from '@/lib/audit-datasets/statuses';
 import type { RequestContext } from '../types';
-import { assertActingAsPerson } from './person-only.policies';
+import { NOT_A_PERSON } from './person-only.policies';
 
 async function recordDenial(ctx: RequestContext, datasetId: string, reason: string): Promise<void> {
     await appendAuditEntry({
@@ -33,9 +33,8 @@ export function assertCanReadDatasets(ctx: RequestContext): void {
     if (ctx.appPermissions?.audits?.view !== true) {
         throw forbidden('You do not have permission to view audits.', { reason: 'NO_AUDIT_VIEW' });
     }
-    assertActingAsPerson(ctx, 'Work on client data');
-    if (ctx.actorType !== undefined && ctx.actorType !== 'USER') {
-        throw forbidden('Client data is read and removed by a signed-in person, not by a job.', { reason: 'NOT_A_PERSON' });
+    if (ctx.apiKeyId || ctx.agentId || (ctx.actorType !== undefined && ctx.actorType !== 'USER')) {
+        throw forbidden('Client data is read and removed by the signed-in person, not by an API key, an agent or a job.', { reason: NOT_A_PERSON });
     }
 }
 
