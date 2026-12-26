@@ -37,6 +37,8 @@ What the module took from other projects is in [PROVENANCE.md](../../PROVENANCE.
 | [chat.md](chat.md) | Slack |
 | [calendar-sync.md](calendar-sync.md) | Google and Outlook calendars |
 
+What must be true before every customer may have the module, with its proof and its state, is the [launch checklist](launch-checklist.md).
+
 An agent of your own that works on items is in [Handing work items to an agent of your own](../pm-external-agents.md). How to turn a part of the module on, and what it needs, is in [deployment.md](../deployment.md), "The Islestone module's switches" and the sections after it. Agents that run here, plans, status reports and the module's passages in the knowledge store have no guide of their own: the module map's notes "6.2" to "7.8" describe them.
 
 ### Short forms in the guides
