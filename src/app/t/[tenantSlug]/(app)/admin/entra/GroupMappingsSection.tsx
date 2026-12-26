@@ -19,7 +19,8 @@ import { Heading } from '@/components/ui/typography';
 import { Tooltip } from '@/components/ui/tooltip';
 import { useToastWithUndo } from '@/components/ui/hooks';
 import { ENTRA_MAPPABLE_ROLES } from '@/app-layer/schemas/entra-group-mapping.schemas';
-import { usePermissions } from '@/lib/tenant-context-provider';
+import { PM_ROLE_LAYER } from '@/lib/modules/role-layers';
+import { usePermissions, useTenantContext } from '@/lib/tenant-context-provider';
 import { isOwnerManagedRole } from '@/lib/roles';
 import { apiErrorMessage, validationIssueFields } from '@/lib/api-error';
 import { extractMutationError } from '@/lib/mutations';
@@ -29,8 +30,13 @@ interface GroupMapping {
     aadGroupId: string;
     aadGroupName: string | null;
     role: string;
+    /** The role the group also gives in Islestone; null or absent: none. */
+    pmRole?: string | null;
     priority: number;
 }
+
+/** The option that stands for "this group gives no role in the module". */
+const NO_MODULE_ROLE = 'NONE';
 
 /**
  * EI-2 — manage the tenant's Entra security-group → role mappings. At
@@ -38,15 +44,32 @@ interface GroupMapping {
  * sync their membership role. OWNER is intentionally not offered — ownership
  * stays manually granted. AI_ADMIN is offered to an OWNER only, and only an
  * OWNER may remove such a mapping (#3699 deploy 2; the API enforces both).
+ *
+ * Where the workspace holds Islestone, a mapping may also name a role in it
+ * (part 8.3b): a field of the add row, and a picker on each mapping that saves
+ * at once, as the members page's does. The members key is asked, here and by
+ * the API. The rule stands in words above the list.
  */
 export function GroupMappingsSection({ apiUrl }: { apiUrl: (path: string) => string }) {
     const t = useTranslations('admin');
     const tRoles = useTranslations('roles');
+    const tModules = useTranslations('modules');
     const roleLabel = useCallback(
         (r: string) => (tRoles.has(r) ? tRoles(r) : r),
         [tRoles],
     );
-    const canManageOwnerRoles = usePermissions().admin.owner_management;
+    const { owner_management: canManageOwnerRoles, members: canManageMembers } = usePermissions().admin;
+    const holdsPm = useTenantContext().modules.pm === true;
+    const pmName = tModules(`names.${PM_ROLE_LAYER.module}`);
+    const pmRoleOptions = useMemo(
+        () => [
+            { value: NO_MODULE_ROLE, label: t('entra.mappings.moduleRoleNone') },
+            ...PM_ROLE_LAYER.groupRoles.map((r) => ({ value: r, label: t(`members.moduleRole.roles.${r}`) })),
+        ],
+        [t],
+    );
+    const pmRoleOption = (r: string | null | undefined) =>
+        pmRoleOptions.find((o) => o.value === (r ?? NO_MODULE_ROLE)) ?? pmRoleOptions[0];
     const roleOptions = useMemo(
         () =>
             ENTRA_MAPPABLE_ROLES.filter((r) => canManageOwnerRoles || !isOwnerManagedRole(r)).map((r) => ({
@@ -59,6 +82,8 @@ export function GroupMappingsSection({ apiUrl }: { apiUrl: (path: string) => str
     const [groupId, setGroupId] = useState('');
     const [groupName, setGroupName] = useState('');
     const [role, setRole] = useState<string>('READER');
+    const [pmRole, setPmRole] = useState<string | null>(null);
+    const [savingPmRoleId, setSavingPmRoleId] = useState<string | null>(null);
     const [priority, setPriority] = useState(0);
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState<string | null>(null);
@@ -94,6 +119,7 @@ export function GroupMappingsSection({ apiUrl }: { apiUrl: (path: string) => str
                     aadGroupId: groupId.trim(),
                     aadGroupName: groupName.trim() || undefined,
                     role,
+                    ...(pmRole ? { pmRole } : {}),
                     priority,
                 }),
             });
@@ -117,6 +143,7 @@ export function GroupMappingsSection({ apiUrl }: { apiUrl: (path: string) => str
             setGroupId('');
             setGroupName('');
             setRole('READER');
+            setPmRole(null);
             setPriority(0);
             await load();
         } catch {
@@ -124,7 +151,32 @@ export function GroupMappingsSection({ apiUrl }: { apiUrl: (path: string) => str
         } finally {
             setSaving(false);
         }
-    }, [apiUrl, groupId, groupName, role, priority, load, t]);
+    }, [apiUrl, groupId, groupName, role, pmRole, priority, load, t]);
+
+    const changePmRole = useCallback(
+        async (m: GroupMapping, next: string | null) => {
+            setSavingPmRoleId(m.id);
+            setError(null);
+            const failed = t('entra.mappings.errModuleRole', { module: pmName });
+            try {
+                const res = await fetch(apiUrl(`/sso/entra/group-mappings/${m.id}`), {
+                    method: 'PATCH',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ pmRole: next }),
+                });
+                if (!res.ok) {
+                    setError(apiErrorMessage(await res.json().catch(() => null), failed));
+                    return;
+                }
+                setRows((rs) => rs.map((r) => (r.id === m.id ? { ...r, pmRole: next } : r)));
+            } catch {
+                setError(failed);
+            } finally {
+                setSavingPmRoleId(null);
+            }
+        },
+        [apiUrl, pmName, t],
+    );
 
     const remove = useCallback(
         (m: GroupMapping) => {
@@ -160,6 +212,11 @@ export function GroupMappingsSection({ apiUrl }: { apiUrl: (path: string) => str
             <p className="text-sm text-content-muted">
                 {t('entra.mappings.description')}
             </p>
+            {holdsPm && (
+                <p id="entra-mappings-module-rule" className="text-sm text-content-muted">
+                    {t('entra.mappings.moduleRoleRule', { module: pmName })}
+                </p>
+            )}
 
             {error && <InlineNotice variant="error">{error}</InlineNotice>}
 
@@ -175,8 +232,8 @@ export function GroupMappingsSection({ apiUrl }: { apiUrl: (path: string) => str
             ) : (
                 <ul className="divide-y divide-border-subtle rounded-md border border-border-subtle">
                     {rows.map((m) => (
-                        <li key={m.id} className="flex items-center gap-default px-4 py-default">
-                            <div className="min-w-0 flex-1">
+                        <li key={m.id} className="flex flex-wrap items-center gap-default px-4 py-default">
+                            <div className="min-w-0 flex-1 basis-40">
                                 <div className="truncate text-sm font-medium text-content-default">
                                     {m.aadGroupName ?? m.aadGroupId}
                                 </div>
@@ -187,6 +244,31 @@ export function GroupMappingsSection({ apiUrl }: { apiUrl: (path: string) => str
                                 )}
                             </div>
                             <StatusBadge variant="neutral">{roleLabel(m.role)}</StatusBadge>
+                            {holdsPm && (
+                                <Combobox
+                                    hideSearch
+                                    id={`entra-mapping-module-role-${m.id}`}
+                                    options={pmRoleOptions}
+                                    selected={pmRoleOption(m.pmRole)}
+                                    setSelected={(opt) => {
+                                        const next = !opt || opt.value === NO_MODULE_ROLE ? null : opt.value;
+                                        if (next !== (m.pmRole ?? null)) void changePmRole(m, next);
+                                    }}
+                                    matchTriggerWidth
+                                    disabled={
+                                        !canManageMembers ||
+                                        savingPmRoleId !== null ||
+                                        (!canManageOwnerRoles && isOwnerManagedRole(m.role))
+                                    }
+                                    buttonProps={{
+                                        className: 'text-xs py-1 px-2 w-36',
+                                        'aria-label': t('entra.mappings.moduleRoleAria', {
+                                            module: pmName,
+                                            name: m.aadGroupName ?? m.aadGroupId,
+                                        }),
+                                    }}
+                                />
+                            )}
                             <span className="w-20 text-right text-xs text-content-muted">
                                 {t('entra.mappings.priorityBadge', { priority: m.priority })}
                             </span>
@@ -209,7 +291,13 @@ export function GroupMappingsSection({ apiUrl }: { apiUrl: (path: string) => str
             )}
 
             {/* Add-mapping row */}
-            <div className="grid grid-cols-1 gap-default sm:grid-cols-[1fr_1fr_auto_auto_auto] sm:items-end">
+            <div
+                className={
+                    holdsPm
+                        ? 'grid grid-cols-1 gap-default sm:grid-cols-2 sm:items-end xl:grid-cols-[1fr_1fr_auto_auto_auto_auto]'
+                        : 'grid grid-cols-1 gap-default sm:grid-cols-[1fr_1fr_auto_auto_auto] sm:items-end'
+                }
+            >
                 <FormField label={t('entra.mappings.groupObjectId')}>
                     <Input
                         id="entra-mapping-group-id"
@@ -235,6 +323,19 @@ export function GroupMappingsSection({ apiUrl }: { apiUrl: (path: string) => str
                         matchTriggerWidth
                     />
                 </FormField>
+                {holdsPm && (
+                    <FormField label={t('members.moduleRole.column', { module: pmName })}>
+                        <Combobox
+                            hideSearch
+                            id="entra-mapping-module-role"
+                            options={pmRoleOptions}
+                            selected={pmRoleOption(pmRole)}
+                            setSelected={(opt) => setPmRole(!opt || opt.value === NO_MODULE_ROLE ? null : opt.value)}
+                            matchTriggerWidth
+                            disabled={!canManageMembers}
+                        />
+                    </FormField>
+                )}
                 <FormField label={t('entra.mappings.priority')}>
                     <NumberStepper value={priority} onChange={setPriority} min={0} max={1000} />
                 </FormField>

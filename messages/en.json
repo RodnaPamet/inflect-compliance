@@ -6284,7 +6284,11 @@
         "addMapping": "Add mapping",
         "errInvalid": "Couldn't add the mapping: check the fields and try again.",
         "errAddFailed": "Couldn't add the mapping.",
-        "loadFailed": "Couldn't load the group mappings. Reload the page to try again."
+        "loadFailed": "Couldn't load the group mappings. Reload the page to try again.",
+        "moduleRoleRule": "A group can also give a role in {module}. Of a person's groups that give one, the highest priority decides, and at the same priority the role that may do more. Somebody whose groups no longer give one has the default for their workspace role again, from their next sign-in. A role given by hand on the Members & Roles page stands until it is set back to the default there. No group gives or takes the Owner role.",
+        "moduleRoleNone": "No role",
+        "moduleRoleAria": "{module} role given by {name}",
+        "errModuleRole": "The {module} role of this mapping could not be changed."
       },
       "signInApp": {
         "consent": "People sign in with Microsoft through Inflect's Microsoft app, not one you create. The first time someone from your directory signs in, Microsoft asks for consent. An administrator of your directory can grant it for everyone in advance, in the Entra admin center under Enterprise applications.",
