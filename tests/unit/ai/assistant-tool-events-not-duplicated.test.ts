@@ -101,6 +101,7 @@ jest.mock('@/app-layer/ai/assistant/tools', () => ({
         // what noticed — the tool events were still right, only the terminal
         // changed.
         proposals: () => [],
+        quotedPaths: () => new Set<string>(),
     }),
     // Read for the system prompt's proposing rule (#5053); this set offers
     // only read tools, so it can queue nothing.

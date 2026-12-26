@@ -57,6 +57,7 @@ import {
 import { runInTenantContext } from '@/lib/db/rls-middleware';
 import { chunkParagraphs, PARAGRAPH_CHUNKER_REVISION } from '@/lib/knowledge/paragraph-chunker';
 import type { KnowledgeIndexOutcome } from '@/lib/knowledge/index-outcome';
+import type { GrantedModuleId } from '@/lib/modules/gate';
 import { logger } from '@/lib/observability/logger';
 import { recordKnowledgeIndexRun } from '@/lib/observability/integration-metrics';
 import { deploymentParserRevision } from '@/lib/ai/parsing';
@@ -127,12 +128,17 @@ function empty(outcome: KnowledgeIndexOutcome, extra: Partial<KnowledgeIndexResu
  * The job's context: the tenant's, as a JOB, reading and writing index rows.
  * No admin or audit authority: the job calls no usecase and writes no row a
  * permission gates — chunks are a derivative of rows the tenant already holds.
+ *
+ * With no `module` it holds none, so a module's chunks and vectors are hidden
+ * from it by the row policy. Whoever names one has asked first whether the
+ * workspace holds it (`readHeldModulesById`); this function does not.
  */
-export function indexContext(tenantId: string): RequestContext {
+export function indexContext(tenantId: string, module?: GrantedModuleId | null): RequestContext {
     return buildSystemContext({
         tenantId,
         job: 'knowledge-index',
         permissions: { canRead: true, canWrite: true, canAdmin: false, canAudit: false, canExport: false },
+        ...(module ? { heldModules: [module] } : {}),
     });
 }
 

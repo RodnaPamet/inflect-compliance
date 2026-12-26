@@ -384,6 +384,7 @@ api	admin/agents/[agentId]/agent-365	PATCH	ADMIT	ADMIT	REFUSE
 api	admin/agents/[agentId]/agent-365	DELETE	ADMIT	ADMIT	REFUSE
 api	admin/agents/[agentId]/behaviour-fingerprint	GET	ADMIT	ADMIT	REFUSE
 api	admin/agents/[agentId]/behaviour-fingerprint	POST	ADMIT	ADMIT	REFUSE
+api	admin/agents/[agentId]/budget	PATCH	ADMIT	ADMIT	REFUSE
 api	admin/agents/[agentId]/circuit-breaker	GET	ADMIT	ADMIT	REFUSE
 api	admin/agents/[agentId]/circuit-breaker	POST	ADMIT	ADMIT	REFUSE
 api	admin/agents/[agentId]/coverage	GET	ADMIT	ADMIT	REFUSE
@@ -1950,6 +1951,8 @@ api	pm/projects/[projectId]/recipient-lists/[listId]/archive	POST	REFUSE	REFUSE	
 api	pm/projects/[projectId]/recipient-lists/[listId]/members	PUT	REFUSE	REFUSE	REFUSE
 api	pm/projects/[projectId]/recipient-lists/[listId]/members	PATCH	REFUSE	REFUSE	REFUSE
 api	pm/projects/[projectId]/restore	POST	REFUSE	REFUSE	REFUSE
+api	pm/projects/[projectId]/token-budget	GET	REFUSE	REFUSE	REFUSE
+api	pm/projects/[projectId]/token-budget	PUT	REFUSE	REFUSE	REFUSE
 api	pm/projects/[projectId]/type-fields	GET	REFUSE	REFUSE	REFUSE
 api	pm/projects/[projectId]/type-fields	PUT	REFUSE	REFUSE	REFUSE
 api	pm/recipient-lists	GET	REFUSE	REFUSE	REFUSE

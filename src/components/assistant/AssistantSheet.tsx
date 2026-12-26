@@ -52,6 +52,8 @@ import { pathTokensIn } from '@/app-layer/ai/assistant/guidance';
 // shows is the number the server schema enforces, with no server code shipped.
 import { ASSISTANT_QUESTION_MAX_CHARS, selectHistoryWindow } from '@/app-layer/ai/assistant/limits';
 
+import { AssistantStarters } from './AssistantStarters';
+import { useAssistantOpen, type AssistantDraft } from './assistant-open-context';
 import { useAssistantPageContext } from './assistant-page-context';
 import {
     historyTurnOf,
@@ -59,6 +61,7 @@ import {
     useAssistantStream,
     type AssistantTurn,
 } from './use-assistant-stream';
+import { useAssistantWords } from './use-assistant-words';
 
 interface AssistantSheetProps {
     open: boolean;
@@ -81,9 +84,33 @@ export function AssistantSheet({ open, onClose, titleId }: AssistantSheetProps) 
     const [question, setQuestion] = useState('');
     const formRef = useRef<HTMLFormElement>(null);
     const inputRef = useRef<HTMLTextAreaElement | null>(null);
+    // Set when the cursor should go to a box that is not drawn yet.
+    const focusInputRef = useRef(false);
     const liveTurnRef = useRef<HTMLLIElement>(null);
     const inputId = useId();
     const hintId = useId();
+
+    // ── A QUESTION BROUGHT TO THE BOX (Islestone module 6.4a) ──
+    //
+    // From the palette, or a starter below. It takes the place of an earlier
+    // one, and never of what the person typed, which it follows on a new line.
+    const { draft } = useAssistantOpen();
+    const [taken, setTaken] = useState<AssistantDraft | null>(null);
+    const [brought, setBrought] = useState<string | null>(null);
+    const bring = (text: string): void => {
+        setQuestion(question.trim() === '' || question === brought ? text : `${question.trimEnd()}\n${text}`);
+        setBrought(text);
+    };
+    // During render, the documented way to derive state from a changed prop.
+    if (draft !== null && draft !== taken) {
+        setTaken(draft);
+        bring(draft.text);
+    }
+    useEffect(() => {
+        if (taken === null) return;
+        if (inputRef.current) inputRef.current.focus();
+        else focusInputRef.current = true;
+    }, [taken]);
 
     // What is sent is the TRIMMED text, so that is what is counted. Nothing is
     // ever cut: over the limit, the text stays in the box and Send is refused
@@ -137,6 +164,10 @@ export function AssistantSheet({ open, onClose, titleId }: AssistantSheetProps) 
     const setInputRef = useCallback((el: HTMLTextAreaElement | null) => {
         inputRef.current = el;
         fitToContent(el);
+        if (el !== null && focusInputRef.current) {
+            focusInputRef.current = false;
+            el.focus();
+        }
     }, []);
     useLayoutEffect(() => {
         fitToContent(inputRef.current);
@@ -198,7 +229,16 @@ export function AssistantSheet({ open, onClose, titleId }: AssistantSheetProps) 
                         title={t('emptyTitle')}
                         description={t('emptyDescription')}
                         data-testid="assistant-empty"
-                    />
+                    >
+                        <AssistantStarters
+                            route={pageContext.route}
+                            beside={pageContext.selectedIds?.length === 1 ? (pageContext.entity ?? null) : null}
+                            onPick={(text) => {
+                                bring(text);
+                                inputRef.current?.focus();
+                            }}
+                        />
+                    </EmptyState>
                 ) : (
                     <ol aria-label={t('conversationLabel')} className="flex flex-col gap-section">
                         {turns.map((turn, i) => (
@@ -331,7 +371,11 @@ function AssistantTurnView({
     tenantHref: (path: string) => string;
 }) {
     const t = useTranslations('assistant');
+    const words = useAssistantWords();
     const state = turn.state;
+    // Empty for a turn that stopped before it said anything: the line below
+    // says why.
+    const answerText = words.answer(state);
     const live = state.phase !== 'idle' && state.phase !== 'done';
 
     return (
@@ -356,7 +400,7 @@ function AssistantTurnView({
             {live ? (
                 <p className="text-sm text-content-muted" aria-live="polite" data-testid="assistant-phase">
                     {state.callingTool !== null
-                        ? t('phaseCalling', { tool: state.callingTool })
+                        ? words.calling(state.callingTool)
                         : state.phase === 'answering'
                           ? t('phaseAnswering')
                           : t('phaseThinking')}
@@ -369,10 +413,10 @@ function AssistantTurnView({
                         <li key={`${call.name}-${i}`} className="flex items-center gap-1.5">
                             <span>
                                 {!call.ok
-                                    ? t('toolFailed', { tool: call.name })
+                                    ? t('toolFailed', { tool: words.tool(call.name) })
                                     : call.truncated
-                                      ? t('toolTruncated', { tool: call.name })
-                                      : call.name}
+                                      ? t('toolTruncated', { tool: words.tool(call.name) })
+                                      : words.tool(call.name)}
                             </span>
                         </li>
                     ))}
@@ -392,15 +436,17 @@ function AssistantTurnView({
                         <TriangleWarning className="h-4 w-4" aria-hidden="true" />
                         {t('refusalTitle')}
                     </p>
-                    <p className="text-sm text-content-default">{state.refusal}</p>
+                    <p className="text-sm text-content-default">{words.refusal(state, state.refusal)}</p>
                 </div>
             ) : null}
 
             {state.answer !== null ? (
                 <div className="flex flex-col gap-compact" data-testid="assistant-answer">
-                    <p className="whitespace-pre-wrap break-words text-sm text-content-default">
-                        {state.answer}
-                    </p>
+                    {answerText !== '' ? (
+                        <p className="whitespace-pre-wrap break-words text-sm text-content-default">
+                            {answerText}
+                        </p>
+                    ) : null}
 
                     {/* ── TRUNCATION IS LABELLED (#3850) ──
                         Beside the answer, not only in the call list: a total
@@ -467,6 +513,7 @@ function AssistantTurnView({
                         so the slug is never hand-assembled. */}
                     <AssistantDeepLinks
                         answer={state.answer}
+                        pages={state.pages}
                         tenantHref={tenantHref}
                         label={(page) => t('openPage', { page })}
                     />
@@ -475,7 +522,7 @@ function AssistantTurnView({
 
             {state.halt !== null ? (
                 <p className="text-xs text-content-muted" data-testid="assistant-halt">
-                    {t('haltTitle')} — {state.halt}
+                    {t('haltTitle')} — {words.halt(state)}
                 </p>
             ) : null}
 
@@ -495,7 +542,7 @@ function AssistantTurnView({
                     data-testid="assistant-error"
                 >
                     <p className="text-sm font-medium text-content-emphasis">{t('errorTitle')}</p>
-                    <p className="text-sm text-content-default">{state.error}</p>
+                    <p className="text-sm text-content-default">{words.refusal(state, state.error)}</p>
                 </div>
             ) : null}
 
@@ -519,18 +566,22 @@ function AssistantTurnView({
  * the nav cannot vouch for is replaced with a refusal before it is streamed
  * (`checkGuidanceRoutes`). This re-derives the links from the text rather
  * than trusting a separate list, so a link can only ever point at something
- * the sentence beside it actually mentions.
+ * the sentence beside it actually mentions. The held modules' pages come with
+ * the answer instead, picked from the same text by the server: which pages a
+ * module has is in its manifest, which this chunk does not carry.
  */
 function AssistantDeepLinks({
     answer,
+    pages,
     tenantHref,
     label,
 }: {
     answer: string;
+    pages: readonly string[];
     tenantHref: (path: string) => string;
     label: (page: string) => string;
 }) {
-    const routes = extractLinkableRoutes(answer);
+    const routes = [...extractLinkableRoutes(answer), ...pages];
     if (routes.length === 0) return null;
 
     return (
