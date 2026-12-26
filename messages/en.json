@@ -10214,6 +10214,8 @@
         "skills": "Skills",
         "skillsHint": "A skill is a written procedure the agent works by. It teaches; it grants no tool.",
         "skillsLeftOut": "No run may use these skills any more, so the new version is without them: {skills}.",
+        "settingsLeftOut": "This form does not show everything this version has. A version written here is without: {settings}. Write it on the agent’s own page to keep them.",
+        "drawnFlow": "Drawn flow",
         "capability": {
           "read": "Reads",
           "propose": "Proposes"
