@@ -35,9 +35,11 @@ import type { ProjectVisibility } from '@/app-layer/policies/pm/project-visibili
 import { WorkItemTransitionRepository, type RecordScope } from '@/app-layer/repositories/pm/WorkItemTransitionRepository';
 import type { RequestContext } from '@/app-layer/types';
 import { getTimeWaiting } from '@/app-layer/usecases/pm/analytics-waiting';
+import { createFirm, putPersonInFirm, updateFirm } from '@/app-layer/usecases/pm/firms';
 import { createProject } from '@/app-layer/usecases/pm/project';
 import { getWorkItemReview, respondToReviewStep, sendWorkItemReview, setWorkItemReviewSteps } from '@/app-layer/usecases/pm/work-item-review';
 import { runInPmReadContext } from '@/lib/pm/db-context';
+import { firmKey, waitingOnColumns } from '@/lib/pm/firms/firm';
 
 import { prismaTestClient } from '../helpers/db';
 import { PmAnalyticsWorld } from '../helpers/pm-analytics-world';
@@ -208,6 +210,29 @@ describeFn('PM time waiting', () => {
         expect(out.people!.map(row)).toEqual(['owner']);
     });
 
+    it('counts a wait on a firm for the firm, retired or not, and tells it to nobody without the people key (8.4h)', async () => {
+        const projectId = (await createProject(owner, { teamId: w.teamId, name: 'Partners', keyPrefix: 'PAR' })).id;
+        const { firmId } = await createFirm(owner, { name: 'Acme Sofia' });
+        await putPersonInFirm(owner, firmId, w.users.ana!);
+        await w.item('f1', 'UNSTARTED', projectId);
+        // On the firm from Monday 10 to Wednesday 12, on Ana to Thursday 13, and on the firm again to now.
+        await w.history('f1', [
+            { at: at('03-10T09:00'), projectId, category: 'STARTED', waitingOnFirm: firmId },
+            { at: at('03-12T09:00'), projectId, category: 'STARTED', waitingOn: w.users.ana },
+            { at: at('03-13T09:00'), projectId, category: 'STARTED', waitingOnFirm: firmId },
+        ]);
+        await updateFirm(owner, firmId, { retired: true });
+        const out = await getTimeWaiting(owner, { ...WINDOW, projectId }, NOW);
+        expect(out.people!.map((r) => [r.party, r.waited, r.ended.count, r.waitingNowItems.map((n) => n.key)])).toEqual([
+            [{ kind: 'firm', firmId, name: 'Acme Sofia' }, 8.1, 1, ['PAR-1']],
+            [{ kind: 'member', userId: w.users.ana, name: 'Ana', active: true, firm: 'Acme Sofia' }, 1, 1, []],
+            [{ kind: 'member', userId: w.users.owner, name: 'owner', active: true }, 0, 0, []],
+        ]);
+        expect(out.totals).toMatchObject({ waited: 9.1, share: 1, waitingNow: 1 });
+        const theirs = JSON.stringify(await getTimeWaiting(w.as('ana', 'MEMBER'), { ...WINDOW, projectId }, NOW));
+        expect([theirs.includes(firmId), theirs.includes('Acme')]).toEqual([false, false]);
+    });
+
     it('writes nothing to the audit trail', async () => {
         const before = await prisma.auditLog.count({ where: { tenantId: w.tenantId } });
         await getTimeWaiting(owner, here(), NOW);
@@ -215,13 +240,14 @@ describeFn('PM time waiting', () => {
     });
 
     describe('the SQL read equals the pure rule on random histories', () => {
-        const USERS = ['u1', 'u2', 'u3'] as const;
+        // Two of them are firms (8.4h).
+        const PARTIES = ['u1', 'u2', firmKey('f1'), firmKey('u1')] as const;
         const ROW = fc.record({
             item: fc.integer({ min: 0, max: 7 }),
             hour: fc.integer({ min: 0, max: 30 * 24 }),
             ms: fc.integer({ min: 0, max: 2 }),
             category: fc.constantFrom<WorkflowStateCategory>('BACKLOG', 'UNSTARTED', 'STARTED', 'STARTED', 'DONE', 'CANCELLED'),
-            waiting: fc.constantFrom<string | null>(null, null, ...USERS),
+            waiting: fc.constantFrom<string | null>(null, null, ...PARTIES),
             project: fc.constantFrom<'p' | 'q'>('p', 'p', 'q'),
             deleted: fc.integer({ min: 0, max: 6 }).map((n) => n === 0),
         });
@@ -244,7 +270,7 @@ describeFn('PM time waiting', () => {
                             teamId: w.teamId,
                             stateId: w.states[r.category],
                             stateCategory: r.category,
-                            waitingOnUserId: r.waiting,
+                            ...waitingOnColumns(r.waiting),
                             deleted: r.deleted,
                             at: new Date(BASE + r.hour * 3_600_000 + r.ms * 1_800_000),
                         })),
@@ -260,6 +286,7 @@ describeFn('PM time waiting', () => {
                         at: r.at,
                         seq: Number(r.id),
                         waitingOnUserId: r.waitingOnUserId,
+                        waitingOnFirmId: r.waitingOnFirmId,
                     }));
                     const pictures = byItem(rows.map((r) => ({ ...r, seq: Number(r.id) })));
                     await prisma.workItemTransition.createMany({

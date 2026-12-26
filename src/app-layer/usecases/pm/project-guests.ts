@@ -21,6 +21,10 @@
  * transaction, by the function that removes a member: a guest of nothing has no business
  * in it. Removing them on the Members page is that same function, and ends every project.
  *
+ * THEIR FIRM (8.4h, `firms.ts`) may be said as they are invited. It is one record of the
+ * workspace, so for somebody who is a guest already it replaces the one they were from in
+ * every project; where none is said, nothing changes.
+ *
  * TURNS. Whatever changes who is a guest of a workspace takes `holdGuests` first, then the
  * project's row. So two invitations to one address, one to the last free place, and an
  * end beside a new project each read what the other left.
@@ -33,6 +37,7 @@ import { logEvent } from '@/app-layer/events/audit';
 import { assertCanManageGuests, mayManageGuests } from '@/app-layer/policies/pm/guests';
 import { visibleProjects } from '@/app-layer/policies/pm/project-visibility';
 import { assertCanReadWorkConfig } from '@/app-layer/policies/pm/work-config';
+import { FirmRepository } from '@/app-layer/repositories/pm/FirmRepository';
 import { GuestRepository } from '@/app-layer/repositories/pm/GuestRepository';
 import { PageRepository } from '@/app-layer/repositories/pm/PageRepository';
 import { PmMemberRepository } from '@/app-layer/repositories/pm/PmMemberRepository';
@@ -52,6 +57,7 @@ import { addedUp } from '@/lib/pm/projects/access';
 
 import { auditWords } from './audit-words';
 import { syncCalendars } from './calendar-sync-enqueue';
+import { offeredFirmInTx, setFirmOfPersonInTx } from './firms';
 import { offersThatOpen } from './guest-invitation';
 import { askAccessCleanup, tellSightChanged } from './project-outsiders';
 
@@ -113,6 +119,9 @@ async function shown(db: PrismaTx, ctx: RequestContext, project: Project): Promi
     const standing = await PmMemberRepository.partiesOf(db, ctx, places.map((p) => p.userId));
     const waiting = canManage ? await GuestRepository.waitingIn(db, ctx, projectId, new Date()) : [];
     const open = new Set((await offersThatOpen(db, ctx, settings, waiting)).map((o) => o.inviteId));
+    const firmOf = await FirmRepository.firmNamesOfPeople(db, ctx, places.map((p) => p.userId));
+    const levels = canManage && on && project.archivedAt === null ? settings.levels : [];
+    const firms = canManage ? await FirmRepository.list(db, ctx) : [];
     return {
         projectId,
         on,
@@ -121,13 +130,15 @@ async function shown(db: PrismaTx, ctx: RequestContext, project: Project): Promi
             name: people.get(p.userId)?.name ?? null,
             email: canManage ? people.get(p.userId)?.email ?? null : null,
             level: p.level,
+            firm: firmOf.get(p.userId) ?? null,
             since: p.createdAt.toISOString(),
             addedBy: people.get(p.addedById)?.name ?? null,
             isAway: standing.get(p.userId)?.active === false,
         })),
-        waiting: waiting.map((w) => ({ inviteId: w.inviteId, email: w.email, level: w.level, expiresAt: w.expiresAt.toISOString(), opens: open.has(w.inviteId) })),
+        waiting: waiting.map((w) => ({ inviteId: w.inviteId, email: w.email, level: w.level, firm: firms.find((f) => f.id === w.firmId)?.name ?? null, expiresAt: w.expiresAt.toISOString(), opens: open.has(w.inviteId) })),
         canManage,
-        levels: canManage && on && project.archivedAt === null ? settings.levels : [],
+        levels,
+        firms: levels.length > 0 ? firms.filter((f) => !f.retired) : [],
     };
 }
 
@@ -136,7 +147,7 @@ async function shown(db: PrismaTx, ctx: RequestContext, project: Project): Promi
 export type InvitedGuest = { news: GuestNews; guests: ProjectGuestsData } & ({ did: 'INVITED'; url: string; expiresAt: Date } | { did: 'ADDED' });
 
 /** Let a person of another company into a project. `url` is the invitation's link, given here once; the caller sends it. */
-export async function inviteProjectGuest(ctx: RequestContext, projectId: string, { email, level }: { email: string; level: PmGuestLevel }): Promise<InvitedGuest> {
+export async function inviteProjectGuest(ctx: RequestContext, projectId: string, { email, level, firmId }: { email: string; level: PmGuestLevel; firmId?: string }): Promise<InvitedGuest> {
     assertOpen();
     await assertCanManageGuests(ctx, projectId);
     const terms = await readGuestTerms(ctx);
@@ -147,6 +158,7 @@ export async function inviteProjectGuest(ctx: RequestContext, projectId: string,
         const settings = await GuestRepository.holdSettings(db, ctx);
         if (!settings?.guestsOn) throw switchedOff();
         if (!settings.levels.includes(level)) throw levelNotGiven();
+        if (firmId) await offeredFirmInTx(db, ctx, firmId);
 
         const guests = await ProjectAccessRepository.guestsOf(db, ctx, projectId);
         const waiting = await GuestRepository.waitingIn(db, ctx, projectId, now);
@@ -159,6 +171,7 @@ export async function inviteProjectGuest(ctx: RequestContext, projectId: string,
             if (guests.some((g) => g.userId === userId)) throw new ConflictError('This person is a guest of the project already. Change what they may do on the list.', { reason: 'PROJECT_GUEST_HERE_ALREADY' });
             if (guests.length + waiting.length >= GUESTS_PER_PROJECT) throw full();
             await ProjectAccessRepository.putGuestIn(db, ctx, projectId, { userId, level, addedById: ctx.userId });
+            if (firmId) await setFirmOfPersonInTx(db, ctx, { userId, firmId, addedById: ctx.userId });
             await settled(db, ctx, projectId, userId);
             await record(db, ctx, project, 'PROJECT_GUEST_ADDED', 'Gave a guest the project', { guestUserId: userId, level });
             return { did: 'ADDED', news, guests: await shown(db, ctx, project) };
@@ -174,8 +187,8 @@ export async function inviteProjectGuest(ctx: RequestContext, projectId: string,
         if (terms.elsewhere + (await countGuestsHere(db, ctx, now)) > max) {
             throw new ConflictError('This workspace has as many guests as it may have, waiting invitations among them.', { reason: 'GUESTS_LIMIT', max });
         }
-        await GuestRepository.offer(db, ctx, { inviteId, projectId, level, addedById: ctx.userId });
-        await record(db, ctx, project, 'PROJECT_GUEST_INVITED', 'Invited a guest to the project', { inviteId, level });
+        await GuestRepository.offer(db, ctx, { inviteId, projectId, level, addedById: ctx.userId, firmId: firmId ?? null });
+        await record(db, ctx, project, 'PROJECT_GUEST_INVITED', 'Invited a guest to the project', { inviteId, level, ...(firmId ? { firmId } : {}) });
         return { did: 'INVITED', news, url: written.url, expiresAt: written.invite.expiresAt, guests: await shown(db, ctx, project) };
     });
 }
