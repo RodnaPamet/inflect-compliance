@@ -19306,6 +19306,7 @@
       "actionModuleSubscriptionChanged": "Променен абонамент за модул",
       "moduleSubscriptionChangedSummary": "{offer}: {from} → {to}",
       "moduleBusiness": "Бизнес пакет (CRM и ERP)",
+      "modulePm": "Islestone",
       "moduleSubscriptionStatus": {
         "TRIALING": "Пробен период",
         "ACTIVE": "Активен",
@@ -19730,7 +19731,8 @@
         "offer": {
           "CRM": "CRM",
           "ERP": "ERP",
-          "BUSINESS": "Бизнес (CRM и ERP)"
+          "BUSINESS": "Бизнес (CRM и ERP)",
+          "PM": "Islestone"
         },
         "noSubscription": "Без план",
         "status": {
