@@ -127,6 +127,8 @@ export interface ViewProject {
     sample?: true;
     /** Only its people and the Owners see it (8.4d); absent on a project everybody sees. */
     isPrivate?: true;
+    /** What a guest may do in it, by their level there (8.4g); absent for everybody else, whose keys are the same in every project. */
+    offers?: WorkItemAffordances;
 }
 
 export interface ViewState {
