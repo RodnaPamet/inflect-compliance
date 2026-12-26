@@ -1161,6 +1161,23 @@ removed connection is disabled, not deleted), so both are retried by
 `data-lifecycle` until done, or end `ABANDONED` with the same alert after 30
 days.
 
+#### Proof of a purge
+
+That the rows are gone is shown twice, and a log line is neither.
+
+- **On every pull request**, `tests/integration/pm-workspace-purge.test.ts` fills a
+  workspace with nearly every record of the project module, purges it, and asks
+  every table of schema `pm` that the database lists. None may hold a row.
+- **In production**, the `VM check` named `workspace-purge` counts the workspaces
+  within their 90 days and past them, and names each table of the module that still
+  holds rows of one past them. It passes only when there is none, and says when no
+  workspace was old enough to prove anything. The run in the Actions tab, with its
+  date and who approved it, is the record. It reads and changes nothing.
+
+Both ask the project module, of which the purge keeps nothing, so "no row" is the
+whole answer there. For the other tables the answer depends on the retained list
+above.
+
 ### Identity write artefacts — 730 days
 
 `data-lifecycle` also runs `purgeIdentityArtefactsOlderThan`
