@@ -27,7 +27,6 @@
  */
 import type { GrantedModule, Prisma, TaskStatus } from '@prisma/client';
 import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
-import { readTenantEdition } from '@/lib/edition/tenant-edition';
 import { badRequest, forbidden } from '@/lib/errors/types';
 import { modulesReadableBy, type GrantedModuleId } from '@/lib/modules/gate';
 import { canonicalTimeZone, deadlineOf, type StoredDeadline } from '@/lib/tasks/deadline';
@@ -267,7 +266,12 @@ export async function getTaskReminderPreferences(ctx: RequestContext): Promise<T
     assertCanRead(ctx);
     const remindersApply = modulesReadableBy(ctx.heldModules, ctx.appPermissions).length > 0;
     // An audit firm holds no module, yet its My day counts "today" in this zone.
-    const available = remindersApply || (await readTenantEdition({ tenantId: ctx.tenantId })) === 'AUDIT';
+    // Loaded here: every task writer imports this file, and none of them needs it.
+    const isAuditFirm = async () => {
+        const { readTenantEdition } = await import('@/lib/edition/tenant-edition');
+        return (await readTenantEdition({ tenantId: ctx.tenantId })) === 'AUDIT';
+    };
+    const available = remindersApply || (await isAuditFirm());
     const preference = ctx.userId
         ? await runInTenantContext(ctx, async (db) => (await readReminderPreferences(db, ctx.tenantId, [ctx.userId as string])).get(ctx.userId as string))
         : undefined;
