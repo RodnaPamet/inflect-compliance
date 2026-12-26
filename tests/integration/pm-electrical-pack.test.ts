@@ -53,7 +53,8 @@ import { fileGeneratedPdf } from '@/app-layer/usecases/pm/generated-file';
 import { createPage } from '@/app-layer/usecases/pm/page';
 import { filesOfPage, listPageAttachments, removePageAttachment, startPageUpload } from '@/app-layer/usecases/pm/page-attachment';
 import { printPage } from '@/app-layer/usecases/pm/page-export';
-import { setProjectArchived } from '@/app-layer/usecases/pm/project';
+import { createProject, setProjectArchived } from '@/app-layer/usecases/pm/project';
+import { createWorkItem, getWorkItem } from '@/app-layer/usecases/pm/work-item';
 import { runPmElectricalPackPdf } from '@/lib/modules/pm/jobs';
 import type { CanvasPageKind } from '@/lib/pm/canvas/kind';
 import { CANVAS_RECORDS_MAP, type CanvasRecord } from '@/lib/pm/canvas/schema';
@@ -63,7 +64,7 @@ import { stagedUploadPath } from '@/lib/pm/files/config';
 import { configuredFileStore } from '@/lib/pm/files/storage';
 import { resetScannerHealthForTests, type ScanVerdict } from '@/lib/pm/files/scanner';
 
-import { ELECTRICAL_RECORDS, IMAGE, IMAGE_ASSET } from '../fixtures/pm-canvas/records';
+import { ELECTRICAL_RECORDS, IMAGE, IMAGE_ASSET, WORK_ITEM } from '../fixtures/pm-canvas/records';
 import { prismaTestClient } from '../helpers/db';
 import { makeChecklistWorld, type ChecklistWorld } from '../helpers/pm-checklist-world';
 import { LocalClamd } from '../helpers/pm-files-clamd';
@@ -78,6 +79,8 @@ const ENV = ['PM_FILES', 'CLAMAV_HOST', 'STORAGE_PROVIDER', 'APP_URL'] as const;
 const saved = Object.fromEntries(ENV.map((k) => [k, process.env[k]]));
 const CLEAN: ScanVerdict = { kind: 'CLEAN', engine: 'test' };
 const FOUND: ScanVerdict = { kind: 'FOUND', engine: 'test', signature: 'Test.Signature' };
+
+const refused = (p: Promise<unknown>) => p.then(() => null, (e: { status?: number }) => e.status);
 
 const stateOf = (records: ReadonlyArray<{ id: string }>) => {
     const doc = new Y.Doc();
@@ -94,8 +97,8 @@ describeFn("an electrical design's documentation pack", () => {
     const member = () => w.member();
     const system = () => buildTenantSystemJobContext({ tenantId: w.a, job: 'pm-file-check' });
     const turn = (enabled: boolean) => setElectricalDesignSettings(w.owner(), { enabled });
-    const make = async (title: string, canvasKind: CanvasPageKind = 'ELECTRICAL_DESIGN') =>
-        (await createPage(member(), CreatePageSchema.parse({ title, projectId: w.projectId, parentId: null, kind: 'CANVAS', canvasKind }))).id;
+    const make = async (title: string, canvasKind: CanvasPageKind = 'ELECTRICAL_DESIGN', projectId = w.projectId) =>
+        (await createPage(member(), CreatePageSchema.parse({ title, projectId, parentId: null, kind: 'CANVAS', canvasKind }))).id;
     const check = async (uploadId: string, verdict: ScanVerdict = CLEAN) => (await checkUpload(await system(), uploadId, { scanner: { scan: async () => verdict } })).outcome;
 
     /** Attach a file to the canvas; `verdict` null leaves it unchecked, and a clean picture gets its copies. */
@@ -286,6 +289,29 @@ describeFn("an electrical design's documentation pack", () => {
             await prisma.attachment.update({ where: { id: roof }, data: { deletedAt: new Date(), deletionId: randomUUID() } });
             expect((await getElectricalPackPdf(member(), id)).stale).toBe(true);
             expect(await w.audits(id, 'ELECTRICAL_PACK_PDF_FILED')).toBe(2);
+        });
+
+        it('names no work item of a project that is closed to somebody who reads the canvas, whoever made it', async () => {
+            const secret = (await createProject(w.owner(), { teamId: w.teamId, name: 'Tender', keyPrefix: 'TND' })).id;
+            await prisma.projectMember.create({ data: { tenantId: w.a, projectId: secret, userId: w.users.max!, addedById: w.users.max! } });
+            await prisma.project.update({ where: { id: secret }, data: { isPrivate: true } });
+            const own = await createWorkItem(member(), { projectId: w.projectId, typeId: w.typeId, title: 'Mount the inverter' } as never);
+            const hidden = await createWorkItem(member(), { projectId: secret, typeId: w.typeId, title: 'Outbid them' } as never);
+            const shapes = [own.id, hidden.id].map((workItemId, i) => ({ ...WORK_ITEM, id: `shape:wi${i}`, index: `Y${i}`, x: 100 + i * 300, props: { ...WORK_ITEM.props, workItemId } }));
+            const printed = async (projectId: string) => {
+                const id = await make('Roof K', 'ELECTRICAL_DESIGN', projectId);
+                await storeCanvasContent({ tenantId: w.a, pageId: id, state: stateOf([...ELECTRICAL_RECORDS, ...shapes]), auditFor: [] });
+                await filed(id, w.users.max!);
+                const [row] = await pdfsOf(id);
+                const staged = await prisma.fileUpload.findFirstOrThrow({ where: { storedFileId: row!.storedFileId } });
+                return (await readPdf(fs.readFileSync(stagedUploadPath(staged.id)))).text.replace(/\s+/g, '');
+            };
+            const text = await printed(w.projectId);
+            // Vic reads the canvas and its PDF, and is not in "Tender".
+            expect([await refused(getWorkItem(w.viewer(), hidden.id)), text.includes('DEP-'), text.includes('Mounttheinverter'), text.includes('TND-'), text.includes('Outbidthem')]).toEqual([404, true, true, false, false]);
+            // A canvas of "Tender" itself is read by those in it, and names both.
+            const theirs = await printed(secret);
+            expect(['DEP-', 'TND-', 'Outbidthem'].map((words) => theirs.includes(words))).toEqual([true, true, true]);
         });
 
         it('leaves no bytes behind when nothing is filed, or when filing fails', async () => {
