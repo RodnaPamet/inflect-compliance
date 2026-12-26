@@ -175,7 +175,7 @@ describe('what the builder offers', () => {
         expect(pm).toContain('pm_find_related');
         // The search by meaning waits for its evaluation record, as in every engine's catalogue.
         expect(builderToolsFor(['PM']).map((t) => t.name)).toEqual(pm.filter((name) => name !== 'pm_find_related'));
-        const open = jest.spyOn(mountGatedTools, 'readToolMounted').mockReturnValue(true);
+        const open = jest.spyOn(mountGatedTools, 'toolMounted').mockReturnValue(true);
         try {
             expect(builderToolsFor(['PM']).map((t) => t.name)).toEqual(pm);
         } finally {

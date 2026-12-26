@@ -64,6 +64,7 @@ export const PROPOSE_RESULT_FIELDS = [
 type ProposeResultBody = { [K in (typeof PROPOSE_RESULT_FIELDS)[number]]: number | string | string[] };
 import { MODULE_PROPOSALS_IMPLEMENTED, PROCESS_MAP_PROPOSALS_IMPLEMENTED } from '@/lib/agentic/proposal-kind-rollout';
 import { moduleProposalKeys } from '@/lib/agentic/module-proposal-catalogue';
+import { toolMounted } from '@/lib/mcp/mount-gated-tools';
 import { isOfferedProposal, MODULE_PROPOSAL_ACTIONS } from '@/lib/modules/agent-proposals';
 import type { ModuleProposalAction } from '@/lib/modules/agent-proposal-types';
 import type { GrantedModuleId } from '@/lib/modules/gate';
@@ -310,11 +311,15 @@ export const MODULE_PROPOSE_TOOLS: Readonly<Record<GrantedModuleId, readonly Mcp
  * name, so a call is a protocol error rather than a refusal, exactly as for a
  * module's read tools (`moduleReadToolsFor`). Behind this the module's keys are
  * switched off where it is not held, so the funnel refuses the call too.
+ *
+ * Nor does the name of a tool that stands behind a skill whose evaluation record
+ * does not pass (`behindSkill`): every list, call and definition of a propose
+ * tool comes from here, so to all of them the tool is not of this build.
  */
 export function moduleProposeToolsFor(
     held: readonly GrantedModuleId[] | null | undefined,
 ): readonly McpProposeTool[] {
-    return (held ?? []).flatMap((id) => MODULE_PROPOSE_TOOLS[id] ?? []);
+    return (held ?? []).flatMap((id) => MODULE_PROPOSE_TOOLS[id] ?? []).filter((t) => toolMounted(t.name));
 }
 
 /** The legacy product's propose tools and the held modules' ones: the set a call resolves from. */

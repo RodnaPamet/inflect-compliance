@@ -57,7 +57,7 @@ import { mayUsePersonTools } from '../person-tools';
 import { canSee } from '../tool-visibility';
 import { OWN_RECORD_TOOL_ANNOTATIONS, READ_TOOL_ANNOTATIONS } from '../tool-annotations';
 import { conformsToOutputSchema, READ_TOOL_OUTPUT_SCHEMAS, structuredResultOf } from '../tool-output-schemas';
-import { readToolMounted } from '../mount-gated-tools';
+import { toolMounted } from '../mount-gated-tools';
 import type { GrantedModuleId } from '@/lib/modules/gate';
 import { CRM_AGENT_TOOLS } from '@/lib/modules/crm/agent-tools';
 import { ERP_AGENT_TOOLS } from '@/lib/modules/erp/agent-tools';
@@ -169,7 +169,7 @@ function allReadTools(inv: McpInvocation): ReadonlyArray<McpReadTool<unknown>> {
         ...READ_TOOLS,
         ...moduleReadToolsFor(inv.ctx.heldModules).filter((t) => !t.ownRecord || inv.ownRecordTools === true),
         ...(mayUsePersonTools(inv) ? (inv.ctx.heldModules ?? []).flatMap((id) => MODULE_PERSON_TOOLS[id] ?? []) : []),
-    ].filter((t) => readToolMounted(t.name));
+    ].filter((t) => toolMounted(t.name));
     // A run's `run_code` tool (agent code execution, Step 3) rides the read
     // surface, like an external tool, and only on an invocation whose engine
     // bound it. Loadable only where the manifest and the register say so.

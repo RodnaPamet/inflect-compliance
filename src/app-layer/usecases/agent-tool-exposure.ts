@@ -44,6 +44,7 @@ import { a2aSendConnectionId, a2aSendToolName } from '@/lib/agentic/a2a/send-too
 import { A2A_PEER_PROVIDER_ID } from '@/app-layer/integrations/providers/a2a-peer-provider';
 import {
     isKnownMcpTool,
+    isModuleProposeTool,
     isRunBoundTool,
     mcpToolCapabilityClass,
     moduleOfMcpTool,
@@ -51,6 +52,7 @@ import {
     MCP_TOOL_NAMES,
     RUN_CODE_TOOL,
 } from '@/lib/mcp/tool-catalogue';
+import { toolMounted } from '@/lib/mcp/mount-gated-tools';
 import { codeExecutionDecisionFor } from '@/lib/agentic/agent-switches-policy';
 import { assertCodeExecutionOn } from '@/lib/agentic/code-execution/switch';
 import { baseDataScopeForTool } from '@/lib/mcp/tool-data-scope';
@@ -208,7 +210,7 @@ export async function listAgentTools(ctx: RequestContext, agentId: string) {
             // A module's tools only where the workspace holds the module
             // (P11.3c): the offer never includes them elsewhere, and neither
             // does the grant (`grantAgentTool`).
-            ...MCP_TOOL_NAMES.filter((n) => moduleToolHeld(ctx, n)),
+            ...MCP_TOOL_NAMES.filter((n) => moduleToolHeld(ctx, n) && !closedProposeTool(n)),
             // A tool an engine binds to a run: `run_code` only while the
             // code-execution switch is on (`grantAgentTool` refuses it
             // otherwise); `recall_memory` always (agent memory, Step 5): a grant
@@ -433,6 +435,16 @@ function moduleToolHeld(ctx: RequestContext, toolName: string): boolean {
     return moduleId === null || (ctx.heldModules ?? []).includes(moduleId);
 }
 
+/**
+ * A module's proposing tool whose skill has no passing evaluation record
+ * (`behindSkill`, Islestone module 6.6e): no agent may be given it until there
+ * is one. A search by meaning may be granted ahead of its record, as before: a
+ * persona names one and gets it when it opens.
+ */
+function closedProposeTool(toolName: string): boolean {
+    return isModuleProposeTool(toolName) && !toolMounted(toolName);
+}
+
 export async function grantAgentTool(ctx: RequestContext, agentId: string, input: unknown) {
     assertAgentGovernanceWrite(ctx, 'agent_tool_exposure');
     const { toolName } = AgentToolGrantSchema.parse(input);
@@ -441,6 +453,12 @@ export async function grantAgentTool(ctx: RequestContext, agentId: string, input
         throw badRequest(
             `"${toolName}" is a tool of the ${moduleId} module, which this workspace does not hold. A module's tools are granted only where the module is.`,
             { reason: 'MODULE_NOT_HELD' },
+        );
+    }
+    if (closedProposeTool(toolName)) {
+        throw badRequest(
+            `"${toolName}" is granted once a model has passed the evaluation of the skill it stands behind, and none has yet.`,
+            { reason: 'SKILL_NOT_EVALUATED' },
         );
     }
     // `run_code` (agent code execution, Step 4, key 3): grantable only while

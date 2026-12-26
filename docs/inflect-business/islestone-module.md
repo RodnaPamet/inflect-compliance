@@ -6790,6 +6790,100 @@ As built (7.8a, an answer an agent drafts can be read), 2026-12-25:
   "an action this release only reads" then loses its row for the answer, and names each list that was
   forgotten.
 
+As built (6.6e, skills a module declares and a tool that stands behind one), 2026-12-25:
+
+- **What it is.** The door for skills of a module's own. **PM ships none yet and no tool is opened:** a
+  skill needs the record of a real model's answers, which costs a paid run the owner has not approved.
+- **Where a skill lives.** `src/lib/modules/<module>/skills/<module>-<name>/`, with the `SKILL.md`, the
+  evaluation set and the record of the one standard (`docs/agent-skill-standard.md`, "A module's
+  skills"). Nothing is registered: `lib/modules/agent-skills.ts` holds the three directories, and the one
+  loader, text scan, resolver, gate, pin and `npm run skills:evaluate` read them too.
+- **The name says whose it is**, by the rule jobs have (`moduleOfJobName`): `pm-…` is PM's and lives in
+  PM's directory, any other name is the product's, and one in the wrong place is a load error. So a
+  profile and a run's pin store what they stored before, and no migration, column or key is needed.
+- **Only where the module is held** (`ctx.heldModules`). Elsewhere the skill is on no list and in no
+  picker; saving or approving a version that names it is refused (`SKILL_UNKNOWN`) and so is starting its
+  run (`SKILL_NOT_MOUNTABLE`), each with a sentence that names the module. The worker asks again: a module
+  given up while a run waited fails that run. A run an automation rule started holds no module, so it
+  mounts no module's skill, as it is offered no module's tool. A registered workflow can declare none.
+- **A worker one release behind** does not have the skill and fails the run by the skill's name; it never
+  runs without it. So a first skill may ship in any release after this one.
+- **A workspace's own skill of the same name.** A new one cannot take it. One that was there before the
+  module shipped its own goes on mounting, which the product's own names do not allow: a workspace must
+  not lose a skill because a module it may not even hold brought one.
+- **A proposing tool behind a skill.** `behindSkill` on the action and on its leaf entry names the skill.
+  `lib/mcp/mount-gated-tools.ts`, which held the searches by meaning, holds these tools too, by the
+  skill's own gate. `moduleProposeToolsFor` leaves a closed one out, and every list, call, definition,
+  engine and the assistant read that. The builder and its templates ask the gate, and the grant refuses
+  (`SKILL_NOT_EVALUATED`), so no key is made with its scope. A run whose agent was granted it before says
+  so in its omitted tools.
+- **With `offered: false`.** Each closes the tool by itself. `offered: false` waits for a release: the
+  tool's name is on no list of the build, and a passing record changes nothing. `behindSkill` waits for
+  evidence: the name is on the build's lists, and committing the record opens the tool with no other
+  change; changing the skill's text closes it again. An action may carry both, and loses `offered: false`
+  first.
+- **The gate is of the tool, not of the run.** An open tool may be used by an agent that does not mount
+  the skill, as an agent at `/api/mcp` never does. The person who approves is still there.
+- **Pending proposals** are read and decided whatever the record says.
+- **No seam in the import rule** (`eslint-rules/module-boundaries.js`), which the plan had: the loader
+  reads texts by path and imports nothing of a module.
+- **What a first skill has to bring** (7.1b, 7.8b): its directory with a passing record; the tool in its
+  `metadata.tools`; `behindSkill` in `lib/modules/pm/agent-proposals.ts` and in
+  `lib/agentic/module-proposal-catalogue.ts`. `tests/unit/agentic/module-skills.test.ts` holds these
+  together, and `tests/helpers/module-skill-fixture.ts` makes one up for a test.
+- **Left for them.** An agent made in the module's builder names no skill (`skillRefs: []`), and the
+  builder shows none to the person who approves; a template that needs its skill has to change both. An
+  agent's policy card still lists every tool of the build, a closed one too: a card only permits. The AI
+  features page counts it among the module's tools as well, as it does the closed search.
+- **Which runs may propose with a module's tool.** One that a delegated work item or a member's message
+  starts; beside them the assistant and an agent at `/api/mcp`. A question to an agent and a test run
+  only read, and a run that a rule starts holds no module.
+
+As built (7.3, a list from a sentence), 2026-12-26:
+
+- **What it is.** A person tells the assistant which work items they want to see, and gets them as the
+  filters the list has already: a sentence, chips, what was left out, a link that opens the list, and a
+  link that opens it with its own "Save view". Nothing is saved from the assistant.
+- **One reading tool, `pm_show_list`**, a seventh for a person alone (6.4e, `mayUsePersonTools`): no key,
+  agent, run or `/api/mcp` is offered it or can call it. Its scope is `pm_lists`, which no key can be
+  given; its key is `pm_work_items.view`. No other tool changed. It takes names, as people say them, for
+  every filter a saved view stores, a project's custom fields, search words, the order, the board's
+  lanes and the layout. A unit test fails when the list gets a filter the tool has no argument for.
+- **One source for the filters.** What the filter bar offers is now `listFilters`
+  (`lib/pm/work-items/list-choices.ts`), and the bar, the tool and the card all ask it. The mapping is
+  pure (`domain/pm/list-request.ts`): a name counts whole, by its id, key, address or number; a person
+  also by a part of their name when nobody else has it; a label, a cycle and a milestone are looked for
+  in the projects named beside them.
+- **Code never guesses.** A name nobody has, one that several have, and a filter the page does not have
+  come back in `unclear`, with the reason and at most eight it could be, and then there is no list, not
+  even one of the rest. The choices are the person's own, so what they may not see reads as what there
+  is not, letter for letter.
+- **What no filter says** the model has to pass on in `leftOut` (required, also when empty), and the card
+  shows it as it stands, even when the read of the filters fails. Where nothing else is left there is no
+  list, since every work item there is would pass for an answer. These words are the model's, so they go
+  through the outbound guard with the answer.
+- **A calendar week is no filter of the list.** It has "Overdue" and "Due in the next 7 days", both by
+  the UTC day and over open work only. "This week" becomes the second, and the answer says so; the same
+  goes for a due date beside finished work, for an archived project and for an order on a board
+  (`LIST_NOTES`). Any other date, "not", an amount and "created by" go to `leftOut`.
+- **A single status and a custom field** are filters of one project's page. With one project named the
+  list opens there; without, the answer asks for the project and names those that have the status.
+- **The count and the first five** are the list's own reads (`listWorkItems`, and `countWorkItems` over
+  the same `where`). The test holds the count and the rows to what the page lists at that address.
+- **The sentence is code's** (`list-words.ts`): in English for the model, in the reader's language on the
+  card.
+- **The browser gets an address, no name.** The `records` event of 6.4b carries `shown`: the address,
+  what was left out and the codes of the notes. The card reads the address as whoever looks
+  (`GET pm/work-items/shown-list?address=`), so a name that is gone or hidden is "not available", and it
+  says whether they may save. `list` still carries the address, for a sheet from before this release. An
+  address is read strictly: one of the list's two pages, with parameters the page reads.
+- **The list's pages read more of their address:** beside the filters and `layout`, now `sort`, `lanes`,
+  the calendar, and once `save=view`, which opens the dialog for who may save and then leaves the
+  address. Like `layout`, an order and lanes are remembered as a choice is.
+- **No table, column, index, migration or permission key.** Evaluations (6.6): as for the figures' tools
+  there is no gate and no record, since the tool is a read for the person who asks.
+- **Not here:** a direction for an order (the list has none to set), other filters by date, and "not".
+
 As built (6.3b, the delegate where people work):
 
 - **On the item's page.** "Delegate" stands beside the assignee: whoever may hand work over picks

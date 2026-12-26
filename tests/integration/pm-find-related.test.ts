@@ -53,7 +53,7 @@ import { listWorkItemTypes } from '@/app-layer/usecases/pm/work-item-type';
 import { rebuildRunContext } from '@/app-layer/usecases/workflow-runs';
 import { runInTenantContext } from '@/lib/db/rls-middleware';
 import { resolveMcpInvocation } from '@/lib/mcp/auth';
-import { unmountedReadTools } from '@/lib/mcp/mount-gated-tools';
+import { unmountedTools } from '@/lib/mcp/mount-gated-tools';
 import { listReadToolDescriptors, runReadTool } from '@/lib/mcp/tools/registry';
 import { pmKnowledgeTool } from '@/lib/modules/pm/knowledge-tool';
 import { STUB_EMBEDDING_MODEL } from '@/lib/ai/embeddings';
@@ -322,7 +322,7 @@ describeFn('the PM module’s search by meaning as a tool', () => {
             for (const ctx of [olive(), await run(null)]) {
                 expect(await offers(ctx)).toBe(false);
                 await expect(find(ctx)).rejects.toThrow();
-                expect(unmountedReadTools(await resolveMcpInvocation(ctx))).toContainEqual({ name: TOOL });
+                expect(unmountedTools(await resolveMcpInvocation(ctx))).toContainEqual({ name: TOOL, reason: 'RETRIEVER_NOT_EVALUATED' });
                 // The use case refuses too, so no other caller of it is a way round the gate.
                 expect(await findRelatedPassages(ctx, { query: QUERY })).toEqual({ available: false, reason: 'NOT_EVALUATED' });
             }
@@ -336,7 +336,7 @@ describeFn('the PM module’s search by meaning as a tool', () => {
             mockMount = { state: 'ABSENT', reason: 'MODULE_KNOWLEDGE_OFF' };
             const inv = await resolveMcpInvocation(olive());
             expect(await offers(olive())).toBe(false);
-            expect(unmountedReadTools(inv)).not.toContainEqual({ name: TOOL });
+            expect(unmountedTools(inv).map((t) => t.name)).not.toContain(TOOL);
             process.env.PM_KNOWLEDGE = '0';
             mockMount = mounted(...ALL);
             expect(await findRelatedPassages(olive(), { query: QUERY })).toEqual({ available: false, reason: 'MODULE_KNOWLEDGE_OFF' });
