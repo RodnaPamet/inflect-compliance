@@ -44,7 +44,7 @@ export async function getAgentWorkSetup(ctx: RequestContext) {
             TeamRepository.list(db, ctx),
             WorkItemTypeRepository.list(db, ctx),
             LabelRepository.list(db, ctx),
-            PmMemberRepository.roster(db, ctx),
+            PmMemberRepository.roster(db, ctx, null),
         ]);
         const states = await TeamRepository.liveStatesOfTeams(db, ctx, teams.map((t) => t.id));
         return {

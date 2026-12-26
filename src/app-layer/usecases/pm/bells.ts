@@ -45,7 +45,7 @@ import { mailAutomationNotice, mailPageMentioned, mailPmNotices, mailRecordCompl
 import { appLink } from '@/app-layer/notifications/app-link';
 import { resolveListRecipients } from '@/app-layer/notifications/pm/recipient-list';
 import { resolveTenantSlugForLinks, tenantPageLink } from '@/app-layer/notifications/tenant-link';
-import { resolveProjectVisibility } from '@/app-layer/policies/pm/project-visibility';
+import { seesProject, visibleProjects } from '@/app-layer/policies/pm/project-visibility';
 import { AutomationRuleRepository } from '@/app-layer/repositories/pm/AutomationRuleRepository';
 import { ChecklistRecordRepository, type SignOffFacts } from '@/app-layer/repositories/pm/ChecklistRecordRepository';
 import type { DelegateSessionRow } from '@/app-layer/repositories/pm/DelegateRepository';
@@ -313,23 +313,25 @@ async function writeWorkItemBells(ctx: RequestContext, events: readonly WorkItem
             const item = items.get(e.workItemId);
             return item ? delegatePeople(e, item) : [];
         });
-        const reachable = await PmMemberRepository.activeUserIds(db, ctx, [...named, ...watchers.map((w) => w.userId), ...due.flatMap(duePeople)]);
-        if (reachable.size === 0) return;
+        const sight = await PmMemberRepository.activeSight(db, ctx, [...named, ...watchers.map((w) => w.userId), ...due.flatMap(duePeople)]);
+        // An item tells only who sees its project, asked as the bell is written (8.4a).
+        const reaches: Reaches = (item, userId) => seesProject(sight.get(userId), item.projectId);
+        if (sight.size === 0) return;
 
         const slug = await resolveTenantSlugForLinks(db, ctx);
         const day = new Date().toISOString().slice(0, 10);
         // Whom an act names is told who did it; a job and a key are nobody.
         const senders = events.flatMap((e) => (e.kind === 'PM_WORK_ITEM_REVIEW' && e.byUserId ? [e.byUserId] : []));
         const toldOfReview = (itemId: string, userId: string) => events.some((e) => e.kind === 'PM_WORK_ITEM_REVIEW' && e.workItemId === itemId && e.userIds.includes(userId));
-        const watchersOf = (e: WatchEvent) => watchers.filter((w) => w.workItemId === e.workItemId && reachable.has(w.userId) && !e.skip?.includes(w.userId) && !toldOfReview(e.workItemId, w.userId)).map((w) => w.userId);
-        const comments = await commentsToTell(db, ctx, events.filter((e) => items.has(e.workItemId)), reachable, watchersOf);
+        const watchersOf = (e: WatchEvent) => watchers.filter((w) => w.workItemId === e.workItemId && reaches(items.get(w.workItemId)!, w.userId) && !e.skip?.includes(w.userId) && !toldOfReview(e.workItemId, w.userId)).map((w) => w.userId);
+        const comments = await commentsToTell(db, ctx, events.flatMap((e) => (items.has(e.workItemId) ? [{ event: e, item: items.get(e.workItemId)! }] : [])), reaches, watchersOf);
         const mailedWatchers = [...comments.values()].flatMap((c) => c.mailed);
         const contacts = named.length + comments.size > 0 ? await PmMemberRepository.contactsOf(db, ctx, [...named, ...senders, ...mailedWatchers, ctx.userId]) : new Map();
         const by: string | null = contacts.get(ctx.userId)?.name ?? null;
         const agents = await readModuleAgents(db, ctx, events.flatMap((e) => (e.kind === 'PM_DELEGATE' ? [e.session.agentId] : [])));
         const waiting = await waitingProposalsBySession(db, ctx, events.flatMap((e) => (e.kind === 'PM_DELEGATE' && e.type === 'PM_DELEGATE_ENDED' ? [e.session.id] : [])));
         const rules = await AutomationRuleRepository.namesByIds(db, ctx, events.flatMap((e) => (e.kind === 'PM_DELEGATE' && e.sentence === 'PM_DELEGATE_STARTED_RULE' ? (e.session.startedByRuleId ?? []) : [])));
-        const bells: PmBell[] = dueBells(ctx, due, dueToday(), reachable, slug);
+        const bells: PmBell[] = dueBells(ctx, due, dueToday(), reaches, slug);
         const mails: PmMailNotice[] = [];
         for (const e of events) {
             const item = items.get(e.workItemId);
@@ -337,7 +339,7 @@ async function writeWorkItemBells(ctx: RequestContext, events: readonly WorkItem
             const { key, label, linkUrl } = itemWords(item, slug);
             const mailed = { userId: 'userId' in e ? e.userId : '', item: { id: item.id, key, title: item.title, typeName: item.type.name }, path: linkUrl };
             if (e.kind === 'PM_WORK_ITEM_MENTIONED') {
-                if (!reachable.has(e.userId)) continue;
+                if (!reaches(item, e.userId)) continue;
                 bells.push({
                     kind: e.commentId ? 'PM_WORK_ITEM_MENTIONED_COMMENT' : 'PM_WORK_ITEM_MENTIONED_DESCRIPTION',
                     userId: e.userId,
@@ -351,7 +353,7 @@ async function writeWorkItemBells(ctx: RequestContext, events: readonly WorkItem
             if (e.kind === 'PM_WORK_ITEM_REVIEW') {
                 const params = { label, ...e.params, ...(e.byUserId === undefined ? {} : { who: contacts.get(e.byUserId ?? '')?.name ?? SOMEBODY }) };
                 for (const userId of e.userIds) {
-                    if (!reachable.has(userId)) continue;
+                    if (!reaches(item, userId)) continue;
                     bells.push({ kind: e.sentence, userId, params, linkUrl, dedupeKey: bellKeys.review(ctx.tenantId, e.sentence, item.id, e.about, userId) });
                     // A step left with nobody and a completion are in the bell only (Islestone's decision 161).
                     if (e.sentence !== 'PM_WORK_ITEM_REVIEW_REQUESTED' && e.sentence !== 'PM_WORK_ITEM_REVIEW_RETURNED') continue;
@@ -365,7 +367,7 @@ async function writeWorkItemBells(ctx: RequestContext, events: readonly WorkItem
                 // not also how it ended, which the page they open says. One end, one bell.
                 const left = e.type === 'PM_DELEGATE_ENDED' ? (waiting.get(e.session.id) ?? 0) : 0;
                 for (const userId of delegatePeople(e, item)) {
-                    if (!reachable.has(userId)) continue;
+                    if (!reaches(item, userId)) continue;
                     const decides = left > 0 && userId === item.assigneeId;
                     const sentence = decides ? ('PM_DELEGATE_ENDED_PROPOSALS' as const) : e.sentence;
                     const kind: PmBellKind = agent ? sentence : `${sentence}_UNNAMED`;
@@ -380,7 +382,7 @@ async function writeWorkItemBells(ctx: RequestContext, events: readonly WorkItem
                 continue;
             }
             if (e.kind !== 'PM_WORK_ITEM_WATCH_UPDATE') {
-                if (!reachable.has(e.userId)) continue;
+                if (!reaches(item, e.userId)) continue;
                 bells.push({ kind: e.kind, userId: e.userId, params: { label }, linkUrl, dedupeKey: bellKeys.named(ctx.tenantId, e.kind, item.id, e.userId, day) });
                 mails.push({ kind: e.kind, ...mailed, who: isPersonContext(ctx) && !e.unattended ? by : null });
                 continue;
@@ -402,6 +404,9 @@ async function writeWorkItemBells(ctx: RequestContext, events: readonly WorkItem
     });
 }
 
+/** Whether an item's news may reach somebody: an ACTIVE member who sees its project. */
+type Reaches = (item: Pick<DueReminderRow, 'projectId'>, userId: string) => boolean;
+
 type WatchEvent = Extract<WorkItemEvent, { kind: 'PM_WORK_ITEM_WATCH_UPDATE' }>;
 
 /** A comment some of these events are about: each person's choices for it, the watchers mailed at once, and what those emails carry. */
@@ -417,26 +422,26 @@ interface CommentToTell {
  * a reply address locks the item, then the people. An API key's and a rule's
  * comment are told as a person's.
  */
-async function commentsToTell(db: PrismaTx, ctx: RequestContext, events: readonly WorkItemEvent[], reachable: ReadonlySet<string>, watchersOf: (e: WatchEvent) => string[]): Promise<Map<string, CommentToTell>> {
-    const byComment = new Map<string, { workItemId: string; mentioned: string[]; watchers: string[] }>();
-    const of = (id: string, workItemId: string) => {
-        const known = byComment.get(id) ?? { workItemId, mentioned: [], watchers: [] };
+async function commentsToTell(db: PrismaTx, ctx: RequestContext, events: ReadonlyArray<{ event: WorkItemEvent; item: DueReminderRow }>, reaches: Reaches, watchersOf: (e: WatchEvent) => string[]): Promise<Map<string, CommentToTell>> {
+    const byComment = new Map<string, { item: DueReminderRow; mentioned: string[]; watchers: string[] }>();
+    const of = (id: string, item: DueReminderRow) => {
+        const known = byComment.get(id) ?? { item, mentioned: [], watchers: [] };
         byComment.set(id, known);
         return known;
     };
-    for (const e of events) {
-        if (e.kind === 'PM_WORK_ITEM_MENTIONED' && e.commentId && reachable.has(e.userId)) of(e.commentId, e.workItemId).mentioned.push(e.userId);
-        if (e.kind === 'PM_WORK_ITEM_WATCH_UPDATE' && e.activity === 'commented' && e.eventId) of(e.eventId, e.workItemId).watchers.push(...watchersOf(e));
+    for (const { event: e, item } of events) {
+        if (e.kind === 'PM_WORK_ITEM_MENTIONED' && e.commentId && reaches(item, e.userId)) of(e.commentId, item).mentioned.push(e.userId);
+        if (e.kind === 'PM_WORK_ITEM_WATCH_UPDATE' && e.activity === 'commented' && e.eventId) of(e.eventId, item).watchers.push(...watchersOf(e));
     }
     const told = new Map<string, CommentToTell>();
-    for (const [id, { workItemId, mentioned, watchers }] of byComment) {
+    for (const [id, { item, mentioned, watchers }] of byComment) {
         if (mentioned.length + watchers.length === 0) continue;
         // guardrail-allow: n+1 — one per comment written in one transaction, which is one comment.
         const deliveryOf = await readDeliveries(db, ctx.tenantId, [...mentioned, ...watchers], ['PM_WORK_ITEM_MENTIONED', 'PM_WORK_ITEM_COMMENTED']);
         const mailed = watchers.filter((u) => deliveryOf(u, 'PM_WORK_ITEM_COMMENTED').email === 'IMMEDIATE');
         const atOnce = [...mentioned.filter((u) => deliveryOf(u, 'PM_WORK_ITEM_MENTIONED').email === 'IMMEDIATE'), ...mailed];
         // guardrail-allow: n+1 — as above.
-        told.set(id, { deliveryOf, mailed, mail: await commentMailInTx(db, ctx, workItemId, id, atOnce) });
+        told.set(id, { deliveryOf, mailed, mail: await commentMailInTx(db, ctx, item, id, atOnce) });
     }
     return told;
 }
@@ -459,7 +464,7 @@ export function ringCommentNotPosted(db: PrismaTx, ctx: RequestContext, reply: {
     deferAfterCommit(db, ctx.tenantId, () =>
         runInPmContext(ctx, async (after) => {
             const [item] = await WorkItemRepository.listForFanOut(after, ctx, [reply.workItemId]);
-            const sees = item ? (await PmMemberRepository.activeUserIds(after, ctx, [reply.userId])).has(reply.userId) : false;
+            const sees = item ? (await PmMemberRepository.activeUserIds(after, ctx, item.projectId, [reply.userId])).has(reply.userId) : false;
             const { label, linkUrl } = item && sees ? itemWords(item, await resolveTenantSlugForLinks(after, ctx)) : { label: A_WORK_ITEM, linkUrl: null };
             await writePmBells(after, ctx.tenantId, [
                 { kind: `PM_EMAIL_COMMENT_NOT_POSTED_${reply.reason}`, userId: reply.userId, params: { label }, linkUrl, dedupeKey: bellKeys.commentNotPosted(ctx.tenantId, reply.inboundId, reply.userId) },
@@ -496,14 +501,14 @@ const duePeople = (item: DueReminderRow): string[] => [item.assigneeId, item.wai
  * the same person. An item's window rings a person once, whichever of the
  * morning's run and a change came first.
  */
-function dueBells(ctx: RequestContext, items: readonly DueReminderRow[], today: Date, reachable: ReadonlySet<string>, slug: string | null): PmBell[] {
+function dueBells(ctx: RequestContext, items: readonly DueReminderRow[], today: Date, reaches: Reaches, slug: string | null): PmBell[] {
     const day = today.toISOString().slice(0, 10);
     return items.flatMap((item) => {
         const window = item.dueDate && !isClosedCategory(item.stateCategory) ? dueWindowOn(item.dueDate, today) : null;
         if (!window) return [];
         const { label, linkUrl } = itemWords(item, slug);
         const bell = (role: keyof typeof DUE_KINDS, userId: string | null): PmBell[] =>
-            userId && reachable.has(userId)
+            userId && reaches(item, userId)
                 ? [{ kind: DUE_KINDS[role][window], userId, params: { label }, linkUrl, dedupeKey: bellKeys.due(ctx.tenantId, window, item.id, userId, day) }]
                 : [];
         return [...bell('assignee', item.assigneeId), ...bell('waitingOn', item.waitingOnUserId === item.assigneeId ? null : item.waitingOnUserId)];
@@ -512,9 +517,9 @@ function dueBells(ctx: RequestContext, items: readonly DueReminderRow[], today: 
 
 /** Remind the people of one page of items on a window `today` (the morning's run, `./work-item-due.ts`). Answers how many were new. */
 export async function remindDue(db: PrismaTx, ctx: RequestContext, items: readonly DueReminderRow[], today: Date): Promise<number> {
-    const reachable = await PmMemberRepository.activeUserIds(db, ctx, items.flatMap(duePeople));
-    if (reachable.size === 0) return 0;
-    return (await writePmBells(db, ctx.tenantId, dueBells(ctx, items, today, reachable, await resolveTenantSlugForLinks(db, ctx)))).count;
+    const sight = await PmMemberRepository.activeSight(db, ctx, items.flatMap(duePeople));
+    if (sight.size === 0) return 0;
+    return (await writePmBells(db, ctx.tenantId, dueBells(ctx, items, today, (item, userId) => seesProject(sight.get(userId), item.projectId), await resolveTenantSlugForLinks(db, ctx)))).count;
 }
 
 /** A review step's window in words. */
@@ -531,11 +536,11 @@ const REVIEW_DUE_KINDS: Readonly<Record<ReviewDueWindow, PmBellKind>> = {
  * Answers how many were new.
  */
 export async function remindReviewsDue(db: PrismaTx, ctx: RequestContext, due: ReadonlyArray<{ row: DueReviewRow; window: ReviewDueWindow }>): Promise<number> {
-    const reachable = await PmMemberRepository.activeUserIds(db, ctx, due.map((d) => d.row.userId));
-    if (reachable.size === 0) return 0;
+    const sight = await PmMemberRepository.activeSight(db, ctx, due.map((d) => d.row.userId));
+    if (sight.size === 0) return 0;
     const slug = await resolveTenantSlugForLinks(db, ctx);
     const bells = due
-        .filter((d) => reachable.has(d.row.userId))
+        .filter((d) => seesProject(sight.get(d.row.userId), d.row.workItem.projectId))
         .map(({ row, window }): PmBell => {
             const { label, linkUrl } = itemWords(row.workItem, slug);
             return { kind: REVIEW_DUE_KINDS[window], userId: row.userId, params: { label, step: row.step.name }, linkUrl, dedupeKey: bellKeys.reviewDue(ctx.tenantId, window, row.workItem.id, row.stepId, row.userId) };
@@ -547,7 +552,7 @@ export async function remindReviewsDue(db: PrismaTx, ctx: RequestContext, due: R
 
 /** A page as its bells and emails name it, while whoever acts still reads it, its path opening the comment named; null once it is gone. */
 async function pageForBells(db: PrismaTx, ctx: RequestContext, pageId: string, commentId: string | null) {
-    const [page] = await PageRepository.refsByIds(db, ctx, resolveProjectVisibility(ctx), [pageId]);
+    const [page] = await PageRepository.refsByIds(db, ctx, await visibleProjects(ctx, db), [pageId]);
     if (!page) return null;
     const at = commentId ? `?comment=${encodeURIComponent(commentId)}` : '';
     return { ...page, path: tenantPageLink(await resolveTenantSlugForLinks(db, ctx), `/pm/pages/${encodeURIComponent(page.id)}${at}`) };
@@ -669,14 +674,14 @@ export function ringIntakeWoken(db: PrismaTx, ctx: RequestContext, woken: Readon
     if (rung.length === 0) return;
     deferAfterCommit(db, ctx.tenantId, () =>
         runInPmContext(ctx, async (after) => {
-            const readers = await PmMemberRepository.activeUserIdsWho(after, ctx, rung.map((w) => w.snoozedByUserId), (p) => p.pm_intake.view);
+            const readers = await PmMemberRepository.activeSight(after, ctx, rung.map((w) => w.snoozedByUserId), (p) => p.pm_intake.view);
             if (readers.size === 0) return;
-            const projects = new Map((await ProjectRepository.list(after, ctx, resolveProjectVisibility(ctx), { includeArchived: true })).map((p) => [p.id, p.keyPrefix]));
+            const projects = new Map((await ProjectRepository.list(after, ctx, await visibleProjects(ctx, after), { includeArchived: true })).map((p) => [p.id, p.keyPrefix]));
             const slug = await resolveTenantSlugForLinks(after, ctx);
             const bells: PmBell[] = [];
             for (const w of rung) {
                 const project = projects.get(w.projectId);
-                if (!project || !readers.has(w.snoozedByUserId)) continue;
+                if (!project || !seesProject(readers.get(w.snoozedByUserId), w.projectId)) continue;
                 bells.push({
                     kind: 'PM_INTAKE_REQUEST_WOKEN',
                     userId: w.snoozedByUserId,
@@ -712,7 +717,7 @@ export function ringTimesheetSubmitted(db: PrismaTx, ctx: RequestContext, week: 
             const listId = (await TimesheetRepository.settings(after, ctx))?.approvalRecipientListId;
             const approvers = listId
                 ? (await resolveListRecipients(after, ctx, { listIds: [listId], projectId: null, may: (p) => p.pm_time.approve })).userIds
-                : await PmMemberRepository.holdersOf(after, ctx, (p) => p.pm_time.approve, TIMESHEET_LIMITS.approversNotified + 1);
+                : await PmMemberRepository.holdersOf(after, ctx, null, (p) => p.pm_time.approve, TIMESHEET_LIMITS.approversNotified + 1);
             const told = approvers.filter((id) => id !== week.userId && id !== ctx.userId);
             if (told.length === 0) return;
             const who = (await PmMemberRepository.contactsOf(after, ctx, [week.userId])).get(week.userId)?.name ?? SOMEBODY;
@@ -744,7 +749,7 @@ export function ringTimesheetDecided(db: PrismaTx, ctx: RequestContext, week: Ti
     deferAfterCommit(db, ctx.tenantId, () =>
         runInPmContext(ctx, async (after) => {
             const { userId, weekStart } = week;
-            const reachable = await PmMemberRepository.activeUserIdsWho(after, ctx, [userId], (p) => p.pm_time.track);
+            const reachable = await PmMemberRepository.activeUserIdsWho(after, ctx, null, [userId], (p) => p.pm_time.track);
             if (!reachable.has(userId)) return;
             const contacts = await PmMemberRepository.contactsOf(after, ctx, [userId, ctx.userId]);
             const by = contacts.get(ctx.userId)?.name ?? null;
@@ -799,7 +804,7 @@ export function ringTimeOffChanged(db: PrismaTx, ctx: RequestContext, userId: st
     if (userId === ctx.userId || days.length === 0) return;
     deferAfterCommit(db, ctx.tenantId, () =>
         runInPmContext(ctx, async (after) => {
-            const reachable = await PmMemberRepository.activeUserIdsWho(after, ctx, [userId], (p) => p.pm_workload.view);
+            const reachable = await PmMemberRepository.activeUserIdsWho(after, ctx, null, [userId], (p) => p.pm_workload.view);
             if (!reachable.has(userId)) return;
             const who = (await PmMemberRepository.contactsOf(after, ctx, [ctx.userId])).get(ctx.userId)?.name ?? SOMEBODY;
             const few = days.length <= TIME_OFF_DAYS_NAMED;
@@ -883,17 +888,18 @@ export function ringFileHeld(db: PrismaTx, ctx: RequestContext, check: 'QUARANTI
             const place = await FileRepository.placeOfFile(after, ctx, file.id);
             const [item] = place?.workItemId ? await WorkItemRepository.listForFanOut(after, ctx, [place.workItemId]) : [];
             const page = place?.pageId ? await pageForBells(after, ctx, place.pageId, null) : null;
-            const recordId = place?.checkResultId ? await ChecklistRecordRepository.recordOfResult(after, ctx, place.checkResultId) : null;
-            if (!item && !page && !recordId) return;
-            const toUploader = (await PmMemberRepository.activeUserIds(after, ctx, [file.uploadedByUserId])).has(file.uploadedByUserId);
-            const told = toUploader ? [file.uploadedByUserId] : await PmMemberRepository.holdersOf(after, ctx, (p) => p.pm_admin.allow_files, OWNERS_TOLD);
+            const record = place?.checkResultId ? await ChecklistRecordRepository.recordAndProjectOfResult(after, ctx, place.checkResultId) : null;
+            const about = item ?? page ?? record;
+            if (!about) return;
+            const toUploader = (await PmMemberRepository.activeUserIds(after, ctx, about.projectId, [file.uploadedByUserId])).has(file.uploadedByUserId);
+            const told = toUploader ? [file.uploadedByUserId] : await PmMemberRepository.holdersOf(after, ctx, about.projectId, (p) => p.pm_admin.allow_files, OWNERS_TOLD);
             if (page) {
                 const kind: PmBellKind = toUploader ? `${type}_PAGE` : `${type}_PAGE_OWNERS`;
                 await writePmBells(after, ctx.tenantId, told.map((userId) => ({ kind, userId, params: {}, linkUrl: page.path, dedupeKey: bellKeys.fileHeldOnPage(ctx.tenantId, type, page.id, file.id, userId) })));
-            } else if (recordId) {
+            } else if (record) {
                 const kind: PmBellKind = toUploader ? `${type}_RECORD` : `${type}_RECORD_OWNERS`;
-                const linkUrl = tenantPageLink(await resolveTenantSlugForLinks(after, ctx), `/pm/checklists/records/${encodeURIComponent(recordId)}`);
-                await writePmBells(after, ctx.tenantId, told.map((userId) => ({ kind, userId, params: {}, linkUrl, dedupeKey: bellKeys.fileHeldOnRecord(ctx.tenantId, type, recordId, file.id, userId) })));
+                const linkUrl = tenantPageLink(await resolveTenantSlugForLinks(after, ctx), `/pm/checklists/records/${encodeURIComponent(record.id)}`);
+                await writePmBells(after, ctx.tenantId, told.map((userId) => ({ kind, userId, params: {}, linkUrl, dedupeKey: bellKeys.fileHeldOnRecord(ctx.tenantId, type, record.id, file.id, userId) })));
             } else if (item) {
                 const { label, linkUrl } = itemWords(item, await resolveTenantSlugForLinks(after, ctx));
                 const kind: PmBellKind = toUploader ? type : `${type}_OWNERS`;
@@ -962,9 +968,10 @@ export async function tellSignOffsWithoutSigner(db: PrismaTx, ctx: RequestContex
         starters.set(projectId, await PmMemberRepository.checklistReadersAmong(db, ctx, projectId, facts.filter((f) => f.projectId === projectId).map((f) => f.startedByUserId), false));
     }
     const orphaned = facts.some((f) => !starters.get(f.projectId)!.has(f.startedByUserId));
-    const owners = orphaned ? await PmMemberRepository.holdersOf(db, ctx, (p) => p.pm_admin.allow_files, OWNERS_TOLD) : [];
+    const owners = orphaned ? [...(await PmMemberRepository.sightOfHolders(db, ctx, (p) => p.pm_admin.allow_files, OWNERS_TOLD))] : [];
+    const ownersOf = (projectId: string) => owners.flatMap(([userId, sight]) => (seesProject(sight, projectId) ? [userId] : []));
     const slug = await resolveTenantSlugForLinks(db, ctx);
-    const bells = facts.flatMap((f) => (starters.get(f.projectId)!.has(f.startedByUserId) ? [f.startedByUserId] : owners).map((userId) => signOffBell(ctx, slug, f, 'needsSigner', userId)));
+    const bells = facts.flatMap((f) => (starters.get(f.projectId)!.has(f.startedByUserId) ? [f.startedByUserId] : ownersOf(f.projectId)).map((userId) => signOffBell(ctx, slug, f, 'needsSigner', userId)));
     return (await writePmBells(db, ctx.tenantId, bells)).count;
 }
 
@@ -1055,11 +1062,14 @@ const RULE_HELD_KINDS = {
 /** The Automations page, open on one rule or not. */
 const rulesLink = (slug: string | null, ruleId: string | null) => tenantPageLink(slug, `/pm/automations${ruleId ? `?rule=${encodeURIComponent(ruleId)}` : ''}`);
 
-/** A bell about rules, to those who manage them: nobody owns a rule (Islestone's decision 617). Once per `key` and person. */
-async function tellRuleManagers(db: PrismaTx, ctx: RequestContext, ruleId: string | null, kind: PmBellKind, params: Readonly<Record<string, string>>, key: (userId: string) => string): Promise<number> {
-    const told = await PmMemberRepository.holdersOf(db, ctx, (p) => p.pm_automations.manage, RULE_MANAGERS_TOLD);
+/** A rule as its bells name it: `projectId` null is a rule of the workspace. */
+type RuleRef = { id: string; name: string; projectId: string | null };
+
+/** A bell about a rule, or about all of them (null), to those who manage them and see its project: nobody owns a rule (Islestone's decision 617). Once per `key` and person. */
+async function tellRuleManagers(db: PrismaTx, ctx: RequestContext, rule: RuleRef | null, kind: PmBellKind, params: Readonly<Record<string, string>>, key: (userId: string) => string): Promise<number> {
+    const told = await PmMemberRepository.holdersOf(db, ctx, rule?.projectId ?? null, (p) => p.pm_automations.manage, RULE_MANAGERS_TOLD);
     if (told.length === 0) return 0;
-    const linkUrl = rulesLink(await resolveTenantSlugForLinks(db, ctx), ruleId);
+    const linkUrl = rulesLink(await resolveTenantSlugForLinks(db, ctx), rule?.id ?? null);
     return (await writePmBells(db, ctx.tenantId, told.map((userId) => ({ kind, userId, params, linkUrl, dedupeKey: key(userId) })))).count;
 }
 
@@ -1069,19 +1079,19 @@ async function tellRuleManagers(db: PrismaTx, ctx: RequestContext, ruleId: strin
  * it: of what a rule needs that is gone, a person's right to hand work over is no
  * setting, so it is said as itself (6.3d).
  */
-export function ringRuleHeld(db: PrismaTx, ctx: RequestContext, rule: { id: string; name: string; version: number }, reason: AutomationRuleHold, failure: string | null): void {
+export function ringRuleHeld(db: PrismaTx, ctx: RequestContext, rule: RuleRef & { version: number }, reason: AutomationRuleHold, failure: string | null): void {
     const kind = reason === 'SETTING_GONE' && failure === 'DELEGATE_ASKER_GONE' ? 'PM_AUTOMATION_RULE_HELD_ASKER' : RULE_HELD_KINDS[reason];
     deferAfterCommit(db, ctx.tenantId, () =>
-        runInPmContext(ctx, (after) => tellRuleManagers(after, ctx, rule.id, kind, { rule: rule.name }, (userId) => bellKeys.ruleHeld(ctx.tenantId, rule.id, rule.version, userId))).then(() => undefined),
+        runInPmContext(ctx, (after) => tellRuleManagers(after, ctx, rule, kind, { rule: rule.name }, (userId) => bellKeys.ruleHeld(ctx.tenantId, rule.id, rule.version, userId))).then(() => undefined),
     );
 }
 
 /** A rule, or all of them together (`rule` null), reached the hour's limit (A35c; Islestone's decision 622): told once an hour, which the caller has claimed. */
-export function ringLimitReached(db: PrismaTx, ctx: RequestContext, rule: { id: string; name: string } | null, hourStart: Date): void {
+export function ringLimitReached(db: PrismaTx, ctx: RequestContext, rule: RuleRef | null, hourStart: Date): void {
     const [kind, params]: [PmBellKind, Record<string, string>] = rule ? ['PM_AUTOMATION_LIMIT_RULE', { rule: rule.name }] : ['PM_AUTOMATION_LIMIT_WORKSPACE', {}];
     const hour = hourStart.toISOString().slice(0, 13);
     deferAfterCommit(db, ctx.tenantId, () =>
-        runInPmContext(ctx, (after) => tellRuleManagers(after, ctx, rule?.id ?? null, kind, params, (userId) => bellKeys.limitReached(ctx.tenantId, rule?.id ?? 'workspace', hour, userId))).then(() => undefined),
+        runInPmContext(ctx, (after) => tellRuleManagers(after, ctx, rule, kind, params, (userId) => bellKeys.limitReached(ctx.tenantId, rule?.id ?? 'workspace', hour, userId))).then(() => undefined),
     );
 }
 
@@ -1090,15 +1100,24 @@ const AUTHOR_RULES_NAMED = 3;
 
 /**
  * Whoever made these rules left the workspace (A35c; Islestone's decision 631): the
- * rules keep running, and those who manage rules are asked to look at them. Called
- * after the removal's commit. Answers how many bells were new.
+ * rules keep running, and those who manage rules are asked to look at them, each at
+ * the rules whose project they see. Called after the removal's commit. Answers how
+ * many bells were new.
  */
-export async function tellRuleAuthorLeft(db: PrismaTx, ctx: RequestContext, leaverId: string, ruleNames: readonly string[]): Promise<number> {
-    if (ruleNames.length === 0) return 0;
-    const rules = ruleNames.slice(0, AUTHOR_RULES_NAMED).map((name) => `"${name}"`).join(', ');
-    const more = ruleNames.length - AUTHOR_RULES_NAMED;
-    const [kind, params]: [PmBellKind, Record<string, string>] = more > 0 ? ['PM_AUTOMATION_AUTHOR_LEFT_MORE', { rules, count: String(more) }] : ['PM_AUTOMATION_AUTHOR_LEFT', { rules }];
-    return tellRuleManagers(db, ctx, null, kind, params, (userId) => bellKeys.ruleAuthorLeft(ctx.tenantId, leaverId, userId));
+export async function tellRuleAuthorLeft(db: PrismaTx, ctx: RequestContext, leaverId: string, left: ReadonlyArray<Pick<RuleRef, 'name' | 'projectId'>>): Promise<number> {
+    if (left.length === 0) return 0;
+    const managers = await PmMemberRepository.sightOfHolders(db, ctx, (p) => p.pm_automations.manage, RULE_MANAGERS_TOLD);
+    if (managers.size === 0) return 0;
+    const linkUrl = rulesLink(await resolveTenantSlugForLinks(db, ctx), null);
+    const bells = [...managers].flatMap(([userId, sight]): PmBell[] => {
+        const seen = left.filter((r) => r.projectId === null || seesProject(sight, r.projectId));
+        if (seen.length === 0) return [];
+        const rules = seen.slice(0, AUTHOR_RULES_NAMED).map((r) => `"${r.name}"`).join(', ');
+        const more = seen.length - AUTHOR_RULES_NAMED;
+        const said = { userId, linkUrl, dedupeKey: bellKeys.ruleAuthorLeft(ctx.tenantId, leaverId, userId) };
+        return [more > 0 ? { kind: 'PM_AUTOMATION_AUTHOR_LEFT_MORE', params: { rules, count: String(more) }, ...said } : { kind: 'PM_AUTOMATION_AUTHOR_LEFT', params: { rules }, ...said }];
+    });
+    return (await writePmBells(db, ctx.tenantId, bells)).count;
 }
 
 /** A rule's notice as its action worked it out. */
@@ -1157,13 +1176,13 @@ const WEBHOOK_HELD_KINDS = {
 
 /**
  * A webhook was put on hold (A37d; Islestone's decision 656): why, in the bell
- * alone, to those who manage webhooks, since nobody owns one. Once per hold and
+ * alone, to those who manage webhooks and see its project, since nobody owns one. Once per hold and
  * person. Its name and host, never the rest of its address.
  */
-export function ringWebhookHeld(db: PrismaTx, ctx: RequestContext, webhook: { id: string; name: string; urlHost: string }, reason: WebhookHold, heldAt: Date): void {
+export function ringWebhookHeld(db: PrismaTx, ctx: RequestContext, webhook: { id: string; name: string; urlHost: string; projectId: string | null }, reason: WebhookHold, heldAt: Date): void {
     deferAfterCommit(db, ctx.tenantId, () =>
         runInPmContext(ctx, async (after) => {
-            const told = await PmMemberRepository.holdersOf(after, ctx, (p) => p.pm_integrations.manage, INTEGRATION_MANAGERS_TOLD);
+            const told = await PmMemberRepository.holdersOf(after, ctx, webhook.projectId, (p) => p.pm_integrations.manage, INTEGRATION_MANAGERS_TOLD);
             if (told.length === 0) return;
             const linkUrl = tenantPageLink(await resolveTenantSlugForLinks(after, ctx), `/admin/pm/webhooks/${encodeURIComponent(webhook.id)}`);
             const params = { webhook: webhook.name, host: webhook.urlHost };
@@ -1180,7 +1199,7 @@ export function ringWebhookHeld(db: PrismaTx, ctx: RequestContext, webhook: { id
 export function ringChatConnectionStopped(db: PrismaTx, ctx: RequestContext, connection: { id: string; name: string }, stoppedAt: Date): void {
     deferAfterCommit(db, ctx.tenantId, () =>
         runInPmContext(ctx, async (after) => {
-            const told = await PmMemberRepository.holdersOf(after, ctx, (p) => p.pm_integrations.manage, INTEGRATION_MANAGERS_TOLD);
+            const told = await PmMemberRepository.holdersOf(after, ctx, null, (p) => p.pm_integrations.manage, INTEGRATION_MANAGERS_TOLD);
             if (told.length === 0) return;
             const linkUrl = tenantPageLink(await resolveTenantSlugForLinks(after, ctx), '/admin/pm/chat');
             await writePmBells(after, ctx.tenantId, told.map((userId) => ({ kind: 'PM_CHAT_CONNECTION_STOPPED', userId, params: { slack: connection.name }, linkUrl, dedupeKey: bellKeys.chatConnectionStopped(ctx.tenantId, connection.id, stoppedAt, userId) })));
@@ -1197,7 +1216,7 @@ export function ringChatChannelStopped(db: PrismaTx, ctx: RequestContext, channe
     const kind = CHANNEL_STOP_BELL[channel.why];
     deferAfterCommit(db, ctx.tenantId, () =>
         runInPmContext(ctx, async (after) => {
-            const told = await PmMemberRepository.holdersOf(after, ctx, (p) => p.pm_integrations.manage, INTEGRATION_MANAGERS_TOLD);
+            const told = await PmMemberRepository.holdersOf(after, ctx, null, (p) => p.pm_integrations.manage, INTEGRATION_MANAGERS_TOLD);
             if (told.length === 0) return;
             const linkUrl = tenantPageLink(await resolveTenantSlugForLinks(after, ctx), '/admin/pm/chat');
             await writePmBells(after, ctx.tenantId, told.map((userId) => ({ kind, userId, params: {}, linkUrl, dedupeKey: bellKeys.chatChannelStopped(ctx.tenantId, channel.id, stoppedAt, userId) })));
@@ -1232,7 +1251,7 @@ export async function ringImportEnded(
     const once = outcome.kind === 'COMPLETED' ? 'done' : `${outcome.code}-${now.getTime()}`;
     try {
         await runInPmContext(ctx, async (db) => {
-            const people = await PmMemberRepository.activeUserIds(db, ctx, [...new Set(ended.userIds)]);
+            const people = await PmMemberRepository.activeUserIds(db, ctx, null, [...new Set(ended.userIds)]);
             const linkUrl = tenantPageLink(await resolveTenantSlugForLinks(db, ctx), `/admin/pm/import/${importId}`);
             await writePmBells(db, ctx.tenantId, [...people].map((userId) => ({ kind, userId, params, linkUrl, dedupeKey: bellKeys.importEnded(ctx.tenantId, kind, importId, userId, once) })));
         });

@@ -51,8 +51,8 @@ const nameOf = (provider: CalendarProvider) => (provider === 'GOOGLE' ? 'Google'
 export async function getMyCalendarSync(ctx: RequestContext): Promise<MyCalendarSyncView> {
     await assertCanConnectCalendar(ctx);
     const refusals = await providerRefusals(ctx);
-    const v = await visibleProjects(ctx);
     return runInPmReadContext(ctx, async (db) => {
+        const v = await visibleProjects(ctx, db);
         const settings = await CalendarSyncRepository.settings(db, ctx);
         const connections = await CalendarSyncRepository.connectionsOfUser(db, ctx, ctx.userId);
         const syncEnabled = settings?.syncEnabled ?? false;

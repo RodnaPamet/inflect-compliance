@@ -10,17 +10,22 @@
  * 400, never the key's P2003. The module role is resolved as every request
  * context resolves it (`resolvePmRole`: the stored row, else the default from
  * the inflect role, a confined role none).
+ *
+ * Whoever may be named, asked or told is asked for with THE PROJECT it is about
+ * (8.4a), because a private project's records may name nobody who cannot open
+ * them: `projectId`, or null for what belongs to no project (a goal, a list of the
+ * workspace, a person's own week). Several projects at once: `activeSight`, asked
+ * item by item. `tests/guards/pm-project-people.test.ts` holds that, and names
+ * every caller that says null. The names of people a record names already
+ * (`contactsOf`, `partiesOf`) choose nobody, so they take no project.
  */
 import { Prisma, type Role } from '@prisma/client';
 
 import type { PrismaTx } from '@/lib/db-context';
 import { pmPermissionsForRole, resolvePmRole, type PmModuleRole, type PmPermissionSet } from '@/lib/modules/pm/contract/roles';
 import type { RequestContext } from '@/app-layer/types';
-import { resolveProjectVisibility } from '@/app-layer/policies/pm/project-visibility';
+import { peopleWhoSee, sightOf, type OfProjects, type ProjectViewer, type ProjectVisibility } from '@/app-layer/policies/pm/project-visibility';
 import { readsStatusReports, writesStatusReports } from '@/app-layer/policies/pm/status-report';
-
-/** The module roles a work item may name: every role that sees the projects. */
-const NAMEABLE_ROLES: ReadonlySet<string> = new Set(['OWNER', 'ADMIN', 'MEMBER', 'VIEWER']);
 
 /** At most this many members a picker reads (Islestone's `MEMBERSHIP_SCAN_CAP`). */
 const NAMEABLE_TAKE = 5000;
@@ -40,9 +45,9 @@ export interface WorkloadPeopleQuery {
 }
 
 export class PmMemberRepository {
-    /** Of `userIds`, the ACTIVE members holding a nameable module role, each membership locked `FOR KEY SHARE`. */
-    static async lockActiveUserIds(db: PrismaTx, ctx: RequestContext, userIds: readonly string[]): Promise<Set<string>> {
-        return nameableAmong(db, ctx, userIds, true);
+    /** Of `userIds`, the ACTIVE members who see the project, each membership locked `FOR KEY SHARE`. */
+    static async lockActiveUserIds(db: PrismaTx, ctx: RequestContext, projectId: OfProjects, userIds: readonly string[]): Promise<Set<string>> {
+        return whoSeeAmong(db, ctx, projectId, userIds, true);
     }
 
     /**
@@ -50,41 +55,38 @@ export class PmMemberRepository {
      * read before the rows a create locks; the create locks each person it
      * then names in its own order).
      */
-    static async activeUserIds(db: PrismaTx, ctx: RequestContext, userIds: readonly string[]): Promise<Set<string>> {
-        return nameableAmong(db, ctx, userIds, false);
+    static async activeUserIds(db: PrismaTx, ctx: RequestContext, projectId: string | null, userIds: readonly string[]): Promise<Set<string>> {
+        return whoSeeAmong(db, ctx, projectId, userIds, false);
     }
 
-    /** Of `userIds`, the ACTIVE members whose module role holds what `may` asks (A12b: who a bell about a request may reach). */
-    static async activeUserIdsWho(db: PrismaTx, ctx: RequestContext, userIds: readonly string[], may: (p: PmPermissionSet) => boolean): Promise<Set<string>> {
-        return activeAmong(db, ctx, userIds, false, (role) => may(pmPermissionsForRole(role)));
+    /** Of `userIds`, the ACTIVE members who see the project and whose module role holds what `may` asks (A12b: who a bell about a request may reach). */
+    static async activeUserIdsWho(db: PrismaTx, ctx: RequestContext, projectId: string | null, userIds: readonly string[], may: (p: PmPermissionSet) => boolean): Promise<Set<string>> {
+        return whoSeeAmong(db, ctx, projectId, userIds, false, may);
+    }
+
+    /** Each ACTIVE member among `userIds` whose module role holds what `may` asks, with the projects they see (8.4a): for news of several projects, asked per record with `seesProject`. */
+    static async activeSight(db: PrismaTx, ctx: RequestContext, userIds: readonly string[], may: (p: PmPermissionSet) => boolean = () => true): Promise<ReadonlyMap<string, ProjectVisibility>> {
+        const members = await activeAmong(db, ctx, userIds, false);
+        return sightOf(db, ctx.tenantId, members.filter((m) => may(pmPermissionsForRole(m.role))));
     }
 
     /**
      * Of `userIds`, the ACTIVE members who may read a page of `projectId`
-     * (null: a workspace page): their module role holds `pm_pages.view` and sees
-     * the project (A26a; Islestone's `pageMentionableAmong`, its decision 342).
+     * (null: a workspace page): their module role holds `pm_pages.view` and they
+     * see the project (A26a; Islestone's `pageMentionableAmong`, its decision 342).
      * `lock` reads each membership `FOR KEY SHARE`, before a row that names it.
      */
     static async pageReadersAmong(db: PrismaTx, ctx: RequestContext, projectId: string | null, userIds: readonly string[], lock: boolean): Promise<Set<string>> {
-        return activeAmong(db, ctx, userIds, lock, (role) => {
-            if (!pmPermissionsForRole(role).pm_pages.view) return false;
-            if (projectId === null) return true;
-            const v = resolveProjectVisibility({ moduleRoles: { PM: role } });
-            return v.kind === 'ALL' || v.projectIds.includes(projectId);
-        });
+        return whoSeeAmong(db, ctx, projectId, userIds, lock, (p) => p.pm_pages.view);
     }
 
     /**
      * Of `userIds`, the ACTIVE members who read the checklists of `projectId`: their
-     * module role holds `pm_checklists.view` and sees the project (A33a: who may be
+     * module role holds `pm_checklists.view` and they see the project (A33a: who may be
      * named to sign a section off). `lock` reads each membership `FOR KEY SHARE`.
      */
     static async checklistReadersAmong(db: PrismaTx, ctx: RequestContext, projectId: string, userIds: readonly string[], lock: boolean): Promise<Set<string>> {
-        return activeAmong(db, ctx, userIds, lock, (role) => {
-            if (!pmPermissionsForRole(role).pm_checklists.view) return false;
-            const v = resolveProjectVisibility({ moduleRoles: { PM: role } });
-            return v.kind === 'ALL' || v.projectIds.includes(projectId);
-        });
+        return whoSeeAmong(db, ctx, projectId, userIds, lock, (p) => p.pm_checklists.view);
     }
 
     /**
@@ -93,41 +95,33 @@ export class PmMemberRepository {
      * KEY SHARE`, before a row that names them.
      */
     static async statusReportWritersAmong(db: PrismaTx, ctx: RequestContext, projectId: string, userIds: readonly string[], lock: boolean): Promise<Set<string>> {
-        return activeAmong(db, ctx, userIds, lock, (role) => writesStatusReports(pmPermissionsForRole(role)) && roleSees(role, projectId));
+        return whoSeeAmong(db, ctx, projectId, userIds, lock, writesStatusReports);
     }
 
     /** Of `userIds`, the ACTIVE members who may read the status reports of `projectId` now (7.4c: whom a filed one may be sent to). */
     static async statusReportReadersAmong(db: PrismaTx, ctx: RequestContext, projectId: string, userIds: readonly string[]): Promise<Set<string>> {
-        return activeAmong(db, ctx, userIds, false, (role) => readsStatusReports(pmPermissionsForRole(role)) && roleSees(role, projectId));
+        return whoSeeAmong(db, ctx, projectId, userIds, false, readsStatusReports);
     }
 
     /**
-     * The ACTIVE members whose module role holds what `may` asks, Owners
-     * before the rest, at most `take` (A20a: who hears of a submitted timesheet
-     * when no recipient list is named).
+     * The ACTIVE members who see the project and whose module role holds what `may`
+     * asks, Owners before the rest, at most `take` (A20a: who hears of a submitted
+     * timesheet when no recipient list is named).
      */
-    static async holdersOf(db: PrismaTx, ctx: RequestContext, may: (p: PmPermissionSet) => boolean, take: number): Promise<string[]> {
-        const members = await db.tenantMembership.findMany({
-            where: { tenantId: ctx.tenantId, status: 'ACTIVE' },
-            orderBy: { createdAt: 'asc' },
-            take: NAMEABLE_TAKE,
-            select: { userId: true, role: true, customRole: { select: { baseRole: true } } },
-        });
-        const stored = members.length === 0 ? [] : await db.tenantModuleRole.findMany({
-            where: { tenantId: ctx.tenantId, module: 'PM', userId: { in: members.map((m) => m.userId) } },
-            select: { userId: true, role: true },
-        });
-        const pmRoleOf = new Map(stored.map((r) => [r.userId, r.role]));
-        const holders = members.flatMap((m) => {
-            const role = resolvePmRole(pmRoleOf.get(m.userId) ?? null, m.customRole?.baseRole ?? m.role);
-            return role !== null && may(pmPermissionsForRole(role)) ? [{ userId: m.userId, owner: role === 'OWNER' }] : [];
-        });
-        return [...holders.filter((h) => h.owner), ...holders.filter((h) => !h.owner)].slice(0, take).map((h) => h.userId);
+    static async holdersOf(db: PrismaTx, ctx: RequestContext, projectId: string | null, may: (p: PmPermissionSet) => boolean, take: number): Promise<string[]> {
+        const holders = await holdersFirstOwners(db, ctx, may);
+        const see = await peopleWhoSee(db, ctx.tenantId, projectId, holders);
+        return holders.filter((h) => see.has(h.userId)).slice(0, take).map((h) => h.userId);
+    }
+
+    /** The same people for news of several projects (8.4a): each with the projects they see, asked per record with `seesProject`. */
+    static async sightOfHolders(db: PrismaTx, ctx: RequestContext, may: (p: PmPermissionSet) => boolean, take: number): Promise<ReadonlyMap<string, ProjectVisibility>> {
+        return sightOf(db, ctx.tenantId, (await holdersFirstOwners(db, ctx, may)).slice(0, take));
     }
 
     /** Whether `userId` is an ACTIVE member with any role in the module, their membership locked `FOR KEY SHARE` (A12e: before a row about themselves). */
     static async lockMembership(db: PrismaTx, ctx: RequestContext, userId: string): Promise<boolean> {
-        return (await activeAmong(db, ctx, [userId], true, () => true)).has(userId);
+        return (await activeAmong(db, ctx, [userId], true)).length === 1;
     }
 
     /** Of `userIds`, each member's name and address, for a bell or an email to them or about what they did (A12d, A12e). */
@@ -156,9 +150,9 @@ export class PmMemberRepository {
 
     /**
      * One page of the ACTIVE members holding a role in the module, by user id,
-     * with that role, its keys and where to write to them (the daily digest,
-     * A12e). `scanned` counts the memberships read, so a page of people with no
-     * role is not taken for the last.
+     * with the projects they see, their role's keys and where to write to them (the
+     * daily digest, A12e). `scanned` counts the memberships read, so a page of
+     * people with no role is not taken for the last.
      */
     static async rolePage(db: PrismaTx, ctx: RequestContext, afterUserId: string | null, take: number) {
         const members = await db.tenantMembership.findMany({
@@ -172,24 +166,26 @@ export class PmMemberRepository {
             select: { userId: true, role: true },
         });
         const pmRoleOf = new Map(stored.map((r) => [r.userId, r.role]));
+        const people = members.flatMap((m) => {
+            const role = resolvePmRole(pmRoleOf.get(m.userId) ?? null, m.customRole?.baseRole ?? m.role);
+            return role === null ? [] : [{ userId: m.userId, name: m.user.name?.trim() || null, email: m.user.email, role, permissions: pmPermissionsForRole(role) }];
+        });
+        const sight = await sightOf(db, ctx.tenantId, people);
         return {
             scanned: members.length,
             last: members.at(-1)?.userId ?? null,
-            people: members.flatMap((m) => {
-                const role = resolvePmRole(pmRoleOf.get(m.userId) ?? null, m.customRole?.baseRole ?? m.role);
-                if (role === null) return [];
-                return [{ userId: m.userId, name: m.user.name?.trim() || null, email: m.user.email, role, permissions: pmPermissionsForRole(role) }];
-            }),
+            people: people.map((p) => ({ ...p, visibility: sight.get(p.userId)! })),
         };
     }
 
     /**
      * The people of the Workload page (A21; Islestone's
      * `WorkloadRepository.people`): members holding a role in the module that
-     * sees its projects, never a Guest. The DEACTIVATED among `holders` still
-     * hold open work, which shows as over and can be handed on. Oldest
-     * membership first, at most `take`; the caller reads one past its limit and
-     * refuses above.
+     * sees its projects, never a Guest. A page of the workspace, so whose hours it
+     * shows is no project's to say; which work it counts is the reader's
+     * visibility. The DEACTIVATED among `holders` still hold open work, which shows
+     * as over and can be handed on. Oldest membership first, at most `take`; the
+     * caller reads one past its limit and refuses above.
      */
     static async workloadPeople(db: PrismaTx, ctx: RequestContext, query: WorkloadPeopleQuery, take: number): Promise<WorkloadPersonRecord[]> {
         const or: Prisma.TenantMembershipWhereInput[] = [];
@@ -209,30 +205,28 @@ export class PmMemberRepository {
             select: { userId: true, role: true },
         });
         const pmRoleOf = new Map(stored.map((r) => [r.userId, r.role]));
+        const nameable = await peopleWhoSee(db, ctx.tenantId, null, members.map((m) => ({ userId: m.userId, role: resolvePmRole(pmRoleOf.get(m.userId) ?? null, m.customRole?.baseRole ?? m.role) })));
         return members
-            .filter((m) => {
-                const role = resolvePmRole(pmRoleOf.get(m.userId) ?? null, m.customRole?.baseRole ?? m.role);
-                return role !== null && NAMEABLE_ROLES.has(role);
-            })
+            .filter((m) => nameable.has(m.userId))
             .slice(0, take)
             .map((m) => ({ userId: m.userId, name: m.user.name?.trim() || null, active: m.status === 'ACTIVE' }));
     }
 
     /**
      * The members a picker offers (Islestone's `GET /users/assignable`): the
-     * ACTIVE members holding a nameable module role, oldest first, with what a
-     * picker shows. Bounded; a workspace past the bound offers its first.
+     * ACTIVE members who see the project, oldest first, with what a picker shows.
+     * Bounded; a workspace past the bound offers its first.
      */
-    static async listNameable(db: PrismaTx, ctx: RequestContext) {
-        return (await PmMemberRepository.roster(db, ctx)).map((m) => m.user);
+    static async listNameable(db: PrismaTx, ctx: RequestContext, projectId: string | null) {
+        return (await PmMemberRepository.roster(db, ctx, projectId)).map((m) => m.user);
     }
 
     /**
-     * The nameable members (ACTIVE, never a guest) whose sign-in address hashes to
-     * one of `hashes`: an import's suggestions for the people a file names (A39a;
+     * The members a project's records may name (ACTIVE, and they see it) whose sign-in
+     * address hashes to one of `hashes`: an import's suggestions for the people a file names (A39a;
      * Islestone's decision 728: an exact address only, never a name).
      */
-    static async nameableByEmailHashes(db: PrismaTx, ctx: RequestContext, hashes: readonly string[]): Promise<Map<string, string>> {
+    static async nameableByEmailHashes(db: PrismaTx, ctx: RequestContext, projectId: string | null, hashes: readonly string[]): Promise<Map<string, string>> {
         const unique = [...new Set(hashes)];
         if (unique.length === 0) return new Map();
         const rows = await db.tenantMembership.findMany({
@@ -240,12 +234,12 @@ export class PmMemberRepository {
             take: unique.length,
             select: { userId: true, user: { select: { emailHash: true } } },
         });
-        const nameable = await nameableAmong(db, ctx, rows.map((r) => r.userId), false);
+        const nameable = await whoSeeAmong(db, ctx, projectId, rows.map((r) => r.userId), false);
         return new Map(rows.flatMap((r) => (r.user.emailHash && nameable.has(r.userId) ? [[r.user.emailHash, r.userId] as const] : [])));
     }
 
     /** The same members, each with their resolved role in the module (the public API's roster, A37b). */
-    static async roster(db: PrismaTx, ctx: RequestContext) {
+    static async roster(db: PrismaTx, ctx: RequestContext, projectId: string | null) {
         const memberships = await db.tenantMembership.findMany({
             where: { tenantId: ctx.tenantId, status: 'ACTIVE' },
             orderBy: { createdAt: 'asc' },
@@ -263,28 +257,45 @@ export class PmMemberRepository {
             select: { userId: true, role: true },
         });
         const pmRoleOf = new Map(stored.map((r) => [r.userId, r.role]));
-        return memberships
-            .flatMap((m) => {
-                const role = resolvePmRole(pmRoleOf.get(m.userId) ?? null, m.customRole?.baseRole ?? m.role);
-                return role !== null && NAMEABLE_ROLES.has(role) ? [{ user: m.user, role }] : [];
-            });
+        const members = memberships.flatMap((m) => {
+            const role = resolvePmRole(pmRoleOf.get(m.userId) ?? null, m.customRole?.baseRole ?? m.role);
+            return role === null ? [] : [{ userId: m.userId, user: m.user, role }];
+        });
+        const see = await peopleWhoSee(db, ctx.tenantId, projectId, members);
+        return members.filter((m) => see.has(m.userId)).map(({ user, role }) => ({ user, role }));
     }
 }
 
-/** Whether a module role sees a project. */
-function roleSees(role: PmModuleRole, projectId: string): boolean {
-    const v = resolveProjectVisibility({ moduleRoles: { PM: role } });
-    return v.kind === 'ALL' || v.projectIds.includes(projectId);
+/** The ACTIVE members whose module role holds what `may` asks, Owners before the rest, each group oldest first. */
+async function holdersFirstOwners(db: PrismaTx, ctx: RequestContext, may: (p: PmPermissionSet) => boolean): Promise<Array<ProjectViewer & { role: PmModuleRole }>> {
+    const members = await db.tenantMembership.findMany({
+        where: { tenantId: ctx.tenantId, status: 'ACTIVE' },
+        orderBy: { createdAt: 'asc' },
+        take: NAMEABLE_TAKE,
+        select: { userId: true, role: true, customRole: { select: { baseRole: true } } },
+    });
+    const stored = members.length === 0 ? [] : await db.tenantModuleRole.findMany({
+        where: { tenantId: ctx.tenantId, module: 'PM', userId: { in: members.map((m) => m.userId) } },
+        select: { userId: true, role: true },
+    });
+    const pmRoleOf = new Map(stored.map((r) => [r.userId, r.role]));
+    const holders = members.flatMap((m) => {
+        const role = resolvePmRole(pmRoleOf.get(m.userId) ?? null, m.customRole?.baseRole ?? m.role);
+        return role !== null && may(pmPermissionsForRole(role)) ? [{ userId: m.userId, role }] : [];
+    });
+    return [...holders.filter((h) => h.role === 'OWNER'), ...holders.filter((h) => h.role !== 'OWNER')];
 }
 
-function nameableAmong(db: PrismaTx, ctx: RequestContext, userIds: readonly string[], lock: boolean): Promise<Set<string>> {
-    return activeAmong(db, ctx, userIds, lock, (role) => NAMEABLE_ROLES.has(role));
+/** Of `userIds`, the ACTIVE members who see the project, whose module role holds what `may` asks. */
+async function whoSeeAmong(db: PrismaTx, ctx: RequestContext, projectId: OfProjects, userIds: readonly string[], lock: boolean, may: (p: PmPermissionSet) => boolean = () => true): Promise<Set<string>> {
+    const members = await activeAmong(db, ctx, userIds, lock);
+    return peopleWhoSee(db, ctx.tenantId, projectId, members.filter((m) => may(pmPermissionsForRole(m.role))));
 }
 
-/** Of `userIds`, the ACTIVE members whose resolved module role `admits`. */
-async function activeAmong(db: PrismaTx, ctx: RequestContext, userIds: readonly string[], lock: boolean, admits: (role: PmModuleRole) => boolean): Promise<Set<string>> {
+/** The ACTIVE members among `userIds` who hold a role in the module, with it. */
+async function activeAmong(db: PrismaTx, ctx: RequestContext, userIds: readonly string[], lock: boolean): Promise<Array<ProjectViewer & { role: PmModuleRole }>> {
     const unique = [...new Set(userIds)];
-    if (unique.length === 0) return new Set();
+    if (unique.length === 0) return [];
     // The memberships first (locked when asked); then their module roles through the
     // delegate (the role table is never named in raw SQL: it has one writer).
     const rows = await db.$queryRaw<Array<{ userId: string; role: Role; baseRole: Role | null }>>`
@@ -296,16 +307,14 @@ async function activeAmong(db: PrismaTx, ctx: RequestContext, userIds: readonly 
            AND m."status" = 'ACTIVE'
          ORDER BY m."userId"
            ${lock ? Prisma.sql`FOR KEY SHARE OF m` : Prisma.empty}`;
-    if (rows.length === 0) return new Set();
+    if (rows.length === 0) return [];
     const stored = await db.tenantModuleRole.findMany({
         where: { tenantId: ctx.tenantId, module: 'PM', userId: { in: rows.map((r) => r.userId) } },
         select: { userId: true, role: true },
     });
     const pmRoleOf = new Map(stored.map((r) => [r.userId, r.role]));
-    const out = new Set<string>();
-    for (const row of rows) {
+    return rows.flatMap((row) => {
         const role = resolvePmRole(pmRoleOf.get(row.userId) ?? null, row.baseRole ?? row.role);
-        if (role !== null && admits(role)) out.add(row.userId);
-    }
-    return out;
+        return role === null ? [] : [{ userId: row.userId, role }];
+    });
 }

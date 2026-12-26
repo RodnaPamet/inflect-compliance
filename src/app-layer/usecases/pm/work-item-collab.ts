@@ -238,7 +238,7 @@ export async function addComment(
             metadata: { workItemId, ...(files > 0 ? { files } : {}), ...(ask ? { askedAgentId: ask.askedAgent.id, delegateSessionId: ask.askedAgent.sessionId } : {}) },
         });
         recordAutomationEvent(db, ctx, { event: 'COMMENT_ADDED', entityId: row.id, stableKey: row.id, data: { projectId: item.projectId, workItemId, authorUserId: ctx.userId } });
-        const { recorded, mentioned } = await recordMentionsInTx(db, ctx, { workItemId, key: keyOf(item), commentId: row.id }, text.mentionIds);
+        const { recorded, mentioned } = await recordMentionsInTx(db, ctx, { workItemId, projectId: item.projectId, key: keyOf(item), commentId: row.id }, text.mentionIds);
         ringWatchers(db, ctx, workItemId, 'commented', watchPhrase('commented'), { eventId: row.id, skip: mentioned });
         const taken = files > 0 ? await commentAttachmentsInTx(db, ctx, onItem(item.id), [{ id: row.id, authorUserId: ctx.userId }], (c) => mayRemoveCommentFile(ctx, c, item)) : new Map();
         await inTx?.(db, { id: row.id });
@@ -277,7 +277,7 @@ export async function editComment(ctx: RequestContext, workItemId: string, comme
             detailsJson: { category: 'entity_lifecycle', entityName: 'PmComment', operation: 'updated', changedFields: ['body'] },
             metadata: { workItemId },
         });
-        const { recorded } = await recordMentionsInTx(db, ctx, { workItemId, key: keyOf(item), commentId }, text.mentionIds);
+        const { recorded } = await recordMentionsInTx(db, ctx, { workItemId, projectId: item.projectId, key: keyOf(item), commentId }, text.mentionIds);
         return { text, mentions: recorded, askedAgent };
     });
     return { id: commentId, edited: true, body: text.document, mentions, askedAgent };
@@ -333,7 +333,7 @@ async function changeWatcher(ctx: RequestContext, workItemId: string, userId: st
         if (add) await WorkItemRepository.lockForWrite(db, ctx, [workItemId]);
         const item = await loadVisibleItem(db, ctx, await visibleProjects(ctx, db), workItemId);
         if (add) {
-            const active = await PmMemberRepository.lockActiveUserIds(db, ctx, [userId]);
+            const active = await PmMemberRepository.lockActiveUserIds(db, ctx, item.projectId, [userId]);
             if (!active.has(userId)) throw badRequest('A watcher must be an active member of this workspace with a role in projects.', { reason: 'NOT_A_MEMBER' });
             await WorkItemWatcherRepository.add(db, ctx, workItemId, userId);
         } else {

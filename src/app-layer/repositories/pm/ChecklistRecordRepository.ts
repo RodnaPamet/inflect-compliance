@@ -418,6 +418,11 @@ export class ChecklistRecordRepository {
         return (await db.checkResult.findFirst({ where: { id: checkResultId, tenantId: ctx.tenantId }, select: { recordId: true } }))?.recordId ?? null;
     }
 
+    /** The record a result is of, with its project (8.4a): whom a bell about its file may reach. */
+    static async recordAndProjectOfResult(db: PrismaTx, ctx: Pick<Ctx, 'tenantId'>, checkResultId: string): Promise<{ id: string; projectId: string } | null> {
+        return (await db.checkResult.findFirst({ where: { id: checkResultId, tenantId: ctx.tenantId }, select: { record: { select: { id: true, projectId: true } } } }))?.record ?? null;
+    }
+
     /**
      * Every live evidence file of a record, by result: counted by what the file
      * check says, and the SHA-256 of each available one. One statement: the
