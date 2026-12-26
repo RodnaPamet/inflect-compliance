@@ -39,6 +39,7 @@ import { runInPmContext, runInPmReadContext } from '@/lib/pm/db-context';
 import { RECIPIENT_LIST_DESCRIPTION_MAX, RECIPIENT_LIST_MEMBERS_MAX, RECIPIENT_LIST_NAME_MAX, type RecipientListData, type RecipientListWatchersResult } from '@/lib/pm/recipient-lists/types';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 
+import { auditWords } from './audit-words';
 import { assertProjectWritable, keyOf, loadVisibleItem } from './work-item-shared';
 
 // ─── Shapes and checks ────────────────────────────────────────────────────
@@ -169,11 +170,12 @@ export async function createRecipientList(ctx: RequestContext, projectId: string
         await assertActiveMembers(db, ctx, projectId, userIds);
         const list = await RecipientListRepository.create(db, ctx, { projectId, name, description });
         await RecipientListRepository.addMembers(db, ctx, list.id, userIds);
+        const say = await auditWords(db, ctx, projectId);
         await logEvent(db, ctx, {
             action: 'RECIPIENT_LIST_CREATED',
             entityType: 'RecipientList',
             entityId: list.id,
-            details: `Created recipient list ${name} in ${scopeLabel(project)}`,
+            details: `Created recipient list ${say(name)} in ${scopeLabel(project)}`,
             detailsJson: { category: 'entity_lifecycle', entityName: 'RecipientList', operation: 'created', summary: 'RECIPIENT_LIST_CREATED' },
             metadata: { projectId, memberUserIds: userIds },
         });
@@ -195,11 +197,12 @@ export async function updateRecipientList(ctx: RequestContext, projectId: string
         if (changedFields.length === 0) return (await withMembers(db, ctx, [list]))[0]!;
         if (name !== list.name) await assertNameFree(db, ctx, projectId, name, list.id);
         const after = await RecipientListRepository.update(db, ctx, list.id, data);
+        const say = await auditWords(db, ctx, projectId);
         await logEvent(db, ctx, {
             action: 'RECIPIENT_LIST_UPDATED',
             entityType: 'RecipientList',
             entityId: list.id,
-            details: `Changed recipient list ${after.name} in ${scopeLabel(project)}`,
+            details: `Changed recipient list ${say(after.name)} in ${scopeLabel(project)}`,
             detailsJson: { category: 'entity_lifecycle', entityName: 'RecipientList', operation: 'updated', changedFields, summary: 'RECIPIENT_LIST_UPDATED' },
             metadata: { projectId, changedFields },
         });
@@ -228,11 +231,12 @@ async function changeMembers(
         await RecipientListRepository.addMembers(db, ctx, list.id, added);
         await RecipientListRepository.removeMembers(db, ctx, list.id, removed);
         if (added.length + removed.length > 0) {
+            const say = await auditWords(db, ctx, projectId);
             await logEvent(db, ctx, {
                 action: 'RECIPIENT_LIST_MEMBERS_CHANGED',
                 entityType: 'RecipientList',
                 entityId: list.id,
-                details: `Changed the people on recipient list ${list.name} in ${scopeLabel(project)}`,
+                details: `Changed the people on recipient list ${say(list.name)} in ${scopeLabel(project)}`,
                 detailsJson: { category: 'entity_lifecycle', entityName: 'RecipientListMember', operation: 'updated', changedFields: ['members'], summary: 'RECIPIENT_LIST_MEMBERS_CHANGED' },
                 metadata: { projectId, addedUserIds: added, removedUserIds: removed },
             });
@@ -263,11 +267,12 @@ export async function setRecipientListArchived(ctx: RequestContext, projectId: s
         if ((list.archivedAt !== null) === archived) return (await withMembers(db, ctx, [list]))[0]!;
         const after = await RecipientListRepository.update(db, ctx, list.id, { archivedAt: archived ? new Date() : null });
         const action = archived ? 'RECIPIENT_LIST_ARCHIVED' : 'RECIPIENT_LIST_RESTORED';
+        const say = await auditWords(db, ctx, projectId);
         await logEvent(db, ctx, {
             action,
             entityType: 'RecipientList',
             entityId: list.id,
-            details: `${archived ? 'Archived' : 'Restored'} recipient list ${list.name} in ${scopeLabel(project)}`,
+            details: `${archived ? 'Archived' : 'Restored'} recipient list ${say(list.name)} in ${scopeLabel(project)}`,
             detailsJson: { category: 'entity_lifecycle', entityName: 'RecipientList', operation: 'updated', changedFields: ['archivedAt'], summary: action },
             metadata: { projectId },
         });
@@ -296,11 +301,12 @@ export async function addRecipientListAsWatchers(ctx: RequestContext, workItemId
         const skipped = resolved.named.length - userIds.length;
         const added = await WorkItemWatcherRepository.addMany(db, ctx, item.id, userIds);
         if (added.length > 0) {
+            const say = await auditWords(db, ctx, item.projectId);
             await logEvent(db, ctx, {
                 action: 'WORK_ITEM_WATCHERS_ADDED_FROM_LIST',
                 entityType: 'WorkItem',
                 entityId: item.id,
-                details: `Added ${added.length} watcher(s) to ${keyOf(item)} from recipient list ${list.name}`,
+                details: `Added ${added.length} watcher(s) to ${keyOf(item)} from recipient list ${say(list.name)}`,
                 detailsJson: { category: 'relationship', operation: 'linked', sourceEntity: 'WorkItem', sourceId: item.id, targetEntity: 'RecipientList', targetId: list.id, relation: 'watcher' },
                 metadata: { listId: list.id, watcherUserIds: added, skipped },
             });

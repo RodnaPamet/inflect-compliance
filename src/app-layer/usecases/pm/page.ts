@@ -78,6 +78,7 @@ import type { PageStartingBody } from '@/lib/pm/sample/page-body';
 import { SEARCH_ROW_CAP, normaliseSearchQuery } from '@/lib/pm/search/query';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 
+import { auditWords } from './audit-words';
 import { recordPageEvent } from './automation-events';
 import { moveKnowledgeOf } from './knowledge-records';
 import { inPageTreeQueue, lockPageTree } from './page-tree-lock';
@@ -348,13 +349,14 @@ function inPageTree<T>(ctx: RequestContext, fn: (db: PrismaTx) => Promise<T>): P
 }
 
 /** The audit entry of one person following a page, or stopping. */
-export async function logPageWatch(db: PrismaTx, ctx: RequestContext, page: { id: string; title: string }, userId: string, change: { watching: boolean; reason?: 'created' | 'mentioned' | 'commented' }): Promise<void> {
+export async function logPageWatch(db: PrismaTx, ctx: RequestContext, page: { id: string; title: string; projectId: string | null }, userId: string, change: { watching: boolean; reason?: 'created' | 'mentioned' | 'commented' }): Promise<void> {
     const why = change.reason ? ` (${change.reason})` : '';
+    const say = await auditWords(db, ctx, page.projectId);
     await logEvent(db, ctx, {
         action: change.watching ? 'PAGE_WATCHER_ADDED' : 'PAGE_WATCHER_REMOVED',
         entityType: 'Page',
         entityId: page.id,
-        details: `${change.watching ? 'Watching' : 'Stopped watching'} the page ${page.title}${why}`,
+        details: `${change.watching ? 'Watching' : 'Stopped watching'} the page ${say(page.title)}${why}`,
         detailsJson: {
             category: 'relationship',
             operation: change.watching ? 'linked' : 'unlinked',
@@ -417,11 +419,12 @@ async function insertPageInTx(db: PrismaTx, ctx: RequestContext, data: Parameter
     // Read FOR KEY SHARE like every row that names a member; the workspace's system user is none.
     const creator = await PmMemberRepository.pageReadersAmong(db, ctx, projectId, [ctx.userId], true);
     await PageWatcherRepository.addMany(db, ctx, page.id, [...creator]);
+    const say = await auditWords(db, ctx, projectId);
     await logEvent(db, ctx, {
         action: 'PAGE_CREATED',
         entityType: 'Page',
         entityId: page.id,
-        details: `Created ${kind === 'CANVAS' ? 'canvas' : 'page'} ${title}`,
+        details: `Created ${kind === 'CANVAS' ? 'canvas' : 'page'} ${say(title)}`,
         detailsJson: { category: 'entity_lifecycle', entityName: 'Page', operation: 'created', summary: 'PAGE_CREATED' },
         metadata: { projectId, parentId, kind, ...(canvasKind ? { canvasKind } : {}), creatorWatching: creator.size > 0 },
     });
@@ -466,13 +469,14 @@ export async function renamePage(ctx: RequestContext, id: string, rawTitle: stri
         if (title === page.title) return toPageDto(page);
         const count = await PageRepository.rename(db, ctx, page.id, expectedVersion, title);
         if (count === 0) await throwPageConflict(db, ctx, page.id);
+        const say = await auditWords(db, ctx, page.projectId);
         await logEvent(db, ctx, {
             action: 'PAGE_RENAMED',
             entityType: 'Page',
             entityId: page.id,
-            details: `Renamed page ${page.title} to ${title}`,
+            details: `Renamed page ${say(page.title)} to ${say(title)}`,
             detailsJson: { category: 'entity_lifecycle', entityName: 'Page', operation: 'updated', changedFields: ['title'] },
-            metadata: { fromTitle: page.title, toTitle: title },
+            metadata: { fromTitle: say(page.title), toTitle: say(title) },
         });
         recordPageEvent(db, ctx, 'PAGE_RENAMED', page, `${page.id}:v${expectedVersion + 1}`, {});
         return toPageDto((await PageRepository.getAny(db, ctx, page.id))!);
@@ -538,11 +542,12 @@ export async function movePage(ctx: RequestContext, id: string, input: MovePageI
         }
         const count = await PageRepository.place(db, ctx, locked, page.id, { parentId, sortKey });
         if (count === 0) pageNotFound();
+        const say = await auditWords(db, ctx, [page.projectId, projectId]);
         await logEvent(db, ctx, {
             action: 'PAGE_MOVED',
             entityType: 'Page',
             entityId: page.id,
-            details: `Moved page ${page.title}`,
+            details: `Moved page ${say(page.title)}`,
             detailsJson: {
                 category: 'entity_lifecycle',
                 entityName: 'Page',
@@ -577,11 +582,12 @@ export async function deletePage(ctx: RequestContext, id: string): Promise<{ del
         const locked = await PageRepository.lockForWrite(db, ctx, subtree.filter((s) => s.deletedAt === null).map((s) => s.id));
         const deletionId = randomUUID();
         const pages = await PageRepository.softDeleteMany(db, ctx, locked, deletionId, new Date());
+        const say = await auditWords(db, ctx, page.projectId);
         await logEvent(db, ctx, {
             action: 'PAGE_DELETED',
             entityType: 'Page',
             entityId: page.id,
-            details: `Deleted page ${page.title}`,
+            details: `Deleted page ${say(page.title)}`,
             detailsJson: { category: 'entity_lifecycle', entityName: 'Page', operation: 'deleted', summary: 'PAGE_DELETED' },
             metadata: { deletionId, projectId: page.projectId, pages },
         });
@@ -624,11 +630,12 @@ export async function restorePage(ctx: RequestContext, id: string): Promise<Page
             replaced = true;
         }
         const pages = await PageRepository.restoreGroup(db, ctx, locked, page.deletionId);
+        const say = await auditWords(db, ctx, page.projectId);
         await logEvent(db, ctx, {
             action: 'PAGE_RESTORED',
             entityType: 'Page',
             entityId: page.id,
-            details: `Restored page ${page.title}`,
+            details: `Restored page ${say(page.title)}`,
             detailsJson: { category: 'entity_lifecycle', entityName: 'Page', operation: 'restored', summary: 'PAGE_RESTORED' },
             metadata: { deletionId: page.deletionId, pages, ...(replaced ? { replaced: true } : {}) },
         });
