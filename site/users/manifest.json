@@ -46,6 +46,91 @@
         },
         {
             "group": "Page guides",
+            "label": "Organization",
+            "docs": [
+                "docs/user/guide/organization/portfolio-overview.md",
+                "docs/user/guide/organization/workspaces.md",
+                "docs/user/guide/organization/members.md",
+                "docs/user/guide/organization/"
+            ]
+        },
+        {
+            "group": "Page guides",
+            "label": "{{ui:nav.account}}",
+            "docs": [
+                "docs/user/guide/account/profile.md",
+                "docs/user/guide/account/account-security.md",
+                "docs/user/guide/account/mfa.md",
+                "docs/user/guide/account/"
+            ]
+        },
+        {
+            "group": "How-to guides",
+            "label": "Set up your workspace",
+            "docs": [
+                "docs/user/how-to/set-up/"
+            ]
+        },
+        {
+            "group": "How-to guides",
+            "label": "Get started",
+            "docs": [
+                "docs/user/how-to/get-started/"
+            ]
+        },
+        {
+            "group": "How-to guides",
+            "label": "Policies",
+            "docs": [
+                "docs/user/how-to/policies/create-a-policy.md",
+                "docs/user/how-to/policies/publish-a-policy.md",
+                "docs/user/how-to/policies/"
+            ]
+        },
+        {
+            "group": "How-to guides",
+            "label": "Prepare for an audit",
+            "docs": [
+                "docs/user/how-to/audits/set-up-an-audit-cycle.md",
+                "docs/user/how-to/audits/build-an-audit-pack.md",
+                "docs/user/how-to/audits/"
+            ]
+        },
+        {
+            "group": "How-to guides",
+            "label": "Review access",
+            "docs": [
+                "docs/user/how-to/access-reviews/run-an-access-review.md",
+                "docs/user/how-to/access-reviews/"
+            ]
+        },
+        {
+            "group": "Infleqt Audit",
+            "label": "For audit firms",
+            "docs": [
+                "docs/user/how-to/audit-firm/start-here.md",
+                "docs/user/how-to/audit-firm/set-up-a-client.md",
+                "docs/user/how-to/audit-firm/invite-client-people.md",
+                "docs/user/how-to/audit-firm/send-evidence-requests.md",
+                "docs/user/how-to/audit-firm/review-client-answers.md",
+                "docs/user/how-to/audit-firm/"
+            ]
+        },
+        {
+            "group": "Infleqt Audit",
+            "label": "For clients",
+            "docs": [
+                "docs/user/how-to/audit-client/start-here.md",
+                "docs/user/how-to/audit-client/accept-your-invitation.md",
+                "docs/user/how-to/audit-client/answer-a-request.md",
+                "docs/user/how-to/audit-client/"
+            ]
+        }
+    ],
+    "$heldComment": "Written and checked, not published: the build stages these pages to find a label, a route or a coordinate that is wrong, and writes none of them. The project module has not been launched, so its guides wait here. At its launch move these sections into `sections`, each after the one named in docs/docs-site.md, and add the module to the landing page.",
+    "heldSections": [
+        {
+            "group": "Page guides",
             "label": "{{ui:modules.names.PM}}",
             "docs": [
                 "docs/user/guide/projects/my-work.md",
@@ -135,94 +220,12 @@
             ]
         },
         {
-            "group": "Page guides",
-            "label": "Organization",
-            "docs": [
-                "docs/user/guide/organization/portfolio-overview.md",
-                "docs/user/guide/organization/workspaces.md",
-                "docs/user/guide/organization/members.md",
-                "docs/user/guide/organization/"
-            ]
-        },
-        {
-            "group": "Page guides",
-            "label": "{{ui:nav.account}}",
-            "docs": [
-                "docs/user/guide/account/profile.md",
-                "docs/user/guide/account/account-security.md",
-                "docs/user/guide/account/mfa.md",
-                "docs/user/guide/account/"
-            ]
-        },
-        {
-            "group": "How-to guides",
-            "label": "Set up your workspace",
-            "docs": [
-                "docs/user/how-to/set-up/"
-            ]
-        },
-        {
-            "group": "How-to guides",
-            "label": "Get started",
-            "docs": [
-                "docs/user/how-to/get-started/"
-            ]
-        },
-        {
-            "group": "How-to guides",
-            "label": "Policies",
-            "docs": [
-                "docs/user/how-to/policies/create-a-policy.md",
-                "docs/user/how-to/policies/publish-a-policy.md",
-                "docs/user/how-to/policies/"
-            ]
-        },
-        {
-            "group": "How-to guides",
-            "label": "Prepare for an audit",
-            "docs": [
-                "docs/user/how-to/audits/set-up-an-audit-cycle.md",
-                "docs/user/how-to/audits/build-an-audit-pack.md",
-                "docs/user/how-to/audits/"
-            ]
-        },
-        {
-            "group": "How-to guides",
-            "label": "Review access",
-            "docs": [
-                "docs/user/how-to/access-reviews/run-an-access-review.md",
-                "docs/user/how-to/access-reviews/"
-            ]
-        },
-        {
             "group": "How-to guides",
             "label": "Move to {{ui:modules.names.PM}}",
             "docs": [
                 "docs/user/how-to/projects/move-from-jira.md",
                 "docs/user/how-to/projects/move-from-linear.md",
                 "docs/user/how-to/projects/"
-            ]
-        },
-        {
-            "group": "Infleqt Audit",
-            "label": "For audit firms",
-            "docs": [
-                "docs/user/how-to/audit-firm/start-here.md",
-                "docs/user/how-to/audit-firm/set-up-a-client.md",
-                "docs/user/how-to/audit-firm/invite-client-people.md",
-                "docs/user/how-to/audit-firm/send-evidence-requests.md",
-                "docs/user/how-to/audit-firm/review-client-answers.md",
-                "docs/user/how-to/audit-firm/"
-            ]
-        },
-        {
-            "group": "Infleqt Audit",
-            "label": "For clients",
-            "docs": [
-                "docs/user/how-to/audit-client/start-here.md",
-                "docs/user/how-to/audit-client/accept-your-invitation.md",
-                "docs/user/how-to/audit-client/answer-a-request.md",
-                "docs/user/how-to/audit-client/"
             ]
         }
     ]

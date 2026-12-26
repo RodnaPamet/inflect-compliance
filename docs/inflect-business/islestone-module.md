@@ -7124,7 +7124,7 @@ As built (8.4a, what somebody sees is asked about the person), 2026-12-26:
 
 As built (8.6b and 8.6c, the module's guides for people), 2026-12-26:
 
-- **What came.** 79 guides on the help site. 8.6c: three step-by-step guides for moving here, from Jira,
+- **What came.** 79 guides for the help site. 8.6c: three step-by-step guides for moving here, from Jira,
   from Linear, and from Asana or any CSV file (`docs/user/how-to/projects/`). Each says what does not come
   over and where the person reads the count of what was left out. 8.6b: one guide for each page of the
   module, `docs/user/guide/projects/` for the pages of the work and `docs/user/guide/projects-settings/` for
@@ -7150,6 +7150,10 @@ As built (8.6b and 8.6c, the module's guides for people), 2026-12-26:
   the key of a label and the address in `route:`, as it did link targets and code; a page of the module is
   called Roadmap.
 - **English only**, like the rest of the help site; the labels are the English ones.
+- **Not published before the launch.** The help site is public and the module is not launched, so its guides
+  stand in `heldSections` of the site's manifest: the build checks every label, route and link in them and
+  writes none. Publishing them is a line of 9.2's list (`docs/docs-site.md`, "Held pages"). Whether they go
+  out earlier is the owner's question 47.
 - **What the next parts owe the guides.** 8.2 adds first steps to the home page, 8.3b a role from a directory
   group, 9.1 a feedback button, 8.4 private projects. Each changes a page that has a guide now.
 - **No code of the product changed**, no migration, route, permission key or text of the interface.

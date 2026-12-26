@@ -34,7 +34,8 @@ const read = (rel: string): string | null => {
     }
 };
 
-type Manifest = { sections: { label: string; group?: string; docs: string[] }[] };
+type Section = { label: string; group?: string; docs: string[] };
+type Manifest = { sections: Section[]; heldSections?: Section[] };
 type Site = (typeof stage.SITES)[keyof typeof stage.SITES];
 
 const sites: { site: Site; manifest: Manifest }[] = Object.values(stage.SITES).map((site) => ({
@@ -120,6 +121,20 @@ describe('docs site — the published set', () => {
                 return [];
             });
         expect(problems).toEqual([]);
+    });
+
+    it('what a manifest holds back passes the same policy, exists, and is published on neither site', () => {
+        const held = sites.flatMap((s) => {
+            const manifest = stage.heldManifest(s.manifest);
+            if (manifest.sections.length === 0) return [];
+            expect(stage.publicationRefusals(manifest, read, listFolder, s.site)).toEqual([]);
+            return stage.manifestDocs(manifest, listFolder, s.site);
+        });
+        expect(held.filter((d) => listed.includes(d))).toEqual([]);
+        // The project module's guides wait for its launch: none may slip onto the site through a folder.
+        const ofModule = repoRelativeFiles().filter((f) => /^docs\/user\/(?:guide\/projects(?:-settings)?|how-to\/projects)\/.+\.md$/.test(f));
+        expect(ofModule.length).toBeGreaterThan(0);
+        expect(ofModule.filter((d) => !held.includes(d))).toEqual([]);
     });
 
     it('no implementation note is published — they are records of how a change was made, not documentation', () => {
