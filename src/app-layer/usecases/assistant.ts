@@ -995,7 +995,7 @@ async function answerFromToolLoop(
             contextBlock,
             offeredProposeKinds(set.tools),
             history.length > 0,
-            assistantModuleScope(ctx, access),
+            assistantModuleScope(ctx, access, set.tools),
             ctx.userId,
         ),
         // The guard scanned the original text; the model gets it with any forged
@@ -1429,7 +1429,7 @@ function assistantSystemPrompt(
         '',
         offScopeRule(modules.map((m) => m.subject), scope.compliance),
         '',
-        ...modules.flatMap((m) => [...m.guidance(me, scope.compliance, scope.holds), '']),
+        ...modules.flatMap((m) => [...m.guidance(me, scope.compliance, scope.holds, scope.offers), '']),
         'Use the provided tools to read live data. Rules you must follow:',
         '- If a tool returns an ERROR, say the data is unavailable. NEVER infer, estimate or recall a',
         `  ${scope.compliance ? 'control status, a count, or a posture' : 'status, a count or a date'} from anything but a successful tool result.`,

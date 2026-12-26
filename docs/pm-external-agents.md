@@ -40,7 +40,9 @@ An administrator does this once.
    `pm_search`, `pm_list_work_items`, `pm_get_work_item`,
    `pm_list_work_item_comments`, `pm_get_setup`, and the proposing tools
    `pm_propose_comment`, `pm_propose_work_item_change`, `pm_propose_work_item`
-   and `pm_propose_assignment`.
+   and `pm_propose_assignment`. `pm_propose_plan` proposes a whole plan of one
+   project ([below](#proposing-a-plan-of-a-project)); it can be granted once an
+   evaluation of the planning skill has passed, and is on no list before that.
 2. **Create an API key** under **Admin → API Keys**, bound to that agent. A key's
    agent is chosen when it is created and never changes. Give it the scopes
    `mcp:read` and `pm_work_items:read`; `mcp:propose` if it proposes changes;
@@ -141,6 +143,29 @@ over again with what is missing, which starts a new session.
 
 A proposal's outcome is not sent to the agent. Read the item again if you need to
 know whether a change was made.
+
+## Proposing a plan of a project
+
+`pm_propose_plan` takes one item, the whole plan: milestones, work items in up to
+three levels, their lengths in working days, what waits for what, and what the
+agent assumed or could not answer. A person approves or rejects all of it, and
+approving makes everything at once. The call needs the scopes `mcp:propose` and
+`pm_work_items:read`. The person who created the key, and the one who approves,
+each need the rights to create and edit work items and to edit projects.
+
+- **Read first.** `pm_get_setup` names the types, the labels and each team's
+  `estimateUnit`; the plan may use no others. Read what the project holds already,
+  and plan only what is missing.
+- **Send no dates and no people.** The dates are computed from the order, the
+  lengths and the team's calendar. Who does the work is for the person to say.
+- **At most 60 work items,** and a plan of 5 to 20 is easier to approve.
+- **A refusal names every fault at once,** by the keys the agent gave. Correct all
+  of them and send the whole plan again.
+- **Ask instead of guessing** which project is meant or what should exist at the
+  end: a `QUESTION` in the session costs less than a rejected plan.
+
+An agent at `/api/mcp` is taught none of the product's skills, so what it should
+keep to belongs in its own instructions.
 
 ## Rules worth keeping in the agent's instructions
 

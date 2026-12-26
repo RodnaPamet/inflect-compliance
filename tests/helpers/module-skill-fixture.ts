@@ -3,8 +3,8 @@
  * test's own that stands in for the module's
  * (`MODULE_SKILL_DIRECTORIES`, `src/lib/modules/agent-skills.ts`).
  *
- * No module ships a skill yet, and a record costs a paid run of a model. So the
- * files are written here, and the REAL loader, scan, gate and resolver read
+ * A record costs a paid run of a model, so a skill a module ships may have none
+ * yet, and its tool is closed. So the files are written here, and the REAL loader, scan, gate and resolver read
  * them: only the place is replaced. The answers of a record are written by
  * hand, and the gate recomputes every rate from them as from a model's.
  */
@@ -21,7 +21,7 @@ import type { GrantedModuleId } from '@/lib/modules/gate';
 export const MODULE_SKILL_TEXT = 'Name the work item each statement rests on, and say what is missing when an input is.';
 
 export interface ModuleSkillFixture {
-    /** The whole `SKILL.md`, for a malformed one. */
+    /** The whole `SKILL.md`: a malformed one, or one a module really ships, with its instructions as `text`. */
     readonly document?: string;
     readonly text?: string;
     readonly tools?: string;

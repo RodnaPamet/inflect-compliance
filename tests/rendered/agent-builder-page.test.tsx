@@ -17,6 +17,8 @@
  *   7. "Handed a work item" (Islestone module 6.3c2) is offered with that
  *      module's tools, says when the tool that reads the item is not ticked, and
  *      is kept by a new version of an agent that names it.
+ *   8. The skills a template names are ticked, sent with the build, shown to the
+ *      person who approves and kept by a new version (Islestone module 7.1b).
  */
 import * as React from 'react';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
@@ -274,6 +276,26 @@ describe('the builder list', () => {
         expect(document.getElementById('agent-builder-sheet')).toBeTruthy();
     });
 
+    it('ticks the skill a template names, says what skills are, and sends it', async () => {
+        const skill = { origin: 'repository' as const, name: 'crm-review-well' };
+        render(<AgentBuilderClient initial={builder({ skills: [skill], templates: [{ ...TEMPLATE, skillNames: [skill.name] }] })} />);
+        fireEvent.click(document.getElementById('agent-builder-use-CRM-pipelineReview')!);
+        const box = screen.getByRole('checkbox', { name: skill.name });
+        expect(box.getAttribute('aria-checked')).toBe('true');
+        expect(screen.getByRole('region', { name: B.form.skills })).toBeTruthy();
+        expect(screen.getByText(B.form.skillsHint)).toBeTruthy();
+        await act(async () => {
+            fireEvent.click(document.getElementById('agent-builder-save')!);
+        });
+        expect(sent[0]!.body).toMatchObject({ behaviour: { skillRefs: [skill] } });
+    });
+
+    it('has no word about skills where there is none', () => {
+        render(<AgentBuilderClient initial={builder()} />);
+        fireEvent.click(document.getElementById('agent-builder-describe')!);
+        expect(screen.queryByText(B.form.skills)).toBeNull();
+    });
+
     it('names what the save would refuse beside the field, and sends nothing', async () => {
         render(<AgentBuilderClient initial={builder()} />);
         fireEvent.click(document.getElementById('agent-builder-describe')!);
@@ -341,7 +363,7 @@ describe('the agent sheet', () => {
         mockSwrStore.set(builderAgentPath('agent-1'), detail);
         mockSwrStore.set(riskPath('agent-1'), RISK);
         const onChanged = jest.fn();
-        render(<BuilderAgentSheet agentId="agent-1" tools={TOOLS} onClose={jest.fn()} onChanged={onChanged} />);
+        render(<BuilderAgentSheet agentId="agent-1" tools={TOOLS} skills={[]} onClose={jest.fn()} onChanged={onChanged} />);
         return onChanged;
     }
 
@@ -391,6 +413,21 @@ describe('the agent sheet', () => {
         });
         expect(document.getElementById('agent-builder-tools-left-out')!.textContent).toBe(B.form.toolsLeftOut.replace('{tools}', 'crm_gone'));
         expect(document.getElementById(`agent-builder-tool-${TOOLS[0]!.name}`)!.getAttribute('aria-checked')).toBe('true');
+    });
+
+    it('shows whoever approves which skills a version is taught with, and a new version keeps them', async () => {
+        const skill = { origin: 'repository' as const, name: 'crm-review-well' };
+        const taught = version({ skillRefs: [skill, { origin: 'repository', name: 'crm-gone' }], status: 'SUBMITTED', canDecide: true } as Partial<BuilderVersionWire>);
+        openSheet({ agent: agent(), profile: profile([taught], { options: { tools: TOOLS.map((t) => t.name), skills: [skill] } } as Partial<BuilderProfileWire>) });
+        expect(document.getElementById('agent-builder-approve-1')).toBeTruthy();
+        const term = screen.getByText(B.sheet.skillsLabel);
+        expect(term.parentElement!.textContent).toContain('crm-review-well');
+        expect(term.parentElement!.textContent).toContain('crm-gone');
+        await act(async () => {
+            fireEvent.click(document.getElementById('agent-builder-revise')!);
+        });
+        expect(screen.getByRole('checkbox', { name: skill.name }).getAttribute('aria-checked')).toBe('true');
+        expect(document.getElementById('agent-builder-skills-left-out')!.textContent).toBe(B.form.skillsLeftOut.replace('{skills}', 'crm-gone'));
     });
 
     it('starts a Test run and shows its status and error', async () => {

@@ -34,7 +34,7 @@ export const AGENT_SUB_ITEMS = 50;
 
 /**
  * The names behind the ids a work item carries: each team's live statuses in
- * their order, the types, the labels and the members (no addresses), with
+ * their order and its estimate unit, the types, the labels and the members (no addresses), with
  * today's date in the calendar that due dates and cycles are read in.
  */
 export async function getAgentWorkSetup(ctx: RequestContext) {
@@ -53,6 +53,8 @@ export async function getAgentWorkSetup(ctx: RequestContext) {
             teams: teams.map((team) => ({
                 id: team.id,
                 name: team.name,
+                // What an estimate in a proposed plan is counted in (7.1b): POINTS, HOURS, or null for a team that does not estimate.
+                estimateUnit: team.estimateUnit,
                 statuses: states
                     .filter((s) => s.teamId === team.id)
                     .map((s) => ({ id: s.id, name: s.name, category: s.category, isDefault: s.isDefault })),
