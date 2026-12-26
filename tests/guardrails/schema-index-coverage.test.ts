@@ -1355,6 +1355,13 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
         "repositories/pm/PublicLinkRepository.ts lists a workspace's public links (equality on tenantId, lastDay from today, ORDER BY "
         + 'lastDay, id, take 200) and those a project, a page or a person ends, served by the unique [tenantId, projectId] and '
         + '[tenantId, pageId]; a workspace holds at most 200 (PUBLIC_LINKS_PER_WORKSPACE, 8.4e).',
+    Firm:
+        "repositories/pm/FirmRepository.ts reads a workspace's firms whole (equality on tenantId, ORDER BY id, take 501) and one of them "
+        + 'by its name (tenantId + nameHash), served by the unique [tenantId, nameHash]; a workspace holds at most 500 '
+        + '(FIRMS_PER_WORKSPACE, 8.4h).',
+    FirmMember:
+        'repositories/pm/FirmRepository.ts reads who is from a firm (equality on tenantId, or tenantId + userId IN …, ORDER BY userId, '
+        + 'take 5000), served by the primary key [tenantId, userId]; one row a member at most (8.4h).',
     ProjectGuestInvite:
         "repositories/pm/GuestRepository.ts lists the waiting invitations of one project (equality on tenantId and projectId, ORDER BY "
         + 'createdAt, inviteId, take 1000), served by [tenantId, projectId], and the projects of one invitation, served by the primary '
