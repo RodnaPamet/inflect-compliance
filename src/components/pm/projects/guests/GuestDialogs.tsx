@@ -69,7 +69,7 @@ export function InviteGuestDialog({ project, levels, onClose }: DialogProps & { 
 
     const submit = async (): Promise<string | null> => {
         const to = email.trim();
-        if (!to) return t('invite.emailRequired');
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) return t('invite.emailRequired');
         try {
             const done = await writes.invite(to, level);
             if (done.did === 'INVITED' && done.link) {

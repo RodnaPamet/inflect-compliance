@@ -61,7 +61,7 @@ function GuestsForm({ data }: { data: GuestSettingsData }) {
     const save = async (next: { guestsOn: boolean; levels: PmGuestLevel[] }) => {
         setBusy(true);
         try {
-            const saved = await pmSend<GuestSettingsData>('PUT', apiUrl(PATH), next, { ifMatch: data.version });
+            const saved = await pmSend<GuestSettingsData>('PUT', apiUrl(PATH), next, data.version > 0 ? { ifMatch: data.version } : {});
             await mutate(apiUrl(PATH), saved, { revalidate: false });
             toast.success(tForm('settings.saved'));
         } catch (err) {
