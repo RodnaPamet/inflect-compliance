@@ -178,13 +178,16 @@ export function readableModulesOf(access: WorkspaceModuleAccess): GrantedModuleI
 
 /**
  * The organization's subscriptions, the columns a commercial term reads: the
- * ONE read of the table in this file (one row per offer at most).
+ * ONE read of the table in this file (one row per offer at most). It asks for
+ * one row more than this build has offers: an organization with that many has
+ * an offer this build does not know, and the read must meet it and fail, not
+ * leave out the one row that says a module is suspended.
  */
 function readOrganizationSubscriptions(organizationId: string) {
     return prisma.organizationModuleSubscription.findMany({
         where: { organizationId },
         select: { offer: true, status: true, seats: true, trialEndsAt: true, graceEndsAt: true, endedAt: true, exportUntil: true },
-        take: MODULE_OFFERS.length,
+        take: MODULE_OFFERS.length + 1,
     });
 }
 
