@@ -7667,6 +7667,77 @@ As built (8.4e, a roadmap or a page shown to anyone with a link), 2026-12-26:
   workspace full of marker words), `pm-public-link-tables.test.ts` (row-level security, CHECKs, grants), the
   boundary guard, and the pages in both languages with axe.
 
+As built (7.5b, a change of a project's dates can be read), 2026-12-26:
+
+- **What it is.** A seventh proposal of this module, `schedule_change`: which items of one project must keep
+  their dates, not start before a day or be done by one, and the new dates that follow. Approved or
+  rejected as a whole, always by a person: the action has no `automatic`, and a unit test says so.
+- **This release reads it and offers it to nobody** (`offered: false`, as 7.1a's plan). What 7.5c has to
+  touch is listed at the end.
+- **The agent names constraints and no date of an item.** Up to 100 items (`SCHEDULE_CHANGE_LIMITS`, one
+  constant), each with `fixed: true`, or `notBefore` and `finishBy`. A day that has passed, a day more
+  than five years ahead, an item that is closed, started, undated, of another project or named twice:
+  every fault is said at once, by the item as it was named.
+- **The code gives the dates**, with the one schedule engine. `domain/pm/schedule/solve.ts` hands it other
+  planned dates and reads its answer. **Later**: what was asked not to start before a day, then whatever
+  waits for it and would start too early; room between two items is used up first. **Earlier**: what must
+  be done by a day, then what it waits for, no further than the engine's own latest dates ask and never
+  before today. Nothing else moves, and an item keeps its length in working days. Random graphs hold it
+  to that: every date is the engine's, no new conflict appears, nothing is pulled earlier than it helps, the order
+  of the constraints changes nothing, and asking again moves nothing.
+- **What cannot be met is part of the answer**: the constraint, the nearest day, and what holds it there
+  (too few days from today, another constraint, work that has started, dates that do not move here). The
+  rest is solved for the nearest day. Where nothing at all would move, the proposal is refused with those
+  sentences.
+- **What stays.** Started work, an item of another project, one without dates, one whose type hides a date
+  it has, one whose start is after its due date: named for the reviewer, never moved. At most 100 items
+  move, what one change on the timeline may (decision 194); more is refused and never cut.
+- **Nobody is reassigned** (ADR 0006). The payload has no person in it, and the write touches two columns.
+- **Private projects.** An item that waits for one its proposer may not see is a fixed point: what it could
+  move to is not known. An agent that names it is told "it waits for a work item you cannot see" and no
+  more. Each reader gets their own copy (`shownTo`, 7.8a): a line about an item they may not see is that
+  sentence, without its key, title or dates, in the drawing, in the plain lines, in the quarantine triage
+  and in the refusals.
+- **The review** (`ScheduleChangePreview`, through 7.1a's seam, so the queue, the item's page and the
+  assistant's card show the same): what was asked, what cannot be met and why, each item's dates now and
+  with the change and what moves it, what stays, and the end of each milestone and of the project before
+  and after, against its due date. Every line of it stands in the plain fields too.
+- **Refused once something changed.** Stored with the version of each item that moves and of each one a new
+  date rests on. `check` asks before the approval is recorded, and the write asks again under its locks:
+  409 `PM_SCHEDULE_CHANGE_OUTDATED`. A new blocker changes no version, so the engine also runs once more
+  over the project as the approver sees it; a moved item that could now only start later, or a day that has
+  passed, is refused by name.
+- **Written by the sibling of a reschedule.** `lockForDates`, `staleAmong`, `assertDatesWritable` and
+  `writeDatesOfLocked` were taken out of `rescheduleWorkItems`, whose order, refusals and entries are what
+  they were. All or nothing in one transaction, in the graph's turn: one `WORK_ITEM_UPDATED` an item and
+  one `PROJECT_SCHEDULE_CHANGED`, each `via: agent-proposal`; watchers, due reminders and calendars hear
+  of it as after any change of dates. **Once** without a table of its own: where every item already shows
+  its new dates, there is nothing left to write.
+- **How long.** The largest change, 100 items, was approved in about 1.4 seconds against a local database.
+- **Known limits.** Any edit of an item counts as a change since, its title too: the version cannot tell
+  them apart. A relation added in the moment between the approval's check and its write is not seen. An
+  item in a project the proposer cannot see that waits for a moved one is not looked at, and nobody is
+  told that it does. An item whose parent waits for an unseen one says "whoever proposed this cannot see",
+  also to a reader who cannot see it either.
+- **Timefold: evaluated, and not used.** Decided while building, as the roadmap asks for an evaluation and
+  not for the tool. It is a Java service, and the product runs on one server: a second runtime to patch,
+  watch and give memory, to choose among at most 100 items. The engine is the only thing that may compute
+  a date, and a second solver would have to repeat its calendars and its rules for parents and started
+  work, or disagree with it. A constraint solver earns its place when it assigns people or weighs goals
+  against each other, and here nobody is reassigned and nothing is weighed: a constraint holds or is said
+  not to. To be asked again if the module ever levels work between people. Decisions 397 (agents' canvas
+  edits) and 478 (agents' check results) are not touched by this and stay open for the owner.
+- **7.5c**, once every container runs this release: take the mark out of the action and of its leaf entry
+  (`module-proposal-catalogue.ts`), put the skill's name in `behindSkill` in both, add
+  `pm_propose_schedule_change` to `MCP_MODULE_PROPOSE_TOOL_NAMES`, `MCP_TOOL_KEY_SCOPE` and the assistant's
+  tool labels in both languages (unit tests name each list that lacks it), and to
+  [pm-external-agents.md](../pm-external-agents.md). The canary world (`tests/helpers/pm-canary-world.ts`)
+  then gets one, as it has a plan, and the guide of the review queue its paragraph.
+- **Tests.** `schedule-solve.test.ts` and `schedule-change.test.ts` (the rules, and random graphs),
+  `pm-schedule-change-proposal.test.ts` (real rows under row-level security),
+  `pm-schedule-change-proposal.test.tsx` (the drawing in both languages with axe), a card in
+  `pm-assistant-suggestions.test.tsx`, and a plan check for the one new query.
+
 As built (6.3b, the delegate where people work):
 
 - **On the item's page.** "Delegate" stands beside the assignee: whoever may hand work over picks
