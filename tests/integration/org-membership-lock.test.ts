@@ -4,6 +4,7 @@
  * answer read before the wait would let an assignment go ahead for somebody
  * who has just left.
  */
+import type { Prisma } from '@prisma/client';
 import { randomUUID } from 'crypto';
 
 import { deleteAuditRowsForUsers, deleteOrgAuditRowsForOrganizations } from '../helpers/audit-cleanup';
@@ -38,18 +39,21 @@ describeFn('lockOrgMembership', () => {
     afterAll(() => db.$disconnect());
 
     /** Take the lock second, while `change` holds it, and return what it reads. */
-    async function secondReads(change: (tx: Parameters<typeof lockOrgMembership>[0] & typeof db) => Promise<unknown>) {
-        let second: Promise<Awaited<ReturnType<typeof lockOrgMembership>>> | undefined;
+    async function secondReads(change: (tx: Prisma.TransactionClient) => Promise<unknown>) {
         let answered = false;
-        await db.$transaction(async (tx) => {
+        const second = await db.$transaction(async (tx: Prisma.TransactionClient) => {
             await lockOrgMembership(tx, organizationId, userId);
-            second = db.$transaction((other) => lockOrgMembership(other, organizationId, userId));
-            void second.then(() => { answered = true; }, () => { answered = true; });
+            const waiting = db.$transaction((other: Prisma.TransactionClient) =>
+                lockOrgMembership(other, organizationId, userId),
+            );
+            void waiting.then(() => { answered = true; }, () => { answered = true; });
             await expectWaiting();
             expect(answered).toBe(false);
-            await change(tx as never);
+            await change(tx);
+            // Wrapped, so this transaction commits rather than waiting for the one it blocks.
+            return { waiting };
         });
-        return second;
+        return second.waiting;
     }
 
     /** Until Postgres reports a session waiting for this row's lock. */
