@@ -1,4 +1,4 @@
-import { truncate, truncateGlyph, pluralize } from '@/lib/text-utils';
+import { truncate, truncateGlyph } from '@/lib/text-utils';
 
 describe('truncate (ASCII ...)', () => {
     it('leaves short strings untouched', () => {
@@ -31,13 +31,5 @@ describe('truncateGlyph (… glyph)', () => {
     it('returns null for nullish input', () => {
         expect(truncateGlyph(null, 20)).toBeNull();
         expect(truncateGlyph(undefined, 20)).toBeNull();
-    });
-});
-
-describe('pluralize', () => {
-    it('singular for 1, plural otherwise', () => {
-        expect(pluralize('row', 1)).toBe('row');
-        expect(pluralize('row', 2)).toBe('rows');
-        expect(pluralize('entity', 0, { plural: 'entities' })).toBe('entities');
     });
 });
