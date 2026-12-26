@@ -155,7 +155,7 @@ export function setProjectRate(ctx: RequestContext, projectId: string, input: Se
 /** A member's rate from a date (`pm_time.rates`): an ACTIVE member of the workspace. */
 export function setMemberRate(ctx: RequestContext, userId: string, input: SetBillableRateInput): Promise<BillableRateData> {
     return setRate(ctx, { level: 'MEMBER', projectId: null, userId }, input, async (db) => {
-        const active = await PmMemberRepository.activeUserIds(db, ctx, [userId]);
+        const active = await PmMemberRepository.activeUserIds(db, ctx, null, [userId]);
         if (!active.has(userId)) throw notFound('Member not found');
         return 'member';
     });

@@ -5455,7 +5455,7 @@ requests; c, webhooks, which need A35's events):
 - **What a key holds** is what its scopes name AND its creator's role in the
   module holds, read when the key is verified (`src/lib/auth/api-key-modules.ts`),
   beside the creator's module role and the projects
-  (`RequestContext.apiKeyModuleLimits`). `resolveProjectVisibility` reads them, so
+  (`RequestContext.apiKeyModuleLimits`). `visibleProjects` reads them, so
   whatever asks for a caller's visibility honours the limit; a key's context
   without a limit entry sees no project. A key bound to an agent held nothing
   until 6.2a gave it the read keys alone.
@@ -7068,6 +7068,56 @@ As built (8.3a, taking a workspace's project data away), 2026-12-26; closed unti
 - **Tests.** `tests/integration/pm-owner-export.test.ts`, `pm-workspace-export.test.ts` and
   `module-owner-export.test.ts`; `tests/rendered/pm-workspace-export.test.tsx` and
   `admin-module-records.test.tsx`; `tests/unit/pm/workspace-export.test.ts`.
+
+As built (8.4a, what somebody sees is asked about the person), 2026-12-26:
+
+- **What it is for.** 8.4b makes a project private to its people. Until now the module knew only that a
+  role sees all projects or none, so many places asked a role and never learnt who was asking. This part
+  asks a person everywhere. **No project can be private yet, and nobody sees more or less than before.**
+- **One rule, three questions** (`policies/pm/project-visibility.ts`): `visibleProjects(ctx, db)` is what
+  the caller sees; `sightOf(db, tenantId, people)` what each of several people sees, for a job that
+  writes to many; `peopleWhoSee(db, tenantId, project, people)` who of several sees a project. The
+  synchronous twin `resolveProjectVisibility` is gone, so the compiler found every place that used it.
+- **One place to change.** `ProjectAccessRepository.accessOf` says which projects are private and who is
+  in them. It answers "none" without a query. 8.4b fills it and touches no other read of this kind.
+  With nothing private the answer stays `ALL`, so the queries and their plans are the ones there were.
+- **Settled with it:** the module's Owners see a private project they are not in, others do not
+  (`PRIVATE_PROJECT_ROLES`, the owner's question 36 on its recommended answer). A key that names no
+  project sees the open ones alone. The workspace's system user, which acts for nobody, sees all. A
+  guest still sees nothing: 8.4f gives them their projects in `sightFrom`.
+- **Whoever is chosen is chosen for a project.** The functions of `PmMemberRepository` that say who may be
+  assigned, waited on, mentioned, asked for a review, told or mailed take the project, or answer with
+  what each person sees. A change to items of several projects asks for people who see every one. Null is
+  for what belongs to no project, and `tests/guards/pm-project-people.test.ts` names every caller that
+  says it, and every read with a fixed `ALL`, each with its reason.
+- **Asked as it is written.** The bells, the due reminders, the digest, the emails, a rule's notice and a
+  filed report ask each person as the row is written, not as the act began. A live stream asks as it
+  opens and again each minute, and ends as `changed` when the projects of its person did.
+- **`GET pm/members?projectId=`** answers the people who see that project. No page asks it yet: that is
+  8.4d's, with the pickers.
+- **The canary** (`tests/integration/pm-project-canary.test.ts`) builds a project whose every record says
+  one made-up word, and an open one beside it that says another. Everybody who may not see the first
+  asks every GET of the permission table, every tool of an agent and of the assistant, every kind of live
+  notice, a calendar's events, a link's preview in Slack and the live editing of a page. The Owner and the
+  jobs then make bells, emails, reminders and digests of both. The word, or the id of one of its records,
+  may come back nowhere. Every read must also say something of a project one may see, or stand in a list
+  with the reason, so a read that broke does not pass for a safe one. Numbers are compared instead.
+- **Who asks it.** A Guest and an API key limited to the other project may not see it today. For an Admin
+  and a Member the test closes the project where 8.4b will read it. 8.4b replaces that stand-in with its
+  own act and adds its people to `ASKERS`.
+- **A new record has to join.** `tests/guards/pm-canary-records.test.ts` reads the schema: a model that
+  reaches a project by a key at any distance, or by a column, has a marked row or the guard fails.
+- **What it found.** Nothing leaks today, neither to a Guest nor to a limited key. What a private project
+  would leak stands in `KNOWN_LEAKS` (`tests/helpers/pm-canary-asks.ts`), exactly: an entry that is mended
+  fails until it is taken out, and a new leak fails at once. Six were known: rules and their log,
+  webhooks and their deliveries, imports, bells rung before, what blocks a project in a filed report of
+  another, and the live notices of cycles and pages. Four are new: the words beside a time entry, to
+  whoever approves the week; a project's hourly rate by its id; the id of a project inside a shared view's
+  or dashboard's filter; and the live notice of a shared view. All are 8.4b's.
+- **Not in it:** the pages of the Platform that show the module's records (the queue of proposals, the
+  agents' runs, the bell, the audit log) and the search by meaning, whose index the test does not build.
+- **No migration, permission key or refusal text.** A stream and a scheduled report draft open one more
+  short read transaction each, in which 8.4b's query will run.
 
 As built (6.3b, the delegate where people work):
 

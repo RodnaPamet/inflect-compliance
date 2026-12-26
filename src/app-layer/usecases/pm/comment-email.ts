@@ -235,11 +235,14 @@ export async function processCommentEmail(input: { tenantId: string; inboundId: 
     const member = await resolveMemberContext({ tenantId: ctx.tenantId, userId: row.userId, job: 'pm-comment-email-fetch', discriminator: row.id });
     if (!member) return settle(ctx, row, 'DROPPED', 'MEMBER_NOT_ACTIVE', read);
     const own = { ...read, own: true };
-    const { item, sees, posted } = await runInPmContext(ctx, async (db) => ({
-        item: (await WorkItemRepository.listForFanOut(db, ctx, [row.workItemId]))[0] ?? null,
-        sees: (await PmMemberRepository.activeUserIds(db, ctx, [row.userId])).has(row.userId),
-        posted: await CommentEmailRepository.processedByDedupeHash(db, ctx, dedupeHash),
-    }));
+    const { item, sees, posted } = await runInPmContext(ctx, async (db) => {
+        const [found] = await WorkItemRepository.listForFanOut(db, ctx, [row.workItemId]);
+        return {
+            item: found ?? null,
+            sees: found !== undefined && (await PmMemberRepository.activeUserIds(db, ctx, found.projectId, [row.userId])).has(row.userId),
+            posted: await CommentEmailRepository.processedByDedupeHash(db, ctx, dedupeHash),
+        };
+    });
     if (!item) return settle(ctx, row, 'DROPPED', 'ITEM_UNAVAILABLE', own);
     if (!sees || !mayCommentOnWorkItems(member)) return settle(ctx, row, 'DROPPED', 'NOT_ALLOWED', own);
     if (!body) return settle(ctx, row, 'DROPPED', 'NO_CONTENT', own);
