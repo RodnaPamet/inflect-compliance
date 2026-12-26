@@ -99,6 +99,7 @@ import type { Prisma } from '@prisma/client';
 import prisma from '@/lib/prisma';
 import { forbidden, notFound } from '@/lib/errors/types';
 import { getBillingMode } from '@/lib/billing/billing-mode';
+import { CONFINED_ROLES } from '@/lib/roles';
 import {
     MODULE_OFFERS,
     commercialTermsOf,
@@ -325,14 +326,26 @@ async function unseatedModulesOf(
 }
 
 /**
+ * Whether the person is a guest of the workspace's projects, who reaches the
+ * Islestone module without a seat (question 39, as `seatHolderMembership` below).
+ * Asked only of a person who holds none where the module is sold by the seat.
+ */
+async function isGuestOfProjects(tenantId: string, person: SeatPerson): Promise<boolean> {
+    const membership = await prisma.tenantMembership.findUnique({ where: { tenantId_userId: { tenantId, userId: person.userId } }, select: { role: true } });
+    return membership?.role === 'PROJECT_GUEST';
+}
+
+/**
  * A membership that keeps a seat: ACTIVE, in a live workspace of the
  * organization, and not a confined role's (an External auditor or a Client
- * reaches no module). The same rule as the seat count's sweep.
+ * reaches no module; a project's guest costs no seat, question 39 of the owner's
+ * list on its recommended answer, module map 8.4f). The same rule as the seat
+ * count's sweep, `organization_module_seat_count`.
  */
 export function seatHolderMembership(organizationId: string) {
     return {
         status: 'ACTIVE' as const,
-        role: { notIn: ['EXTERNAL_AUDITOR' as const, 'CLIENT' as const] },
+        role: { notIn: [...CONFINED_ROLES] },
         tenant: { organizationId, deletedAt: null },
     };
 }
@@ -533,7 +546,8 @@ export async function readModuleAccess(tenant: ModuleGrantTenant, person?: SeatP
     ]);
     const access = byWorkspace.get(tenant.id) ?? noAccess();
     if (!person) return access;
-    const unseated = await unseatedModulesOf(tenant.organizationId, person, access.full, seatCapacity);
+    const without = await unseatedModulesOf(tenant.organizationId, person, access.full, seatCapacity);
+    const unseated = without.includes('PM') && (await isGuestOfProjects(tenant.id, person)) ? without.filter((m) => m !== 'PM') : without;
     return { full: access.full.filter((m) => !unseated.includes(m)), readOnly: access.readOnly, unseated };
 }
 

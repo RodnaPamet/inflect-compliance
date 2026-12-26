@@ -220,9 +220,15 @@ model Project {
 /// 8.4b: one person who is in a project (the plan's 4.2). While the project is
 /// private they and the module's Owners are the only ones who see it; what they may
 /// do there is their role in the module. It leaves with the membership
-/// (`member-removal.ts`) and with the project. No level per person yet: 8.4f adds it
-/// for guests, once question 37 is answered. Opening a project takes its people out
+/// (`member-removal.ts`) and with the project. Opening a project takes its people out
 /// (8.4d), so that who sees it is chosen anew if it is made private again.
+///
+/// 8.4f: or one GUEST of a project, private or not (`TenantMembership.role`
+/// PROJECT_GUEST). Then the row carries a level, READ, COMMENT or CONTRIBUTE, and it
+/// is all the guest has: no row, no project. A trigger holds the two together: a
+/// guest's row has a level and nobody else's has. Text with a CHECK and no enum, so
+/// that a level added later (question 37) is a change of the CHECK. Nothing writes
+/// one before 8.4g.
 model ProjectMember {
   tenantId  String
   projectId String
@@ -230,6 +236,8 @@ model ProjectMember {
   /// An actor stamp: a plain column, no FK.
   addedById String
   createdAt DateTime @default(now())
+  /// A guest's level in this project; null for a person of the workspace.
+  guestLevel String?
 
   tenant  Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   project Project          @relation(fields: [projectId, tenantId], references: [id, tenantId], onDelete: Cascade)

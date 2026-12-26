@@ -10,7 +10,7 @@
 import { Prisma } from '@prisma/client';
 
 import type { RequestContext } from '@/app-layer/types';
-import { projectRowVisibilityWhere, type ProjectVisibility } from '@/app-layer/policies/pm/project-visibility';
+import { ofTheWorkspace, projectRowVisibilityWhere, type ProjectVisibility } from '@/app-layer/policies/pm/project-visibility';
 import type { PrismaTx } from '@/lib/db-context';
 
 type Ctx = Pick<RequestContext, 'tenantId'>;
@@ -52,7 +52,7 @@ export class PageItemMentionRepository {
             where: {
                 tenantId: ctx.tenantId,
                 workItemId,
-                page: { tenantId: ctx.tenantId, deletedAt: null, OR: [{ projectId: null }, { project: projectRowVisibilityWhere(v, { includeArchived: true }) }] },
+                page: { tenantId: ctx.tenantId, deletedAt: null, OR: [...ofTheWorkspace(v), { project: projectRowVisibilityWhere(v, { includeArchived: true }) }] },
             },
             orderBy: [{ firstSeenAt: 'desc' }, { pageId: 'asc' }],
             take,
