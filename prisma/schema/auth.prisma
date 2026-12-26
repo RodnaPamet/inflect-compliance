@@ -742,6 +742,9 @@ model Tenant {
   pmPublicLinkSettings      TenantPublicLinkSettings?
   pmGuestSettings           TenantGuestSettings?
   pmProjectGuestInvites     ProjectGuestInvite[]
+  // 8.4h: the firms people of a workspace come from.
+  pmFirms                   Firm[]
+  pmFirmMembers             FirmMember[]
   pmDelegateSessions        DelegateSession[]
   pmKnowledgeSources        KnowledgeSource[]
   pmDelegateEntries         DelegateEntry[]
@@ -1482,6 +1485,8 @@ model TenantMembership {
   pmCustomFieldValues CustomFieldValue[] @relation("PmCustomFieldValuePerson")
   // 8.4b: the PM projects this member is in.
   pmProjects          ProjectMember[]      @relation("PmProjectMembership")
+  // 8.4h: the firm this member comes from (at most one).
+  pmFirm              FirmMember?          @relation("PmFirmMembership")
   // A8: the PM projects whose intake notify list names this member.
   pmIntakeNotify      IntakeNotifyMember[] @relation("PmIntakeNotifyMembership")
   // A12d: the PM comments and descriptions that mention this member.

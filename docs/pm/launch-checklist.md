@@ -69,7 +69,7 @@ Not decided yet. Selling cannot be finished without the first.
 |---|---|---|
 | A project can be private to the people in it | `tests/integration/pm-project-canary.test.ts` | Built (8.4c, 8.4d). A project can be made private once every container runs the release before that one |
 | A roadmap or a page can be shown by a link that ends | `tests/integration/pm-public-links.test.ts` | Built (8.4e), and closed until the operator opens it (part 6) |
-| Guests from outside, in the projects they are named in and nowhere else | The permission table, `tests/integration/pm-permission-matrix.test.ts`, with guests in it | Built (8.4f, 8.4g, [guests.md](guests.md)), and closed until the operator opens it (part 6). A company as such, with its people together, is not built |
+| Guests from outside, in the projects they are named in and nowhere else | The permission table, `tests/integration/pm-permission-matrix.test.ts`, with guests in it | Built (8.4f, 8.4g, [guests.md](guests.md)), and closed until the operator opens it (part 6). Their firms, and an item that waits on one, too (8.4h) |
 | A customer can read the offer, buy, pay, lose a seat and get money back | The offer's page; the Platform's billing tests with this module in them | The offer can be read (8.1a). Buying is not built |
 | One calendar connection for the whole product, not one of the module's own | [deployment.md](../deployment.md), "Calendar sync" | Not built |
 | A guide for every page | `tests/guards/pm-pages-have-guides.test.ts` | Yes. The organization's page "Modules and plans" has none |
