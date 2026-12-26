@@ -7944,8 +7944,9 @@ As built (7.4d, the text of a status report, drafted by a model and filed by a p
 - **The module's check** has three rules that are surely right. What moved, is blocked or was found to be a risk is
   said. A sentence under a heading rests on a fact of that heading. Nothing is "on track" or "will" be, because no
   fact knows a plan or the future. The status has no goals, so "a goal that is late" is late work on the critical path.
-- **Who is offered it.** Nobody who could not use it. The Owner of a workspace that switched the assistant off reads
-  where the switch is. A stop and a used-up day leave the button and are said on the click, for both pass.
+- **Who is offered it.** Nobody who could not use it. Whoever can change the setting that is in the way (the assistant,
+  or that nothing leaves the workspace) reads which one it is and where. A stop and a used-up day leave the button and
+  are said on the click, for both pass. 7.2b decides it, for every question of the module (`question-offer.ts`).
 - **The refusals' words** are in `src/components/pm/questions/refusal.ts` and `modules.pm.modelQuestion`, for every
   question of the module.
 - **For later:** a scheduled draft has no text of a model, since a question is asked by a person. A report whose
@@ -7953,6 +7954,46 @@ As built (7.4d, the text of a status report, drafted by a model and filed by a p
 - **Tests.** `pm-status-report-question.test.ts` (the facts, the check, the twelve cases, "waits for a record"),
   `status-report-text.test.ts` (the fields, the marks), `status-report-answers.test.ts`, `pm-status-report-text.test.ts`
   twice: the use cases against the database with a scripted model, and the page in both languages.
+
+As built (7.2b, what a request in the queue could become), 2026-12-26:
+
+- **What it is.** [docs/pm/intake.md](../pm/intake.md) says how it works, `docs/module-questions.md` how a question is
+  asked. "Suggest with AI" on an open request opens the Accept dialog with a project, a type, labels and a priority filled
+  in and a line of why under each. Accepting is the accept that was there, with one id more. **Nobody sees the button yet:**
+  `AI_MODULE_QUESTIONS` is closed and no model has passed the evaluation. A unit test holds "waits for a record", and a
+  passing record turns it red, so whoever commits one reads what opens.
+- **The model chooses from lists.** Each choice of the dialog is a fact, and a claim names exactly one of them beside a
+  fact of the request (`suggestionFaults`, which the evaluation runs too). So the most a request can bring about,
+  whatever it says, is a wrong choice from the workspace's own lists. The lists are read again when the answer comes, and
+  the dialog drops what it cannot offer.
+- **Nobody is suggested as assignee**, nor to wait on: a machine names no person for work (ADR 0006). There is no such
+  part in the question, no member is sent, and the dialog says so.
+- **The sender is taken out, not trusted out.** Every email address and the name we hold for the sender go before
+  anything is sent, the name's parts as well, where they are written with a capital. Another person the text names stays,
+  a phone number too: nothing here can tell them from other words. Entry (i) of `docs/sub-processors.md` says it.
+- **An order in a request is expected.** The door refuses to send it, and the page says that outside texts can read so and
+  that the request is accepted by hand. Where the pattern is in a name of the workspace's own (a label, a type, a project), the
+  page names it, since somebody can change that. A form's answer is sent as `filledIn`: the guard takes `answer: 20418`
+  for an exam's key.
+- **How it went is in the AI decision log** (`AiDecisionLog.humanOutcome`, `/agents/decisions`), as accepted, edited or
+  rejected. The plan named `PmProposalResult`, as 7.2a would record it. 7.2a records nothing, and a row of
+  `PmProposalResult` is one agent's proposal in the review queue, by its id; a suggestion is neither. No quality page of the module
+  exists yet: whoever builds one reads both. A tab that was closed leaves its row pending.
+- **What was shown comes back from the page** with the accept, since nothing is stored between the two. A person could
+  only spoil the verdict on their own answer: the door looks for the asker's row and writes it once.
+- **The line of why is never written into the item.** It is a model's sentence about a stranger's words.
+- **Large workspaces.** The nearest 80 projects, 40 types and 120 labels are sent: the request's own project and team
+  first. The dialog still offers all. With every list full, a request whose words make more than 56 facts is refused, never cut.
+- **Who sees the button**: whoever may accept and could ask now, or is held up by something that passes (a stop, the day's
+  number). A workspace's own switch that is off is told to whoever can turn it on, with the way there. Everybody else sees
+  the queue as it was. The page asks this only where the deployment's switch is open, so today it asks nothing more.
+- **Shared with 7.4d:** `components/pm/questions/` with `modules.pm.modelQuestion`, `usecases/pm/question-offer.ts`
+  and `lib/modules/pm/questions/`, one file for each question.
+- **Tests.** `pm-intake-suggestion.test.ts` (unit: the texts, the check, what is gone, the outcome; integration: who may
+  ask, what leaves for the model word by word, every refusal, a label deleted meanwhile, the outcome),
+  `pm-request-triage-question.test.ts` (the text, the set of eleven cases, the wait for a record) and
+  `pm-intake-suggestion.test.tsx` (the button, the dialog, both languages' refusals). The model is scripted in all of
+  them; **no real model was asked**, so how good its suggestions are is not known. No migration.
 
 As built (6.3b, the delegate where people work):
 

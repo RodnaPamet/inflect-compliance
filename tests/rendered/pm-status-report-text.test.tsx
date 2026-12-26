@@ -90,7 +90,7 @@ const refusal = (status: number, reason: string, more: Record<string, unknown> =
 
 async function open(table: Record<string, Answer | (() => Answer | Promise<Answer>)> = {}, { report = DRAFT, canWrite = true }: { report?: StatusReportData; canWrite?: boolean } = {}) {
     calls = [];
-    const all: typeof table = { [`GET ${REPORT}`]: [200, report], [`GET ${ASK}`]: [200, { offer: 'OPEN' }], [`POST ${ASK}`]: [200, ANSWER], [`DELETE ${ASK}?answer=module-answer%3A1`]: [204, undefined], ...table };
+    const all: typeof table = { [`GET ${REPORT}`]: [200, report], [`GET ${ASK}`]: [200, { offer: { ask: true } }], [`POST ${ASK}`]: [200, ANSWER], [`DELETE ${ASK}?answer=module-answer%3A1`]: [204, undefined], ...table };
     global.fetch = jest.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
         const url = String(input);
         const method = init?.method ?? 'GET';
@@ -236,14 +236,14 @@ describe('refused', () => {
     };
 
     it.each([
-        ['AI_TURNED_OFF_FOR_WORKSPACE', /cannot write drafts in this workspace/],
-        ['AI_ROLE_REQUIRED', /Your role here does not let you/],
-        ['AI_QUESTION_NOT_EVALUATED', /no AI model has passed its test/],
-        ['AI_STOPPED', /The AI is stopped here for now/],
-        ['AI_DAILY_LIMIT_REACHED', /used all of today's AI drafts/],
+        ['AI_TURNED_OFF_FOR_WORKSPACE', /AI features are turned off for this workspace/],
+        ['AI_ROLE_REQUIRED', /Your role here cannot ask the AI model/],
+        ['AI_QUESTION_NOT_EVALUATED', /no AI model has passed its evaluation/],
+        ['AI_STOPPED', /AI is stopped here for now/],
+        ['AI_DAILY_LIMIT_REACHED', /used up its AI answers for today/],
         ['AI_NO_FACTS', /not enough here/],
-        ['AI_ANSWER_NOT_SUPPORTED', /something that the records do not say.*Ask again, or write the text yourself/],
-        ['AI_NO_ANSWER', /no usable answer/],
+        ['AI_ANSWER_NOT_SUPPORTED', /something that the records do not say.*Try again, or go on by hand/],
+        ['AI_NO_ANSWER', /no answer that can be used/],
     ])('%s has its sentence, and the fields are as they were', async (reason, sentence) => {
         const said = await says(refusal(409, reason));
         expect(said.getByText(sentence)).toBeInTheDocument();
@@ -253,7 +253,7 @@ describe('refused', () => {
     });
 
     it('names the items whose titles read as an order', async () => {
-        expect((await says(refusal(403, 'AI_FACT_READS_AS_ORDER', { items: ['PLT-3', 'PLT-4'] }))).getByText(/reads like an instruction to the AI, so nothing was sent to it: PLT-3, PLT-4\./)).toBeInTheDocument();
+        expect((await says(refusal(403, 'AI_FACT_READS_AS_ORDER', { items: ['PLT-3', 'PLT-4'] }))).getByText(/reads like an instruction to the AI model: PLT-3, PLT-4\./)).toBeInTheDocument();
     });
 
     it('for another reason says what the server says, and reads the report again after somebody else’s change', async () => {
@@ -275,9 +275,9 @@ describe('the button', () => {
     });
 
     it('is a word on the switch for who can turn it', async () => {
-        const { container } = await open({ [`GET ${ASK}`]: [200, { offer: 'SWITCHED_OFF' }] });
-        const line = await screen.findByTestId('pm-report-text-switched-off');
-        expect(line).toHaveTextContent('the assistant is switched off for this workspace');
+        const { container } = await open({ [`GET ${ASK}`]: [200, { offer: { ask: false, switchedOff: 'AI_TURNED_OFF_FOR_WORKSPACE' } }] });
+        const line = await screen.findByTestId('pm-question-switched-off');
+        expect(line).toHaveTextContent('AI features are turned off for this workspace');
         expect(within(line).getByRole('link')).toHaveAttribute('href', '/t/acme/admin/ai-features');
         expect(screen.queryByRole('button', { name: 'Draft the text' })).toBeNull();
         expect(await axe(container)).toHaveNoViolations();
