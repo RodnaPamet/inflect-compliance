@@ -1,12 +1,16 @@
 # Guests of a project
 
-A guest is a person of another company who is in one or more projects and in nothing else of the workspace (part 8.4f). **Nobody can be one yet.** Every reader knows the role, and nothing gives it: inviting a guest, their own first page, their emails and the end of their access are 8.4g. Until then only a test writes the rows.
+A guest is a person of another company who is in one or more projects and in nothing else of the workspace. They are invited to a project by its Owner or Admin, have a place of their own, and are shown out on the same page (parts 8.4f and 8.4g).
+
+**Three switches, each off until somebody opens it:** the deployment's `PM_PROJECT_GUESTS` (unset is closed in production), the workspace's own, which only an Owner of the module turns on, and the invitation itself. While either of the first two is off, nobody is invited, no invitation opens anything, and a guest who is there sees no project. Ending access needs no switch.
 
 ## The model
 
 - **The membership** is `Role.PROJECT_GUEST`, a confined role of the Platform, like the External auditor and the Client. It holds no permission key, no custom role, no restricted access and no seat, and no act moves it into another role. Whoever becomes a member has their guest's membership removed first and is then invited.
 - **In the module** they are `GUEST`, always and alone: a stored `GUEST` on anybody else's membership reads as no role, and the database refuses both.
 - **In a project** they are a `ProjectMember` with a `guestLevel`. A member of the workspace has none, and a guest always has one; a trigger holds both. A guest is in a project whether it is private or open, and opening or closing the project to the workspace says nothing about them.
+- **An invitation that waits** is Platform's `TenantInvite`, with one `ProjectGuestInvite` for each project it opens.
+- **The workspace's choice** is `TenantGuestSettings`: the switch, and the levels a project may give.
 
 | Level | What it adds |
 |---|---|
@@ -15,6 +19,37 @@ A guest is a person of another company who is in one or more projects and in not
 | `CONTRIBUTE` | Making and changing items, assigning them, links, relations, files |
 
 A level is for the whole project (the owner's question 37). `PM_GUEST_LEVELS` and `KEYS_OF_LEVEL` in the file below are the one place that says so.
+
+## Inviting
+
+On the project's page about its people (`/pm/projects/<key>/people`). The rules are in `src/app-layer/usecases/pm/project-guests.ts`, and who may in `src/app-layer/policies/pm/guests.ts`.
+
+- **Who.** An Owner or Admin of the module who sees the project, signed in as a person. Never an API key, an agent or a job. A Member who may add colleagues to a private project lets nobody in from outside.
+- **One invitation for an address.** It is Platform's: bound to the address, used once, good for seven days, counted in the shared budget of invitations an hour. A second project for the same address joins the one that waits, under a new link.
+- **Somebody who is a guest already** gets the project at once, and an email that says so. **Somebody of the workspace** is refused: they are added to the project's people instead. A guest who was deactivated has to be removed on the Members page first: a project does not undo what an administrator of the workspace did.
+- **How many.** 50 in a project and 200 in a workspace, waiting invitations among them; where the module is bought by the seat, five for each paid seat of the organization (question 39). `src/lib/pm/guests/config.ts` holds the three numbers.
+- **What it opens is asked when it is used**, not when it was sent (`guest-invitation.ts`): the project is there, the level is still given, and whoever offered it could offer it now. An Admin who left takes the invitations they sent with them. Where nothing opens, nobody becomes a member.
+- **The email** names who invites, the project, the workspace and the level, and nothing of the project itself. When none could be sent, the link is shown to the inviter once.
+
+An audit firm's workspace admits no guest.
+
+## Another level, and the end
+
+Both are on the same page. A new level counts from the guest's next request, and they get an email about it.
+
+**Ending says first what it ends:** what they are assigned, watch, review and are waited on for. The project is closed to them in the act; the job of `project-outsiders.ts` then takes them off what they hold, and runs once more after a minute for a write that was under way. Run while guests are turned off, it takes every guest of that project off, since none of them sees it then. **With their last project they leave the workspace**, in the same transaction and by the function that removes a member. Removing them on the Members page is that function, and ends every project. A deactivated guest keeps their places on the list and sees nothing, and comes back only by being removed and invited again. An access review that revokes a guest deactivates them, and none may give them another role.
+
+`app_user` may insert and delete a `ProjectMember` and never update one, so another level is a row in place of a row, with the day they came kept. Every act is one entry of the audit log with ids and no address.
+
+## Their own place
+
+After signing in they land on their projects, in `GuestFrame` (`src/components/guest/`): the workspace's name, their projects, their work items, their Inbox, the language, their account. No product menu, no search of the workspace, no assistant.
+
+- **A page offers what the level gives in its project.** A page's own request only reads, so its offers are asked of the guest's level (`guest-offers.ts`), by project: on a list of several, what each of them gives, and on an item, what its own project gives.
+- **What is closed is not drawn.** Components ask `useIsGuest()`. Behind it stands `onlyListedReads`: in their frame a read that is not on the list below is not sent.
+- **They always owe a code**, as a Client does: `ALWAYS_ASKED_ROLES` in `src/lib/auth/workspace-mfa.ts` is the one place that says so.
+- **Notices:** an item assigned to them, one that waits for them, a mention, a due date and what they watch, in the Inbox and by email, with their own choices about each. No daily digest, no answer by email, and nobody's address in a text. A notice about a project they are no longer in is not shown.
+- **Once their access has ended**, an old link leads to `/no-tenant`, which says so and whom to ask.
 
 ## What a guest may open
 
@@ -46,8 +81,31 @@ They get nothing of workload, analytics, goals, cycles, the time of others, auto
 |---|---|
 | Every route and page is open or closed by name | `tests/guards/pm-guest-routes.test.ts` |
 | Everything outside the list refuses, over every route and page there is | `tests/unit/project-guest-edge-allowlist.test.ts`, `tests/unit/client-confinement-every-route.test.ts`, `tests/unit/project-guest-server-gates.test.ts` |
-| Nothing gives the role | `tests/unit/project-guest-role-writers.test.ts` |
+| The one writer of the role and of a level | `tests/unit/project-guest-role-writers.test.ts` |
+| Inviting, the level, the end, the limits and the hostile cases below | `tests/integration/pm-project-guests.test.ts` |
 | Each write asks its project's level | `tests/integration/pm-guest-in-one-project.test.ts` |
 | Every route against every role | `tests/integration/pm-permission-matrix.test.ts` |
 | A guest of one project learns nothing of another | `tests/integration/pm-project-canary.test.ts` |
-| What the database refuses | `tests/integration/project-guest-database-rules.test.ts` |
+| What the database refuses | `tests/integration/project-guest-database-rules.test.ts`, `tests/integration/pm-project-guest-tables.test.ts` |
+| Every page they have asks only for what is on the list, and leads nowhere else | `tests/rendered/pm-guest-area.test.tsx` |
+
+## What was tried against it
+
+| What somebody tries | What happens |
+|---|---|
+| An invitation is forwarded, and somebody signs in with another address | They are refused, the invitation is used up, and whoever invited is asked for a new one |
+| One address is invited twice at once, at two levels | One after the other: one invitation waits, with the later level and link |
+| Two are invited to the last free place | One of them is refused |
+| A level is lowered while a write is on its way | That write finishes as if it had come a moment before. The next is refused |
+| The project becomes private | Nothing changes for its guests |
+| It is archived | They read it, and nobody new is invited |
+| It is deleted | They see it no more. A restored one is theirs again. Once it is deleted for good their place goes with it, and a guest it leaves with no project stays a member who sees nothing: the Members page shows "0 projects", and somebody removes them there |
+| A guest of two workspaces | Each has its own membership, levels and end |
+| A link from an email, after the access ended | The page that says it has ended |
+| The inviter loses their role, or their sight of the project, before the invitation is used | It opens nothing of theirs, and the list says so beside it |
+| The first sign-in is with Google, Microsoft or a password | The address has to be the invited one, whichever way it was proved |
+| An item moves to another project | Whoever moves it is told first how many guests gain it and lose it |
+
+## Not built
+
+Writing pages, labels, choosing to watch an item and answering a review are for members. A guest downloads no PDF of a record or a report and drags nothing on a board, a timeline or a calendar. There is no bell for another level, only the email. A company as such is unknown: every guest is a person (8.4h).
