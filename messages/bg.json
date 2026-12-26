@@ -11492,6 +11492,7 @@
   "ui": {
     "filterList": {
       "clearFilters": "Изчисти филтрите",
+      "severalValues": "{count} стойности",
       "shortcutClearAll": "Изчисти всички филтри",
       "removeFilter": "Премахни филтъра „{label}“",
       "operatorIs": "е",
