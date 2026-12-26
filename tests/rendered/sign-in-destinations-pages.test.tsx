@@ -91,7 +91,7 @@ beforeEach(() => {
 });
 
 describe('directDestination', () => {
-    const w = { slug: 'acme', name: 'Acme', role: 'EDITOR' as const };
+    const w = { id: 'w-1', slug: 'acme', name: 'Acme', role: 'EDITOR' as const };
     const o = { slug: 'group', name: 'Group' };
 
     it('sends one workspace straight to it, with or without organisations', () => {

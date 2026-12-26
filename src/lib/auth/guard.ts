@@ -66,6 +66,11 @@ const PUBLIC_PATH_EXACT = new Set([
     '/favicon.ico',
     '/robots.txt',
     '/sitemap.xml',
+    // The web app manifest (`src/app/manifest.webmanifest/route.ts`): a browser
+    // asks for it without the session's cookie, also from the sign-in page, and
+    // a redirect to `/login` in its place would leave the product with no name
+    // or icon to install. The product's name, icons and one address; no tenant.
+    '/manifest.webmanifest',
     // Web Bot Auth key directory (docs/ai-architecture/web-bot-auth.md
     // Phase 1). Public keys only, no tenant data, 404 when unconfigured; the
     // per-IP read budget is charged in the handler. EXACT path: no other
