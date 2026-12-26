@@ -10,9 +10,8 @@
 import { formatKey, isValidKeyPrefix, normaliseKeyPrefix, parseKey } from '@/app-layer/domain/pm/work-item-key';
 
 import type { ModuleAssistant, ModuleAssistantRecord } from '../assistant-types';
+import { FILTER_NAMES, ID, listPage, recordsIn } from './assistant-records';
 
-/** An id as the module's tables write it. */
-const ID = /^c[a-z0-9]{24}$/;
 const byId = (kind: string): ModuleAssistantRecord => ({ kind, ref: (segment) => (ID.test(segment) ? segment : null) });
 
 const ITEM = /^\/pm\/work-items\/[^/]+$/;
@@ -66,8 +65,10 @@ export const PM_ASSISTANT: ModuleAssistant = {
         dashboardId: byId('dashboard'),
     },
     beside: { kind: 'work-item', page: '/pm/work-items/beside' },
-    // The list's address keeps Islestone's first names; the public API and the tools say "status".
-    filterNames: { stateId: 'statusId', stateCategory: 'statusCategory' },
+    filterNames: FILTER_NAMES,
+    recordPages: { 'work-item': '/pm/work-items', project: '/pm/projects' },
+    recordsIn,
+    list: { tool: 'pm_list_work_items', page: listPage },
     starters: [
         { key: 'itemBlocked', permission: 'pm_work_items.view', on: ITEM },
         { key: 'itemDiscussed', permission: 'pm_work_items.view', on: ITEM },

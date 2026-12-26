@@ -6870,6 +6870,34 @@ As built (6.4a, the assistant understands projects):
   never takes the Enter meant for a record. It fills the question box and sends nothing.
 - **Left for 6.4d**: the answers without a model, which are English and about compliance.
 
+As built (6.4b, it shows and links):
+
+- **What may be linked** is what the module's read tools returned in the same turn, to the person who
+  asked. The declaration reads it from the fields that carry an id with its key
+  (`src/lib/modules/pm/assistant-records.ts`), never from a text: an item called "Do WEB-7 first" does not
+  make WEB-7 a link. A refused, failed or flagged call leaves nothing, and so does a comment read, whose
+  result names its item by id alone.
+- **What goes to the browser** is one `records` event after the answer, and the same field on the JSON
+  answer: kind, id and key of the records the answer names, at most 20, in its order. A project is found
+  by its key or by its name of three letters or more; the name stays on the server.
+- **One scanner** (`src/app-layer/ai/assistant/records.ts`) finds the words on the server and in the sheet.
+  The plan named `segmentKeys`. That is the module's own code, which the Platform's sheet may not import,
+  and it knows keys but no names; two scanners could also have linked a word the server never chose.
+- **The cards** are the module's (`components/pm/assistant/AnswerRecords.tsx`), loaded with the first
+  answer that has one, through `components/assistant/module-records.tsx` and its seam. They read the routes
+  that exist (`GET pm/work-items/refs`, `GET pm/projects`, `GET pm/members`); no route changed. An item
+  that is gone and one the reader may not see are word for word the same row.
+- **Following a link** to a record closes the sheet and stays in the workspace's shell, so the
+  conversation is there when the assistant is opened again.
+- **"Open this list"** is the last list that was read, on the page that shows exactly that list. There is
+  none where an argument has no filter there: a team, a parent, a creator, archived projects, `due=soon`.
+  A search by words has none either, since the event carries no words. One status opens on its
+  project's own page, the only one with that filter, when the turn has read the project. The link loads
+  the page in full: a list takes its filters from the address when it loads, and a person who is on that
+  list already would see no change from less. The conversation ends there, as with the links to pages.
+- **None of this** for a sentence the server composed: what became of a proposal, an answer replaced for
+  naming an invented page, a turn the guard stopped, a model that was not to be had.
+
 Plan (6.5, the knowledge index), written 2026-12-25:
 
 - **PM's text goes into the Platform's knowledge store**, not a second one: what an item and its
@@ -6917,6 +6945,44 @@ As built (6.5a, readers of a module's knowledge rows; nothing writes one yet):
 - **For 6.5b.** A move changes the chunk and then its vectors, in one transaction; an index run at
   the same moment can leave the vector the old scope until its next write, so the live read decides
   what is shown. `reconcileSource` does not take a module yet.
+
+As built (6.5b1, declaring and storing; nothing in the product calls it yet, and `PM_KNOWLEDGE` is off):
+
+- **A module declares its sources** (`src/lib/modules/knowledge-source-types.ts`, registry
+  `knowledge-sources.ts`): a name, `mayRead`, `read` for the index and `cite` for a caller. PM's four
+  are in `src/app-layer/usecases/pm/knowledge-sources.ts`: `WorkItem`, `WorkItemComment`, `Page` and
+  `PageComment`. CRM and ERP declare none.
+- **`cite` has no rule of its own.** It goes through the reads A11's search answers from
+  (`findSearchRows` under `visibleProjects`), so a guest, a narrowed key, an archived project and a
+  deleted record are decided where they always were. A comment cites the item or page it is on, so
+  an answer can show that record once.
+- **The Platform's three functions** (`src/app-layer/usecases/module-knowledge.ts`): index, move, delete.
+  Indexing is the code every other source goes through, two passages to a batch. It asks for the switch, the
+  module, the store and the embedder, and names the one that is missing. Moving and deleting ask no
+  switch, or a purge made while the index is closed would leave the text behind. Both refuse a
+  context that does not hold the module: the policy would hide the rows, and nothing found would
+  read as done.
+- **A move takes at most 50 passages with it.** The plan had all of them in the move's transaction.
+  Changing the scope of a vector writes every index of the table again, 4.2 ms each where it was
+  measured (500 vectors: 2.1 s; their chunks alone: 18 ms), and a transaction has five seconds and
+  holds the moved items' locks. The rest are left, and the next run brings them without embedding.
+  Until then a search narrowed to a project misses them, and `cite` still decides what is shown.
+- **A move and an index run at the same moment** agree now, which 6.5a left open. The run holds the
+  item or page `FOR KEY SHARE` while it reads the project, and the store holds the passage while it writes
+  its vector. Each was taken out once, and a test failed.
+- **`pm."KnowledgeSource"`** says per source whether the index has it as it is or since when it is due.
+  Its keys are real, a comment's names the comment's own item or page, and it goes with them. A change
+  while a source waits does not push it back. `settle` holds only for the text the run read.
+- **Comments under four words** get no passage. Words are counted as the snippet counts them
+  (`src/lib/pm/search/words.ts`), after a mention's token is taken out.
+- **The first graph is dropped** (`20270225110000`). A search that names neither kind would now read
+  every vector of a workspace; none does, and `vector-tenant-isolation.test.ts` holds that by `EXPLAIN`.
+- **For 6.5b2.** Mark a source due whatever a move answers. Lock the records `FOR UPDATE` before a
+  move or a delete by id. Delete by scope after a project's rows are gone, in the same transaction.
+  An edit made while the switch is closed must be marked too, or found by its change time. The run
+  takes the newest first, so a record that always fails has to be put off, or it stands first for ever.
+- **For 6.5c.** Whether a changed text still says a passage is asked by cutting it again and comparing
+  `contentHash`.
 
 ### Retirement of Islestone
 

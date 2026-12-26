@@ -21384,6 +21384,7 @@
     "errorTitle": "Възникна грешка",
     "retry": "Опитайте отново",
     "openPage": "Отворете {page}",
+    "openList": "Отворете този списък",
     "proposalQueued": "В чакащи за одобрение",
     "proposalQueuedDescription": "Все още нищо не е променено. Човек преглежда това, преди да влезе в сила.",
     "proposalQuarantined": "Не е добавено",
@@ -23495,6 +23496,7 @@
       "knowledge_chunk": "Фрагмент от базата знания",
       "knowledge_chunk_embedding": "Вектор на фрагмент от базата знания",
       "knowledge_note": "Бележка от хранилището",
+      "knowledge_source": "Източник в базата знания",
       "knowledge_vault": "Хранилище за бележки",
       "kri_reading": "Отчитане на KRI",
       "legacy_access_snapshot": "Моментна снимка на наследен достъп",
@@ -39743,6 +39745,10 @@
           "pm_propose_work_item_change": "Предлагане на промяна в работен елемент",
           "pm_propose_assignment": "Предлагане на изпълнител",
           "pm_propose_comment": "Предлагане на коментар"
+        },
+        "records": {
+          "items": "Работни елементи в този отговор",
+          "projects": "Проекти в този отговор"
         }
       },
       "home": {

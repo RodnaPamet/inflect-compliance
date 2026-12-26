@@ -21384,6 +21384,7 @@
     "errorTitle": "Something went wrong",
     "retry": "Try again",
     "openPage": "Open {page}",
+    "openList": "Open this list",
     "proposalQueued": "Queued for approval",
     "proposalQueuedDescription": "Nothing has changed yet. A person reviews this before it takes effect.",
     "proposalQuarantined": "Not queued",
@@ -23495,6 +23496,7 @@
       "knowledge_chunk": "Knowledge chunk",
       "knowledge_chunk_embedding": "Knowledge chunk embedding",
       "knowledge_note": "Vault note",
+      "knowledge_source": "Knowledge source",
       "knowledge_vault": "Notes vault",
       "kri_reading": "KRI reading",
       "legacy_access_snapshot": "Legacy access snapshot",
@@ -39743,6 +39745,10 @@
           "pm_propose_work_item_change": "Proposing a change to a work item",
           "pm_propose_assignment": "Proposing an assignee",
           "pm_propose_comment": "Proposing a comment"
+        },
+        "records": {
+          "items": "Work items in this answer",
+          "projects": "Projects in this answer"
         }
       },
       "home": {

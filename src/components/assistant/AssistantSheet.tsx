@@ -52,9 +52,11 @@ import { pathTokensIn } from '@/app-layer/ai/assistant/guidance';
 // shows is the number the server schema enforces, with no server code shipped.
 import { ASSISTANT_QUESTION_MAX_CHARS, selectHistoryWindow } from '@/app-layer/ai/assistant/limits';
 
+import { AnswerText, linkedRecords } from './answer-links';
 import { AssistantStarters } from './AssistantStarters';
 import { useAssistantOpen, type AssistantDraft } from './assistant-open-context';
 import { useAssistantPageContext } from './assistant-page-context';
+import { MODULE_RECORDS } from './module-records';
 import {
     historyTurnOf,
     isHistoryEligible,
@@ -200,17 +202,19 @@ export function AssistantSheet({ open, onClose, titleId }: AssistantSheetProps) 
         inputRef.current?.focus();
     }, [reset]);
 
+    const close = useCallback(() => {
+        // Closing mid-turn stops the stream. Leaving it running would keep
+        // spending tokens on an answer nobody will see. The conversation
+        // itself is kept for when it reopens.
+        cancel();
+        onClose();
+    }, [cancel, onClose]);
+
     return (
         <Sheet
             open={open}
             onOpenChange={(next) => {
-                if (!next) {
-                    // Closing mid-turn stops the stream. Leaving it running
-                    // would keep spending tokens on an answer nobody will see.
-                    // The conversation itself is kept for when it reopens.
-                    cancel();
-                    onClose();
-                }
+                if (!next) close();
             }}
             // Escape and click-outside are Vaul's, which is one of the reasons
             // not to hand-roll this (#3839).
@@ -247,7 +251,7 @@ export function AssistantSheet({ open, onClose, titleId }: AssistantSheetProps) 
                                 ref={i === turns.length - 1 ? liveTurnRef : undefined}
                                 data-testid="assistant-turn"
                             >
-                                <AssistantTurnView turn={turn} tenantHref={tenantHref} />
+                                <AssistantTurnView turn={turn} tenantHref={tenantHref} onFollow={close} />
                             </li>
                         ))}
                     </ol>
@@ -366,9 +370,12 @@ function useCoarsePointer(): boolean {
 function AssistantTurnView({
     turn,
     tenantHref,
+    onFollow,
 }: {
     turn: AssistantTurn;
     tenantHref: (path: string) => string;
+    /** A link to a record was followed, to the page under the sheet. */
+    onFollow: () => void;
 }) {
     const t = useTranslations('assistant');
     const words = useAssistantWords();
@@ -377,6 +384,8 @@ function AssistantTurnView({
     // says why.
     const answerText = words.answer(state);
     const live = state.phase !== 'idle' && state.phase !== 'done';
+    // The same lists while the turn is unchanged: the module's card reads by them.
+    const linked = useMemo(() => state.records.map((r) => ({ module: r.module, records: linkedRecords(r, tenantHref) })), [state.records, tenantHref]);
 
     return (
         <div className="flex flex-col gap-default">
@@ -443,9 +452,7 @@ function AssistantTurnView({
             {state.answer !== null ? (
                 <div className="flex flex-col gap-compact" data-testid="assistant-answer">
                     {answerText !== '' ? (
-                        <p className="whitespace-pre-wrap break-words text-sm text-content-default">
-                            {answerText}
-                        </p>
+                        <AnswerText text={answerText} records={linked.flatMap((l) => l.records)} onFollow={onFollow} />
                     ) : null}
 
                     {/* ── TRUNCATION IS LABELLED (#3850) ──
@@ -508,14 +515,24 @@ function AssistantTurnView({
                         )
                     ) : null}
 
+                    {/* ── WHAT IT NAMES, DRAWN BY THE MODULE (Islestone module 6.4b) ──
+                        Read again as the person, so a card is the record as it
+                        is now, whatever the sentence above says of it. */}
+                    {linked.map(({ module, records }) => {
+                        const Records = MODULE_RECORDS[module];
+                        return Records && records.length > 0 ? <Records key={module} records={records} onFollow={onFollow} /> : null;
+                    })}
+
                     {/* ── DEEP LINKS, NOT NAVIGATION (#3844, #3846) ──
                         An anchor the user activates. Built with `tenantHref`
                         so the slug is never hand-assembled. */}
                     <AssistantDeepLinks
                         answer={state.answer}
                         pages={state.pages}
+                        lists={state.records.flatMap((r) => r.list ?? [])}
                         tenantHref={tenantHref}
                         label={(page) => t('openPage', { page })}
+                        listLabel={t('openList')}
                     />
                 </div>
             ) : null}
@@ -569,30 +586,42 @@ function AssistantTurnView({
  * the sentence beside it actually mentions. The held modules' pages come with
  * the answer instead, picked from the same text by the server: which pages a
  * module has is in its manifest, which this chunk does not carry.
+ *
+ * `lists` are pages of a held module with the filters of the list the answer
+ * was read from. Plain addresses like the others, and for one more reason: a
+ * list reads its filters from the address when its page loads, so a person who
+ * is on that list already would see no change from anything less.
  */
 function AssistantDeepLinks({
     answer,
     pages,
+    lists,
     tenantHref,
     label,
+    listLabel,
 }: {
     answer: string;
     pages: readonly string[];
+    lists: readonly string[];
     tenantHref: (path: string) => string;
     label: (page: string) => string;
+    listLabel: string;
 }) {
-    const routes = [...extractLinkableRoutes(answer), ...pages];
-    if (routes.length === 0) return null;
+    const links = [
+        ...lists.map((path) => ({ path, text: listLabel })),
+        ...[...extractLinkableRoutes(answer), ...pages].map((path) => ({ path, text: label(path) })),
+    ];
+    if (links.length === 0) return null;
 
     return (
         <ul className="flex flex-wrap gap-tight" data-testid="assistant-links">
-            {routes.map((route) => (
-                <li key={route}>
+            {links.map(({ path, text }) => (
+                <li key={`${text} ${path}`}>
                     <a
-                        href={tenantHref(route)}
+                        href={tenantHref(path)}
                         className="inline-flex items-center gap-1 rounded-md border border-border-subtle px-2 py-1 text-xs text-content-default hover:bg-bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-focus"
                     >
-                        {label(route)}
+                        {text}
                         <ArrowRight className="h-3 w-3" aria-hidden="true" />
                     </a>
                 </li>

@@ -102,6 +102,7 @@ jest.mock('@/app-layer/ai/assistant/tools', () => ({
         // changed.
         proposals: () => [],
         quotedPaths: () => new Set<string>(),
+        moduleReads: () => [],
     }),
     // Read for the system prompt's proposing rule (#5053); this set offers
     // only read tools, so it can queue nothing.
