@@ -93,7 +93,7 @@ jest.mock('@/components/layout/AppShell', () => ({ AppShell: () => null }));
 jest.mock('@/components/layout/ClientProviders', () => ({ ClientProviders: () => null }));
 jest.mock('@/lib/org-context-provider', () => ({ OrgProvider: () => null }));
 jest.mock('@/lib/server/org-modules.server', () => ({ orgModuleFlags: jest.fn(async () => ({})), moduleFlagsAdmittedByEdition: (held: unknown) => held }));
-jest.mock('next-intl/server', () => ({ getTranslations: async () => (key: string) => key }));
+jest.mock('next-intl/server', () => ({ getTranslations: async () => (key: string) => key, getLocale: async () => 'en' }));
 jest.mock('@/lib/observability/context', () => ({
     __esModule: true,
     mergeRequestContext: () => undefined,

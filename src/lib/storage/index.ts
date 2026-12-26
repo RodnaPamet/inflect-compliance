@@ -11,10 +11,11 @@
  *   const result = await storage.write(key, buffer, { mimeType: 'application/pdf' });
  */
 import crypto from 'crypto';
+import type { Readable } from 'stream';
 import { env } from '@/env';
 import { logger } from '@/lib/observability/logger';
 import { badRequest, tenantIsolationViolation } from '@/lib/errors/types';
-import type { StorageProvider, StorageProviderType } from './types';
+import type { HeadResult, ReadRange, StorageProvider, StorageProviderType } from './types';
 import { isTenantPrefix } from './tenant-prefix';
 
 // Re-export types for consumers
@@ -24,6 +25,7 @@ export type {
     WriteResult,
     WriteOptions,
     HeadResult,
+    ReadRange,
     PrefixDeleteResult,
     DownloadUrlOptions,
     UploadUrlOptions,
@@ -46,7 +48,8 @@ let _provider: StorageProvider | null = null;
  * production only reads as a warning if `s3` is the norm.
  *
  * This is the CONFIGURED provider. To read a stored object, ask the provider
- * that wrote it — {@link getProviderByName} with the row's `storageProvider`.
+ * that wrote it — {@link getProviderByName} with the row's `storageProvider`,
+ * or {@link findObjectByKey} when nothing but the key was kept.
  *
  * PRODUCTION GUARD: Logs a warning if local provider is used in production.
  * All production deployments should use cloud storage ('s3').
@@ -131,17 +134,49 @@ export function getProviderByName(name: StorageProviderType): StorageProvider {
 
 // ─── Path Generation ───
 
-/**
- * Sanitize a filename: strip directory separators, control chars, limit length.
- */
-export function sanitizeFileName(name: string): string {
+/** The last path segment, without the characters a file system or a header reads specially. */
+function cleanFileName(name: string): string {
     // path.basename on Linux doesn't treat '\' as separator,
     // so explicitly strip directory components for both separators.
     const base = name.split(/[\\/]/).pop() || name;
     return base
         .replace(/[<>:"/\\|?*\x00-\x1F]/g, '_')
-        .replace(/\.{2,}/g, '.')
-        .slice(0, 200);
+        .replace(/\.{2,}/g, '.');
+}
+
+/**
+ * Sanitize a filename: strip directory separators, control chars, limit length.
+ */
+export function sanitizeFileName(name: string): string {
+    return cleanFileName(name).slice(0, 200);
+}
+
+/**
+ * The most BYTES the name part of an object key takes. A file system allows 255
+ * bytes for one name, and the local provider first writes
+ * `<uuid>_<name>.tmp.<uuid>`, which leaves 177. A Cyrillic letter is two bytes,
+ * so counting characters let a long Bulgarian name past what the disk takes.
+ */
+const OBJECT_NAME_MAX_BYTES = 150;
+
+/**
+ * The name part of an object key: the sanitised name, cut between code points to
+ * fit, its extension kept. Only decoration, because the record keeps the whole
+ * original name.
+ */
+function objectNamePart(name: string): string {
+    const clean = cleanFileName(name);
+    if (Buffer.byteLength(clean) <= OBJECT_NAME_MAX_BYTES) return clean;
+    const extension = /\.[A-Za-z0-9]{1,16}$/.exec(clean)?.[0] ?? '';
+    const stem = clean.slice(0, clean.length - extension.length);
+    let room = OBJECT_NAME_MAX_BYTES - Buffer.byteLength(extension);
+    let kept = '';
+    for (const character of stem) {
+        room -= Buffer.byteLength(character);
+        if (room < 0) break;
+        kept += character;
+    }
+    return kept + extension;
 }
 
 // ─── Storage Domains ───
@@ -199,7 +234,7 @@ function datedObjectName(originalName: string, date?: Date): string {
     const now = date ?? new Date();
     const yyyy = now.getFullYear().toString();
     const mm = (now.getMonth() + 1).toString().padStart(2, '0');
-    return `${yyyy}/${mm}/${crypto.randomUUID()}_${sanitizeFileName(originalName)}`;
+    return `${yyyy}/${mm}/${crypto.randomUUID()}_${objectNamePart(originalName)}`;
 }
 
 /**
@@ -266,9 +301,65 @@ const TENANT_KEY_REGEX = /^tenants\/([^/]+)\/(evidence|reports|exports|temp|gene
  * @throws Error if key doesn't match expected tenant prefix
  */
 export function assertTenantKey(pathKey: string, expectedTenantId: string): void {
-    if (!pathKey.startsWith(`tenants/${expectedTenantId}/`) && !pathKey.startsWith(`statutory/${expectedTenantId}/`)) {
+    const own = pathKey.startsWith(`tenants/${expectedTenantId}/`) || pathKey.startsWith(`statutory/${expectedTenantId}/`);
+    // The disk resolves `..`, so a key with one can carry the prefix and leave it.
+    if (!own || pathKey.split('/').includes('..')) {
         throw tenantIsolationViolation(`Tenant isolation violation: key "${pathKey}" does not belong to tenant "${expectedTenantId}"`);
     }
+}
+
+// ─── Objects known only by their key ───
+
+/** Whose object a bare key may name: a workspace, or the person whose photo it is. */
+export type ObjectKeyOwner = { tenantId: string } | { avatarOf: string };
+
+function assertKeyOwner(pathKey: string, owner: ObjectKeyOwner): void {
+    if ('tenantId' in owner) return assertTenantKey(pathKey, owner.tenantId);
+    if (!/^[A-Za-z0-9_-]+$/.test(owner.avatarOf) || pathKey !== `avatars/${owner.avatarOf}.webp`) {
+        throw tenantIsolationViolation('Tenant isolation violation: the key is not a photo of this person');
+    }
+}
+
+/** A store's own answer that it holds no such object. */
+function isMissing(err: unknown): boolean {
+    const { code, name, $metadata } = err as { code?: string; name?: string; $metadata?: { httpStatusCode?: number } };
+    return code === 'ENOENT' || name === 'NotFound' || name === 'NoSuchKey' || $metadata?.httpStatusCode === 404;
+}
+
+export interface ObjectByKey extends HeadResult {
+    /** Read it, from the store that holds it. */
+    open(range?: ReadRange): Readable;
+}
+
+/**
+ * An object of which only the key was kept (a photo, a pack's generated export,
+ * a risk report): the configured store is asked first, then any other in
+ * reach, so one written before the store changed is still found. `null` when
+ * every store says it holds none; a store that could not answer is an error,
+ * never "none".
+ */
+export async function findObjectByKey(pathKey: string, owner: ObjectKeyOwner): Promise<ObjectByKey | null> {
+    assertKeyOwner(pathKey, owner);
+    let unanswered: unknown;
+    for (const name of storageProvidersInReach()) {
+        try {
+            const provider = getProviderByName(name);
+            const head = await provider.head(pathKey);
+            return { ...head, open: (range) => provider.readStream(pathKey, range) };
+        } catch (err) {
+            if (!isMissing(err)) unanswered ??= err;
+        }
+    }
+    if (unanswered) throw unanswered;
+    return null;
+}
+
+/** Delete such an object from every store in reach, or the next read would find the older copy. */
+export async function deleteObjectByKey(pathKey: string, owner: ObjectKeyOwner): Promise<void> {
+    assertKeyOwner(pathKey, owner);
+    const settled = await Promise.allSettled(storageProvidersInReach().map(async (name) => getProviderByName(name).delete(pathKey)));
+    const failed = settled.find((r) => r.status === 'rejected');
+    if (failed) throw failed.reason;
 }
 
 /**
@@ -283,22 +374,7 @@ export function parseTenantKey(pathKey: string): { tenantId: string; domain: Sto
 
 // ─── Validation ───
 
-/**
- * Upload ceiling applied when `FILE_MAX_SIZE_BYTES` is unset — 50 MB.
- *
- * Named and exported so the gap between "what an upload accepts" and "what the
- * AV scanner will look at" is a quantity other modules and tests can name.
- * `AV_SCAN_MAX_BYTES` (25 MB, `@/app-layer/services/file-scan`) is deliberately
- * BELOW this: clamd's own StreamMaxLength aborts past 25 MB, so anything larger
- * is skipped locally and stored with `scanStatus: 'PENDING'`. Sizes in
- * (AV_SCAN_MAX_BYTES, FILE_MAX_SIZE_BYTES] are therefore uploadable and
- * unscannable at once — a real, populated band, not a rounding artefact.
- *
- * While it lived only inside the `||` expression below, the band's width was
- * whatever a deployment's env happened to make it and no test could state it.
- * The band is asserted in `tests/unit/unscannable-upload-band.test.ts`; changing
- * EITHER limit changes that band and must be reasoned about there.
- */
+/** Upload ceiling applied when `FILE_MAX_SIZE_BYTES` is unset — 50 MB. */
 export const FILE_MAX_SIZE_DEFAULT_BYTES = 50 * 1024 * 1024;
 
 const FILE_MAX_SIZE_BYTES = env.FILE_MAX_SIZE_BYTES || FILE_MAX_SIZE_DEFAULT_BYTES;

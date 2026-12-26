@@ -72,7 +72,7 @@ export function assertNotSelfDeactivation(ctx: RequestContext, targetUserId: str
  * Asserts the caller may return a quarantined file to circulation.
  *
  * Deliberately NOT `assertCanAdmin`. Clearing an INFECTED verdict puts
- * bytes ClamAV condemned back in front of every downloader, so it
+ * bytes a virus check condemned back in front of every downloader, so it
  * carries the same OWNER-only key as tenant deletion and DEK rotation
  * — `admin.tenant_lifecycle`, which ADMIN is explicitly denied by the
  * role model in `src/lib/permissions.ts`.

@@ -1,15 +1,43 @@
 # Cloud Storage Architecture
 
-> Provider-agnostic file storage with tenant isolation, AV scanning, and migration tooling.
+> Provider-agnostic file storage with tenant isolation and migration tooling.
 
 ## Provider Abstraction
 
-All file operations go through `getStorageProvider()` from `@/lib/storage`. Two implementations:
+New files are written through `getStorageProvider()` from `@/lib/storage`, the
+configured store. Two implementations:
 
 | Provider | Backend | Use When |
 |---|---|---|
 | `local` | Local filesystem (`FILE_STORAGE_ROOT`) | Development, testing |
 | `s3` | S3/R2/MinIO via `@aws-sdk/client-s3` | **Production** |
+
+### Reading a stored file
+
+A file stays where it was written when `STORAGE_PROVIDER` changes, so it is read
+from the store its record names: `getProviderByName(record.storageProvider)`,
+never `getStorageProvider()`. An object of which only the key is kept (a
+person's photo, a pack's generated export, a risk report) is read through
+`findObjectByKey(key, owner)`, which checks whose key it is and then asks the
+configured store and the other one in turn. `tests/guards/stored-objects-read-from-their-own-store.test.ts`
+refuses a provider read made any other way.
+
+A file is served as a stream that reads no faster than the client takes it and
+stops when the client leaves, so its size does not matter to memory. Work that
+has to hold a whole file (opening an archive, extracting text, adding a file to
+a ZIP) asks its size first and refuses or skips one over `MAX_IN_MEMORY_BYTES`
+(100 MB, `src/lib/storage/in-memory-limit.ts`), whatever the product's own upload
+limit is.
+
+### Large uploads
+
+`write()` sends one request up to 8 MB and a multipart upload above it, with a
+part size that fits the 10,000 parts one upload may have. Each request carries
+`Content-MD5`, which the store checks; the SDK's own checksum headers are not
+sent, because not every S3-compatible store (Google Cloud Storage's XML API, for
+one) accepts them. An upload that fails is
+aborted. A process killed half way leaves its parts, which no delete removes:
+give the bucket a lifecycle rule that aborts unfinished multipart uploads.
 
 ### Production Guard
 
@@ -27,8 +55,6 @@ MUST set `STORAGE_PROVIDER=s3`.
 | `S3_ACCESS_KEY_ID` | Yes (s3) | — | AWS access key |
 | `S3_SECRET_ACCESS_KEY` | Yes (s3) | — | AWS secret key |
 | `FILE_STORAGE_ROOT` | Yes (local) | — | Local storage root path |
-| `AV_WEBHOOK_SECRET` | Yes (prod) | — | HMAC key for AV webhook |
-| `AV_SCAN_MODE` | No | `permissive` | `strict`, `permissive`, `disabled` |
 
 ## Object Key Format
 
@@ -57,10 +83,9 @@ bucket policy or lifecycle rule scoped to `tenants/` does not cover these files.
 ## File Lifecycle
 
 ```
-PENDING → STORED (scanStatus=PENDING) → scanStatus=CLEAN/INFECTED/SKIPPED
-                                       → INFECTED: auto-quarantine (status=FAILED)
-                → FAILED
-                → DELETED (deletedAt stamped once the bytes are gone)
+PENDING → STORED
+        → FAILED
+        → DELETED (deletedAt stamped once the bytes are gone)
 ```
 
 ## Deleting Stored Files
@@ -83,7 +108,8 @@ A record that starts to point at a stored file takes it through
 `FileRepository.holdForAttach`, which refuses a file that is being deleted.
 
 **Permissions.** The S3 credential needs `s3:ListBucket` on the bucket as well as
-`s3:DeleteObject` on its objects. Without it the prefix delete is refused, logged
+`s3:DeleteObject` on its objects, and `s3:AbortMultipartUpload` to clean up after
+a failed large upload. Without `s3:ListBucket` the prefix delete is refused, logged
 and tried again each day.
 
 **What a delete removes.** The local provider unlinks the file. On S3 a delete
@@ -93,33 +119,31 @@ locked version for its term. A deployment that uses either sets a
 noncurrent-version expiry that matches its own deletion commitments; the
 application does not list or delete versions.
 
-## AV Scanning
+## Files Are Not Checked for Viruses
 
-### Webhook Endpoint
+Uploads in Inflect Compliance and Infleqt Audit, and CRM and ERP documents, are
+stored without a virus check (owner decision, 2026-12-26;
+`docs/implementation-notes/2026-12-26-no-virus-check.md`). A file can be opened
+as soon as it is stored. What still protects a person opening one: the accepted
+types, the size limit, a download answered as an attachment of its stored type,
+and the tenant and permission checks of every route that serves it.
 
-`POST /api/storage/av-webhook`
+`FileRecord.scanStatus` stays for files an earlier check judged:
 
-**Headers**: `X-AV-Signature: <HMAC-SHA256 hex digest>`
+| scanStatus | Served |
+|---|---|
+| `PENDING` (every new upload), `CLEAN`, `SKIPPED` (files Inflect wrote itself) | Yes |
+| `INFECTED` | No, everywhere |
 
-**Payload**:
-```json
-{
-  "fileId": "cuid",
-  "status": "clean|infected|skipped",
-  "details": "scan engine output",
-  "engine": "ClamAV 1.2.0"
-}
-```
+A file with the same SHA-256 as an `INFECTED` one is refused when it is uploaded
+again. An Owner lists infected files with `GET /admin/files/quarantined` and
+releases one wrongly flagged with `POST /admin/files/:fileId/clear-quarantine`.
 
-**Behavior**: infected → quarantine (status=FAILED) + audit event.
+The project module keeps its own check of its own files, with the `clamav`
+service (`CLAMAV_HOST`); see `docs/deployment.md`.
 
-### Download Guard
-
-| scanStatus | strict | permissive | disabled |
-|---|---|---|---|
-| CLEAN | ✅ | ✅ | ✅ |
-| PENDING | ❌ | ✅ | ✅ |
-| INFECTED | ❌ | ❌ | ❌ |
+`AV_SCAN_MODE` and `AV_WEBHOOK_SECRET` are no longer read. A deployment that
+still sets them starts as before, and they can be removed.
 
 ## Migration Script
 
@@ -146,6 +170,4 @@ actually stored the file. Old `local` files remain accessible while app is confi
 | | Dev/Test | Production |
 |---|---|---|
 | Provider | `local` | `s3` (required) |
-| AV scanning | `disabled`/`permissive` | `strict`/`permissive` |
-| Webhook auth | Optional | Required (`AV_WEBHOOK_SECRET`) |
 | Migration | N/A | Run `migrate-files-to-cloud.ts` |

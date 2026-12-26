@@ -2,10 +2,9 @@
  * Supplier bills (Inflect Business P16.2): capture, review and approval.
  *
  * A person uploads a supplier's document into a book, naming the supplier.
- * The file is scanned (an infected file is refused and nothing is kept; a
- * scanner that cannot answer refuses the upload rather than keep an unscanned
- * file), hashed, stored once per book and hash, and read by the OCR provider.
- * Only the in-process synthetic provider exists: a real provider receives
+ * The file is hashed (bytes the workspace once found infected are refused and
+ * nothing is kept), stored once per book and hash, and read by the OCR
+ * provider. Only the in-process synthetic provider exists: a real provider receives
  * supplier documents and is a new sub-processor (`ERP_EXTERNAL_OCR_ACTIVE`).
  *
  * The same file uploaded again answers with the bill it made, and records
@@ -58,9 +57,9 @@ import { normaliseAccountCode } from '@/lib/erp/ledger';
 import { ERP_VAT_RATES_BP, priceSale } from '@/lib/erp/routing';
 import { addDays } from '@/lib/erp/sales';
 import { hashForLookup } from '@/lib/security/encryption';
-import { buildStatutoryObjectKey, getStorageProvider } from '@/lib/storage';
+import { buildStatutoryObjectKey, getProviderByName, getStorageProvider, type StorageProviderType } from '@/lib/storage';
 import { runWithWrittenFile } from '@/app-layer/services/written-file';
-import { isDownloadAllowed, getBlockedReason, scanBuffer } from '@/lib/storage/av-scan';
+import { isDownloadAllowed, getBlockedReason } from '@/lib/storage/av-scan';
 import {
     assertErp,
     assertErpCommandId,
@@ -183,7 +182,7 @@ function cleanMime(value: string): string {
 
 const EXTENSION: Record<string, string> = { 'application/pdf': 'pdf', 'image/png': 'png', 'image/jpeg': 'jpg', 'text/plain': 'txt' };
 
-/** Capture a supplier's document: scan, hash, store, read, flag. */
+/** Capture a supplier's document: hash, store, read, flag. */
 export async function captureErpSupplierBill(ctx: RequestContext, input: ErpSupplierBillCaptureInput) {
     if (!ERP_BILL_INTAKE_ACTIVE) intakePaused();
     await assertErpPerson(ctx, 'accounting_manage', 'ErpSupplierBill', input.supplierId ?? '-');
@@ -222,16 +221,15 @@ export async function captureErpSupplierBill(ctx: RequestContext, input: ErpSupp
         return { bill: supplierBillView(prior.bill), replayed: true, sameFile: prior.seenAgain };
     }
 
-    const provider = resolveErpOcrProvider();
-    const scan = await scanBuffer(Buffer.from(input.bytes));
-    if (scan.status === 'INFECTED') {
+    // A hash that was ever quarantined stays refused, as on every upload path.
+    const infected = await runInTenantContext(ctx, (db) => db.fileRecord.findFirst({
+        where: { tenantId: ctx.tenantId, sha256, scanStatus: 'INFECTED' }, select: { id: true },
+    }));
+    if (infected) {
         await recordErpDenial(ctx, 'ErpSupplierBill', input.supplierId, 'ERP_BILL_FILE_INFECTED');
-        throw badRequest('The file failed the malware scan and was not kept.', { reason: 'ERP_BILL_FILE_INFECTED', field: 'file' });
+        throw badRequest('This file was found to contain malware before, so it is not accepted.', { reason: 'ERP_BILL_FILE_INFECTED', field: 'file' });
     }
-    if (scan.status !== 'CLEAN') {
-        throw new ConflictError('The file could not be scanned for malware. Try again later.', { reason: 'ERP_BILL_SCAN_UNAVAILABLE' });
-    }
-    const scanStatus = scan.engine === 'disabled' ? 'SKIPPED' : 'CLEAN';
+    const provider = resolveErpOcrProvider();
     const reading = provider.read(input.bytes, mimeType);
 
     const storage = getStorageProvider();
@@ -271,7 +269,7 @@ export async function captureErpSupplierBill(ctx: RequestContext, input: ErpSupp
             data: {
                 tenantId: ctx.tenantId, pathKey, originalName: fileName, mimeType, sizeBytes: input.bytes.length, sha256,
                 status: 'STORED', uploadedByUserId: ctx.userId, storedAt: new Date(), storageProvider: storage.name,
-                domain: 'general', scanStatus,
+                domain: 'general',
             },
             select: { id: true },
         });
@@ -289,7 +287,7 @@ export async function captureErpSupplierBill(ctx: RequestContext, input: ErpSupp
             action: 'ERP_SUPPLIER_BILL_CAPTURED', entityType: 'ErpSupplierBill', entityId: bill.id,
             detailsJson: audit('erp_supplier_bill_captured', {
                 bookId: input.bookId, supplierId: input.supplierId, fileSha256: sha256, ocrProvider: provider.name,
-                flags, duplicateOfBillId: twin?.id ?? null, scanStatus,
+                flags, duplicateOfBillId: twin?.id ?? null,
             }),
         });
         return { bill, raced: false, seenAgain: false };
@@ -510,15 +508,16 @@ export async function readErpSupplierBillFile(ctx: RequestContext, billId: strin
     const { bill, file } = await runInTenantContext(ctx, async (db) => {
         const b = await readBill(db, ctx, billId);
         const f = await db.fileRecord.findFirst({
-            where: { id: b.fileRecordId, tenantId: ctx.tenantId }, select: { pathKey: true, sha256: true, scanStatus: true },
+            where: { id: b.fileRecordId, tenantId: ctx.tenantId }, select: { pathKey: true, sha256: true, scanStatus: true, storageProvider: true },
         });
         return { bill: b, file: f };
     });
     if (!file || file.sha256 !== bill.fileSha256) {
         throw new ConflictError('The stored document does not check out.', { reason: 'ERP_BILL_FILE_ALTERED' });
     }
-    if (!isDownloadAllowed(file.scanStatus)) throw forbidden(getBlockedReason(file.scanStatus));
-    const bytes = await readStream(getStorageProvider().readStream(file.pathKey), ERP_BILL_MAX_BYTES);
+    if (!isDownloadAllowed(file.scanStatus)) throw forbidden(getBlockedReason());
+    const store = getProviderByName(file.storageProvider as StorageProviderType);
+    const bytes = await readStream(store.readStream(file.pathKey), ERP_BILL_MAX_BYTES);
     if (bytes.length !== bill.sizeBytes || fileSha256(bytes) !== bill.fileSha256) {
         throw new ConflictError('The stored document does not check out.', { reason: 'ERP_BILL_FILE_ALTERED' });
     }

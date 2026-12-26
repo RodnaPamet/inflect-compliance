@@ -1,6 +1,6 @@
 import { redirect } from 'next/navigation';
 import { auth } from '@/auth';
-import { getTranslations } from 'next-intl/server';
+import { getLocale, getTranslations } from 'next-intl/server';
 import { AppShell } from '@/components/layout/AppShell';
 import { ClientProviders } from '@/components/layout/ClientProviders';
 import { NavigationTracker } from '@/components/nav/NavigationTracker';
@@ -173,8 +173,9 @@ export default async function AppLayout({
                     : undefined
             }
             // The account menu's Help row: Infleqt Audit's guides for the
-            // firm's people (5b). Inflect Compliance has none.
-            helpHref={frameHelpHref(edition)}
+            // firm's people (5b), in the language the page is rendered in.
+            // Inflect Compliance has none.
+            helpHref={frameHelpHref(edition, await getLocale())}
             // Phone-only entry points in the top bar (#5813, #5821). Both
             // render `md:hidden`; the assistant's also renders nothing unless
             // the launcher below registered it — the same gate, read once.

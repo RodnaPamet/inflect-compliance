@@ -515,8 +515,6 @@ api	admin/ai-features	PUT	ADMIT	ADMIT	REFUSE
 api	admin/api-keys	GET	ADMIT	ADMIT	ADMIT
 api	admin/api-keys	POST	ADMIT	ADMIT	ADMIT
 api	admin/api-keys/[keyId]	DELETE	ADMIT	ADMIT	ADMIT
-api	admin/av-rescan	GET	ADMIT	ADMIT	ADMIT
-api	admin/av-rescan	POST	ADMIT	ADMIT	ADMIT
 api	admin/calendar/consent	GET	ADMIT	ADMIT	ADMIT
 api	admin/calendar/consent	POST	ADMIT	ADMIT	ADMIT
 api	admin/calendar/consent	DELETE	ADMIT	ADMIT	ADMIT
@@ -2577,7 +2575,6 @@ flat	scim/v2/Users/[id]	DELETE	UNGATED	UNGATED	UNGATED
 flat	security/csp-report	GET	UNGATED	UNGATED	UNGATED
 flat	security/csp-report	POST	UNGATED	UNGATED	UNGATED
 flat	staging/seed	POST	UNGATED	UNGATED	UNGATED
-flat	storage/av-webhook	POST	UNGATED	UNGATED	UNGATED
 flat	stripe/webhook	POST	UNGATED	UNGATED	UNGATED
 flat	tasks	GET	ADMIT	ADMIT	ADMIT
 flat	tasks	POST	ADMIT	ADMIT	ADMIT

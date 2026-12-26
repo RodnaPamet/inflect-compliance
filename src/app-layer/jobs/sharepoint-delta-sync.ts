@@ -125,6 +125,7 @@ export async function runSharePointDeltaSyncJob(payload: SharePointDeltaSyncPayl
             reimported: 0,
             staled: 0,
             failed: 0,
+            tooLarge: 0,
             tokensHeld: 0,
             drivesTruncated: 0,
             skipped: 'sync_already_running' as const,

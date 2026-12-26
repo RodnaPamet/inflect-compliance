@@ -37,8 +37,8 @@ import {
     resolveFileTypeIcon,
 } from '@/components/ui/file-type-icon';
 import { formatDate, formatDateTime } from '@inflect/ui/lib/format-date';
-import { Pen2, Download, Xmark, ShieldAlert, CircleHalfDottedClock } from '@inflect/ui/components/ui/icons/glyphs';
-import { isScanServable, isScanInfected } from '@/lib/evidence-scan';
+import { Pen2, Download, Xmark, ShieldAlert } from '@inflect/ui/components/ui/icons/glyphs';
+import { isScanInfected } from '@/lib/evidence-scan';
 import Link from 'next/link';
 import { textLinkVariants } from '@/components/ui/typography';
 import { normaliseHref } from '@/lib/security/safe-url';
@@ -122,8 +122,7 @@ interface EvidenceFileRecord {
     sizeBytes: number;
     sha256: string;
     retentionUntil: string | null;
-    // R5-P2 #1 — AV verdict, so the sheet can badge the state and refuse to
-    // auto-<img>/<object> an infected/unscanned file with no user action.
+    // R5-P2 #1 — the sheet badges an infected file and never auto-loads it.
     scanStatus?: string | null;
     scannedAt?: string | null;
 }
@@ -501,9 +500,8 @@ export function EvidenceDetailSheet({
                                 t={t}
                             />
 
-                            {/* Download affordance — R5-P2 #1: gated on the AV
-                                scan verdict so an infected/pending file shows its
-                                state instead of a link that 404/403s. */}
+                            {/* Download affordance — R5-P2 #1: an infected file
+                                shows its state instead of a link that 403s. */}
                             {evidence.fileRecordId && !downloadAllowed && (
                                 // The route would refuse — say why instead of
                                 // offering a download that fails silently.
@@ -521,7 +519,7 @@ export function EvidenceDetailSheet({
                                 </p>
                             )}
                             {evidence.fileRecordId && downloadAllowed && (
-                                isScanServable(evidence.fileRecord?.scanStatus) ? (
+                                !isScanInfected(evidence.fileRecord?.scanStatus) ? (
                                     <a
                                         href={tenantApiUrl(
                                             `/evidence/files/${evidence.fileRecordId}/download`,
@@ -535,12 +533,10 @@ export function EvidenceDetailSheet({
                                     </a>
                                 ) : (
                                     <span
-                                        className={`inline-flex items-center gap-tight rounded-md border px-3 py-1.5 text-sm font-medium ${isScanInfected(evidence.fileRecord?.scanStatus) ? 'border-border-error text-content-error' : 'border-border-default text-content-subtle'}`}
+                                        className="inline-flex items-center gap-tight rounded-md border border-border-error px-3 py-1.5 text-sm font-medium text-content-error"
                                         id="evidence-sheet-scan-state"
                                     >
-                                        {isScanInfected(evidence.fileRecord?.scanStatus)
-                                            ? <><ShieldAlert className="size-4" />{t('scan.infected')}</>
-                                            : <><CircleHalfDottedClock className="size-4 animate-pulse" />{t('scan.pending')}</>}
+                                        <ShieldAlert className="size-4" />{t('scan.infected')}
                                     </span>
                                 )
                             )}
@@ -955,21 +951,17 @@ function EvidenceFilePreview({
 }) {
     if (!evidence.fileRecordId || !fileUrl) return null;
 
-    // R5-P2 #1 — do NOT auto-fetch <img src>/<object data> for a file the AV
-    // gate would block: opening the sheet requested an infected/unscanned file
-    // with zero user action. Render the scan state instead; the download is
-    // gated below the same way.
-    const scan = evidence.fileRecord?.scanStatus;
-    if (!isScanServable(scan)) {
-        const infected = isScanInfected(scan);
+    // R5-P2 #1 — do NOT auto-fetch <img src>/<object data> for an infected
+    // file: opening the sheet would request it with zero user action.
+    if (isScanInfected(evidence.fileRecord?.scanStatus)) {
         return (
             <div
-                className={`flex flex-col items-center justify-center gap-tight rounded-lg border p-6 text-center text-sm ${infected ? 'border-border-error bg-bg-error text-content-error' : 'border-border-default bg-bg-muted text-content-muted'}`}
+                className="flex flex-col items-center justify-center gap-tight rounded-lg border border-border-error bg-bg-error p-6 text-center text-sm text-content-error"
                 data-testid="evidence-sheet-preview-scan-blocked"
-                role={infected ? 'alert' : undefined}
+                role="alert"
             >
-                {infected ? <ShieldAlert className="size-8" /> : <CircleHalfDottedClock className="size-8 animate-pulse" />}
-                <span>{infected ? t('scan.infectedPreview') : t('scan.pendingPreview')}</span>
+                <ShieldAlert className="size-8" />
+                <span>{t('scan.infectedPreview')}</span>
             </div>
         );
     }

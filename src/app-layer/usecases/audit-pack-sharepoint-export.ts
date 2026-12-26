@@ -12,7 +12,6 @@
  * @module usecases/audit-pack-sharepoint-export
  */
 import JSZip from 'jszip';
-import type { Readable } from 'node:stream';
 import type { RequestContext } from '../types';
 import { runInTenantContext } from '@/lib/db-context';
 import { Prisma } from '@prisma/client';
@@ -22,10 +21,12 @@ import { assertCanViewPack } from '../policies/audit-readiness.policies';
 import { assertCanDownloadEvidence } from '../policies/evidence.policies';
 import { logEvent } from '../events/audit';
 import { edgeLogger } from '@/lib/observability/edge-logger';
-import { getStorageProvider, assertTenantKey, sanitizeFileName } from '@/lib/storage';
+import { assertTenantKey, findObjectByKey, getProviderByName, sanitizeFileName, type StorageProviderType } from '@/lib/storage';
 import { isDownloadAllowed } from '@/lib/storage/av-scan';
+import { MAX_IN_MEMORY_BYTES } from '@/lib/storage/in-memory-limit';
 import { getAuditPack, exportAuditPack } from './audit-readiness/packs';
 import { agentCampaignFilesWithheldFrom } from '../services/agent-campaign-evidence-access';
+import { streamToBuffer } from '../services/bundle-attachments';
 import { recordFileDistributions } from '../services/file-distribution';
 import {
     getSharePointClient,
@@ -42,6 +43,9 @@ interface BundleFile {
     id: string | null;
     sha256: string;
     pathKey: string;
+    /** What the record holds; `null` for a generated export, which keeps only its key. */
+    storageProvider: string | null;
+    sizeBytes: number | null;
     name: string;
     scanStatus: string;
     status: string;
@@ -61,14 +65,14 @@ export interface BundledFileIdentity { fileRecordId: string; sha256: string }
  * over 200MB" need different words to the person holding the pack.
  */
 export interface SkippedBreakdown {
-    /** Failed AV scan. Never bundled, in any scan mode. */
+    /** Found infected by an earlier virus check. Never bundled. */
     infected: number;
-    /** Scan still PENDING, or otherwise not yet cleared for download. */
-    unscanned: number;
     /** Soft-deleted, or not in STORED state. */
     deleted: number;
     /** Would have pushed the ZIP past SP_EXPORT_MAX_BYTES. */
     sizeCapped: number;
+    /** Larger than one file may be to go through memory (MAX_IN_MEMORY_BYTES). */
+    tooLarge: number;
     /** Storage read threw — the file is referenced but unreadable. */
     unreadable: number;
     /**
@@ -88,11 +92,11 @@ export interface SkippedBreakdown {
 
 /** Total across every reason. */
 export function totalSkipped(s: SkippedBreakdown): number {
-    return s.infected + s.unscanned + s.deleted + s.sizeCapped + s.unreadable + s.foreignKey + s.restricted;
+    return s.infected + s.deleted + s.sizeCapped + s.tooLarge + s.unreadable + s.foreignKey + s.restricted;
 }
 
 const NO_SKIPS: SkippedBreakdown = {
-    infected: 0, unscanned: 0, deleted: 0, sizeCapped: 0, unreadable: 0, foreignKey: 0, restricted: 0,
+    infected: 0, deleted: 0, sizeCapped: 0, tooLarge: 0, unreadable: 0, foreignKey: 0, restricted: 0,
 };
 
 /**
@@ -114,14 +118,15 @@ function isTenantOwnedKey(pathKey: string, tenantId: string): boolean {
     }
 }
 
-/** Collect a storage Readable into a Buffer. */
-function streamToBuffer(stream: Readable): Promise<Buffer> {
-    return new Promise((resolve, reject) => {
-        const chunks: Buffer[] = [];
-        stream.on('data', (c: Buffer | string) => chunks.push(Buffer.isBuffer(c) ? c : Buffer.from(c)));
-        stream.on('end', () => resolve(Buffer.concat(chunks)));
-        stream.on('error', reject);
-    });
+/** One file's size and how to read it, before any byte of it is read. */
+async function openBundleFile(f: BundleFile, tenantId: string) {
+    if (f.storageProvider !== null && f.sizeBytes !== null) {
+        const provider = getProviderByName(f.storageProvider as StorageProviderType);
+        return { sizeBytes: f.sizeBytes, open: () => provider.readStream(f.pathKey) };
+    }
+    const found = await findObjectByKey(f.pathKey, { tenantId });
+    if (!found) throw new Error('no store holds the generated export');
+    return found;
 }
 
 /**
@@ -129,8 +134,8 @@ function streamToBuffer(stream: Readable): Promise<Buffer> {
  * writes the bytes to the object store and records the item with
  * `entityId = pathKey` and the file's name and hash in `snapshotJson`. No
  * FileRecord exists for it, so it was looked up as one, never found, and
- * silently left out of the ZIP. It is our own output — not an upload, never
- * AV-scanned — so it is bundled from its key, under the same tenant-prefix
+ * silently left out of the ZIP. It is our own output — not an upload —
+ * so it is bundled from its key, under the same tenant-prefix
  * check and byte cap as everything else.
  */
 function generatedExportFile(item: { entityId: string; snapshotJson?: string | null }): BundleFile {
@@ -148,6 +153,8 @@ function generatedExportFile(item: { entityId: string; snapshotJson?: string | n
         id: null,
         sha256,
         pathKey: item.entityId,
+        storageProvider: null,
+        sizeBytes: null,
         name: name || item.entityId.split('/').pop() || 'export',
         scanStatus: 'CLEAN',
         status: 'STORED',
@@ -157,7 +164,7 @@ function generatedExportFile(item: { entityId: string; snapshotJson?: string | n
 
 /**
  * Add the pack's evidence binaries and generated exports to the ZIP under
- * `evidence/`, skipping unscanned/deleted files and stopping at
+ * `evidence/`, skipping infected/deleted files and stopping at
  * SP_EXPORT_MAX_BYTES.
  */
 async function bundleEvidenceBinaries(
@@ -174,12 +181,12 @@ async function bundleEvidenceBinaries(
         if (evidenceIds.length) {
             const ev = await db.evidence.findMany({
                 where: { id: { in: evidenceIds }, tenantId: ctx.tenantId },
-                select: { fileRecord: { select: { id: true, sha256: true, pathKey: true, originalName: true, scanStatus: true, status: true, deletedAt: true } } },
+                select: { fileRecord: { select: { id: true, sha256: true, pathKey: true, storageProvider: true, sizeBytes: true, originalName: true, scanStatus: true, status: true, deletedAt: true } } },
             });
             for (const e of ev) {
                 if (e.fileRecord) {
                     const fr = e.fileRecord;
-                    out.push({ id: fr.id, sha256: fr.sha256, pathKey: fr.pathKey, name: fr.originalName, scanStatus: fr.scanStatus, status: fr.status, deletedAt: fr.deletedAt });
+                    out.push({ id: fr.id, sha256: fr.sha256, pathKey: fr.pathKey, storageProvider: fr.storageProvider, sizeBytes: fr.sizeBytes, name: fr.originalName, scanStatus: fr.scanStatus, status: fr.status, deletedAt: fr.deletedAt });
                 }
             }
         }
@@ -188,7 +195,6 @@ async function bundleEvidenceBinaries(
     });
     files.push(...generatedExports);
 
-    const provider = getStorageProvider();
     let bundled = 0;
     const skipped: SkippedBreakdown = { ...NO_SKIPS };
     let bytes = 0;
@@ -197,14 +203,13 @@ async function bundleEvidenceBinaries(
     // must record what the auditor received, not what the pack listed.
     const identities: BundledFileIdentity[] = [];
     for (const f of files) {
-        // Only bundle scanned-clean, stored, non-deleted files. Each rejection
+        // Only bundle stored, non-deleted files not found infected. Each rejection
         // is counted under its OWN reason — the caller has to be able to tell
         // the auditor which it was.
         if (f.status !== 'STORED' || f.deletedAt) { skipped.deleted++; continue; }
         if (f.id !== null && withheld.has(f.id)) { skipped.restricted++; continue; }
         if (!isDownloadAllowed(f.scanStatus)) {
-            if (f.scanStatus === 'INFECTED') skipped.infected++;
-            else skipped.unscanned++;
+            skipped.infected++;
             continue;
         }
         // Defence-in-depth, matching `audit-hardening.ts`'s reference
@@ -221,14 +226,16 @@ async function bundleEvidenceBinaries(
             continue;
         }
         try {
-            const buf = await streamToBuffer(provider.readStream(f.pathKey));
-            if (bytes + buf.byteLength > SP_EXPORT_MAX_BYTES) { skipped.sizeCapped++; continue; }
+            const file = await openBundleFile(f, ctx.tenantId);
+            if (file.sizeBytes > MAX_IN_MEMORY_BYTES) { skipped.tooLarge++; continue; }
+            if (bytes + file.sizeBytes > SP_EXPORT_MAX_BYTES) { skipped.sizeCapped++; continue; }
+            const buf = await streamToBuffer(file.open());
             let name = zipEntryName(f.name);
             if (usedNames.has(name)) name = `${bundled + 1}-${name}`; // de-dupe names within the ZIP
             usedNames.add(name);
             zip.file(`evidence/${name}`, buf);
             bundled++;
-            bytes += buf.byteLength;
+            bytes += file.sizeBytes;
             // The distribution ledger is keyed on FileRecords; a generated
             // export has none and is not an uploaded file that can later be
             // condemned, so it is bundled and not recorded there.

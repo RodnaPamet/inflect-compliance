@@ -219,6 +219,19 @@ describe('<EvidenceGallery>', () => {
         expect(screen.getByTestId('evidence-gallery-freshness-r3')).toBeInTheDocument();
     });
 
+    it.each([
+        ['PENDING', true],
+        ['INFECTED', false],
+    ])('a %s image shows its thumbnail: %s', (scanStatus, shown) => {
+        render(
+            <EvidenceGallery
+                rows={[{ id: 's', title: 'S', fileName: 's.png', type: 'FILE', status: 'APPROVED', fileRecordId: 'fS', fileRecord: { scanStatus } }]}
+                fileUrl={fileUrl}
+            />,
+        );
+        expect(screen.queryByTestId('evidence-gallery-thumb-s') !== null).toBe(shown);
+    });
+
     it('hides the thumbnail when fileUrl returns null (no fileRecord)', () => {
         render(
             <EvidenceGallery

@@ -7,6 +7,7 @@
  * limit the server does not hold. A refusal is read by its code, which the
  * server sends untranslated; the page words it in the reader's language.
  */
+import { normaliseUploadType } from '@/lib/upload/upload-type';
 
 export interface UploadLimits {
     maxBytes: number;
@@ -37,7 +38,7 @@ export function uploadRefusalOf(body: unknown): UploadRefusal | null {
 /** The refusal a chosen file would meet, known before it is sent. */
 export function refusalBeforeSending(file: { size: number; type: string }, limits: UploadLimits): UploadRefusal | null {
     if (file.size > limits.maxBytes) return 'TOO_LARGE';
-    if (file.type && !limits.acceptedTypes.includes(file.type)) return 'WRONG_TYPE';
+    if (file.type && !limits.acceptedTypes.includes(normaliseUploadType(file.type))) return 'WRONG_TYPE';
     return null;
 }
 

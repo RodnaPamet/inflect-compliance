@@ -22,7 +22,7 @@ The services and their containers:
 | `pgbouncer` | `inflect-pgbouncer-1` | connection pool in front of Postgres |
 | `postgres` | `inflect-postgres-1` | the database (`inflect_compliance`) |
 | `redis` | `inflect-redis-1` | job queue, rate limits, cache; `--maxmemory 256mb`, `noeviction` |
-| `clamav` | `inflect-clamav-1` | virus scan of uploads |
+| `clamav` | `inflect-clamav-1` | malware check of the project module's files |
 | `watchtower` | `inflect-watchtower-1` | moves `app` and `worker` onto each new `:latest` image |
 
 If the VM, its disk or its zone is lost, go to

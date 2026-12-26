@@ -7,7 +7,7 @@
  *   ──► the assessment still collecting ──► the stored bytes ──► central
  *   directory: entry count, declared total ──► per entry: path, ratio,
  *   nested archive, type, size ──► bounded inflation ──► the upload's own intake
- *   (type, size, virus scan, known-infected hash, dedup, the 500-file cap)
+ *   (type, size, known-infected hash, dedup, the 500-file cap)
  *   ──► UNPACKED / FAILED, every entry named with its outcome
  *
  * It reuses the evidence bulk import's safety helpers rather than a second
@@ -15,7 +15,7 @@
  * bytes as they arrive and stops past what the archive declared.
  *
  * Each entry goes through `takeNis2ExternalAssessmentFile`, the function an
- * upload calls, so a document from a ZIP is scanned, deduplicated and counted
+ * upload calls, so a document from a ZIP is checked, deduplicated and counted
  * against the assessment's cap exactly as one uploaded on its own.
  *
  * Zero is never complete: an archive from which no document was taken or found
@@ -55,6 +55,7 @@ import { ArchiveSizeClaimError, inflateEntryBounded, type InflatedEntry } from '
 import { runInTenantContext } from '@/lib/db-context';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 import { isDownloadAllowed } from '@/lib/storage/av-scan';
+import { MAX_IN_MEMORY_BYTES } from '@/lib/storage/in-memory-limit';
 import { getProviderByName } from '@/lib/storage/index';
 import type { StorageProviderType } from '@/lib/storage/types';
 import { logger } from '@/lib/observability/logger';
@@ -67,6 +68,8 @@ export type Nis2ExternalUnpackFailure =
     | 'NOT_COLLECTING'
     | 'ARCHIVE_UNAVAILABLE'
     | 'ARCHIVE_UNREADABLE'
+    /** The stored archive is larger than one process takes into memory. */
+    | 'ARCHIVE_OVER_LIMIT'
     | 'TOO_MANY_ENTRIES'
     | 'ARCHIVE_TOO_LARGE'
     | 'SIZE_CLAIM_FALSE'
@@ -163,7 +166,7 @@ async function unpack(
                 assessmentId: true,
                 uploadedById: true,
                 assessment: { select: { status: true } },
-                fileRecord: { select: { pathKey: true, storageProvider: true, scanStatus: true } },
+                fileRecord: { select: { pathKey: true, storageProvider: true, scanStatus: true, sizeBytes: true } },
             },
         }),
     );
@@ -189,6 +192,7 @@ async function unpack(
     }
     if (archive.assessment.status !== 'DRAFT') return fail('NOT_COLLECTING');
     if (!isDownloadAllowed(archive.fileRecord.scanStatus)) return fail('ARCHIVE_UNAVAILABLE');
+    if (archive.fileRecord.sizeBytes > MAX_IN_MEMORY_BYTES) return fail('ARCHIVE_OVER_LIMIT');
 
     let bytes: Buffer;
     try {

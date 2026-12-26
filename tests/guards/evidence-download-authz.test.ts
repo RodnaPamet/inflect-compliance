@@ -3,7 +3,7 @@
  *
  * The primary `downloadEvidenceFile` was correct; PR-1 brought the adjacent
  * serving paths up to it. This locks the load-bearing guarantees so a refactor
- * can't quietly reopen the cross-tenant read chain or drop an AV gate:
+ * can't quietly reopen the cross-tenant read chain or drop an infected-file gate:
  *   1. No route serves a file by its storage key: such a route can only repeat
  *      part of what the download by FileRecord asks of the record holding it.
  *   2. createEvidence refuses FILE-via-JSON (content = server-derived key only).
@@ -41,10 +41,9 @@ const stripComments = (s: string) =>
  * a file whose only mention of the predicate sat in a docstring was found by
  * the (comment-stripped) reader scan and then certified as gated by the (raw)
  * substring test — no call, no allowlist entry, no failure. That is not
- * hypothetical prose: `src/app-layer/services/file-scan.ts` and
- * `src/lib/evidence-scan.ts` both mention the predicate in comments today and
- * would have satisfied the old check for free the day either one grew a
- * `readStream` call.
+ * hypothetical prose: `src/lib/evidence-scan.ts` mentions the predicate in a
+ * comment today and would have satisfied the old check for free the day it grew
+ * a `readStream` call.
  *
  * Requiring the open-paren means the assertion is about conduct — a call —
  * rather than about the file containing a word.
@@ -89,7 +88,7 @@ describe('R5-P1 (3) the deprecated uploadFile helper is gone', () => {
     });
 });
 
-describe('R5-P1 (4) one AV predicate on every serving path', () => {
+describe('R5-P1 (4) one infected-file predicate on every serving path', () => {
     it('downloadEvidenceFile gates on isDownloadAllowed', () => {
         const ev = read(EVIDENCE);
         expect(ev).toMatch(/isDownloadAllowed\(fileRecord\.scanStatus\)/);
@@ -133,15 +132,13 @@ describe('R5-P1 (4) one AV predicate on every serving path', () => {
  */
 const NON_SERVING_READS: Record<string, string> = {
     'src/app-layer/jobs/evidence-import.ts':
-        'Reads back its OWN staging upload to parse it — this runs BEFORE the file becomes servable evidence, so gating on the scan it precedes would deadlock the import.',
+        'Reads back its OWN staging upload to parse it — this runs BEFORE any of it becomes servable evidence.',
     'src/app-layer/services/import-snapshot.ts':
         'Reads back a snapshot this process wrote moments earlier; never serves it to a caller.',
     'src/app-layer/usecases/audit-hardening.ts':
         'Reads to compute a SHA-256 integrity hash. The bytes are consumed by crypto.createHash and discarded; hashing an infected file is safe precisely because nothing is served.',
     'src/app-layer/usecases/crm/restore-checks.ts':
         'The CRM restore check (P13.2b) reads each stored document back only to recompute its SHA-256 against the restore manifest; the bytes are consumed by the hash and discarded, and the check result is codes and counts only, never bytes, a key or a URL.',
-    'src/app-layer/jobs/av-rescan.ts':
-        'Reads bytes back only to hash them and hand them to the scanner; both consume the buffer and it is discarded. AvRescanResult is counters only — no bytes, no pathKey, no signed URL. Gating on isDownloadAllowed would deadlock it, because the verdict that gate reads is the thing this job exists to produce for rows that have none.',
     'src/app-layer/usecases/pm/file-thumbnail.ts':
         "Reads an image the PM module's own check found CLEAN, to write its smaller copies back to the store; it answers a status word. tests/guards/pm-file-servable-seam.test.ts holds the check before the read.",
     'src/app-layer/usecases/pm/file-allow.ts':
@@ -183,7 +180,7 @@ const SERVES_UNSCANNED_BY_DESIGN: Record<string, string> = {
 
 describe('R5-P1 (4b) every storage read is gated or declared non-serving', () => {
     /** Storage READ primitives — the ways bytes or a URL leave the provider. */
-    const READ_PRIMITIVE = /\.readStream\(|\.createSignedDownloadUrl\(/;
+    const READ_PRIMITIVE = /\.readStream\(|\.createSignedDownloadUrl\(|\bfindObjectByKey\(/;
 
     function walk(dir: string, out: string[] = []): string[] {
         for (const entry of readdirSync(join(ROOT, dir), { withFileTypes: true })) {
@@ -264,12 +261,12 @@ describe('R5-P1 (4b) every storage read is gated or declared non-serving', () =>
         });
 
         it('the repo file that mentions the predicate in prose is not counted as gating', () => {
-            // src/app-layer/services/file-scan.ts describes the gate in its
-            // header docstring and never calls it. It is not a storage reader
+            // src/lib/evidence-scan.ts describes the gate in its header
+            // docstring and never calls it. It is not a storage reader
             // today, so nothing is wrong — it is the live proof that the trap
             // was reachable, and it is asserted here so a future edit that
             // turns that file into a serving path has to face the gate.
-            const src = read('src/app-layer/services/file-scan.ts');
+            const src = read('src/lib/evidence-scan.ts');
             expect(src.includes('isDownloadAllowed')).toBe(true);
             expect(callsDownloadGate(src)).toBe(false);
         });
@@ -330,25 +327,10 @@ describe('R5-P1 (4b) every storage read is gated or declared non-serving', () =>
         }
     });
 
-    it('INFECTED is refused before the disabled-mode bypass', () => {
-        // Ordering is the whole assertion: `disabled` sitting first meant a
-        // file already known to be malware became servable the moment an
-        // operator turned scanning off.
-        const av = read('src/lib/storage/av-scan.ts');
-        const infectedAt = av.indexOf("if (scanStatus === 'INFECTED') return false;");
-        const disabledAt = av.indexOf("if (mode === 'disabled') return true;", infectedAt - 2000);
-        expect(infectedAt).toBeGreaterThan(-1);
-        expect(disabledAt).toBeGreaterThan(infectedAt);
-    });
-
-    it('the shared predicate accepts an absent scanStatus (so call sites need no guard)', () => {
-        // A call site writing `x !== undefined && !isDownloadAllowed(x)` builds
-        // a fail-OPEN wrapper around a fail-closed predicate — that is how an
-        // unscanned attachment reached an export bundle. The type must permit
-        // undefined so no one is pushed into writing that again.
-        expect(read('src/lib/storage/av-scan.ts')).toMatch(
-            /export function isDownloadAllowed\([\s\S]{0,600}?undefined,?\s*\)/,
-        );
+    it('the shared predicate requires a status, so a read that forgot it does not compile', () => {
+        // Only INFECTED is refused, so an absent status would be served. The
+        // type is what keeps a `select` without the column out.
+        expect(read('src/lib/storage/av-scan.ts')).toMatch(/export function isDownloadAllowed\(scanStatus: string\)/);
         expect(read(BUNDLE)).not.toMatch(/scanStatus !== undefined && !isDownloadAllowed/);
     });
 });

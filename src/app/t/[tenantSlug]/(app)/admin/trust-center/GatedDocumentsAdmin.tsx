@@ -7,9 +7,8 @@
  * could not be added, requested, approved or downloaded through the product.
  * This is the administrator's half; the visitor's is on `/trust/<slug>`.
  *
- *   - ADD. The file is uploaded as an evidence record (the one upload path,
- *     which scans and stores it), and its file record becomes the gated
- *     document. The download route serves it only once the scan passes.
+ *   - ADD. The file is uploaded as an evidence record (the one upload path),
+ *     and its file record becomes the gated document.
  *   - APPROVE. The server mints a single-use link that expires in 7 days and
  *     returns it ONCE — only its hash is kept. Delivering it is left to the
  *     administrator on purpose: approving a visitor-supplied address must not

@@ -33,8 +33,9 @@
 import { createHash } from 'crypto';
 import { Readable } from 'stream';
 import type { StorageProvider } from '@/lib/storage/types';
-import { buildTenantObjectKey, type StorageDomain } from '@/lib/storage';
+import { buildTenantObjectKey, getProviderByName, type StorageDomain, type StorageProviderType } from '@/lib/storage';
 import { isDownloadAllowed } from '@/lib/storage/av-scan';
+import { MAX_IN_MEMORY_BYTES } from '@/lib/storage/in-memory-limit';
 import { logger } from '@/lib/observability/logger';
 
 // ─── Types ──────────────────────────────────────────────────────────
@@ -115,8 +116,8 @@ export interface AttachmentImportResult {
 
 // ─── Constants ──────────────────────────────────────────────────────
 
-/** Maximum size for a single attachment (100MB). */
-export const MAX_ATTACHMENT_SIZE_BYTES = 100 * 1024 * 1024;
+/** Maximum size for a single attachment, which is held in memory whole. */
+export const MAX_ATTACHMENT_SIZE_BYTES = MAX_IN_MEMORY_BYTES;
 
 /** Maximum total attachment size per bundle (1GB). */
 export const MAX_BUNDLE_ATTACHMENT_SIZE_BYTES = 1024 * 1024 * 1024;
@@ -136,26 +137,26 @@ export interface FileRecordRow {
     sha256: string;
     domain: string;
     storageProvider: string;
-    /** AV scan status — when present, gated through the shared predicate. */
-    scanStatus?: string;
+    /** An infected file is never bundled. */
+    scanStatus: string;
 }
 
 /**
  * Export file attachments for a set of file records.
  *
- * Reads each file from the storage provider, verifies SHA-256 integrity,
+ * Reads each file from the store its record names, verifies SHA-256 integrity,
  * and builds a manifest + content array for bundling.
  *
  * Files that cannot be read (missing, corrupted) are logged as warnings
  * but do NOT block the export — the manifest entry is omitted.
  *
  * @param fileRecords  - FileRecord rows from the database
- * @param storage      - Storage provider to read files from
+ * @param storeNamed   - The store of a given name (tests supply their own)
  * @returns Manifest, file contents, and any warnings
  */
 export async function exportAttachments(
     fileRecords: FileRecordRow[],
-    storage: StorageProvider,
+    storeNamed: (name: StorageProviderType) => StorageProvider = getProviderByName,
 ): Promise<AttachmentExportResult> {
     const entries: AttachmentManifestEntry[] = [];
     const contents: AttachmentContent[] = [];
@@ -164,18 +165,12 @@ export async function exportAttachments(
     let declaredCumulativeSize = 0; // Tracks DB-declared sizes for pre-read guard
 
     for (const record of fileRecords) {
-        // R5-P1 #3 — single shared AV gate: never bundle a file the download
-        // predicate would block (INFECTED, or PENDING under strict mode).
-        // Fail CLOSED on an unknown scanStatus. The `!== undefined` guard this
-        // replaces let an undefined status skip the gate entirely — while
-        // `isScanPending` in the client mirror classifies a falsy status as
-        // PENDING, i.e. explicitly NOT servable. The predicate already handles
-        // null/undefined correctly, so let it own the decision rather than
-        // second-guessing it at the call site.
+        // R5-P1 #3 — the shared gate: never bundle a file the download
+        // predicate would block.
         if (!isDownloadAllowed(record.scanStatus)) {
             warnings.push(
                 `Skipped attachment ${record.id} (${record.originalName}): ` +
-                `blocked by antivirus scan gate (status ${record.scanStatus})`,
+                'it was found infected',
             );
             continue;
         }
@@ -198,7 +193,7 @@ export async function exportAttachments(
         }
 
         try {
-            const buffer = await streamToBuffer(storage.readStream(record.pathKey));
+            const buffer = await streamToBuffer(storeNamed(record.storageProvider as StorageProviderType).readStream(record.pathKey));
 
             // Verify SHA-256 against the database record
             const actualHash = computeSha256(buffer);

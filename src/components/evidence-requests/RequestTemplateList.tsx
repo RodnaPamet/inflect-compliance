@@ -6,7 +6,7 @@
  * One list for both sides: the firm's request page (who attached it, and
  * Remove for whoever may edit the request) and the Client's (the file only).
  *
- * A file the virus check has not cleared is named, not linked, with a label
+ * A file found infected is named, not linked, with a label
  * saying why, as the client's own uploads are (Infleqt Audit 3H).
  */
 import { useLocale, useTranslations } from 'next-intl';
@@ -82,20 +82,12 @@ export function RequestTemplateList({
                                     </span>
                                 )}
                             </span>
-                            {template.safety === 'WAITING_FOR_CHECK' && (
-                                <StatusBadge variant="warning" size="sm">
-                                    {tItems('waitingForCheck')}
-                                </StatusBadge>
-                            )}
                             {template.safety === 'FLAGGED' && (
                                 <StatusBadge variant="error" size="sm">
                                     {tItems('flagged')}
                                 </StatusBadge>
                             )}
                         </div>
-                        {template.safety === 'WAITING_FOR_CHECK' && (
-                            <p className="text-xs text-content-muted">{tItems('waitingForCheckHint')}</p>
-                        )}
                         <p className="text-xs text-content-muted">{formatBytes(template.sizeBytes, locale)}</p>
                         {template.addedBy && template.createdAt && (
                             <p className="text-xs text-content-subtle">

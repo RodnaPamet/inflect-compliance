@@ -3,8 +3,8 @@
 /**
  * ONE EXTERNAL NIS2 GAP ASSESSMENT (#6287, epic #6286).
  *
- * Where a client's NIS2 evidence is dropped in. Each file is stored (virus
- * scanned, deduplicated by hash) and then read in the background; the table
+ * Where a client's NIS2 evidence is dropped in. Each file is stored
+ * (deduplicated by hash) and then read in the background; the table
  * shows where each one is: reading, read (with how many passages), or why it
  * could not be read. The files belong to the assessment alone and never enter
  * the evidence register (owner decision 2 of #6286).
@@ -41,6 +41,7 @@ import { extractMutationError } from '@/lib/mutations';
 import { apiErrorMessage } from '@/lib/api-error';
 import { CACHE_KEYS } from '@/lib/swr-keys';
 import { uploadWithProgress, UploadHttpError } from '@/lib/upload/upload-with-progress';
+import { MAX_UPLOAD_FILE_MB } from '@/lib/upload-size';
 import { ExternalEvaluationPanel } from './ExternalEvaluationPanel';
 
 type DetailTab = 'evidence' | 'evaluation';
@@ -48,7 +49,7 @@ type DetailTab = 'evidence' | 'evaluation';
 /** The types the server reads into text. The server is the authority. */
 export const EXTERNAL_ASSESSMENT_ACCEPT = '.pdf,.doc,.docx,.txt,.csv,.zip';
 /** Client-side size cap; the server enforces the canonical limit. */
-export const EXTERNAL_ASSESSMENT_MAX_FILE_MB = 50;
+export const EXTERNAL_ASSESSMENT_MAX_FILE_MB = MAX_UPLOAD_FILE_MB;
 /** How often the page re-reads while a file is still being read. */
 const READING_POLL_MS = 3000;
 

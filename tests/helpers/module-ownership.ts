@@ -626,6 +626,7 @@ export const EDITION_READERS: Readonly<Record<string, { kind: EditionReaderKind;
     'src/app-layer/usecases/evidence-request-templates.ts': reader('GATE', 'Template files on a request (Infleqt Audit 4Uf), audit edition only'),
     'src/app-layer/usecases/evidence-request-tags.ts': reader('GATE', 'The firm’s tags on a request (Infleqt Audit 4Uh), audit edition only'),
     'src/app-layer/usecases/evidence-request-bells.ts': reader('GATE', 'A person’s bell for one request (Infleqt Audit 4Uk), audit edition only'),
+    'src/app-layer/usecases/task-reminders.ts': reader('BEHAVIOUR', 'An audit firm holds no module, and its My day still follows the person’s time zone, so the setting is offered there'),
     'src/app-layer/usecases/evidence-request-my-day.ts': reader('GATE', 'An auditor’s My Day (Infleqt Audit 4Ud), audit edition only'),
     'src/app-layer/usecases/evidence-requestee-eligibility.ts': reader('NARROWS', 'Only a Client is asked an evidence request in the audit edition'),
     'src/app-layer/usecases/firm-client-team.ts': reader('GATE', 'Client team assignment, audit edition only'),

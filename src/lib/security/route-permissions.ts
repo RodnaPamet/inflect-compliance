@@ -1624,7 +1624,7 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
         permission: 'admin.tenant_lifecycle',
         methods: ['GET'],
         note:
-            'Enumerates the files ClamAV condemned. Same OWNER-only key ' +
+            'Enumerates the files found infected. Same OWNER-only key ' +
             'as the reversal it feeds, deliberately: it is the ONLY ' +
             'source of the fileId that write consumes, so a weaker tier ' +
             'here would be disclosure with no matching capability — and ' +
@@ -1638,26 +1638,11 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
         path: new RegExp(`^${T}\\/admin\\/files\\/[^/]+\\/clear-quarantine$`),
         permission: 'admin.tenant_lifecycle',
         note:
-            'Returns a file ClamAV condemned to circulation — the only ' +
+            'Returns a file found infected to circulation — the only ' +
             'way back from a terminal INFECTED verdict. Serving suspected ' +
             'malware again is OWNER-grade authority, the same class as ' +
             'tenant deletion and DEK rotation; ADMIN is explicitly denied ' +
             'this key. Audited as FILE_QUARANTINE_CLEARED before the write.',
-    },
-    // ── Bounded AV catch-up rescan ──────────────────────────────────
-    {
-        path: new RegExp(`^${T}\\/admin\\/av-rescan$`),
-        permission: 'admin.tenant_lifecycle',
-        note:
-            'Enqueues the bounded per-tenant `av-rescan` job, which turns ' +
-            'evidence stuck at scanStatus PENDING into CLEAN or INFECTED. ' +
-            'Same OWNER-only key as clear-quarantine directly above, because ' +
-            'it is the same authority — deciding what the download gate will ' +
-            'serve — applied in BULK rather than one file at a time. A ' +
-            'SIBLING of admin/files rather than nested under it: matching is ' +
-            'first-match-wins, and an exact-anchored path here means a future ' +
-            'sub-route cannot silently inherit this gate. Audited as ' +
-            'AV_RESCAN_INITIATED at enqueue time.',
     },
     // ── Per-tenant DEK rotation — GAP-22 alias path ─────────────────
     {
@@ -2368,8 +2353,8 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
         methods: ['POST'],
         permission: 'admin.manage',
         note:
-            'Upload a client\'s evidence into an external NIS2 assessment (#6287): type, size, ' +
-            'virus scan and hash checked per file, each refused by name. The files stay with ' +
+            'Upload a client\'s evidence into an external NIS2 assessment (#6287): type, size ' +
+            'and hash checked per file, each refused by name. The files stay with ' +
             'the assessment and never enter the evidence register.',
     },
     {

@@ -230,7 +230,7 @@ async function linkFileRecord(ctx: RequestContext, controlId: string, data: { fi
         // rule, through the same lookup (it returns an INFECTED row first).
         const infected = file.scanStatus === 'INFECTED'
             || (await FileRepository.findBySha256(db, ctx.tenantId, file.sha256))?.scanStatus === 'INFECTED';
-        if (infected) throw badRequest('FILE_INFECTED', 'This file was rejected by the malware scanner.');
+        if (infected) throw badRequest('FILE_INFECTED', 'This file was found to contain malware before, so it is not accepted.');
         if (file.status !== 'STORED') {
             throw badRequest('FILE_NOT_STORED', 'This file is not stored, so it cannot be evidence.');
         }

@@ -57,10 +57,6 @@ jest.mock('@/app-layer/repositories/FileRepository', () => ({
     },
 }));
 
-jest.mock('@/app-layer/services/file-scan', () => ({
-    scanUploadOrRefuse: jest.fn(),
-}));
-
 jest.mock('@/lib/storage', () => ({
     getStorageProvider: jest.fn(),
     buildTenantObjectKey: jest.fn(
@@ -88,7 +84,6 @@ import { linkRiskEvidence } from '@/app-layer/usecases/risk';
 import { linkAssetEvidence } from '@/app-layer/usecases/asset';
 import { EvidenceRepository } from '@/app-layer/repositories/EvidenceRepository';
 import { FileRepository } from '@/app-layer/repositories/FileRepository';
-import { scanUploadOrRefuse } from '@/app-layer/services/file-scan';
 import { getStorageProvider } from '@/lib/storage';
 import { logEvent } from '@/app-layer/events/audit';
 import { makeRequestContext } from '../helpers/make-context';
@@ -319,7 +314,6 @@ describe('evidence.uploadEvidenceFile sanitises its metadata and leaves the path
             write: jest.fn(async () => ({ sha256: 'a'.repeat(64), sizeBytes: 3 })),
             delete: jest.fn(async () => undefined),
         });
-        (scanUploadOrRefuse as jest.Mock).mockResolvedValue(null);
         (FileRepository.findBySha256 as jest.Mock).mockResolvedValue(null);
         (FileRepository.createPending as jest.Mock).mockResolvedValue({ id: 'file-1' });
         (FileRepository.markStored as jest.Mock).mockResolvedValue(undefined);

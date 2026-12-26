@@ -2,20 +2,16 @@
  * A quarantined SHA-256 stays poisoned — the same malware cannot re-enter as a
  * fresh PENDING row.
  *
- * The AV webhook quarantines by moving `scanStatus` to INFECTED and `status`
- * to FAILED in ONE conditional write (that atomicity is itself pinned by
- * `tests/unit/av-webhook-quarantine-atomicity.test.ts`, and nothing here may
- * weaken it). The dedup lookup, however, matched `status: 'STORED'` only — so
+ * A quarantine moved `scanStatus` to INFECTED and `status` to FAILED. The dedup
+ * lookup, however, matched `status: 'STORED'` only — so
  * the moment a file was quarantined its hash dropped straight OUT of the dedup
  * index. Re-uploading the identical bytes then found nothing, took the
  * "create a new FileRecord" branch, and landed a brand-new PENDING row: the
  * same bytes the scanner had already condemned, now with no verdict attached
- * to them at all, and servable under `permissive` mode.
+ * to them at all, and servable.
  *
- * The upload-time scan does not close this. It reports what the engine knows
- * at that instant; the whole reason the webhook exists is that a verdict can
- * arrive later, and a verdict that arrives later has to survive the next
- * upload of the same bytes.
+ * Uploads are no longer checked for viruses (owner decision, 2026-12-26), so
+ * this refusal is what keeps a file an earlier check condemned out.
  *
  * These tests drive the REAL `uploadEvidenceFile` and the REAL
  * `FileRepository.findBySha256` against an in-memory FileRecord table whose
@@ -58,7 +54,6 @@ function matches(row: Row, where: Record<string, unknown>): boolean {
 
 const storageDelete = jest.fn(async () => undefined);
 const storageWrite = jest.fn(async () => ({ sha256: SHA, sizeBytes: 10, pathKey: PATH_KEY }));
-const scanUploadOrRefuseMock = jest.fn(async () => undefined);
 const logEventMock = jest.fn(async () => undefined);
 
 const mockDb = {
@@ -113,15 +108,13 @@ jest.mock('@/lib/storage', () => ({
     FILE_MAX_SIZE_BYTES: 100_000_000,
 }));
 
+// A scanner that would condemn these bytes, so asking it would show.
+const mockScanBuffer = jest.fn(async () => ({ status: 'INFECTED', engine: 'test', durationMs: 1, threat: 'Test.Sig' }));
 jest.mock('@/lib/storage/av-scan', () => ({
     __esModule: true,
     isDownloadAllowed: () => true,
     getBlockedReason: () => null,
-}));
-
-jest.mock('@/app-layer/services/file-scan', () => ({
-    __esModule: true,
-    scanUploadOrRefuse: (...a: unknown[]) => scanUploadOrRefuseMock(...(a as [])),
+    scanBuffer: () => mockScanBuffer(),
 }));
 
 jest.mock('@/app-layer/repositories/EvidenceRepository', () => ({
@@ -184,7 +177,6 @@ beforeEach(() => {
     table = [];
     nextId = 0;
     storageWrite.mockResolvedValue({ sha256: SHA, sizeBytes: 10, pathKey: PATH_KEY });
-    scanUploadOrRefuseMock.mockResolvedValue(undefined);
 });
 
 describe('FileRepository.findBySha256 — the dedup index sees quarantined rows', () => {
@@ -231,9 +223,6 @@ describe('uploadEvidenceFile — known-infected bytes are refused, not re-admitt
     it('refuses the re-upload instead of creating a fresh PENDING FileRecord', async () => {
         table = [quarantinedRow()];
 
-        // The same refusal shape `scanUploadOrRefuse` throws for a live
-        // INFECTED verdict — one error for the caller to handle, whether the
-        // verdict arrived just now or arrived last week.
         await expect(uploadEvidenceFile(ctx, file, {})).rejects.toMatchObject({
             message: 'FILE_INFECTED',
             status: 400,
@@ -287,5 +276,24 @@ describe('uploadEvidenceFile — known-infected bytes are refused, not re-admitt
         expect(mockDb.fileRecord.create).toHaveBeenCalledTimes(1);
         expect(result.fileRecord).toMatchObject({ deduplicated: false });
         expect(table[0]).toMatchObject({ status: 'STORED', sha256: SHA });
+    });
+
+    it('asks no scanner, and leaves the new row at the column’s own PENDING', async () => {
+        table = [];
+
+        await uploadEvidenceFile(ctx, file, {});
+
+        expect(mockScanBuffer).not.toHaveBeenCalled();
+        expect(table[0]).toMatchObject({ status: 'STORED', scanStatus: 'PENDING' });
+    });
+
+    it('a re-upload of a file nobody checked writes no verdict on it', async () => {
+        table = [{ ...storedRow(), scanStatus: 'PENDING' }];
+
+        const result = await uploadEvidenceFile(ctx, file, {});
+
+        expect(result.fileRecord).toMatchObject({ deduplicated: true });
+        expect(mockScanBuffer).not.toHaveBeenCalled();
+        expect(table[0].scanStatus).toBe('PENDING');
     });
 });

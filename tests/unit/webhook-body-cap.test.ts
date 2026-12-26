@@ -14,7 +14,6 @@ jest.mock('@/lib/stripe', () => ({
     SubscriptionRefetchError: class SubscriptionRefetchError extends Error {},
 }));
 
-import { POST as avWebhook } from '@/app/api/storage/av-webhook/route';
 import { POST as stripeWebhook } from '@/app/api/stripe/webhook/route';
 
 const CHUNK = 64 * 1024;
@@ -44,12 +43,9 @@ function oversized(path: string, headers: Record<string, string>) {
 }
 
 describe('webhook body cap', () => {
-    it.each([
-        ['the antivirus webhook', avWebhook, '/api/storage/av-webhook', { 'x-av-signature': 'x' }],
-        ['the Stripe webhook', stripeWebhook, '/api/stripe/webhook', { 'stripe-signature': 'x' }],
-    ] as const)('%s answers 413 and stops reading', async (_name, POST, path, headers) => {
-        const { req, pulled } = oversized(path, headers);
-        const res = await POST(req);
+    it('the Stripe webhook answers 413 and stops reading', async () => {
+        const { req, pulled } = oversized('/api/stripe/webhook', { 'stripe-signature': 'x' });
+        const res = await stripeWebhook(req);
         expect(res.status).toBe(413);
         expect(pulled()).toBeLessThan(CHUNKS / 2);
         expect(mockConstructWebhookEvent).not.toHaveBeenCalled();
