@@ -102,6 +102,8 @@ export interface ProjectAccessEnds {
         ownChannels: CountedNames;
         /** Rules of the workspace that make work items in it: they go on. */
         makingItems: number;
+        /** Links that show its roadmap or one of its pages to anybody: they end, for good (8.4e). */
+        publicLinks: number;
         /** Proposals of agents from before private projects were known: they leave everybody's queue but the Owners', until they lapse. */
         olderProposals: number;
     } | null;

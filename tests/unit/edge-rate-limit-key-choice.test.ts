@@ -68,6 +68,8 @@ const SURFACES: ReadonlyArray<[string, string, (n: number) => Shape]> = [
     ['a PM public form submit, whatever form is named', '203.0.113.19', (n) => ({
         method: 'POST', path: `/api/pm-intake/forms/${String(n).padStart(22, 'a')}`,
     })],
+    ['a PM public link, whatever token is guessed', '203.0.113.21', (n) => ({ path: `/pm-share/${String(n).padStart(43, 'a')}` })],
+    ['a picture of a PM public link, whatever is guessed', '203.0.113.22', (n) => ({ path: `/api/pm-share/${String(n).padStart(43, 'a')}/pictures/${String(n).padStart(22, 'b')}` })],
     ['a tenant API call, whatever API key is presented', '203.0.113.17', (n) => ({
         path: '/api/t/acme/risks', headers: { authorization: `Bearer iflk_${String(n).padStart(48, 'a')}` },
     })],
