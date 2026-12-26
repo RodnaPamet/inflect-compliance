@@ -9,6 +9,8 @@
  */
 import { formatKey, isValidKeyPrefix, normaliseKeyPrefix, parseKey } from '@/app-layer/domain/pm/work-item-key';
 
+import { ASSISTANT_PLAN_ITEMS } from '@/lib/pm/plan/in-an-answer';
+
 import type { ModuleAssistant, ModuleAssistantRecord } from '../assistant-types';
 import { FILTER_NAMES, ID, listPage, recordsIn, shownList, viewsIn } from './assistant-records';
 
@@ -30,7 +32,7 @@ export const PM_ASSISTANT: ModuleAssistant = {
     writes: ['pm_work_items.create', 'pm_work_items.edit', 'pm_work_items.assign', 'pm_work_items.comment'],
     field: 'project management',
     subject: 'projects, work items, cycles and milestones, with their comments, written pages and progress',
-    guidance: (me, besideCompliance, holds) => [
+    guidance: (me, besideCompliance, holds, offers = () => false) => [
         `PROJECT MANAGEMENT. This workspace ${besideCompliance ? 'also ' : ''}plans its work here, in projects and work items.`,
         '- Tool results name statuses, types, labels, teams and members by id. Call pm_get_setup before you',
         '  name one or filter by one, and give the person the name, never the id.',
@@ -77,6 +79,19 @@ export const PM_ASSISTANT: ModuleAssistant = {
                   '- A written page is read with pm_get_page, by the id in [page-context] or one pm_search_pages found.',
                   '  Read it before you say what it holds, and call it by its title. A long page comes in pieces: read',
                   '  on where the answer may be in the rest, and say so when you have read only a part.',
+              ]
+            : []),
+        // The assistant mounts no skill, so what matters most of the planning skill is said here.
+        ...(offers('pm_propose_plan')
+            ? [
+                  '- A person who asks for a plan of a project gets it with pm_propose_plan: one plan, whole, in one call.',
+                  `  Write at most ${ASSISTANT_PLAN_ITEMS} work items, with one sentence of description each: one answer has no time for more.`,
+                  '  Where the work is larger, plan its first part and say what is left for the next plan.',
+                  '- Before a plan read the setup, the project, its milestones and the work it holds already. When you cannot',
+                  '  tell which project it is for, or what should exist at the end, ask that and propose nothing yet.',
+                  '- Where a plan is refused, correct every fault the refusal names and send the whole plan once more. If it is',
+                  '  refused again, stop and say what is in the way. The plan is shown below your answer, so do not write its',
+                  '  items out: say how many there are, what you took for granted and that a person has to approve it.',
               ]
             : []),
         '- Links to the pages your answer rests on are shown below it. Do not write their addresses.',

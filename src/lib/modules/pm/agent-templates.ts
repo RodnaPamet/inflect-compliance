@@ -1,13 +1,16 @@
 /**
- * The PM module's agent templates (Islestone 6.2).
+ * The PM module's agent templates (Islestone 6.2 and 7.1b).
  *
- * Starting points for the lightweight agent builder, each reading only with the
- * module's own agent tools (`./agent-tools.ts`). The platform's template
- * registry (`src/lib/modules/agent-templates.ts`) offers them only where the
- * workspace holds the module.
+ * Starting points for the lightweight agent builder, each with the module's own
+ * agent tools alone (`./agent-tools.ts`, `./agent-proposals.ts`). The platform's
+ * template registry (`src/lib/modules/agent-templates.ts`) offers them only where
+ * the workspace holds the module.
  *
- * Read only: a template's agent answers, and proposes nothing. What it finds
- * that needs doing is said in its answer, for a person to act on.
+ * The first two only read: their agent answers, and what it finds that needs
+ * doing is said in its answer, for a person to act on. The planner proposes, and
+ * a person approves. A run may propose only when a work item is handed to its
+ * agent, so that is how it starts, not by a question, which would only read. The
+ * builder shows it once its skill has a passing evaluation record.
  */
 import type { ModuleAgentTemplate } from '../agent-template-types';
 
@@ -37,5 +40,28 @@ export const PM_AGENT_TEMPLATES: readonly ModuleAgentTemplate[] = [
         ].join('\n'),
         toolNames: ['pm_get_setup', 'pm_list_work_items', 'pm_get_work_item', 'pm_list_work_item_comments'],
         allowedTriggers: ['ASK', 'TEST_RUN'],
+    },
+    {
+        name: 'planner',
+        instructions: [
+            'You plan a project, or a larger piece of its work, from the work item you are handed. Work by the skill pm-project-planning.',
+            '',
+            'Read the work item with pm_get_work_item and its comments with pm_list_work_item_comments: together they are the brief. Read the setup with pm_get_setup, the project with pm_list_projects and its milestones with pm_list_milestones, and look with pm_list_work_items and pm_search for work that is there already.',
+            'When the brief does not say what should exist at the end, ask one question and propose nothing yet.',
+            'Otherwise propose one plan with pm_propose_plan. If it is refused, correct everything the refusal names and send the whole plan once more.',
+            'Close with a short report: how many work items the plan has, what you assumed and what you left out. A person approves the plan or rejects it.',
+        ].join('\n'),
+        toolNames: [
+            'pm_get_setup',
+            'pm_get_work_item',
+            'pm_list_milestones',
+            'pm_list_projects',
+            'pm_list_work_item_comments',
+            'pm_list_work_items',
+            'pm_propose_plan',
+            'pm_search',
+        ],
+        allowedTriggers: ['DELEGATION', 'TEST_RUN'],
+        skillNames: ['pm-project-planning'],
     },
 ];
