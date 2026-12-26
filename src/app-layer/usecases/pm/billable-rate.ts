@@ -38,6 +38,7 @@ import { runInPmContext } from '@/lib/pm/db-context';
 import { TIME_TOTALS_LIMITS, type BillableRateData, type BillableRatesData } from '@/lib/pm/time/totals';
 import { dateKeyOf, dateOnlyValue } from '@/lib/pm/time/week';
 
+import { auditWords } from './audit-words';
 import { dueToday } from './bells';
 
 /** Today in `NOTIFICATIONS_TZ` through the clock seam: a rate dated after it may be removed. */
@@ -214,11 +215,12 @@ export async function setProjectBillableDefault(
         await ProjectRepository.lock(db, ctx, projectId);
         const count = await ProjectRepository.setTimeBillableByDefault(db, ctx, projectId, expectedVersion ?? project.version, input.billableByDefault);
         if (count === 0) throw new ConflictError('The project changed since you read it.', { reason: 'VERSION_CONFLICT' });
+        const say = await auditWords(db, ctx, projectId);
         await logEvent(db, ctx, {
             action: 'PROJECT_UPDATED',
             entityType: 'Project',
             entityId: projectId,
-            details: `${input.billableByDefault ? 'Made' : 'Stopped making'} new time on project ${project.name} billable by default`,
+            details: `${input.billableByDefault ? 'Made' : 'Stopped making'} new time on project ${say(project.name)} billable by default`,
             detailsJson: { category: 'entity_lifecycle', entityName: 'Project', operation: 'updated', changedFields: ['timeBillableByDefault'] },
             metadata: { timeBillableByDefault: input.billableByDefault },
         });
