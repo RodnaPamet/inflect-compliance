@@ -9,6 +9,7 @@ import { holdsPmKey } from '@/app-layer/usecases/pm/policy';
 import { getPmWorkItemViewConfig, workItemAffordances } from '@/app-layer/usecases/pm/work-item-views';
 import { WorkConfigProvider } from '@/components/pm/work-items/data/use-work-config';
 import { MyWorkView } from '@/components/pm/work-items/MyWorkView';
+import { feedbackFormUrl } from '@/lib/pm/feedback-form';
 import { serverFiltersOf } from '@/lib/pm/server/work-item-pages.server';
 import { PmHome } from './PmHome';
 
@@ -30,7 +31,7 @@ export default async function PmHomePage({
     const { tenantSlug } = await params;
     const ctx = await getTenantCtx({ tenantSlug });
     await confirmPmAccess(ctx);
-    if (!holdsPmKey(ctx, 'pm_work_items', 'view')) return <PmHome />;
+    if (!holdsPmKey(ctx, 'pm_work_items', 'view')) return <PmHome feedbackHref={feedbackFormUrl()} />;
     const [config, firstSteps] = await Promise.all([getPmWorkItemViewConfig(ctx), readFirstSteps(ctx)]);
     const settingsHref = holdsPmKey(ctx, 'pm_admin', 'view') ? `/t/${tenantSlug}/admin/pm` : undefined;
     const t = await getTranslations('modules.pm');
@@ -42,6 +43,7 @@ export default async function PmHomePage({
                 description={t('workItems.myWork.description')}
                 serverFilters={serverFiltersOf(await searchParams)}
                 showWorkload={mayViewWorkload(ctx)}
+                feedbackHref={feedbackFormUrl()}
                 settingsHref={settingsHref}
                 firstSteps={firstSteps}
                 teamsHref={settingsHref && `${settingsHref}/teams`}
