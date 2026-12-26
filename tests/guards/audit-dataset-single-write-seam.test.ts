@@ -37,6 +37,12 @@ describe('the tables of imported client data', () => {
         expect(TOUCHES.test("await import('./audit-datasets')")).toBe(false);
     });
 
+    it('are named by nothing a Client or an External auditor reaches', () => {
+        const outside = sources.filter(({ rel }) => /\/(?:client|external-audit)\/|\/(?:client|external-audit)[-\w]*\.tsx?$/.test(rel));
+        expect(outside.length).toBeGreaterThan(20);
+        expect(outside.filter(({ code }) => /audit-?dataset|audits\/datasets/i.test(code)).map(({ rel }) => rel)).toEqual([]);
+    });
+
     it('have their lines named by five statements of it, each asking for a state', () => {
         /** The method, and what keeps it to the lines it may touch. */
         const asks: Record<string, RegExp> = {
