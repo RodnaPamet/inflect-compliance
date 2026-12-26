@@ -205,7 +205,7 @@ esac`,
 describe('the schema comparison', () => {
     const BEFORE = ['20260101_first'];
     const LATER = '20260102_second';
-    function drill(o: { live: string[]; copy: string[]; later?: string | null; applies?: boolean }) {
+    function drill(o: { live: string[]; copy: string[]; later?: string | null; applies?: boolean; module?: { live: string[]; copy: string[] } }) {
         const object = `gs://b/inflect/2026/12/21/inflect-${stampHoursAgo(6)}.dump`;
         const s = sandbox({
             docker: `echo "docker $*" >> "$LOG"
@@ -218,6 +218,7 @@ db() { # the answer to the query on stdin, from database $1
     *'FROM pg_extension'*) echo vector ;;
     *"relkind IN"*) cat "$DIR/$1.tables" ;;
     *'FROM pg_policies'* | *relforcerowsecurity* | *role_table_grants* | *pg_trigger*) echo same ;;
+    *'AS held'*) cat "$DIR/$1.module" ;;
     *'FROM pg_roles'*) echo 1 ;;
     *'SET LOCAL ROLE app_user'*) echo t t t t ;;
     *'count(*) > 0 FROM "Tenant"'*) echo 't|t' ;;
@@ -253,6 +254,8 @@ esac`,
         put('copy.migrations', BEFORE);
         put('live.tables', o.live);
         put('copy.tables', o.copy);
+        put('live.module', o.module?.live ?? []);
+        put('copy.module', o.module?.copy ?? []);
         put('key', []);
         put('meminfo', ['MemAvailable: 9000000 kB']);
         const p = spawnSync('bash', [path.join(REPO_ROOT, REMOTE), 'drill'], {
@@ -299,6 +302,21 @@ esac`,
         expect(r.out).toContain(`FAIL  migrations: ${LATER}, deployed since the backup, does not apply to the copy`);
         expect(r.out).not.toContain('secret-detail');
         expect(r.status).toBe(1);
+    });
+
+    it("fails when the copy holds nothing in a table of the project module that held rows before the backup, and names the table alone", () => {
+        const tables = ['pm.WorkItem', 'public.A'];
+        const live = ['Page empty', 'WorkItem held'];
+        const kept = drill({ live: tables, copy: tables, module: { live, copy: ['Page empty', 'WorkItem held'] } });
+        expect(kept.out).toContain('PASS  project module: the 1 of its tables that held rows before the backup hold rows in the copy');
+        expect(kept.out).toContain("INFO  1 of the copy's tables are the project module's");
+        expect(kept.status).toBe(0);
+        const lost = drill({ live: tables, copy: tables, module: { live, copy: ['Page empty', 'WorkItem empty'] } });
+        expect(lost.out).toContain('FAIL  project module: 1 of its tables hold rows from before the backup, and none in the copy\n      pm.WorkItem\n');
+        expect(lost.status).toBe(1);
+        const unused = drill({ live: tables, copy: tables, module: { live: ['WorkItem empty'], copy: ['WorkItem empty'] } });
+        expect(unused.out).toContain('INFO  project module: no table of it holds a row from before the backup');
+        expect(unused.status).toBe(0);
     });
 
     it('says the comparison was not made when a later migration cannot be read', () => {
