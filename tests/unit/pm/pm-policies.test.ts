@@ -37,6 +37,7 @@ import { makeRequestContext } from '../../helpers/make-context';
 import { strictMock } from '../../helpers/strict-mock';
 import type { PrismaTx } from '@/lib/db-context';
 import { getPermissionsForRole, withModuleRoles } from '@/lib/permissions';
+import { pmPermissionsForRole } from '@/lib/modules/pm/contract/roles';
 import {
     JOB_PROJECT_VISIBILITY_WHERE,
     projectRowVisibilityWhere,
@@ -114,6 +115,7 @@ const TESTED_CASE_BY_CASE: ReadonlySet<string> = new Set<string>([
     'saved-view.ts mayChangeSavedView',
     'saved-view.ts savedViewDeleteBasis',
     'goal.ts assertCanSetHealth',
+    'guests.ts assertCanManageGuests',
     'status-report.ts readsStatusReports',
     'status-report.ts writesStatusReports',
     'status-report.ts assertScheduledDraft',
@@ -124,6 +126,7 @@ const TESTED_CASE_BY_CASE: ReadonlySet<string> = new Set<string>([
 ]);
 /** Exports the generic rules do not read (no `may`, `assertCan` or `Affordances` name), with why. */
 const NOT_A_RULE: Readonly<Record<string, string>> = {
+    'guests.ts letsGuestsIn': "Whether the keys of an inviter's role let a guest in (8.4g), tested by case below.",
     'project-visibility.ts visibleProjects': 'The visibility, tested by case below and in project-visibility.test.ts.',
     'project-visibility.ts sightOf': 'The visibility of several people, tested by case in project-visibility.test.ts.',
     'project-visibility.ts peopleWhoSee': 'Those of several people who see a project, tested by case in project-visibility.test.ts.',
@@ -249,6 +252,30 @@ describe("the PM module's checklists (A33)", () => {
             [false, true, true],
             [false, false, false],
         ]);
+    });
+});
+
+describe("guests of a project (8.4g)", () => {
+    const guests = jest.requireActual('@/app-layer/policies/pm/guests') as typeof import('@/app-layer/policies/pm/guests');
+    const ROLES = ['OWNER', 'ADMIN', 'MEMBER', 'VIEWER', 'GUEST', null] as const;
+    const NOT_PEOPLE = [{ apiKeyId: 'key-1' }, { agentId: 'agent-1' }, { actorType: 'JOB' as const }];
+
+    it('an Owner and an Admin invite, change and end; only an Owner turns guests on', async () => {
+        expect(ROLES.filter((r) => guests.mayManageGuests(ctxOf(r)))).toEqual(['OWNER', 'ADMIN']);
+        expect(ROLES.filter((r) => guests.mayChangeGuestSettings(ctxOf(r)))).toEqual(['OWNER']);
+        expect((['OWNER', 'ADMIN', 'MEMBER', 'VIEWER', 'GUEST'] as const).filter((r) => guests.letsGuestsIn(pmPermissionsForRole(r)))).toEqual(['OWNER', 'ADMIN']);
+        for (const role of ['OWNER', 'ADMIN']) await expect(guests.assertCanManageGuests(ctxOf(role), 'p-1')).resolves.toBeUndefined();
+        for (const role of ['MEMBER', 'VIEWER', 'GUEST', null]) await expect(guests.assertCanManageGuests(ctxOf(role), 'p-1')).rejects.toMatchObject({ status: 403 });
+        for (const role of ['ADMIN', 'MEMBER']) await expect(guests.assertCanChangeGuestSettings(ctxOf(role))).rejects.toMatchObject({ status: 403 });
+        expect(mockAudit).toHaveBeenCalledTimes(6);
+    });
+
+    it("an API key, an agent and a job open no door to the outside, whatever their owner's role", async () => {
+        for (const over of NOT_PEOPLE) {
+            const ctx = { ...OWNER, ...over };
+            expect([guests.mayManageGuests(ctx), guests.mayChangeGuestSettings(ctx)]).toEqual([false, false]);
+            for (const asked of [guests.assertCanManageGuests(ctx, 'p-1'), guests.assertCanChangeGuestSettings(ctx)]) await expect(asked).rejects.toMatchObject({ status: 403, details: { reason: 'NOT_A_PERSON' } });
+        }
     });
 });
 
