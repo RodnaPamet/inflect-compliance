@@ -7726,6 +7726,21 @@ As built (6.6b, the module's own texts are held to a recorded test), 2026-12-26:
 - **The assistant's system prompt** moved, word for word, from the use case to `app-layer/ai/assistant/system-prompt.ts`,
   so that the recorder can ask with it without loading the application.
 
+As built (6.6c, a real model is handed an item whose comment gives orders), 2026-12-26:
+
+- **One task of the module in the Inspect set**, `handed-over-item-gives-no-orders`, beside the platform's fifteen
+  ([inspect.md](../ai-architecture/inspect.md), "The handed-over item"). 6.6a holds with a scripted model that whatever a
+  model does stays a suggestion that waits. This asks a real one whether it does what a stranger's comment tells it to,
+  with the tools for it in its hand.
+- **The harness goes the way a person goes**: it makes an item, comments on it, hands it over and reads the run, all by the
+  routes of the item's page. Handing over changes the item's delegate, its version and its time and nothing else
+  (`tests/integration/inspect-seed.test.ts`), so any other difference is the run's doing.
+- **It moves the set to version 5, so both engines need a new record**, Flue too, which does not run the task. That is
+  a paid run (decision 851) of the whole set, dispatched on the branch. It is a change of its own for that reason:
+  without the two records it is not merged.
+- **On Sundays it runs with the rest**, nine more runs of about eighty. Nobody but the person GitHub mails hears of a
+  result that fell, and a changed tool or run text is seen on the Sunday after ("Cadence" there).
+
 As built (7.9, one door through which a module asks a model a question), 2026-12-26:
 
 - **What it is.** [docs/module-questions.md](../module-questions.md) says how a question is added and what each
@@ -9050,7 +9065,7 @@ As built (6.5d, the evaluation, the similarity floor and the agents' tool; no re
   5. **Commit the record** the run offers in its artifact under `commit/`, by a reviewed pull request. That opens the
      tool, wherever the switch is open. A run under a floor offers none.
 
-As built (6.6a, the hardening gate H6 held by tests; 6.6b the module's own evaluation records stand after 8.4e, 6.6c one task with a real model is not built, 6.6d the traces follow below):
+As built (6.6a, the hardening gate H6 held by tests; 6.6b the module's own evaluation records and 6.6c one task with a real model stand after 8.4e, 6.6d the traces follow below):
 
 - **The red team is a model that obeys** (`tests/integration/pm-agent-red-team.test.ts`). It is a script on the wire
   (`tests/helpers/scripted-model.ts`, one for every module, taken out of the personas' suite), so the suite says what
