@@ -12,12 +12,14 @@
 import { useEffect } from 'react';
 import { useTenantContext } from '@/lib/tenant-context-provider';
 import { heldGrantedModulesOfKey, heldModulesKey } from '@/lib/modules/gate';
+import { isConfinedRole } from '@/lib/roles';
 import { setPaletteScope, getPaletteScope } from '@/lib/palette/palette-scope';
 import { legacyRecentsStorageKey } from '@/lib/palette/recents';
 
 export function PaletteScopeBridge() {
     const { tenantSlug, userId, modules, membershipRole } = useTenantContext();
-    const closed = membershipRole === 'PROJECT_GUEST';
+    // A person kept to pages of their own has no page of the workspace to go to (issue 6845).
+    const closed = membershipRole !== undefined && isConfinedRole(membershipRole);
     const held = heldModulesKey(modules);
 
     useEffect(() => {

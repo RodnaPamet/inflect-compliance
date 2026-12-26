@@ -19,7 +19,7 @@ export interface PaletteScope {
     readonly userId: string;
     /** The granted modules the workspace holds; recents under any other are hidden. */
     readonly heldModules: readonly GrantedModuleId[];
-    /** A guest of a project (module map, 8.4g): what the palette searches and opens is closed to them, so it does not open. */
+    /** Somebody kept to pages of their own (an External auditor, a Client, a guest of a project): what the palette searches and opens is closed to them, so it does not open. */
     readonly closed?: boolean;
 }
 
