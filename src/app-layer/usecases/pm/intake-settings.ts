@@ -46,7 +46,7 @@ export async function listProjectIntakeSettings(ctx: RequestContext): Promise<Pr
         ]);
         const emailBy = new Map(emails.map((e) => [e.projectId, e]));
         const intakeBy = new Map(intakes.map((i) => [i.projectId, i]));
-        const pendingBy = new Map(pending.map((p) => [p.projectId, p._count._all]));
+        const pendingBy = new Map(pending.map((p) => [p.projectId, p.count]));
         return projects.map((p) => ({
             projectId: p.id,
             projectName: p.name,
@@ -141,7 +141,7 @@ export async function setProjectIntake(ctx: RequestContext, projectId: string, i
             enabled: after.enabled,
             notifyUserIds: notify,
             recipientListId: listAfter,
-            pendingCount: pending?._count._all ?? 0,
+            pendingCount: pending?.count ?? 0,
             ...emailView(mailbox),
         };
     });

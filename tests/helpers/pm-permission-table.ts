@@ -362,6 +362,7 @@ const ROUTES_BY_KEY: Readonly<Record<string, readonly string[]>> = {
         'DELETE projects/[projectId]',
         'POST projects/[projectId]/archive',
         'POST projects/[projectId]/restore',
+        'GET projects/deleted',
     ],
     'pm_projects.create': [
         'GET project-templates',

@@ -42,7 +42,7 @@ import { createPage, deletePage } from '@/app-layer/usecases/pm/page';
 import { addPageComment } from '@/app-layer/usecases/pm/page-comment';
 import { storePageContent } from '@/app-layer/usecases/pm/page-content-store';
 import { watchPage } from '@/app-layer/usecases/pm/page-links';
-import { createProject } from '@/app-layer/usecases/pm/project';
+import { createProject, deleteProject } from '@/app-layer/usecases/pm/project';
 import { saveProjectAsTemplate } from '@/app-layer/usecases/pm/project-template';
 import { createRecipientList } from '@/app-layer/usecases/pm/recipient-list';
 import { setWorkItemRecurrence } from '@/app-layer/usecases/pm/recurrence';
@@ -194,6 +194,16 @@ export class PmCanaryWorld {
         await prisma.project.update({ where: { id: projectId }, data: { isPrivate: true } });
         // The open project has its people written too: they say nothing while it is open.
         await prisma.projectMember.createMany({ data: [projectId, this.open.projectId!].map((id) => ({ tenantId, projectId: id, userId: users.insider, addedById: users.owner })) });
+    }
+
+    /** A deleted project of each word, the marked one private with nobody in it (f5): what is listed as deleted is asked too. */
+    async withDeletedProjects(): Promise<void> {
+        const owner = this.as('owner');
+        for (const [say, keyPrefix, isPrivate] of [[plain, `${PLAIN_PREFIX}B`, false], [marked, `${MARK_PREFIX}B`, true]] as const) {
+            const { id } = await createProject(owner, { teamId: this.teamId, name: say('deleted project'), keyPrefix });
+            await this.prisma.project.update({ where: { id }, data: { isPrivate } });
+            await deleteProject(owner, id);
+        }
     }
 
     /** What belongs to the workspace or its team, named plainly: both projects' records hang from it. */

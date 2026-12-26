@@ -35443,7 +35443,7 @@
         "body": "Nothing in it is real work, so change whatever you like. It is there to show how projects, cycles, checklists and pages fit together.",
         "delete": "Delete the sample project",
         "deleteTitle": "Delete the sample project?",
-        "deleteBody": "Its work items, its checklist and its page go with it, and so does anything you added to it. It is erased for good after 30 days; until then it can be brought back only through the API.",
+        "deleteBody": "Its work items, its checklist and its page go with it, and so does anything you added to it. It can be brought back for 30 days, in the settings under Projects; then it is erased for good.",
         "deleted": "The sample project is deleted",
         "failed": "The sample project could not be deleted. Try again."
       },
@@ -36794,6 +36794,14 @@
           "deleted": "Team {name} deleted",
           "resource": "team",
           "resourcePlural": "teams",
+          "held": {
+            "byProjects": "{team} still has projects, and a project cannot be moved to another team. Delete them first: a deleted project keeps its team for {days} days, while it can be restored. Its projects: {projects}.",
+            "byDeleted": "{team} cannot be deleted yet: a deleted project keeps its team for {days} days, while it can be restored. Its projects: {projects}.",
+            "archived": "{name} (archived)",
+            "deleted": "{name} (deleted, can be restored until {date})",
+            "more": "{count} more",
+            "unseen": "{count, plural, one {# private project you cannot see} other {# private projects you cannot see}}"
+          },
           "estimateUnit": {
             "legend": "Estimates in",
             "OFF": "Off",
@@ -36961,7 +36969,28 @@
           "changeInitiative": "Change initiative",
           "changeInitiativeNamed": "Change initiative: {name}",
           "changeInitiativeTitle": "Initiative of {name}",
-          "initiativeSaved": "Initiative of {name} saved"
+          "initiativeSaved": "Initiative of {name} saved",
+          "deleteTitle": "Delete {name}?",
+          "deleteBody": "Its work items, pages, milestones, checklists and requests disappear for everybody at once, its forms close, and its rules and webhooks stop. Recorded time still counts. You can bring the project back for {days} days, under Deleted; then it is erased for good. Its key prefix is never used again.",
+          "deleteConfirm": "Delete project",
+          "deletedToast": "Project {name} deleted. It can be restored for {days} days.",
+          "deleted": {
+            "open": "Deleted",
+            "title": "Deleted projects",
+            "description": "Restoring a project brings back everything in it. {days} days after it was deleted, a project is erased for good.",
+            "truncated": "Showing the most recently deleted projects only.",
+            "back": "Back to projects",
+            "empty": "No deleted projects",
+            "col": {
+              "deletedAt": "Deleted",
+              "deletedBy": "Deleted by",
+              "until": "Restorable until"
+            },
+            "formerMember": "Former member",
+            "restore": "Restore",
+            "restoreNamed": "Restore {name}",
+            "restoredToast": "Project {name} restored"
+          }
         },
         "projectTemplates": {
           "title": "Project templates",
@@ -38789,6 +38818,8 @@
         },
         "description": "Requests waiting to become work: accept, decline, merge or snooze each one.",
         "projectTitle": "Intake: {project}",
+        "open": "Intake",
+        "newCount": "{count, plural, one {# new request} other {# new requests}}",
         "formsLink": "Forms",
         "loadFailed": "The requests could not be loaded.",
         "loadingAria": "Loading the requests",

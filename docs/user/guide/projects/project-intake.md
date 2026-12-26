@@ -8,7 +8,7 @@ This page shows the requests sent to one project, and nothing else. It works as 
 
 ## Where to find it
 
-Click the notification about a new request to the project. You can also type `/intake` after the address of the [project's page](project-detail.md).
+On the [project's page](project-detail.md), click **{{ui:modules.pm.intake.open}}**. The number beside it says how many requests are new. The notification about a new request leads here too.
 
 ## Who can use it
 
