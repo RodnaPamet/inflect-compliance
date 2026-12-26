@@ -5,14 +5,13 @@
  *
  * ═══ THE MODULE SEAM ═══
  *
- * `HOSTED_MANAGED_AGENTS_ACTIVE` is a source literal that stays `false` until
- * Step 6c. To prove the `true` branch, this file replaces the leaf module
- * that declares it (`jest.mock` of `managed-agents/hosted-activation`) with a
- * getter. Production cannot reach that seam: `jest.mock` exists only in the
+ * `HOSTED_MANAGED_AGENTS_ACTIVE` is a source literal, `true` since Step 6c.
+ * To prove both branches, this file replaces the leaf module that declares it
+ * (`jest.mock` of `managed-agents/hosted-activation`) with a getter. Production cannot reach that seam: `jest.mock` exists only in the
  * test runner, and `tests/guards/hosted-managed-agents-activation.test.ts`
  * holds that nothing in `src/` writes the constant. The FIRST describe reads
- * the getter through to the real module's value, so it asserts the shipped
- * state, and asserts that value is `false`.
+ * the real module's value and asserts it is `true`; the second sets the
+ * getter to `false`, the rollback's state.
  *
  * ═══ WHAT IS FAKED ═══
  *
@@ -104,15 +103,18 @@ beforeEach(() => {
     configureDeployment(true);
 });
 
-describe('with the constant at its shipped value, nothing resolves the hosted workspace', () => {
-    beforeEach(() => {
-        mockActivation.active = (
-            jest.requireActual('@/lib/agentic/managed-agents/hosted-activation') as { HOSTED_MANAGED_AGENTS_ACTIVE: boolean }
-        ).HOSTED_MANAGED_AGENTS_ACTIVE;
+describe('the shipped value', () => {
+    it('is true since Step 6c (the rollback sets it back to false)', () => {
+        expect(
+            (jest.requireActual('@/lib/agentic/managed-agents/hosted-activation') as { HOSTED_MANAGED_AGENTS_ACTIVE: boolean })
+                .HOSTED_MANAGED_AGENTS_ACTIVE,
+        ).toBe(true);
     });
+});
 
-    it('the shipped value is false', () => {
-        expect(mockActivation.active).toBe(false);
+describe('with the constant false (the rollback), nothing resolves the hosted workspace', () => {
+    beforeEach(() => {
+        mockActivation.active = false;
     });
 
     it('the factory refuses HOSTED_NOT_ACTIVE and reads neither deployment variable', () => {
