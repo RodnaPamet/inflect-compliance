@@ -98,6 +98,8 @@ export const COLUMNS_LEFT_OUT: Readonly<Record<string, Readonly<Record<string, s
         startRefusal: 'The state of a running session.',
     },
     ElectricalEquipment: { version: SAVES },
+    Firm: { nameHash: 'Keeps two firms from having one name. The name is there as text.' },
+    FirmMember: { firmId: PARENT, addedById: 'Who said it is in the audit trail.', createdAt: ORDER },
     Goal: { version: SAVES, deletedAt: 'A deleted goal is not in the export.', deletedByUserId: 'A deleted goal is not in the export.', deletionId: 'A deleted goal is not in the export.' },
     ImportedEntity: { importedVersion: 'Tells an import whether the record was changed since.', contentHash: 'Tells an import whether the source was changed since.', undoneAt: 'A record whose import was undone is not in the export.' },
     ImportedChange: { createdAt: 'When the import wrote it. `occurredAt` is when it happened.' },
