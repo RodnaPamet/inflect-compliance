@@ -24,7 +24,7 @@ A rule's action settings are encrypted as one document. Its name, its descriptio
 ## From a change to an execution
 
 1. **The event is written in the transaction of the change it describes**, to the module's outbox. A change and its event commit together or not at all.
-2. **Only where something listens**: a rule, or a [webhook](webhooks.md), that is On, the workspace's or the event's own project's. A workspace with neither writes no row.
+2. **Only where something listens**: a rule, or a [webhook](webhooks.md), that is On, the workspace's or the event's own project's; a [private project's](work-items.md#private-projects) events are heard by its own alone. A workspace with neither writes no row.
 3. **After the commit** `pm-automation-event-dispatch` handles it: webhooks first, then the rules, by priority and then age. At most 500 are read for one event and 100 run; the rest are recorded `LIMIT_REACHED`.
 4. **One execution is one row** for a rule and an event, written before the rule acts, so an event handled twice acts once. The outbox row is deleted when its rules have been asked. One whose handling fails ten times, or that is older than a day, is given up.
 5. **A Next rule** follows a success and **an Otherwise rule** follows conditions that failed, through `pm-automation-rule-chain-dispatch`, with the rule's delay.
