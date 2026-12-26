@@ -87,6 +87,7 @@ export function ProjectPeopleView({
                             <div className="min-w-0 space-y-tight">
                                 <p className="flex flex-wrap items-center gap-tight">
                                     <span className="font-medium wrap-anywhere">{nameOf(p)}</span>
+                                    {p.firm && <span className="text-content-muted wrap-anywhere">{p.firm}</span>}
                                     {p.userId === me && <span className="text-content-muted">{t('you')}</span>}
                                     {p.isOwner && <StatusBadge variant="neutral" icon={null} size="sm">{t('owner')}</StatusBadge>}
                                     {p.isAway && <StatusBadge variant="neutral" icon={null} size="sm">{t('away')}</StatusBadge>}
