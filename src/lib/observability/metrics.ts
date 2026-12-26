@@ -906,6 +906,8 @@ function getEntraRoleSync() {
  *                       would move an ADMIN off ADMIN while they carry a custom
  *                       role only an ADMIN may carry (2026-10-30); nothing was
  *                       written.
+ *   - `confined_role_held` — the member is an External auditor or a Client,
+ *                       whose role a mapping never changes; nothing was written.
  *   - `foreign_directory` — a sign-in from a Microsoft directory other than the
  *                       workspace's configured one, or with none configured;
  *                       no mapping applied, refused when the gate is on.
@@ -926,6 +928,7 @@ export function recordEntraRoleSync(attrs: {
         | 'no_mappings'
         | 'ambiguous_tie'
         | 'custom_role_held'
+        | 'confined_role_held'
         | 'role_not_in_edition'
         | 'foreign_directory'
         | 'domain_not_allowed'

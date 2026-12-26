@@ -20,20 +20,21 @@
 
 import { NextResponse, type NextRequest } from 'next/server';
 
-import { env } from '@/env';
 import { consumeEmailVerification } from '@/lib/auth/email-verification';
+import { signInBaseUrl } from '@/lib/auth/sign-in-origin';
 
-function redirectTo(status: 'verified' | 'invalid' | 'expired'): NextResponse {
-    const base = env.APP_URL ?? '';
-    const target = `${base}/login?verifyStatus=${status}`;
+// To the host the link was opened on, when it is a configured one: an
+// invitation being accepted lives in that host's cookies.
+function redirectTo(req: NextRequest, status: 'verified' | 'invalid' | 'expired'): NextResponse {
+    const target = `${signInBaseUrl(req)}/login?verifyStatus=${status}`;
     return NextResponse.redirect(target, { status: 302 });
 }
 
 export async function GET(req: NextRequest): Promise<NextResponse> {
     const token = req.nextUrl.searchParams.get('token') ?? '';
-    if (!token) return redirectTo('invalid');
+    if (!token) return redirectTo(req, 'invalid');
 
     const result = await consumeEmailVerification(token);
-    if (result.ok) return redirectTo('verified');
-    return redirectTo(result.reason === 'expired' ? 'expired' : 'invalid');
+    if (result.ok) return redirectTo(req, 'verified');
+    return redirectTo(req, result.reason === 'expired' ? 'expired' : 'invalid');
 }

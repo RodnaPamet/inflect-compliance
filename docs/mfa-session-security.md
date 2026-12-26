@@ -187,10 +187,12 @@ owed; without this, a stolen password could add a passkey and answer the
 challenge with it. While the primary workspace holds the session, only the
 primary's own set-up is open.
 
-Removing one's own takes the same proof, and under REQUIRED the last factor
-stays. A passkey is removed one at a time. An administrator's reset
-(`DELETE /security/mfa/enroll?userId=…`) removes the member's authenticator and
-every passkey they hold in the workspace.
+Removing one's own takes the same proof, and under REQUIRED, or for a Client
+whatever the policy, the last factor stays: the server answers 409
+`LAST_SECOND_FACTOR_STAYS` (`removeOwnSecondFactor`), counting the authenticator
+and every passkey, and two removals at once take turns. A passkey is removed one
+at a time. An administrator's reset (`DELETE /security/mfa/enroll?userId=…`)
+removes the member's authenticator and every passkey they hold in the workspace.
 
 ## Session Revocation
 
