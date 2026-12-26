@@ -305,6 +305,7 @@ check_schema() {
     fi
     same_on_both extensions "SELECT extname FROM pg_extension"
     same_on_both tables "$TABLES_SQL"
+    info "$(grep -c '^pm\.' "$WORK/restored" || true) of the copy's tables are the project module's"
     same_on_both "row security policies" "$POLICIES_SQL"
     same_on_both "tables with forced row security" "$FORCED_SQL"
     same_on_both "grants to app_user" "$GRANTS_SQL"
@@ -354,6 +355,30 @@ check_data() {
         pass "audit log: every row from before the backup is in the copy"
     else
         fail "audit log: rows from before the backup are missing from the copy"
+    fi
+}
+
+# The project module's records are in the backup too. Its tables are compared by
+# name with all the others; here each of them that says when a row was made, and
+# in the live database holds one from before the backup, must hold one in the
+# copy. Not counted, because an import gives comments the dates they had
+# elsewhere, so the live table can hold more old rows than the backup did.
+check_module() {
+    local cutoff lost sql
+    cutoff="$(date -u -d "@$((DUMP_EPOCH - 600))" '+%Y-%m-%d %H:%M:%S')"
+    sql="SELECT c.relname || CASE WHEN (xpath('//held/text()', query_to_xml(format(
+   'SELECT EXISTS (SELECT 1 FROM pm.%I WHERE \"createdAt\" < %L) AS held', c.relname, '${cutoff}'), false, false, '')))[1]::text = 'true' THEN ' held' ELSE ' empty' END
+ FROM pg_class c JOIN pg_attribute a ON a.attrelid = c.oid AND a.attname = 'createdAt' WHERE c.relnamespace = to_regnamespace('pm') AND c.relkind = 'r'"
+    live <<< "$sql" | sort >"$WORK/live" || die "could not read the live project module"
+    restored <<< "$sql" | sort >"$WORK/restored" || { fail "project module: could not read the copy's records"; return 0; }
+    lost="$(comm -12 <(sed -n 's/ held$//p' "$WORK/live") <(sed -n 's/ empty$//p' "$WORK/restored"))"
+    if [ -n "$lost" ]; then
+        fail "project module: $(wc -l <<< "$lost") of its tables hold rows from before the backup, and none in the copy"
+        head -n 5 <<< "$lost" | sed 's/^/      pm./'
+    elif grep -q ' held$' "$WORK/live"; then
+        pass "project module: the $(grep -c ' held$' "$WORK/live") of its tables that held rows before the backup hold rows in the copy"
+    else
+        info "project module: no table of it holds a row from before the backup, so its records were not compared"
     fi
 }
 
@@ -423,6 +448,7 @@ drill() {
     restore_backup
     check_isolation
     check_data
+    check_module
     check_encryption
     check_schema
     cleanup
@@ -468,6 +494,7 @@ continuous() {
         <<< "ALTER DATABASE \"${LIVE_DB}\" RENAME TO restored" || die "the restored cluster does not hold the live database"
     check_isolation
     check_data
+    check_module
     check_encryption
     check_files
     check_schema
