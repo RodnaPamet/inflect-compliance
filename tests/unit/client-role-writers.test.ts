@@ -91,17 +91,13 @@ const NAMING_FILES: Readonly<Record<string, string>> = {
     'src/app-layer/usecases/evidence-requestee-eligibility.ts': 'mayAnswerEvidenceRequest: a Client may be asked a request, and in an audit firm workspace only a Client (2b, 3d); reads only',
     'src/app-layer/usecases/access-review.ts': 'a campaign never MODIFIES it (submission and close)',
     'src/app-layer/notifications/evidence-request.ts': 'mayHearOfEvidenceRequest: a Client hears of a request it was asked, and of no other; reads only',
-    'src/app-layer/usecases/evidence-request-bells.ts': 'refuses a Client its own request bell (4Uk); reads only',
     'src/app-layer/notifications/digest-dispatcher.ts': 'resolveRecipients: the firm’s digests are never sent to a Client (4UH); reads only',
     'src/app-layer/notifications/client-links.ts': 'readClientUserIds: which bell recipients are Clients, to link them to the client page (3e); reads only',
-    'src/app-layer/usecases/policy.ts': 'whom a new policy version asks to acknowledge it: a Client is left out; reads only',
     'src/app-layer/usecases/comments.ts': 'a comment bell reaches the Clients a request is asked of (3e); reads only',
     'src/app-layer/usecases/audit-evidence-requests.ts': 'emailOpenedRequests sends a Client to its own request list, emailReturnedRequest emails the Clients asked (3e); reads only',
     'src/app-layer/usecases/client-weekly-summary.ts': 'a Client\u2019s own Monday summary switch reads its own CLIENT membership (3e part 2); reads only',
     'src/app-layer/jobs/client-request-digest.ts': 'the Monday summary goes to ACTIVE Clients only (3e part 2); reads only',
     'src/app-layer/jobs/evidence-request-due-notification.ts': 'the due email goes to the Clients asked (3e part 2); reads only',
-    'src/app-layer/usecases/agent-365-messages.ts': 'a Teams or Outlook message from it starts no run (ROLES_THAT_RUN_NO_AGENT); reads only',
-    'src/app-layer/usecases/erp/close/runs.ts': 'a Client is never given a close’s tasks (P18.2); reads only',
     'src/app/t/[tenantSlug]/(app)/admin/rbac/page.tsx': 'an all-false column in the permission matrix (audit edition only)',
     'src/app/t/[tenantSlug]/(app)/admin/members/page.tsx': 'a badge tone; no role editor on its row',
     'src/app-layer/usecases/client-people.ts': 'the Client people section: lists Clients and changes a level, never the role (2c)',
@@ -109,8 +105,6 @@ const NAMING_FILES: Readonly<Record<string, string>> = {
     'src/app/api/t/[tenantSlug]/admin/_lib/create-invite-handler.ts': 'the email’s English role label',
     'src/lib/email/invite-email.ts': 'the role the invitation email words',
     'src/lib/auth/workspace-mfa.ts': 'effectiveMfaPolicy: a Client always owes an MFA code (2d); reads only',
-    'src/app-layer/usecases/scim-users.ts': 'findOrganizationTie: a Client membership elsewhere in the organization ties nobody to this workspace; reads only',
-    'src/lib/server/module-grants.server.ts': 'seatHolderMembership: a Client’s membership keeps no module seat (P12.1c); reads only',
 };
 
 /**

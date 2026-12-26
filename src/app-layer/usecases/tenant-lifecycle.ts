@@ -289,6 +289,13 @@ export async function transferTenantOwnership(
             'Use the invite flow to add them first, then transfer ownership.',
         );
     }
+    // A guest of a project (module map, 8.4f) is a person of another company: the
+    // workspace is not handed to them, nor their membership moved into another role.
+    if (newMembership.role === 'PROJECT_GUEST') {
+        throw new ConflictError('A project guest cannot be made the owner of a workspace. Remove their membership and invite them first.', {
+            reason: 'PROJECT_GUEST_MEMBERSHIP_STAYS_A_GUEST',
+        });
+    }
     if (newMembership.customRoleId && !mayCarryCustomRole('OWNER')) {
         throw new ConflictError(builtInScopeRoleMessage('OWNER', 'promote'), {
             reason: BUILT_IN_SCOPE_REFUSAL,
