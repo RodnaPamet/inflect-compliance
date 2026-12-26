@@ -42,6 +42,7 @@ import { createProject } from '@/app-layer/usecases/pm/project';
 import { createTeam } from '@/app-layer/usecases/pm/team';
 import { createWorkItem } from '@/app-layer/usecases/pm/work-item';
 import { listWorkItemTypes } from '@/app-layer/usecases/pm/work-item-type';
+import { toolMounted } from '@/lib/mcp/mount-gated-tools';
 import { MCP_MODULE_PERSON_TOOL_NAMES, MCP_MODULE_PROPOSE_TOOL_NAMES, MCP_OWN_RECORD_TOOL_NAMES, MCP_MODULE_READ_TOOL_NAMES, MCP_TOOL_NAMES, moduleOfMcpTool } from '@/lib/mcp/tool-catalogue';
 import { hashForLookup } from '@/lib/security/encryption';
 import { getTenantServerContext } from '@/lib/server/tenant-context.server';
@@ -290,7 +291,7 @@ describeFn('who has the assistant, and what it reaches for them', () => {
             process.env.ANTHROPIC_API_KEY = 'test-only';
             const { tools } = await turn(await ctxOf(who, tenant), []);
             const proposes = who === 'editor' || who === 'owner';
-            expect(tools).toEqual([...PM_READS, ...(proposes ? MCP_MODULE_PROPOSE_TOOL_NAMES.PM : [])].sort());
+            expect(tools).toEqual([...PM_READS, ...(proposes ? MCP_MODULE_PROPOSE_TOOL_NAMES.PM.filter(toolMounted) : [])].sort());
         });
 
         it.each(ALONE_PEOPLE)('%s in %s reaches no compliance record by calling a tool nobody offered', async (who, tenant) => {

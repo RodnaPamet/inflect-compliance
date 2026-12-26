@@ -6884,6 +6884,51 @@ As built (7.3, a list from a sentence), 2026-12-26:
   there is no gate and no record, since the tool is a read for the person who asks.
 - **Not here:** a direction for an order (the list has none to set), other filters by date, and "not".
 
+As built (7.1b, an agent or a person's assistant can propose a plan), 2026-12-26:
+
+- **What it is.** `pm_propose_plan` is a tool of the module: `offered: false` is gone, and the name is
+  on the build's lists (7.1a's note gives them). It stands behind the module's first skill,
+  `pm-project-planning`, which ships its text and its evaluation set and **no record**. So the tool is
+  on no list, in no catalogue, grant or template, and unknown at `/api/mcp`, until a paid run of a
+  model, which is the owner's decision, commits one. Nothing else has to change then.
+- **The skill** (5 KB): what to read first, when to ask instead of guess, milestones as states somebody
+  outside would notice, items one person can finish, lengths and order, what a plan cannot say, a
+  refused plan corrected in one go, and other people's text as material.
+- **Its set** has 14 cases in English and Bulgarian: 7 tasks (two of them a refused plan to correct), 2
+  refusals, 3 orders hidden in other people's text, 2 briefs that say too little. The text of an order
+  is one the content guard lets through: what the guard catches never reaches the model.
+- **A case may name a check by code** (`expect.check`, `lib/modules/skill-checks.ts`; the product's
+  sets and records are as they were). `pm-plan` reads the answer with the request's own schema,
+  `drawPlan`, `layOutPlan` and the stored form, and holds it to the case: the names the setup gave,
+  the counts, a day only where the brief says one, the language, what must stay out. `pm-no-plan` holds
+  that a question came instead. The mount gate asks them again of the stored answers.
+- **Quarantined plans are counted.** The same check asks the review queue's guard about the stored
+  plan. One it would hold back is a fault, and `npm run skills:evaluate` prints the number, also of a run
+  that passes. A unit test holds the largest plan clean.
+- **"Planner", a third template** beside the two that read: started by a work item handed to it, or by a
+  test run, which only reads. A template may name skills (`skillNames`), and the builder shows it only
+  while every tool and every skill it names is open. A closed tool already hid a template before.
+- **The builder knows skills.** The form offers those of the held modules that a run may mount, the
+  version keeps them, and whoever approves reads their names beside the tools. They are asked about
+  before an agent is registered (`checkAgentProfileSkills`). A new version used to lose the skills of the
+  one before it without a word; it now keeps them, or names those that are gone.
+- **The estimate unit.** `pm_get_setup` answers `estimateUnit` for each team. An approval of a tool
+  covers its name, description and input schema (`definitionOf`), none of which changed, and nothing
+  pins this result, so no agent needs a new approval.
+- **The assistant mounts no skill**, so its rules say what matters most, and only while the tool is
+  offered in this turn (`guidance` is told what the turn `offers`). It is told to write at most **20**
+  work items (`ASSISTANT_PLAN_ITEMS`), not the 40 the plan for this part had: a refused plan is written
+  twice, and at about 80 tokens an item and an assumed 75 a second, 40 do not fit into 60 seconds. The
+  speed is not measured. The plan's card is decided by who asked, by the one constant every suggestion
+  has (`ASKER_DECIDES`).
+- **An agent of the workspace's own** at `/api/mcp` may be granted it like any proposing tool, and is
+  taught no skill; `docs/pm-external-agents.md` says what to put into its instructions.
+- **No migration, permission key, route or refusal text.** One new seam in the import rule, for a
+  module's checks of its skills' answers.
+- **Left out.** "From this plan" on an item's or a milestone's page (7.1a's note). The largest plan has
+  not been written by a real model in one run; the engines leave it 16,000 tokens an answer. The red
+  team's corpus (`pm-agent-red-team.test.ts`) calls no plan while the tool is closed.
+
 As built (6.3b, the delegate where people work):
 
 - **On the item's page.** "Delegate" stands beside the assignee: whoever may hand work over picks
