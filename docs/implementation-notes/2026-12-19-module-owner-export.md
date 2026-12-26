@@ -80,3 +80,11 @@ module.
   Every page writes one audit row with the counts, never a row's content.
 - **No purge.** Nothing is deleted when a window closes; the records stay,
   unreachable, until a purge decision is made.
+
+## Later
+
+- 2026-12-26 (Islestone module 8.3a): PM declares an exporter too, `inflect-pm-export/1`
+  (`src/lib/modules/pm/exports.ts`), so `MODULE_EXPORT_NOT_OFFERED` is gone. A module that
+  is not sold by the module has no term, so its grant alone decides. An exporter may wait
+  for a switch of its own (`ModuleExporter.isOpen`, PM's `PM_WORKSPACE_EXPORT`); closed, it
+  answers `MODULE_EXPORT_NOT_RELEASED`.

@@ -301,9 +301,19 @@ describe('while the organization holds CRM', () => {
         }
     });
 
-    it('answers why not for a module that is not sold by the module, or not released here', async () => {
+    it('answers why not for a module whose exports wait for a switch, was not granted, or is not released here', async () => {
         const owner = await ctxOf('owner');
-        expect(await readModuleExportStatus(owner, 'pm')).toEqual({ module: 'PM', open: false, reason: 'MODULE_EXPORT_NOT_OFFERED' });
+        const saved = process.env.PM_WORKSPACE_EXPORT;
+        delete process.env.PM_WORKSPACE_EXPORT;
+        try {
+            expect(await readModuleExportStatus(owner, 'pm')).toEqual({ module: 'PM', open: false, reason: 'MODULE_EXPORT_NOT_RELEASED' });
+            // The switch opens nothing by itself: the module's own release and grant are asked too.
+            process.env.PM_WORKSPACE_EXPORT = '1';
+            expect(await readModuleExportStatus(owner, 'pm')).toMatchObject({ module: 'PM', open: false });
+        } finally {
+            if (saved === undefined) delete process.env.PM_WORKSPACE_EXPORT;
+            else process.env.PM_WORKSPACE_EXPORT = saved;
+        }
         expect(await readModuleExportStatus(owner, 'erp')).toEqual({ module: 'ERP', open: false, reason: 'MODULE_EXPORT_NOT_RELEASED' });
     });
 });
