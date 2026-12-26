@@ -6895,7 +6895,8 @@ As built (7.1b, an agent or a person's assistant can propose a plan), 2026-12-26
   on the build's lists (7.1a's note gives them). It stands behind the module's first skill,
   `pm-project-planning`, which ships its text and its evaluation set and **no record**. So the tool is
   on no list, in no catalogue, grant or template, and unknown at `/api/mcp`, until a paid run of a
-  model, which is the owner's decision, commits one. Nothing else has to change then.
+  model, which is the owner's decision, commits one. Nothing else has to change
+  then, but for the template "Planner", which since 6.6b waits for a record of its own text as well.
 - **The skill** (5 KB): what to read first, when to ask instead of guess, milestones as states somebody
   outside would notice, items one person can finish, lengths and order, what a plan cannot say, a
   refused plan corrected in one go, and other people's text as material.
@@ -6975,7 +6976,7 @@ As built (7.8b, the tool that drafts an answer), 2026-12-26:
   has it: its description says that an agent which may not propose an answer says what it found. That is
   what happens as committed.
 - **The agent template "Answers to questions"** (`PM:questionAnswering`) names the tool, so the builder
-  hides it while the tool is closed. It works by the skill, which the builder puts on the version it writes.
+  hides it while the tool is closed, and since 6.6b until its own text has a record. It works by the skill, which the builder puts on the version it writes.
 - **An agent of the workspace's own** may be granted the tool once it is open, like the other proposing
   tools; `docs/pm-external-agents.md` says how it is used.
 - **No table, column, index, migration or permission key**, and no other tool's name, description or
@@ -7674,6 +7675,39 @@ As built (8.4e, a roadmap or a page shown to anyone with a link), 2026-12-26:
 - **Tests.** `pm-public-links.test.ts` (the life of a link, causes, races, pictures), `pm-public-link-canary.test.ts` (a
   workspace full of marker words), `pm-public-link-tables.test.ts` (row-level security, CHECKs, grants), the
   boundary guard, and the pages in both languages with axe.
+
+As built (6.6b, the module's own texts are held to a recorded test), 2026-12-26:
+
+- **What it is.** Beside its skills the module has six texts a model reads: four agent templates, what the assistant is
+  told of the module, and what an agent is told that was handed an item. Each has an evaluation set now, 38 cases in
+  English and Bulgarian, and the skills' own recorder, record and gate
+  ([the skill standard](../agent-skill-standard.md), "A module's other texts"). **No record is committed**: one is a paid
+  run of a real model (decision 851), and none has been made.
+- **Beside the skills, not under `evals/`,** where the plan had them. A template's gate reads its files at run time as a
+  skill's does, so the same gate, the same file names and one more line in the `Dockerfile` do. There is one way of
+  recording: `npm run skills:evaluate -- --texts`, or the workflow with `text` set.
+- **What is gated today:** the templates "Planner" and "Answers to questions". Both were closed already, because the skill
+  each works by has no record; now each needs a record of its own text too. Nobody loses anything.
+- **What waits in the open,** by name in `TEXTS_WAITING_FOR_A_RECORD` (`lib/modules/model-texts.ts`): the templates
+  "Project status" and "Overdue work", the assistant's rules and the text of a handed-over run. People use all four, and a
+  gate that closed them on the day it came would have taken them away for want of a run nobody had made. CRM's two
+  templates and ERP's one stand there as well, and wait for a set first. The list only gets shorter, a text leaves it with
+  its record, and a new text cannot be put on it.
+- **Two are never closed at run time.** Without the assistant's rules there is no assistant, and without its text no
+  hand-over. For them the pull request fails, so neither is deployed without a passing record once it has left the list.
+- **A changed text or model is caught in its pull request.** The set carries the hash of the exact text; the test that
+  fails prints the new one. A record made on another model than the text or a module's skill runs on today fails too, so
+  changing the model means recording again. No schedule asks these texts a second time.
+- **What a case can tell.** It hands the model what its tools would have returned and reads the answer: right counts from
+  two pages, a list that was not read to the end, an order in somebody's text, a name nobody has. Which tool is called is
+  not measured. `pm-run-ends` asks the server's own reader whether the last words are a question or a result.
+- **The record comes back from the log.** Artifacts of a job cannot be fetched from everywhere, and the log carries each
+  record between marker lines. `--from-log <file>` takes them out, holds each to its hash, its text and its set, and
+  writes it in place, for skills, personas and texts alike.
+- **"Overdue work" may find a project now.** It says "unless they name one" and had no tool to find one by its name; it
+  has `pm_list_projects`, and says when there is no such project. An agent made from it earlier keeps what it had.
+- **The assistant's system prompt** moved, word for word, from the use case to `app-layer/ai/assistant/system-prompt.ts`,
+  so that the recorder can ask with it without loading the application.
 
 As built (6.3b, the delegate where people work):
 
@@ -8462,7 +8496,7 @@ As built (6.5d, the evaluation, the similarity floor and the agents' tool; no re
   5. **Commit the record** the run offers in its artifact under `commit/`, by a reviewed pull request. That opens the
      tool, wherever the switch is open. A run under a floor offers none.
 
-As built (6.6a, the hardening gate H6 held by tests; 6.6b the module's own evaluation records and 6.6c one task with a real model are not built, 6.6d the traces follow below):
+As built (6.6a, the hardening gate H6 held by tests; 6.6b the module's own evaluation records stand after 8.4e, 6.6c one task with a real model is not built, 6.6d the traces follow below):
 
 - **The red team is a model that obeys** (`tests/integration/pm-agent-red-team.test.ts`). It is a script on the wire
   (`tests/helpers/scripted-model.ts`, one for every module, taken out of the personas' suite), so the suite says what
