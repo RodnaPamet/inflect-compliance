@@ -9,6 +9,11 @@
  * is told that it changed none. The database holds the rest (one live session
  * per item, an ended one frozen, entries written once).
  *
+ * A session whose agent runs here (6.3c) waits on one run at a time, by the id
+ * the module gave its request (`runRequestId`). Every move about a run names
+ * that id in its `where` too, so a start, a refusal or a result that comes late
+ * or twice changes nothing.
+ *
  * Lock order: the item's row first, then its session, because the item's
  * trigger ends the session in that order. Nothing here takes the item's row
  * while it holds a session's.
@@ -17,7 +22,8 @@ import type { DelegateEntryKind, DelegateInvocation, DelegateSessionStatus, Pris
 
 import type { RequestContext } from '@/app-layer/types';
 import type { PrismaTx } from '@/lib/db-context';
-import { LIVE_DELEGATE_STATUSES, type DelegateEndReason } from '@/lib/pm/delegate/types';
+import type { ModuleRunRefusal } from '@/lib/modules/agent-run-types';
+import { LIVE_DELEGATE_STATUSES, type DelegateEndReason, type LiveDelegateStatus } from '@/lib/pm/delegate/types';
 import { recordNotice } from '@/lib/pm/live/collector';
 
 import { itemPartNotices } from './work-item-notices';
@@ -35,6 +41,10 @@ const sessionSelect = {
     endedAt: true,
     endReason: true,
     endedByUserId: true,
+    runsHere: true,
+    runRequestId: true,
+    runGivenSeq: true,
+    startRefusal: true,
 } satisfies Prisma.DelegateSessionSelect;
 
 export type DelegateSessionRow = Prisma.DelegateSessionGetPayload<{ select: typeof sessionSelect }>;
@@ -52,12 +62,28 @@ export interface DelegateEnding {
     endReason: DelegateEndReason;
     /** The person, for `ENDED_BY_PERSON` alone. */
     endedByUserId?: string;
+    /** Why its run did not start, for `NOT_STARTED` alone (6.3c). The session waits on no run then. */
+    startRefusal?: Exclude<ModuleRunRefusal, 'BUSY'>;
 }
+
+/** What names one session's row and the item whose page hears of it. */
+type SessionRef = Pick<DelegateSessionRow, 'id' | 'workItemId'>;
 
 export class DelegateRepository {
     /** The item's live session, or null. */
     static async liveOfItem(db: PrismaTx, ctx: RequestContext, workItemId: string): Promise<DelegateSessionRow | null> {
         return db.delegateSession.findFirst({ where: { tenantId: ctx.tenantId, workItemId, status: LIVE }, select: sessionSelect });
+    }
+
+    /** Where the live session of each of these items stands (a page of a list, 6.3b); an item without one is absent. */
+    static async liveStatusOfItems(db: PrismaTx, ctx: RequestContext, workItemIds: readonly string[]): Promise<Map<string, LiveDelegateStatus>> {
+        const rows = await db.delegateSession.findMany({
+            where: { tenantId: ctx.tenantId, workItemId: { in: [...workItemIds] }, status: LIVE },
+            // One live session per item, by the partial unique index.
+            take: workItemIds.length,
+            select: { workItemId: true, status: true },
+        });
+        return new Map(rows.map((r) => [r.workItemId, r.status as LiveDelegateStatus]));
     }
 
     /** The item's sessions, newest first. */
@@ -70,15 +96,15 @@ export class DelegateRepository {
         });
     }
 
-    /** One of the agent's own sessions, live or ended. */
+    /** One of the sessions the agent works from elsewhere, live or ended. One that runs here is no key's to read or write (6.3c). */
     static async ofAgent(db: PrismaTx, ctx: RequestContext, agentId: string, id: string): Promise<DelegateSessionRow | null> {
-        return db.delegateSession.findFirst({ where: { id, tenantId: ctx.tenantId, agentId }, select: sessionSelect });
+        return db.delegateSession.findFirst({ where: { id, tenantId: ctx.tenantId, agentId, runsHere: false }, select: sessionSelect });
     }
 
-    /** What the agent holds now, the longest held first. */
+    /** What the agent holds now to work on from elsewhere, the longest held first. */
     static async liveOfAgent(db: PrismaTx, ctx: RequestContext, agentId: string, take: number): Promise<DelegateSessionRow[]> {
         return db.delegateSession.findMany({
-            where: { tenantId: ctx.tenantId, agentId, endedAt: null },
+            where: { tenantId: ctx.tenantId, agentId, endedAt: null, runsHere: false },
             orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
             take,
             select: sessionSelect,
@@ -96,9 +122,9 @@ export class DelegateRepository {
     }
 
     /** A new session, waiting for its agent. The item already names the agent (the insert is refused otherwise). */
-    static async start(db: PrismaTx, ctx: RequestContext, input: { workItemId: string; agentId: string; invocation: DelegateInvocation }): Promise<DelegateSessionRow> {
+    static async start(db: PrismaTx, ctx: RequestContext, input: { workItemId: string; agentId: string; invocation: DelegateInvocation; runsHere: boolean }): Promise<DelegateSessionRow> {
         const row = await db.delegateSession.create({
-            data: { tenantId: ctx.tenantId, workItemId: input.workItemId, agentId: input.agentId, invocation: input.invocation, startedByUserId: ctx.userId },
+            data: { tenantId: ctx.tenantId, ...input, startedByUserId: ctx.userId },
             select: sessionSelect,
         });
         recordNotice(db, ctx.tenantId, ...itemPartNotices('delegate', [input.workItemId]));
@@ -109,7 +135,7 @@ export class DelegateRepository {
      * The agent's sign of life: a session handed over is picked up by it, one
      * that works or waits goes on. False when the session has ended.
      */
-    static async sign(db: PrismaTx, ctx: RequestContext, session: Pick<DelegateSessionRow, 'id' | 'workItemId'>, now: Date): Promise<boolean> {
+    static async sign(db: PrismaTx, ctx: RequestContext, session: SessionRef, now: Date): Promise<boolean> {
         const picked = await db.delegateSession.updateMany({
             where: { id: session.id, tenantId: ctx.tenantId, status: 'PENDING' },
             data: { status: 'ACTIVE', pickedUpAt: now, lastSignAt: now },
@@ -133,7 +159,7 @@ export class DelegateRepository {
     static async addEntry(
         db: PrismaTx,
         ctx: RequestContext,
-        session: Pick<DelegateSessionRow, 'id' | 'workItemId'>,
+        session: SessionRef,
         entry: { kind: DelegateEntryKind; text: string; authorUserId?: string; proposalId?: string },
         status?: 'ACTIVE' | 'AWAITING_INPUT',
     ): Promise<DelegateEntryRow | null> {
@@ -159,26 +185,58 @@ export class DelegateRepository {
         return row;
     }
 
+    /** What a run proposed (6.3c), an ACTION each, in order. Nothing is written when the session has ended. */
+    static async addActions(db: PrismaTx, ctx: RequestContext, session: SessionRef, actions: ReadonlyArray<{ text: string; proposalId: string }>): Promise<void> {
+        if (actions.length === 0) return;
+        const [taken] = await db.delegateSession.updateManyAndReturn({
+            where: { id: session.id, tenantId: ctx.tenantId, status: LIVE },
+            data: { lastSeq: { increment: actions.length } },
+            select: { lastSeq: true },
+        });
+        if (!taken) return;
+        const before = taken.lastSeq - actions.length;
+        await db.delegateEntry.createMany({
+            data: actions.map(({ text, proposalId }, i) => ({ tenantId: ctx.tenantId, sessionId: session.id, seq: before + i + 1, kind: 'ACTION' as const, entryText: text, proposalId })),
+        });
+        recordNotice(db, ctx.tenantId, ...itemPartNotices('delegate', [session.workItemId]));
+    }
+
     /** A person's word to the agent. It answers a question the session waits on, so the session works again. */
-    static async addPrompt(db: PrismaTx, ctx: RequestContext, session: Pick<DelegateSessionRow, 'id' | 'workItemId'>, prompt: { text: string; authorUserId: string }): Promise<DelegateEntryRow | null> {
+    static async addPrompt(db: PrismaTx, ctx: RequestContext, session: SessionRef, prompt: { text: string; authorUserId: string }): Promise<DelegateEntryRow | null> {
         const row = await this.addEntry(db, ctx, session, { kind: 'PROMPT', ...prompt });
         // The entry's update holds the session's row, so no question slips in between.
         if (row) await db.delegateSession.updateMany({ where: { id: session.id, tenantId: ctx.tenantId, status: 'AWAITING_INPUT' }, data: { status: 'ACTIVE' } });
         return row;
     }
 
-    /** End a live session. False when it had ended already. `silentSince` ends it only while the agent has given no sign since. */
+    /**
+     * End a live session. False when it had ended already. `only` ends it just
+     * while it stands so: the agent has given no sign since, or (6.3c) it still
+     * waits on that run.
+     */
     static async end(
         db: PrismaTx,
         ctx: RequestContext,
-        session: Pick<DelegateSessionRow, 'id' | 'workItemId'>,
+        session: SessionRef,
         ending: DelegateEnding,
         now: Date,
-        only: { status?: DelegateSessionStatus; lastSignAt?: Date | null } = {},
+        only: { status?: DelegateSessionStatus; lastSignAt?: Date | null; runRequestId?: string } = {},
     ): Promise<boolean> {
         const ended = await db.delegateSession.updateMany({
-            where: { id: session.id, tenantId: ctx.tenantId, status: only.status ?? LIVE, ...(only.lastSignAt !== undefined ? { lastSignAt: only.lastSignAt } : {}) },
-            data: { status: ending.status, endReason: ending.endReason, endedAt: now, endedByUserId: ending.endedByUserId ?? null },
+            where: {
+                id: session.id,
+                tenantId: ctx.tenantId,
+                status: only.status ?? LIVE,
+                ...(only.lastSignAt !== undefined ? { lastSignAt: only.lastSignAt } : {}),
+                ...(only.runRequestId !== undefined ? { runRequestId: only.runRequestId } : {}),
+            },
+            data: {
+                status: ending.status,
+                endReason: ending.endReason,
+                endedAt: now,
+                endedByUserId: ending.endedByUserId ?? null,
+                ...(ending.startRefusal ? { startRefusal: ending.startRefusal, runRequestId: null } : {}),
+            },
         });
         if (ended.count > 0) recordNotice(db, ctx.tenantId, ...itemPartNotices('delegate', [session.workItemId]));
         return ended.count > 0;
@@ -193,6 +251,95 @@ export class DelegateRepository {
         });
         if (ended.length > 0) recordNotice(db, ctx.tenantId, ...itemPartNotices('delegate', ended.map((s) => s.workItemId)));
         return ended.length;
+    }
+
+    // ─── The runs of a session whose agent runs here (6.3c) ───────────────
+
+    /**
+     * Make the session wait on a new run, given its entries up to `givenSeq`.
+     * False while it waits on one already; a run refused because the house was
+     * full is none, so what a person writes meanwhile goes into a new one.
+     */
+    static async askRun(db: PrismaTx, ctx: RequestContext, session: SessionRef, run: { requestId: string; givenSeq: number }): Promise<boolean> {
+        const asked = await db.delegateSession.updateMany({
+            where: { id: session.id, tenantId: ctx.tenantId, runsHere: true, status: LIVE, OR: [{ runRequestId: null }, { startRefusal: 'BUSY' }] },
+            data: { runRequestId: run.requestId, runGivenSeq: run.givenSeq, startRefusal: null },
+        });
+        return asked.count === 1;
+    }
+
+    /**
+     * The live session that waits on this run, about to be started; null when it
+     * waits on it no longer. An earlier refusal is cleared by the same write, so
+     * a person who writes from here on finds a run under way and starts no second.
+     */
+    static async takeRun(db: PrismaTx, ctx: RequestContext, sessionId: string, requestId: string): Promise<DelegateSessionRow | null> {
+        const [row] = await db.delegateSession.updateManyAndReturn({
+            where: { id: sessionId, tenantId: ctx.tenantId, runRequestId: requestId, status: LIVE },
+            data: { startRefusal: null },
+            select: sessionSelect,
+        });
+        return row ?? null;
+    }
+
+    /** Its run started: the session is picked up by its first, and every one is a sign of life. False when it waits on this run no longer. */
+    static async runStarted(db: PrismaTx, ctx: RequestContext, session: SessionRef, requestId: string, now: Date): Promise<boolean> {
+        const of = { id: session.id, tenantId: ctx.tenantId, runRequestId: requestId };
+        const first = await db.delegateSession.updateMany({ where: { ...of, status: 'PENDING' }, data: { status: 'ACTIVE', pickedUpAt: now, lastSignAt: now } });
+        const next = first.count === 1 ? first : await db.delegateSession.updateMany({ where: { ...of, status: 'ACTIVE' }, data: { lastSignAt: now } });
+        if (next.count === 1) recordNotice(db, ctx.tenantId, ...itemPartNotices('delegate', [session.workItemId]));
+        return next.count === 1;
+    }
+
+    /** The house was full: the session goes on waiting, and says so, until the job asks again. */
+    static async runBusy(db: PrismaTx, ctx: RequestContext, session: SessionRef, requestId: string): Promise<void> {
+        const waits = await db.delegateSession.updateMany({ where: { id: session.id, tenantId: ctx.tenantId, runRequestId: requestId, status: LIVE }, data: { startRefusal: 'BUSY' } });
+        if (waits.count === 1) recordNotice(db, ctx.tenantId, ...itemPartNotices('delegate', [session.workItemId]));
+    }
+
+    /** Take the end of a session's run, once: the live session that waited on it and waits on none now, or null. Its row is held from here on. */
+    static async runEnded(db: PrismaTx, ctx: RequestContext, sessionId: string, requestId: string): Promise<DelegateSessionRow | null> {
+        const [row] = await db.delegateSession.updateManyAndReturn({
+            where: { id: sessionId, tenantId: ctx.tenantId, runRequestId: requestId, status: LIVE },
+            data: { runRequestId: null, startRefusal: null },
+            select: sessionSelect,
+        });
+        if (!row) return null;
+        recordNotice(db, ctx.tenantId, ...itemPartNotices('delegate', [row.workItemId]));
+        return row;
+    }
+
+    /** Ended sessions whose run has not been told to stop (the partial index `DelegateSession_run_to_stop`), or the one named. */
+    static async runsToStop(db: PrismaTx, ctx: RequestContext, page: { sessionId?: string; take: number }): Promise<Array<{ id: string; runRequestId: string }>> {
+        const rows = await db.delegateSession.findMany({
+            where: { tenantId: ctx.tenantId, endedAt: { not: null }, runRequestId: { not: null }, ...(page.sessionId ? { id: page.sessionId } : {}) },
+            orderBy: { id: 'asc' },
+            take: page.take,
+            select: { id: true, runRequestId: true },
+        });
+        return rows.flatMap(({ id, runRequestId }) => (runRequestId ? [{ id, runRequestId }] : []));
+    }
+
+    /** These ended sessions' runs are stopped or over, so the sessions keep their requests no longer: the one change an ended session takes. */
+    static async letGoOfRuns(db: PrismaTx, ctx: RequestContext, runs: ReadonlyArray<{ id: string; runRequestId: string }>): Promise<void> {
+        await db.delegateSession.updateMany({
+            where: { tenantId: ctx.tenantId, id: { in: runs.map((r) => r.id) }, runRequestId: { in: runs.map((r) => r.runRequestId) }, endedAt: { not: null } },
+            data: { runRequestId: null },
+        });
+    }
+
+    /** What a run is given: the newest message a person wrote, and the last `take` entries, the newest first; none past what it was asked with. */
+    static async writtenForRun(db: PrismaTx, ctx: RequestContext, session: Pick<DelegateSessionRow, 'id' | 'runGivenSeq'>, take: number): Promise<{ message: DelegateEntryRow | null; entries: DelegateEntryRow[] }> {
+        const given = { tenantId: ctx.tenantId, sessionId: session.id, seq: { lte: session.runGivenSeq } };
+        const entries = await db.delegateEntry.findMany({ where: given, orderBy: { seq: 'desc' }, take, select: entrySelect });
+        const message = entries.find((e) => e.kind === 'PROMPT') ?? (await db.delegateEntry.findFirst({ where: { ...given, kind: 'PROMPT' }, orderBy: { seq: 'desc' }, select: entrySelect }));
+        return { message, entries };
+    }
+
+    /** Whether a person wrote something the session's last run was not given. */
+    static async personWroteSince(db: PrismaTx, ctx: RequestContext, session: Pick<DelegateSessionRow, 'id' | 'runGivenSeq'>): Promise<boolean> {
+        const row = await db.delegateEntry.findFirst({ where: { tenantId: ctx.tenantId, sessionId: session.id, seq: { gt: session.runGivenSeq }, kind: 'PROMPT' }, select: { id: true } });
+        return row !== null;
     }
 
     /** The last `take` entries of each session, each session's in order. */

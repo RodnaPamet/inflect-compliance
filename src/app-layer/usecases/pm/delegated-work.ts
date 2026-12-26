@@ -7,6 +7,8 @@
  *   - Only an agent calls these, and it reaches its own sessions alone. It sees
  *     the item as its key does (`visibleProjects`), so a session on an item its
  *     key may not see is counted and never shown.
+ *   - A session whose agent runs here (6.3c) is not a key's: these tools neither
+ *     list it nor take it. Its runs are `./delegate-runs.ts`.
  *   - Its own record is all it writes: the entries of its session, and with them
  *     the session's state. Everything else an agent wants is a proposal
  *     (`./agent-proposals.ts`), so no key that writes is needed or asked.
@@ -16,28 +18,28 @@
  *     secret (everybody who sees the item reads it), encrypted, and never in an
  *     audit entry, a notification or a log.
  *
- * `sweepDelegateSessions` is the job's part: it ends what an agent let fall
- * silent and what a stopped agent still holds.
+ * `sweepDelegateSessions` is the job's part, for both kinds: it ends what an
+ * agent let fall silent and what a stopped agent still holds, starts the runs
+ * that waited and stops those whose session has ended.
  */
 import { scanEgress } from '@/app-layer/ai/guard/egress-scanner';
-import { resolveMemberContext } from '@/app-layer/context-system';
-import { logEvent } from '@/app-layer/events/audit';
 import { visibleProjects } from '@/app-layer/policies/pm/project-visibility';
-import { assertCanReadWorkItems, mayDelegateWorkItems } from '@/app-layer/policies/pm/work-item';
+import { assertCanReadWorkItems } from '@/app-layer/policies/pm/work-item';
 import { DelegateRepository, type DelegateEnding, type DelegateSessionRow } from '@/app-layer/repositories/pm/DelegateRepository';
 import { WorkItemRepository } from '@/app-layer/repositories/pm/WorkItemRepository';
 import type { RequestContext } from '@/app-layer/types';
 import { isProposalOfAgent, readModuleAgents } from '@/app-layer/usecases/module-agents';
-import type { PrismaTx } from '@/lib/db-context';
 import { badRequest, ConflictError, forbidden, notFound } from '@/lib/errors/types';
 import { runInPmContext, runInPmReadContext } from '@/lib/pm/db-context';
 import { DELEGATE_LIMITS, DELEGATE_SILENCE, isLiveDelegateStatus, type AgentEntryKind } from '@/lib/pm/delegate/types';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 
 import { getAgentWorkItem } from './agent-reads';
+import { ringDelegateQuestion } from './bells';
+import { stopEndedRuns, tendDelegateRuns } from './delegate-runs';
+import { followAgentEnd, starterContext } from './delegate-shared';
 import { dateOnly, keyOf, loadVisibleItem } from './work-item-shared';
 
-const JOB = 'pm-delegate-session-sweep';
 const MINUTE = 60_000;
 
 /** The agent acting, or a refusal: a person's session and an integration's key hold no session. */
@@ -76,23 +78,6 @@ export async function listDelegatedWork(ctx: RequestContext) {
     });
 }
 
-/** Whether whoever handed the item over still may (their membership and role as they are now). */
-async function starterStands(tenantId: string, userId: string): Promise<boolean> {
-    const starter = await resolveMemberContext({ tenantId, userId, job: JOB });
-    return starter !== null && mayDelegateWorkItems(starter);
-}
-
-async function auditAgentEnd(db: PrismaTx, ctx: RequestContext, session: DelegateSessionRow, ending: DelegateEnding) {
-    await logEvent(db, ctx, {
-        action: 'WORK_ITEM_DELEGATE_SESSION_ENDED',
-        entityType: 'WorkItem',
-        entityId: session.workItemId,
-        details: 'An agent session on a work item ended',
-        detailsJson: { category: 'entity_lifecycle', entityName: 'WorkItem', operation: 'updated', changedFields: ['delegateSession'] },
-        metadata: { delegateAgentId: session.agentId, delegateSessionId: session.id, status: ending.status, endReason: ending.endReason },
-    });
-}
-
 /**
  * One session, with the item and every entry shown: what was asked, what was
  * answered. Reading it picks the work up, and is a sign of life, so an agent
@@ -112,13 +97,13 @@ export async function getDelegatedWork(ctx: RequestContext, sessionId: string) {
     const over = (s: Pick<DelegateSessionRow, 'id' | 'status' | 'endReason' | 'endedAt'>) => ({ sessionId: s.id, status: s.status, endReason: s.endReason, endedAt: s.endedAt });
     if (!isLiveDelegateStatus(seen.status)) return over(seen);
 
-    const stands = seen.status !== 'PENDING' || (await starterStands(ctx.tenantId, seen.startedByUserId));
+    const stands = seen.status !== 'PENDING' || (await starterContext(ctx.tenantId, seen.startedByUserId)) !== null;
     const session = await runInPmContext(ctx, async (db) => {
         const now = new Date();
         if (stands) await DelegateRepository.sign(db, ctx, seen, now);
         else {
             const ending: DelegateEnding = { status: 'ERROR', endReason: 'STARTER_NOT_AUTHORISED' };
-            if (await DelegateRepository.end(db, ctx, seen, ending, now)) await auditAgentEnd(db, ctx, seen, ending);
+            if (await DelegateRepository.end(db, ctx, seen, ending, now)) await followAgentEnd(db, ctx, seen, ending);
         }
         const current = await DelegateRepository.ofAgent(db, ctx, agentId, sessionId);
         if (!current) throw unknownSession();
@@ -185,9 +170,11 @@ export async function reportDelegatedWork(ctx: RequestContext, input: { sessionI
         if (!(await DelegateRepository.sign(db, ctx, session, now))) throw await lost();
         const entry = await DelegateRepository.addEntry(db, ctx, session, { kind: input.kind, text, proposalId: input.proposalId }, input.kind === 'QUESTION' ? 'AWAITING_INPUT' : undefined);
         if (!entry) throw await lost();
+        // One that waits already has been told of: an agent rings again only after somebody wrote to it.
+        if (input.kind === 'QUESTION' && session.status !== 'AWAITING_INPUT') ringDelegateQuestion(db, ctx, session, entry.seq);
         if (ending) {
             await DelegateRepository.end(db, ctx, session, ending, now);
-            await auditAgentEnd(db, ctx, session, ending);
+            await followAgentEnd(db, ctx, session, ending);
         }
         const current = await DelegateRepository.ofAgent(db, ctx, agentId, session.id);
         return { sessionId: session.id, status: current?.status ?? session.status, seq: entry.seq };
@@ -197,11 +184,12 @@ export async function reportDelegatedWork(ctx: RequestContext, input: { sessionI
 /** Sessions one page of the sweep reads. */
 const SWEEP_PAGE = 200;
 
-/** Why a live session should end now, or null. */
+/** Why a live session should end now, or null. A run here has the engine's own bounds, so silence ends only a session worked on from elsewhere. */
 function dueEnding(s: DelegateSessionRow, standing: 'READY' | 'STOPPED' | 'NOT_ACTIVE' | undefined, starterMay: boolean, now: Date): DelegateEnding | null {
     if (standing === undefined || standing === 'NOT_ACTIVE') return { status: 'ERROR', endReason: 'AGENT_NOT_ACTIVE' };
     if (standing === 'STOPPED') return { status: 'ERROR', endReason: 'KILLED' };
     if (!starterMay) return { status: 'ERROR', endReason: 'STARTER_NOT_AUTHORISED' };
+    if (s.runsHere) return null;
     if (s.status === 'PENDING' && s.createdAt.getTime() < now.getTime() - DELEGATE_SILENCE.pickUpMinutes * MINUTE) return { status: 'STALE', endReason: 'NOT_PICKED_UP' };
     if (s.status === 'ACTIVE' && (s.lastSignAt ?? s.createdAt).getTime() < now.getTime() - DELEGATE_SILENCE.silentMinutes * MINUTE) return { status: 'STALE', endReason: 'SILENT' };
     return null;
@@ -212,6 +200,9 @@ function dueEnding(s: DelegateSessionRow, standing: 'READY' | 'STOPPED' | 'NOT_A
  * active, or whose starter may no longer hand work over. It walks every live
  * session, a page at a time, each page in a transaction of its own. A question
  * waits for a person as long as it takes.
+ *
+ * Of the sessions whose agent runs here it starts what waits to be started, and
+ * last it stops the runs of those that have ended, this turn's among them.
  */
 export async function sweepDelegateSessions(ctx: RequestContext, now: Date = new Date()): Promise<{ checked: number; ended: number }> {
     let afterId: string | null = null;
@@ -225,7 +216,7 @@ export async function sweepDelegateSessions(ctx: RequestContext, now: Date = new
         });
         if (page.length === 0) break;
         for (const { startedByUserId } of page) {
-            if (!starters.has(startedByUserId)) starters.set(startedByUserId, await starterStands(ctx.tenantId, startedByUserId));
+            if (!starters.has(startedByUserId)) starters.set(startedByUserId, (await starterContext(ctx.tenantId, startedByUserId)) !== null);
         }
         const due = page.flatMap((s) => {
             const ending = dueEnding(s, agents.get(s.agentId)?.standing, starters.get(s.startedByUserId) === true, now);
@@ -238,15 +229,17 @@ export async function sweepDelegateSessions(ctx: RequestContext, now: Date = new
                     // A sign of life since the page was read keeps a silent session alive.
                     const only = ending.status === 'STALE' ? { status: session.status, lastSignAt: session.lastSignAt } : {};
                     if (!(await DelegateRepository.end(db, ctx, session, ending, now, only))) continue;
-                    await auditAgentEnd(db, ctx, session, ending);
+                    await followAgentEnd(db, ctx, session, ending);
                     count += 1;
                 }
                 return count;
             });
         }
+        ended += await tendDelegateRuns(ctx, page.filter((s) => s.runsHere && !due.some((d) => d.session.id === s.id)), now);
         checked += page.length;
         afterId = page[page.length - 1].id;
         if (page.length < SWEEP_PAGE) break;
     }
+    await stopEndedRuns(ctx);
     return { checked, ended };
 }

@@ -14,7 +14,8 @@
  * required one is marked, and an open item lists what it lacks. The marked
  * answer (A10c) is pinned under the description, and the review steps (A13d)
  * follow it; while a round is open the item waits on its reviewers, so the
- * waiting-on picker steps aside.
+ * waiting-on picker steps aside. An item may be handed to an agent, which stands
+ * beside the assignee; its sessions follow the answer (6.3b).
  *
  * Every field write is optimistic, versioned (`If-Match`) and rolled back on
  * refusal; a delete leaves every view at once and is sent when the undo window
@@ -33,7 +34,6 @@ import { DatePicker } from '@/components/ui/date-picker/date-picker';
 import { parseYMD, toYMD } from '@/components/ui/date-picker/date-utils';
 import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
-import { RequiredMarker } from '@/components/ui/required-marker';
 import { TextLink } from '@/components/ui/text-link';
 import { ToggleGroup } from '@/components/ui/toggle-group';
 import { useGuardedPush } from '@/lib/nav/use-guarded-push';
@@ -59,6 +59,8 @@ import { AncestryBreadcrumb } from './detail/AncestryBreadcrumb';
 import { PinnedAnswer, useMarkAnswer } from './detail/AnswerControls';
 import { ActivityPanel, CommentsPanel, LinksPanel, RelationsPanel, WatchersPanel } from './detail/collab-panels';
 import { draftBasis, followDraft, type DraftBase } from './detail/draft-basis';
+import { DelegateProperty } from './detail/DelegateProperty';
+import { PropertyRow } from './detail/PropertyRow';
 import { RepeatControl } from './detail/RepeatControl';
 import { SubItemsPanel } from './detail/SubItemsPanel';
 import { AssigneePicker, CyclePicker, GoalPicker, LabelsPicker, MilestonePicker, PriorityPicker, StatePicker, TypePicker, WaitingOnPicker } from './pickers';
@@ -69,6 +71,8 @@ const WorkItemChecklistRecords = dynamic(() => import('@/components/pm/checklist
 const MentionedInPages = dynamic(() => import('./detail/page-panels').then((m) => m.MentionedInPages), { ssr: false });
 const ImportedChanges = dynamic(() => import('./detail/imported-changes').then((m) => m.ImportedChanges), { ssr: false });
 const AttachmentsPanel = dynamic(() => import('./attachments/AttachmentsPanel').then((m) => m.AttachmentsPanel), { ssr: false });
+/** The agent's sessions on the item (6.3b); nothing where there never was one. */
+const LazyDelegatePanel = dynamic(() => import('./detail/DelegatePanel').then((m) => m.DelegatePanel), { ssr: false });
 const LazyReviewSteps = dynamic(() => import('./detail/ReviewSteps').then((m) => m.ReviewSteps), {
     ssr: false,
     loading: () => <Skeleton className="h-20 w-full" />,
@@ -91,31 +95,6 @@ export interface WorkItemDetailProps {
     onDeleted?: () => void;
     /** The page's back affordance (the sheet has its own close). */
     back?: EntityDetailLayoutProps['back'];
-}
-
-function PropertyRow({ label, htmlFor, required, children }: { label: string; htmlFor?: string; required?: string; children: ReactNode }) {
-    // `required` is the screen-reader word for a field the type requires (A10b).
-    const text = required ? (
-        <>
-            {label}
-            <RequiredMarker />
-            <span className="sr-only"> ({required})</span>
-        </>
-    ) : (
-        label
-    );
-    return (
-        <div className="grid grid-cols-[7rem_1fr] items-center gap-tight">
-            {htmlFor ? (
-                <label htmlFor={htmlFor} className="text-xs text-content-muted">
-                    {text}
-                </label>
-            ) : (
-                <span className="text-xs text-content-muted">{text}</span>
-            )}
-            <div className="min-w-0">{children}</div>
-        </div>
-    );
 }
 
 export function WorkItemDetail({ workItemId, variant, onOpenItem, onDeleted, back }: WorkItemDetailProps) {
@@ -244,6 +223,7 @@ export function WorkItemDetail({ workItemId, variant, onOpenItem, onDeleted, bac
                     <AssigneePicker id={`pm-assignee-${item.id}`} value={item.assigneeId} disabled={!can.assign || archived} onChange={(assigneeId) => void mutations.assign(row, assigneeId)} />
                 </PropertyRow>
             )}
+            <DelegateProperty item={item} />
             {/* A10a: whom the open item waits on; a closed one waits on nobody. */}
             {offers('waitingOn') && (
                 <PropertyRow label={t('fields.waitingOn')} htmlFor={isClosed || reviewWaitingOn ? undefined : `pm-waiting-on-${item.id}`} required={isClosed ? undefined : requiredMark('waitingOn')}>
@@ -387,6 +367,7 @@ export function WorkItemDetail({ workItemId, variant, onOpenItem, onDeleted, bac
                             </section>
                         )}
                         <PinnedAnswer item={item} row={row} canEdit={mayEdit} />
+                        <LazyDelegatePanel item={item} />
                         {can.files && <AttachmentsPanel workItemId={item.id} />}
                         <LazyReviewSteps workItemId={item.id} projectId={item.projectId} viewerId={viewerId} />
                         <WorkItemChecklistRecords workItemId={item.id} project={archived ? null : (config.projectById.get(item.projectId) ?? null)} />

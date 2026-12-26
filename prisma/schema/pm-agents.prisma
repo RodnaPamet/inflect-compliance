@@ -93,6 +93,24 @@ model DelegateSession {
   endReason       String?
   /// The person who ended it; NULL when the agent, the item or a job did.
   endedByUserId   String?
+  /// 6.3b: since when it waits for an answer, by the first question nobody has
+  /// answered; set exactly while it is AWAITING_INPUT (the trigger
+  /// `delegate_session_waits_since`, and a CHECK).
+  waitsSince      DateTime?
+  /// 6.3c: whether the agent runs here, on the Platform's engine; set when the
+  /// session starts and never changed. The four columns below are such a
+  /// session's alone (CHECKs in SQL).
+  runsHere        Boolean               @default(false)
+  /// The run it asked the Platform for and still waits on, by the id the module
+  /// gave the request; no FK, the Platform's table. One at a time. Kept by a
+  /// session that ended before its run did, until the run was told to stop.
+  runRequestId    String?
+  /// The number of the last entry that run was given: a person's entry past it
+  /// starts the next one.
+  runGivenSeq     Int                   @default(0)
+  /// Why the run did not start, from a closed list (a CHECK): what ended the
+  /// session (`NOT_STARTED`), or BUSY, after which the job asks again.
+  startRefusal    String?
 
   tenant   Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   workItem WorkItem        @relation(fields: [workItemId, tenantId], references: [id, tenantId], onDelete: Cascade)
@@ -102,7 +120,9 @@ model DelegateSession {
   /// An item's sessions, newest first.
   @@index([tenantId, workItemId, createdAt])
   /// What an agent holds, and what the job walks. Both read live rows only, by
-  /// the partial indexes in SQL (`DelegateSession_live_item`, `DelegateSession_live_agent`).
+  /// the partial indexes in SQL (`DelegateSession_live_item`, `DelegateSession_live_agent`);
+  /// so do the open questions, the oldest first (`DelegateSession_awaiting`, 6.3b),
+  /// and the ended sessions whose run is still to be stopped (`DelegateSession_run_to_stop`, 6.3c).
   @@schema("pm")
 }
 

@@ -578,6 +578,14 @@ jobs:
 
       - name: Run ESLint
         run: npm run lint
+        env:
+          # One process on this runner, so it may use more than the workflow's
+          # 8192. `no-floating-promises` reads types, and the program it reads
+          # them from grows with every phase: measured 2026-12-25, 5.7 GB once
+          # loaded and 7.6 GB kept from two thirds of the way on. At 8192 that
+          # passed on a pull request and ended with exit 134 in the merge queue
+          # an hour later. docs/implementation-notes/2026-12-25-lint-heap.md
+          NODE_OPTIONS: "--max-old-space-size=12288"
 
       # License gate — fails the build if a production dependency ever ships
       # a network-copyleft or non-compete license (AGPL / SSPL / BUSL /

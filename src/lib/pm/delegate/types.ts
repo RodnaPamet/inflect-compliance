@@ -7,6 +7,7 @@
  * in an agent session, asks there, and changes the item only by a proposal
  * somebody approves.
  */
+import type { ModuleRunRefusal, ModuleRunState } from '@/lib/modules/agent-run-types';
 
 /** Where an agent session stands. The last three have ended. */
 export const DELEGATE_SESSION_STATUSES = ['PENDING', 'ACTIVE', 'AWAITING_INPUT', 'COMPLETE', 'ERROR', 'STALE'] as const;
@@ -14,6 +15,7 @@ export type DelegateSessionStatusName = (typeof DELEGATE_SESSION_STATUSES)[numbe
 
 /** A session holds its item while it is one of these (the partial unique index `DelegateSession_live_item`). */
 export const LIVE_DELEGATE_STATUSES = ['PENDING', 'ACTIVE', 'AWAITING_INPUT'] as const satisfies readonly DelegateSessionStatusName[];
+export type LiveDelegateStatus = (typeof LIVE_DELEGATE_STATUSES)[number];
 
 export function isLiveDelegateStatus(status: DelegateSessionStatusName): boolean {
     return (LIVE_DELEGATE_STATUSES as readonly string[]).includes(status);
@@ -22,7 +24,8 @@ export function isLiveDelegateStatus(status: DelegateSessionStatusName): boolean
 /** Why a session ended, by the status it ended in (the CHECK `DelegateSession_end_reason`). */
 export const DELEGATE_END_REASONS = {
     COMPLETE: ['FINISHED', 'ENDED_BY_PERSON', 'DELEGATE_CHANGED', 'ASSIGNEE_CHANGED', 'ASSIGNEE_REMOVED', 'ITEM_CLOSED', 'ITEM_DELETED'],
-    ERROR: ['AGENT_FAILED', 'KILLED', 'AGENT_NOT_ACTIVE', 'STARTER_NOT_AUTHORISED'],
+    /** The last four are of an agent that runs here (6.3c). */
+    ERROR: ['AGENT_FAILED', 'KILLED', 'AGENT_NOT_ACTIVE', 'STARTER_NOT_AUTHORISED', 'NOT_STARTED', 'RUN_FAILED', 'RUN_STOPPED', 'ANSWER_WITHHELD'],
     STALE: ['NOT_PICKED_UP', 'SILENT'],
 } as const;
 export type DelegateEndReason = (typeof DELEGATE_END_REASONS)[keyof typeof DELEGATE_END_REASONS][number];
@@ -45,6 +48,12 @@ export const DELEGATE_LIMITS = {
     entriesShown: 100,
     /** An agent's live sessions one read of its tool carries. */
     heldShown: 50,
+    /**
+     * Characters of a person's message to an agent that runs here (6.3c): with
+     * what every run is told, it always fits whole in the engine's own bound
+     * (`./run-text.ts`, `MODULE_RUN_TEXT_MAX`).
+     */
+    runPrompt: 3000,
 } as const;
 
 /**
@@ -54,6 +63,9 @@ export const DELEGATE_LIMITS = {
  */
 export const DELEGATE_TOOL_NAMES = ['pm_list_delegated_work', 'pm_get_delegated_work', 'pm_report_delegated_work'] as const;
 
+/** The tool an agent that runs here must have in its version (6.3c): it is told the item's key and reads the rest itself. */
+export const DELEGATE_RUN_TOOL_NAMES = ['pm_get_work_item'] as const;
+
 /** The scope an agent's key needs to be handed an item. */
 export const DELEGATE_KEY_SCOPE = 'pm_work_items:read';
 
@@ -61,9 +73,12 @@ export const DELEGATE_KEY_SCOPE = 'pm_work_items:read';
  * How long an agent may stay silent (the module map's 6.3, the owner's third
  * choice; these are what it recommends). One that runs elsewhere looks for work
  * when it looks, since nothing calls it, so it has a day to pick an item up. A
- * question waits without an end.
+ * question waits without an end. An agent that runs here (6.3c) is not measured
+ * by these two, since its run has the engine's own bounds; `untoldMinutes` is
+ * how long after its run was last seen at work a session waits for the result of
+ * one that has ended, which is longer than the Platform tries to bring it.
  */
-export const DELEGATE_SILENCE = { pickUpMinutes: 24 * 60, silentMinutes: 30 } as const;
+export const DELEGATE_SILENCE = { pickUpMinutes: 24 * 60, silentMinutes: 30, untoldMinutes: 48 * 60 } as const;
 
 /** An agent a person may hand work to, as the picker lists it. */
 export interface DelegateOption {
@@ -71,6 +86,24 @@ export interface DelegateOption {
     name: string;
     /** The person who answers for the agent itself. */
     ownerUserId: string;
+    /** Whether handing it an item starts it here (6.3c); one that runs elsewhere looks for its work itself. */
+    runsHere: boolean;
+}
+
+/** An item's agent as a list shows it (6.3b): on every list row and on the item's own read. */
+export interface DelegateGlance {
+    agentId: string;
+    /** `null` once the agent has left the register. */
+    name: string | null;
+    /** Where its live session stands; `null` when none is live. */
+    status: LiveDelegateStatus | null;
+}
+
+/** An agent that items the reader sees name, as the lists' filter offers it (`GET pm/delegates/in-use`, 6.3b). */
+export interface DelegateInUse {
+    id: string;
+    /** `null` once the agent has left the register. */
+    name: string | null;
 }
 
 export interface DelegateEntryDto {
@@ -100,6 +133,12 @@ export interface DelegateSessionDto {
     entries: DelegateEntryDto[];
     /** Entries before those shown. */
     earlierEntries: number;
+    /** Whether the agent runs here (6.3c): what a person writes starts its next run. */
+    runsHere: boolean;
+    /** Its run that has not ended: where it stands, and its id for whoever may open agent runs. */
+    run: { id: string | null; state: Exclude<ModuleRunState, 'ENDED'> } | null;
+    /** Why its run could not start: what ended the session (`NOT_STARTED`), or `BUSY` while it waits for a place. */
+    startRefusal: ModuleRunRefusal | null;
 }
 
 /** What the item's page reads (`GET …/work-items/:id/delegate`). */

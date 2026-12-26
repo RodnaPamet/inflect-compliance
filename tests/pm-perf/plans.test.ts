@@ -59,10 +59,12 @@ import { ReviewRepository } from '@/app-layer/repositories/pm/ReviewRepository';
 import { TimeEntryRepository } from '@/app-layer/repositories/pm/TimeEntryRepository';
 import { listSortSpec, WorkItemRepository, type WorkItemFilters } from '@/app-layer/repositories/pm/WorkItemRepository';
 import { INBOX_COUNT_CAP } from '@/lib/modules/pm/inbox';
+import { DelegateRepository } from '@/app-layer/repositories/pm/DelegateRepository';
 import { SEARCH_MATCH_CAP, SearchVectorRepository } from '@/app-layer/repositories/pm/SearchVectorRepository';
 import { WorkItemRelationRepository } from '@/app-layer/repositories/pm/WorkItemRelationRepository';
 import { WorkloadRepository } from '@/app-layer/repositories/pm/WorkloadRepository';
 import { WorkItemTransitionRepository, type RecordScope } from '@/app-layer/repositories/pm/WorkItemTransitionRepository';
+import { MODULE_AGENTS_MAX } from '@/app-layer/usecases/module-agents';
 import { getAnalyticsCounts, getDurations, getFlow, getThroughput } from '@/app-layer/usecases/pm/analytics';
 import { getForecast, type ForecastQuery } from '@/app-layer/usecases/pm/analytics-forecast';
 import { syncWindow } from '@/app-layer/usecases/pm/calendar-sync-run';
@@ -336,6 +338,20 @@ const RUNNERS: Record<string, Runner> = {
     'detail: the ancestry (one statement)': async (db, c) => WorkItemRepository.ancestry(db, c, await visibleProjects(c, db), w.leafId),
     'milestone delete: its items': (db, c) => WorkItemRepository.idsInMilestoneIncludingDeleted(db, c, w.milestoneId, 5_001),
     'list: workspace, waiting on a person': (db, c) => list({ waitingOnId: w.heavyUserId, stateCategory: open })(db, c),
+    "list: workspace, an agent's items": async (db, c) => list({ delegate: (await WorkItemRepository.delegateIdsInUse(db, c, await visibleProjects(c, db), 1))[0], stateCategory: open })(db, c),
+    'list: the agents in use': async (db, c) => WorkItemRepository.delegateIdsInUse(db, c, await visibleProjects(c, db), MODULE_AGENTS_MAX),
+    'my work: an agent asks you': async (db, c) => {
+        const { rows } = await WorkItemRepository.listByQuestion(db, c, await visibleProjects(c, db), { agentAsks: 'me', stateCategory: open }, { limit: 50 });
+        // The seed's owner has questions waiting (`scripts/pm-seed-scale/delegates.ts`): an empty page would check no plan.
+        expect(rows.length).toBeGreaterThan(0);
+        return rows;
+    },
+    'agent: the sessions it holds': async (db, c) => {
+        const [agentId] = await WorkItemRepository.delegateIdsInUse(db, c, await visibleProjects(c, db), 1);
+        return DelegateRepository.liveOfAgent(db, c, agentId!, 51);
+    },
+    'job: the live agent sessions': (db, c) => DelegateRepository.livePage(db, c, { afterId: null, take: 200 }),
+    'job: the runs to stop': (db, c) => DelegateRepository.runsToStop(db, c, { take: 200 }),
     'templates: open items of a project': async (db, c) => WorkItemRepository.openItemsForTemplate(db, c, await visibleProjects(c, db), w.projectId, null, 200),
     "cycles: the burn-up's items and rows": async (db, c) => {
         const ids = await WorkItemTransitionRepository.itemIdsEverInCycle(db, c, w.cycleId);

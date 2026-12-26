@@ -1,10 +1,10 @@
 /**
  * Who hears about a change in the PM module (Islestone module A12b to A12e;
  * Islestone's emitters in `work-item-shared.ts`, `intake-request.ts`,
- * `intake-jobs.ts` and `attachment-effects.ts`, same licensor).
+ * `intake-jobs.ts` and `attachment-effects.ts`, same licensor; an agent session's (6.3b) are this module's own).
  *
  * A usecase says what happened, inside its transaction and next to its audit
- * entry (`ringAssigned`, `ringWaitingOn`, `ringDue`, `ringMentioned`, `ringCommentNotPosted`, `ringReview…`,
+ * entry (`ringAssigned`, `ringWaitingOn`, `ringDue`, `ringMentioned`, `ringCommentNotPosted`, `ringReview…`, `ringDelegate…`,
  * `ringWatchers`, `ringPageMentioned`, `ringPageCommented`, `ringIntakeReceived`, `ringIntakeWoken`, `ringTimesheet…`, `ringTimeOffChanged`, `ringCalendarChangeNotApplied`, `ringFileHeld`, `ringSignOffs`, `tellRecordCompleted`, `ringRuleHeld`, `ringLimitReached`, `ringWebhookHeld`, `ringChatConnectionStopped`, `ringChatChannelStopped`). Nothing is written there: the
  * bells of one transaction are gathered and written together after it
  * commits, in a transaction of their own, so a rolled-back change rings
@@ -21,10 +21,12 @@
  * nobody is left to answer (A13a), which waits on its owners to act. The morning's
  * run reminds the same way of items due (`remindDue`) and of reviews due
  * (`remindReviewsDue`), and Monday's of a week not submitted (`remindToSubmit`).
+ * An agent acts under its key's maker, who did nothing: what it asks or finishes
+ * rings that person like any other.
  *
  * Each person's own choice, under the workspace's settings, is asked by the
  * writer (A12e). An assignment, "waiting on", a mention, a review asked of
- * somebody and an item returned are also emailed, in the same transaction as
+ * somebody, an item returned and an agent session's bells are also emailed, in the same transaction as
  * their bells, to whoever takes that type at once (`mailPmNotices`); a choice
  * of the digest leaves the bell to it. A watcher who asked to hear of comments
  * hears one as itself, in place of "watched work item updated", in the bell, by
@@ -45,6 +47,7 @@ import { resolveListRecipients } from '@/app-layer/notifications/pm/recipient-li
 import { resolveTenantSlugForLinks, tenantPageLink } from '@/app-layer/notifications/tenant-link';
 import { resolveProjectVisibility } from '@/app-layer/policies/pm/project-visibility';
 import { ChecklistRecordRepository, type SignOffFacts } from '@/app-layer/repositories/pm/ChecklistRecordRepository';
+import type { DelegateSessionRow } from '@/app-layer/repositories/pm/DelegateRepository';
 import { FileRepository } from '@/app-layer/repositories/pm/FileRepository';
 import { IntakeRepository } from '@/app-layer/repositories/pm/IntakeRepository';
 import { PageRepository } from '@/app-layer/repositories/pm/PageRepository';
@@ -57,15 +60,18 @@ import { WorkItemRepository, type DueReminderRow } from '@/app-layer/repositorie
 import { WorkItemWatcherRepository } from '@/app-layer/repositories/pm/WorkItemCollabRepository';
 import { isPersonContext } from '@/app-layer/request-context-kind';
 import type { RequestContext } from '@/app-layer/types';
+import { readModuleAgents } from '@/app-layer/usecases/module-agents';
 import { env } from '@/env';
 import type { AutomationRuleHold } from '@prisma/client';
 import type { PrismaTx } from '@/lib/db-context';
 import type { PmPermissionSet } from '@/lib/modules/pm/contract/roles';
-import { A_WORK_ITEM, SOMEBODY, checklistRecordLabel, watchPhrase, type PmBellKind } from '@/lib/modules/pm/notification-sentences';
+import { A_WORK_ITEM, PM_BELLS, SOMEBODY, checklistRecordLabel, watchPhrase, type PmBellKind } from '@/lib/modules/pm/notification-sentences';
+import { fillSentence } from '@/lib/notifications/sentence-template';
 import { recordLabel } from '@/lib/notifications/stock-notifications';
 import { logger } from '@/lib/observability/logger';
 import { todayClock } from '@/lib/pm/clock';
 import { runInPmContext } from '@/lib/pm/db-context';
+import type { DelegateEndReason } from '@/lib/pm/delegate/types';
 import { intakePath } from '@/lib/pm/intake/paths';
 import { deferAfterCommit } from '@/lib/pm/live/collector';
 import { TIMESHEET_LIMITS } from '@/lib/pm/time/timesheets';
@@ -89,8 +95,50 @@ interface ReviewEvent {
     params: Readonly<Record<string, string>>;
 }
 
+/** What a bell reads of an agent session. */
+type DelegateSessionRef = Pick<DelegateSessionRow, 'id' | 'workItemId' | 'agentId' | 'startedByUserId'>;
+
+/**
+ * What an agent session's end is told as, by its reason. Null rings nobody: the
+ * item's own change ended it, by the hand of somebody who knows.
+ */
+const DELEGATE_ENDS = {
+    FINISHED: 'PM_DELEGATE_ENDED_FINISHED',
+    AGENT_FAILED: 'PM_DELEGATE_ENDED_FAILED',
+    NOT_PICKED_UP: 'PM_DELEGATE_ENDED_SILENT',
+    SILENT: 'PM_DELEGATE_ENDED_SILENT',
+    KILLED: 'PM_DELEGATE_ENDED_STOPPED',
+    AGENT_NOT_ACTIVE: 'PM_DELEGATE_ENDED_STOPPED',
+    STARTER_NOT_AUTHORISED: 'PM_DELEGATE_ENDED_STARTER',
+    // 6.3c, an agent that runs here. A run somebody stopped is an agent that was stopped; the item's page says which.
+    NOT_STARTED: 'PM_DELEGATE_ENDED_FAILED',
+    RUN_FAILED: 'PM_DELEGATE_ENDED_FAILED',
+    ANSWER_WITHHELD: 'PM_DELEGATE_ENDED_FAILED',
+    RUN_STOPPED: 'PM_DELEGATE_ENDED_STOPPED',
+    ENDED_BY_PERSON: 'PM_DELEGATE_ENDED_PERSON',
+    ASSIGNEE_CHANGED: null,
+    ASSIGNEE_REMOVED: null,
+    DELEGATE_CHANGED: null,
+    ITEM_CLOSED: null,
+    ITEM_DELETED: null,
+} as const satisfies Record<DelegateEndReason, PmBellKind | null>;
+
+/** What happened to an agent session on the item (6.3b), in the words of an agent with a name; each has its `_UNNAMED` twin. */
+interface DelegateEvent {
+    kind: 'PM_DELEGATE';
+    workItemId: string;
+    type: 'PM_DELEGATE_STARTED' | 'PM_DELEGATE_QUESTION' | 'PM_DELEGATE_ENDED';
+    sentence: 'PM_DELEGATE_STARTED' | 'PM_DELEGATE_QUESTION' | NonNullable<(typeof DELEGATE_ENDS)[DelegateEndReason]>;
+    session: DelegateSessionRef;
+    /** The session's id, and a question's number after it: what each bell is written once for. */
+    event: string;
+    /** The person whose act it is, whom the sentence names and nobody rings; null for an agent's or the job's. */
+    byUserId: string | null;
+}
+
 type WorkItemEvent =
     | ReviewEvent
+    | DelegateEvent
     | { kind: 'PM_WORK_ITEM_ASSIGNED' | 'PM_WORK_ITEM_WAITING_ON'; workItemId: string; userId: string; unattended?: boolean }
     | { kind: 'PM_WORK_ITEM_DUE'; workItemId: string }
     | { kind: 'PM_WORK_ITEM_MENTIONED'; workItemId: string; commentId: string | null; userId: string }
@@ -183,6 +231,39 @@ function gatherReview(db: PrismaTx, ctx: RequestContext, event: Omit<ReviewEvent
     if (event.userIds.length > 0) gather(db, ctx, { kind: 'PM_WORK_ITEM_REVIEW', ...event });
 }
 
+/** A person handed the item to an agent (6.3b): its assignee hears who, and to which agent, unless they did it themselves. */
+export function ringDelegateStarted(db: PrismaTx, ctx: RequestContext, session: DelegateSessionRef): void {
+    gatherDelegate(db, ctx, session, { type: 'PM_DELEGATE_STARTED', sentence: 'PM_DELEGATE_STARTED', event: session.id, byUserId: ctx.userId });
+}
+
+/** The agent asks something (6.3b) and waits for the answer: whoever handed the item over and its assignee hear that it does, never what it asks. `seq`: the question's number. */
+export function ringDelegateQuestion(db: PrismaTx, ctx: RequestContext, session: DelegateSessionRef, seq: number): void {
+    gatherDelegate(db, ctx, session, { type: 'PM_DELEGATE_QUESTION', sentence: 'PM_DELEGATE_QUESTION', event: `${session.id}:${seq}`, byUserId: null });
+}
+
+/**
+ * An agent session ended (6.3b): whoever handed the item over and its assignee hear
+ * how. A person who stopped the agent is named, and hears nothing of their own act.
+ */
+export function ringDelegateEnded(db: PrismaTx, ctx: RequestContext, session: DelegateSessionRef, reason: DelegateEndReason): void {
+    const sentence = DELEGATE_ENDS[reason];
+    if (sentence) gatherDelegate(db, ctx, session, { type: 'PM_DELEGATE_ENDED', sentence, event: session.id, byUserId: reason === 'ENDED_BY_PERSON' ? ctx.userId : null });
+}
+
+function gatherDelegate(db: PrismaTx, ctx: RequestContext, session: DelegateSessionRef, event: Omit<DelegateEvent, 'kind' | 'workItemId' | 'session'>): void {
+    gather(db, ctx, { kind: 'PM_DELEGATE', workItemId: session.workItemId, session, ...event });
+}
+
+/**
+ * Whom an agent session's event is told, each once: whoever handed the item over
+ * and its assignee as the bell is written, never the person who did it. Where it
+ * ended because the first may no longer hand work over, the assignee alone.
+ */
+function delegatePeople(e: DelegateEvent, item: Pick<DueReminderRow, 'assigneeId'>): string[] {
+    const people = [e.sentence === 'PM_DELEGATE_ENDED_STARTER' ? null : e.session.startedByUserId, item.assigneeId];
+    return [...new Set(people)].filter((id): id is string => id !== null && id !== e.byUserId);
+}
+
 /**
  * Something happened to the item its watchers want to hear: a phrase of
  * `watchPhrase` / `dateChangePhrase`, never a comment's or a description's
@@ -211,7 +292,11 @@ async function writeWorkItemBells(ctx: RequestContext, events: readonly WorkItem
         const watched = [...new Set(events.filter((e) => e.kind === 'PM_WORK_ITEM_WATCH_UPDATE').map((e) => e.workItemId))].filter((id) => items.has(id));
         const watchers = (await WorkItemWatcherRepository.listByWorkItemIds(db, ctx, watched)).filter((w) => w.userId !== ctx.userId);
         const due = [...new Set(events.filter((e) => e.kind === 'PM_WORK_ITEM_DUE').map((e) => e.workItemId))].flatMap((id) => items.get(id) ?? []);
-        const named = events.flatMap((e) => ('userId' in e ? [e.userId] : 'userIds' in e ? e.userIds : []));
+        const named = events.flatMap((e) => {
+            if (e.kind !== 'PM_DELEGATE') return 'userId' in e ? [e.userId] : 'userIds' in e ? e.userIds : [];
+            const item = items.get(e.workItemId);
+            return item ? delegatePeople(e, item) : [];
+        });
         const reachable = await PmMemberRepository.activeUserIds(db, ctx, [...named, ...watchers.map((w) => w.userId), ...due.flatMap(duePeople)]);
         if (reachable.size === 0) return;
 
@@ -225,6 +310,7 @@ async function writeWorkItemBells(ctx: RequestContext, events: readonly WorkItem
         const mailedWatchers = [...comments.values()].flatMap((c) => c.mailed);
         const contacts = named.length + comments.size > 0 ? await PmMemberRepository.contactsOf(db, ctx, [...named, ...senders, ...mailedWatchers, ctx.userId]) : new Map();
         const by: string | null = contacts.get(ctx.userId)?.name ?? null;
+        const agents = await readModuleAgents(db, ctx, events.flatMap((e) => (e.kind === 'PM_DELEGATE' ? [e.session.agentId] : [])));
         const bells: PmBell[] = dueBells(ctx, due, dueToday(), reachable, slug);
         const mails: PmMailNotice[] = [];
         for (const e of events) {
@@ -252,6 +338,19 @@ async function writeWorkItemBells(ctx: RequestContext, events: readonly WorkItem
                     // A step left with nobody and a completion are in the bell only (Islestone's decision 161).
                     if (e.sentence !== 'PM_WORK_ITEM_REVIEW_REQUESTED' && e.sentence !== 'PM_WORK_ITEM_REVIEW_RETURNED') continue;
                     mails.push({ kind: e.sentence, ...mailed, userId, who: contacts.get(e.byUserId ?? '')?.name ?? null, step: { id: e.about, name: e.params.step! } });
+                }
+                continue;
+            }
+            if (e.kind === 'PM_DELEGATE') {
+                const agent = agents.get(e.session.agentId)?.name.trim();
+                const kind: PmBellKind = agent ? e.sentence : `${e.sentence}_UNNAMED`;
+                const params = { ...(agent ? { agent } : {}), ...(e.byUserId ? { who: by ?? SOMEBODY } : {}) };
+                // The email names the item apart, with its type, as every other does.
+                const session = { event: e.event, title: PM_BELLS[kind].title, message: fillSentence(PM_BELLS[kind].body, { ...params, label: A_WORK_ITEM }) };
+                for (const userId of delegatePeople(e, item)) {
+                    if (!reachable.has(userId)) continue;
+                    bells.push({ kind, userId, params: { ...params, label }, linkUrl, dedupeKey: bellKeys.delegate(ctx.tenantId, e.type, item.id, e.event, userId) });
+                    mails.push({ kind: e.type, ...mailed, userId, who: null, session });
                 }
                 continue;
             }

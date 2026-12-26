@@ -245,6 +245,9 @@ export const ACTIVITY_DOMAIN_ENTITIES = {
         // A Teams or Outlook message to an agent identity, and its reply
         // (#6341, Step 6): rows about the agent's conversations, the same rule.
         'Agent365Message', 'Agent365MessageReply',
+        // A module's request for an agent's run (Islestone module 6.3c): ids and
+        // times beside the run, the same rule.
+        'ModuleAgentRun',
         // The third-party application scans: read on the Integrations tab of
         // `/agents/reports`, under the same inventory rule as the harness scans.
         'ThirdPartyAppScan', 'DiscoveredThirdPartyApp', 'ThirdPartyAppScanItem',

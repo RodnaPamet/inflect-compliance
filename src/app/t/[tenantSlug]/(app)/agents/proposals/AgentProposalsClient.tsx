@@ -16,6 +16,7 @@ import { AgentsViewsMenu } from '../AgentsViewsMenu';
 import { cardVariants } from '@/components/ui/card';
 import { cn } from '@inflect/ui/lib/cn';
 import { formatDateTime } from '@inflect/ui/lib/format-date';
+import { useOffersCompliance } from '@/lib/modules/use-offered-pages';
 import { useTenantApiUrl, useTenantHref } from '@/lib/tenant-context-provider';
 import { apiErrorMessage } from '@/lib/api-error';
 import type { ProposalDiff } from '@/lib/agentic/proposal-diff-status';
@@ -345,6 +346,7 @@ export function AgentProposalsClient({
     const t = useTranslations('agents');
     const apiUrl = useTenantApiUrl();
     const tenantHref = useTenantHref();
+    const offersCompliance = useOffersCompliance();
     const [proposals, setProposals] = useState(initialProposals);
     const [busy, setBusy] = useState<string | null>(null);
     const [error, setError] = useState<string | null>(() =>
@@ -588,7 +590,7 @@ export function AgentProposalsClient({
                     { label: t('proposals.crumb') },
                 ]}
                 title={t('proposals.title')}
-                description={t('proposals.description')}
+                description={offersCompliance ? t('proposals.description') : t('proposals.descriptionModules')}
                 // One click to any of the other agentic surfaces, and the menu
                 // marks this one. Only this page's own gate is true by
                 // construction: since #3710 a reader holding the view key alone

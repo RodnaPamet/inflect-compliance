@@ -6362,7 +6362,7 @@ What this repository changes in the ADR:
 |---|---|
 | 6.3a | The delegate column, sessions and entries; delegating, answering, ending; the agent's three tools; the job; the notification kinds (readers first) |
 | 6.3b | The item's page (delegate, session, answer), lists' "Delegate" column and filter, My Work, the notices |
-| 6.3c | Agents that run here: delegating starts a run with the item as its task (a new profile trigger), an answer starts the next; the run's end and its text come back to the session; its reads narrowed to the item's project |
+| 6.3c | Agents that run here, in two parts (6.3c1 the runs, 6.3c2 the pages): delegating starts a run with the item as its task (a new profile trigger), an answer starts the next; the run's end and its text come back to the session; its reads narrowed to the item's project |
 | 6.3d | Being asked by a mention in a comment, by an automation rule's action (Islestone's 5.1 left it to this phase) and by a schedule |
 | 6.3e | Rungs: `AUTOMATIC` for one agent and one tool, only in a session the assignee started (decisions 9 and 10 of the ADR); proposals sent to the assignee |
 | 6.3f | A budget per agent and per project with a hard stop, reserved before the run |
@@ -6414,6 +6414,10 @@ As built (6.3a, a delegate and its agent sessions):
   allowed. Removing a member ends the sessions they started at once.
 - **Not here yet**: the item's page, lists, My Work and the notices (6.3b). Their three
   notification types ship here unwritten, a release before their writer (decisions 812, 842).
+- **The review queue without Compliance** (issue 6796). What an agent proposes waits at
+  `/agents/proposals`, and its runs are at `/agents/runs`: under the agent register's root, which
+  a workspace that holds only modules does not reach. The module policy now admits those two
+  pages by name; the register itself stays refused. The agent builder links to both.
 
 As built (7.0, a work item's dates are kept as they change), 2026-12-25:
 
@@ -6448,6 +6452,90 @@ As built (7.0, a work item's dates are kept as they change), 2026-12-25:
   release before the migration cannot read the record; the app migrates before it starts.
 - **For whoever adds a column to the trigger**: it joins the list in the function that decides
   `datesOnly`, or a change of it beside a date leaves the figures.
+
+As built (6.3b, the delegate where people work):
+
+- **On the item's page.** "Delegate" stands beside the assignee: whoever may hand work over picks
+  an agent, is told what will follow (the agent at work stops; an item nobody is assigned to
+  becomes theirs) and says what it should do. Both writes name the item's version, so nobody
+  replaces an agent somebody else has just put there. A workspace with no agent to hand work to
+  sees no row. The Overview shows the session: who handed it over, every entry with its writer,
+  the agent's words as text and never as markup, the question that waits and the box to answer it,
+  Stop, "Hand over again" and the earlier sessions with how each ended. The item's assignee, who
+  may not hand work over, stops the agent and takes it off there. An action that names a proposal
+  leads whoever may read the proposals to it.
+- **In lists.** Rows, the item's own read and the read by key carry `delegate {agentId, name,
+  status}`, in two queries for a page, none when no row has an agent. A "Delegate" column (off by
+  default) and filter (agents, any, none) in lists, boards, timelines, calendars, saved views,
+  automation conditions and dashboard widgets; its options are the agents that items the reader
+  sees name (`GET pm/delegates/in-use`), since the agents that can take work now are for those who
+  may hand it over. A board card says where a live session stands. The public API and an agent's
+  own reads carry none of it.
+- **"An agent asks you"** heads My Work while it holds something: open items whose agent waits for
+  their assignee or for whoever handed them over, the oldest question first
+  (`agentAsks=me&order=asked`). `DelegateSession.waitsSince`, kept by a trigger, carries that
+  order. A partial index of sessions names a time and not the status: Prisma binds an enum as a
+  cast of a text parameter, from which the planner cannot prove a predicate on it.
+- **Notices.** The assignee hears that somebody else handed their item to an agent (the bell; an
+  email if they choose it). Whoever handed it over and the assignee hear that the agent asks
+  something (an email at once) and how the session ended (the daily digest): finished, failed,
+  silent, stopped, or stopped by a named person, who hears nothing of it. That the starter may no
+  longer hand work over is told to the assignee alone. A question asked while another waits rings
+  nobody, so an agent rings again only after somebody wrote to it. An end the item itself causes,
+  and a member's removal, ring nobody. A bell names the agent, the item and who did it, never what
+  either side wrote, and reaches only members who still see the item.
+- **Not here yet**: nothing starts an agent that runs here (6.3c), and no mention, rule or
+  schedule asks one (6.3d).
+
+As built (6.3c1, the runs behind an agent session):
+
+An agent of the workspace's own is a profile (its instructions, tools and limits, approved by a
+version) that the engine runs. Handing it an item starts a run; the run's end is its answer.
+
+- **One seam, for every module.** A module touches no table of the engine (U25). It asks for a
+  run through one Platform use case (`usecases/module-agent-runs.ts`): its own id for the
+  request, the record it is about, the agent, the person whose authority it runs under, and the
+  text. The Platform keeps the request (`ModuleAgentRun`: ids, times and closed codes, never a
+  text) and gives it its run in the transaction that creates the run, so one id is one run or
+  none. A trigger on the run's status marks the request ended, whoever ended the run (the worker,
+  the reaper, an operator's stop), and the job `module-agent-run-results`, each minute, hands the
+  outcome to the module's registered handler: at least once, ten attempts over about a day,
+  closed rows kept 90 days. The pattern is Agent 365's reply outbox.
+- **A trigger of its own.** A profile version says what may start it. `DELEGATION` joins that list:
+  every reader knows it, and no version may be saved with it until the release after (6.3c2;
+  decisions 812 and 842).
+- **Which agents.** The picker offers both kinds: one that runs here (an approved version in force
+  that allows `DELEGATION` and names `pm_get_work_item`) and one with a key of its own. One that is
+  both runs here. A session keeps which it was (`DelegateSession.runsHere`).
+- **What it is told** (`src/lib/pm/delegate/run-text.ts`). The item's key and what was written in
+  the session: the newest message whole, so it holds 3,000 characters and not an entry's 8,000,
+  and the rest, newest first, as it fits the engine's 4,000. The item's own text is not in it: the
+  agent reads the item through its tool, so other people's words reach it as data and not as its
+  task. The engine's text guard reads all of it and refuses a flagged one; the first agent's every
+  start was refused, because the guard took "pick a supplier" for an instruction to answer A
+  (mended in the guard).
+- **How it asks.** A run ends with one text. One that begins with `QUESTION:` waits for a person,
+  and the answer starts the next run; any other finishes the session. What the run proposed is
+  listed as its actions, each with its proposal.
+- **One run at a time.** What a person writes while a run works is kept, and starts the next one
+  when it ends.
+- **Whose authority.** Every run of a session works under whoever handed the item over, read
+  again at each start, also when the assignee wrote the answer. The engine asks write authority of
+  whoever starts a run, so a Reader who may hand work over in the module gets `NOT_ALLOWED`.
+- **When it cannot start**, the session says why in one of six closed reasons and ends; only a
+  full house (`BUSY`) waits, and the quarter-hour job tries again.
+- **What is withheld.** An answer that carries a secret, or of a run that read personal data
+  outside the module, which everybody who sees the item would read: the session ends as
+  `ANSWER_WITHHELD`, and the run's own page keeps it for those who may read that.
+- **Bounds.** The session's silence rules are for agents elsewhere. A run here has the engine's own
+  (its caps, its reaper), and a request whose run never came to be is failed after ten minutes.
+- **Stopping** a session, taking the agent off or handing the item to another stops its run at once;
+  a session the item itself ended keeps its run's request until the job has stopped the run.
+- **Reads.** The recommended scope (the item's project and the projects open to the whole workspace)
+  is what every run has now: each live project is open to the workspace until private projects
+  exist (8.4), which must then narrow it.
+- **Not here yet**: the trigger's place on the Behaviour tab and in the agent builder, the picker's
+  two kinds and the run on the item's page (6.3c2). Nothing can start a run before that.
 
 ### Retirement of Islestone
 
