@@ -2743,6 +2743,7 @@
   "The form has changed. Reload it and submit again.": "Формата е променена. Заредете я отново и изпратете пак.",
   "The form of this tax year is not published yet, so nothing can be filed on it.": "Образецът за тази данъчна година още не е публикуван, затова не може да се подаде нищо по него.",
   "The form the message links is no longer published.": "Формулярът, към който води съобщението, вече не е публикуван.",
+  "The generated export is not in the file storage.": "Генерираният експорт не е във файловото хранилище.",
   "The goal changed since you read it.": "Целта е променена, откакто сте я прочели.",
   "The goal {0} is archived and takes no new links.": "Целта „{0}“ е архивирана и не приема нови връзки.",
   "The harness does not currently link that principal to this agent. A confirmation confirms the scanner's link; it does not make one. Fix the link at the scanner, and confirm after the next scan.": "Обвивката в момента не свързва този принципал с агента. Потвърждението потвърждава връзката от скенера, а не я създава. Поправете връзката в скенера и потвърдете след следващото сканиране.",
