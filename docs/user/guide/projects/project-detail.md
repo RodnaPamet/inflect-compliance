@@ -25,6 +25,8 @@ Use it to run a project from day to day: what is open, who does it, what comes n
 
 ## What you see
 
+**The word {{ui:modules.pm.projectAccess.private}},** with a lock, under the name, when only its people and the Owners see the project.
+
 **The project's own buttons,** along the top. You see those your role allows:
 
 | Button | Where it leads |
@@ -36,6 +38,7 @@ Use it to run a project from day to day: what is open, who does it, what comes n
 | [{{ui:modules.pm.pages.open}}](project-pages.md) | The project's documents and drawings |
 | [{{ui:modules.pm.checklists.open}}](project-checklists.md) | Lists of steps people work through and sign |
 | [{{ui:modules.pm.recipientLists.open}}](project-recipient-lists.md) | Named groups of people to notify |
+| [{{ui:modules.pm.projectAccess.whoCanSee}}](project-people.md) | Whether the project is private, and who is in it |
 | {{ui:modules.pm.time.projectTime.open}} | Whether time on this project is billable, and its rates |
 | {{ui:modules.pm.workItems.projects.tokenBudget.open}} | How much agents may use in a month on this project's items |
 | {{ui:modules.pm.workItems.templates.open}} | What a new work item can start from |
@@ -63,18 +66,19 @@ Use it to run a project from day to day: what is open, who does it, what comes n
 
 ## What happens next
 
-Changes show for everybody in the project at once. When a project is finished, an Owner or Admin of the module archives it in the [settings](../projects-settings/projects.md). They can delete it there too, and bring it back for 30 days.
+Changes show at once for everybody who sees the project. When a project is finished, an Owner or Admin of the module archives it in the [settings](../projects-settings/projects.md). They can delete it there too, and bring it back for 30 days.
 
 ## Empty and error states
 
 | What you see | What it means | What to do |
 | --- | --- | --- |
 | {{ui:modules.pm.workItems.list.empty}} | The project has no items | Click **{{ui:modules.pm.workItems.list.create}}**, or [import some](../projects-settings/import.md) |
-| Page not found | No project has this prefix, or it was deleted | Look for it on the {{ui:modules.pm.workItems.projects.title}} page, or ask an Owner or Admin of the module |
+| Page not found | No project has this prefix, it was deleted, or it is private and you are not in it | Look for it on the {{ui:modules.pm.workItems.projects.title}} page, or ask an Owner of the module |
 | No button to change anything, and items that cannot be changed | The project is archived, or your role only reads | Ask an Owner or Admin of the module |
 
 ## Related
 
+- [{{ui:modules.pm.projectAccess.title}}](project-people.md)
 - [{{ui:modules.pm.workItems.projects.title}}](projects.md)
 - [{{ui:modules.pm.workItems.list.title}}](work-items.md)
 - [One work item](work-item-detail.md)
