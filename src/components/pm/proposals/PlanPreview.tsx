@@ -17,13 +17,13 @@ import { EstimateText } from '@/components/pm/work-items/fields/EstimateInput';
 import { InlineNotice } from '@/components/ui/inline-notice';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { planEstimate, planNumbers, planSections, type PlanNode, type PlanSection } from '@/lib/pm/plan/outline';
-import type { PlanProposal } from '@/lib/pm/plan/types';
+import type { PlanShownTo } from '@/lib/pm/plan/types';
 import { formatDate, formatDateRange } from '@inflect/ui/lib/format-date';
 
 const SMALL_HEADING = 'block text-xs font-medium text-content-subtle';
 const TEXT = 'whitespace-pre-wrap wrap-anywhere text-sm text-content-default';
 
-export function PlanPreview({ plan }: { plan: PlanProposal }) {
+export function PlanPreview({ plan }: { plan: PlanShownTo }) {
     const tPlan = useTranslations('modules.pm.planProposal');
     const sections = useMemo(() => planSections(plan), [plan]);
     const numbers = useMemo(() => planNumbers(plan.items), [plan]);
@@ -70,7 +70,7 @@ export function PlanPreview({ plan }: { plan: PlanProposal }) {
                     <Milestone key={at} section={section} plan={plan} numbers={numbers} />
                 ))}
             </div>
-            <Notes heading={tPlan('reliedOn')} notes={plan.reliedOn.map((w) => `${w.key} ${w.title}`)} />
+            <Notes heading={tPlan('reliedOn')} notes={plan.reliedOn.map((w) => (w ? `${w.key} ${w.title}` : tPlan('unseenItem')))} />
             <p className="text-xs text-content-muted">{tPlan('approving')}</p>
         </section>
     );
@@ -105,7 +105,7 @@ function Notes({ heading, notes }: { heading: string; notes: readonly string[] }
 }
 
 /** One milestone and the items that aim at it; the last section is of those that aim at none. */
-function Milestone({ section, plan, numbers }: { section: PlanSection; plan: PlanProposal; numbers: readonly string[] }) {
+function Milestone({ section, plan, numbers }: { section: PlanSection; plan: PlanShownTo; numbers: readonly string[] }) {
     const tMilestone = useTranslations('modules.pm.planProposal');
     const id = useId();
     const { milestone, roots } = section;
@@ -127,7 +127,7 @@ function Milestone({ section, plan, numbers }: { section: PlanSection; plan: Pla
     );
 }
 
-function Items({ nodes, plan, numbers, labelledBy }: { nodes: readonly PlanNode[]; plan: PlanProposal; numbers: readonly string[]; labelledBy?: string }) {
+function Items({ nodes, plan, numbers, labelledBy }: { nodes: readonly PlanNode[]; plan: PlanShownTo; numbers: readonly string[]; labelledBy?: string }) {
     return (
         <ol aria-labelledby={labelledBy} className="space-y-default">
             {nodes.map((node) => (
@@ -144,7 +144,7 @@ function Items({ nodes, plan, numbers, labelledBy }: { nodes: readonly PlanNode[
     );
 }
 
-function Item({ node: { number, item }, plan, numbers }: { node: PlanNode; plan: PlanProposal; numbers: readonly string[] }) {
+function Item({ node: { number, item }, plan, numbers }: { node: PlanNode; plan: PlanShownTo; numbers: readonly string[] }) {
     const tItem = useTranslations('modules.pm.planProposal');
     return (
         <div className="space-y-1">
