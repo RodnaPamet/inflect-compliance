@@ -395,6 +395,8 @@ export const EXTERNAL_AUDITOR_ROLE_CHANGE_REFUSAL = 'EXTERNAL_AUDITOR_MEMBERSHIP
 export const CLIENT_ROLE_CHANGE_REFUSAL = 'CLIENT_MEMBERSHIP_STAYS_CLIENT' as const;
 const CLIENT_ROLE_CHANGE_MESSAGE =
     'A Client’s role is not changed on the members page: remove the membership to end their access.';
+/** The named reason a project guest's role change is refused with (module map, 8.4f). */
+export const PROJECT_GUEST_ROLE_CHANGE_REFUSAL = 'PROJECT_GUEST_MEMBERSHIP_STAYS_A_GUEST' as const;
 const EXTERNAL_AUDITOR_ROLE_CHANGE_MESSAGE =
     'An External auditor’s role is not changed on the members page: remove the membership to end their access.';
 
@@ -422,6 +424,14 @@ async function assertRoleChangeAllowedInTx(
     // not in `MEMBER_ROLE_CHANGE_ROLES`.
     if (membership.role === 'CLIENT') {
         throw new ConflictError(CLIENT_ROLE_CHANGE_MESSAGE, { reason: CLIENT_ROLE_CHANGE_REFUSAL });
+    }
+    // Nor a project guest's (module map, 8.4f): a person of another company comes
+    // in by a project's own invitation (8.4g), with a level in each project, which
+    // no role of the workspace has.
+    if (membership.role === 'PROJECT_GUEST') {
+        throw new ConflictError('A project guest’s role is not changed on the members page: remove the membership to end their access.', {
+            reason: PROJECT_GUEST_ROLE_CHANGE_REFUSAL,
+        });
     }
 
     // An audit firm's workspace holds Partner, Manager and Auditor only

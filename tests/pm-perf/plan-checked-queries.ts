@@ -666,6 +666,16 @@ export const PM_PLAN_CHECKED_QUERIES: readonly PlanCheckedQuery[] = [
         maxBuffers: 26_000,
         maxBuffers100k: 470_000,
     },
+    // The people's list of a guest (8.4f): whom anything of the largest project names. It goes through the project's items
+    // and their comments once. Measured at 10k (2026-12-26): 4,717 for a project of 1,000 items. The 100k figure is worked
+    // out for that seed's project of 20,000, not measured.
+    {
+        name: 'a guest: whom their project names',
+        methods: ['PmMemberRepository.namedIn'],
+        indexes: ['WorkItem_progress_project_path|WorkItem_tenantId_projectId_sortKey_id_idx|WorkItem_tenantId_projectId_number_key'],
+        maxBuffers: 6000,
+        maxBuffers100k: 120_000,
+    },
     { name: "job: the digest's unread notices", methods: ['PmInboxRepository.unreadSince'], indexes: ['Notification_tenantId_userId_archivedAt_idx|Notification_tenantId_userId_idx'], maxBuffers: 1400, maxBuffers100k: 6000 },
     { name: 'job: the notice purge page', methods: ['PmInboxRepository.purgeExpired'], indexes: ['Notification_tenantId_userId_archivedAt_idx|Notification_tenantId_userId_idx|Notification_pkey'], maxBuffers: 9600, maxBuffers100k: 10000, deletes: true },
     // ── What the knowledge index has (6.5b2) ─────────────────────────────

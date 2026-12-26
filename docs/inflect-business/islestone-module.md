@@ -7808,6 +7808,98 @@ As built (7.5b, a change of a project's dates can be read), 2026-12-26:
   `pm-schedule-change-proposal.test.tsx` (the drawing in both languages with axe), a card in
   `pm-assistant-suggestions.test.tsx`, and a plan check for the one new query.
 
+As built (8.4f, a guest of a project: the role, its gates and the list of what they may open), 2026-12-26:
+
+- **What it is.** [docs/pm/guests.md](../pm/guests.md) says how it works. Here is why. **Nobody can be a guest yet:**
+  every reader knows the role, and `tests/unit/project-guest-role-writers.test.ts` holds that no form, invitation,
+  API, SCIM, directory group, campaign, transfer or seed gives it. Tests write the rows. The writer is 8.4g's, one
+  release later, so no container meets a role it does not know.
+- **A role of the Platform, and not a module's row alone.** A guest is of another company, and most of the product is
+  not the module's. Their membership is `Role.PROJECT_GUEST`, a confined role as CLIENT is, so everything outside the
+  module refuses them by what they are. A GUEST stored on an Editor's membership, which only tests ever wrote, was closed
+  in the module and open in all the rest. It reads as no role now, and the database refuses it.
+- **The list is the permission.** A guest's role holds no key, so whatever nobody thought of refuses. A listed request is
+  given the keys of its level for that request (`contract/guest-routes.ts`). The edge, the server and the pages' frame
+  read the one list, each by itself. It has 56 of the module's 359 API folders and 12 of its 50 pages. The guard names
+  every other one with the reason it is closed, so a new one is decided by somebody and closed until then.
+- **A level is asked of the project, not of the person.** A guest who contributes to one project and reads another
+  would hold the writing keys in both. So a request says what level it asks (`ctx.projectGuest`), and sight answers
+  with the projects that give it. A write where the level is too low is a 404, as for a project they are not in: one
+  answer, no second rule, and nothing to forget in a use case. 8.4g can say it kindlier.
+- **The owner's questions, each in one place.** 37 (three levels for the whole project): `PM_GUEST_LEVELS` and
+  `KEYS_OF_LEVEL`. 38 (the words "Firm" and "Project role"): `docs/pm/adr/0006-vocabulary.md`. 39 (no seat):
+  `seatHolderMembership` and the function `organization_module_seat_count`. Five guests to a paid seat is for whoever
+  invites them (8.4g).
+- **What belongs to no project is the workspace's own.** `ProjectVisibility` learnt `projectsOnly`: a private project's
+  stranger still reads the workspace's pages and views, a guest does not. The compiler does not find a read that
+  forgets it, the canary does: its guest is in the open project and asks everything the list lets them.
+- **People by name.** Whom something in their projects names, with no address or picture, and no agent's name
+  (`PmMemberRepository.namedIn`). Labels and people's lists are those their projects use.
+- **Where the plan was left.** Pages are read and commented on, not written, and checklists are read: both are written
+  through doors that stay closed (the collaboration server, the checklist's own routes). No watching, no reviews, no
+  PDF of a report, no search of the workspace. An interrupted upload starts again. All of it can join the list later.
+- **The migrations.** The first adds the value alone, since a new value is read by one release and written by the next.
+  The second widens three CHECKs, adds the level with its CHECK and a trigger, and teaches the two triggers on module
+  rows and the seat count the role. No row changes.
+- **Measured** with nobody a guest, on the code before and after: every GET of the module and three writes, as Owner,
+  Admin, Member, Viewer and somebody with no role in it, with nothing private and with one project private. 1,780
+  calls: the same answers and statuses, and the same 32,200 statements word for word, but for a few reads of caches that
+  run out by the clock. (The forecast's seed differs, since it is made from the workspace's id.)
+  The one new read of size, whom a guest's projects name, is plan-checked: 4,717 buffers for a project of 1,000 items.
+- **Who names CLIENT or EXTERNAL_AUDITOR, and what a guest is there.** Every place, by what it decides:
+
+  | Place | A guest |
+  | --- | --- |
+  | `lib/roles.ts`: `TENANT_ROLES`, `CONFINED_ROLES`, `BUILT_IN_SCOPE_ROLES`, `unassignableRoleMessage` | In all three; assignable nowhere |
+  | `lib/permissions.ts`, `lib/auth.ts`, `lib/tenant-context.ts`, `lib/agentic/agent-authority.ts` | No key, rung 0 |
+  | `middleware.ts`, `lib/auth/guard.ts` (edge) | The list and the MFA paths; a page elsewhere leads to their projects |
+  | `app-layer/context.ts` (server) | `getTenantCtx`: the list. `getLegacyCtx`: refused |
+  | `lib/server/external-auditor-frame.server.ts`, the `(app)` layout | The listed pages; the frame is the product's until 8.4g |
+  | `lib/server/tenant-context.server.ts` | The keys of the page they opened, for what a screen offers |
+  | `lib/auth/sign-in-destinations.ts` | Signing in leads to their projects |
+  | `lib/server/module-grants.server.ts`, `organization_module_seat_count` | The module without a seat |
+  | `lib/modules/layered-admin-section.ts` | No admin page of a module |
+  | `lib/modules/pm/contract/roles.ts` | GUEST, whatever a row says, and nobody else is |
+  | `usecases/tenant-admin.ts`, `member-decision-rules.ts` and `usecases/access-review.ts`, `usecases/tenant-lifecycle.ts` | Their role is not changed by hand or by a campaign, and they are not made the owner: 409. A campaign may revoke them |
+  | `usecases/tenant-invites.ts` | An invitation of the workspace does not turn them into a member: 409. Nor is a pending one redeemed over them |
+  | `lib/auth/entra-group-sync.ts`, `entra-role-mapping.ts` | A directory group never gives the role and never moves them out of it |
+  | `usecases/scim-users.ts` | Being a guest elsewhere ties nobody to an organization's directory |
+  | `usecases/module-roles.ts`, the trigger `tenant_module_role_not_confined` | Given no module role |
+  | `usecases/membership-restricted-access.ts` and its CHECK | No payroll, medical, bank or treasury key |
+  | `usecases/policy.ts`, `usecases/erp/close/runs.ts`, `usecases/agent-365-messages.ts` | Asked to read no policy, given no accounting task, run no agent |
+  | `usecases/evidence-request-bells.ts`, `usecases/audit-evidence-requests.ts`, `jobs/evidence-request-due-notification.ts`, `notifications/evidence-request.ts`, `notifications/digest-dispatcher.ts` | Told nothing, as the External auditor |
+  | Whatever already asked `CONFINED_ROLES`: jobs, notices, tasks, evidence, reports' recipients, attestations, module roles from groups | Left out, by being in it |
+  | `usecases/module-agents.ts` | No agent's name |
+  | The Members page, the roles page | Shown as what they are, no change offered; a column of their own on the roles page with 8.4g |
+  | `usecases/comments.ts`, `usecases/evidence-requestee-eligibility.ts` | Unchanged: both ask a key, and a guest has none |
+  | `lib/auth/workspace-mfa.ts` | Unchanged: a guest owes a code where the workspace asks one. Whether always, as a Client, is a question for 8.4g |
+  | `lib/edition/roles.ts` | Unchanged: an audit firm's workspace admits no guest |
+  | `lib/email/invite-email.ts`, `admin/_lib/create-invite-handler.ts` | Unchanged: no invitation carries the role |
+  | `usecases/client-people.ts` and the Client's own files, `notifications/client-links.ts`, the seed, `scripts/mobile-audit` | Unchanged: they are about a Client |
+
+- **Found on the way.** An External auditor and a Client could be made the owner of a workspace by a transfer
+  (#6839), which no other writer allows. The transfer refuses all three confined roles now, before it writes and
+  in the write itself.
+- **What the tests found in the first version.** A page opened from somebody's webmail is a request from another site:
+  refused as a write is, it was sent home, which is as much from another site, and round again. A campaign's
+  refusal was written and never asked at submission. A project named the initiative it stands under, and the
+  calendar the cycle of an item. All mended.
+- **What a write answers is what a read answers.** The body of a lost write (409) and of a create carry the item as
+  its reader is told it (`answeredDto`), so a guest reads no cycle's or goal's id there; naming a cycle in a new
+  item is refused as naming a goal is.
+- **For 8.4g:** inviting, with its limit; the people's page showing guests; the level's writer (`app_user` may insert and
+  delete a `ProjectMember` and not update one); a guest's own first page and frame, and what they are offered to do;
+  emails, bells and the digest; ending access; the MFA question; a move of an item between two projects, which says
+  nothing about guests today; the roles page; the picture of a person whose id they know, which any two people of one
+  workspace may fetch (`/api/account/avatar/[userId]`), a Client too. The export of the project data leaves out who
+  is a guest of a project: whether an Owner wants it there is for 8.4g too.
+- **Tests.** `pm-guest-routes.test.ts` (every route and page by name), `project-guest-edge-allowlist.test.ts` (the real
+  middleware over every tenant route and method and every page), `client-confinement-every-route.test.ts` (everything
+  else there is), `project-guest-server-gates.test.ts`, `project-guest-role-writers.test.ts`,
+  `project-guest-database-rules.test.ts`, `pm-guest-in-one-project.test.ts` (every listed write at every level, in
+  the project, in one they may only read and in one they are not in), and the matrix and the canary with a guest.
+  Twenty suites that stored a GUEST on somebody else's membership make a real guest, or somebody with no role.
+
 As built (6.3b, the delegate where people work):
 
 - **On the item's page.** "Delegate" stands beside the assignee: whoever may hand work over picks

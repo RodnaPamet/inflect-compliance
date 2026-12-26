@@ -424,6 +424,44 @@ describe('syncEntraMembershipRole — AI_ADMIN', () => {
     });
 });
 
+describe('syncEntraMembershipRole — a confined membership is never moved (Infleqt Audit 5H)', () => {
+    describe.each(['EXTERNAL_AUDITOR', 'CLIENT'])('%s', (role) => {
+        const held = (config?: unknown) =>
+            mockDb({
+                mappings: [{ aadGroupId: 'g-1', role: 'ADMIN', priority: 0 }],
+                membership: { id: 'm1', role },
+                config,
+            });
+
+        it.each([
+            ['at a Microsoft sign-in', { signInDirectoryId: GUID, signInEmail: 'a@example.com' }],
+            ['with no sign-in', {}],
+        ])('keeps its role in a mapped group, %s: nothing written, its own outcome', async (_label, extra) => {
+            const { db, update } = held({ ...validConfig });
+            const r = await syncEntraMembershipRole({ ...base, ...extra }, { db });
+            expect(r).toEqual({ effectiveRole: role, changed: false, gateDenied: false });
+            expect(update).not.toHaveBeenCalled();
+            expect(mockAppend).not.toHaveBeenCalled();
+            expect(mockMetric.mock.calls).toEqual([[{ outcome: 'confined_role_held' }]]);
+        });
+
+        it('is still refused by the gate when it is in no mapped group', async () => {
+            const { db, update } = held({ ...validConfig });
+            const r = await syncEntraMembershipRole({ ...base, aadGroups: ['g-other'] }, { db });
+            expect(r.gateDenied).toBe(true);
+            expect(update).not.toHaveBeenCalled();
+            expect(mockMetric).toHaveBeenCalledWith({ outcome: 'gate_denied' });
+        });
+
+        it('is not touched by a SCIM Groups push either', async () => {
+            const { db, update } = held();
+            const r = await syncEntraMembershipRole({ ...base, assignableRoles: SCIM_GROUP_ASSIGNABLE_ROLES }, { db });
+            expect(r).toEqual({ effectiveRole: role, changed: false, gateDenied: false });
+            expect(update).not.toHaveBeenCalled();
+        });
+    });
+});
+
 describe('syncEntraMembershipRole — a sign-in counts only from the configured directory', () => {
     // The deployment's Microsoft app can admit any directory; the mappings are
     // this workspace's own, so only its configured directory (aadTenantId,
