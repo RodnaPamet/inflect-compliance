@@ -17,6 +17,7 @@ const before = process.env.PM_CALENDAR_SYNC;
 const beforeComments = process.env.PM_EMAIL_COMMENTS;
 const beforeKnowledge = process.env.PM_KNOWLEDGE;
 const beforeReports = process.env.PM_STATUS_REPORT_SENDING;
+const beforeExports = process.env.PM_WORKSPACE_EXPORT;
 const NOW = new Date('2026-12-22T10:07:00.000Z');
 
 beforeEach(() => {
@@ -27,8 +28,11 @@ beforeEach(() => {
     delete process.env.PM_EMAIL_COMMENTS;
     delete process.env.PM_KNOWLEDGE;
     delete process.env.PM_STATUS_REPORT_SENDING;
+    delete process.env.PM_WORKSPACE_EXPORT;
 });
 afterAll(() => {
+    if (beforeExports === undefined) delete process.env.PM_WORKSPACE_EXPORT;
+    else process.env.PM_WORKSPACE_EXPORT = beforeExports;
     if (beforeReports === undefined) delete process.env.PM_STATUS_REPORT_SENDING;
     else process.env.PM_STATUS_REPORT_SENDING = beforeReports;
     if (beforeKnowledge === undefined) delete process.env.PM_KNOWLEDGE;
@@ -98,6 +102,17 @@ it('status report sending open: the drafts and the sendings join; closed, neithe
     expect(jobsQueued()).toEqual([...SWEEP, 'pm-status-report-draft t1', 'pm-status-report-draft t2', 'pm-status-report-send t1', 'pm-status-report-send t2'].sort());
     mockEnqueue.mockClear();
     process.env.PM_STATUS_REPORT_SENDING = '0';
+    await runModuleQuarterHourDispatch(NOW);
+    expect(jobsQueued()).toEqual(SWEEP);
+});
+
+it('exports open: those whose job was lost are asked for again; closed, no older worker is handed the job (8.3a)', async () => {
+    process.env.PM_CALENDAR_SYNC = '0';
+    process.env.PM_WORKSPACE_EXPORT = '1';
+    await runModuleQuarterHourDispatch(NOW);
+    expect(jobsQueued()).toEqual([...SWEEP, 'pm-workspace-export t1', 'pm-workspace-export t2'].sort());
+    mockEnqueue.mockClear();
+    process.env.PM_WORKSPACE_EXPORT = '0';
     await runModuleQuarterHourDispatch(NOW);
     expect(jobsQueued()).toEqual(SWEEP);
 });
