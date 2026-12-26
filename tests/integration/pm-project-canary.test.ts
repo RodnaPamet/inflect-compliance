@@ -415,12 +415,12 @@ describeFn('the canary: a project nobody asking may see', () => {
             expect(refused.map((r) => r.status === 'rejected' && (r.reason as { status?: number }).status)).toEqual([400, 400, 400, 400]);
         }
         await expect(assignWorkItem(owner, item, { assigneeId: w.users.owner })).resolves.toMatchObject({ assigneeId: w.users.owner });
-        const names = async (projectId: string | undefined) => (await listPmMembers(owner, projectId === undefined ? {} : { projectId })).map((m) => m.id).sort();
+        const names = async (projectId: string | undefined) => (await listPmMembers(owner, projectId === undefined ? {} : { projectId: [projectId] })).map((m) => m.id).sort();
         expect(await names(w.marked.projectId)).toEqual([w.users.owner, w.users.insider].sort());
         expect(await names(w.open.projectId)).toEqual([w.users.owner, w.users.insider, admin, member, viewer].sort());
         expect(await names(undefined)).toEqual(await names(w.open.projectId));
         // Whoever may not see the project may not ask for its people either.
-        await expect(listPmMembers(w.as('member'), { projectId: w.marked.projectId! })).rejects.toMatchObject({ status: 404 });
+        await expect(listPmMembers(w.as('member'), { projectId: [w.marked.projectId!] })).rejects.toMatchObject({ status: 404 });
     });
 
     // ─── The Platform's own pages (8.4c) ────────────────────────────────────
@@ -493,7 +493,7 @@ describeFn('the canary: a project nobody asking may see', () => {
             // The open project's plan, held back by the content check: its payload still names what its agent had read.
             const { id: _id, ...plan } = await prisma.agentProposal.findUniqueOrThrow({ where: { id: w.shared.planProposalId! } });
             await prisma.agentProposal.create({ data: { ...plan, status: 'QUARANTINED' } as never });
-            // What 8.4d's act does to the bells of whoever loses the project (row 7).
+            // What the job does to the bells of whoever lost the project (row 7); the rest of it is not run (`PmCanaryWorld.makePrivate`).
             await finishBellsOfProject(w.as('owner'), w.marked.projectId!, [w.users.admin, w.users.member, w.users.viewer]);
         });
 
@@ -561,8 +561,8 @@ describeFn('the canary: a project nobody asking may see', () => {
         // Teeth: whatever names something of the open project says of the marked one that it names nothing.
         const named = new Set(rows.filter((row) => text(row).includes(PLAIN)).map(act));
         const unsaid = new Set(since.filter((row) => text(row).includes(UNSAID)).map(act));
-        // But the first entry of a project itself, from the moment before the world made it private.
-        expect([...named].filter((a) => !unsaid.has(a)).sort()).toEqual(['Project PROJECT_CREATED']);
+        // A project's first entry too: the deleted one of the world was private from its first moment.
+        expect([...named].filter((a) => !unsaid.has(a)).sort()).toEqual([]);
         expect(named.size).toBeGreaterThan(40);
         // And so it is read, on its page and by its route, by whoever reads the workspace's log.
         signIn('admin');

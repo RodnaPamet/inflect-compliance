@@ -16,8 +16,8 @@ const SOURCES = [
     'src/lib/pm/import/csv-file.ts',
     'src/lib/pm/import/csv-mapping.ts',
     ...['import-csv-source', 'import-csv-plan', 'import-chain', 'import-run', 'work-import', 'import-issue-plan', 'import-issue-run', 'import-jira-plan', 'import-jira-run', 'import-linear-plan', 'import-linear-run', 'import-source'].map((f) => `${PM}/${f}.ts`),
-    // The writers a tracker's import calls, whose refusals its own check may not foresee.
-    ...['file-upload', 'cycle', 'work-item-relations'].map((f) => `${PM}/${f}.ts`),
+    // The writers an import calls, whose refusals its own check may not foresee.
+    ...['file-upload', 'cycle', 'work-item-relations', 'project-access'].map((f) => `${PM}/${f}.ts`),
 ];
 const source = SOURCES.map((f) => readFileSync(join(__dirname, '../../..', f), 'utf8')).join('\n');
 

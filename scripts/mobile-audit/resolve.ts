@@ -206,6 +206,7 @@ export const RESOLVERS: Readonly<Record<string, Resolver>> = {
     // workspace that holds PM: the seed's own (`pm` audience).
     [`${T}/pm/cycles/[cycleId]`]: inPm('cycleId', 'PM cycle', ({ db, tenantId }) => db.cycle.findFirst({ where: { tenantId }, orderBy: OLDEST, select: { id: true } })),
     [`${T}/pm/projects/[projectKey]`]: pmProject,
+    [`${T}/pm/projects/[projectKey]/people`]: pmProject,
     [`${T}/pm/projects/[projectKey]/recipient-lists`]: pmProject,
     [`${T}/pm/projects/[projectKey]/status`]: pmProject,
     [`${T}/pm/projects/[projectKey]/status/reports`]: pmProject,

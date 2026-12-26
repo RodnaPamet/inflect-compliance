@@ -56,6 +56,7 @@ import { ChecklistRepository } from '@/app-layer/repositories/pm/ChecklistReposi
 import { FirstStepsRepository } from '@/app-layer/repositories/pm/FirstStepsRepository';
 import { DashboardRepository } from '@/app-layer/repositories/pm/DashboardRepository';
 import { PmMemberRepository } from '@/app-layer/repositories/pm/PmMemberRepository';
+import { ProjectHoldingsRepository } from '@/app-layer/repositories/pm/ProjectHoldingsRepository';
 import { ProjectRepository, withTeam } from '@/app-layer/repositories/pm/ProjectRepository';
 import { ReviewRepository } from '@/app-layer/repositories/pm/ReviewRepository';
 import { TimeEntryRepository } from '@/app-layer/repositories/pm/TimeEntryRepository';
@@ -693,6 +694,19 @@ const RUNNERS: Record<string, Runner> = {
         await PmInboxRepository.keptBellsOf(db, c, w.memberIds, null, 500);
         await PmInboxRepository.projectsOfSubjects(db, c, w.namedItemIds.map((id) => ({ kind: 'workItem', id })));
         await WorkItemRepository.projectIdsOf(db, c, w.namedItemIds);
+    },
+    'private projects: what a change of who sees one ends': async (db, c) => {
+        const held = await ProjectHoldingsRepository.heldIn(db, c, w.bigProjectId);
+        if (held.length === 0) throw new Error('pm-perf: nobody is named in the big project');
+        await ProjectHoldingsRepository.around(db, c, w.bigProjectId, new Date());
+    },
+    'job: the clean-up of a project people lost': async (db, c) => {
+        const named = await ProjectHoldingsRepository.namedOnItemsOf(db, c, w.bigProjectId);
+        const page = await ProjectHoldingsRepository.itemsHeldBy(db, c, w.bigProjectId, named, { after: null }, 1_000);
+        if (page.length < 25) throw new Error('pm-perf: the big project has no page of items that name somebody');
+        await ProjectHoldingsRepository.itemsHeldBy(db, c, w.bigProjectId, named, { among: page.slice(0, 25) }, 25);
+        await ProjectHoldingsRepository.heldOn(db, c, page.slice(0, 25));
+        await ProjectHoldingsRepository.heldBesideItems(db, c, w.bigProjectId);
     },
     "job: the digest's unread notices": (db, c) => PmInboxRepository.unreadSince(db, c, { userIds: w.memberIds, types: ['PM_WORK_ITEM_COMMENTED'], since: daysAgo(1), until: new Date(), take: 500 }),
     'job: the notice purge page': (db, c) => PmInboxRepository.purgeExpired(db, c, { doneBefore: daysAgo(80), readBefore: daysAgo(85) }, 500),
