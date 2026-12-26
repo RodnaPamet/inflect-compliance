@@ -13,9 +13,9 @@ description: Ръководства за работа с Infleqt Audit на бъ
 
 Започнете с [Infleqt Audit за одиторски фирми](../../docs/user/bg/how-to/audit-firm/start-here.md). След това:
 
-- [създаване на клиент](../../docs/user/bg/how-to/audit-firm/set-up-a-client.md) и [покана към хората от клиента](../../docs/user/bg/how-to/audit-firm/invite-client-people.md);
+- [създаване на клиент](../../docs/user/bg/how-to/audit-firm/set-up-a-client.md) и [покана за хората от клиента](../../docs/user/bg/how-to/audit-firm/invite-client-people.md);
 - [изпращане на заявки за доказателства](../../docs/user/bg/how-to/audit-firm/send-evidence-requests.md) и [преглед на отговорите](../../docs/user/bg/how-to/audit-firm/review-client-answers.md);
-- [проследяване на заявките](../../docs/user/bg/how-to/audit-firm/stay-on-top-of-requests.md).
+- [следене на заявките](../../docs/user/bg/how-to/audit-firm/stay-on-top-of-requests.md).
 
 ## За клиенти
 
