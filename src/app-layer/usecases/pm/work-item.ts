@@ -98,6 +98,7 @@ import { goalNotFound, initiativeNotFound, lockLinkableGoal } from './goal-share
 import { assertMilestoneOfProject } from './milestone';
 import { writeInitialCustomFieldValues } from './custom-field';
 import { assertFieldWrite, checkCreate, checkTypeChange, checkWrite, ESTIMATE_UNIT_IF_RULED, loadFieldSet, type LoadedFieldSet } from './field-set';
+import { noteFirstItemOf } from './first-item';
 import { estimateWriteFor } from './work-item-estimate';
 import { assertReviewAllowsDone, copiedReviewDefaultsMetadata, copyTypeReviewDefaultsInTx } from './work-item-review-defaults';
 import { endOpenRoundsOnClose, withdrawNewAssigneeRows } from './work-item-review-engine';
@@ -892,6 +893,8 @@ export async function createWorkItemInTx(db: PrismaTx, ctx: RequestContext, inpu
     const number = opts.import?.keptNumber
         ? await ProjectRepository.claimKeptNumber(db, ctx, project.id, opts.import.keptNumber)
         : await ProjectRepository.claimNumber(db, ctx, project.id);
+    // An import says it once, when it ends (`import-run.ts`).
+    if (number === 1 && !opts.import && !project.isSample) noteFirstItemOf(db, ctx, project.id, 'created');
     // The people it names, after the rows the insert's keys will hold: the
     // parent first, after the sequence row, then each person's membership.
     if (input.parentId && (plan.assigneeId || plan.waitingOnUserId)) await WorkItemRepository.lockParentForKeyShare(db, ctx, input.parentId);
@@ -1060,6 +1063,7 @@ export async function insertTemplateItemInTx(
         ...(checked.values.estimate == null ? { estimatePoints: null, estimateMinutes: null } : {}),
     };
     const number = await ProjectRepository.claimNumber(db, ctx, project.id);
+    if (number === 1) noteFirstItemOf(db, ctx, project.id, 'created');
     const sortKey = await sortKeyForPosition(db, ctx, project.id, undefined);
     const effects = stateTransitionEffects('BACKLOG', state.category, {}, new Date());
     const row = await WorkItemRepository.create(db, ctx, {
