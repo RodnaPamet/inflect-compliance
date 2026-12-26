@@ -21346,6 +21346,7 @@
       "PROFILE_TOOL_NOT_GRANTED": "Not offered: the agent is no longer granted this tool.",
       "CONNECTION_READ_ONLY": "Not offered: the tool writes and its connection takes no writes.",
       "RETRIEVER_NOT_EVALUATED": "Not offered: knowledge search is offered only once an evaluation record for this deployment’s retriever passes its floors, and none does yet.",
+      "SKILL_NOT_EVALUATED": "Not offered: this tool is offered only once a model has passed the evaluation of the skill behind it, and none has yet.",
       "CODE_EXECUTION_OFF": "Not offered: agent code execution is turned off for this workspace. An owner turns it on under Admin, AI features.",
       "AGENT_NOT_ACTIVE": "Not offered: the agent is not active, so none of its runs are admitted.",
       "BEYOND_CEILING": "Unreachable: the tool needs a higher autonomy rung than this agent’s ceiling.",

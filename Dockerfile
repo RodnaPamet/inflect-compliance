@@ -241,6 +241,10 @@ COPY --chown=nextjs:nodejs --from=builder /app/src/data/fonts ./src/data/fonts
 # and evaluation-record.json travel together; the mount gate reads all three.
 # tests/guardrails/catalogue-reaches-production.test.ts holds every such read.
 COPY --chown=nextjs:nodejs --from=builder /app/src/lib/agentic/flue/skills ./src/lib/agentic/flue/skills
+# And each module's own skills, by the same loader (src/lib/modules/agent-skills.ts).
+COPY --chown=nextjs:nodejs --from=builder /app/src/lib/modules/crm/skills ./src/lib/modules/crm/skills
+COPY --chown=nextjs:nodejs --from=builder /app/src/lib/modules/erp/skills ./src/lib/modules/erp/skills
+COPY --chown=nextjs:nodejs --from=builder /app/src/lib/modules/pm/skills ./src/lib/modules/pm/skills
 # The vendored OpenShell gRPC contract, read from disk by `grpcSandboxTransport`
 # in src/lib/agentic/openshell/grpc-transport.ts at `process.cwd()` the first
 # time a sandbox call is made (#4561). Without it the loader throws ENOENT and

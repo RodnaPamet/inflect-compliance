@@ -23,7 +23,7 @@ import {
 } from '@/lib/agentic/autonomy-ceiling';
 import type { McpInvocation } from '@/lib/mcp/authorize';
 import { loadableReadTools } from '@/lib/mcp/tools/registry';
-import { unmountedReadTools, withheldReadToolNames } from '@/lib/mcp/mount-gated-tools';
+import { unmountedTools, withheldToolNames } from '@/lib/mcp/mount-gated-tools';
 import { loadableProposeTools } from '@/lib/mcp/tools/propose-tools';
 import type { ExternalConnectionFacts, McpReadTool } from '@/lib/mcp/tools/types';
 
@@ -68,6 +68,8 @@ export function asToolArgs(data: unknown): Record<string, unknown> {
  * nothing sent (#3872). `RETRIEVER_NOT_EVALUATED` is a read tool behind a
  * mount gate that is closed: `search_knowledge` with no passing RAG evaluation
  * record for the deployment's retriever revision (vector store Phase 3.5).
+ * `SKILL_NOT_EVALUATED` is the same of a module's proposing tool: the skill it
+ * stands behind has no passing evaluation record (Islestone module 6.6e).
  * `CODE_EXECUTION_OFF` is `run_code`, named by the run's profile, which the
  * engine kept out of the manifest because the deployment or the workspace has
  * turned agent code execution off (agent code execution, Step 4).
@@ -83,6 +85,7 @@ export type ToolOmissionReason =
     | 'PROFILE_TOOL_NOT_GRANTED'
     | 'CONNECTION_READ_ONLY'
     | 'RETRIEVER_NOT_EVALUATED'
+    | 'SKILL_NOT_EVALUATED'
     | 'CODE_EXECUTION_OFF'
     | 'MEMORY_OFF';
 
@@ -354,15 +357,11 @@ export function offerToolSet<T>(
     const inProfile = (t: OfferableTool): boolean => profileTools === null || profileTools.has(t.name);
     const readCandidates = loadableReadTools(inv);
     const proposeCandidates = loadableProposeTools(inv);
-    // Read tools the invocation would load but for a closed mount gate. Not
+    // Tools the invocation would load but for a closed mount gate. Not
     // candidates — nothing that has not shown it works is offered — but named,
     // so the run records why a granted tool is missing.
-    const unmounted = unmountedReadTools(inv).filter((t) => profileTools === null || profileTools.has(t.name));
-    const withheld = profileTools === null ? [] : withheldReadToolNames();
-    const unmountedOmitted: OfferedToolSet<T>['omitted'] = unmounted.map((t) => ({
-        name: t.name,
-        reason: 'RETRIEVER_NOT_EVALUATED' as const,
-    }));
+    const unmountedOmitted: OfferedToolSet<T>['omitted'] = unmountedTools(inv).filter((t) => profileTools === null || profileTools.has(t.name));
+    const withheld = profileTools === null ? [] : withheldToolNames();
 
     // ── A READ-ONLY RUN IS OFFERED NO EXTERNAL WRITE EITHER (#5365) ─────────
     //
