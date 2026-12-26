@@ -10,7 +10,7 @@ configured store. Two implementations:
 | Provider | Backend | Use When |
 |---|---|---|
 | `local` | Local filesystem (`FILE_STORAGE_ROOT`) | Development, testing |
-| `s3` | S3/R2/MinIO via `@aws-sdk/client-s3` | **Production** |
+| `s3` | A bucket that speaks the S3 API, via `@aws-sdk/client-s3`: Google Cloud Storage, AWS S3, R2, MinIO | Production once its bucket is set up |
 
 ### Reading a stored file
 
@@ -39,10 +39,30 @@ one) accepts them. An upload that fails is
 aborted. A process killed half way leaves its parts, which no delete removes:
 give the bucket a lifecycle rule that aborts unfinished multipart uploads.
 
+### Google Cloud Storage
+
+The production bucket is Google Cloud Storage, spoken to through its
+S3-compatible XML API with an HMAC key: `S3_ENDPOINT=https://storage.googleapis.com`
+and `S3_REGION=auto`. The key belongs to a service account that holds two roles
+on that one bucket and none on the project: `roles/storage.objectUser` (read,
+write, delete, list, multipart) and `roles/storage.legacyBucketReader` (the
+`HeadBucket` the readiness probe sends, which the first does not include). The
+operator's steps are in the repository, `docs/runbooks/files-bucket.md`.
+
+`scripts/file-store-probe.ts` (built as `dist/file-store-probe.mjs`) proves that a
+bucket works from the app's own image. It reads `S3_*` whatever
+`STORAGE_PROVIDER` says, so a bucket can be proved before anything is kept in it.
+It writes, reads, reads a range, uploads in two parts, lists, abandons an upload,
+signs an upload address for an exact length and checks that another length is
+refused, deletes, and asks what a browser on each of the deployment's sites is
+told. It touches only `inflect-probe/`, removes what it wrote, and prints step
+names, states and codes. In production it is the `VM check` action `file-store`.
+
 ### Production Guard
 
-`getStorageProvider()` logs a warning if `local` is used in production. All production deployments
-MUST set `STORAGE_PROVIDER=s3`.
+`getStorageProvider()` logs a warning if `local` is used in production.
+Production keeps its files on the VM's disk today, so that warning is expected
+until the bucket takes over.
 
 ## Environment Variables
 
@@ -50,10 +70,10 @@ MUST set `STORAGE_PROVIDER=s3`.
 |---|---|---|---|
 | `STORAGE_PROVIDER` | Yes (prod) | `local` | `local` or `s3` |
 | `S3_BUCKET` | Yes (s3) | — | Bucket name |
-| `S3_REGION` | Yes (s3) | — | AWS region |
-| `S3_ENDPOINT` | No | — | Custom endpoint (R2/MinIO) |
-| `S3_ACCESS_KEY_ID` | Yes (s3) | — | AWS access key |
-| `S3_SECRET_ACCESS_KEY` | Yes (s3) | — | AWS secret key |
+| `S3_REGION` | Yes (s3) | — | The region, or `auto` for Google Cloud Storage |
+| `S3_ENDPOINT` | Not for AWS | — | The store's own address when it is not AWS |
+| `S3_ACCESS_KEY_ID` | Yes (s3) | — | The key's id |
+| `S3_SECRET_ACCESS_KEY` | Yes (s3) | — | The key's secret |
 | `FILE_STORAGE_ROOT` | Yes (local) | — | Local storage root path |
 
 ## Object Key Format
@@ -169,5 +189,5 @@ actually stored the file. Old `local` files remain accessible while app is confi
 
 | | Dev/Test | Production |
 |---|---|---|
-| Provider | `local` | `s3` (required) |
+| Provider | `local` | `local` today; `s3` once the bucket takes over |
 | Migration | N/A | Run `migrate-files-to-cloud.ts` |

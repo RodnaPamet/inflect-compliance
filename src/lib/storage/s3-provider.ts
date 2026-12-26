@@ -65,7 +65,8 @@ function withMd5(body: Buffer): { Body: Buffer; ContentMD5: string } {
 /** Deletes in flight at once during a prefix delete. */
 const PREFIX_DELETE_CONCURRENCY = 10;
 
-function getS3Client(): S3Client {
+/** The one configuration every request to the bucket is made with (the bucket check signs with it too). */
+export function getS3Client(): S3Client {
     const config: ConstructorParameters<typeof S3Client>[0] = {
         region: env.S3_REGION || 'us-east-1',
         // The SDK's default adds a CRC32 of its own to every upload, and to a
