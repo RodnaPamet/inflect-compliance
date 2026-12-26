@@ -78,8 +78,8 @@ import {
     isBuilderAgent,
     saveBuilderBehaviour,
     setBuilderAgentStatus,
-    BUILDER_VERSION_DEFAULTS,
 } from '@/app-layer/usecases/agent-builder';
+import { BUILDER_VERSION_DEFAULTS } from '@/lib/modules/agent-template-types';
 import {
     approveAgentProfileVersion,
     checkAgentProfileSkills,
