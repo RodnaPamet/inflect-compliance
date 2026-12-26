@@ -127,7 +127,7 @@ says how. What the server has set today: not checked.
 | `PM_PUBLIC_LINKS` | A roadmap or a page shown to anyone with a link | One release in every container. Each workspace's Owner turns it on for their own |
 | `PM_KNOWLEDGE` | Search by meaning | One release in every container. The measuring run is made and its number is in the code (`MIN_SIMILARITY`). The agents' tool stays closed until a judged run has passed (at most USD 10) |
 | `AI_ASSISTANT_MODULE_ACCESS` | The assistant for people who hold only this module | The daily limit of AI requests looked at |
-| `AI_MODULE_QUESTIONS` | Drafts a model writes from the project's own facts, on a click. Opens nothing yet: no such draft is built | One paid evaluation run for each, its record in the code; what it sends named in the register of processors |
+| `AI_MODULE_QUESTIONS` | Drafts a model writes from the project's own facts, on a click: the text of a status report. Opens nothing until that has its record | One paid evaluation run for each (`pm-status-report`), its record in the code; what it sends named in the register of processors |
 
 Two more are not switches of the server. The skills that propose a plan and draft an
 answer open with their score (H7), and their agent templates with a score of their own.
