@@ -24,13 +24,14 @@ import { projectRowVisibilityWhere, projectVisibilityArgs, type ProjectVisibilit
 import type { PrismaTx } from '@/lib/db-context';
 import { InternalError } from '@/lib/errors/types';
 import { recordNotice, rowNotices, type RowIntent, type RowResolver } from '@/lib/pm/live/collector';
-import type { ChangeNotice, PageNoticeOp } from '@/lib/pm/live/notice-schema';
+import type { ChangeNotice } from '@/lib/pm/live/notice-schema';
 import { NOTICE_BATCH_MAX } from '@/lib/pm/live/publish';
 import type { PageStartingBody } from '@/lib/pm/sample/page-body';
 
 import { SEARCH_ROW_CAP, containsPattern, prefixPattern } from '@/lib/pm/search/query';
 
 import { markKnowledge, pageTexts } from './knowledge-marks';
+import { pageNotice, pageNotices } from './page-notices';
 
 type Ctx = Pick<RequestContext, 'tenantId'>;
 type Raw = { $queryRaw: (q: TemplateStringsArray, ...v: unknown[]) => Promise<unknown> };
@@ -89,7 +90,6 @@ const PAGE_TREES: RowResolver = async (db, tenantId, ids) => {
 };
 
 const treeNotices = (ids: readonly string[]): RowIntent[] => rowNotices(PAGE_TREES, ids);
-const pageNotices = (op: PageNoticeOp, ids: readonly string[]): ChangeNotice[] => ids.map((pageId) => ({ kind: 'page', op, pageId }));
 
 function liveTreeWhere(ctx: Ctx, spot: PageTreeSpot): Prisma.PageWhereInput {
     return { tenantId: ctx.tenantId, projectId: spot.projectId, parentId: spot.parentId, deletedAt: null };
@@ -142,7 +142,7 @@ export class PageRepository {
             take: NOTICE_BATCH_MAX,
             select: { id: true },
         });
-        recordNotice(db, ctx.tenantId, ...pageNotices('scope', pages.map((p) => p.id)));
+        recordNotice(db, ctx.tenantId, ...pages.map((p) => pageNotice('scope', p.id, projectId)));
     }
 
     /** Lock pages for a write, in id order; returns the ids locked. */
@@ -286,7 +286,8 @@ export class PageRepository {
         if (locked.length === 0) return 0;
         const r = await db.page.updateMany({ where: { tenantId: ctx.tenantId, id: { in: [...locked] } }, data: { projectId } });
         if (r.count > 0) {
-            recordNotice(db, ctx.tenantId, treeNotice(fromProjectId), treeNotice(projectId));
+            // Whoever saw them in the tree they leave hears of it too: the new one may be closed to them.
+            recordNotice(db, ctx.tenantId, treeNotice(fromProjectId), treeNotice(projectId), ...pageNotices('move', locked), ...locked.map((id) => pageNotice('move', id, fromProjectId)));
             markKnowledge(db, ctx, { pageIds: locked });
         }
         return r.count;

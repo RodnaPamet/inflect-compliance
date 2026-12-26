@@ -9,6 +9,7 @@
  */
 import type { CalendarConnectionState, CalendarProvider, CalendarSyncedEventKind, CalendarSyncedEventState, Prisma } from '@prisma/client';
 
+import { projectRowVisibilityWhere, type ProjectVisibility } from '@/app-layer/policies/pm/project-visibility';
 import type { RequestContext } from '@/app-layer/types';
 import type { PrismaTx } from '@/lib/db-context';
 
@@ -368,10 +369,10 @@ export class CalendarSyncRepository {
 
     // ─── What a member's calendar names ──────────────────────────────
 
-    /** A milestone's name and its project's key (the read-back's notification), live projects only. */
-    static async milestoneLabel(db: PrismaTx, ctx: Ctx, milestoneId: string): Promise<{ name: string; keyPrefix: string } | null> {
+    /** A milestone's name and its project's key (the read-back's notification), of live projects the member still sees (8.4b). */
+    static async milestoneLabel(db: PrismaTx, ctx: Ctx, v: ProjectVisibility, milestoneId: string): Promise<{ name: string; keyPrefix: string } | null> {
         const m = await db.milestone.findFirst({
-            where: { id: milestoneId, tenantId: ctx.tenantId, project: { deletedAt: null } },
+            where: { id: milestoneId, tenantId: ctx.tenantId, project: projectRowVisibilityWhere(v, { includeArchived: true }) },
             select: { name: true, project: { select: { keyPrefix: true } } },
         });
         return m ? { name: m.name, keyPrefix: m.project.keyPrefix } : null;

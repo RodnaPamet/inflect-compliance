@@ -10,6 +10,7 @@
 import { compileCalendar, defaultCalendar, isWorkingDay, toEpochDay, workingDaysInclusive, type IsoWeekday } from '@/app-layer/domain/pm/schedule/calendar';
 import { overCapacityMinutes, placeItem, placementSpan, remainingMinutes, sumPlacements } from '@/app-layer/domain/pm/workload/allocation';
 import { buildWorkload, hasShareInWindow, isOverInWindow, type WorkloadItemSpec } from '@/app-layer/domain/pm/workload/workload';
+import { UNSEEN_PROJECT } from '@/app-layer/domain/pm/unseen-projects';
 import { holds, type Draw } from '../../../helpers/pm-seeded-random';
 
 const day = toEpochDay;
@@ -224,5 +225,14 @@ describe('a workspace\'s figures', () => {
         expect(hasShareInWindow(ana)).toBe(true);
         expect(hasShareInWindow(out.rows.get('bo')!)).toBe(false);
         expect(run([item({ id: 'a' })]).rows.get('ana')!.share).toBeNull();
+    });
+
+    it('counts work of a project the reader does not see, in nobody\'s share (8.4b)', () => {
+        const items = [item({ id: 'a', estimateMinutes: 600 }), item({ id: 'b', estimateMinutes: 300, projectId: UNSEEN_PROJECT })];
+        expect(run(items).rows.get('ana')!.allocated[0]).toBe(900);
+        // Its team is the filter's: that would say the work is one of this team's.
+        const ofTeam = run(items, { teamId: 't' }).rows.get('ana')!;
+        expect([ofTeam.allocated[0], ofTeam.share]).toEqual([900, [600, 0]]);
+        expect(run(items, { projectId: UNSEEN_PROJECT }).rows.get('ana')!.share).toEqual([0, 0]);
     });
 });
