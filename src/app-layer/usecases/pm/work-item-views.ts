@@ -56,7 +56,7 @@ export async function getPmWorkItemViewConfig(ctx: RequestContext, opts: { proje
         // A16c: the goals and initiatives a picker and the filters name ([] without `pm_goals.view`).
         const { goals, initiatives } = await viewGoalsInTx(db, ctx);
         return {
-            projects: projects.map((p) => ({ id: p.id, teamId: p.teamId, name: p.name, keyPrefix: p.keyPrefix, archived: p.archivedAt !== null, dueDate: dateOnly(p.dueDate) })),
+            projects: projects.map((p) => ({ id: p.id, teamId: p.teamId, name: p.name, keyPrefix: p.keyPrefix, archived: p.archivedAt !== null, dueDate: dateOnly(p.dueDate), ...(p.isSample ? { sample: true as const } : {}) })),
             teams: teams.map((t) => ({ id: t.id, name: t.name, estimateUnit: t.estimateUnit })),
             states: states.map((s) => ({ id: s.id, teamId: s.teamId, name: s.name, category: s.category, isDefault: s.isDefault })),
             types: types.map((t) => ({ id: t.id, name: t.name, icon: t.icon, color: t.color })),
