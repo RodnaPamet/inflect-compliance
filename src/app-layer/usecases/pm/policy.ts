@@ -22,9 +22,14 @@ import type { PmPermissionDomain, PmPermissionSet } from '@/lib/modules/pm/contr
 /** A key of the module: one of its domains and one of that domain's actions. */
 export type PmKey = { [D in PmPermissionDomain]: [D, keyof PmPermissionSet[D] & string] }[PmPermissionDomain];
 
-/** The caller can read and the workspace holds PM. */
+/**
+ * The caller can read and the workspace holds PM. A project's guest reads nothing of
+ * the workspace (rung 0), so the coarse question would refuse them everywhere; the
+ * gate of their request has asked a narrower one, the list of what a guest may open
+ * (8.4f), and only it sets `projectGuest`. The key below still decides.
+ */
 export async function pmGate(ctx: RequestContext): Promise<void> {
-    assertCanRead(ctx);
+    if (!ctx.projectGuest) assertCanRead(ctx);
     await assertTenantHoldsModule(ctx, 'PM');
 }
 

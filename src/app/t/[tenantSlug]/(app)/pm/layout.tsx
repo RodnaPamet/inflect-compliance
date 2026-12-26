@@ -7,6 +7,7 @@ import { TimerBar } from '@/components/pm/time/TimerBar';
 import { redirect } from 'next/navigation';
 import { auth } from '@/auth';
 import { modulePageRefusalTarget } from '@/lib/modules/module-page';
+import { refusedPageHome } from '@/lib/server/external-auditor-frame.server';
 
 export const dynamic = 'force-dynamic';
 
@@ -27,7 +28,8 @@ export default async function PMModuleLayout({
 }) {
     const { tenantSlug } = await params;
     const session = await auth();
-    const refusal = await modulePageRefusalTarget('PM', tenantSlug, session?.user?.id);
+    let refusal = await modulePageRefusalTarget('PM', tenantSlug, session?.user?.id);
+    if (refusal && session?.user?.id) refusal = await refusedPageHome({ userId: session.user.id, tenantSlug, memberships: session.user.memberships }, refusal);
     if (refusal) redirect(refusal);
     return (
         <ModuleFrame module="PM" renderId={randomUUID()}>
