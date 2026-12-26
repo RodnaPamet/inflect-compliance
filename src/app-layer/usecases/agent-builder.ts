@@ -59,6 +59,7 @@ import { toolMounted } from '@/lib/mcp/mount-gated-tools';
 import { baseDataScopeForTool } from '@/lib/mcp/tool-data-scope';
 import { AUTONOMY_REQUIRED_BY_CAPABILITY } from '@/lib/agentic/autonomy-ceiling';
 import { moduleOfSkill } from '@/lib/modules/agent-skills';
+import { BUILDER_VERSION_DEFAULTS } from '@/lib/modules/agent-template-types';
 import { agentTemplateFor, agentTemplatesFor } from '@/lib/modules/agent-templates';
 import type { GrantedModuleId } from '@/lib/modules/gate';
 import type { AgentDataAccessScope, AgentProfileVersionStatus, AgentRiskTier, AgentStatus } from '@prisma/client';
@@ -91,13 +92,6 @@ import {
     getAgentRiskAssessmentState,
     saveAgentAssessmentAnswer,
 } from './agent-risk-assessment';
-
-/** The settings a builder version takes and the person does not choose. */
-export const BUILDER_VERSION_DEFAULTS = {
-    modelTier: 'balanced',
-    effort: 'medium',
-    maxTurns: 12,
-} as const;
 
 /** At most this many agents are listed; one more is read to say there are more. */
 export const BUILDER_AGENT_LIST_CAP = 100;
