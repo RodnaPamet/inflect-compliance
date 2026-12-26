@@ -77,6 +77,7 @@ import {
 } from '@/lib/controls/control-taxonomy';
 import { applicabilityState } from '@/lib/controls/control-applicability';
 import { AiAssistRail } from '@/components/ui/ai-assist-rail';
+import { useEditionAdmits } from '@/lib/edition/use-edition';
 import { Sparkle3 } from '@inflect/ui/components/ui/icons/glyphs/sparkle3';
 import { KpiFilterCard } from '@/components/ui/kpi-filter-card';
 import { KpiStrip } from '@/components/ui/kpi-strip';
@@ -357,6 +358,7 @@ function ControlsPageInner({
         (path: string) => `/api/t/${tenantSlug}${path}`,
         [tenantSlug],
     );
+    const editionAdmits = useEditionAdmits();
     const tenantHref = useCallback(
         (path: string) => `/t/${tenantSlug}${path}`,
         [tenantSlug],
@@ -1952,8 +1954,9 @@ function ControlsPageInner({
     // shared co-pilot across registers, not a stub.
     // Gated on the page's edit gate AND what the destination needs: the flow
     // creates risks, so its routes take `risks.create` and its usecases the
-    // write tier (#4327). Without it the rail led to a refusal.
-    const aiAssistAside = canEditControls && appPermissions.risks.create ? (
+    // write tier (#4327). Without it the rail led to a refusal. Absent, too,
+    // where the workspace's edition has no AI.
+    const aiAssistAside = canEditControls && appPermissions.risks.create && editionAdmits(tenantHref('/risks/ai')) ? (
         <AsidePanel
             title={t('list.aiAssist')}
             surfaceKey="controls-list-ai"

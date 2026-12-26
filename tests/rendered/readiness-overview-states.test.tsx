@@ -17,6 +17,7 @@ jest.mock('next-intl', () => {
     };
 });
 
+import { TenantProvider, type TenantContextValue } from '@/lib/tenant-context-provider';
 import { ReadinessOverviewClient } from '@/app/t/[tenantSlug]/(app)/audits/readiness/ReadinessOverviewClient';
 
 const EN = jest.requireActual('../../messages/en.json') as { audits: { overview: Record<string, string> } };
@@ -84,6 +85,21 @@ describe('readiness overview', () => {
         await waitFor(() => expect(screen.queryAllByText(O.loading)).toHaveLength(0));
         expect(screen.queryByText(O.maturityTitle)).toBeNull();
         expect(screen.queryByText('0%')).toBeNull();
+    });
+
+    it('neither reads nor shows NIS2 in an audit workspace, whose edition refuses it', async () => {
+        serve(() => reply(200, overview), nis2Readiness(12, 41.6));
+        render(
+            <TenantProvider value={{ tenantSlug: 'acme', edition: 'AUDIT' } as unknown as TenantContextValue}>
+                <ReadinessOverviewClient tenantSlug="acme" />
+            </TenantProvider>,
+        );
+        await screen.findByTestId('overview-coverage-row');
+        await waitFor(() => expect(screen.queryAllByText(O.loading)).toHaveLength(0));
+        const asked = (global.fetch as jest.Mock).mock.calls.map(([u]) => String(u));
+        expect(asked).toContain('/api/t/acme/audits/readiness/overview');
+        expect(asked.filter((u) => u.includes('nis2'))).toEqual([]);
+        expect(screen.queryByText(O.maturityTitle)).toBeNull();
     });
 
     it('shows the maturity card once the assessment has answers', async () => {

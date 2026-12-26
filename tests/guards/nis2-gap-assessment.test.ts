@@ -92,15 +92,15 @@ describe('NIS2 gap — Audits-page conditional home', () => {
     // The entry is an item of the page's Views menu (2026-12-09). Its
     // presence and absence are exercised by rendering the page in
     // tests/rendered/audits-hub-surface.test.tsx; here, only that the item
-    // is gated on the flag and carries no Plus glyph (it navigates).
-    it('AuditsClient offers the entry ONLY behind the hasNis2 flag', () => {
-        expect(client).toMatch(/hasNis2 && \{ id: 'audits-nis2-gap-link',[^}]*t\('nav\.nis2Gap'\)/);
+    // is gated on both and carries no Plus glyph (it navigates).
+    it('AuditsClient offers the entry ONLY behind the hasNis2 flag and the edition', () => {
+        expect(client).toMatch(/hasNis2 && editionAdmits\(href\('\/audits\/nis2-gap'\)\) && \{ id: 'audits-nis2-gap-link',[^}]*t\('nav\.nis2Gap'\)/);
         expect(client.match(/audits-nis2-gap-link/g)).toHaveLength(1);
         const en = JSON.parse(read('messages/en.json')) as {
             audits: { nav: Record<string, string> };
         };
         expect(en.audits.nav.nis2Gap).toBe('NIS2 Gap Assessment');
-        const item = client.slice(client.indexOf("hasNis2 && { id: 'audits-nis2-gap-link'"));
+        const item = client.slice(client.indexOf("{ id: 'audits-nis2-gap-link'"));
         expect(item.slice(0, item.indexOf('}') + 1)).not.toMatch(/Plus/);
     });
 

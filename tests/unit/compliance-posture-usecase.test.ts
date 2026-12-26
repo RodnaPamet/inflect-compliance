@@ -50,6 +50,9 @@ jest.mock('@/lib/db-context', () => ({
             tenantSecuritySettings: { findUnique: (...a: unknown[]) => mockSecSettings(...a) },
         }),
 }));
+/** The workspace's product edition, read from its organization. */
+const mockEdition = jest.fn(async () => 'COMPLIANCE');
+jest.mock('@/lib/edition/tenant-edition', () => ({ readTenantEdition: () => mockEdition() }));
 jest.mock('@/lib/observability/logger', () => ({
     logger: { info: jest.fn(), warn: jest.fn(), error: jest.fn(), debug: jest.fn() },
 }));
@@ -289,6 +292,18 @@ describe('generateCompliancePostureSummary', () => {
 
         expect(mockGetPostureProvider).toHaveBeenCalledTimes(1);
         expect(mockGetPostureProvider.mock.calls[0][0]).toMatchObject({ residency: 'LOCAL_ONLY' });
+    });
+
+    it('keeps an audit workspace on the local stub: the provider factory is never asked', async () => {
+        mockEdition.mockResolvedValueOnce('AUDIT');
+
+        const result = await generateCompliancePostureSummary(makeRequestContext('ADMIN'));
+
+        expect(mockGetPostureProvider).not.toHaveBeenCalled();
+        expect(mockProviderGenerate).not.toHaveBeenCalled();
+        expect(result.provider).toBe('stub');
+        // The answer the product gives, not a degraded one.
+        expect(result.isFallback ?? false).toBe(false);
     });
 
     it('hands the factory an UNDEFINED residency when the tenant has no settings row', async () => {
