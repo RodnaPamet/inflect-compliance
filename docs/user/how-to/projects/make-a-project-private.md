@@ -33,6 +33,8 @@ A project made from a template is open unless you turn this on, also when the te
 5. If somebody on the list should keep their work, go back and choose them too.
 6. Click **{{ui:modules.pm.projectAccess.make.submit}}**.
 
+Public links to the project and to its pages end with the click. Opening the project again brings none of them back.
+
 ## What stays as it was
 
 - **What people already read.** An email, a downloaded file, a Slack message and an answer the assistant gave stay with whoever has them.
