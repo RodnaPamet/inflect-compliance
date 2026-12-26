@@ -666,7 +666,7 @@ async function driveManagedAgentsRun(
         codeExecution: codeNamed && !codeOn ? { ...codeRun.binding, withheld: 'CODE_EXECUTION_OFF' as const } : codeRun.binding,
         ...(recall ? { memoryRecall: recall.binding } : {}),
     };
-    const caps = resolveRunCaps(invocation.policyCard?.inForce.value ?? null);
+    const caps = resolveRunCaps(invocation.policyCard?.inForce.value ?? null, initial.tokenCap);
     const budget = createRunBudget({
         caps,
         now: () => Date.now(),
