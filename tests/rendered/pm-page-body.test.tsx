@@ -161,7 +161,7 @@ const status = () => screen.getByTestId('pm-page-body').dataset.status;
 
 /** The page mounted and its provider opened. */
 async function open(): Promise<Config> {
-    render(<PageBody pageId="pg-1" comments={{}} />);
+    render(<PageBody pageId="pg-1" projectId={null} comments={{}} />);
     await wait(0);
     return mockProviders[0]!.config;
 }
@@ -242,7 +242,7 @@ describe("a page's body", () => {
             content: { type: 'doc', content: [later, { type: 'paragraph', content: [text('Ship on '), { type: 'laterChip', attrs: { id: 'x' } }, text('Friday', [{ type: 'laterMark' }, { type: 'bold' }])] }] },
             contentUpdatedAt: '2026-12-01T10:00:00.000Z',
         };
-        const { unmount } = render(<PageBody pageId="pg-1" comments={{}} />);
+        const { unmount } = render(<PageBody pageId="pg-1" projectId={null} comments={{}} />);
         await wait(CONNECT_PATIENCE_MS);
         const stored = await screen.findByRole('document', { name: copy.storedAria });
         expect(stored.textContent).toBe('Ship on Friday');
@@ -252,7 +252,7 @@ describe("a page's body", () => {
 
         // Nothing this release could draw: still said.
         mockStored = { content: { type: 'doc', content: [{ type: 'table', content: [later] }] }, contentUpdatedAt: '2026-12-01T10:00:00.000Z' };
-        render(<PageBody pageId="pg-1" comments={{}} />);
+        render(<PageBody pageId="pg-1" projectId={null} comments={{}} />);
         await wait(CONNECT_PATIENCE_MS);
         expect(await screen.findByText(copy.leftOut)).toBeInTheDocument();
     });
@@ -302,7 +302,7 @@ describe("a page's body", () => {
 
     it('a page that is gone (404) and a connection closed for good say so and show nothing', async () => {
         fetchMock.mockImplementation(async () => answer({ error: { message: 'Not found', code: 'NOT_FOUND' } }, 404));
-        const { unmount } = render(<PageBody pageId="pg-1" comments={{}} />);
+        const { unmount } = render(<PageBody pageId="pg-1" projectId={null} comments={{}} />);
         await wait(0);
         expect(status()).toBe('forbidden');
         expect(mockProviders).toHaveLength(0);
@@ -347,7 +347,7 @@ describe("a page's body", () => {
         ['a rate limit', async () => answer({ error: { message: 'x', code: 'RATE_LIMITED' } }, 429)],
     ])('%s is not a refusal: the page is read-only and the token is asked for again', async (_name, failing) => {
         fetchMock.mockImplementation(failing as never);
-        render(<PageBody pageId="pg-1" comments={{}} />);
+        render(<PageBody pageId="pg-1" projectId={null} comments={{}} />);
         await wait(0);
         expect(status()).toBe('unavailable');
         expect(mockProviders).toHaveLength(0);
@@ -449,7 +449,7 @@ describe("a page's body", () => {
     it('hands its connection up while it is open, and says in its awareness when the tab is idle', async () => {
         const handed: unknown[] = [];
         const onProvider = (p: unknown) => void handed.push(p);
-        const { unmount } = render(<PageBody pageId="pg-1" comments={{}} onProvider={onProvider} />);
+        const { unmount } = render(<PageBody pageId="pg-1" projectId={null} comments={{}} onProvider={onProvider} />);
         await wait(0);
         // Nobody is "here" before the server has let the person in.
         expect(handed.filter(Boolean)).toEqual([]);
@@ -470,11 +470,11 @@ describe("a page's body", () => {
     });
 
     it('leaving the page gives the socket back and closes the document', async () => {
-        render(<PageBody pageId="pg-1" comments={{}} />).unmount();
+        render(<PageBody pageId="pg-1" projectId={null} comments={{}} />).unmount();
         await wait(0);
         // Left before the token came: nothing was opened.
         expect(mockProviders).toHaveLength(0);
-        const { unmount } = render(<PageBody pageId="pg-1" comments={{}} />);
+        const { unmount } = render(<PageBody pageId="pg-1" projectId={null} comments={{}} />);
         await wait(0);
         unmount();
         expect(mockProviders[0]!.destroy).toHaveBeenCalledTimes(1);

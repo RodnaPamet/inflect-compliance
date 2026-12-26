@@ -10,7 +10,8 @@
  * agent reads in a run and in the next segment of it; rows older than the columns; a
  * workspace that switched the module off; and what stays when the project is purged.
  *
- * Nothing makes a project private before 8.4d, so its rows are written here.
+ * The private project is written here as rows; the acts that make one are
+ * `pm-project-access.test.ts`'s (8.4d).
  */
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -242,12 +243,12 @@ describeFn("what the Platform's pages show of a module's closed records", () => 
             const [moves, stays] = [await proposes('comment', { workItem: item, comment: 'One' }), await proposes('comment', { workItem: other, comment: 'Two' })];
             expect(idsOf(await listAgentProposals(adam()))).toEqual([moves, stays].sort());
 
-            await moveWorkItemToProject(olive(), item, { projectId: projects.closed } as never);
+            await moveWorkItemToProject(olive(), item, { projectId: projects.closed, confirmWhoSees: true } as never);
             expect((await placeOf(moves)).moduleScopeId).toBe(projects.closed);
             expect(idsOf(await listAgentProposals(adam()))).toEqual([stays]);
             expect(idsOf(await listAgentProposals(ivy()))).toEqual([moves, stays].sort());
 
-            await moveWorkItemToProject(olive(), item, { projectId: projects.open } as never);
+            await moveWorkItemToProject(olive(), item, { projectId: projects.open, confirmWhoSees: true } as never);
             expect(idsOf(await listAgentProposals(adam()))).toEqual([moves, stays].sort());
         });
 

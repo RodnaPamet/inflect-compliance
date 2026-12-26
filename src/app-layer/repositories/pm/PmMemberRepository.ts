@@ -124,6 +124,16 @@ export class PmMemberRepository {
         return (await activeAmong(db, ctx, [userId], true)).length === 1;
     }
 
+    /**
+     * These people with their role in the module, null for one who has none or is no
+     * member any more, whatever their membership's status (8.4d: who of those a
+     * project names still sees it; somebody deactivated is asked as if they were back).
+     */
+    static async viewersAmong(db: PrismaTx, ctx: RequestContext, userIds: readonly string[]): Promise<ProjectViewer[]> {
+        const roles = new Map((await membersAmong(db, ctx, userIds, { lock: false, anyStatus: true })).map((m) => [m.userId, m.role]));
+        return [...new Set(userIds)].map((userId) => ({ userId, role: roles.get(userId) ?? null }));
+    }
+
     /** Of `userIds`, each member's name and address, for a bell or an email to them or about what they did (A12d, A12e). */
     static async contactsOf(db: PrismaTx, ctx: RequestContext, userIds: readonly string[]): Promise<Map<string, { name: string | null; email: string }>> {
         const unique = [...new Set(userIds)];
@@ -217,7 +227,7 @@ export class PmMemberRepository {
      * ACTIVE members who see the project, oldest first, with what a picker shows.
      * Bounded; a workspace past the bound offers its first.
      */
-    static async listNameable(db: PrismaTx, ctx: RequestContext, projectId: string | null) {
+    static async listNameable(db: PrismaTx, ctx: RequestContext, projectId: OfProjects) {
         return (await PmMemberRepository.roster(db, ctx, projectId)).map((m) => m.user);
     }
 
@@ -239,7 +249,7 @@ export class PmMemberRepository {
     }
 
     /** The same members, each with their resolved role in the module (the public API's roster, A37b). */
-    static async roster(db: PrismaTx, ctx: RequestContext, projectId: string | null) {
+    static async roster(db: PrismaTx, ctx: RequestContext, projectId: OfProjects) {
         const memberships = await db.tenantMembership.findMany({
             where: { tenantId: ctx.tenantId, status: 'ACTIVE' },
             orderBy: { createdAt: 'asc' },
@@ -293,7 +303,9 @@ async function whoSeeAmong(db: PrismaTx, ctx: RequestContext, projectId: OfProje
 }
 
 /** The ACTIVE members among `userIds` who hold a role in the module, with it. */
-async function activeAmong(db: PrismaTx, ctx: RequestContext, userIds: readonly string[], lock: boolean): Promise<Array<ProjectViewer & { role: PmModuleRole }>> {
+const activeAmong = (db: PrismaTx, ctx: RequestContext, userIds: readonly string[], lock: boolean) => membersAmong(db, ctx, userIds, { lock, anyStatus: false });
+
+async function membersAmong(db: PrismaTx, ctx: RequestContext, userIds: readonly string[], { lock, anyStatus }: { lock: boolean; anyStatus: boolean }): Promise<Array<ProjectViewer & { role: PmModuleRole }>> {
     const unique = [...new Set(userIds)];
     if (unique.length === 0) return [];
     // The memberships first (locked when asked); then their module roles through the
@@ -304,7 +316,7 @@ async function activeAmong(db: PrismaTx, ctx: RequestContext, userIds: readonly 
           LEFT JOIN "TenantCustomRole" c ON c."id" = m."customRoleId" AND c."tenantId" = m."tenantId"
          WHERE m."tenantId" = ${ctx.tenantId}
            AND m."userId" = ANY(${unique}::text[])
-           AND m."status" = 'ACTIVE'
+           ${anyStatus ? Prisma.empty : Prisma.sql`AND m."status" = 'ACTIVE'`}
          ORDER BY m."userId"
            ${lock ? Prisma.sql`FOR KEY SHARE OF m` : Prisma.empty}`;
     if (rows.length === 0) return [];

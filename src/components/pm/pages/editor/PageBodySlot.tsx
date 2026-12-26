@@ -43,6 +43,7 @@ class EditorBoundary extends Component<{ fallback: ReactNode; children: ReactNod
 
 export function PageBodySlot({
     pageId,
+    projectId,
     kind,
     canvasKind,
     comments,
@@ -51,6 +52,8 @@ export function PageBodySlot({
     onProvider,
 }: {
     pageId: string;
+    /** Its project, whose people the text may name; null: the workspace's page. */
+    projectId: string | null;
     kind: PageKindValue;
     /** What a canvas holds (A34d). */
     canvasKind: CanvasPageKind | null;
@@ -66,7 +69,7 @@ export function PageBodySlot({
     return (
         // Another page is another document: nothing of the last one is kept.
         <EditorBoundary key={pageId} fallback={<p className="text-sm text-content-muted">{t('failedToLoad')}</p>}>
-            {kind === 'CANVAS' ? <CanvasBody pageId={pageId} canvasKind={canvasKind} files={files} items={canvas} onProvider={onProvider} /> : <PageBody pageId={pageId} comments={comments} files={files} onProvider={onProvider} />}
+            {kind === 'CANVAS' ? <CanvasBody pageId={pageId} canvasKind={canvasKind} files={files} items={canvas} onProvider={onProvider} /> : <PageBody pageId={pageId} projectId={projectId} comments={comments} files={files} onProvider={onProvider} />}
         </EditorBoundary>
     );
 }

@@ -508,6 +508,16 @@ export async function withdrawReviewerRowsOfUser(
 }
 
 /**
+ * People who no longer see these items' project (8.4d): the same withdrawal, with
+ * `NOT_ELIGIBLE` as its reason, which is what a person who may not be asked has.
+ */
+export async function withdrawReviewersWhoLostSight(db: PrismaTx, ctx: RequestContext, userIds: readonly string[], workItemIds: readonly string[], now: Date = new Date()): Promise<number> {
+    const rows = await ReviewRepository.pendingRowsOf(db, ctx, userIds, workItemIds);
+    await withdrawRowsAndSettle(db, ctx, { kind: 'ALL' }, rows, 'NOT_ELIGIBLE', now, (i) => i, userIds);
+    return rows.length;
+}
+
+/**
  * When an item's assignee changes to a person who is a
  * reviewer still asked on its live round, their rows are withdrawn
  * (`BECAME_ASSIGNEE`), audited per item, and each open step is settled. A

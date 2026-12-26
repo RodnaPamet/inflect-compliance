@@ -261,10 +261,10 @@ export class DelegateRepository {
         return ended.count > 0;
     }
 
-    /** End every live session a person started (they are leaving the workspace). */
-    static async endStartedBy(db: PrismaTx, ctx: RequestContext, userId: string, now: Date): Promise<number> {
+    /** End every live session a person started (they are leaving the workspace), or that several started on these items (they no longer see them, 8.4d). */
+    static async endStartedBy(db: PrismaTx, ctx: RequestContext, who: string | readonly string[], now: Date, workItemIds?: readonly string[]): Promise<number> {
         const ended = await db.delegateSession.updateManyAndReturn({
-            where: { tenantId: ctx.tenantId, startedByUserId: userId, status: LIVE },
+            where: { tenantId: ctx.tenantId, startedByUserId: typeof who === 'string' ? who : { in: [...who] }, status: LIVE, ...(workItemIds ? { workItemId: { in: [...workItemIds] } } : {}) },
             data: { status: 'ERROR', endReason: 'STARTER_NOT_AUTHORISED', endedAt: now },
             select: { workItemId: true },
         });
