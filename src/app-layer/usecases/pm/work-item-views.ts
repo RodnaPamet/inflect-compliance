@@ -16,6 +16,7 @@ import { mayManageCustomFields } from '@/app-layer/policies/pm/work-config';
 import { CustomFieldRepository } from '@/app-layer/repositories/pm/CustomFieldRepository';
 import { LabelRepository } from '@/app-layer/repositories/pm/LabelRepository';
 import { PmMemberRepository } from '@/app-layer/repositories/pm/PmMemberRepository';
+import { ProjectAccessRepository } from '@/app-layer/repositories/pm/ProjectAccessRepository';
 import { ProjectRepository } from '@/app-layer/repositories/pm/ProjectRepository';
 import { TeamRepository } from '@/app-layer/repositories/pm/TeamRepository';
 import { WorkItemTypeRepository } from '@/app-layer/repositories/pm/WorkItemTypeRepository';
@@ -26,6 +27,7 @@ import { isPmKnowledgeOpen } from '@/lib/pm/search/knowledge-config';
 import { viewCyclesInTx } from './cycle';
 import { fieldSetEntriesForViewsInTx } from './field-set';
 import { viewGoalsInTx } from './goal';
+import { withKeysOf } from './guest-offers';
 import { viewMilestonesInTx } from './milestone';
 import { dateOnly } from './work-item-shared';
 import type { Member, WorkItemAffordances, WorkItemViewConfig } from '@/lib/pm/work-items/types';
@@ -50,6 +52,7 @@ export async function getPmWorkItemViewConfig(ctx: RequestContext, opts: { proje
         const teams = forGuest ? everyTeam.filter((t) => projects.some((p) => p.teamId === t.id)) : everyTeam;
         const inUse = forGuest ? await LabelRepository.idsInUse(db, ctx, projects.map((p) => p.id)) : null;
         const labels = inUse ? everyLabel.filter((l) => inUse.has(l.id)) : everyLabel;
+        const levels = ctx.projectGuest ? await ProjectAccessRepository.levelsOf(db, ctx, ctx.userId) : null;
         const prefix = opts.projectKeyPrefix?.toUpperCase();
         const fieldsOf = prefix ? projects.find((p) => p.keyPrefix === prefix) : undefined;
         const fields = fieldsOf ? await CustomFieldRepository.listFields(db, ctx, fieldsOf.id) : [];
@@ -62,7 +65,7 @@ export async function getPmWorkItemViewConfig(ctx: RequestContext, opts: { proje
         // A16c: the goals and initiatives a picker and the filters name ([] without `pm_goals.view`).
         const { goals, initiatives } = await viewGoalsInTx(db, ctx);
         return {
-            projects: projects.map((p) => ({ id: p.id, teamId: p.teamId, name: p.name, keyPrefix: p.keyPrefix, archived: p.archivedAt !== null, dueDate: dateOnly(p.dueDate), ...(p.isSample ? { sample: true as const } : {}), ...(p.isPrivate ? { isPrivate: true as const } : {}) })),
+            projects: projects.map((p) => ({ id: p.id, teamId: p.teamId, name: p.name, keyPrefix: p.keyPrefix, archived: p.archivedAt !== null, dueDate: dateOnly(p.dueDate), ...(p.isSample ? { sample: true as const } : {}), ...(p.isPrivate ? { isPrivate: true as const } : {}), ...(levels ? { offers: offersOf(withKeysOf(ctx, levels.get(p.id) ?? 'READ')) } : {}) })),
             teams: teams.map((t) => ({ id: t.id, name: t.name, estimateUnit: t.estimateUnit })),
             states: states.map((s) => ({ id: s.id, teamId: s.teamId, name: s.name, category: s.category, isDefault: s.isDefault })),
             types: types.map((t) => ({ id: t.id, name: t.name, icon: t.icon, color: t.color })),
@@ -103,8 +106,23 @@ export async function listPmMembers(ctx: RequestContext, { projectId: of }: { pr
     });
 }
 
-/** What the work-item pages offer the reader, from the keys the usecases assert. */
-export function workItemAffordances(ctx: Pick<RequestContext, 'appPermissions'>): WorkItemAffordances {
+/**
+ * What the work-item pages offer the reader, from the keys the usecases assert. A guest's
+ * are those of their level (8.4g): in the project a page is about, or what every project
+ * of a list gives. An item opened from such a list offers its own project's
+ * (`OffersInProject`).
+ */
+export function workItemAffordances(ctx: Offered, on?: { config: WorkItemViewConfig; projectKeyPrefix?: string }): WorkItemAffordances {
+    if (!ctx.projectGuest) return offersOf(ctx);
+    const prefix = on?.projectKeyPrefix?.toUpperCase();
+    const offers = (on?.config.projects ?? []).flatMap((p) => (p.offers && (prefix === undefined || p.keyPrefix === prefix) ? [p.offers] : []));
+    const inEvery = (act: 'create' | 'edit' | 'assign' | 'comment') => offers.length > 0 && offers.every((o) => o[act]);
+    return { ...offersOf(ctx), create: inEvery('create'), edit: inEvery('edit'), assign: inEvery('assign'), comment: inEvery('comment') };
+}
+
+type Offered = Pick<RequestContext, 'appPermissions' | 'projectGuest'>;
+
+function offersOf(ctx: Offered): WorkItemAffordances {
     return {
         create: mayCreateWorkItem(ctx),
         edit: mayEditWorkItems(ctx),
@@ -115,6 +133,6 @@ export function workItemAffordances(ctx: Pick<RequestContext, 'appPermissions'>)
         nameGoals: mayEditWorkItems(ctx) && mayReadGoals(ctx),
         time: { view: mayViewTime(ctx), track: mayTrackTime(ctx) },
         ...(isPmFilesOpen() ? { files: true } : {}),
-        ...(isPmKnowledgeOpen() ? { related: true } : {}),
+        ...(isPmKnowledgeOpen() && !ctx.projectGuest ? { related: true } : {}),
     };
 }

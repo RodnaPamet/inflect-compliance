@@ -122,6 +122,8 @@ export interface MoveChangesSight {
     losing: { count: number; names: string[] };
     /** People who do not see it now and would. */
     gaining: number;
+    /** How many of each are guests, people of other companies (8.4g). */
+    guests?: { losing: number; gaining: number };
     /** What is taken off the people who lose it. */
     held: Held;
 }
