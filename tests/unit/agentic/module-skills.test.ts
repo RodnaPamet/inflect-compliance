@@ -1,9 +1,11 @@
 /**
  * A MODULE'S SKILLS, AND A PROPOSING TOOL BEHIND ONE (Islestone module 6.6e).
  *
- * No module ships a skill yet, so what a module would ship is made up here
- * (`tests/helpers/module-skill-fixture.ts`) and read by the real loader, scan,
- * gate, resolver, registries and engine offer. No model is asked anything.
+ * What a module would ship is made up here (`tests/helpers/module-skill-fixture.ts`)
+ * and read by the real loader, scan, gate, resolver, registries and engine offer.
+ * No model is asked anything. The skills PM really ships, which wait for a
+ * record, are held in section 4 and by tests of their own
+ * (`pm-project-planning-skill.test.ts`).
  *
  *   1. One loader and one gate: a module's skill mounts only with a passing
  *      record for its exact text, and only a skill named for the module lives
@@ -15,16 +17,16 @@
  *      by itself, whatever the record says.
  *   4. What the repository really ships holds to all of it.
  *
- * `pm_propose_comment` stands in for a tool behind a skill, and `plan`, which
+ * `pm_propose_comment` stands in for a tool behind a skill, and `answer`, which
  * this release does not offer, for one that is both.
  */
 const SKILL = 'pm-made-up-skill';
 const TOOL = 'pm_propose_comment';
-const UNRELEASED = 'pm_propose_plan';
+const UNRELEASED = 'pm_propose_answer';
 
 jest.mock('@/lib/agentic/module-proposal-catalogue', () => {
     const real = jest.requireActual('@/lib/agentic/module-proposal-catalogue');
-    const behind = ['pm_propose_comment', 'pm_propose_plan'];
+    const behind = ['pm_propose_comment', 'pm_propose_answer'];
     return {
         ...real,
         MODULE_PROPOSAL_ACTION_ENTRIES: real.MODULE_PROPOSAL_ACTION_ENTRIES.map((e: { toolName: string }) =>
@@ -56,7 +58,7 @@ import type { TenantSkillVersionForMount } from '@/lib/agentic/flue/skills/tenan
 import { listWorkflowDefinitions } from '@/lib/agentic/workflow-registry';
 import type { McpInvocation } from '@/lib/mcp/authorize';
 import { toolMounted, unmountedTools } from '@/lib/mcp/mount-gated-tools';
-import { MCP_MODULE_PROPOSE_TOOL_NAMES } from '@/lib/mcp/tool-catalogue';
+import { MCP_MODULE_PROPOSE_TOOL_NAMES, MCP_TOOL_KEY_SCOPE } from '@/lib/mcp/tool-catalogue';
 import { allToolDefinitions, toolDefinitionsFor } from '@/lib/mcp/tool-definitions';
 import { isProposeTool, listProposeToolDescriptors, moduleProposeToolsFor } from '@/lib/mcp/tools/propose-tools';
 import { MODULE_SKILL_DIRECTORIES, moduleOfSkill } from '@/lib/modules/agent-skills';
@@ -179,13 +181,13 @@ function ctxOf(held: readonly GrantedModuleId[]) {
     });
 }
 
-/** An agent granted both tools, in a workspace holding these modules. */
-function agentIn(held: readonly GrantedModuleId[]): McpInvocation {
+/** An agent granted these tools, both of them unless said, in a workspace holding these modules. */
+function agentIn(held: readonly GrantedModuleId[], granted = [TOOL, UNRELEASED]): McpInvocation {
     return {
         ctx: ctxOf(held),
         autonomyCeiling: 6,
-        offeredTools: [TOOL, UNRELEASED],
-        grantedTools: new Set([TOOL, UNRELEASED]),
+        offeredTools: granted,
+        grantedTools: new Set(granted),
         policyCard: null,
         externalTools: [],
     } as unknown as McpInvocation;
@@ -195,7 +197,7 @@ const names = (tools: ReadonlyArray<{ name: string }>) => tools.map((t) => t.nam
 
 /** Every place the tool could be offered from, and whether it is. */
 function places(tool: string, held: readonly GrantedModuleId[] = ['PM']): Record<string, boolean> {
-    const inv = agentIn(held);
+    const inv = agentIn(held, [tool]);
     return {
         queued: names(moduleProposeToolsFor(held)).includes(tool),
         'tools/list': names(listProposeToolDescriptors(inv)).includes(tool),
@@ -290,6 +292,23 @@ describe('4. what the repository ships', () => {
         expect(faultsIn('PM')).toEqual([`${SKILL}: BELOW_THRESHOLD`]);
         expect(faultsBehind([action])).toEqual([]);
         expect(faultsBehind([{ ...action, behindSkill: 'soa-authoring' }])).toEqual([`${TOOL}: soa-authoring is not a skill of PM`]);
+    });
+
+    it('the planning tool is on no surface while its own text waits for a record, and on all once that has passed (7.1b)', () => {
+        const [plan, name] = ['pm_propose_plan', 'pm-project-planning'];
+        pm.restore();
+        const shipped = { document: fs.readFileSync(path.join(MODULE_SKILL_DIRECTORIES.PM, name, 'SKILL.md'), 'utf8'), text: loadSkill(name).instructions };
+        pm = moduleSkillDirectory('PM');
+        pm.write(name, { ...shipped, record: 'none' });
+        expect(places(plan)).toEqual(everywhere(false));
+        expect(isProposeTool(plan)).toBe(false);
+        expect(unmountedTools(agentIn(['PM'], [plan]))).toEqual([expect.objectContaining({ name: plan })]);
+        pm.write(name, shipped);
+        expect(places(plan)).toEqual(everywhere(true));
+        expect(places(plan, ['CRM'])).toEqual(everywhere(false));
+        // The names a grant and a key's scope are checked against have it either way.
+        expect(MCP_MODULE_PROPOSE_TOOL_NAMES.PM).toContain(plan);
+        expect(MCP_TOOL_KEY_SCOPE[plan as keyof typeof MCP_TOOL_KEY_SCOPE]).toBe('pm_work_items:read');
     });
 
     it('the names a grant and a key’s scope are made from are the module’s offered tools, as before', () => {

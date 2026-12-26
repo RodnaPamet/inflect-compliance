@@ -10207,6 +10207,9 @@
         "tools": "Tools",
         "toolsHint": "The agent may use only the tools ticked here, and only while the workspace holds their module.",
         "toolsLeftOut": "These tools are no longer offered, so the new version is without them: {tools}.",
+        "skills": "Skills",
+        "skillsHint": "A skill is a written procedure the agent works by. It teaches; it grants no tool.",
+        "skillsLeftOut": "No run may use these skills any more, so the new version is without them: {skills}.",
         "capability": {
           "read": "Reads",
           "propose": "Proposes"
@@ -10246,6 +10249,7 @@
         "authorLabel": "Written by",
         "decidedLabel": "Decided by",
         "toolsLabel": "Tools",
+        "skillsLabel": "Skills",
         "triggersLabel": "Starts",
         "instructionsLabel": "Instructions",
         "rejectionReason": "Rejected: {reason}",
@@ -16955,6 +16959,10 @@
       "overdueReview": {
         "title": "Overdue work",
         "description": "Lists the overdue work items by person and says what holds up the worst of them."
+      },
+      "planner": {
+        "title": "Planner",
+        "description": "Turns the work item it is handed into a proposed plan with milestones, work items and dates. A person approves or rejects it."
       }
     },
     "ERP": {
@@ -35174,7 +35182,8 @@
           "pm_propose_work_item": "Proposing a work item",
           "pm_propose_work_item_change": "Proposing a change to a work item",
           "pm_propose_assignment": "Proposing an assignee",
-          "pm_propose_comment": "Proposing a comment"
+          "pm_propose_comment": "Proposing a comment",
+          "pm_propose_plan": "Proposing a plan"
         },
         "records": {
           "items": "Work items in this answer",
