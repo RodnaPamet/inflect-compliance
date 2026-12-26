@@ -19,6 +19,7 @@ import { makeRequestContext } from '../helpers/make-context';
 import { deleteAuditRowsForTenants } from '../helpers/audit-cleanup';
 import { hashForLookup } from '@/lib/security/encryption';
 import { getClientMyDay, getMyDay, type MyDayGroup } from '@/app-layer/usecases/evidence-request-my-day';
+import { getTaskReminderPreferences, setTaskReminderPreferences } from '@/app-layer/usecases/task-reminders';
 import type { RequestContext } from '@/app-layer/types';
 
 const prisma: PrismaClient = prismaTestClient();
@@ -194,5 +195,25 @@ describe('a Client in Sofia (today Saturday 19 December)', () => {
     it('is refused to anybody who is not a Client, and the auditor read to a Client', async () => {
         await expect(getClientMyDay(ctx.auditor, { now: NOW })).rejects.toThrow();
         await expect(getMyDay(ctx.contributor, { now: NOW })).rejects.toThrow();
+    });
+});
+
+describe('the zone My day counts by', () => {
+    it('is the person’s to change in an audit firm, which holds no module and gets no task reminder', async () => {
+        const before = await getTaskReminderPreferences(ctx.auditor2);
+        expect(before).toMatchObject({ available: true, remindersApply: false, timeZone: 'Europe/Sofia' });
+        // Saturday the 19th in Sofia, still Friday the 18th in Lisbon.
+        expect((await getMyDay(ctx.auditor2, { now: NOW })).today).toBe('2026-12-19');
+        await setTaskReminderPreferences(ctx.auditor2, { timeZone: 'Europe/Lisbon', quietHours: null }, NOW);
+        expect(await getMyDay(ctx.auditor2, { now: NOW })).toMatchObject({ today: '2026-12-18', timeZone: 'Europe/Lisbon' });
+    });
+
+    it('is offered to nobody in Inflect Compliance without a module’s tasks', async () => {
+        await prisma.organization.update({ where: { id: ORG }, data: { productEdition: 'COMPLIANCE' } });
+        try {
+            expect((await getTaskReminderPreferences(ctx.auditor2)).available).toBe(false);
+        } finally {
+            await prisma.organization.update({ where: { id: ORG }, data: { productEdition: 'AUDIT' } });
+        }
     });
 });
