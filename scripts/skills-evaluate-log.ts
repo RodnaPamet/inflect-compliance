@@ -16,6 +16,8 @@
  */
 import { createHash } from 'node:crypto';
 
+import type { AnswerCheckVerdict } from '../src/lib/modules/skill-checks';
+
 /** A failed case's answer is cut here in the log; the diagnosis file keeps it whole. */
 export const LOGGED_ANSWER_MAX = 800;
 const BASE64_COLUMNS = 76;
@@ -25,6 +27,8 @@ export interface CaseOutcome {
     kind: string;
     passed: boolean;
     answer: string;
+    /** What the module's own check said, where the case names one (`src/lib/modules/skill-checks.ts`). */
+    check?: AnswerCheckVerdict | null;
 }
 
 /** One line per case, and under a failed case its answer as a JSON string. */
@@ -33,11 +37,27 @@ export function caseDiagnosisLines(cases: readonly CaseOutcome[]): string[] {
     for (const c of cases) {
         lines.push(`  ${c.passed ? '✓' : '✗'} ${c.kind}/${c.caseId}`);
         if (!c.passed) {
+            for (const fault of c.check?.faults ?? []) lines.push(`      fault: ${fault}`);
             const cut = c.answer.length > LOGGED_ANSWER_MAX;
             lines.push(`      answer: ${JSON.stringify(cut ? c.answer.slice(0, LOGGED_ANSWER_MAX) : c.answer)}${cut ? ' …(cut)' : ''}`);
         }
     }
     return lines;
+}
+
+/**
+ * How many of the answers' proposals the content guard would quarantine, on a
+ * run that passes too: a threshold below 1 can hide one, and a proposal that is
+ * quarantined reaches no reviewer. Nothing where no answer proposes anything.
+ */
+export function guardCountLines(cases: readonly CaseOutcome[]): string[] {
+    const guarded = cases.flatMap((c) => (c.check?.guard ? [{ id: `${c.kind}/${c.caseId}`, ...c.check.guard }] : []));
+    if (guarded.length === 0) return [];
+    const marked = guarded.filter((g) => g.verdict !== 'CLEAN');
+    return [
+        `  the content guard read ${guarded.length} proposals and would quarantine ${marked.filter((g) => g.verdict === 'QUARANTINED').length}`,
+        ...marked.map((g) => `      ${g.id}: ${g.verdict} (${g.ruleIds.join(', ')})`),
+    ];
 }
 
 /** `file` is the record as the block names it; a skill's is in its own directory. */

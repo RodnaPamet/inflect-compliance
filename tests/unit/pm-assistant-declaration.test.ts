@@ -22,6 +22,7 @@ import { PM_AGENT_TOOLS, PM_PERSON_TOOLS } from '@/lib/modules/pm/agent-tools';
 import { PM_ASSISTANT } from '@/lib/modules/pm/assistant';
 import { PM_MANIFEST } from '@/lib/modules/pm/manifest';
 import { getPermissionsForRole, withModuleRoles } from '@/lib/permissions';
+import { ASSISTANT_PLAN_ITEMS } from '@/lib/pm/plan/in-an-answer';
 
 const LANGUAGES = { en, bg };
 const texts = (language: keyof typeof LANGUAGES, at: string): Record<string, string> =>
@@ -70,6 +71,15 @@ describe('the names it uses are the module\'s own', () => {
             expect({ name: t.name, said: named(true).includes(t.name) }).toEqual({ name: t.name, said: true });
             expect({ name: t.name, said: named(true, (k) => k !== key).includes(t.name) }).toEqual({ name: t.name, said: false });
         }
+    });
+
+    it('it speaks of a plan only where this turn may propose one, and of a size one answer can write (7.1b)', () => {
+        const rules = (offers?: (tool: string) => boolean): string => PM_ASSISTANT.guidance('m', true, all, offers).join(' ').replace(/\s+/g, ' ');
+        expect([rules(), rules(() => false)].filter((said) => /pm_propose_plan|plan of a project/.test(said))).toEqual([]);
+        const open = rules((tool) => tool === 'pm_propose_plan');
+        expect(open).toContain('gets it with pm_propose_plan');
+        expect(open).toContain(`at most ${ASSISTANT_PLAN_ITEMS} work items`);
+        expect(open).toContain('ask that and propose nothing yet');
     });
 
     it('its rules keep figures about the work, whatever the person may do (6.4e)', () => {
