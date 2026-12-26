@@ -22,7 +22,7 @@
 import { logEvent } from '@/app-layer/events/audit';
 import { mayReadAutomations } from '@/app-layer/policies/pm/automation';
 import { mayReadChatConnections } from '@/app-layer/policies/pm/chat';
-import { visibleProjects, whoWouldSee, seesEveryPrivateProject, seesProject, type ProjectViewer } from '@/app-layer/policies/pm/project-visibility';
+import { guestsWhoSee, visibleProjects, whoWouldSee, seesEveryPrivateProject, seesProject, type ProjectViewer } from '@/app-layer/policies/pm/project-visibility';
 import { mayManageWebhooks } from '@/app-layer/policies/pm/webhook';
 import { assertCanReadWorkConfig, mayManageWhoSees } from '@/app-layer/policies/pm/work-config';
 import { ChatRepository } from '@/app-layer/repositories/pm/ChatRepository';
@@ -84,7 +84,8 @@ async function shown(db: PrismaTx, ctx: RequestContext, { project, standing, can
     if (!standing.isPrivate) return { projectId: project.id, isPrivate: false, people: [], canManage, isIn };
     const inIt = new Set(standing.people);
     // Those who see it, the Owners who are not in it among them; then whoever is in it and deactivated, who would see it once back.
-    const seeing = await PmMemberRepository.roster(db, ctx, project.id);
+    // Not its guests, who are no members of it: 8.4g lists them, in their own words.
+    const seeing = (await PmMemberRepository.roster(db, ctx, project.id)).filter((m) => m.role !== 'GUEST');
     const away = await PmMemberRepository.contactsOf(db, ctx, standing.people.filter((id) => !seeing.some((m) => m.user.id === id)));
     const people = [
         ...seeing.map(({ user, role }) => ({ userId: user.id, name: user.name, email: user.email, image: user.image, isIn: inIt.has(user.id), isOwner: seesEveryPrivateProject(role), isAway: false })),
@@ -125,7 +126,7 @@ async function whatChanges(db: PrismaTx, ctx: RequestContext, projectId: string,
     const goesPrivate = after.isPrivate && !before.isPrivate;
     const held = goesPrivate || lost.size > 0 ? await ProjectHoldingsRepository.heldIn(db, ctx, projectId) : [];
     const named = goesPrivate ? await PmMemberRepository.viewersAmong(db, ctx, held.map((h) => h.userId)) : [];
-    const keep = whoWouldSee({ id: projectId, ...after }, named);
+    const keep = new Set([...whoWouldSee({ id: projectId, ...after }, named), ...(await guestsWhoSee(db, ctx.tenantId, projectId, named))]);
     const theirs = held.filter((h) => (goesPrivate ? !keep.has(h.userId) : lost.has(h.userId)));
     const holders = [...new Set(theirs.map((h) => h.userId))];
     const names = await PmMemberRepository.partiesOf(db, ctx, holders);
