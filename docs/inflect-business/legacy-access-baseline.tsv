@@ -524,6 +524,8 @@ api	admin/calendar/consent	DELETE	ADMIT	ADMIT	ADMIT
 api	admin/client-people	GET	REFUSE	REFUSE	ADMIT
 api	admin/client-people	POST	REFUSE	REFUSE	ADMIT
 api	admin/client-people/[membershipId]	PATCH	REFUSE	REFUSE	ADMIT
+api	admin/client-people/file-retention	GET	REFUSE	REFUSE	ADMIT
+api	admin/client-people/file-retention	PUT	REFUSE	REFUSE	ADMIT
 api	admin/code-execution	GET	ADMIT	ADMIT	REFUSE
 api	admin/code-execution	PUT	ADMIT	ADMIT	REFUSE
 api	admin/crm/accounting-connections	GET	REFUSE	REFUSE	REFUSE
