@@ -193,11 +193,11 @@ export function computeTimelineSchedule(data: TimelineData): ScheduleResult {
     return computeSchedule(scheduleInputOf(data));
 }
 
-/** The day the scope is done by the engine's word: the last day of its last item that has dates; `null` when none has. What the timeline's summary line says, and "Why late" (7.5a). */
-export function scopeFinishOf(data: TimelineData, items: readonly ItemSchedule[]): string | null {
-    const context = new Set(data.rows.filter((r) => r.context).map((r) => r.id));
+/** The day the scope is done by the engine's word: the last day of its last item that has dates; `null` when none has. What the timeline's summary line says, and "Why late" (7.5a). `milestoneId`: of that milestone's items alone. */
+export function scopeFinishOf(data: TimelineData, items: readonly ItemSchedule[], milestoneId?: string): string | null {
+    const leftOut = new Set(data.rows.filter((r) => r.context || (milestoneId !== undefined && r.milestoneId !== milestoneId)).map((r) => r.id));
     let finish: number | null = null;
-    for (const i of items) if (!context.has(i.id) && !i.unscheduled && (finish === null || i.earliestFinish > finish)) finish = i.earliestFinish;
+    for (const i of items) if (!leftOut.has(i.id) && !i.unscheduled && (finish === null || i.earliestFinish > finish)) finish = i.earliestFinish;
     return finish === null ? null : fromEpochDay(finish);
 }
 
