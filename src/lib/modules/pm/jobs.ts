@@ -38,6 +38,7 @@ import type { RecurrenceRunResult } from '@/app-layer/usecases/pm/recurrence-run
 import type { SearchIndexRebuildRun } from '@/app-layer/usecases/pm/search-index';
 import type { PurgeOutcome, RebalanceOutcome } from '@/app-layer/usecases/pm/work-item-purge';
 import type { AttemptOutcome, WebhookUpkeepResult } from '@/app-layer/usecases/pm/webhook-delivery';
+import type { ExportRunOutcome } from '@/app-layer/usecases/pm/workspace-export-run';
 import type { CalendarSyncOutcome } from '@/lib/pm/calendar-sync/metrics';
 
 /** Purge one workspace's items and projects deleted past the window (`pm-work-item-purge`). */
@@ -382,12 +383,28 @@ export async function runPmFileSweep(payload: { tenantId: string }): Promise<Fil
     return sweepWorkspaceFiles(ctx);
 }
 
-/** Purge one workspace's attachments removed or held past the window, and the files nothing names (`pm-attachment-purge`, A31a). */
-export async function runPmAttachmentPurge(payload: { tenantId: string }): Promise<AttachmentPurgeOutcome> {
+/** Purge one workspace's attachments removed or held past the window, the files nothing names, and the exports whose week is over (`pm-attachment-purge`, A31a, 8.3a). */
+export async function runPmAttachmentPurge(payload: { tenantId: string }): Promise<AttachmentPurgeOutcome & { exports: number; exportsLeft: number }> {
     const { buildTenantSystemJobContext } = await import('@/app-layer/context-system');
     const { purgeWorkspaceAttachments } = await import('@/app-layer/usecases/pm/attachment-purge');
+    const { removeExpiredExports } = await import('@/app-layer/usecases/pm/workspace-export-run');
     const ctx = await buildTenantSystemJobContext({ tenantId: payload.tenantId, job: 'pm-attachment-purge' });
-    return purgeWorkspaceAttachments(ctx);
+    // First, so a purge that fails keeps no whole copy of the workspace's data a day longer.
+    const { exports, left } = await removeExpiredExports(ctx);
+    return { ...(await purgeWorkspaceAttachments(ctx)), exports, exportsLeft: left };
+}
+
+/**
+ * Make an export of all of a workspace's project data (`pm-workspace-export`, 8.3a),
+ * with the rights of the person who asked, resolved now. With no export named it is the
+ * quarter hour's run, which asks again for those whose job was lost. Nothing while
+ * `PM_WORKSPACE_EXPORT` is closed.
+ */
+export async function runPmWorkspaceExport(payload: { tenantId: string; exportId?: string }): Promise<ExportRunOutcome | { outcome: 'SWEPT'; asked: number }> {
+    const { requeueForgottenExports, runWorkspaceExport } = await import('@/app-layer/usecases/pm/workspace-export-run');
+    if (payload.exportId !== undefined) return runWorkspaceExport(payload.tenantId, payload.exportId);
+    const { buildTenantSystemJobContext } = await import('@/app-layer/context-system');
+    return { outcome: 'SWEPT', ...(await requeueForgottenExports(await buildTenantSystemJobContext({ tenantId: payload.tenantId, job: 'pm-workspace-export' }))) };
 }
 
 /** Handle one recorded event: run the automation rules that listen to it (`pm-automation-event-dispatch`, A35b; the engine builds its own contexts). */

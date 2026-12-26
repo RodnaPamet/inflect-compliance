@@ -43,7 +43,8 @@ The dependency tree is permissive-first. A few components carry weaker
 obligations — libvips (LGPL, loaded as a separate runtime library), elkjs
 (EPL-2.0, file-level), and build-time tools under FSL — none of which affect
 your rights to Inflect's own code. Reused third-party content (mappings,
-identifiers) is tracked in [`docs/attributions.md`](./docs/attributions.md).
+identifiers) is tracked in [`docs/attributions.md`](./docs/attributions.md); what the
+PM module took from others is in [`PROVENANCE.md`](./PROVENANCE.md).
 A CI gate (`npm run license:check`) fails the build if a network-copyleft or
 non-compete dependency license (AGPL, SSPL, BUSL, Commons Clause) is ever
 introduced. The tool it downloads is one exact version, resolved as the registry

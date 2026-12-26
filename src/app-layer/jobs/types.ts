@@ -1128,6 +1128,8 @@ export interface JobPayloadMap {
     'pm-status-report-draft': { tenantId: string };
     /** Islestone module 7.4c: send a filed status report to its recipient list, once; with no report named, every one whose sending is owed. */
     'pm-status-report-send': { tenantId: string; reportId?: string };
+    /** Islestone module 8.3a: make an export of all of a workspace's project data; with no export named, ask again for those whose job was lost. */
+    'pm-workspace-export': { tenantId: string; exportId?: string };
     /** Islestone module A34j: draw an electrical design's documentation pack and file it on its canvas, as the person who asked. */
     'pm-electrical-pack-pdf': { tenantId: string; pageId: string; requestedByUserId: string };
     /** Islestone module A31a: queue a workspace's due file checks, end its abandoned uploads and delete its removed files' bytes. */
@@ -2650,6 +2652,15 @@ export const JOB_DEFAULTS: Record<JobName, {
     'pm-status-report-send': {
         // Retried: one transaction a report, whose row says it was sent, so a retry
         // tells nobody twice. The quarter hour asks again.
+        attempts: 3,
+        backoff: { type: 'exponential', delay: 60_000 },
+        removeOnComplete: 100,
+        removeOnFail: 500,
+    },
+    'pm-workspace-export': {
+        // Retried: a store or a database that did not answer. A retry goes on from the
+        // last part stored; after that the quarter hour asks again, and an export whose
+        // runs store nothing ends as failed.
         attempts: 3,
         backoff: { type: 'exponential', delay: 60_000 },
         removeOnComplete: 100,

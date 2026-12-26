@@ -5,17 +5,17 @@
  * declaration (`src/lib/modules/<m>/exports.ts`, imported here through a seam
  * in `eslint-rules/module-boundaries.js`). Its one reader is the Platform owner
  * export (`src/app-layer/usecases/module-owner-export.ts`). ERP has no records
- * yet, and the Islestone module (PM) is not sold by the module, so neither
- * declares one: their export answers that there is nothing to take.
+ * yet, so it declares none: its export answers that there is nothing to take.
  */
 import { CRM_EXPORTER } from './crm/exports';
 import type { GrantedModuleId } from './gate';
 import type { ModuleExporter } from './export-types';
+import { PM_EXPORTER } from './pm/exports';
 
 export const MODULE_EXPORTERS: Readonly<Record<GrantedModuleId, ModuleExporter | null>> = {
     CRM: CRM_EXPORTER,
     ERP: null,
-    PM: null,
+    PM: PM_EXPORTER,
 };
 
 /** The module's exporter, or `null` when it has none. */

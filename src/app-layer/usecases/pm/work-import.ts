@@ -169,6 +169,9 @@ export function parseTargetMapping(row: Pick<WorkImportRow, 'mappingEncrypted' |
     return row.sourceKind === 'LINEAR' ? parseLinearMapping(row) : parseMapping(row);
 }
 
+/** The project an import writes into; null while it has no mapping, and when it makes the project itself. */
+export const targetProjectOf = (mapping: { target: TargetMapping['target'] } | null): string | null => (mapping?.target.kind === 'existing' ? mapping.target.projectId : null);
+
 /**
  * The source identity of the project an import made: a CSV file's one project
  * is `project`; a tracker's is its Jira project's or Linear team's id, so two
@@ -662,7 +665,7 @@ async function checkMappingTargets(db: PrismaTx, ctx: RequestContext, row: WorkI
     const types = new Set((await WorkItemTypeRepository.list(db, ctx)).map((t) => t.id));
     for (const typeId of [mapping.defaultTypeId, ...Object.values(mapping.types)]) if (!types.has(typeId)) throw badRequest('A type is not a live work item type.', { reason: 'MAPPING_INVALID' });
     if (mapping.defaults.assigneeId) {
-        const active = await PmMemberRepository.activeUserIds(db, ctx, [mapping.defaults.assigneeId]);
+        const active = await PmMemberRepository.activeUserIds(db, ctx, targetProjectOf(mapping), [mapping.defaults.assigneeId]);
         if (!active.has(mapping.defaults.assigneeId)) throw badRequest('The default assignee is not an active member.', { reason: 'MAPPING_INVALID' });
     }
 }
@@ -683,7 +686,7 @@ export async function setImportPeople(
     return runInPmContext(ctx, async (db) => {
         const row = await loadImport(db, ctx, id, true);
         const chosen = [...new Set(decisions.flatMap((d) => (d.userId ? [d.userId] : [])))];
-        const members = await PmMemberRepository.activeUserIds(db, ctx, chosen);
+        const members = await PmMemberRepository.activeUserIds(db, ctx, targetProjectOf(parseTargetMapping(row)), chosen);
         if (chosen.some((u) => !members.has(u))) throw badRequest('A chosen person is not an active member.', { reason: 'NOT_A_MEMBER' });
         await claimAct(db, ctx, row, ['MAPPING', 'CHECKED'], version, { status: 'MAPPING' }, (at) => new ConflictError('People are matched only before the import starts.', { reason: 'IMPORT_STARTED', ...at }));
         let decided = 0;

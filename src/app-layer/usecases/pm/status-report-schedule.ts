@@ -29,7 +29,7 @@
  * and shares the draft's code with it (`startDraft`).
  */
 import { resolveMemberContext } from '@/app-layer/context-system';
-import { resolveProjectVisibility } from '@/app-layer/policies/pm/project-visibility';
+import { seesProject, visibleProjects } from '@/app-layer/policies/pm/project-visibility';
 import { assertScheduledDraft, mayWriteStatusReports } from '@/app-layer/policies/pm/status-report';
 import { PmMemberRepository } from '@/app-layer/repositories/pm/PmMemberRepository';
 import { StatusReportRepository, type ScheduledDefinitionRow } from '@/app-layer/repositories/pm/StatusReportRepository';
@@ -89,8 +89,8 @@ async function startScheduledDraft(ctx: RequestContext, row: ScheduledDefinition
     const writer = await resolveMemberContext({ tenantId: ctx.tenantId, userId: writerId, job: JOB, discriminator: row.id });
     // A job with the writer's rights: no person, whatever the resolution leaves out.
     const readAs: RequestContext | null = writer && { ...writer, actorType: 'JOB' };
-    const sees = readAs && resolveProjectVisibility(readAs);
-    if (!readAs || !mayWriteStatusReports(readAs) || !(sees?.kind === 'ALL' || sees?.projectIds.includes(row.projectId))) return 'NO_WRITER';
+    if (!readAs || !mayWriteStatusReports(readAs)) return 'NO_WRITER';
+    if (!seesProject(await runInPmReadContext(readAs, (db) => visibleProjects(readAs, db)), row.projectId)) return 'NO_WRITER';
     await assertScheduledDraft(readAs, row.id);
 
     const stillDue = async (db: PrismaTx) => {

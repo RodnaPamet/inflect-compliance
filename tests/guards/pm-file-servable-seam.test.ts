@@ -11,6 +11,9 @@
  *      completed checklist record's email (A33e), which carries the record's CLEAN
  *      PDF to somebody who reads the record as it leaves; a link is
  *      signed by the read usecase alone.
+ *      An export of the workspace (8.3a) is no stored file: its zips are made by
+ *      its own job, so the usecase that hands them out reads and signs those, and
+ *      never names a stored file.
  *   2. In the read usecase, every function that reads bytes or signs takes a
  *      file `assertServable` has passed: it asks it itself first, or is called
  *      after it with the row it narrowed.
@@ -26,6 +29,7 @@ const THUMBNAIL = 'src/app-layer/usecases/pm/file-thumbnail.ts';
 const PACK_PDF = 'src/app-layer/usecases/pm/electrical-pack-pdf-file.ts';
 const RECORD_PDF = 'src/app-layer/usecases/pm/checklist-record-pdf-file.ts';
 const RECORD_EMAIL = 'src/app-layer/usecases/pm/checklist-record-email.ts';
+const EXPORT = 'src/app-layer/usecases/pm/workspace-export.ts';
 
 const sources = repoFiles({ under: 'src', extensions: ['.ts', '.tsx'] })
     .map(repoRelative)
@@ -34,10 +38,13 @@ const sources = repoFiles({ under: 'src', extensions: ['.ts', '.tsx'] })
 const callers = (call: RegExp) => sources.filter((f) => call.test(f.code)).map((f) => f.rel);
 
 describe("a stored file's bytes", () => {
-    it("are read by the read usecase, the two PDF jobs, a record's email, the re-check and the thumbnail job, and signed by the read usecase alone", () => {
+    it("are read by the read usecase, the two PDF jobs, a record's email, the re-check and the thumbnail job, and signed by the read usecase alone; an export's zips are its own", () => {
         expect(sources.length).toBeGreaterThan(500);
-        expect(callers(/\.readStream\(/)).toEqual([READS, RECORD_EMAIL, RECORD_PDF, PACK_PDF, RECHECK, THUMBNAIL]);
-        expect(callers(/\.createSignedDownloadUrl\(/)).toEqual([READS]);
+        expect(callers(/\.readStream\(/)).toEqual([READS, RECORD_EMAIL, RECORD_PDF, PACK_PDF, RECHECK, THUMBNAIL, EXPORT]);
+        expect(callers(/\.createSignedDownloadUrl\(/)).toEqual([READS, EXPORT]);
+        // What the export reads and signs is a part named on its own row, never a row of the files'
+        // tables. (`disposition: 'attachment'` is the header's word, so the table is matched as a call.)
+        expect(sources.filter((f) => f.rel === EXPORT && /storedFile|storageKey|\.attachment\b|Attachment/.test(f.code)).map((f) => f.rel)).toEqual([]);
     });
 
     it('leave the read usecase only past the check of what may be served', () => {

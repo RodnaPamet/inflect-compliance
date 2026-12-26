@@ -11,7 +11,7 @@
  *     is written in the key's own transaction, so a key that asked for a limit
  *     never exists without it;
  *   - read again on every request the key makes. The answer is what
- *     `resolveProjectVisibility` narrows the key to, so every list, count,
+ *     `visibleProjects` narrows the key to, so every list, count,
  *     search and write that asks for the caller's visibility honours it;
  *   - a project that is deleted or purged only shrinks what the key sees. A key
  *     whose projects are all gone sees none.

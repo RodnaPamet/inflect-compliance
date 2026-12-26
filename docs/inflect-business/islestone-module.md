@@ -764,7 +764,7 @@ GUEST); those read `ctx.moduleRoles.PM` through one helper, `pmRoleOf(ctx)`.
 
 | Islestone domain | In the module |
 |---|---|
-| `workspace` | `pm` (`view`, `export`) |
+| `workspace` | `pm` (`view`, `export`, which only the module's OWNER holds since 8.3a) |
 | `projects`, `work_items`, `views`, `cycles`, `intake`, `goals`, `time`, `workload`, `analytics`, `pages`, `checklists`, `automations`, `integrations` | `pm_projects`, `pm_work_items`, `pm_views`, `pm_cycles`, `pm_intake`, `pm_goals`, `pm_time`, `pm_workload`, `pm_analytics`, `pm_pages`, `pm_checklists`, `pm_automations`, `pm_integrations` |
 | `admin.view`, `admin.manage` | `pm_admin.view`, `pm_admin.manage` (the module's configuration) |
 | `admin.tenant_lifecycle` as used by "Allow this file" | `pm_admin.allow_files`, module OWNER only |
@@ -5455,7 +5455,7 @@ requests; c, webhooks, which need A35's events):
 - **What a key holds** is what its scopes name AND its creator's role in the
   module holds, read when the key is verified (`src/lib/auth/api-key-modules.ts`),
   beside the creator's module role and the projects
-  (`RequestContext.apiKeyModuleLimits`). `resolveProjectVisibility` reads them, so
+  (`RequestContext.apiKeyModuleLimits`). `visibleProjects` reads them, so
   whatever asks for a caller's visibility honours the limit; a key's context
   without a limit entry sees no project. A key bound to an agent held nothing
   until 6.2a gave it the read keys alone.
@@ -6261,7 +6261,7 @@ What this repository already holds for each, from the research:
 | 8.3 SSO, SCIM, Entra, organizations | High | Already here; nothing to build for the module beyond module roles in group mappings, if wanted. |
 | 8.4 Sharing and guests | Low | The module GUEST and a confined inflect role (decision 820), public read-only roadmap links. |
 | 8.5 Reach | Low | Module work; Bulgarian is already here. |
-| 8.6 Documentation | High | This repository's help and developer sites; the module's guides under `docs/user/guide/…` and its manifests. |
+| 8.6 Documentation | High | This repository's help and developer sites; the module's guides under `docs/user/guide/…` and its manifests. **Built (8.6a, the guides, the decision records and `PROVENANCE.md` in the repository; below).** |
 | 9 Launch | — | The module's general availability: the release flag removed (a reviewed change to `tenant-modules.ts`, D14) |
 
 As built (6.2a, the read tools; Islestone's ADR 0003 section 4: an agent's authority only
@@ -6975,6 +6975,149 @@ As built (7.8b, the tool that drafts an answer), 2026-12-26:
   tools; `docs/pm-external-agents.md` says how it is used.
 - **No table, column, index, migration or permission key**, and no other tool's name, description or
   input changed.
+
+As built (8.6a, the module's documents), 2026-12-26:
+
+- **What came.** `docs/pm/` holds 22 guides, the 22 decision records (`adr/0001` to `0022`, decision 835)
+  and an index, [`docs/pm/README.md`](../pm/README.md). `PROVENANCE.md` at the root names what the module
+  took from others (decision 829). They come together, and not with the area that needs each as decision
+  835 had it: the areas shipped first.
+- **The records are history** and keep their numbers and text. Each has a head: which document it was, what
+  it is worth here (holds, replaced, changed by a decision named), and what no longer applies. Text that
+  was left out is marked where it stood. 0006, the vocabulary, is the one that goes on growing: its
+  amendment holds the rules changed here and the words added since, and a new word is added there first.
+- **The guides say what this code does**: routes, tables, columns, limits, jobs, settings and permission
+  keys are this module's. Fifteen were written again; seven (scheduling, goals, workload, time tracking,
+  calendar sync, API, webhooks) keep much of Islestone's text, corrected claim by claim. What Islestone
+  planned or did otherwise is not in them.
+- **What stayed in the archive.** Fifteen documents about Islestone's own platform (deployment, encryption,
+  tenant isolation, rate limits and so on): the index names what to read here instead of each. Its working
+  log, plan, porting maps, implementation notes and research notes: they say how that product was built,
+  by whom and on what machines, and this repository is public.
+- **A citation in the code can be followed** without touching the comments: the index has a table from "ADR
+  0009", "Islestone's docs/electrical.md" or "owner decision 612" to the place to read.
+- **Left out of 0001:** its first, second and fourth decisions, which concern Islestone's own copy of this
+  repository's code. The record says so where they stood.
+- **Licences.** `NOTICE` gained tldraw, PDF.js and `combine-errors` (which declares no licence and ships the
+  MIT text). tldraw asks for a copy of its licence with every distribution, and the packages carry only a
+  link, which now leads to a later version's text. The text of 3.15.6 is therefore served beside its
+  assets, at `public/vendor/tldraw/3.15.6/LICENSE-3.15.6.md`, one file more that the sweep for control
+  characters leaves out.
+- **Checked by machine:** `npm run docs:lint` now follows every link and heading in `docs/pm/` and
+  `PROVENANCE.md`, and every path of this repository that a guide names. Like the rest of that script it
+  advises and does not fail the build.
+- **No code of the product changed**, no migration, route, permission key or text of the interface.
+- **Not on the documentation sites.** They publish what `site/*/manifest.json` lists. Help for people who
+  use the module (`docs/user/guide/…`) is a part of its own.
+
+As built (8.3a, taking a workspace's project data away), 2026-12-26; closed until
+`PM_WORKSPACE_EXPORT` is `1`:
+
+- **What it is.** One reader, two doors. The reader is `readPmExportPage`
+  (`usecases/pm/owner-export.ts`): 51 kinds of record, contract `inflect-pm-export/1`, a page at a time by
+  key, in the READ ONLY transaction it is handed. The module declares it as `PM_EXPORTER`
+  (`lib/modules/pm/exports.ts`), in the shape of the CRM module's.
+- **The Platform's door** (`admin/modules`, P12.2a) reads it for the workspace's OWNER in the browser, also
+  once the workspace switched the module off. The module is not sold by the module yet, so it has no term and
+  its grant alone decides; when 8.1 sells it, the term and its exit window apply with no change here. An
+  exporter may now wait for a switch of its own (`ModuleExporter.isOpen`). The page offers a list instead of
+  51 buttons, has "Everything, in one file", and waits out the read limit's 429.
+- **The module's door** is "Export everything" (`admin/pm/export`, `pm.export`): a job
+  (`pm-workspace-export`) makes zip files of JSON lines and a `manifest.json` that says what was read, when,
+  how many rows and in which file, and what is left out and why. One a day for a workspace, one at a time;
+  one that failed does not count, three asks a day at most. The files go to the Platform's store under the
+  tenant's prefix, domain `exports`, and are fetched through the app: the store's own link of five minutes,
+  or the bytes. They are deleted after the Platform's seven days for an export of personal data
+  (`DSAR_EXPORT_TTL_DAYS`), by the nightly `pm-attachment-purge`. Asked for, made or not, each fetch and
+  the deletion are in the audit trail, by counts and hashes.
+- **What is in it.** Every project that was not deleted, archived ones too, with everything in it, the
+  encrypted columns as text. **What is not**: what a person deleted, and what hangs from it; personal views
+  and dashboards, drafts of status reports, a running timer; every token, secret, hash, store address,
+  queue, counter and search index; the reason for a day off, which can be about somebody's health; and the
+  bytes of files, which are listed with an address that asks for a sign-in.
+- **Nothing is forgotten.** `lib/pm/export/left-out.ts` names each model and each column that is not in the
+  export, with its reason; the manifest carries the models'. `tests/guards/pm-export-covers-the-schema.test.ts`
+  walks the selects (`lib/pm/export/shapes.ts`) against the schema: a new model or column fails until it is
+  in one or the other.
+- **Private projects (8.4b)** have ONE place to change: `exportedProject` in `usecases/pm/owner-export.ts`.
+  Question 36 of the plan is built on its recommended answer, the module's Owners: the module's ADMIN no
+  longer holds `pm.export`, and the workspace's OWNER, whom the Platform's door asks for, is always the
+  module's. The key was in no use before.
+- **Bounds.** A page is 200 rows, and a page of pages or page versions ends at 8 MB of documents. A worker
+  holds one part, 32 MB of text and its zip, and makes one export at a time. A run stops after three minutes
+  and queues the next, which goes on from the last part stored. An export is not one instant: the manifest
+  says between which two times it was read.
+  Measured once on the scale seed (9 800 live items, 137 801 rows of all kinds): four parts, 10 MB, in 19
+  seconds; the slowest page took 0.2 seconds, and the worker's memory grew by about 120 MB.
+  The nightly plan checks (`tests/pm-perf`) hold two pages of each of the six large kinds to their indexes.
+- **Runs that meet.** A run takes the export by raising its `runNumber`, and every write of it names that
+  number. A part is named on the row before it is written, so its bytes are found whatever happens. The last
+  part and "ready" commit together. The rights are the asker's, resolved again for each part: somebody who
+  left, or lost the key, is given nothing and what was made is deleted. After five runs in a row that stored
+  nothing the export is given up, and the job reports an error (`workspace export: GAVE_UP`).
+- **One table**, `WorkspaceExport` (`prisma/schema/pm-export.prisma`, migration
+  `20270301100000_pm_workspace_export`): CHECKs, one under way for a workspace by a partial unique index,
+  no DELETE for `app_user`, the module's row policy.
+- **Two releases.** An older worker knows neither the job nor the table, so the switch stays closed until
+  every container runs this release. The deletion runs in a job the older one knows and asks no switch, so
+  closing exports still deletes the files made.
+- **Limits.** While a workspace does not hold the module its nightly jobs wait, the deletion too; nobody can
+  fetch the files then. An OWNER whose workspace switched the module off reads the list of files and not
+  their bytes, since the files' own routes are the module's: 8.1 needs a door for them before it sells the
+  module. The browser door stops at the Platform's 100 000 rows of one kind.
+- **Tests.** `tests/integration/pm-owner-export.test.ts`, `pm-workspace-export.test.ts` and
+  `module-owner-export.test.ts`; `tests/rendered/pm-workspace-export.test.tsx` and
+  `admin-module-records.test.tsx`; `tests/unit/pm/workspace-export.test.ts`.
+
+As built (8.4a, what somebody sees is asked about the person), 2026-12-26:
+
+- **What it is for.** 8.4b makes a project private to its people. Until now the module knew only that a
+  role sees all projects or none, so many places asked a role and never learnt who was asking. This part
+  asks a person everywhere. **No project can be private yet, and nobody sees more or less than before.**
+- **One rule, three questions** (`policies/pm/project-visibility.ts`): `visibleProjects(ctx, db)` is what
+  the caller sees; `sightOf(db, tenantId, people)` what each of several people sees, for a job that
+  writes to many; `peopleWhoSee(db, tenantId, project, people)` who of several sees a project. The
+  synchronous twin `resolveProjectVisibility` is gone, so the compiler found every place that used it.
+- **One place to change.** `ProjectAccessRepository.accessOf` says which projects are private and who is
+  in them. It answers "none" without a query. 8.4b fills it and touches no other read of this kind.
+  With nothing private the answer stays `ALL`, so the queries and their plans are the ones there were.
+- **Settled with it:** the module's Owners see a private project they are not in, others do not
+  (`PRIVATE_PROJECT_ROLES`, the owner's question 36 on its recommended answer). A key that names no
+  project sees the open ones alone. The workspace's system user, which acts for nobody, sees all. A
+  guest still sees nothing: 8.4f gives them their projects in `sightFrom`.
+- **Whoever is chosen is chosen for a project.** The functions of `PmMemberRepository` that say who may be
+  assigned, waited on, mentioned, asked for a review, told or mailed take the project, or answer with
+  what each person sees. A change to items of several projects asks for people who see every one. Null is
+  for what belongs to no project, and `tests/guards/pm-project-people.test.ts` names every caller that
+  says it, and every read with a fixed `ALL`, each with its reason.
+- **Asked as it is written.** The bells, the due reminders, the digest, the emails, a rule's notice and a
+  filed report ask each person as the row is written, not as the act began. A live stream asks as it
+  opens and again each minute, and ends as `changed` when the projects of its person did.
+- **`GET pm/members?projectId=`** answers the people who see that project. No page asks it yet: that is
+  8.4d's, with the pickers.
+- **The canary** (`tests/integration/pm-project-canary.test.ts`) builds a project whose every record says
+  one made-up word, and an open one beside it that says another. Everybody who may not see the first
+  asks every GET of the permission table, every tool of an agent and of the assistant, every kind of live
+  notice, a calendar's events, a link's preview in Slack and the live editing of a page. The Owner and the
+  jobs then make bells, emails, reminders and digests of both. The word, or the id of one of its records,
+  may come back nowhere. Every read must also say something of a project one may see, or stand in a list
+  with the reason, so a read that broke does not pass for a safe one. Numbers are compared instead.
+- **Who asks it.** A Guest and an API key limited to the other project may not see it today. For an Admin
+  and a Member the test closes the project where 8.4b will read it. 8.4b replaces that stand-in with its
+  own act and adds its people to `ASKERS`.
+- **A new record has to join.** `tests/guards/pm-canary-records.test.ts` reads the schema: a model that
+  reaches a project by a key at any distance, or by a column, has a marked row or the guard fails.
+- **What it found.** Nothing leaks today, neither to a Guest nor to a limited key. What a private project
+  would leak stands in `KNOWN_LEAKS` (`tests/helpers/pm-canary-asks.ts`), exactly: an entry that is mended
+  fails until it is taken out, and a new leak fails at once. Six were known: rules and their log,
+  webhooks and their deliveries, imports, bells rung before, what blocks a project in a filed report of
+  another, and the live notices of cycles and pages. Four are new: the words beside a time entry, to
+  whoever approves the week; a project's hourly rate by its id; the id of a project inside a shared view's
+  or dashboard's filter; and the live notice of a shared view. All are 8.4b's.
+- **Not in it:** the pages of the Platform that show the module's records (the queue of proposals, the
+  agents' runs, the bell, the audit log) and the search by meaning, whose index the test does not build.
+- **No migration, permission key or refusal text.** A stream and a scheduled report draft open one more
+  short read transaction each, in which 8.4b's query will run.
 
 As built (6.3b, the delegate where people work):
 

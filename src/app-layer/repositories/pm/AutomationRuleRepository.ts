@@ -113,14 +113,13 @@ export class AutomationRuleRepository {
      * first, at most `take` (its decision 631). One whose agent works with their rights
      * does not go on: it is held, and told so, when it next runs (6.3d).
      */
-    static async liveNamesMadeBy(db: PrismaTx, ctx: Ctx, userId: string, take: number): Promise<string[]> {
-        const rows = await db.pmAutomationRule.findMany({
+    static async liveMadeBy(db: PrismaTx, ctx: Ctx, userId: string, take: number): Promise<Array<{ name: string; projectId: string | null }>> {
+        return db.pmAutomationRule.findMany({
             where: { tenantId: ctx.tenantId, createdByUserId: userId, deletedAt: null, OR: [{ asksAsUserId: null }, { asksAsUserId: { not: userId } }] },
             orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
             take,
-            select: { name: true },
+            select: { name: true, projectId: true },
         });
-        return rows.map((r) => r.name);
     }
 
     /** After an execution (its decision 623): a success ends the row of failures, a failure adds one. Answers the count. */

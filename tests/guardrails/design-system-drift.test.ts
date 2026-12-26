@@ -103,6 +103,8 @@ const MIGRATED_PAGES = [
     'admin/pm/import/page.tsx',
     'admin/pm/import/[importId]/page.tsx',
     'admin/pm/import/[importId]/loading.tsx',
+    // 8.3a: the export of all project data, asked for and fetched.
+    'admin/pm/export/page.tsx',
     // A34e: electrical design's one switch.
     'admin/pm/electrical-design/page.tsx',
     // A34c: the equipment library, its form and its CSV import.

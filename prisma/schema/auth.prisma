@@ -696,6 +696,8 @@ model Tenant {
   pmStatusReportDefinitions StatusReportDefinition[]
   pmStatusReports           StatusReport[]
   pmStatusReportSends       StatusReportSend[]
+  // 8.3a: exports of the whole workspace.
+  pmWorkspaceExports        WorkspaceExport[]
   pmDelegateSessions        DelegateSession[]
   pmKnowledgeSources        KnowledgeSource[]
   pmDelegateEntries         DelegateEntry[]
