@@ -7,6 +7,7 @@ import { guardAgentProposal } from '@/app-layer/ai/guard/proposal-guard';
 import { scanInjection } from '@/app-layer/ai/guard/injection-scanner';
 import { draftScheduleChange, type AskedConstraint, type DraftedChange, type ScheduleGround } from '@/lib/pm/schedule-change/draft';
 import { scheduleChangeLines } from '@/lib/pm/schedule-change/lines';
+import { draftFaults, readConstraints, type ItemConstraint } from '@/lib/pm/schedule-change/read';
 import { ScheduleChangeRequest } from '@/lib/pm/schedule-change/request';
 import { SCHEDULE_CHANGE_LIMITS, ScheduleChangeShown, ScheduleChangeStored, type ScheduleChange } from '@/lib/pm/schedule-change/types';
 import { computeTimelineSchedule, scopeFinishOf, withRowDates, type TimelineData } from '@/lib/pm/work-items/timeline';
@@ -106,8 +107,8 @@ describe('working a change out', () => {
             return timelineOf(keys.map((key, i) => rowOf(key, day(i), day(i))), keys.slice(1).map((key, i) => `${keys[i]}>${key}`));
         };
         expect(drafted(many(SCHEDULE_CHANGE_LIMITS.moves), [notBefore('a-1', '2027-03-02')]).moves).toHaveLength(SCHEDULE_CHANGE_LIMITS.moves);
-        expect(draft(many(SCHEDULE_CHANGE_LIMITS.moves + 1), [notBefore('a-1', '2027-03-02')])).toEqual({ ok: false, error: 'TOO_MANY_MOVES', count: SCHEDULE_CHANGE_LIMITS.moves + 1 });
-        expect(draft(timelineOf(rows.slice(0, 2), ['A-1>A-2', 'A-2>A-1']), [notBefore('a-1', '2027-03-04')])).toEqual({ ok: false, error: 'CYCLE' });
+        expect(draft(many(SCHEDULE_CHANGE_LIMITS.moves + 1), [notBefore('a-1', '2027-03-02')])).toEqual({ ok: false, error: 'TOO_MANY_MOVES', count: SCHEDULE_CHANGE_LIMITS.moves + 1, by: [{ constraint: 0, count: SCHEDULE_CHANGE_LIMITS.moves + 1 }] });
+        expect(draft(timelineOf(rows.slice(0, 2), ['A-1>A-2', 'A-2>A-1']), [notBefore('a-1', '2027-03-04')])).toEqual({ ok: false, error: 'CYCLE', keys: ['A-1', 'A-2'] });
     });
 
     it('counts the items that stay past those it names', () => {
@@ -132,6 +133,55 @@ describe('what an agent may send', () => {
     it('is described with both, and with what the code does', () => {
         const { description } = moduleProposalAction('PM', 'schedule_change')!;
         for (const word of ['constraints', 'workItem', 'fixed', 'notBefore', 'finishBy', 'NO new date', 'NO people', 'human approval']) expect(description).toContain(word);
+    });
+
+    it('hears of a date it worked out, or a person, which constraint it stands on and why it goes', () => {
+        const refused = ScheduleChangeRequest.safeParse({ constraints: [{ workItem: 'ENG-1', fixed: true }, { workItem: 'ENG-2', startDate: '2027-03-01', assigneeId: 'u1' }] });
+        expect(refused.error!.issues).toEqual([
+            expect.objectContaining({ path: ['constraints', 1], keys: ['startDate', 'assigneeId'], message: expect.stringMatching(/workItem, fixed, notBefore and finishBy.*new dates are computed, and nobody is reassigned/) }),
+        ]);
+    });
+});
+
+describe('what an agent hears of a change that cannot be worked out', () => {
+    /** What was sent, read and worked out as the use case does. */
+    const heard = (timeline: TimelineData, sent: ItemConstraint[]): string[] => {
+        const rows = new Map(timeline.rows.map((r) => [r.key, r]));
+        const { constraints, faults } = readConstraints(sent.map((asked) => ({ asked, row: rows.get(asked.workItem)! })), timeline, GROUND);
+        const answer = draftScheduleChange(timeline, constraints, GROUND);
+        return [...faults, ...(answer.ok ? [] : draftFaults(answer, constraints))].map(({ ref, says }) => (ref ? `${ref}: ${says}` : says));
+    };
+
+    it('is how many items each constraint moves, the most first, where they are too many', () => {
+        // Two chains: 90 items behind A-1, 20 behind B-1.
+        const chain = (key: string, length: number) => Array.from({ length }, (_, i) => rowOf(`${key}-${i + 1}`, '2027-03-01', '2027-03-01'));
+        const waits = (key: string, length: number) => Array.from({ length: length - 1 }, (_, i) => `${key}-1>${key}-${i + 2}`);
+        const timeline = timelineOf([...chain('A', 90), ...chain('B', 20)], [...waits('A', 90), ...waits('B', 20)]);
+        expect(heard(timeline, [{ workItem: 'B-1', notBefore: '2027-04-01' }, { workItem: 'A-1', notBefore: '2027-05-03', finishBy: '2027-05-07' }])).toEqual([
+            'it would move 110 work items, and one change moves at most 100: 90 because of A-1 notBefore 2027-05-03, 20 because of B-1 notBefore 2027-04-01. Leave out the constraint that moves the most, or give it a day nearer to the dates there are.',
+        ]);
+    });
+
+    it('is which items wait for each other, where they do in a loop, a few of them by name', () => {
+        const rows = Array.from({ length: 7 }, (_, i) => rowOf(`A-${i + 1}`, '2027-03-01', '2027-03-01'));
+        const loop = (length: number) => timelineOf(rows, Array.from({ length }, (_, i) => `A-${i + 1}>A-${((i + 1) % length) + 1}`));
+        expect(heard(loop(3), [{ workItem: 'A-1', fixed: true }]).join()).toContain('in a loop, so no date can be computed: A-1, A-2, A-3. No other constraint helps.');
+        expect(heard(loop(7), [{ workItem: 'A-1', fixed: true }]).join()).toContain('A-1, A-2, A-3, A-4, A-5 (+2).');
+    });
+
+    it('is the constraint and why it cannot be met, or that all of it holds already', () => {
+        const timeline = timelineOf([rowOf('A-1', '2027-02-22', '2027-02-26'), rowOf('A-2', '2027-03-01', '2027-03-02'), rowOf('A-3', '2027-02-22', null, { stateCategory: 'STARTED' })], ['A-1>A-2']);
+        expect(heard(timeline, [{ workItem: 'A-2', finishBy: '2027-02-25' }])).toEqual(['A-2 cannot be done by 2027-02-25: 2027-03-02 is the earliest, because there are too few working days from today on, beginning with A-1.']);
+        expect(heard(timeline, [{ workItem: 'A-2', notBefore: '2027-02-25' }])).toEqual(['the dates hold all of this already, so there is nothing to change.']);
+        expect(heard(timeline, [{ workItem: 'A-3', finishBy: '2027-02-25' }])[0]).toBe('A-3: it has started, so its dates stay as they are. Leave it out.');
+    });
+});
+
+describe('what the tool adds to its answer', () => {
+    it('says what becomes of a proposal that waits, in words the guard takes for nothing', () => {
+        const { whileItWaits } = moduleProposalAction('PM', 'schedule_change')!;
+        expect(whileItWaits).toMatch(/grows old when somebody edits a work item .* only the title, .* propose the change anew/);
+        expect(scanInjection(whileItWaits!).ruleIds).toEqual([]);
     });
 });
 
