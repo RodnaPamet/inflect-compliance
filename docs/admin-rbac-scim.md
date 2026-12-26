@@ -122,6 +122,15 @@ legal mapping target for the sign-in path. A pushed SCIM group whose
 user also matches an EDITOR mapping, EDITOR is applied — the ceiling clamps the
 resolution rather than voiding it.
 
+A mapping may also give a role in the PM module (Islestone;
+`TenantEntraGroupMapping.pmRole`, applied by
+`usecases/module-roles-from-groups.ts`). A push has a ceiling of its own there:
+`SCIM_GROUP_PM_ROLES`, MEMBER and VIEWER. A mapping to the module's ADMIN waits
+for the person's next Microsoft sign-in. A push also takes such a role away when
+the person leaves the group, but decides nothing while some mapped group is not
+one the provider pushes, because it cannot know who is in it. A role given by
+hand on `/admin/members` is never changed by a group.
+
 ### A person who already has an account
 
 `POST /Users` for an address nobody has registered creates the account and an
