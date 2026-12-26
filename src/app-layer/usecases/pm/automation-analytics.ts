@@ -1,11 +1,13 @@
 /**
  * The figures of the workspace's automation (Islestone module A35d; Islestone's
- * `usecases/automation-analytics.ts`, sub-phase 5.1b, same licensor): executions
+ * `usecases/automation-analytics.ts`, sub-phase 5.1b, same licensor), over the rules
+ * and executions the reader sees (8.4b): executions
  * by day, the rules run most and the slowest, the commonest codes, and rates over
  * the executions that finished. Ids, codes, counts and times only, worked out on
  * every read and never stored.
  */
 import { assertCanReadAutomations } from '@/app-layer/policies/pm/automation';
+import { visibleProjects } from '@/app-layer/policies/pm/project-visibility';
 import { AutomationExecutionRepository, type MeasuredExecution } from '@/app-layer/repositories/pm/AutomationExecutionRepository';
 import { AutomationRuleRepository } from '@/app-layer/repositories/pm/AutomationRuleRepository';
 import type { RequestContext } from '@/app-layer/types';
@@ -79,8 +81,9 @@ export function summariseExecutions(rows: readonly MeasuredExecution[]) {
 export async function getAutomationAnalytics(ctx: RequestContext, windowDays: number, now: Date = new Date()): Promise<AutomationAnalyticsData> {
     await assertCanReadAutomations(ctx);
     return runInPmReadContext(ctx, async (db) => {
-        const rows = await AutomationExecutionRepository.measuredSince(db, ctx, new Date(now.getTime() - windowDays * DAY_MS), AUTOMATION_ANALYTICS_MAX_ROWS + 1);
-        const counts = await AutomationRuleRepository.counts(db, ctx);
+        const v = await visibleProjects(ctx, db);
+        const rows = await AutomationExecutionRepository.measuredSince(db, ctx, v, new Date(now.getTime() - windowDays * DAY_MS), AUTOMATION_ANALYTICS_MAX_ROWS + 1);
+        const counts = await AutomationRuleRepository.counts(db, ctx, v);
         const summary = summariseExecutions(rows.slice(0, AUTOMATION_ANALYTICS_MAX_ROWS));
         const names = await AutomationRuleRepository.namesByIds(db, ctx, [...new Set([...summary.topRules, ...summary.slowestRules].map((r) => r.ruleId))]);
         const named = <T extends { ruleId: string }>(rules: readonly T[]) => rules.map((r) => ({ ...r, name: names.get(r.ruleId) ?? null }));

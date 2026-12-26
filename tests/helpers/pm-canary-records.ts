@@ -25,6 +25,7 @@ export const CANARY_RECORDS: Readonly<Record<string, RowsOf>> = {
     Project: (id) => ({ id }),
     ProjectKeyPrefix: ofProject,
     ProjectKeySequence: ofProject,
+    ProjectMember: ofProject,
     // Work
     WorkItem: ofProject,
     WorkItemKeyAlias: ofProject,

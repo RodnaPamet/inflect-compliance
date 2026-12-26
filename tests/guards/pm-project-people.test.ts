@@ -14,7 +14,10 @@
  *   2. every caller that says `null` for the project (it is about none) is named here
  *      with the reason;
  *   3. every `{ kind: 'ALL' }` handed to a read is named here with the reason: a
- *      job's own reading, whose people are chosen after it by (1).
+ *      job's own reading, whose people are chosen after it by (1);
+ *   4. whether a project is private, and who is in it, is read by the one repository
+ *      that answers (2) and (3) with it (8.4b), so no second rule grows beside the
+ *      policy's.
  *
  * Whether the answers are right is `tests/integration/pm-project-canary.test.ts`'s.
  *
@@ -36,7 +39,7 @@ const CHOOSES_NOBODY: Readonly<Record<string, string>> = {
     lockMembership: 'one person, about their own row',
     contactsOf: 'the name and address of people already chosen, or who did something',
     partiesOf: 'the names of people a record names already',
-    workloadPeople: "the workspace's people and their hours: C 12 of the plan, 8.4b's unnamed line",
+    workloadPeople: "the workspace's people and their hours; those of a project the reader does not see have no name (C 12 of the plan)",
 };
 
 /** Who says there is no project, as `file#function: how many times`. */
@@ -79,6 +82,14 @@ const SEES_EVERY_PROJECT: Readonly<Record<string, string>> = {
     'usecases/pm/work-item-review-engine.ts#withdrawReviewerRowsOfUser: 1': 'a member leaves: every review that asks them goes on without them',
     'usecases/pm/work-item-review-engine.ts#withdrawRowsAndSettle: 1': 'the items of the rows just withdrawn; a waiting step is settled with the sight its caller gives',
     'usecases/pm/workflow-state.ts#moveItemsBetweenStates: 1': 'who deletes a state moves every item of it',
+    'usecases/pm/workload.ts#readCounted: 1': "a person's hours, whoever reads them: work of a project the reader does not see is told as hours alone (C 12 of the plan)",
+};
+
+/** Where the two tables' answer to "who sees it" is touched. */
+const READS_WHO_IS_IN: Readonly<Record<string, string>> = {
+    'repositories/pm/ProjectAccessRepository.ts#accessOf': 'the one place that reads it',
+    'repositories/pm/ProjectAccessRepository.ts#takeOutOfAll': "a member's removal",
+    'repositories/pm/WorkItemRepository.ts#tombstoneProject': "a purged project's row is written back as it was",
 };
 
 interface Source {
@@ -152,6 +163,21 @@ function fixedSight(sources: readonly Source[]): string[] {
     return counted(at);
 }
 
+/** Every place that names `Project.isPrivate` or `ProjectMember`, in code or in SQL. */
+function readsWhoIsIn(sources: readonly Source[]): string[] {
+    const at = new Set<string>();
+    for (const source of sources) {
+        const visit = (node: ts.Node) => {
+            const named = ts.isIdentifier(node) && ['isPrivate', 'projectMember'].includes(node.text);
+            const inSql = (ts.isStringLiteralLike(node) || ts.isTemplateHead(node) || ts.isTemplateMiddleOrTemplateTail(node)) && /"(isPrivate|ProjectMember)"/.test(node.text);
+            if (named || inSql) at.add(`${short(source.rel)}#${placeOf(node)}`);
+            ts.forEachChild(node, visit);
+        };
+        visit(parse(source));
+    }
+    return [...at].sort();
+}
+
 const files = [...new Set(PM.flatMap((under) => repoFiles({ under, extensions: ['.ts'] })))].map((abs) => ({ rel: repoRelative(abs), text: readFileSync(abs, 'utf8') }));
 const functions = choosers(files.find((f) => f.rel === REPOSITORY)!);
 const taking = new Map(functions.flatMap((f) => (f.project ? [[f.name, f.project.index] as const] : [])));
@@ -178,6 +204,10 @@ describe('the people of a project', () => {
         expect(fixedSight(files)).toEqual(Object.keys(SEES_EVERY_PROJECT).sort());
     });
 
+    it('whether a project is private, and who is in it, is read in one place', () => {
+        expect(readsWhoIsIn(files)).toEqual(Object.keys(READS_WHO_IS_IN).sort());
+    });
+
     it('finds each of them in a planted source', () => {
         const planted = [
             {
@@ -193,6 +223,11 @@ describe('the people of a project', () => {
         ];
         expect(aboutNone(planted, new Map([['roster', 2]]))).toEqual(['usecases/pm/planted.ts#all: 2', 'usecases/pm/planted.ts#list: 1']);
         expect(fixedSight(planted)).toEqual(['usecases/pm/planted.ts#read: 1']);
+        const second = (text: string) => readsWhoIsIn([{ rel: 'src/app-layer/usecases/pm/planted.ts', text: `export async function own(db, id) { ${text} }` }]);
+        expect(second('return db.project.findMany({ where: { isPrivate: false } });')).toEqual(['usecases/pm/planted.ts#own']);
+        expect(second('return db.projectMember.findMany({});')).toEqual(['usecases/pm/planted.ts#own']);
+        expect(second('return db.$queryRaw`SELECT ${id} FROM pm."ProjectMember"`;')).toEqual(['usecases/pm/planted.ts#own']);
+        expect(second('return null; // ProjectMember, isPrivate')).toEqual([]);
         expect(choosers({ rel: 'x.ts', text: `class R { static a(db, ctx, projectId?: string) {} static b(db, ctx, ids: string[]) {} private static c(db) {} }` })).toEqual([
             { name: 'a', project: { type: 'string optional', index: 2 } },
             { name: 'b', project: null },

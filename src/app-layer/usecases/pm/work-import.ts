@@ -21,7 +21,7 @@ import { Prisma, type ImportEntityOutcome, type ImportSourceKind, type WorkImpor
 import { logEvent } from '@/app-layer/events/audit';
 import { enqueue } from '@/app-layer/jobs/queue';
 import { assertCanDeleteImported, assertCanImport, mayImport, mayUndoImport } from '@/app-layer/policies/pm/import';
-import { visibleProjects } from '@/app-layer/policies/pm/project-visibility';
+import { seesProjectOrNone, visibleProjects } from '@/app-layer/policies/pm/project-visibility';
 import { ImportedEntityRepository, ImportPersonMatchRepository, ImportSourceRepository, ImportStagedRepository, WorkImportRepository, type WorkImportRow } from '@/app-layer/repositories/pm/ImportRepository';
 import { PmMemberRepository } from '@/app-layer/repositories/pm/PmMemberRepository';
 import { ProjectRepository } from '@/app-layer/repositories/pm/ProjectRepository';
@@ -270,9 +270,13 @@ function isUniqueViolation(err: unknown): boolean {
     return e?.code === 'P2002' || /WorkImport_one_in_progress|unique constraint/i.test(e?.message ?? '');
 }
 
+/** The project an import writes to: the one it has made or written to, else the one its mapping names; `null` while none is chosen. */
+const importProjectOf = (row: WorkImportRow): string | null => parseCursor(row)?.projectId ?? targetProjectOf(parseTargetMapping(row));
+
+/** One import, if the caller sees the project it writes to (8.4b): its rows are that project's items before they are made. */
 async function loadImport(db: PrismaTx, ctx: RequestContext, id: string, lock = false): Promise<WorkImportRow> {
     const row = lock ? await WorkImportRepository.lock(db, ctx, id) : await WorkImportRepository.get(db, ctx, id);
-    if (!row) throw notFound('Import not found.');
+    if (!row || !seesProjectOrNone(await visibleProjects(ctx, db), importProjectOf(row))) throw notFound('Import not found.');
     return row;
 }
 
@@ -329,6 +333,8 @@ export async function createCsvImport(
                 }
             } else {
                 previous = await WorkImportRepository.latestOfSource(db, ctx, { sourceKind: 'CSV', sourceWorkspaceId: saved.sha256 }, '');
+                // The same file, imported by somebody else to a project the caller does not see: nothing is said of it.
+                if (previous && !seesProjectOrNone(await visibleProjects(ctx, db), importProjectOf(previous))) previous = null;
             }
             const scope: CsvScope = { kind: 'csv', version: 1, fileName, sha256: saved.sha256, shape: inspected.shape, sample: inspected.sample, columnValues };
             // The earlier import's mapping, when the file's columns are the same.
@@ -394,10 +400,15 @@ function fileRefusal(reason: string): AppError {
 
 // ─── Reads ─────────────────────────────────────────────────────────────────
 
+/** The imports one read lists, and those it looks through for them where some may be of a project the caller does not see: the project is sealed in the row. */
+const IMPORTS_LISTED = 50;
+const IMPORTS_LOOKED_THROUGH = 200;
+
 export async function listWorkImports(ctx: RequestContext): Promise<WorkImportListItem[]> {
     await assertCanImport(ctx);
     return runInPmReadContext(ctx, async (db) => {
-        const rows = await WorkImportRepository.list(db, ctx, 50);
+        const v = await visibleProjects(ctx, db);
+        const rows = (await WorkImportRepository.list(db, ctx, v.kind === 'ALL' ? IMPORTS_LISTED : IMPORTS_LOOKED_THROUGH)).filter((r) => seesProjectOrNone(v, importProjectOf(r))).slice(0, IMPORTS_LISTED);
         const people = await PmMemberRepository.partiesOf(db, ctx, [...new Set(rows.map((r) => r.startedByUserId))]);
         return rows.map((r) => {
             const outcome = parseOutcome(r.outcomeCountsJson);
@@ -422,13 +433,12 @@ export async function listWorkImports(ctx: RequestContext): Promise<WorkImportLi
 async function toDto(db: PrismaTx, ctx: RequestContext, row: WorkImportRow): Promise<WorkImportDto> {
     const anyScope = parseAnyScope(row);
     const scope = anyScope.kind === 'csv' ? anyScope : null;
-    const target = parseTargetMapping(row)?.target ?? null;
     const cursor = parseCursor(row);
     const dry = parseDryRun(row.dryRunCountsJson);
     const outcome = parseOutcome(row.outcomeCountsJson);
     const people = await PmMemberRepository.partiesOf(db, ctx, [...new Set([row.startedByUserId, row.actingUserId])]);
     let project: WorkImportDto['project'] = null;
-    const projectId = cursor?.projectId ?? (target?.kind === 'existing' ? target.projectId : null);
+    const projectId = importProjectOf(row);
     if (projectId) {
         const p = await ProjectRepository.getAny(db, ctx, projectId);
         if (p) project = { id: p.id, keyPrefix: p.keyPrefix, name: p.name };

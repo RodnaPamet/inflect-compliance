@@ -13,7 +13,9 @@
  * timesheet once they no longer approve weeks, and one's own once they no longer
  * record time are left out. A rule's notice is asked as the item or the page it is
  * about, and what is told about rules is for whoever still manages them (A35c). A webhook on hold is told to whoever still manages
- * webhooks (A37d).
+ * webhooks (A37d). Of whatever else a bell speaks (a request, a rule, a webhook,
+ * the person's own calendar or reply), the project it stands in is asked too, once
+ * some project is private (8.4b).
  * A page can therefore be shorter than its limit; the cursor goes on from the
  * last row read, not the last one shown.
  *
@@ -21,7 +23,7 @@
  * key and an agent are refused (`NOT_A_PERSON`): the user a key names is the
  * one who created it, not the one asking.
  */
-import { bellSubject } from '@/app-layer/domain/pm/bell-key';
+import { bellSubject, type StoredBell } from '@/app-layer/domain/pm/bell-key';
 import { assertActingAsPerson } from '@/app-layer/policies/person-only.policies';
 import { mayManageAutomations } from '@/app-layer/policies/pm/automation';
 import { mayConnectCalendar } from '@/app-layer/policies/pm/calendar-sync';
@@ -30,7 +32,7 @@ import { mayReadChecklists } from '@/app-layer/policies/pm/checklist';
 import { mayImport } from '@/app-layer/policies/pm/import';
 import { mayReadIntake } from '@/app-layer/policies/pm/intake';
 import { mayReadPages } from '@/app-layer/policies/pm/page';
-import { visibleProjects } from '@/app-layer/policies/pm/project-visibility';
+import { seesProject, visibleProjects } from '@/app-layer/policies/pm/project-visibility';
 import { mayApproveTime, mayTrackTime } from '@/app-layer/policies/pm/time';
 import { mayReadStatusReports } from '@/app-layer/policies/pm/status-report';
 import { mayManageWebhooks } from '@/app-layer/policies/pm/webhook';
@@ -50,6 +52,7 @@ import type { PreferenceType } from '@/lib/modules/pm/notification-preferences';
 import { runInPmContext } from '@/lib/pm/db-context';
 import { clampLimit, computeKeysetPage, decodeCursor, InvalidCursorError, type CursorPayload } from '@/lib/pm/pagination';
 
+import { asksItsRecord, projectsOfBells } from './bell-projects';
 import { assertPm } from './policy';
 
 /** What an API key or an agent is refused, in the words of the refusal. */
@@ -59,10 +62,8 @@ const MARKING = 'Marking a personal notification read';
 /** Pages read for one answer while every row of them is out of the caller's sight. */
 const MAX_HIDDEN_PAGES = 5;
 
-type Keyed = { type: string; dedupeKey: string | null };
-
 /** The rows whose record the caller may see now, in one read per kind of record however many rows. */
-async function visibleOf<T extends Keyed>(db: PrismaTx, ctx: RequestContext, rows: readonly T[]): Promise<T[]> {
+async function visibleOf<T extends StoredBell>(db: PrismaTx, ctx: RequestContext, rows: readonly T[]): Promise<T[]> {
     const named = rows.map((row) => ({ row, subject: bellSubject(row) }));
     const idsAbout = (about: 'workItem' | 'page' | 'checklistRecord' | 'statusReport') => [...new Set(named.flatMap(({ subject }) => (subject?.about === about ? [subject.id] : [])))];
     const v = await visibleProjects(ctx, db);
@@ -73,7 +74,10 @@ async function visibleOf<T extends Keyed>(db: PrismaTx, ctx: RequestContext, row
     const reports = mayReadStatusReports(ctx) ? await StatusReportRepository.refsByIds(db, ctx, v, idsAbout('statusReport')) : [];
     const seen = { workItem: new Set(items.map((i) => i.id)), page: new Set(pages.map((p) => p.id)), checklistRecord: new Set(records.map((r) => r.id)), statusReport: new Set(reports.map((r) => r.id)) };
     const reads = { intakeRequest: mayReadIntake(ctx), timesheet: mayApproveTime(ctx), ownWeek: mayTrackTime(ctx), ownTimeOff: mayViewWorkload(ctx), ownCalendar: mayConnectCalendar(ctx), ownReply: mayReadWorkItems(ctx), automationRules: mayManageAutomations(ctx), ruleWords: true, webhook: mayManageWebhooks(ctx), chatConnection: mayReadChatConnections(ctx), import: mayImport(ctx) };
-    return named.filter(({ subject }) => subject !== null && (subject.about === 'workItem' || subject.about === 'page' || subject.about === 'checklistRecord' || subject.about === 'statusReport' ? seen[subject.about].has(subject.id) : reads[subject.about])).map(({ row }) => row);
+    // Where every project is visible there is nothing to ask of the kinds whose record is not read here.
+    const projects = v.kind === 'ALL' ? new Map<string, ReadonlySet<string>>() : await projectsOfBells(db, ctx, rows.filter((row) => !asksItsRecord(row)));
+    const ofUnseen = (row: T) => [...(projects.get(row.dedupeKey!) ?? [])].some((id) => !seesProject(v, id));
+    return named.filter(({ row, subject }) => subject !== null && !ofUnseen(row) && (subject.about === 'workItem' || subject.about === 'page' || subject.about === 'checklistRecord' || subject.about === 'statusReport' ? seen[subject.about].has(subject.id) : reads[subject.about])).map(({ row }) => row);
 }
 
 const unreadIn = async (db: PrismaTx, ctx: RequestContext) => (await visibleOf(db, ctx, await PmInboxRepository.unreadKeys(db, ctx, INBOX_COUNT_CAP))).length;

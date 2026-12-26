@@ -14,6 +14,7 @@ import { movePlannedDates } from '@/app-layer/domain/pm/schedule/move';
 import { placeItem, remainingMinutes } from '@/app-layer/domain/pm/workload/allocation';
 import { fitsEveryWeek, planRebalance, REBALANCE_LIMITS, type RebalanceInput, type RebalancePerson } from '@/app-layer/domain/pm/workload/options';
 import type { WorkloadItemSpec } from '@/app-layer/domain/pm/workload/workload';
+import { UNSEEN_PROJECT } from '@/app-layer/domain/pm/unseen-projects';
 import { proposeDates } from '@/lib/pm/work-items/reschedule';
 import { holds, type Draw } from '../../../helpers/pm-seeded-random';
 
@@ -87,6 +88,17 @@ describe('an over-capacity week', () => {
             { itemId: 'a', dueDate: day('2026-12-11') },
             { itemId: 'b', dueDate: day('2026-12-11') },
         ]);
+    });
+
+    it('offers no way for work of a project the viewer does not see, and counts its hours (8.4b)', () => {
+        const hidden: RebalancePerson = { ...ana, items: [ana.items[0]!, { ...ana.items[1]!, projectId: UNSEEN_PROJECT }] };
+        const plan = planRebalance(input(hidden, [bo]))!;
+        expect(plan.items.map((i) => i.itemId)).toEqual(['a']);
+        // Over by the hidden hours alone: a by itself would fit, so the plan is about them too.
+        expect(plan.items[0]!.moveTo).toEqual({ startDate: day('2026-12-09'), dueDate: day('2026-12-15'), from: day('2026-12-09'), to: day('2026-12-15') });
+        // Another's hidden hours leave them as little room.
+        const full: RebalancePerson = { ...bo, items: [...bo.items, item('h', 'bo', UNSEEN_PROJECT, '2026-12-07', '2026-12-11', 1800)] };
+        expect(planRebalance(input(ana, [full]))!.items[0]!.assignTo).toEqual([]);
     });
 
     it('works out nothing for a week within capacity', () => {

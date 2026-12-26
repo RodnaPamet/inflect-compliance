@@ -123,6 +123,7 @@ const cellOfAda: WorkloadCellData = {
         },
     ],
     moreItems: 0,
+    otherProjectsMinutes: 0,
     itemsShown: true,
     timeSpentCounted: true,
     rebalance: null,
@@ -252,6 +253,23 @@ describe('the Workload page', () => {
         expect(table).toHaveTextContent('6h left of 8h');
         // The shared DataTable's row-click chevron column has an empty header (a mirrored primitive): excused as every table test does.
         expect(await axe(sheet, { rules: { 'empty-table-header': { enabled: false } } })).toHaveNoViolations();
+    });
+
+    it('says the hours it may not name as one line, and no item of them (8.4b)', async () => {
+        installFetch(pageRoutes({ ...cellOfAda, items: [cellOfAda.items[0]!], otherProjectsMinutes: 360 }));
+        renderPage(page());
+        await openAdasWeek();
+        const sheet = await screen.findByTestId('pm-workload-cell-sheet');
+        expect(await within(sheet).findByTestId('pm-workload-cell-other-projects')).toHaveTextContent('Other projects: 6h');
+        expect(within(sheet).getByTestId('pm-workload-cell-table')).toHaveTextContent('WEB-12');
+    });
+
+    it('with nothing but such hours shows no empty table beside them', async () => {
+        installFetch(pageRoutes({ ...cellOfAda, items: [], otherProjectsMinutes: 2760 }));
+        renderPage(page());
+        await openAdasWeek();
+        expect(await screen.findByTestId('pm-workload-cell-other-projects')).toHaveTextContent('Other projects: 46h');
+        expect(screen.queryByTestId('pm-workload-cell-table')).toBeNull();
     });
 
     it('withholds the items from a caller who may not read work items', async () => {

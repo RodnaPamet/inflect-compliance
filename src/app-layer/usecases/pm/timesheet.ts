@@ -52,14 +52,12 @@ import { PmMemberRepository } from '@/app-layer/repositories/pm/PmMemberReposito
 import { RecipientListRepository } from '@/app-layer/repositories/pm/RecipientListRepository';
 import { TimeEntryRepository, WEEK_ENTRIES_TAKE } from '@/app-layer/repositories/pm/TimeEntryRepository';
 import { DECIDED_TIMESHEET_ORDER, PENDING_TIMESHEET_ORDER, TimesheetRepository, type TimesheetRow } from '@/app-layer/repositories/pm/TimesheetRepository';
-import { WorkItemRepository } from '@/app-layer/repositories/pm/WorkItemRepository';
 import type { SubmitTimesheetInput, TimeSettingsInput, TimesheetExplanationInput, TimesheetListQuery } from '@/app-layer/schemas/pm/timesheet.schemas';
 import type { RequestContext } from '@/app-layer/types';
 import type { PrismaTx } from '@/lib/db-context';
 import { AppError, ConflictError, badRequest, notFound } from '@/lib/errors/types';
 import { runInPmContext } from '@/lib/pm/db-context';
 import { computeKeysetPage, decodeCursor, InvalidCursorError } from '@/lib/pm/pagination';
-import type { TimeEntryItem } from '@/lib/pm/time/entries';
 import { isCurrencyCode } from '@/lib/pm/time/money';
 import {
     TIMESHEET_LIMITS,
@@ -76,7 +74,7 @@ import { sanitizePlainText } from '@/lib/security/sanitize';
 import { loadWeekRateBookInTx } from './billable-rate';
 import { dueToday, ringTimesheetDecided, ringTimesheetSubmitted } from './bells';
 import { pmGate, refusePm } from './policy';
-import { itemFor, itemOf, lockWeeks, toEntryData } from './time-entry';
+import { entriesFor, lockWeeks } from './time-entry';
 
 // ─── Shapes and refusals ────────────────────────────────────────────
 
@@ -467,9 +465,6 @@ export async function getTimesheet(ctx: RequestContext, id: string): Promise<Tim
         if (entries.length > WEEK_ENTRIES_TAKE) {
             throw new AppError(`This week holds more than ${WEEK_ENTRIES_TAKE} entries.`, 'TIME_WEEK_TOO_LARGE', 422, true, { reason: 'TIME_WEEK_TOO_LARGE', limit: WEEK_ENTRIES_TAKE });
         }
-        const itemIds = [...new Set(entries.flatMap((e) => e.workItemId ?? []))];
-        const visible = itemIds.length > 0 ? await WorkItemRepository.findVisibleByIds(db, ctx, v, itemIds) : [];
-        const items = new Map<string, TimeEntryItem>(visible.map((i) => [i.id, itemOf(i)]));
         const names = await PmMemberRepository.contactsOf(db, ctx, row.decidedByUserId ? [row.decidedByUserId] : []);
         const totals = new Map<string, number>();
         const sums = { minutes: 0, billableMinutes: 0, entries: 0 };
@@ -485,7 +480,7 @@ export async function getTimesheet(ctx: RequestContext, id: string): Promise<Tim
         return {
             timesheet: toTimesheetData(row, names),
             personName: row.user.name,
-            entries: entries.map((e) => ({ ...toEntryData(e), item: itemFor(e.workItemId, items, v) })),
+            entries: await entriesFor(db, ctx, v, entries),
             dayTotals: weekDays(weekStart).map((date) => ({ date, minutes: totals.get(date) ?? 0 })),
             sums,
             viewer: {
