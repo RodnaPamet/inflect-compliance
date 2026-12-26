@@ -35,6 +35,11 @@ export interface UserMfaStatusResult {
     verifiedAt: Date | null;
     tenantMfaPolicy: MfaPolicy;
     mfaRequired: boolean;
+    /**
+     * The caller's last factor cannot be removed here: the policy they are held
+     * to is REQUIRED, as `removeOwnSecondFactor` asks it.
+     */
+    lastFactorStays: boolean;
     /** The caller's passkeys in this workspace, newest first. */
     passkeys: PasskeySummary[];
     /** Whether a passkey can be added or used on the address the request came to. */
@@ -227,6 +232,8 @@ export async function getUserMfaStatus(
     ]);
 
     const policy = settings?.mfaPolicy ?? 'DISABLED';
+    // A Client is always held to REQUIRED (Infleqt Audit 2d).
+    const heldToRequired = effectiveMfaPolicy(policy, ctx.role) === 'REQUIRED';
 
     return {
         isEnrolled: !!enrollment,
@@ -234,10 +241,8 @@ export async function getUserMfaStatus(
         enrolledAt: enrollment?.createdAt ?? null,
         verifiedAt: enrollment?.verifiedAt ?? null,
         tenantMfaPolicy: policy,
-        // A Client is always held to REQUIRED (Infleqt Audit 2d).
-        mfaRequired:
-            effectiveMfaPolicy(policy, ctx.role) === 'REQUIRED' ||
-            (sessionPrimaryTenantId === ctx.tenantId && everySignInOwesACode()),
+        mfaRequired: heldToRequired || (sessionPrimaryTenantId === ctx.tenantId && everySignInOwesACode()),
+        lastFactorStays: heldToRequired,
         passkeys,
         passkeysAvailable: host !== null,
     };
