@@ -276,6 +276,33 @@ describe('the two sites keep to their own audiences', () => {
     });
 });
 
+describe('what a manifest holds back', () => {
+    const site = stage.SITES.users;
+    const manifest = {
+        sections: [{ label: 'Out', docs: ['docs/user/guide/govern/'] }],
+        heldSections: [{ label: 'Later', docs: ['docs/user/guide/projects/'] }],
+    };
+    const files = ['docs/user/guide/govern/risks.md', 'docs/user/guide/projects/my-work.md'];
+    const list = (folder: string) => files.filter((f) => f.startsWith(folder));
+
+    it('has an address of its own and is not published', () => {
+        const { published, held, refusals } = stage.publishedAddresses([{ site, manifest }], list);
+        expect([...published.keys()]).toEqual(['docs/user/guide/govern/risks.md']);
+        expect([...held.keys()]).toEqual(['docs/user/guide/projects/my-work.md']);
+        expect(refusals).toEqual([]);
+        expect(JSON.stringify(stage.sidebarFrom(manifest, list, undefined, site))).not.toContain('my-work');
+    });
+
+    it('refuses a doc both held and published', () => {
+        const both = { ...manifest, sections: [...manifest.sections, { label: 'Again', docs: ['docs/user/guide/projects/my-work.md'] }] };
+        expect(stage.publishedAddresses([{ site, manifest: both }], list).refusals).toEqual(['docs/user/guide/projects/my-work.md: held back and published']);
+    });
+
+    it('is nothing where a manifest names nothing', () => {
+        expect(stage.heldManifest({}).sections).toEqual([]);
+    });
+});
+
 describe('sidebarFrom — groups', () => {
     it('nests each section in its group, groups in the order their first section appears', () => {
         const m = {

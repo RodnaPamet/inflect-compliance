@@ -23,10 +23,11 @@ to the help site.
 | One home per doc | `SITES` in `site/scripts/stage-docs.js` | The help site publishes only `docs/user/`, the developer site never does, and a doc listed by both sites stops the build |
 | Never publish | `NEVER_PUBLISH` in the same file | Owner decision of 2026-10-23: the deployment and production-VM guides, the runbooks and the DPA template never appear on either site. Listing one stops the build |
 | No production coordinates | `FORBIDDEN_CONTENT` in the same file | A published doc that names the GCP project, the VM's host path, zone or access command, a person's `@inflect.bg` address or the production env file stops the build |
+| Held pages | `heldSections` in `site/users/manifest.json` | Guides of a part of the product that has not been launched. The build checks them like the others and publishes none. A doc both held and published stops the build |
 | Not deprecated | `docs/_status/doc-classification.json` | A doc classified `deprecated` is a redirect stub and is never listed |
 
-The build enforces the first four, and
-`tests/guardrails/docs-site-publication.test.ts` holds all five on every pull
+The build enforces the first five, and
+`tests/guardrails/docs-site-publication.test.ts` holds all six on every pull
 request, so a doc that drifts into carrying a production coordinate fails CI
 before it reaches a site.
 
@@ -44,6 +45,17 @@ secret scanner driven by `.secret-patterns` is what holds that.
 3. Run `npm test -- tests/guardrails/docs-site-publication.test.ts`. A refusal
    names the doc, the line and the coordinate it found.
 4. Optionally preview it: `cd site && npm ci && npm run dev:developers`.
+
+## Held pages
+
+The guides of the project module (`docs/user/guide/projects/`,
+`docs/user/guide/projects-settings/`, `docs/user/how-to/projects/`) are written
+and wait in `heldSections` until the module is launched. To publish them:
+
+1. Move the sections from `heldSections` into `sections`: the module's page guides
+   after the section of `docs/user/guide/admin/`, the guides for moving here after
+   `docs/user/how-to/access-reviews/`. Remove `heldSections` and its comment.
+2. Add the module to the landing page, `site/users/index.md`.
 
 ## Writing for the help site
 
