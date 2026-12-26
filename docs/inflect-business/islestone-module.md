@@ -7667,6 +7667,34 @@ As built (8.4e, a roadmap or a page shown to anyone with a link), 2026-12-26:
   workspace full of marker words), `pm-public-link-tables.test.ts` (row-level security, CHECKs, grants), the
   boundary guard, and the pages in both languages with axe.
 
+As built (7.9, one door through which a module asks a model a question), 2026-12-26:
+
+- **What it is.** [docs/module-questions.md](../module-questions.md) says how a question is added and what each
+  refusal means. Here is why. No module has a question yet, so nothing is sent; 7.4d is the first.
+- **Not a second engine.** The call is the one the NIS2 evaluation made, taken out of it (`ai/structured-call`) and used
+  by both. Access is `requireAssistantAccess`, the stop is the assistant's, the guards, the decision log, the limiter
+  and the span are the Platform's. New are the list of questions, the message and the check of the grounds.
+- **A question's fixed text is a document of the skill corpus** with `output: answer`, so 6.6e's scan, hash, gate,
+  recorder and workflow hold for it unchanged. It is on no list of skills, and no run can mount it. The Platform's
+  rules for every question are put before its text by the loader, so a change to them closes every question until a
+  model has passed it again.
+- **A case of the evaluation is the door's own message**, read back and held to its facts by the function the door
+  calls. A record made before that check grew stricter closes the question by itself.
+- **One fault drops the whole answer**, and no second call repairs it. Numbers, dates and keys are read in both
+  languages; what cannot be placed is a fault. What the check cannot see stands in the head of `question-grounds.ts`.
+- **Question 7 of the plan is one constant**, `ANSWERS_A_DAY`: 100 a day for a workspace, apart from the number the
+  assistant and the compliance features share. Counted before the call, so a failing provider uses places up too:
+  counted after it, every click within the two minutes would find the last free one.
+- **Who may ask is who has the assistant**, by the same switch of the workspace. A switch of its own is a question to
+  the owner; built without one.
+- **A flag refuses, where an agent's run would wait for a review.** Nobody reads the facts before the model does. The
+  refusal names the module's own records, so a person can look at the text.
+- **Closed by `AI_MODULE_QUESTIONS`**, and each question by its own evaluation. No migration.
+- **Tests.** `module-answers.test.ts` (every refusal in its place, two workspaces, a project somebody may not see, an
+  order in a title, a stop in the middle, no word of it in a log or a span), `module-question-grounds.test.ts` (the
+  ways to write a figure, and two properties over made-up ones), `module-questions.test.ts`, `structured-call.test.ts`.
+  The model is scripted in all of them.
+
 As built (6.3b, the delegate where people work):
 
 - **On the item's page.** "Delegate" stands beside the assignee: whoever may hand work over picks
