@@ -212,7 +212,7 @@ describeFn('Linear imports into the PM module', () => {
             attachmentBytes: 34,
             blocking: 0,
         });
-        expect(imp.dryRun!.notImported).toEqual({ comments: 0, reactions: 2, external: 2, trashed: 1, initiatives: 2, links: 1 });
+        expect(imp.dryRun!.notImported).toEqual({ comments: 0, reactions: 2, external: 2, trashed: 1, initiatives: 2, links: 1, estimates: 1, hidden: 0 });
         expect((await listImportEntities(owner, imp.id, { outcome: 'PLANNED_REFUSED' })).rows.map((r) => `${r.code} ${r.title}`).sort()).toEqual(
             ['FILE_EMPTY file', 'FILE_UNAVAILABLE notes', 'LINK_OUTSIDE_IMPORT Blocks: OTH-1 → ALP-5', 'WOULD_CYCLE Blocks: ALP-2 → ALP-3'].sort(),
         );

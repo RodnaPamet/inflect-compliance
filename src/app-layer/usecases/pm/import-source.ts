@@ -28,7 +28,7 @@ import type { ImportSourceKind } from '@prisma/client';
 import { buildTenantSystemJobContext } from '@/app-layer/context-system';
 import { logEvent } from '@/app-layer/events/audit';
 import { IntegrationAuthError, IntegrationRateLimitedError } from '@/app-layer/integrations/http-resilience';
-import { connectJira, listJiraProjects, readJiraCatalogue, type JiraConnection } from '@/app-layer/integrations/providers/pm-import/jira';
+import { connectJira, JIRA_LIMITS, listJiraProjects, readJiraCatalogue, type JiraConnection } from '@/app-layer/integrations/providers/pm-import/jira';
 import { listLinearTeams, type LinearConnection } from '@/app-layer/integrations/providers/pm-import/linear';
 import { ImportEgressRefusedError, ImportScopeTooLargeError, ImportSourceHttpError, ImportSourceUnreachableError, ImportUnreadableError } from '@/app-layer/integrations/providers/pm-import/provider-http';
 import { assertCanImport } from '@/app-layer/policies/pm/import';
@@ -384,8 +384,11 @@ export async function createJiraImport(ctx: RequestContext, input: { sourceId: s
     await assertCanImport(ctx);
     assertImportKindOpen('JIRA');
     const jql = cleanJql(input.jql);
-    const { answer: catalogue, source } = await askSource(ctx, input.sourceId, 'JIRA', (conn) => readJiraCatalogue(conn, input.projectKey));
-    return createIssueImport(ctx, source, { kind: 'jira', version: 1, site: source.sourceHost, cloudId: source.sourceWorkspaceId, jql, catalogue }, {
+    const { answer, source } = await askSource(ctx, input.sourceId, 'JIRA', (conn) => readJiraCatalogue(conn, input.projectKey));
+    // The custom fields stand beside the catalogue: the page shows them once counted, not the site's whole list (f4).
+    const { customFields, ...catalogue } = answer;
+    const left = { customFields: customFields.slice(0, JIRA_LIMITS.customFields), customFieldsBeyond: customFields.length > JIRA_LIMITS.customFields };
+    return createIssueImport(ctx, source, { kind: 'jira', version: 1, site: source.sourceHost, cloudId: source.sourceWorkspaceId, jql, catalogue, ...left }, {
         previousImportId: input.previousImportId ?? null,
         details: 'Started a Jira import',
         metadata: { statuses: catalogue.statuses.length, types: catalogue.types.length, filtered: jql !== null },

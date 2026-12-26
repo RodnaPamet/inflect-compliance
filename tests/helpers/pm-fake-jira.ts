@@ -20,6 +20,8 @@ export interface FakeJiraRequest {
     method: string;
     url: string;
     authorized: boolean;
+    /** The JSON body of a POST. */
+    body: unknown;
 }
 
 const MEDIA = 'https://api.media.atlassian.com';
@@ -47,6 +49,8 @@ export class FakeJiraSite {
     extraIssues: JiraFixtureIssue[] = [];
     /** Answer the search with a body that does not parse. */
     garbleSearch = false;
+    /** The search's answer is past the import's bound when it is asked for any of these fields. */
+    tooLargeWith: ReadonlySet<string> = new Set();
 
     constructor(readonly fixture: JiraFixtureSite) {}
 
@@ -55,7 +59,7 @@ export class FakeJiraSite {
         const url = new URL(rawUrl);
         const method = (init?.method ?? 'GET').toUpperCase();
         const auth = new Headers(init?.headers).get('authorization');
-        this.requests.push({ method, url: url.toString(), authorized: auth !== null });
+        this.requests.push({ method, url: url.toString(), authorized: auth !== null, body: typeof init?.body === 'string' ? (JSON.parse(init.body) as unknown) : null });
         return this.route(url, method, auth, init);
     };
 
@@ -114,12 +118,15 @@ export class FakeJiraSite {
         if (path === '/rest/api/3/priority') return this.json(f.priorities);
         if (path === '/rest/api/3/issueLinkType') return this.json({ issueLinkTypes: f.linkTypes });
         if (path === '/rest/api/3/field') return this.json(f.fields);
-        if (path === '/rest/api/3/search/jql') {
+        if (path === '/rest/api/3/search/jql' && method === 'POST') {
             if (this.garbleSearch) return this.json({ issues: 'not a list' });
+            const asked = JSON.parse(String(init?.body ?? '{}')) as { fields: string[]; nextPageToken?: string; maxResults?: number };
+            if (asked.fields.some((id) => this.tooLargeWith.has(id))) return this.json({ issues: [] }, 200, { 'content-length': String(64 * 1024 * 1024) });
             const all = [...f.issues, ...this.extraIssues];
-            const start = Number(q.get('nextPageToken') ?? 0);
-            const size = Math.min(this.pageSize, Number(q.get('maxResults') ?? 50));
-            const page = all.slice(start, start + size);
+            const start = Number(asked.nextPageToken ?? 0);
+            const size = Math.min(this.pageSize, asked.maxResults ?? 50);
+            // As Jira does: only the fields asked for.
+            const page = all.slice(start, start + size).map((i) => ({ ...i, fields: Object.fromEntries(Object.entries(i.fields).filter(([id]) => asked.fields.includes(id))) }));
             const next = start + size < all.length ? String(start + size) : undefined;
             return this.json({ issues: page, ...(next ? { nextPageToken: next } : {}) });
         }

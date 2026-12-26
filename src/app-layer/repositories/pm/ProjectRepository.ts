@@ -241,16 +241,47 @@ export class ProjectRepository {
         });
     }
 
-    /** A project with its first prefix and an empty key sequence, in the caller's transaction. */
-    static async create(db: PrismaTx, ctx: RequestContext, data: { teamId: string; name: string; keyPrefix: string; dueDate?: Date | null; initiativeId?: string | null; isSample?: boolean }) {
+    /**
+     * A project with its first prefix and an empty key sequence, in the caller's
+     * transaction. `prefixFrom` is the project the prefix is taken back from
+     * (`releasePrefix` came first): its row then names this one, and so do the
+     * numbers items moved out of there left behind.
+     */
+    static async create(
+        db: PrismaTx,
+        ctx: RequestContext,
+        data: { teamId: string; name: string; keyPrefix: string; dueDate?: Date | null; initiativeId?: string | null; isSample?: boolean; prefixFrom?: string | null },
+    ) {
         const project = await db.project.create({
             data: { tenantId: ctx.tenantId, teamId: data.teamId, name: data.name, keyPrefix: data.keyPrefix, dueDate: data.dueDate ?? null, initiativeId: data.initiativeId ?? null, isSample: data.isSample ?? false },
             select: projectSelect,
         });
-        await db.projectKeyPrefix.create({ data: { tenantId: ctx.tenantId, prefix: data.keyPrefix, projectId: project.id } });
+        if (data.prefixFrom) {
+            await db.projectKeyPrefix.updateMany({ where: { tenantId: ctx.tenantId, prefix: data.keyPrefix, projectId: data.prefixFrom }, data: { projectId: project.id, retiredAt: null } });
+            await db.workItemKeyAlias.updateMany({ where: { tenantId: ctx.tenantId, projectId: data.prefixFrom }, data: { projectId: project.id } });
+        } else {
+            await db.projectKeyPrefix.create({ data: { tenantId: ctx.tenantId, prefix: data.keyPrefix, projectId: project.id } });
+        }
         await db.projectKeySequence.create({ data: { tenantId: ctx.tenantId, projectId: project.id, lastValue: 0 } });
         recordNotice(db, ctx.tenantId, { kind: 'project', op: 'upsert', id: project.id, version: project.version });
         return withTeam(project);
+    }
+
+    /**
+     * A deleted or purged project gives up its prefix (f4: a new import of the
+     * source whose undone import made it takes it back): what is left of it, in
+     * Recently deleted or on timesheets, reads `spare` from now on. Returns
+     * whether it still read `prefix`; a project deleted outright has no row.
+     */
+    static async releasePrefix(db: PrismaTx, ctx: RequestContext, projectId: string, prefix: string, spare: string): Promise<boolean> {
+        const result = await db.project.updateMany({
+            where: { id: projectId, tenantId: ctx.tenantId, keyPrefix: prefix, deletedAt: { not: null } },
+            data: { keyPrefix: spare, version: { increment: 1 } },
+        });
+        if (result.count === 0) return false;
+        await db.projectKeyPrefix.create({ data: { tenantId: ctx.tenantId, prefix: spare, projectId } });
+        recordNotice(db, ctx.tenantId, ...projectNotices([projectId]));
+        return true;
     }
 
     /** Rename, re-prefix and/or re-date. A prefix change retires the old prefix row. */
@@ -493,6 +524,12 @@ export class ProjectRepository {
     static async lastNumber(db: PrismaTx, ctx: RequestContext, projectId: string): Promise<number> {
         const row = await db.projectKeySequence.findFirst({ where: { projectId, tenantId: ctx.tenantId }, select: { lastValue: true } });
         return row?.lastValue ?? 0;
+    }
+
+    /** Raise a project's sequence to another's last number: what was numbered there under the prefix it took back is not numbered again (f4). */
+    static async raiseNumbersTo(db: PrismaTx, ctx: RequestContext, projectId: string, fromProjectId: string): Promise<void> {
+        const last = await ProjectRepository.lastNumber(db, ctx, fromProjectId);
+        await db.projectKeySequence.updateMany({ where: { projectId, tenantId: ctx.tenantId, lastValue: { lt: last } }, data: { lastValue: last } });
     }
 
     /** Claim `n` consecutive numbers; returns the first of them (Kaneo's batch claim; pattern only). */

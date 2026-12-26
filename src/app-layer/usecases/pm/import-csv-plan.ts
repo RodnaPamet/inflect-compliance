@@ -26,11 +26,12 @@ import {
     readSourceKey,
     sourcePersonId,
     type CsvComment,
+    type CsvDefaults,
     type CsvMapping,
     type ImportPriority,
 } from '@/lib/pm/import/csv-mapping';
 import type { ItemTextDocument } from '@/lib/pm/item-text';
-import { parseEstimate } from '@/lib/pm/work-items/estimate';
+import { isValidEstimate, parseDuration, parseEstimate } from '@/lib/pm/work-items/estimate';
 import { isClosedCategory, type FieldValues } from '@/lib/pm/work-items/field-sets';
 
 import { checkCreate, type LoadedFieldSet } from './field-set';
@@ -58,7 +59,7 @@ export const CSV_ROW_REFUSALS = [
 export type CsvRowRefusal = (typeof CSV_ROW_REFUSALS)[number];
 
 /** What a row keeps that the import notes but does not refuse it for. */
-export const CSV_ROW_NOTES = ['PARENT_NOT_FOUND', 'PARENT_TOO_DEEP', 'PARENT_CYCLE', 'PARENT_REFUSED'] as const;
+export const CSV_ROW_NOTES = ['PARENT_NOT_FOUND', 'PARENT_NOT_UNIQUE', 'PARENT_TOO_DEEP', 'PARENT_CYCLE', 'PARENT_REFUSED'] as const;
 export type CsvRowNote = (typeof CSV_ROW_NOTES)[number];
 
 /** A staged row's payload: the line it began on and its cells, as read. */
@@ -151,8 +152,18 @@ export interface PlannedItem {
     milestoneRef?: string | null;
     /** What the source recorded before the import (Jira); written for a created item only. */
     changes?: PlannedChange[];
+    /** What the row holds that this item cannot: counted by the check, so nothing is left out unsaid (f4). */
+    leftOut?: LeftOut;
     /** The hash an import again compares (the fields it updates, decision 732). */
     contentHash: string;
+}
+
+/** Values of a row an item goes without. */
+export interface LeftOut {
+    /** The source has an estimate in a unit the team does not estimate in. */
+    estimate: boolean;
+    /** Values of fields the item's type does not show in the project. */
+    hidden: number;
 }
 
 export type CsvRowPlan = { ok: true; item: PlannedItem } | { ok: false; code: CsvRowRefusal };
@@ -227,6 +238,12 @@ export function csvRowIdentity(cells: readonly string[], mapping: CsvMapping): C
         names,
     };
 }
+
+/** The row's title, which another's parent cell may name it by. */
+export const csvRowTitle = (cells: readonly string[], mapping: CsvMapping): string => firstCell(cells, mapping, 'title');
+
+/** The identity of the row the order pass found to be the parent, as the staged row keeps it. */
+export const parentIdentity = (parent: number | null | undefined, index: ReadonlyArray<{ ident: CsvRowIdentity }>): string | null => (parent === null || parent === undefined ? null : index[parent]!.ident.sourceEntityId);
 
 /** What a parent cell may name: another row's id, or its key. */
 export function parentNames(parentRef: string): string[] {
@@ -384,11 +401,16 @@ export function planCsvRow(cells: readonly string[], headerCount: number, mappin
     if (startDate && dueDate && startDate > dueDate) return { ok: false, code: 'START_AFTER_DUE' };
 
     let estimate: number | null = null;
+    // Seconds are time and nothing else. In a file that has them, the other column is points: a team takes the one in its unit.
+    const inSeconds = pctx.estimateUnit === 'HOURS' && mapping.columns.some((c) => c.target === 'estimateSeconds');
     const estimateCell = firstCell(cells, mapping, 'estimate').trim();
-    if (estimateCell && pctx.estimateUnit) {
-        estimate = parseEstimate(pctx.estimateUnit, estimateCell);
+    const secondsCell = firstCell(cells, mapping, 'estimateSeconds').trim();
+    const [read, other] = inSeconds ? [secondsCell, estimateCell] : [estimateCell, secondsCell];
+    if (read && pctx.estimateUnit) {
+        estimate = inSeconds ? minutesOfSeconds(read) : parseEstimate(pctx.estimateUnit, read);
         if (estimate === null) return { ok: false, code: 'ESTIMATE_INVALID' };
     }
+    const noEstimate = other !== '' || (read !== '' && estimate === null);
 
     const customFields: Record<string, unknown> = {};
     for (const [i, c] of mapping.columns.entries()) {
@@ -419,9 +441,10 @@ export function planCsvRow(cells: readonly string[], headerCount: number, mappin
         customFields,
     };
     let kept = values;
+    let skipped: readonly string[] = [];
     if (loaded) {
         try {
-            kept = checkCreate(loaded, values, { open: !isClosedCategory(state.category), projected: () => true }).values;
+            ({ values: kept, skipped } = checkCreate(loaded, values, { open: !isClosedCategory(state.category), projected: () => true }));
         } catch (err) {
             if (err instanceof AppError && (err.details as { reason?: string } | undefined)?.reason === 'FIELD_SET_UNMET') return { ok: false, code: 'FIELD_SET_UNMET' };
             return { ok: false, code: 'VALUE_INVALID' };
@@ -444,14 +467,36 @@ export function planCsvRow(cells: readonly string[], headerCount: number, mappin
         completedAt: completedRead,
         customFields: { ...(kept.customFields ?? {}) },
         comments: plannedComments(cells, mapping, rowId, pctx.people),
+        leftOut: { estimate: noEstimate, hidden: hiddenValues(skipped, values, mapping.defaults) },
     };
     return { ok: true, item: { ...item, contentHash: plannedItemHash(item) } };
+}
+
+/** A cell of seconds as whole minutes, the nearest; one written as time ("2h 30m") as it says. */
+function minutesOfSeconds(cell: string): number | null {
+    if (!/^\d+(?:\.\d+)?$/.test(cell)) return parseDuration(cell);
+    const minutes = Math.round(Number(cell) / 60);
+    return isValidEstimate('HOURS', minutes) ? minutes : null;
+}
+
+/** How many values the type's field set took from a row (`checkCreate`'s `skipped`), those the mapping's own defaults had put there aside. */
+export function hiddenValues(skipped: readonly string[], values: FieldValues, defaults: CsvDefaults): number {
+    const defaulted = [
+        ['description', values.description, defaults.description],
+        ['assignee', values.assigneeId, defaults.assigneeId],
+        ['priority', values.priority, defaults.priority],
+        ['startDate', values.startDate, defaults.startDate],
+        ['dueDate', values.dueDate, defaults.dueDate],
+    ].flatMap(([field, value, given]) => (given !== undefined && value === given ? [`hidden:${String(field)}`] : []));
+    return skipped.filter((field) => !defaulted.includes(field)).length;
 }
 
 /** A row in the order pass: its identity and whether it was refused. */
 export interface OrderInput {
     sourceEntityId: string;
     names: readonly string[];
+    /** The row's title, where a parent cell may name a row by it (a file's). */
+    title?: string;
     parentRef: string | null;
     refused: boolean;
     /** The number of the row's source key, when it has one: rows are written in key order where parents allow, so keys can be kept (decision 726). */
@@ -469,9 +514,14 @@ export interface OrderResult {
     notes: Array<CsvRowNote | null>;
 }
 
+/** A title as a parent cell names it: folded, as far as the cell is kept. */
+const titleName = (title: string): string => foldValue(title).slice(0, 200);
+
 /**
  * The write order (decision 731, the map's flow 4): parents first, the file's
- * order otherwise. A parent cell naming no row is `PARENT_NOT_FOUND`, one
+ * order otherwise. A parent cell names a row by its id or its key, else, in a file, by
+ * its title when one other row alone has it (Asana's "Parent task" holds nothing
+ * else; `PARENT_NOT_UNIQUE` for more). One naming no row is `PARENT_NOT_FOUND`, one
  * naming a refused row `PARENT_REFUSED`; a row that would nest deeper than
  * five levels, or close a loop, is created without its parent and noted
  * (`PARENT_TOO_DEEP`, `PARENT_CYCLE`). Every such row is still created.
@@ -491,6 +541,15 @@ export function orderCsvRows(rows: readonly OrderInput[]): OrderResult {
         if (duplicate[i]) continue;
         for (const name of rows[i]!.names) if (!byName.has(name)) byName.set(name, i);
     }
+    const byTitle = new Map<string, number[]>();
+    for (let i = 0; i < n; i++) {
+        const title = duplicate[i] ? '' : titleName(rows[i]!.title ?? '');
+        if (!title) continue;
+        const same = byTitle.get(title);
+        // The row itself and two others are enough to tell.
+        if (!same) byTitle.set(title, [i]);
+        else if (same.length < 3) same.push(i);
+    }
     const notes: Array<CsvRowNote | null> = new Array(n).fill(null);
     const parentOf: Array<number | null> = new Array(n).fill(null);
     for (let i = 0; i < n; i++) {
@@ -500,6 +559,14 @@ export function orderCsvRows(rows: readonly OrderInput[]): OrderResult {
         for (const name of parentNames(r.parentRef)) {
             target = byName.get(name);
             if (target !== undefined) break;
+        }
+        if (target === undefined) {
+            const titled = (byTitle.get(titleName(r.parentRef)) ?? []).filter((other) => other !== i);
+            if (titled.length > 1) {
+                notes[i] = 'PARENT_NOT_UNIQUE';
+                continue;
+            }
+            target = titled[0];
         }
         if (target === undefined || target === i) notes[i] = 'PARENT_NOT_FOUND';
         else if (rows[target]!.refused) notes[i] = 'PARENT_REFUSED';

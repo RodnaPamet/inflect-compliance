@@ -38,17 +38,17 @@ The page is a column of cards, and each appears when the import reaches it. It r
 
 **{{ui:modules.pm.import.peopleHeading}}.** Everybody the source names, after the first check. Each is {{ui:modules.pm.import.suggested}}, {{ui:modules.pm.import.basis.CHOSEN}}, {{ui:modules.pm.import.nobody}} or {{ui:modules.pm.import.undecided}}.
 
-**{{ui:modules.pm.import.checkHeading}}.** A table of kinds, such as {{ui:modules.pm.import.kind.WORK_ITEM}}, {{ui:modules.pm.import.kind.COMMENT}} and {{ui:modules.pm.import.kind.ATTACHMENT}}, and how many of each have which outcome. Below it stand what the import refuses and what it changes, each reason with its count. For a tracker, a line that begins "Not imported" counts what the source holds that does not come over.
+**{{ui:modules.pm.import.checkHeading}}.** A table of kinds, such as {{ui:modules.pm.import.kind.WORK_ITEM}}, {{ui:modules.pm.import.kind.COMMENT}} and {{ui:modules.pm.import.kind.ATTACHMENT}}, and how many of each have which outcome. Below it stand what the import refuses and what it changes, each reason with its count. Then **{{ui:modules.pm.import.left.heading}}** says what stays behind: the columns you left and how many rows fill them in, or what the tracker holds that does not come over, its custom fields by name. For a tracker, the last sentence names what is never read, and stands there before the first check too.
 
 **{{ui:modules.pm.import.outcomeHeading}}.** The same table, afterwards. The outcomes are:
 
 | Outcome | What it means |
 | --- | --- |
-| {{ui:modules.pm.import.outcome.CREATED}} | Made by this import |
+| {{ui:modules.pm.import.outcome.CREATED}} | Made by this import, also in place of what an undo had deleted |
 | {{ui:modules.pm.import.outcome.UPDATED}} | Made by an earlier import, and brought up to date |
 | {{ui:modules.pm.import.outcome.UNCHANGED}} | Here already, and the same |
 | {{ui:modules.pm.import.outcome.KEPT_EDITED}} | Somebody edited it here, so it was left alone |
-| {{ui:modules.pm.import.outcome.RESTORED}} | An undo had deleted it, and it is back as it was |
+| {{ui:modules.pm.import.outcome.RESTORED}} | The project of an earlier import had been deleted by hand, and it is back |
 | {{ui:modules.pm.import.outcome.SKIPPED}} | Somebody deleted it here, or what it belongs to was not imported |
 | {{ui:modules.pm.import.outcome.REFUSED}} | It could not be imported, for the reason given |
 | {{ui:modules.pm.import.outcome.FAILED}} | It passed the check and could not be written |
@@ -64,13 +64,13 @@ The page is a column of cards, and each appears when the import reaches it. It r
 - **Cancel.** **{{ui:modules.pm.import.cancel}}** gives up an import that has written nothing.
 - **Download what was refused**, as a CSV file with the reason for each.
 - **Import again.** **{{ui:modules.pm.import.importAgain}}** starts a new import of the same source. A tracker's mapping comes along. A file's does when the new file has the same header.
-- **Undo.** Click **{{ui:modules.pm.import.undo}}** and type the project's key prefix, within 30 days. Items nobody has changed since are deleted and can be restored for 30 days. Items somebody changed are kept, and so are labels.
+- **Undo.** Click **{{ui:modules.pm.import.undo}}** and type the project's key prefix, within 30 days. Items nobody has worked on since are deleted, and so is the project the import made, if nothing is left in it. Items somebody changed, commented on, linked, attached a file to or recorded time on are kept, and so are labels. Where the project stays, you can bring a deleted item back from {{ui:modules.pm.workItems.deleted.title}} for 30 days.
 
 ## What happens next
 
 When an import ends, the person who started it gets one notification in the {{ui:modules.pm.nav.inbox}}. Nobody gets an email or a notification for a single imported item, and automation rules do not run for them.
 
-An undo does not clear the way for another mapping. Importing the same project again brings the same items back as they were.
+An undo clears the way for another mapping. Importing the same project, team or file again makes the deleted items anew, as the new mapping says. They get their old keys back when you choose the same key prefix. An item that stayed after the undo is not made twice.
 
 ## Empty and error states
 
@@ -81,6 +81,7 @@ An undo does not clear the way for another mapping. Importing the same project a
 | {{ui:modules.pm.import.jira.sourceRemoved}} | Somebody removed the connected site | Connect it again and start a new import |
 | {{ui:modules.pm.import.code.IMPORTER_REFUSED}} | The role of the person who started it was changed | Somebody who may import opens it and clicks **{{ui:modules.pm.import.resume}}** |
 | {{ui:modules.pm.import.code.PARENT_NOT_FOUND}} | A sub-item's parent is not in the source | Set the parent on the item by hand |
+| {{ui:modules.pm.import.code.PARENT_NOT_UNIQUE}} | The file names the parent by its title, and more than one row has it | Put the parent's id in that column and import the file, or set the parent by hand |
 | {{ui:modules.pm.import.code.FILE_TOO_LARGE}} | An attachment is larger than your workspace allows | See the workspace's limits under {{ui:modules.pm.settings.nav.files}} in the module's settings |
 
 ## Related

@@ -131,6 +131,7 @@ const WRITES_NO_TEXT: Readonly<Record<string, string>> = {
     [`${R}/WorkItemRepository.ts#clearCycleIncludingDeleted`]: 'a cycle',
     [`${R}/WorkItemRepository.ts#clearMilestoneIncludingDeleted`]: 'a milestone',
     [`${R}/WorkItemRepository.ts#moveCycle`]: 'a cycle',
+    [`${R}/WorkItemRepository.ts#renumberDeleted`]: "a deleted item's number",
     [`${R}/WorkItemRepository.ts#rewriteSortKey`]: 'a sort key',
     [`${R}/WorkItemRepository.ts#setDatesOfLocked`]: 'dates',
     [`${R}/WorkItemRepository.ts#setSortKey`]: 'a sort key',

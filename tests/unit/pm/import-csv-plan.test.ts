@@ -104,6 +104,37 @@ describe('planCsvRow', () => {
         expect(plan.ok && plan.item.estimate).toBeNull();
     });
 
+    describe('an estimate in seconds, as Jira writes its Original Estimate', () => {
+        const both = { ...mapping, columns: [{ target: 'title' }, { target: 'estimateSeconds' }, { target: 'estimate' }] } as typeof mapping;
+        const estimateOf = (seconds: string, points: string, estimateUnit: 'HOURS' | 'POINTS' | null) => {
+            const plan = planCsvRow(['x', seconds, points], 3, both, ctx({ estimateUnit }), 'r');
+            return plan.ok ? plan.item.estimate : plan.code;
+        };
+        const leftOf = (seconds: string, points: string, estimateUnit: 'HOURS' | 'POINTS' | null) => {
+            const plan = planCsvRow(['x', seconds, points], 3, both, ctx({ estimateUnit }), 'r');
+            return plan.ok && plan.item.leftOut?.estimate;
+        };
+
+        it('is hours on a team that estimates in hours, never sixty times sixty of them', () => {
+            // 3 days and 4 hours of eight-hour days: Atlassian's own example.
+            expect(estimateOf('100800', '', 'HOURS')).toBe(28 * 60);
+            expect(estimateOf('5400', '3', 'HOURS')).toBe(90);
+            expect(estimateOf('2h 30m', '', 'HOURS')).toBe(150);
+            expect([estimateOf('soon', '', 'HOURS'), estimateOf('360000000', '', 'HOURS')]).toEqual(['ESTIMATE_INVALID', 'ESTIMATE_INVALID']);
+        });
+
+        it('is no points: a team that counts points takes the other column', () => {
+            expect([estimateOf('5400', '3', 'POINTS'), estimateOf('5400', '', 'POINTS'), estimateOf('5400', '3', null)]).toEqual([3, null, null]);
+            // Nor are points hours, on a row that has only them.
+            expect(estimateOf('', '3', 'HOURS')).toBeNull();
+        });
+
+        it('says of a row that one of its estimates was left', () => {
+            expect([leftOf('5400', '', 'HOURS'), leftOf('5400', '3', 'HOURS'), leftOf('', '3', 'HOURS')]).toEqual([false, true, true]);
+            expect([leftOf('', '3', 'POINTS'), leftOf('5400', '', 'POINTS'), leftOf('', '', 'POINTS'), leftOf('', '3', null)]).toEqual([false, true, false, true]);
+        });
+    });
+
     it('refuses an open item missing a required field unless the mapping gives a default (decision 738), and never a closed one', () => {
         const required = resolveFieldSet([{ typeId: 'type1', projectId: null, builtInField: 'dueDate', customFieldId: null, requirement: 'REQUIRED' }], 'type1');
         const fieldSets = new Map([['type1', { set: required, names: new Map<string, string>() }]]);
@@ -159,6 +190,16 @@ describe('orderCsvRows', () => {
         expect(r.duplicate[5]).toBe(true);
         expect(r.notes[6 + IMPORT_MAX_DEPTH + 1]).toBe('PARENT_TOO_DEEP');
         expect([...r.order].sort((a, b) => a - b)).toEqual(rows.map((_, i) => i));
+    });
+
+    it('takes a parent named by its title, as Asana writes it, when one row alone has it', () => {
+        const titled = (id: string, title: string, parentRef: string | null = null) => ({ ...input(id, parentRef), title });
+        const rows = [titled('1', 'Launch'), titled('2', 'Write the text', '  launch '), titled('3', 'Launch party', 'Party'), titled('4', 'Design'), titled('5', 'Design', 'Launch'), titled('6', 'Colours', 'Design'), titled('7', 'Design system', 'Design system'), titled('8', '1', null), titled('9', 'By its id', '1')];
+        const r = orderCsvRows(rows);
+        expect(r.parentOf).toEqual([null, 0, null, null, 0, null, null, null, 0]);
+        expect(r.notes).toEqual([null, null, 'PARENT_NOT_FOUND', null, null, 'PARENT_NOT_UNIQUE', 'PARENT_NOT_FOUND', null, null]);
+        // Two rows of one title: the one under it means the other.
+        expect(orderCsvRows([titled('1', 'Design'), titled('2', 'Design', 'Design')]).parentOf).toEqual([null, 0]);
     });
 
     it('orders any forest: a permutation, parents before children, no nesting past the limit, top rows by key number', () => {

@@ -252,6 +252,19 @@ describe('one import', () => {
         expect(within(await region('What the import will do')).getAllByRole('button').map((b) => b.textContent)).toEqual(['Stop']);
     });
 
+    it('names the columns it leaves by their headers, the fullest thirty, and counts the rest', async () => {
+        const leftFields = [{ name: 'Projects', column: 14, count: 3 }, { name: null, column: 15, count: 1 }, ...Array.from({ length: 33 }, (_, i) => ({ name: `Extra ${i}`, column: 16 + i, count: 1 }))];
+        installFetch({ 'GET /pm/imports/imp1': { body: dto({ dryRun: { ...dto().dryRun!, refused: {}, notImported: { estimates: 1, hidden: 0 }, leftFields } }) } });
+        const { container } = renderPage(view);
+        const check = await region('What the import will do');
+        const list = within(check).getByRole('list', { name: 'What it will not import' });
+        const lines = within(list).getAllByRole('listitem').map((li) => li.textContent);
+        expect(lines.slice(0, 4)).toEqual(['The estimate of 1 item, in a unit their team does not estimate in', 'Column Projects, filled in on 3 rows', 'Column 15, filled in on 1 row', 'Column Extra 0, filled in on 1 row']);
+        expect(lines).toHaveLength(32);
+        expect(lines[31]).toBe('And 5 more');
+        expect(await axe(container)).toHaveNoViolations();
+    });
+
     it('offers nothing the viewer does not name', async () => {
         installFetch({ 'GET /pm/imports/imp1': { body: dto({ viewer: NONE }) } });
         renderPage(view);
@@ -397,7 +410,7 @@ describe('one import', () => {
     it('says what an undo deleted and kept', async () => {
         installFetch({ 'GET /pm/imports/imp1': { body: { ...COMPLETED, status: 'UNDONE', undo: { deleted: 1, kept: 2, projectDeleted: false }, undoConfirmation: null, viewer: NONE } } });
         renderPage(view);
-        expect(await screen.findByText('1 item deleted by the undo, 2 items kept because somebody changed them')).toBeInTheDocument();
+        expect(await screen.findByText('1 item deleted by the undo, 2 items kept because somebody worked on them')).toBeInTheDocument();
         expect(screen.queryByRole('button', { name: 'Undo import' })).toBeNull();
     });
 
@@ -521,7 +534,7 @@ describe('settings, Import, the connected Jira sites', () => {
 });
 
 describe('one Jira import', () => {
-    const DRY_RUN = { ...dto().dryRun!, counts: { WORK_ITEM: { CREATED: 3 }, RELATION: { CREATED: 1, REFUSED: 1 } }, refused: { WOULD_CYCLE: 1 }, keys: { kept: 3, renumbered: 0 }, changes: 4, attachmentBytes: 2048, notImported: { worklogs: 2, votes: 1, comments: 0, links: 1 } };
+    const DRY_RUN = { ...dto().dryRun!, counts: { WORK_ITEM: { CREATED: 3 }, RELATION: { CREATED: 1, REFUSED: 1 } }, refused: { WOULD_CYCLE: 1 }, keys: { kept: 3, renumbered: 0 }, changes: 4, attachmentBytes: 2048, notImported: { worklogs: 2, votes: 1, comments: 0, links: 1, reporters: 3, watchers: 0, affectedVersions: 1, estimates: 2 }, leftFields: [{ name: 'Severity', column: null, count: 2 }] };
 
     it('shows the project and what the check found, in its own words, and reads Jira again on its version', async () => {
         const calls = installFetch({ ...NO_IMPORTS, 'GET /pm/imports/imp1': { body: jiraDto({ dryRun: DRY_RUN }) }, 'POST /pm/imports/imp1/dry-run': { status: 202, body: jiraDto({ status: 'CHECKING', version: 5, dryRun: null, viewer: NONE }, { staging: { issues: 1, done: false } }) } });
@@ -537,13 +550,29 @@ describe('one Jira import', () => {
             'A blocks link that would close a loop: 1',
             "4 changes from the issues' history kept as imported changes",
             '2.0 KB of attachments to fetch',
-            'Not imported: 2 worklogs, 1 vote, 0 comments past 1,000 an issue, 1 link of types not imported',
+            '2 worklogs',
+            '1 vote',
+            '1 link of a type that is not imported',
+            'The reporter of 3 issues',
+            'The affected versions of 1 issue',
+            'The estimate of 2 items, in a unit their team does not estimate in',
+            'Custom field Severity, filled in on 2 issues',
         ]);
+        expect(within(check).getByText(/^Never read, so not counted: boards/)).toBeInTheDocument();
         expect(within(check).getAllByRole('button').map((b) => b.textContent)).toEqual(['Import', 'Check the import', 'Read Jira again', 'Cancel import']);
         expect(await axe(container)).toHaveNoViolations();
         fireEvent.click(within(check).getByRole('button', { name: 'Read Jira again' }));
         expect(await screen.findByText('Reading Jira: 1 issue so far…')).toBeInTheDocument();
         expect(writes(calls)).toMatchObject([{ path: '/pm/imports/imp1/dry-run', ifMatch: '"4"', body: { fresh: true } }]);
+    });
+
+    it('names what it never reads before the check has run, too', async () => {
+        installFetch({ ...NO_IMPORTS, 'GET /pm/imports/imp1': { body: jiraDto({ dryRun: null, status: 'MAPPING' }) } });
+        renderPage(view);
+        const check = await region('What the import will do');
+        expect(within(check).getByText('What it will not import')).toBeInTheDocument();
+        expect(within(check).getByText(/web links, branches and pull requests, resolutions, remaining estimates/)).toBeInTheDocument();
+        expect(within(check).queryByRole('list')).toBeNull();
     });
 
     it('fills in suggestions where nothing is chosen, and saves the mapping as edited', async () => {
@@ -697,8 +726,13 @@ describe('one Linear import', () => {
         expect(within(check).getAllByRole('listitem').map((li) => li.textContent)).toEqual([
             'A Linear cycle to be imported has ended since the check: 1',
             "4 changes from the issues' history kept as imported changes",
-            'Not imported: 1 initiative, 2 issues in the trash, 3 reactions, 1 link to other services, 0 comments past 1,000 an issue, 1 relation of types not imported',
+            '1 initiative',
+            '2 issues in the trash',
+            '3 reactions',
+            '1 link to other services',
+            '1 link of a type that is not imported',
         ]);
+        expect(within(check).getByText(/^Never read, so not counted: who created an issue/)).toBeInTheDocument();
         expect(await axe(container)).toHaveNoViolations();
         fireEvent.click(within(check).getByRole('button', { name: 'Read Linear again' }));
         expect(await screen.findByText('Reading Linear: 1 issue so far…')).toBeInTheDocument();

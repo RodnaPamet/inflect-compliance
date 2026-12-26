@@ -83,6 +83,8 @@ const SQL_WRITE = new RegExp(`\\b(UPDATE|INSERT\\s+INTO|DELETE\\s+FROM)\\s+"?pm"
 const EXEMPT: Record<string, string> = {
     'src/app-layer/repositories/pm/WorkItemRepository.ts#rewriteSortKey':
         "a restore's new place for a row whose kept place a live row took (the restore's own `restoreDeletion` records an upsert notice for every row of the group in the same transaction), and the nightly rebalance's rewrite, which keeps every row's order, so no view shows anything different",
+    'src/app-layer/repositories/pm/WorkItemRepository.ts#renumberDeleted':
+        "the new number of a deleted item whose own an import gives to the item it makes in its place (f4): no live view shows the deleted one, and the new item's create records its notice in the same transaction",
     'src/app-layer/repositories/pm/WorkItemRepository.ts#hardDelete':
         'the nightly purge of items deleted more than 30 days ago: no live view shows them, and the Deleted view reads its list again on its next notice or focus',
     'src/app-layer/repositories/pm/WorkItemRepository.ts#hardDeleteProject':

@@ -63,9 +63,11 @@ import {
     loadCatalogue,
     lockChain,
     matchPeople,
+    NumberPlan,
     peopleDecisions,
     PLAN_PAGE,
     predictPage,
+    projectOutcome,
     readAllStaged,
     sha256,
     sourceOf,
@@ -74,7 +76,7 @@ import {
     type ImportJobResult,
     type ItemAdapter,
 } from './import-chain';
-import { orderCsvRows, type CsvRowIdentity, type PlannedItem } from './import-csv-plan';
+import { orderCsvRows, parentIdentity, type CsvRowIdentity, type PlannedItem } from './import-csv-plan';
 import {
     chooseSprintCycles,
     closesBlocksCycle,
@@ -127,6 +129,8 @@ export interface IssuePage {
     staged: StagedIssue[];
     next: string | null;
     counted: Partial<Record<IssueCounter, number>>;
+    /** Issues of the page holding a value in each custom field the import leaves (Jira's, f4). */
+    held?: Record<string, number>;
 }
 
 /** The code a source's failure stops the import with; null for any other error. */
@@ -156,11 +160,17 @@ async function onSourceError(ctx: RequestContext, row: WorkImportRow, err: unkno
 
 // ─── Reading the source ────────────────────────────────────────────────────
 
-/** The totals of what is counted and left, one page further. */
-function addCounted(stage: IssueStageProgress, counted: IssuePage['counted']): Partial<Record<IssueCounter, number>> {
-    const names = Object.keys(counted) as IssueCounter[];
-    return Object.fromEntries(names.map((name) => [name, (stage[name] ?? 0) + (counted[name] ?? 0)]));
+/** `more` added to `into`, name by name. */
+function added<K extends string>(into: Partial<Record<K, number>>, more: Partial<Record<K, number>>): Partial<Record<K, number>> {
+    const names = Object.keys(more) as K[];
+    return Object.fromEntries(names.map((name) => [name, (into[name] ?? 0) + (more[name] ?? 0)])) as Partial<Record<K, number>>;
 }
+
+/** The totals of what is counted and left, one page further. */
+const addCounted = (stage: IssueStageProgress, page: IssuePage): Partial<IssueStageProgress> => ({
+    ...added<IssueCounter>(stage, page.counted),
+    ...(page.held ? { held: { ...stage.held, ...added(stage.held ?? {}, page.held) } as Record<string, number> } : {}),
+});
 
 /**
  * Read the source into the staged copy, a page at a time, each page committed
@@ -190,7 +200,7 @@ async function stageIssues(ctx: RequestContext, row: WorkImportRow, scope: Issue
         }
         const from = stage.issues;
         const pageToken = stage.pageToken;
-        stage = { ...stage, pageToken: page.next, done: page.next === null, issues: from + page.staged.length, ...addCounted(stage, page.counted) };
+        stage = { ...stage, pageToken: page.next, done: page.next === null, issues: from + page.staged.length, ...addCounted(stage, page) };
         if (stage.issues > IMPORT_LIMITS.maxItems) throw new ImportStopped('IMPORT_SCOPE_TOO_LARGE');
         current = { ...current, stage };
         const next = { scopeEncrypted: JSON.stringify(current), stagedCount: stage.issues };
@@ -261,7 +271,7 @@ export async function issueDryRun(ctx: RequestContext, row: WorkImportRow, mappi
     await runInPmContext(
         ctx,
         async (db) => {
-            await ImportStagedRepository.reorder(db, ctx, row.id, index.map((r, i) => ({ id: r.id, ordinal: position[i]!, sourceEntityId: order.duplicate[i] ? `dup:${r.seq}` : r.ident.sourceEntityId })));
+            await ImportStagedRepository.reorder(db, ctx, row.id, index.map((r, i) => ({ id: r.id, ordinal: position[i]!, sourceEntityId: order.duplicate[i] ? `dup:${r.seq}` : r.ident.sourceEntityId, parentSourceEntityId: parentIdentity(order.parentOf[i], index) })));
             await ImportStagedRepository.clearOutcomes(db, ctx, row.id);
         },
         CHUNK_TX,
@@ -278,21 +288,24 @@ export async function issueDryRun(ctx: RequestContext, row: WorkImportRow, mappi
     const counts: ImportCounts = {};
     const refused: Record<string, number> = {};
     const notes: Record<string, number> = {};
-    const keys = { kept: 0, renumbered: 0 };
+    const numbers = new NumberPlan(cat);
     const bump = (into: Record<string, number>, code: string) => {
         into[code] = (into[code] ?? 0) + 1;
     };
     let blocking = 0;
     let changes = 0;
-    let last = cat.lastNumber;
+    /** Of the issues made: those whose estimate their team has no unit for, and the values their type hides (f4). */
+    const leftOut = { estimates: 0, hidden: 0 };
     const labels = new Set<string>();
     const notWritten = new Set<number>();
+    /** Issues whose item is here in another project: no parent of an item made in this one. */
+    const elsewhere = new Set<number>();
     const issues: PlannedIssues = { outcomeOf: new Map(), itemOf: new Map() };
     const relations: StagedRelation[] = [];
     const attachments: StagedAttachment[] = [];
     const versions = new Map<string, PlannedMilestone>();
     const ignoredLinks = new Set<string>();
-    if (mapping.target.kind === 'new') addCount(counts, 'PROJECT', !cat.projectEntity || !cat.project ? 'CREATED' : cat.projectDeleted ? 'RESTORED' : 'UNCHANGED');
+    if (cat.projectPlan) addCount(counts, 'PROJECT', projectOutcome(cat.projectPlan));
     for (const c of cycles.planned) addCount(counts, 'CYCLE', cycles.kept.has(c.sprintId) ? 'UNCHANGED' : 'CREATED');
     let from = 0;
     while (from < total) {
@@ -300,7 +313,7 @@ export async function issueDryRun(ctx: RequestContext, row: WorkImportRow, mappi
         const page = await runInPmContext(ctx, (db) => ImportStagedRepository.page(db, ctx, row.id, from, PLAN_PAGE));
         if (page.length === 0) break;
         const codes: Array<{ ordinal: number; outcome: null; code: string | null }> = [];
-        const planned: Array<{ index: number; plan: PlannedItem; issue: StagedIssue; ident: CsvRowIdentity }> = [];
+        const planned: Array<{ at: number; index: number; plan: PlannedItem; issue: StagedIssue; ident: CsvRowIdentity }> = [];
         for (const r of page) {
             const i = order.order[r.ordinal]!;
             const issue = JSON.parse(r.payloadEncrypted) as SequencedIssue;
@@ -322,10 +335,10 @@ export async function issueDryRun(ctx: RequestContext, row: WorkImportRow, mappi
             const note = order.notes[i] ?? (parent !== null && notWritten.has(parent) ? 'PARENT_REFUSED' : null);
             codes.push({ ordinal: r.ordinal, outcome: null, code: note });
             if (note) bump(notes, note);
-            planned.push({ index: i, plan: plan.item, issue, ident: index[i]!.ident });
+            planned.push({ at: codes.length - 1, index: i, plan: plan.item, issue, ident: index[i]!.ident });
         }
         // What this source already wrote, and those items as they are now.
-        const predicted = await runInPmContext(ctx, (db) => predictPage(db, ctx, row, planned.map((x) => ({ sourceEntityId: x.ident.sourceEntityId, plan: x.plan }))));
+        const predicted = await runInPmContext(ctx, (db) => predictPage(db, ctx, row, cat, planned.map((x) => ({ sourceEntityId: x.ident.sourceEntityId, plan: x.plan }))));
         planned.forEach((x, k) => {
             const outcome = predicted.items[k]!;
             issues.outcomeOf.set(x.issue.issueId, outcome);
@@ -335,17 +348,23 @@ export async function issueDryRun(ctx: RequestContext, row: WorkImportRow, mappi
                 addCount(counts, 'COMMENT', 'SKIPPED', x.plan.comments.length);
                 return;
             }
+            if (predicted.elsewhere[k]) elsewhere.add(x.index);
             const entity = predicted.entities.get(x.ident.sourceEntityId);
-            if (entity) issues.itemOf.set(x.issue.issueId, entity.recordId);
+            if (entity && outcome !== 'CREATED') issues.itemOf.set(x.issue.issueId, entity.recordId);
             for (const c of x.plan.comments) addCount(counts, 'COMMENT', predicted.comments.has(c.sourceEntityId) ? 'UNCHANGED' : 'CREATED');
             const version = x.issue.versions.find((v) => v.id === x.plan.milestoneRef);
             if (version && !versions.has(version.id)) versions.set(version.id, { versionId: version.id, name: version.name, releaseDate: version.releaseDate });
             if (outcome !== 'CREATED') return;
             changes += x.plan.changes?.length ?? 0;
+            leftOut.estimates += x.plan.leftOut?.estimate ? 1 : 0;
+            leftOut.hidden += x.plan.leftOut?.hidden ?? 0;
             for (const l of x.plan.labels) labels.add(foldValue(l));
-            const kept = cat.keepPrefix !== null && x.ident.keyPrefix === cat.keepPrefix && x.ident.keyNumber !== null ? x.ident.keyNumber : null;
-            if (kept !== null) keys[kept > last ? 'kept' : 'renumbered']++;
-            last = kept !== null && kept > last ? kept : last + 1;
+            numbers.take(x.ident, predicted.given[k]!);
+            const parent = order.parentOf[x.index] ?? null;
+            if (parent !== null && elsewhere.has(parent) && !codes[x.at]!.code) {
+                codes[x.at]!.code = 'PARENT_ELSEWHERE';
+                bump(notes, 'PARENT_ELSEWHERE');
+            }
         });
         await runInPmContext(ctx, (db) => ImportStagedRepository.setOutcomes(db, ctx, row.id, codes));
         from = page[page.length - 1]!.ordinal + 1;
@@ -383,12 +402,13 @@ export async function issueDryRun(ctx: RequestContext, row: WorkImportRow, mappi
         counts: normaliseCounts(counts),
         refused,
         notes,
-        keys,
+        keys: numbers.keys,
         rows: total,
         blocking,
         changes,
         attachmentBytes: files.bytes,
-        notImported: { ...source.notImported(scope), links: ignoredLinks.size },
+        notImported: { ...source.notImported(scope), links: ignoredLinks.size, ...leftOut },
+        ...(stage.held ? { held: stage.held } : {}),
     };
     const checked: IssueScope = { ...scope, planned: { cycles: cycles.planned, milestones } };
     const done = await runInPmContext(ctx, async (db) => {
@@ -469,6 +489,9 @@ interface PlannedIssues {
     itemOf: Map<string, string>;
 }
 
+/** Whether the import makes the issue's item: what an earlier one recorded of its links and files went with the item before. */
+const isMade = (issues: PlannedIssues, issueId: string): boolean => issues.outcomeOf.get(issueId) === 'CREATED';
+
 const isWritten = (issues: PlannedIssues, issueId: string): boolean => {
     const outcome = issues.outcomeOf.get(issueId);
     return outcome !== undefined && outcome !== 'REFUSED' && outcome !== 'SKIPPED';
@@ -507,7 +530,7 @@ async function planRelations(db: PrismaTx, ctx: RequestContext, row: WorkImportR
         let outcome: ImportEntityOutcome = 'CREATED';
         if (!issues.outcomeOf.has(r.fromIssueId) || !issues.outcomeOf.has(r.toIssueId)) code = 'LINK_OUTSIDE_IMPORT';
         else if (!isWritten(issues, r.fromIssueId) || !isWritten(issues, r.toIssueId)) code = 'LINK_END_NOT_IMPORTED';
-        else if (records.has(sourceEntityId)) outcome = 'UNCHANGED';
+        else if (records.has(sourceEntityId) && !isMade(issues, r.fromIssueId) && !isMade(issues, r.toIssueId)) outcome = 'UNCHANGED';
         else if (r.fromIssueId === r.toIssueId || (r.type === 'BLOCKS' && closesBlocksCycle(blocks, r.fromIssueId, r.toIssueId))) code = 'WOULD_CYCLE';
         else {
             const a = issues.itemOf.get(r.fromIssueId);
@@ -550,7 +573,7 @@ async function planAttachments(db: PrismaTx, ctx: RequestContext, row: WorkImpor
         let code: string | null = null;
         let outcome: ImportEntityOutcome = 'CREATED';
         if (!isWritten(issues, a.issueId)) code = 'ITEM_NOT_IMPORTED';
-        else if (records.has(sourceEntityId)) outcome = 'UNCHANGED';
+        else if (records.has(sourceEntityId) && !isMade(issues, a.issueId)) outcome = 'UNCHANGED';
         else if (off) code = 'ATTACHMENTS_OFF';
         else if (a.unavailable) code = 'FILE_UNAVAILABLE';
         else if (a.size === 0) code = 'FILE_EMPTY';
@@ -626,6 +649,8 @@ class ChunkTally {
     readonly refused: Record<string, number> = {};
     readonly outcomes: Outcome[] = [];
     readonly created: NewEntity[] = [];
+    /** Records of what went with an item an undo deleted, made again with the item. */
+    readonly again: Array<{ id: string; recordId: string; contentHash: string }> = [];
 
     constructor(private readonly kind: ExtraRow['kind']) {}
 
@@ -641,14 +666,18 @@ class ChunkTally {
     }
 
     /** What the row became, recorded once by its id in the source. */
-    record(row: ChunkRow, recordId: string): void {
-        this.created.push({ entityKind: this.kind, sourceEntityId: row.sourceEntityId, recordId, contentHash: sha256(JSON.stringify(row.payload)) });
+    record(row: ChunkRow, recordId: string, earlier: ImportedEntityRow | undefined): void {
+        const what = { recordId, contentHash: sha256(JSON.stringify(row.payload)) };
+        if (earlier) this.again.push({ id: earlier.id, ...what });
+        else this.created.push({ entityKind: this.kind, sourceEntityId: row.sourceEntityId, ...what });
     }
 }
 
 /** Move the chain past a chunk, in its transaction: the records it made, its outcomes, its counts, the next ordinal. */
 async function advance(db: PrismaTx, ctx: RequestContext, row: WorkImportRow, cursor: ImportCursor, locked: WorkImportRow, rows: readonly ChunkRow[], tally: ChunkTally): Promise<{ next: number; written: number }> {
     await ImportedEntityRepository.createMany(db, ctx, sourceOf(row), row.id, tally.created);
+    // guardrail-allow: n+1 — one record per link or file made again, at most a chunk's 100.
+    for (const { id, ...what } of tally.again) await ImportedEntityRepository.madeAnew(db, ctx, id, row.id, what);
     await ImportStagedRepository.setOutcomes(db, ctx, row.id, tally.outcomes);
     const next = rows[rows.length - 1]!.ordinal + 1;
     const prior = parseOutcome(locked.outcomeCountsJson) ?? { counts: {}, refused: {}, peopleGone: 0 };
@@ -659,13 +688,13 @@ async function advance(db: PrismaTx, ctx: RequestContext, row: WorkImportRow, cu
         outcomeCountsJson: { ...prior, counts: normaliseCounts(mergeCounts(parseCounts(prior.counts), tally.counts)), refused },
         progressedAt: new Date(),
     });
-    return { next, written: tally.created.length };
+    return { next, written: tally.created.length + tally.again.length };
 }
 
-/** The work items an earlier chunk wrote for these issues, by issue id. */
-async function itemsOfIssues(db: PrismaTx, ctx: RequestContext, row: WorkImportRow, issueIds: readonly string[]): Promise<Map<string, string>> {
+/** The work items an earlier chunk wrote for these issues, by issue id, and whether this import made them. */
+async function itemsOfIssues(db: PrismaTx, ctx: RequestContext, row: WorkImportRow, issueIds: readonly string[]): Promise<Map<string, { id: string; made: boolean }>> {
     const rows = await ImportedEntityRepository.findMany(db, ctx, sourceOf(row), 'WORK_ITEM', [...new Set(issueIds)].map((id) => `id:${id}`));
-    return new Map(rows.map((e) => [e.sourceEntityId.slice('id:'.length), e.recordId]));
+    return new Map(rows.map((e) => [e.sourceEntityId.slice('id:'.length), { id: e.recordId, made: e.firstImportId === row.id }]));
 }
 
 /** The next chunk after one that was written, or nothing more from a chunk the chain had left behind. */
@@ -693,19 +722,19 @@ export async function issueRelationsChunk(ctx: RequestContext, row: WorkImportRo
                         continue;
                     }
                     const earlier = records.get(r.sourceEntityId);
-                    if (earlier) {
+                    const p = r.payload as StagedRelation;
+                    const from = items.get(p.fromIssueId);
+                    const to = items.get(p.toIssueId);
+                    if (earlier && !from?.made && !to?.made) {
                         // guardrail-allow: n+1 — one record per relation of the chunk, at most 100.
                         await ImportedEntityRepository.touched(db, ctx, earlier.id, row.id, {});
                         tally.note(r.ordinal, 'UNCHANGED');
                         continue;
                     }
-                    const p = r.payload as StagedRelation;
-                    const fromId = items.get(p.fromIssueId);
-                    const toId = items.get(p.toIssueId);
-                    if (!fromId || !toId) throw new ImportStopped('LINK_END_MISSING');
+                    if (!from || !to) throw new ImportStopped('LINK_END_MISSING');
                     // guardrail-allow: n+1 — one relation per link through the relation's own rules, at most 100.
-                    const relation = await addImportedRelationInTx(db, ctx, { type: p.type, fromId, toId }, row.id);
-                    tally.record(r, relation.id);
+                    const relation = await addImportedRelationInTx(db, ctx, { type: p.type, fromId: from.id, toId: to.id }, row.id);
+                    tally.record(r, relation.id, earlier);
                     tally.note(r.ordinal, relation.existed ? 'UNCHANGED' : 'CREATED');
                 }
                 return advance(db, ctx, row, cursor, locked, rows, tally);
@@ -741,19 +770,23 @@ const removeAll = async (paths: Iterable<string>) => {
  */
 export async function issueAttachmentsChunk(ctx: RequestContext, row: WorkImportRow, cursor: ImportCursor, all: readonly ChunkRow[], source: IssueSource): Promise<ChunkResult> {
     const rows = attachmentRun(all);
-    const records = await runInPmContext(ctx, async (db) => new Map((await ImportedEntityRepository.findMany(db, ctx, sourceOf(row), 'ATTACHMENT', rows.map((r) => r.sourceEntityId))).map((e) => [e.sourceEntityId, e])));
+    const { records, items } = await runInPmContext(ctx, async (db) => ({
+        records: new Map((await ImportedEntityRepository.findMany(db, ctx, sourceOf(row), 'ATTACHMENT', rows.map((r) => r.sourceEntityId))).map((e) => [e.sourceEntityId, e])),
+        // The item chunks are over: these stay as they are.
+        items: await itemsOfIssues(db, ctx, row, rows.map((r) => (r.payload as StagedAttachment).issueId)),
+    }));
+    const isKept = (r: ChunkRow) => records.has(r.sourceEntityId) && !items.get((r.payload as StagedAttachment).issueId)?.made;
     const fetched = new Map<string, FetchedFile>();
     const moved: string[] = [];
     const uploads: string[] = [];
     try {
-        await fetchAttachments(ctx, row, source, rows.filter((r) => !r.code && !records.has(r.sourceEntityId)), fetched);
+        await fetchAttachments(ctx, row, source, rows.filter((r) => !r.code && !isKept(r)), fetched);
         const done = await inProjectSequenceQueue(ctx.tenantId, cursor.projectId!, () =>
             runInPmContext(
                 ctx,
                 async (db) => {
                     const locked = await lockChain(db, ctx, row.id, 'items', cursor.ordinal);
                     if (!locked) return null;
-                    const items = await itemsOfIssues(db, ctx, row, rows.map((r) => (r.payload as StagedAttachment).issueId));
                     const tally = new ChunkTally('ATTACHMENT');
                     for (const r of rows) {
                         if (r.code) {
@@ -761,20 +794,20 @@ export async function issueAttachmentsChunk(ctx: RequestContext, row: WorkImport
                             continue;
                         }
                         const earlier = records.get(r.sourceEntityId);
-                        if (earlier) {
+                        if (earlier && isKept(r)) {
                             // guardrail-allow: n+1 — one record per attachment of the chunk, at most 100.
                             await ImportedEntityRepository.touched(db, ctx, earlier.id, row.id, {});
                             tally.note(r.ordinal, 'UNCHANGED');
                             continue;
                         }
                         const { issueId, fileName } = r.payload as StagedAttachment;
-                        const itemId = items.get(issueId);
+                        const itemId = items.get(issueId)?.id;
                         const file = fetched.get(r.sourceEntityId);
                         if (!itemId || !file) throw new ImportStopped('ITEM_NOT_IMPORTED');
                         // guardrail-allow: n+1 — one upload per attachment, at most ten a chunk, under the usage row's lock.
                         const made = await uploadInTx(db, ctx, itemId, fileName, file, moved);
                         uploads.push(made.uploadId);
-                        tally.record(r, made.attachmentId);
+                        tally.record(r, made.attachmentId, earlier);
                         tally.note(r.ordinal, 'CREATED');
                     }
                     return advance(db, ctx, row, cursor, locked, rows, tally);

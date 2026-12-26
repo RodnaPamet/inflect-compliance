@@ -139,6 +139,16 @@ export class WorkImportRepository {
         });
     }
 
+    /** The undone imports of a source, newest first: whose projects a new import of it may take a key prefix back from (f4). */
+    static async undoneOfSource(db: PrismaTx, ctx: Ctx, source: SourceIdentity, take: number) {
+        return db.workImport.findMany({
+            where: { tenantId: ctx.tenantId, sourceKind: source.sourceKind, sourceWorkspaceId: source.sourceWorkspaceId, status: 'UNDONE' },
+            orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+            take,
+            select: { id: true, sourceKind: true, scopeEncrypted: true, cursorJson: true },
+        });
+    }
+
     /**
      * A person's act or the chain's step: one conditional write naming the
      * statuses it starts from (and, for an act, the version it read). A
@@ -216,7 +226,7 @@ export class ImportStagedRepository {
             where: { tenantId: ctx.tenantId, workImportId, ordinal: { gte: fromOrdinal } },
             orderBy: { ordinal: 'asc' },
             take,
-            select: { id: true, ordinal: true, entityKind: true, sourceEntityId: true, payloadEncrypted: true, contentHash: true, outcome: true, outcomeCode: true },
+            select: { id: true, ordinal: true, entityKind: true, sourceEntityId: true, parentSourceEntityId: true, payloadEncrypted: true, contentHash: true, outcome: true, outcomeCode: true },
         });
     }
 
@@ -265,11 +275,11 @@ export class ImportStagedRepository {
     }
 
     /**
-     * The write order and identities a plan gives the staged rows in
+     * The write order, identities and parents a plan gives the staged rows in
      * two statements, so no row ever collides with another's old ordinal or
      * identity under the unique keys: first every row aside, then in place.
      */
-    static async reorder(db: PrismaTx, ctx: Ctx, workImportId: string, rows: ReadonlyArray<{ id: string; ordinal: number; sourceEntityId: string }>): Promise<void> {
+    static async reorder(db: PrismaTx, ctx: Ctx, workImportId: string, rows: ReadonlyArray<{ id: string; ordinal: number; sourceEntityId: string; parentSourceEntityId: string | null }>): Promise<void> {
         if (rows.length === 0) return;
         await db.$executeRaw`
             UPDATE pm."ImportStagedEntity"
@@ -278,10 +288,11 @@ export class ImportStagedRepository {
         const ids = rows.map((r) => r.id);
         const ordinals = rows.map((r) => r.ordinal);
         const sourceIds = rows.map((r) => r.sourceEntityId);
+        const parentIds = rows.map((r) => r.parentSourceEntityId);
         await db.$executeRaw`
             UPDATE pm."ImportStagedEntity" AS s
-               SET "ordinal" = v."ordinal", "sourceEntityId" = v."sourceEntityId"
-              FROM unnest(${ids}::text[], ${ordinals}::int[], ${sourceIds}::text[]) AS v("id", "ordinal", "sourceEntityId")
+               SET "ordinal" = v."ordinal", "sourceEntityId" = v."sourceEntityId", "parentSourceEntityId" = v."parentSourceEntityId"
+              FROM unnest(${ids}::text[], ${ordinals}::int[], ${sourceIds}::text[], ${parentIds}::text[]) AS v("id", "ordinal", "sourceEntityId", "parentSourceEntityId")
              WHERE s."tenantId" = ${ctx.tenantId} AND s."workImportId" = ${workImportId} AND s."id" = v."id"`;
     }
 
@@ -360,6 +371,17 @@ export class ImportedEntityRepository {
         data: { importedVersion?: number | null; contentHash?: string; recordId?: string; sourceKey?: string | null },
     ): Promise<void> {
         await db.importedEntity.updateMany({ where: { id, tenantId: ctx.tenantId }, data: { lastImportId: importId, undoneAt: null, ...data } });
+    }
+
+    /** What an undo took, made again by this import (f4): the record is this import's own from now on, so its undo takes it back. */
+    static async madeAnew(
+        db: PrismaTx,
+        ctx: Ctx,
+        id: string,
+        importId: string,
+        data: { recordId: string; sourceKey?: string | null; importedVersion?: number | null; contentHash: string },
+    ): Promise<void> {
+        await db.importedEntity.updateMany({ where: { id, tenantId: ctx.tenantId }, data: { firstImportId: importId, lastImportId: importId, undoneAt: null, ...data } });
     }
 
     /**
