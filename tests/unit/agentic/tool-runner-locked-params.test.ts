@@ -413,7 +413,7 @@ describe('the request is a function of the definition and the model\'s row in th
     });
 
     it('an unknown model fails closed: only the members every current model accepts', () => {
-        for (const id of ['claude-nonesuch-9', 'claude-opus-5-5-preview', 'claude-opus-5-6', 'gpt-4', '']) {
+        for (const id of ['claude-nonesuch-9', 'claude-opus-5-5-preview', 'claude-opus-5-7', 'gpt-4', '']) {
             expect(modelFamilyOf(id)).toBeNull();
             expect(modelCapabilitiesFor(id)).toBe(CONSERVATIVE_CAPABILITIES);
         }

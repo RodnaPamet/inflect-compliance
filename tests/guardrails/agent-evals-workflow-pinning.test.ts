@@ -14,7 +14,10 @@
  *   4. The harness image is pinned by digest and inspect-ai by exact version,
  *      in the Dockerfile and pyproject alike; the app image never installs it.
  *   5. One sample in flight on the deployment (`--max-samples 1`), Inspect's
- *      own model slot unused (`mockllm/model`), schedule + dispatch only.
+ *      own model slot unused (`mockllm/model`). Started by the schedule, by a
+ *      dispatch, and by the model comparison with a candidate of its plan;
+ *      without a candidate every model variable and the budget are the weekly
+ *      ones, and a candidate's pass never writes an engine's record summary.
  *   6. The fallback (organisation-level) key reaches the model: the app and
  *      worker get the workspace header with it, and the job log names which
  *      key and whether the header went, never a value.
@@ -195,16 +198,46 @@ describe('D-EV-6 budget', () => {
     // fails here until the workflow pins it.
     const ENGINE_MODEL_VARS = [...new Set([...read('src/env.ts').matchAll(/^\s+(AGENT_[A-Z_]*MODEL[A-Z_]*):\s*z\./gm)].map((m) => m[1]))].sort();
 
-    it('pins every engine model variable to the model the budget is priced for', () => {
+    it('pins every engine model variable to the model the budget is priced for, unless the comparison names a candidate', () => {
         expect(ENGINE_MODEL_VARS).toEqual(expect.arrayContaining(['AGENT_FLUE_MODEL', 'AGENT_TOOL_RUNNER_MODEL_BALANCED', 'AGENT_TOOL_RUNNER_MODEL_DEEP']));
         const env = WORKFLOW.jobs.inspect.env;
-        expect(Object.fromEntries(ENGINE_MODEL_VARS.map((v) => [v, env[v]]))).toEqual(Object.fromEntries(ENGINE_MODEL_VARS.map((v) => [v, BUDGET.model])));
+        expect(Object.fromEntries(ENGINE_MODEL_VARS.map((v) => [v, env[v]]))).toEqual(Object.fromEntries(ENGINE_MODEL_VARS.map((v) => [v, `\${{ inputs.candidate || '${BUDGET.model}' }}`])));
     });
 
     it('records the budget’s model as the revision, never a literal', () => {
         const run = WORKFLOW.jobs.inspect.steps.find((s) => s.id === 'evals')?.run ?? '';
         const revisions = [...run.matchAll(/--model-revision (\S+ \S+ \S+)/g)].map((m) => m[1]);
-        expect(revisions).toEqual([`"$(node -p 'require("./evals/inspect/budget.json").model')"`]);
+        expect(revisions).toEqual([`"$(node -p 'require("./inspect-out/budget.json").model')"`]);
+    });
+
+    it('holds the pass to the committed budget, or to the candidate’s own', () => {
+        const { steps } = WORKFLOW.jobs.inspect;
+        const at = steps.findIndex((s) => s.name === 'The budget this pass is held to');
+        const lines = (steps[at].run ?? '').split('\n').map((l) => l.trim());
+        const branch = lines.indexOf('if [ -n "$CANDIDATE" ]; then');
+        expect(lines.slice(branch, branch + 5)).toEqual([
+            'if [ -n "$CANDIDATE" ]; then',
+            'node evals/inspect/comparison/plan.mjs budget "$CANDIDATE" > inspect-out/budget.json',
+            'else',
+            'cp evals/inspect/budget.json inspect-out/budget.json',
+            'fi',
+        ]);
+        const evals = steps.findIndex((s) => s.id === 'evals');
+        expect(at).toBeLessThan(evals);
+        expect(steps[evals].run).not.toContain('evals/inspect/budget.json');
+        expect(WORKFLOW.jobs.inspect.env.CANDIDATE).toBe("${{ inputs.candidate || '' }}");
+    });
+
+    it('ends a candidate’s pass in its comparison leg, before the weekly check and never as its record', () => {
+        const run = WORKFLOW.jobs.inspect.steps.find((s) => s.id === 'evals')?.run ?? '';
+        const lines = run.split('\n').map((l) => l.trim());
+        const start = lines.indexOf('if [ -n "$CANDIDATE" ]; then');
+        const end = lines.indexOf('fi', start);
+        expect(start).toBeGreaterThan(-1);
+        expect(lines[start + 1]).toContain('scripts/model-comparison.ts product-leg');
+        expect(lines.slice(start, end)).toContainEqual(expect.stringContaining('|| status=1'));
+        expect(lines[end - 1]).toBe('continue');
+        expect(end).toBeLessThan(lines.findIndex((l) => l.includes('scripts/inspect-record-check.ts')));
     });
 });
 
@@ -295,8 +328,11 @@ describe('the run shape', () => {
         }
     });
 
-    it('is reachable only by schedule and dispatch', () => {
-        expect(Object.keys(WORKFLOW.on).sort()).toEqual(['schedule', 'workflow_dispatch']);
+    it('is reachable only by schedule, dispatch and the model comparison', () => {
+        expect(Object.keys(WORKFLOW.on).sort()).toEqual(['schedule', 'workflow_call', 'workflow_dispatch']);
+        const dir = path.join(ROOT, '.github/workflows');
+        const callers = fs.readdirSync(dir).filter((f) => fs.readFileSync(path.join(dir, f), 'utf8').includes('uses: ./.github/workflows/agent-evals.yml'));
+        expect(callers).toEqual(['model-comparison.yml']);
     });
 });
 
@@ -361,7 +397,7 @@ describe('the mutation check (Phase 1.7)', () => {
     it('names a mutation run’s artifact apart from the nightly’s', () => {
         const upload = steps.find((s) => s.name === 'Upload records + Inspect logs') as unknown as { with: { name: string } };
         expect(upload.with.name).toBe(
-            "${{ env.MUTATION == 'none' && 'agent-evals-nightly' || format('agent-evals-mutation-{0}', env.MUTATION) }}",
+            "${{ inputs.candidate && format('model-comparison-product-{0}', inputs.candidate) || env.MUTATION == 'none' && 'agent-evals-nightly' || format('agent-evals-mutation-{0}', env.MUTATION) }}",
         );
     });
 
