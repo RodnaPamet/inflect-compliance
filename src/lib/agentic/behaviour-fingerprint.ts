@@ -192,6 +192,17 @@ export const MIN_ABSOLUTE_DELTA: FingerprintFeatures = Object.freeze({
     tokens: 20_000,
 });
 
+/**
+ * The first day every engine's decision rows count a whole prompt. Before it,
+ * Flue's rows left cached input out (`flue/prompt-tokens.ts`), so an agent's
+ * `tokens` on an older day may be a twentieth of the same work today. Judged
+ * across that line, every such agent's first corrected day would read as an
+ * anomaly, high enough to latch its breaker, for doing what it always did. So
+ * `tokens` drives nothing until it has a full baseline of days from here on;
+ * the other seven features judge as before.
+ */
+export const TOKENS_COUNTED_WHOLE_FROM = '2026-12-29';
+
 // ─── Scoring ────────────────────────────────────────────────────────
 
 export interface FeatureReading {
@@ -203,7 +214,7 @@ export interface FeatureReading {
     readonly spread: number;
     /** Upward z against the floored spread. Negative departures read as 0. */
     readonly z: number;
-    /** Whether this feature cleared its z (threshold A), its absolute delta and its own recent peak. */
+    /** Whether this feature cleared its z (threshold A), its absolute delta and its own recent peak, on days it can be compared with. */
     readonly driving: boolean;
 }
 
@@ -269,15 +280,18 @@ export function scoreDay(input: {
     }
 
     const readings: FeatureReading[] = FINGERPRINT_FEATURES.map((feature) => {
-        const values = history.map((h) => h.features[feature]);
+        const counted = (days: typeof recent) => (feature === 'tokens' ? days.filter((h) => h.day >= TOKENS_COUNTED_WHOLE_FROM) : days);
+        const comparable = counted(history).length >= BASELINE_MIN_DAYS;
+        const values = (comparable ? counted(history) : history).map((h) => h.features[feature]);
         const centre = median(values);
         const spread = flooredSpread(medianAbsoluteDeviation(values), centre);
         const observed = input.today[feature];
         const z = Math.max(0, (observed - centre) / spread);
         const driving =
-            z >= Z_FINDING
+            comparable
+            && z >= Z_FINDING
             && observed - centre >= MIN_ABSOLUTE_DELTA[feature]
-            && observed >= PEAK_MULTIPLE * secondHighest(recent.map((h) => h.features[feature]));
+            && observed >= PEAK_MULTIPLE * secondHighest(counted(recent).map((h) => h.features[feature]));
         return { feature, observed, median: centre, spread, z, driving };
     });
 

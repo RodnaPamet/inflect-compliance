@@ -151,7 +151,7 @@ breaker cannot see.
 | Runs started, and runs ending `FAILED` or `ABORTED` | `WorkflowRun` by `agentId` and `startedAt`, with `status` | no |
 | Steps per run | `WorkflowRun.stepCount` | no |
 | Tokens charged | `WorkflowRun.costTokens` by `agentId` | no |
-| Model tokens in and out | `AiDecisionLog.tokensIn`, `.tokensOut` by `agentId` and `createdAt` | no |
+| Model tokens in and out | `AiDecisionLog.tokensIn`, `.tokensOut` by `agentId` and `createdAt`; judged only over days from 2026-12-29, when every engine's rows count cached input (`TOKENS_COUNTED_WHOLE_FROM`) | no |
 | Guard flags short of a block | `WorkflowStep.guardVerdict = FLAGGED` on the agent's runs; `AgentProposal.guardVerdict` by `agentId` | blocks only (`GUARD_BLOCK`) |
 | Proposals created, and rejected by review time | `AgentProposal` by `agentId`, `createdAt`, `status`, `reviewedAt` | yes (`REJECTION_RATE`, hourly); carried for the daily view |
 
