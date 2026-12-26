@@ -4,6 +4,7 @@ import { notFound } from '@/lib/errors/types';
 
 import { assertCanRead } from '../policies/common';
 import { assistantTurnWithheldFrom, runsWithheldFrom } from '../services/personal-run-text';
+import { hiddenRunsAmong, isRunHidden, RUN_ABOUT } from './module-record-visibility';
 import { assertMayReadOversightSurface } from './agent-oversight-settings';
 
 /**
@@ -141,7 +142,7 @@ export async function listAiDecisions(
     ctx: RequestContext,
     opts: AiDecisionQuery = {},
 ): Promise<AiDecisionRow[]> {
-    return (await readAiDecisions(ctx, opts, AI_DECISION_PAGE_SIZE)).slice(0, AI_DECISION_PAGE_SIZE);
+    return (await readAiDecisions(ctx, opts, AI_DECISION_PAGE_SIZE)).rows;
 }
 
 /**
@@ -158,8 +159,7 @@ export interface AiDecisionPage {
 }
 
 export async function readAiDecisionPage(ctx: RequestContext, opts: AiDecisionQuery = {}): Promise<AiDecisionPage> {
-    const read = await readAiDecisions(ctx, opts, AI_DECISION_PAGE_SIZE + 1);
-    const rows = read.slice(0, AI_DECISION_PAGE_SIZE);
+    const { rows, more } = await readAiDecisions(ctx, opts, AI_DECISION_PAGE_SIZE + 1);
     const agentIds = [...new Set(rows.flatMap((r) => (r.agentId ? [r.agentId] : [])))];
     const connectionIds = [
         ...new Set(
@@ -190,19 +190,25 @@ export async function readAiDecisionPage(ctx: RequestContext, opts: AiDecisionQu
     );
     return {
         rows,
-        capped: read.length > AI_DECISION_PAGE_SIZE ? AI_DECISION_PAGE_SIZE : null,
+        capped: more ? AI_DECISION_PAGE_SIZE : null,
         agentNames: Object.fromEntries(agents.map((a) => [a.id, a.name])),
         connectionNames: Object.fromEntries(connections.map((c) => [c.id, c.name])),
     };
 }
 
-async function readAiDecisions(ctx: RequestContext, opts: AiDecisionQuery, take: number): Promise<AiDecisionRow[]> {
+/**
+ * The newest `take` rows this reader sees, a page of them at most, and whether the
+ * window holds more. A row of a run they may not see (a run about records its module
+ * has closed to them, `./module-record-visibility.ts`) is not among them, so a page
+ * may be shorter than the window it was read from.
+ */
+async function readAiDecisions(ctx: RequestContext, opts: AiDecisionQuery, take: number): Promise<{ rows: AiDecisionRow[]; more: boolean }> {
     // The register key, or the inventory view key while an owner lets Auditors
     // read the log (`agent-oversight-settings.ts`, #4896).
     assertCanRead(ctx);
     await assertMayReadOversightSurface(ctx, 'decisions');
-    const { rows, withheldRuns } = await runInTenantContext(ctx, async (db) => {
-        const rows = await db.aiDecisionLog.findMany({
+    const { rows, more, withheldRuns } = await runInTenantContext(ctx, async (db) => {
+        const window = await db.aiDecisionLog.findMany({
             // A digest narrows to "every decision taken over THIS content",
             // which is what a link from a guarded step or proposal needs to
             // land on. The outcome, feature and agent narrow the same way
@@ -229,8 +235,11 @@ async function readAiDecisions(ctx: RequestContext, opts: AiDecisionQuery, take:
                 readPersonalData: true,
             },
         });
+        const page = window.slice(0, AI_DECISION_PAGE_SIZE);
+        const hidden = await hiddenRunsAmong(db, ctx, page.flatMap((r) => (isRunRow(r.feature) && r.sessionRef ? [r.sessionRef] : [])));
+        const rows = page.filter((r) => !(isRunRow(r.feature) && r.sessionRef && hidden.has(r.sessionRef)));
         const runIds = rows.flatMap((r) => (r.feature.startsWith(RUN_FEATURE) && r.sessionRef ? [r.sessionRef] : []));
-        return { rows, withheldRuns: await runsWithheldFrom(db, ctx, runIds) };
+        return { rows, more: window.length > page.length, withheldRuns: await runsWithheldFrom(db, ctx, runIds) };
     });
 
     /**
@@ -245,7 +254,7 @@ async function readAiDecisions(ctx: RequestContext, opts: AiDecisionQuery, take:
         return r.sessionRef === null || withheldRuns.has(r.sessionRef);
     };
 
-    return rows.map((row) => {
+    const shown = rows.map((row) => {
         // `userId` and `readPersonalData` decide the line below and go no further.
         const { sessionRef, userId: _asker, readPersonalData: _read, ...r } = row;
         const outputWithheld = withheld(row);
@@ -260,6 +269,7 @@ async function readAiDecisions(ctx: RequestContext, opts: AiDecisionQuery, take:
             createdAt: r.createdAt.toISOString(),
         };
     });
+    return { rows: shown, more };
 }
 
 
@@ -331,9 +341,9 @@ export async function readRunDecisionRows(ctx: RequestContext, runId: string): P
     const result = await runInTenantContext(ctx, async (db) => {
         const run = await db.workflowRun.findFirst({
             where: { id: runId, tenantId: ctx.tenantId },
-            select: { id: true },
+            select: { id: true, ...RUN_ABOUT },
         });
-        if (!run) return null;
+        if (!run || (await isRunHidden(db, ctx, run))) return null;
         const rows = await db.aiDecisionLog.findMany({
             where: { tenantId: ctx.tenantId, sessionRef: run.id, ...RUN_ROW_WHERE },
             // Oldest first, ties by id: a stable order for a reader comparing two reads.
