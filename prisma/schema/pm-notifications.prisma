@@ -42,6 +42,22 @@ model PmNotificationPreference {
   @@schema("pm")
 }
 
+/// Module 8.2: this member is past My Work's first steps in this workspace,
+/// because they closed them or did them all. The row is the whole fact: with it
+/// the steps are never shown to them again, and never asked for. The membership
+/// cascades, so somebody who comes back starts anew.
+model FirstStepsEnd {
+  tenantId String
+  userId   String
+  endedAt  DateTime @default(now())
+
+  tenant Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  member TenantMembership @relation("PmFirstStepsEndMember", fields: [tenantId, userId], references: [tenantId, userId], onDelete: Cascade)
+
+  @@id([tenantId, userId])
+  @@schema("pm")
+}
+
 /// A recipient list (Islestone's ADR 0006; its sub-phase 2.7e; module map,
 /// A12g): the workspace's (`projectId` NULL, changed under `pm_admin.manage`)
 /// or one project's (`pm_projects.edit`); whoever reads projects reads both.
