@@ -174,6 +174,7 @@ describeFn('TenantModuleRole', () => {
             const owner = await resolveTenantContext({ tenantSlug: A }, users.owner);
             expect(owner.moduleRoles).toEqual({ PM: 'OWNER' });
             expect(owner.appPermissions.pm_admin.allow_files).toBe(true);
+            expect(owner.appPermissions.pm_admin.public_links).toBe(true);
         });
 
         it('a workspace that does not hold the module: no module role and no module key, whatever the row says', async () => {

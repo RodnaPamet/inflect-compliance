@@ -68,6 +68,7 @@ export function AccessEnds({ ends, goes }: { ends: ProjectAccessEnds; goes: 'pri
                     ...counted('apiKeysLose', workspace.apiKeys),
                     ...counted('viewsName', workspace.views),
                     ...counted('dashboardsName', workspace.dashboards),
+                    ...counted('publicLinksEnd', workspace.publicLinks),
                     ...counted('olderProposals', workspace.olderProposals),
                 ]
               : [...named('rulesHear', workspace.rules), ...named('webhooksHear', workspace.webhooks), ...counted('apiKeysGain', workspace.apiKeys)];
