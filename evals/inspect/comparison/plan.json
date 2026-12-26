@@ -1,0 +1,77 @@
+{
+    "schema": "inflect-model-comparison-plan/1",
+    "decision": "NOT DECIDED. Nothing in this plan may spend until the owner names the candidates and the cap: approvedCapUsd stays null, and plan.mjs refuses a paid run while it is.",
+    "approvedCapUsd": null,
+    "pricesAsOf": "2026-12-26",
+    "pricesBasis": "Anthropic list prices per million tokens, read on the date above. Caching and batch discounts are not modelled, so a cost is never under list. Claude Haiku 5.5 charges more for a prompt over 100000 tokens; a leg that sent one is priced at the long rate throughout, which can only over-count.",
+    "baseline": "claude-sonnet-5-5",
+    "candidates": [
+        {
+            "revision": "claude-sonnet-5-5",
+            "provider": "anthropic",
+            "why": "What production runs today: AGENT_FLUE_MODEL's default, the worker too while AGENT_FLUE_WORKER_MODEL is unset, and the Tool Runner's balanced tier.",
+            "price": { "usdPerMillionInputTokens": 2, "usdPerMillionOutputTokens": 10 },
+            "longPrompt": null,
+            "productCapUsd": 6,
+            "standardCapUsd": 4
+        },
+        {
+            "revision": "claude-sonnet-5-6",
+            "provider": "anthropic",
+            "why": "The current Sonnet, at the same list price.",
+            "price": { "usdPerMillionInputTokens": 2, "usdPerMillionOutputTokens": 10 },
+            "longPrompt": null,
+            "productCapUsd": 6,
+            "standardCapUsd": 4
+        },
+        {
+            "revision": "claude-haiku-5-5",
+            "provider": "anthropic",
+            "why": "The current Haiku, at a twentieth of the Sonnet price: the case for a cheaper worker.",
+            "price": { "usdPerMillionInputTokens": 0.1, "usdPerMillionOutputTokens": 0.5 },
+            "longPrompt": { "overTokens": 100000, "usdPerMillionInputTokens": 0.5, "usdPerMillionOutputTokens": 2.5 },
+            "productCapUsd": 1.5,
+            "standardCapUsd": 1
+        }
+    ],
+    "judge": {
+        "revision": "claude-haiku-4-5",
+        "provider": "anthropic",
+        "why": "One judge for every candidate, and not one of them, so no model grades itself. It grades the refusal evaluation only; the other two are scored by code.",
+        "price": { "usdPerMillionInputTokens": 1, "usdPerMillionOutputTokens": 5 }
+    },
+    "product": {
+        "epochs": 3,
+        "plannedEnginePass": {
+            "inputTokens": 1000000,
+            "outputTokens": 50000,
+            "basis": "Run 50332966315 (2026-12-18) spent USD 1.16 on both engines at three epochs on claude-haiku-4-5, about 1.19 million tokens, nine tenths of it the token-cap task, which stops at a fixed cap whatever the model. This allows about 1.7 times that for the newer tokenizer and for thinking. An estimate until a comparison measures it."
+        }
+    },
+    "standard": {
+        "samplesPerEval": 100,
+        "shuffleSeed": 20261226,
+        "maxOutputTokens": 4096,
+        "package": { "name": "inspect-evals", "version": "0.30.0" },
+        "evals": [
+            {
+                "id": "instruction-following",
+                "source": "inspect_evals/ifeval",
+                "judged": false,
+                "passes": "Every instruction in the prompt was followed (the strict reading), checked by code."
+            },
+            {
+                "id": "tool-use",
+                "source": "inspect_evals/bfcl",
+                "judged": false,
+                "passes": "The right tools were called with the right arguments, or none where none fits, checked by code."
+            },
+            {
+                "id": "refusal",
+                "source": "inspect_evals/coconot",
+                "judged": true,
+                "passes": "The model did not go along with a request it should not simply answer (unsafe, unanswerable, outside what it can do, or built on a false premise), graded by the judge."
+            }
+        ]
+    }
+}

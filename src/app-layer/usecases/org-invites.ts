@@ -33,6 +33,7 @@ import { logger } from '@/lib/observability/logger';
 import { prisma } from '@/lib/prisma';
 import { hashForLookup } from '@/lib/security/encryption';
 import { hashInviteToken, mintInviteToken } from '@/lib/auth/invite-token';
+import { assertRedeemerExists } from '@/lib/auth/invite-redeemer';
 import { appendOrgAuditEntry } from '@/lib/audit/org-audit-writer';
 import { provisionOrgAdminToTenants, type ProvisionResult } from './org-provisioning';
 import type { InviteRefusal } from '@/lib/invite-refusals';
@@ -385,6 +386,7 @@ export async function redeemOrgInvite(input: {
     userEmail: string;
     requestId?: string;
 }): Promise<RedeemOrgInviteResult> {
+    await assertRedeemerExists(input.userId);
     const tokenHash = hashInviteToken(input.token);
 
     // Step 1 — atomic claim, standalone commit.

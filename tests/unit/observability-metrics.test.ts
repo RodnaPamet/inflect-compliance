@@ -217,6 +217,7 @@ describe('Entra role-sync recording (EI-3)', () => {
             'role_protected',
             'no_match',
             'no_mappings',
+            'confined_role_held',
         ] as const) {
             expect(() => recordEntraRoleSync({ outcome })).not.toThrow();
         }
