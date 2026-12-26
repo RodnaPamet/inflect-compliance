@@ -1,5 +1,5 @@
 /** Writes ZIP files byte by byte, so a test can make the ones no tool would. */
-import { deflateRawSync } from 'node:zlib';
+import { crc32, deflateRawSync } from 'node:zlib';
 
 export interface ZipEntry {
     /** Bytes for a name in an old code page. */
@@ -12,6 +12,8 @@ export interface ZipEntry {
     readonly encrypted?: boolean;
     /** The size the ZIP states, when it is not the real one. */
     readonly statedBytes?: number;
+    /** The checksum the ZIP states, when it is not the real one. */
+    readonly statedCrc?: number;
     readonly method?: number;
 }
 
@@ -29,6 +31,7 @@ export function makeZip(entries: readonly ZipEntry[], options: { readonly stated
         const shared = Buffer.alloc(24);
         shared.writeUInt16LE(flags, 0);
         shared.writeUInt16LE(method, 2);
+        shared.writeUInt32LE(entry.statedCrc ?? crc32(bytes), 8);
         shared.writeUInt32LE(packed.length, 12);
         shared.writeUInt32LE(entry.statedBytes ?? bytes.length, 16);
         shared.writeUInt16LE(name.length, 20);
