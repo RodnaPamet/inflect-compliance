@@ -126,5 +126,25 @@
                 "docs/user/how-to/audit-client/"
             ]
         }
+    ],
+    "$heldComment": "Written and checked, not published: the build stages these pages to find a label, a route or a coordinate that is wrong, and writes none of them. The project module has not been launched, so its guides wait here. At its launch move these sections into `sections`, each after the one named in docs/docs-site.md, and add the module to the landing page.",
+    "heldSections": [
+        {
+            "group": "Page guides",
+            "label": "{{ui:modules.pm.settings.title}}",
+            "docs": [
+                "docs/user/guide/projects-settings/import.md",
+                "docs/user/guide/projects-settings/"
+            ]
+        },
+        {
+            "group": "How-to guides",
+            "label": "Move to {{ui:modules.names.PM}}",
+            "docs": [
+                "docs/user/how-to/projects/move-from-jira.md",
+                "docs/user/how-to/projects/move-from-linear.md",
+                "docs/user/how-to/projects/"
+            ]
+        }
     ]
 }
