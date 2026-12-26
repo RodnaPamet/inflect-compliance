@@ -133,6 +133,9 @@ const NOT_A_RULE: Readonly<Record<string, string>> = {
     'project-visibility.ts seesProject': 'Whether a visibility covers a project, tested by case in project-visibility.test.ts.',
     'project-visibility.ts seesEveryPrivateProject': "Whose role sees every private project, tested by case in project-visibility.test.ts.",
     'project-visibility.ts whoWouldSee': 'The rule asked of a project as it would stand (8.4d), tested by case in project-visibility.test.ts.',
+    'project-visibility.ts guestsWhoSee': 'The guests of a project among several people (8.4f), tested by case in project-visibility.test.ts.',
+    'project-visibility.ts seesTheWorkspacesOwn': 'Whether what belongs to no project may be read (8.4f), tested by case in project-visibility.test.ts.',
+    'project-visibility.ts ofTheWorkspace': 'A part of a query fragment, tested by case in project-visibility.test.ts.',
     'project-visibility.ts seesProjectOrNone': 'The same of what may belong to no project, tested by case in project-visibility.test.ts.',
     'project-visibility.ts ofVisibleProjectWhere': 'A query fragment, tested by case in project-visibility.test.ts.',
     'project-visibility.ts projectRowVisibilityWhere': 'A query fragment, tested by case below.',
@@ -669,7 +672,8 @@ describe("the PM module's project visibility", () => {
 
     it("sees every live project for a role that sees them all, none for anyone else", async () => {
         for (const role of ['OWNER', 'ADMIN', 'MEMBER', 'VIEWER']) await expect(visibleProjects(ctxOf(role), NONE_PRIVATE)).resolves.toEqual({ kind: 'ALL' });
-        for (const role of ['GUEST', null]) await expect(visibleProjects(ctxOf(role), NONE_PRIVATE)).resolves.toEqual({ kind: 'GRANTED', projectIds: [] });
+        await expect(visibleProjects(ctxOf(null), NONE_PRIVATE)).resolves.toEqual({ kind: 'GRANTED', projectIds: [] });
+        await expect(visibleProjects(ctxOf('GUEST'), NONE_PRIVATE)).resolves.toEqual({ kind: 'GRANTED', projectIds: [], projectsOnly: true });
     });
 
     it('builds the project and item fragments, archived projects only when asked', () => {
