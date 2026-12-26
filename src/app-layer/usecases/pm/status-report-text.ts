@@ -20,27 +20,21 @@
 import { namesBehind, partsToDraft, questionFactsOf, textsFrom } from '@/app-layer/domain/pm/status/report-question';
 import { assertCanWriteStatusReports } from '@/app-layer/policies/pm/status-report';
 import type { RequestContext } from '@/app-layer/types';
-import { askModuleQuestion, moduleAnswerModel, moduleQuestionRefusal, recordModuleAnswerOutcome } from '@/app-layer/usecases/module-answers';
+import { askModuleQuestion, moduleAnswerModel, recordModuleAnswerOutcome } from '@/app-layer/usecases/module-answers';
 import { AppError, ConflictError, forbidden } from '@/lib/errors/types';
 import { STATUS_REPORT_TEXT } from '@/lib/modules/pm/questions/status-report';
 import type { AnswerLanguage } from '@/lib/modules/question-types';
 import type { StatusReportData, StatusReportTextDraft, StatusReportTextOffer } from '@/lib/pm/status/report-types';
 
+import { questionOffer } from './question-offer';
 import { getStatusReport, getStatusReportDraft } from './status-report';
-
-/** Refusals that pass by themselves: the button stays, and says so when it is pressed. */
-const FOR_NOW: ReadonlySet<string> = new Set(['AI_STOPPED', 'AI_DAILY_LIMIT_REACHED', 'AI_TOO_MANY_REQUESTS']);
 
 /** Whether this person is offered a draft of this report's text. Reads settings and counters, and calls no model. */
 export async function getStatusReportTextOffer(ctx: RequestContext, id: string): Promise<StatusReportTextOffer> {
     await assertCanWriteStatusReports(ctx, id);
     const report = await getStatusReport(ctx, id);
     if (report.state !== 'DRAFT' || report.projectArchived || partsToDraft(report).length === 0) return { offer: null };
-    const refusal = await moduleQuestionRefusal(ctx, STATUS_REPORT_TEXT);
-    if (refusal === null || FOR_NOW.has(refusal)) return { offer: 'OPEN' };
-    // The workspace's own switch, which only its owner turns.
-    if (refusal === 'AI_TURNED_OFF_FOR_WORKSPACE' && ctx.appPermissions?.admin.tenant_lifecycle) return { offer: 'SWITCHED_OFF' };
-    return { offer: null };
+    return { offer: await questionOffer(ctx, STATUS_REPORT_TEXT) };
 }
 
 /** The door's refusal, with the items a person can go and look at instead of the ids of facts. */
