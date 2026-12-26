@@ -308,6 +308,18 @@ describeFn('Slack: creating from a message, and previews', () => {
         expect(askedOf('chat.unfurl')).toEqual([]);
     });
 
+    it('none of an item in a private project, whoever posts it: a channel holds people who are not in it (8.4b)', async () => {
+        const { url } = await madeItem();
+        const job = (await posted('MIA', [url]))!;
+        const { id: projectId } = await prisma.project.findFirstOrThrow({ where: { tenantId: a.tenantId, keyPrefix: 'APA' }, select: { id: true } });
+        await prisma.project.update({ where: { id: projectId }, data: { isPrivate: true } });
+        await prisma.projectMember.create({ data: { tenantId: a.tenantId, projectId, userId: world.users.mia!, addedById: world.users.mia! } });
+        expect(await runChatPreview(job)).toBe('nothing');
+        await prisma.projectMember.deleteMany({ where: { projectId } });
+        await prisma.project.update({ where: { id: projectId }, data: { isPrivate: false } });
+        expect(await runChatPreview(job)).toBe('previewed');
+    });
+
     it('a poster with no link gets the prompt alone, and a token Slack no longer honours stops the connection', async () => {
         const { url } = await madeItem();
         const job = (await posted('NOBODY', [url]))!;

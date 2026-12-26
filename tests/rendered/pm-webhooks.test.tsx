@@ -98,6 +98,7 @@ const delivery = (over: Partial<WebhookDeliveryData> = {}): WebhookDeliveryData 
     createdAt: '2026-12-01T10:00:00.000Z',
     finishedAt: '2026-12-01T10:00:01.000Z',
     sendAgain: true,
+    unseen: false,
     ...over,
 });
 
@@ -330,6 +331,19 @@ describe("a webhook's delivery log", () => {
         expect(await within(sheet).findByText('Answered 404, 120 ms')).toBeInTheDocument();
         expect(within(sheet).getByRole('region', { name: 'Payload' })).toHaveTextContent('"key": "LAU-1"');
         expect(within(sheet).getByText(`whd_${'a'.repeat(32)}`)).toBeInTheDocument();
+    });
+
+    it('says that a delivery was about a project one does not see, and shows nothing of it (8.4b)', async () => {
+        mockQuery = 'delivery=d1';
+        server({
+            'GET /pm/webhooks/w1': hook(),
+            'GET /pm/webhooks/w1/deliveries': page(delivery({ unseen: true })),
+            'GET /pm/webhook-deliveries/d1': { ...delivery({ unseen: true, sendAgain: false }), attempts: [], payload: null },
+        });
+        show(log);
+        const sheet = await screen.findByTestId('pm-webhook-delivery');
+        expect(await within(sheet).findByText('This delivery was about a project you do not see, so what it carried is not shown.')).toBeInTheDocument();
+        expect(within(sheet).queryByText('null')).toBeNull();
     });
 
     it('filters by status and sends every failed delivery of a window again', async () => {

@@ -7,7 +7,7 @@
 import type { RequestContext } from '@/app-layer/types';
 import { reviewSummaryOf, type ReviewSummary } from '@/app-layer/domain/pm/review-steps';
 import { formatKey } from '@/app-layer/domain/pm/work-item-key';
-import type { ProjectVisibility } from '@/app-layer/policies/pm/project-visibility';
+import { seesProject, type ProjectVisibility } from '@/app-layer/policies/pm/project-visibility';
 import type { CustomFieldValueRow } from '@/app-layer/repositories/pm/CustomFieldRepository';
 import { DelegateRepository } from '@/app-layer/repositories/pm/DelegateRepository';
 import { FileRepository } from '@/app-layer/repositories/pm/FileRepository';
@@ -27,6 +27,19 @@ export function dateOnly(d: Date | null | undefined): string | null {
 /** `YYYY-MM-DD` → the date-only value Prisma writes (UTC midnight). */
 export function parseDateOnly(s: string | null | undefined): Date | null {
     return s ? new Date(`${s}T00:00:00.000Z`) : null;
+}
+
+/**
+ * Which of these items stand in a project outside `v` now, deleted ones too (8.4b):
+ * what was kept of an item somewhere else (a report's figures, a week's time, a
+ * webhook's delivery) is told by where the item is today, since it may have moved or
+ * its project been closed after that was written. Asks nothing of a caller who sees
+ * every project. An item that is gone for good is in none.
+ */
+export async function itemsOutOfSight(db: PrismaTx, ctx: Pick<RequestContext, 'tenantId'>, v: ProjectVisibility, ids: readonly string[]): Promise<ReadonlySet<string>> {
+    if (v.kind === 'ALL') return new Set();
+    const standsIn = await WorkItemRepository.projectIdsOf(db, ctx, [...new Set(ids)]);
+    return new Set([...standsIn].flatMap(([id, projectId]) => (seesProject(v, projectId) ? [] : [id])));
 }
 
 /**
