@@ -49,6 +49,9 @@
  *     end, and a subscription in full use is never ended by the calendar.
  *   - A subscription whose payment is held (P12.2b) is never ended: the
  *     payment may have been taken, and only the reconciliation may say.
+ *   - Only an offer that is sold is ended (`SOLD_OFFERS`): a row a later
+ *     release wrote for one this build does not sell decides nobody's access
+ *     here, and ending it is that release's to do.
  *   - The plan-change brake pauses it, as it pauses every plan change.
  *   - The event names the subscription's version, so each lapse is ended
  *     once, and its time is fixed by the day (`offboardingEventTime`), so two
@@ -58,6 +61,7 @@ import type { GrantedModuleId } from '@/lib/modules/gate';
 import {
     MODULE_OFFERS,
     OFFER_MODULES,
+    isSoldOffer,
     termOfSubscription,
     type ModuleOfferId,
     type ModuleSubscriptionFacts,
@@ -135,7 +139,7 @@ export function offboardingDueAt(s: LifecycleSubscriptionFacts): Date | null {
 
 /** Whether the platform ends this subscription now, and from which day. */
 export function offboardingOf(s: LifecycleSubscriptionFacts, now: Date): { readonly dueAt: Date } | null {
-    if (termOfSubscription(s, now).phase !== 'LAPSED') return null;
+    if (!isSoldOffer(s.offer) || termOfSubscription(s, now).phase !== 'LAPSED') return null;
     const dueAt = offboardingDueAt(s);
     if (dueAt === null || now.getTime() < dueAt.getTime()) return null;
     return { dueAt };
