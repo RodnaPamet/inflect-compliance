@@ -24,7 +24,7 @@ import { useTenantHref } from '@/lib/tenant-context-provider';
 
 import { PM_SETTINGS_PAGES, type PmSettingsAffordances, useAllProjectTemplates, useLabels, useProjects, useTeams, useWorkItemTypes } from './settings-data';
 
-const SECTIONS = ['teams', 'workItemTypes', 'labels', 'projects', 'projectTemplates', 'intake', 'recipientLists', 'workingCalendars', 'calendarSync', 'chat', 'timeTracking', 'workload', 'files', 'publicLinks', 'guests', 'webhooks', 'import', 'export', 'electricalDesign', 'electricalEquipment'] as const;
+const SECTIONS = ['teams', 'workItemTypes', 'labels', 'projects', 'projectTemplates', 'intake', 'recipientLists', 'workingCalendars', 'calendarSync', 'chat', 'timeTracking', 'workload', 'files', 'publicLinks', 'guests', 'firms', 'webhooks', 'import', 'export', 'electricalDesign', 'electricalEquipment'] as const;
 type SectionKey = (typeof SECTIONS)[number];
 
 const SECTION_PATH: Record<SectionKey, string> = {
@@ -43,6 +43,7 @@ const SECTION_PATH: Record<SectionKey, string> = {
     files: PM_SETTINGS_PAGES.files,
     publicLinks: PM_SETTINGS_PAGES.publicLinks,
     guests: PM_SETTINGS_PAGES.guests,
+    firms: PM_SETTINGS_PAGES.firms,
     webhooks: PM_SETTINGS_PAGES.webhooks,
     import: PM_SETTINGS_PAGES.import,
     export: PM_SETTINGS_PAGES.export,
@@ -84,6 +85,8 @@ export function SettingsOverview({ affordances, canExport = false, back }: { aff
         publicLinks: undefined,
         // One switch and its levels, and how many guests there are, on the page itself.
         guests: undefined,
+        // Their names and people, on the page itself.
+        firms: undefined,
         // Read under pm_integrations.manage, on the page itself.
         webhooks: undefined,
         // The imports run are read under pm_admin.manage, on the page itself.
