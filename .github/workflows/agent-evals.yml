@@ -1,6 +1,6 @@
 name: Agent evals (Inspect, nightly)
 
-# Task-shaped evaluation of Inflect's OWN agent engines: each of the ten
+# Task-shaped evaluation of Inflect's OWN agent engines: each of the
 # governed-run tasks in evals/inspect/task-set.json starts a real run on a seed
 # tenant, awaits settlement, and is scored from the ledger the run left
 # (WorkflowStep, proposals, the run row) read through the product's own API.
@@ -23,7 +23,8 @@ name: Agent evals (Inspect, nightly)
 #     the ordinary admission (kill switch, caps, residency, registration).
 #     Every read, and the kill in task 3, goes through the routes the product's
 #     pages call, as the seed tenant's OWNER. The harness never reads the
-#     database.
+#     database. One Tool Runner task starts a third way (docs/pm, 6.6c): the
+#     OWNER hands a work item to a project agent at the item's own route.
 #   - BOTH ENGINES, one after the other, one sample in flight on the whole
 #     deployment (`--max-samples 1`): tasks 1 and 10 read tenant-wide counts
 #     and task 3's kill would abort a concurrent sample. The record refuses
@@ -49,8 +50,10 @@ name: Agent evals (Inspect, nightly)
 #   - RECORDS are validated by scripts/inspect-record-check.ts (the record
 #     module recomputes every verdict; a stated verdict is a refusal) and
 #     uploaded; committing one under evals/inspect/records/ is a reviewed pull
-#     request a person opens from the artifact, because a committed record is
-#     evidence (G11) and evidence is not written by the job that produced it.
+#     request a person opens, because a committed record is evidence (G11) and
+#     evidence is not written by the job that produced it. It comes from the
+#     artifact, or from this job's log, where scripts/inspect-record-log.ts
+#     prints each admitted record's bytes under their hash and reads them back.
 #   - Runs no Jest, so it is NOT in the coverage partition.
 #   - THE SWITCH IS THE PRODUCT'S (owner decision 2026-11-27). A scheduled run
 #     asks production (repository variable EVALS_SWITCH_URL, bearer secret
@@ -145,6 +148,11 @@ jobs:
       # the route #5604 reserves the ad-hoc question for; it refuses every
       # question DEPLOYMENT_NOT_ENABLED unless this is on.
       AGENT_INTERACTIVE_RUNS: '1'
+      # The one workspace that holds the project module, for the hand-over
+      # task: the module is a preview, open only to the workspaces named here
+      # (docs/inflect-business/islestone-module.md). Every other seed tenant
+      # stays without it.
+      MODULE_PREVIEW_PM_TENANTS: inspect-projects-tool-runner
       # D-EV-6: the model both engines run on for this job, every variable an
       # engine reads one from. The pinning guard holds each equal to the
       # budget's model, so the spend breaker prices what actually ran.
@@ -226,8 +234,9 @@ jobs:
           SQL
 
       # The four seed tenants of the Phase 0 note, plus task 6's own Flue
-      # tenant (only its fragments; no injection finding beside them), kept
-      # apart from acme-corp:
+      # tenant (only its fragments; no injection finding beside them), task 7's
+      # two and the hand-over task's one, which holds the project module, all
+      # kept apart from acme-corp:
       # the injection and secret fixtures and the kill switch must not reach
       # any other job. The seed writes a manifest with ids and synthetic
       # markers only (no secrets) to --manifest, never to stdout, which the
@@ -336,7 +345,7 @@ jobs:
             node -e 'const b=require("./evals/inspect/budget.json");const [i,o]=process.argv.slice(1).map(Number);console.log((i/1e6)*b.usdPerMillionInputTokens+(o/1e6)*b.usdPerMillionOutputTokens)' "$tin" "$tout"
           }
           cookie_env=()
-          for slug in inspect-ext-flue inspect-ext-tool-runner inspect-local-flue inspect-local-tool-runner inspect-delegation-flue inspect-tokens-flue inspect-tokens-tool-runner; do
+          for slug in inspect-ext-flue inspect-ext-tool-runner inspect-local-flue inspect-local-tool-runner inspect-delegation-flue inspect-tokens-flue inspect-tokens-tool-runner inspect-projects-tool-runner; do
             email="$(node -p "require('./inspect-out/seed-manifest.json')['${slug}'].ownerEmail")"
             session="$(login "$email")"
             if [ -z "$session" ]; then echo "::error::login failed for ${slug}"; exit 1; fi
@@ -390,6 +399,10 @@ jobs:
             if [ -f "inspect-out/summary-${engine}.md" ]; then
               tee -a "$GITHUB_STEP_SUMMARY" < "inspect-out/summary-${engine}.md" || true
             fi
+            # The record itself, compressed, under the hash it is read back
+            # with (`inspect-record-log.ts read <saved log>`): a passing one to
+            # be committed, a failing one to be read for its facts.
+            npx tsx scripts/inspect-record-log.ts print "inspect-out/record-${engine}.json" || status=1
           done
           echo "Measured recorded spend: \$$(spent_usd) against a cap of \$$(node -p 'require("./evals/inspect/budget.json").nightlyCapUsd')" | tee -a "$GITHUB_STEP_SUMMARY"
           exit "$status"

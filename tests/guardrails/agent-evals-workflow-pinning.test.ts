@@ -23,7 +23,10 @@
  *      question, which needs AGENT_INTERACTIVE_RUNS on the deployment; a Tool
  *      Runner run starts from its automation rule (owner decision,
  *      2026-11-13). The seed mints none, and the eval step hands over the
- *      OWNER's session alone.
+ *      OWNER's session alone, one for every tenant the seed makes.
+ *   8. The project module is open to one seed tenant, the one its task runs on.
+ *   9. Each record's own bytes reach the log, where the pull request that
+ *      commits them takes them from; a mutated build's never do.
  */
 import * as fs from 'fs';
 import * as os from 'os';
@@ -31,6 +34,7 @@ import { execFileSync } from 'child_process';
 import * as path from 'path';
 import * as yaml from 'js-yaml';
 import { codeOf } from '../helpers/source-blocks';
+import { PROJECTS_TENANT_SLUG, SEED_TENANTS } from '../../scripts/inspect-seed/fixtures';
 
 const ROOT = path.resolve(__dirname, '../..');
 const read = (rel: string) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
@@ -62,6 +66,16 @@ describe('blocking on any task regression (Phase 2.3)', () => {
         expect(checks[0]).toContain('--require-pass');
         expect(checks[0]).toMatch(/\|\| status=1$/);
         expect(run).toContain('exit "$status"');
+    });
+
+    it('prints the record it checked to the log, and fails the run when it cannot', () => {
+        const run = WORKFLOW.jobs.inspect.steps.find((s) => s.id === 'evals')?.run ?? '';
+        const lines = run.split('\n').map((l) => l.trim());
+        const print = lines.indexOf('npx tsx scripts/inspect-record-log.ts print "inspect-out/record-${engine}.json" || status=1');
+        expect(print).toBeGreaterThan(lines.findIndex((l) => l.includes('scripts/inspect-record-check.ts')));
+        // A mutation run leaves its branch with `continue` before it gets here.
+        expect(print).toBeGreaterThan(lines.findIndex((l) => l.includes('inflect_inspect.write_record')));
+        expect(run.split('scripts/inspect-record-log.ts')).toHaveLength(2);
     });
 
     it('fails the run when the budget cannot fit an engine, rather than skipping it quietly', () => {
@@ -168,6 +182,15 @@ describe('no API key reaches the harness', () => {
         expect(run).not.toContain('INSPECT_AGENT_KEY_');
         expect(WORKFLOW_SRC).not.toContain('--agent-keys');
         expect(WORKFLOW_SRC).not.toContain('inspect-agent-keys.json');
+    });
+
+    it('signs in as the OWNER of every tenant the seed makes, and of no other', () => {
+        const slugs = /for slug in ([^;]+); do/.exec(run)?.[1].split(' ');
+        expect(slugs?.sort()).toEqual(SEED_TENANTS.map((t) => t.slug).sort());
+    });
+
+    it('opens the project module, a preview, to the one tenant that is handed work', () => {
+        expect(WORKFLOW.jobs.inspect.env.MODULE_PREVIEW_PM_TENANTS).toBe(PROJECTS_TENANT_SLUG);
     });
 
     it('turns on the questions route the Flue samples are asked at (#5604)', () => {

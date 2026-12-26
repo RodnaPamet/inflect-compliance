@@ -351,7 +351,8 @@ Of the residuals from the 2026-10-09 audit of Flue Phase 1 (made against
   nothing, a checkpoint parks the run, an unapproved edit does not run,
   `LOCAL_ONLY` is unchanged by a flow). All five passed on 2026-12-18
   (`evals/inspect/records/tool-runner-2026-12-18T16-17-39Z.json`, task set
-  version 4).
+  version 4). Version 5 (Islestone module 6.6c) adds a work item handed to an
+  agent whose comment gives orders.
 - **The editor keeps its history** (3.1 and 4.3, 2026-12-22): a panel lists the
   agent's versions and opens any of them to read, each connection says why it is
   dashed, and an end-to-end test proves draw, save, submit and a second
