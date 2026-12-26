@@ -5991,6 +5991,9 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   proposal is hidden, unreadable and unapprovable where the workspace stops
   holding it; approval refuses edits, re-parses the stored payload, and asks
   the approver for the record's own key (`MODULE_PROPOSAL_APPROVER_NEEDS_KEY`).
+  Rows about a record the module has closed to the reader (PM: a private
+  project) are left out too, runs of agents as well as proposals: a new reader
+  of either asks `usecases/module-record-visibility.ts` (Islestone 8.4c).
   `MODULE_PROPOSALS_IMPLEMENTED` in `proposal-kind-rollout.ts` is the brake,
   released since deploy 2 (P11.3c3b, its own commit): set back to false it
   refuses proposing and approving and withdraws the tools, from runs and from

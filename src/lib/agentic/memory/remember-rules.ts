@@ -110,7 +110,7 @@ export interface RememberEligibilityInput {
     readonly effectiveMode: ProfileMemoryMode;
     readonly testRun: boolean;
     readonly a2aStarted: boolean;
-    /** The run read a person's own data (`runsWithPersonalData`). */
+    /** The run read a person's own data (`runsWithPersonalData`), or is about records closed to some (`isAboutClosed`). */
     readonly personalSource: boolean;
     readonly guardMode: 'strict' | 'balanced' | 'audit';
     readonly stepsLeft: number;

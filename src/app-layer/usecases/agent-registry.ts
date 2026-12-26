@@ -42,6 +42,7 @@ import {
     parseAgenticCheckConfig,
 } from '@/app-layer/services/agent-control-tests';
 import { getSampleAuditDisagreementRate } from '@/app-layer/usecases/agent-proposal-sample-audit';
+import { withoutClosedProposals } from '@/app-layer/usecases/module-record-visibility';
 import type { PrismaTx } from '@/lib/db-context';
 import { badRequest, conflict, ConflictError, forbidden, notFound } from '@/lib/errors/types';
 import { isClassifiedTier } from '@/lib/eu-ai-act/classification';
@@ -637,6 +638,7 @@ export async function getAgenticDashboardSummary(ctx: RequestContext): Promise<{
         isAgentRegistrationEnforced(ctx.tenantId),
         listKillSwitches(ctx, { inForceOnly: true, take: 200 }),
         runInTenantContext(ctx, async (db) => {
+            const closed = await withoutClosedProposals(db, ctx);
             const [activeUnscored, proposalsAwaitingReview, standingRows, runsInFlight] =
                 await Promise.all([
                 db.registeredAgent.count({
@@ -648,7 +650,8 @@ export async function getAgenticDashboardSummary(ctx: RequestContext): Promise<{
                     },
                 }),
                 db.agentProposal.count({
-                    where: { tenantId: ctx.tenantId, status: SuggestionItemStatus.PENDING },
+                    // Fewer where a module closed the records of some to this reader.
+                    where: { tenantId: ctx.tenantId, status: SuggestionItemStatus.PENDING, ...closed },
                 }),
                 db.registeredAgent.groupBy({
                     by: ['status'],
