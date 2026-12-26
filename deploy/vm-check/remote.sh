@@ -55,7 +55,8 @@
 #                        directories that grow (Docker's layers, logs and
 #                        volumes, the journal, /tmp, the deploy directory):
 #                        sizes and counts only (#6124, a VM apply that failed
-#                        writing to /tmp)
+#                        writing to /tmp). Also the type of each disk the VM
+#                        has (Infleqt Audit 6a, how large an import it can take)
 #   images               every image on the VM: repository, tag, short digest,
 #                        size, age, and the containers (running or stopped) that
 #                        use it; plus Docker's own disk-use summary. Names and
@@ -1068,6 +1069,12 @@ disk)
         [ -d "$mount" ] || continue
         df -h --output=target,fstype,size,used,avail,pcent "$mount" | awk -v m="$mount" 'NR == 2 { printf "| %s (on %s) | %s | %s | %s | %s | %s |\n", m, $1, $2, $3, $4, $5, $6 }'
     done
+    echo
+    # A large import of client data is only safe on a disk that is not the
+    # slowest kind (Infleqt Audit 6a). The VM's metadata service names each
+    # disk's type; anything that is not one word in capitals reads "unknown".
+    disk_types="$(curl -s --max-time 5 -H 'Metadata-Flavor: Google' 'http://metadata.google.internal/computeMetadata/v1/instance/disks/?recursive=true&alt=json' | grep -oE '"type": ?"[A-Z0-9_-]{1,40}"' | cut -d'"' -f4 | sort | uniq -c | awk '{ printf "%s%s x%s", sep, $2, $1; sep = ", " }' || true)"
+    echo "Disk types of the VM, as its metadata service names them: ${disk_types:-unknown}"
     echo
     echo "## Filesystems (inodes)"
     echo

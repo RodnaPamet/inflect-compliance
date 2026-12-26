@@ -361,6 +361,8 @@ describe('disk', () => {
         expect(branch.filter((l) => /\bfind\b/.test(l) && !/\| wc -l/.test(l))).toEqual([]);
         expect(branch.filter((l) => /\bdu\b/.test(l) && !/\| awk '\{ print \$1 \}'/.test(l))).toEqual([]);
         expect(branch.filter((l) => /\bdf\b/.test(l) && !/--output=/.test(l))).toEqual([]);
+        // The metadata service names projects and accounts too: only a disk's type, one word, may be kept of its answer.
+        expect(branch.filter((l) => /\bcurl\b/.test(l) && !/instance\/disks\/.*\| grep -oE '"type": \?"\[A-Z0-9_-\]\{1,40\}"'/.test(l))).toEqual([]);
     });
 });
 
