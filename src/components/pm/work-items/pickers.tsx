@@ -20,6 +20,8 @@ interface PickerCommon {
     /** The accessible name of the trigger when no `<label>` points at it. */
     label?: string;
     disabled?: boolean;
+    /** Put here by a `FormField` with a description, so that it is read out with the field. */
+    'aria-describedby'?: string;
 }
 
 export function StatePicker({
@@ -45,6 +47,7 @@ export function StatePicker({
         <Combobox
             id={common.id}
             disabled={common.disabled}
+            aria-describedby={common['aria-describedby']}
             selected={options.find((o) => o.value === value) ?? null}
             setSelected={(o) => o && o.value !== value && onChange(o.value)}
             options={options}
@@ -138,6 +141,7 @@ export function PriorityPicker({ value, onChange, ...common }: PickerCommon & { 
         <Combobox
             id={common.id}
             disabled={common.disabled}
+            aria-describedby={common['aria-describedby']}
             selected={options.find((o) => o.value === value) ?? null}
             setSelected={(o) => o && o.value !== value && onChange(o.value as WorkItemPriority)}
             options={options}
@@ -155,6 +159,7 @@ export function TypePicker({ value, onChange, ...common }: PickerCommon & { valu
         <Combobox
             id={common.id}
             disabled={common.disabled}
+            aria-describedby={common['aria-describedby']}
             selected={options.find((o) => o.value === value) ?? null}
             setSelected={(o) => o && o.value !== value && onChange(o.value)}
             options={options}
@@ -177,6 +182,7 @@ export function LabelsPicker({ teamId, value, onChange, ...common }: PickerCommo
         <Combobox
             id={common.id}
             disabled={common.disabled}
+            aria-describedby={common['aria-describedby']}
             multiple
             selected={options.filter((o) => value.includes(o.value))}
             setSelected={(opts) => onChange(opts.map((o) => o.value))}
