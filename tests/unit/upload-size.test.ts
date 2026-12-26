@@ -28,7 +28,6 @@ const TOO_LARGE = { status: 400, message: 'FILE_TOO_LARGE', details: { maxBytes:
 describe('one number for an upload', () => {
     it('the framework passes on more than the largest request a route accepts', () => {
         // The built config, not its source: what `next start` reads.
-        // eslint-disable-next-line @typescript-eslint/no-require-imports
         const config = require('../../next.config.js') as { experimental: { proxyClientMaxBodySize?: number } };
         expect(config.experimental.proxyClientMaxBodySize).toBe(PROXY_BODY_BYTES);
         expect(PROXY_BODY_BYTES).toBeGreaterThan(MAX_UPLOAD_REQUEST_BYTES);
