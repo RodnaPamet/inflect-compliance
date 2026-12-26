@@ -100,7 +100,7 @@ function PageTreeRow({ page, previous, next, tree, level, affordances, actions }
                         />
                     )}
                 </span>
-                <Link href={tenantHref(`/pm/pages/${encodeURIComponent(page.id)}`)} className="min-w-0 flex-1 truncate py-0.5 text-sm text-content-emphasis hover:underline">
+                <Link href={tenantHref(`/pm/pages/${encodeURIComponent(page.id)}`)} className="min-w-0 flex-1 truncate py-0.5 text-sm text-content-emphasis hover:underline pointer-coarse:py-3">
                     {page.title}
                 </Link>
                 {/* A phone's row keeps the order's two; the page itself offers the other four. */}
@@ -116,6 +116,7 @@ function PageTreeRow({ page, previous, next, tree, level, affordances, actions }
                                 <Button
                                     variant="ghost"
                                     size="sm"
+                                    className="pointer-coarse:min-w-11"
                                     text={tRow('moveUp')}
                                     aria-label={tRow('moveUpNamed', named)}
                                     disabled={previous === null}
@@ -124,6 +125,7 @@ function PageTreeRow({ page, previous, next, tree, level, affordances, actions }
                                 <Button
                                     variant="ghost"
                                     size="sm"
+                                    className="pointer-coarse:min-w-11"
                                     text={tRow('moveDown')}
                                     aria-label={tRow('moveDownNamed', named)}
                                     disabled={next === null}

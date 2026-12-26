@@ -100,6 +100,7 @@ const OWN_ACCOUNT: Readonly<Record<string, string>> = {
     'src/app/page.tsx': 'the front door: sends a signed-in person to their own workspace home (a Client: its namespace)',
     'src/app/dashboard/page.tsx': 'a legacy redirect to the caller’s own workspace home',
     'src/app/tenants/page.tsx': 'the caller’s own workspaces, read by their own user id',
+    'src/app/tenants/new-work-item/page.tsx': 'the caller’s own workspaces that hold the PM module, never one where they are a Client',
     'src/app/account/profile/page.tsx': 'the caller’s own profile',
     'src/app/account/security/page.tsx': 'the caller’s own password and sessions',
     'src/app/api/account/profile/route.ts': 'the caller’s own profile',
