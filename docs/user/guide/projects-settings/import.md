@@ -72,3 +72,4 @@ A new import opens [its own page](import-detail.md), where you map, check and st
 
 - [One import](import-detail.md)
 - [Move from Jira](../../how-to/projects/move-from-jira.md), [from Linear](../../how-to/projects/move-from-linear.md), and [from Asana or a CSV file](../../how-to/projects/move-from-asana-or-a-csv-file.md)
+- [{{ui:modules.pm.workItems.projects.title}}](../projects/projects.md)

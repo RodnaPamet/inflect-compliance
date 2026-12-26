@@ -6261,7 +6261,7 @@ What this repository already holds for each, from the research:
 | 8.3 SSO, SCIM, Entra, organizations | High | Already here; nothing to build for the module beyond module roles in group mappings, if wanted. |
 | 8.4 Sharing and guests | Low | The module GUEST and a confined inflect role (decision 820), public read-only roadmap links. |
 | 8.5 Reach | Low | Module work; Bulgarian is already here. |
-| 8.6 Documentation | High | This repository's help and developer sites; the module's guides under `docs/user/guide/…` and its manifests. **Built (8.6a, the guides, the decision records and `PROVENANCE.md` in the repository; below).** |
+| 8.6 Documentation | High | This repository's help and developer sites; the module's guides under `docs/user/guide/…` and its manifests. **Built (8.6a, the guides, the decision records and `PROVENANCE.md` in the repository; 8.6b, a guide for each page of the module; 8.6c, the guides for moving here; below).** |
 | 9 Launch | — | The module's general availability: the release flag removed (a reviewed change to `tenant-modules.ts`, D14) |
 
 As built (6.2a, the read tools; Islestone's ADR 0003 section 4: an agent's authority only
@@ -7118,6 +7118,42 @@ As built (8.4a, what somebody sees is asked about the person), 2026-12-26:
   agents' runs, the bell, the audit log) and the search by meaning, whose index the test does not build.
 - **No migration, permission key or refusal text.** A stream and a scheduled report draft open one more
   short read transaction each, in which 8.4b's query will run.
+
+As built (8.6b and 8.6c, the module's guides for people), 2026-12-26:
+
+- **What came.** 79 guides for the help site. 8.6c: three step-by-step guides for moving here, from Jira,
+  from Linear, and from Asana or any CSV file (`docs/user/how-to/projects/`). Each says what does not come
+  over and where the person reads the count of what was left out. 8.6b: one guide for each page of the
+  module, `docs/user/guide/projects/` for the pages of the work and `docs/user/guide/projects-settings/` for
+  the settings, each folder a section of the manual (`site/users/manifest.json`).
+- **Pages that have a guide: all 76.** The 49 under `/pm`: home, the inbox with its notification preferences
+  and linked accounts, my time, timesheets, time totals, work items, one item, projects, one project with its
+  status, status reports, one report, milestones, one milestone, pages, checklists (the list, a new one, the
+  records), intake and recipient lists, the Roadmap, goals, one goal, initiatives, one initiative, analytics,
+  one dashboard, workload, pages, one page with its versions and its print, checklists, one checklist, a new
+  one, the records, one record, automations with their log and analytics, cycles, one cycle, views, intake,
+  forms, one form, search. The 25 under `/admin/pm`: the overview and every page it leads to. The two that
+  people outside see: a public form and the page that confirms an address.
+- **Pages that have no guide: none.** A page added later needs one, in the folder of its section and with a
+  `route:` of its own. Nothing fails without it.
+- **Where the words come from.** A label is quoted by its key in `messages/en.json`, so a renamed button
+  renames itself in the guide, and a key that goes stops the site's build. Limits, roles and what follows an
+  act were read from the code. Roles are the module's (Owner, Admin, Member, Viewer), said once in the guide
+  of the home page.
+- **What stands behind a switch says so**: imports and each of their two trackers, files, calendar sync,
+  Slack, public forms, requests by email, search by meaning, the export. The guide names no setting: it sends
+  the reader to whoever runs the installation.
+- **The docs accuracy test** reads prose for words of unshipped work, "roadmap" among them. It now leaves out
+  the key of a label and the address in `route:`, as it did link targets and code; a page of the module is
+  called Roadmap.
+- **English only**, like the rest of the help site; the labels are the English ones.
+- **Not published before the launch.** The help site is public and the module is not launched, so its guides
+  stand in `heldSections` of the site's manifest: the build checks every label, route and link in them and
+  writes none. Publishing them is a line of 9.2's list (`docs/docs-site.md`, "Held pages"). Whether they go
+  out earlier is the owner's question 47.
+- **What the next parts owe the guides.** 8.2 adds first steps to the home page, 8.3b a role from a directory
+  group, 9.1 a feedback button, 8.4 private projects. Each changes a page that has a guide now.
+- **No code of the product changed**, no migration, route, permission key or text of the interface.
 
 As built (6.3b, the delegate where people work):
 
