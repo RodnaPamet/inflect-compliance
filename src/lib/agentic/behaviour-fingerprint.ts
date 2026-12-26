@@ -201,7 +201,7 @@ export const MIN_ABSOLUTE_DELTA: FingerprintFeatures = Object.freeze({
  * `tokens` drives nothing until it has a full baseline of days from here on;
  * the other seven features judge as before.
  */
-export const TOKENS_COUNTED_WHOLE_FROM = '2026-12-29';
+export const TOKENS_COUNTED_WHOLE_FROM = '2026-12-31';
 
 // ─── Scoring ────────────────────────────────────────────────────────
 
