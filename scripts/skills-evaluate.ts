@@ -253,7 +253,7 @@ async function evaluate(auth: ApiAuth, target: Target): Promise<boolean> {
     const verdict = checkEvaluationRecord(record, skill);
     const outcomes = setCheck.set.cases.map((c) => {
         const answer = answers.find((a) => a.caseId === c.id)?.answer ?? '';
-        return { caseId: c.id, kind: c.kind, passed: answerPasses(c.expect, answer), answer, check: answerCheckVerdict(c.expect, answer) };
+        return { caseId: c.id, kind: c.kind, passed: answerPasses(c.expect, answer, c.input), answer, check: answerCheckVerdict(c.expect, answer, c.input) };
     });
     for (const line of guardCountLines(outcomes)) console.log(line);
     if (!verdict.ok) {
