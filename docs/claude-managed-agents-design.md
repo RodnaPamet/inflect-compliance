@@ -314,23 +314,28 @@ puts at Anthropic:
     (decision 8). Every real tool call still goes through Inflect's checks.
   - **The run timeline** says, beside each span-derived decision row, that the
     call's prompt was not visible to Inflect.
-- **Hosting in Inflect's own organisation (MA-C1) is proposed, not in effect
-  (Step 6a drafts).** `docs/sub-processors.md` carries it as Anthropic (g),
-  marked PROPOSED, NOT IN EFFECT, and the customer notice
-  (`docs/notices/2026-11-23-anthropic-hosted-managed-agents.md`) was issued on
-  2026-11-24; its objection window closes 2026-12-24. Decision 6 is recorded on
-  #5865 and the change approved (see "MA-C1", "Notice").
-- **The hosted path is built and cannot run (Step 6b, #4172).** Everything
-  hosting needs exists behind the source constant `HOSTED_MANAGED_AGENTS_ACTIVE`,
-  which is `false` (`src/lib/agentic/managed-agents/hosted-activation.ts`, a
-  leaf module). Setting it true is Step 6c's one-line diff, after 2026-12-24.
+- **Hosting in Inflect's own organisation (MA-C1) is in effect (Step 6c,
+  2026-12-26).** `docs/sub-processors.md` carries it as Anthropic (g), IN
+  EFFECT. The customer notice
+  (`docs/notices/2026-11-23-anthropic-hosted-managed-agents.md`, #5842) was
+  issued on 2026-11-24, its objection window closed on 2026-12-24, and the owner
+  confirmed on 2026-12-26 that no objection was sustained. Decision 6 is
+  recorded on #5865 (see "MA-C1", "Notice"). The Phase 6 evidence row (one
+  opted-in production run, one refused tenant) is filled by a follow-up from
+  production, not from a test.
+- **The hosted path (Step 6b, #4172) is switched on (Step 6c).** Everything
+  hosting needs sits behind the source constant `HOSTED_MANAGED_AGENTS_ACTIVE`,
+  which is `true` (`src/lib/agentic/managed-agents/hosted-activation.ts`, a
+  leaf module). Setting it back to `false`, in a commit of its own, is the
+  rollback.
   - **The constant is asked first.** Inflect's workspace id and key are
     deployment configuration (`AGENT_MANAGED_AGENTS_HOSTED_WORKSPACE_ID`,
     `AGENT_MANAGED_AGENTS_HOSTED_API_KEY`), and their one reader,
-    `inflectHostedWorkspace`, returns before it reads either while the
-    constant is false. So no run, provisioning or clean-up resolves Inflect's
+    `inflectHostedWorkspace`, returns before it reads either whenever the
+    constant is false. Then no run, provisioning or clean-up resolves Inflect's
     workspace or builds a client with its key, and no workspace can opt in. A
-    guard reads the source for that order.
+    guard reads the source for that order. With it true, a deployment that
+    names no pair still offers no hosting (`HOSTED_NOT_CONFIGURED`).
   - **One resolution.** `resolveManagedAgentsWorkspace` (`workspace.ts`) is what
     the driver and provisioning ask, and the engine setting asks its key-free
     twin: the tenant's own connected workspace wins (one that is ambiguous or
@@ -349,7 +354,7 @@ puts at Anthropic:
     is offered, entitled and not `LOCAL_ONLY`; opting out is always allowed and
     runs Step 5c's clean-up for the tenant. The Admin → AI features section
     says what hosting stores, where and for how long, and renders nothing
-    until hosting is offered.
+    until hosting is offered (the constant true and the pair configured).
   - **The shared workspace.** Every lookup is by recorded id; agent names and
     session metadata carry opaque ids only (asserted on the faux transport).
     The clean-up and the reconciliation reach a hosted tenant's records only.

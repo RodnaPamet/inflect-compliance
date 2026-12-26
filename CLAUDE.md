@@ -5700,15 +5700,18 @@ that are each one careless edit from being undone:
   the reconnect read). No new session lifecycle value is written: the
   reconciliation's abandoned rule counts a session's lifecycles.
 
-**Hosting in Inflect's own Anthropic organisation is built and switched off by
-ONE source constant** (Step 6b, #4172, shape MA-C1;
-`src/lib/agentic/managed-agents/hosted-activation.ts`).
-`HOSTED_MANAGED_AGENTS_ACTIVE` is a plain `false` in a module that imports
-nothing; setting it true is Step 6c, the sub-processor activation (Anthropic
-(g)), after the notice window closes on 2026-12-24. Never an env variable, a
-template or a tenant setting, and nothing in `src/` writes it
-(`tests/guards/hosted-managed-agents-activation.test.ts`). Tests reach `true`
-only through a `jest.mock` getter on that leaf module.
+**Hosting in Inflect's own Anthropic organisation is switched on and off by
+ONE source constant** (Step 6b, #4172, built it; Step 6c switched it on; shape
+MA-C1; `src/lib/agentic/managed-agents/hosted-activation.ts`).
+`HOSTED_MANAGED_AGENTS_ACTIVE` is a plain `true` in a module that imports
+nothing: the sub-processor activation of Anthropic (g), set on 2026-12-26 in a
+commit of its own after the 6a notice (#5842, issued 2026-11-24) closed its
+window on 2026-12-24 with no sustained objection. Setting it back to `false`, in
+a commit of its own, is the rollback. Never an env variable, a template or a
+tenant setting, and nothing in `src/` writes it
+(`tests/guards/hosted-managed-agents-activation.test.ts`, which pins the
+value, so the rollback moves that expectation with it). Tests reach the other
+branch only through a `jest.mock` getter on that leaf module.
 
 **Inflect's workspace key has one reader, and it asks the constant first.**
 `inflectHostedWorkspace` (`managed-agents/workspace.ts`) returns
@@ -5766,9 +5769,11 @@ kept sessions). While the constant is false a hosted record cannot be opened:
 it stays `OPEN` (`HOSTED_NOT_ACTIVE`) and ends `ABANDONED` after 30 days.
 
 **Hosted runs sit behind the plan entitlement `hostedManagedAgents`**
-(`GatedFeature` in `src/lib/billing/entitlements.ts`), and NO plan includes it,
-ENTERPRISE and self-hosted included: which plans do is an owner decision, a
-one-line diff in `PLAN_FEATURES`. A hosted run's usage is recorded per tenant
+(`GatedFeature` in `src/lib/billing/entitlements.ts`), which ENTERPRISE
+includes and FREE, TRIAL and PRO do not (owner decision, 2026-12-26, its own
+commit in `PLAN_FEATURES`). A self-hosted workspace resolves to ENTERPRISE, so
+on a deployment without `STRIPE_SECRET_KEY` the bars left are the Owner's
+opt-in in person and the deployment's hosted workspace pair. A hosted run's usage is recorded per tenant
 through `WorkflowRun.hostedManagedAgents` with the run's `costTokens` and its
 span-derived `MODEL_CALL` steps.
 
