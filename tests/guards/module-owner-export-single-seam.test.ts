@@ -12,7 +12,7 @@
  * holds the shape:
  *
  *   - only the owner export imports the exporter registry, and only the
- *     registry names a module's exporter;
+ *     registry names a module's exporter, beside the module itself;
  *   - only the owner export asks `readModuleExportStanding`;
  *   - the widened context is built by one unexported function, and used only
  *     as the context of `runInTenantReadContext`; the file never opens a
@@ -57,6 +57,18 @@ describe('the module owner export', () => {
             .filter((s) => s.rel !== REGISTRY && /\bCRM_EXPORTER\b/.test(s.code) && !s.rel.startsWith('src/lib/modules/crm/'))
             .map((s) => s.rel);
         expect(offenders).toEqual([]);
+    });
+
+    it('leaves the PM module its own export, read in the module’s own context', () => {
+        // "Export everything" (8.3a) writes the same contract's name into its files, and
+        // no context is widened for it.
+        const OWN = 'src/app-layer/usecases/pm/workspace-export-run.ts';
+        const offenders = sources
+            .filter((s) => s.rel !== REGISTRY && /\bPM_EXPORTER\b/.test(s.code) && !s.rel.startsWith('src/lib/modules/pm/'))
+            .map((s) => s.rel);
+        expect(offenders).toEqual([OWN]);
+        const readingItsOwn = sources.filter((s) => s.rel === OWN && /runInPmReadContext\(reader, \(db\) => readPmExportPage\(/.test(s.code) && !/readOnlyModules|heldModules/.test(s.code)).map((s) => s.rel);
+        expect(readingItsOwn).toEqual([OWN]);
     });
 
     it('is the only caller of the export standing', () => {
