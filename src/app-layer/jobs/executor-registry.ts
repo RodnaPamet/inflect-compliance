@@ -1209,6 +1209,15 @@ executorRegistry.register('pm-delegate-session-sweep', async (payload) => {
     return makeResult('pm-delegate-session-sweep', startedAt, startMs, checked, ended, checked - ended, { tenantId, checked, ended });
 });
 
+executorRegistry.register('pm-access-cleanup', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { tenantId, projectId } = payload;
+    const { runPmAccessCleanup } = await import('@/lib/modules/pm/jobs');
+    const r = await runPmAccessCleanup({ tenantId, projectId });
+    return makeResult('pm-access-cleanup', startedAt, startMs, r.projects + r.left, r.projects, r.left, { tenantId, ...r });
+});
+
 executorRegistry.register('pm-comment-email-purge', async (payload) => {
     const startedAt = new Date().toISOString();
     const startMs = performance.now();

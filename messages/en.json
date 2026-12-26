@@ -22676,12 +22676,18 @@
       "PROJECT_UNARCHIVED": "Project unarchived",
       "PROJECT_DELETED": "Project deleted",
       "PROJECT_RESTORED": "Project restored",
+      "PROJECT_MADE_PRIVATE": "Project made private",
+      "PROJECT_OPENED": "Private project opened to everybody",
+      "PROJECT_PEOPLE_ADDED": "People put in a private project",
+      "PROJECT_PERSON_TAKEN_OUT": "Person taken out of a private project",
+      "PROJECT_PEOPLE_TAKEN_OFF": "People who lost a project taken off its duties",
       "WORK_ITEM_CREATED": "Work item created",
       "WORK_ITEM_UPDATED": "Work item updated",
       "WORK_ITEM_STATE_CHANGED": "Work item state changed",
       "WORK_ITEM_ASSIGNED": "Work item assigned",
       "WORK_ITEM_DELETED": "Work item deleted",
       "WORK_ITEM_RESTORED": "Work item restored",
+      "WORK_ITEM_PEOPLE_TAKEN_OFF": "People who lost a project taken off its work item",
       "WORK_ITEM_REORDERED": "Work item reordered",
       "WORK_ITEM_REPARENTED": "Work item moved under another item",
       "WORK_ITEM_MOVED": "Work item moved to another project",
@@ -36778,7 +36784,8 @@
           "nameRequired": "Give it a name.",
           "loadFailed": "This list could not be loaded.",
           "failed": "That did not work. Try again.",
-          "undo": "Undo"
+          "undo": "Undo",
+          "back": "Back"
         },
         "teams": {
           "title": "Teams",
@@ -36994,7 +37001,13 @@
             "restore": "Restore",
             "restoreNamed": "Restore {name}",
             "restoredToast": "Project {name} restored"
-          }
+          },
+          "private": "Private",
+          "privateHint": "Only you, the people you choose and the Owners will see the project.",
+          "privatePeople": "People who will see it",
+          "privatePeopleHint": "You can add people later, on the project's page.",
+          "templateOfPrivate": "I know that everybody who can make a project will see this template",
+          "templateOfPrivateHint": "This project is private and its template is not. The template shows the names of its fields, milestones and item templates and, if you include them, the titles and texts of its open work items."
         },
         "projectTemplates": {
           "title": "Project templates",
@@ -38457,7 +38470,8 @@
           "topLevel": "Top level",
           "submit": "Move page",
           "moved": "Moved {title}",
-          "failed": "That did not work. Try again."
+          "failed": "That did not work. Try again.",
+          "submitAnyway": "Move anyway"
         },
         "deleted": {
           "heading": "Deleted pages",
@@ -38943,7 +38957,8 @@
           "description": "\"{title}\" moves to another project that takes requests.",
           "submit": "Move",
           "failed": "The request could not be moved.",
-          "project": "Project"
+          "project": "Project",
+          "submitAnyway": "Move anyway"
         },
         "detail": {
           "label": "Selected request",
@@ -42653,7 +42668,7 @@
         "completedAt": "Completed {at}",
         "didDo": "What the import did, by kind and outcome",
         "refused": "Rows refused",
-        "peopleGone": "{count, plural, one {# person had left and was written as nobody} other {# people had left and were written as nobody}}.",
+        "peopleGone": "{count, plural, one {# person had left or cannot see the project, and was written as nobody} other {# people had left or cannot see the project, and were written as nobody}}.",
         "downloadRefused": "Download refused rows",
         "importAgain": "Import again",
         "undo": "Undo import",
@@ -42918,7 +42933,129 @@
           "CYCLE_MISSING": "A cycle the import made is gone",
           "CYCLE_ENDED": "A sprint to be imported as a cycle has ended since the check",
           "CYCLE_OVERLAP": "A cycle made here since the check overlaps a sprint",
-          "MILESTONE_MISSING": "A milestone the import made is gone"
+          "MILESTONE_MISSING": "A milestone the import made is gone",
+          "PRIVATE_PROJECTS_LIMIT": "The project this would make is private, and the workspace has as many private projects as one may hold"
+        },
+        "privateAgain": "The project this makes is private, as the earlier one was. In it: {count, plural, one {# person} other {# people}}."
+      },
+      "projectAccess": {
+        "private": "Private",
+        "labelPrivate": "{name} ({key}, private)",
+        "labelOpen": "{name} ({key})",
+        "whoCanSee": "Who can see this",
+        "whoCanSeeNamed": "Who can see {name}",
+        "title": "Who can see this project",
+        "listLabel": "People who can see this project",
+        "you": "(you)",
+        "owner": "Owner",
+        "away": "Deactivated",
+        "someone": "A person without a name",
+        "seesAsOwner": "Not in the project. Sees it because an Owner sees every private project.",
+        "awayHint": "Will see the project again once reactivated.",
+        "says": {
+          "open": "Everybody with a role in Islestone can see this project, except guests.",
+          "private": "Only the people below can see this project. Owners see every private project, so that somebody can help when its people leave.",
+          "whoMakes": "An Owner or an Admin of Islestone can make it private.",
+          "whoChanges": "An Owner of Islestone, or an Admin who is in the project, can change who sees it. So can the member who made it private, while they are in it."
+        },
+        "choosePeople": "Choose people",
+        "searchPeople": "Search people",
+        "reading": "Reading what this ends",
+        "previewFailed": "What this ends could not be read. Close this and try again.",
+        "failed": "Nothing was changed. Try again.",
+        "make": {
+          "action": "Make private",
+          "title": "Make {project} private",
+          "description": "Only the people you choose here will see the project, its work items and its pages. Nothing changes until you confirm on the next step.",
+          "people": "People who will see it",
+          "peopleHint": "You are put in it yourself. You can add people later.",
+          "peopleHintOwner": "You see it as an Owner, whether you are in it or not. You can add people later.",
+          "next": "See what this ends",
+          "confirmTitle": "Make {project} private?",
+          "submit": "Make private",
+          "done": "{project} is private now."
+        },
+        "openIt": {
+          "action": "Open to everybody",
+          "title": "Open {project} to everybody?",
+          "description": "Everybody with a role in Islestone will see it, with everything written in it so far. Its list of people is cleared: made private again later, it starts with a new list.",
+          "submit": "Open to everybody",
+          "done": "Everybody can see {project} now."
+        },
+        "add": {
+          "action": "Add people",
+          "title": "Add people to {project}",
+          "description": "They will see the project with everything written in it so far.",
+          "people": "People",
+          "submit": "Add people",
+          "done": "{count, plural, one {# person added.} other {# people added.}}"
+        },
+        "takeOut": {
+          "action": "Take out",
+          "named": "Take {name} out of the project",
+          "title": "Take {name} out of {project}?",
+          "ownerStays": "An Owner sees the project all the same.",
+          "submit": "Take out",
+          "done": "{name} is no longer in {project}."
+        },
+        "leave": {
+          "action": "Leave the project",
+          "title": "Leave {project}?",
+          "submit": "Leave the project",
+          "done": "You left {project}."
+        },
+        "held": {
+          "ASSIGNEE": "Open work items assigned to them: {count}",
+          "WAITING_ON": "Work items that wait on them: {count}",
+          "PERSON_FIELD": "Open work items that name them in a field: {count}",
+          "REVIEWER": "Work items whose review waits for them: {count}",
+          "WATCHER": "Work items they watch: {count}",
+          "DELEGATE": "Agents' work they answer for: {count}",
+          "PAGE_WATCHER": "Pages they watch: {count}",
+          "SIGNER": "Checklist sections they were to sign: {count}",
+          "REPORT_WRITER": "Status reports they write: {count}",
+          "TEMPLATE": "Item templates that assign to them: {count}",
+          "INTAKE": "Told of new requests: {count}",
+          "REPEAT": "Their repeating work items go on hold: {count}",
+          "REPORT_READER": "Status reports no longer sent to them: {count}",
+          "CALENDAR": "Calendars that lose the dates of this project: {count}"
+        },
+        "ends": {
+          "losing": "{count, plural, one {# person will no longer see the project} other {# people will no longer see the project}}",
+          "losingNobody": "Nobody stops seeing the project",
+          "gaining": "{count, plural, one {# more person will see the project.} other {# more people will see the project.}}",
+          "namesAndMore": "{names} and {more} more",
+          "withNames": "{line} ({names})",
+          "takenOff": "Taken off them",
+          "takenOffHow": "This begins once you confirm and can take a few minutes. Closed work items keep the names of who did them. A review that loses its last person stays open and says so.",
+          "byPerson": "Person by person",
+          "byPersonMost": "The {count} who hold the most, person by person",
+          "stops": "Stays, and has no effect for them",
+          "workspaceLoses": "No longer reaches the project",
+          "workspaceGains": "Reaches the project from now on",
+          "goesOn": "Goes on",
+          "rulesStop": "Rules of the whole workspace: {count}",
+          "webhooksStop": "Webhooks of the whole workspace: {count}",
+          "apiKeysLose": "API keys that name no project: {count}",
+          "viewsName": "Shared views that name it, where others read that it is a private project: {count}",
+          "dashboardsName": "Shared dashboards that name it, where others read that it is a private project: {count}",
+          "olderProposals": "Agents' proposals made before private projects existed, which now wait for the Owners alone, for 14 days at most: {count}",
+          "rulesHear": "Rules of the whole workspace: {count}",
+          "webhooksHear": "Webhooks of the whole workspace: {count}",
+          "apiKeysGain": "API keys that name no project: {count}",
+          "ownRules": "The project's own rules: {count}",
+          "ownWebhooks": "The project's own webhooks: {count}",
+          "ownChannels": "Slack channels its own rules post to, whoever reads them: {count}",
+          "makingItems": "Rules of the workspace that make work items in it: {count}",
+          "deliveries": "Webhook deliveries queued while it was open, which still go out: {count}",
+          "auditStays": "Entries the audit log already holds keep the names they were written with. From now on, new entries about this project name only keys and ids.",
+          "answersStay": "What the assistant or an agent answered while the project was open stays with whoever asked."
+        },
+        "move": {
+          "heading": "This move changes who can see it.",
+          "gaining": "{count, plural, one {# more person will see it.} other {# more people will see it.}}",
+          "losing": "{count, plural, one {# person will no longer see it} other {# people will no longer see it}}",
+          "takenOff": "Taken off them:"
         }
       }
     }

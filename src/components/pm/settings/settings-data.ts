@@ -65,6 +65,8 @@ export interface SettingsProject {
     dueDate?: string | null;
     /** The initiative the project serves (A16d). */
     initiativeId?: string | null;
+    /** Only its people and the Owners see it (8.4d); absent on an answer that does not say. */
+    isPrivate?: boolean;
     version: number;
     archivedAt: string | null;
 }
