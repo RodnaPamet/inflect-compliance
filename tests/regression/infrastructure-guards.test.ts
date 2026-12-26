@@ -148,6 +148,7 @@ const EXPECTED_SCHEDULED_JOB_NAMES: readonly string[] = [
     'module-outbox-dispatch',
     'module-quarter-hour-dispatch',
     'module-subscription-lifecycle',
+    'module-weekly-numbers',
     'notification-dispatch',
     'notification-outbox-flush',
     'nvd-cve-sync',
