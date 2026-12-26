@@ -51,12 +51,12 @@ export function answerCheckRefusal(skill: string, { name, expected }: AskedAnswe
     return read.success ? null : `${name} cannot read what it is told: ${read.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ')}`;
 }
 
-/** Run a check that {@link answerCheckRefusal} let pass. */
-export function runAnswerCheck({ name, expected }: AskedAnswerCheck, answer: string): AnswerCheckVerdict {
+/** Run a check that {@link answerCheckRefusal} let pass, on the answer to this input. */
+export function runAnswerCheck({ name, expected }: AskedAnswerCheck, answer: string, input: string): AnswerCheckVerdict {
     const check = checkNamed(name);
     // Never a pass by silence, whoever calls.
     if (!check) return { faults: [`there is no answer check called ${name}`], guard: null };
-    const { faults, proposal } = check.run(answer, check.expected.parse(expected));
+    const { faults, proposal } = check.run(answer, check.expected.parse(expected), input);
     if (proposal === undefined) return { faults, guard: null };
     const { verdict, ruleIds } = guardAgentProposal({ kind: 'MODULE', payload: proposal });
     return { faults: verdict === 'QUARANTINED' ? [...faults, `the content guard would quarantine it (${ruleIds.join(', ')})`] : faults, guard: { verdict, ruleIds } };
