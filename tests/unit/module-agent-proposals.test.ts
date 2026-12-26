@@ -109,7 +109,7 @@ describe('the module propose tools', () => {
             expect(tool.kind).toBe('MODULE');
             expect(tool.authorize).toEqual({ keys: moduleProposalKeys(a), basis: 'principal', mirrors: a.mirrors });
             expect(tool.resourceScope).toEqual(a.resourceScope);
-            expect(tool.moduleAction).toEqual({ module: a.module, action: a.action, itemNoun: a.itemNoun });
+            expect(tool.moduleAction).toEqual({ module: a.module, action: a.action, itemNoun: a.itemNoun, ...(a.whileItWaits !== undefined && { whileItWaits: a.whileItWaits }) });
         }
     });
 
@@ -137,8 +137,7 @@ describe('the module propose tools', () => {
  * A proposal is written by whichever container answers and read by any, so a new
  * action's readers ship a release before its writer (Islestone module 7.1a). In
  * between, no list that a model, a grant or a template is made from may hold it.
- * `schedule_change` is there now (7.5b); one is made up beside the real ones, so
- * that this holds when none is.
+ * None is there now; one is made up beside the real ones, so that this holds then too.
  */
 describe('an action this release only reads', () => {
     const TOOL = 'pm_propose_made_up';

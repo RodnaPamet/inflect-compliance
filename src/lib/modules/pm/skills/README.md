@@ -9,6 +9,7 @@ be taught it (`docs/module-questions.md`).
 |---|---|---|---|
 | `pm-project-planning` | Breaking a brief into one plan of a project, and asking when the brief says too little | `pm_propose_plan` | of 27 December 2026, every case passed; the tool is open |
 | `pm-question-answering` | Drafting an answer to a question from the workspace's own texts, and saying when there is no source | `pm_propose_answer` | of 27 December 2026, every case passed; the tool is open |
+| `pm-schedule-change` | Turning what somebody asks about dates into what has to hold for which work items, and leaving every new date to the schedule engine | `pm_propose_schedule_change` | none yet, so the tool is closed everywhere |
 
 | Question | What it drafts | Where it is asked | Record |
 |---|---|---|---|
