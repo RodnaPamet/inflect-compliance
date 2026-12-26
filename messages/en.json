@@ -42673,6 +42673,29 @@
           "UNSEEN": "The question is gone, or you cannot see it, so you cannot approve this."
         }
       },
+      "modelQuestion": {
+        "off": "AI help is not turned on in this installation.",
+        "plan": "This workspace's plan does not include AI features.",
+        "workspaceOff": "AI features are turned off for this workspace. An owner can turn them on under Admin → AI features.",
+        "localOnly": "This workspace sends nothing to an external AI provider, so the AI model cannot be asked. An administrator can change that under Admin → AI features.",
+        "openSettings": "Open AI features",
+        "role": "Your role here cannot ask the AI model.",
+        "readOnly": "This workspace can only be read for now, so the AI model is not asked.",
+        "notEvaluated": "This is not open yet: no AI model has passed its evaluation.",
+        "stopped": "AI is stopped here for now. Try again later.",
+        "usedUp": "The workspace has used up its AI answers for today. Try again tomorrow.",
+        "tooFast": "You have asked several times in a minute. Wait a moment and try again.",
+        "unsure": "It could not be checked whether AI may be used here. Try again in a moment.",
+        "nothing": "There is not enough here for the AI model to work with.",
+        "tooMuch": "There is more here than the AI model can take in at once.",
+        "order": "Nothing was sent, because this reads like an instruction to the AI model: {items}.",
+        "orderUnnamed": "Nothing was sent, because one of the texts reads like an instruction to the AI model.",
+        "secret": "Nothing was sent: one of the texts seems to hold a password or a key.",
+        "declined": "The AI model declined to answer.",
+        "unusable": "The AI model gave no answer that can be used. Try again in a while.",
+        "answerSecret": "The answer seemed to hold a password or a key, so it was dropped.",
+        "notSupported": "The AI model wrote something that the records do not say, so its answer was dropped. Try again, or go on by hand."
+      },
       "scheduleChange": {
         "label": "Proposed schedule change",
         "inProject": "For the project {project}. Worked out on {date} from the work items, what waits for what, and the working calendars.",
@@ -43786,6 +43809,20 @@
           "nearTitle": "Its title is close in meaning.",
           "merge": "Merge into this",
           "mergeLabel": "Merge into this: {title}"
+        },
+        "suggest": {
+          "button": "Suggest with AI",
+          "hint": "An AI model reads the request and fills in the accept dialog. You check it, change what you like and accept.",
+          "asking": "The AI model is reading the request. This can take up to two minutes.",
+          "ready": "The suggestion is ready.",
+          "open": "Open the suggestion",
+          "nothing": "The AI model found nothing in the request that points to one of your projects, types, labels or priorities. Accept it by hand.",
+          "readsAsOrder": "The request reads like an instruction to an AI model, so it was not sent. That can happen with a text from outside. Read it and accept it by hand.",
+          "failed": "The AI model could not be asked. Try again, or accept the request by hand.",
+          "note": "An AI model ({model}) filled this in from the request. Check it and change what you like. It never suggests an assignee.",
+          "gone": "It also suggested something that cannot be chosen now: {fields}.",
+          "why": "Why: {why}",
+          "whyLabel": "{label}: {why}"
         },
         "snooze": {
           "title": "Snooze the request",
@@ -45112,8 +45149,6 @@
             "putBack": "Put my text back",
             "putBackNamed": "Put my text back for “{section}”",
             "olderFigures": "The figures were read again after this. Check that the text still fits them.",
-            "switchedOff": "An AI model can draft this text, but the assistant is switched off for this workspace.",
-            "switchOn": "Open the AI features",
             "fileCheck": "An AI model drafted the text of: {sections}. Read it once more, because you file it as yours."
           },
           "save": "Save",
@@ -45144,21 +45179,6 @@
           "conflict": "Somebody else changed this draft. Your text is still here. Load theirs to see it, or save again to replace it with yours.",
           "loadTheirs": "Load theirs"
         }
-      },
-      "modelQuestion": {
-        "offHere": "The AI cannot write drafts in this workspace at the moment.",
-        "notForRole": "Your role here does not let you ask the AI for a draft.",
-        "notEvaluated": "This is not open yet: no AI model has passed its test.",
-        "stopped": "The AI is stopped here for now. Ask again later, or write the text yourself.",
-        "usedUp": "This workspace has used all of today's AI drafts. Ask again tomorrow, or write the text yourself.",
-        "tooFast": "That was a lot of requests in a short time. Ask again in a minute.",
-        "tooLittle": "There is not enough here for the AI to write about.",
-        "tooMuch": "There is more here than the AI can take in at once.",
-        "readsAsOrder": "A title in one of these reads like an instruction to the AI, so nothing was sent to it: {items}. Change the title, or write the text yourself.",
-        "readsAsOrderSomewhere": "Something in these records reads like an instruction to the AI, so nothing was sent to it. You can write the text yourself.",
-        "holdsSecret": "Something in these records looks like a password or a key, so nothing was sent to the AI.",
-        "notSupported": "The AI wrote something that the records do not say, so the draft was dropped. Ask again, or write the text yourself.",
-        "unusable": "The AI gave no usable answer. Ask again in a while, or write the text yourself."
       },
       "whyLate": {
         "title": {
