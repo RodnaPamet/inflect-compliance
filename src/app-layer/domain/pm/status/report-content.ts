@@ -15,8 +15,11 @@
  *   {@link withItemsUnnamed}). Which items those are, the use case asks.
  * - **The texts** are kept by section, as an object each. A section, or a field
  *   of one, that this release does not know is kept as it is when a text is
- *   saved, so a newer release beside this one loses nothing (7.4d marks a
- *   section the model drafted).
+ *   saved, so a newer release beside this one loses nothing.
+ * - **A text that a model drafted is marked** (7.4d, {@link DraftMark}): by which
+ *   model, from which answer, and whether a person changed it. The mark stands in the
+ *   section, so it is under the report's hash and a correction starts with it. It goes
+ *   with the text: an emptied section has none.
  */
 import { z } from 'zod';
 
@@ -183,6 +186,22 @@ export function withItemsUnnamed(facts: StatusReportFacts, unnamed: ReadonlySet<
 
 const ContentSchema = z.looseObject({ v: z.literal(1), sections: z.array(z.looseObject({ key: z.string(), text: z.string().nullable() })) });
 type StoredContent = z.infer<typeof ContentSchema>;
+type StoredSection = StoredContent['sections'][number];
+
+const MarkSchema = z.object({
+    /** The model that wrote it, as the decision log has it. */
+    by: z.string(),
+    /** The answer it came from (`recordModuleAnswerOutcome`); never shown. */
+    answer: z.string(),
+    /** How many sections that answer drafted. */
+    of: Count,
+    changed: z.boolean(),
+    /** When the figures it goes with were read. */
+    figures: z.string(),
+});
+export type DraftMark = z.infer<typeof MarkSchema>;
+
+const markOf = (s: StoredSection): DraftMark | undefined => MarkSchema.safeParse(s.drafted).data;
 
 const isSection = (key: string): key is StatusReportSectionKey => (STATUS_REPORT_SECTIONS as readonly string[]).includes(key);
 
@@ -196,17 +215,69 @@ export function emptyContent(sections: readonly StatusReportSectionKey[]): strin
     return JSON.stringify({ v: 1, sections: orderedSections(sections).map((key) => ({ key, text: null })) } satisfies StoredContent);
 }
 
-/** A stored report's sections and what people wrote in each. */
-export function sectionsOf(contentJson: string): StatusReportSectionData[] {
-    return ContentSchema.parse(JSON.parse(contentJson)).sections.flatMap(({ key, text }) => (isSection(key) ? [{ key, text }] : []));
+/** A stored report's sections, what is written in each, and which of it a model drafted. `figuresReadAt` is when the report's figures were read. */
+export function sectionsOf(contentJson: string, figuresReadAt?: string): StatusReportSectionData[] {
+    return ContentSchema.parse(JSON.parse(contentJson)).sections.flatMap((s): StatusReportSectionData[] => {
+        if (!isSection(s.key)) return [];
+        const mark = markOf(s);
+        const drafted = mark && { by: mark.by, changed: mark.changed, olderFigures: figuresReadAt !== undefined && mark.figures !== figuresReadAt };
+        return [{ key: s.key, text: s.text, ...(drafted ? { drafted } : {}) }];
+    });
 }
 
+/** What a save says of where its texts came from (7.4d). */
+export interface TextMarks {
+    /** A section's new mark, or null where the text is the person's own. One not named keeps its mark, and counts as changed if its text did. */
+    marks: ReadonlyMap<StatusReportSectionKey, DraftMark | null>;
+    /** When the report's figures were read: what a changed text is taken to fit. */
+    figuresReadAt: string;
+}
+
+function markAfter(s: StoredSection, text: string | null, { marks, figuresReadAt }: TextMarks): DraftMark | null | undefined {
+    if (text === null) return null;
+    const given = isSection(s.key) ? marks.get(s.key) : undefined;
+    if (given !== undefined) return given;
+    const mark = markOf(s);
+    return mark && text !== s.text ? { ...mark, changed: true, figures: figuresReadAt } : undefined;
+}
+
+const NO_MARKS: TextMarks = { marks: new Map(), figuresReadAt: '' };
+
 /** The stored texts with `texts` written over them, or null when one names a section the report does not have. */
-export function withTexts(contentJson: string, texts: ReadonlyMap<StatusReportSectionKey, string | null>): string | null {
+export function withTexts(contentJson: string, texts: ReadonlyMap<StatusReportSectionKey, string | null>, from: TextMarks = NO_MARKS): string | null {
     const content = ContentSchema.parse(JSON.parse(contentJson));
     const known = new Set(content.sections.map((s) => s.key));
     if ([...texts.keys()].some((key) => !known.has(key))) return null;
-    return JSON.stringify({ ...content, sections: content.sections.map((s) => (isSection(s.key) && texts.has(s.key) ? { ...s, text: texts.get(s.key)! } : s)) });
+    return JSON.stringify({
+        ...content,
+        sections: content.sections.map((s) => {
+            const text = isSection(s.key) ? texts.get(s.key) : undefined;
+            if (text === undefined) return s;
+            const after: StoredSection = { ...s, text };
+            const mark = markAfter(s, text, from);
+            // Undefined leaves what is there, one this release cannot read included.
+            if (mark === null) delete after.drafted;
+            else if (mark) after.drafted = mark;
+            return after;
+        }),
+    });
+}
+
+/** The sections a model drafted, for the record of a filing and for whoever is told of the report. */
+export const draftedSections = (sections: readonly StatusReportSectionData[]): StatusReportSectionKey[] => sections.flatMap((s) => (s.drafted ? [s.key] : []));
+
+/**
+ * The answers a report's texts came from, and what became of each if the report is
+ * filed as it stands (7.4d): `EDITED` when a text of it was changed or a part of it
+ * is not there any more.
+ */
+export function answersIn(contentJson: string): Map<string, 'ACCEPTED' | 'EDITED'> {
+    const marks = ContentSchema.parse(JSON.parse(contentJson)).sections.flatMap((s) => markOf(s) ?? []);
+    const asWritten = (answer: string) => {
+        const own = marks.filter((m) => m.answer === answer);
+        return own.every((m) => !m.changed && m.of <= own.length);
+    };
+    return new Map(marks.map(({ answer }) => [answer, asWritten(answer) ? 'ACCEPTED' : 'EDITED']));
 }
 
 // ─── The hash ─────────────────────────────────────────────────────────────
