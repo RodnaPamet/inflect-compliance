@@ -1,9 +1,9 @@
 /**
  * A module's question made for a test (Islestone module 7.9), and a model that
- * says what the test tells it to. No module ships a question yet, so the
- * declaration and its files are made here, and the REAL loader, scan, gate,
- * door and call read them: only the place of the files, the list of
- * declarations and the network are stood in for.
+ * says what the test tells it to. The questions a module ships are their own
+ * suites' matter, so the declaration and its files are made here, and the REAL
+ * loader, scan, gate, door and call read them: only the place of the files, the
+ * list of declarations and the network are stood in for.
  */
 import * as fs from 'node:fs';
 import * as path from 'node:path';
