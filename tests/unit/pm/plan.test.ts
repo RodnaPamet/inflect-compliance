@@ -16,7 +16,7 @@ import { computeSchedule } from '@/app-layer/domain/pm/schedule/engine';
 import { ASSISTANT_PLAN_ITEMS } from '@/lib/pm/plan/in-an-answer';
 import { planEstimate, planLines, planNumbers, planSections } from '@/lib/pm/plan/outline';
 import { PlanRequest, type PlanRequestItem } from '@/lib/pm/plan/request';
-import { PLAN_LIMITS, PlanStored, type PlanProposal } from '@/lib/pm/plan/types';
+import { PLAN_LIMITS, PlanShown, PlanStored, type PlanProposal } from '@/lib/pm/plan/types';
 
 type Item = PlanRequestItem['items'][number];
 const item = (key: string, over: Partial<Item> = {}): Item => ({ key, title: `Item ${key}`, type: 'Task', days: 1, ...over });
@@ -297,6 +297,15 @@ describe('what a reviewer is shown', () => {
             reliedOn: 'PRA-1 Договор',
             warnings: '2027-03-04: 2',
         });
+    });
+
+    it('is shown without an item it relied on that the reader may not see', () => {
+        const reader = { ...shown, reliedOn: [null, ...shown.reliedOn] };
+        expect(PlanShown.parse(reader)).toEqual(reader);
+        expect(PlanShown.parse(shown)).toEqual(shown);
+        // What is stored always names it: who may not see it is asked each time it is read.
+        expect(PlanStored.safeParse(reader).success).toBe(false);
+        expect(planLines(reader)).toEqual({ ...planLines(shown), reliedOn: '—\nPRA-1 Договор' });
     });
 
     // A workspace whose AI guard is strict refuses any finding, so no key of a plan may be one.
