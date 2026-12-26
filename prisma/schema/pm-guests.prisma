@@ -1,14 +1,15 @@
 // ─────────────────────────────────────────────────────────────────
 //  Guests of the PM module's projects (Islestone module 8.4g), in the `pm` schema:
-//  whether a workspace has them, and the projects a waiting invitation is for.
+//  whether a workspace has them, and the projects a waiting invitation is for. And (8.4h)
+//  the firms its people come from, which a member may have as well as a guest.
 //
 //  The invitation itself is Platform's (`TenantInvite`, role PROJECT_GUEST) and so is the
 //  membership it becomes; a guest's place in a project is a `ProjectMember` with a level
-//  (`pm-work.prisma`). These two tables hold what neither can say.
+//  (`pm-work.prisma`). The first two tables hold what neither can say.
 //
-//  What Prisma cannot declare lives in migration `20270306120000_pm_project_guests`: the
-//  CHECKs on the levels, row-level security with the module-visibility policy, and the
-//  grants.
+//  What Prisma cannot declare lives in the migrations `20270306120000_pm_project_guests`
+//  and `20270306130000_pm_firms`: the CHECKs, row-level security with the module-visibility
+//  policy, the grants, and the triggers that end an item's wait on a firm.
 // ─────────────────────────────────────────────────────────────────
 
 /// Whether people of other companies may be let into a workspace's projects, and with
@@ -44,12 +45,65 @@ model ProjectGuestInvite {
   /// plain column with no FK.
   addedById  String
   createdAt  DateTime @default(now())
+  /// 8.4h: the firm they were invited as somebody of. It becomes their `FirmMember`
+  /// when they accept, unless it was retired meanwhile.
+  firmId     String?
 
   tenant  Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   invite  TenantInvite @relation(fields: [inviteId, tenantId], references: [id, tenantId], onDelete: Cascade)
   project Project      @relation(fields: [projectId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  firm    Firm?        @relation(fields: [firmId, tenantId], references: [id, tenantId], onDelete: NoAction, onUpdate: NoAction)
 
   @@id([inviteId, projectId])
   @@index([tenantId, projectId])
+  @@index([tenantId, firmId])
+  @@schema("pm")
+}
+
+/// A company whose people work with the workspace (8.4h): one record for all its projects.
+/// Retired, never deleted: what waited on it says so for as long as the item is kept.
+model Firm {
+  id              String    @id @default(cuid())
+  tenantId        String
+  /// ENCRYPTED (manifest `src/lib/security/encrypted-fields.ts`). `firmName`, not `name`: a
+  /// name listed there is sealed on every model.
+  firmName        String
+  /// `firmNameHash` (`src/lib/pm/firms/name-hash.ts`): the name without its case and its
+  /// spare spaces, hashed with the workspace's id. What makes a name unique, retired
+  /// firms included; it is never answered and never exported.
+  nameHash        String
+  retiredAt       DateTime?
+  /// An actor stamp: a plain column, no FK.
+  createdByUserId String
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  tenant       Tenant               @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  people       FirmMember[]
+  waitingItems WorkItem[]           @relation("PmWorkItemWaitingOnFirm")
+  guestInvites ProjectGuestInvite[]
+
+  @@unique([id, tenantId])
+  @@unique([tenantId, nameHash])
+  @@schema("pm")
+}
+
+/// The one firm a person of the workspace is from (8.4h): a guest's, or a member's who is
+/// there for another company. It gives nothing and takes nothing away; it is what stands
+/// beside their name. It goes with the membership.
+model FirmMember {
+  tenantId  String
+  userId    String
+  firmId    String
+  /// Who said so. An actor stamp, a plain column with no FK.
+  addedById String
+  createdAt DateTime @default(now())
+
+  tenant Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  member TenantMembership @relation("PmFirmMembership", fields: [tenantId, userId], references: [tenantId, userId], onDelete: Cascade)
+  firm   Firm             @relation(fields: [firmId, tenantId], references: [id, tenantId], onDelete: NoAction, onUpdate: NoAction)
+
+  @@id([tenantId, userId])
+  @@index([tenantId, firmId])
   @@schema("pm")
 }

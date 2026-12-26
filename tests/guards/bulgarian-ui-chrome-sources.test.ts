@@ -710,6 +710,11 @@ const CODES_THROUGH_A_VALUE: Readonly<Record<string, { sites: number; codes: rea
         codes: ['CYCLE_CREATED', 'CYCLE_UPDATED', 'CYCLE_DELETED'],
         why: 'auditCycle(<action>), the PM module\'s one cycle audit helper (A6a)',
     },
+    'src/app-layer/usecases/pm/firms.ts': {
+        sites: 1,
+        codes: ['FIRM_CREATED', 'FIRM_RENAMED', 'FIRM_RETIRED', 'FIRM_BROUGHT_BACK', 'FIRM_PERSON_CHANGED'],
+        why: 'record(<action>), the one audit site of the acts on the firms of a workspace (8.4h)',
+    },
     'src/app-layer/usecases/pm/import-source.ts': {
         sites: 1,
         codes: ['IMPORT_SOURCE_CONNECTED', 'IMPORT_SOURCE_REMOVED'],
