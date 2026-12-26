@@ -194,7 +194,7 @@ describeFn("the PM module hears of a person's access change", () => {
         await createPage(as, { projectId: null, title: 'The workspace' });
         const scopes = async (act: () => Promise<unknown>) =>
             (await published(act)).filter((n) => (n.message as { kind: string }).kind === 'page');
-        const expected = [{ channel: pmNoticeChannel(A), message: { kind: 'page', op: 'scope', pageId: live.id } }];
+        const expected = [{ channel: pmNoticeChannel(A), message: { kind: 'page', op: 'scope', pageId: live.id, projectId } }];
         expect(await scopes(() => setProjectArchived(as, projectId, true))).toEqual(expected);
         expect(await scopes(() => setProjectArchived(as, projectId, true))).toEqual([]);
         expect(await scopes(() => setProjectArchived(as, projectId, false))).toEqual(expected);
