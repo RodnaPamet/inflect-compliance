@@ -21,14 +21,15 @@
  * exist to avoid burning a round trip on a 4xx, and to make every surface
  * promise the same thing.
  */
+import { MAX_UPLOAD_FILE_BYTES, MAX_UPLOAD_FILE_MB } from '@/lib/upload-size';
 
 /** Accepted extensions, for the `accept` attribute of a file input. */
 export const EVIDENCE_ACCEPT =
     '.pdf,.jpg,.jpeg,.png,.gif,.webp,.csv,.txt,.doc,.docx,.xlsx,.xls,.json,.zip';
 
-/** Client-side size cap. The server enforces the canonical limit. */
-export const EVIDENCE_MAX_FILE_MB = 25;
-export const EVIDENCE_MAX_FILE_BYTES = EVIDENCE_MAX_FILE_MB * 1024 * 1024;
+/** Client-side size cap: the most one upload request may carry (`@/lib/upload-size`). */
+export const EVIDENCE_MAX_FILE_MB = MAX_UPLOAD_FILE_MB;
+export const EVIDENCE_MAX_FILE_BYTES = MAX_UPLOAD_FILE_BYTES;
 
 /** The one sentence every evidence upload surface shows beneath its input. */
 export const EVIDENCE_UPLOAD_HINT =

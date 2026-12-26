@@ -3383,7 +3383,7 @@
       "descriptionModal": "Upload a ZIP of evidence files to extract into individual evidence records.",
       "descriptionHeader": "Drop a .zip and the worker will extract each supported file into its own evidence record.",
       "dropTitle": "Drop a .zip",
-      "dropHint": "Up to 100 MB per archive. PDF / Office / image / CSV / JSON entries are extracted; other entries are skipped.",
+      "dropHint": "Up to {mb} MB per archive. PDF / Office / image / CSV / JSON entries are extracted; other entries are skipped.",
       "statusLine": "Status: {state}",
       "states": {
         "queued": "Queued",

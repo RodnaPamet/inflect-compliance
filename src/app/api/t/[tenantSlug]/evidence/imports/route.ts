@@ -29,18 +29,20 @@ import { Readable } from 'node:stream';
 import { getTenantCtx } from '@/app-layer/context';
 import { withApiErrorHandling } from '@/lib/errors/api';
 import { jsonResponse } from '@/lib/api-response';
+import { readUploadForm } from '@/lib/http/read-upload-form';
 import { getStorageProvider, buildTenantObjectKey } from '@/lib/storage';
 import { FileRepository } from '@/app-layer/repositories/FileRepository';
 import { runWithWrittenFile } from '@/app-layer/services/written-file';
+import { MAX_UPLOAD_FILE_BYTES } from '@/lib/upload-size';
 import { env } from '@/env';
 import { enqueue } from '@/app-layer/jobs/queue';
 import { assertMayChangeEvidenceControlLinks } from '@/app-layer/usecases/evidence-control-links';
 import { logger } from '@/lib/observability/logger';
 
-// Cap on staged ZIP size — large enough for a real evidence pack,
-// small enough to refuse pathological uploads at the boundary
-// (worker's safety guards still re-check after extraction begins).
-const MAX_ARCHIVE_BYTES = 100 * 1024 * 1024; // 100 MB
+// Cap on staged ZIP size: what one request can carry (`@/lib/upload-size`).
+// It said 100 MB, which no request ever delivered. The worker's safety guards
+// still re-check after extraction begins.
+const MAX_ARCHIVE_BYTES = MAX_UPLOAD_FILE_BYTES;
 
 const ALLOWED_ARCHIVE_MIMES = new Set([
     'application/zip',
@@ -60,7 +62,7 @@ export const POST = withApiErrorHandling(
             );
         }
 
-        const formData = await req.formData();
+        const formData = await readUploadForm(req);
 
         // A default control links every record the import creates to it, so
         // it takes the same rule as any other evidence-to-control link: the

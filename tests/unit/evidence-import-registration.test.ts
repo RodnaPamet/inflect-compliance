@@ -75,10 +75,10 @@ describe('Epic 43.3 — evidence-import job registration', () => {
 
     it('POST route caps the staged archive size before enqueueing', () => {
         // Belt + braces: the worker re-checks at runtime, but the
-        // 100 MB boundary at the HTTP layer keeps the zip-bomb pre-
-        // filter from ever loading a multi-GB file into memory.
-        expect(route).toContain('MAX_ARCHIVE_BYTES');
-        expect(route).toMatch(/100 \* 1024 \* 1024/);
+        // boundary at the HTTP layer keeps the zip-bomb pre-filter
+        // from ever loading a multi-GB file into memory.
+        expect(route).toContain('const MAX_ARCHIVE_BYTES = MAX_UPLOAD_FILE_BYTES;');
+        expect(route).toContain('.size > MAX_ARCHIVE_BYTES');
     });
 
     it('GET status route reports only this tenant\'s own evidence-import job', () => {
