@@ -9,7 +9,8 @@ import { AssistantLauncher } from '@/components/assistant/AssistantLauncher';
 import { AssistantTopBarButton } from '@/components/assistant/AssistantTopBarButton';
 import { CommandPaletteTopBarButton } from '@/components/command-palette';
 import { AssistantPageContextProvider } from '@/components/assistant/assistant-page-context';
-import { appFrameRefusalHome, refusedPageHome } from '@/lib/server/external-auditor-frame.server';
+import { GuestFrame } from '@/components/guest/GuestFrame';
+import { appFrameRefusalHome, isGuestViewer, isOwnMfaPage, refusedPageHome } from '@/lib/server/external-auditor-frame.server';
 import { headers } from 'next/headers';
 import { PATHNAME_HEADER } from '@/lib/auth/guard';
 import { editionAdmitsPage, editionHome } from '@/lib/edition/edition';
@@ -78,6 +79,17 @@ export default async function AppLayout({
     const edition = await readTenantEdition({ tenantSlug });
     if (!editionAdmitsPage(edition, pathname)) {
         await goElsewhere(editionHome(tenantSlug));
+    }
+
+    // A guest's pages stand in a frame of their own (module map, 8.4g): no menu of the
+    // product, no search, no assistant, no tour.
+    if (viewer && (await isGuestViewer(viewer))) {
+        const others = (session.user.memberships ?? []).some((m) => m.slug !== tenantSlug) || (session.user.orgMemberships ?? []).length > 0;
+        return (
+            <GuestFrame otherWorkspaces={others} menu={!isOwnMfaPage(pathname, tenantSlug)}>
+                {children}
+            </GuestFrame>
+        );
     }
 
     // Resolve translations server-side — passed as plain string to AppShell
