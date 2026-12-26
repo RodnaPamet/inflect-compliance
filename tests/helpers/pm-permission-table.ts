@@ -405,6 +405,7 @@ const ROUTES_BY_KEY: Readonly<Record<string, readonly string[]>> = {
         'POST projects/[projectId]/status-reports',
         'PUT DELETE status-reports/[reportId]',
         'POST status-reports/[reportId]/correct',
+        'GET POST DELETE status-reports/[reportId]/draft-text',
         'POST status-reports/[reportId]/figures',
         'POST status-reports/[reportId]/file',
         'GET PUT projects/[projectId]/token-budget',
