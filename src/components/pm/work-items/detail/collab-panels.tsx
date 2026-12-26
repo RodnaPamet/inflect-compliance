@@ -32,7 +32,7 @@ import { AUTOMATION_PAGES } from '@/lib/pm/automation/types';
 import { itemTextHasContent, type ItemTextDocument } from '@/lib/pm/item-text';
 import { agentIdsOf } from '@/lib/pm/mention-token';
 import { useCurrentUserId, useTenantHref } from '@/lib/tenant-context-provider';
-import type { ActivityAutomation, RelationRow } from '@/lib/pm/work-items/types';
+import type { ActivityAutomation, ActivityFirmWait, RelationRow } from '@/lib/pm/work-items/types';
 
 import { DraftedLine } from '../../answers/AnswerRecords';
 import { ItemRichText } from '../../item-text/ItemRichText';
@@ -227,6 +227,14 @@ function AutomationActor({ automation }: { automation: ActivityAutomation }) {
     );
 }
 
+/** How a change speaks of the firm an item waited on, or waits on now; null where it speaks of none. */
+function firmWaitPhrase(t: (key: string, values: Record<string, string>) => string, { from, to, toPerson }: ActivityFirmWait): string | null {
+    if (from && to) return t('activity.firmWaitMoved', { from, to });
+    if (to) return t('activity.firmWaitBegan', { name: to });
+    if (from) return t(toPerson ? 'activity.firmWaitToPerson' : 'activity.firmWaitEnded', { name: from });
+    return null;
+}
+
 export function ActivityPanel({ workItemId }: { workItemId: string }) {
     const tActivity = useTranslations('modules.pm.workItems');
     const tAction = useTranslations('auditCodes.action');
@@ -249,6 +257,12 @@ export function ActivityPanel({ workItemId }: { workItemId: string }) {
                         const from = stateName(details.fromStateId);
                         const to = stateName(details.toStateId);
                         phrase = e.action === 'WORK_ITEM_STATE_CHANGED' && from && to ? tActivity('activity.stateChangedFromTo', { from, to }) : tAction(e.action);
+                        if (e.firmWait) {
+                            // A close ends the wait, so its entry says both.
+                            const ofFirm = firmWaitPhrase(tActivity, e.firmWait);
+                            if (e.action === 'WORK_ITEM_WAITING_ON_CHANGED') phrase = ofFirm ?? phrase;
+                            else if (e.firmWait.from) phrase = tActivity('activity.firmWaitEndedToo', { what: phrase, name: e.firmWait.from });
+                        }
                     }
                     return (
                         <li key={`${e.kind}-${e.id}`} className="text-sm text-content-default">

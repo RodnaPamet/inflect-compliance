@@ -198,6 +198,18 @@ export class ProjectAccessRepository {
         return rows.flatMap((r) => (isPmGuestLevel(r.guestLevel) ? [{ ...r, level: r.guestLevel }] : []));
     }
 
+    /** Whoever is a guest of one of these projects, or of any (8.4h: which guests a page of the workspace may name, asked with the projects its reader sees). */
+    static async guestsAmong(db: PrismaTx, ctx: Tenant, among?: readonly string[]): Promise<Set<string>> {
+        const rows = await db.projectMember.findMany({
+            where: { tenantId: ctx.tenantId, guestLevel: { not: null }, ...(among ? { projectId: { in: [...among] } } : {}) },
+            distinct: ['userId'],
+            orderBy: { userId: 'asc' },
+            take: PEOPLE_TAKE,
+            select: { userId: true },
+        });
+        return new Set(rows.map((r) => r.userId));
+    }
+
     /** The projects one person is a guest of, by id: archived and deleted ones too, since a place in one keeps them in the workspace. */
     static async placesOf(db: PrismaTx, ctx: Tenant, userId: string): Promise<string[]> {
         return (await db.projectMember.findMany({ where: { tenantId: ctx.tenantId, userId, guestLevel: { not: null } }, orderBy: { projectId: 'asc' }, take: PEOPLE_TAKE, select: { projectId: true } })).map((r) => r.projectId);
