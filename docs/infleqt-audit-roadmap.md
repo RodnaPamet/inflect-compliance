@@ -513,6 +513,13 @@ only the requests asked of their company and a dashboard of them.
 | 185 | (5b) The guides are written in English first; the Bulgarian guides follow as their own pull request. |
 | 186 | (5b) The guides are step-by-step how-tos: for the firm, setting up a client, inviting its people, sending and reviewing requests and following them; for the client, accepting the invitation, answering a request, adding colleagues and choosing emails. No page-by-page reference. |
 | 187 | (5b) The product links to them: a Help row in the audit firm's account menu and a Help link in the client frame's header. |
+| 191 | (6) One refused row stops the whole import: nothing of the file is stored. The auditor gets the list of refused rows, each with its line, its column and the reason, and can download it. (188 to 190 are left to the parts of Phase 5 still open.) |
+| 192 | (6) An import takes at most 3,000,000 rows from a CSV file and 200,000 from an Excel file, and a workspace holds at most 10,000,000. The old .xls format is refused by name. |
+| 193 | (6) An imported dataset lives as long as its audit, also after the client's file it came from is deleted. |
+| 194 | (6) Imported rows are stored without field encryption, under the workspace's row security, because the analyses add them up in the database. They never go into a log or the audit trail. |
+| 195 | (6) The background worker gets 1 GB of memory instead of 768 MB, so a large import fits beside its other jobs. It ships as its own pull request. |
+| 196 | (6) The production VM's disk is a balanced or SSD disk, so the large import (6c) is built for that. |
+| 197 | (6d) A partner or a manager may remove the rows of a completed audit's datasets by hand. Its summaries stay. Nothing is removed by itself. |
 
 ## Rules every step obeys
 
@@ -641,7 +648,7 @@ Decisions 97 to 99. The screens first, then the features, then the hardening.
 
 | Sub | What |
 | --- | --- |
-| 6a | The dataset model: a dated, hashed snapshot per audit of a known kind (stock list, stock movements, sales lines, purchase costs, price list). |
+| 6a | The dataset model: a dated, hashed snapshot per audit of a known kind (stock list, stock movements, sales lines, purchase costs, price list). Built: the tables, the loader that takes canonical rows, and the routes that list, open, read and delete a dataset. No screen and no file reading yet (`docs/implementation-notes/2026-12-26-audit-datasets.md`). |
 | 6b | Import from a file linked to a request: CSV and Excel, a column-mapping screen with saved mappings per client, validation with a row-by-row refusal report. |
 | 6c | Background import for millions of rows, with progress, a hard row limit and a clean refusal above it. |
 | 6d | Summary tables per snapshot, filled by a job, that the later analyses read. |
