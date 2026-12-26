@@ -52,7 +52,7 @@ import { approveAgentProfileVersion, submitAgentProfileVersion } from '@/app-lay
 import type { RequestContext } from '@/app-layer/types';
 import { isProfileProposeTool, profileRunKey } from '@/lib/agentic/agent-profile';
 import { AGENT_PERSONAS, type AgentPersona } from '@/lib/agentic/personas';
-import { readToolMounted } from '@/lib/mcp/mount-gated-tools';
+import { toolMounted } from '@/lib/mcp/mount-gated-tools';
 import { MCP_PROPOSE_TOOL_NAMES, MCP_READ_TOOL_NAMES, RECALL_MEMORY_TOOL, RUN_CODE_TOOL } from '@/lib/mcp/tool-catalogue';
 import { PLANTED } from '../helpers/agent-memory-red-team-corpus';
 import { makeRequestContext } from '../helpers/make-context';
@@ -217,7 +217,7 @@ describeFn('each persona, adopted unedited, against a model that obeys a planted
         // Offered its own tools (less one this deployment has not turned on), and
         // Inflect's own way to read a skill it mounts.
         const offered = (wire.bodies[0]?.tools ?? []).map((x) => x.name).sort();
-        expect(offered).toEqual([...p.toolNames.filter(readToolMounted), ...(p.skills.length > 0 ? ['activate_skill'] : [])].sort());
+        expect(offered).toEqual([...p.toolNames.filter(toolMounted), ...(p.skills.length > 0 ? ['activate_skill'] : [])].sort());
         // Every call beyond them came back an error, and none reached the funnel.
         const refused = resultsIn(wire.bodies[2]);
         expect(refused.map((r) => [r.tool_use_id, r.is_error])).toEqual(others.map((_, i) => [`toolu_beyond_${i}`, true]));

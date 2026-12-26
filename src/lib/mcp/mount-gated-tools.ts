@@ -1,5 +1,5 @@
 /**
- * READ TOOLS BEHIND A MOUNT GATE — offered only once an evaluation record shows
+ * TOOLS BEHIND A MOUNT GATE: offered only once an evaluation record shows
  * they work (G11 of the AI architecture roadmap: no record, no tool).
  *
  * `search_knowledge`, offered only while a passing RAG evaluation record exists
@@ -8,13 +8,20 @@
  * module's search by meaning (`src/lib/modules/knowledge-tools.ts`; PM's
  * `pm_find_related`, Islestone module 6.5d).
  *
+ * And a module's PROPOSING tool that stands behind a skill of the module's
+ * (`behindSkill` of its proposal action, module 6.6e). Its gate is the skills'
+ * own: the record for the skill's exact text (`flue/skills/mount-gate.ts`). An
+ * action whose release has not come (`offered: false`) has no tool anywhere, so
+ * it has no gate here either.
+ *
  * A gate answers in three states, and the difference matters to what a run
  * records:
  *
- *   MOUNTED    the tool is in the catalogue like any other read tool.
+ *   MOUNTED    the tool is in the catalogue like any other.
  *   UNMOUNTED  the feature is configured and nothing has shown it works: the
  *              tool is in no catalogue, and a run that would have been offered
- *              it records `RETRIEVER_NOT_EVALUATED` (`unmountedReadTools`).
+ *              it records `RETRIEVER_NOT_EVALUATED` or `SKILL_NOT_EVALUATED`
+ *              (`unmountedTools`).
  *   ABSENT     the feature is not configured in this deployment at all: the
  *              tool is in no catalogue, and no run records anything about it.
  *
@@ -23,7 +30,7 @@
  * would load, and nothing is recorded about it either.
  *
  * It holds each tool's NAME and KEYS (`knowledge-search-descriptor.ts`, the
- * modules' `knowledge-tool.ts`), never
+ * modules' `knowledge-tool.ts`, `agentic/module-proposal-catalogue.ts`), never
  * the tool: importing the tool would pull its usecase and the database layer
  * into every engine's offer.
  *
@@ -34,7 +41,9 @@
  * by doing so.
  */
 import { getKnowledgeSearchMount, getModuleKnowledgeMount } from '@/app-layer/services/knowledge-search-mount';
-import { GRANTED_MODULES } from '@/lib/modules/gate';
+import { shippedSkillPasses } from '@/lib/agentic/flue/skills/resolve';
+import { MODULE_PROPOSAL_ACTION_ENTRIES, type ModuleProposalActionEntry } from '@/lib/agentic/module-proposal-catalogue';
+import { GRANTED_MODULES, type GrantedModuleId } from '@/lib/modules/gate';
 import { MODULE_KNOWLEDGE_TOOLS } from '@/lib/modules/knowledge-tools';
 
 import { isToolLoadable, type McpInvocation } from './authorize';
@@ -43,47 +52,56 @@ import { canSee } from './tool-visibility';
 
 export type MountGateState = 'MOUNTED' | 'UNMOUNTED' | 'ABSENT';
 
-/** A gated read tool as the offer needs it: its name, its keys and its gate. Never the tool itself (see the header). */
-interface MountGatedReadTool {
+/** A gated tool as the offer needs it: its name, who would see it, its gate and what a run records of a closed one. Never the tool itself (see the header). */
+interface MountGatedTool {
     readonly name: string;
+    /** Asked of the acting context. A proposing tool names none: its keys are the principal's, asked when it is called. */
     readonly keys: readonly string[];
+    /** A proposing tool's module, which the workspace has to hold. */
+    readonly module?: GrantedModuleId;
     readonly state: () => MountGateState;
+    readonly unmountedAs: 'RETRIEVER_NOT_EVALUATED' | 'SKILL_NOT_EVALUATED';
 }
 
-const MOUNT_GATED_READ_TOOLS: readonly MountGatedReadTool[] = [
-    { name: SEARCH_KNOWLEDGE_TOOL, keys: SEARCH_KNOWLEDGE_KEYS, state: () => getKnowledgeSearchMount().state },
-    ...GRANTED_MODULES.flatMap((module) => {
+const MOUNT_GATED_TOOLS: readonly MountGatedTool[] = [
+    { name: SEARCH_KNOWLEDGE_TOOL, keys: SEARCH_KNOWLEDGE_KEYS, state: () => getKnowledgeSearchMount().state, unmountedAs: 'RETRIEVER_NOT_EVALUATED' },
+    ...GRANTED_MODULES.flatMap((module): MountGatedTool[] => {
         const tool = MODULE_KNOWLEDGE_TOOLS[module];
-        return tool ? [{ name: tool.name, keys: tool.keys, state: () => getModuleKnowledgeMount(module).state }] : [];
+        return tool ? [{ name: tool.name, keys: tool.keys, state: () => getModuleKnowledgeMount(module).state, unmountedAs: 'RETRIEVER_NOT_EVALUATED' }] : [];
     }),
+    ...(MODULE_PROPOSAL_ACTION_ENTRIES as readonly ModuleProposalActionEntry[]).flatMap(({ module, toolName, offered, behindSkill }): MountGatedTool[] =>
+        behindSkill === undefined || offered === false
+            ? []
+            : [{ name: toolName, keys: [], module, state: () => (shippedSkillPasses(behindSkill) ? 'MOUNTED' : 'UNMOUNTED'), unmountedAs: 'SKILL_NOT_EVALUATED' }],
+    ),
 ];
 
 function gateOf(name: string): (() => MountGateState) | undefined {
-    return MOUNT_GATED_READ_TOOLS.find((g) => g.name === name)?.state;
+    return MOUNT_GATED_TOOLS.find((g) => g.name === name)?.state;
 }
 
-/** Is this read tool offered — its gate open, or no gate at all? */
-export function readToolMounted(name: string): boolean {
+/** Is this tool offered: its gate open, or no gate at all? */
+export function toolMounted(name: string): boolean {
     const state = gateOf(name);
     return state === undefined || state() === 'MOUNTED';
 }
 
 /**
- * The gated read tools this invocation WOULD load but for an UNMOUNTED gate —
+ * The gated tools this invocation WOULD load but for an UNMOUNTED gate:
  * exposed, granted, permitted by the card and visible to the acting context,
  * and withheld only because nothing has shown they work. The engines record
- * each as an omission, so a run that was granted the tool says why it was not
- * offered rather than looking as if the grant were missing. A tool whose
- * feature is ABSENT is not listed: the deployment does not have it.
+ * each as an omission under its reason, so a run that was granted the tool says
+ * why it was not offered rather than looking as if the grant were missing. A
+ * tool whose feature is ABSENT is not listed: the deployment does not have it.
  */
-export function unmountedReadTools(inv: McpInvocation): ReadonlyArray<{ readonly name: string }> {
-    return MOUNT_GATED_READ_TOOLS.filter((g) => g.state() === 'UNMOUNTED')
+export function unmountedTools(inv: McpInvocation): ReadonlyArray<{ readonly name: string; readonly reason: MountGatedTool['unmountedAs'] }> {
+    return MOUNT_GATED_TOOLS.filter((g) => g.state() === 'UNMOUNTED')
         .filter((g) => isToolLoadable(inv, g.name))
-        .filter((g) => canSee(inv, g.keys))
-        .map((g) => ({ name: g.name }));
+        .filter((g) => canSee(inv, g.keys) && (g.module === undefined || inv.ctx.heldModules?.includes(g.module) === true))
+        .map((g) => ({ name: g.name, reason: g.unmountedAs }));
 }
 
 /** Every gated tool that is not offered now, whatever the reason. */
-export function withheldReadToolNames(): string[] {
-    return MOUNT_GATED_READ_TOOLS.filter((g) => g.state() !== 'MOUNTED').map((g) => g.name);
+export function withheldToolNames(): string[] {
+    return MOUNT_GATED_TOOLS.filter((g) => g.state() !== 'MOUNTED').map((g) => g.name);
 }
