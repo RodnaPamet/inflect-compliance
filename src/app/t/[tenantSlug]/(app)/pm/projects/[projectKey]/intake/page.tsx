@@ -1,6 +1,7 @@
 import { getTranslations } from 'next-intl/server';
 
 import { IntakeView } from '@/components/pm/intake/IntakeView';
+import { ProjectName } from '@/components/pm/projects/access/PrivateMark';
 import { WorkConfigProvider } from '@/components/pm/work-items/data/use-work-config';
 import { intakePageContext } from '@/lib/pm/server/intake-pages.server';
 
@@ -16,7 +17,7 @@ export default async function PmProjectIntakePage({ params }: { params: Promise<
         <WorkConfigProvider config={config} affordances={workItemAffordances}>
             <IntakeView
                 title={t('projectTitle', { project: project!.name })}
-                description={project!.keyPrefix}
+                description={<ProjectName isPrivate={project!.isPrivate}>{project!.keyPrefix}</ProjectName>}
                 projectId={project!.id}
                 affordances={affordances}
                 back={{ smart: true }}
