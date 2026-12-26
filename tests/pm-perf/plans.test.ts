@@ -600,6 +600,11 @@ const RUNNERS: Record<string, Runner> = {
         await WorkItemRepository.importStates(db, c, v, ids);
         return WorkItemRepository.liveChildrenOf(db, c, v, ids);
     },
+    "imports: what an undo's items were worked on": async (db, c) => {
+        const ids = (await ImportedEntityRepository.firstWrittenBy(db, c, w.imported.importId, 'WORK_ITEM', null, 100)).map((e) => e.recordId);
+        await WorkItemRepository.workedOn(db, c, ids);
+        return TimeEntryRepository.itemsWithTime(db, c, ids);
+    },
     "imports: an item's imported changes": async (db, c) => {
         await ImportedChangeRepository.forItem(db, c, w.imported.changedItemId, null, 101);
         return ImportedEntityRepository.sourceOfItem(db, c, w.imported.changedItemId);
