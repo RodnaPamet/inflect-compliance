@@ -91,6 +91,13 @@
 #                        in 30 days or only evidence due for review by then,
 #                        and how many tenants have the panel on. One row of
 #                        counts (docs/reasoning/ROADMAP.md, F1)
+#   evidence-chain-prevalence
+#                        how often CRM's invoice evidence chain would have
+#                        something to say: per gap code, the entries or
+#                        accepted quotes that could have it and how many do,
+#                        and per read of the chain, and for two reads of the
+#                        evidence-gap panel, how many workspaces are past half
+#                        its limit and past it. Counts only (ROADMAP.md, F5)
 #   backup-sizes         what continuous backup would have to copy: the
 #                        database's size, the uploaded files' size and number,
 #                        and how much of its change log the database writes in
@@ -1280,6 +1287,145 @@ FROM (
   GROUP BY l."tenantId", l."controlId"
 ) supported;
 SQL
+    ;;
+
+evidence-chain-prevalence)
+    # How often CRM's invoice evidence chain would have something to say, and how
+    # close its reads and two of the evidence-gap panel's are to their limits
+    # (reasoning roadmap, F5). The rules are the chain's own
+    # (src/lib/crm/invoice-evidence-chain.ts), written a second time in SQL and
+    # compared with it by tests/integration/evidence-chain-prevalence-check.test.ts.
+    # REVISION_NOT_RECONCILED is not counted: it re-prices each quote and compares
+    # the stored PDFs, which SQL cannot do. One row per gap code and one per read:
+    # no workspace, customer, quote, invoice, id, date or amount is printed.
+    echo "## Gaps CRM's invoice evidence chain would list today"
+    echo
+    echo "Judged: the entries (for ACCEPTED_NOT_OFFERED, the accepted quotes) that could have the gap, in workspaces whose organization holds CRM and that did not switch it off. The release flag and the paid term are not read here."
+    echo
+    docker exec -i -e PGOPTIONS='-c default_transaction_read_only=on' "$(need postgres)" \
+        sh -c 'psql -X -q -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -P footer=off' <<'SQL'
+SELECT codes.gap,
+  count(DISTINCT e."tenantId") AS workspaces_judged,
+  count(e.id) AS judged,
+  CASE WHEN count(e.id) = 0 THEN 'NOT ASSESSED' WHEN codes.gap = 'REVISION_NOT_RECONCILED' THEN 'NOT COUNTED'
+    ELSE count(DISTINCT e."tenantId") FILTER (WHERE e.listed)::text END AS workspaces_with_it,
+  CASE WHEN count(e.id) = 0 THEN 'NOT ASSESSED' WHEN codes.gap = 'REVISION_NOT_RECONCILED' THEN 'NOT COUNTED'
+    ELSE count(e.id) FILTER (WHERE e.listed)::text END AS would_be_listed
+FROM (VALUES
+  (1, 'ATTEMPT_UNRESOLVED', '{HANDED_OFF,ISSUING,LINKED,IN_REVIEW}'::text[]),
+  (2, 'IN_REVIEW_OPEN', '{HANDED_OFF,ISSUING,LINKED,IN_REVIEW}'),
+  (3, 'HANDED_OFF_NO_LINK', '{HANDED_OFF}'),
+  (4, 'ISSUING_NO_INVOICE', '{ISSUING}'),
+  (5, 'ACCEPTED_NOT_OFFERED', '{ACCEPTED}'),
+  (6, 'LINKED_NO_RECORD', '{LINKED}'),
+  (7, 'REVISION_NOT_RECONCILED', '{HANDED_OFF,ISSUING,IN_REVIEW}')
+) codes(place, gap, statuses)
+LEFT JOIN (
+  SELECT i."tenantId", i.id, i.status::text AS status, found.gap, found.listed
+  FROM "CrmInvoiceIntent" i
+  CROSS JOIN (SELECT now() AT TIME ZONE 'UTC' AS now) at
+  CROSS JOIN LATERAL (VALUES
+    ('ATTEMPT_UNRESOLVED', EXISTS (SELECT 1 FROM "CrmInvoiceAttempt" a WHERE a."tenantId" = i."tenantId" AND a."intentId" = i.id
+      AND (a.state = 'UNKNOWN' OR (a.state = 'DISPATCHING' AND a."dispatchedAt" <= at.now - interval '120 seconds')))),
+    ('IN_REVIEW_OPEN', EXISTS (SELECT 1 FROM "CrmInvoiceLink" l WHERE l."tenantId" = i."tenantId" AND l."intentId" = i.id AND l.state = 'IN_REVIEW')),
+    ('HANDED_OFF_NO_LINK', NOT EXISTS (SELECT 1 FROM "CrmInvoiceLink" l WHERE l."tenantId" = i."tenantId" AND l."intentId" = i.id AND l.state = 'EFFECTIVE')
+      AND COALESCE((SELECT min(v."createdAt") FROM "CrmInvoiceIntentEvent" v WHERE v."tenantId" = i."tenantId" AND v."intentId" = i.id AND v.kind = 'HANDED_OFF'),
+        i."issuerLockedAt") <= at.now - interval '14 days'),
+    ('ISSUING_NO_INVOICE', NOT EXISTS (SELECT 1 FROM "CrmInvoiceAttempt" a WHERE a."tenantId" = i."tenantId" AND a."intentId" = i.id AND a.state IN ('DISPATCHING', 'UNKNOWN'))
+      AND COALESCE((SELECT CASE WHEN a.state IN ('REFUSED', 'NOT_SENT', 'RESOLVED_NOT_ISSUED') THEN COALESCE(a."resolvedAt", a."answeredAt", a."dispatchedAt") ELSE 'infinity' END
+        FROM "CrmInvoiceAttempt" a WHERE a."tenantId" = i."tenantId" AND a."intentId" = i.id ORDER BY a."attemptNumber" DESC LIMIT 1),
+        i."issuerLockedAt") <= at.now - interval '14 days'),
+    ('LINKED_NO_RECORD', EXISTS (SELECT 1 FROM "CrmInvoiceLink" l WHERE l."tenantId" = i."tenantId" AND l."intentId" = i.id AND l.state = 'EFFECTIVE'
+      AND l."recordedAt" <= at.now - interval '7 days'
+      AND NOT EXISTS (SELECT 1 FROM "CrmInvoiceBalanceObservation" o WHERE o."tenantId" = l."tenantId" AND o."linkId" = l.id AND o."unpaidMinor" IS NOT NULL
+        AND NOT EXISTS (SELECT 1 FROM "CrmInvoiceBalanceObservation" c WHERE c."tenantId" = o."tenantId" AND c."correctsObservationId" = o.id))
+      AND NOT EXISTS (SELECT 1 FROM "CrmInvoiceStatusFact" f WHERE f."tenantId" = l."tenantId" AND f."linkId" = l.id AND f."factKind" != 'RETRACTED'
+        AND NOT EXISTS (SELECT 1 FROM "CrmInvoiceStatusFact" r WHERE r."tenantId" = f."tenantId" AND r."retractsFactId" = f.id)))),
+    ('REVISION_NOT_RECONCILED', NULL)
+  ) found(gap, listed)
+  UNION ALL
+  SELECT r."tenantId", r.id, 'ACCEPTED', 'ACCEPTED_NOT_OFFERED', r."statusChangedAt" <= now() AT TIME ZONE 'UTC' - interval '14 days'
+  FROM "CrmQuoteRevision" r
+  JOIN "CrmQuote" q ON q."tenantId" = r."tenantId" AND q.id = r."quoteId"
+  JOIN "CrmDeal" d ON d."tenantId" = q."tenantId" AND d.id = q."dealId"
+  JOIN "CrmStage" s ON s."tenantId" = d."tenantId" AND s.id = d."stageId" AND s.kind != 'LOST'
+  JOIN "CrmAccount" a ON a."tenantId" = d."tenantId" AND a.id = d."accountId" AND a.visibility = 'TEAM'
+  WHERE r.status = 'ACCEPTED'
+    AND NOT EXISTS (SELECT 1 FROM "CrmInvoiceIntent" i WHERE i."tenantId" = r."tenantId" AND i."revisionId" = r.id)
+    AND COALESCE((SELECT bool_or(o.status != 'CANCELLED') FROM "CrmSalesOrder" o WHERE o."tenantId" = r."tenantId" AND o."revisionId" = r.id), true)
+) e ON e.gap = codes.gap AND e.status = ANY (codes.statuses) AND EXISTS (
+  SELECT 1 FROM "Tenant" t JOIN "OrganizationModuleGrant" g ON g."organizationId" = t."organizationId" AND g.module = 'CRM' AND g."revokedAt" IS NULL
+  WHERE t.id = e."tenantId" AND t."deletedAt" IS NULL
+    AND NOT EXISTS (SELECT 1 FROM "TenantModuleOptOut" x WHERE x."tenantId" = t.id AND x.module = 'CRM'))
+GROUP BY codes.place, codes.gap ORDER BY codes.place;
+SELECT limits.answer, limits.read, limits.most AS rows_it_takes,
+  count(w."tenantId") AS workspaces_looked_at,
+  count(n."tenantId") AS workspaces_with_rows,
+  CASE WHEN count(w."tenantId") = 0 THEN 'NOT ASSESSED' ELSE count(*) FILTER (WHERE limits.most / 2 < n.found)::text END AS past_half,
+  CASE WHEN count(w."tenantId") = 0 THEN 'NOT ASSESSED' ELSE count(*) FILTER (WHERE limits.most < n.found)::text END AS cut
+FROM (VALUES
+  (1, 'evidence chain', 'handedOff', 2000), (2, 'evidence chain', 'events', 2000), (3, 'evidence chain', 'attempts', 2000),
+  (4, 'evidence chain', 'issuing', 2000), (5, 'evidence chain', 'reviewLinks', 2000), (6, 'evidence chain', 'recordLinks', 2000),
+  (7, 'evidence chain', 'observations', 20000), (8, 'evidence chain', 'facts', 20000),
+  (9, 'evidence chain', 'reconcile', 200), (10, 'evidence chain', 'offers', 200),
+  (11, 'evidence-gap panel', 'evidence', 5000), (12, 'evidence-gap panel', 'evidenceLinks', 10000)
+) limits(place, answer, read, most)
+LEFT JOIN (
+  SELECT answers.answer, t.id AS "tenantId"
+  FROM "Tenant" t CROSS JOIN (VALUES ('evidence chain'), ('evidence-gap panel')) answers(answer)
+  WHERE t."deletedAt" IS NULL AND (answers.answer = 'evidence-gap panel' OR (
+    EXISTS (SELECT 1 FROM "OrganizationModuleGrant" g WHERE g."organizationId" = t."organizationId" AND g.module = 'CRM' AND g."revokedAt" IS NULL)
+    AND NOT EXISTS (SELECT 1 FROM "TenantModuleOptOut" x WHERE x."tenantId" = t.id AND x.module = 'CRM')))
+) w ON w.answer = limits.answer
+LEFT JOIN (
+  SELECT r.read, r."tenantId", count(*) AS found
+  FROM (
+    SELECT i."tenantId", k.read FROM "CrmInvoiceIntent" i CROSS JOIN LATERAL (
+      SELECT 'handedOff' AS read UNION ALL
+      SELECT 'events' FROM "CrmInvoiceIntentEvent" v WHERE v."tenantId" = i."tenantId" AND v."intentId" = i.id AND v.kind = 'HANDED_OFF') k
+    WHERE i.status = 'HANDED_OFF'
+      AND NOT EXISTS (SELECT 1 FROM "CrmInvoiceLink" l WHERE l."tenantId" = i."tenantId" AND l."intentId" = i.id AND l.state = 'EFFECTIVE')
+    UNION ALL
+    SELECT "tenantId", 'attempts' FROM "CrmInvoiceAttempt" WHERE state IN ('DISPATCHING', 'UNKNOWN')
+    UNION ALL
+    SELECT i."tenantId", 'issuing' FROM "CrmInvoiceIntent" i WHERE i.status = 'ISSUING'
+      AND NOT EXISTS (SELECT 1 FROM "CrmInvoiceAttempt" a WHERE a."tenantId" = i."tenantId" AND a."intentId" = i.id AND a.state IN ('DISPATCHING', 'UNKNOWN'))
+    UNION ALL
+    SELECT "tenantId", 'reviewLinks' FROM "CrmInvoiceLink" WHERE state = 'IN_REVIEW'
+    UNION ALL
+    SELECT l."tenantId", k.read FROM "CrmInvoiceLink" l
+    JOIN "CrmInvoiceIntent" i ON i."tenantId" = l."tenantId" AND i.id = l."intentId" AND i.status = 'LINKED'
+    CROSS JOIN LATERAL (SELECT count(*) AS n, count("correctsObservationId") AS taken_back FROM "CrmInvoiceBalanceObservation" o WHERE o."tenantId" = l."tenantId" AND o."linkId" = l.id) o
+    CROSS JOIN LATERAL (SELECT count(*) AS n, count("retractsFactId") AS taken_back FROM "CrmInvoiceStatusFact" f WHERE f."tenantId" = l."tenantId" AND f."linkId" = l.id) f
+    CROSS JOIN LATERAL (
+      SELECT 'recordLinks' AS read UNION ALL SELECT 'observations' FROM generate_series(1, o.n) UNION ALL SELECT 'facts' FROM generate_series(1, f.n)) k
+    WHERE l.state = 'EFFECTIVE' AND l."recordedAt" <= now() AT TIME ZONE 'UTC' - interval '7 days'
+      AND (o.n + f.n = 0 OR 0 < o.taken_back + f.taken_back)
+    UNION ALL
+    SELECT "tenantId", 'reconcile' FROM "CrmInvoiceIntent" WHERE status IN ('HANDED_OFF', 'ISSUING', 'IN_REVIEW')
+    UNION ALL
+    SELECT r."tenantId", 'offers' FROM "CrmQuoteRevision" r
+    JOIN "CrmQuote" q ON q."tenantId" = r."tenantId" AND q.id = r."quoteId"
+    JOIN "CrmDeal" d ON d."tenantId" = q."tenantId" AND d.id = q."dealId"
+    JOIN "CrmStage" s ON s."tenantId" = d."tenantId" AND s.id = d."stageId" AND s.kind != 'LOST'
+    JOIN "CrmAccount" a ON a."tenantId" = d."tenantId" AND a.id = d."accountId" AND a.visibility = 'TEAM'
+    WHERE r.status = 'ACCEPTED' AND r."statusChangedAt" <= now() AT TIME ZONE 'UTC' - interval '14 days'
+      AND NOT EXISTS (SELECT 1 FROM "CrmInvoiceIntent" i WHERE i."tenantId" = r."tenantId" AND i."revisionId" = r.id)
+      AND COALESCE((SELECT bool_or(o.status != 'CANCELLED') FROM "CrmSalesOrder" o WHERE o."tenantId" = r."tenantId" AND o."revisionId" = r.id), true)
+    UNION ALL
+    SELECT e."tenantId", k.read FROM "Evidence" e CROSS JOIN LATERAL (
+      SELECT 'evidence' AS read UNION ALL
+      SELECT 'evidenceLinks' FROM "EvidenceControlLink" l JOIN "Control" c ON c.id = l."controlId" AND c."deletedAt" IS NULL
+      WHERE l."tenantId" = e."tenantId" AND l."evidenceId" = e.id) k
+    WHERE e.status = 'APPROVED' AND NOT e."isArchived" AND e."deletedAt" IS NULL AND (e."expiredAt" IS NULL OR now() AT TIME ZONE 'UTC' < e."expiredAt")
+  ) r
+  GROUP BY 1, 2
+) n ON n.read = limits.read AND n."tenantId" = w."tenantId"
+GROUP BY limits.place, limits.answer, limits.read, limits.most ORDER BY limits.place;
+SQL
+    echo "Cut: the workspaces where that read would stop at its limit if the answer were asked for now. The chain would then say its list is partial (reconcile, offers) or give no list; the panel would give none."
+    echo
+    echo "Looked at: for the chain, every workspace whose organization holds CRM and that did not switch it off, released to it or not; for the panel, every workspace, with the panel on or off. Here NOT ASSESSED means there was no such workspace. The panel's other reads can be cut too and are not counted."
     ;;
 
 audit-domain)

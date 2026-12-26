@@ -20,18 +20,13 @@
  */
 jest.mock('@/lib/crm/accounting/resolve', () => jest.requireActual('../helpers/crm-finance-workspace').fixtureAccounting());
 
-import { randomUUID } from 'crypto';
 import type { PrismaClient } from '@prisma/client';
 
 import { prismaTestClient } from '../helpers/db';
 import { expectedEntryGaps, expectedOfferGaps } from '../helpers/crm-evidence-chain-oracle';
-import { command, minutesAgo, openCrmFinanceWorkspace, type AcceptedQuote, type CrmFinanceWorkspace } from '../helpers/crm-finance-workspace';
+import { ageEvidenceRecord, EVIDENCE_RECORD_KINDS, makeEvidenceRecord, type EvidenceRecordKind } from '../helpers/crm-evidence-chain-records';
+import { openCrmFinanceWorkspace, type CrmFinanceWorkspace } from '../helpers/crm-finance-workspace';
 import { observeQueries } from '@/lib/prisma';
-import { moveCrmDeal } from '@/app-layer/usecases/crm/deal-moves';
-import { cancelCrmSalesOrder, confirmCrmSalesOrder, createCrmSalesOrder } from '@/app-layer/usecases/crm/orders';
-import { holdCrmInvoiceIntent } from '@/app-layer/usecases/crm/invoice-intents';
-import { reconcileCrmInvoiceAttempt } from '@/app-layer/usecases/crm/invoice-issue';
-import { recordCrmInvoiceBalanceCheck, recordCrmInvoiceFact } from '@/app-layer/usecases/crm/invoice-status';
 import { getCrmInvoiceEvidenceChain, type CrmEvidenceChainView } from '@/app-layer/usecases/crm/invoice-evidence-chain';
 
 const prisma: PrismaClient = prismaTestClient();
@@ -57,13 +52,6 @@ function generator(seed: number) {
     return { int, chance: (p: number) => next() < p, pick: <T>(items: readonly T[]): T => items[int(0, items.length - 1)] };
 }
 
-const KINDS = [
-    'ACCEPTED', 'ACCEPTED_ORDER_DRAFT', 'ACCEPTED_ORDER_CONFIRMED', 'ACCEPTED_ORDER_CANCELLED', 'ACCEPTED_DEAL_LOST',
-    'QUEUED', 'HELD', 'HANDED_OFF', 'HANDED_OFF_ALTERED', 'LINKED', 'LINKED_BALANCE', 'LINKED_FACT', 'SECOND_NUMBER',
-    'ISSUED', 'UNKNOWN', 'REFUSED', 'NOT_IN_BOOK',
-] as const;
-type Kind = (typeof KINDS)[number];
-
 let w: CrmFinanceWorkspace;
 beforeAll(async () => {
     w = await openCrmFinanceWorkspace(prisma, 'shadow');
@@ -72,91 +60,6 @@ afterAll(async () => {
     await w.cleanup();
     await prisma.$disconnect();
 });
-
-/** One record of `kind`; the entry's id, or the accepted revision's. */
-async function make(kind: Kind): Promise<{ intentId: string } | { revisionId: string }> {
-    const finance = await w.financeCtx();
-    const seller = await w.sellerCtx();
-    const orderOf = async (q: AcceptedQuote) => (await createCrmSalesOrder(seller, { revisionId: q.revisionId, createKey: command() })).order!.order;
-    switch (kind) {
-        case 'ACCEPTED':
-            return { revisionId: (await w.accepted()).revisionId };
-        case 'ACCEPTED_ORDER_DRAFT':
-        case 'ACCEPTED_ORDER_CONFIRMED':
-        case 'ACCEPTED_ORDER_CANCELLED': {
-            const quote = await w.accepted();
-            const order = await orderOf(quote);
-            const step = { expectedVersion: order.version, commandId: command() };
-            if (kind === 'ACCEPTED_ORDER_CONFIRMED') await confirmCrmSalesOrder(seller, order.id, { ...step, channel: 'EMAIL', confirmedAt: new Date().toISOString() });
-            if (kind === 'ACCEPTED_ORDER_CANCELLED') await cancelCrmSalesOrder(seller, order.id, { ...step, reasonCode: 'CUSTOMER_REQUEST' });
-            return { revisionId: quote.revisionId };
-        }
-        case 'ACCEPTED_DEAL_LOST': {
-            const deal = await w.newDeal('Lost after all');
-            const quote = await w.accepted(deal.id);
-            const lost = await prisma.crmStage.findFirstOrThrow({ where: { tenantId: w.tenantId, pipelineId: deal.pipelineId, kind: 'LOST' }, select: { id: true } });
-            const { version } = await prisma.crmDeal.findUniqueOrThrow({ where: { id: deal.id }, select: { version: true } });
-            await moveCrmDeal(seller, deal.id, { toStageId: lost.id, expectedVersion: version, commandId: randomUUID(), lostReason: 'PRICE' });
-            return { revisionId: quote.revisionId };
-        }
-        case 'QUEUED':
-            return { intentId: (await w.queued()).id };
-        case 'HELD': {
-            const entry = await w.queued();
-            await holdCrmInvoiceIntent(seller, entry.id, { reasonCode: 'PRICE_ERROR', expectedVersion: entry.version, commandId: command() });
-            return { intentId: entry.id };
-        }
-        case 'HANDED_OFF':
-            return { intentId: (await w.handedOff()).id };
-        case 'HANDED_OFF_ALTERED': {
-            const entry = await w.handedOff();
-            const doc = await prisma.crmQuoteDocument.findUniqueOrThrow({ where: { id: entry.documents[0].documentId }, select: { fileRecordId: true } });
-            await prisma.fileRecord.update({ where: { id: doc.fileRecordId }, data: { sha256: 'f'.repeat(64) } });
-            return { intentId: entry.id };
-        }
-        case 'LINKED':
-        case 'LINKED_BALANCE':
-        case 'LINKED_FACT':
-        case 'SECOND_NUMBER': {
-            const entry = await w.linked();
-            if (kind === 'LINKED_BALANCE') await recordCrmInvoiceBalanceCheck(finance, entry.id, { unpaid: '3900', sourceTimestamp: minutesAgo(1), commandId: command() });
-            if (kind === 'LINKED_FACT') await recordCrmInvoiceFact(finance, entry.id, { kind: 'DELIVERED', code: 'EMAIL', occurredAt: minutesAgo(1), commandId: command() });
-            if (kind === 'SECOND_NUMBER') await w.typeReference(entry);
-            return { intentId: entry.id };
-        }
-        case 'ISSUED':
-            return { intentId: (await w.issued()).intent.id };
-        case 'UNKNOWN':
-            return { intentId: (await w.issued({ afterIssue: 'DROP_REPLY' })).intent.id };
-        case 'REFUSED':
-            return { intentId: (await w.issued({ status: { createInvoice: 422 } })).intent.id };
-        case 'NOT_IN_BOOK': {
-            const lost = await w.issued({ transport: { createInvoice: 'TIMEOUT' } });
-            const settled = await reconcileCrmInvoiceAttempt(finance, lost.intent.id, {
-                attemptId: lost.attempt.id, expectedVersion: lost.attempt.version, resolution: 'NOT_ISSUED', reasonCode: 'OTHER', note: 'The other invoices for this amount are other orders.', commandId: command(),
-            });
-            expect(settled.attempt.state).toBe('RESOLVED_NOT_ISSUED');
-            return { intentId: lost.intent.id };
-        }
-    }
-}
-
-/** Move every instant the chain counts from to `at`, behind the write-once triggers. */
-async function age(record: { intentId: string } | { revisionId: string }, at: Date): Promise<void> {
-    await prisma.$transaction(async (tx) => {
-        await tx.$executeRawUnsafe(`SET LOCAL session_replication_role = 'replica'`);
-        if ('revisionId' in record) {
-            await tx.crmQuoteRevision.updateMany({ where: { id: record.revisionId }, data: { statusChangedAt: at } });
-            return;
-        }
-        const { intentId } = record;
-        await tx.crmInvoiceIntentEvent.updateMany({ where: { intentId }, data: { createdAt: at } });
-        await tx.crmInvoiceLink.updateMany({ where: { intentId }, data: { recordedAt: at } });
-        await tx.crmInvoiceAttempt.updateMany({ where: { intentId }, data: { dispatchedAt: at } });
-        await tx.crmInvoiceAttempt.updateMany({ where: { intentId, answeredAt: { not: null } }, data: { answeredAt: at } });
-        await tx.crmInvoiceAttempt.updateMany({ where: { intentId, resolvedAt: { not: null } }, data: { resolvedAt: at } });
-    });
-}
 
 type Assessed = Extract<CrmEvidenceChainView, { status: 'COMPLETE' | 'PARTIAL' }>;
 function assessed(v: CrmEvidenceChainView): Assessed {
@@ -178,17 +81,17 @@ async function measured(read: () => Promise<CrmEvidenceChainView>) {
 
 it('answers as the oracle does over a seeded workspace, with the same statements at half its size', async () => {
     const random = generator(SEED);
-    const drawn: Partial<Record<Kind, number>> = {};
+    const drawn: Partial<Record<EvidenceRecordKind, number>> = {};
     const finance = await w.financeCtx();
     let half: Awaited<ReturnType<typeof measured>> | null = null;
     for (let i = 0; i < RECORDS; i++) {
         // Each kind once, then at random: no kind is left out of a small run.
-        const kind = i < KINDS.length ? KINDS[i] : random.pick(KINDS);
+        const kind = i < EVIDENCE_RECORD_KINDS.length ? EVIDENCE_RECORD_KINDS[i] : random.pick(EVIDENCE_RECORD_KINDS);
         drawn[kind] = (drawn[kind] ?? 0) + 1;
-        const record = await make(kind);
+        const record = await makeEvidenceRecord(prisma, w, kind);
         const days = random.chance(0.5) ? random.pick([7, 14]) : random.int(0, 60);
-        await age(record, new Date(NOW.getTime() - days * DAY + random.int(-1, 1)));
-        if (i + 1 === Math.max(KINDS.length, Math.floor(RECORDS / 2))) half = await measured(() => getCrmInvoiceEvidenceChain(finance, { now: NOW }));
+        await ageEvidenceRecord(prisma, record, new Date(NOW.getTime() - days * DAY + random.int(-1, 1)));
+        if (i + 1 === Math.max(EVIDENCE_RECORD_KINDS.length, Math.floor(RECORDS / 2))) half = await measured(() => getCrmInvoiceEvidenceChain(finance, { now: NOW }));
     }
 
     const whole = await measured(() => getCrmInvoiceEvidenceChain(finance, { now: NOW }));

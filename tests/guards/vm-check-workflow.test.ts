@@ -170,7 +170,8 @@ describe('the scripts it runs', () => {
         // +knowledge-index: the evidence PDFs in the knowledge index.
         // +backup-sizes and +continuous-backup: sizes, and the slot's state.
         // +evidence-gap-prevalence: one row of counts over the evidence dates.
-        expect(psql).toHaveLength(9);
+        // +evidence-chain-prevalence: counts per gap code and per read.
+        expect(psql).toHaveLength(10);
         expect(psql.filter((l) => !l.includes("PGOPTIONS='-c default_transaction_read_only=on'"))).toEqual([]);
         // bcrypt's probe, and posture-provider-names' digest step — the second
         // reads the query's rows on stdin and runs no query of its own.
@@ -264,7 +265,8 @@ describe('the scripts it runs', () => {
         // which is exactly the kind of count two green branches get wrong.
         // +audit-job-writes (#2851). +knowledge-index (one heredoc, two statements).
         // +backup-sizes, +continuous-backup, +evidence-gap-prevalence.
-        expect(queries).toHaveLength(9);
+        // +evidence-chain-prevalence (one heredoc, two statements).
+        expect(queries).toHaveLength(10);
         expect(queries.filter((q) => !/^\s*SELECT\b/.test(q))).toEqual([]);
         expect(queries.filter((q) => /\b(INSERT|UPDATE|DELETE|ALTER|DROP|CREATE|TRUNCATE|GRANT|COPY|SET)\b/i.test(q))).toEqual([]);
     });
@@ -321,6 +323,25 @@ describe('the scripts it runs', () => {
         expect(outer.filter((c) => !/^\(?(SELECT )?count\(/.test(c.trim()))).toEqual([]);
         expect(statements[0].trim().endsWith(') supported')).toBe(true);
         expect(statements[0]).not.toMatch(/"(name|title|code|slug|key)"/);
+    });
+
+    it('the evidence-chain-prevalence query returns fixed names and counts, never a record', () => {
+        const chain = queries.filter((q) => q.includes('ACCEPTED_NOT_OFFERED'));
+        expect(chain).toHaveLength(1);
+        const statements = chain[0].split(/;\s*$/m).map((q) => q.trim()).filter(Boolean);
+        const outer = statements.map((q) => q.split(/^FROM\b/m)[0].replace(/^SELECT /, '').split(/,\n {2}|, (?=limits\.)/).map((c) => c.trim()));
+        expect(outer.map((cols) => cols.map((c) => c.split(/\s+/).pop()))).toEqual([
+            ['codes.gap', 'workspaces_judged', 'judged', 'workspaces_with_it', 'would_be_listed'],
+            ['limits.answer', 'limits.read', 'rows_it_takes', 'workspaces_looked_at', 'workspaces_with_rows', 'past_half', 'cut'],
+        ]);
+        // Every column is a literal of the statement's own lists, or a count.
+        expect(outer.flat().filter((c) => !/^(CASE WHEN )?count\(/.test(c))).toEqual(['codes.gap', 'limits.answer', 'limits.read', 'limits.most AS rows_it_takes']);
+        expect(statements.map((q) => q.slice(q.lastIndexOf('GROUP BY')))).toEqual([
+            'GROUP BY codes.place, codes.gap ORDER BY codes.place',
+            'GROUP BY limits.place, limits.answer, limits.read, limits.most ORDER BY limits.place',
+        ]);
+        // Nothing that names a customer, a quote or an invoice is read at all.
+        expect(chain[0]).not.toMatch(/"(name|title|slug|accountName|quoteNumber|externalReference|externalIssuer|buyerJson)"/);
     });
 
     it('remote.sh writes no file on the VM', () => {

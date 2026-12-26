@@ -515,6 +515,18 @@
         "docs/reasoning/ROADMAP.md": {
             "class": "living"
         },
+        "docs/reasoning/f2-study/README.md": {
+            "class": "authoritative"
+        },
+        "docs/reasoning/f2-study/cases.md": {
+            "class": "authoritative"
+        },
+        "docs/reasoning/f2-study/expected-answers.md": {
+            "class": "authoritative"
+        },
+        "docs/reasoning/f2-study/moderator-script.md": {
+            "class": "authoritative"
+        },
         "docs/requirement-mapping-sets.md": {
             "class": "authoritative"
         },
