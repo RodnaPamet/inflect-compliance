@@ -20,6 +20,10 @@ export const INVITE_REFUSALS = [
     'INVITE_EMAIL_MISMATCH',
     'INVITE_NOT_COMPLETED',
     'INVITE_SSO_SESSION',
+    // A guest's invitation to a project (Islestone module 8.4g).
+    'PROJECT_GUEST_INVITE_OPENS_NOTHING',
+    'PROJECT_GUEST_INVITE_ACTIVE_MEMBER',
+    'PROJECT_GUEST_WAS_DEACTIVATED',
 ] as const;
 
 export type InviteRefusal = (typeof INVITE_REFUSALS)[number];
