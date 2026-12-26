@@ -521,9 +521,14 @@ export class PmCanaryWorld {
             kind: 'MODULE', moduleAction: { module: 'PM', action: 'plan' }, policyCardVersion: 0,
             payload: { projectId: open.projectId, title: plain('plan'), startOn: dateOnly(1), milestones: [], items: [{ key: 'a', title: plain('planned step'), type: type.name, days: 1 }], reliedOn: [hidden.key, open.key] },
         } as never);
+        // New dates of an item the marked one waits for: the change names that one among those that stay.
+        const change = await createAgentProposal(owner, {
+            kind: 'MODULE', moduleAction: { module: 'PM', action: 'schedule_change' }, policyCardVersion: 0,
+            payload: { constraints: [{ workItem: open.waitsId, notBefore: dateOnly(14) }] },
+        } as never);
         // One timer a person: it runs on the marked item.
         await startTimer(this.as('member'), { workItemId: hidden.waitsId!, timeZone: 'UTC' });
-        Object.assign(this.shared, { workspacePageId: page.id, workspaceChecklistId: checklist.checklist.id, workspaceChecklistRecordId: record.id, blockedReportId: report.id, planProposalId: plan.id, memberId: users.member });
+        Object.assign(this.shared, { workspacePageId: page.id, workspaceChecklistId: checklist.checklist.id, workspaceChecklistRecordId: record.id, blockedReportId: report.id, planProposalId: plan.id, scheduleChangeProposalId: change.id, memberId: users.member });
     }
 
     /** The workspace's own records that name the marked project: a dashboard, a view, a rule, a webhook, a timesheet, a template made from it. */
