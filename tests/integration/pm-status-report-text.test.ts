@@ -135,7 +135,7 @@ describeFn('the text of a status report, drafted by a model', () => {
 
         it('is there for whoever writes the report, on a draft with something to write', async () => {
             const r = await start();
-            expect([await offer(member, r), await offer(owner, r)]).toEqual(['OPEN', 'OPEN']);
+            expect([await offer(member, r), await offer(owner, r)]).toEqual([{ ask: true }, { ask: true }]);
             await expect(getStatusReportTextOffer(w.as('viewer'), r.id)).rejects.toMatchObject({ status: 403 });
             await expect(getStatusReportTextOffer(other.as('owner'), r.id)).rejects.toMatchObject({ status: 404 });
             expect(await offer(member, await start(await define(['FIGURES', 'NEXT'])))).toBeNull();
@@ -160,13 +160,13 @@ describeFn('the text of a status report, drafted by a model', () => {
             const r = await start();
             await assistant(false);
             try {
-                expect([await offer(member, r), await offer(admin, r), await offer(owner, r)]).toEqual([null, null, 'SWITCHED_OFF']);
+                expect([await offer(member, r), await offer(admin, r), await offer(owner, r)]).toEqual([null, null, { ask: false, switchedOff: 'AI_TURNED_OFF_FOR_WORKSPACE' }]);
             } finally {
                 await assistant(true);
             }
             await prisma.agentKillSwitch.create({ data: { tenantId: w.tenantId, agentId: null, reason: 'a drill', engagedByUserId: owner.userId } });
             try {
-                expect(await offer(member, r)).toBe('OPEN');
+                expect(await offer(member, r)).toEqual({ ask: true });
                 await expect(ask(r)).rejects.toMatchObject(refused(409, 'AI_STOPPED'));
             } finally {
                 await prisma.agentKillSwitch.deleteMany({ where: { tenantId: w.tenantId } });
@@ -374,7 +374,7 @@ describeFn('the text of a status report, drafted by a model', () => {
             const text = await res.text();
             return { status: res.status, body: text ? JSON.parse(text) : null };
         };
-        expect(await call('GET')).toEqual({ status: 200, body: { offer: 'OPEN' } });
+        expect(await call('GET')).toEqual({ status: 200, body: { offer: { ask: true } } });
         expect((await call('POST')).status).toBe(428);
         const answer = await call('POST', { headers: { 'If-Match': `"${r.version}"`, cookie: `${LOCALE_COOKIE}=bg` } });
         expect(answer).toMatchObject({ status: 200, body: { model: MODEL, texts: [{ key: 'SUMMARY', text: '0 елемента са завършени.' }] } });
