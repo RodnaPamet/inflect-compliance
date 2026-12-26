@@ -199,7 +199,7 @@ jest.mock('@/lib/observability/integration-metrics', () => ({ startIntegrationFr
 jest.mock('@/lib/db/rls-middleware', () => ({ installRlsTripwire: jest.fn() }));
 jest.mock('@/lib/prisma', () => ({ prisma: {} }));
 jest.mock('@/lib/mailer', () => ({ initMailerFromEnv: jest.fn() }));
-jest.mock('@/lib/observability/business-metrics', () => ({ startActiveUserGauges: jest.fn() }));
+jest.mock('@/lib/observability/business-metrics', () => ({ startActiveUserGauges: jest.fn(), startPmWeeklyGauges: jest.fn() }));
 
 // ─── Booting the real worker module ────────────────────────────────────
 

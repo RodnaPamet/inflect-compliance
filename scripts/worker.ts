@@ -270,8 +270,10 @@ async function bootstrap(): Promise<void> {
     // Register the DAU/MAU observable gauges (business KPIs). The
     // callbacks read the cached snapshot the `dau-mau-aggregator` job
     // refreshes every 5 min — cheap at scrape time. Idempotent.
-    const { startActiveUserGauges } = await import('../src/lib/observability/business-metrics');
+    // The PM module's weekly numbers (Islestone module 9.1) are reported from here too.
+    const { startActiveUserGauges, startPmWeeklyGauges } = await import('../src/lib/observability/business-metrics');
     startActiveUserGauges();
+    startPmWeeklyGauges();
 
     connection = createWorkerConnection();
 

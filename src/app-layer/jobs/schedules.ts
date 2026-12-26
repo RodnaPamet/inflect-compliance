@@ -12,6 +12,7 @@
  *   - audit-outbox-flush:      every 5 min (replay queued audit entries)
  *   - module-outbox-dispatch:  every minute (publish committed module events)
  *   - module-agent-run-results: every minute (tell a module how the agent's run it asked for ended)
+ *   - module-weekly-numbers:   Mondays at 04:45 UTC (the PM module's last whole week, as numbers on the metrics)
  *   - task-reminder-dispatch:  every minute (send due module task reminders)
  *   - task-reminder-rebuild:   daily 03:40 UTC (re-derive waiting task reminders)
  *   - module-automation-sweep-dispatch: every 4 hours at :25 UTC (each module's rule sweep per workspace)
@@ -181,6 +182,15 @@ export const SCHEDULED_JOBS: ScheduleDefinition[] = [
         // one page of a partial index and stops.
         pattern: '* * * * *',
         description: 'Tell each module how the agents\' runs it asked for ended: the answer (scanned), or that it was withheld, stopped or failed, and what the run queued for approval; close unheard the requests of a workspace that no longer holds the module; retry a module that throws with back-off for about a day; delete requests closed 90 days ago.',
+        defaultPayload: {},
+    },
+    {
+        name: 'module-weekly-numbers',
+        // Mondays at 04:45 UTC (Islestone module 9.1): the week before has ended,
+        // and the count is done before people start. Moving it leaves a gap or an
+        // overlap in the panels, which read six days back.
+        pattern: '45 4 * * 1',
+        description: "Count the PM module's last whole week over every workspace that holds it (items created and finished, people active, agents' proposals approved and refused, how far forecasts were off) and set the numbers on the metrics. Names no workspace and no person, stores nothing, sends nothing.",
         defaultPayload: {},
     },
     {

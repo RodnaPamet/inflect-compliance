@@ -35379,6 +35379,17 @@
         "description": "Projects, work items and the work around them.",
         "empty": "Your work, your projects and your team's board will appear here as Islestone is set up."
       },
+      "feedback": {
+        "open": "Send feedback",
+        "title": "Send feedback",
+        "description": "A form opens in a new tab. It goes to the people who run this service.",
+        "onlyYourWords": "They get only what you write there. We do not add your name, your email, your workspace or the page you are on.",
+        "answer": "Leave your email in the form only if you want an answer.",
+        "confidential": "Leave out anything that should stay inside your organization.",
+        "cancel": "Cancel",
+        "openForm": "Open the form",
+        "opensInNewTab": "(opens in a new tab)"
+      },
       "firstSteps": {
         "title": "First steps",
         "description": "What a new workspace usually needs first. A step is ticked off once the thing is there, whoever made it.",
