@@ -3309,7 +3309,7 @@
   "This template cannot be read.": "Този шаблон не може да бъде прочетен.",
   "This template changed while you were removing it. Reload the request and try again.": "Този шаблон се промени, докато го премахвахте. Заредете заявката отново и опитайте пак.",
   "This template has as many versions as it may keep. Make a new template.": "Шаблонът вече има максималния брой версии. Създайте нов шаблон.",
-  "This template is not one of the modules this workspace holds.": "Този шаблон не е от модулите, които това работно пространство има.",
+  "This template is not offered in this workspace.": "Този шаблон не се предлага в това работно пространство.",
   "This template is retired and is applied nowhere new.": "Шаблонът е изведен от употреба и не се прилага никъде повече.",
   "This template is retired. Restore it first.": "Шаблонът е изведен от употреба. Първо го възстановете.",
   "This template is retired; choose another.": "Този шаблон е оттеглен; изберете друг.",
