@@ -84,8 +84,17 @@ export interface AppShellFrameProps {
     fullBleed?: boolean;
     /** Defaults to `uiStorageKey('sidebar-collapsed')`. */
     collapseStorageKey?: string;
+    /**
+     * The words of the link that jumps past the navigation to `<main>`, the
+     * first thing Tab (or a screen reader's swipe) reaches (WCAG 2.4.1).
+     * Without them there is no link: the frame holds no text of its own.
+     */
+    skipToContentLabel?: string;
     children: ReactNode;
 }
+
+/** The `<main>` landmark's id, which the skip link names. */
+export const MAIN_CONTENT_ID = 'main-content';
 
 export function AppShellFrame({
     sidebar,
@@ -94,8 +103,10 @@ export function AppShellFrame({
     mainProvider,
     fullBleed = false,
     collapseStorageKey,
+    skipToContentLabel,
     children,
 }: AppShellFrameProps) {
+    const mainRef = useRef<HTMLElement>(null);
     const [drawerOpen, setDrawerOpen] = useState(false);
     // Persisted so the choice survives navigation + reloads. The mobile
     // drawer is never collapsed.
@@ -166,8 +177,13 @@ export function AppShellFrame({
                 honest one, because `<main>` means the page's main content,
                 which is exactly what this container holds. */}
             <main
+                ref={mainRef}
+                id={MAIN_CONTENT_ID}
+                // Focus goes here from the skip link and from nothing else; the
+                // region is not a control, so it draws no ring of its own.
+                tabIndex={-1}
                 className={cn(
-                    'p-4 md:p-6 md:flex md:flex-col md:flex-1 md:min-h-0 md:overflow-y-auto md:w-full print:overflow-visible',
+                    'outline-none p-4 md:p-6 md:flex md:flex-col md:flex-1 md:min-h-0 md:overflow-y-auto md:w-full print:overflow-visible',
                     fullBleed
                         ? null
                         : 'max-w-7xl 2xl:max-w-screen-2xl 3xl:max-w-none mx-auto',
@@ -216,6 +232,22 @@ export function AppShellFrame({
     // page break, so the end of a long print view was cut off.
     return (
         <div className="min-h-screen md:h-full md:overflow-hidden print:overflow-visible flex">
+            {/* First in the document, a 1px box until it has focus. The click
+                moves focus itself: following `#main-content` would leave the
+                fragment in the address, where a page's own `#…` belongs. */}
+            {skipToContentLabel && (
+                <a
+                    href={`#${MAIN_CONTENT_ID}`}
+                    onClick={(e) => {
+                        e.preventDefault();
+                        mainRef.current?.focus();
+                    }}
+                    className="no-print sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:inline-flex focus:min-h-11 focus:items-center focus:rounded-md focus:border focus:border-border-emphasis focus:bg-bg-default focus:px-4 focus:text-sm focus:font-medium focus:text-content-emphasis focus:outline-none focus:ring-2 focus:ring-[var(--ring)]"
+                    data-testid="skip-to-content"
+                >
+                    {skipToContentLabel}
+                </a>
+            )}
             {/* `no-print`: the print rule hides only elements carrying
                 that class, and no shell chrome carried it — so a print
                 view living under this shell put the nav rail on every

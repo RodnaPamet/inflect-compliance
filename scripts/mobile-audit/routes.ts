@@ -67,7 +67,7 @@ export const PM_TENANT_SLUG = 'acme-projects';
 export const PM_ORG_SLUG = 'acme-pm';
 
 /** Pages outside a tenant or org that are reached with a session. */
-const SESSION_ROUTES = new Set(['/account/profile', '/account/security', '/dashboard', '/tenants', '/no-tenant']);
+const SESSION_ROUTES = new Set(['/account/profile', '/account/security', '/dashboard', '/tenants', '/tenants/new-work-item', '/no-tenant']);
 
 export function audienceOf(pattern: string): RouteAudience {
     if (pattern === EXTERNAL_AUDIT_ROOT || pattern.startsWith(`${EXTERNAL_AUDIT_ROOT}/`)) return 'external-auditor';
