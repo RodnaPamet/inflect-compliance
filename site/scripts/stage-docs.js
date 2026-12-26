@@ -298,6 +298,17 @@ function expandSections(manifest, listFolder, site = SITES.developers) {
 }
 
 /**
+ * The sections a manifest holds back (`heldSections`): written and checked like
+ * the published ones, and staged nowhere. For guides of a part of the product
+ * that has not been launched. See docs/docs-site.md, "Held pages".
+ *
+ * @param {{ heldSections?: { label: string, group?: string, docs?: string[] }[] }} manifest
+ */
+function heldManifest(manifest) {
+    return { sections: Array.isArray(manifest.heldSections) ? manifest.heldSections : [] };
+}
+
+/**
  * Every translation the manifest publishes, beside the doc it translates: for
  * each section that names a language, each of its docs at the same path in that
  * language's folder. Whether the file exists is the policy's question.
@@ -890,18 +901,22 @@ function readManifests() {
 /**
  * Where every published doc lives: repo path → its page's address. One map
  * for both sites, so a link from either one reaches the other. A doc listed
- * by both is refused, because one doc has one home.
+ * by both is refused, because one doc has one home. `held` is the same for the
+ * docs a manifest holds back: the address each would have.
  */
 function publishedAddresses(sites, listFolder) {
     const published = new Map();
     const refusals = [];
+    const held = new Map();
     for (const { site, manifest } of sites) {
         for (const doc of manifestDocs(manifest, listFolder, site)) {
             if (published.has(doc)) refusals.push(`${doc}: listed by more than one site`);
             published.set(doc, `${site.base}/${slugFor(doc)}/`);
         }
+        for (const doc of manifestDocs(heldManifest(manifest), listFolder, site)) held.set(doc, `${site.base}/${slugFor(doc)}/`);
     }
-    return { published, refusals };
+    for (const doc of held.keys()) if (published.has(doc)) refusals.push(`${doc}: held back and published`);
+    return { published, held, refusals };
 }
 
 /**
@@ -927,9 +942,12 @@ function main() {
     const io = repoIo();
     const sites = readManifests();
     const refusals = sites.flatMap(({ site, manifest }) =>
-        publicationRefusals(manifest, io.readDoc, io.listFolder, site).map((r) => `[${site.name}] ${r}`),
+        [manifest, heldManifest(manifest)]
+            .filter((m, i) => i === 0 || m.sections.length > 0)
+            .flatMap((m) => publicationRefusals(m, io.readDoc, io.listFolder, site))
+            .map((r) => `[${site.name}] ${r}`),
     );
-    const { published, refusals: shared } = publishedAddresses(sites, io.listFolder);
+    const { published, held, refusals: shared } = publishedAddresses(sites, io.listFolder);
     refusals.push(...shared);
     for (const { site, manifest } of sites) {
         refusals.push(...translationProblems(manifest, io.readDoc, io.listFolder, site).map((p) => `[${site.name}] ${p}`));
@@ -958,7 +976,7 @@ function main() {
     for (const { site, manifest } of sites) {
         const pages = new Map();
         const manifestRel = path.relative(REPO_ROOT, manifestPath(site));
-        const labels = manifest.sections.flatMap((s) => [
+        const labels = [...manifest.sections, ...heldManifest(manifest).sections].flatMap((s) => [
             { in: null, texts: [s.group, s.label] },
             ...Object.entries(s.translations ?? {}).map(([locale, t]) => ({ in: site.translations[locale], texts: [t.group, t.label] })),
         ]);
@@ -988,6 +1006,15 @@ function main() {
             }
             for (const m of page.missing) warnings.push(`${doc}: link to a missing target (${m})`);
             pages.set(`${slugFor(doc)}.md`, page.page);
+        }
+        // What is held back is built the same way, with its links among
+        // themselves, and thrown away: a renamed button is found now and not
+        // on the day the pages go out.
+        for (const doc of manifestDocs(heldManifest(manifest), io.listFolder, site)) {
+            const page = stagePage(io.readDoc(doc), doc, { ...english, published: new Map([...published, ...held]) });
+            problems.push(...page.problems.map((p) => `${doc}: ${p}`));
+            for (const hit of forbiddenContentIn(page.page)) problems.push(`${doc}: the built page carries ${hit.why} (${hit.id})`);
+            for (const m of page.missing) warnings.push(`${doc}: link to a missing target (${m})`);
         }
         // A site's landing page links to docs by their repo paths, so it goes
         // through the same rewrite and fails the same way if it points at a
@@ -1036,6 +1063,7 @@ module.exports = {
     expandGenerated,
     expandSections,
     forbiddenContentIn,
+    heldManifest,
     landingPage,
     landingPageRefusals,
     manifestDocs,
