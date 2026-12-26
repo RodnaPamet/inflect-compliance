@@ -51,7 +51,7 @@ export const PLAN_PAGE = 100;
 export const MAX_PEOPLE = 5_000;
 
 /** Codes a staged row carries that are notes, not refusals: the row is written without its parent. */
-export const PARENT_DROPPED = new Set(['PARENT_NOT_FOUND', 'PARENT_TOO_DEEP', 'PARENT_CYCLE', 'PARENT_REFUSED']);
+export const PARENT_DROPPED = new Set(['PARENT_NOT_FOUND', 'PARENT_NOT_UNIQUE', 'PARENT_TOO_DEEP', 'PARENT_CYCLE', 'PARENT_REFUSED', 'PARENT_ELSEWHERE']);
 export const REFUSAL_CODES = new Set([
     'TITLE_MISSING',
     'TITLE_TOO_LONG',
@@ -88,6 +88,66 @@ export interface ImportJobResult {
     rows: number;
 }
 
+// ─── The project ───────────────────────────────────────────────────────────
+
+/** Undone imports of one source looked through for the project that holds a prefix; past these the prefix counts as another's. */
+const UNDONE_LOOKED_AT = 200;
+
+/** What a mapping's "new project" comes to: the one an earlier import of the source made, or one made now. */
+export interface ProjectPlan {
+    /** The record of the source's project, when an import ever made it. */
+    entity: ImportedEntityRow | null;
+    /** The project the import goes on with, deleted or not; null when it makes one. */
+    project: { id: string; keyPrefix: string; teamId: string; deletedAt: Date | null } | null;
+    /** For one made now: the project its prefix is taken back from; null when the prefix was never used. */
+    prefixFrom: string | null;
+    /** Why the mapping cannot be followed. */
+    refusal: 'KEY_PREFIX_TAKEN' | 'IMPORT_PROJECT_STILL_HERE' | null;
+}
+
+/**
+ * The project of a mapping whose target is a new one (Islestone's decision 725;
+ * f4). A source's project is made once: an import again goes on with it, brought
+ * back if somebody deleted it. After an undo, or once the purge took it, it is
+ * made anew as the mapping says, and may take its old prefix back. The one
+ * exception is a project the undo left because somebody's work is in it: the same
+ * prefix goes on with that one. A mapping that asks for another team or prefix
+ * than a project it must go on with is refused, never quietly not followed.
+ */
+export async function planProject(db: PrismaTx, ctx: RequestContext, row: WorkImportRow, target: Extract<TargetMapping['target'], { kind: 'new' }>): Promise<ProjectPlan> {
+    const [entity = null] = await ImportedEntityRepository.findMany(db, ctx, sourceOf(row), 'PROJECT', [projectEntityIdOf(row)]);
+    const project = entity ? await ProjectRepository.getAny(db, ctx, entity.recordId) : null;
+    const holder = await ProjectRepository.projectIdForPrefix(db, ctx, target.keyPrefix);
+    const itsOwn = project !== null && holder?.projectId === project.id;
+    if (project && (entity!.undoneAt === null || (project.deletedAt === null && itsOwn))) {
+        const followed = itsOwn && project.teamId === target.teamId;
+        return { entity, project, prefixFrom: null, refusal: followed ? null : 'IMPORT_PROJECT_STILL_HERE' };
+    }
+    const makes = { entity, project: null };
+    if (!holder) return { ...makes, prefixFrom: null, refusal: null };
+    const taken = (await isHere(db, ctx, holder.projectId)) || !(holder.projectId === entity?.recordId || (await wasUndoneProject(db, ctx, row, holder.projectId)));
+    return { ...makes, prefixFrom: taken ? null : holder.projectId, refusal: taken ? 'KEY_PREFIX_TAKEN' : null };
+}
+
+/** What the import does with its project. */
+export const projectOutcome = ({ project }: ProjectPlan): ImportEntityOutcome => (project === null ? 'CREATED' : project.deletedAt ? 'RESTORED' : 'UNCHANGED');
+
+/** Whether a project is there and not deleted. */
+async function isHere(db: PrismaTx, ctx: RequestContext, projectId: string): Promise<boolean> {
+    const project = await ProjectRepository.getAny(db, ctx, projectId);
+    return project !== null && project.deletedAt === null;
+}
+
+/** Whether an undone import of the same project of the same source made this one: a prefix tried and undone is still the source's. */
+async function wasUndoneProject(db: PrismaTx, ctx: RequestContext, row: WorkImportRow, projectId: string): Promise<boolean> {
+    const mine = projectEntityIdOf(row);
+    const undone = await WorkImportRepository.undoneOfSource(db, ctx, sourceOf(row), UNDONE_LOOKED_AT);
+    return undone.some((u) => {
+        const cursor = parseCursor(u);
+        return cursor?.projectId === projectId && cursor.madeProject === true && projectEntityIdOf(u) === mine;
+    });
+}
+
 // ─── The plan's catalogue ──────────────────────────────────────────────────
 
 export interface Catalogue {
@@ -95,9 +155,10 @@ export interface Catalogue {
     teamId: string;
     /** The project the items go into, when it exists. */
     project: { id: string; keyPrefix: string } | null;
-    /** For a new project: whether this source's earlier import created it (and whether it is deleted). */
-    projectEntity: ImportedEntityRow | null;
-    projectDeleted: boolean;
+    /** For a new project: what it comes to, an earlier import's or one made now. */
+    projectPlan: ProjectPlan | null;
+    /** The import makes the project: an item is made in it unless it is here already, one somebody deleted elsewhere too. */
+    fresh: boolean;
     /** Kept numbers (decision 725): only in a project this source's import creates (or created), with its prefix. */
     keepPrefix: string | null;
     lastNumber: number;
@@ -108,9 +169,10 @@ export async function loadCatalogue(db: PrismaTx, ctx: RequestContext, row: Work
     const scope = parseAnyScope(row);
     let teamId: string;
     let project: Catalogue['project'] = null;
-    let projectEntity: ImportedEntityRow | null = null;
-    let projectDeleted = false;
+    let projectPlan: ProjectPlan | null = null;
     let keepPrefix: string | null = null;
+    const cursor = parseCursor(row);
+    const inItems = cursor?.phase === 'items';
     if (mapping.target.kind === 'existing') {
         const p = await ProjectRepository.getVisible(db, ctx, await visibleProjects(ctx, db), mapping.target.projectId);
         if (!p || p.deletedAt) throw notFound('Project not found', { reason: 'PROJECT_NOT_FOUND' });
@@ -118,16 +180,11 @@ export async function loadCatalogue(db: PrismaTx, ctx: RequestContext, row: Work
         teamId = p.teamId;
         project = { id: p.id, keyPrefix: p.keyPrefix };
     } else {
-        teamId = mapping.target.teamId;
-        [projectEntity] = await ImportedEntityRepository.findMany(db, ctx, sourceOf(row), 'PROJECT', [projectEntityIdOf(row)]);
-        if (projectEntity) {
-            const p = await ProjectRepository.getAny(db, ctx, projectEntity.recordId);
-            if (p) {
-                project = { id: p.id, keyPrefix: p.keyPrefix };
-                projectDeleted = p.deletedAt !== null;
-                teamId = p.teamId;
-            }
-        }
+        projectPlan = await planProject(db, ctx, row, mapping.target);
+        // Once the project phase has run, the import goes on with what it found, whatever became of the names since.
+        if (projectPlan.refusal && !inItems) throw new ImportStopped(projectPlan.refusal);
+        project = projectPlan.project;
+        teamId = projectPlan.project?.teamId ?? mapping.target.teamId;
         keepPrefix = project?.keyPrefix ?? mapping.target.keyPrefix;
     }
     const [states, types] = await Promise.all([TeamRepository.listStates(db, ctx, teamId), WorkItemTypeRepository.list(db, ctx)]);
@@ -155,9 +212,10 @@ export async function loadCatalogue(db: PrismaTx, ctx: RequestContext, row: Work
             projectKey: scope.kind === 'jira' ? scope.catalogue.project.key : null,
         },
         teamId,
-        project,
-        projectEntity: projectEntity ?? null,
-        projectDeleted,
+        project: project && { id: project.id, keyPrefix: project.keyPrefix },
+        projectPlan,
+        // In the items phase the project is there: the cursor says whether this import made it.
+        fresh: inItems ? cursor.madeProject === true : projectPlan !== null && project === null,
         keepPrefix,
         lastNumber: project ? await ProjectRepository.lastNumber(db, ctx, project.id) : 0,
         headerCount: scope.kind === 'csv' ? scope.shape.headers.length : 0,
@@ -230,38 +288,87 @@ export async function matchPeople(db: PrismaTx, ctx: RequestContext, row: WorkIm
 
 // ─── What a row will become ────────────────────────────────────────────────
 
+/** Where a page's items go: the project, when it exists, and whether this import makes it. */
+export type ItemPlace = Pick<Catalogue, 'project' | 'fresh'>;
+
+/** The key number each written row takes, as the write takes it, counted ahead for the dry run. */
+export class NumberPlan {
+    readonly keys = { kept: 0, renumbered: 0 };
+    private last: number;
+
+    constructor(private readonly cat: Pick<Catalogue, 'keepPrefix' | 'lastNumber'>) {
+        this.last = cat.lastNumber;
+    }
+
+    /** A row made now. `given` is the number its deleted copy gives back, which costs the copy the next one. */
+    take(ident: Pick<CsvRowIdentity, 'keyPrefix' | 'keyNumber'>, given: number | null): void {
+        const own = this.cat.keepPrefix !== null && ident.keyPrefix === this.cat.keepPrefix ? ident.keyNumber : null;
+        const number = given ?? (own !== null && own > this.last ? own : this.last + 1);
+        this.last = given === null ? number : this.last + 1;
+        if (own !== null) this.keys[number === own ? 'kept' : 'renumbered']++;
+    }
+}
+
+export interface PredictedPage {
+    items: ImportEntityOutcome[];
+    /** The comments this source wrote before on an item that is still here. */
+    comments: Set<string>;
+    entities: Map<string, ImportedEntityRow>;
+    /** The number each row made now takes back from its deleted copy in the same project, or null. */
+    given: Array<number | null>;
+    /** Whether each row's item is here, in another project than the import's. */
+    elsewhere: boolean[];
+}
+
 /**
- * What a page of planned rows will be (decision 732): created when the
- * source never wrote it; unchanged when its fields are the same; updated
- * when nobody changed the item since; kept when someone did; restored when
- * an undo deleted it; skipped when someone deleted it.
+ * What a page of planned rows will be (decision 732; f4): created when the
+ * source never wrote it, or an undo or the end of its project took it; unchanged
+ * when its fields are the same; updated when nobody changed the item since; kept
+ * when someone did; skipped when someone deleted it.
  */
 export async function predictPage(
     db: PrismaTx,
     ctx: RequestContext,
     row: WorkImportRow,
+    place: ItemPlace,
     planned: ReadonlyArray<{ sourceEntityId: string; plan: PlannedItem }>,
-): Promise<{ items: ImportEntityOutcome[]; comments: Set<string>; entities: Map<string, ImportedEntityRow> }> {
+): Promise<PredictedPage> {
     const source = sourceOf(row);
     const entities = new Map((await ImportedEntityRepository.findMany(db, ctx, source, 'WORK_ITEM', planned.map((p) => p.sourceEntityId))).map((e) => [e.sourceEntityId, e]));
     const states = new Map((await WorkItemRepository.importStates(db, ctx, await visibleProjects(ctx, db), [...entities.values()].map((e) => e.recordId))).map((s) => [s.id, s]));
-    const commentIds = planned.flatMap((p) => p.plan.comments.map((c) => c.sourceEntityId));
-    const comments = new Set((await ImportedEntityRepository.findMany(db, ctx, source, 'COMMENT', commentIds)).map((c) => c.sourceEntityId));
-    const items = planned.map(({ sourceEntityId, plan }) => {
+    const seen = planned.map(({ sourceEntityId, plan }) => {
         const entity = entities.get(sourceEntityId);
-        return itemOutcome(entity, entity && states.get(entity.recordId), plan);
+        const state = entity && states.get(entity.recordId);
+        const outcome = itemOutcome(entity, state, plan, place);
+        return { outcome, given: outcome === 'CREATED' ? copyOf(entity, state, place)?.number ?? null : null, elsewhere: outcome !== 'CREATED' && outcome !== 'SKIPPED' && state!.projectId !== place.project?.id };
     });
-    return { items, comments, entities };
+    // A comment of an item made now is made with it, whatever its record says.
+    const commentIds = planned.flatMap((p, i) => (seen[i]!.outcome === 'CREATED' ? [] : p.plan.comments.map((c) => c.sourceEntityId)));
+    const comments = new Set((await ImportedEntityRepository.findMany(db, ctx, source, 'COMMENT', commentIds)).map((c) => c.sourceEntityId));
+    return { items: seen.map((s) => s.outcome), comments, entities, given: seen.map((s) => s.given), elsewhere: seen.map((s) => s.elsewhere) };
 }
 
 type ItemState = Awaited<ReturnType<typeof WorkItemRepository.importStates>>[number];
 
-export function itemOutcome(entity: ImportedEntityRow | undefined, state: ItemState | undefined, plan: PlannedItem): ImportEntityOutcome {
+/** Whether the item is there: not deleted, nor in a deleted project, unless that is the one the import brings back. */
+const isThere = (state: ItemState, place: ItemPlace): boolean => state.deletedAt === null && (state.project.deletedAt === null || state.projectId === place.project?.id);
+
+/**
+ * What becomes of one row. An item that is there is the workspace's: it is
+ * updated only while nobody changed it. One that is not there was taken by an
+ * undo (its record says so), or had its project made anew around it, and is made
+ * again; one somebody deleted from a project that goes on stays deleted.
+ */
+export function itemOutcome(entity: ImportedEntityRow | undefined, state: ItemState | undefined, plan: Pick<PlannedItem, 'contentHash'>, place: ItemPlace): ImportEntityOutcome {
     if (!entity) return 'CREATED';
-    if (!state) return 'SKIPPED';
-    if (state.deletedAt) return entity.undoneAt && state.deletionId ? 'RESTORED' : 'SKIPPED';
+    if (!state || !isThere(state, place)) return entity.undoneAt !== null || place.fresh ? 'CREATED' : 'SKIPPED';
     if (entity.contentHash === plan.contentHash) return 'UNCHANGED';
     return state.version === entity.importedVersion ? 'UPDATED' : 'KEPT_EDITED';
+}
+
+/** The deleted copy an undo left in the import's own project, whose number the item made in its place takes. */
+export function copyOf(entity: ImportedEntityRow | undefined, state: ItemState | undefined, place: ItemPlace): ItemState | null {
+    return entity?.undoneAt && state?.deletedAt && state.projectId === place.project?.id ? state : null;
 }
 
 // ─── The chain ─────────────────────────────────────────────────────────────
@@ -288,6 +395,8 @@ export interface ChunkRow {
     code: string | null;
     payload: unknown;
     sourceEntityId: string;
+    /** The row it is a sub-item of, by its `sourceEntityId`, as the check found it; null for none, or a check made before it was kept. */
+    parentSourceEntityId: string | null;
 }
 
 /** What the item chunk asks of a source: a staged row's identity and its plan. A CSV row's is the file's columns (`import-csv-plan.ts`), a tracker's issue's its fields (`import-issue-plan.ts`); the chunk is the same for both. */

@@ -7,8 +7,8 @@
  *
  *   - Each column maps to one item field, a custom field of an existing
  *     target project, a repeated Comment column, or nothing.
- *   - Suggestions come from Jira's and Linear's own export headers, in
- *     English and Bulgarian; nothing is applied until the person saves.
+ *   - Suggestions come from Jira's, Linear's and Asana's own export headers,
+ *     in English and Bulgarian; nothing is applied until the person saves.
  *   - The values a column holds are read by the pure readers below (dates,
  *     priorities, comments in Jira's `date;author;text` form), shared by the
  *     dry run and the import so both plan the same rows.
@@ -31,6 +31,7 @@ export const CSV_COLUMN_TARGETS = [
     'startDate',
     'dueDate',
     'estimate',
+    'estimateSeconds',
     'createdAt',
     'completedAt',
     'comment',
@@ -137,40 +138,58 @@ export function suggestStates<S extends { id: string; name: string }>(
 }
 
 /**
- * Suggested targets for headers (decision 739): Jira's and Linear's own export
- * headers, English and Bulgarian. A header seen twice keeps a repeatable
- * target and is ignored otherwise.
+ * Suggested targets for headers (decision 739): Jira's, Linear's and Asana's own
+ * export headers, English and Bulgarian, each field's best name first. Asana's are
+ * those its guide lists (asana.com/inside-asana/export-to-csv) and those the file
+ * has had since its columns for sections and dependencies came (Asana's forum,
+ * "Include sections and dependencies to CSV export", July 2022).
  */
 const SUGGESTIONS: ReadonlyArray<[CsvColumnTarget, readonly string[]]> = [
-    ['sourceId', ['issue id', 'id', 'идентификатор', 'ид']],
+    ['sourceId', ['issue id', 'task id', 'id', 'идентификатор', 'ид']],
     ['sourceKey', ['issue key', 'key', 'identifier', 'ключ']],
     ['title', ['summary', 'title', 'name', 'заглавие', 'резюме', 'обобщение', 'име']],
-    ['description', ['description', 'описание']],
+    ['description', ['description', 'описание', 'notes', 'бележки']],
     ['type', ['issue type', 'type', 'тип', 'тип на задачата']],
-    ['status', ['status', 'state', 'статус', 'състояние']],
+    ['status', ['status', 'state', 'статус', 'състояние', 'section/column', 'section']],
     ['priority', ['priority', 'приоритет']],
-    ['assignee', ['assignee', 'assignee email', 'изпълнител', 'отговорник']],
-    ['labels', ['labels', 'label', 'етикети', 'етикет']],
-    ['parent', ['parent', 'parent id', 'parent issue id', 'parent key', 'родител', 'родителска задача']],
+    ['assignee', ['assignee email', 'assignee', 'изпълнител', 'отговорник']],
+    ['labels', ['labels', 'label', 'tags', 'етикети', 'етикет']],
+    ['parent', ['parent', 'parent id', 'parent issue id', 'parent key', 'parent task', 'родител', 'родителска задача']],
     ['startDate', ['start date', 'started', 'начална дата']],
     ['dueDate', ['due date', 'due', 'краен срок', 'срок']],
     ['estimate', ['story points', 'estimate', 'original estimate', 'точки', 'оценка']],
-    ['createdAt', ['created', 'created at', 'създадена', 'създаден']],
-    ['completedAt', ['resolved', 'completed', 'completed at', 'resolution date', 'решена', 'завършена']],
+    ['createdAt', ['created', 'created at', 'creation date', 'създадена', 'създаден']],
+    ['completedAt', ['resolved', 'completed', 'completed at', 'resolution date', 'completion date', 'решена', 'завършена']],
     ['comment', ['comment', 'comments', 'коментар', 'коментари']],
 ];
 
+/** Headers no file but Jira's export has. */
+const JIRA_HEADERS = ['issue key', 'issue id'];
+
+/**
+ * What a header suggests, and how good a name it is for it. "Original estimate" is
+ * seconds in Jira's export, 100800 for three days and four hours (Atlassian's
+ * support article "Understand how the Original Estimate field value is calculated
+ * when viewing the data export in Jira Cloud"); in another tool's it is an
+ * estimate as people write it.
+ */
+function suggestionOf(header: string, fromJira: boolean): { target: CsvColumnTarget; rank: number } | null {
+    if (fromJira && header === 'original estimate') return { target: 'estimateSeconds', rank: 0 };
+    const hit = SUGGESTIONS.find(([, names]) => names.includes(header));
+    return hit ? { target: hit[0], rank: hit[1].indexOf(header) } : null;
+}
+
+/** Of two columns for one field the better name takes it, else the first; the rest are left. Labels and comments take them all. */
 export function suggestColumns(headers: readonly string[]): CsvColumnMapping[] {
-    const taken = new Set<CsvColumnTarget>();
-    return headers.map((header) => {
-        const h = foldValue(header);
-        const hit = SUGGESTIONS.find(([, names]) => names.includes(h));
-        if (!hit) return { target: 'ignore' as const };
-        const [target] = hit;
-        if (!REPEATABLE_CSV_TARGETS.has(target) && taken.has(target)) return { target: 'ignore' as const };
-        taken.add(target);
-        return { target };
+    const folded = headers.map(foldValue);
+    const fromJira = JIRA_HEADERS.some((h) => folded.includes(h));
+    const suggested = folded.map((h) => suggestionOf(h, fromJira));
+    const best = new Map<CsvColumnTarget, number>();
+    suggested.forEach((s, i) => {
+        const other = s && best.get(s.target);
+        if (s && (other === undefined || other === null || s.rank < suggested[other]!.rank)) best.set(s.target, i);
     });
+    return suggested.map((s, i) => ({ target: s && (REPEATABLE_CSV_TARGETS.has(s.target) || best.get(s.target) === i) ? s.target : 'ignore' }));
 }
 
 const PRIORITY_WORDS: Record<string, ImportPriority> = {

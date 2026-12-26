@@ -64,6 +64,12 @@ export interface JiraCatalogue {
     fields: { storyPoints: string | null; sprint: string | null; startDate: string | null };
 }
 
+/** A custom field of the site that an import does not bring: its value is counted, its name shown before the import starts (f4). */
+export interface JiraLeftField {
+    id: string;
+    name: string;
+}
+
 export const JiraMappingSchema = z
     .object({
         version: z.literal(1),

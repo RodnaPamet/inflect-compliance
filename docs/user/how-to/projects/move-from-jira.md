@@ -31,7 +31,7 @@ The token is stored encrypted, only its last four characters are shown again, an
 5. Choose the **{{ui:modules.pm.import.jira.defaultType}}**, for the issue types you did not map. Fill in **{{ui:modules.pm.import.defaults}}** if one of your work item types requires a due date, a start date or a priority that Jira may leave empty.
 6. Click **{{ui:modules.pm.import.saveMapping}}**, then **{{ui:modules.pm.import.jira.say.checkFile}}**. Inflect reads the project from Jira. Nothing is written yet. A large project takes a while, and you can leave the page.
 7. Under **{{ui:modules.pm.import.peopleHeading}}**, choose who each Jira person is, or **{{ui:modules.pm.import.nobody}}**. Jira often hides email addresses, so expect to choose most of them yourself. Click **{{ui:modules.pm.import.savePeople}}**, then **{{ui:modules.pm.import.jira.say.checkFile}}** again.
-8. Read **{{ui:modules.pm.import.checkHeading}}**: how many of each kind it will create, what it will refuse and why, and what it counts and leaves out.
+8. Read **{{ui:modules.pm.import.checkHeading}}**: how many of each kind it will create, what it will refuse and why, and, under **{{ui:modules.pm.import.left.heading}}**, what stays behind in Jira.
 9. Click **{{ui:modules.pm.import.import}}**. The page shows the progress. You can press **{{ui:modules.pm.import.stop}}** and later **{{ui:modules.pm.import.resume}}**. When it ends, whoever started it gets one notification in the {{ui:modules.pm.nav.inbox}}.
 
 **Not sure of the mapping?** Make a first import with a filter that finds only the project's first issues, such as `key <= APP-5`, and look at the items. Then import from the site again without the filter, with the same new project and the same prefix. The rest joins the first few, which stay as they are. Begin with the lowest numbers: a project's numbers only go up, so an issue with a lower number than the last one imported takes a new number.
@@ -58,19 +58,26 @@ The token is stored encrypted, only its last four characters are shown again, an
 
 ## What does not come over
 
-**Counted on the import's page,** in the line that begins "Not imported", after the check:
+The import's page names all of it before you start, under **{{ui:modules.pm.import.left.heading}}**.
+
+**Counted,** after the check:
 
 - work logs;
 - votes;
-- the comments of an issue past its first 1,000;
-- links of the types you set to {{ui:modules.pm.import.jira.link.ignore}}.
-
-**Not read at all, so not counted either.** Note these down in Jira before you leave it if you need them:
-
 - the reporter and the watchers of an issue;
-- custom fields, other than story points, sprint and start date;
 - affected versions and the environment field;
-- boards, filters, dashboards, workflows, automation rules and permissions.
+- custom fields, each by its name with the number of issues that have a value in it. Story points, sprint and start date do come over;
+- the comments of an issue past its first 1,000;
+- links of the types you set to {{ui:modules.pm.import.jira.link.ignore}};
+- an estimate in a unit the team does not use: hours on a team that estimates in points, points on a team that estimates in hours, either on a team that does not estimate;
+- values of fields that your work item type does not show.
+
+**Never read, so not counted.** Note these down in Jira before you leave it if you need them:
+
+- boards and the order of the backlog, and sprints and versions that no issue names;
+- web links, branches and pull requests;
+- resolutions, remaining estimates and security levels;
+- filters, dashboards, workflows, automation rules and permissions.
 
 **Refused,** each with its reason and a count: an attachment larger than your workspace allows, a link to an issue outside the import, an issue whose start date is after its due date, and so on. Click **{{ui:modules.pm.import.jira.say.downloadRefused}}** after the import for the list as a CSV file.
 
@@ -79,8 +86,8 @@ The token is stored encrypted, only its last four characters are shown again, an
 - Open the project from **{{ui:modules.pm.nav.projects}}**. Nobody was sent an email or a notification for the imported items.
 - Work that was done in Jira is not counted as done here on the day of the import. {{ui:modules.pm.nav.analytics}} treats an imported item as one that arrived.
 - If people go on working in Jira for a while, open the import and click **{{ui:modules.pm.import.importAgain}}**. It adds what is new and updates the title, description, priority and dates of the items nobody has changed here. An item that somebody edited here is left as it is and counted as {{ui:modules.pm.import.outcome.KEPT_EDITED}}.
-- To take the import back, click **{{ui:modules.pm.import.undo}}** within 30 days and type the project's key prefix. It deletes the items nobody has changed since, and the project too if nothing is left in it.
-- Undoing is not a way to try another mapping. If you import the same project again after an undo, the same items come back as they were, whatever the new mapping says. Read the check before you import, and correct a wrong state or type on the items themselves: select them on {{ui:modules.pm.workItems.list.title}} and click **{{ui:modules.pm.workItems.bulk.setState}}**.
+- To take the import back, click **{{ui:modules.pm.import.undo}}** within 30 days and type the project's key prefix. It deletes the items nobody has worked on since, and the project too if nothing is left in it. An item that somebody changed, commented on, linked or recorded time on stays.
+- To try another mapping, undo the import, then click **{{ui:modules.pm.import.importAgain}}** and change what was wrong. The project is made again as the new mapping says, with the same keys when you use the same key prefix. Items that stayed after the undo are not made twice.
 - When you are done, click **{{ui:modules.pm.import.sources.remove}}** on the connected site. This destroys the token here. Revoke it in your Atlassian account as well.
 
 ## If something goes wrong
@@ -91,7 +98,8 @@ The token is stored encrypted, only its last four characters are shown again, an
 | {{ui:modules.pm.import.sources.closed}} | Imports from Jira are switched off here | Ask whoever runs your Inflect installation, or import a CSV file |
 | A message that open items miss a required field | One of your work item types requires a field that Jira left empty | Set a default for it, or change the type, save the mapping and check again |
 | **Confirm who each person of the file is first.** | Some people have no decision yet | Go through {{ui:modules.pm.import.peopleHeading}}, click **{{ui:modules.pm.import.savePeople}}** and check again |
-| A message that the key prefix is or was used | A prefix is never given twice, even after its project was deleted | Choose another prefix, or use **{{ui:modules.pm.import.importAgain}}** on the earlier import |
+| A message that the key prefix is or was used | A prefix is never given to a second project. Only the same Jira project, imported again after an undo, gets its own prefix back | Choose another prefix, or use **{{ui:modules.pm.import.importAgain}}** on the earlier import |
+| A message that an earlier import already made this project here | The project from that import is still here, with another team or key prefix | Choose its team and its prefix to go on with it, or undo that import first |
 | {{ui:modules.pm.import.code.IMPORT_SCOPE_TOO_LARGE}} | The project holds more than 100,000 issues | Import it in parts, each with its own {{ui:modules.pm.import.sources.jql}} |
 
 The [{{ui:modules.pm.import.title}}](../../guide/projects-settings/import.md) and [one import](../../guide/projects-settings/import-detail.md) guides explain every part of the two pages.

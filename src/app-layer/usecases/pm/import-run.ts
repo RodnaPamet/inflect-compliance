@@ -55,6 +55,7 @@ import {
 import { LabelRepository } from '@/app-layer/repositories/pm/LabelRepository';
 import { PmMemberRepository } from '@/app-layer/repositories/pm/PmMemberRepository';
 import { ProjectRepository } from '@/app-layer/repositories/pm/ProjectRepository';
+import { TimeEntryRepository } from '@/app-layer/repositories/pm/TimeEntryRepository';
 import { WorkItemRepository } from '@/app-layer/repositories/pm/WorkItemRepository';
 import type { RequestContext } from '@/app-layer/types';
 import type { PrismaTx } from '@/lib/db-context';
@@ -70,16 +71,20 @@ import { sanitizePlainText } from '@/lib/security/sanitize';
 import { ringImportEnded } from './bells';
 import {
     CHUNK_TX,
+    copyOf,
     enqueueImportChunk,
     ImportStopped,
     itemOutcome,
     loadCatalogue,
     lockChain,
     matchPeople,
+    NumberPlan,
     PARENT_DROPPED,
     peopleDecisions,
     PLAN_PAGE,
+    planProject,
     predictPage,
+    projectOutcome,
     readAllStaged,
     REFUSAL_CODES,
     sha256,
@@ -93,8 +98,10 @@ import {
 import {
     csvRowIdentity,
     csvRowPeople,
+    csvRowTitle,
     csvRowValues,
     orderCsvRows,
+    parentIdentity,
     parentNames,
     planCsvRow,
     type CsvRowIdentity,
@@ -111,7 +118,7 @@ import { itemTextFromInput, NO_MENTIONS } from './item-text';
 import { createImportedProjectInTx, setImportedProjectDeletedInTx } from './project';
 import { inProjectSequenceQueue } from './project-sequence-queue';
 import { parseCursor, parseOutcome, parseScope, parseTargetMapping, projectEntityIdOf, targetProjectOf, type CsvScope, type ImportCursor, type TargetMapping } from './work-import';
-import { createWorkItemInTx, restoreImportedItemsInTx, softDeleteImportedItemsInTx, updateImportedWorkItemInTx } from './work-item';
+import { createWorkItemInTx, giveNumberBackInTx, softDeleteImportedItemsInTx, updateImportedWorkItemInTx } from './work-item';
 import { addImportedCommentInTx } from './work-item-collab';
 import { lockWorkItemGraph } from './work-item-graph-lock';
 import { inWorkItemGraphQueue } from './work-item-graph-queue';
@@ -230,6 +237,7 @@ interface IndexedRow {
     id: string;
     line: number;
     ident: CsvRowIdentity;
+    title: string;
 }
 
 /**
@@ -282,6 +290,11 @@ async function dryRun(ctx: RequestContext, row: WorkImportRow, mapping: CsvMappi
             ? new Set((await runInPmContext(ctx, (db) => CustomFieldRepository.listFields(db, ctx, target.projectId))).filter((f) => f.type === 'PERSON').map((f) => f.id))
             : new Set<string>();
     const people = new Map<string, { written: string; email: string | null }>();
+    // The columns the mapping leaves, by how many rows hold a value there (f4): named before the import starts.
+    const left = mapping.columns.flatMap((c, i) => (c.target === 'ignore' ? [i] : []));
+    const held: Record<string, number> = {};
+    /** Of the rows made: those whose estimate their team has no unit for, and the values their type hides. */
+    const leftOut = { estimates: 0, hidden: 0 };
     const found = { statuses: new Map<string, string>(), types: new Map<string, string>(), priorities: new Map<string, string>() };
     const index = await readAllStaged<IndexedRow>(ctx, row.id, (r) => {
         for (const p of csvRowPeople(r.payload.cells, mapping, personFields)) if (!people.has(p.id)) people.set(p.id, { written: p.written, email: p.written });
@@ -289,14 +302,15 @@ async function dryRun(ctx: RequestContext, row: WorkImportRow, mapping: CsvMappi
         if (v.status && found.statuses.size < 200 && !found.statuses.has(v.status)) found.statuses.set(v.status, v.status);
         if (v.type && found.types.size < 200 && !found.types.has(v.type)) found.types.set(v.type, v.type);
         if (v.priority && found.priorities.size < 200 && !found.priorities.has(v.priority)) found.priorities.set(v.priority, v.priority);
-        return { id: r.id, line: r.payload.line, ident: csvRowIdentity(r.payload.cells, mapping) };
+        for (const i of left) if (r.payload.cells[i]?.trim()) held[i] = (held[i] ?? 0) + 1;
+        return { id: r.id, line: r.payload.line, ident: csvRowIdentity(r.payload.cells, mapping), title: csvRowTitle(r.payload.cells, mapping) };
     });
     // Back to the file's order before ordering again (a mapping changed since keeps no earlier order).
     index.sort((a, b) => a.line - b.line);
     await runInPmContext(ctx, (db) => matchPeople(db, ctx, row, targetProjectOf(mapping), people));
 
     // The write order: parents first (decision 731), duplicates refused.
-    const order = orderCsvRows(index.map((r) => ({ sourceEntityId: r.ident.sourceEntityId, names: r.ident.names, parentRef: r.ident.parentRef, refused: false, keyNumber: r.ident.keyNumber })));
+    const order = orderCsvRows(index.map((r) => ({ sourceEntityId: r.ident.sourceEntityId, names: r.ident.names, title: r.title, parentRef: r.ident.parentRef, refused: false, keyNumber: r.ident.keyNumber })));
     const position = new Array<number>(index.length);
     order.order.forEach((fileIndex, ord) => {
         position[fileIndex] = ord;
@@ -308,7 +322,12 @@ async function dryRun(ctx: RequestContext, row: WorkImportRow, mapping: CsvMappi
                 db,
                 ctx,
                 row.id,
-                index.map((r, i) => ({ id: r.id, ordinal: position[i]!, sourceEntityId: order.duplicate[i] ? `dup:${r.line}` : r.ident.sourceEntityId })),
+                index.map((r, i) => ({
+                    id: r.id,
+                    ordinal: position[i]!,
+                    sourceEntityId: order.duplicate[i] ? `dup:${r.line}` : r.ident.sourceEntityId,
+                    parentSourceEntityId: parentIdentity(order.parentOf[i], index),
+                })),
             );
             await ImportStagedRepository.clearOutcomes(db, ctx, row.id);
         },
@@ -321,20 +340,21 @@ async function dryRun(ctx: RequestContext, row: WorkImportRow, mapping: CsvMappi
     const counts: ImportCounts = {};
     const refused: Record<string, number> = {};
     const notes: Record<string, number> = {};
-    const keys = { kept: 0, renumbered: 0 };
+    const numbers = new NumberPlan(cat);
     let blocking = 0;
-    let last = cat.lastNumber;
     const labels = new Map<string, string>();
     const notWritten = new Set<number>();
+    /** Rows whose item is here in another project: no parent of an item made in this one. */
+    const elsewhere = new Set<number>();
     const byOrdinal = order.order;
     let from = 0;
-    if (mapping.target.kind === 'new') addCount(counts, 'PROJECT', !cat.projectEntity || !cat.project ? 'CREATED' : cat.projectDeleted ? 'RESTORED' : 'UNCHANGED');
+    if (cat.projectPlan) addCount(counts, 'PROJECT', projectOutcome(cat.projectPlan));
     for (;;) {
         // guardrail-allow: n+1 — the plan's walk, 100 staged rows a page, each page's records read in one batch.
         const page = await runInPmContext(ctx, (db) => ImportStagedRepository.page(db, ctx, row.id, from, PLAN_PAGE));
         if (page.length === 0) break;
         const codes: Array<{ ordinal: number; outcome: null; code: string | null }> = [];
-        const planned: Array<{ ordinal: number; fileIndex: number; plan: PlannedItem; ident: CsvRowIdentity }> = [];
+        const planned: Array<{ at: number; fileIndex: number; plan: PlannedItem; ident: CsvRowIdentity }> = [];
         for (const r of page) {
             const fileIndex = byOrdinal[r.ordinal]!;
             const p = JSON.parse(r.payloadEncrypted) as CsvStagedPayload;
@@ -352,13 +372,14 @@ async function dryRun(ctx: RequestContext, row: WorkImportRow, mapping: CsvMappi
             const parent = order.parentOf[fileIndex] ?? null;
             const note = order.notes[fileIndex] ?? (parent !== null && notWritten.has(parent) ? 'PARENT_REFUSED' : null);
             codes.push({ ordinal: r.ordinal, outcome: null, code: note });
-            planned.push({ ordinal: r.ordinal, fileIndex, plan: plan.item, ident: index[fileIndex]!.ident });
+            planned.push({ at: codes.length - 1, fileIndex, plan: plan.item, ident: index[fileIndex]!.ident });
         }
         // What this source already wrote, and those items as they are now.
-        const predicted = await runInPmContext(ctx, (db) => predictPage(db, ctx, row, planned.map((x) => ({ sourceEntityId: x.ident.sourceEntityId, plan: x.plan }))));
+        const predicted = await runInPmContext(ctx, (db) => predictPage(db, ctx, row, cat, planned.map((x) => ({ sourceEntityId: x.ident.sourceEntityId, plan: x.plan }))));
         planned.forEach((x, i) => {
             const outcome = predicted.items[i]!;
             addCount(counts, 'WORK_ITEM', outcome);
+            if (predicted.elsewhere[i]) elsewhere.add(x.fileIndex);
             if (outcome === 'SKIPPED') {
                 notWritten.add(x.fileIndex);
                 addCount(counts, 'COMMENT', 'SKIPPED', x.plan.comments.length);
@@ -366,18 +387,12 @@ async function dryRun(ctx: RequestContext, row: WorkImportRow, mapping: CsvMappi
                 for (const c of x.plan.comments) addCount(counts, 'COMMENT', predicted.comments.has(c.sourceEntityId) ? 'UNCHANGED' : 'CREATED');
             }
             if (outcome === 'CREATED') {
+                leftOut.estimates += x.plan.leftOut?.estimate ? 1 : 0;
+                leftOut.hidden += x.plan.leftOut?.hidden ?? 0;
                 for (const l of x.plan.labels) if (!labels.has(foldValue(l))) labels.set(foldValue(l), l);
-                if (cat.keepPrefix && x.ident.keyPrefix === cat.keepPrefix && x.ident.keyNumber !== null) {
-                    if (x.ident.keyNumber > last) {
-                        last = x.ident.keyNumber;
-                        keys.kept++;
-                    } else {
-                        last++;
-                        keys.renumbered++;
-                    }
-                } else {
-                    last++;
-                }
+                numbers.take(x.ident, predicted.given[i]!);
+                const parent = order.parentOf[x.fileIndex] ?? null;
+                if (parent !== null && elsewhere.has(parent)) codes[x.at]!.code ??= 'PARENT_ELSEWHERE';
             }
         });
         for (const c of codes) {
@@ -398,7 +413,7 @@ async function dryRun(ctx: RequestContext, row: WorkImportRow, mapping: CsvMappi
     const live = new Set(existing.map((l) => foldValue(l.name)));
     for (const folded of labels.keys()) addCount(counts, 'LABEL', live.has(folded) ? 'UNCHANGED' : 'CREATED');
 
-    const summary = { counts: normaliseCounts(counts), refused, notes, keys, rows: staged, blocking };
+    const summary = { counts: normaliseCounts(counts), refused, notes, keys: numbers.keys, rows: staged, blocking, notImported: leftOut, held };
     const nextScope: CsvScope = {
         ...scope,
         found: { statuses: [...found.statuses.values()].sort(), types: [...found.types.values()].sort(), priorities: [...found.priorities.values()].sort() },
@@ -463,7 +478,7 @@ export async function processImportWrite(payload: { tenantId: string; importId: 
     }
 }
 
-/** The first chunk: the project (decision 725). A new one is created, or this source's earlier one found or restored. */
+/** The first chunk: the project (decision 725; {@link planProject}). A new one is created, or this source's earlier one gone on with. */
 async function projectPhase(ctx: RequestContext, row: WorkImportRow, mapping: TargetMapping): Promise<Omit<ImportJobResult, 'importId'>> {
     const outcome = await runInPmContext(
         ctx,
@@ -472,25 +487,29 @@ async function projectPhase(ctx: RequestContext, row: WorkImportRow, mapping: Ta
             if (!locked) return null;
             await markTransactionImport(db, row.id);
             const counts: ImportCounts = {};
-            const projectEntityId = projectEntityIdOf(row);
             let projectId: string;
+            let made: Pick<ImportCursor, 'madeProject' | 'numbersFrom'> = {};
             if (mapping.target.kind === 'existing') {
                 projectId = mapping.target.projectId;
             } else {
-                const [entity] = await ImportedEntityRepository.findMany(db, ctx, sourceOf(row), 'PROJECT', [projectEntityId]);
-                const existing = entity ? await ProjectRepository.getAny(db, ctx, entity.recordId) : null;
-                if (entity && existing) {
-                    const restored = existing.deletedAt ? await setImportedProjectDeletedInTx(db, ctx, existing.id, false, row.id) : false;
-                    await ImportedEntityRepository.touched(db, ctx, entity.id, row.id, {});
-                    addCount(counts, 'PROJECT', restored ? 'RESTORED' : 'UNCHANGED');
-                    projectId = existing.id;
+                const plan = await planProject(db, ctx, row, mapping.target);
+                if (plan.refusal) throw new ImportStopped(plan.refusal);
+                const { entity, project, prefixFrom } = plan;
+                if (project) {
+                    if (project.deletedAt) await setImportedProjectDeletedInTx(db, ctx, project.id, false, row.id);
+                    // One an undo left is this import's from now on, so its own undo asks after it again.
+                    if (entity!.undoneAt) await ImportedEntityRepository.madeAnew(db, ctx, entity!.id, row.id, { recordId: project.id, contentHash: PROJECT_HASH });
+                    else await ImportedEntityRepository.touched(db, ctx, entity!.id, row.id, {});
+                    projectId = project.id;
                 } else {
-                    const created = await createImportedProjectInTx(db, ctx, { teamId: mapping.target.teamId, name: mapping.target.name, keyPrefix: mapping.target.keyPrefix }, row.id);
-                    if (entity) await ImportedEntityRepository.touched(db, ctx, entity.id, row.id, { recordId: created.id, contentHash: sha256('project') });
-                    else await ImportedEntityRepository.createMany(db, ctx, sourceOf(row), row.id, [{ entityKind: 'PROJECT', sourceEntityId: projectEntityId, recordId: created.id, contentHash: sha256('project') }]);
-                    addCount(counts, 'PROJECT', 'CREATED');
+                    const { teamId, name, keyPrefix } = mapping.target;
+                    const created = await createImportedProjectInTx(db, ctx, { teamId, name, keyPrefix, prefixFrom }, row.id);
+                    if (entity) await ImportedEntityRepository.madeAnew(db, ctx, entity.id, row.id, { recordId: created.id, contentHash: PROJECT_HASH });
+                    else await ImportedEntityRepository.createMany(db, ctx, sourceOf(row), row.id, [{ entityKind: 'PROJECT', sourceEntityId: projectEntityIdOf(row), recordId: created.id, contentHash: PROJECT_HASH }]);
                     projectId = created.id;
+                    made = { madeProject: true, ...(prefixFrom ? { numbersFrom: prefixFrom } : {}) };
                 }
+                addCount(counts, 'PROJECT', projectOutcome(plan));
             }
             // A tracker's cycles and milestones, before any item names them.
             if (row.sourceKind !== 'CSV') await issueProjectExtrasInTx(db, ctx, row, projectId, counts);
@@ -498,7 +517,7 @@ async function projectPhase(ctx: RequestContext, row: WorkImportRow, mapping: Ta
             // The base every created row's sort key is planned from.
             const sortBase = await WorkItemRepository.lastSortKey(db, ctx, projectId);
             await WorkImportRepository.claim(db, ctx, row.id, ['IMPORTING'], {
-                cursorJson: { phase: 'items', ordinal: 0, projectId, sortBase } satisfies ImportCursor as object,
+                cursorJson: { phase: 'items', ordinal: 0, projectId, sortBase, ...made } satisfies ImportCursor as object,
                 outcomeCountsJson: { ...prior, counts: normaliseCounts(mergeCounts(parseCounts(prior.counts), counts)) },
                 progressedAt: new Date(),
             });
@@ -510,6 +529,9 @@ async function projectPhase(ctx: RequestContext, row: WorkImportRow, mapping: Ta
     await enqueueImportChunk(ctx.tenantId, row.id, 0);
     return { outcome: 'next', rows: 0 };
 }
+
+/** A project's record holds no content to compare. */
+const PROJECT_HASH = sha256('project');
 
 function csvItemAdapter(mapping: CsvMapping, cat: Catalogue): ItemAdapter {
     return {
@@ -530,7 +552,7 @@ async function itemsChunk(ctx: RequestContext, row: WorkImportRow, mapping: Targ
     if (page.length === 0) return completeImport(ctx, row);
     const kind = page[0]!.entityKind;
     const end = page.findIndex((r) => r.entityKind !== kind);
-    const rows: ChunkRow[] = (end < 0 ? page : page.slice(0, end)).map((r) => ({ ordinal: r.ordinal, code: r.outcomeCode, payload: JSON.parse(r.payloadEncrypted) as unknown, sourceEntityId: r.sourceEntityId }));
+    const rows: ChunkRow[] = (end < 0 ? page : page.slice(0, end)).map((r) => ({ ordinal: r.ordinal, code: r.outcomeCode, payload: JSON.parse(r.payloadEncrypted) as unknown, sourceEntityId: r.sourceEntityId, parentSourceEntityId: r.parentSourceEntityId }));
     if (kind === 'RELATION') return issueRelationsChunk(ctx, row, cursor, rows);
     if (kind === 'ATTACHMENT') return issueAttachmentsChunk(ctx, row, cursor, rows, issueSourceOf(row));
     const decisions = await runInPmContext(ctx, (db) => peopleDecisions(db, ctx, row.id));
@@ -558,7 +580,7 @@ async function itemsChunk(ctx: RequestContext, row: WorkImportRow, mapping: Targ
                 for (const [code, n] of Object.entries(out.refused)) refused[code] = (refused[code] ?? 0) + n;
                 const next = out.lastOrdinal + 1;
                 await WorkImportRepository.claim(db, ctx, row.id, ['IMPORTING'], {
-                    cursorJson: { phase: 'items', ordinal: next, projectId, sortBase: cursor.sortBase } satisfies ImportCursor as object,
+                    cursorJson: { ...cursor, phase: 'items', ordinal: next } satisfies ImportCursor as object,
                     outcomeCountsJson: {
                         counts: normaliseCounts(mergeCounts(parseCounts(prior.counts), out.counts)),
                         refused,
@@ -683,16 +705,22 @@ async function writeRows(
     const activePeople = await PmMemberRepository.lockActiveUserIds(db, ctx, project.id, [...new Set(namedPeople)]);
     // Parents named in this chunk and the ones this import wrote before it.
     const inChunk = new Map<string, string>();
-    const parentLookups = rows.flatMap((r) => {
+    const parentNamesOf = (r: ChunkRow): string[] => {
         const ref = adapter.identity(r.payload).parentRef;
+        if (r.parentSourceEntityId) return [r.parentSourceEntityId];
         return ref ? parentNames(ref) : [];
-    });
+    };
+    const parentLookups = rows.flatMap(parentNamesOf);
     const earlier = await ImportedEntityRepository.itemsOfImportByName(db, ctx, source, row.id, {
-        sourceEntityIds: parentLookups.filter((n) => n.startsWith('id:')),
+        sourceEntityIds: parentLookups,
         sourceKeys: parentLookups.filter((n) => n.startsWith('key:')).map((n) => n.slice(4)),
     });
     const parentByName = new Map<string, string>();
+    // One in another project (somebody moved it, or it was left there by an undo) is no parent of an item made here.
+    const parentStates = await WorkItemRepository.importStates(db, ctx, v, earlier.map((e) => e.recordId));
+    const parentsHere = new Set(parentStates.filter((s) => s.projectId === project.id).map((s) => s.id));
     for (const e of earlier) {
+        if (!parentsHere.has(e.recordId)) continue;
         if (!parentByName.has(e.sourceEntityId)) parentByName.set(e.sourceEntityId, e.recordId);
         if (e.sourceKey && !parentByName.has(`key:${e.sourceKey}`)) parentByName.set(`key:${e.sourceKey}`, e.recordId);
     }
@@ -732,7 +760,7 @@ async function writeRows(
         const descriptionInput = item.descriptionDoc ?? (item.description === null ? null : cutImportedText(item.description));
         const entity = entities.get(r.sourceEntityId);
         const state = entity ? states.get(entity.recordId) : undefined;
-        const outcome = itemOutcome(entity, state, item);
+        const outcome = itemOutcome(entity, state, item, cat);
         let itemId: string | null = null;
         let number = state?.number ?? 0;
         switch (outcome) {
@@ -763,29 +791,12 @@ async function writeRows(
                 await ImportedEntityRepository.touched(db, ctx, entity!.id, row.id, { importedVersion: state!.version + 1, contentHash: item.contentHash });
                 break;
             }
-            case 'RESTORED': {
-                itemId = entity!.recordId;
-                // guardrail-allow: n+1 — one restore per restored row (decision 733), at most a chunk's 100.
-                await restoreImportedItemsInTx(db, ctx, state!.projectId, state!.deletionId!, [{ id: state!.id, sortKey: state!.sortKey }]);
-                // guardrail-allow: n+1 — as above.
-                await logEvent(db, ctx, {
-                    action: 'WORK_ITEM_RESTORED',
-                    entityType: 'WorkItem',
-                    entityId: itemId,
-                    details: 'Restored a work item with an import',
-                    detailsJson: { category: 'entity_lifecycle', entityName: 'WorkItem', operation: 'restored', via: 'import' },
-                    metadata: { importId: row.id, deletionId: state!.deletionId },
-                });
-                // guardrail-allow: n+1 — as above.
-                await ImportedEntityRepository.touched(db, ctx, entity!.id, row.id, { importedVersion: state!.version + 1 });
-                break;
-            }
             case 'CREATED': {
                 // guardrail-allow: n+1 — a row's labels, found or created once per import.
                 const labelIds = await labelIdsFor(db, ctx, row, cat.teamId, item.labels, labelsKnown, counts);
                 let parentId: string | null = null;
-                if (ident.parentRef && !(r.code && PARENT_DROPPED.has(r.code))) {
-                    for (const name of parentNames(ident.parentRef)) {
+                if (!(r.code && PARENT_DROPPED.has(r.code))) {
+                    for (const name of parentNamesOf(r)) {
                         parentId = inChunk.get(name) ?? parentByName.get(name) ?? null;
                         if (parentId) break;
                     }
@@ -796,6 +807,9 @@ async function writeRows(
                     peopleGone++;
                 }
                 const keep = cat.keepPrefix !== null && cat.keepPrefix === project.keyPrefix && ident.keyPrefix === project.keyPrefix && ident.keyNumber !== null;
+                const copy = copyOf(entity, state, cat);
+                // guardrail-allow: n+1 — one number given back per item an undo took from this project, at most a chunk's 100.
+                const givenBack = copy ? await giveNumberBackInTx(db, ctx, copy) : undefined;
                 // guardrail-allow: n+1 — one create per row through the create path (decision 735), at most a chunk's 100.
                 const created = await createWorkItemInTx(
                     db,
@@ -822,7 +836,7 @@ async function writeRows(
                         import: {
                             importId: row.id,
                             ...(placement ? { sortKey: keyAt(placement.base, null, placement.count, r.ordinal) } : {}),
-                            ...(keep ? { keptNumber: ident.keyNumber! } : {}),
+                            ...(givenBack !== undefined ? { number: givenBack } : keep ? { keptNumber: ident.keyNumber! } : {}),
                             ...(item.createdAt ? { createdAt: item.createdAt } : {}),
                             ...(item.completedAt ? { completedAt: item.completedAt, startedAt: item.startedAt ?? item.createdAt ?? item.completedAt } : item.startedAt ? { startedAt: item.startedAt } : {}),
                         },
@@ -830,7 +844,10 @@ async function writeRows(
                 );
                 itemId = created.id;
                 number = created.number;
-                newEntities.push({ entityKind: 'WORK_ITEM', sourceEntityId: r.sourceEntityId, sourceKey: ident.sourceKey, recordId: created.id, importedVersion: created.version, contentHash: item.contentHash });
+                const record = { sourceKey: ident.sourceKey, recordId: created.id, importedVersion: created.version, contentHash: item.contentHash };
+                // guardrail-allow: n+1 — the record of an item made anew after an undo, at most a chunk's 100.
+                if (entity) await ImportedEntityRepository.madeAnew(db, ctx, entity.id, row.id, record);
+                else newEntities.push({ entityKind: 'WORK_ITEM', sourceEntityId: r.sourceEntityId, ...record });
                 written++;
                 // The source's recorded changes are data on the item (decision 730), never its transitions.
                 changeRows.push(...importedChangeRows(row.id, created.id, item.changes));
@@ -842,13 +859,13 @@ async function writeRows(
         // Every outcome above has its item; no other outcome of an item is planned.
         if (!itemId) continue;
         // A sub-item later in this chunk names this row as its parent.
-        for (const name of ident.names) inChunk.set(name, itemId);
+        if (outcome === 'CREATED' || state?.projectId === project.id) for (const name of [r.sourceEntityId, ...ident.names]) inChunk.set(name, itemId);
         outcomes.push({ ordinal: r.ordinal, outcome, code: r.code && PARENT_DROPPED.has(r.code) ? r.code : null });
         addCount(counts, 'WORK_ITEM', outcome);
         // The row's comments (decision 729): each once, by its record.
         for (const c of item.comments) {
             const kept = commentEntities.get(c.sourceEntityId);
-            if (kept) {
+            if (kept && outcome !== 'CREATED') {
                 addCount(counts, 'COMMENT', 'UNCHANGED');
                 // guardrail-allow: n+1 — one record per comment of the chunk's rows.
                 await ImportedEntityRepository.touched(db, ctx, kept.id, row.id, {});
@@ -863,7 +880,10 @@ async function writeRows(
                 authorUserId: author,
                 ...(c.at ? { createdAt: c.at } : {}),
             });
-            newEntities.push({ entityKind: 'COMMENT', sourceEntityId: c.sourceEntityId, recordId: comment.id, importedVersion: null, contentHash: sha256(c.text) });
+            const record = { recordId: comment.id, importedVersion: null, contentHash: sha256(c.text) };
+            // guardrail-allow: n+1 — the record of a comment made again with its item, as above.
+            if (kept) await ImportedEntityRepository.madeAnew(db, ctx, kept.id, row.id, record);
+            else newEntities.push({ entityKind: 'COMMENT', sourceEntityId: c.sourceEntityId, ...record });
             addCount(counts, 'COMMENT', 'CREATED');
         }
     }
@@ -900,6 +920,8 @@ async function completeImport(ctx: RequestContext, row: WorkImportRow): Promise<
             { bump: true },
         );
         if (!ok) return null;
+        // Numbers people were given in the project the prefix came back from name nothing else here.
+        if (cursor?.projectId && cursor.numbersFrom) await ProjectRepository.raiseNumbersTo(db, ctx, cursor.projectId, cursor.numbersFrom);
         const outcome = parseOutcome(locked.outcomeCountsJson);
         // The project held nothing when the import began: its items may be the workspace's first (8.2).
         if (cursor?.projectId && cursor.sortBase === null && countOf(outcome?.counts, 'WORK_ITEM', 'CREATED') > 0) {
@@ -935,10 +957,13 @@ async function completeImport(ctx: RequestContext, row: WorkImportRow): Promise<
 /**
  * "Undo import" (decision 733): the items this import created, soft-deleted
  * under its one deletion group, 100 at a time, except those someone changed
- * since (their version moved) or gave a sub-item of their own, and every
- * parent of one kept, all listed as kept. A project the import created is
- * deleted when nothing of it is left live; its prefix stays spent. Re-runs
- * from the start after an interruption: what is deleted stays deleted.
+ * since (their version moved), worked on without changing them (a comment, time,
+ * a link: {@link WorkItemRepository.workedOn}) or gave a sub-item of their own,
+ * and every parent of one kept, all listed as kept. A project the import created
+ * is deleted when nobody left anything in it; its prefix stays spent, except for
+ * a new import of the same source ({@link planProject}), which makes what this
+ * deleted anew. Re-runs from the start after an interruption: what is deleted
+ * stays deleted.
  */
 export async function processImportUndo(payload: { tenantId: string; importId: string }): Promise<ImportJobResult> {
     // Closed: the chain stops here; the watchdog restarts it once imports open again.
@@ -968,13 +993,15 @@ async function undo(ctx: RequestContext, row: WorkImportRow, deletionId: string)
         // guardrail-allow: n+1 — the undo's walk, 100 records a page.
         const page = await runInPmContext(ctx, async (db) => {
             const entities = await ImportedEntityRepository.firstWrittenBy(db, ctx, row.id, 'WORK_ITEM', cursorId, PLAN_PAGE);
-            const states = new Map((await WorkItemRepository.importStates(db, ctx, await visibleProjects(ctx, db), entities.map((e) => e.recordId))).map((s) => [s.id, s]));
-            return entities.map((e) => ({ e, s: states.get(e.recordId) }));
+            const ids = entities.map((e) => e.recordId);
+            const states = new Map((await WorkItemRepository.importStates(db, ctx, await visibleProjects(ctx, db), ids)).map((s) => [s.id, s]));
+            const workedOn = new Set([...(await WorkItemRepository.workedOn(db, ctx, ids)), ...(await TimeEntryRepository.itemsWithTime(db, ctx, ids))]);
+            return entities.map((e) => ({ e, s: states.get(e.recordId), worked: workedOn.has(e.recordId) }));
         });
-        for (const { e, s } of page) {
+        for (const { e, s, worked } of page) {
             if (!s) continue;
             const deletedByThis = s.deletedAt !== null && s.deletionId === deletionId;
-            items.push({ entityId: e.id, id: s.id, parentId: s.parentId, projectId: s.projectId, changed: s.deletedAt === null && s.version !== e.importedVersion, deleted: s.deletedAt !== null, undone: deletedByThis });
+            items.push({ entityId: e.id, id: s.id, parentId: s.parentId, projectId: s.projectId, changed: s.deletedAt === null && (worked || s.version !== e.importedVersion), deleted: s.deletedAt !== null, undone: deletedByThis });
         }
         if (page.length < PLAN_PAGE) break;
         after = page[page.length - 1]!.e.id;
@@ -1018,14 +1045,16 @@ async function undo(ctx: RequestContext, row: WorkImportRow, deletionId: string)
     return runInPmContext(ctx, async (db) => {
         const locked = await WorkImportRepository.lock(db, ctx, row.id);
         if (!locked || locked.status !== 'UNDOING') return deleted;
-        // The project this import created, when nothing of it is left live.
+        // The project this import created, when nobody left anything in it.
         let projectDeleted = false;
         const [projectEntity] = await ImportedEntityRepository.findMany(db, ctx, sourceOf(row), 'PROJECT', [projectEntityIdOf(row)]);
-        if (projectEntity && projectEntity.firstImportId === row.id && kept === 0) {
-            if (!(await WorkItemRepository.hasLiveInProject(db, ctx, projectEntity.recordId))) {
+        if (projectEntity && projectEntity.firstImportId === row.id) {
+            const inUse = kept > 0 || (await WorkItemRepository.anythingLeftInProject(db, ctx, projectEntity.recordId)) || (await TimeEntryRepository.anyInProject(db, ctx, projectEntity.recordId));
+            if (!inUse) {
                 projectDeleted = await setImportedProjectDeletedInTx(db, ctx, projectEntity.recordId, true, row.id);
-                if (projectDeleted) await ImportedEntityRepository.markUndone(db, ctx, [projectEntity.id], new Date());
             }
+            // Left for somebody's work or not, a later import may make the source's project anew beside it.
+            await ImportedEntityRepository.markUndone(db, ctx, [projectEntity.id], new Date());
         }
         const cursor = parseCursor(locked) ?? { phase: 'undo' as const, ordinal: 0 };
         await WorkImportRepository.claim(

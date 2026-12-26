@@ -20,7 +20,7 @@ import { z } from 'zod';
 import { IntegrationAuthError } from '@/app-layer/integrations/http-resilience';
 
 import { ATLASSIAN_API_ORIGIN, downloadFromSource, importRequest, ImportScopeTooLargeError, ImportUnreadableError } from './provider-http';
-import type { JiraCatalogue, JiraCatalogueStatus, JiraStatusCategory } from '@/lib/pm/import/jira-mapping';
+import type { JiraCatalogue, JiraCatalogueStatus, JiraLeftField, JiraStatusCategory } from '@/lib/pm/import/jira-mapping';
 
 /** The answer was not the shape this module reads. */
 export class JiraUnreadableError extends ImportUnreadableError {
@@ -59,6 +59,8 @@ export const JIRA_LIMITS = {
     priorities: 100,
     linkTypes: 100,
     fields: 5_000,
+    /** Custom fields the search is asked for beside its own; a site with more has the rest left uncounted, and says so. */
+    customFields: 1_000,
     versions: 1_000,
     searchPage: 100,
     commentsPerIssue: 1_000,
@@ -189,8 +191,17 @@ function readFieldIds(fields: z.infer<typeof FieldsSchema>): JiraCatalogue['fiel
     };
 }
 
-/** The catalogue of one project, every list bounded. */
-export async function readJiraCatalogue(conn: JiraConnection, projectKey: string): Promise<JiraCatalogue> {
+/** Jira's own bookkeeping, held in custom fields nobody fills in: the backlog's rank, the epic's link and colours, the development panel. */
+const JIRA_OWN_FIELD = /:(?:gh-(?:lexo-rank|global-rank|epic-(?:link|label|color|status))|devsummarycf|jsw-issue-color)$/;
+
+/** The custom fields a person fills in that the plan does not read (f4). */
+function leftFields(fields: z.infer<typeof FieldsSchema>, read: JiraCatalogue['fields']): JiraLeftField[] {
+    const taken = new Set(Object.values(read));
+    return fields.filter((f) => f.custom === true && !taken.has(f.id) && !JIRA_OWN_FIELD.test(f.schema?.custom ?? '')).map((f) => ({ id: f.id, name: f.name }));
+}
+
+/** The catalogue of one project, every list bounded, with the custom fields an import leaves. */
+export async function readJiraCatalogue(conn: JiraConnection, projectKey: string): Promise<JiraCatalogue & { customFields: JiraLeftField[] }> {
     const key = encodeURIComponent(projectKey);
     const [project, types, priorities, links, fields, versions] = await Promise.all([
         get(conn, `/rest/api/3/project/${key}`, ProjectSchema, 'project'),
@@ -203,6 +214,7 @@ export async function readJiraCatalogue(conn: JiraConnection, projectKey: string
     const statuses = new Map<string, JiraCatalogueStatus>();
     for (const t of types) for (const s of t.statuses) if (!statuses.has(s.id)) statuses.set(s.id, { id: s.id, name: s.name, category: category(s.statusCategory?.key) });
     bounded(fields, JIRA_LIMITS.fields, 'fields');
+    const read = readFieldIds(fields);
     return {
         project: { id: project.id, key: project.key, name: project.name },
         statuses: bounded([...statuses.values()], JIRA_LIMITS.statuses, 'statuses'),
@@ -214,7 +226,8 @@ export async function readJiraCatalogue(conn: JiraConnection, projectKey: string
             JIRA_LIMITS.versions,
             'versions',
         ),
-        fields: readFieldIds(fields),
+        fields: read,
+        customFields: leftFields(fields, read),
     };
 }
 
@@ -266,6 +279,10 @@ const IssueFieldsSchema = z
             .optional(),
         worklog: z.object({ total: z.number().int().optional() }).nullable().optional(),
         votes: z.object({ votes: z.number().int().optional() }).nullable().optional(),
+        // Counted and left (f4): whatever shape they have, only whether they hold something is asked.
+        watches: z.object({ watchCount: z.number().int().optional().catch(undefined) }).nullable().optional().catch(undefined),
+        versions: z.unknown(),
+        environment: z.unknown(),
     })
     .catchall(z.unknown());
 
@@ -278,15 +295,21 @@ export function jiraSearchFields(fields: JiraCatalogue['fields']): string[] {
     const base = [
         'summary', 'description', 'issuetype', 'status', 'priority', 'assignee', 'reporter', 'labels', 'components', 'fixVersions', 'parent', 'duedate',
         'created', 'resolutiondate', 'statuscategorychangedate', 'timeoriginalestimate', 'comment', 'issuelinks', 'attachment', 'worklog', 'votes',
+        'watches', 'versions', 'environment',
     ];
     return [...base, ...[fields.storyPoints, fields.sprint, fields.startDate].filter((f): f is string => f !== null)];
 }
 
-/** One page of `/rest/api/3/search/jql` (the old `/search` is gone): at most 100 issues. */
+/** Whether a field holds something: Jira answers null, an empty text or an empty list for one nobody filled in. */
+export const holdsValue = (value: unknown): boolean => !(value === undefined || value === null || (typeof value === 'string' && value.trim() === '') || (Array.isArray(value) && value.length === 0));
+
+/**
+ * One page of `/rest/api/3/search/jql` (the old `/search` is gone): at most 100
+ * issues. Asked with a POST: a site's custom fields are named one by one, and an
+ * address holds only so many.
+ */
 export async function searchJiraIssues(conn: JiraConnection, jql: string, fields: readonly string[], nextPageToken: string | null): Promise<{ issues: JiraIssue[]; nextPageToken: string | null }> {
-    const q = new URLSearchParams({ jql, maxResults: String(JIRA_LIMITS.searchPage), fields: fields.join(',') });
-    if (nextPageToken) q.set('nextPageToken', nextPageToken);
-    const page = await get(conn, `/rest/api/3/search/jql?${q.toString()}`, SearchSchema, 'search/jql');
+    const page = await post(conn, '/rest/api/3/search/jql', { jql, maxResults: JIRA_LIMITS.searchPage, fields, ...(nextPageToken ? { nextPageToken } : {}) }, SearchSchema, 'search/jql');
     return { issues: page.issues, nextPageToken: page.nextPageToken ?? null };
 }
 

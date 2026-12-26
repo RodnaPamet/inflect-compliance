@@ -532,6 +532,27 @@ export const PM_PLAN_CHECKED_QUERIES: readonly PlanCheckedQuery[] = [
         maxBuffers100k: 900,
     },
     {
+        // What people did with a page of a hundred items without changing them (f4): nine tables, each probed by its own index
+        // for these items alone, and each comment and file for the import's record of it. 2,648 measured at 10k (2026-12-26).
+        name: "imports: what an undo's items were worked on",
+        methods: ['WorkItemRepository.workedOn', 'TimeEntryRepository.itemsWithTime'],
+        indexes: [
+            'PmComment_tenantId_workItemId_createdAt_idx',
+            'Attachment_tenantId_workItemId_createdAt_idx',
+            'WorkItemRelation_tenantId_fromId_type_toId_key',
+            'WorkItemRelation_tenantId_toId_type_idx',
+            'TimeEntry_tenantId_workItemId_workDate_idx',
+            'ImportedEntity_tenantId_recordId_idx',
+        ],
+        conditions: [
+            { index: 'PmComment_tenantId_workItemId_createdAt_idx', operator: '"workItemId"' },
+            { index: 'Attachment_tenantId_workItemId_createdAt_idx', operator: '"workItemId"' },
+            { index: 'ImportedEntity_tenantId_recordId_idx', operator: '"recordId"' },
+        ],
+        maxBuffers: 3_000,
+        maxBuffers100k: 4_500,
+    },
+    {
         // An item's activity (A39d): the first page of what its source recorded, and what the item came from.
         name: "imports: an item's imported changes",
         methods: [],
@@ -697,8 +718,8 @@ export const PM_PLAN_CHECK_EXEMPT: Readonly<Record<string, string>> = {
     'CommentEmailRepository.findInbound': "Not a list read: one received reply by its unique svix-id or email id (the webhook's repeat check, A38a).",
     'CommentEmailRepository.getInbound': 'Not a list read: one received reply by primary key (the fetch job, A38a).',
     'CommentEmailRepository.processedByDedupeHash': "Not a list read: one received reply by the unique (tenantId, sourceDedupeHash), so one message makes one comment (A38a).",
-    'WorkItemRepository.hasLiveInProject':
-        "Not a list read: one row at most, whether the project an import made still holds a live item once its undo has deleted the import's (A39a).",
+    'WorkItemRepository.anythingLeftInProject':
+        "Not a list read: one row, whether the project an import made still holds anything once its undo has deleted the import's (A39a, f4).",
     'PageContentRepository.canvasKindOf': "Not a list read: one page by primary key, for its canvas's kind (A34d).",
     'PageSearchVectorRepository.commentTexts': 'Not a list read: one rebuild page of page comment ids (at most 500) by primary key (A11d).',
     'SearchVectorRepository.descriptionTexts': 'Not a list read: one rebuild page of ids (at most 500) by primary key (A11a).',

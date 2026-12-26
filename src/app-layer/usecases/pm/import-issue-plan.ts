@@ -31,7 +31,7 @@ import type { ItemTextDocument } from '@/lib/pm/item-text';
 import { isClosedCategory, type FieldValues } from '@/lib/pm/work-items/field-sets';
 
 import { checkCreate } from './field-set';
-import { CSV_ROW_REFUSALS, IMPORT_TITLE_MAX, plannedItemHash, type CsvPlanContext, type CsvRowIdentity, type CsvRowPlan, type PlannedChange, type PlannedComment, type PlannedItem, type SourcePeople } from './import-csv-plan';
+import { CSV_ROW_REFUSALS, hiddenValues, IMPORT_TITLE_MAX, plannedItemHash, type CsvPlanContext, type CsvRowIdentity, type CsvRowPlan, type PlannedChange, type PlannedComment, type PlannedItem, type SourcePeople } from './import-csv-plan';
 
 /** A label's name, at most (the label's own bound). */
 const LABEL_MAX = 50;
@@ -343,6 +343,8 @@ export function planIssue(p: StagedIssue, mapping: IssueMapping, pctx: IssuePlan
         const minutes = Math.round(p.originalEstimateSeconds / 60);
         if (minutes <= 60_000) estimate = minutes;
     }
+    const [inUnit, other] = pctx.estimateUnit === 'POINTS' ? [p.storyPoints, p.originalEstimateSeconds] : [p.originalEstimateSeconds, p.storyPoints];
+    const noEstimate = other !== null || (inUnit !== null && estimate === null);
 
     const loaded = pctx.fieldSets.get(typeId);
     const values: FieldValues = {
@@ -358,9 +360,10 @@ export function planIssue(p: StagedIssue, mapping: IssueMapping, pctx: IssuePlan
         customFields: {},
     };
     let kept = values;
+    let skipped: readonly string[] = [];
     if (loaded) {
         try {
-            kept = checkCreate(loaded, values, { open: !isClosedCategory(state.category), projected: () => true }).values;
+            ({ values: kept, skipped } = checkCreate(loaded, values, { open: !isClosedCategory(state.category), projected: () => true }));
         } catch (err) {
             if (err instanceof AppError && (err.details as { reason?: string } | undefined)?.reason === 'FIELD_SET_UNMET') return { ok: false, code: 'FIELD_SET_UNMET' };
             return { ok: false, code: 'VALUE_INVALID' };
@@ -390,6 +393,7 @@ export function planIssue(p: StagedIssue, mapping: IssueMapping, pctx: IssuePlan
         cycleRef: kept.cycleId ? (cycleSprint?.id ?? null) : null,
         milestoneRef: kept.milestoneId ? (version?.id ?? null) : null,
         changes: plannedChanges(p, words, pctx.people),
+        leftOut: { estimate: noEstimate, hidden: hiddenValues(skipped, values, mapping.defaults) },
     };
     return { ok: true, item: { ...item, contentHash: issueItemHash(item, item.descriptionDoc) } };
 }
