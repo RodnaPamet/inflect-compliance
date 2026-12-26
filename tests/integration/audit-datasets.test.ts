@@ -20,6 +20,7 @@ import { makeRequestContext } from '../helpers/make-context';
 import { deleteAuditRowsForTenants } from '../helpers/audit-cleanup';
 import { hashForLookup } from '@/lib/security/encryption';
 import { runInTenantContext } from '@/lib/db-context';
+import { logger } from '@/lib/observability/logger';
 import { DATASET_BATCH_ROWS } from '@/lib/audit-datasets/limits';
 import { DATASET_KIND_SPECS, fromMillionths, lineValue, type DatasetKind } from '@/lib/audit-datasets/kinds';
 import { DATASET_STATUSES, RUNNING_DATASET_STATUSES } from '@/lib/audit-datasets/statuses';
@@ -179,6 +180,7 @@ beforeAll(async () => {
     }
 });
 afterEach(async () => {
+    jest.restoreAllMocks();
     await clearDatasets();
     await prisma.audit.updateMany({ where: { tenantId: { in: TENANTS } }, data: { status: 'IN_PROGRESS' } });
 });
@@ -187,13 +189,13 @@ afterAll(async () => {
     await prisma.$disconnect();
 });
 
+const insertSale = (tenantId: string, datasetId: string, lineNo = 1) =>
+    `INSERT INTO "AuditDatasetSalesRow" ("tenantId","datasetId","lineNo","itemCode","onDate","quantity") VALUES ('${tenantId}','${datasetId}',${lineNo},'X','2025-01-01',1)`;
+const asApp = (tenantId: string, sql: string) => runInTenantContext(ctxOf(tenantId), (db) => db.$executeRawUnsafe(sql));
+
 // ─── What the database holds itself ───
 
 describe('the database', () => {
-    const insertSale = (tenantId: string, datasetId: string, lineNo = 1) =>
-        `INSERT INTO "AuditDatasetSalesRow" ("tenantId","datasetId","lineNo","itemCode","onDate","quantity") VALUES ('${tenantId}','${datasetId}',${lineNo},'X','2025-01-01',1)`;
-    const asApp = (tenantId: string, sql: string) => runInTenantContext(ctxOf(tenantId), (db) => db.$executeRawUnsafe(sql));
-
     async function loading(tenantId: string, rowsTotal = 1, kind: DatasetKind = 'SALES_LINES') {
         const id = await queued(tenantId, kind);
         await prisma.auditDataset.update({ where: { id }, data: { status: 'CHECKING' } });
@@ -227,6 +229,9 @@ describe('the database', () => {
         const few = await loading(A, 2);
         await prisma.auditDataset.update({ where: { id: few }, data: { rowsStored: 1, chainHash: 'h' } });
         await expect(prisma.auditDataset.update({ where: { id: few }, data: seal })).rejects.toThrow(/AuditDataset_complete_is_whole/);
+        const another = await loading(A, 1);
+        await prisma.auditDataset.update({ where: { id: another }, data: { rowsStored: 1, chainHash: 'not the check’s' } });
+        await expect(prisma.auditDataset.update({ where: { id: another }, data: seal })).rejects.toThrow(/AuditDataset_complete_is_whole/);
         const whole = await loading(A, 1);
         await prisma.auditDataset.update({ where: { id: whole }, data: { rowsStored: 1, chainHash: 'h' } });
         await expect(prisma.auditDataset.update({ where: { id: whole }, data: { ...seal, contentHash: 'other' } })).rejects.toThrow(/AuditDataset_complete_is_whole/);
@@ -236,7 +241,11 @@ describe('the database', () => {
 
     it('is born queued and empty', async () => {
         await expect(queued(A, 'SALES_LINES', { status: 'CHECKING' })).rejects.toThrow(/AUDIT_DATASET_BORN_QUEUED/);
-        await expect(queued(A, 'SALES_LINES', { contentHash: 'h' })).rejects.toThrow(/AUDIT_DATASET_BORN_QUEUED/);
+        const now = new Date();
+        const figures: Partial<Prisma.AuditDatasetUncheckedCreateInput>[] = [
+            { contentHash: 'h' }, { quantityTotal: '5' }, { refusedRows: 3 }, { restarts: 9 }, { sealedAt: now }, { firstOn: now }, { warnings: ['VALUES_MISSING'] }, { blankCells: { itemCode: 1 } },
+        ];
+        for (const figure of figures) await expect(queued(A, 'SALES_LINES', figure)).rejects.toThrow(/AUDIT_DATASET_BORN_QUEUED/);
     });
 
     it('moves only along its states', async () => {
@@ -413,6 +422,47 @@ describe('the loader', () => {
         expect(await salesRows(id)).toBe(0);
     });
 
+    it('does not go on over the same lines under other numbers', async () => {
+        // Hashed alike, but later lines would be stored among the earlier ones, or on top of them.
+        const lines = sales(DATASET_BATCH_ROWS * 2);
+        const numbered = (lineNo: (n: number) => number) => lines.map((line, n) => ({ ...line, lineNo: lineNo(n + 1) }));
+        for (const [before, after] of [[numbered((n) => n * 2), numbered((n) => n)], [numbered((n) => n), numbered((n) => n + 1)]] as const) {
+            const id = await queued(A);
+            await expect(run(A, id, sourceOf(before, { stopAt: before[DATASET_BATCH_ROWS - 1]!.lineNo }), 'x')).rejects.toThrow();
+            expect((await stored(id)).rowsStored).toBe(DATASET_BATCH_ROWS);
+            expect(await loadDataset(ctxOf(A), id, 'x', sourceOf(after))).toEqual({ status: 'FAILED', code: 'SOURCE_CHANGED' });
+            expect((await stored(id)).rowsStored).toBe(DATASET_BATCH_ROWS);
+        }
+    });
+
+    it('keeps its lease by time, over refused lines and over lines already stored', async () => {
+        const lines = sales(DATASET_BATCH_ROWS * 3);
+        const refused = lines.map((line): RefusedLine => ({ lineNo: line.lineNo, refusals: [{ columnNo: 1, fieldKey: 'quantity', code: 'NOT_A_NUMBER', cellText: 'x' }] }));
+        const id = await queued(A);
+        await expect(run(A, id, sourceOf(lines, { stopAt: DATASET_BATCH_ROWS * 2 }), 'x')).rejects.toThrow();
+
+        // A source so slow that each batch takes longer than a renewal may wait.
+        const real = Date.now.bind(Date);
+        let ahead = 0;
+        jest.spyOn(Date, 'now').mockImplementation(() => real() + ahead);
+        const renewals = jest.spyOn(AuditDatasetRepository, 'renewLease');
+        const slow = (given: readonly (CanonicalLine | RefusedLine)[]) => {
+            const source = sourceOf([]);
+            source.lines = async function* () {
+                for (const [n, line] of given.entries()) {
+                    if (n % DATASET_BATCH_ROWS === 10) ahead += 31_000;
+                    yield line;
+                }
+            };
+            return source;
+        };
+        expect(await loadDataset(ctxOf(A), id, 'x', slow(lines))).toEqual({ status: 'COMPLETE' });
+        expect(renewals).toHaveBeenCalledTimes(3);
+        renewals.mockClear();
+        expect(await run(A, await queued(A), slow(refused))).toEqual({ status: 'REFUSED', code: 'HAS_REFUSED_ROWS' });
+        expect(renewals).toHaveBeenCalledTimes(3);
+    });
+
     it('is found out when a line is altered behind the triggers', async () => {
         const id = await complete(A, sales(5));
         await prisma.$transaction([
@@ -482,6 +532,34 @@ describe('the loader', () => {
         expect(await prisma.auditDatasetRefusal.count({ where: { datasetId: id } })).toBe(10_000);
     });
 
+    it('lists the first refused lines, whoever refused them', async () => {
+        const tooLarge = sale(1, { quantity: '3800123456789', unitPrice: '12345' });
+        const rest = Array.from({ length: 10_001 }, (_, n): RefusedLine => ({ lineNo: n + 3, refusals: [{ columnNo: 1, fieldKey: 'quantity', code: 'NOT_A_NUMBER', cellText: 'x' }] }));
+        const id = await queued(A);
+        await run(A, id, sourceOf([tooLarge, ...rest]));
+        expect(await stored(id)).toMatchObject({ refusedRows: 10_002 });
+        const first = await prisma.auditDatasetRefusal.findFirstOrThrow({ where: { datasetId: id }, orderBy: { ordinal: 'asc' } });
+        expect(first).toMatchObject({ lineNo: 2, refusalCode: 'NUMBER_TOO_LARGE' });
+        expect(await prisma.auditDatasetRefusal.count({ where: { datasetId: id } })).toBe(10_000);
+    });
+
+    it('refuses a cell with a NUL in it, which the list cannot hold', async () => {
+        const id = await queued(A);
+        expect(await run(A, id, sourceOf([sale(1, { itemName: 'a\u0000b' })]))).toEqual({ status: 'REFUSED', code: 'HAS_REFUSED_ROWS' });
+        expect(await prisma.auditDatasetRefusal.findFirst({ where: { datasetId: id } })).toMatchObject({ refusalCode: 'TEXT_HAS_CONTROL_CHARACTERS', cellText: 'a\ufffdb' });
+    });
+
+    it.each<[string, CanonicalLine]>([
+        ['one cell too many', { lineNo: 3, values: [...sale(2).values, 'EXTRA'] }],
+        ['too few cells', { lineNo: 3, values: sale(2).values.slice(0, 5) }],
+        ['text not in its one form', sale(2, { itemName: 'Кран \u0438\u0306' })],
+        ['a code of spaces', sale(2, { itemCode: '   ' })],
+    ])('takes no line with %s from a source', async (_what, bad) => {
+        const id = await queued(A);
+        await expect(run(A, id, sourceOf([sale(1), bad]))).rejects.toThrow(/A dataset import stopped \(SourceError\)/);
+        expect(await salesRows(id)).toBe(0);
+    });
+
     it('stores no column that was not mapped', async () => {
         const id = await queued(A, 'SALES_LINES', { presentColumns: ['itemCode', 'onDate', 'quantity', 'unitPrice'] });
         await expect(run(A, id, sourceOf([sale(1), sale(2, { itemName: 'Not asked for' })]))).rejects.toThrow(/A dataset import stopped/);
@@ -513,7 +591,14 @@ describe('the loader', () => {
     });
 
     it('fails when the source changed between the passes, and leaves no line', async () => {
-        for (const second of [[...sales(9), sale(10, { quantity: '99' })], sales(9), sales(11)]) {
+        const lasts = [
+            sale(10, { quantity: '99' }),
+            // What the table itself would refuse, quoting the whole line in its error.
+            sale(10, { itemCode: null, itemName: 'SECRET-ITEM' }), sale(10, { quantity: '1234567890123456789' }),
+            // What no source may give.
+            sale(10, { productGroup: 'Not mapped' }), { ...sale(10), values: [...sale(10).values, 'EXTRA'] }, { ...sale(10), lineNo: 3 },
+        ];
+        for (const second of [...lasts.map((last) => [...sales(9), last]), sales(9), sales(11)]) {
             const id = await queued(A);
             let pass = 0;
             const source = sourceOf([]);
@@ -536,6 +621,51 @@ describe('the loader', () => {
         await prisma.audit.update({ where: { id: place[A]!.audit }, data: { status: 'COMPLETED' } });
         expect(await run(A, closed, sourceOf(sales(3)))).toEqual({ status: 'FAILED', code: 'AUDIT_CLOSED' });
         expect(await salesRows(closed)).toBe(0);
+    });
+
+    it('lets no line in between adding up and the seal', async () => {
+        const id = await queued(A);
+        const real = AuditDatasetRepository.totalsStored;
+        let late: Promise<string> | undefined;
+        jest.spyOn(AuditDatasetRepository, 'totalsStored').mockImplementationOnce(async (...args) => {
+            const totals = await real(...args);
+            late = asApp(A, insertSale(A, id, 99)).then(() => 'added', (err: Error) => err.message);
+            await new Promise((resolve) => setTimeout(resolve, 500));
+            return totals;
+        });
+        expect(await run(A, id, sourceOf(sales(3)))).toEqual({ status: 'COMPLETE' });
+        expect(await late).toMatch(/AUDIT_DATASET_NOT_OPEN/);
+        expect(await verifyDataset(ctxOf(A), id)).toEqual({ matches: true, rows: 3 });
+    });
+
+    it('clears a dataset the statistics do not know yet, without reading it whole at every step', async () => {
+        const LINES = 60_000;
+        const filled = async () => {
+            const id = await queued(A);
+            await prisma.auditDataset.update({ where: { id }, data: { status: 'CHECKING' } });
+            await prisma.auditDataset.update({ where: { id }, data: { status: 'LOADING', rowsTotal: LINES, fileRows: LINES, checkedHash: 'h' } });
+            await prisma.$executeRaw`
+                INSERT INTO "AuditDatasetSalesRow" ("tenantId", "datasetId", "lineNo", "itemCode", "onDate", "quantity")
+                SELECT ${A}, ${id}, n, 'A-' || n % 50, date '2025-01-01' + n % 365, 1 FROM generate_series(1, ${LINES}::int) n`;
+            await prisma.auditDataset.update({ where: { id }, data: { status: 'FAILED', failureCode: 'DOES_NOT_ADD_UP', endedAt: new Date() } });
+            return id;
+        };
+        await filled();
+        await prisma.$executeRaw`ANALYZE "AuditDatasetSalesRow"`;
+        const id = await filled();
+        const read = await prisma.$transaction(
+            async (tx) => {
+                for (let after: number | null = 0; after !== null; ) after = await AuditDatasetRepository.clearNextLines(tx as never, { tenantId: A }, { id, kind: 'SALES_LINES' }, after);
+                const [seen] = await tx.$queryRaw<Array<{ lines: number }>>`
+                    SELECT (seq_tup_read + idx_tup_fetch)::int AS "lines" FROM pg_stat_xact_user_tables WHERE relname = 'AuditDatasetSalesRow'`;
+                return seen!.lines;
+            },
+            { timeout: 60_000 },
+        );
+        expect(await salesRows(id)).toBe(0);
+        expect(read).toBeGreaterThanOrEqual(LINES);
+        // Each line twice: to choose it and to delete it. Six steps that each read the whole would be over four times.
+        expect(read).toBeLessThan(LINES * 2.2);
     });
 
     it('stops without a word when it lost its lease or was cancelled', async () => {
@@ -568,6 +698,14 @@ describe('the loader', () => {
         const written = JSON.stringify(trail);
         for (const value of ['SECRET-CODE', 'Secret item', 'A-1"', 'sales.csv', 'Sales lines, 2025']) expect(written).not.toContain(value);
 
+        // An import that was refused, and one that failed.
+        await run(A, await queued(A), sourceOf([sale(1, { quantity: 'SECRET-CELL' }), { lineNo: 3, refusals: [{ columnNo: 2, fieldKey: 'amount', code: 'NOT_A_NUMBER', cellText: 'SECRET-TEXT' }] }]));
+        await prisma.audit.update({ where: { id: place[A]!.audit }, data: { status: 'COMPLETED' } });
+        await run(A, await queued(A), sourceOf([sale(1, { itemCode: 'SECRET-CODE' })]));
+        const ended = await prisma.auditLog.findMany({ where: { tenantId: A } });
+        expect(ended.map((r) => r.action)).toEqual(expect.arrayContaining(['AUDIT_DATASET_REFUSED', 'AUDIT_DATASET_FAILED']));
+        expect(JSON.stringify(ended)).not.toMatch(/SECRET|sales\.csv|Sales lines/);
+
         const id = await queued(A);
         const source = sourceOf([]);
         source.lines = async function* () {
@@ -577,6 +715,21 @@ describe('the loader', () => {
         const err = await run(A, id, source).catch((e: Error) => e);
         expect(String(err)).toMatch(/A dataset import stopped \(Error\)/);
         expect(JSON.stringify(err, Object.getOwnPropertyNames(err))).not.toContain('SECRET');
+    });
+
+    it('says in the slow-query log that an insert was slow, and none of its cells', async () => {
+        const warned = jest.spyOn(logger, 'warn');
+        const id = await queued(A);
+        await prisma.$transaction(async (tx) => {
+            // The insert waits for this lock, so it is slow.
+            await tx.$executeRaw`LOCK TABLE "AuditDatasetSalesRow" IN SHARE MODE`;
+            void run(A, id, sourceOf([sale(1, { itemCode: 'SECRET-CODE', itemName: 'SECRET-ITEM' })])).catch(() => undefined);
+            await tx.$executeRaw`SELECT pg_sleep(1.5)`;
+        });
+        for (let i = 0; i < 100 && (await stored(id)).status !== 'COMPLETE'; i++) await new Promise((resolve) => setTimeout(resolve, 50));
+        const slow = warned.mock.calls.filter(([said]) => said === 'slow query').map((call) => JSON.stringify(call));
+        expect(slow.some((said) => said.includes('INSERT INTO') && said.includes('AuditDatasetSalesRow'))).toBe(true);
+        expect(JSON.stringify(warned.mock.calls)).not.toContain('SECRET');
     });
 });
 

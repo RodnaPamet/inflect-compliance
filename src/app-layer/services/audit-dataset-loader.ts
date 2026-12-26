@@ -3,14 +3,14 @@
  * files: a file and, later, a connector give it the same lines, and their
  * datasets cannot be told apart.
  *
- * The source is read twice, by one loop. CHECKING reads every line, adds up and
- * hashes, and stores nothing; one bad line refuses the whole. LOADING reads
- * again and stores each batch with the cursor that says it is there. The seal
- * adds up what the table holds and compares.
+ * The source is read twice, by one loop that judges every line both times.
+ * CHECKING adds up and hashes, and stores nothing; one bad line refuses the
+ * whole. LOADING stores each batch with the cursor that says it is there. The
+ * seal adds up what the table holds and compares.
  *
  * STARTING AGAIN IS A REPLAY. A run that finds lines stored reads from the start,
- * stores nothing up to the cursor, and must reach the same hash there. It never
- * trusts a position.
+ * stores nothing up to the cursor, and must reach the same hash and the same line
+ * number there. It never trusts a position.
  *
  * NO CLIENT VALUE LEAVES IT. A database error quotes the row it refused, so an
  * error becomes its code before it is thrown again.
@@ -28,6 +28,7 @@ import {
     dayColumnOf,
     fromMillionths,
     isDatasetKind,
+    isGivenRight,
     lineProblem,
     lineValue,
     toMillionths,
@@ -75,6 +76,11 @@ export type LoadOutcome =
 
 /** The run lost its dataset. Internal: it never leaves this file. */
 class Stopped extends Error {}
+
+/** The source gave what no source may: our fault while checking, a changed source while loading. */
+class SourceError extends Error {
+    override name = 'SourceError';
+}
 
 interface Run {
     ctx: RequestContext;
@@ -139,23 +145,43 @@ async function held(run: Run, write: Parameters<typeof runInTenantContext<boolea
 
 // ─── Reading ───
 
-/** The source's lines in batches, each followed by a turn of the event loop. */
-async function* inBatches(source: DatasetSource, onRefused: (line: RefusedLine) => void): AsyncGenerator<CanonicalLine[]> {
+/**
+ * One pass over the source: its good lines in batches, its bad ones to
+ * `onRefused` in the order they come. Whatever is read counts for the lease and
+ * for the event loop's turn, so a pass that yields nothing keeps both too.
+ */
+async function* inBatches(run: Run, onRefused: (line: RefusedLine) => void): AsyncGenerator<CanonicalLine[]> {
+    const { ctx, dataset, kind, holder, source } = run;
     let batch: CanonicalLine[] = [];
     let last = 0;
+    let read = 0;
+    let renewed = Date.now();
     for await (const line of source.lines()) {
         // The line number is the table's key and the order of the hash.
-        if (!Number.isInteger(line.lineNo) || line.lineNo <= last) throw internal('A dataset source gave its lines out of order.');
+        if (!Number.isInteger(line.lineNo) || line.lineNo <= last) throw new SourceError('A dataset source gave its lines out of order.');
         last = line.lineNo;
+        read += 1;
         if ('refusals' in line) {
             onRefused(line);
-            continue;
+        } else {
+            if (!isGivenRight(kind, dataset.presentColumns, line.values)) throw new SourceError('A dataset source gave a line that is not as its kind asks.');
+            const problem = lineProblem(kind, line.values);
+            if (problem) {
+                const cellText = line.values[DATASET_KIND_SPECS[kind].columns.indexOf(problem.column)] ?? null;
+                onRefused({ lineNo: line.lineNo, refusals: [{ columnNo: null, fieldKey: problem.column, code: problem.code, cellText }] });
+            } else {
+                batch.push(line);
+            }
         }
-        batch.push(line);
         if (batch.length === DATASET_BATCH_ROWS) {
             yield batch;
             batch = [];
-            await new Promise((resolve) => setImmediate(resolve));
+        }
+        if (read % DATASET_BATCH_ROWS === 0) await new Promise((resolve) => setImmediate(resolve));
+        if (Date.now() - renewed >= DATASET_LEASE_RENEW_MS) {
+            const rowsRead = read;
+            await held(run, (db) => AuditDatasetRepository.renewLease(db, ctx, dataset.id, holder, rowsRead));
+            renewed = Date.now();
         }
     }
     if (batch.length > 0) yield batch;
@@ -178,34 +204,22 @@ async function check(run: Run): Promise<DatasetRefusedCode | null> {
         full ||= listed.length + line.refusals.length > DATASET_REFUSALS_LISTED;
         if (full) return;
         for (const { columnNo, fieldKey, code, cellText } of line.refusals) {
-            listed.push({ lineNo: line.lineNo, columnNo, fieldKey, refusalCode: code, cellText: cellText && cellText.slice(0, DATASET_CELL_TEXT_MAX) });
+            // Postgres keeps no NUL, and one in the list would stop the import for good.
+            const shown = cellText && cellText.slice(0, DATASET_CELL_TEXT_MAX).replaceAll('\u0000', '\ufffd');
+            listed.push({ lineNo: line.lineNo, columnNo, fieldKey, refusalCode: code, cellText: shown });
         }
     };
 
     const sums = new Sums(kind, dataset.presentColumns);
     let link = firstLink(dataset, kind);
-    let renewed = Date.now();
-    for await (const batch of inBatches(source, onRefused)) {
-        for (const line of batch) {
-            const problem = lineProblem(kind, line.values);
-            if (problem) {
-                const cellText = line.values[DATASET_KIND_SPECS[kind].columns.indexOf(problem.column)] ?? null;
-                onRefused({ lineNo: line.lineNo, refusals: [{ columnNo: null, fieldKey: problem.column, code: problem.code, cellText }] });
-            } else {
-                sums.add(line.values);
-            }
-        }
+    for await (const batch of inBatches(run, onRefused)) {
+        for (const line of batch) sums.add(line.values);
         link = nextLink(link, batch);
-        if (Date.now() - renewed >= DATASET_LEASE_RENEW_MS) {
-            await held(run, (db) => AuditDatasetRepository.renewChecking(db, ctx, dataset.id, holder, sums.rows + refusedRows));
-            renewed = Date.now();
-        }
     }
 
     const { roundedCells, ...leftOut } = source.seen();
     const checkedHash = link.toString('hex');
     const refuse = async (code: DatasetRefusedCode) => {
-        listed.sort((a, b) => a.lineNo - b.lineNo);
         const found = { rowsChecked: sums.rows + refusedRows, refusedRows, ...leftOut };
         await held(run, async (db) => {
             if (!(await AuditDatasetRepository.refuse(db, ctx, dataset.id, holder, code, found, listed))) return false;
@@ -236,7 +250,6 @@ class Sums {
     readonly blankCells: Record<string, number> = {};
     private readonly at = new Map<string, number>();
     private readonly present: ReadonlyArray<{ column: string; at: number; numeric: boolean }>;
-    private readonly absent: readonly number[];
     private readonly notZero = new Set<string>();
     private readonly sums = new Map<string, bigint>();
     private firstOn: string | null = null;
@@ -250,13 +263,10 @@ class Sums {
         const { columns } = DATASET_KIND_SPECS[kind];
         columns.forEach((column, i) => this.at.set(column, i));
         this.present = columns.flatMap((column, i) => (presentColumns.includes(column) ? [{ column, at: i, numeric: columnTypeOf(column) === 'numeric' }] : []));
-        this.absent = columns.flatMap((column, i) => (presentColumns.includes(column) ? [] : [i]));
         for (const { column } of this.present) this.blankCells[column] = 0;
     }
 
     add(values: readonly (string | null)[]): void {
-        // It would be stored where no page shows it, and a column that was not mapped is never stored.
-        if (this.absent.some((at) => (values[at] ?? null) !== null)) throw internal('A dataset source gave a column that was not mapped.');
         this.rows += 1;
         for (const { column, at, numeric } of this.present) {
             const value = values[at]!;
@@ -324,18 +334,30 @@ class Sums {
 // ─── The load ───
 
 async function load(run: Run): Promise<DatasetFailedCode | null> {
-    const { ctx, kind, holder, source } = run;
+    try {
+        return await storeLines(run);
+    } catch (err) {
+        // The check read this source to its end, so it is not what it was.
+        if (err instanceof SourceError) return 'SOURCE_CHANGED';
+        throw err;
+    }
+}
+
+async function storeLines(run: Run): Promise<DatasetFailedCode | null> {
+    const { ctx, kind, holder } = run;
     const dataset = await reread(run);
+    const lastStored = dataset.rowsStored > 0 ? await runInTenantContext(ctx, (db) => AuditDatasetRepository.lastLineStored(db, ctx, { id: dataset.id, kind })) : null;
     let link = firstLink(dataset, kind);
     let read = 0;
     let changed = false;
-    for await (const batch of inBatches(source, () => (changed = true))) {
+    for await (const batch of inBatches(run, () => (changed = true))) {
         link = nextLink(link, batch);
         read += batch.length;
         const chainHash = link.toString('hex');
         if (changed || read > dataset.rowsTotal) return 'SOURCE_CHANGED';
         if (read <= dataset.rowsStored) {
-            if (read === dataset.rowsStored && chainHash !== dataset.chainHash) return 'SOURCE_CHANGED';
+            // The line number is not in the hash. Another one here would put later lines among the stored ones.
+            if (read === dataset.rowsStored && (chainHash !== dataset.chainHash || batch[batch.length - 1]!.lineNo !== lastStored)) return 'SOURCE_CHANGED';
             continue;
         }
         // The batches of a source that did not change meet the cursor exactly.
@@ -359,8 +381,10 @@ async function seal(run: Run): Promise<DatasetFailedCode | null> {
         return await runInTenantContext(
             ctx,
             async (db) => {
+                // First, so that no line is added after they are added up.
+                if (!(await AuditDatasetRepository.lockForSeal(db, ctx, run.dataset.id, holder))) throw new Stopped();
                 const dataset = await AuditDatasetRepository.getForImport(db, ctx, run.dataset.id);
-                if (!dataset || dataset.status !== 'LOADING' || dataset.leaseHolder !== holder) throw new Stopped();
+                if (!dataset) throw new Stopped();
                 const stored = await AuditDatasetRepository.totalsStored(db, ctx, { id: dataset.id, kind });
                 // The audit cannot end while the dataset is being completed.
                 const audit = await AuditRepository.lockStatus(db, ctx, dataset.auditId);

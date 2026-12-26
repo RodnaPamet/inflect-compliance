@@ -5,8 +5,8 @@
  * seal and every reader derive from it.
  *
  * A canonical value is text: `-1234.5` (a point, no grouping, no zeros at the
- * end, at most 15 digits before it and 6 after), `2025-03-14`, or trimmed text
- * that is never empty. A blank is null.
+ * end, at most 15 digits before it and 6 after), `2025-03-14`, or text as
+ * `canonicalText` gives it, never empty. A blank is null.
  *
  * Pure.
  */
@@ -190,12 +190,40 @@ const AMOUNT = /^-?(?:0|[1-9]\d{0,14})(?:\.\d{0,5}[1-9])?$/;
 // Control characters, U+001E and U+001F among them, which part the cells in the hash.
 const CONTROL = /[\u0000-\u001f\u007f-\u009f]/;
 
+/** Text in its one form: `й` typed as one character and as two is one word, so the same data has one hash. */
+export function canonicalText(text: string): string {
+    return text.trim().normalize('NFC');
+}
+
+/**
+ * Whether a source gave a line as every source must: its kind's cells and no
+ * more, nothing in a column that was not mapped (`presentColumns` leaves it
+ * out), and text in its one form. If it did not, that is the source's fault and
+ * not the file's: the hash would cover what the table does not hold.
+ */
+export function isGivenRight(kind: DatasetKind, presentColumns: readonly string[], values: readonly (string | null)[]): boolean {
+    const { columns } = DATASET_KIND_SPECS[kind];
+    return (
+        values.length === columns.length &&
+        columns.every((column, i) => {
+            const value = values[i];
+            if (typeof value !== 'string') return value === null;
+            return presentColumns.includes(column) && (COLUMNS[column].type !== 'text' || value === canonicalText(value));
+        })
+    );
+}
+
 export interface LineProblem {
     column: DatasetColumn;
     code: RowRefusalCode;
 }
 
-/** The first thing wrong with a canonical line, or null. `values` are the kind's columns, in order. */
+/**
+ * The first thing wrong with a canonical line, or null. `values` are the kind's
+ * columns, in order. It does not ask whether the line's day is in the stated
+ * period: that comes with the reading of files (6b), and belongs beside this, so
+ * that every source passes it.
+ */
 export function lineProblem(kind: DatasetKind, values: readonly (string | null)[]): LineProblem | null {
     const spec = DATASET_KIND_SPECS[kind];
     for (let i = 0; i < spec.columns.length; i++) {

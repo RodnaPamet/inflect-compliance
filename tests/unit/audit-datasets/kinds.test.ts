@@ -4,7 +4,7 @@
  * gives a price instead of an amount. `tests/integration/audit-datasets.test.ts`
  * holds the values equal to Postgres's.
  */
-import { DATASET_KINDS, DATASET_KIND_SPECS, columnsFitKind, fromMillionths, lineProblem, lineValue, toMillionths, type DatasetKind } from '@/lib/audit-datasets/kinds';
+import { DATASET_KINDS, DATASET_KIND_SPECS, canonicalText, columnsFitKind, fromMillionths, isGivenRight, lineProblem, lineValue, toMillionths, type DatasetKind } from '@/lib/audit-datasets/kinds';
 import { datasetHashHeader, hashedLine } from '@/lib/audit-datasets/hash-header';
 import { arrayLiteral } from '@/app-layer/repositories/AuditDatasetRepository';
 
@@ -66,6 +66,28 @@ describe('a canonical line', () => {
         const move = { itemCode: 'A', onDate: '2025-01-01', quantity: '1' };
         expect(lineProblem('STOCK_MOVEMENTS', line('STOCK_MOVEMENTS', { ...move, flow: 'RECEIPT' }))).toEqual({ column: 'flow', code: 'MOVEMENT_TYPE_UNKNOWN' });
         expect(lineProblem('STOCK_MOVEMENTS', line('STOCK_MOVEMENTS', { ...move, flow: 'OPENING' }))).toBeNull();
+    });
+});
+
+describe('what a source must give', () => {
+    const present = ['itemCode', 'onDate', 'quantity', 'amount', 'itemName'];
+    const given = (cells: Record<string, string>) => isGivenRight('SALES_LINES', present, line('SALES_LINES', { ...SALE, ...cells }));
+
+    it('is the kind’s own cells, and none in a column that was not mapped', () => {
+        const cells = line('SALES_LINES', SALE);
+        expect(isGivenRight('SALES_LINES', present, cells)).toBe(true);
+        expect(isGivenRight('SALES_LINES', present, [...cells, null])).toBe(false);
+        expect(isGivenRight('SALES_LINES', present, cells.slice(0, -1))).toBe(false);
+        expect(given({ docNo: '7' })).toBe(false);
+    });
+
+    it('is text in its one form, so the same data has one hash', () => {
+        const [one, two] = ['Кран й', 'Кран \u0438\u0306'];
+        expect(two).not.toBe(one);
+        expect(canonicalText(` ${two}\u00a0`)).toBe(one);
+        expect(given({ itemName: one })).toBe(true);
+        for (const itemName of [two, ` ${one}`, `${one} `, '   ']) expect([itemName, given({ itemName })]).toEqual([itemName, false]);
+        expect(given({ itemCode: '  ' })).toBe(false);
     });
 });
 
