@@ -658,7 +658,9 @@ export class WorkItemTransitionRepository {
      * work at the window's end, in the record's order, at most `take`.
      * `dueDateOutcome` (`domain/pm/status/slips.ts`) counts each item once. The
      * date an item came with is not a change of it, and a row from before the
-     * dates were kept shows none (both sides are NULL).
+     * dates were kept shows none (both sides are NULL). The line that says so is
+     * the partial index `WorkItemTransition_due_date_moves`'s own, word for word:
+     * written another way, Postgres reads every row of the period instead (f6).
      */
     static async dueDateMoves(db: PrismaTx, ctx: Ctx, projectId: string, window: { from: Date; to: Date; asOf: Date }, take: number): Promise<DueDateMoveRow[]> {
         const t = ctx.tenantId;
