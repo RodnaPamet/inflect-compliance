@@ -36,6 +36,7 @@ import { buildTenantSystemJobContext, resolveMemberContext } from '@/app-layer/c
 import type { RequestContext } from '@/app-layer/types';
 import { commentMailInTx } from '@/app-layer/usecases/pm/comment-mail';
 import { createCustomField } from '@/app-layer/usecases/pm/custom-field';
+import { createCycle } from '@/app-layer/usecases/pm/cycle';
 import { attachFileInTx } from '@/app-layer/usecases/pm/file-upload';
 import { offeredIn } from '@/app-layer/usecases/pm/guest-offers';
 import { createLabel } from '@/app-layer/usecases/pm/label';
@@ -103,7 +104,7 @@ describeFn('a guest in one project', () => {
     const store = fs.mkdtempSync(path.join(os.tmpdir(), 'pm-guest-files-'));
     const clamd = new LocalClamd();
 
-    async function call(who: string, method: string, route: string, params: Record<string, string> = {}, over: { body?: unknown; query?: string; headers?: Record<string, string> } = {}) {
+    async function call(who: string, method: string, route: string, params: Record<string, string> = {}, over: { body?: unknown; bytes?: string; query?: string; headers?: Record<string, string> } = {}) {
         const userId = w.users[who]!;
         mockSession.mockResolvedValue({ userId, user: { id: userId } });
         mockSessionId.mockResolvedValue(sessions[who]!);
@@ -113,10 +114,11 @@ describeFn('a guest in one project', () => {
             method,
             headers: { 'x-request-id': randomUUID(), 'sec-fetch-site': 'same-origin', ...(over.body === undefined ? {} : { 'content-type': 'application/json' }), ...over.headers },
             ...(over.body === undefined ? {} : { body: JSON.stringify(over.body) }),
+            ...(over.bytes === undefined ? {} : { body: over.bytes }),
         });
         const res = await handler(req, { params: Promise.resolve({ tenantSlug: w.tenantId, ...params }) });
         const text = await res.text();
-        return { status: res.status, text, json: <T,>() => JSON.parse(text) as T };
+        return { status: res.status, headers: res.headers, text, json: <T,>() => JSON.parse(text) as T };
     }
 
     async function addGuest(key: string, levels: Partial<Record<keyof typeof project, PmGuestLevel>>): Promise<void> {
@@ -180,7 +182,7 @@ describeFn('a guest in one project', () => {
         },
         'DELETE work-items/[workItemId]/attachments/[attachmentId]': { params: async (o) => ({ ...onItem(o), attachmentId: await fileOn(o.item) }) },
         'POST uploads': { headers: (o) => ({ 'tus-resumable': '1.0.0', 'upload-length': '4', 'upload-metadata': `filename ${b64('plan.txt')},parent ${b64('WORK_ITEM')},workItemId ${b64(o.item)}` }) },
-        // One's own upload alone, by its id: it is found by the person and not by the project, so the level is asked as it begins and as it is attached.
+        // One's own upload alone, by its id. An upload lives a day, so the level is asked as it begins, with each part of it and as it is attached; only stopping one asks nothing.
         'PATCH uploads/[uploadId]': { params: async (o) => ({ uploadId: await uploadOf(o) }) },
         'DELETE uploads/[uploadId]': { params: async (o) => ({ uploadId: await uploadOf(o) }) },
         'POST pages/[pageId]/comments': { params: (o) => ({ pageId: o.page }), body: () => ({ body: 'Read.' }) },
@@ -192,7 +194,7 @@ describeFn('a guest in one project', () => {
         'PUT notification-preferences': { body: () => ({ rows: [{ type: 'PM_WORK_ITEM_ASSIGNED', inApp: true, email: 'OFF' }] }) },
     };
     /** By the person and not the project, see above. */
-    const THEIR_OWN = ['PATCH uploads/[uploadId]', 'DELETE uploads/[uploadId]', 'POST inbox/mark-all-read', 'PATCH inbox/[notificationId]', 'PUT notification-preferences'];
+    const THEIR_OWN = ['DELETE uploads/[uploadId]', 'POST inbox/mark-all-read', 'PATCH inbox/[notificationId]', 'PUT notification-preferences'];
     const LISTED = Object.entries(PM_GUEST_API).flatMap(([route, methods]) => Object.entries(methods).filter(([m]) => m !== 'GET').map(([method, { needs }]) => ({ name: `${method} ${route}`, method, route, needs })));
 
     beforeAll(async () => {
@@ -272,8 +274,9 @@ describeFn('a guest in one project', () => {
         const elsewhere = await on('tower', 'owner');
         for (const [route, body] of [['work-items', { projectId: project.bridge, typeId, title: 'Part', parentId: elsewhere.item }]] as const) expect((await call('contributes', 'POST', route, {}, { body })).status).toBeGreaterThanOrEqual(400);
         expect((await call('contributes', 'POST', 'work-items/[workItemId]/relations', { workItemId: id }, { body: { type: 'BLOCKS', toId: elsewhere.item } })).status).toBe(404);
-        // A goal is not theirs to name.
-        expect((await call('contributes', 'POST', 'work-items', {}, { body: { projectId: project.bridge, typeId, title: 'Aim', goalId: 'goal' } })).status).toBe(403);
+        // A goal is not theirs to name, nor is a cycle.
+        const cycle = await createCycle(owner, { teamId: w.teamId, startsOn: '2031-06-02', endsOn: '2031-06-13' } as never);
+        for (const named of [{ goalId: 'goal' }, { cycleId: cycle.id }]) expect((await call('contributes', 'POST', 'work-items', {}, { body: { projectId: project.bridge, typeId, title: 'Aim', ...named } })).status).toBe(403);
     });
 
     // ─── Who is there ───────────────────────────────────────────────────────
@@ -448,6 +451,48 @@ describeFn('a guest in one project', () => {
             await commentOf({ workItemId: o.item }, o.by);
             const [comment] = (await call(who, 'GET', 'work-items/[workItemId]/comments', { workItemId: o.item })).json<{ items: Array<{ affordances: { edit: boolean; delete: boolean } }> }>().items;
             expect([who, comment!.affordances.edit, comment!.affordances.delete]).toEqual([who, may, may]);
+        }
+    });
+
+    it('another project’s milestone is not named to whoever does not see it, on the way in or on an item', async () => {
+        const o = await on('bridge', 'contributes');
+        const { milestone } = about.tower;
+        const asked = [
+            await call('contributes', 'PUT', 'work-items/[workItemId]/milestone', { workItemId: o.item }, { body: { milestoneId: milestone } }),
+            await call('contributes', 'POST', 'work-items', {}, { body: { projectId: project.bridge, typeId, title: 'Set the bearings', milestoneId: milestone } }),
+        ];
+        const nowhere = await call('contributes', 'PUT', 'work-items/[workItemId]/milestone', { workItemId: o.item }, { body: { milestoneId: 'nowhere' } });
+        const said = (r: { status: number; text: string }) => ({ status: r.status, named: r.text.includes('tower opens') });
+        expect(asked.map(said)).toEqual([said(nowhere), said(nowhere)]);
+    });
+
+    it('a write that lost to another says of the item what reading it says', async () => {
+        const o = await on('bridge', 'contributes');
+        const cycle = await createCycle(owner, { teamId: w.teamId, startsOn: '2031-03-03', endsOn: '2031-03-14' } as never);
+        await prisma.workItem.update({ where: { id: o.item }, data: { cycleId: cycle.id } });
+        expect((await call('contributes', 'GET', 'work-items/[workItemId]', { workItemId: o.item })).text).not.toContain(cycle.id);
+        const lost = await call('contributes', 'PATCH', 'work-items/[workItemId]', { workItemId: o.item }, { body: { title: 'Pour the west deck' }, headers: { 'if-match': '"99"' } });
+        expect([lost.status, lost.text.includes('VERSION_CONFLICT'), lost.text.includes(cycle.id)]).toEqual([409, true, false]);
+    });
+
+    it('a file whose upload began in time is not attached once the level was lowered, or the project is no longer theirs', async () => {
+        const mine = { projectId: project.bridge, userId: w.users.contributes! };
+        const ends = {
+            LOWERED: () => prisma.projectMember.updateMany({ where: mine, data: { guestLevel: 'READ' } }),
+            TAKEN_OUT: () => prisma.projectMember.deleteMany({ where: mine }),
+        };
+        for (const [how, end] of Object.entries(ends)) {
+            const o = await on('bridge', 'contributes');
+            const begun = await call('contributes', 'POST', 'uploads', {}, { headers: { 'tus-resumable': '1.0.0', 'upload-length': '4', 'upload-metadata': `filename ${b64('plan.txt')},parent ${b64('WORK_ITEM')},workItemId ${b64(o.item)}` } });
+            const uploadId = begun.headers.get('location')!.split('/').pop()!;
+            await end();
+            try {
+                const sent = await call('contributes', 'PATCH', 'uploads/[uploadId]', { uploadId }, { bytes: 'plan', headers: { 'tus-resumable': '1.0.0', 'upload-offset': '0', 'content-type': 'application/offset+octet-stream' } });
+                expect({ how, status: sent.status, attached: await prisma.attachment.count({ where: { workItemId: o.item } }) }).toEqual({ how, status: 404, attached: 0 });
+            } finally {
+                await prisma.projectMember.deleteMany({ where: mine });
+                await prisma.projectMember.create({ data: { ...mine, tenantId: w.tenantId, addedById: w.users.owner!, guestLevel: 'CONTRIBUTE' } });
+            }
         }
     });
 

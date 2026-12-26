@@ -7883,6 +7883,9 @@ As built (8.4f, a guest of a project: the role, its gates and the list of what t
   refused as a write is, it was sent home, which is as much from another site, and round again. A campaign's
   refusal was written and never asked at submission. A project named the initiative it stands under, and the
   calendar the cycle of an item. All mended.
+- **What a write answers is what a read answers.** The body of a lost write (409) and of a create carry the item as
+  its reader is told it (`answeredDto`), so a guest reads no cycle's or goal's id there; naming a cycle in a new
+  item is refused as naming a goal is.
 - **For 8.4g:** inviting, with its limit; the people's page showing guests; the level's writer (`app_user` may insert and
   delete a `ProjectMember` and not update one); a guest's own first page and frame, and what they are offered to do;
   emails, bells and the digest; ending access; the MFA question; a move of an item between two projects, which says
