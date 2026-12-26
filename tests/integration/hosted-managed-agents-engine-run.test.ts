@@ -37,7 +37,8 @@
  *
  * `HOSTED_MANAGED_AGENTS_ACTIVE` through a getter on a `jest.mock` of its leaf
  * module (production has no such seam, and nothing in `src/` writes it), and
- * the plan entitlement (no plan includes hosting until the owner opens one).
+ * the plan entitlement (only ENTERPRISE includes hosting, owner decision
+ * 2026-12-26; held here so the test does not depend on the billing mode).
  */
 const mockActivation = { active: true };
 jest.mock('@/lib/agentic/managed-agents/hosted-activation', () => ({
