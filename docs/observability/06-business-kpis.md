@@ -24,7 +24,7 @@ boundaries through the SAME meter (`inflect-compliance`). The module is
 ## The catalogue (canonical reference)
 
 `BUSINESS_METRIC_NAMES` in `business-metrics.ts` is the machine-readable
-source of truth; this table is its prose mirror. 22 metrics.
+source of truth; this table is its prose mirror. 27 metrics.
 
 ### Tenant growth
 | Metric | Type | Labels |
@@ -80,6 +80,15 @@ beside the number of workspaces that hold the module.
 | `business.plan.downgraded` | Counter | `from.plan`, `to.plan` |
 | `business.plan.limit.hit` | Counter | `resource` (`control`/`risk`/`user`/`automation_rule`) |
 
+### The PM module, its last whole week
+| Metric | Type | Labels |
+|--------|------|--------|
+| `business.pm.items` | Observable Gauge | `change` (`created`/`done`) |
+| `business.pm.people.active` | Observable Gauge | — |
+| `business.pm.proposals` | Observable Gauge | `answer` (`approved`/`refused`) |
+| `business.pm.forecasts` | Observable Gauge | — |
+| `business.pm.forecasts.off.days` | Observable Gauge | — |
+
 ## Cardinality rules (load-bearing)
 
 - **`tenant.id` is NEVER a label.** Inherited from the Epic OI-3
@@ -130,6 +139,38 @@ snapshot at scrape time — so the expensive `DISTINCT` query runs every 5
 minutes regardless of how often Prometheus scrapes. Gauges are
 registered once via `startActiveUserGauges()` at scheduler/worker
 startup.
+
+## The PM module's week — precise definition
+
+The job `module-weekly-numbers` counts once a week, on Mondays at 04:45 UTC, the
+week from Monday to Sunday (UTC) that has just ended, over every workspace that
+holds the module. Where none holds it, nothing is counted and nothing reported.
+
+> - **Items created and done** as the module's own throughput counts them: work
+>   an import brought was neither created nor finished here, and an item that
+>   was opened again since is not done.
+> - **Active people** made at least one audit-logged change to a record of the
+>   module, the same meaning as DAU and MAU. A person of two workspaces is one.
+> - **Proposals** of agents that a person approved (with changes or without) or
+>   refused in the week. What an agent may do by itself is neither.
+> - **Forecasts**: for each team, "when will the next ten items be done", asked
+>   again as of every Monday of the last year from what was known then, the same
+>   replay the product shows as a forecast's own record. `business.pm.forecasts`
+>   is how many of them came true in the week; `business.pm.forecasts.off.days`
+>   is the middle one of how many days those were off, early or late. No value
+>   where none came true. The forecasts people looked at are not recorded.
+
+The numbers are of the whole deployment. No workspace is a label, and neither the
+metrics nor the job's log line names a workspace, a team or a person. A workspace
+that could not be read is left out and counted in the job's `failed`; a warning in
+the log names it by its id.
+
+**Reading them.** The gauges report for one day after the count and then stop, so
+each week leaves one mark. A panel asks for the last mark of six days,
+`max by (change) (last_over_time(business_pm_items[6d]))`: the number stands from
+Monday to Monday, also when the worker was replaced in between, and two weeks are
+never added up. The units are annotations (`{item}`), so these names carry no
+`_ratio`.
 
 ## How to add a new business metric (in this order)
 
