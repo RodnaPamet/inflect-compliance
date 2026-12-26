@@ -301,8 +301,10 @@ describe('item text, written', () => {
 describe('the comments panel', () => {
     it('opens the editor when asked, posts its document and closes it', async () => {
         mockReads['/pm/work-items/w-1/comments'] = { items: [], pageInfo: { hasNextPage: false } };
+        // `@` offers the people of the item's project (8.4d), whom the page asks for where its configuration does not call the project open.
+        mockReads['/pm/members?projectId=p-1'] = [{ id: 'u-ana', name: 'Ana Petrova', email: 'ana@example.test', image: null }];
         fetchMock.mockResolvedValue({ ok: true, status: 201, text: async () => '{}' });
-        render(inModule(<CommentsPanel item={{ id: 'w-1', assigneeId: null, stateCategory: 'STARTED' }} canComment answer={{ commentId: null, onMark: jest.fn() }} />));
+        render(inModule(<CommentsPanel item={{ id: 'w-1', projectId: 'p-1', assigneeId: null, stateCategory: 'STARTED' }} canComment answer={{ commentId: null, onMark: jest.fn() }} />));
         expect(screen.queryByRole('textbox')).toBeNull();
         const post = document.getElementById('comment-post-w-1') as HTMLButtonElement;
         expect(post).toBeDisabled();

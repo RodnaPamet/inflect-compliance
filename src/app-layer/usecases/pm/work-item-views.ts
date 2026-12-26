@@ -56,7 +56,7 @@ export async function getPmWorkItemViewConfig(ctx: RequestContext, opts: { proje
         // A16c: the goals and initiatives a picker and the filters name ([] without `pm_goals.view`).
         const { goals, initiatives } = await viewGoalsInTx(db, ctx);
         return {
-            projects: projects.map((p) => ({ id: p.id, teamId: p.teamId, name: p.name, keyPrefix: p.keyPrefix, archived: p.archivedAt !== null, dueDate: dateOnly(p.dueDate), ...(p.isSample ? { sample: true as const } : {}) })),
+            projects: projects.map((p) => ({ id: p.id, teamId: p.teamId, name: p.name, keyPrefix: p.keyPrefix, archived: p.archivedAt !== null, dueDate: dateOnly(p.dueDate), ...(p.isSample ? { sample: true as const } : {}), ...(p.isPrivate ? { isPrivate: true as const } : {}) })),
             teams: teams.map((t) => ({ id: t.id, name: t.name, estimateUnit: t.estimateUnit })),
             states: states.map((s) => ({ id: s.id, teamId: s.teamId, name: s.name, category: s.category, isDefault: s.isDefault })),
             types: types.map((t) => ({ id: t.id, name: t.name, icon: t.icon, color: t.color })),
@@ -80,14 +80,18 @@ export async function getPmWorkItemViewConfig(ctx: RequestContext, opts: { proje
 
 /**
  * The members a picker offers: the ACTIVE members who see the project the picker is
- * in (8.4a; a 404 when the reader does not), or with none named, those holding a role
+ * in, or every one of several (8.4a; a 404 when the reader does not), or with none named, those holding a role
  * in the module that sees its projects.
  */
-export async function listPmMembers(ctx: RequestContext, { projectId }: { projectId?: string } = {}): Promise<Member[]> {
+export async function listPmMembers(ctx: RequestContext, { projectId: of }: { projectId?: readonly string[] } = {}): Promise<Member[]> {
     await assertCanReadWorkItems(ctx);
     return runInPmReadContext(ctx, async (db) => {
-        if (projectId !== undefined && !(await ProjectRepository.getVisible(db, ctx, await visibleProjects(ctx, db), projectId))) throw notFound('Project not found');
-        return PmMemberRepository.listNameable(db, ctx, projectId ?? null);
+        const v = await visibleProjects(ctx, db);
+        for (const id of of ?? []) {
+            // guardrail-allow: n+1 — the few private projects of one choice (`PEOPLE_OF_MANY_MAX`).
+            if (!(await ProjectRepository.getVisible(db, ctx, v, id))) throw notFound('Project not found');
+        }
+        return PmMemberRepository.listNameable(db, ctx, of ?? null);
     });
 }
 

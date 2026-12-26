@@ -75,6 +75,18 @@ describe("the pack's PDF in the side panel", () => {
         expect(p.queryByRole('button', { name: /Remove/ })).toBeNull();
     });
 
+    it.each([
+        ['en', 'Pack as a PDF', 'The last PDF is not shown', 'Make PDF'],
+        ['bg', 'Комплектът като PDF', 'Последният PDF файл не се показва', 'Създаване на PDF'],
+    ] as const)('says why the last one is not shown, and offers a new one (%s)', async (locale, name, words, make) => {
+        mockLocale = locale;
+        answer = { pdf: null, withheld: true, stale: false, viewer: { request: true } };
+        open();
+        const p = await panel(name);
+        expect(p.getByRole('status')).toHaveTextContent(words);
+        expect(p.getByRole('button', { name: make })).toBeEnabled();
+    });
+
     it('says when none came', async () => {
         jest.useFakeTimers();
         open();

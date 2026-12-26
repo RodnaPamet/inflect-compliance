@@ -17,6 +17,7 @@ import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 
 import { ForecastSection } from '@/components/pm/analytics/forecast';
+import { ProjectName } from '@/components/pm/projects/access/PrivateMark';
 import { WorkItemsView } from '@/components/pm/work-items/WorkItemsView';
 import { Button } from '@/components/ui/button';
 import { formatDate } from '@inflect/ui/lib/format-date';
@@ -85,7 +86,7 @@ export function MilestoneView({
     forecast = false,
     back,
 }: {
-    project: { id: string; teamId: string; name: string; keyPrefix: string; archived: boolean };
+    project: { id: string; teamId: string; name: string; keyPrefix: string; isPrivate?: boolean; archived: boolean };
     initialMilestone: MilestoneData;
     affordances: MilestoneAffordances;
     savedViews: SavedViewAffordances | null;
@@ -104,7 +105,7 @@ export function MilestoneView({
         <WorkItemsView
             scope={{ projectId: project.id, teamId: project.teamId, milestoneId: milestone.id }}
             title={milestone.name}
-            description={tView('subtitle', { project: project.name })}
+            description={<ProjectName isPrivate={project.isPrivate}>{tView('subtitle', { project: project.name })}</ProjectName>}
             viewKey={`milestone:${milestone.id}`}
             back={back}
             savedViews={savedViews}
