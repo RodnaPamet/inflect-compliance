@@ -275,16 +275,19 @@ export async function createCycle(ctx: RequestContext, input: CreateCycleInput):
     const on = cycleToday();
     if (endsOn.getTime() < on.getTime()) throw badRequest('A new cycle must end today or later.');
     const name = cleanName(input.name);
-    return runInPmContext(ctx, async (db) => {
-        await CycleRepository.lockTeamCycles(db, input.teamId);
-        const team = await TeamRepository.getById(db, ctx, input.teamId);
-        if (!team) throw notFound('Team not found');
-        await assertNoOverlap(db, ctx, team.id, startsOn, endsOn);
-        const number = await CycleRepository.nextNumber(db, ctx, team.id);
-        const cycle = await CycleRepository.create(db, ctx, { teamId: team.id, number, name, startsOn, endsOn, fromSchedule: false });
-        await auditCycle(db, ctx, 'CYCLE_CREATED', cycle, 'created', { fromSchedule: false });
-        return toCycleData(cycle, on, undefined);
-    });
+    return runInPmContext(ctx, async (db) => toCycleData(await createCycleInTx(db, ctx, { teamId: input.teamId, name, startsOn, endsOn }), on, undefined));
+}
+
+/** The cycle in a caller's transaction, which checked its span and its end: a person's own, and the sample project's (8.2). */
+export async function createCycleInTx(db: PrismaTx, ctx: RequestContext, input: { teamId: string; name: string | null; startsOn: Date; endsOn: Date }): Promise<CycleRow> {
+    await CycleRepository.lockTeamCycles(db, input.teamId);
+    const team = await TeamRepository.getById(db, ctx, input.teamId);
+    if (!team) throw notFound('Team not found');
+    await assertNoOverlap(db, ctx, team.id, input.startsOn, input.endsOn);
+    const number = await CycleRepository.nextNumber(db, ctx, team.id);
+    const cycle = await CycleRepository.create(db, ctx, { ...input, teamId: team.id, number, fromSchedule: false });
+    await auditCycle(db, ctx, 'CYCLE_CREATED', cycle, 'created', { fromSchedule: false });
+    return cycle;
 }
 
 /**

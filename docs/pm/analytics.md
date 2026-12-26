@@ -63,4 +63,8 @@ All ask `pm_analytics.view`. The keys are `view`, `share` and `people`: Owners a
 - **Where**: a section on a cycle, a goal and an initiative, one line on a project and a milestone, and the Forecast button of the list for its current filters.
 - **Calibration**: `tests/pm-perf/forecast-calibration.test.ts` replays every project of the seeded workspace and holds the 85 % date to between 80 and 90 % of the time. That data is made up; it says nothing about a real workspace's.
 
+## The operator's weekly numbers
+
+Once a week the deployment counts how much the module was used, over every workspace that holds it: items created and done, active people, agents' proposals approved and refused, and how far forecasts were off, by the same replay as "How forecasts held here", for each team's next ten items. They are numbers on the operator's metrics and name no workspace, team or person; nothing is stored and nothing leaves the deployment. What each means is in [06-business-kpis.md](../observability/06-business-kpis.md), "The PM module's week". The code is `usecases/pm/weekly-numbers.ts`, run by the job `module-weekly-numbers`.
+
 The tests are `tests/integration/pm-analytics.test.ts`, `pm-analytics-record.test.ts`, `pm-analytics-waiting.test.ts`, `pm-dashboards.test.ts` and `pm-forecast.test.ts`, with the pure rules in `tests/unit/pm/analytics-*.test.ts` and `tests/unit/pm/forecast/`.

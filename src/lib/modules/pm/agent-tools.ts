@@ -29,7 +29,7 @@
  * `PM_PERSON_TOOLS` at the end is no agent's (6.4e): the analytics, the text of
  * a page, why something is late (7.5a) and a list shown to the person (7.3), for
  * a person who asks the in-product assistant. Who that is, is
- * decided in one place, `src/lib/mcp/person-tools.ts`.
+ * decided in one place, `src/lib/modules/person-tools.ts`.
  */
 import { z } from 'zod';
 
@@ -409,7 +409,7 @@ export const PM_AGENT_TOOLS: ReadonlyArray<McpReadTool<unknown>> = [
 
 // ─── For a person alone (6.4e) ────────────────────────────────────────────
 
-/** The scopes of the last seven. No API key can be given one (`src/lib/mcp/person-tools.ts`). */
+/** The scopes of the last seven. No API key can be given one (`src/lib/modules/person-tools.ts`). */
 const ANALYTICS = { resource: 'pm_analytics', action: 'read' } as const;
 const CYCLES = { resource: 'pm_cycles', action: 'read' } as const;
 const PAGES = { resource: 'pm_pages', action: 'read' } as const;

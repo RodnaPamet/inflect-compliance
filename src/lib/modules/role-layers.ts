@@ -19,6 +19,7 @@ import type { GrantedModuleId } from '@/lib/modules/gate';
 import { PM_API_KEY_SCOPE_KEYS, PM_KEY_API_ROOT } from '@/lib/modules/pm/contract/api-keys';
 import {
     PM_ASSIGNABLE_MODULE_ROLES,
+    PM_GROUP_MODULE_ROLES,
     PM_MODULE_ROLES,
     PM_PERMISSION_SCHEMA,
     PM_SYSTEM_MODULE_ROLE,
@@ -37,6 +38,8 @@ export interface ModuleRoleLayer {
      * 820) is left out.
      */
     readonly assignableRoles: readonly string[];
+    /** The roles a directory group may give, most senior first; never the module's owner. */
+    readonly groupRoles: readonly string[];
     /** The permission domains the layer decides, with their actions. */
     readonly schema: Readonly<Record<string, readonly string[]>>;
     /** The layer's domains as a role holds them; `null` is no module role (every key false). */
@@ -66,6 +69,7 @@ export const PM_ROLE_LAYER: ModuleRoleLayer = {
     module: 'PM',
     roles: PM_MODULE_ROLES,
     assignableRoles: PM_ASSIGNABLE_MODULE_ROLES,
+    groupRoles: PM_GROUP_MODULE_ROLES,
     schema: PM_PERMISSION_SCHEMA,
     permissionsForRole: (role) =>
         pmPermissionsForRole(role === null || !(PM_MODULE_ROLES as readonly string[]).includes(role) ? null : (role as PmModuleRole)) as unknown as Record<string, Record<string, boolean>>,

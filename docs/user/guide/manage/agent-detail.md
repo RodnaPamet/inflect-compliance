@@ -73,7 +73,7 @@ On **{{ui:admin.agentDetail.tabOverview}}**, under **{{ui:admin.agentDetail.over
 
 On **{{ui:admin.agentDetail.tabOverview}}**, under **{{ui:admin.agentDetail.overview.tokens.heading}}**, choose **{{ui:agents.register.budget.useSet}}**, enter how many tokens its runs may use in a calendar month (UTC), and click **{{ui:admin.agentDetail.overview.tokens.save}}**. **{{ui:agents.register.budget.useNone}}** removes it. {{ui:admin.agentDetail.overview.tokens.zero}} The budget holds for every run of the agent, whoever or whatever starts it, beside the workspace's own budget on the [{{ui:agents.register.title}}](agents.md).
 
-{{ui:admin.agentDetail.overview.tokens.hint}} So a run can be refused before the budget is spent, while other runs are still open. {{ui:admin.agentDetail.overview.tokens.elsewhere}} A retired agent's budget no longer changes.
+A run sets its own token limit aside until it ends, so a budget is 0 or at least that limit. A new budget decides whether the next run starts, and a run at work goes on. So a run can be refused before the budget is spent, while other runs are still open. {{ui:admin.agentDetail.overview.tokens.elsewhere}} A retired agent's budget no longer changes.
 
 ### Stop it at once
 

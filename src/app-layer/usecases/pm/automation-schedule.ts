@@ -26,6 +26,7 @@
  */
 import { dateFire, datesFiringBy, latestMissedFire, nextRecurringFire, type ScheduleCalendar } from '@/app-layer/domain/pm/automation-schedule';
 import { epochDayToDate, todayIn, type EpochDay } from '@/app-layer/domain/pm/schedule/calendar';
+import { openProjects } from '@/app-layer/policies/pm/project-visibility';
 import { AutomationExecutionRepository, AutomationUsageRepository } from '@/app-layer/repositories/pm/AutomationExecutionRepository';
 import { AutomationRuleRepository, type EngineRule } from '@/app-layer/repositories/pm/AutomationRuleRepository';
 import { CycleRepository } from '@/app-layer/repositories/pm/CycleRepository';
@@ -157,9 +158,11 @@ async function firesOf(db: PrismaTx, ctx: RequestContext, rule: EngineRule, toda
     const days = datesFiringBy(today, offsetDays);
     const window = { from: epochDayToDate(days.from), to: epochDayToDate(days.to) };
     const take = DATE_FIRES_PER_RULE + 1;
+    // A project's rule is about it alone, private or not; the workspace's is about the projects everybody sees (8.4b).
+    const about = async () => (rule.projectId ? { kind: 'GRANTED' as const, projectIds: [rule.projectId] } : openProjects(db, ctx.tenantId));
     switch (rule.triggerEvent as DateTriggerName) {
         case 'WORK_ITEM_DUE': {
-            const items = await WorkItemRepository.dueForAutomation(db, ctx, window, rule.projectId, take);
+            const items = await WorkItemRepository.dueForAutomation(db, ctx, window, await about(), take);
             return items.map(({ id, projectId, teamId, version, dueDate }) => {
                 const { stableKey, data: when } = dateFire(id, dueDate!, offsetDays);
                 const data = { projectId, teamId, version, ...when };
@@ -167,7 +170,7 @@ async function firesOf(db: PrismaTx, ctx: RequestContext, rule: EngineRule, toda
             });
         }
         case 'MILESTONE_DUE': {
-            const milestones = await MilestoneRepository.dueForAutomation(db, ctx, window, rule.projectId, take);
+            const milestones = await MilestoneRepository.dueForAutomation(db, ctx, window, await about(), take);
             return milestones.map(({ id, projectId, dueDate }) => {
                 const { stableKey, data: when } = dateFire(id, dueDate!, offsetDays);
                 const data = { projectId, ...when };

@@ -61,7 +61,7 @@ import { recordEntraRoleSync } from '@/lib/observability/metrics';
 import { resolveRoleFromGroups } from './entra-role-mapping';
 import { customRoleCarriageRefusal, mayCarryCustomRole } from '@/lib/roles';
 import { parseEntraConfig } from '@/app-layer/schemas/entra-provider.schemas';
-import { emailDomainAllowed } from './entra-gate-scope';
+import { emailDomainAllowed, isConfiguredDirectory } from './entra-gate-scope';
 
 export interface EntraRoleSyncResult {
     /** The role the active-tenant membership should carry after sync (or null). */
@@ -91,11 +91,6 @@ export interface EntraSyncDb {
         } | null>;
         update: (args: unknown) => Promise<unknown>;
     };
-}
-
-/** Whether a sign-in's directory is the workspace's configured one. GUIDs compare case-insensitively. */
-function isConfiguredDirectory(signInDirectoryId: string | null, configured: string | undefined): boolean {
-    return Boolean(signInDirectoryId && configured && signInDirectoryId.toLowerCase() === configured.toLowerCase());
 }
 
 /**

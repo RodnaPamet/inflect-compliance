@@ -4,11 +4,15 @@
  * licensor): the collaboration server's store path.
  *
  *   1. Only `PageContentRepository` (the store) and `PageRepository` (a
- *      page's create, which writes the row empty) name `PageContent` in SQL
+ *      page's create, which writes the row empty, or with the sample project's
+ *      built-in body, 8.2) name `PageContent` in SQL
  *      or use its Prisma delegate under `src/` (the scale seed writes its own
  *      database's rows in bulk).
  *   2. `PageRepository` only creates the row (`pageContent.create`), never
- *      updates, upserts or deletes it.
+ *      updates, upserts or deletes it. The body a create may start with is
+ *      made in one place, `samplePageBody`, for one usecase, the sample
+ *      project's; and the function that writes it writes the page's search
+ *      vector and the items it names too, as a store does.
  *   3. `PageContentRepository.store` is called by one function a page kind,
  *      `storePageContent` (`src/app-layer/usecases/pm/page-content-store.ts`)
  *      for a text page and `storeCanvasContent` (`canvas-content-store.ts`, A29a)
@@ -113,8 +117,23 @@ describe("a page's content: one writer", () => {
         expect(tableTouchers(SOURCES)).toEqual([]);
     });
 
-    it('a page create writes the row empty and nothing else', () => {
+    it('a page create writes the row and nothing else', () => {
         expect(creatorWrites(SOURCES)).toEqual([]);
+    });
+
+    it("only the sample project's page starts with a body, and its search vector and item links are written with it", () => {
+        const sample = 'src/app-layer/usecases/pm/sample-project.ts#makeSample';
+        expect(callers(SOURCES, /(^|\.)samplePageBody$/, 'samplePageBody')).toEqual([sample]);
+        expect(callers(SOURCES, /(^|\.)createSamplePageInTx$/, 'createSamplePageInTx')).toEqual([sample]);
+        const page = 'src/app-layer/usecases/pm/page.ts';
+        // One function writes a page's rows, for the two that make one; one of them alone hands it a body.
+        expect(callers(SOURCES, /PageRepository\.create$/, 'PageRepository')).toEqual([`${page}#insertPageInTx`]);
+        expect(callers(SOURCES, /(^|\.)insertPageInTx$/, 'insertPageInTx')).toEqual([`${page}#createPage`, `${page}#createSamplePageInTx`]);
+        const withBody = SOURCES.filter((s) => s.rel === page).flatMap((s) => [...s.text.matchAll(/insertPageInTx\(db, ctx, \{[^;]*\}, body\)/g)]);
+        expect(withBody).toHaveLength(1);
+        for (const beside of [/PageSearchVectorRepository\.replaceForSource$/, /PageItemMentionRepository\.replaceForPage$/]) {
+            expect(callers(SOURCES, beside, 'Repository')).toContain(`${page}#createSamplePageInTx`);
+        }
     });
 
     it('only the store path of each page kind stores, and only the collaboration server calls it', () => {

@@ -144,7 +144,7 @@ Analytics page, the progress of a cycle, a forecast, the search and the text of
 written pages, why a work item or a milestone is late, and a list of work items
 shown to the person). They are ordinary read tools, with the same funnel, the same
 permission keys as the pages and the same guards. One function,
-`mayUsePersonTools` in `src/lib/mcp/person-tools.ts`, says whose they are: the
+`mayUsePersonTools` in `src/lib/modules/person-tools.ts`, says whose they are: the
 assistant's own call, for a person. An API key, a registered agent, a run, a
 schedule and `/api/mcp` are neither offered them nor can call them, and no scope
 opens one. The module's rules name each only to a person who holds its key. What

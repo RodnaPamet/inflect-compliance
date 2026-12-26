@@ -84,7 +84,7 @@ import {
     type MintedToken,
     systemClock,
 } from './token-exchange';
-import { mayUsePersonTools } from './person-tools';
+import { mayUsePersonTools } from '@/lib/modules/person-tools';
 import { isKnownMcpTool, MCP_MODULE_PERSON_TOOL_NAMES, MCP_TOOL_NAMES } from './tool-catalogue';
 import { parseExternalToolName } from './external-tool-name';
 import { admitsMcpEndpoint } from './endpoint-scope';

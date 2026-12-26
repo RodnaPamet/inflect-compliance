@@ -10,6 +10,7 @@ import { parseCidr } from "@/lib/security/cidr";
 import { createEnv } from '@t3-oss/env-nextjs';
 import { z } from 'zod';
 import { DEV_FALLBACK_DATA_ENCRYPTION_KEY, isPlaceholderEncryptionKey } from '@/lib/security/encryption-constants';
+import { isFeedbackAddress } from '@/lib/security/feedback-form-address';
 import { checkProductionPmCalendarSync } from '@/lib/security/startup-pm-calendar-sync-check';
 import { checkProductionPmSlack } from '@/lib/security/startup-pm-slack-check';
 import { checkProductionPmFiles } from '@/lib/security/startup-pm-files-check';
@@ -1140,6 +1141,12 @@ export const env = createEnv({
         // neither is there. The job it queues is new, so it is opened only once
         // this release runs in every container (`docs/deployment.md`).
         PM_WORKSPACE_EXPORT: z.enum(['0', '1']).optional(),
+        // The address "Send feedback" opens in the PM module (Islestone module
+        // 9.1): a public form, the operator's own or another's. Unset, there is no
+        // button. A link in the person's browser: this deployment calls it never
+        // and adds nothing to it, so an address that carries a query, a fragment
+        // or an account is refused (`src/lib/security/feedback-form-address.ts`).
+        PM_FEEDBACK_FORM_URL: emptyToUndefined(z.string().refine(isFeedbackAddress, 'PM_FEEDBACK_FORM_URL must be an https address with no account, query or fragment').optional()),
         // The deployment's ceilings: a workspace may lower its own limits,
         // never raise them past these. Unset: 100 MB a file (clamd's own
         // stream limit, so never set it higher than that) and 10 GB a workspace.
@@ -1377,6 +1384,7 @@ export const env = createEnv({
         PM_KNOWLEDGE: process.env.PM_KNOWLEDGE,
         PM_STATUS_REPORT_SENDING: process.env.PM_STATUS_REPORT_SENDING,
         PM_WORKSPACE_EXPORT: process.env.PM_WORKSPACE_EXPORT,
+        PM_FEEDBACK_FORM_URL: process.env.PM_FEEDBACK_FORM_URL,
         PM_FILE_MAX_BYTES: process.env.PM_FILE_MAX_BYTES,
         PM_FILE_WORKSPACE_MAX_BYTES: process.env.PM_FILE_WORKSPACE_MAX_BYTES,
         NVD_API_KEY: process.env.NVD_API_KEY,

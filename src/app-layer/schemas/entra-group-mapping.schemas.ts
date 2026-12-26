@@ -10,6 +10,8 @@
  */
 import { z } from 'zod';
 
+import { PM_GROUP_MODULE_ROLES } from '@/lib/modules/pm/contract/roles';
+
 /**
  * The roles an Entra group may map to: every Role except OWNER.
  *
@@ -24,12 +26,19 @@ import { z } from 'zod';
 export const ENTRA_MAPPABLE_ROLES = ['ADMIN', 'EDITOR', 'READER', 'AUDITOR', 'AI_ADMIN'] as const;
 export type EntraMappableRole = (typeof ENTRA_MAPPABLE_ROLES)[number];
 
+/**
+ * The role the group also gives in the PM module (Islestone, part 8.3b), or null
+ * for none. Never the module's OWNER, which a person gives, and never GUEST.
+ */
+const pmRole = z.enum(PM_GROUP_MODULE_ROLES).nullable();
+
 export const EntraGroupMappingCreateSchema = z.object({
     /** Entra security-group object id (GUID). */
     aadGroupId: z.string().uuid(),
     /** Cached Graph display name — admin-UI cosmetics only. */
     aadGroupName: z.string().trim().min(1).max(256).optional(),
     role: z.enum(ENTRA_MAPPABLE_ROLES),
+    pmRole: pmRole.default(null),
     /** Higher wins when a user matches several mappings. */
     priority: z.number().int().min(0).max(1000).default(0),
 });
@@ -38,11 +47,14 @@ export const EntraGroupMappingUpdateSchema = z
     .object({
         aadGroupName: z.string().trim().min(1).max(256).optional(),
         role: z.enum(ENTRA_MAPPABLE_ROLES).optional(),
+        pmRole: pmRole.optional(),
         priority: z.number().int().min(0).max(1000).optional(),
     })
-    .refine((v) => v.role !== undefined || v.priority !== undefined || v.aadGroupName !== undefined, {
-        message: 'At least one field must be provided',
-    });
+    .refine(
+        (v) =>
+            v.role !== undefined || v.pmRole !== undefined || v.priority !== undefined || v.aadGroupName !== undefined,
+        { message: 'At least one field must be provided' },
+    );
 
 export type EntraGroupMappingCreate = z.infer<typeof EntraGroupMappingCreateSchema>;
 export type EntraGroupMappingUpdate = z.infer<typeof EntraGroupMappingUpdateSchema>;

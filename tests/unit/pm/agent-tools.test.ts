@@ -39,7 +39,7 @@ jest.mock('@/app-layer/usecases/pm/work-item', () => ({ listWorkItems: (...a: un
 
 import { agentMayHoldModuleScope } from '@/lib/auth/api-key-modules';
 import { toValibotInputSchema } from '@/lib/agentic/flue/json-schema-to-valibot';
-import { mayUsePersonTools } from '@/lib/mcp/person-tools';
+import { mayUsePersonTools } from '@/lib/modules/person-tools';
 import { MCP_MODULE_PERSON_TOOL_NAMES, MCP_MODULE_READ_TOOL_NAMES, MCP_OWN_RECORD_TOOL_NAMES, MCP_TOOL_KEY_SCOPE, mcpToolCapabilityClass, moduleOfMcpTool } from '@/lib/mcp/tool-catalogue';
 import { PM_AGENT_TOOLS, PM_PERSON_TOOLS } from '@/lib/modules/pm/agent-tools';
 import { DELEGATE_KEY_SCOPE, DELEGATE_TOOL_NAMES } from '@/lib/pm/delegate/types';

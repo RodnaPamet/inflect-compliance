@@ -105,6 +105,21 @@ describe('the hub', () => {
         expect(notices(other)).toEqual([]);
     });
 
+    it('names no project the stream does not see, and none the tab has no use for (8.4b)', () => {
+        const all = attach('t1', holder('u1'));
+        const some = attach('t1', { viewer: { ...holder('u2').viewer, visibility: { kind: 'GRANTED', projectIds: ['p1'] } } });
+        const moved = (projectId: string, fromProjectId: string): ChangeNotice => ({ kind: 'workItem', op: 'upsert', id: 'w1', projectId, fromProjectId, version: 2 });
+        for (const n of [moved('p1', 'p2'), moved('p2', 'p1'), moved('p2', 'p3')]) onNotice!('t1', n);
+        expect(notices(all)).toEqual([moved('p1', 'p2'), moved('p2', 'p1'), moved('p2', 'p3')]);
+        // Moved in or out: the row of the project they see is read again either way.
+        const seen = { kind: 'workItem', op: 'upsert', id: 'w1', projectId: 'p1', version: 2 };
+        expect(notices(some)).toEqual([seen, seen]);
+        onNotice!('t1', { kind: 'page', op: 'comments', pageId: 'pg', projectId: 'p1' });
+        onNotice!('t1', { kind: 'savedView', op: 'upsert', id: 'v', projectId: 'p1' });
+        onNotice!('t1', { kind: 'page', op: 'comments', pageId: 'pg-2', projectId: 'p2' });
+        expect(notices(some).slice(2)).toEqual([{ kind: 'page', op: 'comments', pageId: 'pg' }, { kind: 'savedView', op: 'upsert', id: 'v' }]);
+    });
+
     it('an `access` notice ends that person\'s streams with `access`, and nobody else\'s', () => {
         const mine = attach('t1', holder('u1'));
         const mine2 = attach('t1', holder('u1'));

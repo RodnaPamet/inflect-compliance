@@ -25,6 +25,7 @@ export const CANARY_RECORDS: Readonly<Record<string, RowsOf>> = {
     Project: (id) => ({ id }),
     ProjectKeyPrefix: ofProject,
     ProjectKeySequence: ofProject,
+    ProjectMember: ofProject,
     // Work
     WorkItem: ofProject,
     WorkItemKeyAlias: ofProject,
@@ -133,6 +134,7 @@ export const OF_NO_PROJECT: Readonly<Record<string, string>> = {
     TimeOff: "A person's.",
     MemberCapacity: "A person's.",
     PmNotificationPreference: "A person's.",
+    FirstStepsEnd: "A person's.",
     CalendarConnection: "A person's.",
     ChatConnection: "The workspace's.",
     ChatChannel: "The workspace's.",

@@ -23,6 +23,7 @@ export const MODELS_LEFT_OUT: Readonly<Record<string, string>> = {
 
     // One person's own, which nobody else reads in the module either.
     PmNotificationPreference: "A person's own choice of notifications.",
+    FirstStepsEnd: "That a person closed the first steps on their own My Work, or did them all.",
     PageWatcher: 'Who follows a page: a personal choice about notifications. Who follows an item is in `items`, because the item shows it.',
 
     // Queues, retries and bookkeeping: empty or meaningless outside a running installation.
@@ -131,6 +132,7 @@ export const COLUMNS_LEFT_OUT: Readonly<Record<string, Readonly<Record<string, s
         createdAt: ORDER,
         updatedAt: SAVES,
     },
+    ProjectMember: { projectId: PARENT, addedById: 'Who put a person in the project is in the audit trail.', createdAt: ORDER },
     RecipientListMember: { listId: PARENT, addedById: 'Who put a person on the list is in the audit trail.', createdAt: ORDER },
     StatusReport: { version: SAVES, updatedAt: SAVES },
     StatusReportDefinition: { autoDraftedTo: 'How far the schedule has got.', version: SAVES },

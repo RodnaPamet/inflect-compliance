@@ -6284,7 +6284,11 @@
         "addMapping": "Add mapping",
         "errInvalid": "Couldn't add the mapping: check the fields and try again.",
         "errAddFailed": "Couldn't add the mapping.",
-        "loadFailed": "Couldn't load the group mappings. Reload the page to try again."
+        "loadFailed": "Couldn't load the group mappings. Reload the page to try again.",
+        "moduleRoleRule": "A group can also give a role in {module}. Of a person's groups that give one, the highest priority decides, and at the same priority the role that may do more. Somebody whose groups no longer give one has the default for their workspace role again, from their next sign-in. A role given by hand on the Members & Roles page stands until it is set back to the default there. No group gives or takes the Owner role.",
+        "moduleRoleNone": "No role",
+        "moduleRoleAria": "{module} role given by {name}",
+        "errModuleRole": "The {module} role of this mapping could not be changed."
       },
       "signInApp": {
         "consent": "People sign in with Microsoft through Inflect's Microsoft app, not one you create. The first time someone from your directory signs in, Microsoft asks for consent. An administrator of your directory can grant it for everyone in advance, in the Entra admin center under Enterprise applications.",
@@ -22184,6 +22188,7 @@
       "MEMBER_LINE_OF_DEFENCE_CHANGED": "Member line of defence changed",
       "MEMBER_REMOVED": "Member removed",
       "WORK_ITEMS_UNASSIGNED_ON_MEMBER_REMOVAL": "Work items unassigned on member removal",
+      "PROJECT_MEMBERS_REMOVED_ON_MEMBER_REMOVAL": "Taken out of projects on member removal",
       "MEMBER_ROLE_CHANGED": "Member role changed",
       "MFA_CHALLENGE_FAILED": "MFA challenge failed",
       "MFA_CHALLENGE_PASSED": "MFA challenge passed",
@@ -23285,6 +23290,7 @@
       "finding_asset": "Finding asset",
       "finding_evidence": "Finding evidence",
       "finding_risk": "Finding risk",
+      "first_steps_end": "First steps",
       "framework": "Framework",
       "framework_mapping": "Framework mapping",
       "framework_pack": "Framework pack",
@@ -23582,6 +23588,7 @@
       "team": "Team",
       "workflow_state": "Workflow state",
       "project": "Project",
+      "project_member": "Person in a project",
       "project_key_prefix": "Project key prefix",
       "project_key_sequence": "Project key sequence",
       "work_item_type": "Work item type",
@@ -35374,6 +35381,70 @@
         "description": "Projects, work items and the work around them.",
         "empty": "Your work, your projects and your team's board will appear here as Islestone is set up."
       },
+      "feedback": {
+        "open": "Send feedback",
+        "title": "Send feedback",
+        "description": "A form opens in a new tab. It goes to the people who run this service.",
+        "onlyYourWords": "They get only what you write there. We do not add your name, your email, your workspace or the page you are on.",
+        "answer": "Leave your email in the form only if you want an answer.",
+        "confidential": "Leave out anything that should stay inside your organization.",
+        "cancel": "Cancel",
+        "openForm": "Open the form",
+        "opensInNewTab": "(opens in a new tab)"
+      },
+      "firstSteps": {
+        "title": "First steps",
+        "description": "What a new workspace usually needs first. A step is ticked off once the thing is there, whoever made it.",
+        "progress": "{done} of {total}",
+        "done": "(done)",
+        "close": "Don’t show again",
+        "closeLabel": "Don’t show again: first steps",
+        "failed": "That did not work. Try again.",
+        "steps": {
+          "project": {
+            "label": "Create a project",
+            "description": "Every work item lives in a project, and a project belongs to a team.",
+            "action": "New project"
+          },
+          "item": {
+            "label": "Add a work item",
+            "description": "A task, a bug, a question: anything that somebody has to do.",
+            "projectFirst": "It goes into a project, so create one first.",
+            "action": "New work item"
+          },
+          "people": {
+            "label": "Bring your colleagues in",
+            "description": "Invite them to the workspace and choose what each of them may do.",
+            "action": "Members"
+          },
+          "import": {
+            "label": "Import the work you already have",
+            "description": "From a CSV file, Jira or Linear. An import can be undone for 30 days.",
+            "action": "Import"
+          },
+          "view": {
+            "label": "Save a view",
+            "description": "Filter the work items the way you need them, and keep that for yourself or share it.",
+            "action": "Work items"
+          }
+        },
+        "sample": {
+          "offer": "Want to look around first? The sample project shows a cycle, a dependency, a checklist and a page. You can delete it whenever you like.",
+          "create": "Add a sample project",
+          "made": "“{name}” is ready",
+          "there": "This workspace has a sample project to look around in. Its items do not count as your first steps.",
+          "open": "Open the sample project"
+        }
+      },
+      "sampleProject": {
+        "title": "This is a sample project",
+        "body": "Nothing in it is real work, so change whatever you like. It is there to show how projects, cycles, checklists and pages fit together.",
+        "delete": "Delete the sample project",
+        "deleteTitle": "Delete the sample project?",
+        "deleteBody": "Its work items, its checklist and its page go with it, and so does anything you added to it. It is erased for good after 30 days; until then it can be brought back only through the API.",
+        "deleted": "The sample project is deleted",
+        "failed": "The sample project could not be deleted. Try again."
+      },
       "itemText": {
         "unknownPerson": "Unknown person",
         "unknownAgent": "Unknown agent",
@@ -40470,7 +40541,8 @@
           "attemptsEmpty": "Not sent yet",
           "attempt": "Attempt {n}, {when}",
           "answered": "{answer}, {ms} ms",
-          "payload": "Payload"
+          "payload": "Payload",
+          "unseen": "This delivery was about a project you do not see, so what it carried is not shown."
         }
       },
       "automations": {
@@ -41372,6 +41444,7 @@
           "itemsHeading": "Items filling this week",
           "empty": "No counted work in this week",
           "moreItems": "{count, plural, one {# more item} other {# more items}} not listed.",
+          "otherProjects": "Other projects: {hours}",
           "itemsHidden": "You cannot see work items, so the items are not listed.",
           "loading": "Loading the week…",
           "loadFailed": "The week could not be loaded.",

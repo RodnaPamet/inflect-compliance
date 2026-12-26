@@ -376,6 +376,23 @@ export async function readOrganizationGrantedModules(organizationId: string): Pr
     return GRANTED_MODULES.filter((m) => isCommerciallyGoverned(m) && grants.some((g) => g.module === m));
 }
 
+/**
+ * Since when a workspace has had a module, for the time to its first use (Islestone
+ * 8.2): the day its organization was granted it, or the day the workspace was made
+ * where that is later. Null where the organization holds no live grant. It decides
+ * no access.
+ */
+export async function readModuleHeldSince(tenantId: string, moduleId: GrantedModuleId): Promise<Date | null> {
+    const tenant = await prisma.tenant.findUnique({ where: { id: tenantId }, select: { createdAt: true, organizationId: true } });
+    if (!tenant?.organizationId) return null;
+    const grant = await prisma.organizationModuleGrant.findFirst({
+        where: { organizationId: tenant.organizationId, revokedAt: null, module: moduleId },
+        select: { grantedAt: true },
+    });
+    if (!grant) return null;
+    return grant.grantedAt > tenant.createdAt ? grant.grantedAt : tenant.createdAt;
+}
+
 /** Why a workspace's owner may not export a module's records now (P12.2a). */
 export type ModuleExportRefusal =
     | 'MODULE_EXPORT_NOT_RELEASED'

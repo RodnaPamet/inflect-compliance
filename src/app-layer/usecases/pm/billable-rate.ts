@@ -24,7 +24,7 @@
  */
 import { rateBook, type RateBook, type RateRow } from '@/app-layer/domain/pm/billable-rate';
 import { logEvent } from '@/app-layer/events/audit';
-import { visibleProjects } from '@/app-layer/policies/pm/project-visibility';
+import { seesProjectOrNone, visibleProjects } from '@/app-layer/policies/pm/project-visibility';
 import { assertCanManageRates } from '@/app-layer/policies/pm/time';
 import { BillableRateRepository, type BillableRateRow, type RateScope } from '@/app-layer/repositories/pm/BillableRateRepository';
 import { PmMemberRepository } from '@/app-layer/repositories/pm/PmMemberRepository';
@@ -85,7 +85,7 @@ export async function loadWeekRateBookInTx(db: PrismaTx, ctx: RequestContext, us
 
 // ─── Reads ──────────────────────────────────────────────────────────
 
-/** Every rate of the workspace and its currency (`pm_time.rates`): the settings and project pages' read. */
+/** Every rate of the workspace, but for those of projects the caller does not see (8.4b), and its currency (`pm_time.rates`): the settings and project pages' read. */
 export async function getBillableRates(ctx: RequestContext): Promise<BillableRatesData> {
     await assertCanManageRates(ctx);
     const todayKey = today();
@@ -93,7 +93,8 @@ export async function getBillableRates(ctx: RequestContext): Promise<BillableRat
         const settings = await TimesheetRepository.settings(db, ctx);
         const rows = await BillableRateRepository.listUntil(db, ctx);
         if (rows.length > TIME_TOTALS_LIMITS.rateRowsMax) tooManyRates();
-        return { currency: settings?.currency ?? null, rates: rows.map((r) => toRateData(r, todayKey)), today: todayKey };
+        const v = await visibleProjects(ctx, db);
+        return { currency: settings?.currency ?? null, rates: rows.filter((r) => seesProjectOrNone(v, r.projectId)).map((r) => toRateData(r, todayKey)), today: todayKey };
     });
 }
 
@@ -172,7 +173,7 @@ export async function removeBillableRate(ctx: RequestContext, id: string): Promi
     await runInPmContext(ctx, async (db) => {
         await TimesheetRepository.lockSettings(db, ctx);
         const row = await BillableRateRepository.get(db, ctx, id);
-        if (!row) throw notFound('Rate not found');
+        if (!row || !seesProjectOrNone(await visibleProjects(ctx, db), row.projectId)) throw notFound('Rate not found');
         const effectiveFrom = dateKeyOf(row.effectiveFrom);
         if (effectiveFrom <= todayKey) {
             throw new ConflictError('A rate that has applied is not removed; set a new rate from a later date instead.', { reason: 'RATE_IN_FORCE', effectiveFrom });

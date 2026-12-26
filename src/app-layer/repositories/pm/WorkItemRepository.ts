@@ -1264,21 +1264,31 @@ export class WorkItemRepository {
         });
     }
 
-    /** Open items of live, unarchived projects due on a day of the window, the latest first; one project's for its own rule (A36a). Ids and dates only. */
-    static async dueForAutomation(db: PrismaTx, ctx: Pick<RequestContext, 'tenantId'>, window: { from: Date; to: Date }, projectId: string | null, take: number) {
+    /** Open items of the live, unarchived projects a rule is about, due on a day of the window, the latest first (A36a). Ids and dates only. */
+    static async dueForAutomation(db: PrismaTx, ctx: Pick<RequestContext, 'tenantId'>, window: { from: Date; to: Date }, of: ProjectVisibility, take: number) {
         return db.workItem.findMany({
             where: {
                 tenantId: ctx.tenantId,
                 deletedAt: null,
                 stateCategory: OPEN_CATEGORY_FILTER,
                 dueDate: { gte: window.from, lte: window.to },
-                ...(projectId ? { projectId } : {}),
-                project: { deletedAt: null, archivedAt: null },
+                AND: [projectVisibilityWhere(of)],
             },
             orderBy: [{ dueDate: 'desc' }, { id: 'asc' }],
             take,
             select: { id: true, projectId: true, teamId: true, version: true, dueDate: true },
         });
+    }
+
+    /** Which project each of the named items stands in now, deleted ones too: what was said of an item is seen with its project (8.4b). Asked as {@link keyTitlesByIds} is, for as many. Whoever asks answers for who sees it. */
+    static async projectIdsOf(db: PrismaTx, ctx: Pick<RequestContext, 'tenantId'>, ids: readonly string[]): Promise<Map<string, string>> {
+        if (ids.length === 0) return new Map();
+        const rows = await db.$queryRaw<Array<{ id: string; projectId: string }>>(Prisma.sql`
+            SELECT w."id", w."projectId"
+              FROM pm."WorkItem" w
+             WHERE w."tenantId" = ${ctx.tenantId}
+               AND w."id" = ANY(ARRAY(SELECT u."id" FROM unnest(${[...ids]}::text[]) AS u("id")))`);
+        return new Map(rows.map((r) => [r.id, r.projectId]));
     }
 
     /** The live items among `ids` the caller sees, archived projects included (A19c: the items a week's time names). */
@@ -2177,24 +2187,31 @@ export class WorkItemRepository {
      * name, key prefix and stamps, marked `purgedAt`, with no team, due date or
      * initiative; at the commit the deferred check finds it. Its billable rates
      * are written back under their own ids, so its entries' amounts do not
-     * change. Raw SQL: the purge's one counts-only audit entry records it.
+     * change; and, since 8.4b, whether it is private and who was in it, so its
+     * name and its hours reach the people they reached before. Raw SQL: the
+     * purge's one counts-only audit entry records it.
      */
     static async tombstoneProject(db: PrismaTx, ctx: RequestContext, projectId: string, before: Date, now: Date): Promise<number> {
         await db.$executeRaw`SET CONSTRAINTS pm."TimeEntry_projectId_tenantId_fkey" DEFERRED`;
         // As JSON, whole rows: what comes back is what was there, a column added later included.
         const [rates] = await db.$queryRaw<Array<{ rows: string | null }>>`
             SELECT jsonb_agg(to_jsonb(r))::text AS "rows" FROM pm."BillableRate" r WHERE r."tenantId" = ${ctx.tenantId} AND r."projectId" = ${projectId}`;
+        const [people] = await db.$queryRaw<Array<{ rows: string | null }>>`
+            SELECT jsonb_agg(to_jsonb(m))::text AS "rows" FROM pm."ProjectMember" m WHERE m."tenantId" = ${ctx.tenantId} AND m."projectId" = ${projectId}`;
         const [row] = await db.$queryRaw<
-            Array<{ id: string; name: string; keyPrefix: string; version: number; archivedAt: Date | null; deletedAt: Date; deletedByUserId: string | null; createdAt: Date }>
+            Array<{ id: string; name: string; keyPrefix: string; isSample: boolean; isPrivate: boolean; version: number; archivedAt: Date | null; deletedAt: Date; deletedByUserId: string | null; createdAt: Date }>
         >`DELETE FROM pm."Project"
            WHERE "id" = ${projectId} AND "tenantId" = ${ctx.tenantId} AND "deletedAt" < ${before} AND "purgedAt" IS NULL
-          RETURNING "id", "name", "keyPrefix", "version", "archivedAt", "deletedAt", "deletedByUserId", "createdAt"`;
+          RETURNING "id", "name", "keyPrefix", "isSample", "isPrivate", "version", "archivedAt", "deletedAt", "deletedByUserId", "createdAt"`;
         if (!row) return 0;
         await db.$executeRaw`
-            INSERT INTO pm."Project" ("id", "tenantId", "teamId", "name", "keyPrefix", "version", "archivedAt", "deletedAt", "deletedByUserId", "purgedAt", "createdAt", "updatedAt")
-            VALUES (${row.id}, ${ctx.tenantId}, NULL, ${row.name}, ${row.keyPrefix}, ${row.version + 1}, ${row.archivedAt}, ${row.deletedAt}, ${row.deletedByUserId}, ${now}, ${row.createdAt}, ${now})`;
+            INSERT INTO pm."Project" ("id", "tenantId", "teamId", "name", "keyPrefix", "isSample", "isPrivate", "version", "archivedAt", "deletedAt", "deletedByUserId", "purgedAt", "createdAt", "updatedAt")
+            VALUES (${row.id}, ${ctx.tenantId}, NULL, ${row.name}, ${row.keyPrefix}, ${row.isSample}, ${row.isPrivate}, ${row.version + 1}, ${row.archivedAt}, ${row.deletedAt}, ${row.deletedByUserId}, ${now}, ${row.createdAt}, ${now})`;
         if (rates?.rows) {
             await db.$executeRaw`INSERT INTO pm."BillableRate" SELECT * FROM jsonb_populate_recordset(NULL::pm."BillableRate", ${rates.rows}::jsonb)`;
+        }
+        if (people?.rows) {
+            await db.$executeRaw`INSERT INTO pm."ProjectMember" SELECT * FROM jsonb_populate_recordset(NULL::pm."ProjectMember", ${people.rows}::jsonb)`;
         }
         return 1;
     }

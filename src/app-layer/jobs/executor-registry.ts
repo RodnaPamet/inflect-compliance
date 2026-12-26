@@ -2226,6 +2226,22 @@ executorRegistry.register('agent-365-message-reply', async (payload) => {
     return result;
 });
 
+// ── module-weekly-numbers (Islestone module 9.1) ────────────────────
+//
+// Deployment-wide by its nature: one set of numbers over every workspace that holds the
+// module, read for each as its system user. So it is Platform's and named for no module's
+// prefix, whose jobs run for one workspace each. It returns numbers and no workspace.
+
+executorRegistry.register('module-weekly-numbers', async () => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { listWorkspacesHoldingModule } = await import('@/lib/server/module-grants.server');
+    const { runPmWeeklyNumbers } = await import('@/lib/modules/pm/jobs');
+    const { tenantIds, truncated } = await listWorkspacesHoldingModule('PM');
+    const r = await runPmWeeklyNumbers({ tenantIds });
+    return makeResult('module-weekly-numbers', startedAt, startMs, tenantIds.length, r.workspaces, r.failed, { week: r.week, truncated, ...r.numbers });
+});
+
 // ── module-agent-run-results (Islestone module 6.3c) ─────────────────
 //
 // Hands the results of the agents' runs modules asked for to those modules.

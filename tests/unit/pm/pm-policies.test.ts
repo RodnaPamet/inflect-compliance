@@ -31,6 +31,8 @@ jest.mock('@/lib/pm/chat/switch', () =>
     strictMock('@/lib/pm/chat/switch', jest.requireActual('@/lib/pm/chat/switch'), { isPmSlackAvailable: () => true }),
 );
 
+import type { Role } from '@prisma/client';
+
 import { makeRequestContext } from '../../helpers/make-context';
 import { strictMock } from '../../helpers/strict-mock';
 import type { PrismaTx } from '@/lib/db-context';
@@ -88,6 +90,7 @@ const TESTED_CASE_BY_CASE: ReadonlySet<string> = new Set<string>([
     'comment.ts commentDeleteBasis',
     'comment.ts commentAffordances',
     'comment.ts isMarkedAnswer',
+    'first-steps.ts firstStepsFor',
     'file.ts assertCanAllowFiles',
     'file.ts assertCanAttach',
     'file.ts mayChangeItemFiles',
@@ -121,7 +124,12 @@ const NOT_A_RULE: Readonly<Record<string, string>> = {
     'project-visibility.ts visibleProjects': 'The visibility, tested by case below and in project-visibility.test.ts.',
     'project-visibility.ts sightOf': 'The visibility of several people, tested by case in project-visibility.test.ts.',
     'project-visibility.ts peopleWhoSee': 'Those of several people who see a project, tested by case in project-visibility.test.ts.',
+    'project-visibility.ts openProjects': 'What everybody sees, tested by case in project-visibility.test.ts.',
+    'project-visibility.ts isOpenProject': 'Whether everybody sees a project, tested by case in project-visibility.test.ts.',
+    'project-visibility.ts unseenProjects': 'The private projects a caller does not see, tested by case in project-visibility.test.ts.',
     'project-visibility.ts seesProject': 'Whether a visibility covers a project, tested by case in project-visibility.test.ts.',
+    'project-visibility.ts seesProjectOrNone': 'The same of what may belong to no project, tested by case in project-visibility.test.ts.',
+    'project-visibility.ts ofVisibleProjectWhere': 'A query fragment, tested by case in project-visibility.test.ts.',
     'project-visibility.ts projectRowVisibilityWhere': 'A query fragment, tested by case below.',
     'project-visibility.ts projectVisibilityWhere': 'A query fragment, tested by case below.',
     'project-visibility.ts projectVisibilityArgs': "The visibility as the search functions' arguments (A11); tests/integration/pm-search-definer.test.ts holds it by case.",
@@ -166,6 +174,43 @@ describe("the PM module's policies", () => {
         // One that lists the keys a person holds (`heldKeys`) offers some, or none.
         expect(Object.values(all).every((v) => v === true || (Array.isArray(v) && v.length > 0))).toBe(true);
         expect(Object.values(none).every((v) => v === false || (Array.isArray(v) && v.length === 0))).toBe(true);
+    });
+});
+
+describe("the first steps on My Work (8.2)", () => {
+    const { assertCanMakeSampleProject, firstStepsFor, mayMakeSampleProject } = jest.requireActual('@/app-layer/policies/pm/first-steps') as typeof import('@/app-layer/policies/pm/first-steps');
+    const saved = process.env.PM_IMPORTS;
+    beforeEach(() => {
+        process.env.PM_IMPORTS = '1';
+    });
+    afterEach(() => {
+        if (saved === undefined) delete process.env.PM_IMPORTS;
+        else process.env.PM_IMPORTS = saved;
+    });
+
+    /** The module role `pmRole` on the inflect role `role`. */
+    const as = (pmRole: string | null, role: Role) => {
+        const moduleRoles = pmRole ? { PM: pmRole } : {};
+        return { ...ctxOf(pmRole), role, appPermissions: withModuleRoles(getPermissionsForRole(role), moduleRoles as never) };
+    };
+
+    it('each step is offered only to somebody who may take it, and none to a Viewer, a Guest or a stranger', () => {
+        expect(firstStepsFor(as('OWNER', 'OWNER'))).toEqual(['project', 'item', 'people', 'import', 'view']);
+        expect(firstStepsFor(as('ADMIN', 'ADMIN'))).toEqual(['project', 'item', 'people', 'import', 'view']);
+        // The members' page is the Platform's: a module Admin who is an editor there is not sent to it.
+        expect(firstStepsFor(as('ADMIN', 'EDITOR'))).toEqual(['project', 'item', 'import', 'view']);
+        expect(firstStepsFor(as('MEMBER', 'EDITOR'))).toEqual(['project', 'item', 'view']);
+        for (const none of [as('VIEWER', 'READER'), as('GUEST', 'EDITOR'), as(null, 'OWNER')]) expect(firstStepsFor(none)).toEqual([]);
+        process.env.PM_IMPORTS = '0';
+        expect(firstStepsFor(as('OWNER', 'OWNER'))).toEqual(['project', 'item', 'people', 'view']);
+    });
+
+    it('the sample project is for whoever may both make and delete one, in person', async () => {
+        for (const yes of [as('OWNER', 'OWNER'), as('ADMIN', 'EDITOR')]) expect(mayMakeSampleProject(yes)).toBe(true);
+        const key = { ...OWNER, apiKeyId: 'key-1' };
+        for (const not of [as('MEMBER', 'EDITOR'), as('VIEWER', 'READER'), as('GUEST', 'EDITOR'), key]) expect(mayMakeSampleProject(not)).toBe(false);
+        await expect(assertCanMakeSampleProject(as('MEMBER', 'EDITOR'))).rejects.toMatchObject({ status: 403 });
+        await expect(assertCanMakeSampleProject(key)).rejects.toMatchObject({ status: 403, details: expect.objectContaining({ reason: 'NOT_A_PERSON' }) });
     });
 });
 
@@ -561,9 +606,12 @@ describe("the PM module's goal rules", () => {
 });
 
 describe("the PM module's project visibility", () => {
+    // No project is private here; project-visibility.test.ts has the private ones.
+    const NONE_PRIVATE = { $queryRaw: async () => [] } as unknown as PrismaTx;
+
     it("sees every live project for a role that sees them all, none for anyone else", async () => {
-        for (const role of ['OWNER', 'ADMIN', 'MEMBER', 'VIEWER']) await expect(visibleProjects(ctxOf(role), {} as PrismaTx)).resolves.toEqual({ kind: 'ALL' });
-        for (const role of ['GUEST', null]) await expect(visibleProjects(ctxOf(role), {} as PrismaTx)).resolves.toEqual({ kind: 'GRANTED', projectIds: [] });
+        for (const role of ['OWNER', 'ADMIN', 'MEMBER', 'VIEWER']) await expect(visibleProjects(ctxOf(role), NONE_PRIVATE)).resolves.toEqual({ kind: 'ALL' });
+        for (const role of ['GUEST', null]) await expect(visibleProjects(ctxOf(role), NONE_PRIVATE)).resolves.toEqual({ kind: 'GRANTED', projectIds: [] });
     });
 
     it('builds the project and item fragments, archived projects only when asked', () => {

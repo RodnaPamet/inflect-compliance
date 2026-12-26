@@ -3,8 +3,9 @@
  * module A35d; Islestone's `usecases/automation-execution.ts`, sub-phases 5.1a
  * and 5.1b, same licensor; its owner decision 623).
  *
- *   - whoever reads automations reads the executions: ids, codes and counts,
- *     and the refusing usecase's own sentence;
+ *   - whoever reads automations reads the executions of the rules and about the
+ *     projects they see (8.4b): ids, codes and counts, and the refusing usecase's
+ *     own sentence;
  *   - who manages them cancels one that has not ended. A running action is not
  *     interrupted: what it wrote stays, and its result is not recorded;
  *   - "Run again" takes an earlier execution's event, "Run now" a work item, for
@@ -19,9 +20,10 @@
 import { randomUUID } from 'crypto';
 
 import { logEvent } from '@/app-layer/events/audit';
+import { withoutUnseen } from '@/app-layer/domain/pm/unseen-projects';
 import { formatKey } from '@/app-layer/domain/pm/work-item-key';
 import { assertCanManageAutomations, assertCanReadAutomations } from '@/app-layer/policies/pm/automation';
-import { visibleProjects } from '@/app-layer/policies/pm/project-visibility';
+import { isOpenProject, unseenProjects, visibleProjects } from '@/app-layer/policies/pm/project-visibility';
 import { AutomationExecutionRepository, EXECUTION_ORDER, type LoggedExecution } from '@/app-layer/repositories/pm/AutomationExecutionRepository';
 import { AutomationRuleRepository, type RuleRow } from '@/app-layer/repositories/pm/AutomationRuleRepository';
 import { WorkItemRepository } from '@/app-layer/repositories/pm/WorkItemRepository';
@@ -42,13 +44,14 @@ import { holdsPmKey } from './policy';
 
 const PAGE = 50;
 
-function toExecutionData(row: LoggedExecution): AutomationExecutionData {
+/** One execution as this reader sees it: a project they do not see is not named, not even as the one an item was moved from. */
+function toExecutionData(row: LoggedExecution, unseen: ReadonlySet<string>): AutomationExecutionData {
     const { rule, outcomeJson, payloadJson, startedAt, finishedAt, createdAt, ...rest } = row;
     return {
         ...rest,
         ruleName: rule.name,
-        outcome: outcomeJson,
-        payload: payloadJson,
+        outcome: withoutUnseen(outcomeJson, unseen),
+        payload: withoutUnseen(payloadJson, unseen),
         startedAt: startedAt?.toISOString() ?? null,
         finishedAt: finishedAt?.toISOString() ?? null,
         createdAt: createdAt.toISOString(),
@@ -67,18 +70,24 @@ export async function listAutomationExecutions(ctx: RequestContext, query: Autom
         throw err;
     }
     return runInPmReadContext(ctx, async (db) => {
-        const { items, pageInfo } = computeKeysetPage(await AutomationExecutionRepository.page(db, ctx, filters, after, limit + 1), limit, EXECUTION_ORDER);
-        return { items: items.map(toExecutionData), pageInfo: { hasNextPage: pageInfo.hasNextPage, nextCursor: pageInfo.nextCursor ?? null } };
+        const v = await visibleProjects(ctx, db);
+        const { items, pageInfo } = computeKeysetPage(await AutomationExecutionRepository.page(db, ctx, v, filters, after, limit + 1), limit, EXECUTION_ORDER);
+        const unseen = await unseenProjects(ctx, db, v);
+        return { items: items.map((row) => toExecutionData(row, unseen)), pageInfo: { hasNextPage: pageInfo.hasNextPage, nextCursor: pageInfo.nextCursor ?? null } };
     });
 }
 
 export async function getAutomationExecution(ctx: RequestContext, id: string): Promise<AutomationExecutionData> {
     await assertCanReadAutomations(ctx, id);
-    return runInPmReadContext(ctx, async (db) => toExecutionData(await loggedExecution(db, ctx, id)));
+    return runInPmReadContext(ctx, (db) => executionAsRead(db, ctx, id));
+}
+
+async function executionAsRead(db: PrismaTx, ctx: RequestContext, id: string): Promise<AutomationExecutionData> {
+    return toExecutionData(await loggedExecution(db, ctx, id), await unseenProjects(ctx, db, await visibleProjects(ctx, db)));
 }
 
 async function loggedExecution(db: PrismaTx, ctx: RequestContext, id: string, ruleId?: string): Promise<LoggedExecution> {
-    const row = await AutomationExecutionRepository.logged(db, ctx, id);
+    const row = await AutomationExecutionRepository.logged(db, ctx, await visibleProjects(ctx, db), id);
     if (!row || (ruleId !== undefined && row.ruleId !== ruleId)) throw notFound('Automation execution not found');
     return row;
 }
@@ -96,12 +105,12 @@ export async function cancelAutomationExecution(ctx: RequestContext, id: string,
             detailsJson: { category: 'status_change', entityName: 'PmAutomationExecution', fromStatus: before.status, toStatus: 'CANCELLED' },
             metadata: { ruleId: before.ruleId },
         });
-        return toExecutionData(await loggedExecution(db, ctx, id));
+        return executionAsRead(db, ctx, id);
     });
 }
 
 async function liveRule(db: PrismaTx, ctx: RequestContext, ruleId: string): Promise<RuleRow> {
-    const rule = await AutomationRuleRepository.getRow(db, ctx, ruleId);
+    const rule = await AutomationRuleRepository.visibleRow(db, ctx, await visibleProjects(ctx, db), ruleId);
     if (!rule || rule.deletedAt) throw notFound('Automation rule not found');
     return rule;
 }
@@ -112,10 +121,13 @@ const runsOnItem = (triggerEvent: string) => isKnownAutomationEvent(triggerEvent
 /** Does the rule hear this event now: its trigger, its project and its filter? */
 const hears = (rule: RuleRow, event: RunEvent) => rule.triggerEvent === event.event && (!rule.projectId || rule.projectId === event.projectId) && matchesFilter(event.data, rule.triggerFilterJson);
 
+/** A rule of the whole workspace does not run on a private project's records (8.4b): its other readers may not see them. */
+const reaches = async (db: PrismaTx, ctx: RequestContext, rule: RuleRow, projectId: string | null) => rule.projectId !== null || (await isOpenProject(db, ctx.tenantId, projectId));
+
 /** The event "Run again" repeats: the rule must still hear it. */
 async function eventAgain(db: PrismaTx, ctx: RequestContext, rule: RuleRow, executionId: string): Promise<RunEvent> {
     const event = runEventOf((await loggedExecution(db, ctx, executionId, rule.id)).payloadJson);
-    if (!hears(rule, event)) throw new ConflictError('The rule has changed and no longer listens to that event.', { reason: 'EVENT_NOT_HEARD' });
+    if (!hears(rule, event) || !(await reaches(db, ctx, rule, event.projectId))) throw new ConflictError('The rule has changed and no longer listens to that event.', { reason: 'EVENT_NOT_HEARD' });
     return event;
 }
 
@@ -125,6 +137,7 @@ async function eventOfItem(db: PrismaTx, ctx: RequestContext, rule: RuleRow, wor
     const item = holdsPmKey(ctx, 'pm_work_items', 'view') ? await WorkItemRepository.findVisible(db, ctx, await visibleProjects(ctx, db), workItemId) : null;
     if (!item) throw notFound('Work item not found');
     if (rule.projectId && rule.projectId !== item.projectId) throw badRequest('The rule belongs to another project.', { reason: 'OUT_OF_SCOPE' });
+    if (!(await reaches(db, ctx, rule, item.projectId))) throw badRequest('A rule of the whole workspace does not run in a private project. Make a rule of that project.', { reason: 'OUT_OF_SCOPE' });
     const { projectId, teamId, version } = item;
     return { event: rule.triggerEvent, entityType: 'WorkItem', entityId: item.id, projectId, actorUserId: ctx.userId, actorType: 'USER', at: now.toISOString(), data: { projectId, teamId, version } };
 }
@@ -156,19 +169,20 @@ export async function runAutomationRuleByHand(ctx: RequestContext, ruleId: strin
 /** "Test": what the rule would do, writing nothing. */
 export async function dryRunAutomationRule(ctx: RequestContext, ruleId: string, input: DryRunAutomationRuleInput = {}): Promise<AutomationDryRunData> {
     await assertCanReadAutomations(ctx, ruleId);
-    const { rule, sample, event, item } = await runInPmReadContext(ctx, async (db) => {
+    const { rule, sample, event, item, reached } = await runInPmReadContext(ctx, async (db) => {
+        const v = await visibleProjects(ctx, db);
         const found = await liveRule(db, ctx, ruleId);
         const named = input.executionId !== undefined ? await loggedExecution(db, ctx, input.executionId, ruleId) : null;
-        const execution = named ?? (input.workItemId === undefined ? ((await AutomationExecutionRepository.page(db, ctx, { ruleId }, undefined, 1))[0] ?? null) : null);
+        const execution = named ?? (input.workItemId === undefined ? ((await AutomationExecutionRepository.page(db, ctx, v, { ruleId }, undefined, 1))[0] ?? null) : null);
         const sampled = execution && runEventOf(execution.payloadJson);
         const itemId = input.workItemId ?? (sampled && runsOnItem(sampled.event) ? sampled.entityId : null);
-        const row = itemId && holdsPmKey(ctx, 'pm_work_items', 'view') ? await WorkItemRepository.findVisible(db, ctx, await visibleProjects(ctx, db), itemId) : null;
+        const row = itemId && holdsPmKey(ctx, 'pm_work_items', 'view') ? await WorkItemRepository.findVisible(db, ctx, v, itemId) : null;
         if (input.workItemId !== undefined && !row) throw notFound('Work item not found');
-        return { rule: found, sample: execution, event: sampled, item: row };
+        return { rule: found, sample: execution, event: sampled, item: row, reached: row === null || (await reaches(db, ctx, found, row.projectId)) };
     });
     const matches = event && hears(rule, event);
     const conditions = conditionsOf(rule.conditionJson);
-    const outOfScope = item !== null && rule.projectId !== null && rule.projectId !== item.projectId;
+    const outOfScope = !reached || (item !== null && rule.projectId !== null && rule.projectId !== item.projectId);
     const met = item && conditions && !outOfScope ? await itemMeetsConditions(ctx, item.id, conditions) : null;
     const against: ReadonlyArray<[AutomationDryRunReason, boolean]> = [
         ['HELD', rule.heldAt !== null],

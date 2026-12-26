@@ -53,7 +53,7 @@ import { getDiscoveredAgentTool, getHarnessRegisterTool } from './harness-tools'
 import { getAgentRecertificationEvidenceTool } from './access-review-tools';
 import { listAuditWorkpapersTool } from './audit-tools';
 import { searchKnowledgeTool } from './knowledge-tools';
-import { mayUsePersonTools } from '../person-tools';
+import { mayUsePersonTools } from '@/lib/modules/person-tools';
 import { canSee } from '../tool-visibility';
 import { OWN_RECORD_TOOL_ANNOTATIONS, READ_TOOL_ANNOTATIONS } from '../tool-annotations';
 import { conformsToOutputSchema, READ_TOOL_OUTPUT_SCHEMAS, structuredResultOf } from '../tool-output-schemas';

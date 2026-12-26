@@ -17,7 +17,17 @@ Files, pages, search, notifications, intake, time and the timeline have guides o
 
 ## Who may
 
-`pm_work_items`: `view`, `create`, `edit`, `assign`, `comment`, `delete`; `pm_projects`: `view`, `create`, `edit`, `archive`; settings `pm_admin.manage`. Owners, Admins and Members work on items, Viewers read, a Guest reads nothing. Every live project is visible to every role but the Guest. An archived project's items can be read and not changed (409 `PROJECT_ARCHIVED`). What a page offers is asked on the server and never decided by a role in the browser.
+`pm_work_items`: `view`, `create`, `edit`, `assign`, `comment`, `delete`; `pm_projects`: `view`, `create`, `edit`, `archive`; settings `pm_admin.manage`. Owners, Admins and Members work on items, Viewers read, a Guest reads nothing. Every live project is visible to every role but the Guest, unless it is [private](#private-projects). An archived project's items can be read and not changed (409 `PROJECT_ARCHIVED`). What a page offers is asked on the server and never decided by a role in the browser.
+
+## Private projects
+
+A project can be private (`Project.isPrivate`, `ProjectMember`; 8.4b): then only its people and the module's Owners see it. **Every read knows it, and nothing makes one yet** (8.4d does).
+
+- **One question, asked in one place.** `src/app-layer/policies/pm/project-visibility.ts` answers what a caller sees, what a group of people see and what everybody sees; only `ProjectAccessRepository.accessOf` reads the two tables for it. An API key sees no private project unless its limit names one, within what the person behind it sees. What a role may do is a separate question, which stays the role's.
+- **What everybody reads is told of no private project**: a rule or a webhook of the whole workspace does not hear it, a status report counts its items and does not name them, a link to it has no preview in Slack. An item moved out of it is told of without saying where from.
+- **What names it elsewhere** says less to whoever does not see it. A saved filter reads as naming a project that is not there, and keeps the project when it is saved again (`domain/pm/unseen-projects.ts`). A time entry says when, how long and whether it is billed. The workload counts its hours as "Other projects".
+- **A person who is not in it** but is assigned, asked, watching or was told before sees nothing of it, and nothing more is sent to them.
+- `tests/integration/pm-project-canary.test.ts` asks every read of the module, as each of them, about a project whose every record says one word.
 
 ## Changing an item
 
@@ -40,7 +50,7 @@ A delete takes an item and its live sub-items as one group; a restore brings bac
 
 ### The purge
 
-`pm-work-item-purge` runs nightly and removes for good what was deleted more than 30 days ago: items in batches of 500, then projects with everything in them. **A project in which somebody recorded time leaves a tombstone** (decisions 281 and 305): its row with its name and its key prefix, no team and no items, so that recorded hours keep their project and the key is not used again. Nothing but the time reads names it, and it cannot be restored.
+`pm-work-item-purge` runs nightly and removes for good what was deleted more than 30 days ago: items in batches of 500, then projects with everything in them. **A project in which somebody recorded time leaves a tombstone** (decisions 281 and 305): its row with its name and its key prefix, no team and no items (and, when it is private, its people), so that recorded hours keep their project and the key is not used again. Nothing but the time reads names it, and it cannot be restored.
 
 ## Rich text
 

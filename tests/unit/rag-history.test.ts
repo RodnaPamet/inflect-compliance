@@ -260,8 +260,8 @@ describe('4. nothing is dropped in silence', () => {
 
     it('counts a run of a module’s own search and lets it change nothing of the others', () => {
         const three = { 'a.json': ranOn('2026-12-01', 0.5), 'b.json': ranOn('2026-12-08', 0.6), 'c.json': ranOn('2026-12-15', 0.7) };
-        const module = ranOn('2026-12-22', 0.1, (r) => ({ ...r, corpusHash: `sha256:${'a'.repeat(64)}`, retrieverRevision: { ...r.retrieverRevision, chunker: 'pm:x@1', minSimilarity: 0.5 } }));
-        const view = history({ ...three, 'd.json': module });
+        const ofModule = ranOn('2026-12-22', 0.1, (r) => ({ ...r, corpusHash: `sha256:${'a'.repeat(64)}`, retrieverRevision: { ...r.retrieverRevision, chunker: 'pm:x@1', minSimilarity: 0.5 } }));
+        const view = history({ ...three, 'd.json': ofModule });
         expect(view.moduleRuns).toBe(1);
         const { moduleRuns: _counted, ...figures } = view;
         const { moduleRuns: none, ...without } = history(three);

@@ -21,6 +21,12 @@
  * of it is its estimate less the time recorded on it when the caller holds
  * `pm_time.view` (decision 295), else the estimate.
  *
+ * **Work of a private project the caller is not in** (8.4b) still fills a person's
+ * weeks, or they would look free: its hours are counted ({@link readCounted}) and the
+ * cell shows them as one figure with no name. No count of items, no share, no unassigned
+ * work and no way to rebalance says anything else of it. That is for a signed-in person
+ * alone; an API key is told of its own projects, as before.
+ *
  * `GET /pm/workload/cell`: the items that fill one person's week, most minutes
  * first, at most 200, each with its minutes and why; listed only when the
  * caller may read work items. For a week over capacity, the ways to rebalance
@@ -29,12 +35,13 @@
  * opens an existing confirmation.
  */
 import { fromEpochDay, isoWeekday, toEpochDay, todayIn, type EpochDay } from '@/app-layer/domain/pm/schedule/calendar';
+import { UNSEEN_PROJECT } from '@/app-layer/domain/pm/unseen-projects';
 import { formatKey } from '@/app-layer/domain/pm/work-item-key';
 import { capacityByWeek, type CapacityPerson, type CapacityRowSpec, type TimeOffDaySpec } from '@/app-layer/domain/pm/workload/capacity';
 import { REBALANCE_LIMITS, planRebalance, type RebalanceOptions } from '@/app-layer/domain/pm/workload/options';
 import { buildWorkload, hasShareInWindow, isOverInWindow, type ItemCalendar, type WorkloadItemSpec, type WorkloadRowFigures } from '@/app-layer/domain/pm/workload/workload';
 import { resolveListRecipients } from '@/app-layer/notifications/pm/recipient-list';
-import { visibleProjects, type ProjectVisibility } from '@/app-layer/policies/pm/project-visibility';
+import { seesProject, visibleProjects, type ProjectVisibility } from '@/app-layer/policies/pm/project-visibility';
 import { mayViewTime } from '@/app-layer/policies/pm/time';
 import { mayAssignWorkItems, mayEditWorkItems, mayReadWorkItems } from '@/app-layer/policies/pm/work-item';
 import { assertCanViewWorkload } from '@/app-layer/policies/pm/workload';
@@ -120,8 +127,21 @@ async function capacityOf(db: PrismaTx, ctx: RequestContext, people: readonly Wo
     };
 }
 
-/** The counted items as plain data, each with its time spent when the caller may see it (decision 295). */
-async function countedItems(db: PrismaTx, ctx: RequestContext, rows: readonly WorkItemWorkloadRow[]): Promise<{ items: WorkloadItemSpec[]; timeSpentCounted: boolean }> {
+/**
+ * The counted work: what the caller sees, and, for a person, what else fills people's
+ * weeks. Work they do not see that is nobody's, or stands in no week, fills none, and is
+ * left out.
+ */
+async function readCounted(db: PrismaTx, ctx: RequestContext, v: ProjectVisibility, query: Parameters<typeof WorkItemRepository.listForWorkload>[3]): Promise<WorkItemWorkloadRow[]> {
+    if (v.kind === 'ALL' || !isPersonContext(ctx)) return WorkItemRepository.listForWorkload(db, ctx, v, query);
+    const rows = await WorkItemRepository.listForWorkload(db, ctx, { kind: 'ALL' }, query);
+    // A read that reached its bound is refused by its length, never told as if it were whole.
+    if (rows.length === query.take) return rows;
+    return rows.filter((r) => seesProject(v, r.projectId) || (r.assigneeId !== null && (r.startDate !== null || r.dueDate !== null)));
+}
+
+/** The counted items as plain data, those of an unseen project without its name, each with its time spent when the caller may see it (decision 295). */
+async function countedItems(db: PrismaTx, ctx: RequestContext, v: ProjectVisibility, rows: readonly WorkItemWorkloadRow[]): Promise<{ items: WorkloadItemSpec[]; timeSpentCounted: boolean }> {
     const timeSpentCounted = mayViewTime(ctx);
     const spent = timeSpentCounted ? await TimeEntryRepository.totalsForItems(db, ctx, rows.map((r) => r.id)) : null;
     return {
@@ -129,7 +149,7 @@ async function countedItems(db: PrismaTx, ctx: RequestContext, rows: readonly Wo
         items: rows.map((r) => ({
             id: r.id,
             assigneeId: r.assigneeId,
-            projectId: r.projectId,
+            projectId: seesProject(v, r.projectId) ? r.projectId : UNSEEN_PROJECT,
             teamId: r.teamId,
             startDate: r.startDate ? toEpochDay(r.startDate) : null,
             dueDate: r.dueDate ? toEpochDay(r.dueDate) : null,
@@ -190,13 +210,13 @@ export async function getWorkload(ctx: RequestContext, query: WorkloadQuery): Pr
         assertPeopleBound(people.filter((p) => p.active).length);
 
         const capacity = await capacityOf(db, ctx, people, win.first, win.last);
-        const rows = await WorkItemRepository.listForWorkload(db, ctx, v, {
+        const rows = await readCounted(db, ctx, v, {
             assigneeIds: only ? people.map((p) => p.userId) : undefined,
             dueOnOrAfter: dueFrom(win.first, win.currentWeek),
             take: itemTake,
         });
         assertItemBound(rows.length);
-        const { items, timeSpentCounted } = await countedItems(db, ctx, rows);
+        const { items, timeSpentCounted } = await countedItems(db, ctx, v, rows);
 
         const share = query.projectId || query.teamId ? { projectId: query.projectId, teamId: query.teamId } : undefined;
         const { rows: figures, unassigned } = buildWorkload({
@@ -304,21 +324,21 @@ export async function getWorkloadCell(ctx: RequestContext, query: WorkloadCellQu
         const options = mayRebalance && !tooFar ? { first: win.currentWeek, weekCount: weeksAhead + 1 + REBALANCE_LIMITS.weeksAfterCell } : null;
 
         const personItems = () =>
-            WorkItemRepository.listForWorkload(db, ctx, v, {
+            readCounted(db, ctx, v, {
                 ...(forUnassigned ? { unassignedOnly: true } : { assigneeIds: [userId] }),
                 dueOnOrAfter: options ? null : dueFrom(win.first, win.currentWeek),
                 take: itemTake,
             });
         // Every member's counted work, to name whom an item could go to; above the read's bound, the person's alone and nobody.
-        const everyone = options && offered.assign ? await WorkItemRepository.listForWorkload(db, ctx, v, { take: itemTake }) : null;
+        const everyone = options && offered.assign ? await readCounted(db, ctx, v, { take: itemTake }) : null;
         const everyoneRead = everyone !== null && everyone.length <= WORKLOAD_LIMITS.itemLimit;
         const rows = everyoneRead ? everyone : await personItems();
         assertItemBound(rows.length);
-        const { items: allItems, timeSpentCounted } = await countedItems(db, ctx, rows);
+        const { items: allItems, timeSpentCounted } = await countedItems(db, ctx, v, rows);
         const items = allItems.filter((i) => i.assigneeId === (forUnassigned ? null : userId));
 
         // The person, whatever their status, and the other active people holding work on the same projects.
-        const projects = new Set(items.map((i) => i.projectId));
+        const projects = new Set(items.map((i) => i.projectId).filter((id) => id !== UNSEEN_PROJECT));
         const peers = everyoneRead ? [...new Set(allItems.flatMap((i) => (i.assigneeId !== null && i.assigneeId !== userId && projects.has(i.projectId) ? [i.assigneeId] : [])))] : [];
         const people = forUnassigned ? [] : await PmMemberRepository.workloadPeople(db, ctx, { active: peers, anyStatus: [userId] }, peers.length + 1);
         const record = people.find((p) => p.userId === userId) ?? null;
@@ -339,7 +359,8 @@ export async function getWorkloadCell(ctx: RequestContext, query: WorkloadCellQu
         const filling = (figures.placed.get(record ? userId : null) ?? [])
             .filter((p) => p.placement.weeks[0]! > 0)
             .sort((a, b) => b.placement.weeks[0]! - a.placement.weeks[0]! || (a.item.id < b.item.id ? -1 : 1));
-        const listed = itemsShown ? filling.slice(0, WORKLOAD_LIMITS.cellItems) : [];
+        const seen = filling.filter((p) => p.item.projectId !== UNSEEN_PROJECT);
+        const listed = itemsShown ? seen.slice(0, WORKLOAD_LIMITS.cellItems) : [];
         const isOver = row.over[0]! > 0;
 
         // The ways to rebalance a week over capacity: worked out in code, never stored.
@@ -404,7 +425,8 @@ export async function getWorkloadCell(ctx: RequestContext, query: WorkloadCellQu
                     },
                 ];
             }),
-            moreItems: itemsShown ? filling.length - listed.length : 0,
+            moreItems: itemsShown ? seen.length - listed.length : 0,
+            otherProjectsMinutes: filling.reduce((sum, p) => sum + (p.item.projectId === UNSEEN_PROJECT ? p.placement.weeks[0]! : 0), 0),
             itemsShown,
             timeSpentCounted,
             rebalance: plan && rebalanceData(plan, keyed, offered, offered.assign && !everyoneRead),

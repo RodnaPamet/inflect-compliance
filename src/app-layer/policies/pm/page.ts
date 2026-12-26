@@ -19,8 +19,7 @@
  */
 import type { RequestContext } from '@/app-layer/types';
 import { assertPm, holdsPmKey } from '@/app-layer/usecases/pm/policy';
-import { mayUsePersonTools } from '@/lib/mcp/person-tools';
-import type { McpToolCaller } from '@/lib/mcp/tools/types';
+import { mayUsePersonTools } from '@/lib/modules/person-tools';
 import type { PageAffordances } from '@/lib/pm/pages/types';
 
 export type PageViewer = Pick<RequestContext, 'appPermissions'>;
@@ -36,9 +35,9 @@ export const mayDeletePages = (ctx: PageViewer) => mayReadPages(ctx) && holdsPmK
  * pages, where the module's tools for a person alone may be used. So it is one
  * answer to one question, whether a page is read whole (`pm_get_page`) or found
  * by meaning (`pm_find_related`): may agents read pages? (6.4's owner question
- * 4, 6.5's owner question 3; `src/lib/mcp/person-tools.ts`.)
+ * 4, 6.5's owner question 3; `src/lib/modules/person-tools.ts`.)
  */
-export const mayReadPagesByTool = (ctx: RequestContext, { askedInAssistant }: McpToolCaller) =>
+export const mayReadPagesByTool = (ctx: RequestContext, { askedInAssistant }: { readonly askedInAssistant?: true }) =>
     mayUsePersonTools({ ctx, askedInAssistant }) && mayReadPages(ctx);
 
 /** What the caller may do in a tree, or on a page of it: nothing but reading in an archived project's tree. */
