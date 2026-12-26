@@ -105,6 +105,12 @@ describe('the upload states its limits and its refusals', () => {
         expect(fetchMock.mock.calls.some(([, init]) => (init as RequestInit | undefined)?.method === 'POST')).toBe(false);
     });
 
+    it('takes a ZIP as Windows names it, where a ZIP is accepted', () => {
+        const zip = { size: 1024, type: 'application/x-zip-compressed' };
+        expect(refusalBeforeSending(zip, { maxBytes: MB, acceptedTypes: ['application/zip'] })).toBeNull();
+        expect(refusalBeforeSending(zip, { maxBytes: MB, acceptedTypes: ['application/pdf'] })).toBe('WRONG_TYPE');
+    });
+
     it("says plainly that the virus check flagged a file, in place of the server's code", async () => {
         serve({ status: 400, body: { error: { code: 'BAD_REQUEST', message: 'FILE_INFECTED' } } });
         render(<ClientRequestDetail tenantSlug="acme" requestId="r-1" />);
