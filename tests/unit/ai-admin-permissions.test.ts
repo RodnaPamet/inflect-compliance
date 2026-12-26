@@ -82,7 +82,7 @@ const EXPECTED_AI_ADMIN: { [D in keyof PermissionSet]: PermissionSet[D] } = {
     pm_checklists: { view: false, record: false, manage: false },
     pm_automations: { view: false, manage: false },
     pm_integrations: { view: false, manage: false },
-    pm_admin: { view: false, manage: false, allow_files: false, public_links: false },
+    pm_admin: { view: false, manage: false, allow_files: false, public_links: false, guests: false },
     admin: {
         // ── tenant-wide: NONE ──
         view: false,

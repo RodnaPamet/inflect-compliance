@@ -48,9 +48,11 @@ export const PM_PERMISSION_SCHEMA = {
      * `admin.tenant_lifecycle` as used by that one act), which only the
      * module's OWNER holds. `public_links`: whether the workspace lets a
      * roadmap or a page be shown to anyone with a link (8.4e), the OWNER's
-     * alone too.
+     * alone too. `guests`: whether projects may let in people of other companies,
+     * and with which levels (8.4g), the OWNER's alone as well; who invites them to a
+     * project is `pm_projects.manage_members`.
      */
-    pm_admin: ['view', 'manage', 'allow_files', 'public_links'],
+    pm_admin: ['view', 'manage', 'allow_files', 'public_links', 'guests'],
 } as const;
 
 type Schema = typeof PM_PERMISSION_SCHEMA;
@@ -113,7 +115,7 @@ const EVERY_DOMAIN: Grants = Object.fromEntries(
  *   ADMIN   every key but `pm_admin.allow_files` (Islestone's ADMIN holds no
  *           `admin.tenant_lifecycle`, which "Allow this file" asked),
  *           `pm_admin.public_links` (8.4e; question 40 on its recommended
- *           answer) and
+ *           answer), `pm_admin.guests` (8.4g) and
  *           `pm.export` (8.3a): an export holds every project, and private ones are
  *           coming. Question 36 of the plan, on its recommended answer: the module's
  *           Owners see a private project besides its people, its Admins do not.
@@ -134,6 +136,7 @@ export function pmPermissionsForRole(role: PmModuleRole | null): PmPermissionSet
             const set = setOf(EVERY_DOMAIN);
             set.pm_admin.allow_files = false;
             set.pm_admin.public_links = false;
+            set.pm_admin.guests = false;
             set.pm.export = false;
             return set;
         }
