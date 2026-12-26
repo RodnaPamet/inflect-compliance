@@ -429,6 +429,14 @@ async function main(): Promise<void> {
                     await loadRouteCatalogueMatcher(REPO_ROOT, workspaceOwnLocale, PUBLIC_INTAKE_MESSAGE_PATHS),
                 ),
             ],
+            // And a roadmap or a page shown to anyone with its link (Islestone module 8.4e).
+            [
+                '/pm-share/[token]',
+                mergeWorkspaceText(
+                    workspace,
+                    await loadRouteCatalogueMatcher(REPO_ROOT, workspaceOwnLocale, ['modules.pm.publicLinks.view']),
+                ),
+            ],
         ]);
         if (opts.states) {
             stateJobs = await Promise.all(OPEN_STATES.filter((s) => !opts.routeFilter || opts.routeFilter(s.route)).map(async (s) => {

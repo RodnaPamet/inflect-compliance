@@ -153,6 +153,8 @@ describe("the module's role sets", () => {
     it("only the module's OWNER allows a file; GUEST and no role hold nothing", () => {
         expect(pmPermissionsForRole('OWNER').pm_admin.allow_files).toBe(true);
         expect(pmPermissionsForRole('ADMIN').pm_admin.allow_files).toBe(false);
+        expect(pmPermissionsForRole('OWNER').pm_admin.public_links).toBe(true);
+        expect(pmPermissionsForRole('ADMIN').pm_admin.public_links).toBe(false);
         for (const r of ['GUEST', null] as const) {
             expect(Object.values(pmPermissionsForRole(r)).flatMap((a) => Object.values(a)).some(Boolean)).toBe(false);
         }

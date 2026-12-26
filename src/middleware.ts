@@ -33,6 +33,8 @@ import {
     clientHome,
     PATHNAME_HEADER,
     pmPublicIntakeRateKey,
+    pmPublicLinkRateKey,
+    isPmPublicLinkPath,
 } from '@/lib/auth/guard';
 import { generateNonce, buildCspHeader, CSP_NONCE_HEADER, CSP_REPORT_PATH, LEGACY_CSP_REPORT_PATH, CSP_REPORT_GROUP, getCspHeaderName, isCspReportOnly } from '@/lib/security/csp';
 import { applySecurityHeaders } from '@/lib/security/headers';
@@ -176,6 +178,20 @@ async function authMiddleware(req: NextRequest): Promise<NextResponse> {
         const intakeKey = pmPublicIntakeRateKey(pathname);
         if (intakeKey) {
             const rl = await checkApiReadRateLimit(req, null, intakeKey);
+            if (!rl.ok && rl.response) {
+                return rl.response;
+            }
+        }
+    }
+
+    // ── 0d4. A PM public link (Islestone module 8.4e): `/pm-share/<token>`
+    // (`PUBLIC_PATH_PREFIXES`) and the pictures of its page
+    // (`PUBLIC_API_REGEXES`), anonymous at the edge and held to the read tier's
+    // budget here, as 0d3 is: for the address alone, never by the token.
+    {
+        const linkKey = pmPublicLinkRateKey(pathname);
+        if (linkKey) {
+            const rl = await checkApiReadRateLimit(req, null, linkKey);
             if (!rl.ok && rl.response) {
                 return rl.response;
             }
@@ -771,6 +787,16 @@ export default async function middleware(
 
     // ── Security Headers — applied to ALL responses ──
     applySecurityHeaders(res.headers, isProduction);
+
+    // ── A PM public link's address IS what opens it (Islestone module 8.4e) ──
+    // On every answer, the 404 and the 429 too: no site a page links to is told
+    // the address, no search engine lists it, and no cache keeps it for somebody
+    // else.
+    if (isPmPublicLinkPath(pathname)) {
+        res.headers.set('Referrer-Policy', 'no-referrer');
+        res.headers.set('X-Robots-Tag', 'noindex, nofollow, noarchive');
+        res.headers.set('Cache-Control', 'private, no-store');
+    }
 
     // ── Inject CSP + Report-To + request ID on every response ──
     res.headers.set(cspHeaderName, cspHeader);
