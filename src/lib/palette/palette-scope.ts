@@ -19,6 +19,8 @@ export interface PaletteScope {
     readonly userId: string;
     /** The granted modules the workspace holds; recents under any other are hidden. */
     readonly heldModules: readonly GrantedModuleId[];
+    /** A guest of a project (module map, 8.4g): what the palette searches and opens is closed to them, so it does not open. */
+    readonly closed?: boolean;
 }
 
 let current: PaletteScope | null = null;
@@ -30,6 +32,7 @@ function sameScope(a: PaletteScope | null, b: PaletteScope | null): boolean {
     return (
         a.tenantSlug === b.tenantSlug &&
         a.userId === b.userId &&
+        a.closed === b.closed &&
         a.heldModules.length === b.heldModules.length &&
         a.heldModules.every((m, i) => b.heldModules[i] === m)
     );

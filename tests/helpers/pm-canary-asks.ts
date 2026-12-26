@@ -96,6 +96,8 @@ export const SAYS_NOTHING: Readonly<Record<string, string>> = {
     'import-sources': 'The address of a tracker and what it is called.',
     'import-sources/[sourceId]/catalogue': "Read from the other service, not from the module.",
     'electrical-design-settings': SETTINGS,
+    guests: SETTINGS,
+    'projects/[projectId]/guests/[userId]/ends': 'What a guest of the project holds there, in numbers.',
     'file-settings': SETTINGS,
     'file-usage': SETTINGS,
     'automation-settings': SETTINGS,

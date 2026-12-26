@@ -103,6 +103,8 @@ interface Member {
     restrictedAccess?: string[];
     /** Owner decision 802 — each role-layered module's row, with its version. */
     moduleRoles?: { module: string; role: string; version: number }[];
+    /** How many projects a guest of projects is in (module map, 8.4g); on their rows alone. */
+    guestProjects?: number;
 }
 
 const LINES_OF_DEFENCE = ['FIRST', 'SECOND', 'THIRD'] as const;
@@ -301,6 +303,8 @@ export default function MembersAdminPage() {
         kind: 'deactivate' | 'remove';
         membershipId: string;
         email: string;
+        /** A guest of projects, whose places end with the membership (module map, 8.4g). */
+        guest?: boolean;
     } | null>(null);
 
     // Bulk selection + top action row (deactivate / remove).
@@ -1046,6 +1050,11 @@ export default function MembersAdminPage() {
                                     {editable && <ChevronDown className="w-3.5 h-3.5 ml-0.5" />}
                                 </button>
                             </Tooltip>
+                            {m.guestProjects !== undefined && (
+                                <span id={`guest-projects-${m.id}`} className="text-xs text-content-muted">
+                                    {t('members.guestProjects', { count: m.guestProjects })}
+                                </span>
+                            )}
                             {m.customRole && (
                                 <Tooltip
                                     title={t('members.customRoleTitle')}
@@ -1253,7 +1262,7 @@ export default function MembersAdminPage() {
                                                 destructive
                                                 onClick={() => {
                                                     setOpenMenuId(null);
-                                                    setEndingMembership({ kind: 'remove', membershipId: m.id, email: m.user.email });
+                                                    setEndingMembership({ kind: 'remove', membershipId: m.id, email: m.user.email, guest: m.role === 'PROJECT_GUEST' });
                                                 }}
                                                 id={`action-remove-${m.id}`}
                                             >
@@ -1726,7 +1735,7 @@ export default function MembersAdminPage() {
                 }}
                 tone="danger"
                 title={endingMembership ? t('members.removeConfirmTitle', { email: endingMembership.email }) : ''}
-                description={t('members.removeConfirmBody')}
+                description={t(endingMembership?.guest ? 'members.removeGuestConfirmBody' : 'members.removeConfirmBody')}
                 confirmLabel={t('members.remove')}
                 onConfirm={async () => {
                     const pending = endingMembership;

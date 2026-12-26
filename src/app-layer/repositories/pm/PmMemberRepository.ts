@@ -70,6 +70,17 @@ export class PmMemberRepository {
         return sightOf(db, ctx.tenantId, members.filter((m) => may(pmPermissionsForRole(m.role))));
     }
 
+    /** Every ACTIVE guest of the workspace, in whatever project (8.4g): whom a move or a clean-up asks about beside the workspace's own people. */
+    static async guests(db: PrismaTx, ctx: RequestContext): Promise<Array<ProjectViewer & { name: string | null; email: string }>> {
+        const rows = await db.tenantMembership.findMany({
+            where: { tenantId: ctx.tenantId, status: 'ACTIVE', role: { equals: 'PROJECT_GUEST' } },
+            orderBy: [{ createdAt: 'asc' }, { userId: 'asc' }],
+            take: NAMEABLE_TAKE,
+            select: { userId: true, user: { select: { name: true, email: true } } },
+        });
+        return rows.map((r) => ({ userId: r.userId, role: resolvePmRole(null, 'PROJECT_GUEST'), name: r.user.name?.trim() || null, email: r.user.email }));
+    }
+
     /**
      * Of `userIds`, the ACTIVE members who may read a page of `projectId`
      * (null: a workspace page): their module role holds `pm_pages.view` and they
@@ -162,8 +173,9 @@ export class PmMemberRepository {
      * One page of the ACTIVE members holding a role in the module, by user id,
      * with the projects they see, their role's keys and where to write to them (the
      * daily digest, A12e). `scanned` counts the memberships read, so a page of
-     * people with no role is not taken for the last. A guest gets no digest: what is
-     * written to a guest comes with 8.4g.
+     * people with no role is not taken for the last. A guest gets no digest
+     * (8.4g): it speaks of all of somebody's work here, and what names a guest is
+     * written to them at once.
      */
     static async rolePage(db: PrismaTx, ctx: RequestContext, afterUserId: string | null, take: number) {
         const members = await db.tenantMembership.findMany({

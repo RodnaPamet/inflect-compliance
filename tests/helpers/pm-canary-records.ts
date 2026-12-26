@@ -94,6 +94,8 @@ export const CANARY_RECORDS: Readonly<Record<string, RowsOf>> = {
     Webhook: ofProject,
     // A roadmap or a page shown to anyone with a link (8.4e).
     PublicLink: either(ofProject, through('page')),
+    // A project a guest's invitation waits to open (8.4g).
+    ProjectGuestInvite: ofProject,
     WebhookDelivery: through('webhook'),
     WebhookDeliveryAttempt: through('delivery', 'webhook'),
     // Agents
@@ -158,6 +160,7 @@ export const OF_NO_PROJECT: Readonly<Record<string, string>> = {
     TenantFileSettings: 'Numbers.',
     TenantFileUsage: 'Counts.',
     TenantPublicLinkSettings: 'A switch.',
+    TenantGuestSettings: 'A switch and three words.',
     TenantTimeSettings: 'A switch, a currency and a list of the workspace.',
     TenantWorkloadSettings: 'A number.',
 };

@@ -16,11 +16,12 @@ import { setPaletteScope, getPaletteScope } from '@/lib/palette/palette-scope';
 import { legacyRecentsStorageKey } from '@/lib/palette/recents';
 
 export function PaletteScopeBridge() {
-    const { tenantSlug, userId, modules } = useTenantContext();
+    const { tenantSlug, userId, modules, membershipRole } = useTenantContext();
+    const closed = membershipRole === 'PROJECT_GUEST';
     const held = heldModulesKey(modules);
 
     useEffect(() => {
-        const scope = { tenantSlug, userId, heldModules: heldGrantedModulesOfKey(held) };
+        const scope = { tenantSlug, userId, heldModules: heldGrantedModulesOfKey(held), ...(closed ? { closed } : {}) };
         setPaletteScope(scope);
         try {
             window.localStorage.removeItem(legacyRecentsStorageKey(tenantSlug));
@@ -31,7 +32,7 @@ export function PaletteScopeBridge() {
             const now = getPaletteScope();
             if (now && now.tenantSlug === tenantSlug && now.userId === userId) setPaletteScope(null);
         };
-    }, [tenantSlug, userId, held]);
+    }, [tenantSlug, userId, held, closed]);
 
     return null;
 }
