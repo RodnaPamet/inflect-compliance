@@ -40,6 +40,8 @@ export interface GuestInviteHook {
     settle(db: PrismaTx, invite: GuestInvitation, userId: string): Promise<GuestSettled>;
     /** How many projects each of these guests is in, for the Members page. Somebody it does not name is in none it can tell of. */
     places(tenantId: string, userIds: readonly string[]): Promise<ReadonlyMap<string, number>>;
+    /** The name of the firm each of these people is from, members and guests alike, for the same page (8.4h). Somebody it does not name is from none. */
+    firms(tenantId: string, userIds: readonly string[]): Promise<ReadonlyMap<string, string>>;
 }
 
 /** For an invitation that is not a guest's. */

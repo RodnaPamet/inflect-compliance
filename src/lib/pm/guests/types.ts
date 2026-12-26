@@ -3,6 +3,7 @@
  * An address stands here for whoever may invite and end access, and for nobody else.
  */
 import type { PmGuestLevel } from '@/lib/modules/pm/contract/guest-routes';
+import type { FirmChoice } from '@/lib/pm/firms/firm';
 import type { Held } from '@/lib/pm/projects/access';
 
 /** A person of another company who is in the project. */
@@ -13,6 +14,8 @@ export interface ProjectGuestData {
     /** Null for a reader who may not change the project's guests. */
     email: string | null;
     level: PmGuestLevel;
+    /** The firm they are from (8.4h). */
+    firm: string | null;
     since: string;
     /** Who let them in; null when they are no longer known. */
     addedBy: string | null;
@@ -25,6 +28,8 @@ export interface WaitingGuestData {
     inviteId: string;
     email: string;
     level: PmGuestLevel;
+    /** The firm they will be from. */
+    firm: string | null;
     expiresAt: string;
     /** It would open the project now. False once whoever sent it may no longer invite here, or the level is not given any more. */
     opens: boolean;
@@ -40,6 +45,8 @@ export interface ProjectGuestsData {
     canManage: boolean;
     /** The levels somebody new may get; empty where the reader may invite nobody now. */
     levels: PmGuestLevel[];
+    /** The firms somebody new may be from; empty where the reader may invite nobody now, and absent from a release before 8.4h. */
+    firms?: FirmChoice[];
 }
 
 /** What inviting did. */
