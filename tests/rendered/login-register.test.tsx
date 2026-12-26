@@ -129,6 +129,19 @@ describe('registering to accept an invitation', () => {
         expect((mockSignIn.mock.calls[0][1] as { callbackUrl: string }).callbackUrl).toBe('/invite/result');
     });
 
+    it('is the same for an organization’s invitation, which goes on to the picker', async () => {
+        const form = await openRegister('invite=organization');
+        expect(screen.getByText(L.inviteAccountOnly)).toBeTruthy();
+        expect(document.getElementById('login-org-name')).toBeNull();
+        fill('login-name', 'Ana');
+        fill('login-email', 'ana@example.com');
+        fill('login-password', 'pass-ok-1234');
+        await submit(form);
+        await waitFor(() => expect(mockSignIn).toHaveBeenCalled());
+        expect(registerBody()).not.toHaveProperty('orgName');
+        expect((mockSignIn.mock.calls[0][1] as { callbackUrl: string }).callbackUrl).toBe('/tenants');
+    });
+
     it('asks for an organization on an ordinary registration', async () => {
         await openRegister();
         expect(document.getElementById('login-org-name')).toBeTruthy();

@@ -38,6 +38,8 @@ jest.mock('@/lib/edition/tenant-edition', () => ({
     tenantEditionAdmitsRole: async () => true,
 }));
 const prismaMock = {
+    // The redeemer's own account, asked for before any claim.
+    user: { findUnique: jest.fn(async () => ({ id: 'u-1' })) },
     tenantInvite: { updateMany: jest.fn(), findUnique: jest.fn(), findMany: jest.fn() },
     $transaction: jest.fn(),
 };
