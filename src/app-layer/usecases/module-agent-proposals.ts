@@ -103,6 +103,23 @@ export async function readModuleAgentProposals(
     return new Map((await viewsOf(db, ctx, module, rows, isSeen, now)).map((view) => [view.id, view]));
 }
 
+/**
+ * How people answered `module`'s proposals in a window, as two counts, for the module's
+ * weekly numbers (9.1). One approved with changes is approved; one an agent carried out by
+ * itself was asked of nobody, and is neither.
+ */
+export async function countAnsweredModuleProposals(
+    db: PrismaTx,
+    ctx: Pick<RequestContext, 'tenantId'>,
+    module: GrantedModuleId,
+    window: { from: Date; to: Date },
+): Promise<{ approved: number; refused: number }> {
+    const answered = { tenantId: ctx.tenantId, sourceModule: module, reviewedAt: { gte: window.from, lt: window.to } };
+    const approved = await db.agentProposal.count({ where: { ...answered, status: { in: ['ACCEPTED', 'EDITED'] } } });
+    const refused = await db.agentProposal.count({ where: { ...answered, status: 'REJECTED' } });
+    return { approved, refused };
+}
+
 type ProposalRow = Prisma.AgentProposalGetPayload<{ select: typeof rowSelect }>;
 
 /** These rows as the module's page shows them, in their order. */
