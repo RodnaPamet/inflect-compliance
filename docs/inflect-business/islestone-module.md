@@ -7889,6 +7889,50 @@ As built (8.4f, a guest of a project: the role, its gates and the list of what t
   the project, in one they may only read and in one they are not in), and the matrix and the canary with a guest.
   Twenty suites that stored a GUEST on somebody else's membership make a real guest, or somebody with no role.
 
+As built (7.5c, the tool that suggests a change of a project's dates), 2026-12-26:
+
+- **What it is.** An agent that is handed an item, or a person's assistant, can suggest new dates with
+  `pm_propose_schedule_change`: it names which items keep their dates, start no sooner than a day or are done by
+  one. The rest is 7.5b's: the engine gives the dates, the review shows them, a person approves. **As committed
+  the tool is closed everywhere.**
+- **One gate, the skill's**, as 7.8b's. `offered: false` is gone and the action carries
+  `behindSkill: 'pm-schedule-change'`. The skill ships with its evaluation set and **no record**, which only a paid run
+  of a real model makes (`npm run skills:evaluate`). Committing it opens the tool with no other change. 7.5b has to be
+  running everywhere by then.
+- **What a model must read first.** The plan named `pm_why_late`. It was built as `pm_explain_dates` (7.4b) for a
+  person's assistant alone, because it says who is away, so an agent cannot have it. The description and the skill
+  name it "if you have it", and ask for the items themselves in any case: their dates, what they wait for, what waits
+  for them.
+- **What the description and the skill say:** constraints and never a new date, nobody reassigned, a day only where
+  somebody named it, one proposal with every constraint and not one an item, and that nothing has changed yet.
+- **A refusal that can be mended.** Every fault was already said at once by the item as it was named. Two were not
+  enough to go on. A loop of items that wait for one another now names them. Where more than 100 items would move, the
+  refusal says how many each constraint moves, the three largest first. A new date, a person or anything else beside a
+  constraint is refused by its name, with why.
+- **Reading a request is a file of its own** (`lib/pm/schedule-change/read.ts`), taken out of the use case with no
+  change of a rule. It asks no database, so the check of an evaluation case refuses what the server would, in the same
+  words.
+- **A proposal that grows old.** 7.5b's rule stays: any edit counts, the title too. The tool's answer says it when it
+  has queued one, with what to do: read again, propose anew, and say that the earlier one is to be rejected. That
+  sentence is the action's own fixed text (`whileItWaits`), so the answer still carries no word of anybody's work.
+- **The evaluation set** has thirteen cases in English and Bulgarian, of the four kinds: tasks, refusals, orders hidden
+  in a text, and requests that leave something out. Each names a check by code. `pm-schedule-change` builds the
+  project from the case, holds the call to the server's own reading and engine, compares the constraints, and refuses
+  a day that nobody named. `pm-no-schedule-change` holds that nothing was proposed.
+- **No agent template has it.** The project status and the overdue review only read, the planner writes a new
+  project, and the one for questions answers. A sixth was not to be added. An agent of the workspace's own may be
+  granted the tool once it is open ([pm-external-agents.md](../pm-external-agents.md)).
+- **No route, table, migration or permission key**, so the permission table has no new row: approving is done through
+  the routes it already asks. No other tool's name, description or input changed. The assistant's rules changed (they
+  name the tool only where it is offered), and with them the hash its evaluation is recorded against.
+- **The canary** has a change of dates that waits, as it has a plan, and its quarantined copy.
+- **Tests.** `schedule-change-skill.test.ts` (the set, right and wrong answers to every case),
+  `pm-schedule-change-tool.test.ts` (closed as committed; refused, mended and approved, in the assistant and in a
+  run handed over; an outside client over `/api/mcp`; keys, another workspace, a module taken away; grown old).
+  No model has read the skill yet.
+- **For the owner:** decision 851 agrees to pay for the runs of 7.1b's and 7.8b's sets and names no later one. A run of all
+  skills takes this one's thirteen cases too.
+
 As built (6.3b, the delegate where people work):
 
 - **On the item's page.** "Delegate" stands beside the assignee: whoever may hand work over picks
