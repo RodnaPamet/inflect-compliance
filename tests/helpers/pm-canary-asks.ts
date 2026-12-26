@@ -145,7 +145,7 @@ export const SAYS_NOTHING: Readonly<Record<string, string>> = {
     'time-off': PEOPLE,
     workload: 'Hours by person, those of an unseen project among them with no name (C 12).',
     'workload/cell': "One person's week: the items of it that the reader sees, and one figure for the rest. The world's items carry no hours (`pm-private-projects.test.ts` has some).",
-    suggestions: 'What an agent proposes for an item; the world proposes a new item and a plan.',
+    suggestions: 'What an agent proposes for an item; the world proposes a new item, a plan and new dates.',
     exports: "The exports there were, by day and in counts, to the module's Owners alone: every other asker is refused.",
     'exports/[exportId]/parts/[part]': "A file of an export, to the module's Owners alone: every other asker is refused, and the world has made none.",
     'v1/cycles': OF_ALL,
