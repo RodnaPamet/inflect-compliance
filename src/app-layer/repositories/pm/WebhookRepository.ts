@@ -12,6 +12,7 @@
  */
 import type { Prisma, WebhookDeliveryCause, WebhookDeliveryFailure, WebhookDeliveryStatus, WebhookHold, WebhookStatus } from '@prisma/client';
 
+import { ofVisibleProjectWhere, type ProjectVisibility } from '@/app-layer/policies/pm/project-visibility';
 import type { PrismaTx } from '@/lib/db-context';
 
 /** A workspace's webhooks list reads at most this many (it holds at most 25 live ones; deleted ones are not listed). */
@@ -155,16 +156,22 @@ export class WebhookRepository {
         return db.webhook.count({ where: { tenantId, deletedAt: null } });
     }
 
-    static async list(db: PrismaTx, tenantId: string): Promise<WebhookRow[]> {
+    /** The live webhooks the caller sees: the workspace's, and those of the projects they see. */
+    static async list(db: PrismaTx, tenantId: string, v: ProjectVisibility): Promise<WebhookRow[]> {
         return db.webhook.findMany({
-            where: { tenantId, deletedAt: null },
+            where: { tenantId, deletedAt: null, ...ofVisibleProjectWhere(v) },
             orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
             take: WEBHOOK_LIST_CAP,
             select: webhookSelect,
         });
     }
 
-    /** One webhook, deleted ones included (the caller decides), with its URL. */
+    /** One webhook the caller sees, deleted ones included (the caller decides), with its URL. */
+    static async visibleById(db: PrismaTx, tenantId: string, v: ProjectVisibility, id: string): Promise<WebhookRowWithUrl | null> {
+        return db.webhook.findFirst({ where: { id, tenantId, ...ofVisibleProjectWhere(v) }, select: { ...webhookSelect, urlEncrypted: true } });
+    }
+
+    /** One webhook whoever asks, deleted ones included, with its URL: the engine's. */
     static async getById(db: PrismaTx, tenantId: string, id: string): Promise<WebhookRowWithUrl | null> {
         return db.webhook.findFirst({ where: { id, tenantId }, select: { ...webhookSelect, urlEncrypted: true } });
     }
@@ -237,15 +244,15 @@ export class WebhookRepository {
         return count > 0;
     }
 
-    /** The webhooks an event reaches: On, not deleted, listening, the workspace's or the event's project's. */
-    static async listListening(db: PrismaTx, tenantId: string, eventName: string, projectId: string | null): Promise<ListeningWebhook[]> {
+    /** The webhooks an event reaches: On, not deleted, listening, the workspace's or the event's project's; a private project's event (`heardByAll` false) reaches its own alone. */
+    static async listListening(db: PrismaTx, tenantId: string, eventName: string, { projectId, heardByAll }: { projectId: string | null; heardByAll: boolean }): Promise<ListeningWebhook[]> {
         return db.webhook.findMany({
             where: {
                 tenantId,
                 deletedAt: null,
                 status: 'ENABLED',
                 eventNames: { has: eventName },
-                OR: projectId ? [{ projectId: null }, { projectId }] : [{ projectId: null }],
+                OR: [...(heardByAll ? [{ projectId: null }] : []), ...(projectId ? [{ projectId }] : [])],
             },
             orderBy: { id: 'asc' },
             take: WEBHOOK_LIST_CAP,

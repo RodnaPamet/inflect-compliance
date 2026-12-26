@@ -35,7 +35,9 @@
  * the import sources they connected, their credentials destroyed. Since 6.3a it
  * also ends the agent sessions they started: an agent works under the authority
  * of whoever handed it the item. Since 7.4b it also takes their name off the
- * status reports they were named to write; the reports stay.
+ * status reports they were named to write; the reports stay. Since 8.4b it also
+ * takes them out of the projects they were put in, so that somebody who comes back
+ * does not find a private project open to them.
  *
  * Since A35c, once the removal has committed, those who manage automation rules
  * are told that whoever made some of them left: the rules act as the workspace's
@@ -58,6 +60,7 @@ import type { MemberRemovalHook, RemovedMember } from '@/app-layer/usecases/memb
 import { AutomationRuleRepository } from '@/app-layer/repositories/pm/AutomationRuleRepository';
 import { GoalRepository } from '@/app-layer/repositories/pm/GoalRepository';
 import { InitiativeRepository } from '@/app-layer/repositories/pm/InitiativeRepository';
+import { ProjectAccessRepository } from '@/app-layer/repositories/pm/ProjectAccessRepository';
 import { ReviewRepository } from '@/app-layer/repositories/pm/ReviewRepository';
 import { WorkItemMemberRepository } from '@/app-layer/repositories/pm/WorkItemMemberRepository';
 import type { PrismaTx } from '@/lib/db-context';
@@ -222,6 +225,21 @@ export async function clearPmRowsNamingMember(
     return { unassigned, waitingOnCleared, personValuesCleared, templatesCleared, reviewsWithdrawn, leadsCleared: ledGoals.length + ledInitiatives.length };
 }
 
+/** 8.4b: the projects they were put in, one entry by count; which they were stays unsaid, as a private project's name would. */
+async function takeOutOfProjects(db: PrismaTx, ctx: RequestContext, member: RemovedMember): Promise<void> {
+    const count = await ProjectAccessRepository.takeOutOfAll(db, member.tenantId, member.userId);
+    if (count === 0) return;
+    await logEvent(db, ctx, {
+        action: 'PROJECT_MEMBERS_REMOVED_ON_MEMBER_REMOVAL',
+        entityType: 'TenantMembership',
+        entityId: member.membershipId,
+        details: `Took a removed member out of ${count} project(s)`,
+        detailsJson: { category: 'entity_lifecycle', entityName: 'ProjectMember', operation: 'deleted' },
+        // The person, by id only (#5950).
+        metadata: { targetUserId: member.userId, projectCount: count },
+    });
+}
+
 export const pmMemberRemovalHook: MemberRemovalHook = {
     beforeMembershipLock: (db, ctx, member) =>
         runPmPartOfTransaction(db, ctx, async () => {
@@ -237,6 +255,7 @@ export const pmMemberRemovalHook: MemberRemovalHook = {
                 await clearSignOffsOfRemovedMemberInTx(db, ctx, member.membershipId, member.userId);
                 await removeImportSourcesOfRemovedMemberInTx(db, ctx, member);
                 await clearStatusReportsOfRemovedMemberInTx(db, ctx, member);
+                await takeOutOfProjects(db, ctx, member);
                 // 6.3a, last: nothing after it locks a work item, whose row comes before its session's.
                 await endDelegateSessionsOfRemovedMemberInTx(db, ctx, member);
             });

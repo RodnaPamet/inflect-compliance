@@ -604,6 +604,7 @@ model Tenant {
   pmTeams               Team[]
   pmWorkflowStates      WorkflowState[]
   pmProjects            Project[]
+  pmProjectMembers      ProjectMember[]
   pmProjectKeyPrefixes  ProjectKeyPrefix[]
   pmProjectKeySequences ProjectKeySequence[]
   pmWorkItemTypes       WorkItemType[]
@@ -1436,6 +1437,8 @@ model TenantMembership {
   // A10a: the work items that wait on this member.
   pmWaitingWorkItems  WorkItem[]         @relation("PmWorkItemWaitingOn")
   pmCustomFieldValues CustomFieldValue[] @relation("PmCustomFieldValuePerson")
+  // 8.4b: the PM projects this member is in.
+  pmProjects          ProjectMember[]      @relation("PmProjectMembership")
   // A8: the PM projects whose intake notify list names this member.
   pmIntakeNotify      IntakeNotifyMember[] @relation("PmIntakeNotifyMembership")
   // A12d: the PM comments and descriptions that mention this member.

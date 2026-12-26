@@ -6,7 +6,7 @@
  */
 import { readFileSync, readdirSync } from 'node:fs';
 
-import { bellKeys, bellSubject } from '@/app-layer/domain/pm/bell-key';
+import { bellKeys, bellSubject, bellSubjectsNamed } from '@/app-layer/domain/pm/bell-key';
 import { PM_BELLS } from '@/lib/modules/pm/notification-sentences';
 import { PREFERENCE_RULES, PREFERENCE_TYPES, choiceRefusal, emailChoicesFor, resolveDelivery, switchOfType, type PreferenceCeiling } from '@/lib/modules/pm/notification-preferences';
 
@@ -193,6 +193,26 @@ describe("a bell's key", () => {
         expect(about(bellKeys.automationNotice('t', 'page', 'page-1', 'run-1', 'u'))).toEqual({ about: 'page', id: 'page-1' });
         expect(about(bellKeys.automationNotice('t', 'ruleWords', 'cycle-1', 'run-1', 'u'))).toEqual({ about: 'ruleWords', id: 'cycle-1' });
         expect(about('t:PM_AUTOMATION_NOTICE:item-1:elsewhere:run-1:u')).toBeNull();
+    });
+
+    it('and its link say which records of a project it names (8.4b)', () => {
+        const named = (type: string, dedupeKey: string | null, linkUrl: string | null = null) => bellSubjectsNamed({ type, dedupeKey, linkUrl });
+        expect(named('PM_WORK_ITEM_ASSIGNED', bellKeys.named('t', 'PM_WORK_ITEM_ASSIGNED', 'item-1', 'u', DAY))).toEqual([{ kind: 'workItem', id: 'item-1' }]);
+        expect(named('PM_INTAKE_REQUEST_RECEIVED', bellKeys.intakeReceived('t', 'req-1', 'u'))).toEqual([{ kind: 'intakeRequest', id: 'req-1' }]);
+        expect(named('PM_WEBHOOK_HELD', bellKeys.webhookHeld('t', 'hook-1', new Date(0), 'u'))).toEqual([{ kind: 'webhook', id: 'hook-1' }]);
+        expect(named('PM_AUTOMATION_RULE_HELD', bellKeys.ruleHeld('t', 'rule-1', 3, 'u'))).toEqual([{ kind: 'rule', id: 'rule-1' }]);
+        // Whoever left is named, and what they made is asked; a rule's own words are asked of the run that said them.
+        expect(named('PM_AUTOMATION_AUTHOR_LEFT', bellKeys.ruleAuthorLeft('t', 'left-1', 'u'))).toEqual([{ kind: 'rulesOf', id: 'left-1' }]);
+        expect(named('PM_AUTOMATION_NOTICE', bellKeys.automationNotice('t', 'ruleWords', 'cycle-1', 'run-1', 'u'))).toEqual([{ kind: 'execution', id: 'run-1' }]);
+        // One's own calendar and reply say a key, so the project is the link's.
+        const calendar = bellKeys.calendarChange('t', 'event-1', 'u', DAY);
+        expect(named('PM_CALENDAR_CHANGE_NOT_APPLIED', calendar, '/t/acme/pm/work-items/SEC-12')).toEqual([{ kind: 'prefix', id: 'SEC' }]);
+        expect(named('PM_CALENDAR_CHANGE_NOT_APPLIED', calendar, '/t/acme/pm/projects/SEC?tab=milestones')).toEqual([{ kind: 'prefix', id: 'SEC' }]);
+        expect(named('PM_CALENDAR_CHANGE_NOT_APPLIED', calendar, '/t/acme/pm/settings/calendar')).toEqual([]);
+        expect(named('PM_EMAIL_COMMENT_NOT_POSTED', bellKeys.commentNotPosted('t', 'reply-1', 'u'), '/t/acme/pm/work-items/SEC-12')).toEqual([{ kind: 'reply', id: 'reply-1' }, { kind: 'prefix', id: 'SEC' }]);
+        // Hours and people name no project, and a row with no key names nothing.
+        expect(named('PM_TIMESHEET_REMINDER', bellKeys.timesheetReminder('t', DAY, 'u'), '/t/acme/pm/time')).toEqual([]);
+        expect(named('PM_WORK_ITEM_ASSIGNED', null, '/t/acme/pm/work-items/SEC-12')).toEqual([]);
     });
 
     it('says nothing for a row with no key, or of a type the module does not write', () => {
