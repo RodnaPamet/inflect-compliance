@@ -99,6 +99,7 @@ function stored(bytes: Buffer, mimeType = 'application/pdf') {
         storageProvider: 'local',
         status: 'STORED',
         scanStatus: 'CLEAN',
+        sizeBytes: bytes.length,
     });
     mockReadStream.mockImplementation(() => Readable.from([bytes]));
 }
@@ -212,6 +213,13 @@ describe('several documents at once', () => {
         // The turns are given back: a later document is read.
         await expect(getFileRecordText(ctx, 'file-1')).resolves.toContain('Section one');
     });
+});
+
+it('refuses a document over the limit by its recorded size, before reading it', async () => {
+    stored(Buffer.from('x'), 'text/plain');
+    db.fileRecord.findFirst.mockResolvedValue({ ...(await db.fileRecord.findFirst()), sizeBytes: 25 * 1024 * 1024 + 1 });
+    await expect(getFileRecordText(ctx, 'file-1')).rejects.toMatchObject({ status: 400 });
+    expect(mockReadStream).not.toHaveBeenCalled();
 });
 
 describe('reading a document of another type', () => {

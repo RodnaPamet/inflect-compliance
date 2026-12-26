@@ -26,6 +26,16 @@ export interface HeadResult {
     lastModified?: Date;
 }
 
+// ─── Read Range ───
+
+/** Which bytes to read, both ends included, as in an HTTP range. `start` must lie inside the object. */
+export interface ReadRange {
+    /** First byte (default: 0). */
+    start?: number;
+    /** Last byte (default: the object's last). */
+    end?: number;
+}
+
 // ─── Presigned Upload ───
 
 export interface SignedUploadTarget {
@@ -44,7 +54,10 @@ export interface SignedUploadTarget {
 export interface WriteOptions {
     /** MIME type of the file */
     mimeType?: string;
-    /** Maximum allowed size in bytes (streaming enforcement) */
+    /**
+     * Maximum allowed size in bytes (streaming enforcement). S3 also derives its
+     * part size from it, so pass the real size when it is known.
+     */
     maxSizeBytes?: number;
 }
 
@@ -92,10 +105,14 @@ export interface StorageProvider {
     write(pathKey: string, source: Readable | Buffer, opts?: WriteOptions): Promise<WriteResult>;
 
     /**
-     * Read a file as a stream.
-     * Throws if file does not exist.
+     * Read a file, or part of it, as a stream. Bytes are fetched only as fast as
+     * they are read, and destroying the stream stops the fetch. A missing file
+     * is the stream's error.
+     *
+     * Ask the provider the record names (`getProviderByName`), never the
+     * configured one: `tests/guards/stored-objects-read-from-their-own-store.test.ts`.
      */
-    readStream(pathKey: string): Readable;
+    readStream(pathKey: string, range?: ReadRange): Readable;
 
     /**
      * Get a time-limited signed download URL (S3 only).

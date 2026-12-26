@@ -146,15 +146,12 @@ jest.mock('@/lib/prisma', () => ({
 }));
 
 jest.mock('@/lib/storage', () => ({
-    getStorageProvider: () => ({
-        head: (key: string) => headSpy(key),
-        readStream: () => {
-            const { Readable } = jest.requireActual<typeof import('node:stream')>(
-                'node:stream',
-            );
-            return Readable.from([Buffer.from('RIFF....WEBP')]);
-        },
-    }),
+    findObjectByKey: async (key: string) => {
+        const { Readable } = jest.requireActual<typeof import('node:stream')>(
+            'node:stream',
+        );
+        return { ...(await headSpy(key)), open: () => Readable.from([Buffer.from('RIFF....WEBP')]) };
+    },
 }));
 
 // `@/auth` drags in every provider + the Prisma adapter; the route uses

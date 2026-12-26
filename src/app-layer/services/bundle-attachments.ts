@@ -33,8 +33,9 @@
 import { createHash } from 'crypto';
 import { Readable } from 'stream';
 import type { StorageProvider } from '@/lib/storage/types';
-import { buildTenantObjectKey, type StorageDomain } from '@/lib/storage';
+import { buildTenantObjectKey, getProviderByName, type StorageDomain, type StorageProviderType } from '@/lib/storage';
 import { isDownloadAllowed } from '@/lib/storage/av-scan';
+import { MAX_IN_MEMORY_BYTES } from '@/lib/storage/in-memory-limit';
 import { logger } from '@/lib/observability/logger';
 
 // ─── Types ──────────────────────────────────────────────────────────
@@ -115,8 +116,8 @@ export interface AttachmentImportResult {
 
 // ─── Constants ──────────────────────────────────────────────────────
 
-/** Maximum size for a single attachment (100MB). */
-export const MAX_ATTACHMENT_SIZE_BYTES = 100 * 1024 * 1024;
+/** Maximum size for a single attachment, which is held in memory whole. */
+export const MAX_ATTACHMENT_SIZE_BYTES = MAX_IN_MEMORY_BYTES;
 
 /** Maximum total attachment size per bundle (1GB). */
 export const MAX_BUNDLE_ATTACHMENT_SIZE_BYTES = 1024 * 1024 * 1024;
@@ -143,19 +144,19 @@ export interface FileRecordRow {
 /**
  * Export file attachments for a set of file records.
  *
- * Reads each file from the storage provider, verifies SHA-256 integrity,
+ * Reads each file from the store its record names, verifies SHA-256 integrity,
  * and builds a manifest + content array for bundling.
  *
  * Files that cannot be read (missing, corrupted) are logged as warnings
  * but do NOT block the export — the manifest entry is omitted.
  *
  * @param fileRecords  - FileRecord rows from the database
- * @param storage      - Storage provider to read files from
+ * @param storeNamed   - The store of a given name (tests supply their own)
  * @returns Manifest, file contents, and any warnings
  */
 export async function exportAttachments(
     fileRecords: FileRecordRow[],
-    storage: StorageProvider,
+    storeNamed: (name: StorageProviderType) => StorageProvider = getProviderByName,
 ): Promise<AttachmentExportResult> {
     const entries: AttachmentManifestEntry[] = [];
     const contents: AttachmentContent[] = [];
@@ -198,7 +199,7 @@ export async function exportAttachments(
         }
 
         try {
-            const buffer = await streamToBuffer(storage.readStream(record.pathKey));
+            const buffer = await streamToBuffer(storeNamed(record.storageProvider as StorageProviderType).readStream(record.pathKey));
 
             // Verify SHA-256 against the database record
             const actualHash = computeSha256(buffer);

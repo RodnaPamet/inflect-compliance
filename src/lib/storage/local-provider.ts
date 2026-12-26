@@ -18,6 +18,7 @@ import type {
     WriteOptions,
     HeadResult,
     PrefixDeleteResult,
+    ReadRange,
     DownloadUrlOptions,
     UploadUrlOptions,
     SignedUploadTarget,
@@ -109,9 +110,9 @@ export class LocalStorageProvider implements StorageProvider {
         }
     }
 
-    readStream(pathKey: string): Readable {
+    readStream(pathKey: string, range?: ReadRange): Readable {
         const absPath = resolveStoragePath(pathKey);
-        return createReadStream(absPath);
+        return createReadStream(absPath, { start: range?.start, end: range?.end });
     }
 
     // A file on local disk has no address of its own: it is streamed by the

@@ -11,10 +11,11 @@
  *   const result = await storage.write(key, buffer, { mimeType: 'application/pdf' });
  */
 import crypto from 'crypto';
+import type { Readable } from 'stream';
 import { env } from '@/env';
 import { logger } from '@/lib/observability/logger';
 import { badRequest, tenantIsolationViolation } from '@/lib/errors/types';
-import type { StorageProvider, StorageProviderType } from './types';
+import type { HeadResult, ReadRange, StorageProvider, StorageProviderType } from './types';
 import { isTenantPrefix } from './tenant-prefix';
 
 // Re-export types for consumers
@@ -24,6 +25,7 @@ export type {
     WriteResult,
     WriteOptions,
     HeadResult,
+    ReadRange,
     PrefixDeleteResult,
     DownloadUrlOptions,
     UploadUrlOptions,
@@ -46,7 +48,8 @@ let _provider: StorageProvider | null = null;
  * production only reads as a warning if `s3` is the norm.
  *
  * This is the CONFIGURED provider. To read a stored object, ask the provider
- * that wrote it — {@link getProviderByName} with the row's `storageProvider`.
+ * that wrote it — {@link getProviderByName} with the row's `storageProvider`,
+ * or {@link findObjectByKey} when nothing but the key was kept.
  *
  * PRODUCTION GUARD: Logs a warning if local provider is used in production.
  * All production deployments should use cloud storage ('s3').
@@ -298,9 +301,65 @@ const TENANT_KEY_REGEX = /^tenants\/([^/]+)\/(evidence|reports|exports|temp|gene
  * @throws Error if key doesn't match expected tenant prefix
  */
 export function assertTenantKey(pathKey: string, expectedTenantId: string): void {
-    if (!pathKey.startsWith(`tenants/${expectedTenantId}/`) && !pathKey.startsWith(`statutory/${expectedTenantId}/`)) {
+    const own = pathKey.startsWith(`tenants/${expectedTenantId}/`) || pathKey.startsWith(`statutory/${expectedTenantId}/`);
+    // The disk resolves `..`, so a key with one can carry the prefix and leave it.
+    if (!own || pathKey.split('/').includes('..')) {
         throw tenantIsolationViolation(`Tenant isolation violation: key "${pathKey}" does not belong to tenant "${expectedTenantId}"`);
     }
+}
+
+// ─── Objects known only by their key ───
+
+/** Whose object a bare key may name: a workspace, or the person whose photo it is. */
+export type ObjectKeyOwner = { tenantId: string } | { avatarOf: string };
+
+function assertKeyOwner(pathKey: string, owner: ObjectKeyOwner): void {
+    if ('tenantId' in owner) return assertTenantKey(pathKey, owner.tenantId);
+    if (!/^[A-Za-z0-9_-]+$/.test(owner.avatarOf) || pathKey !== `avatars/${owner.avatarOf}.webp`) {
+        throw tenantIsolationViolation('Tenant isolation violation: the key is not a photo of this person');
+    }
+}
+
+/** A store's own answer that it holds no such object. */
+function isMissing(err: unknown): boolean {
+    const { code, name, $metadata } = err as { code?: string; name?: string; $metadata?: { httpStatusCode?: number } };
+    return code === 'ENOENT' || name === 'NotFound' || name === 'NoSuchKey' || $metadata?.httpStatusCode === 404;
+}
+
+export interface ObjectByKey extends HeadResult {
+    /** Read it, from the store that holds it. */
+    open(range?: ReadRange): Readable;
+}
+
+/**
+ * An object of which only the key was kept (a photo, a pack's generated export,
+ * a risk report): the configured store is asked first, then any other in
+ * reach, so one written before the store changed is still found. `null` when
+ * every store says it holds none; a store that could not answer is an error,
+ * never "none".
+ */
+export async function findObjectByKey(pathKey: string, owner: ObjectKeyOwner): Promise<ObjectByKey | null> {
+    assertKeyOwner(pathKey, owner);
+    let unanswered: unknown;
+    for (const name of storageProvidersInReach()) {
+        try {
+            const provider = getProviderByName(name);
+            const head = await provider.head(pathKey);
+            return { ...head, open: (range) => provider.readStream(pathKey, range) };
+        } catch (err) {
+            if (!isMissing(err)) unanswered ??= err;
+        }
+    }
+    if (unanswered) throw unanswered;
+    return null;
+}
+
+/** Delete such an object from every store in reach, or the next read would find the older copy. */
+export async function deleteObjectByKey(pathKey: string, owner: ObjectKeyOwner): Promise<void> {
+    assertKeyOwner(pathKey, owner);
+    const settled = await Promise.allSettled(storageProvidersInReach().map(async (name) => getProviderByName(name).delete(pathKey)));
+    const failed = settled.find((r) => r.status === 'rejected');
+    if (failed) throw failed.reason;
 }
 
 /**

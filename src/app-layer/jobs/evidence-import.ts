@@ -23,17 +23,16 @@
  * whole archive on the first violation. Decompressing first and
  * counting bytes after is the classic ZIP-bomb mistake.
  *
- *   - **Compressed size** capped on upload (handled by the HTTP
- *     layer's existing `isAllowedSize`; reasserted here as a
- *     belt-and-braces signal).
+ *   - **Compressed size** capped on upload, and asked again here from
+ *     the staged record before the archive is read: it is opened in
+ *     memory whole (`MAX_IN_MEMORY_BYTES`).
  *   - **Total declared uncompressed size** capped at
  *     `MAX_UNCOMPRESSED_BYTES` (default 500 MB). A bomb that
  *     advertises 8 GB triggers a single check, no decompression.
- *   - **Per-entry declared size** capped at `FILE_MAX_SIZE_BYTES`, the most
- *     one stored file may hold. A larger entry is skipped by name
- *     (`file-too-large`) without being inflated: the worker is shared by
- *     every tenant, and the upload would refuse the file anyway once all of
- *     it was in memory. The rest of the archive imports.
+ *   - **Per-entry declared size** capped at `MAX_ENTRY_BYTES`: what one
+ *     stored file may hold, or what one process takes into memory whole, if
+ *     that is less. A larger entry is skipped by name (`file-too-large`)
+ *     without being inflated: the worker is shared by every tenant. The rest of the archive imports.
  *   - **Per-entry compression ratio** capped at `MAX_RATIO` (100:1).
  *     Real ZIPs of mixed evidence rarely exceed 10:1; legitimate
  *     text-only archives can hit ~30:1. 100:1 catches gzip-bomb
@@ -74,7 +73,8 @@ import JSZip from 'jszip';
 
 import { ArchiveSizeClaimError, inflateEntryBounded } from '@/lib/archive/inflate-entry';
 import { prisma } from '@/lib/prisma';
-import { FILE_MAX_SIZE_BYTES, getStorageProvider } from '@/lib/storage';
+import { FILE_MAX_SIZE_BYTES, getProviderByName, type StorageProviderType } from '@/lib/storage';
+import { MAX_IN_MEMORY_BYTES } from '@/lib/storage/in-memory-limit';
 import { logger } from '@/lib/observability/logger';
 import { runJob } from '@/lib/observability/job-runner';
 import { withTenantDb } from '@/lib/db-context';
@@ -176,22 +176,22 @@ export function isLikelyZipBombEntry(opts: {
 
 // ─── Bounded inflation ──────────────────────────────────────────────
 
-/**
- * One entry becomes one stored file, so it may be no larger than one. Read
- * from the size the entry declares, so it is asked BEFORE inflating.
- */
+/** One entry is inflated into memory whole and becomes one stored file: the smaller of the two limits. */
+const MAX_ENTRY_BYTES = Math.min(FILE_MAX_SIZE_BYTES, MAX_IN_MEMORY_BYTES);
+
+/** Read from the size the entry declares, so it is asked BEFORE inflating. */
 export function isOversizeEntry(entry: { uncompressedSize: number }): boolean {
-    return entry.uncompressedSize > FILE_MAX_SIZE_BYTES;
+    return entry.uncompressedSize > MAX_ENTRY_BYTES;
 }
 
 /**
- * The most one entry may inflate to: what it declared, what one stored file
- * may hold, or what is left of the archive's budget, whichever is smallest.
+ * The most one entry may inflate to: what it declared, what one entry may hold,
+ * or what is left of the archive's budget, whichever is smallest.
  */
 export function entryInflateLimit(entry: { uncompressedSize: number }, inflatedBytes: number): number {
     return Math.min(
         entry.uncompressedSize + 64,
-        FILE_MAX_SIZE_BYTES,
+        MAX_ENTRY_BYTES,
         MAX_UNCOMPRESSED_BYTES - inflatedBytes,
     );
 }
@@ -360,14 +360,16 @@ export async function runEvidenceImport(
             );
         }
 
-        const storage = getStorageProvider();
-        const stream = storage.readStream(payload.stagingPathKey);
-        const archiveBuffer = await streamToBuffer(stream);
+        const staged = await withTenantDb(payload.tenantId, (db) => db.fileRecord.findFirst({
+            where: { id: payload.stagingFileRecordId, tenantId: payload.tenantId },
+            select: { pathKey: true, storageProvider: true, sizeBytes: true },
+        }));
+        if (!staged) throw new Error('evidence-import: the staged archive is no longer on record.');
 
         /**
          * Refuse the ARCHIVE, and drop its staged copy (#5307).
          *
-         * For a refusal about the archive's own bytes — unreadable, too many
+         * For a refusal about the archive's own bytes — too large, unreadable, too many
          * entries, a declared or actual ZIP bomb — no re-enqueue can ever
          * succeed, and this job is `attempts: 1`, so nothing else would ever
          * delete the staged ZIP or its FileRecord: every refused upload stayed
@@ -380,6 +382,14 @@ export async function runEvidenceImport(
             await cleanupStaging(payload);
             throw err;
         };
+
+        if (staged.sizeBytes > MAX_IN_MEMORY_BYTES) {
+            return refuseArchive(new Error(
+                `evidence-import: the archive is ${staged.sizeBytes} bytes; max is ${MAX_IN_MEMORY_BYTES}. Split it into several archives.`,
+            ));
+        }
+        const provider = getProviderByName(staged.storageProvider as StorageProviderType);
+        const archiveBuffer = await streamToBuffer(provider.readStream(staged.pathKey));
 
         let zip: JSZip;
         try {

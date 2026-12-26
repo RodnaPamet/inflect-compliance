@@ -4530,6 +4530,7 @@
       "skipReasonUnscanned": "{n} not yet scanned",
       "skipReasonDeleted": "{n} deleted or unavailable",
       "skipReasonSizeCapped": "{n} over the 200 MB pack limit",
+      "skipReasonTooLarge": "{n} over 100 MB",
       "skipReasonUnreadable": "{n} could not be read",
       "exportFailedNetwork": "Export failed — network error.",
       "exported": "Exported.",
@@ -5580,6 +5581,7 @@
         "ARCHIVE_UNAVAILABLE": "The stored archive could not be read. Upload it again.",
         "ARCHIVE_UNREADABLE": "This is not a ZIP archive that can be opened.",
         "TOO_MANY_ENTRIES": "The archive holds more than 1,000 files. Split it into several archives.",
+        "ARCHIVE_OVER_LIMIT": "The archive is larger than 100 MB, so it was not unpacked. Split it into several archives.",
         "ARCHIVE_TOO_LARGE": "The archive unpacks to more than 500 MB. Split it into several archives.",
         "SIZE_CLAIM_FALSE": "A file in the archive was larger than the archive said, so unpacking stopped there. Files taken before it are kept.",
         "NO_USABLE_ENTRY": "No document in the archive could be taken."
@@ -7986,9 +7988,10 @@
       "healthLoadError": "Couldn't load SharePoint sync health.",
       "notConnected": "SharePoint is not connected to this workspace. Connect it on the Integrations page.",
       "staleHint": "Deleted or moved in SharePoint since it was imported. The evidence stays in Inflect, but no longer follows the file.",
-      "failedHint": "Could not be read on the last sync. Inflect tries again on the next one.",
+      "failedHint": "The file changed in SharePoint and its newest version could not be brought in. The evidence keeps the version before it.",
       "problemsTitle": "Documents that need attention",
       "problemNoEvidence": "A SharePoint file with no evidence in Inflect",
+      "problemTooLarge": "The newest version in SharePoint is over {mb} MB, so it was not imported. Inflect tries again when the file next changes.",
       "problemsMore": "Showing {shown} of {total}. Failures are listed first.",
       "connectionState": {
         "ok": "OK",
