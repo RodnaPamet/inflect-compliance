@@ -82,6 +82,7 @@ import {
     PARENT_DROPPED,
     peopleDecisions,
     PLAN_PAGE,
+    peopleOfPlan,
     planProject,
     predictPage,
     projectOutcome,
@@ -413,7 +414,8 @@ async function dryRun(ctx: RequestContext, row: WorkImportRow, mapping: CsvMappi
     const live = new Set(existing.map((l) => foldValue(l.name)));
     for (const folded of labels.keys()) addCount(counts, 'LABEL', live.has(folded) ? 'UNCHANGED' : 'CREATED');
 
-    const summary = { counts: normaliseCounts(counts), refused, notes, keys: numbers.keys, rows: staged, blocking, notImported: leftOut, held };
+    const privateTo = await runInPmContext(ctx, (db) => peopleOfPlan(db, ctx, cat.projectPlan));
+    const summary = { counts: normaliseCounts(counts), refused, notes, keys: numbers.keys, rows: staged, blocking, notImported: leftOut, held, privateTo };
     const nextScope: CsvScope = {
         ...scope,
         found: { statuses: [...found.statuses.values()].sort(), types: [...found.types.values()].sort(), priorities: [...found.priorities.values()].sort() },
@@ -494,7 +496,7 @@ async function projectPhase(ctx: RequestContext, row: WorkImportRow, mapping: Ta
             } else {
                 const plan = await planProject(db, ctx, row, mapping.target);
                 if (plan.refusal) throw new ImportStopped(plan.refusal);
-                const { entity, project, prefixFrom } = plan;
+                const { entity, project, prefixFrom, privateLike } = plan;
                 if (project) {
                     if (project.deletedAt) await setImportedProjectDeletedInTx(db, ctx, project.id, false, row.id);
                     // One an undo left is this import's from now on, so its own undo asks after it again.
@@ -503,7 +505,7 @@ async function projectPhase(ctx: RequestContext, row: WorkImportRow, mapping: Ta
                     projectId = project.id;
                 } else {
                     const { teamId, name, keyPrefix } = mapping.target;
-                    const created = await createImportedProjectInTx(db, ctx, { teamId, name, keyPrefix, prefixFrom }, row.id);
+                    const created = await createImportedProjectInTx(db, ctx, { teamId, name, keyPrefix, prefixFrom, privateLike }, row.id);
                     if (entity) await ImportedEntityRepository.madeAnew(db, ctx, entity.id, row.id, { recordId: created.id, contentHash: PROJECT_HASH });
                     else await ImportedEntityRepository.createMany(db, ctx, sourceOf(row), row.id, [{ entityKind: 'PROJECT', sourceEntityId: projectEntityIdOf(row), recordId: created.id, contentHash: PROJECT_HASH }]);
                     projectId = created.id;

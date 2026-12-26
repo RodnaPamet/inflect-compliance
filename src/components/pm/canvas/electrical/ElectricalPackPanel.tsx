@@ -57,7 +57,7 @@ export function ElectricalPackPanel({ pageId }: { pageId: string }) {
             )}
             <div role="status" className="space-y-tight text-xs text-content-muted">
                 {phase === 'preparing' && <p>{t('preparing')}</p>}
-                {phase === 'idle' && data.pdf === null && <p>{t('absent')}</p>}
+                {phase === 'idle' && data.pdf === null && <p>{data.withheld ? t('withheld') : t('absent')}</p>}
                 {phase !== 'preparing' && data.stale && <p>{t('stale')}</p>}
             </div>
             {phase === 'notMade' && (
