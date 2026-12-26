@@ -204,6 +204,15 @@ export class AuditDatasetRepository {
              LIMIT ${take}`;
     }
 
+    /** The last line stored: where a run that goes on must find itself. */
+    static async lastLineStored(db: PrismaTx, ctx: Ctx, dataset: { id: string; kind: DatasetKind }): Promise<number | null> {
+        const [found] = await db.$queryRaw<Array<{ lineNo: number }>>`
+            SELECT "lineNo" FROM ${tableOf(dataset.kind)}
+             WHERE "tenantId" = ${ctx.tenantId} AND "datasetId" = ${dataset.id}
+             ORDER BY "lineNo" DESC LIMIT 1`;
+        return found?.lineNo ?? null;
+    }
+
     /** What is in the table now, added up. Seconds at millions of lines. */
     static async totalsStored(db: PrismaTx, ctx: Ctx, dataset: { id: string; kind: DatasetKind }): Promise<DatasetTotals> {
         const spec = DATASET_KIND_SPECS[dataset.kind];
@@ -281,12 +290,13 @@ export class AuditDatasetRepository {
         return moved.count === 1;
     }
 
-    /** Say how far the check is, and stay its holder. */
-    static async renewChecking(db: PrismaTx, ctx: Ctx, id: string, holder: string, rowsChecked: number): Promise<boolean> {
+    /** Stay the holder of a dataset being read, and say how far its check is. */
+    static async renewLease(db: PrismaTx, ctx: Ctx, id: string, holder: string, rowsRead: number): Promise<boolean> {
         const renewed = await db.$executeRaw`
             UPDATE "AuditDataset"
-               SET "rowsChecked" = ${rowsChecked}, "leaseExpiresAt" = now() + ${DATASET_LEASE_MS} * interval '1 millisecond', "updatedAt" = now() AT TIME ZONE 'UTC'
-             WHERE "id" = ${id} AND "tenantId" = ${ctx.tenantId} AND "status" = 'CHECKING' AND "leaseHolder" = ${holder}`;
+               SET "rowsChecked" = CASE WHEN "status" = 'CHECKING' THEN ${rowsRead} ELSE "rowsChecked" END,
+                   "leaseExpiresAt" = now() + ${DATASET_LEASE_MS} * interval '1 millisecond', "updatedAt" = now() AT TIME ZONE 'UTC'
+             WHERE "id" = ${id} AND "tenantId" = ${ctx.tenantId} AND "status" IN ('CHECKING', 'LOADING') AND "leaseHolder" = ${holder}`;
         return renewed === 1;
     }
 
@@ -345,6 +355,18 @@ export class AuditDatasetRepository {
             INSERT INTO ${tableOf(dataset.kind)} ("tenantId", "datasetId", "lineNo", ${raw(columns.map((column) => `"${column}"`).join(', '))})
             SELECT ${ctx.tenantId}, ${dataset.id}, u.* FROM unnest(${Prisma.join(arrays)}) u`;
         return true;
+    }
+
+    /**
+     * Take a loading dataset's row before adding up its lines. The insert's trigger
+     * takes the same row, so no line comes between the sum and the seal.
+     */
+    static async lockForSeal(db: PrismaTx, ctx: Ctx, id: string, holder: string): Promise<boolean> {
+        const locked = await db.$queryRaw<unknown[]>`
+            SELECT 1 FROM "AuditDataset"
+             WHERE "id" = ${id} AND "tenantId" = ${ctx.tenantId} AND "status" = 'LOADING' AND "leaseHolder" = ${holder}
+               FOR NO KEY UPDATE`;
+        return locked.length === 1;
     }
 
     static async seal(db: PrismaTx, ctx: Ctx, id: string, holder: string, contentHash: string, warnings: string[]): Promise<boolean> {
@@ -417,21 +439,23 @@ export class AuditDatasetRepository {
      * null when there are none. The statement names the states itself, so it can
      * never take a line of a complete one. As the owning role: `app_user` holds no
      * DELETE.
+     *
+     * The ordered read chooses the lines and the delete takes exactly those. A
+     * delete by a range of line numbers read the whole dataset at every step while
+     * the statistics did not know it yet, as just after its import: 32 seconds
+     * instead of 1 for a million lines.
      */
     static async clearNextLines(owner: PrismaTx, ctx: Ctx, dataset: { id: string; kind: DatasetKind }, afterLine: number): Promise<number | null> {
         const [step] = await owner.$queryRaw<Array<{ last: number | null }>>`
-            SELECT max(s."lineNo") AS "last"
-              FROM (SELECT "lineNo" FROM ${tableOf(dataset.kind)}
-                     WHERE "tenantId" = ${ctx.tenantId} AND "datasetId" = ${dataset.id} AND "lineNo" > ${afterLine}
-                     ORDER BY "lineNo" LIMIT ${DATASET_CLEAR_STEP}) s`;
-        const last = step?.last ?? null;
-        if (last === null) return null;
-        await owner.$executeRaw`
-            DELETE FROM ${tableOf(dataset.kind)}
-             WHERE "tenantId" = ${ctx.tenantId} AND "datasetId" = ${dataset.id} AND "lineNo" > ${afterLine} AND "lineNo" <= ${last}
-               AND EXISTS (SELECT 1 FROM "AuditDataset" WHERE "tenantId" = ${ctx.tenantId} AND "id" = ${dataset.id}
-                              AND "status" = ANY(${[...CLEARED_DATASET_STATUSES]}::text[]))`;
-        return last;
+            WITH chosen AS MATERIALIZED (
+                SELECT ctid AS "at", "lineNo" FROM ${tableOf(dataset.kind)}
+                 WHERE "tenantId" = ${ctx.tenantId} AND "datasetId" = ${dataset.id} AND "lineNo" > ${afterLine}
+                   AND EXISTS (SELECT 1 FROM "AuditDataset" WHERE "tenantId" = ${ctx.tenantId} AND "id" = ${dataset.id}
+                                  AND "status" = ANY(${[...CLEARED_DATASET_STATUSES]}::text[]))
+                 ORDER BY "lineNo" LIMIT ${DATASET_CLEAR_STEP}),
+            gone AS (DELETE FROM ${tableOf(dataset.kind)} WHERE ctid = ANY(ARRAY(SELECT "at" FROM chosen)))
+            SELECT max("lineNo") AS "last" FROM chosen`;
+        return step?.last ?? null;
     }
 
     /**
