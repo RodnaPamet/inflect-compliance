@@ -185,7 +185,7 @@ describeFn("what the Platform's pages show of a module's closed records", () => 
     });
 
     describe('while no project is private', () => {
-        it('adds nothing to a query of proposals, for one cheap read in a workspace with the module and none in another', async () => {
+        it('adds nothing to a query of proposals, for one cheap read, in a workspace with the module and in one without', async () => {
             const before = { OR: [{ sourceModule: null }, { sourceModule: { in: expect.any(Array) } }] };
             for (const ctx of [olive(), adam(), ivy(), gus()]) {
                 expect(await runInTenantContext(ctx, (db) => visibleProposalWhere(ctx, db))).toEqual(before);
@@ -193,7 +193,12 @@ describeFn("what the Platform's pages show of a module's closed records", () => 
             }
             const asked = async (ctx: RequestContext) => (await counted(ctx, (db) => withoutClosedProposals(db, ctx))).queries;
             expect(await asked(adam())).toBe(1);
-            expect(await asked({ ...adam(), heldModules: [] })).toBe(0);
+            expect(await asked({ ...adam(), heldModules: [] })).toBe(1);
+        });
+
+        it('asks a workspace without the module by an index that holds the runs of modules alone', async () => {
+            const [index] = await prisma.$queryRaw<Array<{ indexdef: string }>>`SELECT indexdef FROM pg_indexes WHERE schemaname = 'public' AND indexname = 'WorkflowRun_of_a_module'`;
+            expect(index?.indexdef).toMatch(/\("tenantId"\) WHERE \("sourceModule" IS NOT NULL\)$/);
         });
 
         it('reads the runs once, as before, and asks a question more only when one of them is of the module', async () => {
@@ -317,6 +322,13 @@ describeFn("what the Platform's pages show of a module's closed records", () => 
             for (const ctx of [olive(), ivy()]) expect(idsOf(await listWorkflowRuns({ ...ctx, heldModules: [], moduleRoles: undefined }))).toEqual([open]);
             const without = { ...olive(), heldModules: [], moduleRoles: undefined };
             expect(await runInTenantContext(without, async (db) => [await isRunHidden(db, without, await aboutOf(open)), await isRunHidden(db, without, await aboutOf(closed))])).toEqual([false, true]);
+        });
+
+        it('nor does it show what a run about a closed one proposed, whichever register that is for', async () => {
+            const [open, closed, unsaid] = [await newRun({ groupId: projects.open }), await newRun({ groupId: projects.closed }), await newRun({ groupId: null })];
+            const risk = (runId: string | null) => prisma.agentProposal.create({ data: { tenantId: A, kind: 'RISK', payloadJson: '{"title":"A risk"}', runId } });
+            const [beside, own] = [await risk(open), await risk(null), await risk(closed), await risk(unsaid)];
+            for (const ctx of [olive(), ivy(), gus()]) expect(idsOf(await listAgentProposals({ ...ctx, heldModules: [], moduleRoles: undefined }))).toEqual(idsOf([beside!, own!]));
         });
 
         it('what it says goes neither into the memory of its agent nor out of the workspace, to whomever it is open', async () => {

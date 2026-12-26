@@ -19,9 +19,10 @@
  * Whatever a hidden run proposed is hidden with it, whichever module or register it
  * is about: the run read the closed records, and wrote the proposal from them.
  *
- * WHILE NOTHING IS CLOSED every query below is the one its reader made before. A
- * workspace that holds the module is asked for one cheap read more; one that does
- * not is asked for none, unless a run of the module is among the rows it reads.
+ * WHILE NOTHING IS CLOSED every query below is the one its reader made before, and one
+ * cheap read is asked beside it: in a workspace that holds the module, what is closed;
+ * in one that does not, whether it still keeps a run of the module. A list of runs asks
+ * neither until a run of the module is among its rows.
  *
  * Numbers that name no record (an agent's month, the governance reports, the runs in
  * flight) count every row, for whoever may read them.
@@ -70,6 +71,10 @@ async function hiddenGroups(db: PrismaTx, ctx: RequestContext, modules: readonly
     return found;
 }
 
+/** Whether the workspace keeps a run any module asked for (the partial index `WorkflowRun_of_a_module`). */
+const keepsModuleRun = async (db: PrismaTx, ctx: RequestContext): Promise<boolean> =>
+    (await db.workflowRun.findFirst({ where: { tenantId: ctx.tenantId, sourceModule: { not: null } }, select: { id: true } })) !== null;
+
 /**
  * The rows about nothing that is hidden. Written as what IS shown: a module's row
  * that does not say its group equals no group, so it is left out, as is one of a
@@ -97,11 +102,12 @@ const isHidden = (hidden: HiddenGroups, row: AboutARecord): boolean => {
  * at all while none is hidden from this reader. It does not ask whether they may read
  * the module's proposals to begin with; `visibleProposalWhere` does both.
  *
- * A workspace that no longer holds the module shows none of its proposals to anybody,
- * so only the modules it holds are asked.
+ * A workspace that gave the module up shows none of its proposals to anybody, but what
+ * a run of the module proposed for another register still waits there.
  */
 export async function withoutClosedProposals(db: PrismaTx, ctx: RequestContext): Promise<Pick<Prisma.AgentProposalWhereInput, 'AND'>> {
-    const hidden = await hiddenGroups(db, ctx, MODULES_WITH_SCOPES.filter((module) => holds(ctx, module)));
+    const held = MODULES_WITH_SCOPES.filter((module) => holds(ctx, module));
+    const hidden = await hiddenGroups(db, ctx, held.length < MODULES_WITH_SCOPES.length && (await keepsModuleRun(db, ctx)) ? MODULES_WITH_SCOPES : held);
     if (hidden.size === 0) return {};
     const shown = shownWhere(hidden);
     return { AND: [shown, { OR: [{ runId: null }, { run: { is: shown } }] }] };

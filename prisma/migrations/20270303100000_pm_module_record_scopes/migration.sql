@@ -37,6 +37,12 @@ ADD COLUMN "moduleScopeId" TEXT;
 ALTER TABLE "WorkflowRun" ADD CONSTRAINT "WorkflowRun_module_scope_shape"
     CHECK ("sourceModule" IS NOT NULL OR "moduleScopeId" IS NULL);
 
+-- Whether a workspace keeps a run of a module at all: what the queue asks in one that holds no
+-- module (`keepsModuleRun`). Prisma cannot declare a partial index; the catalogue test
+-- is in `tests/integration/module-record-visibility.test.ts`.
+-- CreateIndex
+CREATE INDEX "WorkflowRun_of_a_module" ON "WorkflowRun"("tenantId") WHERE "sourceModule" IS NOT NULL;
+
 -- As migration 20270220100000 made it, and at its end the run says what it is about.
 -- Still SECURITY DEFINER, for the reason given there; it writes only the row's own
 -- workspace. The run was created in this very transaction, so nobody waits for it.

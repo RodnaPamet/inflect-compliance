@@ -7458,8 +7458,9 @@ As built (8.4c, what the Platform shows of a private project), 2026-12-26:
   `hiddenFrom` answers the projects a reader may not see, `placeOf` where a proposal belongs. Its one reader
   is `usecases/module-record-visibility.ts`, and `tests/guards/module-record-visibility-readers.test.ts` holds
   that every server file that reads runs, proposals or the decision log asks it, or is named with a reason.
-- **With nothing private nothing changes:** one read of the empty index in a workspace with the module, none in
-  one without, and every query and answer is the one it was. The columns ship filled by nobody's action.
+- **With nothing private nothing changes:** one read of an empty index, of the private projects in a workspace with
+  the module and of the runs of modules (`WorkflowRun_of_a_module`) in one without, and every query and answer is
+  the one it was. The columns ship filled by nobody's action.
 - **The queue of proposals.** `AgentProposal.moduleRecordId` and `moduleScopeId` are written with the proposal,
   from its payload, while the item is held `FOR SHARE`, and move with the item (`moveModuleProposals`). So a
   proposal is where its item is NOW. An item that would stand beneath another goes where that one is, whose
@@ -7490,10 +7491,10 @@ As built (8.4c, what the Platform shows of a private project), 2026-12-26:
   without the row nobody could say any more that it was private.
 - **Not hidden, on purpose.** Numbers that name no record: an agent's month, the governance reports, runs in
   flight, the review-quality figures. The quarantine bell names the agent alone, and goes to whom it went.
-- **Known limits.** In a workspace that gave the module up, its runs about private projects are shown to nobody,
-  but a risk or a finding such a run proposed is shown to that register's reviewers. A receipt that a customer's
-  own proxy submitted holds what the proxy wrote. A key whose list names a private project may quote it in the
-  words of what it proposes elsewhere, as a person may.
+- **A workspace that gave the module up** shows its runs about private projects to nobody, nor what they proposed
+  for another register.
+- **Known limits.** A receipt that a customer's own proxy submitted holds what the proxy wrote. A key whose list
+  names a private project may quote it in the words of what it proposes elsewhere, as a person may.
 - **8.4d must know.** Its writes (private on and off, people in and out) say names through `auditWords`. Its
   dialog says: "Entries the audit log already holds keep the names they were written with. From now on, new
   entries about this project name only keys and ids." When a workspace's first project becomes private, proposals
