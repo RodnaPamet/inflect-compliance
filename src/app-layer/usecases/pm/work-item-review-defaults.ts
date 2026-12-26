@@ -98,7 +98,7 @@ async function cleanDefaultSteps(db: PrismaTx, ctx: RequestContext, input: reado
     const memberIds = [...new Set(input.flatMap((s) => s.memberIds))];
     // FOR KEY SHARE: a removal in flight is waited for and refused as naming a
     // non-member, never met by the reviewer rows' foreign key.
-    const active = await PmMemberRepository.lockActiveUserIds(db, ctx, memberIds);
+    const active = await PmMemberRepository.lockActiveUserIds(db, ctx, null, memberIds);
     const inactive = memberIds.filter((id) => !active.has(id));
     if (inactive.length > 0) {
         throw badRequest('A default reviewer must be an active member who can see projects.', { reason: 'REVIEWER_NOT_ELIGIBLE', userIds: inactive });

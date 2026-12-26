@@ -109,7 +109,7 @@ import { LINEAR_SOURCE } from './import-linear-run';
 import { itemTextFromInput, NO_MENTIONS } from './item-text';
 import { createImportedProjectInTx, setImportedProjectDeletedInTx } from './project';
 import { inProjectSequenceQueue } from './project-sequence-queue';
-import { parseCursor, parseOutcome, parseScope, parseTargetMapping, projectEntityIdOf, type CsvScope, type ImportCursor, type TargetMapping } from './work-import';
+import { parseCursor, parseOutcome, parseScope, parseTargetMapping, projectEntityIdOf, targetProjectOf, type CsvScope, type ImportCursor, type TargetMapping } from './work-import';
 import { createWorkItemInTx, restoreImportedItemsInTx, softDeleteImportedItemsInTx, updateImportedWorkItemInTx } from './work-item';
 import { addImportedCommentInTx } from './work-item-collab';
 import { lockWorkItemGraph } from './work-item-graph-lock';
@@ -292,7 +292,7 @@ async function dryRun(ctx: RequestContext, row: WorkImportRow, mapping: CsvMappi
     });
     // Back to the file's order before ordering again (a mapping changed since keeps no earlier order).
     index.sort((a, b) => a.line - b.line);
-    await runInPmContext(ctx, (db) => matchPeople(db, ctx, row, people));
+    await runInPmContext(ctx, (db) => matchPeople(db, ctx, row, targetProjectOf(mapping), people));
 
     // The write order: parents first (decision 731), duplicates refused.
     const order = orderCsvRows(index.map((r) => ({ sourceEntityId: r.ident.sourceEntityId, names: r.ident.names, parentRef: r.ident.parentRef, refused: false, keyNumber: r.ident.keyNumber })));
@@ -679,7 +679,7 @@ async function writeRows(
     const states = new Map((await WorkItemRepository.importStates(db, ctx, v, [...entities.values()].map((e) => e.recordId))).map((s) => [s.id, s]));
     const labelsKnown = new Map((await LabelRepository.list(db, ctx, { teamId: cat.teamId })).map((l) => [foldValue(l.name), l.id]));
     // The people the import may name, locked FOR KEY SHARE: one gone since the mapping is written as nobody.
-    const activePeople = await PmMemberRepository.lockActiveUserIds(db, ctx, [...new Set(namedPeople)]);
+    const activePeople = await PmMemberRepository.lockActiveUserIds(db, ctx, project.id, [...new Set(namedPeople)]);
     // Parents named in this chunk and the ones this import wrote before it.
     const inChunk = new Map<string, string>();
     const parentLookups = rows.flatMap((r) => {

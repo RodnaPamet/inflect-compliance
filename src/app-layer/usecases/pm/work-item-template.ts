@@ -115,7 +115,7 @@ export async function templateUseContextInTx(
         TeamRepository.estimateUnitOf(db, ctx, project.teamId),
     ]);
     // Read unlocked: a create locks each person it names after its own rows (a removal's order).
-    const active = await PmMemberRepository.activeUserIds(db, ctx, peopleNamed);
+    const active = await PmMemberRepository.activeUserIds(db, ctx, project.id, peopleNamed);
     return {
         today: cycleToday(),
         usableLabelIds: new Set(labels.map((l) => l.id)),
@@ -216,7 +216,7 @@ async function checkedColumns(
             // `FOR KEY SHARE`, after the template's own row: a member's removal
             // past its membership lock is waited for and the assignee refused;
             // one that comes later clears it again.
-            const active = await PmMemberRepository.lockActiveUserIds(db, ctx, [input.assigneeId]);
+            const active = await PmMemberRepository.lockActiveUserIds(db, ctx, project.id, [input.assigneeId]);
             if (!active.has(input.assigneeId)) throw badRequest('The assignee must be an active member with a role in projects.', { reason: 'NOT_A_MEMBER' });
         }
         data.assigneeId = input.assigneeId;

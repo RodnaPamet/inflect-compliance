@@ -33,7 +33,7 @@ export async function remindWorkspaceToSubmit(ctx: RequestContext, now: Date = n
     const weekStart = addDays(today, -7);
     return runInPmContext(ctx, async (db) => {
         if (!(await TimesheetRepository.settings(db, ctx))?.approvalRequired) return { reminded: 0 };
-        const trackers = await PmMemberRepository.holdersOf(db, ctx, (p) => p.pm_time.track, REMINDER_PEOPLE_MAX);
+        const trackers = await PmMemberRepository.holdersOf(db, ctx, null, (p) => p.pm_time.track, REMINDER_PEOPLE_MAX);
         const from = dateOnlyValue(weekStart);
         const recorded = await TimeEntryRepository.whoRecordedIn(db, ctx, trackers, from, dateOnlyValue(addDays(weekStart, 6)));
         const submitted = await TimesheetRepository.submittedFor(db, ctx, from, recorded);

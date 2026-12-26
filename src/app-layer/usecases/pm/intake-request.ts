@@ -540,7 +540,7 @@ export async function acceptIntakeRequest(ctx: RequestContext, id: string, input
             // Read FOR KEY SHARE (the item is this transaction's own new row): a
             // requester's removal in flight is waited for and they are skipped,
             // never met by the watcher row's foreign key.
-            const active = requesters.length > 0 ? await PmMemberRepository.lockActiveUserIds(db, ctx, requesters) : new Set<string>();
+            const active = requesters.length > 0 ? await PmMemberRepository.lockActiveUserIds(db, ctx, targetProjectId, requesters) : new Set<string>();
             for (const userId of active) {
                 // guardrail-allow: n+1 — one watcher row per requester, bounded by the merged requests of one request.
                 await WorkItemWatcherRepository.add(db, ctx, created.id, userId);

@@ -293,14 +293,14 @@ function titleOf(subject: string): string {
 
 /**
  * The active member whose sign-in address a verified sender wrote from, when
- * they hold a role in the module (decision 99): the only way a request from
+ * they see the project they wrote to (decision 99): the only way a request from
  * outside names a member (a CHECK holds it). Their membership is read FOR KEY
  * SHARE, so a removal in flight is waited for and they are not named.
  */
-async function memberOf(db: PrismaTx, ctx: RequestContext, address: string): Promise<string | null> {
+async function memberOf(db: PrismaTx, ctx: RequestContext, projectId: string, address: string): Promise<string | null> {
     const member = await IntakeEmailRepository.activeMemberByEmailHash(db, ctx, hashForLookup(address));
     if (!member) return null;
-    return (await PmMemberRepository.lockActiveUserIds(db, ctx, [member.userId])).has(member.userId) ? member.userId : null;
+    return (await PmMemberRepository.lockActiveUserIds(db, ctx, projectId, [member.userId])).has(member.userId) ? member.userId : null;
 }
 
 /** The `pm-intake-email-fetch` job: fetch one delivery's email and make its request or follow-up. */
@@ -369,7 +369,7 @@ async function storeInbound(db: PrismaTx, ctx: RequestContext, row: InboundRow, 
     // A new request, once per message.
     if (await IntakeEmailRepository.requestByDedupeHash(db, ctx, c.dedupeHash)) return drop(db, ctx, row, 'DUPLICATE');
     const authenticated = c.senderCheck === 'VERIFIED' && c.fromAddress !== null;
-    const memberUserId = authenticated ? await memberOf(db, ctx, c.fromAddress!) : null;
+    const memberUserId = authenticated ? await memberOf(db, ctx, row.projectId, c.fromAddress!) : null;
     const replyToken = mintReplyToken();
     const created = await IntakeRepository.createRequest(db, ctx, {
         projectId: row.projectId,

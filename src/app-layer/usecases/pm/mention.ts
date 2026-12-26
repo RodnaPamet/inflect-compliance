@@ -39,6 +39,8 @@ import { ringMentioned } from './bells';
 
 export interface MentionSource {
     workItemId: string;
+    /** The item's project: only who sees it is mentioned. */
+    projectId: string;
     /** The item's key, for the audit sentence. */
     key: string;
     /** The comment, or `null` for the item's description. */
@@ -91,7 +93,7 @@ export async function recordMentionsInTx(db: PrismaTx, ctx: RequestContext, sour
     // a member's removal in flight is waited for and its person dropped. The
     // caller already holds the item, the removal's first lock.
     const candidates = named.filter((id) => !recorded.has(id));
-    const allowed = candidates.length > 0 ? await PmMemberRepository.lockActiveUserIds(db, ctx, candidates) : new Set<string>();
+    const allowed = candidates.length > 0 ? await PmMemberRepository.lockActiveUserIds(db, ctx, source.projectId, candidates) : new Set<string>();
     const change = planMentionChange(recorded, named, allowed);
     const where = source.commentId ? 'a comment' : 'the description';
     const summary = source.commentId ? 'comment' : 'description';

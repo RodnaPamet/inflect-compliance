@@ -203,8 +203,8 @@ export async function readAllStaged<T, P = CsvStagedPayload>(ctx: RequestContext
     return out;
 }
 
-/** The people's suggestions (decision 728): an exact address of a member the module may name, never a look-alike. `people` maps the source person to their name as written and the address the source gives, if any. */
-export async function matchPeople(db: PrismaTx, ctx: RequestContext, row: WorkImportRow, people: ReadonlyMap<string, { written: string; email: string | null }>): Promise<void> {
+/** The people's suggestions (decision 728): an exact address of a member the project's records may name (`projectId`, null when the import makes the project), never a look-alike. `people` maps the source person to their name as written and the address the source gives, if any. */
+export async function matchPeople(db: PrismaTx, ctx: RequestContext, row: WorkImportRow, projectId: string | null, people: ReadonlyMap<string, { written: string; email: string | null }>): Promise<void> {
     const existing = new Map((await ImportPersonMatchRepository.list(db, ctx, row.id, MAX_PEOPLE)).map((r) => [r.sourceUserId, r]));
     // An import again starts from the previous import's decisions.
     const previous = new Map(row.previousImportId ? (await ImportPersonMatchRepository.list(db, ctx, row.previousImportId, MAX_PEOPLE)).map((r) => [r.sourceUserId, r]) : []);
@@ -212,7 +212,7 @@ export async function matchPeople(db: PrismaTx, ctx: RequestContext, row: WorkIm
         const address = (email ?? '').trim();
         return { key: personKey(sourcePerson), written, emailHash: address.includes('@') && !hasAsciiLookalike(address) ? hashForLookup(address) : null };
     });
-    const members = await PmMemberRepository.nameableByEmailHashes(db, ctx, named.flatMap((p) => (p.emailHash ? [p.emailHash] : [])));
+    const members = await PmMemberRepository.nameableByEmailHashes(db, ctx, projectId, named.flatMap((p) => (p.emailHash ? [p.emailHash] : [])));
     await ImportPersonMatchRepository.replace(
         db,
         ctx,
