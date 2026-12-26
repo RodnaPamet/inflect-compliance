@@ -11,6 +11,7 @@
  */
 import { Prisma, type AutomationExecutionCause, type PmAutomationExecutionStatus } from '@prisma/client';
 
+import type { ProjectVisibility } from '@/app-layer/policies/pm/project-visibility';
 import type { RequestContext } from '@/app-layer/types';
 import type { PrismaTx } from '@/lib/db-context';
 import { buildKeysetWhere, keysetOrderBy, type CursorPayload, type KeysetOrder } from '@/lib/pm/pagination';
@@ -65,6 +66,29 @@ const STATUS_IS: Record<PmAutomationExecutionStatus, Prisma.Sql> = {
 
 /** The ledger's order, the newest first. */
 export const EXECUTION_ORDER: KeysetOrder<'createdAt'> = { column: 'createdAt', direction: 'desc', kind: 'date' };
+
+/** Which executions one read of the ledger answers. */
+interface ExecutionFilters {
+    ruleId?: string;
+    status?: PmAutomationExecutionStatus;
+    /** A cascade, its first execution included. */
+    rootExecutionId?: string;
+}
+
+/**
+ * The condition under which a reader who does not see every project sees an execution
+ * (8.4b): its rule is the workspace's or of a project they see, its event is about no
+ * project or one they see, and no item it was about, or made, stands in another. A
+ * rule of the whole workspace ran on every project while they were open, so its log
+ * outlives a project that is private since.
+ */
+const seenBy = (projectIds: readonly string[]): Prisma.Sql => Prisma.sql`
+    AND EXISTS (SELECT 1 FROM "pm"."PmAutomationRule" r WHERE r."id" = e."ruleId" AND r."tenantId" = e."tenantId" AND (r."projectId" IS NULL OR r."projectId" = ANY(${[...projectIds]}::text[])))
+    AND (e."payloadJson"->>'projectId' IS NULL OR e."payloadJson"->>'projectId' = ANY(${[...projectIds]}::text[]))
+    AND NOT EXISTS (
+        SELECT 1 FROM "pm"."WorkItem" i
+         WHERE i."tenantId" = e."tenantId" AND i."id" IN (e."entityId", e."payloadJson"->'data'->>'workItemId', e."outcomeJson"->>'workItemId')
+           AND i."projectId" <> ALL(${[...projectIds]}::text[]))`;
 
 export type SourceExecution = Prisma.PmAutomationExecutionGetPayload<{ select: typeof executionSelect }>;
 
@@ -134,21 +158,19 @@ export class AutomationExecutionRepository {
         return count > 0;
     }
 
-    /** One execution as people read it. */
-    static async logged(db: PrismaTx, ctx: Ctx, id: string): Promise<LoggedExecution | null> {
+    /** One execution as people read it, if the caller sees what it was about. */
+    static async logged(db: PrismaTx, ctx: Ctx, v: ProjectVisibility, id: string): Promise<LoggedExecution | null> {
+        if (v.kind === 'GRANTED') {
+            const seen = await db.$queryRaw<unknown[]>`SELECT 1 FROM "pm"."PmAutomationExecution" e WHERE e."tenantId" = ${ctx.tenantId} AND e."id" = ${id} ${seenBy(v.projectIds)}`;
+            if (seen.length === 0) return null;
+        }
         return db.pmAutomationExecution.findFirst({ where: { id, tenantId: ctx.tenantId }, select: loggedSelect });
     }
 
-    /** One page of the ledger; `rootExecutionId` is a cascade, its first execution included. */
-    static async page(
-        db: PrismaTx,
-        ctx: Ctx,
-        { rootExecutionId, ...filters }: { ruleId?: string; status?: PmAutomationExecutionStatus; rootExecutionId?: string },
-        after: CursorPayload | undefined,
-        take: number,
-    ): Promise<LoggedExecution[]> {
-        if (filters.status && !rootExecutionId) {
-            const ids = await AutomationExecutionRepository.idsWithStatus(db, ctx, { ...filters, status: filters.status }, after, take);
+    /** One page of the ledger, of the executions the caller sees. */
+    static async page(db: PrismaTx, ctx: Ctx, v: ProjectVisibility, { rootExecutionId, ...filters }: ExecutionFilters, after: CursorPayload | undefined, take: number): Promise<LoggedExecution[]> {
+        if (v.kind === 'GRANTED' || (filters.status && !rootExecutionId)) {
+            const ids = await AutomationExecutionRepository.pageIds(db, ctx, v, { ...filters, rootExecutionId }, after, take);
             if (ids.length === 0) return [];
             return db.pmAutomationExecution.findMany({ where: { tenantId: ctx.tenantId, id: { in: ids } }, orderBy: keysetOrderBy(EXECUTION_ORDER), take: ids.length, select: loggedSelect });
         }
@@ -161,32 +183,41 @@ export class AutomationExecutionRepository {
     }
 
     /**
-     * One page's ids of the executions in one status (A41d). Every status but
+     * One page's ids of the executions in one status (A41d), or of those a reader
+     * who does not see every project sees (`seenBy`, 8.4b). Every status but
      * SUCCEEDED is answered by `PmAutomationExecution_not_succeeded`, which holds
      * only those: a status nothing has costs the few pages of what did not
      * succeed, not a walk of every execution the workspace keeps.
      */
-    private static async idsWithStatus(
+    private static async pageIds(
         db: PrismaTx,
         ctx: Ctx,
-        filters: { ruleId?: string; status: PmAutomationExecutionStatus },
+        v: ProjectVisibility,
+        { ruleId, status, rootExecutionId, since }: ExecutionFilters & { since?: Date },
         after: CursorPayload | undefined,
         take: number,
     ): Promise<string[]> {
-        const ofRule = filters.ruleId ? Prisma.sql`AND e."ruleId" = ${filters.ruleId}` : Prisma.empty;
+        const ofRule = ruleId ? Prisma.sql`AND e."ruleId" = ${ruleId}` : Prisma.empty;
+        const inStatus = status ? Prisma.sql`AND ${STATUS_IS[status]}` : Prisma.empty;
+        const ofCascade = rootExecutionId ? Prisma.sql`AND (e."rootExecutionId" = ${rootExecutionId} OR e."id" = ${rootExecutionId})` : Prisma.empty;
+        const recent = since ? Prisma.sql`AND e."createdAt" >= ${since}` : Prisma.empty;
         const at = after ? new Date(after.k) : null;
         const older = after && at ? Prisma.sql`AND e."createdAt" <= ${at} AND (e."createdAt" < ${at} OR e."id" < ${after.id})` : Prisma.empty;
         const rows = await db.$queryRaw<Array<{ id: string }>>`
             SELECT e."id"
               FROM "pm"."PmAutomationExecution" e
-             WHERE e."tenantId" = ${ctx.tenantId} AND ${STATUS_IS[filters.status]} ${ofRule} ${older}
+             WHERE e."tenantId" = ${ctx.tenantId} ${inStatus} ${ofRule} ${ofCascade} ${recent} ${older} ${v.kind === 'GRANTED' ? seenBy(v.projectIds) : Prisma.empty}
              ORDER BY e."createdAt" DESC, e."id" DESC
              LIMIT ${take}`;
         return rows.map((r) => r.id);
     }
 
-    /** The executions made since `since`, the newest first, for the figures. */
-    static async measuredSince(db: PrismaTx, ctx: Ctx, since: Date, take: number): Promise<MeasuredExecution[]> {
+    /** The executions the caller sees made since `since`, the newest first, for the figures. */
+    static async measuredSince(db: PrismaTx, ctx: Ctx, v: ProjectVisibility, since: Date, take: number): Promise<MeasuredExecution[]> {
+        if (v.kind === 'GRANTED') {
+            const ids = await AutomationExecutionRepository.pageIds(db, ctx, v, { since }, undefined, take);
+            return ids.length === 0 ? [] : db.pmAutomationExecution.findMany({ where: { tenantId: ctx.tenantId, id: { in: ids } }, orderBy: keysetOrderBy(EXECUTION_ORDER), take: ids.length, select: measuredSelect });
+        }
         return db.pmAutomationExecution.findMany({ where: { tenantId: ctx.tenantId, createdAt: { gte: since } }, orderBy: keysetOrderBy(EXECUTION_ORDER), take, select: measuredSelect });
     }
 

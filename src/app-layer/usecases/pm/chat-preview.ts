@@ -5,9 +5,10 @@
  *
  * A preview shows the channel what the person who posted the link may see, so
  * each is read as that member: a workspace's own item, live and visible to them,
- * its key, title, state, assignee, due date and project. None in a channel Slack
- * does not say is the organisation's own, nor in a direct message, which it
- * cannot say it of. Whoever has not linked an account gets Slack's own prompt,
+ * its key, title, state, assignee, due date and project. None of an item in a private
+ * project (8.4b), whoever posts it: a channel holds people who are not in it. None in
+ * a channel Slack does not say is the organisation's own, nor in a direct message,
+ * which it cannot say it of. Whoever has not linked an account gets Slack's own prompt,
  * alone. One attempt: a preview that comes late is worth less than none twice.
  */
 import { dateFormattersFor } from '@inflect/ui/lib/format-date';
@@ -16,7 +17,7 @@ import { buildTenantSystemJobContext, resolveMemberContext } from '@/app-layer/c
 import { parseKey } from '@/app-layer/domain/pm/work-item-key';
 import { isOwnSlackChannel, sendSlackUnfurl } from '@/app-layer/integrations/providers/pm-chat/slack';
 import { appLink } from '@/app-layer/notifications/app-link';
-import { visibleProjects } from '@/app-layer/policies/pm/project-visibility';
+import { openProjects, visibleProjects } from '@/app-layer/policies/pm/project-visibility';
 import { assertCanReadWorkItems } from '@/app-layer/policies/pm/work-item';
 import { ChatRepository } from '@/app-layer/repositories/pm/ChatRepository';
 import { PmMemberRepository } from '@/app-layer/repositories/pm/PmMemberRepository';
@@ -36,6 +37,7 @@ import { runInPmReadContext } from '@/lib/pm/db-context';
 
 import { chatWords, linkedAccountsUrl, markActed, stopWhereTokenGone } from './chat-actor';
 import { getWorkItemRefs } from './work-item-refs';
+import { itemsOutOfSight } from './work-item-shared';
 
 /** The deployment's own origin, whose links are previewed; null without one, and then none is. */
 export const previewOrigin = (): string | null => env.APP_URL ?? null;
@@ -52,7 +54,7 @@ export interface ChatPreviewJob {
 
 export type ChatPreviewOutcome = 'closed' | 'nothing' | 'prompted' | 'previewed' | 'failed';
 
-/** The item each link names, as the member sees it: a moved item's old key too; one they do not see is left out. */
+/** The item each link names, as the member sees it: a moved item's old key too. One they do not see is left out, and one of a private project. */
 async function itemsOf(ctx: RequestContext, links: readonly string[]): Promise<Map<string, string>> {
     return runInPmReadContext(ctx, async (db) => {
         const v = await visibleProjects(ctx, db);
@@ -65,7 +67,8 @@ async function itemsOf(ctx: RequestContext, links: readonly string[]): Promise<M
             const id = (await WorkItemRepository.findByNumber(db, ctx, v, project.projectId, key.number))?.id ?? (await WorkItemRepository.findAlias(db, ctx, project.projectId, key.number))?.workItemId;
             if (id) found.set(url, id);
         }
-        return found;
+        const outside = await itemsOutOfSight(db, ctx, await openProjects(db, ctx.tenantId), [...found.values()]);
+        return new Map([...found].filter(([, id]) => !outside.has(id)));
     });
 }
 

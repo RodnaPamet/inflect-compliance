@@ -377,6 +377,7 @@ const WEBHOOK_REFUSED: Readonly<Record<Exclude<WebhookRefusal, 'WEBHOOK_NOT_FOUN
     WEBHOOK_OFF: 'The webhook this rule calls is off.',
     WEBHOOK_HELD: 'The webhook this rule calls is on hold.',
     WEBHOOK_OUT_OF_SCOPE: 'The webhook this rule calls belongs to another project.',
+    WEBHOOK_OF_WORKSPACE: 'The project is private, and the webhook this rule calls is the whole workspace\'s. Call a webhook of the project.',
 };
 
 async function callWebhook(ctx: RequestContext, run: ActionRun, { webhookId }: WebhookActionConfig, item: ItemSnapshot | null): Promise<ActionResult> {

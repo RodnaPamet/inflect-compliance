@@ -7,6 +7,7 @@
  */
 import type { Prisma } from '@prisma/client';
 
+import { projectRowVisibilityWhere, type ProjectVisibility } from '@/app-layer/policies/pm/project-visibility';
 import type { RequestContext } from '@/app-layer/types';
 import type { PrismaTx } from '@/lib/db-context';
 import { recordNotice } from '@/lib/pm/live/collector';
@@ -81,10 +82,10 @@ export class MilestoneRepository {
     }
 
     /** The named milestones (a calendar's `milestoneId` filter, A17), at most as many as named. */
-    /** Milestones of live, unarchived projects due on a day of the window, the latest first; one project's for its own rule (A36a). */
-    static async dueForAutomation(db: PrismaTx, ctx: Ctx, window: { from: Date; to: Date }, projectId: string | null, take: number) {
+    /** Milestones of the live, unarchived projects a rule is about, due on a day of the window, the latest first (A36a). */
+    static async dueForAutomation(db: PrismaTx, ctx: Ctx, window: { from: Date; to: Date }, of: ProjectVisibility, take: number) {
         return db.milestone.findMany({
-            where: { tenantId: ctx.tenantId, dueDate: { gte: window.from, lte: window.to }, ...(projectId ? { projectId } : {}), project: { deletedAt: null, archivedAt: null } },
+            where: { tenantId: ctx.tenantId, dueDate: { gte: window.from, lte: window.to }, project: projectRowVisibilityWhere(of) },
             orderBy: [{ dueDate: 'desc' }, { id: 'asc' }],
             take,
             select: { id: true, projectId: true, dueDate: true },

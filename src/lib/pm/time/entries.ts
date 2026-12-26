@@ -68,8 +68,10 @@ export type TimeEntryItem =
 export interface TimeEntryData {
     id: string;
     userId: string;
+    /** Null once the item is purged, and for a reader who does not see it, who is told of no project and no words either (8.4b). */
     workItemId: string | null;
-    projectId: string;
+    /** The item's project when the entry was written; null for a reader who does not see it. */
+    projectId: string | null;
     /** `YYYY-MM-DD`. */
     workDate: string;
     /** NULL only while the timer is on. */

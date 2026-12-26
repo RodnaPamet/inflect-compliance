@@ -2,9 +2,9 @@
  * WHAT THE CANARY ASKS of the PM module's reads, and what each may answer
  * (Islestone module 8.4a). The routes themselves come from the permission table
  * (`pm-permission-table.ts`), so a new GET is asked without a line here; this file
- * holds the words to ask a search or a filter with, and three exact lists: the
- * answers that hold nothing of a project, the ones that name a record by its id on
- * purpose, and the leaks that wait for the part that mends them.
+ * holds the words to ask a search or a filter with, and two exact lists: the answers
+ * that hold nothing of a project, and the ones that name a record by its id on purpose.
+ * There is no third, of leaks: 8.4a's was mended whole by 8.4b.
  *
  * It is PURE.
  */
@@ -106,7 +106,7 @@ export const SAYS_NOTHING: Readonly<Record<string, string>> = {
     'analytics/flow': FIGURES,
     'analytics/throughput': FIGURES,
     'work-items/shown-list': FIGURES,
-    dashboards: 'The names of dashboards. What one shows is each reader\'s, and its filter is a known leak.',
+    dashboards: 'The names of dashboards. What one shows is each reader\'s.',
     'checklist-records/[recordId]/files/[attachmentId]/content': BYTES,
     'files/[attachmentId]/content': BYTES,
     'pages/[pageId]/files/[attachmentId]/content': BYTES,
@@ -142,8 +142,8 @@ export const SAYS_NOTHING: Readonly<Record<string, string>> = {
     'workload/members': PEOPLE,
     'members/[userId]/capacity': PEOPLE,
     'time-off': PEOPLE,
-    workload: "Hours by person (C 12: an unseen project's hours are left out today; the plan shows them as one unnamed line).",
-    'workload/cell': "One person's week, the items of it that the reader sees; the world's items carry no hours.",
+    workload: 'Hours by person, those of an unseen project among them with no name (C 12).',
+    'workload/cell': "One person's week: the items of it that the reader sees, and one figure for the rest. The world's items carry no hours (`pm-private-projects.test.ts` has some).",
     suggestions: 'What an agent proposes for an item; the world proposes a new item and a plan.',
     exports: "The exports there were, by day and in counts, to the module's Owners alone: every other asker is refused.",
     'exports/[exportId]/parts/[part]': "A file of an export, to the module's Owners alone: every other asker is refused, and the world has made none.",
@@ -175,65 +175,21 @@ export const NUMBERS: ReadonlyArray<readonly [route: string, at: (s: CanaryIds) 
     ['initiatives/[initiativeId]', (s) => `initiatives/${s.initiativeId}`, (b: { initiative: { progress: { scope: number } } }) => b.initiative.progress.scope],
 ];
 
-/** Reads that name a record by its id alone, and say that it is hidden: settled answers, not leaks (`WorkItemRelationRepository`). */
-export const ONLY_THE_ID: Readonly<Record<string, string>> = {
-    'work-items/[workItemId]/relations': 'The other end of a relation, `{ id, hidden: true }`: a person sees that something blocks their item, and can take the link away.',
-    'v1/work-items/[workItemId]/relations': 'The same answer, in the public API.',
-    'work-items/[workItemId]/activity': 'That a relation was added or taken away, by the id of its other end.',
-};
-
-export interface KnownLeak {
-    /** The part that mends it. */
-    readonly until: '8.4b' | '8.4c';
-    /** It says an id and no word: a word from it is a new leak. */
-    readonly idsAlone?: true;
-    /** One of the project's own records opens by its id; without this, a path that names one is a 404 all the same. */
-    readonly opens?: true;
-    /** What it shows, and the row of the plan's 4.1 C it is, or `found here`. */
-    readonly what: string;
+/** A record that may be named by its id and nothing more, and why: a settled answer, not a leak. */
+export interface OnlyTheId {
+    readonly of: ReadonlyArray<'WorkItem' | 'WorkItemRelation' | 'TimeEntry'>;
+    readonly why: string;
 }
-const RULES: KnownLeak = { until: '8.4b', what: "Every rule of the workspace and its log, to whoever holds pm_automations.view: C 4 (`automation-rule.ts`, `automation-execution.ts`)." };
-const WEBHOOKS: KnownLeak = { until: '8.4b', what: "Every webhook and what it carried, to an Admin: C 5 (`webhook.ts`)." };
-const IMPORTS: KnownLeak = { until: '8.4b', what: "The project an import writes to, and the rows of its file, to an Admin: C 6 (`work-import.ts`)." };
-const REPORTS: KnownLeak = { until: '8.4b', what: "A filed report of a project one may see names what blocks it from this one, as whoever filed it saw it: C 10." };
-const A_FILTER: KnownLeak = { until: '8.4b', idsAlone: true, what: 'A shared filter that names the project, by its id: found here.' };
-const TIME: KnownLeak = { until: '8.4b', what: "What was written beside an entry on a hidden item, with the item's and the project's ids: found here (`toData` of `time-entry.ts`). One's own words to oneself, and a week's to whoever approves it." };
-
-/** THE LEAKS THERE ARE, each for the part that mends it. An entry that no longer leaks fails, so the list only shrinks; a leak that is not here fails too. */
-export const KNOWN_LEAKS: Readonly<Record<string, KnownLeak>> = {
-    inbox: { until: '8.4b', what: "A bell about an intake request, rung before the project closed: C 7. The Inbox asks again for items, pages, records and reports, and not for requests (`inbox.ts`, `visibleOf`)." },
-    'automation-analytics': RULES,
-    'automation-executions': RULES,
-    'automation-executions/[executionId]': { ...RULES, opens: true },
-    'automation-rules': RULES,
-    'automation-rules/[ruleId]': { ...RULES, opens: true },
-    webhooks: WEBHOOKS,
-    'webhooks/[webhookId]': { ...WEBHOOKS, opens: true },
-    'webhooks/[webhookId]/deliveries': { ...WEBHOOKS, opens: true },
-    'webhook-deliveries/[deliveryId]': { ...WEBHOOKS, opens: true },
-    imports: IMPORTS,
-    'imports/[importId]': { ...IMPORTS, opens: true },
-    'imports/[importId]/entities': { ...IMPORTS, opens: true },
-    'imports/[importId]/people': { ...IMPORTS, opens: true },
-    'imports/[importId]/refused.csv': { ...IMPORTS, opens: true },
-    'status-reports/[reportId]': REPORTS,
-    'status-reports/[reportId]/pdf': REPORTS,
-    'dashboards/[dashboardId]': A_FILTER,
-    views: A_FILTER,
-    'views/[viewId]': A_FILTER,
-    'billable-rates': { until: '8.4b', idsAlone: true, what: "A project's hourly rate, by its id, to an Admin: found here (`billable-rate.ts`)." },
-    'time-entries': TIME,
-    'time-entries/timer': { ...TIME, idsAlone: true },
-    'timesheets/[timesheetId]': TIME,
+const OTHER_END: OnlyTheId = { of: ['WorkItem', 'WorkItemRelation'], why: 'The other end of a relation, `{ id, hidden: true }`, and the link itself: a person sees that something blocks their item, and can take the link away (`WorkItemRelationRepository`).' };
+const AN_ENTRY: OnlyTheId = { of: ['TimeEntry'], why: 'An entry of a week: when, how long and whether it is billed, so that the week adds up and may be approved. Never its item, its project or its words (`entriesFor` of `time-entry.ts`).' };
+export const ONLY_THE_ID: Readonly<Record<string, OnlyTheId>> = {
+    'work-items/[workItemId]/relations': OTHER_END,
+    'v1/work-items/[workItemId]/relations': OTHER_END,
+    'work-items/[workItemId]/activity': { of: ['WorkItem'], why: 'That a relation was added or taken away, by the id of its other end.' },
+    'time-entries': AN_ENTRY,
+    'time-entries/timer': AN_ENTRY,
+    'timesheets/[timesheetId]': AN_ENTRY,
 };
-
-/**
- * Bells rung before the project closed that are asked by their key alone, so the
- * Inbox and the daily digest show them still: C 7, found by the Inbox's own row above.
- * 8.4b marks them done as somebody loses the project, or asks their record again,
- * and empties this.
- */
-export const BELLS_THAT_STAY = ['PM_INTAKE_REQUEST_RECEIVED'] as const;
 
 /** What to ask each tool of an agent and of the assistant with (`agent-tools.ts`), by its name. A new tool fails until it is here. */
 export const TOOL_ARGS: Readonly<Record<string, (m: CanaryIds, s: CanaryIds, word: string) => ReadonlyArray<Record<string, unknown>>>> = {
@@ -258,11 +214,8 @@ export const TOOL_ARGS: Readonly<Record<string, (m: CanaryIds, s: CanaryIds, wor
     pm_show_list: (_m, _s, word) => [{ leftOut: [] }, { project: [word], leftOut: [] }, { project: [`${word} project`], leftOut: [] }, { milestone: [`${word} milestone`], leftOut: [] }, { words: word, leftOut: [] }],
 };
 
-/** Tools that name a record by its id alone, as `ONLY_THE_ID` does. */
-export const TOOLS_ONLY_THE_ID: Readonly<Record<string, string>> = {
-    pm_get_work_item: 'The other end of a relation, as its route.',
-    pm_get_delegated_work: 'The same item, inside the session.',
-};
+/** The same of the tools: the other end of a relation, as its route, and the same item inside its session. */
+export const TOOLS_ONLY_THE_ID: Readonly<Record<string, OnlyTheId>> = { pm_get_work_item: OTHER_END, pm_get_delegated_work: OTHER_END };
 
 /** Tools that say nothing of a project's records to anybody, with what they do say. */
 export const TOOLS_SAY_NOTHING: Readonly<Record<string, string>> = {
@@ -280,7 +233,7 @@ export const TOOLS_SAY_NOTHING: Readonly<Record<string, string>> = {
 export const NOTICES: Readonly<Record<ChangeNoticeKind, ((m: CanaryIds, s: CanaryIds) => ChangeNotice) | null>> = {
     access: null,
     notification: null,
-    page: (m) => ({ kind: 'page', op: 'comments', pageId: m.pageId! }),
+    page: (m) => ({ kind: 'page', op: 'comments', pageId: m.pageId!, projectId: m.projectId! }),
     workItem: (m) => ({ kind: 'workItem', op: 'upsert', id: m.workItemId!, projectId: m.projectId!, version: 1 }),
     workItemOrder: (m) => ({ kind: 'workItemOrder', id: m.workItemId!, projectId: m.projectId! }),
     workItemPart: (m) => ({ kind: 'workItemPart', id: m.workItemId!, projectId: m.projectId!, part: 'comments' }),
@@ -288,19 +241,12 @@ export const NOTICES: Readonly<Record<ChangeNoticeKind, ((m: CanaryIds, s: Canar
     project: (m) => ({ kind: 'project', op: 'upsert', id: m.projectId!, version: 1 }),
     cycle: (_m, s) => ({ kind: 'cycle', op: 'upsert', id: s.cycleId! }),
     milestone: (m) => ({ kind: 'milestone', op: 'upsert', id: m.milestoneId!, projectId: m.projectId! }),
-    savedView: (m) => ({ kind: 'savedView', op: 'upsert', id: m.viewId! }),
+    savedView: (m) => ({ kind: 'savedView', op: 'upsert', id: m.viewId!, projectId: m.projectId! }),
     pageTree: (m) => ({ kind: 'pageTree', projectId: m.projectId! }),
     checklist: (m) => ({ kind: 'checklist', op: 'upsert', id: m.checklistId!, projectId: m.projectId! }),
     checklistRecord: (m) => ({ kind: 'checklistRecord', op: 'upsert', id: m.recordId!, projectId: m.projectId!, version: 1 }),
     automationRule: (m) => ({ kind: 'automationRule', id: m.ruleId!, projectId: m.projectId! }),
 };
 
-/** Kinds that name no project, so reach whoever may read the kind: an id and no word. */
-export const NOTICES_OF_ANY_PROJECT: ReadonlyArray<Extract<ChangeNoticeKind, 'cycle' | 'page' | 'savedView'>> = [
-    // C 11: a cycle is its team's, over all its projects.
-    'cycle',
-    // C 11: 8.4b's page notice carries its project.
-    'page',
-    // Found here: a shared view of a project. It is 8.4b's with the page's.
-    'savedView',
-];
+/** Kinds that name no project, so reach whoever may read the kind: an id and no word. A cycle is its team's, over all its projects (C 11). */
+export const NOTICES_OF_ANY_PROJECT: readonly ChangeNoticeKind[] = ['cycle'];

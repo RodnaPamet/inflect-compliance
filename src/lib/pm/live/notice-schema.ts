@@ -42,7 +42,8 @@ export function pageOpTouchesAccess(op: PageNoticeOp): boolean {
 export const ChangeNoticeSchema = z.discriminatedUnion('kind', [
     z.object({ kind: z.literal('access'), userId: Id }).strict(),
     // `comments`: the page's comments changed (decision 487, amending 428); nothing about access.
-    z.object({ kind: z.literal('page'), op: z.enum(PAGE_NOTICE_OPS), pageId: Id }).strict(),
+    // `projectId` (8.4b) is absent for a workspace page.
+    z.object({ kind: z.literal('page'), op: z.enum(PAGE_NOTICE_OPS), pageId: Id, projectId: Id.optional() }).strict(),
     z.object({ kind: z.literal('workItem'), op: UpsertOrDelete, id: Id, projectId: Id, fromProjectId: Id.optional(), version: Version }).strict(),
     z.object({ kind: z.literal('workItemOrder'), id: Id, projectId: Id }).strict(),
     z.object({ kind: z.literal('workItemPart'), id: Id, projectId: Id, part: z.enum(WORK_ITEM_PARTS) }).strict(),
@@ -50,7 +51,7 @@ export const ChangeNoticeSchema = z.discriminatedUnion('kind', [
     z.object({ kind: z.literal('project'), op: UpsertOrDelete, id: Id, version: Version }).strict(),
     z.object({ kind: z.literal('cycle'), op: UpsertOrDelete, id: Id }).strict(),
     z.object({ kind: z.literal('milestone'), op: UpsertOrDelete, id: Id, projectId: Id }).strict(),
-    z.object({ kind: z.literal('savedView'), op: UpsertOrDelete, id: Id, userId: Id.optional() }).strict(),
+    z.object({ kind: z.literal('savedView'), op: UpsertOrDelete, id: Id, userId: Id.optional(), projectId: Id.optional() }).strict(),
     z.object({ kind: z.literal('notification'), userId: Id }).strict(),
     z.object({ kind: z.literal('pageTree'), projectId: Id.optional() }).strict(),
     // Sub-phase 4.5b: a checklist (or a new version of it) changed; `projectId` absent for a workspace checklist.

@@ -22,8 +22,9 @@
  *      same entity again in one cascade (`REVISIT`);
  *   2. the rule's or the workspace's executions this hour (`LIMIT_REACHED`);
  *   3. the rule's project archived or deleted (`PROJECT_ARCHIVED`, on hold);
- *   4. the item gone, or its conditions not met (`CONDITIONS_NOT_MET`, then the
- *      Otherwise rule);
+ *   4. the item gone, a rule of the whole workspace on a private project's record
+ *      (`OUT_OF_SCOPE`, 8.4b), or its conditions not met (`CONDITIONS_NOT_MET`,
+ *      then the Otherwise rule);
  *   5. the action, with its own keys alone (`automation-context.ts`);
  *   6. ten failures in a row put the rule on hold (`REPEATED_FAILURES`), and
  *      something it names being gone does at once (`SETTING_GONE`).
@@ -39,6 +40,7 @@
 import type { AutomationExecutionCause, AutomationRuleHold, Prisma } from '@prisma/client';
 
 import { logEvent } from '@/app-layer/events/audit';
+import { isOpenProject } from '@/app-layer/policies/pm/project-visibility';
 import { AutomationEventRepository, type ClaimedAutomationEvent } from '@/app-layer/repositories/pm/AutomationEventRepository';
 import { AutomationExecutionRepository, AutomationUsageRepository, type ExecutionInsert } from '@/app-layer/repositories/pm/AutomationExecutionRepository';
 import { AutomationRuleRepository, type EngineRule } from '@/app-layer/repositories/pm/AutomationRuleRepository';
@@ -178,7 +180,9 @@ export async function handleAutomationEvent(tenantId: string, eventId: string, n
 
 async function runListeningRules(engine: RequestContext, row: ClaimedAutomationEvent, now: () => Date): Promise<{ matched: number; runs: RunOutcome[] }> {
     const event = eventOfRow(row);
-    const listening = await runInPmReadContext(engine, (db) => AutomationRuleRepository.listForEvent(db, engine, event.event, event.projectId, AUTOMATION_FANOUT_READ + 1, row.targetRuleId));
+    const { projectId } = event;
+    const listening = await runInPmReadContext(engine, async (db) =>
+        AutomationRuleRepository.listForEvent(db, engine, event.event, { projectId, heardByAll: await isOpenProject(db, engine.tenantId, projectId) }, AUTOMATION_FANOUT_READ + 1, row.targetRuleId));
     if (listening.length > AUTOMATION_FANOUT_READ) logger.warn('an automation event has more rules than are read', { component: 'pm-automation', event: event.event, read: AUTOMATION_FANOUT_READ });
     const matching = listening.slice(0, AUTOMATION_FANOUT_READ).filter((rule) => matchesFilter(event.data, rule.triggerFilterJson));
     const runs: RunOutcome[] = [];
@@ -319,6 +323,9 @@ async function act(engine: RequestContext, rule: EngineRule, event: RunEvent, li
 
         const itemId = itemIdOf(event);
         const item = itemId ? await readItemSnapshot(ctx, itemId) : null;
+        // Matching left these out already; a Next rule, a run by hand or a wait may come after the project closed, or the item moved.
+        const about = item?.projectId ?? event.projectId;
+        if (!rule.projectId && about && !(await runInPmReadContext(engine, (db) => isOpenProject(db, engine.tenantId, about)))) return { status: 'SKIPPED', code: 'OUT_OF_SCOPE' };
         if (needsItem(action) || conditions) {
             if (!item) return { status: 'SKIPPED', code: itemId ? 'ITEM_GONE' : 'NO_ITEM' };
             if (item.archived && needsItem(action)) return { status: 'SKIPPED', code: 'PROJECT_ARCHIVED' };

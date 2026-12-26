@@ -7275,6 +7275,70 @@ As built (9.1, "Send feedback" and the weekly numbers), 2026-12-26:
   `tests/unit/security/feedback-form-address.test.ts`, `tests/unit/observability/pm-weekly-gauges.test.ts`,
   `tests/rendered/pm-send-feedback.test.tsx`.
 
+As built (8.4b, a project can be private and every read knows it), 2026-12-26:
+
+- **Readers only.** `Project.isPrivate` and `ProjectMember` exist, and every read asks them. No route, use
+  case or button writes either; 8.4d does, a release later, because an older container would show a private
+  project to everybody. The canary's world and the tests write the rows themselves.
+- **The rule.** A private project is seen by its people and by the module's Owners (`PRIVATE_PROJECT_ROLES`,
+  the owner's question 36 on its recommended answer). An API key sees one only when its list names it, within
+  what its person sees. `ProjectAccessRepository.accessOf` reads the two tables and nothing else does
+  (`tests/guards/pm-project-people.test.ts`, its fourth rule). It asks a partial index of the private
+  projects first, `"Project_private"`; with none the answer is `ALL` and every query is the one it was.
+- **`ProjectMember` has no level yet.** The plan's column says what a guest may do, which is question 37 and
+  8.4f. A column nobody reads would have been a decision taken early; 8.4f adds it with a default.
+- **What everybody reads hears nothing of it.** The rules, webhooks, date rules and schedules of the whole
+  workspace leave its events and items out; its own go on. A chained rule, a run by hand and "Test" ask again
+  (`OUT_OF_SCOPE`). A private project's rule may not call the workspace's webhook (`WEBHOOK_OF_WORKSPACE`).
+  An item or a page moved out of it says `unseen-project` for where it came from, in a webhook's body and in
+  a run's log, and a live notice names the project one sees alone.
+- **What names it says less** (`domain/pm/unseen-projects.ts`). In a shared view, a widget or a workspace
+  rule its id reads as `unseen-project`, which matches nothing; a save puts the id back where it stood. The
+  filter is never read without the project, which would show more than the maker asked for.
+- **Counted, not named.** A filed report counts the items its reader may not see (`withItemsUnnamed`); what
+  is stored and its hash do not change, and a new draft stores only what everybody who sees the report's
+  project may be told. A week of time keeps when, how long and whether it is billed (`entriesFor`), also for
+  the person's own entries. The workload adds the hours up and the sheet says them as `otherProjectsMinutes`;
+  it offers no way to move such work.
+- **Bells.** The Inbox and the digest ask the project of the kinds whose record they do not read
+  (`projectsOfBells`). `finishBellsOfProject(ctx, projectId, userIds)` marks the bells of people who lost the
+  project done, so the Platform's bell drops them too. Nobody calls it yet: 8.4d's act and its clean-up job
+  do.
+- **Slack.** No preview of a private project's item, whoever posts it: a channel holds people who are not in
+  it. Its own rules still post to the channels they name, which 8.4d's form has to say.
+- **Leaving.** A removed member leaves every project (`PROJECT_MEMBERS_REMOVED_ON_MEMBER_REMOVAL`, a count).
+  A purged project that keeps its hours keeps its flag and its people, so its name reaches nobody new.
+- **The canary** has no list of known leaks any more, and two askers more: a Member who is in the project,
+  who must be told of it wherever they are told of the open one, and a key with no list. Three answers may
+  name a record by its id and no word: the other end of a relation, that a relation was added, and an entry
+  of a week.
+- **What it costs.** With nothing private, one read of an empty index: 0.8 ms and one page, with 10 projects
+  as with 2,010. Every plan of the 159 checked queries is the one it was, compared with 8.4a's on one
+  database. With private projects, on the scale seed (10,000 items in ten projects, five of them private;
+  medians):
+
+  | | none private | 300, in none | 300, in all but one | 2,000, in none | 2,000, in all but one |
+  | --- | --- | --- | --- | --- | --- |
+  | The question | 0.8 ms | 3.6 ms | 5.0 ms | 10.1 ms | 16.4 ms |
+  | List, the workspace | 19.6 ms | 9.6 ms | 13.3 ms | 15.2 ms | 26.3 ms |
+  | List, one project | 18.1 ms | 21.7 ms | 21.3 ms | 22.6 ms | 42.6 ms |
+  | Board column, one project | 18.5 ms | 14.3 ms | 16.9 ms | 24.7 ms | 37.8 ms |
+  | Board column, the workspace | 12.7 ms | 17.1 ms | 21.9 ms | 14.9 ms | 40.1 ms |
+
+  Two thousand ids in a query are what costs in the last column, so 8.4d's limit is the plan's 2,000. For an
+  Owner the question costs no query.
+- **Contracts.** `inflect-pm-export/1` gains `isPrivate` and `people` on a project, before the switch opened.
+  A webhook's delivery and the week's sheet gain a field each. No permission key changed.
+- **8.4c:** the queue of proposals, `reliedOn`, the agents' runs and the audit log's words, before 8.4d.
+- **8.4d:** the act and its limits; the bells, the `access` notices, the calendars and the clean-up of
+  assignees, reviewers and watchers for whoever loses a project; the pickers with `projectId`; moves in and
+  out; a template made from a private project; and these words: the workspace's rules and webhooks do not
+  hear it, its own rules go on posting to Slack, a delivery queued while it was open still goes out, a
+  workspace rule that makes items in it goes on.
+- **Tests.** `tests/integration/pm-private-projects.test.ts` (the migration, who is in a project, what the
+  workspace hears, settings, hours, bells), the canary, `tests/unit/pm/unseen-projects.test.ts`, and one plan
+  check more: a page of the bells of fifty people who lost a project, and what they name.
+
 As built (6.3b, the delegate where people work):
 
 - **On the item's page.** "Delegate" stands beside the assignee: whoever may hand work over picks

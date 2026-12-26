@@ -11,6 +11,7 @@
  */
 import type { AutomationRuleHold, PmAutomationRuleStatus, Prisma } from '@prisma/client';
 
+import { ofVisibleProjectWhere, type ProjectVisibility } from '@/app-layer/policies/pm/project-visibility';
 import type { RequestContext } from '@/app-layer/types';
 import type { PrismaTx } from '@/lib/db-context';
 import { recordNotice } from '@/lib/pm/live/collector';
@@ -90,8 +91,9 @@ export class AutomationRuleRepository {
      * the workspace's own or of the event's project (Islestone's decision
      * 616), the most urgent first. On `(tenantId, triggerEvent, status)`; at
      * most `take`. With `onlyId`, that rule if it is still one of them (A36a).
+     * A private project's event (`heardByAll` false) runs its own rules alone.
      */
-    static async listForEvent(db: PrismaTx, ctx: Ctx, triggerEvent: string, projectId: string | null, take: number, onlyId?: string | null): Promise<EngineRule[]> {
+    static async listForEvent(db: PrismaTx, ctx: Ctx, triggerEvent: string, { projectId, heardByAll }: { projectId: string | null; heardByAll: boolean }, take: number, onlyId?: string | null): Promise<EngineRule[]> {
         return db.pmAutomationRule.findMany({
             where: {
                 tenantId: ctx.tenantId,
@@ -100,7 +102,7 @@ export class AutomationRuleRepository {
                 status: 'ENABLED',
                 heldAt: null,
                 deletedAt: null,
-                OR: [{ projectId: null }, ...(projectId ? [{ projectId }] : [])],
+                OR: [...(heardByAll ? [{ projectId: null }] : []), ...(projectId ? [{ projectId }] : [])],
             },
             orderBy: [{ priority: 'desc' }, { createdAt: 'asc' }, { id: 'asc' }],
             take,
@@ -177,22 +179,27 @@ export class AutomationRuleRepository {
         await db.$queryRaw`SELECT 1 FROM "pm"."PmAutomationRule" WHERE "id" = ${id} AND "tenantId" = ${ctx.tenantId} FOR UPDATE`;
     }
 
-    /** One rule, an archived one included (the caller decides). */
+    /** One rule the caller sees, an archived one included (the caller decides): the workspace's, or of a project they see. */
+    static async visibleRow(db: PrismaTx, ctx: Ctx, v: ProjectVisibility, id: string): Promise<RuleRow | null> {
+        return db.pmAutomationRule.findFirst({ where: { id, tenantId: ctx.tenantId, ...ofVisibleProjectWhere(v) }, select: ruleRowSelect });
+    }
+
+    /** One rule whoever asks: the engine's, and a save's reading back of what it wrote. */
     static async getRow(db: PrismaTx, ctx: Ctx, id: string): Promise<RuleRow | null> {
         return db.pmAutomationRule.findFirst({ where: { id, tenantId: ctx.tenantId }, select: ruleRowSelect });
     }
 
-    /** The newest first, at most `take`; archived ones only by their status. */
-    static async list(db: PrismaTx, ctx: Ctx, { held, status, ...named }: RuleListFilters, take: number): Promise<RuleRow[]> {
+    /** Those the caller sees, the newest first, at most `take`; archived ones only by their status. */
+    static async list(db: PrismaTx, ctx: Ctx, v: ProjectVisibility, { held, status, ...named }: RuleListFilters, take: number): Promise<RuleRow[]> {
         return db.pmAutomationRule.findMany({
-            where: { tenantId: ctx.tenantId, ...named, ...(status ? { status } : { deletedAt: null }), ...(held === undefined ? {} : { heldAt: held ? { not: null } : null }) },
+            where: { tenantId: ctx.tenantId, ...named, ...(status ? { status } : { deletedAt: null }), ...(held === undefined ? {} : { heldAt: held ? { not: null } : null }), ...ofVisibleProjectWhere(v) },
             orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
             take,
             select: ruleRowSelect,
         });
     }
 
-    /** The live rules that send a notice, as Settings reads which channels they name (A38e). */
+    /** The live rules that send a notice, as Settings reads which channels they name (A38e): whoever removes a channel is told how many name it, and which projects' only of those they see. */
     static async liveNotices(db: PrismaTx, ctx: Ctx): Promise<Array<Pick<RuleRow, 'id' | 'projectId' | 'actionType' | 'actionConfigJson'>>> {
         return db.pmAutomationRule.findMany({ where: { tenantId: ctx.tenantId, deletedAt: null, actionType: 'NOTIFY' }, orderBy: { id: 'asc' }, take: NOTICES_READ, select: { id: true, projectId: true, actionType: true, actionConfigJson: true } });
     }
@@ -211,9 +218,9 @@ export class AutomationRuleRepository {
         return row;
     }
 
-    /** The live rules among `ids`, and whose they are. */
-    static async liveByIds(db: PrismaTx, ctx: Ctx, ids: readonly string[]) {
-        return db.pmAutomationRule.findMany({ where: { tenantId: ctx.tenantId, id: { in: [...ids] }, deletedAt: null }, take: ids.length, select: { id: true, projectId: true } });
+    /** The live rules among `ids` the caller sees, and whose they are. */
+    static async liveByIds(db: PrismaTx, ctx: Ctx, v: ProjectVisibility, ids: readonly string[]) {
+        return db.pmAutomationRule.findMany({ where: { tenantId: ctx.tenantId, id: { in: [...ids] }, deletedAt: null, ...ofVisibleProjectWhere(v) }, take: ids.length, select: { id: true, projectId: true } });
     }
 
     /** Which rule each live rule is followed by. */
@@ -226,9 +233,9 @@ export class AutomationRuleRepository {
         });
     }
 
-    /** The live rules: all, those that run, and those on hold. */
-    static async counts(db: PrismaTx, ctx: Ctx): Promise<{ totalRules: number; enabledRules: number; heldRules: number }> {
-        const live = { tenantId: ctx.tenantId, deletedAt: null };
+    /** The live rules the caller sees: all, those that run, and those on hold. */
+    static async counts(db: PrismaTx, ctx: Ctx, v: ProjectVisibility): Promise<{ totalRules: number; enabledRules: number; heldRules: number }> {
+        const live = { tenantId: ctx.tenantId, deletedAt: null, ...ofVisibleProjectWhere(v) };
         return {
             totalRules: await db.pmAutomationRule.count({ where: live }),
             enabledRules: await db.pmAutomationRule.count({ where: { ...live, status: 'ENABLED', heldAt: null } }),

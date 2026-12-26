@@ -53,7 +53,8 @@ import {
 import { dateKeyOf, dateOnlyValue, weekStartOf } from '@/lib/pm/time/week';
 
 import { loadRateBookInTx } from './billable-rate';
-import { itemFor, itemOf } from './time-entry';
+import { itemsForTime } from './time-entry';
+import { itemsOutOfSight } from './work-item-shared';
 
 /** The key a deleted item's group carries. */
 const DELETED_ITEM_KEY = 'deleted';
@@ -168,12 +169,14 @@ export async function getTimeTotals(ctx: RequestContext, input: { filter: TimeTo
         } else if (rates) {
             currency = (await TimesheetRepository.settings(db, ctx))?.currency ?? null;
         }
-        const groups: TimeTotalsGroup[] = rows.map((r) => {
+        const groups: TimeTotalsGroup[] = rows.map((r, i) => {
             const key = r.key ?? DELETED_ITEM_KEY;
             const m = money?.get(key);
+            const subject = subjects.get(key)!;
             return {
-                key,
-                subject: subjects.get(key)!,
+                // An item moved to a project the reader does not see goes by its place here, not by its id (8.4b).
+                key: subject.kind === 'item' && subject.item.kind === 'hidden' ? `hidden-${i}` : key,
+                subject,
                 minutes: r.minutes,
                 billableMinutes: r.billable,
                 entries: r.entries,
@@ -217,8 +220,8 @@ async function subjectsOf(db: PrismaTx, ctx: RequestContext, v: ProjectVisibilit
         }
         case 'item': {
             // At most `groupsMax` items.
-            const items = new Map(ids.length > 0 ? (await WorkItemRepository.findVisibleByIds(db, ctx, v, ids)).map((r) => [r.id, itemOf(r)] as const) : []);
-            for (const id of ids) out.set(id, itemSubject(itemFor(id, items, v)));
+            const itemAt = await itemsForTime(db, ctx, v, ids);
+            for (const id of ids) out.set(id, itemSubject(itemAt(id)));
             if (keys.includes(null)) out.set(DELETED_ITEM_KEY, itemSubject({ kind: 'deleted' }));
             break;
         }
@@ -265,12 +268,15 @@ export async function exportTimeEntries(ctx: RequestContext, input: { filter: Ti
             const people = await TimeEntryRepository.peopleOf(db, ctx, [...new Set(rows.map((r) => r.userId))]);
             const itemIds = [...new Set(rows.flatMap((r) => (r.workItemId ? [r.workItemId] : [])))];
             const items = new Map((await WorkItemRepository.keyTitlesByIds(db, ctx, v, itemIds)).map((i) => [i.id, i]));
+            // Moved to a project the reader does not see: the words beside the time go with the item (8.4b, `entriesFor`).
+            const outside = await itemsOutOfSight(db, ctx, v, itemIds.filter((id) => !items.has(id)));
             // The rate book is read only when something is priced; the currency heads the columns either way.
             const money = rates && f && rows.some((r) => r.billable) ? await pricing(db, ctx, f) : null;
             const currency = !rates ? null : money ? money.currency : ((await TimesheetRepository.settings(db, ctx))?.currency ?? null);
             const entries = rows.map((r): TimeExportEntry => {
                 const workDate = dateKeyOf(r.workDate);
                 const item = r.workItemId ? items.get(r.workItemId) : undefined;
+                const hidden = r.workItemId !== null && outside.has(r.workItemId);
                 const minutes = r.minutes ?? 0;
                 const priced = money && {
                     projectId: r.projectId,
@@ -286,13 +292,13 @@ export async function exportTimeEntries(ctx: RequestContext, input: { filter: Ti
                     workDate,
                     personName: people.get(r.userId) ?? null,
                     projectKey: projects.get(r.projectId) ?? '',
-                    itemLabel: item ? formatKey(item.keyPrefix, item.number) : r.workItemId && v.kind !== 'ALL' ? t('hiddenItem') : t('deletedItem'),
+                    itemLabel: item ? formatKey(item.keyPrefix, item.number) : hidden ? t('hiddenItem') : t('deletedItem'),
                     title: item?.title ?? null,
                     minutes,
                     billable: r.billable,
                     rateMinor: priced ? (entryRate(money.book, priced)?.hourlyRateMinor ?? null) : null,
                     amountMinor: priced ? entryAmount(money.book, priced) : null,
-                    description: r.userId === ctx.userId || everyDescription ? r.description : null,
+                    description: !hidden && (r.userId === ctx.userId || everyDescription) ? r.description : null,
                 };
             });
             await logEvent(db, ctx, {
