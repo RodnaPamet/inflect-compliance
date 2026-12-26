@@ -5,14 +5,15 @@
  * create (the server seeds the workflow and, for a first team, the work item
  * types), edit (the name and, with A19b, how the team estimates: Points,
  * Hours or Off; changing it moves no value), and delete with the undo toast
- * (the server refuses a team that still has projects, and the row comes back
- * with its reason).
+ * (the server refuses a team that a project still names, and the row comes back
+ * with the projects that hold it, deleted ones with the day they can be restored
+ * until: f5).
  *
  * Islestone module A4a: Islestone's `TeamsSettings.tsx`, same licensor.
  */
 import { Plus } from 'lucide-react';
 import { useTranslations } from 'next-intl';
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 
 import { EntityListPage } from '@/components/layout/EntityListPage';
 import type { PageHeaderBack } from '@/components/layout/PageHeader';
@@ -25,7 +26,10 @@ import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { createColumns } from '@/components/ui/table';
 import { TableTitleCell } from '@/components/ui/table-title-cell';
 import { TextLink } from '@/components/ui/text-link';
+import { ApiClientError } from '@/lib/pm/data/api-client';
+import { DELETED_DAYS, type ProjectOfTeam, type TeamHasProjectsDetails } from '@/lib/pm/work-items/deleted-projects';
 import { useTenantHref } from '@/lib/tenant-context-provider';
+import { formatDate } from '@inflect/ui/lib/format-date';
 
 import { PM_SETTINGS_PAGES, refusalText, SETTINGS_PATHS, type PmSettingsAffordances, type SettingsTeam, useSettingsApi, useTeams } from './settings-data';
 import { SettingsFormModal } from './SettingsFormModal';
@@ -34,6 +38,12 @@ import { useUndoDelete, withoutRow } from './use-undo-delete';
 type Editing = { mode: 'create' } | { mode: 'edit'; team: SettingsTeam } | null;
 const UNIT_CHOICES = ['OFF', 'POINTS', 'HOURS'] as const;
 type UnitChoice = (typeof UNIT_CHOICES)[number];
+
+/** What keeps a team from being deleted, when the refusal says (`TEAM_HAS_PROJECTS`). */
+function projectsHolding(err: unknown): TeamHasProjectsDetails | null {
+    const details = err instanceof ApiClientError ? (err.details as Partial<TeamHasProjectsDetails> | undefined) : undefined;
+    return details?.reason === 'TEAM_HAS_PROJECTS' && Array.isArray(details.projects) ? (details as TeamHasProjectsDetails) : null;
+}
 
 export function TeamsSettings({ affordances, back }: { affordances: PmSettingsAffordances; back?: PageHeaderBack }) {
     const t = useTranslations('modules.pm.settings');
@@ -46,6 +56,27 @@ export function TeamsSettings({ affordances, back }: { affordances: PmSettingsAf
     const [name, setName] = useState('');
     const [unit, setUnit] = useState<UnitChoice>('OFF');
     const canManage = affordances.manageWorkConfig;
+
+    // The projects that hold a team, by name: live ones first, then archived and deleted ones.
+    const heldBy = useCallback(
+        (err: unknown, team: string): string | null => {
+            const held = projectsHolding(err);
+            if (!held) return null;
+            const named = (p: ProjectOfTeam) => {
+                if (p.status === 'ACTIVE') return p.name;
+                return p.status === 'ARCHIVED' ? t('teams.held.archived', { name: p.name }) : t('teams.held.deleted', { name: p.name, date: formatDate(p.restorableUntil) });
+            };
+            const projects = [
+                ...held.projects.map(named),
+                ...(held.more > 0 ? [t('teams.held.more', { count: held.more })] : []),
+                ...(held.unseen > 0 ? [t('teams.held.unseen', { count: held.unseen })] : []),
+            ].join(', ');
+            // Only deleted ones: there is nothing to delete first, the team waits for the day.
+            const onlyDeleted = held.projects[0]?.status === 'DELETED' && held.unseen === 0;
+            return t(onlyDeleted ? 'teams.held.byDeleted' : 'teams.held.byProjects', { team, days: DELETED_DAYS, projects });
+        },
+        [t],
+    );
 
     const open = (next: Exclude<Editing, null>) => {
         setName(next.mode === 'edit' ? next.team.name : '');
@@ -102,6 +133,7 @@ export function TeamsSettings({ affordances, back }: { affordances: PmSettingsAf
                                                 without: withoutRow(row.original.id),
                                                 deletePath: SETTINGS_PATHS.team(row.original.id),
                                                 message: t('teams.deleted', { name: row.original.name }),
+                                                refusal: (err) => heldBy(err, row.original.name),
                                             })
                                         }
                                     />
@@ -111,7 +143,7 @@ export function TeamsSettings({ affordances, back }: { affordances: PmSettingsAf
                     ),
                 },
             ]),
-        [t, tenantHref, canManage, undoDelete],
+        [t, tenantHref, canManage, undoDelete, heldBy],
     );
 
     const submit = async (): Promise<string | null> => {

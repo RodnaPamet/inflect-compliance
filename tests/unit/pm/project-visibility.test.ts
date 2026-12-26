@@ -4,7 +4,7 @@
  * where they are read (`ProjectAccessRepository.accessOf`), whose own reads
  * `tests/integration/pm-private-projects.test.ts` asks of the database.
  */
-import { isOpenProject, ofVisibleProjectWhere, openProjects, peopleWhoSee, seesProject, seesProjectOrNone, sightOf, unseenProjects, visibleProjects } from '@/app-layer/policies/pm/project-visibility';
+import { deletedProjectVisibilityWhere, isOpenProject, ofVisibleProjectWhere, openProjects, peopleWhoSee, seesProject, seesProjectOrNone, sightOf, unseenProjects, visibleProjects } from '@/app-layer/policies/pm/project-visibility';
 import { ProjectAccessRepository, type ProjectAccess } from '@/app-layer/repositories/pm/ProjectAccessRepository';
 import type { RequestContext } from '@/app-layer/types';
 import type { PrismaTx } from '@/lib/db-context';
@@ -164,6 +164,15 @@ it('a row of the whole workspace is everybody\'s, and one of a project is seen w
     expect(ofVisibleProjectWhere(open)).toEqual({ OR: [{ projectId: null }, { projectId: { in: ['open'] } }] });
     // Nothing is asked while every project is visible, so the plans of those reads stay as they were.
     expect(ofVisibleProjectWhere({ kind: 'ALL' })).toEqual({});
+});
+
+it('a deleted project is listed to those who would see it restored, while it can be, and never once it is purged (f5)', () => {
+    const since = new Date('2026-12-01T00:00:00Z');
+    const kept = { deletedAt: { gte: since }, purgedAt: null };
+    expect(deletedProjectVisibilityWhere({ kind: 'ALL' }, since)).toEqual(kept);
+    expect(deletedProjectVisibilityWhere({ kind: 'GRANTED', projectIds: ['open'] }, since)).toEqual({ ...kept, id: { in: ['open'] } });
+    // Whoever sees no project is shown none, rather than every one.
+    expect(deletedProjectVisibilityWhere({ kind: 'GRANTED', projectIds: [] }, since)).toEqual({ ...kept, id: { in: [] } });
 });
 
 it('a visibility covers the projects it names, and no visibility covers none', () => {
