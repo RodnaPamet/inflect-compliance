@@ -1,7 +1,8 @@
 /**
  * What the held modules' read tools returned in one turn (Islestone module
  * 6.4b), kept beside the results the model reads: the records an answer may
- * link, the page of the last list read, and the pages its figures are on.
+ * link, the page of the last list read, the list a person was shown (7.3), and
+ * the pages its figures are on.
  *
  * `note` is told of a result only once the funnel has returned it, so a call
  * that was refused, failed or was held back by the content guard leaves
@@ -10,7 +11,7 @@
 import { provenanceContentBlock } from '@/lib/agentic/content-provenance';
 import { moduleOfMcpTool } from '@/lib/mcp/tool-catalogue';
 import { MODULE_ASSISTANTS } from '@/lib/modules/assistant';
-import type { ModuleAnswerView, ModuleSeenRecord } from '@/lib/modules/assistant-types';
+import type { ModuleAnswerView, ModuleSeenRecord, ModuleShownList } from '@/lib/modules/assistant-types';
 import type { GrantedModuleId } from '@/lib/modules/gate';
 
 import type { ModuleReads } from './records';
@@ -33,6 +34,7 @@ export interface ModuleReadLog {
 export function moduleReadLog(): ModuleReadLog {
     const seen = new Map<GrantedModuleId, Map<string, ModuleSeenRecord>>();
     const lists = new Map<GrantedModuleId, Readonly<Record<string, unknown>>>();
+    const shownLists = new Map<GrantedModuleId, ModuleShownList | null>();
     const views = new Map<GrantedModuleId, Map<string, ModuleAnswerView>>();
     return {
         note(tool, args, raw) {
@@ -50,6 +52,8 @@ export function moduleReadLog(): ModuleReadLog {
             const shown = views.get(from) ?? new Map<string, ModuleAnswerView>();
             for (const view of assistant.viewsIn(tool, data)) shown.set(view.path, view);
             views.set(from, shown);
+            // The last one counts, also where it was not clear: an earlier one is not what was asked for.
+            if (tool === assistant.list.shows?.tool) shownLists.set(from, assistant.list.shows.shown(data));
             if (tool === assistant.list.tool) lists.set(from, (args ?? {}) as Readonly<Record<string, unknown>>);
         },
         // The list's page is asked for at the end: a project it opens on may have been read after it.
@@ -57,10 +61,12 @@ export function moduleReadLog(): ModuleReadLog {
             [...seen].map(([module, records]) => {
                 const all = [...records.values()];
                 const args = lists.get(module);
+                const shown = shownLists.get(module);
                 return {
                     module,
                     seen: all,
                     list: args === undefined ? null : MODULE_ASSISTANTS[module]!.list.page(args, all),
+                    ...(shown ? { shown } : {}),
                     views: [...(views.get(module)?.values() ?? [])],
                 };
             }),

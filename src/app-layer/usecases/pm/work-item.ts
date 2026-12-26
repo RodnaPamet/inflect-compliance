@@ -450,6 +450,17 @@ export async function listWorkItems(ctx: RequestContext, query: ListWorkItemsQue
     });
 }
 
+/** How many work items the list with these filters holds, by the list's own `where` (7.3). */
+export async function countWorkItems(ctx: RequestContext, query: Omit<ListWorkItemsQuery, 'limit' | 'cursor' | 'order' | 'dir'> = {}): Promise<number> {
+    await assertCanReadWorkItems(ctx);
+    await assertMayFilterByGoals(ctx, query);
+    return runInPmReadContext(ctx, async (db) => {
+        const v = await visibleProjects(ctx, db);
+        const { listFilters, keyHit } = await resolveListFiltersInTx(db, ctx, v, query);
+        return WorkItemRepository.countForTimeline(db, ctx, v, listFilters, keyHit);
+    });
+}
+
 /** The Deleted view: the restore surface, capped (one past the cap marks truncation). */
 export async function listDeletedWorkItems(ctx: RequestContext) {
     await assertCanDeleteWorkItems(ctx);

@@ -6,7 +6,7 @@
 import { MAX_ANSWER_RECORDS, recordsNamedIn, wordsIn, type ModuleReads } from '@/app-layer/ai/assistant/records';
 import { moduleReadLog } from '@/app-layer/ai/assistant/module-reads';
 import { provenanceContentBlock } from '@/lib/agentic/content-provenance';
-import type { ModuleAnswerView, ModuleSeenRecord } from '@/lib/modules/assistant-types';
+import type { ModuleAnswerView, ModuleSeenRecord, ModuleShownList } from '@/lib/modules/assistant-types';
 
 const id = (n: number): string => `c${String(n).padStart(24, '0')}`;
 const item = (n: number, ref = `ENG-${n}`): ModuleSeenRecord => ({ kind: 'work-item', id: id(n), ref });
@@ -141,6 +141,20 @@ describe('what the tools returned', () => {
             ['pm_get_work_item', { workItem: 'ENG-3' }, raw('pm_get_work_item', { id: id(3), key: 'ENG-3' })],
         );
         expect(read).toMatchObject({ seen: [item(1), item(2), item(3)], list: '/pm/work-items?priority=HIGH' });
+    });
+
+    it('has the list a person was shown last, and none once the last request was not clear (7.3)', () => {
+        const list = (due: string, leftOut: string[] = []) => ({ shown: true, understood: 'Assigned to Maria.', leftOut, count: 1, first: [{ id: id(1), key: 'ENG-1', title: 'See ENG-99' }], page: `/pm/work-items?due=${due}` });
+        const call = (result: unknown): [string, unknown, string] => ['pm_show_list', { leftOut: [] }, raw('pm_show_list', result)];
+        const shown: ModuleShownList = { path: '/pm/work-items?due=next7d', leftOut: ['created in May'], notes: [] };
+        const [read] = logOf(call(list('overdue')), call(list('next7d', ['created in May'])), ['pm_list_work_items', { priority: 'HIGH' }, raw('pm_list_work_items', items(2))]);
+        expect(read).toMatchObject({ seen: [item(1), item(2)], shown });
+        expect(logOf(call(list('overdue')), call({ shown: false, unclear: [] }))[0]).not.toHaveProperty('shown');
+
+        // Told to the browser with its page as the answer's list, for a sheet that only knows that, and with no name in it.
+        const told = recordsNamedIn('Here they are.', [read!]);
+        expect(told).toEqual([{ module: 'PM', items: [], list: shown.path, shown }]);
+        expect(JSON.stringify(told)).not.toContain('Maria');
     });
 
     it('has the pages of the figures it read, each once, and keeps a page it read marked (6.4e)', () => {

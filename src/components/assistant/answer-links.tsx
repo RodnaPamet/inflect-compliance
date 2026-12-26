@@ -9,11 +9,12 @@
 import { Fragment, type ReactNode } from 'react';
 import Link from 'next/link';
 
+import { ArrowRight } from '@inflect/ui/components/ui/icons/glyphs';
 import { textLinkVariants } from '@inflect/ui/components/ui/typography';
 import { cn } from '@inflect/ui/lib/cn';
 import { wordsIn, type AnswerRecords } from '@/app-layer/ai/assistant/records';
 import { MODULE_ASSISTANTS } from '@/lib/modules/assistant';
-import type { ModuleAnswerRecord } from '@/lib/modules/assistant-types';
+import type { ModuleAnswerRecord, ModuleShownList } from '@/lib/modules/assistant-types';
 
 /** A record with the address of its page. */
 export interface LinkedRecord extends ModuleAnswerRecord {
@@ -32,6 +33,14 @@ export interface ModuleSuggestionsProps {
     readonly ids: readonly string[];
     readonly onFollow: () => void;
     /** What stands in the card's place where the module cannot show them. */
+    readonly fallback: ReactNode;
+}
+
+/** What a module shows the list a person asked for from (roadmap 7.3). */
+export interface ModuleListProps {
+    readonly shown: ModuleShownList;
+    readonly tenantHref: (path: string) => string;
+    /** What stands in the card's place where the module cannot show it: the link to the list. */
     readonly fallback: ReactNode;
 }
 
@@ -60,6 +69,26 @@ export function AnswerLink({ href, onFollow, className, children }: { href: stri
         >
             {children}
         </Link>
+    );
+}
+
+/**
+ * A page of the product an answer leads to. Opened as a page of its own, so
+ * one that reads its filters as it opens has the ones in this address, also
+ * where the reader is on that page already.
+ */
+export function AnswerPageLink({ href, className, children }: { href: string; className?: string; children: ReactNode }) {
+    return (
+        <a
+            href={href}
+            className={cn(
+                'inline-flex items-center gap-1 rounded-md border border-border-subtle px-2 py-1 text-xs text-content-default hover:bg-bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-focus',
+                className,
+            )}
+        >
+            {children}
+            <ArrowRight className="h-3 w-3" aria-hidden="true" />
+        </a>
     );
 }
 
