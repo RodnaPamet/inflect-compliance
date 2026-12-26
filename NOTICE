@@ -104,3 +104,38 @@ The files were re-encoded to UTF-8 and renamed, and nothing else changed
 deploy/postgres/tsearch_data/LICENSE-MPL-2.0.txt, and the image carries it
 under /usr/share/doc/postgres-pgvector/bgoffice-bulgarian/. You can obtain a
 copy of the licence at https://mozilla.org/MPL/2.0/.
+
+------------------------------------------------------------------------
+The canvas: tldraw 3.15.6 (tldraw license)
+------------------------------------------------------------------------
+The app and its browser bundles carry the tldraw SDK 3.15.6 (the npm packages
+tldraw and @tldraw/editor and the packages they depend on), used unmodified,
+with its watermark visible and unaltered, on the process canvas and on the PM
+module's canvases. Its icons and message files, and the fonts it names (each
+under the SIL Open Font License, its text beside it), are served from
+public/vendor/tldraw/3.15.6/.
+
+The tldraw software is copyrighted by tldraw Inc. tldraw and @tldraw/editor
+are licensed under the tldraw license, which allows production use while the
+watermark is visible and asks that a verbatim copy of it accompany any
+distribution. Its text at tag v3.15.6 is
+public/vendor/tldraw/3.15.6/LICENSE-3.15.6.md, served by the app at
+/vendor/tldraw/3.15.6/LICENSE-3.15.6.md. @tldraw/utils and @tldraw/validate
+carry the MIT License, Copyright (c) 2024 tldraw Inc. "tldraw" is a trademark
+of tldraw Inc.; it is named here only to say what is used.
+
+------------------------------------------------------------------------
+PDF.js 6.5.438 — Mozilla and the PDF.js contributors (Apache License 2.0)
+------------------------------------------------------------------------
+The preview of a PDF file in the PM module draws it with PDF.js (the npm
+package pdfjs-dist), used unmodified. Its worker is REDISTRIBUTED as
+public/vendor/pdfjs/6.5.438/pdf.worker.min.js, with the package's LICENSE
+beside it. The package ships no NOTICE file.
+
+------------------------------------------------------------------------
+combine-errors 3.0.4 (MIT)
+------------------------------------------------------------------------
+The browser bundle that uploads a file in the PM module carries combine-errors,
+reached through @uppy/tus and tus-js-client, used unmodified. Its package.json
+names no licence; its License.md is the MIT License, Copyright (c) 2016
+Matthew Mueller.

@@ -1,0 +1,106 @@
+# Work items
+
+What a work item is, how it changes, and the parts around it: teams and projects, order and relations, cycles, milestones, templates, repeats, fields, questions, reviews, estimates and the calendar view. The rules are recorded in [ADR 0002](adr/0002-work-item-model.md), and for reviews in [ADR 0009](adr/0009-review-steps.md). The words are [ADR 0006](adr/0006-vocabulary.md)'s.
+
+Files, pages, search, notifications, intake, time and the timeline have guides of their own; [README.md](README.md) lists them.
+
+## The model
+
+`prisma/schema/pm-work.prisma`, all in the Postgres schema `pm`, with row-level security.
+
+- **A team** owns a workflow: its states, each in a category (Backlog, Unstarted, Started, Done, Cancelled). It keeps one default state and at least one live Done and one live Cancelled state.
+- **A project** belongs to one team for life. Its key prefix (`WEB`) is never used again by another, and an old prefix keeps working after a change.
+- **A work item** belongs to one project. Its key is the prefix and a number without gaps (`WEB-12`); a key left behind by a move still opens it. Its title is plain text; its description is encrypted. A sub-item is a work item with a parent, at most five levels deep.
+- **Types and labels** are the workspace's; a label may be one team's.
+- **Assignee** is one accountable person, never an agent. **Waiting on** names the person whose answer is needed, beside the assignee. **Watchers** hear of changes. An agent acts on an item as its delegate ([ADR 0003](adr/0003-assignee-and-delegate.md), [docs/pm-external-agents.md](../pm-external-agents.md)).
+- **Relations**: blocks, relates to and duplicates. A circle of blocks is refused. A duplicate moves to its team's cancelled state.
+
+## Who may
+
+`pm_work_items`: `view`, `create`, `edit`, `assign`, `comment`, `delete`; `pm_projects`: `view`, `create`, `edit`, `archive`; settings `pm_admin.manage`. Owners, Admins and Members work on items, Viewers read, a Guest reads nothing. Every live project is visible to every role but the Guest. An archived project's items can be read and not changed (409 `PROJECT_ARCHIVED`). What a page offers is asked on the server and never decided by a role in the browser.
+
+## Changing an item
+
+- **Versions.** A change of what an item shows raises its `version`. Changing the title or the description needs `If-Match` (428 without); a stale one is a 409 `VERSION_CONFLICT` with the item as it is now.
+- **Order** is a fractional key (`src/app-layer/domain/pm/fractional-index.ts`), one order a project. A drag writes one row and no new version. `pm-work-item-sortkey-rebalance` rewrites a project whose keys grew long.
+- **A move to another project** takes the live sub-items along, each with a new number and its old key kept. States are mapped by category, and the old team's labels, the milestone and the cycle of another team are taken off.
+- **Bulk acts** take at most 100 items: state, assignee, due date and delete.
+- **Closing**: an item that is Done or Cancelled waits on nobody and has no open review.
+
+### Writes that touch several items
+
+Every write that changes more than one work item locks all of them first, in id order, in one statement, and only then reads the rows it plans from (decision 173). The type holds it: such a repository method takes a `LockedWorkItemIds`, which only the lock methods make (`src/app-layer/repositories/pm/work-item-locks.ts`).
+
+- **The order across kinds** is fixed: the workspace's graph lock, then the projects' number sequences, then the items by id.
+- **The queues** (decisions 174 and 254): creates and placements in one project, and changes of parents and relations in one workspace, wait their turn in the process before they open a transaction (`write-queue.ts`, `project-sequence-queue.ts`, `work-item-graph-queue.ts`), so that waiting holds no database connection. The queue is per process; the database's own locks stay the guarantee.
+
+## Delete, restore and the purge
+
+A delete takes an item and its live sub-items as one group; a restore brings back exactly that group, each row in its place. Deletes in the browser go through the undo toast.
+
+### The purge
+
+`pm-work-item-purge` runs nightly and removes for good what was deleted more than 30 days ago: items in batches of 500, then projects with everything in them. **A project in which somebody recorded time leaves a tombstone** (decisions 281 and 305): its row with its name and its key prefix, no team and no items, so that recorded hours keep their project and the key is not used again. Nothing but the time reads names it, and it cannot be restored.
+
+## Rich text
+
+A description, a comment and a template's description are item text (decisions 340 and 368 to 374): paragraphs, headings 1 to 3, lists, quotes, code blocks, dividers, the marks bold, italic, strike, code and link, and mentions of people. No tables, images or embeds; those are a page's.
+
+- **Stored twice, together, both encrypted**: the document, and its plain text, which search reads.
+- **The API** takes a document or a plain string (a blank line parts paragraphs; nothing is read as Markdown) and answers the document. A document with anything the set does not know is a 400 `RICH_TEXT_INVALID` that names the place, never the text.
+- **Drawn** as elements, never as HTML. A key such as `WEB-12` links when it is shown; nothing is stored for it. Mentions are in [notifications.md](notifications.md).
+- `src/lib/pm/item-text.ts` is the set, `src/lib/pm/item-text-sanitize.ts` the sanitiser.
+
+## Views
+
+`/pm/work-items`, a project's page, a cycle's and a milestone's share one component and one query, with four layouts: **List**, **Board**, **Timeline** ([scheduling.md](scheduling.md)) and **Calendar**.
+
+- **Filters** live in the address; a **saved view** keeps filters, order, layout, lanes and columns, personal or shared (`pm_views`).
+- **The board** has a column a state (or a category, across projects) and lanes by assignee, priority, type, label, project, cycle, milestone, waiting on or a field. A card moves by pointer, by keyboard, or by "Move to".
+- **My Work** is the module's home: to review, assigned to me, waiting on me, created by me, watching, due soon.
+- A write shows at once and is rolled back with the server's reason when it is refused.
+
+### The calendar view
+
+`GET /pm/work-items/calendar` answers the items due in at most 62 days (400 `CALENDAR_RANGE`) and at most 2,000 of them (422 `CALENDAR_TOO_LARGE` with the count), with the cycles, milestones and project due dates around them. What the reader may not see is named, never left out silently. Dropping an item on another day opens the timeline's "Change dates", so there is one path that changes dates (decision 241). A person's own Google or Microsoft events can stand beside them ([calendar-sync.md](calendar-sync.md)).
+
+## Fields
+
+- **Custom fields** are a project's: eight types, at most 50 a project; archived, never deleted (`prisma/schema/pm-fields.prisma`). They can be columns, filters, orders and lanes on that project's page.
+- **Field sets** say for a type whether a field is required, optional or hidden (`src/lib/pm/work-items/field-sets.ts`, read by the server and by every form). An open item must fill what is required (400 `FIELD_SET_UNMET`); a closed one is never refused for it.
+- **Estimates**, below.
+
+### Estimates
+
+The unit is the team's: points, hours, or none (`Team.estimateUnit`; decisions 257 to 259). `PUT /pm/work-items/:id/estimate` sets or clears it; 409 `ESTIMATES_OFF` in a team that does not estimate. An item keeps both values, and only the current unit's is shown and counted, so changing the unit back brings the old values back. A cycle's burn-up can be read in that unit; items without an estimate are counted and named.
+
+## Cycles
+
+A team's fixed stretch of time (`Cycle`): one after the other, never overlapping, made one at a time or by the team's schedule. An item is in at most one, its own team's.
+
+- **The rollover** (`pm-cycle-rollover`, nightly) closes a cycle that ended before today and moves its open items to the next cycle or out of cycles, as the schedule says.
+- **The burn-up** is computed from the record of changes on each read ([analytics.md](analytics.md)).
+
+## Milestones
+
+A project's named points with an optional due date. Progress is counted from the items on each read; "late" is a past date with open items.
+
+## Templates and repeats
+
+- **An item template** is a project's; it fills a new item and its sub-items. What no longer fits is left out and named.
+- **A project template** is the workspace's: custom fields, milestones, item templates and starter items, saved from a project, encrypted as a whole, without people.
+- **A repeat** (`WorkItemRecurrence`) copies an item with a due date by day, week, month or year. `pm-work-item-recurrence` makes the copy as the repeat's owner. When the owner may no longer do that, the repeat goes on hold and says why.
+
+## Questions
+
+A type whose field set shows the answer is question-like; "Add the Question type" makes one. A person marks one comment as the answer (`PUT /pm/work-items/:id/answer`); an open item then moves to Done. The comment is locked until the answer is cleared, and clearing reopens nothing. An agent may draft an answer for a person to take; it never marks one.
+
+## Reviews
+
+Named people sign off on an item in ordered steps ([ADR 0009](adr/0009-review-steps.md); `prisma/schema/pm-reviews.prisma`). A step is for all or for any of its reviewers and opens when the one before it completes; one "Return" ends the round. An assignee never reviews their own item, and only a signed-in person responds. A type may name default steps and may hold Done until the review is finished (409 `REVIEW_INCOMPLETE`). While a round is open the item waits on its reviewers. These are not the Platform's evidence, policy or access reviews.
+
+## Settings
+
+Teams, workflows, types, labels, projects and project templates are under `/admin/pm/`, read with `pm_admin.view` and changed with the key of each act.
+
+The tests are the `pm-work`, `pm-review`, `pm-cycles`, `pm-milestones`, `pm-repeats`, `pm-questions`, `pm-field-sets`, `pm-custom-fields`, `pm-estimates` and `pm-calendar` files in `tests/integration/`, `tests/rendered/pm-work-items-list.test.tsx` and its neighbours, and the guards `pm-review-close-paths`, `pm-review-done-paths` and `pm-today-clock-and-queue-seams`.
