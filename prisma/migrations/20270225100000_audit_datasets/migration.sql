@@ -6,10 +6,13 @@
 -- "AuditEvidenceRequestClientItem" ("id" is already its key, so no row can break
 -- it; the table is small). The build before this one goes on as it does.
 --
--- COMPLETE OR IT DOES NOT EXIST. The database holds that itself: a dataset moves
--- only along its states, its lines are added only while it loads, they never
--- change, and COMPLETE needs every line and the hash the check worked out. No
--- CHECK judges a value: the error would print the client's line.
+-- COMPLETE OR IT DOES NOT EXIST. The database holds its half of that: a dataset
+-- moves only along its states, its lines are added only while it loads, they
+-- never change, and COMPLETE needs the count and the running hash of the lines
+-- stored to equal the check's. Those are what the import WROTE of itself. That
+-- the lines are really there is the seal's half: it adds up the table under the
+-- dataset's lock. No CHECK judges a value: the error would print the client's
+-- line.
 
 -- CreateTable
 CREATE TABLE "AuditDataset" (
@@ -322,6 +325,7 @@ ALTER TABLE "AuditDataset"
         CHECK ("status" <> 'COMPLETE'
            OR ("rowsStored" > 0 AND "rowsStored" = "rowsTotal" AND "refusedRows" = 0
                AND "contentHash" IS NOT NULL AND "checkedHash" IS NOT NULL AND "contentHash" = "checkedHash"
+               AND "chainHash" IS NOT NULL AND "chainHash" = "contentHash"
                AND "sealedAt" IS NOT NULL AND "summaryStatus" IS NOT NULL)),
     ADD CONSTRAINT "AuditDataset_summary_status_known"
         CHECK ("summaryStatus" IS NULL
@@ -345,20 +349,24 @@ ALTER TABLE "AuditDatasetMapping"
 
 -- ─── The moves of a dataset ────────────────────────────────────────────────
 
--- A dataset is born QUEUED and empty, and moves only as listed. Each move names
--- the columns it may change; anything else is frozen. So what was declared never
--- changes, the check's figures are written once, and COMPLETE is final. The
+-- A dataset is born QUEUED with what was declared and nothing else; a column added
+-- later is refused too, until it is listed. It moves only as listed, and each move
+-- names the columns it may change; anything else is frozen. So what was declared
+-- never changes, the check's figures are written once, and COMPLETE is final. The
 -- messages name states only, never a value.
 CREATE OR REPLACE FUNCTION audit_dataset_one_way() RETURNS trigger AS $$
 DECLARE
     turn CONSTANT text[] := ARRAY['leaseHolder', 'leaseExpiresAt', 'nextTryAt', 'restarts', 'updatedAt'];
     ends CONSTANT text[] := turn || ARRAY['status', 'endedAt', 'failureCode'];
+    declared CONSTANT text[] := ARRAY[
+        'id', 'tenantId', 'auditId', 'requestId', 'sourceItemId', 'datasetKind', 'label', 'status',
+        'sourceFileName', 'sourceFileBytes', 'sourceFileSha256', 'sourceFileKind', 'sheetName', 'readingJson', 'mappingJson',
+        'presentColumns', 'currency', 'vatBasis', 'periodStart', 'periodEnd', 'createdByUserId', 'createdAt', 'updatedAt'];
     may text[];
 BEGIN
     IF TG_OP = 'INSERT' THEN
-        IF NEW."status" <> 'QUEUED' OR NEW."rowsChecked" <> 0 OR NEW."rowsTotal" <> 0 OR NEW."rowsStored" <> 0
-           OR NEW."chainHash" IS NOT NULL OR NEW."checkedHash" IS NOT NULL OR NEW."contentHash" IS NOT NULL
-           OR NEW."leaseHolder" IS NOT NULL THEN
+        IF NEW."status" <> 'QUEUED'
+           OR EXISTS (SELECT 1 FROM jsonb_each(to_jsonb(NEW) - declared) WHERE "value" NOT IN ('null', '0', '[]')) THEN
             RAISE EXCEPTION 'AUDIT_DATASET_BORN_QUEUED: a dataset starts queued and empty' USING ERRCODE = 'P0001';
         END IF;
         RETURN NEW;
