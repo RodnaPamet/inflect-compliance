@@ -14793,6 +14793,7 @@
         "PM_comment": "Work item comment",
         "PM_plan": "Project plan",
         "PM_answer": "Answer to a question",
+        "PM_schedule_change": "Schedule change",
         "ERP_bank_match": "Bank match"
       },
       "approvalNote": {
@@ -14891,6 +14892,13 @@
         "warnings": "Finishing after a due date",
         "draft": "Drafted answer",
         "sources": "What it rests on",
+        "constraints": "Asked for",
+        "moves": "New dates",
+        "unmet": "Cannot be met",
+        "stays": "Stays as it is",
+        "finish": "End of the project",
+        "asOf": "Worked out on",
+        "restsOn": "Rests on",
         "runId": "Run",
         "artefactId": "Code file",
         "fileName": "File name",
@@ -22962,6 +22970,7 @@
       "WORK_ITEMS_RESCHEDULED": "Work items' dates changed together",
       "WORK_ITEMS_CREATED_FROM_CANVAS": "Work items created from a canvas",
       "PROJECT_PLAN_APPLIED": "Approved plan made in a project",
+      "PROJECT_SCHEDULE_CHANGED": "Approved schedule change made in a project",
       "WORK_ITEM_ESTIMATE_CHANGED": "Work item's estimate changed",
       "RECIPIENT_LIST_CREATED": "Recipient list created",
       "RECIPIENT_LIST_UPDATED": "Recipient list changed",
@@ -42648,6 +42657,82 @@
           "ANSWERED": "After this was proposed, a person marked a comment as the answer.",
           "UNSEEN": "The question is gone, or you cannot see it, so you cannot approve this."
         }
+      },
+      "scheduleChange": {
+        "label": "Proposed schedule change",
+        "inProject": "For the project {project}. Worked out on {date} from the work items, what waits for what, and the working calendars.",
+        "unseenItem": "a work item you cannot see",
+        "unseenLine": "A work item you cannot see",
+        "asked": "What was asked for",
+        "constraint": {
+          "FIXED": "Keeps its dates.",
+          "NOT_BEFORE": "Does not start before {date}.",
+          "FINISH_BY": "Is done by {date}."
+        },
+        "unmet": {
+          "heading": "This cannot be met together with the rest",
+          "FIXED": "{item} cannot keep its dates. It can start on {day} at the earliest.",
+          "NOT_BEFORE": "{item} starts on {day}, before {date}.",
+          "FINISH_BY": "{item} cannot be done by {date}. The earliest is {day}.",
+          "unseen": "Something asked of a work item you cannot see."
+        },
+        "hold": {
+          "today": "There are too few working days left from today.",
+          "TODAY": "There are too few working days from today on for {item} and what follows it.",
+          "STARTED": "{item} has started, so its end does not move here.",
+          "STAYS": "The dates of {item} do not move here.",
+          "asked": {
+            "FIXED": "{item} is to keep its dates.",
+            "NOT_BEFORE": "{item} is not to start before {date}.",
+            "FINISH_BY": "{item} is to be done by {date}."
+          },
+          "unseen": "Something is asked of a work item you cannot see."
+        },
+        "moves": "New dates ({count, number})",
+        "now": "Now",
+        "then": "New",
+        "starts": "Starts {date}",
+        "due": "Due {date}",
+        "because": {
+          "own": {
+            "NOT_BEFORE": "It was asked not to start before {date}.",
+            "FINISH_BY": "It was asked to be done by {date}."
+          },
+          "parent": {
+            "NOT_BEFORE": "Its parent {item} was asked not to start before {date}.",
+            "FINISH_BY": "Its parent {item} was asked to be done by {date}."
+          },
+          "after": "It waits for {item}, so it cannot start earlier.",
+          "for": {
+            "FIXED": "Earlier, so that {item} can keep its dates.",
+            "FINISH_BY": "Earlier, so that {item} can be done by {date}."
+          },
+          "unseen": "Because of what was asked of a work item you cannot see."
+        },
+        "stays": {
+          "heading": "Stays as it is",
+          "about": "The change reaches these work items and does not move them. Look at them yourself.",
+          "STARTED": "It has started.",
+          "OTHER_PROJECT": "It belongs to another project.",
+          "UNSEEN_BLOCKER": "It waits for a work item that whoever proposed this cannot see.",
+          "UNSEEN_BY_READER": "It waits for a work item you cannot see.",
+          "NO_DATES": "It has no dates, so it counts as taking no time.",
+          "HIDDEN_DATES": "Its type does not show a date it has.",
+          "REVERSED": "Its start date is after its due date.",
+          "PARENT": "Its sub-items now run outside its own dates."
+        },
+        "ends": {
+          "heading": "Milestones and the project",
+          "project": "The project",
+          "moves": "Ends on {before} now, and on {after} with the change.",
+          "same": "Ends on {day}, as it does now.",
+          "undated": "an unknown day",
+          "due": "Due {date}.",
+          "late": "Will be late",
+          "stillLate": "Still late",
+          "inTime": "In time again"
+        },
+        "approving": "Approving changes all of these dates at once, in your name, and reassigns nobody. To change anything, reject this and ask for another."
       },
       "checklists": {
         "title": "Checklists",
