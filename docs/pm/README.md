@@ -21,6 +21,7 @@ What the module took from other projects is in [PROVENANCE.md](../../PROVENANCE.
 | [workload.md](workload.md) | Capacity, time off, allocation |
 | [analytics.md](analytics.md) | Measures, forecasts, dashboards |
 | [intake.md](intake.md) | Requests from members, public forms and email |
+| [public-links.md](public-links.md) | A project's dates and milestones, or a page, shown to anyone with a link |
 | [checklists.md](checklists.md) | Checklists, their records, sign-offs and PDFs |
 | [pages.md](pages.md) | Pages, the editor, comments, versions |
 | [canvas.md](canvas.md) | Canvases |
