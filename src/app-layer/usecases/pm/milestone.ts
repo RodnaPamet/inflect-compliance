@@ -43,6 +43,7 @@ import { watchPhrase } from '@/lib/modules/pm/notification-sentences';
 import { runInPmContext, runInPmReadContext } from '@/lib/pm/db-context';
 import type { MilestoneData, MilestoneProgress, ViewMilestone } from '@/lib/pm/work-items/types';
 import { sanitizePlainText } from '@/lib/security/sanitize';
+import { auditWords } from './audit-words';
 import { recordWorkItemEvent } from './automation-events';
 import { ringWatchers } from './bells';
 import { syncCalendars } from './calendar-sync-enqueue';
@@ -162,11 +163,12 @@ export async function createMilestoneInTx(db: PrismaTx, ctx: RequestContext, pro
     if (await MilestoneRepository.nameTaken(db, ctx, project.id, name)) nameTaken(name);
     const sortKey = keyBetween(await MilestoneRepository.lastSortKey(db, ctx, project.id), null);
     const m = await MilestoneRepository.create(db, ctx, { projectId: project.id, name, dueDate: input.dueDate ? fromDayKey(input.dueDate) : null, sortKey });
+    const say = await auditWords(db, ctx, project.id);
     await logEvent(db, ctx, {
         action: 'MILESTONE_CREATED',
         entityType: 'Milestone',
         entityId: m.id,
-        details: `Created milestone ${name} in ${project.keyPrefix}`,
+        details: `Created milestone ${say(name)} in ${project.keyPrefix}`,
         detailsJson: { category: 'entity_lifecycle', entityName: 'Milestone', operation: 'created', summary: 'MILESTONE_CREATED' },
         metadata: { projectId: project.id, dueDate: input.dueDate ?? null },
     });
@@ -200,11 +202,12 @@ export async function createImportedMilestoneInTx(db: PrismaTx, ctx: RequestCont
     if (existing) return { id: existing, created: false };
     const sortKey = keyBetween(await MilestoneRepository.lastSortKey(db, ctx, project.id), null);
     const m = await MilestoneRepository.create(db, ctx, { projectId: project.id, name, dueDate: input.dueDate ? fromDayKey(input.dueDate) : null, sortKey });
+    const say = await auditWords(db, ctx, project.id);
     await logEvent(db, ctx, {
         action: 'MILESTONE_CREATED',
         entityType: 'Milestone',
         entityId: m.id,
-        details: `Created milestone ${name} in ${project.keyPrefix} from an import`,
+        details: `Created milestone ${say(name)} in ${project.keyPrefix} from an import`,
         detailsJson: { category: 'entity_lifecycle', entityName: 'Milestone', operation: 'created', summary: 'MILESTONE_CREATED', via: 'import' },
         metadata: { projectId: project.id, dueDate: input.dueDate, importId },
     });
@@ -256,11 +259,12 @@ export async function updateMilestone(ctx: RequestContext, projectId: string, mi
         if (changedFields.length > 0) {
             await MilestoneRepository.update(db, ctx, m, data);
             syncCalendars(db, ctx, 'workspace');
+            const say = await auditWords(db, ctx, project.id);
             await logEvent(db, ctx, {
                 action: 'MILESTONE_UPDATED',
                 entityType: 'Milestone',
                 entityId: m.id,
-                details: `Changed milestone ${data.name ?? m.name} in ${project.keyPrefix}`,
+                details: `Changed milestone ${say(data.name ?? m.name)} in ${project.keyPrefix}`,
                 detailsJson: { category: 'entity_lifecycle', entityName: 'Milestone', operation: 'updated', changedFields },
                 metadata: {
                     projectId: project.id,
@@ -295,13 +299,14 @@ export async function deleteMilestone(ctx: RequestContext, projectId: string, mi
         // Locked in id order before the write (Islestone's decision 173).
         const locked = await WorkItemRepository.lockForWrite(db, ctx, rows.map((r) => r.id));
         const cleared = await WorkItemRepository.clearMilestoneIncludingDeleted(db, ctx, locked, m.id);
+        const say = await auditWords(db, ctx, project.id);
         for (const r of rows) {
             // guardrail-allow: n+1 — one audit entry per item the milestone's delete cleared, at most MILESTONE_CLEAR_CAP.
             await logEvent(db, ctx, {
                 action: 'WORK_ITEM_MILESTONE_CHANGED',
                 entityType: 'WorkItem',
                 entityId: r.id,
-                details: `Took ${keyOf(r)} off milestone ${m.name}`,
+                details: `Took ${keyOf(r)} off milestone ${say(m.name)}`,
                 detailsJson: { category: 'custom', event: 'milestone_changed', fromMilestoneId: m.id, toMilestoneId: null, reason: 'milestone_deleted' },
                 metadata: { fromMilestoneId: m.id, toMilestoneId: null, reason: 'milestone_deleted' },
             });
@@ -313,7 +318,7 @@ export async function deleteMilestone(ctx: RequestContext, projectId: string, mi
             action: 'MILESTONE_DELETED',
             entityType: 'Milestone',
             entityId: m.id,
-            details: `Deleted milestone ${m.name} in ${project.keyPrefix}`,
+            details: `Deleted milestone ${say(m.name)} in ${project.keyPrefix}`,
             detailsJson: { category: 'entity_lifecycle', entityName: 'Milestone', operation: 'deleted', summary: 'MILESTONE_DELETED' },
             metadata: { projectId: project.id, clearedItems: cleared },
         });
@@ -347,11 +352,12 @@ export async function setWorkItemMilestone(ctx: RequestContext, id: string, inpu
         const to = input.milestoneId ? await assertMilestoneOfProject(db, ctx, input.milestoneId, item.projectId) : null;
         const count = await WorkItemRepository.updateVersioned(db, ctx, v, id, expectedVersion, { milestoneId: to?.id ?? null });
         if (count === 0) await throwWriteConflict(db, ctx, v, id);
+        const say = await auditWords(db, ctx, item.projectId);
         await logEvent(db, ctx, {
             action: 'WORK_ITEM_MILESTONE_CHANGED',
             entityType: 'WorkItem',
             entityId: id,
-            details: to ? `Aimed ${keyOf(item)} at milestone ${to.name}` : `Took ${keyOf(item)} off its milestone`,
+            details: to ? `Aimed ${keyOf(item)} at milestone ${say(to.name)}` : `Took ${keyOf(item)} off its milestone`,
             detailsJson: { category: 'custom', event: 'milestone_changed', fromMilestoneId: item.milestoneId, toMilestoneId: to?.id ?? null },
             metadata: { fromMilestoneId: item.milestoneId, toMilestoneId: to?.id ?? null },
         });
