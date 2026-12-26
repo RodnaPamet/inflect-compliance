@@ -131,18 +131,17 @@ describeFn('the PM goals and initiatives', () => {
         orgId = (await prisma.organization.create({ data: { name: ORG, slug: ORG } })).id;
         for (const t of [A, B]) await prisma.tenant.create({ data: { id: t, name: t, slug: t, organizationId: orgId } });
         await prisma.organizationModuleGrant.create({ data: { organizationId: orgId, module: 'PM' } });
-        for (const [key, tenantId, role, pmRole] of [
+        for (const [key, tenantId, role] of [
             ['owner', A, 'OWNER', 'OWNER'],
             ['member', A, 'EDITOR', 'MEMBER'],
             ['viewer', A, 'READER', 'VIEWER'],
-            ['guest', A, 'READER', 'GUEST'],
+            ['guest', A, 'PROJECT_GUEST', 'GUEST'],
             ['leaver', A, 'EDITOR', 'MEMBER'],
             ['ownerB', B, 'OWNER', 'OWNER'],
         ] as const) {
             const email = `pm-gl-${key}-${SUITE}@example.com`;
             users[key] = (await prisma.user.create({ data: { email, emailHash: hashForLookup(email) } })).id;
             await prisma.tenantMembership.create({ data: { tenantId, userId: users[key]!, role } });
-            if (pmRole === 'GUEST') await prisma.tenantModuleRole.create({ data: { tenantId, userId: users[key]!, module: 'PM', role: 'GUEST' } });
         }
         const team = await createTeam(owner(), { name: 'Core' });
         teamId = team.id;
