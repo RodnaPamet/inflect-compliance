@@ -29,6 +29,7 @@ import type { RequestContext } from '@/app-layer/types';
 import type { PrismaTx } from '@/lib/db-context';
 import { NotFoundError } from '@/lib/errors/types';
 
+import { auditWords } from './audit-words';
 import { ringPageMentioned } from './bells';
 import { writesAsPerson } from './mention';
 import { loadReadablePage, logPageWatch } from './page';
@@ -80,11 +81,12 @@ export async function recordPageMentionsInTx(
     const remove = [...recorded].filter((id) => !named.has(id));
     if (remove.length > 0) {
         await MentionRepository.removeForPage(db, sys, page.id, remove);
+        const say = await auditWords(db, sys, page.projectId);
         await logEvent(db, sys, {
             action: 'PAGE_MENTIONS_REMOVED',
             entityType: 'Page',
             entityId: page.id,
-            details: `Removed the mention of ${people(remove.length)} from the page ${page.title}`,
+            details: `Removed the mention of ${people(remove.length)} from the page ${say(page.title)}`,
             detailsJson: { category: 'entity_lifecycle', entityName: 'Mention', operation: 'deleted', summary: 'page' },
             metadata: { mentionedUserIds: remove },
         });
@@ -109,11 +111,13 @@ export async function recordPageMentionsInTx(
         // guardrail-allow: n+1 — per author, as above.
         await MentionRepository.addForPage(db, author, page.id, allowed);
         // guardrail-allow: n+1 — per author, as above.
+        const say = await auditWords(db, author, page.projectId);
+        // guardrail-allow: n+1 — per author, as above.
         await logEvent(db, author, {
             action: 'PAGE_MENTIONED',
             entityType: 'Page',
             entityId: page.id,
-            details: `Mentioned ${people(allowed.length)} on the page ${page.title}`,
+            details: `Mentioned ${people(allowed.length)} on the page ${say(page.title)}`,
             detailsJson: { category: 'entity_lifecycle', entityName: 'Mention', operation: 'created', summary: 'page' },
             metadata: { mentionedUserIds: allowed },
         });

@@ -115,6 +115,8 @@ model WorkItemTransition {
   /// insert row has nothing before. NULL is "no date" only where
   /// `datesRecorded` is true. An item none of whose rows moved a date had the
   /// one it has now, or the one its next change moved it from.
+  /// The rows in which a due date moved are read through the partial index
+  /// `WorkItemTransition_due_date_moves` (SQL only, f6).
   startDate         DateTime?              @db.Date
   fromStartDate     DateTime?              @db.Date
   dueDate           DateTime?              @db.Date

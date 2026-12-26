@@ -350,47 +350,53 @@ describeFn('CSV imports into the PM module', () => {
             expect((await itemsOf(first.project!.id)).map((i) => i.number)).toEqual([1, 2, 3]);
         });
 
-        it('an undo asks for the key, keeps what a person changed, and an import again restores the rest', async () => {
+        it('an undo asks for the key, keeps what a person changed, and an import again makes the rest anew under their own numbers', async () => {
             const now = await getWorkImport(owner, first.id);
             expect(await reason(undoImport(owner, first.id, { confirmation: 'NOPE' }, now.version))).toBe('400 CONFIRMATION_MISMATCH');
             expect(await undone(first.id, 'sml')).toMatchObject({ status: 'UNDONE', undo: { deleted: 2, kept: 1, projectDeleted: false } });
             expect((await itemsOf(first.project!.id)).map((i) => i.number)).toEqual([2]);
             const again = await checked(rows, mapping(), { previousImportId: first.id });
-            expect(again.dryRun!.counts.WORK_ITEM).toMatchObject({ RESTORED: 2 });
-            const restored = await imported(again);
-            expect(restored.outcome!.counts).toEqual(again.dryRun!.counts);
+            expect(again.dryRun!.counts.WORK_ITEM).toMatchObject({ CREATED: 2 });
+            const remade = await imported(again);
+            expect(remade.outcome!.counts).toEqual(again.dryRun!.counts);
             expect((await itemsOf(first.project!.id)).map((i) => i.number)).toEqual([1, 2, 3]);
         });
 
-        it('undone whole, the project the import made goes too, and its next import brings it back', async () => {
+        it('undone whole, the project the import made goes too, and its next import makes it anew', async () => {
             const one = [['Summary'], ['Only one']];
             const made = await imported(await checked(one, mappingFor(intoNew('Alone', 'ALN'), TITLE)));
             expect(await undone(made.id, 'ALN')).toMatchObject({ undo: { deleted: 1, kept: 0, projectDeleted: true } });
             const again = await checked(one, mappingFor(intoNew('Alone', 'ALN'), TITLE));
-            expect(again.dryRun!.counts).toEqual({ PROJECT: { RESTORED: 1 }, WORK_ITEM: { RESTORED: 1 } });
+            expect(again.dryRun!.counts).toEqual({ PROJECT: { CREATED: 1 }, WORK_ITEM: { CREATED: 1 } });
             expect((await imported(again)).outcome!.counts).toEqual(again.dryRun!.counts);
         });
 
-        it('what an import writes, its undo deletes and its next import restores is due in the knowledge index, a chunk in one statement (6.5b2)', async () => {
+        it('what an import writes, its undo deletes and its next import makes anew is due in the knowledge index, a chunk in one statement (6.5b2)', async () => {
             const file = [['Summary', 'Comment'], ...Array.from({ length: 12 }, (_, i) => [`Found by meaning ${i}`, i < 3 ? `a comment of six words ${i}` : ''])];
             const map = () => mappingFor(intoNew('Meaning', 'MNG'), [{ target: 'title' }, { target: 'comment' }]);
             const mark = jest.spyOn(KnowledgeSourceRepository, 'markDue');
             await withKnowledgeOpen(async () => {
+                const written = async (made: WorkImportDto) => {
+                    const items = (await itemsOf(made.project!.id)).map((i) => i.id);
+                    const comments = await prisma.pmComment.findMany({ where: { workItemId: { in: items } }, select: { id: true } });
+                    return { items, all: [...items, ...comments.map((c) => c.id)].sort() };
+                };
+                const due = async (items: string[]) => (await prisma.knowledgeSource.findMany({ where: { workItemId: { in: items }, dueAt: { not: null } } })).map((r) => r.commentId ?? r.workItemId).sort();
                 const made = await imported(await checked(file, map()));
-                const items = await itemsOf(made.project!.id);
-                const comments = await prisma.pmComment.findMany({ where: { workItemId: { in: items.map((i) => i.id) } }, select: { id: true } });
-                const all = [...items, ...comments].map((r) => r.id).sort();
-                expect(all).toHaveLength(15);
+                const first = await written(made);
+                expect(first.all).toHaveLength(15);
                 expect(mark.mock.calls.length).toBeLessThanOrEqual(2);
-                const due = async () => (await prisma.knowledgeSource.findMany({ where: { workItemId: { in: items.map((i) => i.id) }, dueAt: { not: null } } })).map((r) => r.commentId ?? r.workItemId).sort();
-                expect(await due()).toEqual(all);
+                expect(await due(first.items)).toEqual(first.all);
                 const settled = () => prisma.$executeRaw`UPDATE pm."KnowledgeSource" SET "dueAt" = NULL, "indexedAt" = now(), "revision" = 'test' WHERE "tenantId" = ${w.tenantId}`;
                 await settled();
                 await undone(made.id, 'MNG');
-                expect(await due()).toEqual(all);
+                expect(await due(first.items)).toEqual(first.all);
                 await settled();
-                expect((await imported(await checked(file, map()))).outcome!.counts.WORK_ITEM).toEqual({ RESTORED: 12 });
-                expect(await due()).toEqual(all);
+                const remade = await imported(await checked(file, map()));
+                expect(remade.outcome!.counts.WORK_ITEM).toEqual({ CREATED: 12 });
+                const second = await written(remade);
+                expect(second.all).toHaveLength(15);
+                expect(await due(second.items)).toEqual(second.all);
             });
         });
 
@@ -412,6 +418,30 @@ describeFn('CSV imports into the PM module', () => {
             expect(item.title).toBe('Bold title');
             expect(await prisma.mention.count({ where: { tenantId: w.tenantId } })).toBe(0);
         });
+    });
+
+    it("an Asana project's export: its columns suggested, sub-tasks under the task their parent's name says, and what stays behind named with its count", async () => {
+        const header = ['Task ID', 'Created At', 'Completed At', 'Last Modified', 'Name', 'Section/Column', 'Assignee', 'Assignee Email', 'Start Date', 'Due Date', 'Tags', 'Notes', 'Projects', 'Parent task', 'Blocked By (Dependencies)', 'Blocking (Dependencies)'];
+        const task = (id: string, name: string, over: Partial<Record<string, string>> = {}) => header.map((h) => ({ 'Task ID': id, Name: name, 'Created At': '2026-11-02', 'Last Modified': '2026-11-20', Projects: 'Launch', ...over })[h] ?? '');
+        // A sub-task may come before its parent in the file.
+        const file = [
+            header,
+            task('1201', 'Print the leaflets', { 'Parent task': 'Leaflets', 'Blocked By (Dependencies)': 'Leaflets' }),
+            task('1202', 'Leaflets', { 'Section/Column': 'Doing', Tags: 'print,autumn', Notes: 'Two languages', 'Due Date': '2026-12-01' }),
+            task('1203', 'Review', {}),
+            task('1204', 'Review', {}),
+            task('1205', 'Collect the comments', { 'Parent task': 'Review' }),
+        ];
+        const imp = await upload(owner, csvOf(file));
+        const run = await imported(await dryRun(owner, await setImportMapping(owner, imp.id, mappingFor(intoNew('Launch', 'ASA'), imp.suggested), imp.version)));
+        expect(run.dryRun).toMatchObject({ notes: { PARENT_NOT_UNIQUE: 1 }, leftFields: [{ name: 'Last Modified', column: 4, count: 5 }, { name: 'Projects', column: 13, count: 5 }, { name: 'Blocked By (Dependencies)', column: 15, count: 1 }] });
+        // The names are the file's: only the counts stand in the clear.
+        expect(JSON.stringify((await prisma.workImport.findUniqueOrThrow({ where: { id: run.id }, select: { dryRunCountsJson: true } })).dryRunCountsJson)).not.toContain('Projects');
+        expect(run.outcome!.counts).toEqual(run.dryRun!.counts);
+        const items = await prisma.workItem.findMany({ where: { projectId: run.project!.id }, select: { title: true, dueDate: true, parent: { select: { title: true } }, labels: { select: { label: { select: { name: true } } } } }, orderBy: { number: 'asc' } });
+        const byTitle = new Map(items.map((i) => [i.title, i]));
+        expect([byTitle.get('Print the leaflets')!.parent?.title, byTitle.get('Collect the comments')!.parent]).toEqual(['Leaflets', null]);
+        expect(byTitle.get('Leaflets')!.labels.map((l) => l.label.name).sort()).toEqual(['autumn', 'print']);
     });
 
     describe('people', () => {

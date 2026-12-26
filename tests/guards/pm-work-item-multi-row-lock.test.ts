@@ -37,6 +37,7 @@ import * as path from 'node:path';
 import ts from 'typescript';
 
 import { repoRelativeFiles } from '../helpers/repo-files';
+import { braceBlockAfter } from '../helpers/source-blocks';
 
 const ROOT = path.resolve(__dirname, '../..');
 const LOCKS_MODULE = 'src/app-layer/repositories/pm/work-item-locks.ts';
@@ -248,7 +249,7 @@ describe('multi-item work-item writes lock in id order (Islestone decision 173)'
 
     it('a leaving member’s items are locked in id order, then written, and by nobody else', () => {
         const repository = REPO.get(MEMBER_REPOSITORY)!;
-        expect(repository).toMatch(/lockItemsNamingMember[\s\S]*?ORDER BY w\."id"\s+FOR UPDATE OF w/);
+        expect(braceBlockAfter(repository, 'static async lockItemsNamingMember')).toMatch(/ORDER BY w\."id"\s+FOR UPDATE OF w/);
         const callers = [...REPO].filter(([, text]) => MEMBER_WRITERS.some((m) => text.includes(`WorkItemMemberRepository.${m}(`))).map(([rel]) => rel);
         expect(callers).toEqual([MEMBER_REMOVAL]);
         const removal = REPO.get(MEMBER_REMOVAL)!;

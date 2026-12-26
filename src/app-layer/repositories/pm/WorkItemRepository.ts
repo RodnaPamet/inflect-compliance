@@ -1291,6 +1291,17 @@ export class WorkItemRepository {
         return new Map(rows.map((r) => [r.id, r.projectId]));
     }
 
+    /**
+     * The project an item is in, deleted or not, and the item held there until the
+     * transaction ends (8.4c): for a row outside the module that keeps the project
+     * beside the item, which a move at that moment would miss. Null for one that is gone.
+     */
+    static async projectIdHeld(db: PrismaTx, ctx: Pick<RequestContext, 'tenantId'>, id: string): Promise<string | null> {
+        const rows = await db.$queryRaw<Array<{ projectId: string }>>`
+            SELECT "projectId" FROM pm."WorkItem" WHERE "tenantId" = ${ctx.tenantId} AND "id" = ${id} FOR SHARE`;
+        return rows[0]?.projectId ?? null;
+    }
+
     /** The live items among `ids` the caller sees, archived projects included (A19c: the items a week's time names). */
     static async findVisibleByIds(db: PrismaTx, ctx: RequestContext, v: ProjectVisibility, ids: readonly string[]): Promise<WorkItemGateRow[]> {
         return db.workItem.findMany({
@@ -1774,10 +1785,19 @@ export class WorkItemRepository {
         return result.count;
     }
 
-    /** The old keys of moved items, so they still resolve (`redirected`). */
-    static async createAliases(db: PrismaTx, ctx: RequestContext, rows: ReadonlyArray<{ projectId: string; number: number; workItemId: string }>) {
-        if (rows.length === 0) return { count: 0 };
-        return db.workItemKeyAlias.createMany({ data: rows.map((r) => ({ tenantId: ctx.tenantId, ...r })) });
+    /**
+     * The old keys of moved items, so they still resolve (`redirected`). A number
+     * left a project once, except in one that took its prefix back from a project
+     * an undo deleted (f4): there the key names the item that left last.
+     */
+    static async createAliases(db: PrismaTx, ctx: RequestContext, rows: ReadonlyArray<{ projectId: string; number: number; workItemId: string }>): Promise<void> {
+        if (rows.length === 0) return;
+        const { count } = await db.workItemKeyAlias.createMany({ data: rows.map((r) => ({ tenantId: ctx.tenantId, ...r })), skipDuplicates: true });
+        if (count === rows.length) return;
+        for (const { workItemId, ...at } of rows) {
+            // guardrail-allow: n+1 — only after a number left its project twice, at most the moved subtree.
+            await db.workItemKeyAlias.updateMany({ where: { tenantId: ctx.tenantId, ...at }, data: { workItemId } });
+        }
     }
 
     // ── Cycles (A6a) ────────────────────────────────────────────────────
@@ -2476,9 +2496,9 @@ export class WorkItemRepository {
 
     /**
      * The items an import recorded, live or deleted: each one's version, deletion
-     * and place, at most a chunk's (an import again keeps what people edited and
-     * restores what an undo deleted; Islestone's decision 732). Deleted rows are
-     * read on purpose.
+     * and place, and whether its project is deleted, at most a chunk's (an import
+     * again keeps what people edited and makes anew what an undo deleted;
+     * Islestone's decision 732). Deleted rows are read on purpose.
      */
     static async importStates(db: PrismaTx, ctx: RequestContext, v: ProjectVisibility, ids: readonly string[]) {
         const unique = [...new Set(ids)];
@@ -2486,8 +2506,40 @@ export class WorkItemRepository {
         return db.workItem.findMany({
             where: { tenantId: ctx.tenantId, id: { in: unique }, ...(v.kind === 'GRANTED' ? { projectId: { in: [...v.projectIds] } } : {}) },
             take: unique.length,
-            select: { id: true, version: true, deletedAt: true, deletionId: true, projectId: true, parentId: true, number: true, sortKey: true },
+            select: { id: true, version: true, deletedAt: true, deletionId: true, projectId: true, parentId: true, number: true, project: { select: { deletedAt: true } } },
         });
+    }
+
+    /**
+     * Of `ids`, the items somebody worked on without changing the item's own
+     * fields, so its version did not move (f4): a comment, a file, a link, a
+     * relation, a checklist, a review sent or an agent's session (recorded time is
+     * `TimeEntryRepository.itemsWithTime`'s). What an import wrote of these is
+     * recorded as the source's and does not count.
+     */
+    static async workedOn(db: PrismaTx, ctx: RequestContext, ids: readonly string[]): Promise<Set<string>> {
+        if (ids.length === 0) return new Set();
+        const t = ctx.tenantId;
+        // A sub-select's array, and one read a table: each is probed by its index, for these items only. As one
+        // condition with an OR, the attachments were read for the whole workspace.
+        const wanted = Prisma.sql`ANY(ARRAY(SELECT unnest(${[...new Set(ids)]}::text[])))`;
+        const ofPeople = (record: Prisma.Sql) => Prisma.sql`(SELECT 1 FROM pm."ImportedEntity" e WHERE e."tenantId" = ${t} AND e."recordId" = ${record} LIMIT 1) IS NULL`;
+        const rows = await db.$queryRaw<Array<{ id: string }>>(Prisma.sql`
+                  SELECT c."workItemId" AS "id" FROM pm."PmComment" c WHERE c."tenantId" = ${t} AND c."workItemId" = ${wanted} AND c."deletedAt" IS NULL AND ${ofPeople(Prisma.sql`c."id"`)}
+            UNION SELECT a."workItemId" FROM pm."Attachment" a WHERE a."tenantId" = ${t} AND a."workItemId" = ${wanted} AND a."deletedAt" IS NULL AND ${ofPeople(Prisma.sql`a."id"`)}
+            UNION SELECT r."fromId" FROM pm."WorkItemRelation" r WHERE r."tenantId" = ${t} AND r."fromId" = ${wanted} AND ${ofPeople(Prisma.sql`r."id"`)}
+            UNION SELECT r."toId" FROM pm."WorkItemRelation" r WHERE r."tenantId" = ${t} AND r."toId" = ${wanted} AND ${ofPeople(Prisma.sql`r."id"`)}
+            UNION SELECT l."workItemId" FROM pm."WorkItemLink" l WHERE l."tenantId" = ${t} AND l."workItemId" = ${wanted}
+            UNION SELECT k."workItemId" FROM pm."ChecklistRecord" k WHERE k."tenantId" = ${t} AND k."workItemId" = ${wanted}
+            UNION SELECT v."workItemId" FROM pm."WorkItemReviewRound" v WHERE v."tenantId" = ${t} AND v."workItemId" = ${wanted} AND v."startedAt" IS NOT NULL
+            UNION SELECT d."workItemId" FROM pm."DelegateSession" d WHERE d."tenantId" = ${t} AND d."workItemId" = ${wanted}`);
+        return new Set(rows.map((r) => r.id));
+    }
+
+    /** A deleted item gives its number back (f4: the item an import makes in its place takes it), and is numbered `number` from now on. */
+    static async renumberDeleted(db: PrismaTx, ctx: RequestContext, locked: LockedWorkItemIds, id: string, number: number): Promise<boolean> {
+        if (!isLocked(locked, id)) throw badRequest('renumberDeleted: the row is not locked');
+        return (await db.workItem.updateMany({ where: { id, tenantId: ctx.tenantId, deletedAt: { not: null } }, data: { number } })).count === 1;
     }
 
     /** The live children of `parentIds`: an import's undo keeps a parent someone added a sub-item to. */
@@ -2503,9 +2555,31 @@ export class WorkItemRepository {
         });
     }
 
-    /** Whether the project holds a live item (an import's undo deletes the project it made only when none is left). */
-    static async hasLiveInProject(db: PrismaTx, ctx: RequestContext, projectId: string): Promise<boolean> {
-        return (await db.workItem.findFirst({ where: { tenantId: ctx.tenantId, projectId, deletedAt: null }, select: { id: true } })) !== null;
+    /**
+     * Whether the project holds something an undo is not to take (its import's
+     * undo deletes the project it made only when nothing is left in it): a live
+     * item, or what somebody made in the project itself (f4), but for recorded time
+     * (`TimeEntryRepository.anyInProject`). A milestone the import made is the
+     * source's, and what is left of a deleted record is not here.
+     */
+    static async anythingLeftInProject(db: PrismaTx, ctx: RequestContext, projectId: string): Promise<boolean> {
+        const [t, p] = [ctx.tenantId, projectId];
+        const [row] = await db.$queryRaw<Array<{ found: boolean }>>`
+            SELECT EXISTS (SELECT 1 FROM pm."WorkItem" x WHERE x."tenantId" = ${t} AND x."projectId" = ${p} AND x."deletedAt" IS NULL)
+                OR EXISTS (SELECT 1 FROM pm."Page" x WHERE x."tenantId" = ${t} AND x."projectId" = ${p} AND x."deletedAt" IS NULL)
+                OR EXISTS (SELECT 1 FROM pm."Checklist" x WHERE x."tenantId" = ${t} AND x."projectId" = ${p})
+                OR EXISTS (SELECT 1 FROM pm."ChecklistRecord" x WHERE x."tenantId" = ${t} AND x."projectId" = ${p})
+                OR EXISTS (SELECT 1 FROM pm."CustomField" x WHERE x."tenantId" = ${t} AND x."projectId" = ${p})
+                OR EXISTS (SELECT 1 FROM pm."SavedView" x WHERE x."tenantId" = ${t} AND x."projectId" = ${p})
+                OR EXISTS (SELECT 1 FROM pm."IntakeForm" x WHERE x."tenantId" = ${t} AND x."projectId" = ${p})
+                OR EXISTS (SELECT 1 FROM pm."IntakeRequest" x WHERE x."tenantId" = ${t} AND x."projectId" = ${p})
+                OR EXISTS (SELECT 1 FROM pm."WorkItemTemplate" x WHERE x."tenantId" = ${t} AND x."projectId" = ${p})
+                OR EXISTS (SELECT 1 FROM pm."PmAutomationRule" x WHERE x."tenantId" = ${t} AND x."projectId" = ${p} AND x."deletedAt" IS NULL)
+                OR EXISTS (SELECT 1 FROM pm."Webhook" x WHERE x."tenantId" = ${t} AND x."projectId" = ${p} AND x."deletedAt" IS NULL)
+                OR EXISTS (SELECT 1 FROM pm."StatusReportDefinition" x WHERE x."tenantId" = ${t} AND x."projectId" = ${p})
+                OR EXISTS (SELECT 1 FROM pm."Milestone" x WHERE x."tenantId" = ${t} AND x."projectId" = ${p}
+                            AND NOT EXISTS (SELECT 1 FROM pm."ImportedEntity" e WHERE e."tenantId" = ${t} AND e."recordId" = x."id")) AS "found"`;
+        return row!.found;
     }
 
     /** The rows of one deletion group. */

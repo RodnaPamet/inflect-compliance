@@ -34,14 +34,15 @@ import { AppError, badRequest, ConflictError, internal, notFound } from '@/lib/e
 import { runInPmContext, runInPmReadContext } from '@/lib/pm/db-context';
 import { countOf, IMPORT_LIMITS, parseCounts } from '@/lib/pm/import/counts';
 import { CsvMappingSchema, suggestColumns, type CsvMapping } from '@/lib/pm/import/csv-mapping';
-import { JiraMappingSchema, type JiraCatalogue, type JiraMapping } from '@/lib/pm/import/jira-mapping';
+import { JiraMappingSchema, type JiraCatalogue, type JiraLeftField, type JiraMapping } from '@/lib/pm/import/jira-mapping';
 import { importJobId } from '@/lib/pm/import/job-id';
 import { LinearMappingSchema, type LinearCatalogue, type LinearMapping } from '@/lib/pm/import/linear-mapping';
 import { isPmImportKindOpen } from '@/lib/pm/import/switch';
-import type { ImportDryRunSummary, ImportOutcomeSummary, ImportPersonDto, ImportStagedRowDto, TrackerImportView, WorkImportDto, WorkImportListItem, WorkImportViewer } from '@/lib/pm/import/types';
+import type { ImportDryRunSummary, ImportLeftField, ImportOutcomeSummary, ImportPersonDto, ImportStagedRowDto, TrackerImportView, WorkImportDto, WorkImportListItem, WorkImportViewer } from '@/lib/pm/import/types';
 
 import { CSV_ROW_REFUSALS, type CsvStagedPayload } from './import-csv-plan';
 import { CsvFileRefused, deleteCsvFile, inspectCsvFile, saveCsvUpload, type CsvFileShape } from './import-csv-source';
+import { planProject } from './import-chain';
 import { ISSUE_REFUSAL_CODES, stagedTitle, type StagedPayload } from './import-issue-plan';
 import { assertPm } from './policy';
 
@@ -60,8 +61,20 @@ export interface CsvScope {
     found?: { statuses: string[]; types: string[]; priorities: string[] };
 }
 
-/** What a source holds that an import counts and does not bring: Jira's worklogs and votes, Linear's reactions, links and trash, comments past the bound. */
-export type IssueCounter = 'worklogs' | 'votes' | 'commentsBeyond' | 'reactions' | 'links' | 'trashed';
+/** What a source holds that an import counts and does not bring: Jira's worklogs, votes and people, Linear's reactions, links and trash, comments past the bound. */
+export type IssueCounter =
+    | 'worklogs'
+    | 'votes'
+    | 'commentsBeyond'
+    | 'reactions'
+    | 'links'
+    | 'trashed'
+    | 'reporters'
+    | 'watchers'
+    | 'affectedVersions'
+    | 'environments'
+    /** Issues whose custom fields were not all counted: more than one answer holds. */
+    | 'customUnread';
 
 /** Where a tracker's dry run's reading of the source has reached (A39d): resumed from it after a stop, a limit or a restart. */
 export interface IssueStageProgress extends Partial<Record<IssueCounter, number>> {
@@ -69,6 +82,8 @@ export interface IssueStageProgress extends Partial<Record<IssueCounter, number>
     pageToken: string | null;
     done: boolean;
     issues: number;
+    /** Issues holding a value in each custom field the import leaves, by the field's id (f4). */
+    held?: Record<string, number>;
 }
 
 /** What the last dry run of a tracker's import chose: the sprints that become cycles, and the versions its items name. */
@@ -89,6 +104,10 @@ export interface JiraScope extends IssueScopeProgress {
     /** A JQL filter the dry run runs as given, never rewritten; null for the whole project. */
     jql: string | null;
     catalogue: JiraCatalogue;
+    /** The site's custom fields the import leaves (f4); absent on an import made before they were read. */
+    customFields?: JiraLeftField[];
+    /** The site has more of them than the search is asked for. */
+    customFieldsBeyond?: boolean;
 }
 
 /** A Linear import's scope, stored encrypted (A40a): the workspace, the team and the catalogue read when it was made. */
@@ -118,6 +137,13 @@ export interface ImportCursor {
      * ordinal (`keyAt`), so a long import never appends key after key.
      */
     sortBase?: string | null;
+    /**
+     * This import made its project, new or anew after an undo (f4). Kept after
+     * the end: it says which undone import a key prefix may be taken back from.
+     */
+    madeProject?: boolean;
+    /** The project the prefix was taken back from: its numbers are not given again, raised to at the end. */
+    numbersFrom?: string;
     undo?: { deleted: number; kept: number; projectDeleted: boolean };
 }
 
@@ -187,7 +213,8 @@ export function parseCursor(row: Pick<WorkImportRow, 'cursorJson'>): ImportCurso
     return c && typeof c === 'object' && typeof c.ordinal === 'number' ? c : null;
 }
 
-export function parseDryRun(raw: unknown): Omit<ImportDryRunSummary, 'values'> | null {
+/** The dry run's counts as stored: names of the source are not among them, only the ids and places they are looked up by (f4). */
+export function parseDryRun(raw: unknown): (Omit<ImportDryRunSummary, 'values' | 'leftFields'> & { held?: Record<string, number> }) | null {
     if (!raw || typeof raw !== 'object') return null;
     const r = raw as Record<string, unknown>;
     return {
@@ -200,7 +227,16 @@ export function parseDryRun(raw: unknown): Omit<ImportDryRunSummary, 'values'> |
         ...(typeof r.changes === 'number' ? { changes: r.changes } : {}),
         ...(typeof r.attachmentBytes === 'number' ? { attachmentBytes: r.attachmentBytes } : {}),
         ...(r.notImported && typeof r.notImported === 'object' ? { notImported: r.notImported as Record<string, number> } : {}),
+        ...(r.held && typeof r.held === 'object' ? { held: r.held as Record<string, number> } : {}),
     };
+}
+
+/** The left columns and custom fields with the names the encrypted scope keeps, the fullest first. */
+function leftFieldsOf(scope: ImportScope, held: Record<string, number>): ImportLeftField[] {
+    const names = new Map(scope.kind === 'jira' ? (scope.customFields ?? []).map((f) => [f.id, f.name]) : []);
+    return Object.entries(held)
+        .map(([id, count]) => (scope.kind === 'csv' ? { name: scope.shape.headers[Number(id)]?.trim() || null, column: Number(id) + 1, count } : { name: names.get(id) ?? null, column: null, count }))
+        .sort((a, b) => b.count - a.count || (a.column ?? 0) - (b.column ?? 0));
 }
 
 export function parseOutcome(raw: unknown): ImportOutcomeSummary | null {
@@ -430,11 +466,19 @@ export async function listWorkImports(ctx: RequestContext): Promise<WorkImportLi
     });
 }
 
+/** The last dry run as the page reads it, its names from the encrypted scope. */
+function dryRunOf(row: Pick<WorkImportRow, 'dryRunCountsJson'>, scope: ImportScope): ImportDryRunSummary | null {
+    const stored = parseDryRun(row.dryRunCountsJson);
+    if (!stored) return null;
+    const { held, ...dry } = stored;
+    return { ...dry, values: (scope.kind === 'csv' && scope.found) || { statuses: [], types: [], priorities: [] }, ...(held ? { leftFields: leftFieldsOf(scope, held) } : {}) };
+}
+
 async function toDto(db: PrismaTx, ctx: RequestContext, row: WorkImportRow): Promise<WorkImportDto> {
     const anyScope = parseAnyScope(row);
     const scope = anyScope.kind === 'csv' ? anyScope : null;
     const cursor = parseCursor(row);
-    const dry = parseDryRun(row.dryRunCountsJson);
+    const dry = dryRunOf(row, anyScope);
     const outcome = parseOutcome(row.outcomeCountsJson);
     const people = await PmMemberRepository.partiesOf(db, ctx, [...new Set([row.startedByUserId, row.actingUserId])]);
     let project: WorkImportDto['project'] = null;
@@ -474,7 +518,7 @@ async function toDto(db: PrismaTx, ctx: RequestContext, row: WorkImportRow): Pro
         columnValues: scope?.columnValues ?? {},
         suggested: scope ? suggestColumns(scope.shape.headers) : [],
         mapping: scope ? parseMapping(row) : null,
-        dryRun: dry ? { ...dry, values: scope?.found ?? { statuses: [], types: [], priorities: [] } } : null,
+        dryRun: dry,
         outcome,
         progress: done === null ? null : { done, total },
         undo: (row.status === 'UNDONE' && cursor?.undo) || null,
@@ -661,13 +705,13 @@ async function checkMappingTargets(db: PrismaTx, ctx: RequestContext, row: WorkI
         await assertPm(ctx, ['pm_projects', 'create'], 'WorkImport', row.id);
         if (!(await TeamRepository.getById(db, ctx, mapping.target.teamId))) throw notFound('Team not found');
         teamId = mapping.target.teamId;
-        // A prefix the workspace held is never reused, unless this source's earlier import holds it.
-        if (await ProjectRepository.prefixTaken(db, ctx, mapping.target.keyPrefix)) {
-            const own = await ImportedEntityRepository.findMany(db, ctx, { sourceKind: row.sourceKind, sourceWorkspaceId: row.sourceWorkspaceId }, 'PROJECT', [projectEntityIdOf(row)]);
-            const holder = await ProjectRepository.projectIdForPrefix(db, ctx, mapping.target.keyPrefix);
-            if (!own[0] || !holder || holder.projectId !== own[0].recordId) {
-                throw new ConflictError(`The key prefix ${mapping.target.keyPrefix} is or was used in this workspace; prefixes are never reused.`, { reason: 'KEY_PREFIX_TAKEN' });
-            }
+        const { refusal } = await planProject(db, ctx, row, mapping.target);
+        // A prefix the workspace held is never reused, unless this source's own deleted project gives it back.
+        if (refusal === 'KEY_PREFIX_TAKEN') {
+            throw new ConflictError(`The key prefix ${mapping.target.keyPrefix} is or was used in this workspace; prefixes are never reused.`, { reason: refusal });
+        }
+        if (refusal) {
+            throw new ConflictError('An earlier import already made this project here. Choose its team and its key prefix, or undo that import first.', { reason: refusal });
         }
     }
     const states = new Set((await TeamRepository.listStates(db, ctx, teamId)).filter((s) => !s.archivedAt).map((s) => s.id));

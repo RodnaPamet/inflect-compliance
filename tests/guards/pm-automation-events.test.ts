@@ -141,12 +141,10 @@ const SILENT_WRITERS: Readonly<Record<string, string>> = {
     'delegate-ask.ts askAgentInTx': 'The agent beside the assignee: not in the catalogue (WORK_ITEM_DELEGATED). An assignee it sets is recorded where every assignment is.',
     'delegate.ts removeDelegate': 'As above (WORK_ITEM_DELEGATE_STOPPED).',
     'work-item.ts softDeleteImportedItemsInTx': 'An import undone: no rule runs on what an import wrote or took back, as in Islestone (its decision 734).',
-    'work-item.ts restoreImportedItemsInTx': 'An import again: no rule runs on what an import wrote or brought back, as in Islestone (its decision 734).',
 };
 
 /** Audited changes that are an event anywhere else, `file.ts name ACTION`, each with why they record none here. */
 const AUDITED_WITHOUT_EVENT: Readonly<Record<string, string>> = {
-    'import-run.ts writeRows WORK_ITEM_RESTORED': 'An import again: no rule runs on what an import wrote or brought back, as in Islestone (its decision 734).',
     'work-item-collab.ts addImportedCommentInTx COMMENT_ADDED': "A comment an import brought: no rule runs on it, as in Islestone (its decision 734).",
     'work-item-relations.ts addImportedRelationInTx WORK_ITEM_RELATION_ADDED': 'A relation an import brought: no rule runs on it, as in Islestone (its decision 734).',
 };

@@ -62,7 +62,7 @@ import { suggestJiraLinks, suggestJiraPriorities, suggestJiraStatuses, suggestJi
 import type { WorkImportDto } from '@/lib/pm/import/types';
 import { resetStorageProvider } from '@/lib/storage';
 
-import { buildJiraSite, expectedJira, jiraFixtureSize, LINK, type JiraFixtureSite } from '../fixtures/pm-import/jira-site';
+import { buildJiraSite, expectedJira, jiraFixtureSize, LEFT_FIELD, LINK, type JiraFixtureSite } from '../fixtures/pm-import/jira-site';
 import { prismaTestClient } from '../helpers/db';
 import { PmAnalyticsWorld } from '../helpers/pm-analytics-world';
 import { FakeJiraSite } from '../helpers/pm-fake-jira';
@@ -258,7 +258,11 @@ describeFn('Jira Cloud imports into the PM module', () => {
         expect(dry.refused).toEqual({ ...want.refusedByCode, ...linkRefused, ...(filesRefused ? { ITEM_NOT_IMPORTED: filesRefused } : {}) });
         expect(dry.keys).toEqual({ kept: want.written, renumbered: 0 });
         expect(dry.changes).toBe(want.changes);
-        expect(dry.notImported).toEqual({ worklogs: want.worklogs, votes: want.votes, comments: want.commentsBeyond, links: want.cloners });
+        const { severity, customer, ...counted } = want.left;
+        expect(dry.notImported).toEqual({ worklogs: want.worklogs, votes: want.votes, comments: want.commentsBeyond, links: want.cloners, ...counted, customUnread: 0, estimates: want.estimates, hidden: 0 });
+        expect(dry.leftFields).toEqual([{ name: 'Severity', column: null, count: severity }, { name: 'Customer', column: null, count: customer }]);
+        // Their names are the site's: only the counts stand in the clear.
+        expect(JSON.stringify((await prisma.workImport.findUniqueOrThrow({ where: { id: imp.id }, select: { dryRunCountsJson: true } })).dryRunCountsJson)).not.toMatch(/Severity|Customer/);
         expect(dry.attachmentBytes).toBeGreaterThan(0);
         expect((await listImportEntities(owner, imp.id, { outcome: 'PLANNED_REFUSED' })).rows.map((r) => r.code)).toContain('WOULD_CYCLE');
     });
@@ -349,10 +353,11 @@ describeFn('Jira Cloud imports into the PM module', () => {
     });
 
     /** "Import again" of the whole project, dry run and import. */
-    async function again(previousImportId: string): Promise<WorkImportDto> {
+    async function again(previousImportId: string, corrected: Partial<JiraMapping> = {}): Promise<WorkImportDto> {
         const owner = w.as('owner');
         let next = await createJiraImport(owner, { sourceId, projectKey: 'ALP', previousImportId });
         expect(next.jira!.mapping).toEqual(imp.jira!.mapping);
+        if (Object.keys(corrected).length > 0) next = await setImportMapping(owner, next.id, { ...next.jira!.mapping!, ...corrected }, next.version);
         next = await peopled(w, await dryRun(w, next));
         const planned = next.dryRun!.counts;
         next = await runChunks(w, (await startImport(owner, next.id, next.version)).id);
@@ -377,7 +382,7 @@ describeFn('Jira Cloud imports into the PM module', () => {
         expect(await prisma.importedChange.count({ where: { tenantId } })).toBe(want.changes);
     });
 
-    it('an undo deletes what the import made, and another import restores it', async () => {
+    it('an undo deletes what the import made, and another import makes it anew as its corrected mapping says, links, files and all', async () => {
         const owner = w.as('owner');
         const now = await getWorkImport(owner, imp.id);
         await undoImport(owner, imp.id, { confirmation: 'ALP' }, now.version);
@@ -385,10 +390,30 @@ describeFn('Jira Cloud imports into the PM module', () => {
         expect((await getWorkImport(owner, imp.id)).status).toBe('UNDONE');
         const { tenantId } = w;
         expect(await prisma.workItem.count({ where: { tenantId, deletedAt: null } })).toBe(0);
-        const restored = await again(imp.id);
-        expect(restored.outcome!.counts.WORK_ITEM).toEqual({ RESTORED: want.written, REFUSED: want.refused });
-        expect(await prisma.workItem.count({ where: { tenantId, deletedAt: null } })).toBe(want.written);
-        expect(await prisma.workItemRelation.count({ where: { tenantId } })).toBe(want.relations.BLOCKS + want.relations.RELATES);
+        const live = { tenantId, deletedAt: null } as const;
+        const keysOf = async () => (await prisma.workItem.findMany({ where: live, select: { number: true }, orderBy: { number: 'asc' } })).map((i) => i.number);
+        const priorities = Object.fromEntries(Object.keys(imp.jira!.mapping!.priorities).map((id) => [id, 'LOW' as const]));
+        const remade = await again(imp.id, { priorities });
+        const relations = want.relations.BLOCKS + want.relations.RELATES;
+        expect(remade.outcome!.counts).toMatchObject({
+            PROJECT: { CREATED: 1 },
+            WORK_ITEM: { CREATED: want.written, REFUSED: want.refused },
+            COMMENT: { CREATED: want.commentsOnWritten },
+            MILESTONE: { CREATED: 1 },
+            RELATION: { CREATED: relations },
+            ATTACHMENT: { CREATED: want.attachmentsOnWritten },
+        });
+        expect(remade.dryRun!.keys).toEqual(imp.dryRun!.keys);
+        expect(remade.project!.id).not.toBe(imp.project!.id);
+        expect(await keysOf()).toHaveLength(want.written);
+        expect(await prisma.workItem.count({ where: { ...live, projectId: remade.project!.id, priority: { notIn: ['LOW', 'NONE'] } } })).toBe(0);
+        expect(await prisma.workItemRelation.count({ where: { tenantId, from: { deletedAt: null }, to: { deletedAt: null } } })).toBe(relations);
+        expect(await prisma.attachment.count({ where: { tenantId, workItem: { deletedAt: null } } })).toBe(want.attachmentsOnWritten);
+        expect(await prisma.importedChange.count({ where: { tenantId, workItem: { deletedAt: null } } })).toBe(want.changes);
+        // Undone in its turn, what it made anew is its own to take back.
+        await undoImport(owner, remade.id, { confirmation: 'ALP' }, (await getWorkImport(owner, remade.id)).version);
+        await processImportUndo({ tenantId, importId: remade.id });
+        expect((await getWorkImport(owner, remade.id)).undo).toEqual({ deleted: want.written, kept: 0, projectDeleted: true });
         expect((await verifyAuditChain(tenantId)).valid).toBe(true);
     });
 
@@ -422,7 +447,12 @@ describeFn('Jira Cloud imports into the PM module', () => {
         const { f, imp: checked } = await smallImport('JQL', (fk) => (fk.extraIssues = [{ ...fk.fixture.issues[1]!, id: '99002', key: 'OTH-2' }]), jql);
         expect(checked.status).toBe('CHECKED');
         expect(checked.dryRun!.refused.OUTSIDE_PROJECT).toBe(1);
-        expect(new URL(f.requests.find((r) => r.url.includes('/search/jql'))!.url).searchParams.get('jql')).toBe(jql);
+        expect(f.requests.find((r) => r.url.endsWith('/search/jql'))!.body).toMatchObject({ jql, maxResults: 100 });
+    });
+
+    it('reads a page again without the custom fields when they are too much for one answer, and says whose were not counted', async () => {
+        const { f, imp: checked } = await smallImport('BIG', (fk) => (fk.tooLargeWith = new Set([LEFT_FIELD.customer])));
+        expect(checked).toMatchObject({ status: 'CHECKED', dryRun: { rows: f.fixture.issues.length, leftFields: [], notImported: { customUnread: f.fixture.issues.length } } });
     });
 
     it('a scoped token is answered on the gateway, and the source reads there', async () => {
@@ -456,7 +486,9 @@ describeFn('Jira Cloud imports into the PM module', () => {
     });
 
     it('a removed source destroys its credential, and an import of it stops', async () => {
-        const { imp: checked, source } = await smallImport('REM', () => undefined);
+        // The project the import above made is here: another prefix is refused, not left aside.
+        expect(await reason(smallImport('REM', () => undefined))).toBe('409 IMPORT_PROJECT_STILL_HERE');
+        const { imp: checked, source } = await smallImport('EGR', () => undefined);
         await removeImportSource(small.as('owner'), source);
         expect(await prisma.importSource.findUniqueOrThrow({ where: { id: source }, select: { credentialEncrypted: true, credentialHint: true } })).toMatchObject({ credentialEncrypted: null });
         expect(await reason(readImportSourceCatalogue(small.as('owner'), source))).toMatch(/^404/);
@@ -466,7 +498,7 @@ describeFn('Jira Cloud imports into the PM module', () => {
     });
 
     it('a closed switch keeps Jira shut: no act, and no job reads or writes', async () => {
-        const { imp: checked, source } = await smallImport('CLO', () => undefined);
+        const { imp: checked, source } = await smallImport('EGR', () => undefined);
         process.env.PM_IMPORT_JIRA = '0';
         try {
             expect(await reason(readImportSourceCatalogue(small.as('owner'), source))).toMatch(/^404/);

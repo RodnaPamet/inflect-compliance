@@ -38,7 +38,7 @@ Each team with the unit it estimates in, and a link to its [workflow](team.md).
 
 **Change the steps of the work.** Click **{{ui:modules.pm.settings.teams.editWorkflow}}**.
 
-**Delete a team.** Click **{{ui:modules.pm.settings.common.delete}}**. A team that has projects, archived ones too, cannot be deleted, and a project stays with its team.
+**Delete a team.** Click **{{ui:modules.pm.settings.common.delete}}**. This works only for a team without projects. Archived projects count, and so does a deleted one while it can still be [brought back](projects.md), which is 30 days. A project cannot be moved to another team.
 
 ## What happens next
 
@@ -50,7 +50,8 @@ Each team with the unit it estimates in, and a link to its [workflow](team.md).
 | --- | --- | --- |
 | {{ui:modules.pm.settings.teams.empty}} | The workspace is new | Make the first team |
 | A message that the name is taken | Two teams cannot have the same name | Choose another |
-| A message that a team with projects cannot be deleted | Its projects would be left without a team | Keep the team, and archive its projects if they are over |
+| A message that a team still has projects, with their names | Its projects would be left without a team | Keep the team, and archive its projects if they are over. If nobody needs them, delete them first |
+| A message that a team cannot be deleted yet | Only deleted projects are left in it, and they can still be brought back | Try again the day after the last one the message names |
 
 ## Related
 

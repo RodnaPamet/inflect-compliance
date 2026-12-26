@@ -102,6 +102,7 @@ Rules:
 - **Numbers come from `ProjectKeySequence`**, one row per project, incremented atomically in the same transaction as the insert. This is the `TaskKeySequence` pattern scoped to a project. Pattern only, no code copied. Because it is the same transaction, a failed create does not use up a number. Concurrent creates in one project wait on that row until commit; that is accepted.
 - `@@unique([tenantId, projectId, number])` covers deleted rows too. **Numbers are never reused.**
 - **Prefixes are unique per workspace and never reused.** A project can change its prefix. Every prefix it has had stays in `ProjectKeyPrefix`, so old keys in commit messages and links still resolve (roadmap 5.3 links by key).
+  - **One exception since part f4** (2026-12-26; the owner is asked to confirm it): the project an import makes takes back the prefix of the project an undo of the same source deleted, so a key names the same source issue. See [imports.md](../imports.md), "After an undo".
 - **An item that moves to another project gets a new number there.** Its old key is kept in `WorkItemKeyAlias`. Old numbers cannot collide with new ones, because sequences only increase.
 - Importers (roadmap 5.5) may keep source keys. They set numbers explicitly and raise the sequence to at least the highest imported number in the same transaction.
 

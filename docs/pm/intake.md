@@ -21,7 +21,7 @@ One schema a form (`src/lib/pm/intake/form-definition.ts`): what the browser che
 
 ## Triage
 
-**Intake** (`/pm/intake`, and `/pm/projects/<key>/intake` for one project) shows New, Snoozed, Spam and Decided beside the selected request.
+**Intake** (`/pm/intake`, and `/pm/projects/<key>/intake` for one project) shows New, Snoozed, Spam and Decided beside the selected request. A project's page links to its own, with the number of new ones (`GET /pm/intake/requests/count?projectId=`), which the partial index `IntakeRequest_waiting` answers however many decided requests are kept.
 
 - **Accept** makes the work item in a project, with a type, a status, a priority and an assignee, in the transaction that decides the request. The requester watches it.
 - **Decline** takes a reason, an explanation for the requester and a remark that only the triagers read. As spam it may also block the sender.

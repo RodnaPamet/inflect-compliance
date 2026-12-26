@@ -49,6 +49,7 @@ import { signatureHeader } from '@/lib/pm/webhooks/signature';
 import { WEBHOOK_LIMITS } from '@/lib/pm/webhooks/types';
 import { isTenantSystemUserId } from '@/lib/tenant-system-user';
 
+import { auditWords } from './audit-words';
 import { ringWebhookHeld } from './bells';
 
 /** A claimed attempt's lease: the ten seconds, and room for the settle. */
@@ -146,13 +147,14 @@ function deliveryBody(input: Omit<Parameters<typeof serializeWebhookPayload>[0],
 async function holdInTx(db: PrismaTx, ctx: RequestContext, webhookId: string, reason: WebhookHold, now: Date): Promise<boolean> {
     if (!(await WebhookRepository.hold(db, ctx.tenantId, webhookId, reason, now))) return false;
     const row = await WebhookRepository.getById(db, ctx.tenantId, webhookId);
+    const say = await auditWords(db, ctx, row?.projectId ?? null);
     await logEvent(db, ctx, {
         action: 'WEBHOOK_HELD',
         entityType: 'Webhook',
         entityId: webhookId,
         details: `A webhook was put on hold (${reason})`,
         detailsJson: { category: 'status_change', entityName: 'Webhook', fromStatus: 'ENABLED', toStatus: 'HELD', reason },
-        metadata: { reason, host: row?.urlHost, consecutiveFailures: row?.consecutiveFailures },
+        metadata: { reason, host: say(row?.urlHost), consecutiveFailures: row?.consecutiveFailures },
     });
     if (row) ringWebhookHeld(db, ctx, row, reason, now);
     logger.info('webhook put on hold', { component: 'pm-webhooks', webhookId, host: row?.urlHost, reason });

@@ -173,8 +173,10 @@ export const PM_PLAN_CHECKED_QUERIES: readonly PlanCheckedQuery[] = [
     { name: 'analytics: waits over a project', methods: ['WorkItemTransitionRepository.waitSpans'], indexes: ['WorkItemTransition_tenantId_projectId_at_idx', 'WorkItemTransition_tenantId_workItemId_at_idx'], maxBuffers: 27000, maxBuffers100k: 540000 },
     // 7.4a: a project's status over twelve weeks: what came in and left, the due dates that moved and since when they are
     // recorded, and the blocked items with their blockers. Measured at 10k (2026-12-25): 8,806, 871 and 2,810 buffers.
+    // The moved due dates read 871 or 3,005 by the plan Postgres happened to pick until they had an index of their own
+    // (f6, 2026-12-26): 892 with it at 10k; at 100k, on a seed of the items and their record alone, 5,806 (14,590 without).
     { name: "status: a project's items in and out", methods: ['WorkItemTransitionRepository.projectPlaceChanges'], indexes: ['WorkItemTransition_tenantId_projectId_at_idx', 'WorkItemTransition_tenantId_workItemId_at_idx'], maxBuffers: 16000, maxBuffers100k: 320000 },
-    { name: "status: a project's moved due dates", methods: ['WorkItemTransitionRepository.dueDateMoves', 'WorkItemTransitionRepository.dueDatesRecorded'], indexes: ['WorkItemTransition_tenantId_projectId_at_idx'], maxBuffers: 1800, maxBuffers100k: 36000 },
+    { name: "status: a project's moved due dates", methods: ['WorkItemTransitionRepository.dueDateMoves', 'WorkItemTransitionRepository.dueDatesRecorded'], indexes: ['WorkItemTransition_due_date_moves', 'WorkItemTransition_tenantId_projectId_at_idx'], maxBuffers: 1800, maxBuffers100k: 12000 },
     { name: "status: a project's blocked items", methods: ['WorkItemRelationRepository.blockedItems', 'WorkItemRelationRepository.openBlockersOf'], indexes: ['WorkItemRelation_tenantId_toId_type_idx'], maxBuffers: 5600, maxBuffers100k: 112000 },
     // A23a, Islestone's three entries and budgets: the first recorded row a project of the workspace, the open items of
     // the largest project (its decision 557's probe) and that project's completions over 64 weeks (52 and the window).
@@ -532,6 +534,27 @@ export const PM_PLAN_CHECKED_QUERIES: readonly PlanCheckedQuery[] = [
         maxBuffers100k: 900,
     },
     {
+        // What people did with a page of a hundred items without changing them (f4): nine tables, each probed by its own index
+        // for these items alone, and each comment and file for the import's record of it. 2,648 measured at 10k (2026-12-26).
+        name: "imports: what an undo's items were worked on",
+        methods: ['WorkItemRepository.workedOn', 'TimeEntryRepository.itemsWithTime'],
+        indexes: [
+            'PmComment_tenantId_workItemId_createdAt_idx',
+            'Attachment_tenantId_workItemId_createdAt_idx',
+            'WorkItemRelation_tenantId_fromId_type_toId_key',
+            'WorkItemRelation_tenantId_toId_type_idx',
+            'TimeEntry_tenantId_workItemId_workDate_idx',
+            'ImportedEntity_tenantId_recordId_idx',
+        ],
+        conditions: [
+            { index: 'PmComment_tenantId_workItemId_createdAt_idx', operator: '"workItemId"' },
+            { index: 'Attachment_tenantId_workItemId_createdAt_idx', operator: '"workItemId"' },
+            { index: 'ImportedEntity_tenantId_recordId_idx', operator: '"recordId"' },
+        ],
+        maxBuffers: 3_000,
+        maxBuffers100k: 4_500,
+    },
+    {
         // An item's activity (A39d): the first page of what its source recorded, and what the item came from.
         name: "imports: an item's imported changes",
         methods: [],
@@ -589,7 +612,7 @@ export const PM_PLAN_CHECKED_QUERIES: readonly PlanCheckedQuery[] = [
     { name: "webhooks: a week's failed ones, to send again", methods: ['WebhookRepository.failedInWindow'], indexes: ['WebhookDelivery_tenantId_webhookId_createdAt_id_idx'], maxBuffers: 320, maxBuffers100k: 1000 },
     { name: 'webhooks: the sweep, and how many are being sent', methods: ['WebhookRepository.dueBefore', 'WebhookRepository.lapsedSending', 'WebhookRepository.countSending'], indexes: ['WebhookDelivery_due', 'WebhookDelivery_sending'], maxBuffers: 20, maxBuffers100k: 20 },
     { name: 'webhooks: the purge page', methods: ['WebhookRepository.purgePage'], indexes: ['WebhookDelivery_tenantId_createdAt_idx'], maxBuffers: 8000, maxBuffers100k: 8000, deletes: true },
-    { name: "intake: a project's queue and the counts", methods: [], indexes: ['IntakeRequest_tenantId_projectId_status_createdAt_idx'], maxBuffers: 80, maxBuffers100k: 360 },
+    { name: "intake: a project's queue and the counts", methods: [], indexes: ['IntakeRequest_tenantId_projectId_status_createdAt_idx', 'IntakeRequest_waiting'], maxBuffers: 80, maxBuffers100k: 360 },
     // 7.2a: the open requests one is compared with (the status is an enum, which row-level security keeps from being searched:
     // the workspace's requests are read by whichever index leads with it), and the work items found for its words.
     {
@@ -697,8 +720,8 @@ export const PM_PLAN_CHECK_EXEMPT: Readonly<Record<string, string>> = {
     'CommentEmailRepository.findInbound': "Not a list read: one received reply by its unique svix-id or email id (the webhook's repeat check, A38a).",
     'CommentEmailRepository.getInbound': 'Not a list read: one received reply by primary key (the fetch job, A38a).',
     'CommentEmailRepository.processedByDedupeHash': "Not a list read: one received reply by the unique (tenantId, sourceDedupeHash), so one message makes one comment (A38a).",
-    'WorkItemRepository.hasLiveInProject':
-        "Not a list read: one row at most, whether the project an import made still holds a live item once its undo has deleted the import's (A39a).",
+    'WorkItemRepository.anythingLeftInProject':
+        "Not a list read: one row, whether the project an import made still holds anything once its undo has deleted the import's (A39a, f4).",
     'PageContentRepository.canvasKindOf': "Not a list read: one page by primary key, for its canvas's kind (A34d).",
     'PageSearchVectorRepository.commentTexts': 'Not a list read: one rebuild page of page comment ids (at most 500) by primary key (A11d).',
     'SearchVectorRepository.descriptionTexts': 'Not a list read: one rebuild page of ids (at most 500) by primary key (A11a).',
@@ -765,6 +788,7 @@ export const PM_PLAN_CHECK_EXEMPT: Readonly<Record<string, string>> = {
     'WorkItemRepository.findDeletedForRestore': 'Not a list read: one item by primary key, before a restore (A2b).',
     'WorkItemRepository.findByNumber': 'Not a list read: one item by the unique (tenantId, projectId, number), a key lookup (A2b).',
     'WorkItemRepository.lockParentForKeyShare': 'Not a list read: one row by primary key, read FOR KEY SHARE before a create under it (A2b).',
+    'WorkItemRepository.projectIdHeld': 'Not a list read: one row by primary key, read FOR SHARE while a proposal about it is written (8.4c).',
     'WorkItemRepository.sortKeysOf': 'Not a list read: the given ids by primary key, at most the ids a placement names (A2b).',
     'WorkItemRepository.deletedOutside': "Not a list read: the given ids by primary key, a restore's check of its group's parents (A2b).",
     'CommentRepository.get': "Not a list read: one comment by primary key, scoped to its item, before an edit or a delete (A2c).",

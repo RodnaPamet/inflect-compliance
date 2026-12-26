@@ -4,9 +4,9 @@
  * One import (Islestone module A39b; Islestone's `ImportView.tsx`, sub-phase
  * 5.5a, same licensor; its owner decisions 725 to 741): the file as read, then
  * the steps in order: the mapping, the people the file names, what the import
- * will do ("Check the file", the dry run), its progress, and what it did, with
- * the refused rows to download, "Import again" and "Undo import", which asks for
- * the project's key prefix. A Jira import (A39e; sub-phase 5.5b) shows its site,
+ * will do and what it will leave ("Check the file", the dry run), its progress,
+ * and what it did, with the refused rows to download, "Import again" and "Undo
+ * import", which asks for the project's key prefix. A Jira import (A39e; sub-phase 5.5b) shows its site,
  * project and filter in place of the file, a Linear import (A40b) its workspace and
  * team, and either can read its source again. Every button
  * follows the import's `viewer`, asked on the server; a write names the version it
@@ -33,6 +33,7 @@ import { formatDate, formatDateTime } from '@inflect/ui/lib/format-date';
 
 import { ChooseCsvButton } from './ChooseCsvButton';
 import { CodeList, CountsTable, importKey, useImportCode } from './ImportCounts';
+import { ImportLeft } from './ImportLeft';
 import { ImportMapping } from './ImportMapping';
 import { ImportPeople } from './ImportPeople';
 import { IMPORT_PATHS, useImportWrites, useWorkImport, type ImportAct } from './use-imports';
@@ -172,7 +173,7 @@ function CheckCard({ imp }: { imp: WorkImportDto }) {
                     <CountsTable counts={dryRun.counts} caption={t('willDo')} />
                     <CodeList kind={sourceKind} codes={dryRun.refused} label={t(key('willRefuse'))} />
                     <CodeList kind={sourceKind} codes={dryRun.notes} label={t(key('notes'))} />
-                    {tracker && <TrackerExtras own={tracker.own} dryRun={dryRun} />}
+                    {tracker && <TrackerExtras dryRun={dryRun} />}
                     {dryRun.blocking > 0 && (
                         <p role="alert" className="text-sm text-content-error">
                             {t(key('blocking'), { count: dryRun.blocking })}
@@ -182,6 +183,7 @@ function CheckCard({ imp }: { imp: WorkImportDto }) {
             ) : (
                 status !== 'CHECKING' && <p className="text-sm text-content-muted">{t(key('notChecked'))}</p>
             )}
+            <ImportLeft kind={sourceKind} dryRun={dryRun} />
             {progress && (status === 'IMPORTING' || status === 'UNDOING' || status === 'STOPPED') && (
                 <p role="status" className="text-sm" data-testid="pm-import-progress">
                     {t(key('progressLine'), { done: progress.done, total: progress.total, percent: Math.min(100, Math.round((progress.done / Math.max(1, progress.total)) * 100)) })}
@@ -198,26 +200,18 @@ function CheckCard({ imp }: { imp: WorkImportDto }) {
     );
 }
 
-/** What a tracker's dry run found beyond the counts: the changes it keeps, the attachments' size, what the source holds that is counted and not imported. */
-function TrackerExtras({ own, dryRun }: { own: 'jira' | 'linear'; dryRun: NonNullable<WorkImportDto['dryRun']> }) {
+/** What a tracker's dry run found beyond the counts: the changes it keeps and the attachments' size. */
+function TrackerExtras({ dryRun }: { dryRun: NonNullable<WorkImportDto['dryRun']> }) {
     const t = useTranslations('modules.pm.import');
     const locale = useLocale();
-    const { attachmentBytes = 0, changes, notImported } = dryRun;
-    const left = (names: readonly string[]) => Object.fromEntries(names.map((name) => [name, notImported?.[name] ?? 0]));
+    const { attachmentBytes = 0, changes } = dryRun;
     return (
         <ul className="list-disc pl-6 text-sm" data-testid="pm-import-extras">
             {changes !== undefined && <li>{t('jira.changesLine', { count: changes })}</li>}
             {attachmentBytes > 0 && <li>{t('jira.attachmentBytes', { size: formatBytes(attachmentBytes, locale) })}</li>}
-            {notImported && <li>{t(`${own}.notImported`, left(NOT_IMPORTED[own]))}</li>}
         </ul>
     );
 }
-
-/** What each tracker's dry run counts and leaves, as its sentence names them. */
-const NOT_IMPORTED = {
-    jira: ['worklogs', 'votes', 'comments', 'links'],
-    linear: ['initiatives', 'trashed', 'reactions', 'external', 'comments', 'links'],
-} as const;
 
 /** What the import did, its refused rows, and what may follow it. */
 function OutcomeCard({ imp }: { imp: WorkImportDto }) {

@@ -27,7 +27,11 @@ A project can be private (`Project.isPrivate`, `ProjectMember`; 8.4b): then only
 - **What everybody reads is told of no private project**: a rule or a webhook of the whole workspace does not hear it, a status report counts its items and does not name them, a link to it has no preview in Slack. An item moved out of it is told of without saying where from.
 - **What names it elsewhere** says less to whoever does not see it. A saved filter reads as naming a project that is not there, and keeps the project when it is saved again (`domain/pm/unseen-projects.ts`). A time entry says when, how long and whether it is billed. The workload counts its hours as "Other projects".
 - **A person who is not in it** but is assigned, asked, watching or was told before sees nothing of it, and nothing more is sent to them.
-- `tests/integration/pm-project-canary.test.ts` asks every read of the module, as each of them, about a project whose every record says one word.
+- **The Platform's own pages** ask the module which projects a reader may not see, through a declared hook (`src/lib/modules/pm/record-scopes.ts`), and never read its tables. A proposal of an agent is in the queue, in its counts and open to a decision only for whoever sees the project of its item, now: it moves when the item does. A run is shown only to whoever sees the project its item was in when the run started, whole or not at all, and whatever such a run proposed is hidden with it. They ask in one place, `src/app-layer/usecases/module-record-visibility.ts`; while nothing is private they add nothing to a query.
+- **An agent's run** reads every open project, and of the private ones the one it was started about, also for an Owner. Its agent remembers nothing from a run about a private project, and none of that run's text leaves for Microsoft Agent 365.
+- **A plan an agent proposes** says "A work item you cannot see, or one that is gone." for an item it relied on that its reader may not see. A drafted answer does the same.
+- **The audit log** is read by people who are not in the project, exported and streamed. So a new entry about a private project, or about anything in one, names keys and ids, and `[private]` where a name would stand (`src/app-layer/usecases/pm/audit-words.ts`; `tests/guards/pm-audit-words.test.ts` finds a write that does not ask). An entry written while the project was open keeps its names: an entry is never changed.
+- `tests/integration/pm-project-canary.test.ts` asks every read of the module and those pages of the Platform, as each of them, about a project whose every record says one word.
 
 ## Changing an item
 
@@ -48,9 +52,13 @@ Every write that changes more than one work item locks all of them first, in id 
 
 A delete takes an item and its live sub-items as one group; a restore brings back exactly that group, each row in its place. Deletes in the browser go through the undo toast.
 
+A **project** is deleted in Settings → Projects (`pm_projects.archive`), its key prefix typed. Only its own `deletedAt` is written: its items and everything else it holds are hidden by the project's, so a restore brings back all of it as it was. `GET /pm/projects/deleted` lists what the reader may restore, a private project only to those who see it. After 30 days a project is neither listed nor restored, even before the purge has come, because the purge takes a large one in several transactions.
+
+**A team** is deleted only when no project names it, a deleted one included; the refusal (409 `TEAM_HAS_PROJECTS`) names the first three it can show, counts the rest, and counts the private ones its reader may not see. A project keeps its team for life: every item holds the team's state and cycle by composite keys, and labels, rules, views and dashboards name them by id.
+
 ### The purge
 
-`pm-work-item-purge` runs nightly and removes for good what was deleted more than 30 days ago: items in batches of 500, then projects with everything in them. **A project in which somebody recorded time leaves a tombstone** (decisions 281 and 305): its row with its name and its key prefix, no team and no items (and, when it is private, its people), so that recorded hours keep their project and the key is not used again. Nothing but the time reads names it, and it cannot be restored.
+`pm-work-item-purge` runs nightly and removes for good what was deleted more than 30 days ago: items in batches of 500, then projects with everything in them. **A project in which somebody recorded time leaves a tombstone** (decisions 281 and 305): its row with its name and its key prefix, no team and no items (and, when it is private, its people), so that recorded hours keep their project and the key is not used again. So does a private project that a proposal or a run of an agent still names, because who may see those is asked of it. Nothing but the time reads names a tombstone, and it cannot be restored.
 
 ## Rich text
 

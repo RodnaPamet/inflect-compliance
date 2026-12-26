@@ -187,6 +187,8 @@ model ImportStagedEntity {
   ordinal          Int
   entityKind       ImportEntityKind
   sourceEntityId   String
+  /// The `sourceEntityId` of the row it is a sub-item of, as the check found it; NULL for none.
+  parentSourceEntityId String?
   /// ENCRYPTED (manifest): the source thing as read, its own JSON.
   payloadEncrypted String
   /// The hex SHA-256 of the payload.
@@ -223,7 +225,7 @@ model ImportedEntity {
   importedVersion   Int?
   /// The hash of what the source last held.
   contentHash       String
-  /// Set while the row it became is removed by an undo; a later import restores it.
+  /// Set while the row it became is removed by an undo; a later import makes it anew and points here to the new row.
   undoneAt          DateTime?
   createdAt         DateTime         @default(now())
   updatedAt         DateTime         @updatedAt

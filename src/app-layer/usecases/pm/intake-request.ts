@@ -263,13 +263,13 @@ export async function listIntakeRequests(ctx: RequestContext, query: ListIntakeQ
     });
 }
 
-/** New requests per visible project the caller may read (the sidebar badge); `{}` without `intake.view`. */
-export async function countPendingIntake(ctx: RequestContext): Promise<{ total: number; byProject: Record<string, number> }> {
+/** New requests per visible project the caller may read, or of one project (its page's link, f5); `{}` without `intake.view`. */
+export async function countPendingIntake(ctx: RequestContext, query: { projectId?: string } = {}): Promise<{ total: number; byProject: Record<string, number> }> {
     if (!mayReadIntake(ctx)) return { total: 0, byProject: {} };
     return runInPmReadContext(ctx, async (db) => {
-        const rows = await IntakeRepository.countPendingByProject(db, ctx, await visibleProjects(ctx, db));
-        const byProject = Object.fromEntries(rows.map((r) => [r.projectId, r._count._all]));
-        return { total: rows.reduce((n, r) => n + r._count._all, 0), byProject };
+        const rows = await IntakeRepository.countPendingByProject(db, ctx, await visibleProjects(ctx, db), query.projectId ? [query.projectId] : undefined);
+        const byProject = Object.fromEntries(rows.map((r) => [r.projectId, r.count]));
+        return { total: rows.reduce((n, r) => n + r.count, 0), byProject };
     });
 }
 

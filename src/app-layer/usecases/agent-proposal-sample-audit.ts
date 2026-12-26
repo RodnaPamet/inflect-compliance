@@ -45,10 +45,11 @@
  * for the enforcement.
  */
 import { z } from 'zod';
-import { AgentSampleAuditOutcome } from '@prisma/client';
+import { AgentSampleAuditOutcome, type Prisma } from '@prisma/client';
 
-import { runInTenantContext } from '@/lib/db/rls-middleware';
+import { runInTenantContext, type PrismaTx } from '@/lib/db/rls-middleware';
 import { assertCanRead, assertCanWrite } from '@/app-layer/policies/common';
+import { withoutClosedProposals } from '@/app-layer/usecases/module-record-visibility';
 import { badRequest, forbidden, notFound } from '@/lib/errors/types';
 import { appendAuditEntry } from '@/lib/audit';
 import {
@@ -105,6 +106,16 @@ const RecordOutcomeSchema = z.object({
 
 export type RecordSampleAuditOutcomeInput = z.infer<typeof RecordOutcomeSchema>;
 
+/**
+ * The audits a reader is shown: not one of a proposal about records its module has
+ * closed to them (`./module-record-visibility.ts`), which they could not open, so
+ * could not judge. It waits for somebody who can.
+ */
+async function ofShownProposals(db: PrismaTx, ctx: RequestContext): Promise<Prisma.AgentProposalSampleAuditWhereInput> {
+    const shown = await withoutClosedProposals(db, ctx);
+    return shown.AND ? { proposal: shown } : {};
+}
+
 /** The reviewer's queue — open sample audits for this tenant, oldest first. */
 export async function listAgentProposalSampleAudits(
     ctx: RequestContext,
@@ -112,11 +123,12 @@ export async function listAgentProposalSampleAudits(
 ) {
     assertCanRead(ctx);
     const take = Math.min(opts.take ?? 50, 200);
-    return runInTenantContext(ctx, (db) =>
+    return runInTenantContext(ctx, async (db) =>
         db.agentProposalSampleAudit.findMany({
             where: {
                 tenantId: ctx.tenantId,
                 ...(opts.open === false ? {} : { outcome: 'PENDING' }),
+                ...(await ofShownProposals(db, ctx)),
             },
             // Oldest first — the opposite of every other queue in the product,
             // and deliberate. A sample audit that is never answered is the
@@ -185,11 +197,12 @@ export async function listSampleAuditsForReview(
 ): Promise<SampleAuditReviewRow[]> {
     assertCanRead(ctx);
     const take = Math.min(opts.take ?? 50, 200);
-    const rows = await runInTenantContext(ctx, (db) =>
+    const rows = await runInTenantContext(ctx, async (db) =>
         db.agentProposalSampleAudit.findMany({
             where: {
                 tenantId: ctx.tenantId,
                 ...(opts.open === false ? {} : { outcome: 'PENDING' }),
+                ...(await ofShownProposals(db, ctx)),
             },
             // Oldest first, as the plain read is, and for its reason: an audit
             // nobody ever answers is the failure mode this surface exists to
@@ -345,9 +358,9 @@ export async function recordSampleAuditOutcome(
     }
     const parsed = RecordOutcomeSchema.parse(input);
 
-    const audit = await runInTenantContext(ctx, (db) =>
+    const audit = await runInTenantContext(ctx, async (db) =>
         db.agentProposalSampleAudit.findFirst({
-            where: { id, tenantId: ctx.tenantId },
+            where: { id, tenantId: ctx.tenantId, ...(await ofShownProposals(db, ctx)) },
             select: {
                 id: true,
                 outcome: true,

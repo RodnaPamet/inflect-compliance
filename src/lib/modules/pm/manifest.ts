@@ -153,6 +153,7 @@ export const PM_MANIFEST: GrantedModuleManifest = {
         'pm/projects',
         'pm/projects/[projectId]',
         'pm/projects/[projectId]/archive',
+        'pm/projects/deleted',
         'pm/projects/[projectId]/billable-default',
         'pm/projects/[projectId]/billable-rates',
         'pm/projects/[projectId]/checklists',

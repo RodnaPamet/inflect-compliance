@@ -223,6 +223,7 @@ function ProjectIntakeCard({
                                                     value={`${origin}${publicIntakeFormPath(f.publicId)}`}
                                                     label={t('copyLinkNamed', { name: f.name })}
                                                     successMessage={t('linkCopied')}
+                                                    className="pointer-coarse:size-11"
                                                 />
                                             )}
                                             {!f.archived && (
