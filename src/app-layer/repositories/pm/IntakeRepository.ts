@@ -8,7 +8,7 @@
  * do. The status claim of a triage write is the `WHERE` of one `updateMany`,
  * never a read then a write.
  */
-import type { IntakeChannel, IntakeDeclineReason, IntakeFormAccess, IntakeRequestStatus, IntakeSenderCheck, Prisma } from '@prisma/client';
+import { Prisma, type IntakeChannel, type IntakeDeclineReason, type IntakeFormAccess, type IntakeRequestStatus, type IntakeSenderCheck } from '@prisma/client';
 
 import { projectRowVisibilityWhere, type ProjectVisibility } from '@/app-layer/policies/pm/project-visibility';
 import type { RequestContext } from '@/app-layer/types';
@@ -519,19 +519,25 @@ export class IntakeRepository {
         return r.count;
     }
 
-    /** The new requests per project, for Settings. */
-    static async countPendingByProject(db: PrismaTx, ctx: Ctx, v: ProjectVisibility, projectIds?: readonly string[]) {
-        return db.intakeRequest.groupBy({
-            by: ['projectId'],
-            where: {
-                tenantId: ctx.tenantId,
-                status: 'PENDING',
-                ...(projectIds ? { projectId: { in: [...projectIds] } } : {}),
-                AND: [intakeVisibilityWhere(v)],
-            },
-            orderBy: { projectId: 'asc' },
-            take: PROJECT_INTAKE_TAKE,
-            _count: { _all: true },
-        });
+    /**
+     * The new requests per project, for Settings and a project's page. In SQL, with
+     * the status as a literal: only so does the partial index `IntakeRequest_waiting`
+     * answer, and an accepted request, which is kept for good, costs nothing (f5).
+     */
+    static async countPendingByProject(db: PrismaTx, ctx: Ctx, v: ProjectVisibility, projectIds?: readonly string[]): Promise<Array<{ projectId: string; count: number }>> {
+        const seen = v.kind === 'ALL' ? projectIds : projectIds ? projectIds.filter((id) => v.projectIds.includes(id)) : v.projectIds;
+        if (seen?.length === 0) return [];
+        const among = seen ? Prisma.sql`AND r."projectId" = ANY(${[...seen]}::text[])` : Prisma.empty;
+        const rows = await db.$queryRaw<Array<{ projectId: string; count: number }>>(Prisma.sql`
+            SELECT r."projectId", count(*)::int AS "count"
+              FROM "pm"."IntakeRequest" r
+              JOIN "pm"."Project" p ON p."id" = r."projectId" AND p."tenantId" = r."tenantId"
+             WHERE r."tenantId" = ${ctx.tenantId}
+               AND r."status" = 'PENDING' ${among}
+               AND p."deletedAt" IS NULL
+             GROUP BY r."projectId"
+             ORDER BY r."projectId"
+             LIMIT ${PROJECT_INTAKE_TAKE}`);
+        return rows.map((r) => ({ projectId: r.projectId, count: Number(r.count) }));
     }
 }
