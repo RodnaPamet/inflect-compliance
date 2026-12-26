@@ -216,8 +216,8 @@ function runners(s, w, api, slug) {
         'list-q': get(`/work-items?q=${encodeURIComponent(SEARCH_QUERY)}&order=manual&limit=50`, items),
         'board-column': get(`/work-items?projectId=${w.big.id}&stateId=${w.todoId}&order=manual&limit=50`, items),
         'board-load': page(`/projects/${w.big.keyPrefix}`, w.boardStateIds.map((id) => `/work-items?projectId=${w.big.id}&stateId=${id}&order=manual&limit=50`)),
-        search: get(`/search?q=${encodeURIComponent(SEARCH_QUERY)}&limit=20`, answered('the search')),
-        'search-files': get(`/search/files?q=${encodeURIComponent(FILE_QUERY)}&limit=20`, answered('the file search')),
+        search: get(`/search?q=${encodeURIComponent(SEARCH_QUERY)}&limit=20`, some('hits', 'the search')),
+        'search-files': get(`/search/files?q=${encodeURIComponent(FILE_QUERY)}&limit=20`, some('hits', 'the file search (is PM_FILES=1?)')),
         detail: get(`/work-items/${w.items[10].id}`, (b) => (b?.id === w.items[10].id ? null : 'the detail answered another item')),
         'detail-sheet': () => together([`/work-items/${w.items[10].id}`, `/work-items/${w.items[10].id}/comments`, `/work-items/${w.items[10].id}/activity`, `/work-items?parentId=${w.items[10].id}&order=manual&limit=100`, `/projects/${p}/custom-fields`].map(api)),
         'my-work': page('', ['agentAsks=me&order=asked', 'reviewerId=me', 'assigneeId=me', 'waitingOnId=me', 'createdById=me', 'watching=me', 'assigneeId=me&due=soon'].map((q) => `/work-items?${q.replace('Id=me', `Id=${q.startsWith('assignee') || q.startsWith('created') ? s.userId : 'me'}`)}&stateCategory=${OPEN}&limit=50`)),
@@ -236,8 +236,8 @@ function runners(s, w, api, slug) {
         inbox: get('/inbox?view=all', items),
         'inbox-count': get('/inbox/unread-count', answered('the count')),
         'automation-log': get('/automation-executions?limit=50', items),
-        'webhook-log': get(`/webhooks/${w.webhookId}/deliveries`, answered('the delivery log')),
-        'intake-queue': get('/intake/requests', answered('the queue')),
+        'webhook-log': get(`/webhooks/${w.webhookId}/deliveries`, some('items', 'the delivery log')),
+        'intake-queue': get('/intake/requests', some('items', 'the queue')),
         'stream-connect': async () => {
             const started = performance.now();
             const stream = await openStream(s, api('/change-notices'));
