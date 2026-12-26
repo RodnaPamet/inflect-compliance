@@ -15,8 +15,8 @@
  * authoring surface is the tenant section, for holders of
  * `admin.agent_skill_review`.
  */
-import { loadSkillCorpus, MAX_CATALOG_BYTES } from '@/lib/agentic/flue/skills';
-import { workflowCatalogs, type TenantCatalogueEntry } from '@/lib/agentic/flue/skills/resolve';
+import { MAX_CATALOG_BYTES } from '@/lib/agentic/flue/skills';
+import { shippedCorpus, workflowCatalogs, type TenantCatalogueEntry } from '@/lib/agentic/flue/skills/resolve';
 import { listWorkflowDefinitions } from '@/lib/agentic/workflow-registry';
 import type { RequestContext } from '@/app-layer/types';
 import {
@@ -70,12 +70,13 @@ export interface AgentSkillsPayload {
 }
 
 /**
- * The repository corpus, and — when given — the catalogue lines of the
- * tenant's skills in service, which the per-workflow figure then counts.
+ * The repository corpus with the skills of the modules held and, when given,
+ * the catalogue lines of the tenant's skills in service, which the per-workflow
+ * figure then counts.
  */
-export function listAgentSkills(_ctx: RequestContext, tenantSkills: readonly TenantCatalogueEntry[] = []): AgentSkillsPayload {
+export function listAgentSkills(ctx: RequestContext, tenantSkills: readonly TenantCatalogueEntry[] = []): AgentSkillsPayload {
     const defs = listWorkflowDefinitions();
-    const { skills, refused } = loadSkillCorpus();
+    const { skills, refused } = shippedCorpus(ctx.heldModules);
     const declaring = (name: string) => defs.filter((d) => (d.skills ?? []).includes(name)).map((d) => d.key).sort();
     return {
         skills: skills.map((s) => ({
