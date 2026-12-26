@@ -156,10 +156,10 @@ function usePeople(path: string | null) {
     return { members, byId, error, isLoading };
 }
 
-/** A member's display name: the name, else the email, never a ciphertext envelope. */
+/** A member's display name: the name, else the email, never a ciphertext envelope. A guest is answered no email (8.4f), so whoever has no name has none here. */
 export function memberLabel(member: Pick<Member, 'name' | 'email'> | undefined): string | null {
     if (!member) return null;
     const name = member.name?.trim();
     if (name && !/^v[12]:/.test(name)) return name;
-    return /^v[12]:/.test(member.email) ? null : member.email;
+    return member.email === '' || /^v[12]:/.test(member.email) ? null : member.email;
 }
