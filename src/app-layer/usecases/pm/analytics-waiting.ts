@@ -4,7 +4,7 @@
  * 317, 329, 330, 332 and 335 to 337).
  *
  *   - **The record and the review rows are the source**: a field wait is a
- *     run of an item's recorded rows naming one person in waiting on; a
+ *     run of an item's recorded rows naming one person, or one firm (8.4h), in waiting on; a
  *     review wait is a reviewer's time asked on an open step (decision 317).
  *     Both count only while the item is live and its recorded project is in
  *     the scope and visible (decision 315), as elapsed working time on the
@@ -32,6 +32,7 @@ import { WorkingTimeMeter } from '@/app-layer/domain/pm/analytics/elapsed';
 import { fieldWaits, reviewWaits, waitingFigures, type PartyWaits } from '@/app-layer/domain/pm/analytics/waiting';
 import { formatKey } from '@/app-layer/domain/pm/work-item-key';
 import { assertCanViewAnalytics, mayReadAnalyticsPeople, mayReadWaitingAsPerson } from '@/app-layer/policies/pm/analytics';
+import { FirmRepository } from '@/app-layer/repositories/pm/FirmRepository';
 import { PmMemberRepository } from '@/app-layer/repositories/pm/PmMemberRepository';
 import { ReviewRepository } from '@/app-layer/repositories/pm/ReviewRepository';
 import { WorkItemTransitionRepository } from '@/app-layer/repositories/pm/WorkItemTransitionRepository';
@@ -46,6 +47,7 @@ import {
     type WaitingResponse,
 } from '@/lib/pm/analytics/types';
 import { runInPmReadContext } from '@/lib/pm/db-context';
+import { firmKey, firmOfKey } from '@/lib/pm/firms/firm';
 
 import { resolveScope, tooLarge, type AnalyticsQuery } from './analytics';
 import { assertMayFilterByGoals } from './work-item';
@@ -96,13 +98,16 @@ export async function getTimeWaiting(ctx: RequestContext, query: AnalyticsQuery,
 
         // The parties: members by id (any status), every removed member as one row.
         // Without the people key the other parties are never named, so they are never looked up: an unread id stays its own key.
-        const members = await PmMemberRepository.partiesOf(db, ctx, everyone ? [ctx.userId, ...waits.map((w) => w.userId)] : [ctx.userId]);
-        const partyOf = (userId: string) => (!everyone && userId !== ctx.userId ? userId : members.has(userId) ? userId : FORMER);
+        const members = await PmMemberRepository.partiesOf(db, ctx, everyone ? [ctx.userId, ...waits.map((w) => w.party)] : [ctx.userId]);
+        // Firms that items waited on (8.4h) are parties beside the people; a retired one keeps its name and its past.
+        const firms = everyone ? await FirmRepository.namesOf(db, ctx, waits.flatMap((w) => firmOfKey(w.party) ?? [])) : new Map<string, string>();
+        const firmOf = everyone ? await FirmRepository.firmNamesOfPeople(db, ctx, [...members.keys()]) : new Map<string, string>();
+        const partyOf = (party: string) => ((!everyone && party !== ctx.userId) || firmOfKey(party) !== null || members.has(party) ? party : FORMER);
         const figures = waitingFigures(waits, read.segments, { start: s.start.getTime(), asOf: R }, meterFor, partyOf);
 
         // The rows shown, and their waiting-now items (keys and titles came with the record's statement).
         const shown: Array<[string, PartyWaits]> = [];
-        if (everyone) shown.push(...[...figures.parties].filter(([k]) => k === FORMER || members.has(k)));
+        if (everyone) shown.push(...[...figures.parties].filter(([k]) => k === FORMER || members.has(k) || firms.has(firmOfKey(k) ?? '')));
         else shown.push([ctx.userId, figures.parties.get(ctx.userId) ?? ZERO]);
         if (!shown.some(([k]) => k === ctx.userId)) shown.push([ctx.userId, ZERO]);
         let budget = WAITING_NOW_LISTED_TOTAL;
@@ -117,7 +122,10 @@ export async function getTimeWaiting(ctx: RequestContext, query: AnalyticsQuery,
 
         const rowOf = (k: string, p: PartyWaits): WaitingPartyRow => {
             const m = members.get(k);
-            const party: WaitingParty = k === FORMER || !m ? { kind: 'former' } : { kind: 'member', userId: k, name: m.name, active: m.active };
+            const firmId = firmOfKey(k);
+            const from = firmOf.get(k);
+            const party: WaitingParty =
+                firmId !== null ? { kind: 'firm', firmId, name: firms.get(firmId)! } : k === FORMER || !m ? { kind: 'former' } : { kind: 'member', userId: k, name: m.name, active: m.active, ...(from ? { firm: from } : {}) };
             return {
                 party,
                 waited: p.waited,
@@ -132,7 +140,7 @@ export async function getTimeWaiting(ctx: RequestContext, query: AnalyticsQuery,
             };
         };
         const byName = (a: WaitingPartyRow, b: WaitingPartyRow) => {
-            const n = (r: WaitingPartyRow) => (r.party.kind === 'member' ? (r.party.name ?? '') : '\uffff');
+            const n = (r: WaitingPartyRow) => (r.party.kind === 'former' ? '\uffff' : (r.party.name ?? ''));
             return n(a) < n(b) ? -1 : n(a) > n(b) ? 1 : 0;
         };
         return {

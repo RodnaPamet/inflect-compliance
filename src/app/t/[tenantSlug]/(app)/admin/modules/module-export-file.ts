@@ -201,6 +201,7 @@ export const EXPORT_PHASE_BADGE: Readonly<Record<CommercialPhase, StatusBadgeVar
 export const EXPORT_KIND_LABEL_KEY: Readonly<Record<string, string>> = {
     accounts: 'accounts',
     people: 'people',
+    firms: 'firms',
     'account-people': 'accountPeople',
     leads: 'leads',
     deals: 'deals',

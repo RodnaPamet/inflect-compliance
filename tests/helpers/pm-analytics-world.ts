@@ -36,6 +36,8 @@ export interface PlantedRow {
     cycleId?: string | null;
     points?: number | null;
     waitingOn?: string | null;
+    /** A firm in a person's place (8.4h). */
+    waitingOnFirm?: string;
     /** The due date after the change (7.0). A row that gives none is from before the dates were kept. */
     due?: string | null;
     /** The row of a change of dates alone. */
@@ -131,6 +133,7 @@ export class PmAnalyticsWorld {
                     fromStateCategory: previous,
                     cycleId: r.cycleId ?? null,
                     waitingOnUserId: r.waitingOn ?? null,
+                    waitingOnFirmId: r.waitingOnFirm ?? null,
                     deleted: r.deleted ?? false,
                     estimatePoints: r.points ?? null,
                     ...(r.due === undefined ? {} : { datesRecorded: true, dueDate: dateOf(r.due), fromDueDate: dateOf(previousDue), datesOnly: r.datesOnly ?? false }),
