@@ -47,15 +47,12 @@ import * as shapes from '@/lib/pm/export/shapes';
 export const DOCUMENT_BYTES = 8 * 1024 * 1024;
 
 /**
- * The projects in an export: every live one, archived ones too.
- *
- * Private projects come with 8.4b, and this function is what must learn of them.
- * Question 36 of the plan (who sees a private project besides its people) is not
- * answered; the recommended answer is the module's Owners and nobody else. Both doors
- * serve only them: the module's own asks `pm.export`, and the Platform's asks for the
- * workspace's OWNER, who is always the module's (`resolvePmRole`). So an export holds
- * private projects too, unless the question is answered otherwise: then this is where
- * `scope.userId`, the person it is read for, is asked about.
+ * The projects in an export: every live one, archived and private ones too, each
+ * private one with its people. Both doors serve only those who see every private
+ * project (8.4b, `PRIVATE_PROJECT_ROLES` of the visibility policy): the module's own
+ * asks `pm.export`, and the Platform's asks for the workspace's OWNER, who is always the
+ * module's (`resolvePmRole`). Were question 36 of the plan answered "nobody but its
+ * people", this is where `scope.userId`, the person it is read for, is asked about.
  */
 export function exportedProject(_scope: ModuleExportScope): Prisma.ProjectWhereInput {
     return projectRowVisibilityWhere({ kind: 'ALL' }, { includeArchived: true });
