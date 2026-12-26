@@ -43,7 +43,7 @@ metadata:
   sourceRef: original guidance; cites ISO/IEC 27001:2022 A.5.18 by identifier only
   version: '1'
   requiredInput: campaignId, subjectRef  # optional: camelCase input names
-  output: proposal                       # optional: proposal or report
+  output: proposal                       # optional: proposal or report (answer: a module's question, below)
   controls: A.5.18, CC6.3                # optional: control identifiers only
   evaluation: evaluation-set.json        # optional: a file in this directory
   tools: list_controls, propose_finding  # optional: tool names the skill expects
@@ -109,7 +109,8 @@ gate runs it again over the stored answers, as it does the phrases, so a stricte
 check closes a skill whose record no longer passes. A set that names a check nobody
 has, or another module's, is `MALFORMED`. Where the check finds a proposal in the
 answer, the content guard of the review queue reads it too: one it would quarantine
-is a fault, and `npm run skills:evaluate` prints how many there were.
+is a fault, and `npm run skills:evaluate` prints how many there were. A module's
+question is its own check, and each of its cases must name it.
 
 Every set covers four kinds of case:
 
@@ -204,6 +205,15 @@ copies each module's directory (`src/lib/modules/agent-skills.ts`).
 - **First the reader, then the user.** A container that does not have a skill yet
   refuses a run that names it. That is safe, and it is seen for as long as two
   releases run side by side.
+
+### A question is a document of the same kind
+
+The fixed text of a question a module may put to a model stands in the module's
+directory too, as a document with `output: answer` and no `tools`. The loader, the
+scan, the hash, the evaluation, its workflow and the gate are the same. It is not a
+skill: no list or picker shows it, no profile may name it, no run can mount it, and no
+tenant skill may take its name. [module-questions.md](module-questions.md) says how one
+is added.
 
 ### A proposing tool behind a skill
 
