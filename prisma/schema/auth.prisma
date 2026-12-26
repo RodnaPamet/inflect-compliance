@@ -740,6 +740,8 @@ model Tenant {
   // 8.4e: roadmaps and pages shown to anyone with a link.
   pmPublicLinks             PublicLink[]
   pmPublicLinkSettings      TenantPublicLinkSettings?
+  pmGuestSettings           TenantGuestSettings?
+  pmProjectGuestInvites     ProjectGuestInvite[]
   pmDelegateSessions        DelegateSession[]
   pmKnowledgeSources        KnowledgeSource[]
   pmDelegateEntries         DelegateEntry[]
@@ -3002,6 +3004,9 @@ model TenantInvite {
   /// after they accept, whoever sent the invitation in force. Written only by
   /// the SCIM writers in `tenant-invites.ts`.
   scimProvisionedAt    DateTime?
+  /// The projects of the Islestone module a guest's invitation opens (8.4g). Set only
+  /// beside `role` PROJECT_GUEST, which only `writeProjectGuestInviteInTx` writes.
+  pmGuestProjects      ProjectGuestInvite[]
 
   @@unique([tenantId, email])
   /// #6042 — the composite target of `ExternalAuditorGrant.inviteId`, so a

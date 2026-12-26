@@ -109,7 +109,8 @@ export function NewWorkItemModal({
     const config = useWorkConfig();
     const mutations = useWorkItemMutations();
     const refusalText = useRefusalText();
-    const liveProjects = useMemo(() => config.projects.filter((p) => !p.archived), [config]);
+    // A guest's projects may be of several levels: only those where they may create (8.4g).
+    const liveProjects = useMemo(() => config.projects.filter((p) => !p.archived && p.offers?.create !== false), [config]);
 
     const blank = useMemo<FormState>(() => {
         // The first open project, a real one before the sample (8.2).
