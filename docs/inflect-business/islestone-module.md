@@ -6261,7 +6261,7 @@ What this repository already holds for each, from the research:
 | 8.3 SSO, SCIM, Entra, organizations | High | Already here; nothing to build for the module beyond module roles in group mappings, if wanted. |
 | 8.4 Sharing and guests | Low | The module GUEST and a confined inflect role (decision 820), public read-only roadmap links. |
 | 8.5 Reach | Low | Module work; Bulgarian is already here. |
-| 8.6 Documentation | High | This repository's help and developer sites; the module's guides under `docs/user/guide/…` and its manifests. |
+| 8.6 Documentation | High | This repository's help and developer sites; the module's guides under `docs/user/guide/…` and its manifests. **Built (8.6a, the guides, the decision records and `PROVENANCE.md` in the repository; below).** |
 | 9 Launch | — | The module's general availability: the release flag removed (a reviewed change to `tenant-modules.ts`, D14) |
 
 As built (6.2a, the read tools; Islestone's ADR 0003 section 4: an agent's authority only
@@ -6975,6 +6975,40 @@ As built (7.8b, the tool that drafts an answer), 2026-12-26:
   tools; `docs/pm-external-agents.md` says how it is used.
 - **No table, column, index, migration or permission key**, and no other tool's name, description or
   input changed.
+
+As built (8.6a, the module's documents), 2026-12-26:
+
+- **What came.** `docs/pm/` holds 22 guides, the 22 decision records (`adr/0001` to `0022`, decision 835)
+  and an index, [`docs/pm/README.md`](../pm/README.md). `PROVENANCE.md` at the root names what the module
+  took from others (decision 829). They come together, and not with the area that needs each as decision
+  835 had it: the areas shipped first.
+- **The records are history** and keep their numbers and text. Each has a head: which document it was, what
+  it is worth here (holds, replaced, changed by a decision named), and what no longer applies. Text that
+  was left out is marked where it stood. 0006, the vocabulary, is the one that goes on growing: its
+  amendment holds the rules changed here and the words added since, and a new word is added there first.
+- **The guides say what this code does**: routes, tables, columns, limits, jobs, settings and permission
+  keys are this module's. Fifteen were written again; seven (scheduling, goals, workload, time tracking,
+  calendar sync, API, webhooks) keep much of Islestone's text, corrected claim by claim. What Islestone
+  planned or did otherwise is not in them.
+- **What stayed in the archive.** Fifteen documents about Islestone's own platform (deployment, encryption,
+  tenant isolation, rate limits and so on): the index names what to read here instead of each. Its working
+  log, plan, porting maps, implementation notes and research notes: they say how that product was built,
+  by whom and on what machines, and this repository is public.
+- **A citation in the code can be followed** without touching the comments: the index has a table from "ADR
+  0009", "Islestone's docs/electrical.md" or "owner decision 612" to the place to read.
+- **Left out of 0001:** its first, second and fourth decisions, which concern Islestone's own copy of this
+  repository's code. The record says so where they stood.
+- **Licences.** `NOTICE` gained tldraw, PDF.js and `combine-errors` (which declares no licence and ships the
+  MIT text). tldraw asks for a copy of its licence with every distribution, and the packages carry only a
+  link, which now leads to a later version's text. The text of 3.15.6 is therefore served beside its
+  assets, at `public/vendor/tldraw/3.15.6/LICENSE-3.15.6.md`, one file more that the sweep for control
+  characters leaves out.
+- **Checked by machine:** `npm run docs:lint` now follows every link and heading in `docs/pm/` and
+  `PROVENANCE.md`, and every path of this repository that a guide names. Like the rest of that script it
+  advises and does not fail the build.
+- **No code of the product changed**, no migration, route, permission key or text of the interface.
+- **Not on the documentation sites.** They publish what `site/*/manifest.json` lists. Help for people who
+  use the module (`docs/user/guide/…`) is a part of its own.
 
 As built (6.3b, the delegate where people work):
 
