@@ -37,6 +37,7 @@ import type { WorkflowStateCategory } from '@prisma/client';
 import { REVIEW_LIMITS, reviewHoldsDone, type DoneCheckRound, type ReviewHold } from '@/app-layer/domain/pm/review-steps';
 import { formatKey } from '@/app-layer/domain/pm/work-item-key';
 import { logEvent } from '@/app-layer/events/audit';
+import { seesProject, visibleProjects } from '@/app-layer/policies/pm/project-visibility';
 import { assertCanManageWorkConfig, assertCanReadWorkConfig } from '@/app-layer/policies/pm/work-config';
 import { PmMemberRepository } from '@/app-layer/repositories/pm/PmMemberRepository';
 import { RecipientListRepository } from '@/app-layer/repositories/pm/RecipientListRepository';
@@ -239,7 +240,8 @@ export async function assertReviewAllowsDone(db: PrismaTx, ctx: RequestContext, 
  * A state's delete that moves its items into a Done state: refused while any
  * of them, deleted ones included (a restore would bring one back into the
  * target), is held by its review. The admin names another target, or finishes
- * the reviews first.
+ * the reviews first. Items of a project they do not see hold it too, and are
+ * counted and not named (8.4b).
  */
 export async function assertReviewAllowsDoneInState(
     db: PrismaTx,
@@ -253,9 +255,14 @@ export async function assertReviewAllowsDoneInState(
     const holds = await holdsOf(db, ctx, items.map((i) => i.id));
     const held = items.filter((i) => holds.has(i.id));
     if (held.length === 0) return;
-    const keys = held.slice(0, 5).map((i) => formatKey(i.project.keyPrefix, i.number));
+    const v = await visibleProjects(ctx, db);
+    const shown = held.filter((i) => seesProject(v, i.projectId));
+    const keys = shown.slice(0, 5).map((i) => formatKey(i.project.keyPrefix, i.number));
     const named = `${keys.join(', ')}${held.length > keys.length ? ', …' : ''}`;
-    const details = { reason: 'REVIEW_INCOMPLETE', itemCount: held.length, workItemIds: held.slice(0, 50).map((i) => i.id) };
+    const details = { reason: 'REVIEW_INCOMPLETE', itemCount: held.length, workItemIds: shown.slice(0, 50).map((i) => i.id) };
+    if (shown.length === 0) {
+        throw new ConflictError('Work items in this state, of projects you do not see, cannot move to Done until their reviews are complete. Move the items to another state.', details);
+    }
     if (held.length === 1) {
         throw new ConflictError(`A work item in this state cannot move to Done until its review is complete (${named}). Move the items to another state.`, details);
     }
