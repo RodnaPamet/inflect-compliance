@@ -2184,7 +2184,7 @@ export async function emailOpenedRequests(ctx: RequestContext, requestIds: reado
                     tenantId: ctx.tenantId,
                     userId: { in: people },
                     status: 'ACTIVE',
-                    role: { not: 'EXTERNAL_AUDITOR' },
+                    role: { notIn: ['EXTERNAL_AUDITOR', 'PROJECT_GUEST'] },
                 },
                 select: { userId: true, role: true, user: { select: { email: true, name: true } } },
                 take: people.length,

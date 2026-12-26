@@ -72,8 +72,6 @@ describeFn('who can see a project', () => {
     beforeAll(async () => {
         await w.open();
         for (const key of ['lena', 'mia', 'gone']) await w.addMember(key, 'EDITOR', key);
-        // Written past the usecase, which gives nobody GUEST before Islestone's 8.4 (decision 820).
-        await prisma.tenantModuleRole.create({ data: { tenantId: w.tenantId, userId: w.users.guest!, module: 'PM', role: 'GUEST' } });
         await prisma.tenantMembership.updateMany({ where: { tenantId: w.tenantId, userId: w.users.gone! }, data: { status: 'DEACTIVATED' } });
         owner = w.as('owner');
         system = await buildTenantSystemJobContext({ tenantId: w.tenantId, tenantSlug: w.tenantId, job: 'pm-project-access-test', discriminator: 'x' });
