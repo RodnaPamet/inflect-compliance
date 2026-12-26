@@ -19,6 +19,7 @@ import { useTranslations } from 'next-intl';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 
+import { useIsGuest } from '@/components/guest/guest-view';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import { ProjectName } from '@/components/pm/projects/access/PrivateMark';
 import { Button } from '@/components/ui/button';
@@ -47,6 +48,7 @@ export function StatusReportView({ reportId, project, canWrite, back }: { report
     // message keys reads a file with two namespaces only while each has one name: hence `ReportAbout`'s own file.
     const tm = useTranslations('modules');
     const toast = useToast();
+    const guest = useIsGuest();
     const router = useRouter();
     const tenantHref = useTenantHref();
     const { report, error, missing, pdfUrl, refusalOf, ...writes } = useStatusReport(reportId);
@@ -178,9 +180,11 @@ export function StatusReportView({ reportId, project, canWrite, back }: { report
                     <Button variant="ghost" text={t('draft.discard')} onClick={() => setAsking('discard')} />
                 ) : report.filedAt ? (
                     <>
-                        <a href={pdfUrl} download className={buttonVariants({ variant: 'secondary' })} id="pm-status-report-pdf">
-                            {t('report.pdf')}
-                        </a>
+                        {!guest && (
+                            <a href={pdfUrl} download className={buttonVariants({ variant: 'secondary' })} id="pm-status-report-pdf">
+                                {t('report.pdf')}
+                            </a>
+                        )}
                         {canWrite && !report.correction && <Button variant="secondary" text={t('report.correct')} onClick={() => setAsking('correct')} />}
                     </>
                 ) : undefined,

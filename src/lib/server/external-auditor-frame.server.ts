@@ -13,9 +13,10 @@
  * their own frame at `src/app/t/[tenantSlug]/client/`: `appFrameRefusalHome`
  * names the home each confined role is sent to.
  *
- * A project's guest (module map, 8.4f) has no frame of their own yet: this one is
- * theirs for the module's listed pages (`projectGuestPageAccess`), and for nothing
- * else.
+ * A project's guest (module map, 8.4f) opens the module's listed pages
+ * (`projectGuestPageAccess`), which stand under `(app)` as everybody's do, and nothing
+ * else of it. What is drawn round them is a frame of the guest's own (`GuestFrame`,
+ * 8.4g), so the layout asks {@link isGuestViewer} before it draws the product's.
  *
  * A BACKSTOP. The edge refuses the role first, on every request, client
  * navigations included (a layout does not re-run on one); this catches a claim
@@ -44,6 +45,11 @@ async function membershipRoleIn(viewer: AppFrameViewer): Promise<string | null> 
         // Not a member: the tenant layout above has already refused them.
         return null;
     }
+}
+
+/** Whether the viewer is a guest of a project here: their frame is `GuestFrame`, on every page they may open. */
+export async function isGuestViewer(viewer: AppFrameViewer): Promise<boolean> {
+    return (await membershipRoleIn(viewer)) === 'PROJECT_GUEST';
 }
 
 /** Is `pathname` one of THIS tenant's MFA pages? A missing path is not. */
