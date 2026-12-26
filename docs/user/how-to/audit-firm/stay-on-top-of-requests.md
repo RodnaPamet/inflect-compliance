@@ -32,7 +32,7 @@ Keep track of what each client still owes you and what is waiting for your decis
 - On a wide screen it is a column beside the list, which you can fold away; it stays folded the next time. On a narrower screen it is a line of counts above the list. Click it to open it in full.
 - {{ui:myDay.group.overdue}}, {{ui:myDay.group.dueToday}} and the requests due in the next seven days are those still with the client, open or returned. Each one says how many working days are left, or how many it is late. Working days are Monday to Friday, less Bulgarian public holidays.
 - {{ui:myDay.group.toDecide}} lists the submitted requests you ask, so that you can accept or return them. See [Review the client's answers](review-client-answers.md).
-- "Today" is your own day, in the time zone {{ui:myDay.title}} names at its foot.
+- "Today" is your own day, in the time zone {{ui:myDay.title}} names at its foot. To change it, open the **{{ui:notifications.title}}** page and choose another under **{{ui:notifications.taskReminders.timeZone}}**.
 
 ## Read the dashboards
 

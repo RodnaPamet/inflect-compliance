@@ -23,6 +23,10 @@ export function siteConfig(name, { description, social = [], sidebarEnd = [] }) 
     // The same reads the stager makes, so a folder entry expands to the same
     // pages here and a section label prints the same app label.
     const io = repoIo();
+    // English is the root language, so every English address stays as it is and
+    // a translation lives under its own segment (/bg/).
+    const translations = Object.entries(site.translations);
+    const inEach = (field) => Object.fromEntries(translations.map(([, t]) => [t.lang, t[field]]));
     return defineConfig({
         site: ORIGIN,
         base: site.base,
@@ -33,12 +37,22 @@ export function siteConfig(name, { description, social = [], sidebarEnd = [] }) 
         vite: { css: { postcss: {} } },
         integrations: [
             starlight({
-                title: site.title,
+                title: translations.length ? { en: site.title, ...inEach('title') } : site.title,
+                ...(translations.length && {
+                    defaultLocale: 'root',
+                    locales: {
+                        root: { label: 'English', lang: 'en' },
+                        ...Object.fromEntries(translations.map(([segment, t]) => [segment, { label: t.label, lang: t.lang }])),
+                    },
+                    // Lists only what is translated; see the file itself.
+                    routeMiddleware: './src/translated-pages.mjs',
+                    customCss: ['./src/language-menu.css'],
+                }),
                 description,
                 social,
                 sidebar: [
-                    { label: 'Overview', link: '/' },
-                    ...sidebarFrom(manifest, io.listFolder, sidebarLabel(io), site),
+                    { label: 'Overview', translations: inEach('overview'), link: '/' },
+                    ...sidebarFrom(manifest, io.listFolder, sidebarLabel(io, site), site),
                     ...sidebarEnd,
                 ],
                 credits: false,

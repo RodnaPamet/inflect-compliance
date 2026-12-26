@@ -6,7 +6,7 @@ Your audit firm uses Infleqt Audit to ask your company for evidence: documents, 
 
 - You join only by invitation from your audit firm. There is no way to sign up on your own. See [Accept your invitation](accept-your-invitation.md).
 - Your company has its own space in Infleqt Audit. The top of every page shows your company's name, with your audit firm named beside it.
-- You always sign in with a code from an authenticator app on your phone as well as your usual sign-in. Your audit firm cannot turn this off.
+- You always confirm your usual sign-in with a second step: a code from an authenticator app on your phone, or a passkey. Your audit firm cannot turn this off.
 - What you see depends on your level, which your audit firm chooses when it invites you and can change later:
 
 | Level | What you see | What you can do |

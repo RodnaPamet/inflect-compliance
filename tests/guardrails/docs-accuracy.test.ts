@@ -67,7 +67,8 @@ const PATH_DERIVED_CLASSES: ReadonlyArray<readonly [string, DocClass]> = [
     // `authoritative` means, and there are about 190 of them to come — the
     // same one-edit-per-file conflict as the notes above. A user doc is never
     // a `living` design or a `historical` record; one that stops being true is
-    // rewritten.
+    // rewritten. Their translations (docs/user/bg/) are the same docs in
+    // another language, so the same class.
     ['docs/user/', 'authoritative'],
     // The developer site's generated reference pages: a short introduction
     // around a table the docs build generates from the code, so true by

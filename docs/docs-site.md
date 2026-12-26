@@ -94,7 +94,8 @@ route is never shown to readers. It is the only frontmatter key a doc may carry;
 any other key stops the build.
 
 **Labels are tokens.** Write `{{ui:<key>}}` wherever the guide names something
-on screen, with the key from `messages/en.json`. For example, `{{ui:nav.evidence}}`
+on screen, with the key from `messages/en.json` (a Bulgarian guide prints the
+same key from `messages/bg.json`). For example, `{{ui:nav.evidence}}`
 prints the sidebar's own name for the evidence page. When the app renames a
 label, the guide follows on the next build. The build refuses a token whose key
 does not exist, names a group of messages rather than one, or carries arguments
@@ -105,8 +106,62 @@ this one does.
 The route and the tokens are checked by the docs build, not by the guardrail
 that runs on every pull request. A renamed label is a change to the docs, and
 it must not fail an unrelated code change. The docs build runs whenever
-`messages/en.json` or `src/` changes, shows red on the pull request, and is not
-a required check.
+`messages/en.json`, `messages/bg.json` or `src/` changes, shows red on the pull
+request, and is not a required check.
+
+## The help site in Bulgarian
+
+The help site is written in English, and a section of it can also be published
+in Bulgarian. Today that is the Infleqt Audit guides, for firms and for clients.
+English is the root language, so a translation changes no English address:
+
+| | English | Bulgarian |
+| --- | --- | --- |
+| The doc | `docs/user/how-to/audit-firm/start-here.md` | `docs/user/bg/how-to/audit-firm/start-here.md` |
+| Its page | `/inflect-compliance/how-to/audit-firm/start-here/` | `/inflect-compliance/bg/how-to/audit-firm/start-here/` |
+| Labels come from | `messages/en.json` | `messages/bg.json` |
+| Landing page | `site/users/index.md` | `site/users/index.bg.md` |
+
+**To translate a section**, write each of its docs at the same path under
+`docs/user/bg/`, then give the section a Bulgarian heading in
+`site/users/manifest.json`:
+
+```json
+"translations": { "bg": { "group": "Infleqt Audit", "label": "За клиенти" } }
+```
+
+The whole section is published in both languages from then on. A translation is
+never listed by itself, and needs no classification entry, like every doc under
+`docs/user/`.
+
+**The two languages are held together** by
+`tests/guardrails/docs-site-publication.test.ts` on every pull request, and by
+the build. Each failure names the file:
+
+- a doc in a translated section with no translation;
+- a pair whose `{{ui:<key>}}` tokens are not the same set, so an English guide
+  that gains or loses a button needs its Bulgarian guide changed too;
+- a translation whose English doc was renamed or removed.
+
+They compare the tokens and not the prose: a rewritten English sentence that
+names the same labels passes, so change its translation in the same pull request.
+
+**What is not translated.** The Bulgarian sidebar, its previous and next links
+and its search hold only the Bulgarian pages. The language menu is on every page
+and opens the same page in the other language. For an English page with no
+translation it opens that page in English, under a Bulgarian notice saying it is
+not translated yet, with the Bulgarian sidebar beside it. Those pages are marked
+`noindex`, so a search engine keeps the English address.
+`site/users/src/translated-pages.mjs` does this.
+
+Starlight has no Bulgarian of its own, so the site's own words (the search box,
+the menus, the notices) are in `site/users/src/content/i18n/bg.json`. A key
+missing there shows in English.
+
+Inflect's own Help links follow the language the reader has chosen in the
+product (`src/lib/edition/help-links.ts`), and
+`tests/unit/audit-help-links.test.ts` fails when a link names no published guide
+in any language the product is shown in.
 
 ## The generated developer reference
 
@@ -149,15 +204,16 @@ Starlight builds each site from there.
 - A developer-site page's edit link opens the source file in `docs/`, never the
   staged copy. Help-site pages carry no edit link.
 
-Each site's landing page is `site/<site>/index.md`. It links to docs by their
+Each site's landing page is `site/<site>/index.md`, and `index.bg.md` beside it
+for the help site's Bulgarian pages. It links to docs by their
 repository paths and goes through the same rewrite, and the build fails if it
 links to a doc that is not published.
 
 ## Deployment
 
 `.github/workflows/docs-site.yml` builds both sites on every pull request that
-touches `docs/`, `site/`, `CONTRIBUTING.md`, `messages/en.json`, `src/`, the
-`Role` enum or the reference generator, and deploys them to GitHub Pages on every
+touches `docs/`, `site/`, `CONTRIBUTING.md`, `messages/en.json`,
+`messages/bg.json`, `src/`, the `Role` enum or the reference generator, and deploys them to GitHub Pages on every
 push to `main` that does. `npm run build` in `site/` generates the reference,
 stages both sites, builds each with `astro build --root <site>`, and assembles
 them: the help site at the root of `site/dist/` and the developer site under
