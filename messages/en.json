@@ -23067,6 +23067,9 @@
       "PAGE_RENAMED": "Page renamed",
       "PAGE_MOVED": "Page moved",
       "PAGE_DELETED": "Page deleted",
+      "PUBLIC_LINK_MADE": "Public link made",
+      "PUBLIC_LINKS_ENDED": "Public links ended",
+      "PUBLIC_LINK_SETTINGS_CHANGED": "Public link settings changed",
       "PAGE_RESTORED": "Page restored",
       "PAGE_MENTIONED": "People mentioned on a page",
       "PAGE_MENTIONS_REMOVED": "Mentions removed from a page",
@@ -23962,6 +23965,8 @@
       "delegate_entry": "Entry of an agent session",
       "work_item_recurrence": "Repeat",
       "page": "Page",
+      "public_link": "Public link",
+      "tenant_public_link_settings": "Public link settings",
       "page_content": "Page content",
       "page_version": "Page version",
       "page_watcher": "Page watcher",
@@ -41390,6 +41395,11 @@
             "body": "The storage used, the limits for one file and for the workspace, and whether files can be attached.",
             "open": "Manage files"
           },
+          "publicLinks": {
+            "title": "Public links",
+            "body": "Whether a project's roadmap or a page may be shown to anyone who has its address, and what is public now.",
+            "open": "Manage public links"
+          },
           "export": {
             "title": "Export everything",
             "body": "A copy of all the project data of this workspace, as files to download.",
@@ -41566,6 +41576,7 @@
           "timeTracking": "Time tracking",
           "workload": "Workload",
           "files": "Files",
+          "publicLinks": "Public links",
           "electricalDesign": "Electrical design",
           "electricalEquipment": "Equipment library",
           "import": "Import",
@@ -43446,6 +43457,95 @@
           "opensInNewTab": "(opens in a new tab)",
           "storedAt": "Last saved {when}",
           "empty": "This page is empty"
+        }
+      },
+      "publicLinks": {
+        "closed": {
+          "title": "This link does not open anything",
+          "body": "It may have ended, or a part of the address is missing. Ask the person who gave it to you."
+        },
+        "view": {
+          "planned": "Planned from {from} to {to}",
+          "notPlanned": "No planned dates yet",
+          "due": "Due {date}",
+          "milestones": "Milestones",
+          "noneYet": "There are no milestones yet.",
+          "undated": "No date",
+          "state": {
+            "planned": "Planned",
+            "started": "Started",
+            "done": "Done"
+          },
+          "emptyPage": "There is nothing on this page yet.",
+          "reference": {
+            "person": "a person",
+            "workItem": "a work item",
+            "page": "another page",
+            "address": "an internal address"
+          },
+          "toggle": "More",
+          "contents": "On this page",
+          "picture": "Picture",
+          "missingPicture": "A picture that cannot be shown here",
+          "table": "Table"
+        },
+        "share": {
+          "open": "Share with a link",
+          "openUntil": "Public until {date}",
+          "manage": "Public link",
+          "title": "Public link: {name}",
+          "shows": {
+            "roadmap": "Anyone who has the address sees the project's name, its planned dates, its due date and its milestones, as they are when the link is opened. Work items, people and comments stay here.",
+            "page": "Anyone who has the address reads this page's title, text and pictures, as they are when the link is opened. People, work items and other pages in the text are not named. Subpages, attached files and comments stay here."
+          },
+          "standing": "Anyone who has the link can see this until {date}",
+          "madeBy": "Made by {name} on {date}.",
+          "made": "Made on {date}.",
+          "lastOpened": "Last opened on {date}.",
+          "neverOpened": "Nobody has opened it yet.",
+          "replaceHint": "The address was shown once, when the link was made. If it is lost, or the wrong people have it, make a new link: the old address stops working.",
+          "lastDay": "Last day it opens",
+          "lastDayHint": "At most a year from today. After that day the address opens nothing.",
+          "lastDayRequired": "Choose the last day it opens.",
+          "make": "Make the link",
+          "replace": "Make a new link",
+          "end": "Revoke the link",
+          "endTitle": "Revoke this link?",
+          "endBody": "The address stops working at once, for everybody who has it. It cannot be brought back, but you can make a new link.",
+          "ended": "The link was revoked.",
+          "madeTitle": "The link to {name}",
+          "addressOnce": "Copy the address now. It is shown only this once.",
+          "copy": "Copy the address",
+          "copied": "Address copied",
+          "openAddress": "Open it as they will see it",
+          "finished": "Done",
+          "whoMayEnd": "An Owner or Admin of the module can revoke it.",
+          "close": "Close",
+          "failed": "That did not work. Try again."
+        },
+        "settings": {
+          "title": "Public links",
+          "description": "A project's roadmap or a page, shown to anyone who has its address, until a day you choose.",
+          "closed": "Public links are not switched on for this deployment, so there is nothing to set yet.",
+          "loadFailed": "The public links could not be loaded.",
+          "switchHeading": "In this workspace",
+          "linksOn": "Allow public links",
+          "linksOnHint": "Owners and Admins of the module can then make a link to a project's roadmap or to a page. A private project never has one. Turning this off revokes every link.",
+          "ownersOnly": "Only an Owner of the module can change this.",
+          "turnedOn": "Public links are on.",
+          "turnedOff": "Public links are off. None opens any more.",
+          "failed": "That did not work. Try again.",
+          "listHeading": "Public now",
+          "empty": "Nothing is public.",
+          "roadmap": "Roadmap",
+          "page": "Page",
+          "until": "Until {date}",
+          "madeBy": "Made by {name}",
+          "lastOpened": "Last opened {date}",
+          "neverOpened": "Not opened yet",
+          "offTitle": "Turn off public links?",
+          "offBody": "{count, plural, one {# link stops} other {# links stop}} working at once. Turning public links on again does not bring them back.",
+          "turnOff": "Revoke all and turn off"
         }
       },
       "intake": {
@@ -47692,6 +47792,7 @@
           "apiKeysLose": "API keys that name no project: {count}",
           "viewsName": "Shared views that name it, where others read that it is a private project: {count}",
           "dashboardsName": "Shared dashboards that name it, where others read that it is a private project: {count}",
+          "publicLinksEnd": "Public links to its roadmap or its pages, which end for good: {count}",
           "olderProposals": "Agents' proposals made before private projects existed, which now wait for the Owners alone, for 14 days at most: {count}",
           "rulesHear": "Rules of the whole workspace: {count}",
           "webhooksHear": "Webhooks of the whole workspace: {count}",
