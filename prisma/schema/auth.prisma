@@ -2546,6 +2546,12 @@ model TenantSecuritySettings {
   /// nothing while looking configured, and a reader that met an out-of-range
   /// value reads it as 100, never less.
   workpaperReviewSamplePercent               Int       @default(100)
+  /// HOW MANY YEARS AFTER THE UPLOAD THE CLIENT'S FILES ARE DELETED, in a
+  /// client workspace of an audit firm (Infleqt Audit, owner decision 24).
+  /// NULL = no period, and nothing is deleted. A CHECK holds 1..15. Written
+  /// only by `usecases/client-file-retention.ts`, by a partner or manager in
+  /// person, and read only in the audit edition.
+  clientFileRetentionYears                   Int?
   /// AGENT OVERSIGHT SETTINGS (round 15, #4895 / #4900 / #4896–#4898). Five
   /// switches an OWNER sets on Admin → AI features, through
   /// `usecases/agent-oversight-settings.ts` and nothing else.

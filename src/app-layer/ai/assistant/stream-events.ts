@@ -25,6 +25,7 @@
  * for — the provider being unavailable — is already a `halt` outcome that says
  * the data was not read and nothing was created.
  */
+import type { AssistantSentence } from './sentences';
 import type { LoopOutcome } from './tool-loop';
 
 export type AssistantStreamEvent =
@@ -40,6 +41,10 @@ export type AssistantStreamEvent =
            * person's. Grants nothing. See `answer-seal.ts`.
            */
           readonly seal?: string;
+          /** Present when the server composed `text`: what the sheet words it from, in its own language. */
+          readonly sentence?: AssistantSentence;
+          /** The held modules' pages `text` names, for the sheet to link. */
+          readonly pages?: readonly string[];
           /**
            * Present only when the turn QUEUED or QUARANTINED a proposal.
            *
@@ -54,8 +59,9 @@ export type AssistantStreamEvent =
               readonly status: string;
           };
       }
-    | { readonly type: 'refusal'; readonly reason: string }
-    | { readonly type: 'halt'; readonly outcome: LoopOutcome; readonly notice: string }
+    | { readonly type: 'refusal'; readonly reason: string; readonly sentence?: AssistantSentence }
+    /** `limit` is the number `notice` names, where it names one. */
+    | { readonly type: 'halt'; readonly outcome: LoopOutcome; readonly notice: string; readonly limit?: number }
     | { readonly type: 'done'; readonly truncatedAny: boolean };
 
 /**

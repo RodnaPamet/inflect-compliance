@@ -420,7 +420,7 @@ a `userId` but stores no contact PII).
 | `ErpFilingAttemptEvent` | Regulatory artefact | No | RETAINED by the tenant purge with its book (P19, U21); no DELETE for `app_user`; written once (trigger) | Each step of a submission: hashes of the signed file, timestamp and notice, and НАП's codes. Kept at least ten years, as its book |
 | `Cve` | Configuration | No | Global reference catalog — upserted daily by `nvd-cve-sync`; never tenant-deleted (no tenantId) | Indefinite global reference data (refreshed, not retained per-tenant) |
 | `DataSubjectRequest` | Regulatory artefact | ind. | None — retained indefinitely (DSAR compliance record); survives the subject's erasure unlinked: `userId` is `ON DELETE SET NULL ("userId")` and the erasure nulls `fulfilmentNotes` / `exportUrl` (#5940). `recordedInTenantId` is a plain id, so the workspace that recorded it stays named after a tenant purge | DEFINED — retained as Art. 17 compliance evidence (see docs/dsar.md) |
-| `Evidence` | Business record | No | retentionUntil sweep (`runEvidenceRetentionSweep`, the dedicated 04:00 `retention-sweep` cron — the cross-model sweep SKIPS Evidence rather than calling it) + archive → 365-day hard purge + soft-delete | DEFINED — template for the rest. Its stored file, and the versions that file replaced, go with it (see "Stored bytes go only with their last holder") |
+| `Evidence` | Business record | No | retentionUntil sweep (`runEvidenceRetentionSweep`, the dedicated 04:00 `retention-sweep` cron — the cross-model sweep SKIPS Evidence rather than calling it) + archive → 365-day hard purge + soft-delete | DEFINED — template for the rest. Its stored file, and the versions that file replaced, go with it (see "Stored bytes go only with their last holder"). An audit client's accepted upload is dated by the firm's period (see "An audit client's files") |
 | `EvalNightlySwitch` | Configuration | No | None — never deleted; `app_user` holds no DELETE | Global (no tenantId) — the on/off state of the three LLM evaluation nightlies (owner decision 2026-11-27), at most three rows, one per nightly. Outside every tenant retention lever by construction: it carries no tenant data, only a boolean, a timestamp and two `SET NULL` references (who switched it, from which operator organization), so a person's erasure or an organization's deletion leaves the state standing with the reference cleared. Each change's history is the operator organization's `OrgAuditLog`. Indefinite |
 | `EvidenceControlLink` | Business record | No | None today — cascade on parent/tenant delete only (Evidence or Control delete) | Indefinite while tenant active — review w/ compliance |
 | `EvidenceRiskLink` | Business record | No | None today — cascade on parent/tenant delete only (Evidence or Risk delete) | Indefinite while tenant active — review w/ compliance |
@@ -644,12 +644,12 @@ a `userId` but stores no contact PII).
 | `AuditEvidenceRequestRequester` | Business record | No | Cascades with its request (#6038) | As its request |
 | `AuditEvidenceRequestRequestee` | Business record | No | Cascades with its request (#6038) | As its request |
 | `AuditEvidenceRequestEvidence` | Business record | No | Cascades with its request and with the evidence it links (#6038) | As its request |
-| `AuditEvidenceRequestClientItem` | Business record | Yes (`webAddress`) | Cascades with its request; the person who added it removes it while the request is Open or Returned, and a removed upload's file record is marked DELETED and its bytes removed. A purged Evidence row it was promoted into clears `promotedEvidenceId` by a column-scoped SET NULL (Infleqt Audit 3b, #6237) | As its request |
+| `AuditEvidenceRequestClientItem` | Business record | Yes (`webAddress`) | Cascades with its request; the person who added it removes it while the request is Open or Returned, and a removed upload's file record is marked DELETED and its bytes removed. A purged Evidence row it was promoted into clears `promotedEvidenceId` by a column-scoped SET NULL (Infleqt Audit 3b, #6237). Its file is deleted under the period the firm set, leaving the name and the date on the row (see "An audit client's files") | As its request |
 | `AuditEvidenceRequestNote` | Business record | Yes (`noteText`) | Cascades with its request; its author deletes it at will. Firm only: never shown to a Client (Infleqt Audit 4Ue, #6448) | As its request |
 | `AuditEvidenceRequestTag` | Business record | No | Cascades with its request; anybody doing audit fieldwork removes one at any status of the request, while its audit is not completed or cancelled. A tag is no row of its own apart from these: the workspace's tags are the ones its requests carry (Infleqt Audit 4Uh, #6451) | As its request |
 | `AuditEvidenceRequestBell` | Configuration | No | A person's own bell for one request: on, off, or no row for the usual rules. Cascades with its request; its person sets it back to the usual rules at will. Never copied forward (Infleqt Audit 4Uk, #6454) | As its request |
 | `AuditEvidenceRequestRelation` | Business record | No | A link between two related requests of one workspace, one row per pair. Cascades with either request; anybody doing audit fieldwork removes one from a request whose audit is not completed or cancelled. Never copied forward (Infleqt Audit 4Uo, #6458) | As its requests |
-| `AuditEvidenceRequestTemplate` | Business record | No | Cascades with its request; anybody who may edit the request removes it while the request is Draft, Open or Returned. Its file record is shared only with templates copied forward from it, and is marked DELETED and its bytes removed when the last of them goes (Infleqt Audit 4Uf, #6449) | As its request |
+| `AuditEvidenceRequestTemplate` | Business record | No | Cascades with its request; anybody who may edit the request removes it while the request is Draft, Open or Returned. Its file record is shared only with templates copied forward from it, and is marked DELETED and its bytes removed when the last of them goes (Infleqt Audit 4Uf, #6449). Deleted under the firm's period as a client's file is | As its request |
 | `AuditFirmRequestField` | Configuration | No | An audit firm's request field: its slot and name, set by the firm's owners and admins. Cascades with its organization (Infleqt Audit 4Ug, #6450) | As its organization |
 | `AuditFirmRequestFieldValue` | Configuration | No | A value on a firm request field's list. Retired, never deleted, so a request that has it keeps it; a request's reference RESTRICTs deletion. Cascades with its field and organization (Infleqt Audit 4Ug, #6450) | As its organization |
 | `AuditEvidenceRequestSequence` | Operational | No | None today — cascade on parent/tenant delete only; one row per audit, the last request number issued (#6038) | No TTL today — candidate for time-boxed prune |
@@ -893,7 +893,7 @@ regulation may force) · **Mechanism** · **Owner** · **Cleanup wiring** ·
 |----------------|----------|--------------|----------|
 | `retention-sweep` (daily 04:00 UTC) | `runEvidenceRetentionSweep` (`jobs/retention.ts`) | Archives `Evidence` where `retentionUntil < now`, not already archived, not soft-deleted. Idempotent. | Evidence only |
 | `daily-evidence-expiry` (daily 06:00 UTC) | `runDailyEvidenceExpiryNotifications` (`jobs/dailyEvidenceExpiry.ts`); reminder generation also in `runEvidenceRetentionNotifications` (`jobs/retention-notifications.ts`) | N-day-before (30/7/1) reminder tasks for expiring evidence, gated by `Tenant.reminderDaysBefore` (default 14). | Evidence only |
-| `data-lifecycle` (daily 03:00 UTC) | `purgeSoftDeletedOlderThan` (90-day grace, 13 `SOFT_DELETE_MODELS`) · `purgeExpiredEvidenceOlderThan` (hard-delete archived evidence > 365 days) · `runRetentionSweep` (cross-model `retentionUntil` sweep over the 2 `RETENTION_MODELS` that have a writer — `Asset`; `Evidence` is skipped by that loop and handled by the separate `retention-sweep` cron) · `purgeTrustCenterAgentVisitsOlderThan` (signed-agent visit counts > 365 days) — all in `jobs/data-lifecycle.ts` | The actual purge engine: hard-deletes aged soft-deletes + aged archived evidence; sweeps `retentionUntil` across the retention models. | 13 soft-delete + 2 retention models |
+| `data-lifecycle` (daily 03:00 UTC) | `purgeSoftDeletedOlderThan` (90-day grace, 13 `SOFT_DELETE_MODELS`) · `purgeExpiredEvidenceOlderThan` (hard-delete archived evidence > 365 days) · `runRetentionSweep` (cross-model `retentionUntil` sweep over the 2 `RETENTION_MODELS` that have a writer — `Asset`; `Evidence` is skipped by that loop and handled by the separate `retention-sweep` cron) · `purgeTrustCenterAgentVisitsOlderThan` (signed-agent visit counts > 365 days) · `purgeClientFilesPastPeriod` (an audit client's files on finished requests, past the period its firm set) — all in `jobs/data-lifecycle.ts` | The actual purge engine: hard-deletes aged soft-deletes + aged archived evidence; sweeps `retentionUntil` across the retention models. | 13 soft-delete + 2 retention models |
 
 **A soft delete that a `RESTRICT` child would block is refused, and the purge
 survives one that slipped through** (#5083, owner decision 2026-11-13). Several
@@ -935,6 +935,47 @@ items and every other upload. Two cases still leave an object no record names: a
 commit whose result never arrived, where a row may exist, and a file Inflect
 wrote itself (a report, an audit pack, an access review's evidence, an imported
 bundle's attachment) whose record failed. Only the tenant purge removes those.
+
+### An audit client's files — a period the firm sets, none by default
+
+A partner or manager of an audit firm sets, per client workspace, how many years
+after the upload the client's files are deleted
+(`TenantSecuritySettings.clientFileRetentionYears`, 1 to 15; NULL, the default,
+deletes nothing). It is on the workspace's Members page, exists only in the
+audit edition, is never set by an API key, and each change is audited with the
+period before and after (`usecases/client-file-retention.ts`). Before it saves,
+the page shows how many files are already past the new period, and the save must
+name those numbers.
+
+| Files | What happens once the period has passed |
+|---|---|
+| A client's upload an acceptance put into the evidence register | Its `Evidence` row carries the date (`retentionUntil`, upload plus N years), set at the acceptance and again whenever the period changes. The existing flow does the rest: reminders, archive, hard purge 365 days later. |
+| A client's upload no `Evidence` row stands for, and the firm's template files | The daily `data-lifecycle` job deletes them (`purgeClientFilesPastPeriod`) once the request can no longer use them: it is cancelled, or its audit is completed or cancelled. A file on a live audit's open request is never deleted. |
+
+- **A date a person decided is kept.** `Evidence.retentionSetBy` is `PERSON` once
+  somebody sets or clears the date on the record, or brings back evidence whose
+  date had passed, and `CLIENT_PERIOD` where the period set it. The period
+  writes only over its own dates and over records with no date at all.
+- **A replaced file counts from its own upload.** When somebody replaces the file
+  on a record the period dated, the date moves to the new file's upload plus N
+  years, and a lapse of the old file ends. The client's original upload, kept as
+  the record's earlier version, then goes with the record, so it is kept longer
+  rather than the new file deleted early.
+- **The upload of an accepted file goes last.** The request's item holds the
+  same file as the `Evidence` row, so the bytes stay until the row has been
+  purged and the item has passed the period on a finished request.
+- **The request keeps a trace**: the file's name and when it was deleted
+  (`deletedFileName`, `fileDeletedAt`), shown on the request and in the firm's
+  Excel export. The client sees that a file is no longer kept, with no date.
+- Removing the period takes its dates off the records again. A longer period
+  brings back a record the sweep had archived under the shorter one. A record
+  somebody archived by hand stays archived (`Evidence.expiredWhileArchived`).
+- A record the sweep has already archived is not in the numbers the page asks to
+  confirm: its deletion, 365 days after that, does not move unless its new date
+  is still ahead.
+- The bytes go through `services/stored-file-release.ts`, so a file something
+  else holds stays, and each workspace's run is attested by a `DATA_PURGED`
+  count per table.
 
 ### Legacy access snapshots — a tenant setting, 90 days by default
 

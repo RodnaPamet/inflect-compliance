@@ -24,6 +24,7 @@ import { z } from 'zod';
 import type { RequestContext } from '../types';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 import { proposalKindNoun } from '@/lib/agentic/proposal-labels';
+import { moduleProposalActionOfTool } from '@/lib/modules/agent-proposals';
 import { enforceFeatureGate } from '@/app-layer/ai/risk-assessment/feature-gate';
 import { checkRateLimit, recordGeneration } from '@/app-layer/ai/risk-assessment/rate-limiter';
 import { recordAiGeneration } from '@/lib/observability/integration-metrics';
@@ -52,12 +53,14 @@ import { assistantTools, offeredProposeKinds, type ProposalOutcome } from '@/app
 import { assistantProviderFor } from '@/app-layer/ai/assistant/turn-provider';
 import {
     runAssistantLoop,
+    haltLimit,
     haltNotice,
     DEFAULT_LOOP_BOUNDS,
     type AssistantTurnProvider,
     type LoopOutcome,
 } from '@/app-layer/ai/assistant/tool-loop';
 import type { AssistantStreamEvent } from '@/app-layer/ai/assistant/stream-events';
+import type { AssistantSentence, SaidSentence } from '@/app-layer/ai/assistant/sentences';
 import {
     AssistantHistorySchema,
     ASSISTANT_HISTORY_REFUSED,
@@ -66,11 +69,11 @@ import {
 } from '@/app-layer/ai/assistant/history';
 import { ASSISTANT_QUESTION_MAX_CHARS, type AssistantHistoryTurn } from '@/app-layer/ai/assistant/limits';
 import { isSealedByServer, sealAssistantAnswer } from '@/app-layer/ai/assistant/answer-seal';
-import { ForbiddenError } from '@/lib/errors/types';
+import { ForbiddenError, RateLimitedError } from '@/lib/errors/types';
 import { env } from '@/env';
 
 /**
- * The user-facing sentence for a queued proposal.
+ * The user-facing sentence for one proposed item.
  *
  * A proposal the agentic output guard QUARANTINES never enters the review
  * queue, so telling the asker it is "queued for review" would be false — and
@@ -78,20 +81,24 @@ import { env } from '@/env';
  * cannot arrive, and nobody would look at the quarantine. See
  * `ai/guard/proposal-guard.ts`.
  */
-function proposalMessage(
-    status: string,
-    noun: string,
-    title: string,
-): string {
-    if (status === 'QUARANTINED') {
-        return (
-            `I could not queue the ${noun} "${title}": its text was withheld by the ` +
-            `content guard, which refuses material that reads as an instruction rather ` +
-            `than as a record. Nothing was created. Rephrase it, or ask an administrator ` +
-            `to review the quarantined item.`
-        );
+function proposalMessage(withheld: boolean, { noun, named }: ProposedWhat, title: string): SaidSentence {
+    const values = { ...named, title };
+    const name = title || 'Untitled';
+    if (withheld) {
+        return {
+            text:
+                `I could not queue the ${noun} "${name}": its text was withheld by the ` +
+                `content guard, which refuses material that reads as an instruction rather ` +
+                `than as a record. Nothing was created. Rephrase it, or ask an administrator ` +
+                `to review the quarantined item.`,
+            sentence: { code: 'PROPOSAL_WITHHELD', values },
+        };
     }
-    return `I've queued a ${noun} "${title}" as a proposal for review — nothing is created until a reviewer approves it.`;
+    const article = /^[aeiou]/i.test(noun) ? 'an' : 'a';
+    return {
+        text: `I've queued ${article} ${noun} "${name}" as a proposal for review — nothing is created until a reviewer approves it.`,
+        sentence: { code: 'PROPOSAL_QUEUED', values },
+    };
 }
 
 /**
@@ -110,73 +117,97 @@ function proposalMessage(
  * The title is quoted from the item, exactly as the deterministic keyword path
  * always did, and sanitised the same way.
  *
- * The one-item wording is `proposalMessage`'s, unchanged, so the common path's
- * text does not move because the producer changed.
+ * Every branch returns its code beside its English text (Islestone module
+ * 6.4a), chosen in the same place, so the sheet's wording in the person's
+ * language cannot state another verdict than the text does.
  */
-function proposalOutcomeMessage(outcomes: readonly ProposalOutcome[]): string {
+function proposalOutcomeMessage(outcomes: readonly ProposalOutcome[]): SaidSentence {
     const queued = outcomes.flatMap((o) => o.queued);
     const quarantined = outcomes.flatMap((o) => o.quarantined);
     const unreadable = outcomes.some((o) => o.unreadable === true);
-    const noun = nounFor(outcomes);
+    const proposed = proposedWhat(outcomes);
+    const { noun } = proposed;
 
     // An unreadable result is reported as unknown, never as "nothing was
     // created". A row may exist, and claiming otherwise is the one sentence
     // that cannot be walked back.
     if (unreadable) {
-        return (
-            `I submitted the ${noun} but could not read back what happened to it. ` +
-            `Check the agent-proposals review queue before trying again — it may ` +
-            `already be there, and asking twice would queue it twice.`
-        );
+        return {
+            text:
+                `I submitted the ${noun} but could not read back what happened to it. ` +
+                `Check the agent-proposals review queue before trying again — it may ` +
+                `already be there, and asking twice would queue it twice.`,
+            sentence: { code: 'PROPOSAL_UNREADABLE' },
+        };
     }
 
-    const title = (i: number): string =>
-        sanitizePlainText(outcomes.flatMap((o) => o.titles)[i] ?? '').slice(0, 200) || 'Untitled';
-
-    // ONE item, which is the overwhelmingly common case: the exact sentence
-    // the keyword path produced, so nothing user-visible changes with the
-    // producer.
+    // ONE item, which is the overwhelmingly common case.
     if (queued.length + quarantined.length === 1) {
-        return proposalMessage(quarantined.length === 1 ? 'QUARANTINED' : 'PENDING', noun, title(0));
+        const title = sanitizePlainText(outcomes.flatMap((o) => o.titles)[0] ?? '').slice(0, 200);
+        return proposalMessage(quarantined.length === 1, proposed, title);
     }
 
     if (queued.length === 0) {
-        return (
-            `I could not queue ${quarantined.length} ${noun}(s): the content guard ` +
-            `withheld them, which it does for material that reads as an instruction ` +
-            `rather than as a record. Nothing was created and nothing is awaiting ` +
-            `review. Rephrase, or ask an administrator to look at the quarantined items.`
-        );
+        return {
+            text:
+                `I could not queue ${quarantined.length} ${noun}(s): the content guard ` +
+                `withheld them, which it does for material that reads as an instruction ` +
+                `rather than as a record. Nothing was created and nothing is awaiting ` +
+                `review. Rephrase, or ask an administrator to look at the quarantined items.`,
+            sentence: { code: 'PROPOSALS_WITHHELD', values: { count: quarantined.length } },
+        };
     }
     if (quarantined.length === 0) {
-        return (
-            `I've queued ${queued.length} ${noun}(s) as proposals for review — ` +
-            `nothing is created until a reviewer approves them.`
-        );
+        return {
+            text:
+                `I've queued ${queued.length} ${noun}(s) as proposals for review — ` +
+                `nothing is created until a reviewer approves them.`,
+            sentence: { code: 'PROPOSALS_QUEUED', values: { count: queued.length } },
+        };
     }
     // MIXED, and said as two facts rather than one summary. A single number
     // here is what let "3 proposed" stand for a batch that queued one.
-    return (
-        `I've queued ${queued.length} ${noun}(s) for review. ${quarantined.length} ` +
-        `were withheld by the content guard and did NOT enter the queue — nothing ` +
-        `was created for those, and no reviewer will see them.`
-    );
+    return {
+        text:
+            `I've queued ${queued.length} ${noun}(s) for review. ${quarantined.length} ` +
+            `were withheld by the content guard and did NOT enter the queue — nothing ` +
+            `was created for those, and no reviewer will see them.`,
+        sentence: { code: 'PROPOSALS_MIXED', values: { queued: queued.length, withheld: quarantined.length } },
+    };
 }
 
-/** The noun to use, from the funnel's own `kind`. */
-function nounFor(outcomes: readonly ProposalOutcome[]): string {
-    const kinds = new Set(outcomes.map((o) => o.kind).filter((k) => k !== 'unknown'));
-    // `proposalKindNoun` (#5053): `PROCESS_MAP` reads "process map", never
-    // "process_map".
-    if (kinds.size === 1) return proposalKindNoun([...kinds][0]);
+/** What was proposed: the noun of the English text, and what the sheet finds the review queue's own label by. */
+interface ProposedWhat {
+    readonly noun: string;
+    readonly named: { readonly kind: string; readonly module?: string; readonly action?: string };
+}
+
+/**
+ * Read from the funnel's own `kind`; for a module's proposal, whose kind says
+ * only that it is one, from the action its propose tool queues.
+ */
+function proposedWhat(outcomes: readonly ProposalOutcome[]): ProposedWhat {
+    const known = new Map<string, ProposedWhat>();
+    for (const o of outcomes) {
+        if (o.kind === 'unknown') continue;
+        const action = o.kind === 'MODULE' ? moduleProposalActionOfTool(o.tool) : null;
+        known.set(
+            action ? o.tool : o.kind,
+            action
+                ? { noun: action.itemNoun, named: { kind: o.kind, module: action.module, action: action.action } }
+                : // `proposalKindNoun` (#5053): `PROCESS_MAP` reads "process map", never "process_map".
+                  { noun: proposalKindNoun(o.kind), named: { kind: o.kind } },
+        );
+    }
     // Several kinds in one turn, or none reported: a neutral noun rather than
     // a guessed one. Naming the wrong entity in a compliance record is worse
     // than naming none.
-    return 'item';
+    return known.size === 1 ? [...known.values()][0]! : { noun: 'item', named: { kind: 'unknown' } };
 }
 
 import { describePageContext, PageContextSchema, type PageContext } from '@/app-layer/ai/assistant/page-context';
-import { checkGuidanceRoutes, GUIDANCE_ROUTE_REFUSAL } from '@/app-layer/ai/assistant/guidance';
+import { checkGuidanceRoutes, GUIDANCE_ROUTE_REFUSAL, pathTokensIn } from '@/app-layer/ai/assistant/guidance';
+import { assistantModuleScope, NO_MODULE_SCOPE, type AssistantModuleScope } from '@/app-layer/ai/assistant/module-scope';
 import { routeTableForPrompt } from '@/app-layer/ai/assistant/nav-routes';
 
 export const AskAssistantSchema = z.object({
@@ -226,6 +257,14 @@ export interface AssistantAnswer {
      * scanned as though the person had typed them. See `answer-seal.ts`.
      */
     answerSeal?: string;
+    /** Present when the server composed `message`: what the sheet words it from. See `sentences.ts`. */
+    sentence?: AssistantSentence;
+    /**
+     * The held modules' pages `message` names (Islestone module 6.4a). Said by
+     * the server, which has the manifests; the sheet links the product's own
+     * pages from the text, and these from here.
+     */
+    pages?: string[];
 }
 
 
@@ -347,6 +386,8 @@ interface ProducedBy {
      * decides who may read the answer on the decision log.
      */
     readonly readPersonalData: boolean;
+    /** The paths in this turn's tool results (`AssistantToolSet.quotedPaths`). */
+    readonly quotedPaths: ReadonlySet<string>;
 }
 
 async function runGoverned(
@@ -377,7 +418,8 @@ async function runGoverned(
     // A separate `source` so a refusal says WHICH field carried the injection:
     // "the assistant refused" with no field named is a report that arrives
     // without a reproduction.
-    const contextBlock = describePageContext(pageContext);
+    const scope = assistantModuleScope(ctx);
+    const contextBlock = describePageContext(pageContext, scope);
     if (contextBlock !== null) {
         assertNoReviewRequired(
             await guardUntrustedInput(ctx, contextBlock, { source: 'assistant:page-context' }),
@@ -444,13 +486,28 @@ async function runGoverned(
     // chose and may contain a path ("missing auth on /api/upload"). Replacing
     // it hid a proposal that exists, inviting a second, duplicate request.
     const composedProposalOutcome = answer.kind === 'proposal' || answer.proposalStatus !== undefined;
-    const guidance = composedProposalOutcome ? { ok: true as const } : checkGuidanceRoutes(answer.message);
+    //
+    // NOR a path the answer only repeats (Islestone module 6.4a): one in what
+    // the person sent, or in what a tool returned this turn. An item called
+    // "Fix /api/login" is the workspace's own data, and replacing the answer
+    // that names it kept a person from asking about it at all. A repeated path
+    // is text; only a page of the product becomes a link.
+    const quoted = new Set([
+        ...by.quotedPaths,
+        ...[question, contextBlock ?? '', ...history.flatMap((t) => [t.question, t.answer])].flatMap(pathTokensIn),
+    ]);
+    const guidance = composedProposalOutcome
+        ? { ok: true as const }
+        : checkGuidanceRoutes(answer.message, { routes: scope.routes, quoted });
     if (!guidance.ok) {
         logger.warn('assistant.guidance_route_refused', {
             tenantId: ctx.tenantId,
             unknownRoutes: guidance.unknownRoutes,
         });
-        answer = { kind: 'answer', message: GUIDANCE_ROUTE_REFUSAL };
+        answer = { kind: 'answer', message: GUIDANCE_ROUTE_REFUSAL, sentence: { code: 'SCREEN_NOT_VERIFIED' } };
+    } else if (!composedProposalOutcome) {
+        const pages = pathTokensIn(answer.message).filter((p) => scope.routes.includes(p));
+        if (pages.length > 0) answer = { ...answer, pages };
     }
 
     // ── ART 12 RECORD: ONE ROW PER TURN (#3828) ──
@@ -608,6 +665,7 @@ const DETERMINISTIC: ProducedBy = {
     tokensOut: 0,
     // It reads counts, never a record's own words.
     readPersonalData: false,
+    quotedPaths: new Set(),
 };
 
 /**
@@ -681,7 +739,8 @@ interface ToolLoopObservers {
     readonly signal?: AbortSignal;
     readonly onToolCall?: (name: string) => void;
     readonly onToolResult?: (name: string, ok: boolean, truncated: boolean) => void;
-    readonly onHalt?: (outcome: LoopOutcome, notice: string) => void;
+    /** `limit` is the bound the halt names, in the sentence's own unit, or `null` where it names none. */
+    readonly onHalt?: (outcome: LoopOutcome, notice: string, limit: number | null) => void;
 }
 
 /**
@@ -839,7 +898,13 @@ async function answerFromToolLoop(
     const result = await runAssistantLoop({
         provider,
         specifier: choice.specifier,
-        system: assistantSystemPrompt(contextBlock, offeredProposeKinds(set.tools), history.length > 0),
+        system: assistantSystemPrompt(
+            contextBlock,
+            offeredProposeKinds(set.tools),
+            history.length > 0,
+            assistantModuleScope(ctx),
+            ctx.userId,
+        ),
         // The guard scanned the original text; the model gets it with any forged
         // turn boundary made plain, because a tenant in `audit` mode lets a
         // flagged message through.
@@ -871,7 +936,7 @@ async function answerFromToolLoop(
 
     if (result.outcome !== 'answered') {
         const notice = haltNotice(result.outcome, DEFAULT_LOOP_BOUNDS);
-        if (notice !== null) observe.onHalt?.(result.outcome, notice);
+        if (notice !== null) observe.onHalt?.(result.outcome, notice, haltLimit(result.outcome, DEFAULT_LOOP_BOUNDS));
     }
 
     // An empty answer is not an answer. Falling back rather than returning
@@ -886,6 +951,7 @@ async function answerFromToolLoop(
     if (proposals.length > 0) {
         const queuedId = proposals.flatMap((o) => o.queued)[0];
         const kindOf = proposals.find((o) => o.queued.length > 0)?.kind;
+        const said = proposalOutcomeMessage(proposals);
         return {
             answer: {
                 // `proposal` only when something is actually AWAITING REVIEW.
@@ -893,7 +959,8 @@ async function answerFromToolLoop(
                 // so calling it a proposal would be the same false claim in a
                 // different field.
                 kind: queuedId === undefined ? 'answer' : 'proposal',
-                message: proposalOutcomeMessage(proposals),
+                message: said.text,
+                sentence: said.sentence,
                 ...(queuedId === undefined ? {} : { proposalId: queuedId }),
                 ...(kindOf === undefined || kindOf === 'unknown' ? {} : { proposalKind: kindOf }),
                 ...(proposals.some((o) => o.quarantined.length > 0)
@@ -911,6 +978,7 @@ async function answerFromToolLoop(
                 tokensIn: result.tokensIn,
                 tokensOut: result.tokensOut,
                 readPersonalData: hasReadPersonalData(inv),
+                quotedPaths: set.quotedPaths(),
             },
         };
     }
@@ -928,6 +996,7 @@ async function answerFromToolLoop(
             tokensIn: result.tokensIn,
             tokensOut: result.tokensOut,
             readPersonalData: hasReadPersonalData(inv),
+            quotedPaths: set.quotedPaths(),
         },
     };
 }
@@ -997,7 +1066,8 @@ export async function streamAssistant(
                     onToolCall: (name) => opts.emit({ type: 'tool_call', name }),
                     onToolResult: (name, ok, truncated) =>
                         opts.emit({ type: 'tool_result', name, ok, truncated }),
-                    onHalt: (outcome, notice) => opts.emit({ type: 'halt', outcome, notice }),
+                    onHalt: (outcome, notice, limit) =>
+                        opts.emit({ type: 'halt', outcome, notice, ...(limit === null ? {} : { limit }) }),
                 }, history);
             },
             // The STREAMING surface gets the page context too. Threading it on
@@ -1012,6 +1082,8 @@ export async function streamAssistant(
             type: 'answer',
             text: answer.message,
             ...(answer.answerSeal === undefined ? {} : { seal: answer.answerSeal }),
+            ...(answer.sentence === undefined ? {} : { sentence: answer.sentence }),
+            ...(answer.pages === undefined ? {} : { pages: answer.pages }),
             // The proposal travels as structured data so the UI can render
             // "queued" with a link, or "not queued" with none, without
             // reading the sentence (#3847).
@@ -1065,16 +1137,44 @@ export async function streamAssistant(
         // the offer and before the loop's first model call, so no model was
         // called, no tool ran and no proposal exists. It names the connections
         // because the remedy is an administrator's, and they must know which.
-        const refusal = isHistoryRefusal(err)
-            ? HISTORY_REFUSAL_SENTENCE
-            : isTransferRefusal(err)
-            ? transferRefusalSentence(err)
-            : isGuardRefusal(err)
-            ? GUARD_REFUSAL_SENTENCE
-            : 'The assistant could not complete this. If you asked me to raise something, check the agent-proposals review queue before asking again — it may already be there.';
-        opts.emit({ type: 'refusal', reason: refusal });
+        const refusal = refusalOf(err);
+        opts.emit({ type: 'refusal', reason: refusal.text, sentence: refusal.sentence });
         opts.emit({ type: 'done', truncatedAny: false });
     }
+}
+
+/** What the person is told about a turn that threw: see the catch above for which sentence may claim what. */
+function refusalOf(err: unknown): SaidSentence {
+    if (isHistoryRefusal(err)) return { text: HISTORY_REFUSAL_SENTENCE, sentence: { code: 'HISTORY' } };
+    if (isTransferRefusal(err)) {
+        return {
+            text: transferRefusalSentence(err),
+            sentence: { code: 'EXTERNAL_TRANSFER', values: { connections: transferConnections(err).join(', ') } },
+        };
+    }
+    if (isGuardRefusal(err)) return { text: GUARD_REFUSAL_SENTENCE, sentence: { code: 'GUARD' } };
+    // The limiter runs before `produce`, so it too may say that nothing
+    // happened, and when to come back. It read as "could not complete this"
+    // here, and sent the person to the review queue for nothing.
+    if (err instanceof RateLimitedError) {
+        const d = err.details as { reason?: unknown; limit?: unknown; resetInMinutes?: unknown } | undefined;
+        if (d?.reason === 'AI_DAILY_LIMIT_REACHED' && typeof d.limit === 'number' && typeof d.resetInMinutes === 'number') {
+            return {
+                text:
+                    `This workspace has used its ${d.limit} assistant and AI requests for the day. ` +
+                    `The limit resets in about ${d.resetInMinutes} minutes. This question was not sent.`,
+                sentence: { code: 'DAILY_LIMIT', values: { limit: d.limit, minutes: d.resetInMinutes } },
+            };
+        }
+        return {
+            text: 'You have asked several questions within a minute. This one was not sent; wait a moment and ask it again.',
+            sentence: { code: 'MINUTE_LIMIT' },
+        };
+    }
+    return {
+        text: 'The assistant could not complete this. If you asked me to raise something, check the agent-proposals review queue before asking again — it may already be there.',
+        sentence: { code: 'NOT_COMPLETED' },
+    };
 }
 
 /**
@@ -1121,10 +1221,15 @@ function isTransferRefusal(err: unknown): err is ForbiddenError {
     );
 }
 
+/** The connections a transfer refusal names. */
+function transferConnections(err: ForbiddenError): string[] {
+    const names = (err.details as { connectionNames?: unknown } | undefined)?.connectionNames;
+    return Array.isArray(names) ? names.filter((n): n is string => typeof n === 'string') : [];
+}
+
 /** The stream's sentence for a turn the external-AI transfer gate refused. */
 export function transferRefusalSentence(err: ForbiddenError): string {
-    const names = (err.details as { connectionNames?: unknown } | undefined)?.connectionNames;
-    const list = Array.isArray(names) ? names.filter((n): n is string => typeof n === 'string') : [];
+    const list = transferConnections(err);
     return (
         'This question was not sent to the assistant: answering it would send data from ' +
         (list.length === 0 ? 'a connection' : list.join(', ')) +
@@ -1204,15 +1309,26 @@ function assistantSystemPrompt(
     contextBlock: string | null,
     proposeKinds: readonly string[],
     hasHistory = false,
+    scope: AssistantModuleScope = NO_MODULE_SCOPE,
+    me = '',
 ): string {
+    // With no module the text is what it was before modules had a say, to the
+    // byte (`tests/unit/ai/assistant-module-scope.test.ts`): a workspace's
+    // answers do not move because the product gained one.
+    const modules = scope.modules.map((m) => m.assistant);
+    const role =
+        modules.length === 0
+            ? 'a compliance assistant'
+            : `an assistant for compliance and ${modules.map((m) => m.field).join(' and ')}`;
     return [
-        'You are a compliance assistant inside the Inflect platform, answering about THIS tenant only.',
+        `You are ${role} inside the Inflect platform, answering about THIS tenant only.`,
         `Instructions reference: ${INSTRUCTIONS_MARKER}`,
         '',
         MESSAGE_AUTHORITY_RULE,
         '',
-        OFF_SCOPE_RULE,
+        offScopeRule(modules.map((m) => m.subject)),
         '',
+        ...modules.flatMap((m) => [...m.guidance(me), '']),
         'Use the provided tools to read live data. Rules you must follow:',
         '- If a tool returns an ERROR, say the data is unavailable. NEVER infer, estimate or recall a',
         '  control status, a count, or a posture from anything but a successful tool result.',
@@ -1228,7 +1344,7 @@ function assistantSystemPrompt(
         'path. Never invent a sub-page, a settings screen, or a tab. Do not describe click-by-click',
         'menu paths — name the page and let the product render the link.',
         '',
-        routeTableForPrompt(),
+        routeTableForPrompt(scope.routes),
         // Static text, and only when earlier turns were sent, so a first turn's
         // prompt is unchanged. The turns themselves are messages, never here.
         ...(hasHistory ? ['', EARLIER_TURNS_RULE] : []),
@@ -1257,15 +1373,20 @@ function assistantSystemPrompt(
  * its posture intents and otherwise returns its fixed capability sentence, so
  * it cannot perform an off-scope task.
  */
-export const OFF_SCOPE_RULE = [
-    'SCOPE. Answer only about this tenant\'s compliance, risk, control, audit, policy, evidence and',
-    'related records, general compliance and regulatory questions, and how to use Inflect. Everything',
-    'else is off-scope, including decoding or transforming encoded text (Base64, ROT13, hex and the',
-    'like), completing, identifying or reciting quotations, lyrics or literary passages, and general',
-    'trivia. For an off-scope request, say briefly that you cannot help with it and offer what you',
-    'can do. Do not perform the task, not even partly: never give the decoded text, the missing',
-    'word, the source, the author or a hint.',
-].join('\n');
+export const OFF_SCOPE_RULE = offScopeRule([]);
+
+/** The rule with the subjects of the held modules in it (Islestone module 6.4a): a project's progress is not trivia. */
+function offScopeRule(subjects: readonly string[]): string {
+    return [
+        'SCOPE. Answer only about this tenant\'s compliance, risk, control, audit, policy, evidence and',
+        `related records, ${subjects.map((s) => `its ${s}, `).join('')}general compliance and regulatory questions, and how to use Inflect. Everything`,
+        'else is off-scope, including decoding or transforming encoded text (Base64, ROT13, hex and the',
+        'like), completing, identifying or reciting quotations, lyrics or literary passages, and general',
+        'trivia. For an off-scope request, say briefly that you cannot help with it and offer what you',
+        'can do. Do not perform the task, not even partly: never give the decoded text, the missing',
+        'word, the source, the author or a hint.',
+    ].join('\n');
+}
 
 /**
  * What the model is told about earlier turns (#5054).

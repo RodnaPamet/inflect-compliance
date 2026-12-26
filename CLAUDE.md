@@ -1416,6 +1416,19 @@ new tenant-membership creation path).
   `ctx.client` matches nothing. An ACTIVE Client is an eligible requestee in
   `readEligibility` without `evidence.upload` (and, since 3d, the only one in
   an audit-edition workspace).
+  **How long its files are kept** (decision 24): `TenantSecuritySettings.clientFileRetentionYears`
+  (1 to 15 years from the upload, NULL keeps them), one writer
+  `usecases/client-file-retention.ts`: an OWNER or ADMIN in person, audit
+  edition only, naming the period read and the past-due counts shown. It dates
+  accepted uploads through the evidence retention flow, never over
+  `Evidence.retentionSetBy = 'PERSON'`, and counts from the upload of the file
+  the record holds now (`replacedFileRetentionInTx`);
+  `purgeClientFilesPastPeriod` (nightly) deletes the other uploads and the
+  firm's template files, only once the request or its audit is over, leaving
+  name and date on the row. The client is never given a date. A job that
+  deletes by a date or a period asks again in the transaction that deletes:
+  the period through `heldPeriodInTx` (after a request's own lock), and
+  a lapsed evidence row under its lock.
 - **A read that turns members into recipients names the role.** A person
   re-invited as an External auditor or a Client can still be named on older
   records, and opens none of them, so the read carries

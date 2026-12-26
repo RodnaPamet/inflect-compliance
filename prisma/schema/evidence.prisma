@@ -49,6 +49,14 @@ model Evidence {
   retentionDays           Int?
   retentionPolicy         RetentionPolicy                  @default(NONE)
   retentionUntil          DateTime?
+  /// Who decided the retention date, where it is known: `PERSON` (set or
+  /// cleared by hand, so the client workspace's period leaves it alone) or
+  /// `CLIENT_PERIOD` (`TenantSecuritySettings.clientFileRetentionYears`, which
+  /// moves it again when the period changes). NULL = not recorded.
+  retentionSetBy          String?
+  /// Read only beside `expiredAt`: the sweep found the row already archived by
+  /// hand, so ending the lapse leaves it archived.
+  expiredWhileArchived    Boolean                          @default(false)
   /// B8 follow-up — free-text folder label (e.g. "SOC2/2026" or
   /// "Quarterly access reviews"). Mirrors the `VendorDocument.folder`
   /// pattern. Nullable; null/empty maps to "no folder" in the UI.

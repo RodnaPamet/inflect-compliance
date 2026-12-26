@@ -620,6 +620,27 @@ export class RegisteredAgentRepository {
         return res.count;
     }
 
+    /** The agent's own monthly token budget and whether it may still change (Islestone module 6.3f). */
+    static async getMonthlyTokenBudget(db: PrismaTx, ctx: RequestContext, id: string) {
+        return db.registeredAgent.findFirst({
+            where: { id, tenantId: ctx.tenantId, deletedAt: null },
+            select: { id: true, status: true, monthlyTokenBudget: true },
+        });
+    }
+
+    /**
+     * Set or clear that budget: the one write of `monthlyTokenBudget`. `update`
+     * above excludes it by type, so the register's PATCH never carries it.
+     * RETIRED rows match nothing: retirement is terminal.
+     */
+    static async setMonthlyTokenBudget(db: PrismaTx, ctx: RequestContext, id: string, budget: number | null): Promise<number> {
+        const res = await db.registeredAgent.updateMany({
+            where: { id, tenantId: ctx.tenantId, deletedAt: null, status: { not: 'RETIRED' } },
+            data: { monthlyTokenBudget: budget },
+        });
+        return res.count;
+    }
+
     /**
      * Move the accountable owner — the completion of a two-step ownership
      * transfer, and the ONLY write of `ownerUserId` after registration (#3698;

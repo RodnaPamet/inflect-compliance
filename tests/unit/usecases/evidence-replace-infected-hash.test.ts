@@ -155,6 +155,9 @@ jest.mock('@/app-layer/repositories/EvidenceRepository', () => ({
     },
 }));
 
+jest.mock('@/app-layer/usecases/client-file-retention', () => ({
+    replacedFileRetentionInTx: jest.fn().mockResolvedValue({}),
+}));
 jest.mock('@/app-layer/events/audit', () => ({
     __esModule: true,
     logEvent: (...a: unknown[]) => logEventMock(...a),

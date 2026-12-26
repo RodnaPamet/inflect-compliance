@@ -15,18 +15,20 @@ import { FileDown } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { TextLink } from '@/components/ui/text-link';
-import { formatDateTime } from '@inflect/ui/lib/format-date';
+import { formatDate, formatDateTime } from '@inflect/ui/lib/format-date';
 
 import type { FileSafetyState } from './RequestItemList';
 
 export interface RequestTemplate {
     id: string;
     fileName: string;
-    sizeBytes: number;
-    safety: FileSafetyState;
+    sizeBytes: number | null;
+    safety: FileSafetyState | null;
     /** The firm's side only: who attached it. */
     addedBy?: { id: string; name: string | null };
     createdAt?: string;
+    /** The firm's side only: when the file was deleted under its retention period. */
+    fileDeletedAt?: string | null;
 }
 
 /** A size in the largest unit that reads naturally. */
@@ -87,13 +89,25 @@ export function RequestTemplateList({
                                     </span>
                                 )}
                             </span>
+                            {template.fileDeletedAt && (
+                                <StatusBadge variant="neutral" size="sm">
+                                    {tItems('deleted')}
+                                </StatusBadge>
+                            )}
                             {template.safety === 'FLAGGED' && (
                                 <StatusBadge variant="error" size="sm">
                                     {tItems('flagged')}
                                 </StatusBadge>
                             )}
                         </div>
-                        <p className="text-xs text-content-muted">{templateSizeLabel(template.sizeBytes)}</p>
+                        {template.fileDeletedAt && (
+                            <p className="text-xs text-content-muted">
+                                {tItems('deletedOn', { date: formatDate(template.fileDeletedAt) })}
+                            </p>
+                        )}
+                        {template.sizeBytes !== null && (
+                            <p className="text-xs text-content-muted">{templateSizeLabel(template.sizeBytes)}</p>
+                        )}
                         {template.addedBy && template.createdAt && (
                             <p className="text-xs text-content-subtle">
                                 {t('addedBy', {

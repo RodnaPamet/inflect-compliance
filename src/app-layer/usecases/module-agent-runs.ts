@@ -22,10 +22,11 @@ import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
 import { PROFILE_DELEGATION_INPUT_KEY, profileRunKey } from '@/lib/agentic/agent-profile';
 import { readBreakerLatch } from '@/lib/agentic/circuit-breaker-store';
 import { resolveKillState } from '@/lib/agentic/kill-switch';
-import { assertWithinGroupBudget, groupMonthlyUse } from '@/lib/agentic/run-budgets-policy';
+import { assertSettableRunBudget, assertWithinGroupBudget, groupMonthlyUse } from '@/lib/agentic/run-budgets-policy';
 import { AppError, badRequest } from '@/lib/errors/types';
 import {
     MODULE_RUN_TEXT_MAX,
+    type ModuleRunGroup,
     type ModuleRunRefusal,
     type ModuleRunRequest,
     type ModuleRunStanding,
@@ -249,6 +250,11 @@ export async function readModuleAgentRuns(db: PrismaTx, ctx: RequestContext, ids
     return new Map(
         rows.map((r) => [r.id, { runId: r.runId, state: r.run === null ? 'STARTING' : (STATE_OF_RUN[r.run.status] ?? 'ENDED') }]),
     );
+}
+
+/** Refuse a budget the engine could not hold a group's runs to (400), before the module stores it. */
+export function assertSettableModuleGroupBudget(monthlyTokenBudget: ModuleRunGroup['monthlyTokenBudget']): void {
+    assertSettableRunBudget(monthlyTokenBudget);
 }
 
 /** What the runs a module started for one of its groups come to this month (UTC). In the caller's transaction. */

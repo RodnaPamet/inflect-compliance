@@ -141,8 +141,9 @@ export async function claimAccountForVerifiedEmail(input: ClaimInput): Promise<C
                 where: { userId: input.userId, usedAt: null },
                 data: { usedAt: now },
             }),
-            db.tenantMembership.updateMany({ where: { userId: input.userId }, data: { acceptedAt: null } }),
+            // The organization first, the order `org-membership-lock.ts` keeps.
             db.orgMembership.updateMany({ where: { userId: input.userId }, data: { acceptedAt: null } }),
+            db.tenantMembership.updateMany({ where: { userId: input.userId }, data: { acceptedAt: null } }),
         ]);
         return {
             kind: 'claimed',
