@@ -24,6 +24,7 @@
     "details": "Details",
     "theme": "Theme",
     "language": "Language",
+    "skipToContent": "Skip to content",
     "error": {
       "title": "Something went wrong",
       "body": "This page encountered an error. You can try again or navigate to another section using the sidebar.",
@@ -18726,6 +18727,7 @@
   "tenants": {
     "chooseWorkspace": "Choose a workspace",
     "multipleWorkspaces": "You are a member of multiple workspaces. Select one to continue.",
+    "forNewWorkItem": "Where should the new work item go?",
     "signOut": "Sign out",
     "chooseOrganization": "Choose an organization",
     "multipleOrganizations": "You are a member of more than one organization. Select one to continue.",

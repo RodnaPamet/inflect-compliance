@@ -10,8 +10,6 @@
  * person holding `pm_goals.manage`, as the server offered it, decision 214)
  * and the health history read from the audit trail (decision 207).
  */
-import Link from 'next/link';
-import { usePathname } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 
 import { percentDone } from '@/app-layer/domain/pm/progress';
@@ -23,6 +21,7 @@ import type { Member } from '@/lib/pm/work-items/types';
 import { useTenantHref } from '@/lib/tenant-context-provider';
 import { formatDateTime } from '@inflect/ui/lib/format-date';
 
+import { SectionTabs } from '../SectionTabs';
 import { useGoalWrites } from './use-goals';
 
 export const HEALTH_OPTIONS: ReadonlyArray<HealthValue | 'none'> = ['ON_TRACK', 'AT_RISK', 'OFF_TRACK', 'COMPLETED', 'none'];
@@ -39,33 +38,8 @@ const HEALTH_TONE: Record<HealthValue, string> = {
 export function RoadmapTabs() {
     const tTabs = useTranslations('modules.pm.roadmap');
     const tenantHref = useTenantHref();
-    const pathname = usePathname();
-    const tabs = [
-        { key: 'roadmap', href: tenantHref(ROADMAP_PAGES.roadmap) },
-        { key: 'goals', href: tenantHref(ROADMAP_PAGES.goals) },
-        { key: 'initiatives', href: tenantHref(ROADMAP_PAGES.initiatives) },
-    ] as const;
-    return (
-        <nav aria-label={tTabs('tabsLabel')} className="flex gap-tight border-b border-border-subtle" data-testid="pm-roadmap-tabs">
-            {tabs.map((tab) => {
-                const current = pathname === tab.href;
-                return (
-                    <Link
-                        key={tab.key}
-                        href={tab.href}
-                        aria-current={current ? 'page' : undefined}
-                        className={
-                            current
-                                ? 'border-b-2 border-[var(--brand-default)] px-3 py-2 text-sm font-medium text-content-emphasis'
-                                : 'border-b-2 border-transparent px-3 py-2 text-sm text-content-muted hover:text-content-emphasis'
-                        }
-                    >
-                        {tTabs(`tabs.${tab.key}`)}
-                    </Link>
-                );
-            })}
-        </nav>
-    );
+    const tabs = (['roadmap', 'goals', 'initiatives'] as const).map((key) => ({ href: tenantHref(ROADMAP_PAGES[key]), text: tTabs(`tabs.${key}`) }));
+    return <SectionTabs label={tTabs('tabsLabel')} tabs={tabs} testId="pm-roadmap-tabs" />;
 }
 
 /** A progress bar with "12 of 40 done", "No items" for an empty scope, or the count it would not read. */
