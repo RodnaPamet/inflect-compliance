@@ -18,11 +18,13 @@ import { getPage, getPageTree } from '@/app-layer/usecases/pm/page';
 import { printPage } from '@/app-layer/usecases/pm/page-export';
 import { listPageVersions } from '@/app-layer/usecases/pm/page-version';
 import { listProjects } from '@/app-layer/usecases/pm/project';
+import { getPublicLinkState } from '@/app-layer/usecases/pm/public-link';
 import { getPmWorkItemViewConfig, workItemAffordances } from '@/app-layer/usecases/pm/work-item-views';
 import { notFound } from '@/lib/errors/types';
 import type { CanvasPageItems } from '@/lib/pm/canvas/work-items';
 import type { PageAffordances, PageChildren, PageDetail, PagePrintData, PageScope, PageTreeKey, PageTreeOption } from '@/lib/pm/pages/types';
 import type { PageVersionsData } from '@/lib/pm/pages/versions';
+import type { PublicLinkState } from '@/lib/pm/public-links/types';
 
 import { orNotFound } from './work-item-pages.server';
 
@@ -72,11 +74,18 @@ export async function pagePageContext(
     tenantSlug: string,
     pageId: string,
     workspaceLabel: string,
-): Promise<{ detail: PageDetail; trees: PageTreeOption[]; canvas: CanvasPageItems | undefined }> {
+): Promise<{ detail: PageDetail; trees: PageTreeOption[]; canvas: CanvasPageItems | undefined; publicLink: PublicLinkState | null }> {
     return orNotFound(async () => {
         const ctx = await getTenantCtx({ tenantSlug });
         const detail = await getPage(ctx, pageId);
-        return { detail, trees: await moveTrees(ctx, workspaceLabel), canvas: detail.page.kind === 'CANVAS' ? await canvasItems(ctx, detail) : undefined };
+        const isCanvas = detail.page.kind === 'CANVAS';
+        return {
+            detail,
+            trees: await moveTrees(ctx, workspaceLabel),
+            canvas: isCanvas ? await canvasItems(ctx, detail) : undefined,
+            // What the page says of its public link (8.4e); a canvas has none.
+            publicLink: isCanvas ? null : await getPublicLinkState(ctx, { pageId }),
+        };
     });
 }
 
