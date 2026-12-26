@@ -30,7 +30,7 @@ import { HELD_AS, STOPS, TAKEN_OFF, type ProjectAccessData, type ProjectAccessEn
 import { TenantProvider } from '@/lib/tenant-context-provider';
 
 const ROOF = { id: 'p-1', name: 'Roof', keyPrefix: 'ROOF' };
-const person = (userId: string, name: string | null, more: Partial<ProjectPersonData> = {}): ProjectPersonData => ({ userId, name, email: `${userId}@example.com`, image: null, isIn: true, isOwner: false, isAway: false, ...more });
+const person = (userId: string, name: string | null, more: Partial<ProjectPersonData> = {}): ProjectPersonData => ({ userId, name, email: `${userId}@example.com`, image: null, isIn: true, isOwner: false, isAway: false, firm: null, ...more });
 const access = (more: Partial<ProjectAccessData> = {}): ProjectAccessData => ({
     projectId: 'p-1',
     isPrivate: true,
