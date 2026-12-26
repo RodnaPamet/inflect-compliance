@@ -1134,6 +1134,12 @@ export const env = createEnv({
         // read, so it is opened only once this release runs in every container
         // (`docs/deployment.md`).
         PM_STATUS_REPORT_SENDING: z.enum(['0', '1']).optional(),
+        // Taking a workspace's project data away in one piece (Islestone module
+        // 8.3a): '1' opens "Export everything" in the PM module's settings and the
+        // module's records in the owner's export (admin/modules); anything else, and
+        // neither is there. The job it queues is new, so it is opened only once
+        // this release runs in every container (`docs/deployment.md`).
+        PM_WORKSPACE_EXPORT: z.enum(['0', '1']).optional(),
         // The deployment's ceilings: a workspace may lower its own limits,
         // never raise them past these. Unset: 100 MB a file (clamd's own
         // stream limit, so never set it higher than that) and 10 GB a workspace.
@@ -1370,6 +1376,7 @@ export const env = createEnv({
         PM_IMPORT_LINEAR: process.env.PM_IMPORT_LINEAR,
         PM_KNOWLEDGE: process.env.PM_KNOWLEDGE,
         PM_STATUS_REPORT_SENDING: process.env.PM_STATUS_REPORT_SENDING,
+        PM_WORKSPACE_EXPORT: process.env.PM_WORKSPACE_EXPORT,
         PM_FILE_MAX_BYTES: process.env.PM_FILE_MAX_BYTES,
         PM_FILE_WORKSPACE_MAX_BYTES: process.env.PM_FILE_WORKSPACE_MAX_BYTES,
         NVD_API_KEY: process.env.NVD_API_KEY,

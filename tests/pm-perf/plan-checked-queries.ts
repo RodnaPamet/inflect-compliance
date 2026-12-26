@@ -643,6 +643,16 @@ export const PM_PLAN_CHECKED_QUERIES: readonly PlanCheckedQuery[] = [
     },
     // The walk again, and the rows it adds and makes due.
     { name: "job: the knowledge upkeep's rows for what it found", methods: [], indexes: ['WorkItem_search_live_ids', 'KnowledgeSource_pkey'], maxBuffers: 21_000, maxBuffers100k: 28_000, deletes: true },
+    // ── The workspace's export (8.3a) ─────────────────────────────────────
+    // Six kinds, each walked by its key, with the project, item or page a row hangs from; 14,500 at 10k, 5,200 of it the
+    // files'. The 100k figure is worked out from it (a level deeper for each probe), not measured.
+    {
+        name: 'job: the export, two pages of each large kind',
+        methods: ['TimeEntryRepository.exportRows', 'PageVersionRepository.exportIds', 'PageVersionRepository.storedBytes', 'PageVersionRepository.exportRows'],
+        indexes: ['WorkItem_search_live_ids', 'WorkItemTransition_pkey', 'PmComment_search_live_ids', 'PageVersion_pkey', 'TimeEntry_pkey', 'Attachment_tenantId_id_idx'],
+        maxBuffers: 17_000,
+        maxBuffers100k: 24_000,
+    },
 ];
 
 /** A repository method that reads a guarded table and is not a list query, with why. */
