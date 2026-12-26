@@ -11309,6 +11309,7 @@
   "ui": {
     "filterList": {
       "clearFilters": "Clear filters",
+      "severalValues": "{count} values",
       "shortcutClearAll": "Clear all filters",
       "removeFilter": "Remove the {label} filter",
       "operatorIs": "is",
