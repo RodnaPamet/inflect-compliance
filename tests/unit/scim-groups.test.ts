@@ -19,6 +19,14 @@ const syncMock = jest.fn();
 jest.mock('@/lib/auth/entra-group-sync', () => ({
     syncEntraMembershipRole: (...a: unknown[]) => syncMock(...a),
 }));
+// The role in the PM module the same groups give (Islestone, 8.3b): its rules
+// run against real rows in tests/integration/module-role-from-groups.test.ts.
+const decideModuleRoles = jest.fn().mockResolvedValue(false);
+const moduleRoleMock = jest.fn();
+jest.mock('@/app-layer/usecases/module-roles-from-groups', () => ({
+    groupsDecideModuleRoles: () => decideModuleRoles(),
+    syncModuleRoleFromGroups: (...a: unknown[]) => moduleRoleMock(...a),
+}));
 
 import {
     scimCreateGroup,
@@ -78,6 +86,37 @@ describe('scimCreateGroup', () => {
 
         expect(mockDb.scimGroup.create).toHaveBeenCalled();
         // the added user is reconciled with their full group set
+        expect(syncMock).toHaveBeenCalledWith(reconcileCall('u1', ['oid1']));
+    });
+});
+
+describe('the role in the PM module the same groups give', () => {
+    const onePerson = () => {
+        mockDb.userIdentityLink.findMany.mockResolvedValue([{ userId: 'u1', externalSubject: 'ext-u1' }]);
+        mockDb.scimGroup.create.mockResolvedValue({ id: 'g1', externalId: 'oid1', displayName: 'Leads', memberIds: ['u1'] });
+        mockDb.scimGroup.findMany.mockResolvedValue([{ externalId: 'oid1' }]);
+        return scimCreateGroup(ctx, { externalId: 'oid1', displayName: 'Leads', members: [{ value: 'ext-u1' }] });
+    };
+
+    it('is asked as a push, after the workspace role, only where groups decide any', async () => {
+        await onePerson();
+        expect(moduleRoleMock).not.toHaveBeenCalled();
+
+        decideModuleRoles.mockResolvedValueOnce(true);
+        moduleRoleMock.mockResolvedValueOnce('SET');
+        await onePerson();
+        expect(moduleRoleMock).toHaveBeenCalledWith({
+            tenantId: 't1',
+            userId: 'u1',
+            aadGroups: ['oid1'],
+            source: { kind: 'SCIM_PUSH' },
+        });
+    });
+
+    it('its failure does not fail the push', async () => {
+        decideModuleRoles.mockResolvedValueOnce(true);
+        moduleRoleMock.mockRejectedValueOnce(new Error('the database is away'));
+        await expect(onePerson()).resolves.toMatchObject({ id: 'g1' });
         expect(syncMock).toHaveBeenCalledWith(reconcileCall('u1', ['oid1']));
     });
 });
