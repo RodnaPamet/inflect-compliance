@@ -142,6 +142,8 @@ export interface OpenIntakeForm {
     projectId: string;
     projectName: string;
     projectKeyPrefix: string;
+    /** Only its people and the Owners see the project (8.4d). */
+    isPrivate?: boolean;
     name: string;
     definition: IntakeFormDefinition;
     definitionVersion: number;
@@ -152,6 +154,8 @@ export interface ProjectIntakeSettings {
     projectId: string;
     projectName: string;
     keyPrefix: string;
+    /** Only its people and the Owners see the project (8.4d). */
+    isPrivate?: boolean;
     enabled: boolean;
     notifyUserIds: string[];
     /** The one recipient list rung beside the notify list (A12g), or none. */

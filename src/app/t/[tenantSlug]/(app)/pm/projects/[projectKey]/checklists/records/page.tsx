@@ -1,6 +1,7 @@
 import { getTranslations } from 'next-intl/server';
 
 import { ChecklistRecordsList } from '@/components/pm/checklists/record/ChecklistRecordsList';
+import { ProjectName } from '@/components/pm/projects/access/PrivateMark';
 import { projectChecklistRecordsPageContext } from '@/lib/pm/server/checklist-pages.server';
 
 export const dynamic = 'force-dynamic';
@@ -17,7 +18,7 @@ export default async function PmProjectChecklistRecordsPage({ params }: { params
     return (
         <ChecklistRecordsList
             title={t('projectTitle', { project: project.name })}
-            description={t('projectDescription')}
+            description={<ProjectName isPrivate={project.isPrivate}>{t('projectDescription')}</ProjectName>}
             tabsBase={`/pm/projects/${encodeURIComponent(project.keyPrefix)}/checklists`}
             projectId={project.id}
             projects={[project]}

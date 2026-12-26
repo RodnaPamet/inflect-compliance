@@ -274,6 +274,7 @@ page	pm/projects/[projectKey]/intake	-	REFUSE	REFUSE	REFUSE
 page	pm/projects/[projectKey]/milestones	-	REFUSE	REFUSE	REFUSE
 page	pm/projects/[projectKey]/milestones/[milestoneId]	-	REFUSE	REFUSE	REFUSE
 page	pm/projects/[projectKey]/pages	-	REFUSE	REFUSE	REFUSE
+page	pm/projects/[projectKey]/people	-	REFUSE	REFUSE	REFUSE
 page	pm/projects/[projectKey]/recipient-lists	-	REFUSE	REFUSE	REFUSE
 page	pm/projects/[projectKey]/status	-	REFUSE	REFUSE	REFUSE
 page	pm/projects/[projectKey]/status/reports	-	REFUSE	REFUSE	REFUSE
@@ -1931,6 +1932,9 @@ api	pm/projects	POST	REFUSE	REFUSE	REFUSE
 api	pm/projects/[projectId]	GET	REFUSE	REFUSE	REFUSE
 api	pm/projects/[projectId]	PATCH	REFUSE	REFUSE	REFUSE
 api	pm/projects/[projectId]	DELETE	REFUSE	REFUSE	REFUSE
+api	pm/projects/[projectId]/access	GET	REFUSE	REFUSE	REFUSE
+api	pm/projects/[projectId]/access	PUT	REFUSE	REFUSE	REFUSE
+api	pm/projects/[projectId]/access/preview	POST	REFUSE	REFUSE	REFUSE
 api	pm/projects/[projectId]/archive	POST	REFUSE	REFUSE	REFUSE
 api	pm/projects/[projectId]/billable-default	PUT	REFUSE	REFUSE	REFUSE
 api	pm/projects/[projectId]/billable-rates	PUT	REFUSE	REFUSE	REFUSE
@@ -1957,6 +1961,8 @@ api	pm/projects/[projectId]/milestones/[milestoneId]	GET	REFUSE	REFUSE	REFUSE
 api	pm/projects/[projectId]/milestones/[milestoneId]	PATCH	REFUSE	REFUSE	REFUSE
 api	pm/projects/[projectId]/milestones/[milestoneId]	DELETE	REFUSE	REFUSE	REFUSE
 api	pm/projects/[projectId]/milestones/[milestoneId]/why-late	GET	REFUSE	REFUSE	REFUSE
+api	pm/projects/[projectId]/people	POST	REFUSE	REFUSE	REFUSE
+api	pm/projects/[projectId]/people/[userId]	DELETE	REFUSE	REFUSE	REFUSE
 api	pm/projects/[projectId]/recipient-lists	GET	REFUSE	REFUSE	REFUSE
 api	pm/projects/[projectId]/recipient-lists	POST	REFUSE	REFUSE	REFUSE
 api	pm/projects/[projectId]/recipient-lists/[listId]	GET	REFUSE	REFUSE	REFUSE
