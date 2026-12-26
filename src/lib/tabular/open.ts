@@ -28,7 +28,7 @@ export interface TabularOpenOptions {
     bytes?: number;
     /** How this CSV file was found to be read: it is not inspected again. */
     csvShape?: CsvShape;
-    /** Read a CSV file as this, whatever it looks like. */
+    /** Read a CSV file as this, whatever it looks like. UTF-16 without a byte-order mark is read only when it is named here. */
     encoding?: CsvEncoding;
     delimiter?: CsvDelimiter;
     limits?: Partial<TabularLimits>;
@@ -58,15 +58,20 @@ type FoundKind = TabularKind | 'ole' | 'markup' | 'other';
 
 const startsWith = (head: Uint8Array, bytes: readonly number[]) => head.length >= bytes.length && bytes.every((b, i) => head[i] === b);
 
-/** What the first bytes of a file say it is. `ole` is an .xls or a password-protected workbook. */
-export function kindOf(head: Uint8Array): FoundKind {
+/**
+ * What the first bytes of a file say it is. `ole` is an .xls or a
+ * password-protected workbook. UTF-16 without a byte-order mark is full of bytes
+ * no text has, so it is a table only to a caller who names its encoding.
+ */
+export function kindOf(head: Uint8Array, encoding?: CsvEncoding): FoundKind {
     if (startsWith(head, [0x50, 0x4b, 0x03, 0x04]) || startsWith(head, [0x50, 0x4b, 0x05, 0x06])) return 'xlsx';
     if (startsWith(head, [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1])) return 'ole';
-    const utf16 = startsWith(head, [0xff, 0xfe]) ? 'utf-16le' : startsWith(head, [0xfe, 0xff]) ? 'utf-16be' : null;
+    const marked = startsWith(head, [0xff, 0xfe]) ? 'utf-16le' : startsWith(head, [0xfe, 0xff]) ? 'utf-16be' : null;
+    const utf16 = marked ?? (encoding === 'utf-16le' || encoding === 'utf-16be' ? encoding : null);
     const text = new TextDecoder(utf16 ?? 'utf-8').decode(head).trimStart();
     if (/^<(?:\?xml|!doctype|html|head|meta|style|body|table)[\s>]/i.test(text)) return 'markup';
     // `%PDF-`, `{\rtf`, gzip; then anything with a byte no text has.
-    if (/^(?:%PDF-|\{\\rtf)/.test(text) || startsWith(head, [0x1f, 0x8b])) return 'other';
+    if (/^(?:%PDF-|\{\\rtf)/.test(new TextDecoder().decode(head).trimStart()) || startsWith(head, [0x1f, 0x8b])) return 'other';
     if (utf16 === null && head.some((b) => b < 9 || (b > 13 && b < 26))) return 'other';
     return 'csv';
 }
@@ -162,7 +167,7 @@ export async function openTabular(source: TabularSource, options: TabularOpenOpt
         if (options.bytes !== undefined && bytes !== options.bytes) throw new TabularRefusal('TABULAR_FILE_INCOMPLETE');
     };
     const { head, whole, stop } = await peek(await source());
-    const kind = kindOf(head);
+    const kind = kindOf(head, options.csvShape?.encoding ?? options.encoding);
 
     if (head.length === 0 || kind === 'markup' || kind === 'other') {
         await stop();

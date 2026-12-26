@@ -52,6 +52,16 @@ export type DecimalResult =
       }
     | { ok: false; reason: DecimalRefusal };
 
+/**
+ * `digits` without the zeros at its end. Not `replace(/0+$/, '')`, which starts
+ * again at every zero: a cell of 32,000 zeros and a 1 takes it half a second.
+ */
+export function withoutTrailingZeros(digits: string): string {
+    let end = digits.length;
+    while (end > 0 && digits.charCodeAt(end - 1) === 48) end--;
+    return digits.slice(0, end);
+}
+
 const GROUPED_BY_SPACE = /^\d{1,3}(?:[ \u00a0\u2009\u202f'\u2019]\d{3})+$/;
 const refuse = (reason: DecimalRefusal): DecimalResult => ({ ok: false, reason });
 
@@ -83,8 +93,11 @@ export function parseDecimal(text: string, options: DecimalOptions = {}): Decima
     if (typeof split === 'string') return refuse(split);
 
     let whole = split.whole.replace(/^0+(?=\d)/, '') || '0';
-    let decimals = split.decimals.replace(/0+$/, '');
+    let decimals = withoutTrailingZeros(split.decimals);
     let rounded = false;
+    const maxWholeDigits = options.maxWholeDigits ?? 15;
+    // Asked before any arithmetic: a cell may hold thousands of digits.
+    if (whole.length > maxWholeDigits) return refuse('TOO_LARGE');
     const maxDecimals = options.maxDecimals ?? 6;
     if (decimals.length > maxDecimals) {
         if (options.extraDecimals !== 'round') return refuse('TOO_MANY_DECIMALS');
@@ -92,9 +105,10 @@ export function parseDecimal(text: string, options: DecimalOptions = {}): Decima
         const up = decimals.charCodeAt(maxDecimals) >= 53;
         const kept = (BigInt(whole + decimals.slice(0, maxDecimals)) + BigInt(up ? 1 : 0)).toString().padStart(maxDecimals + 1, '0');
         whole = kept.slice(0, kept.length - maxDecimals);
-        decimals = kept.slice(kept.length - maxDecimals).replace(/0+$/, '');
+        decimals = withoutTrailingZeros(kept.slice(kept.length - maxDecimals));
+        // 999,9999995 has a digit more once rounded.
+        if (whole.length > maxWholeDigits) return refuse('TOO_LARGE');
     }
-    if (whole.length > (options.maxWholeDigits ?? 15)) return refuse('TOO_LARGE');
     const zero = whole === '0' && decimals === '';
     const value = `${negative && !zero ? '-' : ''}${whole}${decimals === '' ? '' : `.${decimals}`}`;
     return rounded ? { ok: true, value, style: split.style, rounded: true } : { ok: true, value, style: split.style };

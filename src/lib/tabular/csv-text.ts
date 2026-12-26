@@ -24,6 +24,10 @@ export type CsvEncoding = (typeof CSV_ENCODINGS)[number];
 export const CSV_DELIMITERS = ['\t', ';', '|', ','] as const;
 export type CsvDelimiter = (typeof CSV_DELIMITERS)[number];
 
+const QUOTE = 34;
+const CR = 13;
+const LF = 10;
+
 // ─── Encoding ───
 
 /** The byte-order mark at the start of `bytes`, if any. */
@@ -34,6 +38,56 @@ function bomOf(bytes: Uint8Array): { encoding: CsvEncoding; bomLength: number } 
     return null;
 }
 
+/** Whether bytes read in chunks are UTF-8, how much of them is, and where they stop being it. */
+class Utf8Check {
+    /** Characters of two bytes or more. */
+    valid = 0;
+    /** Bytes, or cut characters, that UTF-8 does not have. */
+    broken = 0;
+    brokenLine = 0;
+    private feeds = 0;
+    private returns = 0;
+    /** Bytes the character being read still needs, and what the next may be. */
+    private need = 0;
+    private low = 0x80;
+    private high = 0xbf;
+
+    push(chunk: Uint8Array): void {
+        for (let i = 0; i < chunk.length; i++) {
+            const b = chunk[i]!;
+            if (this.need > 0) {
+                if (b >= this.low && b <= this.high) {
+                    this.low = 0x80;
+                    this.high = 0xbf;
+                    if (--this.need === 0) this.valid++;
+                    continue;
+                }
+                this.end();
+            }
+            if (b < 0x80) {
+                if (b === LF) this.feeds++;
+                else if (b === CR) this.returns++;
+            } else if (b >= 0xc2 && b <= 0xf4) {
+                this.need = b < 0xe0 ? 1 : b < 0xf0 ? 2 : 3;
+                // No longer form than needed, no half of a pair, nothing past U+10FFFF.
+                this.low = b === 0xe0 ? 0xa0 : b === 0xf0 ? 0x90 : 0x80;
+                this.high = b === 0xed ? 0x9f : b === 0xf4 ? 0x8f : 0xbf;
+            } else this.fail();
+        }
+    }
+
+    /** The bytes are over, or the next one belongs to no character begun. */
+    end(): void {
+        if (this.need > 0) this.fail();
+        this.need = 0;
+    }
+
+    private fail(): void {
+        // An old Mac file ends its lines with `\r` alone.
+        if (this.broken++ === 0) this.brokenLine = 1 + (this.feeds || this.returns);
+    }
+}
+
 /**
  * The encoding of a file read in chunks: feed every chunk in order, then ask
  * `result()`. It takes the whole file, because one Cyrillic name on the last
@@ -41,8 +95,7 @@ function bomOf(bytes: Uint8Array): { encoding: CsvEncoding; bomLength: number } 
  */
 export class EncodingSniffer {
     private head: Uint8Array | null = null;
-    private readonly utf8 = new TextDecoder('utf-8', { fatal: true });
-    private validUtf8 = true;
+    private readonly utf8 = new Utf8Check();
     private high = 0;
     private inRuns = 0;
     private run = 0;
@@ -57,13 +110,7 @@ export class EncodingSniffer {
             this.head = joined;
         }
         this.bytes += chunk.length;
-        if (this.validUtf8) {
-            try {
-                this.utf8.decode(chunk, { stream: true });
-            } catch {
-                this.validUtf8 = false;
-            }
-        }
+        this.utf8.push(chunk);
         // In windows-1251 every Cyrillic letter is a byte of 0xC0 or more, so a
         // Bulgarian word is a RUN of high bytes; in windows-1252 an accented
         // letter sits alone between ASCII letters ("Café", "Müller").
@@ -81,17 +128,26 @@ export class EncodingSniffer {
     result(): { encoding: CsvEncoding; bomLength: number; certain: boolean; bytes: number } {
         const bom = this.head ? bomOf(this.head) : null;
         if (bom) return { ...bom, certain: true, bytes: this.bytes };
-        if (this.validUtf8) {
-            try {
-                this.utf8.decode();
-            } catch {
-                this.validUtf8 = false;
-            }
-        }
-        if (this.validUtf8) return { encoding: 'utf-8', bomLength: 0, certain: true, bytes: this.bytes };
+        this.utf8.end();
+        if (this.utf8.broken === 0) return { encoding: 'utf-8', bomLength: 0, certain: true, bytes: this.bytes };
         const inRuns = this.run >= 2 ? this.inRuns + this.run : this.inRuns;
         const cyrillic = this.high > 0 && inRuns / this.high >= 0.5;
         return { encoding: cyrillic ? 'windows-1251' : 'windows-1252', bomLength: 0, certain: false, bytes: this.bytes };
+    }
+
+    /**
+     * Where the bytes stop being UTF-8, or null when they are UTF-8 throughout.
+     * `mostly`: they are a UTF-8 file with damage in it, not another encoding.
+     * `result()` still names a code page for one, as it always has; reading a
+     * large file of Cyrillic in that because one cell was cut in half would
+     * garble every name in it.
+     */
+    utf8Damage(): { line: number; mostly: boolean } | null {
+        this.utf8.end();
+        const { broken, valid, brokenLine } = this.utf8;
+        // In either code page a letter is hardly ever followed by the byte that
+        // would make the two of them a UTF-8 character.
+        return broken === 0 ? null : { line: brokenLine, mostly: valid > 2 * broken };
     }
 }
 
@@ -126,10 +182,6 @@ export interface CsvRowReaderLimits {
 export function flatText(a: string, b: string): string {
     return a === '' ? b : [a, b].join('');
 }
-
-const QUOTE = 34;
-const CR = 13;
-const LF = 10;
 
 /**
  * Records from text that arrives in pieces. `push` returns the ones completed

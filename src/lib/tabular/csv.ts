@@ -25,7 +25,8 @@ const HEAD_BYTES = 64 * 1024;
 
 /**
  * Read a whole CSV file once, for its encoding, its delimiter and its size. A
- * named encoding or delimiter is taken as it is; bytes that cannot be the named
+ * named encoding or delimiter is taken as it is. A UTF-8 file with a damaged
+ * character is refused here, with its line; bytes that cannot be another named
  * encoding are refused when the rows are read.
  */
 export async function inspectCsv(
@@ -52,7 +53,9 @@ export async function inspectCsv(
     if (bytes === 0) throw new TabularRefusal('TABULAR_FILE_EMPTY');
 
     const found = sniffer.result();
-    const encoding = named.encoding ?? found.encoding;
+    const damage = sniffer.utf8Damage();
+    const encoding = named.encoding ?? (damage?.mostly && found.bomLength === 0 ? 'utf-8' : found.encoding);
+    if (encoding === 'utf-8' && damage) throw new TabularRefusal('TABULAR_ENCODING_MISMATCH', { line: damage.line });
     const bomLength = encoding === found.encoding ? found.bomLength : 0;
     const start = Buffer.concat(head).subarray(bomLength);
     // `stream` leaves out a character the cut went through.

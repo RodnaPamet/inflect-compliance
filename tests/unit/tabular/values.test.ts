@@ -1,6 +1,8 @@
 /** Amounts and days read out of cells: exactly, or refused by name. */
 import { dayCell, decimalCell, parseDay, parseDecimal, type DayFormat, type DecimalOptions } from '@/lib/tabular/values';
 
+import { plainDecimal } from '@/lib/tabular/xlsx';
+
 import { holds } from '../../helpers/pm-seeded-random';
 
 const valueOf = (text: string, options?: DecimalOptions) => {
@@ -29,7 +31,7 @@ describe('parseDecimal', () => {
         ['12,34,567', 'BAD_GROUPING'], ['1,2,3.4', 'BAD_GROUPING'], ['1,234.567,8', 'BAD_GROUPING'], ['1 23', 'BAD_GROUPING'], ["1 234'567", 'BAD_GROUPING'], ['1.234.56', 'BAD_GROUPING'],
         ['', 'EMPTY'], [' \u00a0 ', 'EMPTY'],
         ['1,23E+05', 'SCIENTIFIC_NOTATION'], ['1e5', 'SCIENTIFIC_NOTATION'],
-        ['12.3456789', 'TOO_MANY_DECIMALS'], ['1234567890123456', 'TOO_LARGE'],
+        ['12.3456789', 'TOO_MANY_DECIMALS'], ['1234567890123456', 'TOO_LARGE'], ['1234567890123456.1234567', 'TOO_LARGE'],
         ['=1+1', 'NOT_A_NUMBER'], ['-', 'NOT_A_NUMBER'], ['--5', 'NOT_A_NUMBER'], ['-5-', 'NOT_A_NUMBER'], ['(-5)', 'NOT_A_NUMBER'], ['()', 'NOT_A_NUMBER'], ['5,', 'NOT_A_NUMBER'],
         ['12 лв.', 'NOT_A_NUMBER'], ['12%', 'NOT_A_NUMBER'], ['#REF!', 'NOT_A_NUMBER'], ['Infinity', 'NOT_A_NUMBER'], ['0x10', 'NOT_A_NUMBER'], ['٣', 'NOT_A_NUMBER'], ['1\n2', 'NOT_A_NUMBER'],
     ])('refuses %j: %s', (text, reason) => {
@@ -57,6 +59,7 @@ describe('parseDecimal', () => {
         expect(parseDecimal('9.995', { ...round, style: 'point' })).toEqual({ ok: true, value: '10', style: null, rounded: true });
         expect(parseDecimal('-0.001', { ...round })).toEqual({ ok: true, value: '0', style: 'point', rounded: true });
         expect(parseDecimal('1.50', round)).toEqual({ ok: true, value: '1.5', style: 'point' });
+        expect(parseDecimal('999.995', { ...round, style: 'point', maxWholeDigits: 3 })).toEqual({ ok: false, reason: 'TOO_LARGE' });
         expect(parseDecimal('2.5', { extraDecimals: 'round', maxDecimals: 0 })).toEqual({ ok: true, value: '3', style: 'point', rounded: true });
     });
 
@@ -74,6 +77,21 @@ describe('parseDecimal', () => {
             else expect(unstated.reason).toBe('AMBIGUOUS_GROUPING');
         });
     });
+});
+
+it('takes no longer over a cell of thousands of zeros', () => {
+    // As a cell may hold it. The regular expression this replaced took half a second for one.
+    const zeros = '0'.repeat(32_700);
+    const from = performance.now();
+    for (let i = 0; i < 20; i++) {
+        expect(valueOf(`0.${zeros}1`)).toBe('TOO_MANY_DECIMALS');
+        expect(valueOf(`1${zeros}1`)).toBe('TOO_LARGE');
+        expect(valueOf(`0,${zeros}1`, { extraDecimals: 'round' })).toBe('0');
+        expect(valueOf(`9${zeros},${zeros}1`, { extraDecimals: 'round' })).toBe('TOO_LARGE');
+        expect(plainDecimal(`0.${zeros}1`)).toBe(`0.${zeros}1`);
+        expect(plainDecimal(`1${zeros}.${zeros}1`)).toBe(`1${zeros}`);
+    }
+    expect(performance.now() - from).toBeLessThan(2_000);
 });
 
 describe('parseDay', () => {

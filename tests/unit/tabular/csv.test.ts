@@ -1,6 +1,6 @@
 /** The shared CSV reader: encoding, delimiter, records and what it reports, over streams. */
 import { openTabular } from '@/lib/tabular';
-import { CSV_DELIMITERS, CsvRowReader, detectDelimiter, parseDelimited } from '@/lib/tabular/csv-text';
+import { CSV_DELIMITERS, CsvRowReader, detectDelimiter, EncodingSniffer, parseDelimited } from '@/lib/tabular/csv-text';
 
 import { readDelimitedPlainly } from '../../helpers/delimited-oracle';
 import { holds, type Draw } from '../../helpers/pm-seeded-random';
@@ -51,6 +51,79 @@ describe('encoding', () => {
 
     it('refuses UTF-16 that ends in the middle of a character', async () => {
         expect(await readAll(utf16(text, 'le').subarray(0, -1))).toBe('TABULAR_ENCODING_MISMATCH');
+    });
+});
+
+describe('damage in a UTF-8 file', () => {
+    const lines = Array.from({ length: 30 }, (_, i) => `А${i};Гайка номер ${i}\n`);
+    const whole = Buffer.from(`Код;Име\n${lines.join('')}`);
+    /** `whole` with the bytes at the start of data row `row` replaced. */
+    const damaged = (row: number, bytes: number[]) => {
+        const at = Buffer.byteLength(`Код;Име\n${lines.slice(0, row).join('')}`);
+        return Buffer.concat([whole.subarray(0, at), Buffer.from(bytes), whole.subarray(at + 1)]);
+    };
+    const refusalOf = async (bytes: Uint8Array, options = {}) =>
+        openTabular(streamOf(bytes, 7), options).then((file) => file.csv!.encoding, (err: { code: string; detail: object }) => [err.code, err.detail]);
+
+    it.each([
+        ['a byte UTF-8 does not have', damaged(20, [0xff]), 22],
+        ['a character cut in half', damaged(3, []), 5],
+        ['a character cut in half at the end', Buffer.concat([whole, Buffer.from([0xd0])]), 32],
+    ])('is refused by name with its line, not read as another encoding: %s', async (_name, bytes, line) => {
+        expect(await refusalOf(bytes)).toEqual(['TABULAR_ENCODING_MISMATCH', { line }]);
+        // Named, or marked, it is the same file.
+        expect(await refusalOf(bytes, { encoding: 'utf-8' })).toEqual(['TABULAR_ENCODING_MISMATCH', { line }]);
+        expect(await refusalOf(Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), bytes]))).toEqual(['TABULAR_ENCODING_MISMATCH', { line }]);
+    });
+
+    it('counts the lines of an old Mac file too', async () => {
+        const bytes = Buffer.from(damaged(3, []).map((b) => (b === 10 ? 13 : b)));
+        expect(await refusalOf(bytes)).toEqual(['TABULAR_ENCODING_MISMATCH', { line: 5 }]);
+    });
+
+    it('leaves a real code page to be guessed, a few pairs that could be UTF-8 included', async () => {
+        // `Б»` in windows-1251 is also a UTF-8 character.
+        const quoted = Uint8Array.from(Buffer.concat([win1251('Код;Име\nА1;Фирма '), Buffer.from([0xab, 0xc0, 0xc1, 0xbb]), win1251('\nА2;Гайка\n')]));
+        expect(await refusalOf(quoted)).toBe('windows-1251');
+        expect(await refusalOf(Buffer.from('id;name\n1;Müller\n2;Café\n', 'latin1'))).toBe('windows-1252');
+    });
+
+    it('knows UTF-8 exactly as the platform does, however the bytes are cut', () => {
+        const isUtf8 = (bytes: Uint8Array) => {
+            try {
+                new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+                return true;
+            } catch {
+                return false;
+            }
+        };
+        const edges = [0x0a, 0x41, 0x7f, 0x80, 0x8f, 0x90, 0x9f, 0xa0, 0xbf, 0xc0, 0xc1, 0xc2, 0xdf, 0xe0, 0xe1, 0xed, 0xee, 0xef, 0xf0, 0xf1, 0xf4, 0xf5, 0xff];
+        let valid = 0;
+        holds(20_000, (d) => {
+            const bytes = Uint8Array.from({ length: d.int(1, 5) }, () => d.pick(edges));
+            const sniffer = new EncodingSniffer();
+            const cut = d.int(0, bytes.length);
+            sniffer.push(bytes.subarray(0, cut));
+            sniffer.push(bytes.subarray(cut));
+            const { encoding, bomLength } = sniffer.result();
+            if (isUtf8(bytes)) valid++;
+            expect(sniffer.utf8Damage() === null).toBe(isUtf8(bytes));
+            if (bomLength === 0) expect(encoding === 'utf-8').toBe(isUtf8(bytes));
+        });
+        expect(valid).toBeGreaterThan(500);
+    });
+});
+
+describe('UTF-16 without a byte-order mark', () => {
+    const text = 'Код;Име\nА1;Гайка\n';
+    it.each(['le', 'be'] as const)('is read when it is named (%s), again by its kept shape, and refused when it is not', async (order) => {
+        const bytes = utf16(text, order).subarray(2);
+        const encoding = `utf-16${order}` as const;
+        const { file, rows } = await readRows(bytes, {}, { encoding });
+        expect(cellsOf(rows)).toEqual([['Код', 'Име'], ['А1', 'Гайка']]);
+        expect(cellsOf((await readRows(bytes, {}, { csvShape: file.csv! })).rows)).toEqual(cellsOf(rows));
+        expect(await readAll(bytes)).toBe('TABULAR_NOT_A_TABLE');
+        expect(await readAll(utf8('%PDF-1.7\n1;2\n'), {}, { encoding })).toBe('TABULAR_NOT_A_TABLE');
     });
 });
 

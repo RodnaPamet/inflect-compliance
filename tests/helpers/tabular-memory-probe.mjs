@@ -1,7 +1,7 @@
 /**
  * How much memory reading a table takes, measured in a process of its own.
  *
- *   node --max-old-space-size=64 tests/helpers/tabular-memory-probe.mjs <csv|xlsx> <rows>
+ *   node --max-old-space-size=64 tests/helpers/tabular-memory-probe.mjs <csv|xlsx> <rows> [shared texts]
  *
  * Bundles the reader as `scripts/build-worker.mjs` bundles the worker, writes a
  * table of that many rows a piece at a time, reads it, and prints one JSON
@@ -21,6 +21,8 @@ import { build } from 'esbuild';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const [kind, count] = [process.argv[2], Number(process.argv[3])];
+/** Different texts in the workbook's shared list, each of about 130 bytes past the first few. */
+const texts = Number(process.argv[4] ?? 5000);
 const COLUMNS = 12;
 const PIECE = 64 * 1024;
 
@@ -43,7 +45,7 @@ function* csv() {
 function* sheet() {
     yield `<worksheet><sheetData><row r="1">${Array.from({ length: COLUMNS }, () => '<c t="s"><v>0</v></c>').join('')}</row>`;
     for (let i = 2; i <= count + 1; i++) {
-        yield `<row r="${i}"><c r="A${i}" t="inlineStr"><is><t>ART-${i}</t></is></c><c r="B${i}" t="s"><v>${i % 5000}</v></c>`;
+        yield `<row r="${i}"><c r="A${i}" t="inlineStr"><is><t>ART-${i}</t></is></c><c r="B${i}" t="s"><v>${(i * 7919) % texts}</v></c>`;
         for (const c of 'CDEFGHIJK') yield `<c r="${c}${i}"><v>${(i * 37) % 100_000}.${i % 97}</v></c>`;
         yield `<c r="L${i}" t="b"><v>1</v></c></row>`;
     }
@@ -57,7 +59,7 @@ async function writeWorkbook(file) {
         ['_rels/.rels', [`<Relationships>${rel('a', 'officeDocument', 'xl/workbook.xml')}</Relationships>`]],
         ['xl/workbook.xml', ['<workbook xmlns:r="r"><sheets><sheet name="S" sheetId="1" r:id="a"/></sheets></workbook>']],
         ['xl/_rels/workbook.xml.rels', [`<Relationships>${rel('a', 'worksheet', 'sheet.xml')}${rel('b', 'sharedStrings', 'strings.xml')}</Relationships>`]],
-        ['xl/strings.xml', (function* () { yield '<sst>'; for (let i = 0; i < 5000; i++) yield `<si><t>Артикул номер ${i} – кутия</t></si>`; yield '</sst>'; })()],
+        ['xl/strings.xml', (function* () { yield '<sst>'; for (let i = 0; i < texts; i++) yield `<si><t>Артикул номер ${i} – кутия${i < 5000 ? '' : ', с описание, дълго колкото в истински списък на наличности'}</t></si>`; yield '</sst>'; })()],
         ['xl/sheet.xml', sheet()],
     ];
     const out = await open(file, 'w');

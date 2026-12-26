@@ -31,7 +31,7 @@ export const TABULAR_LIMITS = {
     maxInflatedBytes: 2 * 1024 ** 3,
     /** Unpacked over packed, asked of entries that unpack past 16 MB. */
     maxInflateRatio: 250,
-    /** A workbook's shared text, held in memory (outside the JavaScript heap) while its rows are read. */
+    /** A workbook's shared text, held in memory while its rows are read: outside the JavaScript heap, so no heap limit bounds several at once. */
     maxSharedStringBytes: 96 * 1024 ** 2,
 } as const;
 
@@ -51,13 +51,14 @@ export type TabularRefusalCode =
     /** HTML or XML given an .xls or .csv name, as many systems "export to Excel". */
     | 'TABULAR_MARKUP_NOT_SUPPORTED'
     | 'TABULAR_PASSWORD_PROTECTED'
-    /** A picture, a PDF, a Word file, a zip of something else. */
+    /** A picture, a PDF, a Word file, a zip of something else; UTF-16 text with no byte-order mark, unless the caller names it. */
     | 'TABULAR_NOT_A_TABLE'
     // Its rows
     | 'TABULAR_HEADER_NOT_FOUND'
     | 'TABULAR_NO_ROWS'
     | 'TABULAR_TOO_MANY_ROWS'
     // CSV
+    /** Bytes that are not in the file's encoding: in UTF-8, `line` is the first such line. */
     | 'TABULAR_ENCODING_MISMATCH'
     | 'TABULAR_UNTERMINATED_QUOTE'
     // .xlsx
@@ -73,7 +74,7 @@ export type TabularRefusalCode =
     | 'TABULAR_SHEET_NOT_FOUND';
 
 export interface TabularRefusalDetail {
-    /** The line of the file, where one is known (the quote that never closed). */
+    /** The line of the file, where one is known (the quote that never closed, the damaged character). */
     line?: number;
     /** The limit that was passed. */
     limit?: number;
@@ -102,7 +103,11 @@ export type TabularIssueCode =
     | 'TEXT_AFTER_QUOTE'
     /** `#REF!`, `#N/A` and the like; the cell holds that text. */
     | 'CELL_ERROR'
-    /** A formula the program that wrote the file never calculated; the cell is empty. */
+    /**
+     * A formula with no result, or in a workbook that says its results are to be
+     * worked out when it is opened, as programs that calculate none write it; the
+     * cell is empty. Opening the file in Excel and saving it is the cure.
+     */
     | 'FORMULA_NOT_CALCULATED'
     /** A number cell whose value is not one; the cell holds it as written. */
     | 'CELL_NOT_A_NUMBER'

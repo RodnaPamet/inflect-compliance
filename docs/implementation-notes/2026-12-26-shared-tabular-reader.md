@@ -50,15 +50,27 @@ named reason.
   length. What is needed here is small, and the bounds are the point. No
   dependency was added.
 - **Shared text is packed in buffers outside the heap**, up to 96 MB, then
-  refused by name. As strings it would cost several times its length.
+  refused by name. As strings it would cost several times its length. A heap
+  limit does not see those buffers: a worker that reads several workbooks at
+  once pays for each ("Measured").
 - **A cell says its type.** `1.234` from a number cell is a number written with
   a point; from a text cell it is ambiguous. `decimalCell` keeps a caller from
   forgetting which.
-- **A number is held to 15 significant digits** unless it is a whole number
-  written out. Excel stores a typed 1.1 as `1.1000000000000001`; fifteen is what
-  it keeps of what somebody typed. A 17-digit document number stays as it is.
-- **A formula with no stored value is an issue, not an empty cell.** Programs
-  that write workbooks without calculating them would otherwise import blanks.
+- **A fraction is held to 15 significant digits.** Excel stores a typed 1.1 as
+  `1.1000000000000001`; fifteen is what it keeps of what somebody typed. A whole
+  number keeps every digit, also written `1.23E+15`. With exactly 16 digits
+  either is possible, and the last one goes only when three or more zeros go with
+  it: in 356,000 results of ordinary arithmetic that is all but 246, and of
+  900,000 amounts with real sixteenth digits it is one in a thousand.
+- **A formula with no stored value is an issue, not an empty cell**, and so is
+  every formula of a workbook marked `fullCalcOnLoad`. XlsxWriter, which pandas
+  uses where it is installed, stores 0 for each and sets that mark. A program
+  that does calculate and sets it anyway is reported too: opening the file in
+  Excel and saving it settles both, and a stock value of zero settles nothing.
+- **A UTF-8 file with a damaged character is refused, with its line.** Guessed
+  as a code page, one bad byte garbled every Cyrillic name in the file. It is
+  told from a code page by what is still valid: more than two good characters
+  for each bad one. The PM importer's guess is untouched.
 - **On a tie the comma loses.** A semicolon file with a decimal comma in every
   row splits evenly both ways. The shape says so (`delimiterCertain: false`).
 - **The PM importer keeps its own delimiter guess**, to keep its behaviour
@@ -73,6 +85,11 @@ Node 22, one core, on the build machine; the peak is the whole process.
 | CSV, about 400 MB, read twice | 3,000,000 × 9 | 6 s | 100 MB |
 | .xlsx by LibreOffice, 151 MB of XML | 200,000 × 15 | 5 s | 102 MB |
 | .xlsx by openpyxl, 202 MB of XML | 200,000 × 15 | 7.5 s | 102 MB |
+| .xlsx with 600,000 different texts, 90% of the shared-text limit | 200,000 × 12 | 16 s, writing it included | 157 MB |
+
+The last is the worst case for one file: about 160 MB, 96 of them outside the
+heap that `--max-old-space-size` bounds. Five at once would add some 480 MB to a
+768 MB container, so an import should run one at a time.
 
 The longest the event loop was held was 43 ms, most of it the generator's.
 
@@ -80,6 +97,11 @@ The longest the event loop was held was 43 ms, most of it the generator's.
 
 - No workbook saved by Excel itself was available to test with; LibreOffice's
   and openpyxl's were.
+- A workbook made by XlsxWriter and saved again by LibreOffice keeps the zeros and
+  loses the mark, so nothing in the file tells. An import should ask about an
+  amount column that is zero in every row. The same holds for the other cells of
+  an array formula XlsxWriter spread over several, which carry a 0 and no formula.
+- UTF-16 with no byte-order mark is refused unless the caller names it.
 - A row is not addressable: to go on from row N, a caller reads from the start
   and drops N rows (about 2 µs each).
 - In the PM importer, a file separated by semicolons whose 8,192nd character is

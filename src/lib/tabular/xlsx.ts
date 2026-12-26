@@ -12,6 +12,7 @@ import type { FileHandle } from 'node:fs/promises';
 
 import { eventLoopTurns } from './bytes';
 import { RowGate, rowsOf, TabularRefusal, type TabularCellType, type TabularIssue, type TabularLimits, type TabularRow, type TabularRows, type TabularRowsOptions } from './types';
+import { withoutTrailingZeros } from './values';
 import { attribute, prefixedAttribute, XmlStream, type XmlHandler } from './xml';
 import { ZipFile, type ZipEntry } from './zip';
 
@@ -260,10 +261,15 @@ async function readSharedStrings(zip: ZipFile, entry: ZipEntry | undefined, limi
  * A stored number as plain decimal text, digit by digit; null when it is not
  * one. No floating point is involved.
  *
- * A whole number written out is returned as it is written. Anything else is
- * held to 15 significant digits, which is what a spreadsheet keeps of what a
- * person typed: Excel stores 1.1 as `1.1000000000000001`, and the last two
- * digits are how the binary number prints, not something anybody entered.
+ * A whole number keeps every digit, also when it is written `1.23E+15` or
+ * `123.0`: it may be a document or a barcode. A fraction is held to 15
+ * significant digits, which is what a spreadsheet keeps of what a person typed:
+ * Excel stores 1.1 as `1.1000000000000001`, and the last two digits are how the
+ * binary number prints, not something anybody entered.
+ *
+ * With exactly 16 digits it can be either, `0.7999999999999999` or
+ * `1234567890.123456`. Rounding off a print leaves a much shorter number, and
+ * rounding off a real digit does not; only the first is done.
  */
 export function plainDecimal(stored: string): string | null {
     const m = /^([+-]?)(\d*)(?:\.(\d*))?(?:[eE]([+-]?\d{1,4}))?$/.exec(stored);
@@ -275,12 +281,14 @@ export function plainDecimal(stored: string): string | null {
     if (digits === '') return '0';
     /** Digits before the decimal point; may be negative or past the end. */
     let point = digits.length - fraction.length + exponent;
-    if (digits.length > 15 && (fraction !== '' || exponent !== 0)) {
+    digits = withoutTrailingZeros(digits);
+    if (digits.length > 15 && point < digits.length) {
         const up = digits.charCodeAt(15) >= 53;
-        digits = digits.slice(0, 15);
-        if (up) {
-            digits = (BigInt(digits) + BigInt(1)).toString();
-            if (digits.length > 15) point++;
+        const rounded = (BigInt(digits.slice(0, 15)) + BigInt(up ? 1 : 0)).toString();
+        const shorter = withoutTrailingZeros(rounded);
+        if (digits.length > 16 || shorter.length <= 12) {
+            digits = shorter;
+            if (rounded.length > 15) point++;
         }
     }
     let whole: string;
@@ -292,7 +300,6 @@ export function plainDecimal(stored: string): string | null {
         whole = digits.slice(0, point).padEnd(point, '0');
         rest = digits.slice(point);
     }
-    rest = rest.replace(/0+$/, '');
     return (m[1] === '-' ? '-' : '') + whole + (rest === '' ? '' : `.${rest}`);
 }
 
@@ -335,6 +342,8 @@ interface SheetContext {
     strings: SharedStrings;
     dayStyles: boolean[];
     date1904: boolean;
+    /** The file says its stored formula results are to be worked out again when it is opened. */
+    formulasStale: boolean;
     limits: TabularLimits;
 }
 
@@ -355,6 +364,7 @@ class SheetReader implements XmlHandler {
     private style = 0;
     private hasFormula = false;
     private hasValue = false;
+    private inInline = false;
     private inPhonetic = false;
     private collecting = false;
     private readonly value: BoundedText;
@@ -374,9 +384,17 @@ class SheetReader implements XmlHandler {
         else if (this.column === 0) return;
         else if (depth === 5) {
             if (name === 'f') this.hasFormula = true;
-            else if (name === 'v') this.hasValue = this.collecting = this.type !== 'inlineStr';
-        } else if (name === 'rPh') this.inPhonetic = true;
-        else if (name === 't' && this.type === 'inlineStr' && !this.inPhonetic) this.hasValue = this.collecting = true;
+            else if (name === 'is') {
+                // What a cell holds inline is text, whether or not `t` says so.
+                this.inInline = true;
+                this.type = 'inlineStr';
+                this.value.clear();
+            }
+            // `t="inlineStr"` with its text in `<v>` is what some programs write by mistake.
+            else if (name === 'v' && !this.inInline) this.hasValue = this.collecting = true;
+        } else if (!this.inInline) return;
+        else if (name === 'rPh') this.inPhonetic = true;
+        else if (name === 't' && !this.inPhonetic) this.hasValue = this.collecting = true;
     }
 
     close(name: string, depth: number): void {
@@ -421,7 +439,7 @@ class SheetReader implements XmlHandler {
         this.lastColumn = this.column;
         this.type = attribute(tag, 't') ?? 'n';
         this.style = Number(attribute(tag, 's') ?? '0');
-        this.hasFormula = this.hasValue = this.collecting = this.inPhonetic = false;
+        this.hasFormula = this.hasValue = this.collecting = this.inInline = this.inPhonetic = false;
         this.value.clear();
     }
 
@@ -429,8 +447,9 @@ class SheetReader implements XmlHandler {
         const row = this.row;
         if (!row || this.column === 0) return;
         const raw = this.value.value;
-        // `<f>` with nothing stored: a value the reader cannot know, not an empty cell.
-        if (this.hasFormula && (!this.hasValue || (raw === '' && this.type === 'n'))) this.put(row, '', 'empty', 'FORMULA_NOT_CALCULATED');
+        // `<f>` with nothing stored, or with a result the file itself does not
+        // vouch for: a value the reader cannot know, not an empty cell or a zero.
+        if (this.hasFormula && (this.context.formulasStale || !this.hasValue || (raw === '' && this.type === 'n'))) this.put(row, '', 'empty', 'FORMULA_NOT_CALCULATED');
         else if (this.hasValue && !(raw === '' && this.type === 'n')) this.putValue(row, raw);
         this.column = 0;
     }
@@ -505,6 +524,7 @@ export class XlsxWorkbook {
         private readonly stylesPart: ZipEntry | undefined,
         private readonly stringsPart: ZipEntry | undefined,
         private readonly date1904: boolean,
+        private readonly formulasStale: boolean,
         private readonly limits: TabularLimits,
     ) {}
 
@@ -523,12 +543,16 @@ export class XlsxWorkbook {
         const relationships = await readRelationships(zip, root);
         const parts: SheetPart[] = [];
         let date1904 = false;
+        let formulasStale = false;
         let sheets = 0;
         await parsePart(zip, workbook, {
             open(name, tag, depth) {
                 // A Word file or a presentation is a package too.
                 if (depth === 1 && name !== 'workbook') throw new TabularRefusal('TABULAR_NOT_A_TABLE');
                 if (depth === 2 && name === 'workbookPr') date1904 = isTrue(attribute(tag, 'date1904'));
+                // XlsxWriter stores 0 as the result of every formula and says so here.
+                // Excel works them out and leaves this off when it saves the file.
+                if (depth === 2 && name === 'calcPr') formulasStale = isTrue(attribute(tag, 'fullCalcOnLoad'));
                 if (depth !== 3 || name !== 'sheet') return;
                 if (++sheets > MAX_SMALL_ITEMS) throw damaged();
                 const relationship = relationships.get(prefixedAttribute(tag, 'id') ?? '');
@@ -545,7 +569,7 @@ export class XlsxWorkbook {
             const target = [...relationships.values()].find((r) => r.type === type)?.target;
             return target ? zip.find(target) : undefined;
         };
-        return new XlsxWorkbook(zip, parts, partOf('styles'), partOf('sharedStrings'), date1904, limits);
+        return new XlsxWorkbook(zip, parts, partOf('styles'), partOf('sharedStrings'), date1904, formulasStale, limits);
     }
 
     get sheets(): TabularSheet[] {
@@ -581,6 +605,6 @@ export class XlsxWorkbook {
     private async load(): Promise<SheetContext> {
         const dayStyles = await readDayStyles(this.zip, this.stylesPart);
         const strings = await readSharedStrings(this.zip, this.stringsPart, this.limits);
-        return { strings, dayStyles, date1904: this.date1904, limits: this.limits };
+        return { strings, dayStyles, date1904: this.date1904, formulasStale: this.formulasStale, limits: this.limits };
     }
 }

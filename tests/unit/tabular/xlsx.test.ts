@@ -54,6 +54,15 @@ describe('files real programs wrote', () => {
         expect(rows.map((r) => others(r.cells))).toEqual(saved.rows.map((r) => others(r.cells)));
     });
 
+    it('reports every formula of one XlsxWriter wrote, which stores 0 for each', async () => {
+        const { rows } = await readRows(realWorkbook('xlsxwriter.xlsx'));
+        const issues = [{ code: 'FORMULA_NOT_CALCULATED', column: 4 }];
+        expect(rows.slice(1)).toEqual([
+            { line: 2, cells: ['А-1', '12.5', '1.1', ''], types: ['text', 'number', 'number', 'empty'], issues },
+            { line: 3, cells: ['А-2', '3', '250', ''], types: ['text', 'number', 'number', 'empty'], issues },
+        ]);
+    });
+
     it.each([
         ['old-format.xls', 'TABULAR_XLS_NOT_SUPPORTED'],
         ['password.xlsx', 'TABULAR_PASSWORD_PROTECTED'],
@@ -126,6 +135,21 @@ describe('cells', () => {
         expect(row.issues).toEqual([{ code: 'CELL_ERROR', column: 1 }, { code: 'FORMULA_NOT_CALCULATED', column: 2 }, { code: 'CELL_NOT_A_NUMBER', column: 4 }]);
     });
 
+    it('takes no formula result from a workbook that says to work them out again, and every other cell as it is', async () => {
+        const cells = '<c r="A2"><f>B2*2</f><v>0</v></c><c r="B2"><v>0</v></c><c r="C2"><f>B2+7</f><v>7</v></c><c r="D2" t="str"><f>""</f><v></v></c>';
+        const row = await cellsOf(cells, { calcPr: 'calcId="1" fullCalcOnLoad="1"' });
+        expect(row.cells).toEqual(['', '0', '', '', '']);
+        expect(row.issues).toEqual([1, 3, 4].map((column) => ({ code: 'FORMULA_NOT_CALCULATED', column })));
+        // A zero somebody calculated is a zero.
+        const saved = await cellsOf(cells, { calcPr: 'calcId="191029" fullCalcOnLoad="0"' });
+        expect([saved.cells, saved.issues]).toEqual([['0', '0', '7', '', ''], undefined]);
+    });
+
+    it('reads inline text whether its type or its place says so, and loses neither', async () => {
+        const row = await cellsOf('<c r="A2" t="inlineStr"><v>in v</v></c><c r="B2"><is><t>no type</t></is></c><c r="C2" t="inlineStr"><is><t>as it should</t><rPh sb="0" eb="1"><t>aid</t></rPh></is></c><c r="D2"><v>4</v></c>');
+        expect(row).toEqual({ line: 2, cells: ['in v', 'no type', 'as it should', '4', ''], types: ['text', 'text', 'text', 'number', 'empty'] });
+    });
+
     it('reads days by style in the 1900 and the 1904 system, and a time as a number', async () => {
         const cells = '<c r="A2" s="1"><v>46022</v></c><c r="B2" s="2"><v>46022.75</v></c><c r="C2" s="3"><v>0.75</v></c><c r="D2" t="d" s="1"><v>2026-03-01T10:00:00</v></c><c r="E2" s="1"><v>-1</v></c>';
         const row = await cellsOf(cells);
@@ -163,9 +187,12 @@ describe('plainDecimal', () => {
     it.each([
         // As typed: the last digits are how a binary number prints.
         ['1.1000000000000001', '1.1'], ['0.30000000000000004', '0.3'], ['2.9999999999999996', '3'], ['1234567.8899999999', '1234567.89'], ['99999999999999.996', '100000000000000'],
-        ['1E-3', '0.001'], ['1.5E+3', '1500'], ['-2.50', '-2.5'], ['1.2345678901234567E+20', '123456789012346000000'], ['0.0', '0'], ['-0', '0'], ['.5', '0.5'], ['+7', '7'],
-        // A whole number written out is somebody's number: a barcode, a document.
-        ['12345678901234567', '12345678901234567'],
+        ['1E-3', '0.001'], ['1.5E+3', '1500'], ['-2.50', '-2.5'], ['0.0', '0'], ['-0', '0'], ['.5', '0.5'], ['+7', '7'],
+        ['0.7999999999999999', '0.8'], ['434.9999999999999', '435'], ['9.999999999999999', '10'], ['1234567890123.4567', '1234567890123.46'],
+        // Sixteen digits that are no print: rounding them would lose one.
+        ['1234567890.123456', '1234567890.123456'], ['12345678901.23456', '12345678901.23456'], ['1234567890123.4500', '1234567890123.45'],
+        // A whole number is somebody's number, however it is written: a barcode, a document.
+        ['12345678901234567', '12345678901234567'], ['1234567890123456.0', '1234567890123456'], ['1.234567890123456E15', '1234567890123456'], ['1.2345678901234567E+20', '123456789012345670000'],
     ])('reads %s as %s', (stored, text) => {
         expect(plainDecimal(stored)).toBe(text);
     });

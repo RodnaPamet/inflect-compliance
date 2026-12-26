@@ -16,4 +16,17 @@ export type { CsvShape } from './csv';
 export { CSV_DELIMITERS, CSV_ENCODINGS, type CsvDelimiter, type CsvEncoding } from './csv-text';
 export type { TabularSheet } from './xlsx';
 export * from './types';
-export * from './values';
+export {
+    DAY_FORMATS,
+    dayCell,
+    decimalCell,
+    parseDay,
+    parseDecimal,
+    type DayFormat,
+    type DayRefusal,
+    type DayResult,
+    type DecimalOptions,
+    type DecimalRefusal,
+    type DecimalResult,
+    type DecimalStyle,
+} from './values';

@@ -22,11 +22,13 @@ export interface WorkbookParts {
     styles?: string;
     /** Attributes of `<workbookPr>`. */
     workbookPr?: string;
+    /** Attributes of `<calcPr>`. */
+    calcPr?: string;
     /** Parts to add, or to put in place of the ones above. */
     parts?: ZipEntry[];
 }
 
-export function workbookEntries({ sheets = [{ name: 'Sheet1', data: '' }], strings, styles, workbookPr, parts = [] }: WorkbookParts): ZipEntry[] {
+export function workbookEntries({ sheets = [{ name: 'Sheet1', data: '' }], strings, styles, workbookPr, calcPr, parts = [] }: WorkbookParts): ZipEntry[] {
     const relationship = (id: string, type: string, target: string) => `<Relationship Id="${id}" Type="${REL}/${type}" Target="${target}"/>`;
     const written: ZipEntry[] = [
         { name: '_rels/.rels', text: `<Relationships xmlns="${PACKAGE_REL}">${relationship('rId1', 'officeDocument', 'xl/workbook.xml')}</Relationships>` },
@@ -34,7 +36,7 @@ export function workbookEntries({ sheets = [{ name: 'Sheet1', data: '' }], strin
             name: 'xl/workbook.xml',
             text: `<?xml version="1.0" encoding="UTF-8"?><workbook xmlns="${MAIN}" xmlns:r="${REL}">${workbookPr ? `<workbookPr ${workbookPr}/>` : ''}<sheets>${sheets
                 .map((s, i) => `<sheet name="${s.name}" sheetId="${i + 1}"${s.state ? ` state="${s.state}"` : ''} r:id="s${i}"/>`)
-                .join('')}</sheets></workbook>`,
+                .join('')}</sheets>${calcPr ? `<calcPr ${calcPr}/>` : ''}</workbook>`,
         },
         {
             name: 'xl/_rels/workbook.xml.rels',
