@@ -657,6 +657,7 @@ A new concept of the module gets a row here before its first model or label.
 | Project member | A person who is in a project. It decides who sees the project while it is private, never what they may do there. | `ProjectMember` | People |
 | Status report | A report on one period of a project: a draft until it is filed, then never changed. | `StatusReportDefinition`, `StatusReport`, `StatusReportSend`, `StatusReportFrequency` | Status reports |
 | Plan | The milestones, work items and links an agent proposes for one project, approved as a whole. | A proposal of the Platform's; what it made: `PmPlanResult`, `PmPlanResultRecord` | Plan |
+| Schedule change | New dates for the work items of one project, computed from what an agent says must hold, approved as a whole. | A proposal of the Platform's; no model | Schedule change |
 | Proposal's result | What approving an agent's proposal made in the module. | `PmProposalResult` | Not shown as a noun |
 | Knowledge source | One text of the module that search by meaning may find. | `KnowledgeSource` | Not shown as a noun |
 | Automation event | An event kept until the rules that listen to it have run. | `AutomationEvent` | Not shown as a noun |
