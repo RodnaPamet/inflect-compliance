@@ -236,6 +236,7 @@ class Sums {
     readonly blankCells: Record<string, number> = {};
     private readonly at = new Map<string, number>();
     private readonly present: ReadonlyArray<{ column: string; at: number; numeric: boolean }>;
+    private readonly absent: readonly number[];
     private readonly notZero = new Set<string>();
     private readonly sums = new Map<string, bigint>();
     private firstOn: string | null = null;
@@ -249,10 +250,13 @@ class Sums {
         const { columns } = DATASET_KIND_SPECS[kind];
         columns.forEach((column, i) => this.at.set(column, i));
         this.present = columns.flatMap((column, i) => (presentColumns.includes(column) ? [{ column, at: i, numeric: columnTypeOf(column) === 'numeric' }] : []));
+        this.absent = columns.flatMap((column, i) => (presentColumns.includes(column) ? [] : [i]));
         for (const { column } of this.present) this.blankCells[column] = 0;
     }
 
     add(values: readonly (string | null)[]): void {
+        // It would be stored where no page shows it, and a column that was not mapped is never stored.
+        if (this.absent.some((at) => (values[at] ?? null) !== null)) throw internal('A dataset source gave a column that was not mapped.');
         this.rows += 1;
         for (const { column, at, numeric } of this.present) {
             const value = values[at]!;

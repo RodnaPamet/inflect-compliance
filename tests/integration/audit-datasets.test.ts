@@ -482,6 +482,12 @@ describe('the loader', () => {
         expect(await prisma.auditDatasetRefusal.count({ where: { datasetId: id } })).toBe(10_000);
     });
 
+    it('stores no column that was not mapped', async () => {
+        const id = await queued(A, 'SALES_LINES', { presentColumns: ['itemCode', 'onDate', 'quantity', 'unitPrice'] });
+        await expect(run(A, id, sourceOf([sale(1), sale(2, { itemName: 'Not asked for' })]))).rejects.toThrow(/A dataset import stopped/);
+        expect(await salesRows(id)).toBe(0);
+    });
+
     it('refuses a file with no lines, and the same data twice', async () => {
         expect(await run(A, await queued(A), sourceOf([]))).toEqual({ status: 'REFUSED', code: 'NO_ROWS' });
         await complete(A, sales(4));

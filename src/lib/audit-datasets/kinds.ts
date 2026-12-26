@@ -188,7 +188,6 @@ export function lineValue(amount: string | null, quantity: string | null, price:
 
 const AMOUNT = /^-?(?:0|[1-9]\d{0,14})(?:\.\d{0,5}[1-9])?$/;
 // Control characters, U+001E and U+001F among them, which part the cells in the hash.
-// eslint-disable-next-line no-control-regex
 const CONTROL = /[\u0000-\u001f\u007f-\u009f]/;
 
 export interface LineProblem {
