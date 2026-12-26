@@ -46,6 +46,7 @@ import {
     assertMayRemoveSecondFactor,
     countAsThisSessionsPass,
     mfaAccessDetails,
+    removeOwnSecondFactor,
 } from './mfa-enrollment';
 
 /** How many passkeys one person may hold in one workspace. */
@@ -312,10 +313,8 @@ export async function listPasskeys(ctx: RequestContext, host: PasskeyHost | null
 /** Remove one of the caller's own passkeys. An admin's reset is `removeMfaEnrollment`. */
 export async function removePasskey(ctx: RequestContext, passkeyId: string): Promise<void> {
     await assertMayRemoveSecondFactor(ctx, ctx.userId);
-    const removed = await prisma.userPasskey.deleteMany({
-        where: { id: passkeyId, userId: ctx.userId, tenantId: ctx.tenantId },
-    });
-    if (removed.count === 0) throw notFound('Passkey not found');
+    const removed = await removeOwnSecondFactor(ctx, { passkeyId });
+    if (removed === 0) throw notFound('Passkey not found');
     await logEvent(prisma, ctx, {
         action: 'MFA_REMOVED',
         entityType: 'User',

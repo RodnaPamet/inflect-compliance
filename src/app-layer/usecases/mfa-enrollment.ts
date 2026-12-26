@@ -26,7 +26,7 @@ import {
     decryptTotpSecret,
     matchTotpStep,
 } from '@/lib/security/totp-crypto';
-import { badRequest, conflict, forbidden, internal } from '@/lib/errors/types';
+import { badRequest, conflict, ConflictError, forbidden, internal } from '@/lib/errors/types';
 import { sendEmail } from '@/lib/mailer';
 import {
     isOwnerManagedRole,
@@ -36,9 +36,9 @@ import {
 import { env } from '@/env';
 import { recordMfaEnrolled } from '@/lib/observability/business-metrics';
 import { assertActingAsPerson } from '../policies/person-only.policies';
-import { hasSecondFactor } from '@/lib/auth/second-factors';
-import { workspaceStillAsksThisSession } from '@/lib/auth/workspace-mfa';
-import { MFA_CHALLENGE_REQUIRED } from '@/lib/auth/mfa-refusals';
+import { hasSecondFactor, heldSecondFactors } from '@/lib/auth/second-factors';
+import { effectiveMfaPolicy, workspaceStillAsksThisSession } from '@/lib/auth/workspace-mfa';
+import { LAST_SECOND_FACTOR_STAYS, MFA_CHALLENGE_REQUIRED } from '@/lib/auth/mfa-refusals';
 import { currentSessionIdFromCookies } from '@/lib/security/session-tracker';
 
 // ─── Types ──────────────────────────────────────────────────────────
@@ -259,7 +259,8 @@ export async function assertMayAddSecondFactor(ctx: RequestContext): Promise<voi
 
 /**
  * Removes MFA enrollment for a user. Allowed for:
- * - The user themselves (self-service, only if tenant policy allows)
+ * - The user themselves (self-service; not their last factor where one is
+ *   required, `removeOwnSecondFactor`)
  * - An admin (force-remove for any user in the tenant)
  *
  * THE ADMIN BRANCH IS AN AUTHORIZATION DECISION, AND IT IS AUDITED HERE.
@@ -291,27 +292,21 @@ export async function removeMfaEnrollment(
     await assertMayRemoveSecondFactor(ctx, effectiveUserId);
 
     const byAdmin = effectiveUserId !== ctx.userId;
-    const deletions = [
-        prisma.userMfaEnrollment.deleteMany({
-            where: {
-                userId: effectiveUserId,
-                tenantId: ctx.tenantId,
-                type: 'TOTP',
-            },
-        }),
-    ];
     // An admin's reset is for somebody who can no longer give their second
     // factor, or whose account is not theirs any more, so it leaves none. One's
     // own passkeys are removed one at a time (`removePasskey`).
-    if (byAdmin) {
-        deletions.push(
-            prisma.userPasskey.deleteMany({
-                where: { userId: effectiveUserId, tenantId: ctx.tenantId },
-            }),
-        );
-    }
-    const deleted = await prisma.$transaction(deletions);
-    const removed = deleted.reduce((sum, { count }) => sum + count, 0);
+    const removed = byAdmin
+        ? (
+              await prisma.$transaction([
+                  prisma.userMfaEnrollment.deleteMany({
+                      where: { userId: effectiveUserId, tenantId: ctx.tenantId, type: 'TOTP' },
+                  }),
+                  prisma.userPasskey.deleteMany({
+                      where: { userId: effectiveUserId, tenantId: ctx.tenantId },
+                  }),
+              ])
+          ).reduce((sum, { count }) => sum + count, 0)
+        : await removeOwnSecondFactor(ctx, 'authenticator');
 
     // A second factor taken away — by its owner, or by an admin for somebody
     // else — is recorded, naming whose it was (#4646). Nothing removed,
@@ -336,6 +331,51 @@ export async function removeMfaEnrollment(
     }
 
     return { removed: removed > 0 };
+}
+
+/**
+ * Remove one of the caller's own factors, and answer how many rows went. The
+ * caller has asked `assertMayRemoveSecondFactor`.
+ *
+ * Where a factor is required (`effectiveMfaPolicy`: the workspace's policy, and
+ * always for a Client) the last one stays, 409. Without it the first set-up is
+ * open again, to whoever signs in first with the password alone. An
+ * authenticator app never verified is no factor, so removing it is no loss.
+ *
+ * The lock makes two removals at once take turns: each would otherwise count
+ * the factor the other was removing.
+ */
+export async function removeOwnSecondFactor(
+    ctx: RequestContext,
+    factor: 'authenticator' | { passkeyId: string },
+): Promise<number> {
+    const mine = { userId: ctx.userId, tenantId: ctx.tenantId };
+    return prisma.$transaction(async (tx) => {
+        await tx.$executeRawUnsafe(
+            `SELECT pg_advisory_xact_lock(hashtext($1))`,
+            `second-factors:${ctx.tenantId}:${ctx.userId}`,
+        );
+        const { authenticator, passkeyIds } = await heldSecondFactors(tx, ctx.userId, ctx.tenantId);
+        const isHeld = factor === 'authenticator' ? authenticator : passkeyIds.includes(factor.passkeyId);
+        if (isHeld && (authenticator ? 1 : 0) + passkeyIds.length === 1) {
+            const settings = await tx.tenantSecuritySettings.findUnique({
+                where: { tenantId: ctx.tenantId },
+                select: { mfaPolicy: true },
+            });
+            if (effectiveMfaPolicy(settings?.mfaPolicy ?? 'DISABLED', ctx.role) === 'REQUIRED') {
+                throw new ConflictError(
+                    'This is your last second factor, and this workspace requires one. Set up another first, '
+                    + 'or ask an administrator of the workspace to reset your MFA.',
+                    { reason: LAST_SECOND_FACTOR_STAYS },
+                );
+            }
+        }
+        const { count } =
+            factor === 'authenticator'
+                ? await tx.userMfaEnrollment.deleteMany({ where: { ...mine, type: 'TOTP' } })
+                : await tx.userPasskey.deleteMany({ where: { id: factor.passkeyId, ...mine } });
+        return count;
+    });
 }
 
 /**

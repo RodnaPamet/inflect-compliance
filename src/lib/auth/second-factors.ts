@@ -6,6 +6,7 @@
  * belong to one person in ONE workspace. Every reader of the question asks it
  * here, so a workspace's policy cannot count one kind and miss the other.
  */
+import type { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 
 /** Which of `tenantIds` this person holds a second factor in. */
@@ -34,6 +35,23 @@ export async function workspacesWithSecondFactor(
 /** Whether this person holds a second factor in this workspace. */
 export async function hasSecondFactor(userId: string, tenantId: string): Promise<boolean> {
     return (await workspacesWithSecondFactor(userId, [tenantId])).has(tenantId);
+}
+
+/**
+ * The second factors this person holds in this workspace, for whoever is about
+ * to remove one: whether the authenticator app is verified, and each passkey.
+ * Read through the caller's transaction, after its lock.
+ */
+export async function heldSecondFactors(
+    db: Pick<Prisma.TransactionClient, 'userMfaEnrollment' | 'userPasskey'>,
+    userId: string,
+    tenantId: string,
+): Promise<{ authenticator: boolean; passkeyIds: string[] }> {
+    const authenticator = await db.userMfaEnrollment.count({
+        where: { userId, tenantId, type: 'TOTP', isVerified: true },
+    });
+    const passkeys = await db.userPasskey.findMany({ where: { userId, tenantId }, select: { id: true } });
+    return { authenticator: authenticator > 0, passkeyIds: passkeys.map((p) => p.id) };
 }
 
 /** Whether anybody among `userIds` holds a second factor in this workspace. */

@@ -232,6 +232,61 @@ describe('a Client always owes a code (Infleqt Audit 2d)', () => {
         expect((await signIn()).mfaPendingTenantIds).toEqual(['t-beta']);
     });
 
+    describe('when the person becomes a Client during the session', () => {
+        const refresh = (token: Record<string, unknown>): Promise<any> =>
+            jwtCallback({ token: { ...token, userSessionId: 'sess-this' } as any, trigger: 'update' } as any) as Promise<any>;
+
+        it('asks a workspace the session already reached in another role, and the edge holds it', async () => {
+            const signedIn: any = await signIn();
+            expect(signedIn.mfaPendingTenantIds).toEqual([]);
+
+            db.memberships = asClient('t-beta');
+            const after = await refresh(signedIn);
+            expect(after.mfaPendingTenantIds).toEqual(['t-beta']);
+            expect(after.mfaPending).toBe(false);
+            const cookie = await cookieFor({
+                ...after,
+                memberships: [MEMBERSHIPS[0], { ...MEMBERSHIPS[1], role: 'CLIENT' }],
+            });
+            expect((await edge(cookie, '/t/beta/client')).location).toBe('/t/beta/auth/mfa?next=%2Ft%2Fbeta%2Fclient');
+        });
+
+        it('asks when it is the primary workspace', async () => {
+            const signedIn: any = await signIn();
+            db.memberships = asClient('t-alpha');
+            const after = await refresh(signedIn);
+            expect(after).toMatchObject({ tenantId: 't-alpha', mfaPending: true, mfaPendingTenantIds: [] });
+        });
+
+        it('asks a workspace just joined though the policies, or the passes, cannot be read', async () => {
+            const prisma = jest.requireMock('@/lib/prisma').prisma;
+            db.memberships = [BOTH_WORKSPACES[0]];
+            const signedIn: any = await signIn();
+            db.memberships = asClient('t-beta');
+            prisma.tenantSecuritySettings.findMany.mockRejectedValueOnce(new Error('db down'));
+            expect((await refresh(signedIn)).mfaPendingTenantIds).toEqual(['t-beta']);
+
+            db.sessionPasses['sess-this'] = ['t-beta'];
+            prisma.userSession.findUnique.mockRejectedValue(new Error('db down'));
+            try {
+                expect((await refresh(signedIn)).mfaPendingTenantIds).toEqual(['t-beta']);
+            } finally {
+                prisma.userSession.findUnique.mockImplementation(async ({ where }: any) =>
+                    db.sessionPasses[where.sessionId]
+                        ? { userId: 'user-1', mfaPassedTenantIds: db.sessionPasses[where.sessionId] }
+                        : null,
+                );
+            }
+        });
+
+        it("does not ask again once this session gave that workspace's code", async () => {
+            const signedIn: any = await signIn();
+            db.memberships = asClient('t-beta');
+            db.sessionPasses['sess-this'] = ['t-beta'];
+            expect(await refresh(signedIn)).toMatchObject({ mfaPending: false, mfaPendingTenantIds: [] });
+        });
+    });
+
     it('a non-Client under DISABLED is still asked nothing', async () => {
         db.policies = { 't-alpha': 'DISABLED', 't-beta': 'DISABLED' };
         const token = await signIn();
