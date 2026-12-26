@@ -383,6 +383,26 @@ describeFn('the PM intake', () => {
             expect(JSON.stringify(entry)).not.toContain('Checkout');
         });
 
+        it('f5: counts the new requests of each project, or of one, through an index of those alone', async () => {
+            const [index] = await prisma.$queryRaw<Array<{ def: string }>>`SELECT indexdef::text AS def FROM pg_indexes WHERE schemaname = 'pm' AND indexname = 'IntakeRequest_waiting'`;
+            expect(index!.def).toMatch(/\("tenantId", "projectId"\) WHERE \(status = 'PENDING'::pm\."IntakeRequestStatus"\)$/);
+            const waiting = await prisma.intakeRequest.count({ where: { tenantId: A, projectId, status: 'PENDING' } });
+            expect(waiting).toBeGreaterThan(0);
+            expect(await countPendingIntake(member(), { projectId })).toEqual({ total: waiting, byProject: { [projectId]: waiting } });
+            expect(await countPendingIntake(member(), { projectId: otherProjectId })).toEqual({ total: 0, byProject: {} });
+            // Another workspace's project, and a person who reads no requests.
+            expect(await countPendingIntake(as('ownerB', 'OWNER', B), { projectId })).toEqual({ total: 0, byProject: {} });
+            expect(await countPendingIntake(viewer(), { projectId })).toEqual({ total: 0, byProject: {} });
+            // A decided one is no longer counted; a deleted project's are not either.
+            const one = await send('Counted once');
+            expect((await countPendingIntake(member(), { projectId })).total).toBe(waiting + 1);
+            await prisma.project.update({ where: { id: projectId }, data: { deletedAt: new Date() } });
+            expect(await countPendingIntake(member())).toEqual({ total: 0, byProject: {} });
+            await prisma.project.update({ where: { id: projectId }, data: { deletedAt: null } });
+            await declineIntakeRequest(member(), one.id, { reason: 'NOT_PLANNED' }, one.version);
+            expect((await countPendingIntake(member(), { projectId })).total).toBe(waiting);
+        });
+
         it('accept: the item through the create path, an answer filling its field and another the description, the requester watching, once', async () => {
             const r = await send('Accept me', { f1: 'Checkout', f2: 'High' });
             expect(await reason(acceptIntakeRequest(member(), r.id, { typeId }))).toMatch(/428/);
