@@ -323,9 +323,12 @@ describe('an executor that computes a refusal must report one', () => {
             // outcome as `status`: an export given up after several runs is an error that is
             // not retried, since it is over; one whose asker may not export any more, a
             // closed switch and one that goes on in another run are PASSED in words.
-            callSites: 137,
+            // 138 since `module-weekly-numbers` (Islestone module 9.1), which refuses nothing:
+            // a workspace that could not be read is counted as skipped, and a run that could
+            // read none throws and is tried again.
+            callSites: 138,
             carryingASignal: 30,
-            withoutASignal: 107,
+            withoutASignal: 108,
         });
     });
 

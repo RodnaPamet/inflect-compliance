@@ -74,6 +74,12 @@ export const BUSINESS_METRIC_NAMES = [
     'business.plan.upgraded',
     'business.plan.downgraded',
     'business.plan.limit.hit',
+    // The PM module, its last whole week
+    'business.pm.items',
+    'business.pm.people.active',
+    'business.pm.proposals',
+    'business.pm.forecasts',
+    'business.pm.forecasts.off.days',
 ] as const;
 
 // ─── Bounded enum types (documentation + compile-time guard) ──────────
@@ -327,9 +333,116 @@ export function startActiveUserGauges(): void {
     });
 }
 
+// ════════════════════════════════════════════════════════════════════
+// OBSERVABLE GAUGES — the PM module's last whole week (Islestone module 9.1).
+//
+// The weekly job `module-weekly-numbers` counts and calls `setPmWeeklyNumbers`. A gauge
+// and not a counter: a counter that grows once a week, in a process that is replaced more
+// often than that, is read as no growth at all.
+//
+// They report for ONE DAY after the count and then stop, so that a week's number is one
+// mark a week, and a number of the week before never stands beside a new one from another
+// worker. A panel reads the mark back over six days (`last_over_time(…[6d])`). A worker
+// that is replaced on another day of the week therefore loses nothing.
+//
+// Numbers of the whole deployment: no workspace is a label.
+// ════════════════════════════════════════════════════════════════════
+
+/** The PM module's last whole week, over every workspace that holds it. */
+export interface PmWeeklyNumbers {
+    itemsCreated: number;
+    itemsDone: number;
+    /** People who changed something in the module. */
+    activePeople: number;
+    /** Agents' proposals that people approved, with changes or without. */
+    proposalsApproved: number;
+    proposalsRefused: number;
+    /** Forecasts that came due in the week … */
+    forecasts: number;
+    /** … and the middle one of how many days they were off; null when none came due. */
+    forecastsOffDays: number | null;
+}
+
+const PM_WEEK_REPORTED_MS = 24 * 60 * 60 * 1000;
+
+let _pmWeek: { numbers: PmWeeklyNumbers; countedAt: number } | null = null;
+
+/** Replace the numbers the weekly gauges report (called by the job). */
+export function setPmWeeklyNumbers(numbers: PmWeeklyNumbers, countedAt: Date): void {
+    _pmWeek = { numbers, countedAt: countedAt.getTime() };
+}
+
+/** The numbers last set (for tests). */
+export function getPmWeeklyNumbers(): { numbers: PmWeeklyNumbers; countedAt: number } | null {
+    return _pmWeek;
+}
+
+const pmWeekToReport = (): PmWeeklyNumbers | null => (_pmWeek && Date.now() - _pmWeek.countedAt < PM_WEEK_REPORTED_MS ? _pmWeek.numbers : null);
+
+let _pmWeeklyGaugesStarted = false;
+
+/** Register the PM module's weekly gauges. Call once from the worker's entrypoint. Idempotent. */
+export function startPmWeeklyGauges(): void {
+    if (_pmWeeklyGaugesStarted) return;
+    _pmWeeklyGaugesStarted = true;
+
+    bindObservable(() => {
+        const items = getMeter().createObservableGauge('business.pm.items', {
+            description: 'PM work items created and finished in the last whole week',
+            unit: '{item}',
+        });
+        items.addCallback((result) => {
+            const week = pmWeekToReport();
+            if (!week) return;
+            result.observe(week.itemsCreated, { change: 'created' });
+            result.observe(week.itemsDone, { change: 'done' });
+        });
+
+        const people = getMeter().createObservableGauge('business.pm.people.active', {
+            description: 'Distinct people who changed something in the PM module in the last whole week',
+            unit: '{person}',
+        });
+        people.addCallback((result) => {
+            const week = pmWeekToReport();
+            if (week) result.observe(week.activePeople);
+        });
+
+        const proposals = getMeter().createObservableGauge('business.pm.proposals', {
+            description: "Agents' PM proposals people approved and refused in the last whole week",
+            unit: '{proposal}',
+        });
+        proposals.addCallback((result) => {
+            const week = pmWeekToReport();
+            if (!week) return;
+            result.observe(week.proposalsApproved, { answer: 'approved' });
+            result.observe(week.proposalsRefused, { answer: 'refused' });
+        });
+
+        const forecasts = getMeter().createObservableGauge('business.pm.forecasts', {
+            description: 'PM forecasts of the next ten items that came due in the last whole week',
+            unit: '{forecast}',
+        });
+        forecasts.addCallback((result) => {
+            const week = pmWeekToReport();
+            if (week) result.observe(week.forecasts);
+        });
+
+        const off = getMeter().createObservableGauge('business.pm.forecasts.off.days', {
+            description: 'Median days those PM forecasts were off, early or late',
+            unit: 'd',
+        });
+        off.addCallback((result) => {
+            const week = pmWeekToReport();
+            if (week && week.forecastsOffDays !== null) result.observe(week.forecastsOffDays);
+        });
+    });
+}
+
 /** Reset gauge + snapshot state (testing only). @internal */
 export function _resetBusinessMetricsForTesting(): void {
     _gaugesStarted = false;
     _activeSnapshot = { daily: {}, monthly: {}, updatedAt: 0 };
+    _pmWeeklyGaugesStarted = false;
+    _pmWeek = null;
     _counters.clear();
 }
