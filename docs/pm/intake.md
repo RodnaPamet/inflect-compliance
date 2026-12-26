@@ -39,6 +39,10 @@ Closed unless `PM_INTAKE_PUBLIC_FORMS=1`. Then a form may be made `PUBLIC`, and 
 - **Email to the requester** only after they confirm their address on `/pm-forms/confirm/<token>`, by a button and never by opening the link. Then they hear once whether the request was accepted, declined or merged. The emails name the form and a short reference, never the request's text.
 - The pages are in the workspace's language, are not indexed and set no cookie.
 
+### Feedback on the module itself
+
+"Send feedback" on the module's home (`src/components/pm/feedback/SendFeedback.tsx`) opens the address the deployment names in `PM_FEEDBACK_FORM_URL`, as a rule a public form of the operator's own workspace; with none named there is no button. The dialog before it says what is sent: only what the person writes, and no name, email, workspace or page. So the app adds nothing to the address and posts nothing itself, the browser is told not to name the page it came from, and an address that carries a query, a fragment or an account is refused at start-up (`src/lib/security/feedback-form-address.ts`). A public form reads no session, so a member who is signed in is anyone there.
+
 ## Intake by email
 
 Closed unless `PM_INTAKE_EMAIL=1`. Each project gets an address of its own, `<token>@<PM_INTAKE_EMAIL_DOMAIN>`, which can be replaced at any time.
