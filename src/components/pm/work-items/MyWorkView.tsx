@@ -38,6 +38,7 @@ import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { useId, useMemo, useState } from 'react';
 
+import { useCreateQueryParam } from '@inflect/ui/components/ui/hooks/use-create-query-param';
 import { Heading } from '@inflect/ui/components/ui/typography';
 import { OPEN_CATEGORIES } from '@/app-layer/domain/pm/workflow-state';
 import { DUE_SOON_DAYS } from '@/app-layer/domain/pm/work-item-due';
@@ -50,6 +51,7 @@ import { DataTable } from '@/components/ui/table';
 import type { FirstStepsData } from '@/lib/pm/first-steps/types';
 import { QUESTION_ORDER } from '@/lib/pm/work-items/list-sorts';
 import type { WorkItemRow } from '@/lib/pm/work-items/types';
+import { useTenantHref } from '@/lib/tenant-context-provider';
 
 import { SendFeedback } from '../feedback/SendFeedback';
 import type { WorkItemListFilters } from './data/list-filters';
@@ -126,8 +128,11 @@ function MyWorkBody({ userId, title, description, showWorkload, settingsHref, fe
     const tMyWork = useTranslations('modules.pm.workItems');
     const { affordances: can, projects } = useWorkConfig();
     const router = useRouter();
+    const tenantHref = useTenantHref();
     const [sheetId, setSheetId] = useState<string | null>(null);
     const [creating, setCreating] = useState(false);
+    // The app's "New work item" shortcut (8.5) opens this page with the dialog up, where there is something to create in.
+    useCreateQueryParam(() => setCreating(can.create && projects.some((p) => !p.archived)), tenantHref('/pm'));
     const fromContext = useListFiltersFromContext();
 
     // The person's filters, the closed categories hidden unless chosen, and the

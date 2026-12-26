@@ -285,6 +285,7 @@
     "public:forgot-password": {"owner": "PLATFORM"},
     "public:invite": {"owner": "PLATFORM"},
     "public:login": {"owner": "PLATFORM"},
+    "public:manifest.webmanifest": {"owner": "PLATFORM", "note": "The web app manifest of the whole product (8.5): no session and no row. It names one shortcut into PM where the deployment opens that module to some workspace."},
     "public:no-tenant": {"owner": "PLATFORM"},
     "public:pm-forms": {"owner": "PM", "note": "A9b2: a public PM intake form and its requester's confirmation page. The form page's usecase refuses (one 404) a workspace that does not hold PM; the confirmation page reads nothing."},
     "public:privacy": {"owner": "PLATFORM"},
