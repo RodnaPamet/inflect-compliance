@@ -543,6 +543,8 @@ const ROUTES_BY_KEY: Readonly<Record<string, readonly string[]>> = {
         'GET work-items/[workItemId]/comments',
         'GET DELETE work-items/[workItemId]/delegate',
         'POST work-items/[workItemId]/delegate/messages',
+        'POST work-items/[workItemId]/delegate/proposals/[proposalId]/approve',
+        'POST work-items/[workItemId]/delegate/proposals/[proposalId]/reject',
         'POST work-items/[workItemId]/delegate/stop',
         'GET work-items/[workItemId]/imported-changes',
         'GET work-items/[workItemId]/links',

@@ -139,7 +139,8 @@ const CASES: Case[] = [
         invalid: 'ACTIVE',
         label: 'proposal status',
         route: 'GET /api/t/:slug/agent-proposals?status=',
-        absentStatus: { in: ['PENDING', 'ACCEPTED', 'REJECTED', 'EDITED'] },
+        // AUTOMATIC: a write an Owner let an agent make at once is in the queue to be read, like one a person decided.
+        absentStatus: { in: ['PENDING', 'ACCEPTED', 'REJECTED', 'EDITED', 'AUTOMATIC'] },
     },
     {
         name: 'listTenantFrameworkDeltas',
