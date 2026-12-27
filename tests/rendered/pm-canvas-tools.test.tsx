@@ -78,8 +78,8 @@ const itemsOf = (tidyUp: boolean): CanvasPageItems => ({
     create: null,
     electrical: false,
 });
-const EXPORT_ROUTE = 'POST /pages/cv-1/canvas/export';
-const RECORDED: Reply = { status: 201, body: { filename: 'workshop.svg' } };
+const EXPORT_ROUTE = 'GET /pages/cv-1/canvas/export';
+const RECORDED: Reply = { body: { filename: 'workshop.svg' } };
 const THIRD = { ...GEO, id: 'shape:third', x: 900, y: 700 };
 /** A chain drawn backwards, and one shape apart from it. */
 const DRAWN = [{ ...NOTE, x: 600, y: 500 }, { ...GEO, x: 0, y: 0 }, THIRD, ARROW, { ...BINDING_START, toId: NOTE.id }, { ...BINDING_END, toId: GEO.id }];
@@ -100,7 +100,7 @@ async function mount(records: ReadonlyArray<{ id: string }>, over: Partial<React
     await act(async () => void editor.updateViewportScreenBounds(new Box(0, 0, 1200, 800)));
     const drawn = jest.spyOn(editor, 'getSvgString').mockImplementation(async () => ({ svg: '<svg><g/></svg>', width: 1, height: 1 }));
     const places = () => Object.fromEntries(canvasRecordsOf(doc).filter((r) => r.id.startsWith('shape:')).map((r) => [r.id, [r.x, r.y]]));
-    return { editor, drawn, places, posted: () => calls.filter((c) => c.method === 'POST'), select: (...ids: string[]) => act(async () => void editor.select(...(ids as never[]))) };
+    return { editor, drawn, places, recorded: () => calls.filter((c) => c.path.endsWith('/canvas/export')).map((c) => Object.fromEntries(c.search)), select: (...ids: string[]) => act(async () => void editor.select(...(ids as never[]))) };
 }
 const tools = () => within(screen.getByRole('group', { name: 'Canvas tools' }));
 /** Open a menu of the bar; answers it. */
@@ -157,12 +157,12 @@ describe('"Tidy up"', () => {
 
 describe('"Export"', () => {
     it('records the export, then downloads the file by the name the server gave', async () => {
-        const { posted, drawn, select } = await mount(DRAWN);
+        const { recorded, drawn, select } = await mount(DRAWN);
         await select(NOTE.id);
         expect(await open('Export')).toHaveAccessibleDescription('Exports 1 selected shape');
         await act(async () => void fireEvent.click(screen.getByRole('menuitem', { name: 'SVG, dark' })));
         await waitFor(() => expect(downloadDataUrl).toHaveBeenCalledTimes(1));
-        expect(posted().map((c) => [c.path, c.body])).toEqual([['/pages/cv-1/canvas/export', { format: 'svg', scope: 'selection' }]]);
+        expect(recorded()).toEqual([{ format: 'svg', scope: 'selection' }]);
         expect(drawn.mock.calls.map((c) => [c[0], c[1]?.darkMode])).toEqual([[[NOTE.id], true]]);
         expect(jest.mocked(downloadDataUrl).mock.calls[0]![1]).toBe('workshop.svg');
     });
@@ -176,10 +176,10 @@ describe('"Export"', () => {
     });
 
     it('says an empty canvas has nothing to export, and records nothing', async () => {
-        const { posted } = await mount([]);
+        const { recorded } = await mount([]);
         await choose('Export', 'PNG, light');
         expect(await screen.findByText('There is nothing on this canvas to export.')).toBeInTheDocument();
-        expect(posted()).toEqual([]);
+        expect(recorded()).toEqual([]);
     });
 
     it("is the only way out: none of tldraw's own exports, image copies or print is left", async () => {
@@ -214,4 +214,12 @@ it('is worked from the keyboard, by a reader too, with no accessibility violatio
     expect(within(menu).getByRole('menuitem', { name: 'SVG, light' })).toHaveFocus();
     await user.keyboard('{Enter}');
     await waitFor(() => expect(downloadDataUrl).toHaveBeenCalledTimes(1));
+});
+
+it('a drawing that is only shown offers "Export" where it is asked to, and "Tidy up" never', async () => {
+    const { recorded } = await mount(DRAWN, { variant: 'preview', provider: null, editable: false, items: undefined, exportable: true });
+    expect(tools().queryByRole('button', { name: 'Tidy up' })).toBeNull();
+    await choose('Export', 'SVG, light');
+    await waitFor(() => expect(downloadDataUrl).toHaveBeenCalled());
+    expect(recorded()).toEqual([{ format: 'svg', scope: 'canvas' }]);
 });
