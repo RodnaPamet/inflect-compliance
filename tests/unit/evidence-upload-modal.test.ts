@@ -21,7 +21,6 @@
 
 import * as fs from 'fs';
 import * as path from 'path';
-import { EVIDENCE_MAX_FILE_MB } from '@/lib/evidence-upload-limits';
 import { codeOf, declarationOf } from '../helpers/source-blocks';
 
 const ROOT = path.resolve(__dirname, '../../');
@@ -106,7 +105,7 @@ describe('UploadEvidenceModal — shared Modal composition', () => {
     // props were specific to the legacy `<FileUpload>`. FileDropzone
     // takes a raw `accept` string and has no variant axis. The size-cap
     // contract that survives is asserted in the UX-invariants section
-    // below ("enforces a generous but finite client-side max size").
+    // below ("sets no size limit of its own").
 });
 
 // ─── 2. UploadEvidenceModal — preserved E2E IDs ───────────────
@@ -272,15 +271,10 @@ describe('UploadEvidenceModal — UX invariants', () => {
         );
     });
 
-    it('enforces a generous but finite client-side max size', () => {
-        // The literal moved to @/lib/evidence-upload-limits, where three
-        // surfaces now share it — it was duplicated, and the third copy had
-        // no cap at all. Assert the VALUE is finite at its source rather
-        // than that a digit appears in this file.
-        expect(Number.isFinite(EVIDENCE_MAX_FILE_MB)).toBe(true);
-        expect(EVIDENCE_MAX_FILE_MB).toBeGreaterThan(0);
-        expect(UPLOAD_MODAL_SRC).toMatch(/MAX_FILE_SIZE_MB\s*=\s*EVIDENCE_MAX_FILE_MB/);
-        expect(UPLOAD_MODAL_SRC).toMatch(/maxFileSizeMB=\{MAX_FILE_SIZE_MB\}/);
+    it('sets no size limit of its own', () => {
+        // Evidence takes a file of any size (owner decision, 2026-12-26);
+        // tests/rendered/any-size-upload-screens.test.tsx holds what happens.
+        expect(UPLOAD_MODAL_SRC).toMatch(/maxFileSizeMB=\{null\}/);
     });
 });
 

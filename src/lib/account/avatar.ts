@@ -19,7 +19,7 @@
 import type { Readable } from 'node:stream';
 
 import prisma from '@/lib/prisma';
-import { deleteObjectByKey, findObjectByKey, getStorageProvider } from '@/lib/storage';
+import { deleteObjectByKey, findObjectByKey, replaceObjectByKey } from '@/lib/storage';
 import { badRequest } from '@/lib/errors/types';
 
 /**
@@ -72,7 +72,7 @@ export async function uploadOwnAvatar(
         throw badRequest('Avatar must be a WebP image.');
     }
 
-    await getStorageProvider().write(avatarStorageKey(userId), buf, {
+    await replaceObjectByKey(avatarStorageKey(userId), { avatarOf: userId }, buf, {
         mimeType: 'image/webp',
         maxSizeBytes: AVATAR_MAX_BYTES,
     });

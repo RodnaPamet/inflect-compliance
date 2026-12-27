@@ -5,8 +5,8 @@
  * store, ask again for sealed ones whose job never ran, and drop old rows.
  *
  * Each row stands alone: one the store refuses waits for tomorrow and holds
- * back no other, and nothing encrypted is read, so one whose key is gone is
- * tidied like the rest.
+ * back no other. What the person wrote beside the file is never read here: one
+ * that no longer decrypts would stop the sweep for every workspace.
  *
  * @module app-layer/services/stored-upload-sweep
  */

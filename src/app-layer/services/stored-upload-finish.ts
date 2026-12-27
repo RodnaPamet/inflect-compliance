@@ -21,7 +21,8 @@ import { resolveMemberContext } from '../context-system';
 import type { RequestContext } from '../types';
 import { refuseIfHashKnownInfected } from '../usecases/evidence';
 import { uploadRefusal, uploadFailureOf } from './stored-upload-failure';
-import { subjectOf, UPLOAD_PURPOSES, type UploadRecorded } from './stored-upload-purposes';
+import { UPLOAD_PURPOSES } from './stored-upload-purposes';
+import { subjectOf, type UploadRecorded } from './stored-upload-rules';
 import { clearUploadBytes, storeNamed, type UploadBytes } from './stored-upload-store';
 import { takeFinishingTurn } from './stored-upload-turn';
 
@@ -79,12 +80,11 @@ export async function failReceivedUpload(upload: UploadBytes, failure: StoredUpl
     return { outcome: 'FAILED', failureCode: failure };
 }
 
-/** The uploader as they stand now; `null` once they are no active member. */
+/** The uploader as they stand now; `null` once they may send nothing here. */
 async function uploaderContext(upload: StoredUpload): Promise<RequestContext | null> {
     if (!upload.uploadedByUserId) return null;
-    return resolveMemberContext({
-        tenantId: upload.tenantId, userId: upload.uploadedByUserId, job: 'stored-upload-finish', discriminator: upload.id,
-    });
+    const resolve = UPLOAD_PURPOSES[upload.uploadPurpose as StoredUploadPurpose].uploader ?? resolveMemberContext;
+    return resolve({ tenantId: upload.tenantId, userId: upload.uploadedByUserId, job: 'stored-upload-finish', discriminator: upload.id });
 }
 
 async function recordUpload(ctx: RequestContext, upload: StoredUpload): Promise<UploadRecorded | null> {

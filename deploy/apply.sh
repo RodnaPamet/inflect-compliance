@@ -1262,6 +1262,14 @@ if [ "${ROLLBACK:-0}" = "1" ]; then
         log "    skipped ${SAME} newer backup(s) identical to the live file (an apply that"
         log "    did not change the compose file still backs it up)"
     fi
+    # Once the files bucket has been turned on here, a compose file from before it
+    # gives the app no bucket, so every file kept there would be unreadable.
+    if ssh_vm "sudo test -f '${REMOTE_DIR}/.env.file-store' && ! sudo grep -qF .env.file-store '${BACKUP}'"; then
+        err "this backup is older than the files bucket: with it the app cannot read the files"
+        err "kept there. Nothing was changed. To send new files to the disk again, run the"
+        err "VM apply action files-bucket-off; to undo another change, merge its revert and apply."
+        exit 1
+    fi
     pipelock_env_preflight || exit $?
     log "validating the backup on the VM: docker compose config"
     if ! ssh_vm "cd '${REMOTE_DIR}' && sudo docker compose ${ENV_ARGS} -f '$(basename "$BACKUP")' config -q 2>&1" 2>&1 | show compose; then

@@ -465,7 +465,7 @@ const GOVERNED: Readonly<Record<string, Format>> = {
         // `docs/runbooks/calendar-vendor-verification.md` and before
         // `docs/runbooks/dsar-erasure.md` ('ca' < 'cr' < 'ds'), +3/-0,
         // recomputed with the guard's own `keyOrderSha`.
-        keyOrderSha: '4306fd69e7fa910443917f7f1cef06182e02bd487872ed731527ffb9ef288330',
+        keyOrderSha: '1839530fe3a246f06d49cf04f587f039d333515c381ea4939b5b4a1a31772cdf',
     },
     // NO keyOrderSha for the two catalogues, deliberately. They gain keys on
     // essentially every i18n PR — #3289 added eighteen while this guard was in

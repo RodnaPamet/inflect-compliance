@@ -19,6 +19,8 @@ const RENEW_EVERY_MS = 30_000;
 const ASK_AGAIN_MS = 30_000;
 /** The more that wait, the longer each does: together they ask six times a minute, whatever their number. */
 const ASK_AGAIN_PER_WAITING_MS = 10_000;
+/** But never so long that a waiting one looks forgotten. */
+const ASK_AGAIN_AT_MOST_MS = 15 * 60_000;
 
 /** The rows of one kind of long work. */
 export interface WorkPool {
@@ -27,6 +29,8 @@ export interface WorkPool {
     mayStart(db: PrismaTx, now: Date): Promise<boolean>;
     /** The rows that wait for a turn. */
     waiting(db: PrismaTx, now: Date): Promise<number>;
+    /** Say on the row that a job still has it, each time it is told to wait. */
+    markWaiting?(db: PrismaTx, now: Date): Promise<void>;
     /** Give this row the turn; false when it no longer waits for one. */
     start(db: PrismaTx, until: Date): Promise<boolean>;
     /** Move the turn on, or give it back, if it is still the one that ends at `from`. */
@@ -44,7 +48,9 @@ export async function takeTurn(pool: WorkPool): Promise<WorkTurn | { waitMs: num
         await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${pool.name}))`;
         const now = new Date();
         if (!(await pool.mayStart(tx, now))) {
-            return { waitMs: Math.max(ASK_AGAIN_MS, (await pool.waiting(tx, now)) * ASK_AGAIN_PER_WAITING_MS) };
+            const wait = (await pool.waiting(tx, now)) * ASK_AGAIN_PER_WAITING_MS;
+            await pool.markWaiting?.(tx, now);
+            return { waitMs: Math.min(ASK_AGAIN_AT_MOST_MS, Math.max(ASK_AGAIN_MS, wait)) };
         }
         const until = new Date(now.getTime() + HOLD_MS);
         return (await pool.start(tx, until)) ? { until } : null;

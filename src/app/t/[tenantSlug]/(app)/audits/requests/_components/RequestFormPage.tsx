@@ -496,9 +496,9 @@ export function RequestFormPage({
                     row = answered;
                 }
             }
-            const failed = hasTemplateChanges(templates)
+            const { failed, sending } = hasTemplateChanges(templates)
                 ? await applyTemplateChanges(apiUrl, row.id, templates, existing?.templates ?? [])
-                : [];
+                : { failed: [], sending: false };
             if (editing && filledFrom) {
                 // So the request's page, and the next edit, start from what was saved.
                 const current = saved ?? filledFrom;
@@ -515,6 +515,7 @@ export function RequestFormPage({
                 openFailed = !opened?.ok;
             }
             toast.success(editing ? t('evidenceRequests.form.updated') : t('evidenceRequests.form.created', { label: row.label }));
+            if (sending) toast.info(tTemplates('sendingLarge'));
             setTemplates(NO_TEMPLATE_CHANGES);
             setPickerKey((k) => k + 1);
             if (failed.length > 0 || openFailed) {

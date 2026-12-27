@@ -90,6 +90,7 @@ const NAMING_FILES: Readonly<Record<string, string>> = {
     'src/lib/agentic/agent-authority.ts': 'ROLE_RANK: rung 0, a label only',
     'src/lib/auth/entra-role-mapping.ts': 'ROLE_SENIORITY, and NEVER_GROUP_MAPPED_ROLES',
     'src/lib/auth/guard.ts': 'clientRefusalSlug: the edge gate (middleware step 5a-client) reads the role from the claim',
+    'src/app-layer/context-system.ts': 'resolveClientContext: a job that finishes what a Client sent acts only for a membership that still holds it',
     'src/app-layer/context.ts': 'getTenantCtx and getLegacyCtx refuse it; getClientCtx admits only it',
     'src/lib/server/external-auditor-frame.server.ts': 'the (app) frame refuses it, home to its namespace',
     'src/lib/auth/sign-in-destinations.ts': 'workspaceHome: its front door is its namespace',

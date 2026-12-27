@@ -57,7 +57,8 @@ function withMd5(body: Buffer): { Body: Buffer; ContentMD5: string } {
 /** Deletes in flight at once during a prefix delete. */
 const PREFIX_DELETE_CONCURRENCY = 10;
 
-function getS3Client(): S3Client {
+/** The one configuration every request to the bucket is made with (the bucket check signs with it too). */
+export function getS3Client(): S3Client {
     const config: ConstructorParameters<typeof S3Client>[0] = {
         region: env.S3_REGION || 'us-east-1',
         // The SDK's default adds a CRC32 of its own to every upload, and to a
@@ -244,11 +245,14 @@ export class S3StorageProvider implements StorageProvider {
     }
 
     async delete(pathKey: string): Promise<void> {
-        // S3 DeleteObject is idempotent — no error if key doesn't exist
-        await this.client.send(new DeleteObjectCommand({
-            Bucket: this.bucket,
-            Key: pathKey,
-        }));
+        try {
+            await this.client.send(new DeleteObjectCommand({ Bucket: this.bucket, Key: pathKey }));
+        } catch (err) {
+            // An object that is not there is deleted. AWS answers 204 for it, Google
+            // Cloud Storage 404 NoSuchKey. A missing BUCKET is also a 404, so the
+            // name decides, never the status.
+            if ((err as { name?: string }).name !== 'NoSuchKey') throw err;
+        }
     }
 
     async dropUnfinishedWrite(): Promise<void> {

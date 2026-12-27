@@ -141,9 +141,13 @@ CREATE TRIGGER archive_import_one_way
 -- ═══════════════════════════════════════════════════════════════════
 -- An archive sent in pieces
 -- ═══════════════════════════════════════════════════════════════════
+-- The whole list of purposes, not the two new ones: whichever migration writes
+-- this CHECK last decides it. `tests/integration/stored-upload-purposes-check.test.ts`
+-- holds it equal to `STORED_UPLOAD_PURPOSES`.
 ALTER TABLE "StoredUpload" DROP CONSTRAINT "StoredUpload_purpose_known";
 ALTER TABLE "StoredUpload" ADD CONSTRAINT "StoredUpload_purpose_known"
-    CHECK ("uploadPurpose" IN ('EVIDENCE_FILE', 'EVIDENCE_ARCHIVE', 'EVIDENCE_REPLACEMENT', 'CONTROL_EVIDENCE', 'NIS2_EXTERNAL_FILE', 'NIS2_EXTERNAL_ARCHIVE'));
+    CHECK ("uploadPurpose" IN ('EVIDENCE_FILE', 'EVIDENCE_ARCHIVE', 'EVIDENCE_REPLACEMENT', 'CONTROL_EVIDENCE',
+        'NIS2_EXTERNAL_FILE', 'NIS2_EXTERNAL_ARCHIVE', 'CLIENT_REQUEST_FILE', 'REQUEST_TEMPLATE_FILE'));
 ALTER TABLE "StoredUpload" DROP CONSTRAINT "StoredUpload_target_named";
 ALTER TABLE "StoredUpload" ADD CONSTRAINT "StoredUpload_target_named"
     CHECK (("uploadPurpose" IN ('EVIDENCE_FILE', 'EVIDENCE_ARCHIVE')) = ("targetId" IS NULL));

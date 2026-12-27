@@ -64,10 +64,12 @@ const HANDED_ON = /#\w+InTx$/;
 const ASKED_BY_THE_JOB = [
     'src/app-layer/services/archive-import-rules.ts#EVIDENCE_IMPORT',
     'src/app-layer/services/nis2-external-unpack.ts#NIS2_EXTERNAL_IMPORT',
-    'src/app-layer/services/stored-upload-purposes.ts#UPLOAD_PURPOSES',
+    'src/app-layer/services/stored-upload-purposes.ts#STAFF_PURPOSES',
     'src/app-layer/services/stored-upload-purposes.ts#evidencePurpose',
+    'src/app-layer/usecases/client-evidence-requests.ts#CLIENT_UPLOADS',
     // The archive itself: no evidence holds it, and it is deleted once its files were taken.
     'src/app-layer/usecases/evidence-bulk-import.ts#startEvidenceImport',
+    'src/app-layer/usecases/evidence-request-templates.ts#REQUEST_TEMPLATE_UPLOADS',
 ];
 
 /** Files Inflect writes itself, but for the supplier bill, which asks below. */
@@ -107,6 +109,7 @@ describe('a path that takes a file refuses a known infected hash', () => {
             'src/app-layer/usecases/evidence.ts#uploadEvidenceFile',
             'src/app-layer/usecases/evidence.ts#replaceEvidenceFile',
             'src/app-layer/services/stored-upload.ts#storeUpload',
+            'src/app-layer/services/stored-upload.ts#storeUploadAlone',
         ]));
         expect(callers.flatMap((c) => c.silent).sort()).toEqual(ASKED_BY_THE_JOB);
     });
@@ -116,7 +119,6 @@ describe('a path that takes a file refuses a known infected hash', () => {
         expect(uses).toEqual([
             'src/app-layer/services/stored-upload-finish.ts',
             'src/app-layer/services/stored-upload-purposes.ts',
-            'src/app-layer/usecases/stored-uploads.ts',
         ]);
         expect(read('src/app-layer/usecases/stored-uploads.ts')).not.toMatch(/\.record\(/);
         const body = functionBodyOf(read('src/app-layer/services/stored-upload-finish.ts'), 'recordUpload');

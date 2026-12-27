@@ -3,23 +3,25 @@
  * or, on a local store, through the API.
  *
  * Every call reads the person's own upload again and asks what the ordinary
- * upload of that purpose asks (`stored-upload-purposes`). Nothing is trusted
+ * upload of that purpose asks (its door's rules, `stored-upload-rules`). Nothing is trusted
  * from an earlier call: not the permission, not the target, and not the
  * browser's word for which parts arrived. A complete upload is only sealed
  * here; `stored-upload-finish` turns it into a record.
  *
- * Another door, such as a client's, is another `UploadDoor`: its own routes,
- * context builder and purposes over these same functions.
+ * Each audience has its own `UploadDoor`: the staff's (`STAFF_UPLOADS`), a
+ * Client's (`CLIENT_UPLOADS`) and the audit firm's for a request's templates
+ * (`REQUEST_TEMPLATE_UPLOADS`). A door has its own routes, context builder and
+ * rules over these same functions, and an upload of another door is not here.
  *
  * @module app-layer/usecases/stored-uploads
  */
 import type { Readable } from 'node:stream';
 import type { StoredUpload } from '@prisma/client';
-import { runInTenantContext } from '@/lib/db-context';
+import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
 import { buildTenantObjectKey, getStorageProvider } from '@/lib/storage';
 import { PartLengthError, PartsGoneError } from '@/lib/storage/types';
 import { MAX_PARTS, multipartPartSize, partBytes } from '@/lib/storage/part-size';
-import { badRequest, ConflictError, notFound } from '@/lib/errors/types';
+import { AppError, badRequest, ConflictError, notFound } from '@/lib/errors/types';
 import { logger } from '@/lib/observability/logger';
 import { failureCode } from '@/lib/errors/failure-code';
 import { normaliseUploadType } from '@/lib/upload/upload-type';
@@ -36,24 +38,10 @@ import {
 import { assertCanRead } from '../policies/common';
 import { assertActingAsPerson } from '../policies/person-only.policies';
 import { storedUploadFailureMessage, uploadRefusal } from '../services/stored-upload-failure';
-import { subjectOf, UPLOAD_PURPOSES, type UploadSubject } from '../services/stored-upload-purposes';
+import { subjectOf, type UploadDoor, type UploadPurposeRules, type UploadSubject } from '../services/stored-upload-rules';
 import { askToFinish, clearUploadBytes, storeNamed } from '../services/stored-upload-store';
 import { hasRoomForPart, hasRoomForUpload } from '../services/upload-disk-room';
 import type { RequestContext } from '../types';
-
-/** One place uploads are offered: which purposes, and where a local store's parts are sent. */
-export interface UploadDoor {
-    readonly purposes: ReadonlySet<string>;
-    partPath(ctx: RequestContext, uploadId: string, partNumber: number): string;
-}
-
-/** The staff routes, `/api/t/:slug/uploads`. */
-export const STAFF_UPLOADS: UploadDoor = {
-    purposes: new Set<StoredUploadPurpose>([
-        'EVIDENCE_FILE', 'EVIDENCE_ARCHIVE', 'EVIDENCE_REPLACEMENT', 'CONTROL_EVIDENCE', 'NIS2_EXTERNAL_FILE', 'NIS2_EXTERNAL_ARCHIVE',
-    ]),
-    partPath: (ctx, uploadId, partNumber) => `/api/t/${ctx.tenantSlug}/uploads/${uploadId}/parts/${partNumber}`,
-};
 
 export interface StartUploadInput {
     readonly purpose: StoredUploadPurpose;
@@ -103,13 +91,20 @@ const noSpace = () => new ConflictError(
 );
 
 /**
- * The floor under every act: a person of this workspace, never a key or an
- * agent. What the file is for asks its own permission on top (`authorize`). A
- * door for a confined role replaces this with that role's own check.
+ * The floor under every act: a person, never a key or an agent, who reads this
+ * workspace and whom the door lets in. A Client holds no permission key, only
+ * the authority `getClientCtx` put on the context, so its own door decides.
  */
-function assertMaySend(ctx: RequestContext): void {
+async function assertMaySend(ctx: RequestContext, door: UploadDoor): Promise<void> {
     assertActingAsPerson(ctx, 'Uploading a file in pieces');
-    assertCanRead(ctx);
+    if (!ctx.client) assertCanRead(ctx);
+    await door.assertMayEnter(ctx);
+}
+
+function rulesOf(door: UploadDoor, purpose: string): UploadPurposeRules {
+    const rules = Object.hasOwn(door.purposes, purpose) ? door.purposes[purpose as StoredUploadPurpose] : undefined;
+    if (!rules) throw notFound('Upload not found');
+    return rules;
 }
 
 function toView(row: StoredUpload): StoredUploadView {
@@ -133,12 +128,13 @@ function toView(row: StoredUpload): StoredUploadView {
 }
 
 async function readOwn(ctx: RequestContext, door: UploadDoor, uploadId: string): Promise<StoredUpload> {
-    assertMaySend(ctx);
+    await assertMaySend(ctx, door);
     const row = await runInTenantContext(ctx, (db) => db.storedUpload.findFirst({
         where: { id: uploadId, tenantId: ctx.tenantId, uploadedByUserId: ctx.userId },
     }));
     // Somebody else's upload, and one of another door, are not here.
-    if (!row || !door.purposes.has(row.uploadPurpose)) throw notFound('Upload not found');
+    if (!row) throw notFound('Upload not found');
+    rulesOf(door, row.uploadPurpose);
     return row;
 }
 
@@ -148,12 +144,30 @@ const isOpen = (row: StoredUpload) => row.status === 'OPEN' && row.expiresAt > n
 async function readSendable(ctx: RequestContext, door: UploadDoor, uploadId: string): Promise<StoredUpload & { storeUploadRef: string }> {
     const row = await readOwn(ctx, door, uploadId);
     if (!isOpen(row) || !row.storeUploadRef) throw notOpen();
-    await authorize(ctx, row);
+    if (!(await isStillTaken(ctx, door, row))) throw notOpen();
     return { ...row, storeUploadRef: row.storeUploadRef };
 }
 
-function authorize(ctx: RequestContext, row: StoredUpload): Promise<void> {
-    return UPLOAD_PURPOSES[row.uploadPurpose as StoredUploadPurpose].authorize(ctx, subjectOf(row), SURFACE);
+/**
+ * Ask again what the file's purpose asks, and throw its refusal. A refusal the
+ * person may outlive, such as a request submitted meanwhile, leaves the upload
+ * open. A record that is gone ends it, and this answers false: nothing would
+ * take the file, and the person has only three places.
+ */
+async function isStillTaken(
+    ctx: RequestContext,
+    door: UploadDoor,
+    row: StoredUpload,
+    ask: (rules: UploadPurposeRules) => Promise<void> = (rules) => rules.authorize(ctx, subjectOf(row), SURFACE),
+): Promise<boolean> {
+    try {
+        await ask(rulesOf(door, row.uploadPurpose));
+        return true;
+    } catch (err) {
+        if (!(err instanceof AppError) || err.status !== 404) throw err;
+        await failOpen(ctx, row, 'TARGET_GONE');
+        return false;
+    }
 }
 
 /** Every use keeps an upload open for another 48 hours. */
@@ -166,9 +180,8 @@ async function touch(ctx: RequestContext, row: StoredUpload): Promise<void> {
 }
 
 export async function startStoredUpload(ctx: RequestContext, door: UploadDoor, input: StartUploadInput): Promise<StoredUploadView> {
-    assertMaySend(ctx);
-    if (!door.purposes.has(input.purpose)) throw notFound('Upload not found');
-    const rules = UPLOAD_PURPOSES[input.purpose];
+    await assertMaySend(ctx, door);
+    const rules = rulesOf(door, input.purpose);
     const subject: UploadSubject = { targetId: input.targetId ?? null, details: input.details ?? null };
     await rules.authorize(ctx, subject, SURFACE);
 
@@ -263,13 +276,13 @@ async function failOpen(ctx: RequestContext, row: StoredUpload, code: StoredUplo
 
 /** The person's own unfinished uploads, so a closed page can go on, and what failed lately. */
 export async function listStoredUploads(ctx: RequestContext, door: UploadDoor): Promise<StoredUploadView[]> {
-    assertMaySend(ctx);
+    await assertMaySend(ctx, door);
     const now = Date.now();
     const rows = await runInTenantContext(ctx, (db) => db.storedUpload.findMany({
         where: {
             tenantId: ctx.tenantId,
             uploadedByUserId: ctx.userId,
-            uploadPurpose: { in: [...door.purposes] },
+            uploadPurpose: { in: Object.keys(door.purposes) },
             OR: [
                 { status: 'OPEN', expiresAt: { gt: new Date(now) } },
                 { status: 'RECEIVED' },
@@ -333,7 +346,7 @@ export async function completeStoredUpload(ctx: RequestContext, door: UploadDoor
     }
     if (row.status === 'DONE' || row.status === 'FAILED') return toView(row);
     if (!isOpen(row) || !row.storeUploadRef) throw notOpen();
-    await authorize(ctx, row);
+    if (!(await isStillTaken(ctx, door, row))) return toView(await readOwn(ctx, door, uploadId));
 
     const held = await storeNamed(row.storageProvider).listParts({ pathKey: row.pathKey, ref: row.storeUploadRef });
     if (!held) {
@@ -355,19 +368,29 @@ export async function completeStoredUpload(ctx: RequestContext, door: UploadDoor
         });
     }
 
-    await runInTenantContext(ctx, (db) => db.storedUpload.updateMany({
-        where: { id: row.id, tenantId: ctx.tenantId, status: 'OPEN' },
-        data: { status: 'RECEIVED', receivedAt: new Date() },
-    }));
+    await isStillTaken(ctx, door, row, (rules) => runInTenantContext(ctx, (db) => sealInTx(db, ctx, row, rules)));
     const sealed = await readOwn(ctx, door, uploadId);
     if (sealed.status === 'RECEIVED') await askToFinish(sealed);
     return toView(sealed);
 }
 
+/** Take the whole file, unless the upload ended or its record closed since it was last asked. */
+async function sealInTx(db: PrismaTx, ctx: RequestContext, row: StoredUpload, rules: UploadPurposeRules): Promise<void> {
+    // The upload's row before the record's, as the finishing job takes them.
+    const [locked] = await db.$queryRaw<Array<{ status: string }>>`
+        SELECT "status" FROM "StoredUpload" WHERE "id" = ${row.id} AND "tenantId" = ${ctx.tenantId} FOR UPDATE`;
+    if (locked?.status !== 'OPEN') return;
+    await rules.assertTakenInTx?.(db, ctx, subjectOf(row));
+    await db.storedUpload.updateMany({
+        where: { id: row.id, tenantId: ctx.tenantId, status: 'OPEN' },
+        data: { status: 'RECEIVED', receivedAt: new Date() },
+    });
+}
+
 export async function getStoredUpload(ctx: RequestContext, door: UploadDoor, uploadId: string): Promise<StoredUploadView & { sentParts?: number[] }> {
     const row = await readOwn(ctx, door, uploadId);
     if (isOpen(row) && row.storeUploadRef) {
-        await authorize(ctx, row);
+        if (!(await isStillTaken(ctx, door, row))) return toView(await readOwn(ctx, door, uploadId));
         const held = await storeNamed(row.storageProvider).listParts({ pathKey: row.pathKey, ref: row.storeUploadRef });
         const whole = (held ?? []).filter((part) => part.sizeBytes === partBytes(row.sizeBytes, row.partSizeBytes, part.partNumber));
         return { ...toView(row), sentParts: whole.map((part) => part.partNumber) };

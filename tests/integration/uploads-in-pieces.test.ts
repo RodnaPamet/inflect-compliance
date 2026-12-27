@@ -12,6 +12,7 @@ import { Readable } from 'node:stream';
 import type { PrismaClient } from '@prisma/client';
 
 import type { RequestContext } from '@/app-layer/types';
+import { prisma as appPrisma } from '@/lib/prisma';
 import { prismaTestClient } from '../helpers/db';
 import {
     freshBytes, MIB, openTestStore, openWorkspace, removeWorkspaces, sendParts, sendTo, sha256, start, type TestStore, type Workspace,
@@ -22,8 +23,9 @@ import { sweepStoredUploads } from '@/app-layer/services/stored-upload-sweep';
 import { eraseUser } from '@/app-layer/jobs/dsar-erasure';
 import { replaceEvidenceFile, uploadEvidenceFile } from '@/app-layer/usecases/evidence';
 import { createNis2ExternalAssessment } from '@/app-layer/usecases/nis2-external-assessment';
+import { STAFF_UPLOADS } from '@/app-layer/services/stored-upload-purposes';
 import {
-    addressUploadParts, cancelStoredUpload, completeStoredUpload, getStoredUpload, listStoredUploads, receiveUploadPart, STAFF_UPLOADS, type StoredUploadView,
+    addressUploadParts, cancelStoredUpload, completeStoredUpload, getStoredUpload, listStoredUploads, receiveUploadPart, type StoredUploadView,
 } from '@/app-layer/usecases/stored-uploads';
 import { runInTenantContext } from '@/lib/db-context';
 import { getStorageProvider } from '@/lib/storage';
@@ -100,6 +102,19 @@ describe.each(['local', 's3'] as const)('uploads in pieces, on the %s store', (s
             expect(await getStoredUpload(ctx, door, upload.id)).toMatchObject({ status: 'DONE', result: { recordId: evidence.id, kind: 'CREATED' }, failure: null });
             expect((await row(upload.id)).storeClearedAt).not.toBeNull();
             expect(await pieces(upload)).toBe(false);
+        });
+
+        it('is kept until the date chosen beside it, by a person who may set one', async () => {
+            const ctx = await person();
+            const retentionUntil = '2031-05-01T00:00:00.000Z';
+            await finish(await sent(ctx, freshBytes(1000), { details: { title: 'Kept', retentionUntil } }));
+            const [evidence] = await evidenceNamed('Kept');
+            expect(evidence).toMatchObject({ retentionUntil: new Date(retentionUntil), retentionPolicy: 'FIXED_DATE' });
+
+            // The retention route takes `evidence.edit`, and so does this.
+            const uploader = { ...ctx, appPermissions: { ...ctx.appPermissions, evidence: { ...ctx.appPermissions.evidence, edit: false } } };
+            await expect(start(uploader, freshBytes(10), { details: { title: 'Not kept', retentionUntil } })).rejects.toMatchObject({ status: 403 });
+            await expect(start(uploader, freshBytes(10), { details: { title: 'Not kept' } })).resolves.toMatchObject({ status: 'OPEN' });
         });
 
         it("is a control's evidence", async () => {
@@ -671,6 +686,20 @@ describe.each(['local', 's3'] as const)('uploads in pieces, on the %s store', (s
             }
             const ended = await prisma.storedUpload.findMany({ where: { id: { in: [stuck.id, unread.id, plain.id] } }, orderBy: { receivedAt: 'asc' }, select: { status: true } });
             expect(ended.map((one) => one.status)).toEqual(['RECEIVED', 'FAILED', 'FAILED']);
+        });
+
+        it('ends and clears an upload whose details no longer decrypt, and the ones beside it', async () => {
+            const ctx = await person();
+            const [broken, beside] = [await start(ctx, freshBytes(100), { details: { title: 'a' } }), await start(ctx, freshBytes(100))];
+            const arrived = await sent(ctx, freshBytes(100), { details: { title: 'b' } });
+            await prisma.$executeRaw`UPDATE "StoredUpload" SET "uploadDetails" = ${`v1:${Buffer.alloc(60, 7).toString('base64')}`} WHERE "id" IN (${broken.id}, ${arrived.id})`;
+            await prisma.storedUpload.updateMany({ where: { id: { in: [broken.id, beside.id] } }, data: { expiresAt: new Date(0) } });
+            await expect(appPrisma.storedUpload.findUnique({ where: { id: broken.id } })).rejects.toThrow();
+
+            await sweepStoredUploads({ tenantId: A.id, now: new Date(Date.now() + 8 * 24 * 3_600_000) });
+            const ended = await prisma.storedUpload.findMany({ where: { id: { in: [broken.id, beside.id, arrived.id] } }, select: { id: true, status: true, storeClearedAt: true } });
+            expect(Object.fromEntries(ended.map((each) => [each.id, each.status]))).toEqual({ [broken.id]: 'EXPIRED', [beside.id]: 'EXPIRED', [arrived.id]: 'FAILED' });
+            for (const each of ended) expect(each.storeClearedAt).not.toBeNull();
         });
 
         it('comes back for bytes the store would not let go, then forgets the row', async () => {

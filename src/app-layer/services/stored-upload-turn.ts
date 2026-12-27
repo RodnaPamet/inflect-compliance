@@ -1,6 +1,8 @@
 /**
  * The turn to finish an upload: two files are read at once in the whole
- * deployment and one of a workspace (`work-turn`).
+ * deployment and one of a workspace (`work-turn`). One that has to wait marks
+ * its row each time it asks, so the row says whether a job still has it
+ * (`assertNoFileOnItsWay`).
  *
  * @module app-layer/services/stored-upload-turn
  */
@@ -24,6 +26,7 @@ export function takeFinishingTurn({ id, tenantId }: Pick<StoredUpload, 'id' | 't
             });
             return held.length < FINISHING_AT_ONCE && held.every((other) => other.tenantId !== tenantId);
         },
+        markWaiting: async (db, now) => { await db.storedUpload.updateMany({ where: mine, data: { updatedAt: now } }); },
         waiting: (db, now) => db.storedUpload.count({
             where: { status: 'RECEIVED', OR: [{ finishingUntil: null }, { finishingUntil: { lte: now } }] },
         }),

@@ -380,16 +380,21 @@ export class FileRepository {
         return db.storedFile.findFirst({ where: { id, tenantId: ctx.tenantId, check: { in: ['QUARANTINED', 'UNCHECKED'] } }, select: { ...storedFileSelect, sha256: true, allowedAt: true } });
     }
 
-    /** Write an owner's allowance once, while the file is still held and not allowed; 0 otherwise (A32b). */
+    /**
+     * Write an owner's allowance once, while the file is still held and not
+     * allowed; 0 otherwise (A32b). `provider` is the store the bytes were moved
+     * in: a file pointed at another meanwhile (`scripts/files-to-bucket.ts`) has
+     * nothing under the new key there.
+     */
     static async allowFile(
         db: PrismaTx,
         ctx: Ctx,
         id: string,
-        data: { allowedAt: Date; allowedByUserId: string; allowReason: string; fromKey: string; toKey: string },
+        data: { allowedAt: Date; allowedByUserId: string; allowReason: string; provider: FileStore; fromKey: string; toKey: string },
     ): Promise<number> {
-        const { fromKey, toKey, ...allowance } = data;
+        const { provider, fromKey, toKey, ...allowance } = data;
         const r = await db.storedFile.updateMany({
-            where: { id, tenantId: ctx.tenantId, check: { in: ['QUARANTINED', 'UNCHECKED'] }, allowedAt: null, storageKey: fromKey },
+            where: { id, tenantId: ctx.tenantId, check: { in: ['QUARANTINED', 'UNCHECKED'] }, allowedAt: null, provider, storageKey: fromKey },
             data: { ...allowance, storageKey: toKey },
         });
         if (r.count > 0) recordNotice(db, ctx.tenantId, ...rowNotices(PLACES_OF_FILES, [id]));
@@ -397,18 +402,18 @@ export class FileRepository {
     }
 
     /**
-     * A re-check's answer, while the file is held as the run read it and not
-     * allowed; 0 otherwise (A32b). Only CLEAN writes `checkedAt`, so a re-check
+     * A re-check's answer, while the file is held as the run read it, in the
+     * same store, and not allowed; 0 otherwise (A32b). Only CLEAN writes `checkedAt`, so a re-check
      * never postpones a held file's removal.
      */
     static async finishRecheck(
         db: PrismaTx,
         ctx: Ctx,
         id: string,
-        from: { check: 'QUARANTINED' | 'UNCHECKED'; heldKey: string },
+        from: { check: 'QUARANTINED' | 'UNCHECKED'; provider: FileStore; heldKey: string },
         to: { check: 'CLEAN'; storageKey: string; checkEngine: string; checkedAt: Date } | { check: 'QUARANTINED'; checkEngine: string },
     ): Promise<number> {
-        const r = await db.storedFile.updateMany({ where: { id, tenantId: ctx.tenantId, check: from.check, allowedAt: null, storageKey: from.heldKey }, data: to });
+        const r = await db.storedFile.updateMany({ where: { id, tenantId: ctx.tenantId, check: from.check, allowedAt: null, provider: from.provider, storageKey: from.heldKey }, data: to });
         if (r.count > 0) recordNotice(db, ctx.tenantId, ...rowNotices(PLACES_OF_FILES, [id]));
         return r.count;
     }
@@ -602,9 +607,9 @@ export class FileRepository {
         return attached ?? db.fileUpload.findFirst({ where: { tenantId: ctx.tenantId, storedFileId }, orderBy: { id: 'asc' }, select });
     }
 
-    /** The stripped copies of a clean image, named once (`pm-file-thumbnail`); the items and pages that show it hear. */
-    static async setDerived(db: PrismaTx, ctx: Ctx, id: string, data: { thumbnailKey: string; previewKey: string; imageWidth: number; imageHeight: number }): Promise<number> {
-        const r = await db.storedFile.updateMany({ where: { id, tenantId: ctx.tenantId, check: 'CLEAN', thumbnailKey: null }, data });
+    /** The stripped copies of a clean image, named once (`pm-file-thumbnail`) while its row names the store they were written to; the items and pages that show it hear. */
+    static async setDerived(db: PrismaTx, ctx: Ctx, id: string, provider: FileStore, data: { thumbnailKey: string; previewKey: string; imageWidth: number; imageHeight: number }): Promise<number> {
+        const r = await db.storedFile.updateMany({ where: { id, tenantId: ctx.tenantId, check: 'CLEAN', provider, thumbnailKey: null }, data });
         if (r.count > 0) recordNotice(db, ctx.tenantId, ...rowNotices(PLACES_OF_FILES, [id]));
         return r.count;
     }

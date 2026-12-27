@@ -5,7 +5,7 @@
  * the upload: the magic-number webp sniff, the size cap, and the
  * empty-payload guard — plus the deterministic key/URL helpers.
  */
-jest.mock('@/lib/storage', () => ({ getStorageProvider: jest.fn(), findObjectByKey: jest.fn(), deleteObjectByKey: jest.fn() }));
+jest.mock('@/lib/storage', () => ({ replaceObjectByKey: jest.fn(), findObjectByKey: jest.fn(), deleteObjectByKey: jest.fn() }));
 jest.mock('@/lib/prisma', () => ({
     __esModule: true,
     default: {
@@ -24,10 +24,9 @@ import {
     canViewAvatar,
     AVATAR_MAX_BYTES,
 } from '@/lib/account/avatar';
-import { deleteObjectByKey, findObjectByKey, getStorageProvider } from '@/lib/storage';
+import { deleteObjectByKey, findObjectByKey, replaceObjectByKey } from '@/lib/storage';
 import prisma from '@/lib/prisma';
 
-const mockGetStorageProvider = getStorageProvider as jest.Mock;
 const mockFind = findObjectByKey as jest.Mock;
 const mockDelete = deleteObjectByKey as jest.Mock;
 const mockUserUpdate = (prisma as unknown as {
@@ -92,12 +91,11 @@ describe('storage key / serve URL helpers', () => {
 });
 
 describe('uploadOwnAvatar — validation branches', () => {
-    const write = jest.fn();
+    const write = replaceObjectByKey as jest.Mock;
 
     beforeEach(() => {
         write.mockReset();
         mockUserUpdate.mockReset();
-        mockGetStorageProvider.mockReturnValue({ write });
     });
 
     it('rejects an empty upload', async () => {
@@ -133,6 +131,7 @@ describe('uploadOwnAvatar — validation branches', () => {
         const result = await uploadOwnAvatar('u1', webpBuffer());
         expect(write).toHaveBeenCalledWith(
             'avatars/u1.webp',
+            { avatarOf: 'u1' },
             expect.any(Buffer),
             expect.objectContaining({ mimeType: 'image/webp' }),
         );

@@ -33,7 +33,7 @@ the reasons.
 | `src/app-layer/jobs/worker-stopping.ts` | Says that the worker was told to stop |
 | `src/app-layer/services/work-turn.ts` | The turn, shared with the job that finishes uploads in pieces |
 | `src/app-layer/usecases/evidence-bulk-import.ts` | What the page asks |
-| `prisma/migrations/20270225100000_archive_imports` | The table, its one-way trigger and its row security |
+| `prisma/migrations/20270227100000_archive_imports` | The table, its one-way trigger and its row security |
 
 ## Decisions
 

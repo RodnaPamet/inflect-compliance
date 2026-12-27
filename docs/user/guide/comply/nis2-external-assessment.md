@@ -62,7 +62,7 @@ Click a question to open it. The side panel shows the drafted verdict, **{{ui:au
 
 ### Upload the client's documents
 
-On **{{ui:audits.nis2External.tabEvidence}}**, drop the files on **{{ui:audits.nis2External.dropTitle}}**, or click it to choose them. You can select a whole folder's files at once. Each file is stored with this assessment, never in your evidence register, and then read in the background. A file that could not be read gives the reason. Click **{{ui:audits.nis2External.reread}}** to try again, or **{{ui:audits.nis2External.remove}}** to take it out; **{{ui:audits.nis2External.undo}}** brings it back for a few seconds.
+On **{{ui:audits.nis2External.tabEvidence}}**, drop the files on **{{ui:audits.nis2External.dropTitle}}**, or click it to choose them. You can select a whole folder's files at once, and a file may be of any size: one larger than 25 MB is sent in the background, as [Send a large file](evidence.md#send-a-large-file) describes. Each file is stored with this assessment, never in your evidence register, and then read in the background. A file that could not be read gives the reason. Click **{{ui:audits.nis2External.reread}}** to try again, or **{{ui:audits.nis2External.remove}}** to take it out; **{{ui:audits.nis2External.undo}}** brings it back for a few seconds.
 
 ### Upload a ZIP
 

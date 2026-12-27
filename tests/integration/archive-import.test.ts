@@ -30,9 +30,10 @@ import { ARCHIVE_IMPORT_RULES } from '@/app-layer/services/archive-import-rules'
 import { sweepArchiveImports } from '@/app-layer/services/archive-import-sweep';
 import * as uploadSweep from '@/app-layer/services/stored-upload-sweep';
 import { finishStoredUpload } from '@/app-layer/services/stored-upload-finish';
+import { STAFF_UPLOADS } from '@/app-layer/services/stored-upload-purposes';
 import { getEvidenceImport, listEvidenceImports, startEvidenceImport } from '@/app-layer/usecases/evidence-bulk-import';
 import { addNis2ExternalAssessmentFiles, createNis2ExternalAssessment, getNis2ExternalAssessment } from '@/app-layer/usecases/nis2-external-assessment';
-import { completeStoredUpload, getStoredUpload, STAFF_UPLOADS } from '@/app-layer/usecases/stored-uploads';
+import { completeStoredUpload, getStoredUpload } from '@/app-layer/usecases/stored-uploads';
 import { getPermissionsForRole } from '@/lib/permissions';
 import { decryptField, encryptField } from '@/lib/security/encryption';
 import type { RangedBytes } from '@/lib/archive/zip-reader';

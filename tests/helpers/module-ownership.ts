@@ -510,7 +510,7 @@ export const AUDIT_EDITION_ONLY_GATES: readonly AuditOnlyGate[] = [
     requestFeatureGate({
         name: 'evidence-request-templates',
         refusedIn: 'src/app-layer/usecases/evidence-request-templates.ts',
-        entries: ['listRequestTemplates', 'downloadRequestTemplate', 'addRequestTemplate', 'removeRequestTemplate'],
+        entries: ['listRequestTemplates', 'downloadRequestTemplate', 'addRequestTemplate', 'removeRequestTemplate', 'assertMayEnterTemplateDoor'],
         scope: 'route',
         reaches: /@\/app-layer\/usecases\/evidence-request-templates['"]/,
     }),

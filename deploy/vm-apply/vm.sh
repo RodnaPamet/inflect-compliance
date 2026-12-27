@@ -36,7 +36,7 @@ set -euo pipefail
 
 ACTION="${1:?action}"
 case "$ACTION" in
-    preflight | apply | caddy-preflight | caddy-apply | retire-lab-vhosts-preflight | retire-lab-vhosts | host-config-preflight | host-config-apply | rollback-preflight | rollback | retire-lab-containers | recreate-legacy-mcp-proving | retire-legacy-mcp-proving | retire-capacity-recorder | refresh-env-prod-example | retire-tei-embed | retire-tei-rerank | dsar-erase-preflight | dsar-erase | prune-images | postgres-refresh-preflight | postgres-refresh | audit-entity-index-preflight | audit-entity-index | continuous-backup-preflight | continuous-backup-on | continuous-backup-off | knowledge-backfill-preflight | knowledge-backfill) ;;
+    preflight | apply | caddy-preflight | caddy-apply | retire-lab-vhosts-preflight | retire-lab-vhosts | host-config-preflight | host-config-apply | rollback-preflight | rollback | retire-lab-containers | recreate-legacy-mcp-proving | retire-legacy-mcp-proving | retire-capacity-recorder | refresh-env-prod-example | retire-tei-embed | retire-tei-rerank | dsar-erase-preflight | dsar-erase | prune-images | postgres-refresh-preflight | postgres-refresh | audit-entity-index-preflight | audit-entity-index | continuous-backup-preflight | continuous-backup-on | continuous-backup-off | knowledge-backfill-preflight | knowledge-backfill | files-copy-preflight | files-copy | files-bucket-on-preflight | files-bucket-on | files-bucket-off | files-rows-preflight | files-rows | files-remove-local-preflight | files-remove-local) ;;
     *) echo "unknown action: $ACTION" >&2; exit 2 ;;
 esac
 
@@ -131,6 +131,15 @@ case "$ACTION" in
     continuous-backup-off)       on_vm ;;
     knowledge-backfill-preflight) on_vm ;;
     knowledge-backfill)          on_vm ;;
+    files-copy-preflight)        on_vm ;;
+    files-copy)                  on_vm ;;
+    files-bucket-on-preflight)   on_vm ;;
+    files-bucket-on)             on_vm ;;
+    files-bucket-off)            on_vm ;;
+    files-rows-preflight)        on_vm ;;
+    files-rows)                  on_vm ;;
+    files-remove-local-preflight) on_vm ;;
+    files-remove-local)          on_vm ;;
 esac
 
 if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then

@@ -55,6 +55,11 @@ jest.mock('@/lib/tenant-context-provider', () => ({
     useTenantHref: () => (path: string) => `/t/acme${path}`,
     useTenantApiUrl: () => (path: string) => `/api/t/acme${path}`,
 }));
+const sendInPieces = jest.fn();
+jest.mock('@/lib/upload/any-size', () => ({
+    ...jest.requireActual('@/lib/upload/any-size'),
+    sendInPieces: (...args: unknown[]) => sendInPieces(...args),
+}));
 const triggerUndo = jest.fn();
 jest.mock('@/components/ui/hooks', () => ({
     ...jest.requireActual('@/components/ui/hooks'),
@@ -239,5 +244,31 @@ describe('ExternalAssessmentDetailClient', () => {
     it('shows no archives section for an assessment without one', () => {
         render(<ExternalAssessmentDetailClient tenantSlug="acme" assessmentId="a1" canRun />);
         expect(screen.queryByTestId('nis2-external-archives')).toBeNull();
+    });
+});
+
+describe('a file too large for one request', () => {
+    const large = (name: string) => {
+        const file = new File(['x'], name);
+        Object.defineProperty(file, 'size', { value: 30 * 1024 * 1024 });
+        return file;
+    };
+    const choose = async (file: File) => {
+        sendInPieces.mockReset().mockResolvedValue(undefined);
+        render(<ExternalAssessmentDetailClient tenantSlug="acme" assessmentId="a1" canRun />);
+        fireEvent.change(document.getElementById('nis2-external-file-input')!, { target: { files: [file] } });
+    };
+
+    it('is handed to the uploads panel for this assessment', async () => {
+        const file = large('report.pdf');
+        await choose(file);
+        expect(await screen.findByText('Sending. See Uploads.')).toBeInTheDocument();
+        expect(sendInPieces).toHaveBeenCalledWith('/api/t/acme/uploads', file, { purpose: 'NIS2_EXTERNAL_FILE', targetId: 'a1' });
+    });
+
+    it('is refused in words when it is a ZIP, which one request must carry', async () => {
+        await choose(large('Everything.ZIP'));
+        expect(await screen.findByText(/A ZIP can be up to 25 MB here/)).toBeInTheDocument();
+        expect(sendInPieces).not.toHaveBeenCalled();
     });
 });
