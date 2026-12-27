@@ -1,0 +1,37 @@
+---
+route: /t/[tenantSlug]/audits/datasets/[datasetId]
+---
+
+# One import
+
+The page of one import of a client's file: how far it is, what is in it, or why nothing was imported.
+
+## Where to find it
+
+Click a row on the [{{ui:auditDatasets.title}}](client-data.md) page. You also arrive here after you click **{{ui:auditDatasets.new.start}}**.
+
+## Who can use it
+
+Everyone in the firm who can see this client's audits. The list of refused rows, which holds values from the client's file, is shown only to people who may import.
+
+## What you see
+
+**While it runs**, how far it is. You can leave the page; the import goes on.
+
+**When it is {{ui:auditDatasets.status.COMPLETE}}**:
+
+- **{{ui:auditDatasets.detail.totals}}**: how many rows, and their quantity and value where the file has them. A field the file does not have reads **{{ui:auditDatasets.detail.notInFile}}**. Rows left out are counted, with the reason.
+- **{{ui:auditDatasets.detail.firstRows}}**: every row, with its number in the file, fifty at a time.
+- **{{ui:auditDatasets.detail.columns}}**: which fields the file has, with how many cells are empty, and which it does not have.
+- **{{ui:auditDatasets.detail.about}}**: the request and the file it came from, who imported it, and a fingerprint. The same data always has the same fingerprint, so it shows that nothing was changed since.
+
+**When it is {{ui:auditDatasets.status.REFUSED}}**, nothing was imported. **{{ui:auditDatasets.detail.whatIsWrong}}** groups the mistakes, and **{{ui:auditDatasets.detail.refusedList}}** shows each one with its row, its column and the value in the file.
+
+## What you can do
+
+- **{{ui:auditDatasets.detail.changeAndRetry}}** opens the import page with everything you answered filled in.
+- **{{ui:auditDatasets.detail.download}}** saves the refused rows as a CSV file, up to 10,000 of them, so you can tell the client what to correct.
+- **{{ui:auditDatasets.detail.remove}}** takes an attempt that did not work off the list.
+- **{{ui:auditDatasets.detail.delete}}** deletes the imported rows for good. Only {{ui:roles.audit.OWNER}} and {{ui:roles.audit.ADMIN}} can, and not once the audit is completed. A record of the data stays in the list.
+
+An attempt that is on the page because the very same data is in the audit already links to that data instead.

@@ -116,7 +116,7 @@ beforeEach(() => {
     window.history.replaceState(null, '', '/t/acme/audits/datasets');
     answers = {
         '/audits': { rows: AUDITS, truncated: false },
-        '/audits/datasets?auditId=a-1': { datasets: [dataset(), dataset({ id: 'd-2', label: 'Stock', datasetKind: 'STOCK_LISTING', status: 'CHECKING', periodStart: null })], nextCursor: null },
+        '/audits/datasets?auditId=a-1': { datasets: [dataset(), dataset({ id: 'd-2', label: 'Stock', datasetKind: 'STOCK_LIST', status: 'CHECKING', periodStart: null })], nextCursor: null },
         '/audits/datasets?auditId=a-old': { datasets: [], nextCursor: null },
         '/audits/datasets/d-1/rows': { columns: ['itemCode', 'onDate', 'quantity', 'amount'], lines: [{ lineNo: 2, values: ['A-1', '2025-03-14', '2', null] }], nextAfter: 2 },
         '/audits/datasets/d-1/refusals': REFUSALS,
