@@ -365,10 +365,23 @@ an invoice event's type sets no status of its own (#5316).
   other subscription is recorded in `BillingEvent`, changes nothing, and
   logs one line ("concerned a non-current subscription"). A completed
   checkout of a plan is what sets a new subscription, so it is exempt.
+* **No second checkout while a subscription runs** (#6854). `POST
+  …/billing/checkout` asks Stripe about the stored subscription and answers
+  409 while it is `active`, `trialing`, `past_due`, `unpaid` or `paused`:
+  Stripe would charge both. The plan of a running one is changed in the
+  customer portal. Two checkouts opened before either was paid can still both
+  be completed; the second takes the first one's place and logs one warning
+  ("took the place of another stored subscription") with both ids. Cancel
+  the replaced one in Stripe by hand.
 * **Only a workspace's plan is applied** (#6852). A subscription names one
-  in `metadata.plan` (`PRO` or `ENTERPRISE`, which the product's own
-  checkout has always written) or, without that, by the price of one of its
-  items, `STRIPE_PRICE_ID_PRO` or `STRIPE_PRICE_ID_ENTERPRISE`. One that does
+  by the price of one of its items, `STRIPE_PRICE_ID_PRO` or
+  `STRIPE_PRICE_ID_ENTERPRISE`, or, at any other price, in `metadata.plan`
+  (`PRO` or `ENTERPRISE`, which the product's own checkout has always
+  written). The price comes first because the customer portal changes it and
+  not the metadata (#6854). When a price is replaced in this configuration,
+  the customers on the old one keep their plan by their metadata; a
+  subscription made by hand at the old price has none and keeps the plan it
+  holds. One that does
   neither is something else the customer pays for, or something this build
   does not know: its events, a completed checkout and its end included, are
   recorded, change nothing, and log one warning ("names no workspace plan")
