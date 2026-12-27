@@ -7,7 +7,9 @@
  * ends with one. The text names the work item by its key and carries what was
  * written in the session. The item's title and description are NOT in it: they
  * are other people's words, so the agent reads them through its tool, as data
- * and never as its task.
+ * and never as its task. Where nobody wrote a message, the item says what the
+ * work is about and the agent works out from it what is wanted; a sentence in it
+ * that gives an order is still no order to the agent (H6).
  *
  * In English whatever the workspace's language is, as an agent's instructions
  * and its tools' descriptions are.
@@ -40,7 +42,7 @@ const task = (itemKey: string) =>
         'Everybody who sees the work item reads your reply.',
     ].join('\n');
 
-const NO_MESSAGE = 'Nobody wrote a message to you: do what the work item asks.';
+const NO_MESSAGE = 'Nobody wrote a message to you: work out from the work item what is wanted, within what you may do.';
 const LEFT_OUT = '\n\n[Something written earlier in this session is left out here.]';
 
 /** Whose words an entry holds: a person's, or the agent's own. */

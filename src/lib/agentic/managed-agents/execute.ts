@@ -172,6 +172,7 @@ import { SkillLoadError } from '@/lib/agentic/flue/skills';
 import { parseMountedSkillPins } from '@/lib/agentic/flue/skills/mount-gate';
 import { skillPinDrift } from '@/lib/agentic/flue/skills/resolve';
 import { resolveRunSkillMount } from '@/lib/agentic/flue/skills/tenant-mount';
+import { endingOfRun, inSpan, startAgentSpan, startModelCallSpan, type GenAiSpan } from '@/lib/agentic/gen-ai-spans';
 import {
     KILL_SWITCH_DRILL_AGENT_ID,
     killRefusalMessage,
@@ -558,7 +559,13 @@ export async function executeManagedAgentsRun(
     // it once the run stops running. A no-op when the segment made none.
     const segment: SegmentCodeHooks = { codeRun: null, handedOver: false };
     try {
-        const outcome = await driveManagedAgentsRun(ctx, runId, def, fromSeq, runStartMs, client, route, segment);
+        // The segment's span (6.6d): its model calls and tool calls are the
+        // spans under it.
+        const outcome = await inSpan(
+            startAgentSpan({ runId, agentId: ctx.agentId, provider: 'anthropic' }),
+            () => driveManagedAgentsRun(ctx, runId, def, fromSeq, runStartMs, client, route, segment),
+            { ending: endingOfRun },
+        );
         const opened = segment.codeRun;
         if (opened) {
             await opened.close(segment.handedOver || CODE_SANDBOX_PARKED_STATUSES.has(outcome.status) ? 'RUN_PARKED' : 'RUN_SETTLED');
@@ -1270,6 +1277,15 @@ async function driveManagedAgentsRun(
     let reconnectMark: { sessionId: string; afterEventId: string | null } | null = null;
     /** The reconnect's history replay is still to run (once, before anything is sent). */
     let segmentReplayPending = reconnecting;
+    /**
+     * The span of the model call in flight (6.6d). The model runs at Anthropic, so the call
+     * is read from the session's own events: its span opens when the start of a
+     * request is heard and ends when its end is. A request read back from the
+     * history of a session this segment reconnected to was not heard as it ran:
+     * its span opens and ends at once, with its tokens and no duration.
+     */
+    const inFlight: { call: { readonly startId: string; readonly span: GenAiSpan } | null } = { call: null };
+    const openCall = (): GenAiSpan => startModelCallSpan({ runId, provider: 'anthropic', model: route.model });
     /** What a reconnect sends when the stream opens: the opening it never sent, or its open calls' answers. */
     let reconnectOutbox: { opening: boolean; answers: readonly ReconnectAnswer[] } | null = null;
 
@@ -1330,6 +1346,11 @@ async function driveManagedAgentsRun(
         const n = (v: number | null | undefined) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : 0);
         const tokensIn = n(u?.input_tokens) + n(u?.cache_creation_input_tokens) + n(u?.cache_read_input_tokens);
         const tokensOut = n(u?.output_tokens);
+        const heard = inFlight.call;
+        const call = heard?.startId === ev.model_request_start_id ? heard.span : openCall();
+        if (!ev.is_error) call.end({ tokensIn, tokensOut });
+        else if (isStopped()) call.stop({ tokensIn, tokensOut });
+        else call.fail(undefined, { tokensIn, tokensOut });
         costTokens += tokensIn + tokensOut;
         const input = inflectSent();
         const decisionDigest = computeInputDigest(input);
@@ -1428,6 +1449,11 @@ async function driveManagedAgentsRun(
             }
             case 'agent.custom_tool_use':
                 if (!answered.has(ev.id)) pending.set(ev.id, { name: ev.name, input: ev.input, event: ev });
+                return;
+            case 'span.model_request_start':
+                if (replaying) return;
+                inFlight.call?.span.stop();
+                inFlight.call = { startId: ev.id, span: openCall() };
                 return;
             case 'span.model_request_end':
                 await onSpanEnd(ev);
@@ -1806,6 +1832,8 @@ async function driveManagedAgentsRun(
         logger.error('managed-agents: the run failed', { component: 'agentic', runId: run.runId, providerStatus: code.status, providerErrorType: code.type });
     } finally {
         if (wallTimer) clearTimeout(wallTimer);
+        // Ended already, unless the run stopped before its end was heard.
+        inFlight.call?.span.stop();
         // A run handed to a successor leaves the session to it (#5854); the
         // settle asks again before it touches the session, for a takeover this
         // execution never read.

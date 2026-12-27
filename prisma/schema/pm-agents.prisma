@@ -30,6 +30,54 @@ model PmProposalResult {
   @@schema("pm")
 }
 
+/// What approving an agent's plan made (7.1a): one row for the proposal, written
+/// in the transaction that makes the plan's milestones, items and links, so an
+/// approval retried finds it and makes nothing twice. It outlives whatever of
+/// the plan is deleted since, and goes with the project.
+model PmPlanResult {
+  id             String   @id @default(cuid())
+  tenantId       String
+  /// The platform's `AgentProposal`; no FK, since the queue keeps its own rows.
+  proposalId     String
+  projectId      String
+  itemCount      Int
+  milestoneCount Int
+  linkCount      Int
+  createdAt      DateTime @default(now())
+
+  tenant  Tenant               @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  project Project              @relation(fields: [projectId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  records PmPlanResultRecord[]
+
+  @@unique([id, tenantId])
+  @@unique([tenantId, proposalId])
+  @@index([projectId, tenantId])
+  @@schema("pm")
+}
+
+/// One work item or one milestone a plan made (7.1a), exactly one of the two
+/// (CHECK `PmPlanResultRecord_names_one`). A milestone the project had already
+/// is not the plan's, so it has no row. It goes with what it names.
+model PmPlanResultRecord {
+  id           String  @id @default(cuid())
+  tenantId     String
+  planResultId String
+  workItemId   String?
+  milestoneId  String?
+
+  tenant     Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  planResult PmPlanResult @relation(fields: [planResultId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  workItem   WorkItem?    @relation(fields: [workItemId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  milestone  Milestone?   @relation(fields: [milestoneId, tenantId], references: [id, tenantId], onDelete: Cascade)
+
+  @@index([tenantId])
+  @@index([planResultId, tenantId])
+  /// An item, and a milestone, is made by one plan at most.
+  @@unique([workItemId, tenantId])
+  @@unique([milestoneId, tenantId])
+  @@schema("pm")
+}
+
 /// Where an agent session stands (6.3a; Islestone's ADR 0003 section 5).
 /// PENDING: handed over, not picked up yet; ACTIVE: working; AWAITING_INPUT:
 /// it asked a person something; COMPLETE, ERROR and STALE: ended, and never

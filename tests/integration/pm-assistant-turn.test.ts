@@ -37,7 +37,7 @@ import { listWorkItemTypes } from '@/app-layer/usecases/pm/work-item-type';
 import { listQueryString } from '@/components/pm/work-items/data/list-filters';
 import { WORK_ITEM_FILTER_KEYS } from '@/components/pm/work-items/filter-defs';
 import { parseUrlToFilterState } from '@/components/ui/filter/filter-state';
-import { MODULE_PROPOSAL_ACTION_ENTRIES } from '@/lib/agentic/module-proposal-catalogue';
+import { MODULE_PROPOSAL_ACTION_ENTRIES, type ModuleProposalActionEntry } from '@/lib/agentic/module-proposal-catalogue';
 import { resolveMcpInvocation } from '@/lib/mcp/auth';
 import { MCP_PROPOSE_TOOL_NAMES, moduleOfMcpTool } from '@/lib/mcp/tool-catalogue';
 import { holdsDottedKey } from '@/lib/modules/dotted-key';
@@ -137,6 +137,8 @@ describeFn('a person asks the assistant about their projects', () => {
         expect((await ask(as('olive'), says(answer))).message).not.toContain('/api/login');
     });
 
+    const OFFERED = (MODULE_PROPOSAL_ACTION_ENTRIES as readonly ModuleProposalActionEntry[]).filter((e) => e.module === 'PM' && e.offered !== false);
+
     it.each(['OWNER', 'ADMIN', 'MEMBER', 'VIEWER', 'GUEST', null])('with the role %s in the module, is offered what it may propose', async (pmRole) => {
         const ctx = as('mia', pmRole, 'READER');
         const denied = () => prisma.auditLog.count({ where: { tenantId: T, action: 'AUTHZ_DENIED' } });
@@ -144,7 +146,7 @@ describeFn('a person asks the assistant about their projects', () => {
         const set = assistantTools(await resolveMcpInvocation(ctx), { readOnly: false });
 
         const proposes = set.tools.map((t) => t.name).filter((n) => n.includes('propose') || n === 'draft_policy');
-        const may = MODULE_PROPOSAL_ACTION_ENTRIES.filter((e) => e.module === 'PM' && holdsDottedKey(ctx.appPermissions, e.permissionKey));
+        const may = OFFERED.filter((e) => holdsDottedKey(ctx.appPermissions, e.permissionKey));
         expect(proposes.sort()).toEqual(may.map((e) => e.toolName).sort());
         // A reader of the compliance register proposes nothing for it, and the
         // record of the offer says why.
@@ -158,7 +160,7 @@ describeFn('a person asks the assistant about their projects', () => {
             assistantTools(await resolveMcpInvocation(ctx), { readOnly: false }).tools.filter((t) => t.name.includes('_propose_') && moduleOfMcpTool(t.name) === 'PM').length;
         expect(await proposing(as('mia', 'MEMBER', 'READER'))).toBeGreaterThan(await proposing(as('mia', 'VIEWER', 'READER')));
         // A key's refusal at the call is a signal worth its audit row.
-        expect(await proposing({ ...as('mia', 'VIEWER', 'READER'), apiKeyId: 'key-1' })).toBe(MODULE_PROPOSAL_ACTION_ENTRIES.filter((e) => e.module === 'PM').length);
+        expect(await proposing({ ...as('mia', 'VIEWER', 'READER'), apiKeyId: 'key-1' })).toBe(OFFERED.length);
     });
 
     describe('what an answer may link', () => {

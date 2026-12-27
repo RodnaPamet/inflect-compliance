@@ -30,6 +30,7 @@ import { Prisma } from '@prisma/client';
 
 import { logEvent } from '@/app-layer/events/audit';
 import type { RequestContext } from '@/app-layer/types';
+import { labelsByName } from '@/app-layer/domain/pm/by-name';
 import { addDays, daysBetween } from '@/app-layer/domain/pm/cycle';
 import { keyBetween } from '@/app-layer/domain/pm/fractional-index';
 import { templateToCreateInput } from '@/app-layer/domain/pm/work-item-template';
@@ -386,10 +387,7 @@ export async function applyProjectTemplateInTx(
     // skipped and named.
     const estimateUnit = teamUnit ?? null;
     const typeByName = new Map(types.map((t) => [t.name, t.id]));
-    // A team's own label wins over a workspace label of the same name.
-    const labelByName = new Map<string, string>();
-    for (const l of labels) if (l.teamId === null) labelByName.set(l.name, l.id);
-    for (const l of labels) if (l.teamId !== null) labelByName.set(l.name, l.id);
+    const labelByName = labelsByName(labels);
     const fallbackTypeId = types[0]?.id;
     if (!fallbackTypeId) throw new ConflictError('The workspace has no live work item type.', { reason: 'NO_WORK_ITEM_TYPE' });
     const typeOf = (name: string | null): string => {
@@ -400,8 +398,8 @@ export async function applyProjectTemplateInTx(
     const labelsOf = (names: readonly string[]): string[] => {
         const out: string[] = [];
         for (const n of names) {
-            const id = labelByName.get(n);
-            if (id) out.push(id);
+            const label = labelByName.get(n);
+            if (label) out.push(label.id);
             else skipped.push(`label:${n}`);
         }
         return [...new Set(out)];
@@ -523,7 +521,7 @@ export async function applyProjectTemplateInTx(
     // type's field set is read once (the rules above included).
     const starterTypes = [...new Set(content.items.map((i) => (i.typeName ? (typeByName.get(i.typeName) ?? fallbackTypeId) : fallbackTypeId)))];
     const fieldSets = await loadFieldSets(db, ctx, starterTypes, project.id, estimateUnit);
-    const use = { today: on, usableLabelIds: new Set(labelByName.values()), activeMemberIds: new Set<string>(), liveFields: new Map(), estimateUnit };
+    const use = { today: on, usableLabelIds: new Set([...labelByName.values()].map((l) => l.id)), activeMemberIds: new Set<string>(), liveFields: new Map(), estimateUnit };
     for (const item of content.items) {
         const typeId = typeOf(item.typeName);
         const projected = templateToCreateInput(

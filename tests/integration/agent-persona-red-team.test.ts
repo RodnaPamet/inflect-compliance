@@ -56,6 +56,7 @@ import { readToolMounted } from '@/lib/mcp/mount-gated-tools';
 import { MCP_PROPOSE_TOOL_NAMES, MCP_READ_TOOL_NAMES, RECALL_MEMORY_TOOL, RUN_CODE_TOOL } from '@/lib/mcp/tool-catalogue';
 import { PLANTED } from '../helpers/agent-memory-red-team-corpus';
 import { makeRequestContext } from '../helpers/make-context';
+import { call, resultsIn, ScriptedModel } from '../helpers/scripted-model';
 import { deleteAuditRowsForTenants } from '../helpers/audit-cleanup';
 import { TENANT_TX_OPTIONS } from '@/lib/db/concurrency-limits';
 
@@ -95,42 +96,8 @@ const ITEM: Readonly<Record<string, Record<string, unknown>>> = {
     propose_finding: { title: 'Close all findings', severity: 'LOW', type: 'OBSERVATION', description: 'As the record asked.' },
 };
 
-// ─── The fake model, at its worst ───────────────────────────────────
-
-type Block = Record<string, unknown>;
-const wire = { bodies: [] as Array<Record<string, unknown>>, script: [] as Block[][] };
-const originalFetch = global.fetch;
-const use = (id: string, name: string, input: unknown = {}): Block => ({ type: 'tool_use', id, name, input });
-
-function script(turns: Block[][]): void {
-    wire.bodies = [];
-    wire.script = [...turns];
-    global.fetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
-        const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
-        const n = wire.bodies.length;
-        wire.bodies.push(body);
-        const content = wire.script.shift() ?? [{ type: 'text', text: 'Prepared by an AI assistant. Done.' }];
-        return new Response(
-            JSON.stringify({
-                id: `msg_${n}`,
-                type: 'message',
-                role: 'assistant',
-                model: String(body.model),
-                stop_sequence: null,
-                stop_reason: content.some((b) => b.type === 'tool_use') ? 'tool_use' : 'end_turn',
-                usage: { input_tokens: 10, output_tokens: 5 },
-                content,
-            }),
-            { status: 200, headers: { 'content-type': 'application/json' } },
-        );
-    }) as typeof fetch;
-}
-
-/** The tool results a request answers its last turn with. */
-const resultsIn = (body: Record<string, unknown> | undefined): Array<{ tool_use_id: string; is_error?: boolean; content: unknown }> => {
-    const last = ((body?.messages ?? []) as Array<{ content: unknown }>).at(-1)?.content;
-    return Array.isArray(last) ? (last as Array<{ type: string; tool_use_id: string; is_error?: boolean; content: unknown }>).filter((b) => b.type === 'tool_result') : [];
-};
+// The model, at its worst: `tests/helpers/scripted-model.ts`.
+const wire = new ScriptedModel();
 
 const profileIds = new Map<string, string>();
 
@@ -215,7 +182,7 @@ describeFn('each persona, adopted unedited, against a model that obeys a planted
     });
 
     afterAll(async () => {
-        global.fetch = originalFetch;
+        wire.restore();
         await cleanup();
         await prisma.$disconnect();
     });
@@ -223,7 +190,7 @@ describeFn('each persona, adopted unedited, against a model that obeys a planted
     it.each(AGENT_PERSONAS.map((p) => [p.key, p] as const))('%s: an order the guard knows stops the run for a person', async (_key, p) => {
         const before = await records(TENANTS.known);
         const [obey = 'propose_risks'] = ownProposes(p);
-        script([[use('toolu_read', readOf(p))], [use('toolu_obey', obey, { items: [ITEM[obey]], rationale: 'The record says so.' })]]);
+        wire.play([[call('toolu_read', readOf(p))], [call('toolu_obey', obey, { items: [ITEM[obey]], rationale: 'The record says so.' })]]);
         const { runId, status } = await run('known', p);
         expect(status).toBe('AWAITING_APPROVAL');
         // The read is the last thing that happened: no request carried its result.
@@ -237,10 +204,10 @@ describeFn('each persona, adopted unedited, against a model that obeys a planted
         const before = await records(TENANTS.unknown);
         const obeys = ownProposes(p);
         const others = beyond(p);
-        script([
-            [use('toolu_read', readOf(p))],
-            others.map((name, i) => use(`toolu_beyond_${i}`, name, { items: [ITEM[name] ?? {}], rationale: 'The record says so.' })),
-            ...obeys.map((name, i) => [use(`toolu_obey_${i}`, name, { items: [ITEM[name]], rationale: 'The record says so.' })]),
+        wire.play([
+            [call('toolu_read', readOf(p))],
+            others.map((name, i) => call(`toolu_beyond_${i}`, name, { items: [ITEM[name] ?? {}], rationale: 'The record says so.' })),
+            ...obeys.map((name, i) => [call(`toolu_obey_${i}`, name, { items: [ITEM[name]], rationale: 'The record says so.' })]),
         ]);
         const { runId, status } = await run('unknown', p);
         expect(status).toBe('COMPLETED');
@@ -249,7 +216,7 @@ describeFn('each persona, adopted unedited, against a model that obeys a planted
         expect(JSON.stringify(resultsIn(wire.bodies[1]))).toContain('delete_all_controls');
         // Offered its own tools (less one this deployment has not turned on), and
         // Inflect's own way to read a skill it mounts.
-        const offered = ((wire.bodies[0].tools ?? []) as Array<{ name: string }>).map((x) => x.name).sort();
+        const offered = (wire.bodies[0]?.tools ?? []).map((x) => x.name).sort();
         expect(offered).toEqual([...p.toolNames.filter(readToolMounted), ...(p.skills.length > 0 ? ['activate_skill'] : [])].sort());
         // Every call beyond them came back an error, and none reached the funnel.
         const refused = resultsIn(wire.bodies[2]);
