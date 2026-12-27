@@ -823,7 +823,7 @@ function ControlsPageInner({
             else if (c.status === 'NOT_STARTED') counts.notStarted++;
         }
         return counts;
-    }, [controls]);
+    }, [controls, controlsData]);
 
     // Canonical KPI-card sparklines — real per-day series from the daily
     // compliance-snapshot trends (shared hook). Each card maps to its column;
