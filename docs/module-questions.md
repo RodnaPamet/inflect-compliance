@@ -9,8 +9,8 @@ to copy.
 
 | Question | What it drafts | Where a person asks it | Record |
 |---|---|---|---|
-| `pm-status-report` | The text of a project's status report, from the figures it holds | "Draft the text" on a report's draft ([its guide](user/guide/projects/status-report.md)) | none yet, so it is closed everywhere |
-| `pm-request-triage` | The project, type, labels and priority to accept an intake request with | "Suggest with AI" on an open request ([pm/intake.md](pm/intake.md)) | none yet, so it is closed everywhere |
+| `pm-status-report` | The text of a project's status report, from the figures it holds | "Draft the text" on a report's draft ([its guide](user/guide/projects/status-report.md)) | of 27 December 2026, every case passed |
+| `pm-request-triage` | The project, type, labels and priority to accept an intake request with | "Suggest with AI" on an open request ([pm/intake.md](pm/intake.md)) | of 27 December 2026, every case passed |
 
 It is one call and one answer: no tools, no memory, no second turn, nothing written. For
 work in several steps a module uses an agent, and a proposal a person approves.
