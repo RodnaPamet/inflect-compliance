@@ -410,15 +410,15 @@ describe('what its page needs', () => {
         const as = async (role: Role) => (await getAuditDataset(ctxOf(A, role), dataset.id)).can;
         expect(dataset).toMatchObject({ audit: { id: audits[A] }, request: { id: dataset.requestId, title: 'Sales' }, sameAsId: null });
         expect([await as(Role.ADMIN), await as(Role.EDITOR), await as(Role.READER)]).toEqual([
-            { import: true, remove: true },
+            { import: true, readRefusals: true, remove: true },
             // Complete client data is a manager's to delete.
-            { import: true, remove: false },
-            { import: false, remove: false },
+            { import: true, readRefusals: true, remove: false },
+            { import: false, readRefusals: false, remove: false },
         ]);
         await prisma.audit.update({ where: { id: audits[A] }, data: { status: 'COMPLETED' } });
-        expect(await as(Role.ADMIN)).toEqual({ import: false, remove: false });
+        expect(await as(Role.ADMIN)).toEqual({ import: false, readRefusals: true, remove: false });
         await prisma.audit.update({ where: { id: audits[A] }, data: { status: 'CANCELLED' } });
-        expect(await as(Role.ADMIN)).toEqual({ import: false, remove: true });
+        expect(await as(Role.ADMIN)).toEqual({ import: false, readRefusals: true, remove: true });
         await prisma.audit.update({ where: { id: audits[A] }, data: { status: 'IN_PROGRESS' } });
     });
 

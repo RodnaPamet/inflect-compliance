@@ -151,6 +151,8 @@ export interface DatasetDetailView extends DatasetView {
     can: {
         /** Import a file into its audit: also to start over from an attempt. */
         import: boolean;
+        /** Read the list of refused rows, which holds the client's own cells. */
+        readRefusals: boolean;
         /** Delete it, or remove the attempt. */
         remove: boolean;
     };
@@ -168,6 +170,7 @@ export async function getAuditDataset(ctx: RequestContext, datasetId: string): P
             ...place,
             can: {
                 import: mayImportDatasets(ctx) && !isAuditReadOnly(place.audit.status),
+                readRefusals: mayImportDatasets(ctx),
                 remove: mayRemoveDataset(ctx, dataset, place.audit.status),
             },
         };
