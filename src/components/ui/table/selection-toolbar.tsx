@@ -213,9 +213,10 @@ export function SelectionToolbar<T extends TableRowData>({
           : "pointer-events-none opacity-0",
         // Docked (the phone's card list): the hairline moves to the top edge,
         // which is the edge that meets the list, and the bar pads itself
-        // clear of the home indicator. See SelectionToolbarPlacement.
+        // clear of the home indicator. It stands on the uploads panel when
+        // there is one, which would cover it. See SelectionToolbarPlacement.
         placement === "dock" && [
-          "sticky bottom-0 z-30 border-b-0 border-t",
+          "sticky bottom-[var(--uploads-panel-height,0px)] z-30 border-b-0 border-t",
           "pb-[env(safe-area-inset-bottom)]",
           selectedCount === 0 && "hidden",
         ],

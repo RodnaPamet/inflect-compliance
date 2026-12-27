@@ -15,6 +15,8 @@ import { createHash } from 'node:crypto';
 import type { Readable } from 'node:stream';
 import type { StoredUpload } from '@prisma/client';
 import { runInTenantContext, withTenantDb } from '@/lib/db-context';
+import { failureCode } from '@/lib/errors/failure-code';
+import { logger } from '@/lib/observability/logger';
 import { PartsGoneError } from '@/lib/storage/types';
 import type { StoredUploadFailure, StoredUploadPurpose } from '@/lib/upload/stored-upload';
 import { resolveMemberContext } from '../context-system';
@@ -61,10 +63,26 @@ export async function finishStoredUpload({ tenantId, uploadId }: { tenantId: str
         return { outcome: 'DONE' };
     } catch (err) {
         const failure = uploadFailureOf(err);
-        if (!failure) throw err;
+        if (!failure) {
+            await noteFault(upload);
+            throw err;
+        }
         return await failReceivedUpload(upload, failure);
     } finally {
         await turn.release();
+    }
+}
+
+/** Say on the row since when saving it goes wrong, so its request does not wait for it for ever. */
+async function noteFault(upload: StoredUpload): Promise<void> {
+    try {
+        await withTenantDb(upload.tenantId, (db) => db.storedUpload.updateMany({
+            where: { id: upload.id, tenantId: upload.tenantId, status: 'RECEIVED', failingSince: null },
+            data: { failingSince: new Date() },
+        }));
+    } catch (err) {
+        // The fault being thrown is the one to report.
+        logger.warn('A fault in saving an upload could not be noted on it', { component: 'stored-upload', uploadId: upload.id, code: failureCode(err) });
     }
 }
 

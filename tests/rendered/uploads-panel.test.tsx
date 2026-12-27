@@ -11,6 +11,7 @@ import { UploadsHost } from '@/components/upload-panel/UploadsHost';
 import { UploadsPanel } from '@/components/upload-panel/UploadsPanel';
 import { rememberUploads } from '@/lib/upload/any-size';
 import { beginUpload, resetUploadsForTests } from '@/lib/upload/upload-queue';
+import { repoRelativeFiles } from '../helpers/repo-files';
 import { bigFile, MB, UPLOADS, UploadsServer } from '../helpers/uploads-server';
 
 let mockLocale: 'en' | 'bg' = 'en';
@@ -206,6 +207,15 @@ it('and the stylesheet gives a phone’s page that room', () => {
         rules.push(`${around?.type === 'atrule' ? (around as AtRule).params : ''} ${(parent as Rule).selector} ${decl.prop}`);
     });
     expect(rules).toEqual(['html scroll-padding-bottom', 'body padding-bottom'].map((rule) => `screen and (max-width: 767px) ${rule}`));
+});
+
+it('and what sticks to the bottom of a phone’s screen stands on the panel, not behind it', () => {
+    // Padding moves no sticky bar. The two that carry actions are also rendered in their own suites.
+    const bars = repoRelativeFiles()
+        .filter((file) => file.startsWith('src/') && file.endsWith('.tsx'))
+        .flatMap((file) => readFileSync(file, 'utf8').split('\n').filter((line) => /["\s]sticky bottom-\S+ z-/.test(line)).map((line) => ({ file, line })));
+    expect(bars.length).toBeGreaterThanOrEqual(5);
+    expect(bars.filter(({ line }) => !line.includes('bottom-[var(--uploads-panel-height,0px)]')).map(({ file }) => file)).toEqual([]);
 });
 
 it('reads out what matters and never the percentage', async () => {

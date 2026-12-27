@@ -37,6 +37,10 @@ export function subscribeUploads(listener: () => void): () => void {
 }
 
 const isEnded = (view: TransferView) => view.phase === 'saved' || view.phase === 'failed';
+/** Waiting for the person, who may have gone on with the file in another tab. */
+const isIdle = (view: TransferView) => view.phase === 'needs-file' || view.phase === 'paused';
+const LOOK_AGAIN_MS = 30_000;
+let looking: ReturnType<typeof setInterval> | undefined;
 const isSending = (view: TransferView) => view.phase === 'sending' || view.phase === 'waiting';
 
 function changed(): void {
@@ -45,7 +49,16 @@ function changed(): void {
     const sending = views.some(isSending);
     window.removeEventListener('beforeunload', askBeforeLeaving);
     if (sending) window.addEventListener('beforeunload', askBeforeLeaving);
+    if (!views.some(isIdle)) {
+        clearInterval(looking);
+        looking = undefined;
+    } else looking ??= setInterval(lookAgain, LOOK_AGAIN_MS);
     for (const listener of [...listeners]) listener();
+}
+
+function lookAgain(): void {
+    if (document.visibilityState === 'hidden') return;
+    for (const { transfer } of entries) run(transfer.lookAgain());
 }
 
 function askBeforeLeaving(event: BeforeUnloadEvent): void {
@@ -58,6 +71,7 @@ if (typeof window !== 'undefined') {
     window.addEventListener('online', () => {
         for (const { transfer } of entries) if (transfer.view.phase === 'waiting') transfer.tryNow();
     });
+    document.addEventListener('visibilitychange', lookAgain);
 }
 
 function add(uploadsPath: string, upload: UploadOnServer, file: File | null): PieceTransfer {

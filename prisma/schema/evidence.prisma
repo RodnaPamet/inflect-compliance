@@ -236,6 +236,8 @@ model StoredUpload {
   receivedAt       DateTime?
   /// A finishing job holds the upload until then, and moves it on while it works.
   finishingUntil   DateTime?
+  /// When saving it first went wrong; a request it was sent to waits for it only so long after that.
+  failingSince     DateTime?
   endedAt          DateTime?
   /// Once the store holds nothing that belongs to this upload alone.
   storeClearedAt   DateTime?
