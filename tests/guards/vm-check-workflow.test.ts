@@ -54,6 +54,14 @@ const code = (rel: string) =>
 
 const SCRIPTS = ['deploy/vm-check/remote.sh', 'deploy/vm-check/vm.sh'];
 
+/**
+ * The files bucket check's one call: a container of its own, removed when it
+ * ends, on the image already there. No other compose verb, and no variable but
+ * the bucket's three public settings.
+ */
+const PROBE_RUN =
+    'docker compose --env-file .env --env-file .env.prod -f docker-compose.prod.yml run --rm --no-deps --pull never -T --interactive=false --label com.centurylinklabs.watchtower.enable=false -e S3_BUCKET="$FILES_BUCKET" -e S3_ENDPOINT="$FILES_ENDPOINT" -e S3_REGION="$FILES_REGION" --entrypoint node worker dist/file-store-probe.mjs 2>&1 | probe_lines';
+
 describe('the VM check workflow', () => {
     it('runs only when a person dispatches it', () => {
         expect(Object.keys(wf.on)).toEqual(['workflow_dispatch']);
@@ -133,7 +141,7 @@ describe('the scripts it runs', () => {
         const calls = remote.flatMap((l) => l.match(/\bdocker\s+[a-z]+/g) ?? []);
         // `images` and `system` (#6178, the images check): `docker images` and
         // `docker system df`, each with a --format naming its fields.
-        expect([...new Set(calls.map((c) => c.split(/\s+/)[1]))].sort()).toEqual(['exec', 'images', 'inspect', 'logs', 'ps', 'system']);
+        expect([...new Set(calls.map((c) => c.split(/\s+/)[1]))].sort()).toEqual(['compose', 'exec', 'images', 'inspect', 'logs', 'ps', 'system']);
         // The images check reads `--all` beside the default listing (#6178), each with its fields named.
         expect(
             remote.filter(
@@ -246,7 +254,8 @@ describe('the scripts it runs', () => {
         });
 
         it('never starts, stops, restarts or recreates a container', () => {
-            expect(remote.filter((l) => /\bdocker\s+(run|start|stop|restart|kill|rm|create|compose|update|network|cp)\b/.test(l))).toEqual([]);
+            // The one exception is the files bucket's own container, held below.
+            expect(remote.filter((l) => /\bdocker\s+(run|start|stop|restart|kill|rm|create|compose|update|network|cp)\b/.test(l) && l.trim() !== PROBE_RUN)).toEqual([]);
         });
     });
 
@@ -356,6 +365,55 @@ describe('the scripts it runs', () => {
         const calls = code('deploy/vm-check/vm.sh').filter((l) => /^\s*ssh_vm\s/.test(l));
         expect(calls.length).toBeGreaterThan(0);
         expect(calls.filter((l) => !l.includes('vm-check-stage'))).toEqual([]);
+    });
+});
+
+/**
+ * file-store: the one check that starts a container and writes anywhere. What it
+ * writes is the program's (`tests/unit/file-store-probe.test.ts`); held here is
+ * that this is all that runs, and what of its output reaches the public log.
+ */
+describe('file-store', () => {
+    const FILE = path.join(REPO_ROOT, 'deploy/vm-check/remote.sh');
+    /** The check, on a fake VM whose `docker` prints what the test says. */
+    function check(said: string, exit = 0) {
+        const root = fs.mkdtempSync(path.join(os.tmpdir(), 'vm-check-files-'));
+        try {
+            fs.writeFileSync(path.join(root, 'said'), said);
+            fs.writeFileSync(path.join(root, 'docker'), `#!/usr/bin/env bash\ncat "${root}/said"\necho "KEY=GOOG1SECRET in a compose warning" >&2\nexit ${exit}\n`, { mode: 0o755 });
+            const script = fs.readFileSync(FILE, 'utf8').replace(/^ {4}cd \/opt\/inflect$/m, `    cd "${root}"`);
+            const r = spawnSync('bash', ['-c', script, 'remote.sh', 'file-store'], { env: { NODE_ENV: 'test', PATH: `${root}:/usr/bin:/bin` }, encoding: 'utf8' });
+            return { status: r.status, out: r.stdout + r.stderr };
+        } finally {
+            fs.rmSync(root, { recursive: true, force: true });
+        }
+    }
+
+    it('runs exactly one container, and no other compose command', () => {
+        const compose = code('deploy/vm-check/remote.sh').filter((l) => /\bdocker\s+compose\b/.test(l)).map((l) => l.trim());
+        expect(compose).toEqual([PROBE_RUN]);
+    });
+
+    it('the build ships the program it runs', () => {
+        expect(codeOf(read('scripts/build-worker.mjs'))).toMatch(/entryPoints: \['scripts\/file-store-probe-main\.ts'\],\s*outfile: 'dist\/file-store-probe\.mjs'/);
+    });
+
+    it('prints the program’s own lines, and withholds every other', () => {
+        const r = check('[file-store-probe] PASS write\n{"level":30,"msg":"s3://x"}\n[file-store-probe] RESULT: the bucket works (16 of 16 steps)\n');
+        expect(r.status).toBe(0);
+        expect(r.out.split('\n').filter(Boolean)).toEqual(['## The files bucket', 'PASS write', 'RESULT: the bucket works (16 of 16 steps)', '[2 line(s) withheld: this log is public]']);
+    });
+
+    it('fails when a step failed, and passes when the bucket is not configured yet', () => {
+        expect(check('[file-store-probe] FAIL list: AccessDenied (403)\n[file-store-probe] RESULT: 1 of 16 steps FAILED\n', 1).status).toBe(1);
+        expect(check('[file-store-probe] NOT CONFIGURED: S3_ACCESS_KEY_ID not set.\n').status).toBe(0);
+    });
+
+    it('an image without the program is a failure that says so, never a silence', () => {
+        const r = check('Error: Cannot find module /app/dist/file-store-probe.mjs\n', 1);
+        expect(r.status).not.toBe(0);
+        expect(r.out).toContain('the app image is older than it');
+        expect(r.out).not.toContain('Cannot find module');
     });
 });
 

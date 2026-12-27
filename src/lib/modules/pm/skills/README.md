@@ -9,9 +9,9 @@ be taught it (`docs/module-questions.md`).
 |---|---|---|---|
 | `pm-project-planning` | Breaking a brief into one plan of a project, and asking when the brief says too little | `pm_propose_plan` | of 27 December 2026, every case passed; the tool is open |
 | `pm-question-answering` | Drafting an answer to a question from the workspace's own texts, and saying when there is no source | `pm_propose_answer` | of 27 December 2026, every case passed; the tool is open |
-| `pm-schedule-change` | Turning what somebody asks about dates into what has to hold for which work items, and leaving every new date to the schedule engine | `pm_propose_schedule_change` | none yet, so the tool is closed everywhere |
+| `pm-schedule-change` | Turning what somebody asks about dates into what has to hold for which work items, and leaving every new date to the schedule engine | `pm_propose_schedule_change` | of 27 December 2026, every case passed; the tool is open |
 
 | Question | What it drafts | Where it is asked | Record |
 |---|---|---|---|
-| `pm-status-report` | The text of a status report, from the figures it holds | "Draft the text" on a report's draft | none yet, so it is closed everywhere |
-| `pm-request-triage` | What an intake request could be accepted with, from the workspace's own lists | "Suggest with AI" in Intake | none yet, so it is closed everywhere |
+| `pm-status-report` | The text of a status report, from the figures it holds | "Draft the text" on a report's draft | of 27 December 2026, every case passed; open where `AI_MODULE_QUESTIONS` is |
+| `pm-request-triage` | What an intake request could be accepted with, from the workspace's own lists | "Suggest with AI" in Intake | of 27 December 2026, every case passed; open where `AI_MODULE_QUESTIONS` is |

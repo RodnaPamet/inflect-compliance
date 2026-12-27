@@ -15,7 +15,7 @@ set -euo pipefail
 
 CHECK="${1:?check}"
 case "$CHECK" in
-    containers | library-sync | log-errors | access-review-dates | bcrypt | automation-rules | posture-provider-names | tei-embed-timing | migrate-role | calendar-observations | managed-agents-workspace-header | audit-job-writes | parser-window | disk | images | watchtower-cleanup | image-prune | knowledge-index | evidence-gap-prevalence | workspace-purge | pm-without-subscription | audit-domain | backup-sizes | continuous-backup) ;;
+    containers | library-sync | log-errors | access-review-dates | bcrypt | automation-rules | posture-provider-names | tei-embed-timing | migrate-role | calendar-observations | managed-agents-workspace-header | audit-job-writes | parser-window | disk | images | watchtower-cleanup | image-prune | knowledge-index | evidence-gap-prevalence | workspace-purge | pm-without-subscription | audit-domain | backup-sizes | continuous-backup | file-store) ;;
     *) echo "unknown check: $CHECK" >&2; exit 2 ;;
 esac
 
@@ -23,7 +23,8 @@ VM_NAME="${VM_NAME:-inflect-compliance}"
 VM_ZONE="${VM_ZONE:-europe-west1-b}"
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-# Every check is read-only, so every call here is safe to run twice: a dropped
+# Every check changes nothing on the VM, so every call here is safe to run twice
+# (`file-store` writes and removes objects of its own, under a name new to each run): a dropped
 # IAP connection (ssh exit 255) is retried, and stops the run when it stays
 # dropped (deploy/lib/iap.sh). For the same reason the check's own call does not
 # remove the stage — a retry must find remote.sh still there — and a separate

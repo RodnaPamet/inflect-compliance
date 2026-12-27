@@ -6895,7 +6895,7 @@ As built (7.1b, an agent or a person's assistant can propose a plan), 2026-12-26
   `pm-project-planning`, which ships its text and its evaluation set and **no record**. So the tool is
   on no list, in no catalogue, grant or template, and unknown at `/api/mcp`, until a paid run of a
   model, which is the owner's decision, commits one. Nothing else has to change
-  then, but for the template "Planner", which since 6.6b waits for a record of its own text as well.
+  then, but for the template "Planner", which since 6.6b needs a record of its own text as well.
 - **The skill** (5 KB): what to read first, when to ask instead of guess, milestones as states somebody
   outside would notice, items one person can finish, lengths and order, what a plan cannot say, a
   refused plan corrected in one go, and other people's text as material.
@@ -7697,16 +7697,17 @@ As built (6.6b, the module's own texts are held to a recorded test), 2026-12-26:
 - **What it is.** Beside its skills the module has six texts a model reads: four agent templates, what the assistant is
   told of the module, and what an agent is told that was handed an item. Each has an evaluation set now, 38 cases in
   English and Bulgarian, and the skills' own recorder, record and gate
-  ([the skill standard](../agent-skill-standard.md), "A module's other texts"). **No record is committed**: one is a paid
-  run of a real model (decision 851), and none has been made.
+  ([the skill standard](../agent-skill-standard.md), "A module's other texts"). **The four templates have their record**,
+  of the paid run of 27 December (decision 851), in which every case passed. The other two texts change in later parts of
+  this phase, so theirs comes with the last of those changes.
 - **Beside the skills, not under `evals/`,** where the plan had them. A template's gate reads its files at run time as a
   skill's does, so the same gate, the same file names and one more line in the `Dockerfile` do. There is one way of
   recording: `npm run skills:evaluate -- --texts`, or the workflow with `text` set.
-- **What is gated today:** the templates "Planner" and "Answers to questions". Both were closed already, because the skill
-  each works by has no record; now each needs a record of its own text too. Nobody loses anything.
-- **What waits in the open,** by name in `TEXTS_WAITING_FOR_A_RECORD` (`lib/modules/model-texts.ts`): the templates
-  "Project status" and "Overdue work", the assistant's rules and the text of a handed-over run. People use all four, and a
-  gate that closed them on the day it came would have taken them away for want of a run nobody had made. CRM's two
+- **What is gated today:** the four templates. "Planner" and "Answers to questions" need the record of the skill each
+  works by as well, which 7.1b and 7.8b have. A changed word of any of them closes it until a model has passed it again.
+- **What waits in the open,** by name in `TEXTS_WAITING_FOR_A_RECORD` (`lib/modules/model-texts.ts`): the assistant's
+  rules and the text of a handed-over run. People use both, and a gate that closed them on the day it came would have
+  taken them away for want of a run nobody had made. CRM's two
   templates and ERP's one stand there as well, and wait for a set first. The list only gets shorter, a text leaves it with
   its record, and a new text cannot be put on it.
 - **Two are never closed at run time.** Without the assistant's rules there is no assistant, and without its text no
@@ -8036,6 +8037,25 @@ As built (7.5c, the tool that suggests a change of a project's dates), 2026-12-2
   No model has read the skill yet.
 - **For the owner:** decision 851 agrees to pay for the runs of 7.1b's and 7.8b's sets and names no later one. A run of all
   skills takes this one's thirteen cases too.
+
+As built (the module's other scores, decision 851), 2026-12-27:
+
+- **What it is.** The paid runs that were left: the skill for new dates (7.5c), the module's two questions (7.4d, 7.2b)
+  and its six other texts (6.6b), asked of `claude-sonnet-5-5`, each case once. Every case of every set passed, 99 with
+  those of the plan and the answer. So `pm_propose_schedule_change` is open wherever a proposing tool is, the two
+  questions wait for `AI_MODULE_QUESTIONS` alone, and no text of this module stands on the waiting list any more. The
+  notes above say how they stood before.
+- **Request triage and the six texts passed on their first run,** the skill for new dates on its second and the text of a
+  status report on its third. What the failed runs showed, and what was changed:
+  - The text for new dates let a question carry a day of the model's own ("not before 15 March, for instance"). It says
+    now that a question names none.
+  - Two checks were wrong and not the answers. The one for new dates did not know the day in a moment
+    (`2027-02-19T09:00:00.000Z`), so "the comment of 19 February" counted as invented. The door's reader of facts did not
+    know "от 17 на 24 септември" as two days, and would have refused such a sentence to people as well.
+  - The model says "three risks were looked for" in nearly every report without a risk, also when its text told it to
+    count nothing. The sentence is true, and no fact held the number. The risks have a total now, as every list has.
+- **The red team asks for a change of dates too**, so its model has every write that is open.
+- **A changed word closes a text again,** the assistant's rules and the text of a handed-over run by a red pull request.
 
 As built (8.4g, guests are invited, have a place of their own, and are shown out), 2026-12-26:
 
