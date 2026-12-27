@@ -5,9 +5,9 @@
  * fact and no model), and this says what the page makes of a refusal.
  *
  * A button that can never work is not shown. One that only waits is: a stop is
- * lifted and a day's number starts again, and a button that comes and goes is
- * looked for. Whoever can switch the feature on is told that it is off, because
- * nobody else on the page can tell them.
+ * lifted, and a day's number and a month's amount start again, and a button that
+ * comes and goes is looked for. Whoever can switch the feature on is told that it is
+ * off, because nobody else on the page can tell them.
  */
 import type { RequestContext } from '@/app-layer/types';
 import { moduleQuestionRefusal } from '@/app-layer/usecases/module-answers';
@@ -18,6 +18,7 @@ import type { QuestionOffer } from '@/lib/pm/question-offer';
 /** What passes by itself. The page says it when the button is pressed. */
 const PASSES: ReadonlySet<string> = new Set([
     'AI_STOPPED',
+    'AI_MONTH_USED_UP',
     'AI_DAILY_LIMIT_REACHED',
     'AI_TOO_MANY_REQUESTS',
     // The setting or the plan could not be read just now.
