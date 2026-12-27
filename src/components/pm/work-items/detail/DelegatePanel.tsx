@@ -34,7 +34,7 @@ import { FormField } from '@/components/ui/form-field';
 import { ShadedRow } from '@/components/ui/shaded-row';
 import { TextButton } from '@/components/ui/text-link';
 import { Textarea } from '@/components/ui/textarea';
-import { delegateDoing, delegateTextMax } from '@/lib/pm/delegate/doing';
+import { agentStart, delegateDoing, delegateTextMax } from '@/lib/pm/delegate/doing';
 import type { DelegateEntryDto, DelegateProposalDto, DelegateSessionDto, LiveDelegateStatus } from '@/lib/pm/delegate/types';
 import { isClosedCategory } from '@/lib/pm/work-items/field-sets';
 import type { WorkItemDetailData } from '@/lib/pm/work-items/types';
@@ -176,14 +176,18 @@ function WaitingProposals({
 /**
  * The answer to a question, or a further word. The text stays in the box until
  * it is sent. An agent that runs here has one run at a time, so what is written
- * while it works is read when that run ends, and the box says so.
+ * while it works is read when that run ends, and the box says so. Where the
+ * plan's AI is used up for the month the answer would start nothing (8.1c).
  */
-function MessageForm({ asked, session, onSend }: { asked: boolean; session: DelegateSessionDto; onSend: (text: string) => Promise<DelegateWriteResult> }) {
+function MessageForm({ asked, session, monthUsedUp, onSend }: { asked: boolean; session: DelegateSessionDto; monthUsedUp: boolean; onSend: (text: string) => Promise<DelegateWriteResult> }) {
     const tForm = useTranslations('modules.pm.workItems.delegate');
     const [text, setText] = useState('');
     const [error, setError] = useState<string | null>(null);
     const [sending, setSending] = useState(false);
     const max = delegateTextMax(session.runsHere);
+    const agent = useNames().agent(session);
+    // A run the guard stopped does not end by itself, and stopping it ends the session.
+    const readsWhen = !session.run || asked ? null : session.run.state === 'HELD_BY_GUARD' ? tForm('readsIfResumed', { agent }) : tForm('readsLater');
     const submit = async (e: FormEvent) => {
         e.preventDefault();
         if (!text.trim()) return;
@@ -195,7 +199,8 @@ function MessageForm({ asked, session, onSend }: { asked: boolean; session: Dele
     };
     return (
         <form onSubmit={submit} className="space-y-tight">
-            <FormField label={asked ? tForm('answer') : tForm('message')} description={session.run && !asked ? `${tForm('readsLater')} ${tForm('textMax', { max })}` : tForm('textMax', { max })}>
+            {monthUsedUp && <p className="text-sm text-content-warning">{tForm('startsNextMonth', { agent })}</p>}
+            <FormField label={asked ? tForm('answer') : tForm('message')} description={readsWhen ? `${readsWhen} ${tForm('textMax', { max })}` : tForm('textMax', { max })}>
                 <Textarea id="pm-delegate-message" rows={3} maxLength={max} value={text} onChange={(e) => setText(e.target.value)} />
             </FormField>
             {error && (
@@ -223,7 +228,7 @@ function TokensUsed({ session }: { session: DelegateSessionDto }) {
 }
 
 /** What a run's state means for whoever reads it, where the badge's word is not enough. */
-const NOTED = ['WAITING_FOR_APPROVAL', 'PAUSED', 'BUSY'] as const;
+const NOTED = ['WAITING_FOR_APPROVAL', 'HELD_BY_GUARD', 'PAUSED', 'BUSY'] as const;
 
 /** An earlier session, on the page. */
 const sessionElementId = (sessionId: string) => `pm-delegate-session-${sessionId}`;
@@ -306,6 +311,7 @@ export function DelegatePanel({
                 {noted && (
                     <p role="status" className={noted === 'BUSY' ? 'text-sm text-content-muted' : 'text-sm text-content-warning'}>
                         {tPanel(`runNote.${noted}`, { agent: names.agent(latest) })}
+                        {noted === 'HELD_BY_GUARD' && affordances.steer && affordances.delegate && ` ${tPanel('stopAfterGuard')}`}
                     </p>
                 )}
                 {latest.run?.id && (
@@ -318,7 +324,7 @@ export function DelegatePanel({
             </div>
             {waiting.length > 0 && <WaitingProposals waiting={waiting} sessions={data!.sessions} mayDecide={affordances.decide === true} onDecide={writes.decide} />}
             <Entries session={latest} proposals={proposals} onOpenComment={onOpenComment} />
-            {live && affordances.steer && <MessageForm key={latest.id} asked={asks} session={latest} onSend={writes.send} />}
+            {live && affordances.steer && <MessageForm key={latest.id} asked={asks} session={latest} monthUsedUp={data!.monthUsedUp === true} onSend={writes.send} />}
             <div className="flex flex-wrap gap-tight">
                 {live && affordances.steer && <Button id="pm-delegate-stop-btn" variant="secondary" size="sm" text={tPanel('stop')} onClick={() => void writes.stop()} />}
                 {mayHandOverAgain && <Button id="pm-delegate-again-btn" variant="secondary" size="sm" text={tPanel('handOverAgain')} onClick={() => setHandingOver(true)} />}
@@ -344,7 +350,7 @@ export function DelegatePanel({
             {handingOver && delegate && (
                 <HandOverDialog
                     agentName={delegate.name ?? names.agent(latest)}
-                    runsHere={again?.runsHere ?? latest.runsHere}
+                    starts={agentStart(again ?? latest)}
                     stops={null}
                     unassigned={item.assigneeId === null && mayAssign}
                     onClose={() => setHandingOver(false)}
