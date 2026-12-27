@@ -95,6 +95,8 @@ export interface DelegateOption {
     ownerUserId: string;
     /** Whether handing it an item starts it here (6.3c); one that runs elsewhere looks for its work itself. */
     runsHere: boolean;
+    /** What the plan includes for the month is used up (8.1c), so one that runs here cannot start before the next. */
+    monthUsedUp?: true;
 }
 
 /** An item's agent as a list shows it (6.3b): on every list row and on the item's own read. */
