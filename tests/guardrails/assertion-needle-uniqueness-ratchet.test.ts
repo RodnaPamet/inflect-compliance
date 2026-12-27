@@ -702,7 +702,10 @@ const HIGH_MULTIPLICITY = 5;
 // the exit removed from it, both failed, which neither did before.
 // 1085 -> 1084 on 2026-12-26. The upload tests that read the virus check in the
 // evidence usecase went with the check. Measured.
-const AMBIGUOUS_NEEDLE_BASELINE = 1084;
+// 1084 -> 1079 on 2026-12-27 (#6855). A dialog and a sheet write their title in
+// one place, `OverlayTitle`, so `modal-primitive`, `responsive-modal-sheet` and
+// `sheet-popover` find `<Dialog.Title` and `<Drawer.Title` there once. Measured.
+const AMBIGUOUS_NEEDLE_BASELINE = 1079;
 
 // 1303 (2026-09-21, #2246 batch 7 merge): +1, and a RISE here is a finding, so
 // here is the finding. It is the measured COST of fixing a prose-satisfied
