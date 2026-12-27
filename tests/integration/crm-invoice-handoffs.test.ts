@@ -576,6 +576,12 @@ describe('the handoff', () => {
         const intent = rows[0].intent!;
         const made = await previewAndCommitHandoff(finance, { intentIds: [intent.id], commandId: command() });
 
+        // The customer accepted at 00:30 on New Year's Day in Bulgaria, still 31 December in UTC.
+        await prisma.$transaction(async (tx) => {
+            await tx.$executeRawUnsafe(`SET LOCAL session_replication_role = 'replica'`);
+            await tx.crmQuoteDecision.updateMany({ where: { revisionId: q.revisionId, action: 'ACCEPT' }, data: { customerAcceptedAt: new Date('2026-12-31T22:30:00Z') } });
+        });
+
         const file = await downloadCrmInvoiceHandoff(finance, made.batch.id, { locale: 'en' });
         expect(file.filename).toBe(`invoice-handoff-${made.batch.reference}.csv`);
         expect(file.instructions).toBe(1);
@@ -589,6 +595,7 @@ describe('the handoff', () => {
         expect([cell('instruction_net'), cell('instruction_tax'), cell('instruction_gross')]).toEqual(['6583.33', '1316.67', '7900.00']);
         expect(cell('content_hash')).toBe(intent.contentHash);
         expect(cell('customer_reference')).toBe('PO-2026-0042');
+        expect(cell('accepted_on')).toBe('2027-01-01');
         // A formula in a cell is neutralised: the cell starts with an apostrophe.
         expect(cell('order_reference')).toBe(`'=HYPERLINK("x")`);
         // The Bulgarian file carries a byte-order mark for spreadsheet programs.
