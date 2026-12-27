@@ -41,6 +41,7 @@ import { composeRunText, cutText, readRunAnswer } from '@/lib/pm/delegate/run-te
 import { DELEGATE_LIMITS, DELEGATE_SILENCE } from '@/lib/pm/delegate/types';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 
+import { tellOfAiUse } from './ai-use';
 import { ringDelegateQuestion } from './bells';
 import { followAgentEnd, starterContext } from './delegate-shared';
 import { keyOf } from './work-item-shared';
@@ -262,7 +263,9 @@ async function followRun(db: PrismaTx, ctx: RequestContext, session: DelegateSes
  * `src/lib/modules/pm/agent-runs.ts`), in the workspace's own context. A result
  * is acted on once: by the live session that still waits on it, which stops
  * waiting in the same transaction. One that comes again, or late, changes
- * nothing but that an ended session keeps its run's request no longer.
+ * nothing but that an ended session keeps its run's request no longer. What the run
+ * used is known now, so those who look after the module are told of a month that is
+ * nearly used up (8.1c).
  */
 export async function settleDelegateRun(ctx: RequestContext, result: ModuleRunResult): Promise<void> {
     const next = await runInPmContext(ctx, async (db) => {
@@ -273,4 +276,5 @@ export async function settleDelegateRun(ctx: RequestContext, result: ModuleRunRe
         return null;
     });
     if (next) await startDelegateRun(ctx, next);
+    await tellOfAiUse(ctx);
 }
