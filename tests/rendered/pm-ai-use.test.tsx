@@ -18,6 +18,7 @@ jest.mock('next/navigation', () => ({
     useSearchParams: () => new URLSearchParams(),
 }));
 
+import { bindDateLocale } from '@inflect/ui/lib/format-date';
 import { AiUseSettings } from '@/components/pm/settings/AiUseSettings';
 import { getPermissionsForRole } from '@/lib/permissions';
 import type { AiUseData, AiUseLimit } from '@/lib/pm/ai-use/types';
@@ -77,6 +78,7 @@ const lines = (list: HTMLElement) => within(list).getAllByRole('term').map((term
 
 beforeEach(() => {
     mockLocale = 'en';
+    bindDateLocale('en');
 });
 
 describe('AI use', () => {
@@ -129,12 +131,17 @@ describe('AI use', () => {
 
     it('is whole in Bulgarian', async () => {
         mockLocale = 'bg';
+        bindDateLocale('bg');
         const { container } = show({ ...USE, limit: limitOf(10_040, 'USED_UP') });
         expect(await screen.findByRole('heading', { level: 1, name: 'Използване на ИИ' })).toBeVisible();
         const limit = await part('Месечно ограничение');
-        expect(limit).toHaveTextContent(/Изчерпано е\. Нови изпълнения на агенти, чернови и предложения ще започват отново на/);
+        expect(limit).toHaveTextContent('Изчерпано е. От 1 декември 2026 г. отново ще могат да започват изпълнения на агенти, чернови и предложения. Вече започнатото');
         expect(within(limit).getByText(/общо от всички работни пространства на организацията/)).toBeVisible();
         expect(screen.getAllByText(/, 1 въпрос$|, 2 въпроса$/)).toHaveLength(2);
+        // A month's name is in lower case inside a sentence, and no sentence ends on the full stop of "г.".
+        expect(await part('Какво не се брои тук')).toHaveTextContent('Всичко преди септември 2026 г., защото');
+        expect(screen.getByRole('heading', { level: 2, name: 'Октомври 2026 г.' })).toBeVisible();
+        expect(container.textContent).not.toContain('г..');
         expect((await axe(container)).violations).toEqual([]);
     });
 });
