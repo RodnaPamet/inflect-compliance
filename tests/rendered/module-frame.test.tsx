@@ -127,7 +127,7 @@ describe('a copy restored from the client router cache', () => {
         await waitFor(() => expect(screen.getByTestId('module-frame-refused')).toBeTruthy());
         expect(screen.queryByTestId('trial-balance')).toBeNull();
         expect(mockRouter.refresh).toHaveBeenCalled();
-        expect(mockRouter.replace).toHaveBeenCalledWith('/t/acme/dashboard');
+        expect(mockRouter.replace).toHaveBeenCalledWith('/t/acme/dashboard?notice=module-closed');
         expect(window.sessionStorage.getItem(moduleLocationKey('acme', 'user-1', 'ERP'))).toBeNull();
         const recents = window.localStorage.getItem(recentsStorageKey('acme', 'user-1')) ?? '';
         expect(recents).not.toContain('/erp/');
@@ -166,7 +166,7 @@ describe('a page restored from the back-forward cache', () => {
         });
         expect(screen.queryByTestId('trial-balance')).toBeNull();
         await waitFor(() => expect(screen.getByTestId('module-frame-refused')).toBeTruthy());
-        expect(mockRouter.replace).toHaveBeenCalledWith('/t/acme/dashboard');
+        expect(mockRouter.replace).toHaveBeenCalledWith('/t/acme/dashboard?notice=module-closed');
     });
 
     it('an ordinary pageshow (not from the cache) asks nothing', () => {
