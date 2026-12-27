@@ -23089,6 +23089,7 @@
       "AUDIT_DATASET_SEALED": "Импортиране на данни от клиента",
       "AUDIT_DATASET_REFUSED": "Отказан импорт на данни от клиента",
       "AUDIT_DATASET_FAILED": "Неуспешен импорт на данни от клиента",
+      "AUDIT_DATASET_CANCELLED": "Прекратяване на импорт на данни от клиента",
       "AUDIT_DATASET_DELETED": "Изтриване на данни от клиента",
       "AUDIT_DATASET_LINES_REMOVED": "Премахване на редовете от данни на клиента",
       "AUDIT_DATASET_SUMMARY_ASKED_AGAIN": "Повторно изготвяне на обобщенията на данни от клиента",

@@ -23089,6 +23089,7 @@
       "AUDIT_DATASET_SEALED": "Client data imported",
       "AUDIT_DATASET_REFUSED": "Import of client data refused",
       "AUDIT_DATASET_FAILED": "Import of client data failed",
+      "AUDIT_DATASET_CANCELLED": "Import of client data stopped",
       "AUDIT_DATASET_DELETED": "Client data deleted",
       "AUDIT_DATASET_LINES_REMOVED": "Rows of client data removed",
       "AUDIT_DATASET_SUMMARY_ASKED_AGAIN": "Summaries of client data asked for again",

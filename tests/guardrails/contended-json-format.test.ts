@@ -469,6 +469,10 @@ const GOVERNED: Readonly<Record<string, Format>> = {
         // docs/pm-external-agents.md (Islestone module 7.7), after
         // `docs/plan-prisma-7-migration.md` ('pl' < 'pm'), +3/-0, recomputed
         // with the guard's own `keyOrderSha`.
+        // Moved again 2026-12-27 by one sorted ADDITION,
+        // docs/runbooks/client-data-imports.md (Infleqt Audit 6c), after
+        // `docs/runbooks/calendar-vendor-verification.md` ('ca' < 'cl' < 'cr'),
+        // +3/-0, recomputed with the guard's own `keyOrderSha`.
         keyOrderSha: 'a4d20f3582efbc34ccd6f5ef1ded5e139e1cac2d2efa5968a2694625b3854363',
     },
     // NO keyOrderSha for the two catalogues, deliberately. They gain keys on
