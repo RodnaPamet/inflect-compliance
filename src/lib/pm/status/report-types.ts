@@ -212,6 +212,8 @@ export interface StatusReportListRow {
 
 export interface StatusReportPage {
     reports: StatusReportListRow[];
+    /** The zone of the project's calendar, whose days the list writes. */
+    timeZone: string;
     nextCursor: string | null;
 }
 
