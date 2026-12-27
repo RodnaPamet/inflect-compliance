@@ -397,7 +397,7 @@ describe('the firm’s template file', () => {
         const { fileRecordId } = await prisma.auditEvidenceRequestTemplate.findUniqueOrThrow({ where: { id: s.template } });
         let copied = 0;
         const copies = await Promise.all(Array.from({ length: 8 }, async () => {
-            const { id: _id, ...file } = await prisma.fileRecord.findUniqueOrThrow({ where: { id: fileRecordId } });
+            const { id: _id, ...file } = await prisma.fileRecord.findUniqueOrThrow({ where: { id: fileRecordId! } });
             return (await prisma.fileRecord.create({ data: { ...file, pathKey: `${file.pathKey}-${++copied}` } })).id;
         }));
         await prisma.auditEvidenceRequestTemplate.createMany({
