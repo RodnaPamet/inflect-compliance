@@ -26164,7 +26164,9 @@
       "unconfirmedTitle": "Couldn't confirm access",
       "unconfirmedBody": "The module's content stays hidden until access is confirmed.",
       "retry": "Try again",
-      "backHome": "Go to the dashboard"
+      "backHome": "Go to the dashboard",
+      "readOnly": "{module} can be read but not changed for now: its plan or trial has run out or is on hold. Nothing is lost. The organization's owners find its plan under Modules and plans.",
+      "readOnlyGuest": "This can be read but not changed for now. Whoever invited you can tell you more."
     },
     "crm": {
       "nav": {
@@ -41425,6 +41427,7 @@
         "title": "Islestone settings",
         "description": "How this workspace organises its project work: teams and their workflows, work item types and labels.",
         "readOnly": "You can read these settings. Changing them needs Islestone's admin role.",
+        "unseenWhileReadOnly": "What is on this page cannot be seen while the module may only be read. It is kept, and is here again afterwards.",
         "sections": {
           "label": "Settings sections",
           "count": "{count} in this workspace",
