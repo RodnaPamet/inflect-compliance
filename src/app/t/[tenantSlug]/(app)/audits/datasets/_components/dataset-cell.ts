@@ -14,7 +14,8 @@ export function useDatasetCell(): (column: DatasetColumn, value: string | null) 
             if (value === null) return '';
             switch (columnTypeOf(column)) {
                 case 'numeric':
-                    return decimal(value);
+                    // A quantity as it is; a price or an amount as money is written.
+                    return decimal(value, column === 'quantity' ? 0 : 2);
                 case 'date':
                     return day(value);
                 case 'flow':
