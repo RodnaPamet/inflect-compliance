@@ -17,7 +17,8 @@
  *
  * Its words are always there to read: where the editor cannot be reached the
  * canvas is shown as it was last stored, a list with one item a shape
- * (`StoredPageText.tsx`, as a page is), and where the editor fails to load, the
+ * (`StoredPageText.tsx`, as a page is; so while the workspace may only read the module,
+ * and its drawing under Versions), and where the editor fails to load, the
  * live document's own.
  *
  * The open connection is handed up, so the page's view shows who else is here
@@ -104,6 +105,7 @@ export function CanvasBody({ pageId, canvasKind, files = false, items, onProvide
     const notes: string[] = [];
     if (status === 'forbidden' || status === 'offline' || status === 'unavailable') warnings.push(t(`status.${status}`));
     else if (status === 'tooLarge' && !full) warnings.push(t('status.tooLarge'));
+    else if (status === 'moduleReadOnly' && !ready) notes.push(t('status.moduleReadOnly'));
     else if (status === 'connecting') notes.push(t(ready ? 'status.reconnecting' : 'status.connecting'));
     if (ready && status !== 'forbidden') {
         if (binding?.mode === 'otherVersion') warnings.push(t('status.otherVersion'));
@@ -139,7 +141,7 @@ export function CanvasBody({ pageId, canvasKind, files = false, items, onProvide
                     variant={small ? 'preview' : 'editor'}
                     onStatus={setBinding}
                 />
-            ) : status === 'unavailable' ? (
+            ) : status === 'unavailable' || status === 'moduleReadOnly' ? (
                 <StoredPageText pageId={pageId} />
             ) : (
                 <Skeleton className="h-64 w-full" />
