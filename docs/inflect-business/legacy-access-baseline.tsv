@@ -791,6 +791,10 @@ api	audits/cycles/[cycleId]	GET	ADMIT	ADMIT	ADMIT
 api	audits/cycles/[cycleId]	PATCH	ADMIT	ADMIT	ADMIT
 api	audits/cycles/[cycleId]/readiness	GET	ADMIT	ADMIT	ADMIT
 api	audits/cycles/[cycleId]/reliance-pack	POST	ADMIT	ADMIT	ADMIT
+api	audits/datasets	GET	REFUSE	REFUSE	ADMIT
+api	audits/datasets/[datasetId]	GET	REFUSE	REFUSE	ADMIT
+api	audits/datasets/[datasetId]	DELETE	REFUSE	REFUSE	ADMIT
+api	audits/datasets/[datasetId]/rows	GET	REFUSE	REFUSE	ADMIT
 api	audits/evidence-requests	GET	ADMIT	ADMIT	ADMIT
 api	audits/evidence-requests	POST	ADMIT	ADMIT	ADMIT
 api	audits/evidence-requests/[requestId]	GET	ADMIT	ADMIT	ADMIT

@@ -27,6 +27,7 @@ import { previewAndCommitHandoff } from '../helpers/crm-invoice-handoff';
 import { hashForLookup } from '@/lib/security/encryption';
 import { resolveTenantContext } from '@/lib/tenant-context';
 import type { RequestContext } from '@/app-layer/types';
+import { sha256Of } from '@/app-layer/usecases/crm/invoice-intents';
 import { createCrmAccount } from '@/app-layer/usecases/crm/accounts';
 import { createCrmDeal } from '@/app-layer/usecases/crm/deals';
 import { createCrmProduct } from '@/app-layer/usecases/crm/products';
@@ -349,6 +350,16 @@ describe('the handoff', () => {
         expect(made.batch.reference).toMatch(/^H-\d{4}$/);
         expect(made.batch.totals).toEqual(preview.totals);
         expect(made.batch.contentHash).toBe(preview.contentHash);
+        // The hash finance confirmed covers every column of every row, so none can leave it unseen.
+        const written = await prisma.crmInvoiceHandoffRow.findMany({
+            where: { batchId: made.batch.id },
+            orderBy: { position: 'asc' },
+            select: {
+                position: true, requestedId: true, intentId: true, outcome: true, exclusionCode: true, quoteNumber: true, revisionNumber: true,
+                currency: true, netMinor: true, taxMinor: true, grossMinor: true, contentHash: true, orderReference: true,
+            },
+        });
+        expect(sha256Of({ contractVersion: 'crm-invoice-handoff/1', issuer: 'MANUAL', rows: written })).toBe(made.batch.contentHash);
         expect(made.rows.map((r) => [r.outcome, r.grossMinor, r.orderReference])).toEqual([
             ['INCLUDED', 790000, 'ORD-77 12'],
             ['INCLUDED', 1260000, null],
@@ -548,6 +559,18 @@ describe('the handoff', () => {
         expect(await prisma.crmInvoiceHandoffRow.count({ where: { intentId: { in: [a.id, b.id] }, outcome: 'INCLUDED' } })).toBe(2);
     });
 
+    it('the same command sent again while the first is still running answers its handoff', async () => {
+        const seller = await ctxOf(T1, user.seller);
+        const finance = await ctxOf(T1, user.manager);
+        const { id } = await queued(seller);
+        const { contentHash } = await previewCrmInvoiceHandoff(finance, { intentIds: [id] });
+        const body = { intentIds: [id], commandId: command(), expectedContentHash: contentHash };
+        const answers = await Promise.all([commitCrmInvoiceHandoff(finance, body), commitCrmInvoiceHandoff(finance, body)]);
+        expect(answers.map((a) => a.replayed).sort()).toEqual([false, true]);
+        expect(answers[0].batch.id).toBe(answers[1].batch.id);
+        expect(await prisma.crmInvoiceHandoffRow.count({ where: { intentId: id, outcome: 'INCLUDED' } })).toBe(1);
+    });
+
     it('numbers handoffs per workspace, lists them newest first, and reads each as written', async () => {
         const seller = await ctxOf(T1, user.seller);
         const finance = await ctxOf(T1, user.manager);
@@ -576,6 +599,12 @@ describe('the handoff', () => {
         const intent = rows[0].intent!;
         const made = await previewAndCommitHandoff(finance, { intentIds: [intent.id], commandId: command() });
 
+        // The customer accepted at 00:30 on New Year's Day in Bulgaria, still 31 December in UTC.
+        await prisma.$transaction(async (tx) => {
+            await tx.$executeRawUnsafe(`SET LOCAL session_replication_role = 'replica'`);
+            await tx.crmQuoteDecision.updateMany({ where: { revisionId: q.revisionId, action: 'ACCEPT' }, data: { customerAcceptedAt: new Date('2026-12-31T22:30:00Z') } });
+        });
+
         const file = await downloadCrmInvoiceHandoff(finance, made.batch.id, { locale: 'en' });
         expect(file.filename).toBe(`invoice-handoff-${made.batch.reference}.csv`);
         expect(file.instructions).toBe(1);
@@ -589,6 +618,7 @@ describe('the handoff', () => {
         expect([cell('instruction_net'), cell('instruction_tax'), cell('instruction_gross')]).toEqual(['6583.33', '1316.67', '7900.00']);
         expect(cell('content_hash')).toBe(intent.contentHash);
         expect(cell('customer_reference')).toBe('PO-2026-0042');
+        expect(cell('accepted_on')).toBe('2027-01-01');
         // A formula in a cell is neutralised: the cell starts with an apostrophe.
         expect(cell('order_reference')).toBe(`'=HYPERLINK("x")`);
         // The Bulgarian file carries a byte-order mark for spreadsheet programs.
