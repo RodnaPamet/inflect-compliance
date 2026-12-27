@@ -28,6 +28,8 @@ Use it once, to decide whether a customer, a supplier or a contractor may work i
 
 **{{ui:modules.pm.guests.settings.guestsOn}}:** the switch. It is off until an Owner of the module turns it on. Below it stands how many guests there are and how many there may be. Invitations that wait are counted, and so are the guests of your organization's other workspaces when you pay for the module by the seat. Then five guests come with each paid seat. A guest takes no seat.
 
+The files of one guest may take a tenth of [the workspace's file space](files.md) at most.
+
 **{{ui:modules.pm.guests.settings.levelsHeading}}:** what a project may give a guest.
 
 | Project role | What it allows |
