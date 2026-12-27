@@ -21,6 +21,7 @@ export function RemoveDialog({ dataset, open, setOpen, onConfirm }: { dataset: D
             showModal={open}
             setShowModal={setOpen}
             tone="danger"
+            confirmLabel={t('detail.deleteConfirm')}
             title={t('detail.deleteTitle')}
             description={
                 <Sentences
@@ -32,7 +33,6 @@ export function RemoveDialog({ dataset, open, setOpen, onConfirm }: { dataset: D
                     ]}
                 />
             }
-            confirmLabel={t('detail.deleteConfirm')}
             cancelLabel={t('detail.keep')}
             onConfirm={onConfirm}
         />

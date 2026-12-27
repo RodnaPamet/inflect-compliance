@@ -5,6 +5,7 @@
  *   - "Import data" is offered to whoever may import, into an audit still open;
  *   - a file already imported says so and links to it;
  *   - an import that runs asks again every three seconds, one that ended does not;
+ *   - one that waits says why and when it goes on, and may be stopped after a question;
  *   - a refused one shows the kinds of mistake, the rows and the download, and
  *     starts the next try from this one; the same data again offers no try;
  *   - what the file did not have is said, never shown as zero;
@@ -88,6 +89,10 @@ function dataset(over: Partial<DatasetDetailView> = {}): DatasetDetailView {
         warnings: [],
         failureCode: null,
         failureLine: null,
+        failureLimit: null,
+        rowsHeld: null,
+        waiting: null,
+        cancelledBy: null,
         sameAsId: null,
         createdAt: '2027-01-05T09:00:00.000Z',
         createdBy: { id: 'u-1', name: 'Ana Auditor' },
@@ -201,6 +206,63 @@ describe('one import', () => {
         expect(byId('client-data-again')).toBeNull();
     });
 
+    describe('that has not ended', () => {
+        const NOBODY = { rowsChecked: 0, rowsTotal: 0, rowsStored: 0 };
+        const bar = () => screen.queryByRole('progressbar');
+
+        it('says that it waits for its turn, without a bar that moves', () => {
+            draw({ status: 'QUEUED', ...NOBODY, waiting: { until: '2027-01-05T12:00:30.000Z', quietHours: false } });
+            expect(byId('client-data-waits')?.textContent).toContain(words.detail.waitingDesc);
+            expect(bar()).toBeNull();
+        });
+
+        it('says at what hour it goes on after the night, and that what is stored is kept', () => {
+            const until = '2027-01-06T05:30:00.000Z';
+            draw({ status: 'LOADING', rowsTotal: 10, rowsStored: 5, waiting: { until, quietHours: true } });
+            const clock = `${String(new Date(until).getHours()).padStart(2, '0')}:30`;
+            expect(byId('client-data-waits')?.textContent).toContain(`goes on by itself at ${clock}.`);
+            expect(byId('client-data-waits')?.textContent).toContain(words.detail.waitsKept);
+            cleanup();
+            draw({ status: 'CHECKING', ...NOBODY, waiting: { until: null, quietHours: false } });
+            expect(byId('client-data-waits')?.textContent).toBe(words.detail.waitsInterrupted);
+        });
+
+        it('is stopped by who may, after a question that says what is lost', async () => {
+            draw({ status: 'LOADING' });
+            expect(byId('client-data-stop')).toBeNull();
+            cleanup();
+            draw({ status: 'LOADING', can: { import: true, readRefusals: true, cancel: true, remove: false, removeLines: false, summariseAgain: false } });
+            await press(byId('client-data-stop'));
+            const dialog = screen.getByRole('dialog');
+            expect(dialog.textContent).toContain('“Sales 2025” is stopped, and the rows imported so far are removed.');
+            expect(global.fetch).not.toHaveBeenCalled();
+            await press(within(dialog).getByRole('button', { name: words.detail.stop }));
+            expect(global.fetch).toHaveBeenCalledWith('/api/t/acme/audits/datasets/d-1/cancel', expect.objectContaining({ method: 'POST' }));
+            expect(toast.success).toHaveBeenCalledWith(words.detail.stopped);
+            expect(mutate).toHaveBeenCalled();
+        });
+
+        it('says who stopped it', () => {
+            draw({ status: 'CANCELLED', cancelledBy: { id: 'u-2', name: 'Boris Partner' }, endedAt: '2027-01-05T09:01:00.000Z' });
+            expect(byId('client-data-detail')?.textContent).toMatch(/Boris Partner stopped it on .*2027.*Nothing was imported\./);
+        });
+    });
+
+    it('that is over a limit says the limit, and for Excel the way round it', () => {
+        const why = (over: Partial<DatasetDetailView>) => {
+            cleanup();
+            draw(over);
+            return byId('client-data-why')?.textContent;
+        };
+        const tooMany = { status: 'REFUSED', failureCode: 'TABULAR_TOO_MANY_ROWS' };
+        expect(why({ ...tooMany, failureLimit: 3_000_000 })).toContain('3,000,000');
+        const workbook = why({ ...tooMany, failureLimit: 200_000, file: { name: 'a.xlsx', bytes: 1, sha256: 'a', kind: 'xlsx', sheetName: 'S' } });
+        expect(workbook).toContain('more than 200,000 rows');
+        expect(workbook).toContain('CSV, which may have 3,000,000');
+        expect(why({ status: 'FAILED', failureCode: 'WORKSPACE_FULL', rowsHeld: 9_500_000, rowsTotal: 750_000 })).toContain('already holds 9,500,000 rows of client data. With the 750,000 of this file it would be over its limit of 10,000,000');
+        expect(why({ status: 'FAILED', failureCode: 'NO_DISK_ROOM' })).toContain(words.problem.NO_DISK_ROOM);
+    });
+
     it('that is in shows every digit of its totals, what the file did not have, and its rows', () => {
         expect(draw()).toBe(0);
         const detail = byId('client-data-detail')!;
@@ -260,7 +322,7 @@ describe('one import', () => {
     });
 
     it('whose summaries failed for good has them made again by who may', async () => {
-        draw({ summary: { status: 'FAILED', failureCode: 'UNEXPECTED', at: null, triedAgain: false }, can: { import: true, readRefusals: true, remove: true, removeLines: false, summariseAgain: true } });
+        draw({ summary: { status: 'FAILED', failureCode: 'UNEXPECTED', at: null, triedAgain: false }, can: { import: true, readRefusals: true, cancel: false, remove: true, removeLines: false, summariseAgain: true } });
         expect(byId('client-data-summary')?.textContent).toContain(words.detail.summaryAgainHint);
         expect(byId('client-data-summary')?.textContent).not.toContain(words.detail.summaryAgainWho);
         await press(byId('client-data-summarise-again'));
@@ -269,7 +331,7 @@ describe('one import', () => {
     });
 
     describe('of a completed audit', () => {
-        const REMOVABLE = { import: false, readRefusals: true, remove: false, removeLines: true, summariseAgain: false };
+        const REMOVABLE = { import: false, readRefusals: true, cancel: false, remove: false, removeLines: true, summariseAgain: false };
         const asked = async (over: Partial<DatasetDetailView> = {}) => {
             draw({ can: REMOVABLE, ...over });
             await press(byId('client-data-remove-rows'));

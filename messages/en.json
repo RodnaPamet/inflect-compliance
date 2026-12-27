@@ -26176,7 +26176,7 @@
       "rowsRemovedBy": "{name} removed them on {date}, after the audit was completed. The totals and the summaries stay.",
       "rowsAgain": "To have the rows again, a partner or a manager deletes this data, and then the client’s file is imported once more.",
       "checkingWhy": "Nothing is stored until every row has been read and is right.",
-      "minutesLeft": "{count, plural, one {About a minute} other {About # minutes}} left.",
+      "minutesLeft": "About {count, plural, one {# minute} other {# minutes}} left.",
       "waitsForMorning": "Nothing is imported at night, while the system makes its copies. This import goes on by itself at {time}.",
       "waitsInterrupted": "The import was interrupted. It goes on by itself within a few minutes.",
       "waitsKept": "The rows imported so far are kept.",

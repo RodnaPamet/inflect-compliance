@@ -803,9 +803,9 @@ describe('what it says when it has ended', () => {
         expect(JSON.stringify(told)).not.toMatch(/secret|A-1|sales/i);
     });
 
-    it('is told to nobody who has left', async () => {
+    it.each([['has left', { status: 'DEACTIVATED' as const }], ['came back as an External auditor, who may not open it', { role: Role.EXTERNAL_AUDITOR }]])('is told to nobody who %s', async (_who, data) => {
         const id = await start(A, await sent(A, csv(SALES_HEADERS, ...SALE_LINES)));
-        await prisma.tenantMembership.updateMany({ where: { tenantId: A }, data: { status: 'DEACTIVATED' } });
+        await prisma.tenantMembership.updateMany({ where: { tenantId: A }, data });
         expect((await job(A, id)).status).toBe('FAILED');
         expect(await bells()).toEqual([]);
     });
