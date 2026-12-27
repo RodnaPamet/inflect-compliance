@@ -356,7 +356,7 @@ function draftedMetadata(contentJson: string): { draftedByModel?: StatusReportSe
 export async function saveStatusReportTexts(ctx: RequestContext, id: string, input: StatusReportTextsInput, expectedVersion: number | undefined, now: Date = new Date()): Promise<StatusReportData> {
     await assertCanWriteStatusReports(ctx, id);
     const texts = new Map(input.sections.map(({ key, text }) => [key, cleanText(text)]));
-    const marks = await marksGiven(ctx, input.sections);
+    const marks = await marksGiven(ctx, id, input.sections);
     let gone: string[] = [];
     const saved = await changeDraft(ctx, id, expectedVersion, now, async (db, row) => {
         const contentJson = withTexts(row.contentJson, texts, { marks, figuresReadAt: row.factsReadAt.toISOString() });
