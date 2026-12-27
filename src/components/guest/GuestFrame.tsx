@@ -80,8 +80,8 @@ export function GuestFrame({
                         </div>
                         {menu && (
                             <nav className="flex w-full flex-wrap gap-default" aria-label={t('navLabel')}>
-                                {PM_GUEST_MENU.map(({ page, unread }) => {
-                                    const current = pathname === at(page) || pathname.startsWith(`${at(page)}/`);
+                                {PM_GUEST_MENU.map(({ page, unread, holds = [] }) => {
+                                    const current = [page, ...holds].some((folder) => pathname === at(folder) || pathname.startsWith(`${at(folder)}/`));
                                     return (
                                         <Link
                                             key={page}

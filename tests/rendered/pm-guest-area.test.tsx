@@ -305,6 +305,29 @@ describe('a page as a guest has it', () => {
         expect([refused, closedLinks(), unanswered]).toEqual([[], [], []]);
     });
 
+    // Whoever opens one from an email has no page behind them: `sessionStorage` is empty.
+    it.each([
+        ['a project', 'projects/BRG', 'Projects', '/t/acme/pm/projects', 'Projects'],
+        ['a work item', 'work-items/BRG-1', 'Work items', '/t/acme/pm/work-items', 'Work items'],
+        ['milestones', 'projects/BRG/milestones', 'Project', '/t/acme/pm/projects/BRG', 'Projects'],
+        ['a milestone', 'projects/BRG/milestones/m-1', 'Milestones', '/t/acme/pm/projects/BRG/milestones', 'Projects'],
+        ["the project's pages", 'projects/BRG/pages', 'Project', '/t/acme/pm/projects/BRG', 'Projects'],
+        ['a page', 'pages/pg-1', 'Bridge pages', '/t/acme/pm/projects/BRG/pages', 'Projects'],
+        ['checklist records', 'projects/BRG/checklists/records', 'Project', '/t/acme/pm/projects/BRG', 'Projects'],
+        ['a checklist record', 'checklists/records/rec-1', 'Checklist records of Bridge', '/t/acme/pm/projects/BRG/checklists/records', 'Projects'],
+        ['status reports', 'projects/BRG/status/reports', 'Project', '/t/acme/pm/projects/BRG', 'Projects'],
+        ['notification preferences', 'inbox/notification-preferences', 'Inbox', '/t/acme/pm/inbox', 'Inbox'],
+    ])('%s, opened directly, has a way up that is open to them and a tab that says where it is', async (name, address, up, href, tab) => {
+        mockPath = `/t/acme/pm/${address}`;
+        installFetch(false);
+        show(PAGES[name]!(NOTHING));
+        await settled();
+        const back = screen.getByTestId('page-header-back');
+        expect([back.textContent, back.getAttribute('href')]).toEqual([`Back to ${up}`, href]);
+        const active = within(screen.getByRole('navigation', { name: 'What is open to you' })).getAllByRole('link').filter((a) => a.hasAttribute('aria-current'));
+        expect(active.map((a) => a.textContent!.replace(/99\+.*/, ''))).toEqual([tab]);
+    });
+
     it.each(['board', 'timeline', 'calendar'])('the work items as a %s are read and moved by nobody there', async (layout) => {
         window.localStorage.setItem('inflect:pm:work-items:layout:project:p-1', JSON.stringify(layout));
         window.localStorage.setItem('inflect:pm:work-items:timeline-mode', JSON.stringify('table'));
