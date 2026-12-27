@@ -60,9 +60,8 @@ export function ReadingSection({ draft, preview, again, onChange }: { draft: Imp
     const { t, decimal, field: fieldName } = useDatasetWords();
     const formats = dayFormatsOf(draft, preview);
     const moves = draft.kind === 'STOCK_MOVEMENTS';
-    const headerOf = (field: MappedField) => draft.mapping[field]?.header ?? '';
     const against = headersThatDiffer(draft);
-    const says = (fields: MappedField[], key: 'new.headerCurrency' | 'new.headerVat') => (fields.length > 0 ? t(key, { columns: fields.map((field) => `“${headerOf(field)}”`).join(', ') }) : undefined);
+    const says = (fields: MappedField[], key: 'new.headerCurrency' | 'new.headerVat') => (fields.length > 0 ? t(key, { columns: fields.map((field) => t('new.quoted', { text: draft.mapping[field]?.header ?? '' })).join(', ') }) : undefined);
     const currencyAgainst = says(against.currency, 'new.headerCurrency');
     const mixed = ({ negative, positive }: Signs) => (negative > 0 && positive > 0 ? t('new.signsMixed', { negative, positive }) : undefined);
     const readAs = (example: string, style: DecimalStyle) => {

@@ -25834,6 +25834,7 @@
       "currencySearch": "Search currencies…",
       "currencyNone": "No currency found",
       "currencyHint": "Nothing is converted. A file with lev and euro is imported once for each.",
+      "quoted": "“{text}”",
       "headerCurrency": "The column name says another currency: {columns}. Check it.",
       "vat": "The amounts are",
       "vatOf": {

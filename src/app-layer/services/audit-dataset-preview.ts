@@ -130,7 +130,8 @@ async function markSameHeaders(opened: TabularFile, others: PreviewedFile['sheet
         try {
             if (headerKeyText((await lookAt(opened, sheet.name, null, false, 1)).headers) === headerKeyText(headers)) sheet.sameHeaders = true;
         } catch (err) {
-            if (!isNoTable(err)) throw err;
+            // Whatever is wrong with a sheet nobody chose, the chosen one can be read.
+            if (!(err instanceof TabularRefusal)) throw err;
         }
     }
 }
