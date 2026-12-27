@@ -216,4 +216,30 @@ describe('the declaration that diff expansion is unobservable rests on live fact
         expect(panel.indexOf('<WaitingProposals')).toBeLessThan(panel.indexOf('<details'));
         expect(codeOf(page).match(/<ModuleProposalReview/g) ?? []).toHaveLength(1);
     });
+
+    it("the assistant's answer renders the same diff with nothing to expand either", () => {
+        // THE FOURTH MOUNT (Islestone module 6.4c): what the assistant proposed,
+        // below its answer, for the person who asked. The card holds the same
+        // review, and neither it nor the turn it stands in folds anything away.
+        const file = readFileSync(
+            path.join(REPO_ROOT, 'src/components/pm/assistant/AnswerSuggestions.tsx'),
+            'utf8',
+        );
+        const card = codeOf(functionBodyOf(file, 'AnswerSuggestions'));
+        expect(card.match(/<ModuleProposalReview/g) ?? []).toHaveLength(1);
+        expect(card).not.toContain('<Accordion');
+        expect(card).not.toContain('<details');
+        const turn = codeOf(
+            functionBodyOf(
+                readFileSync(
+                    path.join(REPO_ROOT, 'src/components/assistant/AssistantSheet.tsx'),
+                    'utf8',
+                ),
+                'AssistantTurnView',
+            ),
+        );
+        expect(turn).toContain('proposed.cards.map(');
+        expect(turn).not.toContain('<Accordion');
+        expect(turn).not.toContain('<details');
+    });
 });

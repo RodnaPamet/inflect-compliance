@@ -10,7 +10,8 @@
  * sets tldraw's locale to the product's (next-intl's `useLocale`), and
  * `TLDRAW_TRANSLATIONS`, passed as `overrides.translations`, supplies the
  * Bulgarian tldraw does not ship (`translation-bg.ts`). A language tldraw
- * ships (English, and any other the product adds) needs no override.
+ * ships (English, and any other the product adds) needs only the names of the
+ * product's own shapes (`SHAPE_NAMES`).
  *
  * tldraw keeps the preference in its own local storage, so a reader who picks
  * another language in tldraw's own Language menu keeps it until the next
@@ -27,8 +28,31 @@ export function tldrawLocaleFor(appLocale: string): string {
     return appLocale.toLowerCase().split('-')[0];
 }
 
+/**
+ * What the canvases' own shapes are called. tldraw announces a selected shape
+ * to a screen reader as "<its words>, <tool.TYPE>. 2 of 5", and has a word for
+ * its own types only: without these a reader heard "tool.agent-flow-node".
+ */
+export const SHAPE_NAMES: Readonly<Record<'en' | 'bg', Readonly<Record<string, string>>>> = {
+    en: {
+        'tool.process-node': 'Step',
+        'tool.process-edge-line': 'Connection',
+        'tool.agent-flow-node': 'Step',
+        'tool.agent-view-node': 'Box',
+    },
+    bg: {
+        'tool.process-node': 'Стъпка',
+        'tool.process-edge-line': 'Връзка',
+        'tool.agent-flow-node': 'Стъпка',
+        'tool.agent-view-node': 'Поле',
+    },
+};
+
 /** Extra messages per tldraw locale, for `overrides.translations`. Module scope: a stable reference. */
-export const TLDRAW_TRANSLATIONS: NonNullable<TLUiOverrides['translations']> = { bg: TLDRAW_BG };
+export const TLDRAW_TRANSLATIONS: NonNullable<TLUiOverrides['translations']> = {
+    en: SHAPE_NAMES.en,
+    bg: { ...TLDRAW_BG, ...SHAPE_NAMES.bg },
+};
 
 /** Overrides for a canvas that needs nothing else from them. */
 export const TLDRAW_READER_OVERRIDES: TLUiOverrides = { translations: TLDRAW_TRANSLATIONS };

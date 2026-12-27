@@ -210,4 +210,11 @@ describeFn('a module’s large corpus beside GRC’s passages (pgvector, RLS liv
         expect(probe).toContain('"sourceModule" IS NULL');
         expect(probe).toMatch(/\sLIMIT 1$/);
     });
+
+    it('a statement past the search’s own time is stopped in the database and named, and the next search has no limit (6.5c)', async () => {
+        const all = pmQuery(QUERIES[0]!, { scopes: ['project-big', 'project-small'], unscoped: true });
+        await expect(repo.search(ctx, { ...all, strategy: 'exact', statementTimeoutMs: 1 })).rejects.toMatchObject({ name: 'VectorStoreError', reason: 'SEARCH_TIMEOUT' });
+        expect(await repo.search(ctx, { ...all, strategy: 'exact' })).toHaveLength(K);
+        expect(await repo.search(ctx, { ...all, statementTimeoutMs: 30_000 })).toHaveLength(K);
+    });
 });

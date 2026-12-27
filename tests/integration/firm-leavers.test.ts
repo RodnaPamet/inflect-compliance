@@ -39,6 +39,7 @@ import { addOrgMember, changeOrgMemberRole, removeOrgMember } from '@/app-layer/
 import { updateTenantMemberRole } from '@/app-layer/usecases/tenant-admin';
 import { createInviteToken, redeemInvite, redeemPendingInvitesByEmail } from '@/app-layer/usecases/tenant-invites';
 import { transferTenantOwnership } from '@/app-layer/usecases/tenant-lifecycle';
+import { lockTenantOwners } from '@/app-layer/usecases/tenant-owner-lock';
 import { hashForLookup } from '@/lib/security/encryption';
 import type { OrgContext, RequestContext } from '@/app-layer/types';
 
@@ -613,6 +614,21 @@ describe('at the same moment', () => {
         await sleep(300);
         await Promise.all([inFlight.finish(), promoting]);
         expect(await membership(f.client, f.staff)).toMatchObject({ role: 'ADMIN', provisionedByOrgId: f.org.id });
+    });
+
+    it('a promotion waits for a role change being saved in one of the person’s clients', async () => {
+        const f = await firm();
+        await assignStaffToClient(f.ctx, f.client.id, f.staff);
+        let promoting: ReturnType<typeof changeOrgMemberRole> | undefined;
+        // The lock `updateTenantMemberRole` holds from its read to its write.
+        await prisma.$transaction(async (tx) => {
+            await lockTenantOwners(tx, f.client.id);
+            promoting = changeOrgMemberRole(f.ctx, { userId: f.staff, role: 'ORG_ADMIN' });
+            await sleep(500);
+            expect(await membership(f.client, f.staff)).toMatchObject({ role: 'AUDITOR' });
+        }, TX);
+        await promoting;
+        expect(await membership(f.client, f.staff)).toMatchObject({ role: 'ADMIN' });
     });
 
     it('every overlap ends in a named refusal or a result, never a deadlock, and leaves nobody behind', async () => {

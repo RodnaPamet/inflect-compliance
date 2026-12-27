@@ -125,8 +125,21 @@ const SOURCE_KEY = /^[a-z0-9][a-z0-9-]{0,127}$/;
  * row of the seed answer library by its key, a note of the notes fixture
  * (`evals/rag/corpus/notes-vault.json`) by its key. The mount gate offers a
  * source only when the set asks about it (`knowledge-search-mount.ts`).
+ *
+ * The last four are the PM module's (Islestone 6.5d), each by its key in
+ * `evals/rag/corpus/projects.json`. They have a set of their own, because a
+ * module's texts are searched by its own tool and never beside the others.
  */
-export const RAG_GROUND_TRUTH_MODELS = ['Policy', 'Control', 'QuestionnaireAnswerLibrary', 'KnowledgeNote'] as const;
+export const RAG_GROUND_TRUTH_MODELS = [
+    'Policy',
+    'Control',
+    'QuestionnaireAnswerLibrary',
+    'KnowledgeNote',
+    'WorkItem',
+    'WorkItemComment',
+    'Page',
+    'PageComment',
+] as const;
 export type RagGroundTruthModel = (typeof RAG_GROUND_TRUTH_MODELS)[number];
 
 /**
@@ -141,6 +154,10 @@ export const RAG_SOURCE_LABELS: Readonly<Record<string, RagGroundTruthModel>> = 
     Control: 'Control',
     QuestionnaireAnswerLibrary: 'QuestionnaireAnswerLibrary',
     KnowledgeNote: 'KnowledgeNote',
+    WorkItem: 'WorkItem',
+    WorkItemComment: 'WorkItemComment',
+    Page: 'Page',
+    PageComment: 'PageComment',
 };
 
 /** The label of one index source. One the table does not name is refused, never guessed. */
@@ -485,6 +502,12 @@ export const RagEvaluationRecordSchema = z
                 /** The embedding's dimension count, as the store holds it. */
                 dimensions: z.number().int().min(1).max(MAX_DIMENSIONS),
                 indexParams: RagIndexParamsSchema,
+                /**
+                 * The similarity below which the search answers nothing (a
+                 * module's, Islestone 6.5d). OPTIONAL: `search_knowledge` has
+                 * none, and a record of it says nothing here.
+                 */
+                minSimilarity: z.number().min(0).max(1).optional(),
             })
             .strict(),
         judgeRevision: z

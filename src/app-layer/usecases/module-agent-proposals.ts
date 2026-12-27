@@ -1,7 +1,8 @@
 /**
- * The proposals of a module's agents, for the module's own page (Islestone
- * module 6.3e; U25): how each stands, what one that waits would change, and a
- * person's decision on it.
+ * The proposals of a module's agents, and those the product's assistant queued
+ * for a person about the module's records (6.4c), for the module's own pages
+ * (Islestone module 6.3e; U25): how each stands, what one that waits would
+ * change, and a person's decision on it.
  *
  * THE QUEUE DECIDES. `decideModuleAgentProposal` calls the very use cases the
  * review queue's routes call, so a second approver, a closed window, a
@@ -21,6 +22,8 @@
  * Every read runs in the caller's transaction, under the workspace's row-level
  * security, and names the workspace besides.
  */
+import type { Prisma } from '@prisma/client';
+
 import { scanEgress } from '@/app-layer/ai/guard/egress-scanner';
 import { isPersonContext } from '@/app-layer/request-context-kind';
 import { runsWithheldFrom, runsWithPersonalDataBeyond } from '@/app-layer/services/personal-run-text';
@@ -103,23 +106,72 @@ export async function readModuleAgentProposals(
         orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
         take: wanted.length,
     });
+    return new Map((await viewsOf(db, ctx, module, rows, isSeen, now)).map((view) => [view.id, view]));
+}
+
+type ProposalRow = Prisma.AgentProposalGetPayload<{ select: typeof rowSelect }>;
+
+/** These rows as the module's page shows them, in their order. */
+async function viewsOf(db: PrismaTx, ctx: RequestContext, module: GrantedModuleId, rows: readonly ProposalRow[], isSeen: ProposalsSeen, now: Date): Promise<ModuleProposalView[]> {
     const waiting = rows.filter((r) => stateOf(r, now) === 'WAITING').slice(0, MODULE_PROPOSALS_REVIEWED);
     const reviews = await reviewsOf(db, ctx, module, waiting.map((r) => r.id), isSeen);
-    return new Map(
-        rows.map((r): [string, ModuleProposalView] => [
-            r.id,
-            {
-                id: r.id,
-                sourceModule: module,
-                moduleAction: r.moduleAction ?? '',
-                state: stateOf(r, now),
-                decidedByUserId: r.reviewedByUserId,
-                decidedAt: r.reviewedAt,
-                madeForUserId: r.automaticForUserId,
-                review: reviews.get(r.id) ?? null,
-            },
-        ]),
-    );
+    return rows.map((r) => ({
+        id: r.id,
+        sourceModule: module,
+        moduleAction: r.moduleAction ?? '',
+        state: stateOf(r, now),
+        decidedByUserId: r.reviewedByUserId,
+        decidedAt: r.reviewedAt,
+        madeForUserId: r.automaticForUserId,
+        review: reviews.get(r.id) ?? null,
+    }));
+}
+
+/** What the assistant queued for a reader who asked for it, with what only the module's use case is told: `view` alone goes to a browser. */
+export interface AskedModuleProposal {
+    readonly view: ModuleProposalView;
+    /** The payload, for the records it names; null for one this build cannot read. */
+    readonly stored: Readonly<Record<string, unknown>> | null;
+    /**
+     * What approving it wrote, as the module's `apply` named it. Null on an
+     * approved one means that the write failed, still runs, or could not be
+     * recorded, so nobody may be told that it was made.
+     */
+    readonly createdEntityId: string | null;
+}
+
+/**
+ * The proposals of `module` among these ids that the assistant queued for this
+ * very person, in their own session (`AgentProposal.askedByUserId`). One of
+ * somebody else, of another workspace, or about a record the person does not
+ * see is absent, exactly as one that never was, whoever they are: the review
+ * queue shows the others to whoever may open that. A row from before the asker
+ * was kept names nobody, so it is absent too, and so is everything for a key or
+ * an agent that acts for the person.
+ */
+export async function readAskedModuleProposals(
+    db: PrismaTx,
+    ctx: RequestContext,
+    module: GrantedModuleId,
+    ids: readonly string[],
+    isSeen: ProposalsSeen,
+    now: Date = new Date(),
+): Promise<AskedModuleProposal[]> {
+    const wanted = [...new Set(ids)].slice(0, MODULE_PROPOSALS_MAX);
+    if (wanted.length === 0 || !isPersonContext(ctx)) return [];
+    const rows = (
+        await db.agentProposal.findMany({
+            where: { tenantId: ctx.tenantId, id: { in: wanted }, sourceModule: module, askedByUserId: ctx.userId },
+            select: { ...rowSelect, payloadJson: true, createdEntityId: true },
+            orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+            take: wanted.length,
+        })
+    ).map((row) => ({ row, stored: storedOf(row) }));
+    // Asked of every one, decided ones too: a record moved out of the person's sight takes its title with it.
+    const seen = await isSeen(rows.flatMap(({ row, stored }) => (stored ? [{ id: row.id, action: row.moduleAction ?? '', stored }] : [])));
+    const theirs = rows.filter(({ row, stored }) => !stored || seen.has(row.id));
+    const views = await viewsOf(db, ctx, module, theirs.map(({ row }) => row), async () => seen, now);
+    return theirs.map(({ row, stored }, i) => ({ view: views[i]!, stored, createdEntityId: row.createdEntityId }));
 }
 
 async function reviewsOf(db: PrismaTx, ctx: RequestContext, module: GrantedModuleId, ids: readonly string[], isSeen: ProposalsSeen): Promise<Map<string, ModuleProposalReview>> {
