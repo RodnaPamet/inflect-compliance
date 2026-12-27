@@ -19,18 +19,31 @@ import { repoFiles, repoRelative } from '../helpers/repo-files';
 import { codeOf } from '../helpers/source-blocks';
 
 const REPOSITORY = 'src/app-layer/repositories/AuditDatasetRepository.ts';
-const TOUCHES = /\.auditDataset(?:StockRow|MovementRow|SalesRow|CostRow|PriceRow|Refusal|Mapping)?\s*\.|\b(?:FROM|JOIN|INTO|UPDATE)\s+(?:ONLY\s+)?(?:public\.)?"AuditDataset\w*"/;
+const SUMMARIES = 'src/app-layer/repositories/AuditDatasetSummaryRepository.ts';
+const TOUCHES = /\.auditDataset(?:Item|ItemMonth|GroupMonth|StockRow|MovementRow|SalesRow|CostRow|PriceRow|Refusal|Mapping)?\s*\.|\b(?:FROM|JOIN|INTO|UPDATE)\s+(?:ONLY\s+)?(?:public\.)?"AuditDataset\w*"/;
 
 /** The way in from another model: `include: { datasets: … }` on an audit, `salesRows` on a dataset. */
-const BY_RELATION = /\b(?:datasets|auditDatasets|auditDatasetMappings|stockRows|movementRows|salesRows|costRows|priceRows)\s*:\s*(?:true\b|\{)/;
+const BY_RELATION = /\b(?:datasets|auditDatasets|auditDatasetMappings|stockRows|movementRows|salesRows|costRows|priceRows|summaryItems|summaryItemMonths|summaryGroupMonths)\s*:\s*(?:true\b|\{)/;
 
 const sources = repoFiles({ under: 'src', extensions: ['.ts', '.tsx'] }).map((abs) => ({ rel: repoRelative(abs), code: codeOf(readFileSync(abs, 'utf8')) }));
 const datasetFiles = sources.filter(({ rel }) => /audit-?dataset|audits\/datasets/i.test(rel));
 const repository = sources.find(({ rel }) => rel === REPOSITORY)!.code;
+const summaries = sources.find(({ rel }) => rel === SUMMARIES)!.code;
 
 describe('the tables of imported client data', () => {
-    it('are touched by the repository and nothing else', () => {
-        expect(sources.filter(({ code }) => TOUCHES.test(code)).map(({ rel }) => rel)).toEqual([REPOSITORY]);
+    it('are touched by the two repositories and nothing else', () => {
+        expect(sources.filter(({ code }) => TOUCHES.test(code)).map(({ rel }) => rel)).toEqual([REPOSITORY, SUMMARIES]);
+    });
+
+    it('are shared between them: one writes imports and lines, the other the summaries', () => {
+        // The first only asks whether a summary is left, before it says a dataset is cleared.
+        expect([...repository.matchAll(/(\w+)\s+(?:"AuditDataset(?:Item|ItemMonth|GroupMonth)")/g)].map((match) => match[1])).toEqual(['FROM', 'FROM']);
+        expect(repository).not.toMatch(/\.auditDataset(?:Item|ItemMonth|GroupMonth)\b/);
+        expect(summaries).not.toMatch(/"AuditDataset(?:Stock|Movement|Sales|Cost|Price)Row"|"AuditDataset(?:Refusal|Mapping)"|\.auditDataset(?:StockRow|MovementRow|SalesRow|CostRow|PriceRow|Refusal|Mapping)\b/);
+        // Of a dataset itself it writes what is said of the summaries, and its turn.
+        const written = [...summaries.matchAll(/UPDATE "AuditDataset"\s+SET ([\s\S]*?)\bWHERE\b/g)].flatMap((match) => [...match[1]!.matchAll(/"(\w+)" = /g)].map((set) => set[1]!));
+        written.push(...[...summaries.matchAll(/\bdata: \{([^}]*)\}/g)].flatMap((match) => [...match[1]!.matchAll(/(\w+):/g)].map((set) => set[1]!)));
+        expect([...new Set(written)].sort()).toEqual(['leaseExpiresAt', 'leaseHolder', 'nextTryAt', 'summarisedAt', 'summaryFailure', 'summaryStatus', 'summaryTries', 'updatedAt']);
     });
 
     it('are not reached through a relation of another model either', () => {
@@ -72,14 +85,14 @@ describe('the tables of imported client data', () => {
         /** The method, and what keeps it to the lines it may touch. */
         const asks: Record<string, RegExp> = {
             // The only read of lines for anybody.
-            linesAfter: /EXISTS \(SELECT 1 FROM "AuditDataset" d [^`]*d\."status" = 'COMPLETE'/,
+            linesAfter: /EXISTS \(SELECT 1 FROM "AuditDataset" d [^`]*d\."status" = 'COMPLETE' AND d\."linesRemovedAt" IS NULL/,
             // The seal and the check of a seal add up what is there; their callers hold it LOADING or COMPLETE.
             totalsStored: /count\(\*\)::int AS "rows"/,
             // A line's number and nothing of it, for the run that holds the dataset.
             lastLineStored: /SELECT "lineNo" FROM \$\{tableOf/,
             storeBatch: /"status" = 'LOADING' AND "leaseHolder" = /,
-            clearNextLines: /"status" = ANY\(\$\{\[\.\.\.CLEARED_DATASET_STATUSES\]\}/,
-            markLinesCleared: /"status" = ANY\(\$\{\[\.\.\.CLEARED_DATASET_STATUSES\]\}/,
+            clearNextLines: /AND \$\{LINES_ARE_OVER\}/,
+            markLinesCleared: /AND \$\{LINES_ARE_OVER\}/,
         };
         // Each method up to the next one, so no order of them matters.
         const methods = repository.split('static async ').slice(1).map((text) => ({ name: /^\w+/.exec(text)![0], text }));
@@ -87,6 +100,16 @@ describe('the tables of imported client data', () => {
         const naming = methods.filter(({ text }) => /tableOf\(/.test(text));
         expect(naming.map(({ name }) => name).sort()).toEqual(Object.keys(asks).sort());
         expect(naming.filter(({ name, text }) => !asks[name]!.test(text)).map(({ name }) => name)).toEqual([]);
+        // Ended, or complete with its lines removed by a person: never one anybody may still read.
+        expect(repository).toMatch(/const LINES_ARE_OVER = raw\(`\("status" IN \(\$\{CLEARED_DATASET_STATUSES\.map\([^`]*`'\$\{status\}'`\)\.join\(', '\)\}\) OR \("status" = 'COMPLETE' AND "linesRemovedAt" IS NOT NULL\)\)`\)/);
+    });
+
+    it('have their summaries added from the lines in one run that ends COMPLETE, and deleted only for a deleted dataset', () => {
+        const bodyOf = (name: string) => summaries.split('static async ').find((text) => text.startsWith(`${name}(`))!;
+        expect(bodyOf('settle')).toMatch(/status: 'COMPLETE', summaryStatus: 'PENDING', leaseHolder: holder/);
+        expect(bodyOf('clearNext')).toMatch(/"status" = 'DELETED'/);
+        expect(bodyOf('itemMonths')).toMatch(/d\."status" = 'COMPLETE' AND d\."summaryStatus" = 'READY'/);
+        expect(summaries.match(/DELETE FROM/g)).toHaveLength(1);
     });
 });
 

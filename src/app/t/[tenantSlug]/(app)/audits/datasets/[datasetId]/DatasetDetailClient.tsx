@@ -26,11 +26,12 @@ import { useTenantApiUrl } from '@/lib/tenant-context-provider';
 import { cn } from '@inflect/ui/lib/cn';
 import { formatDateTime } from '@inflect/ui/lib/format-date';
 
-import { datasetHref, datasetPath, datasetsHref, importHref, pollWhileRunning, refusedBecause, statusVariant, useDatasetWords } from '../_components/dataset-ui';
+import { datasetHref, datasetPath, datasetsHref, importHref, pollWhileRunning, pollWhileSummarised, refusedBecause, statusVariant, useDatasetWords } from '../_components/dataset-ui';
 import { CompletePanel } from './CompletePanel';
 import { DatasetFacts } from './DatasetFacts';
 import { RefusedRows } from './RefusedRows';
 import { RemoveDialog } from './RemoveDialog';
+import { RemoveRows } from './RemoveRows';
 import { RunningPanel } from './RunningPanel';
 
 export function DatasetDetailClient({ tenantSlug, datasetId }: { tenantSlug: string; datasetId: string }) {
@@ -41,7 +42,7 @@ export function DatasetDetailClient({ tenantSlug, datasetId }: { tenantSlug: str
     const push = useGuardedPush();
     const toast = useToast();
     const [asking, setAsking] = useState(false);
-    const { data: dataset, error, isLoading, mutate } = useTenantSWR<DatasetDetailView>(datasetPath(datasetId), { refreshInterval: (latest) => pollWhileRunning(latest ? [latest] : []), dedupingInterval: 0 });
+    const { data: dataset, error, isLoading, mutate } = useTenantSWR<DatasetDetailView>(datasetPath(datasetId), { refreshInterval: (latest) => (latest ? pollWhileRunning([latest]) || pollWhileSummarised(latest.summary) : 0), dedupingInterval: 0 });
 
     const complete = dataset?.status === 'COMPLETE';
     const retry = dataset?.can.import && ['REFUSED', 'FAILED', 'CANCELLED'].includes(dataset.status);
@@ -85,8 +86,9 @@ export function DatasetDetailClient({ tenantSlug, datasetId }: { tenantSlug: str
             title={dataset?.label ?? t('title')}
             meta={dataset && <MetaStrip items={meta} />}
             actions={
-                dataset && (dataset.can.remove || offerRetry) ? (
+                dataset && (dataset.can.remove || dataset.can.removeLines || offerRetry) ? (
                     <div className="flex flex-wrap gap-tight">
+                        {dataset.can.removeLines && <RemoveRows dataset={dataset} onRemoved={mutate} />}
                         {dataset.can.remove && (
                             <Button variant="secondary" size="sm" onClick={() => setAsking(true)} id="client-data-delete">
                                 {complete ? t('detail.delete') : t('detail.remove')}

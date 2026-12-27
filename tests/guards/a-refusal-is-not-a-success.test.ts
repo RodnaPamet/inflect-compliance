@@ -320,8 +320,10 @@ describe('an executor that computes a refusal must report one', () => {
             // 6b). The first carries one: an import that FAILED is an error no
             // retry changes, a client's file that was REFUSED is the job done, and
             // one that waits its turn is put back. The second refuses nothing.
-            callSites: 136,
-            carryingASignal: 30,
+            // 137 since `audit-dataset-summarise` (Infleqt Audit 6d), which carries one:
+            // a summary that FAILED is an error, and the sweep asks for it again.
+            callSites: 137,
+            carryingASignal: 31,
             withoutASignal: 106,
         });
     });

@@ -215,7 +215,7 @@ export async function listAuditDatasetLines(ctx: RequestContext, datasetId: stri
             throw new ConflictError('This client data was not imported completely, so its lines cannot be read.', { reason: 'DATASET_NOT_COMPLETE' });
         }
         if (dataset.linesRemovedAt !== null) {
-            throw new ConflictError('The rows of this client data were removed after its audit was completed.', { reason: 'DATASET_LINES_REMOVED', removedAt: dataset.linesRemovedAt.toISOString() });
+            throw new ConflictError('The rows of this client data were removed after its audit was completed.', { reason: 'DATASET_LINES_REMOVED', removedAt: iso(dataset.linesRemovedAt) });
         }
         const found = await AuditDatasetRepository.linesAfter(db, ctx, { id: dataset.id, kind: dataset.datasetKind }, query.after, DATASET_LINES_PAGE + 1);
         const page = found.slice(0, DATASET_LINES_PAGE);

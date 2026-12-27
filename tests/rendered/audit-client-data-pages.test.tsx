@@ -94,6 +94,9 @@ function dataset(over: Partial<DatasetDetailView> = {}): DatasetDetailView {
         finishedAt: '2027-01-05T09:01:00.000Z',
         deletedAt: null,
         deletedBy: null,
+        linesRemovedAt: null,
+        linesRemovedBy: null,
+        summary: { status: 'READY', failureCode: null, at: '2027-01-05T09:02:00.000Z', triedAgain: false },
         audit: { id: 'a-1', title: 'FY2025', status: 'IN_PROGRESS' },
         request: { id: 'r-1', number: 4, title: 'Sales by line' },
         can: { import: true, readRefusals: true, remove: true, removeLines: false },
@@ -200,6 +203,46 @@ describe('one import', () => {
         expect(within(screen.getByTestId('client-data-rows')).getByText('A-1')).toBeTruthy();
         expect(byId('client-data-rows-more')).not.toBeNull();
         expect(byId('client-data-groups')).toBeNull();
+    });
+
+    it('that is in says whether it was added up, and asks again only while that may change', () => {
+        const summary = (status: string, failureCode: string | null = null, triedAgain = false) => {
+            cleanup();
+            const again = draw({ summary: { status, failureCode, at: status === 'READY' ? '2027-01-05T09:02:00.000Z' : null, triedAgain } });
+            return [again, byId('client-data-summary')!.textContent] as const;
+        };
+        const said = (title: string, text: string) => title + text;
+        expect(summary('PENDING')).toEqual([15_000, said(words.detail.summaryPendingTitle, words.detail.summaryPendingDesc)]);
+        expect(summary('PARTIAL', 'TOO_MANY_ITEM_MONTHS')).toEqual([0, said(words.detail.summaryPartialTitle, words.detail.summaryPartialDesc)]);
+        expect(summary('FAILED', 'UNEXPECTED', true)).toEqual([15_000, said(words.detail.summaryRetryTitle, words.detail.summaryRetryDesc)]);
+        expect(summary('FAILED', 'STOPPED_REPEATEDLY')).toEqual([0, said(words.detail.summaryFailedTitle, words.detail.summaryFailedDesc)]);
+        expect(summary('FAILED', 'DOES_NOT_ADD_UP')).toEqual([0, said(words.detail.summaryFailedTitle, words.detail.summaryMismatchDesc)]);
+        const [again, ready] = summary('READY');
+        expect(again).toBe(0);
+        expect(ready).toMatch(/by group and by month: ready since .*2027/);
+        // The rows can be read whatever became of it.
+        expect(within(screen.getByTestId('client-data-rows')).getByText('A-1')).toBeTruthy();
+    });
+
+    it('of a completed audit offers to remove its rows, and says first what goes and what stays', async () => {
+        draw({ can: { import: false, readRefusals: true, remove: false, removeLines: true } });
+        expect(byId('client-data-delete')).toBeNull();
+        await press(byId('client-data-remove-rows'));
+        const dialog = within(screen.getByRole('dialog'));
+        expect(dialog.getByText(/^Gone for good: .*“Sales 2025”/)).toBeTruthy();
+        expect(dialog.getByText(words.detail.removeRowsStays)).toBeTruthy();
+        expect(global.fetch).not.toHaveBeenCalled();
+        await press(dialog.getByRole('button', { name: words.detail.removeRowsConfirm }));
+        expect(global.fetch).toHaveBeenCalledWith(expect.stringContaining('/audits/datasets/d-1/remove-lines'), expect.objectContaining({ method: 'POST' }));
+    });
+
+    it('whose rows were removed says who did it and when, and asks for none', () => {
+        delete answers['/audits/datasets/d-1/rows'];
+        draw({ linesRemovedAt: '2028-02-01T09:00:00.000Z', linesRemovedBy: { id: 'u-2', name: 'Boris Partner' } });
+        expect(byId('client-data-rows-removed')?.textContent).toMatch(/Boris Partner removed them on .*2028/);
+        expect(byId('client-data-rows-heading')?.closest('section')?.hidden).toBe(true);
+        expect(byId('client-data-totals')).not.toBeNull();
+        expect(byId('client-data-summary')).not.toBeNull();
     });
 
     it('that was refused shows why, row by row, with a download and another try from here', () => {
