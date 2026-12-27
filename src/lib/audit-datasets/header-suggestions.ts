@@ -25,7 +25,7 @@ const CODE_AND_NAME: Words = {
 const PLACE: Words = { warehouse: ['склад', 'обект', 'магазин', 'warehouse', 'location', 'store'] };
 const DATED: Words = {
     onDate: ['дата', 'дата на документ', 'дата на документа', 'вальор', 'date', 'document date', 'posting date'],
-    docNo: ['документ №', 'фактура №', '№ на документ', '№ на документа', 'document no', 'invoice no', 'doc no'],
+    docNo: ['документ', 'документ №', 'фактура №', '№ на документ', '№ на документа', 'document', 'document no', 'invoice no', 'doc no'],
 };
 const QUANTITY: Words = { quantity: ['количество', 'к-во', 'кол.', 'наличност', 'салдо количество', 'quantity', 'qty', 'on hand', 'stock'] };
 const AMOUNT = ['стойност', 'сума', 'стойност без ддс', 'салдо', 'amount', 'value', 'net amount', 'total'];

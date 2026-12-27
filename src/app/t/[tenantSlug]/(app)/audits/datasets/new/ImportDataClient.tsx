@@ -210,7 +210,7 @@ export function ImportDataClient({ tenantSlug, itemId, fromDatasetId }: { tenant
                     }}
                 >
                     {/* `min-w-0`: a fieldset is as wide as its widest line, so one long header pushed the form off a phone. */}
-                    <fieldset disabled={starting} className="m-0 min-w-0 space-y-section border-0 p-0">
+                    <fieldset disabled={starting} className="min-w-0 space-y-section border-0 p-0">
                         <FileSection tenantSlug={tenantSlug} preview={opened.preview} onLook={(next) => void lookAgain(next)} />
                         {problem && (
                             <InlineNotice variant="error" id="client-data-look-problem" onDismiss={() => setProblem(null)}>

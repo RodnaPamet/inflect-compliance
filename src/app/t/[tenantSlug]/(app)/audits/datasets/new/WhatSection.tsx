@@ -1,6 +1,7 @@
 'use client';
 
 /** What the file is, its name here, and the days it covers (Infleqt Audit 6b). */
+import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { DatePicker } from '@/components/ui/date-picker/date-picker';
 import { parseYMD, toYMD } from '@/components/ui/date-picker/date-utils';
@@ -16,6 +17,9 @@ import { useDatasetWords } from '../_components/dataset-ui';
 export function WhatSection({ draft, onKind, onChange }: { draft: ImportDraft; onKind: (kind: DatasetKind) => void; onChange: (change: Partial<ImportDraft>) => void }) {
     const { t, kind: kindName } = useDatasetWords();
     const spans = asksPeriod(draft);
+    // Most audits are of the year before.
+    const year = String(new Date().getFullYear() - 1);
+    const usual = { periodStart: spans ? `${year}-01-01` : null, periodEnd: `${year}-12-31` };
     return (
         <FormSection title={t('new.whatSection')} data-testid="client-data-what-section">
             <FormField label={t('new.kind')} required>
@@ -43,7 +47,7 @@ export function WhatSection({ draft, onKind, onChange }: { draft: ImportDraft; o
                     <div className="grid grid-cols-1 gap-default sm:grid-cols-2">
                         {spans && (
                             <FormField label={t('new.periodStart')} required>
-                                <DatePicker id="client-data-from" value={parseYMD(draft.periodStart)} onChange={(day) => onChange({ periodStart: toYMD(day) })} />
+                                <DatePicker id="client-data-from" showYearNavigation value={parseYMD(draft.periodStart)} onChange={(day) => onChange({ periodStart: toYMD(day) })} />
                             </FormField>
                         )}
                         <FormField
@@ -51,9 +55,14 @@ export function WhatSection({ draft, onKind, onChange }: { draft: ImportDraft; o
                             description={spans ? undefined : draft.kind === 'PRICE_LIST' ? t('new.dayPrices') : t('new.dayStock')}
                             required
                         >
-                            <DatePicker id="client-data-to" value={parseYMD(draft.periodEnd)} onChange={(day) => onChange({ periodEnd: toYMD(day) })} />
+                            <DatePicker id="client-data-to" showYearNavigation value={parseYMD(draft.periodEnd)} onChange={(day) => onChange({ periodEnd: toYMD(day) })} />
                         </FormField>
                     </div>
+                    {(draft.periodEnd !== usual.periodEnd || (spans && draft.periodStart !== usual.periodStart)) && (
+                        <Button variant="secondary" size="sm" onClick={() => onChange(usual)} id="client-data-last-year">
+                            {t(spans ? 'new.wholeYear' : 'new.yearEnd', { year })}
+                        </Button>
+                    )}
                     {spans && (
                         <div className="space-y-tight">
                             <p className="text-xs text-content-muted">{t('new.periodHint')}</p>

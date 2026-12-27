@@ -87,7 +87,7 @@ import { mayDoAuditFieldwork } from '@/lib/audit-fieldwork';
 
 type Role = 'OWNER' | 'ADMIN' | 'EDITOR' | 'READER' | 'AUDITOR';
 
-let edition: string | undefined;
+let edition: 'AUDIT' | undefined;
 function tenantCtx(role: Role, membershipRole: Role = role) {
     const canWrite = role !== 'READER' && role !== 'AUDITOR';
     return {

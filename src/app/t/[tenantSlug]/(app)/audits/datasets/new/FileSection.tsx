@@ -40,7 +40,7 @@ export function FileSection({ tenantSlug, preview, onLook }: { tenantSlug: strin
     return (
         <FormSection title={t('new.fileSection')} data-testid="client-data-file-section">
             <p className="text-sm text-content-muted wrap-anywhere">
-                {t('new.from', { name: file.name, size: formatBytes(file.bytes, locale), number: request.number })}{' '}
+                {t('new.from', { size: formatBytes(file.bytes, locale), number: request.number })}{' '}
                 <TextLink href={`/t/${tenantSlug}/audits/requests/${encodeURIComponent(request.id)}`}>{request.title}</TextLink>
             </p>
             <div className="grid grid-cols-1 gap-default md:grid-cols-2">

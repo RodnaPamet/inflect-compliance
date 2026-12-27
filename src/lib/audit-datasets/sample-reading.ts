@@ -22,7 +22,7 @@ export interface ColumnFacts {
     decimalStyle: DecimalStyle | 'both' | null;
     /** A number that could be read two ways: `1,234`. */
     ambiguousNumbers: boolean;
-    /** The ways of writing a day that fit every text in it; none for a column of a workbook's own days. */
+    /** The ways of writing a day that fit most of its texts, so one bad date does not hide them; none for a column of a workbook's own days. */
     dayFormats: DayFormat[];
 }
 
@@ -30,7 +30,8 @@ const SAMPLE_VALUE_MAX = 80;
 
 export function columnFacts(rows: readonly TabularRow[], column: number, header: string): ColumnFacts {
     const facts: ColumnFacts = { column, header, filled: 0, blank: 0, samples: [], decimalStyle: null, ambiguousNumbers: false, dayFormats: [] };
-    let formats: DayFormat[] | null = null;
+    const fits = new Map<DayFormat, number>(DAY_FORMATS.map((format) => [format, 0]));
+    let texts = 0;
     for (const row of rows) {
         const text = row.cells[column - 1]?.trim() ?? '';
         if (text === '') {
@@ -45,9 +46,11 @@ export function columnFacts(rows: readonly TabularRow[], column: number, header:
         const number = parseDecimal(text, { extraDecimals: 'round' });
         if (!number.ok) facts.ambiguousNumbers ||= number.reason === 'AMBIGUOUS_GROUPING';
         else if (number.style !== null) facts.decimalStyle = facts.decimalStyle === null || facts.decimalStyle === number.style ? number.style : 'both';
-        formats = (formats ?? [...DAY_FORMATS]).filter((format) => parseDay(text, format).ok);
+        texts += 1;
+        for (const format of DAY_FORMATS) if (parseDay(text, format).ok) fits.set(format, fits.get(format)! + 1);
     }
-    facts.dayFormats = formats ?? [];
+    const most = Math.max(...fits.values());
+    facts.dayFormats = most * 2 > texts ? DAY_FORMATS.filter((format) => fits.get(format) === most) : [];
     return facts;
 }
 

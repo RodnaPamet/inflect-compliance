@@ -90,6 +90,10 @@ describe('the way it is written', () => {
     });
 
     it('asks nothing of a workbook’s own days and numbers', () => {
+        // One date that does not exist hides neither the format nor itself: the check refuses its row.
+        expect(read('SALES_LINES', [['A', '31.02.2025', '1', '5'], ['A', '14.03.2025', '1', '5'], ['A', '15.03.2025', '1', '5']])).toMatchObject({ dayFormat: 'dd.mm.yyyy', dayFormats: [] });
+        // Half of them one way and half another: nobody knows.
+        expect(read('SALES_LINES', [['A', '14.03.2025', '1', '5'], ['A', '2025-03-15', '1', '5']])).toMatchObject({ dayFormat: null, dayFormats: [] });
         expect(read('SALES_LINES', [['A', '2025-03-14', '1.234', '5']], null, ['text', 'day', 'number', 'number'])).toMatchObject({ dayFormat: null, dayFormats: [], askDecimalStyle: false });
     });
 
