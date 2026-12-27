@@ -117,7 +117,7 @@
   /* ── Status: Success ───────────────────────────────────────────── */
   --bg-success:          rgba(16, 185, 129, 0.15);  /* emerald-500 @ 15% — badge tint */
   --bg-success-emphasis: #059669;                    /* emerald-600 — solid actionable surface (success buttons, indicator dots) */
-  --content-success:     #34d399;                    /* emerald-400 */
+  --content-success:     #6ee7b7;                    /* emerald-300: emerald-400 is 4.46:1 on --bg-elevated, 3.72:1 in its own tint there */
   --border-success:      rgba(16, 185, 129, 0.30);  /* emerald-500 @ 30% */
 
   /* ── Status: Warning ───────────────────────────────────────────── */
