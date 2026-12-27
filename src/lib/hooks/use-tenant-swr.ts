@@ -45,6 +45,9 @@
  *       riskId ? `/risks/${riskId}` : null,
  *   );
  *
+ * What waits behind an undo toast is left out of `data` (`removedFrom` of
+ * `useToastWithUndo`): the cache still holds it, a screen does not see it.
+ *
  * What this hook deliberately does NOT do (yet):
  *
  *   - Optimistic mutations. Use `mutate(...)` directly OR the
@@ -66,6 +69,7 @@ import type { ZodSchema } from 'zod';
 
 import { apiGet, ApiClientError } from '@/lib/api-client';
 import { useTenantApiUrl } from '@/lib/tenant-context-provider';
+import { useWithoutHeldRemovals } from './pending-removals';
 
 /**
  * Sane defaults for typical compliance-product reads. Each chosen
@@ -183,7 +187,7 @@ export function useTenantSWR<T>(
         const next = pollFor(answer.data);
         if (next !== pollMs) setPollMs(next);
     }
-    return answer;
+    return useWithoutHeldRemovals(key, answer);
 }
 
 /**

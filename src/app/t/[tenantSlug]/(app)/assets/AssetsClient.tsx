@@ -8,6 +8,7 @@ import { useSWRConfig } from 'swr';
 import { useGuardedPush } from '@/lib/nav/use-guarded-push';
 import { useTenantSWR, usePrefetchTenant } from '@/lib/hooks/use-tenant-swr';
 import { usePublishDisplayedOrder } from '@/lib/hooks/use-entity-list-ids';
+import { rowsTakenOff } from '@/lib/hooks/pending-removals';
 import { CACHE_KEYS } from '@/lib/swr-keys';
 import { DataTable, createColumns, useColumnsDropdown, sortRowsByDisplay, type SortAccessors } from '@/components/ui/table';
 import {
@@ -356,25 +357,15 @@ function AssetsPageInner({ initialAssets, initialFilters, tenantSlug, permission
         const ids = Array.from(selected);
 
         // Bulk delete is a soft/restorable delete → Epic 67 undo-toast instead
-        // of a blocking confirm. Optimistically drop the rows from the SWR
-        // cache, fire the real bulk-delete after the undo window, restore on
-        // Undo / failure. See docs/destructive-actions.md.
+        // of a blocking confirm. The rows are left out of the list at once and
+        // the real bulk-delete fires after the undo window; Undo and a failure
+        // show them again. See docs/destructive-actions.md.
         if (action === 'delete') {
-            const idSet = new Set(ids);
             setSelected(new Set());
-            // guardrail-ignore: optimistic-delete cache update (drop the just-deleted rows during the Epic 67 undo window), NOT display refiltering — server owns the list filter; mutate() restores on Undo/failure.
-            void assetsQuery.mutate((cur) => ({
-                // guardrail-ignore: optimistic-delete cache update (drop the just-deleted rows during the Epic 67 undo window), NOT display refiltering — server owns the list filter; mutate() restores on Undo/failure.
-                rows: (cur?.rows ?? []).filter((a) => !idSet.has(a.id)),
-                // A local removal doesn't change whether the SERVER's page
-                // was clipped, so the flag is carried through untouched.
-                truncated: cur?.truncated ?? false,
-            }), {
-                revalidate: false,
-            });
             triggerUndoToast({
                 message: tx('bulk.deletedToast', { count: ids.length }),
                 undoMessage: tx('deleted.undo'),
+                removedFrom: [rowsTakenOff(apiUrl(CACHE_KEYS.assets.list()), ids)],
                 action: async () => {
                     const res = await fetch(apiUrl('/assets/bulk/delete'), {
                         method: 'POST',
@@ -382,12 +373,9 @@ function AssetsPageInner({ initialAssets, initialFilters, tenantSlug, permission
                         body: JSON.stringify({ assetIds: ids }),
                     });
                     if (!res.ok) throw new Error('Bulk delete failed');
-                    await assetsQuery.mutate();
                 },
-                undoAction: () => { void assetsQuery.mutate(); },
                 onError: () => {
                     toast.error(tx('bulk.actionFailed'));
-                    void assetsQuery.mutate();
                 },
             });
             return;
