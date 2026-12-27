@@ -32,6 +32,8 @@ export function useUndoDelete() {
             without: (current: T | undefined) => T | undefined;
             /** The DELETE's tenant-relative path, query included. */
             deletePath: string;
+            /** What the row is to a person who puts it back by hand meanwhile (`takeBackRemoval`); the DELETE's path unless said. */
+            subject?: string;
             message: string;
             /** What a refusal says, where the page can say it better than the server's sentence; null for that sentence. */
             refusal?: (err: unknown) => string | null;
@@ -40,6 +42,7 @@ export function useUndoDelete() {
         }) => {
             triggerUndo({
                 message: input.message,
+                subject: input.subject ?? input.deletePath,
                 undoMessage: t('undo'),
                 removedFrom: [{ key: apiUrl(input.path), without: input.without }],
                 action: () => send('DELETE', input.deletePath),
