@@ -161,28 +161,39 @@ function mapStripeStatus(status: string): BillingStatus {
     }
 }
 
-// ─── Stripe plan metadata → BillingPlan mapping ───
+// ─── Which workspace plan a subscription is for (#6852) ───
 
-function mapStripePlan(metadata: Record<string, string> | null): BillingPlan {
-    const plan = metadata?.plan;
-    if (plan === 'PRO') return 'PRO';
-    if (plan === 'ENTERPRISE') return 'ENTERPRISE';
-    return 'PRO'; // default for new subscriptions
+/** The plans sold through Stripe. FREE and TRIAL are no subscription's. */
+type SoldPlan = Extract<BillingPlan, 'PRO' | 'ENTERPRISE'>;
+/** The higher plan first: a subscription that holds both prices is for it. */
+const SOLD_PLANS: readonly SoldPlan[] = ['ENTERPRISE', 'PRO'];
+
+/** The ids of the prices on a subscription's items. */
+function priceIdsOf(sub: Record<string, unknown>): string[] {
+    const items = (sub.items as { data?: unknown } | null | undefined)?.data;
+    if (!Array.isArray(items)) return [];
+    return items.map((item) => idOf((item as { price?: unknown } | null)?.price)).filter((id) => id !== null);
 }
 
 /**
- * The plan a subscription in this state entitles its tenant to.
+ * The workspace plan a subscription names, or `null` when it names none.
  *
- * Entitlements read `BillingAccount.plan` and nothing else (docs/billing.md),
- * so the webhook is what moves a tenant back to FREE when a subscription ends.
- * It wrote only the status, and a cancelled PRO tenant kept PRO for good
- * (#5082). An ended subscription (`canceled`, `incomplete_expired`) entitles
- * to FREE; any other keeps the plan its metadata names.
+ * The checkout this file opens has written `metadata.plan` on every
+ * subscription since the first one. One made by hand in Stripe's dashboard
+ * carries no metadata and names its plan by its price, if that is one of the
+ * two this deployment configures. A subscription that does neither is for
+ * something else a customer pays for (a module), or for something this build
+ * does not know. It was read as PRO, so it gave a workspace a plan nobody
+ * bought, or took the place of the plan it had (#6852).
  */
-function planForSubscription(sub: Record<string, unknown>): BillingPlan {
-    return mapStripeStatus(sub.status as string) === 'CANCELED'
-        ? 'FREE'
-        : mapStripePlan(sub.metadata as Record<string, string> | null);
+function planNamedBy(sub: Record<string, unknown>): SoldPlan | null {
+    const named = (sub.metadata as Record<string, unknown> | null | undefined)?.plan;
+    const prices = priceIdsOf(sub);
+    return (
+        SOLD_PLANS.find((plan) => plan === named) ??
+        SOLD_PLANS.find((plan) => prices.some((id) => id === PLAN_PRICE_MAP[plan])) ??
+        null
+    );
 }
 
 // ─── Subscription period helpers ───
@@ -271,76 +282,81 @@ async function retrieveLiveSubscription(
 const ENDED_SUBSCRIPTION_STATUSES: ReadonlySet<string> = new Set(['canceled', 'incomplete_expired']);
 
 /**
- * Which account state a write may overwrite.
- *
- * `UNCONDITIONAL` is a completed checkout's: it sets a new subscription over
- * whatever is stored. `STORED_SUBSCRIPTION_UNCHANGED` is every other event's:
- * the write lands only while `stripeSubscriptionId` still holds the value
- * read before the Stripe round trip (null included), so a checkout that
- * commits during the re-fetch is not overwritten by an older event (#5316).
- */
-type WriteCondition =
-    | { kind: 'UNCONDITIONAL' }
-    | { kind: 'STORED_SUBSCRIPTION_UNCHANGED'; storedSubscriptionId: string | null };
-
-/**
  * `APPLIED` — the live state was written.
  * `ENDED_WITH_NO_STORED_SUBSCRIPTION` — the subscription has ended and the
  *   account stores none, so there was nothing to end; nothing written.
+ * `NAMES_NO_PLAN` — the subscription is not the stored one and names no
+ *   workspace plan, so it is none of the account's; nothing written.
  * `SUPERSEDED` — the stored subscription changed during the re-fetch; the
  *   conditional write matched no row and nothing was written.
  */
-type LiveApplyOutcome = 'APPLIED' | 'ENDED_WITH_NO_STORED_SUBSCRIPTION' | 'SUPERSEDED';
+type LiveApplyOutcome = 'APPLIED' | 'ENDED_WITH_NO_STORED_SUBSCRIPTION' | 'NAMES_NO_PLAN' | 'SUPERSEDED';
 
 /**
  * Re-fetch the subscription an event names and apply Stripe's current state
- * to the customer's billing account. A subscription that has ended, or that
- * Stripe no longer has, is applied as a deletion: the same write the
- * `customer.subscription.deleted` branch made before #5316 — except to an
- * account that stores no subscription, which it leaves alone. Such an
- * account either never subscribed or already had the deletion applied, and
- * its plan may be one an operator set with `changeTenantPlan`, which the
- * deletion would reset to FREE (owner decision, 2026-11-14).
+ * to the customer's billing account.
+ *
+ * Only what is a workspace's plan is applied (#6852): a subscription that
+ * names one (`planNamedBy`), or the one the account already stores. The
+ * stored one goes on whatever it names, because it may have been made by hand
+ * before its price was configured here: its status, its dates and its end are
+ * written, and the plan stays what the account holds. Any other subscription
+ * is something else the customer pays for, and leaves the account alone.
+ *
+ * A subscription that has ended, or that Stripe no longer has, is applied as
+ * a deletion: the same write the `customer.subscription.deleted` branch made
+ * before #5316 — except to an account that stores no subscription, which it
+ * leaves alone. Such an account either never subscribed or already had the
+ * deletion applied, and its plan may be one an operator set with
+ * `changeTenantPlan`, which the deletion would reset to FREE (owner decision,
+ * 2026-11-14).
  */
 async function applyLiveSubscription(
     customerId: string,
     subscriptionId: string,
-    condition: WriteCondition,
+    storedSubscriptionId: string | null,
+    scope: SubscriptionScope,
 ): Promise<LiveApplyOutcome> {
     const sub = await retrieveLiveSubscription(subscriptionId);
     const ended = sub === null || ENDED_SUBSCRIPTION_STATUSES.has(sub.status as string);
 
-    if (
-        ended &&
-        condition.kind === 'STORED_SUBSCRIPTION_UNCHANGED' &&
-        condition.storedSubscriptionId === null
-    ) {
+    if (ended && scope === 'STORED_SUBSCRIPTION_ONLY' && storedSubscriptionId === null) {
         return 'ENDED_WITH_NO_STORED_SUBSCRIPTION';
     }
 
+    const plan = sub === null ? null : planNamedBy(sub);
+    if (plan === null && storedSubscriptionId !== subscriptionId) return 'NAMES_NO_PLAN';
+
+    // Entitlements read `BillingAccount.plan` and nothing else
+    // (docs/billing.md), so this write is what moves a workspace back to FREE
+    // when its subscription ends (#5082).
     const data =
         sub === null || ended
             ? {
                   status: 'CANCELED' as const,
-                  // The subscription is gone, so is what it paid for (#5082).
                   plan: 'FREE' as const,
                   stripeSubscriptionId: null,
               }
             : {
                   stripeSubscriptionId: subscriptionId,
-                  plan: planForSubscription(sub),
+                  ...(plan !== null && { plan }),
                   status: mapStripeStatus(sub.status as string),
                   currentPeriodEnd: getSubscriptionPeriodEnd(sub),
                   trialEndsAt: getSubscriptionTrialEnd(sub),
               };
 
-    if (condition.kind === 'UNCONDITIONAL') {
+    // A completed checkout of a plan sets a new subscription over whatever is
+    // stored. Every other write lands only while the account still stores what
+    // was read before the Stripe round trip (null included), so a checkout
+    // that commits during the re-fetch is not overwritten by an older event
+    // (#5316).
+    if (scope === 'SETS_SUBSCRIPTION' && plan !== null) {
         await db.billingAccount.update({ where: { stripeCustomerId: customerId }, data });
         return 'APPLIED';
     }
 
     const { count } = await db.billingAccount.updateMany({
-        where: { stripeCustomerId: customerId, stripeSubscriptionId: condition.storedSubscriptionId },
+        where: { stripeCustomerId: customerId, stripeSubscriptionId: storedSubscriptionId },
         data,
     });
     return count === 0 ? 'SUPERSEDED' : 'APPLIED';
@@ -390,8 +406,9 @@ async function recordBillingEvent(tenantId: string, event: Stripe.Event): Promis
 
 /**
  * Whether an event may move the account to a subscription other than the one
- * it stores. Only a completed checkout sets a new subscription; every other
- * event is applied only when it is about the stored one (#5316).
+ * it stores. Only a completed checkout of a plan sets a new subscription
+ * (#6852); every other event is applied only when it is about the stored one
+ * (#5316).
  */
 type SubscriptionScope = 'SETS_SUBSCRIPTION' | 'STORED_SUBSCRIPTION_ONLY';
 
@@ -427,15 +444,16 @@ async function applySubscriptionEvent(
         return;
     }
 
-    const outcome = await applyLiveSubscription(
-        customerId,
-        subscriptionId,
-        scope === 'SETS_SUBSCRIPTION'
-            ? { kind: 'UNCONDITIONAL' }
-            : { kind: 'STORED_SUBSCRIPTION_UNCHANGED', storedSubscriptionId: stored },
-    );
+    const outcome = await applyLiveSubscription(customerId, subscriptionId, stored, scope);
     if (outcome === 'ENDED_WITH_NO_STORED_SUBSCRIPTION') {
         logger.info('Stripe event: the subscription has ended and the account stores no subscription; nothing changed', logFields);
+    } else if (outcome === 'NAMES_NO_PLAN') {
+        // Seen by an operator: somebody pays for something, and no workspace
+        // plan came of it. Either it is not one, or its price is not configured.
+        logger.warn('Stripe event concerned a subscription that names no workspace plan; nothing changed', {
+            ...logFields,
+            stripeSubscriptionId: subscriptionId,
+        });
     } else if (outcome === 'SUPERSEDED') {
         logger.info('Stripe event superseded: the stored subscription changed during the re-fetch; nothing changed', logFields);
     }
