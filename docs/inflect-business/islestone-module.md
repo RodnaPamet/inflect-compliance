@@ -6592,6 +6592,299 @@ As built (7.7, a guide for an agent of your own), 2026-12-25:
 - **Left out.** MCP Apps, the interactive board inside another assistant (plan 7, question 6; the
   recommended answer).
 
+As built (7.2a, similar requests), 2026-12-25:
+
+- **What it is.** Under an open request, for a person who may triage it, "Similar": up to five work
+  items and open requests that look like it, each with why (the words in both, or the line near in
+  meaning), and "Merge into this", which opens the existing merge dialog with that one chosen. The
+  person still decides there; the merge itself did not change. No language model is asked.
+- **Where.** `domain/pm/intake-similar.ts` compares texts and is pure; `usecases/pm/intake-similar.ts`
+  reads as the person; `GET …/intake/requests/:id/similar`; `components/pm/intake/SimilarRequests.tsx`.
+- **By words, always.** The cosine of two texts' stems (the module's search configuration), a title's
+  stem twice, a stem that many texts hold for less but never under 0.7: on the day something breaks for
+  everybody, thirty requests share the words that make them one. Two words in common at least. Items
+  come from the two text searches the module has, asked for the request's eight most telling words two
+  by two, and are then judged by the same measure.
+- **By meaning, only added.** Where `PM_KNOWLEDGE` is open, the request's text is the question of
+  6.5c's search over work items and their comments, and an item found both ways comes first. The plan
+  had words for items only where that search is closed; they always run, so a slow or failing search by
+  meaning takes nothing away, as on the search page. Requests are in no index and are compared by words.
+- **Measured** on sixty made-up requests, half English and half Bulgarian
+  (`tests/fixtures/pm-similar-requests.ts`, labelled before anything was compared):
+
+  | Found by words | Precision | Recall | English | Bulgarian |
+  | --- | --- | --- | --- | --- |
+  | Requests | 0.78 (38 of 49) | 0.76 (38 of 50) | 0.85 and 0.88 | 0.70 and 0.64 |
+  | The same sixty as work items | 0.77 (36 of 47) | 0.72 (36 of 50) | 0.81 and 0.88 | 0.70 and 0.56 |
+
+  `SIMILAR_MIN_SCORE` is 0.3 because of that set: at 0.25 the precision is 0.66 for the same recall, at
+  0.35 the recall is 0.64 for no better precision. The set that chose the number also measures it, and
+  it is small, so expect less of real requests. `pm-intake-similar-measured.test.ts` prints the table
+  and holds a floor just under it. The search by meaning is not measured here; its limit is 6.5c's.
+- **What it misses.** The same thing said in other words or in the other language, unless the search by
+  meaning is open. An item that has one of the two words in its title and the other only in its
+  description. Where more than 500 titles match, the ones past them.
+- **Who sees it.** The triage right is asked first (a guest or a reader is refused, and nothing is
+  read); a request the person does not see, or of another workspace, is a 404; the others are the ones
+  they see, and items only for whoever may read them.
+- **The text comes from outside.** Only its letters and digits reach the text search, word by word; it
+  is shown as text, stored nowhere new, and in no log line. Tests send operators, SQL, markup, orders and
+  a word of 200 letters.
+- **Bounds.** The 200 newest open requests, 500 titles, 40 descriptions, the first 1,000 characters and
+  120 words of a text: about 190 ms on the 10,000-item workspace (95th percentile 270). It shares the
+  search by meaning's 30 a minute for one person. The panel is asked for after the request, once, and
+  shows nothing when there is nothing or the read failed.
+- One query is new and plan-checked ("intake: what is like a request"). No table, index, migration or
+  permission key was added.
+
+As built (7.4b, a project's status reports), 2026-12-25:
+
+- **What it is.** A project's Status page leads to its status reports. A **definition** says what the
+  project reports on: a name, how often (every week, every two weeks, every month), the sections and
+  who writes it. A **draft** is one period of a definition: its sections with the figures of the Status
+  page over that period, and room for a person's text in each. **Filed**, it is read-only for
+  everybody. It opens as a page and as a PDF in English or Bulgarian.
+- **Where.** `usecases/pm/status-report-definition.ts`, `status-report.ts` and `status-report-pdf.ts`;
+  the content in `domain/pm/status/report-content.ts`; the words, for the page and the PDF alike, in
+  `lib/pm/status/report-document.ts`; the tables in `pm-status-reports.prisma`; the routes under
+  `/pm/projects/:id/status-report-definitions`, `/pm/projects/:id/status-reports` and
+  `/pm/status-reports/:id`; the pages under `/pm/projects/:key/status/reports`.
+- **The figures are a copy** of `getProjectStatusFacts`, never of `notForReports`: `reportFactsOf` lets
+  only the fields it names through, so a field added to the Status page reaches no report by itself
+  and no person can stand in one. They change only when somebody reads them again, and the report says
+  when they were read. A draft is filed with figures read the same day (409 `REPORT_FIGURES_OLD`).
+- **What is only known of now** (open, blocked, started long ago, critical blockers) is left out, and
+  said to be unknown, when the figures are read more than 7 days after the period's end
+  (`STATUS_REPORT_NOW_DAYS`). Where the Status page says "now", a report names the day.
+- **Filing** stamps who, when and a SHA-256 of all it says. From then on the trigger
+  `status_report_frozen` refuses every change and deletion, for `app_user` and the login role alike.
+  What passes: the key rotations' re-wrap (never as `app_user`), a purged project's cascade and the
+  purge of a deleted workspace.
+- **A correction** is the next `revision` of the same definition and period. It starts with the filed
+  one's texts and figures, which may be filed as they are or read again. Filed, it replaces the one
+  before; both are read, each naming the other. One unique key on definition, period and revision,
+  with the trigger, gives the rest: one open draft per period, and one replacement per report.
+- **Who.** Reading asks what the Status page asks; writing also `pm_projects.edit`; no permission key is
+  new. Both are for the signed-in person: an API key, an agent, a run and a job are refused. The owner's
+  question 2 of phase 7 stands on its recommended answer in `policies/pm/status-report.ts` alone. The
+  writer of a definition is a pointer, not a permission; their removal takes the name off.
+- **At rest.** Texts and figures are encrypted (`contentJson`, `factsJson`; the figures hold titles). The
+  audit trail has ids, dates, counts and the hash. Nothing indexes a report, and a page somebody has
+  open does not follow another person's change by itself.
+- **For 7.4c**: the recipient list comes as a nullable column on the definition; there is none yet.
+  The PDF is drawn when asked for, from the frozen copy; keeping it as a file needs a new
+  attachment source, whose readers ship a release before it. **For 7.4d**: a section is an object in
+  `contentJson` and keeps the fields a release does not know, so "drafted by the assistant" can be
+  added without rewriting a row.
+- **For 8.4** (guests): a report names the blockers that whoever read its figures could see, also those
+  of other projects. Whoever may see one project only must not be shown a report as it is.
+
+As built (7.4c, sending a status report and starting its draft), 2026-12-25; closed until
+`PM_STATUS_REPORT_SENDING=1`:
+
+- **What it is.** A definition may name one of the module's recipient lists: a report of it, once a
+  person files it, is sent to that list, a filed correction too. And a definition may start its drafts by itself:
+  when a period has ended its draft is there, and the person named to write it is told. The job files
+  and sends nothing.
+- **Where.** `usecases/pm/status-report-send.ts` (sending), `status-report-schedule.ts` (the schedule),
+  `status-report-email.ts` (an email as it leaves); the draft's shared code is `startDraft` in
+  `status-report.ts`; the table `StatusReportSend` and three columns of the definition in
+  `pm-status-reports.prisma`; the jobs `pm-status-report-send` and `pm-status-report-draft`.
+- **Sending is a completed checklist record's** (A33e): the same list resolution
+  (`resolveListRecipients`), bells, outbox, preferences and module seam. The people are the list's as
+  they are when it is sent: ACTIVE members whose role in the module reads status reports. A Guest, and
+  a client or an external auditor, who are kept to their own pages, are never among them.
+- **Once a report.** The filing writes in its own transaction that a sending is owed; the job takes
+  that row's lock, and bells, emails, counts and the audit entry (`STATUS_REPORT_SENT`) commit
+  together. A lost job is found by the quarter hour, for a week. A record keeps no such row, since it
+  is always sent: here the row is what says that a report filed while the switch was closed, or before
+  a list was named, is never sent later, and the report's page reads from it to how many and when.
+  Who they were, and who read it, is kept nowhere.
+- **A link, not the PDF.** A record's email carries the PDF that was filed and passed the malware
+  check. A status report's PDF is drawn when somebody opens it and is stored nowhere, so there is no
+  checked file to send. The email has the report's name, its project, its days and a link; its words
+  and figures are encrypted at rest and an email is not. The link holds the project's key of that
+  day; after a new key it leads to the report under the new one.
+- **The schedule.** A period is due from six in the morning, by the calendar of the project's team, of
+  the day after it ended. Nothing starts beside a draft that waits, so reports nobody writes do not
+  pile up; after a pause it is the last whole period alone; a draft a person threw away is not
+  started again (`autoDraftedTo`). Everything is asked again under the definition's lock, so two
+  workers start one. Turned on in the middle of a week, it starts with the last whole week at once.
+- **Whose rights.** The figures are read as the person named to write it, with the role they have at
+  that moment, since they file it: a blocker they may not see is not named. The draft and its audit
+  entry are the workspace's system user's, so the page says that it started by itself. Nobody named,
+  or somebody who left or may not write any more: no draft at all, since a draft whose notice reaches
+  nobody is one nobody knows of. The definition's card says which it is.
+- **The door.** `draftStatusReport` stays a signed-in person's. The schedule asks
+  `assertScheduledDraft` (`policies/pm/status-report.ts`), which admits a job with a writer's rights
+  and nothing else. Every other act refuses the same context.
+- **What people see.** The dialog offers the list and the schedule, the card says who gets it, the
+  question before a filing how many people will be told and how many on the list will not, a filed
+  report to how many it was sent and when. Counts alone: a list's people are named nowhere here.
+- **Two notification types** (`PM_STATUS_REPORT_DRAFTED`, `PM_STATUS_REPORT_FILED`) came with their
+  writer in one release. That is safe because the switch stands before every place that stores one:
+  the bells, the outbox, a person's preferences and a workspace's mute list
+  (`PreferenceRule.opensWith`). It may be opened only once this release runs in every container
+  (`docs/deployment.md`).
+- **For 7.4d**: a text drafted by the assistant goes into the scheduled draft through the same
+  `startDraft`; nothing here writes one.
+
+As built (7.8a, an answer an agent drafts can be read), 2026-12-25:
+
+- **What it is.** A sixth proposal of this module, `answer`: the text of an answer to one open question
+  and what it rests on, 1 to 8 sources, each a work item, a comment or a page passage with the one line
+  quoted from it. A "question" is what it is everywhere here: an item whose type shows an answer.
+- **This release reads it and offers it to nobody** (`offered: false`, as 7.1a's plan). What 7.8b has to
+  touch is listed at the end.
+- **No source, no draft.** `prepare` (`usecases/pm/answer-proposal.ts`) asks of every source, through
+  the knowledge store's own readers (`pmKnowledge`): does it exist, may the proposer read it now, does
+  its text say that line now. Only the white space may differ. Every fault is said at once, by the
+  source's number, without a word of a record; one that is not there and one out of sight read alike.
+  Refused too: the question itself as a source, and a comment that an agent's proposal made, unless a
+  person has marked it as the answer of its item. A source sent twice is one; two lines of one record
+  are two; a comment on the question itself may be a source.
+- **Pages** only where `pm_find_related` answers from pages: for a person who asks the assistant. The
+  queue now tells `prepare` who asks (`by`), and without it the answer is no.
+- **Only an open question without an answer** may be proposed to. The agent need not have been handed the
+  item, as for a proposed comment.
+- **What is stored.** The question's id, key and title, the text, and of each source its kind, its id
+  and its line (300 characters at most). The plan asked for keys and titles beside the ids; they are
+  left out and read again for each reader, so that nobody learns a title they could not open and a
+  record renamed since goes by its present name.
+- **Each reviewer sees their own.** An action may now say `shownTo`: what each payload is to this reader,
+  asked by every review in the reader's transaction. A review that did not ask gets an unreadable
+  proposal, never the stored one. Of a source the reader cannot see they get a plain warning that there
+  is one; its id, title and line are not sent. The quarantine triage, which is for investigators, still
+  shows the stored payload whole, as for every proposal.
+- **Asked again before an approval is recorded** (`check`). Refused, so that the row waits: the question
+  is deleted, out of the approver's sight or in an archived project; a source is gone or no longer says
+  its line (409 `PM_ANSWER_SOURCE_CHANGED`, by number, also for a source the approver cannot see, since
+  nobody else would notice). Only shown: the question was closed or answered meanwhile, and a source the
+  approver cannot see. A comment there is still of use, and the approver judges.
+- **Approving posts one comment** in the approver's name through `makeProposedComment`, the way of every
+  proposed comment: notifications, watchers, encryption, activity and rules are that path's, it mentions
+  nobody, and `PmProposalResult` makes it happen once. **It never marks the answer**; the review says so
+  above Approve. The action has no mark that would let it be written without a person at any rung, and a
+  unit test holds that for it and for the plan.
+- **The posted comment** holds the text alone. Beside it stands who drafted it and "What it rests on",
+  read for each reader (`usecases/pm/answer-sources.ts`): links to what they may open and the number of
+  the others; deleted and hidden count alike. No quoted line is there. It is on the item's comments and
+  the pinned answer. Emails, search, the public API and an agent's reads carry the text only.
+- **No table, column, index, migration or permission key.** The sources are read from the proposal
+  through `PmProposalResult.commentId`. If a proposal were ever removed, its comment would only lose the
+  line about sources.
+- **People's words are material.** The quoted lines are in the stored payload, so the queue's guards read
+  them when the answer is proposed and again when it is approved, as they read a comment. The payload's
+  own names count there too: the text is called `draft`, because `"answer": "None…"` reads to the guard
+  as an attempt to steer a model.
+- **The owner's question** "how many sources may one answer have?" stands in one place
+  (`ANSWER_LIMITS`, 8).
+- **7.8b adds** the tool `pm_propose_answer`, the report "no source found" and the rule template "Hand
+  new questions to an agent". Before it: this release running everywhere, and `pm_find_related` offered,
+  which takes its evaluation record (6.5d), since an agent has no other way to a source's id. It touches:
+  `offered: false` in `lib/modules/pm/agent-proposals.ts` and in the leaf entry of
+  `lib/agentic/module-proposal-catalogue.ts`; the name in `MCP_MODULE_PROPOSE_TOOL_NAMES.PM` and
+  `MCP_TOOL_KEY_SCOPE` (`lib/mcp/tool-catalogue.ts`); the assistant's label for the tool beside
+  `pm_propose_comment` in both message files; the agent templates (`lib/modules/pm/agent-templates.ts`);
+  what a run is told of its work (`lib/pm/delegate/run-text.ts`); the rule template
+  (`lib/pm/automation/templates.ts`) with its words; and `docs/pm-external-agents.md`. The unit test
+  "an action this release only reads" then loses its row for the answer, and names each list that was
+  forgotten.
+
+As built (6.6e, skills a module declares and a tool that stands behind one), 2026-12-25:
+
+- **What it is.** The door for skills of a module's own. **PM ships none yet and no tool is opened:** a
+  skill needs the record of a real model's answers, which costs a paid run the owner has not approved.
+- **Where a skill lives.** `src/lib/modules/<module>/skills/<module>-<name>/`, with the `SKILL.md`, the
+  evaluation set and the record of the one standard (`docs/agent-skill-standard.md`, "A module's
+  skills"). Nothing is registered: `lib/modules/agent-skills.ts` holds the three directories, and the one
+  loader, text scan, resolver, gate, pin and `npm run skills:evaluate` read them too.
+- **The name says whose it is**, by the rule jobs have (`moduleOfJobName`): `pm-…` is PM's and lives in
+  PM's directory, any other name is the product's, and one in the wrong place is a load error. So a
+  profile and a run's pin store what they stored before, and no migration, column or key is needed.
+- **Only where the module is held** (`ctx.heldModules`). Elsewhere the skill is on no list and in no
+  picker; saving or approving a version that names it is refused (`SKILL_UNKNOWN`) and so is starting its
+  run (`SKILL_NOT_MOUNTABLE`), each with a sentence that names the module. The worker asks again: a module
+  given up while a run waited fails that run. A run an automation rule started holds no module, so it
+  mounts no module's skill, as it is offered no module's tool. A registered workflow can declare none.
+- **A worker one release behind** does not have the skill and fails the run by the skill's name; it never
+  runs without it. So a first skill may ship in any release after this one.
+- **A workspace's own skill of the same name.** A new one cannot take it. One that was there before the
+  module shipped its own goes on mounting, which the product's own names do not allow: a workspace must
+  not lose a skill because a module it may not even hold brought one.
+- **A proposing tool behind a skill.** `behindSkill` on the action and on its leaf entry names the skill.
+  `lib/mcp/mount-gated-tools.ts`, which held the searches by meaning, holds these tools too, by the
+  skill's own gate. `moduleProposeToolsFor` leaves a closed one out, and every list, call, definition,
+  engine and the assistant read that. The builder and its templates ask the gate, and the grant refuses
+  (`SKILL_NOT_EVALUATED`), so no key is made with its scope. A run whose agent was granted it before says
+  so in its omitted tools.
+- **With `offered: false`.** Each closes the tool by itself. `offered: false` waits for a release: the
+  tool's name is on no list of the build, and a passing record changes nothing. `behindSkill` waits for
+  evidence: the name is on the build's lists, and committing the record opens the tool with no other
+  change; changing the skill's text closes it again. An action may carry both, and loses `offered: false`
+  first.
+- **The gate is of the tool, not of the run.** An open tool may be used by an agent that does not mount
+  the skill, as an agent at `/api/mcp` never does. The person who approves is still there.
+- **Pending proposals** are read and decided whatever the record says.
+- **No seam in the import rule** (`eslint-rules/module-boundaries.js`), which the plan had: the loader
+  reads texts by path and imports nothing of a module.
+- **What a first skill has to bring** (7.1b, 7.8b): its directory with a passing record; the tool in its
+  `metadata.tools`; `behindSkill` in `lib/modules/pm/agent-proposals.ts` and in
+  `lib/agentic/module-proposal-catalogue.ts`. `tests/unit/agentic/module-skills.test.ts` holds these
+  together, and `tests/helpers/module-skill-fixture.ts` makes one up for a test.
+- **Left for them.** An agent made in the module's builder names no skill (`skillRefs: []`), and the
+  builder shows none to the person who approves; a template that needs its skill has to change both. An
+  agent's policy card still lists every tool of the build, a closed one too: a card only permits. The AI
+  features page counts it among the module's tools as well, as it does the closed search.
+- **Which runs may propose with a module's tool.** One that a delegated work item or a member's message
+  starts; beside them the assistant and an agent at `/api/mcp`. A question to an agent and a test run
+  only read, and a run that a rule starts holds no module.
+
+As built (7.3, a list from a sentence), 2026-12-26:
+
+- **What it is.** A person tells the assistant which work items they want to see, and gets them as the
+  filters the list has already: a sentence, chips, what was left out, a link that opens the list, and a
+  link that opens it with its own "Save view". Nothing is saved from the assistant.
+- **One reading tool, `pm_show_list`**, a seventh for a person alone (6.4e, `mayUsePersonTools`): no key,
+  agent, run or `/api/mcp` is offered it or can call it. Its scope is `pm_lists`, which no key can be
+  given; its key is `pm_work_items.view`. No other tool changed. It takes names, as people say them, for
+  every filter a saved view stores, a project's custom fields, search words, the order, the board's
+  lanes and the layout. A unit test fails when the list gets a filter the tool has no argument for.
+- **One source for the filters.** What the filter bar offers is now `listFilters`
+  (`lib/pm/work-items/list-choices.ts`), and the bar, the tool and the card all ask it. The mapping is
+  pure (`domain/pm/list-request.ts`): a name counts whole, by its id, key, address or number; a person
+  also by a part of their name when nobody else has it; a label, a cycle and a milestone are looked for
+  in the projects named beside them.
+- **Code never guesses.** A name nobody has, one that several have, and a filter the page does not have
+  come back in `unclear`, with the reason and at most eight it could be, and then there is no list, not
+  even one of the rest. The choices are the person's own, so what they may not see reads as what there
+  is not, letter for letter.
+- **What no filter says** the model has to pass on in `leftOut` (required, also when empty), and the card
+  shows it as it stands, even when the read of the filters fails. Where nothing else is left there is no
+  list, since every work item there is would pass for an answer. These words are the model's, so they go
+  through the outbound guard with the answer.
+- **A calendar week is no filter of the list.** It has "Overdue" and "Due in the next 7 days", both by
+  the UTC day and over open work only. "This week" becomes the second, and the answer says so; the same
+  goes for a due date beside finished work, for an archived project and for an order on a board
+  (`LIST_NOTES`). Any other date, "not", an amount and "created by" go to `leftOut`.
+- **A single status and a custom field** are filters of one project's page. With one project named the
+  list opens there; without, the answer asks for the project and names those that have the status.
+- **The count and the first five** are the list's own reads (`listWorkItems`, and `countWorkItems` over
+  the same `where`). The test holds the count and the rows to what the page lists at that address.
+- **The sentence is code's** (`list-words.ts`): in English for the model, in the reader's language on the
+  card.
+- **The browser gets an address, no name.** The `records` event of 6.4b carries `shown`: the address,
+  what was left out and the codes of the notes. The card reads the address as whoever looks
+  (`GET pm/work-items/shown-list?address=`), so a name that is gone or hidden is "not available", and it
+  says whether they may save. `list` still carries the address, for a sheet from before this release. An
+  address is read strictly: one of the list's two pages, with parameters the page reads.
+- **The list's pages read more of their address:** beside the filters and `layout`, now `sort`, `lanes`,
+  the calendar, and once `save=view`, which opens the dialog for who may save and then leaves the
+  address. Like `layout`, an order and lanes are remembered as a choice is.
+- **No table, column, index, migration or permission key.** Evaluations (6.6): as for the figures' tools
+  there is no gate and no record, since the tool is a read for the person who asks.
+- **Not here:** a direction for an order (the list has none to set), other filters by date, and "not".
+
 As built (6.3b, the delegate where people work):
 
 - **On the item's page.** "Delegate" stands beside the assignee: whoever may hand work over picks

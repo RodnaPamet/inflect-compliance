@@ -32,7 +32,8 @@ import { BatchActionButton, createColumns, useColumnsDropdown, type TableInstanc
 import { ToggleGroup } from '@/components/ui/toggle-group';
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
 import { CUSTOM_FIELD_TYPE_SPECS, fieldIdOfOrder } from '@/lib/pm/work-items/custom-fields';
-import { LIST_SORTS, type ListOrder } from '@/lib/pm/work-items/list-sorts';
+import { isListLane, isListLayout, opensToSave } from '@/lib/pm/work-items/list-address';
+import { isListOrder, LIST_SORTS, type ListOrder } from '@/lib/pm/work-items/list-sorts';
 import { WORKFLOW_STATE_CATEGORIES, type SavedViewAffordances, type SavedViewData, type WorkItemRow, type WorkflowStateCategory } from '@/lib/pm/work-items/types';
 
 import { LANE_BY_VALUES, categoryColumns, isLaneableField, laneByOf, stateColumns } from './board/board-model';
@@ -301,11 +302,25 @@ function WorkItemsViewBody({ scope, title, description, viewKey, back, filterDef
         setActiveViewId(deepLinked.id);
         applyView(deepLinked);
     }, [deepLinked, appliedDeepLink, applyView]);
-    // `?layout=timeline` (a roadmap bar, A16e) opens that layout, and is remembered as a choice is.
-    const deepLayout = searchParams?.get('layout') ?? null;
+    // `?layout=timeline` (a roadmap bar, A16e) opens that layout, `?sort=` and `?lanes=` (a list the assistant
+    // showed, 7.3) that order and those lanes, and each is remembered as a choice is.
+    const deepLayout = searchParams?.get('layout') ?? '';
+    const deepSort = searchParams?.get('sort') ?? '';
+    const deepLanes = searchParams?.get('lanes') ?? '';
     useEffect(() => {
-        if (deepLayout === 'timeline' || deepLayout === 'board' || deepLayout === 'list') setLayout(deepLayout);
-    }, [deepLayout, setLayout]);
+        if (isListLayout(deepLayout)) setLayout(deepLayout);
+        if (isListOrder(deepSort)) setSort(deepSort);
+        if (isListLane(deepLanes)) setLaneBy(deepLanes);
+    }, [deepLayout, deepSort, deepLanes, setLayout, setSort, setLaneBy]);
+    // `?save=view` opens "Save view" once: it leaves the address, so neither a reload nor a copied link asks again.
+    const asksToSave = opensToSave(searchParams);
+    const [startSaving] = useState(asksToSave);
+    useEffect(() => {
+        if (!asksToSave) return;
+        const url = new URL(window.location.href);
+        url.searchParams.delete('save');
+        window.history.replaceState(window.history.state, '', url.toString());
+    }, [asksToSave]);
     const filters = useMemo<WorkItemListFilters>(
         () => ({
             ...fromContext,
@@ -352,6 +367,7 @@ function WorkItemsViewBody({ scope, title, description, viewKey, back, filterDef
                     onApply={applyView}
                     activeViewId={activeViewId}
                     onActiveChange={setActiveViewId}
+                    startSaving={startSaving}
                 />
             )}
             {forecast && <ForecastAction filters={filters} />}

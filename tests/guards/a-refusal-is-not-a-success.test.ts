@@ -314,13 +314,19 @@ describe('an executor that computes a refusal must report one', () => {
             // closed index, a workspace that lost the module and one that waits its turn
             // are PASSED in words. The second refuses nothing.
             // 133 on 2026-12-26: the virus rescan went with the virus check.
-            // 134 since `stored-upload-finish`, which carries the upload's outcome
+            // 135 since `pm-status-report-draft` and `pm-status-report-send` (Islestone
+            // module 7.4c). The second carries its outcome as `status`: a report that could
+            // not be sent is an error, tried again; one sent already, and a closed switch,
+            // are PASSED in words. The first carries counts: a draft that could not be
+            // started is an error too, and a report whose writer may no longer write it is
+            // held, which its card says, and counts as skipped.
+            // 136 since `stored-upload-finish`, which carries the upload's outcome
             // as `status` and reports ERROR on a FAILED one.
-            // 133 on 2026-12-26: `evidence-import` and `nis2-external-unpack` report
+            // 135 on 2026-12-26: `evidence-import` and `nis2-external-unpack` report
             // through one call, which says ERROR on a FAILED import.
-            callSites: 133,
-            carryingASignal: 29,
-            withoutASignal: 104,
+            callSites: 135,
+            carryingASignal: 30,
+            withoutASignal: 105,
         });
     });
 
