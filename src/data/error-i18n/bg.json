@@ -3770,7 +3770,7 @@
   "This test run is already in the audit pack": "Това изпълнение на тест вече е в одитния пакет",
   "This test run is completed — its evidence is frozen and cannot be removed.": "Това изпълнение на тест е приключено — доказателствата му са замразени и не могат да бъдат премахнати.",
   "This test run is completed — its evidence is frozen. Retest to attach new evidence.": "Това изпълнение на тест е приключено — доказателствата му са замразени. Изпълнете теста отново, за да прикачите нови доказателства.",
-  "This text does not come from a draft that was made for you.": "Този текст не идва от чернова, направена за вас.",
+  "This text does not come from a draft that you were given for this report.": "Този текст не идва от чернова, направена за вас и за този отчет.",
   "This text is at most {0} characters.": "Този текст е най-много {0} знака.",
   "This text is required and has a maximum length.": "Този текст е задължителен и има максимална дължина.",
   "This text is too long.": "Текстът е твърде дълъг.",
