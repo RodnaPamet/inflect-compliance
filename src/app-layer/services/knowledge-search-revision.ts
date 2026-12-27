@@ -130,7 +130,8 @@ function indexParamsAt(depth: number): RetrieverRevision['indexParams'] {
  * its evaluation record is keyed by (Islestone 6.5d). It is never
  * `search_knowledge`'s: the module says how its texts are made into passages,
  * whatever parser is configured, no reranker orders them, the search goes
- * `MODULE_RETRIEVAL_K` deep, and it answers nothing below the module's
+ * `MODULE_RETRIEVAL_K` deep and reads every passage the caller may see (6.5e: a
+ * module's rows have no index), and it answers nothing below the module's
  * `minSimilarity`. So neither search's record can open the other's gate.
  */
 export function moduleRetrieverRevision(
@@ -143,7 +144,7 @@ export function moduleRetrieverRevision(
         rerankModel: null,
         chunker,
         k: MODULE_RETRIEVAL_K,
-        indexParams: indexParamsAt(MODULE_RETRIEVAL_K),
+        indexParams: { method: 'exact', distance: 'cosine' },
         minSimilarity,
     };
 }
