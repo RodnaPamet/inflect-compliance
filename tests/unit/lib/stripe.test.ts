@@ -213,14 +213,14 @@ describe('handleWebhookEvent', () => {
         expect(db.billingAccount.update).not.toHaveBeenCalled();
     });
 
-    it('subscription.updated maps trialing + top-level period_end and unknown plan default', async () => {
+    it('subscription.updated maps trialing + top-level period_end and trial_end', async () => {
         db.billingEvent.findUnique.mockResolvedValue(null);
         db.billingAccount.findUnique.mockResolvedValue({ tenantId: 't1' });
         const live = {
             id: 'sub_2',
             customer: 'cus_2',
             status: 'trialing',
-            metadata: {},
+            metadata: { plan: 'PRO' },
             current_period_end: 1_800_000_000,
             trial_end: 1_810_000_000,
         };
@@ -228,7 +228,14 @@ describe('handleWebhookEvent', () => {
         await stripeLib.handleWebhookEvent(makeEvent('customer.subscription.updated', live));
         expect(stripeMock.subscriptions.retrieve).toHaveBeenCalledWith('sub_2');
         expect(db.billingAccount.updateMany).toHaveBeenCalledWith(
-            expect.objectContaining({ data: expect.objectContaining({ plan: 'PRO', status: 'TRIALING' }) }),
+            expect.objectContaining({
+                data: expect.objectContaining({
+                    plan: 'PRO',
+                    status: 'TRIALING',
+                    currentPeriodEnd: new Date(1_800_000_000_000),
+                    trialEndsAt: new Date(1_810_000_000_000),
+                }),
+            }),
         );
     });
 
