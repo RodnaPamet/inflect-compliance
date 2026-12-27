@@ -1395,6 +1395,19 @@ new tenant-membership creation path).
   `ctx.client` matches nothing. An ACTIVE Client is an eligible requestee in
   `readEligibility` without `evidence.upload` (and, since 3d, the only one in
   an audit-edition workspace).
+  **How long its files are kept** (decision 24): `TenantSecuritySettings.clientFileRetentionYears`
+  (1 to 15 years from the upload, NULL keeps them), one writer
+  `usecases/client-file-retention.ts`: an OWNER or ADMIN in person, audit
+  edition only, naming the period read and the past-due counts shown. It dates
+  accepted uploads through the evidence retention flow, never over
+  `Evidence.retentionSetBy = 'PERSON'`, and counts from the upload of the file
+  the record holds now (`replacedFileRetentionInTx`);
+  `purgeClientFilesPastPeriod` (nightly) deletes the other uploads and the
+  firm's template files, only once the request or its audit is over, leaving
+  name and date on the row. The client is never given a date. A job that
+  deletes by a date or a period asks again in the transaction that deletes:
+  the period through `heldPeriodInTx` (after a request's own lock), and
+  a lapsed evidence row under its lock.
 - **A read that turns members into recipients names the role.** A person
   re-invited as an External auditor or a Client can still be named on older
   records, and opens none of them, so the read carries
@@ -5719,15 +5732,18 @@ that are each one careless edit from being undone:
   the reconnect read). No new session lifecycle value is written: the
   reconciliation's abandoned rule counts a session's lifecycles.
 
-**Hosting in Inflect's own Anthropic organisation is built and switched off by
-ONE source constant** (Step 6b, #4172, shape MA-C1;
-`src/lib/agentic/managed-agents/hosted-activation.ts`).
-`HOSTED_MANAGED_AGENTS_ACTIVE` is a plain `false` in a module that imports
-nothing; setting it true is Step 6c, the sub-processor activation (Anthropic
-(g)), after the notice window closes on 2026-12-24. Never an env variable, a
-template or a tenant setting, and nothing in `src/` writes it
-(`tests/guards/hosted-managed-agents-activation.test.ts`). Tests reach `true`
-only through a `jest.mock` getter on that leaf module.
+**Hosting in Inflect's own Anthropic organisation is switched on and off by
+ONE source constant** (Step 6b, #4172, built it; Step 6c switched it on; shape
+MA-C1; `src/lib/agentic/managed-agents/hosted-activation.ts`).
+`HOSTED_MANAGED_AGENTS_ACTIVE` is a plain `true` in a module that imports
+nothing: the sub-processor activation of Anthropic (g), set on 2026-12-26 in a
+commit of its own after the 6a notice (#5842, issued 2026-11-24) closed its
+window on 2026-12-24 with no sustained objection. Setting it back to `false`, in
+a commit of its own, is the rollback. Never an env variable, a template or a
+tenant setting, and nothing in `src/` writes it
+(`tests/guards/hosted-managed-agents-activation.test.ts`, which pins the
+value, so the rollback moves that expectation with it). Tests reach the other
+branch only through a `jest.mock` getter on that leaf module.
 
 **Inflect's workspace key has one reader, and it asks the constant first.**
 `inflectHostedWorkspace` (`managed-agents/workspace.ts`) returns
@@ -5785,9 +5801,11 @@ kept sessions). While the constant is false a hosted record cannot be opened:
 it stays `OPEN` (`HOSTED_NOT_ACTIVE`) and ends `ABANDONED` after 30 days.
 
 **Hosted runs sit behind the plan entitlement `hostedManagedAgents`**
-(`GatedFeature` in `src/lib/billing/entitlements.ts`), and NO plan includes it,
-ENTERPRISE and self-hosted included: which plans do is an owner decision, a
-one-line diff in `PLAN_FEATURES`. A hosted run's usage is recorded per tenant
+(`GatedFeature` in `src/lib/billing/entitlements.ts`), which ENTERPRISE
+includes and FREE, TRIAL and PRO do not (owner decision, 2026-12-26, its own
+commit in `PLAN_FEATURES`). A self-hosted workspace resolves to ENTERPRISE, so
+on a deployment without `STRIPE_SECRET_KEY` the bars left are the Owner's
+opt-in in person and the deployment's hosted workspace pair. A hosted run's usage is recorded per tenant
 through `WorkflowRun.hostedManagedAgents` with the run's `costTokens` and its
 span-derived `MODEL_CALL` steps.
 
@@ -6509,8 +6527,8 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   ERP's answer (`usecases/crm/invoice-issued.ts`, job `crm-invoice-issued`)
   marks an intent nobody took LINKED with issuer `ERP`, once per ERP document
   (command id `erp-issued/<documentId>`, asked under the row lock); one handed
-  off or linked goes IN_REVIEW (`ISSUED_BY_ERP`), other figures HOLD it, and a
-  void is a VOIDED fact. It never overwrites a reference or replays an answer
+  off or linked goes IN_REVIEW (`ISSUED_BY_ERP`) whatever its figures, other
+  figures HOLD a queued one, and a void is a VOIDED fact. It never overwrites a reference or replays an answer
   missed while CRM was not held.
   The screens (P06.3c) are `crm/quotes/[quoteId]`, reached from the deal
   sheet's quote list (a quote opens from its deal, never from the rail):
@@ -6814,8 +6832,15 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   `ISSUING_NO_INVOICE` (14 days since the latest attempt settled with no
   invoice, refused, unsent or reconciled as not issued, and none open: the
   issuer is fixed, so nothing else can reach that entry), `ATTEMPT_UNRESOLVED`
-  (at once) and `IN_REVIEW_OPEN`; an empty population is NOT_ASSESSED
-  (counted, never read row by row), a read past its cap INCOMPLETE listing
+  (at once) and `IN_REVIEW_OPEN`; and over `ACCEPTED_NOT_OFFERED`: every
+  accepted current revision at a TEAM account, on a deal not lost, with no
+  intent 14 days after its acceptance was RECORDED (`statusChangedAt`),
+  WHATEVER stops it. The queue's own exclusion (`exclusionOf`,
+  `orderExclusionOf`) only chooses the next step and never hides the row; left
+  out is only what somebody ended (a lost deal, a revision whose only order was
+  cancelled) or finance may not see. Both populations empty is NOT_ASSESSED
+  (counted, never read row by row; accepted quotes may still wait in the queue,
+  so the sheet never says none does, and names what it does not list), a read past its cap INCOMPLETE listing
   nobody and logged, nothing written. Every read is the work
   OUTSTANDING, never history: a linked reference is read only with no record
   at all or with a correction or retraction (exact, by the two shape CHECKs);
@@ -6824,9 +6849,12 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   ISSUING, IN_REVIEW) by the queue's own `reconcileWith`, at most
   `EVIDENCE_RECONCILE_MAX` (200, oldest first; one past it PARTIAL, never
   INCOMPLETE: that read feeds this code alone, so every other gap stays listed
-  beside the warning, and a PARTIAL answer never reads "no gaps"), their
+  beside the warning, and a PARTIAL answer never reads "no gaps"; the accepted
+  quotes' cap, `CRM_EVIDENCE_OFFERS_MAX`, is the same kind of cut), their
   revisions and stored documents read in batched statements; it carries the
-  time of the reading, never an age. The sheet prints when its answer was read,
+  time of the reading, never an age. Each row names the customer, the issuer,
+  the last thing confirmed and ONE next step from a closed list
+  (`CRM_EVIDENCE_NEXT_STEPS`). The sheet prints when its answer was read,
   says when a refresh failed, and is dropped from the cache by any change to an
   entry (`entryChanged` in `FinanceQueueClient`).
   Never re-price LINKED entries here: that is the history read; their
@@ -7986,8 +8014,15 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
     on. A line that moved is STALE until a person signs again, even when the
     figures move back. A source is a reading in `close/sources/`; it agrees
     only with no blocker and every difference zero, and a source with no ERP
-    subledger (bank, stock) needs balances one person stated and another
-    approved once its accounts hold anything; it is never assumed.
+    subledger (stock, a bank account without statements) needs
+    balances one person stated and another approved once its accounts hold
+    anything; it is never assumed. A bank account with statements is read from
+    them (`close/sources/bank.ts`): stating its balance is refused
+    (`ERP_CLOSE_IMPORT_RECONCILED`), every transaction must be in the books by
+    the month's last day, and a close names ledger accounts, never the bank's,
+    whose view key it does not ask. A month the bank moved money in closes only
+    through its run (`erp_period_holds_bank_items`, a function and trigger of
+    their own: never fold them into `erp_period_needs_close_run`).
   - A month with any pay run in ERP that was not discarded is read from its
     runs (`sources/payroll.ts`), by accrual date, and takes no stated balance
     (409 `ERP_CLOSE_PAYROLL_IN_ERP`); a month with none keeps it, and waits
@@ -8023,6 +8058,101 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
     recorded answer changes that. Nothing is sent to the Registry Agency;
     `ERP_PUBLICATION_ACTIVE` stops new packages, and `ERP_POSTING_ACTIVE` stops
     these journals with every other. No table has a DELETE for `app_user`.
+- **ERP's tax and SAF-T filings (P19)** (`erp-filing.prisma`,
+  `src/app-layer/usecases/erp/{filing,cit,saft}`, pure rules in
+  `src/lib/erp/{filing,cit,saft}`). The annual corporate tax return and the
+  SAF-T files. Every write is a person's and takes the book's lock first
+  (`lockTaxBook`). Nothing is sent to НАП.
+  - A PACKET is frozen once built and bound to hashes: `contentHash` over every
+    file, `packetHash` over that, the sources, the rules' version and hash and
+    the accepted warnings. Approval names the hash and every warning. The
+    sources are read again at each step, at submit, approval, attempt and
+    handoff; a change commits INVALIDATED and the 409 is thrown AFTER the
+    transaction.
+  - The frozen close (`readProvisionalCloseInTx`) is the only source of
+    figures, classified from its own account lines, never the live ledger or
+    chart. A packet needs it LOCKED.
+  - An ATTEMPT is committed DISPATCHING before anything leaves. UNKNOWN is
+    never repeated and blocks the filing until a person records, with
+    evidence, what the official channel shows. A receipt is a number, never
+    acceptance: ACCEPTED comes only from RECEIVED, on НАП's notice.
+  - `ERP_FILING_DISPATCH_ACTIVE` is false and `approvedTransportFor` answers
+    `null` for every service: U17 is open. `SAFT_VALIDATOR_STATUS` is
+    UNRESOLVED: U11 is open. A SAF-T handoff, one of a tax form НАП has not
+    published and an on-demand file without a stock source are refused by
+    name. Never turn one of these to make a step pass.
+  - Each НАП service has its own adapter (`adapters.ts`); proof of one channel
+    is never proof of another. No signing key, PIN or portal password is ever
+    asked for or stored, only hashes of what a person signed.
+  - The SAF-T validator shares no code with the exporter. The published schema
+    is pinned by SHA-256 and its bytes are never edited; the one repair is in
+    memory, after the hash check. A finding stores a code and a place, never
+    the text it found. VALID is not НАП's acceptance.
+  - Whether a filing applies is an `ErpFilingScope`: the rules propose, one
+    person states it with proof, another decides. No packet without one.
+  - The one-person setting is `ErpFilingApproverSetting`, separate from P17's
+    and P18's, the workspace OWNER's alone. Without it nobody approves what
+    they prepared, submitted, built a step of or stated a fact for.
+  - The rulesets are NOT_REVIEWED: approval, attempt and handoff need the
+    LATEST review of the exact version and hash to be an approval. Changing a
+    rule changes its hash, and so asks for a new review.
+  - A correction is a new revision on a basis worked out again at every step.
+    A WRITTEN_NOTICE packet gets no attempt. The purge keeps every table.
+- **ERP's payments and cash** (P21, `erp-treasury.prisma`, `src/lib/erp/{payments,payment-file,payment-brake,cash-forecast}.ts`,
+  `usecases/erp/{payment,cash}-*.ts`). Everything here takes `erp.treasury_view`,
+  held by a person and never by an API key; salary names, accounts and single
+  amounts also take `erp.payroll_view` (null when withheld, and never in an
+  audit row). A payee, a spending limit, an amount to pay, a cash voucher and a
+  batch are each decided by somebody who did not make them; whoever created,
+  edited or submitted a batch neither approves nor releases it, while its
+  APPROVER may release it (owner decision, 2026-12-22). A drawer count that
+  matches the books needs nobody else, and one that is off needs a third person
+  (owner decision, 2026-12-22). An approval covers the batch's content hash and
+  carries a keyed seal; release reads the rows again and recomputes both,
+  with each approver's standing, the limits and each payee's account against its
+  keyed hash. Any edit is a new revision and voids the approvals. A batch is
+  dispatched ONCE, recorded before anything is sent; an unanswered line is
+  UNKNOWN, held by a person, keeps its reservation and is never sent again. Only
+  a REJECTED or RETURNED line is paid again, by a new line in a new batch with
+  new approvals, and the released bank file stops downloading then
+  (`ERP_PAYMENT_FILE_OUT_OF_DATE`). An older notice never overrides a newer one,
+  whoever recorded it, unless the line is UNKNOWN. A line is SETTLED only by an
+  approved bank match (P20), in that match's transaction; a provider's "settled"
+  is an acceptance. Filing and paying are apart: an accepted declaration creates,
+  approves and releases nothing (`guide/NAP.md`). A cash box's ledger account
+  takes only vouchers, counts, bank matches, openings and reviewed reversals
+  (`ERP_CASH_BOX_ACCOUNT`, and a trigger), so do not let another posting reach
+  it. The forecast is computed on every read and keeps balances, promised
+  payments and expected ones apart. Every batch is a TEST one (CHECK), the only
+  provider is synthetic, and `ERP_LIVE_PAYMENTS_ACTIVE` is false: a real bank or
+  provider is a new sub-processor with its notice window (U12).
+  `ERP_PAYMENT_RELEASE_ACTIVE` stops new releases and nothing else.
+- **ERP's payroll declarations and benefits** (P24, `prisma/schema/erp-declarations.prisma`,
+  `usecases/erp/hr/{declarations,benefits}/`, `src/lib/erp/{declarations,benefits}/`).
+  НАП's declarations 1 and 6 and НОИ's annexes 9 and 10. Every act takes
+  payroll's keys and `erp.payroll_view` (НОИ: `erp.medical_view`), a PERSON,
+  and two people always: P17's to P19's one-person settings do not reach here.
+  Nothing is sent. `ERP_DECLARATION_DISPATCH_ACTIVE` is false, no adapter names
+  an address (U17), and no official file is written: the layouts are not
+  pinned, so only a control sheet exists. Never write an exporter from memory.
+  A receipt is a number, never an acceptance; acceptance comes from the kept
+  protocol. An UNKNOWN attempt is never repeated; a person records what the
+  portal shows. The planner (`plan.ts`) files only what the authority has not
+  ACCEPTED: an accepted record or column keeps its first reference for good, a
+  refused person is filed again alone, a decrease replaces the newest column in
+  full. One cent between the records, declaration 6 and payroll's liabilities
+  is a blocker. Stored content is re-hashed (keyed) before each approval,
+  hand-off and answer. НОИ is its own channel: only the live mandate's signer
+  reads a certificate, and nobody files or decides their own. A filing outcome
+  never creates, approves or releases a payment, and a payment never settles a
+  filing. A declared liability, and each payable salary instruction, becomes
+  ONE `ErpPaymentObligation` by its source key (`ERP_DECLARATION_PAYMENTS_ACTIVE`
+  stops new ones); `withdrawErpSalaryInstruction` refuses once one exists. An
+  amount covering fewer than three people whose pay moved is payroll's, hidden
+  without the key. An open `ErpDeclarationDispute` holds the month's filings
+  and its releases. Locks: `lockTimeMonthsInTx`, `lockPayrollInTx`, then
+  `lockErpBook`. The purge keeps every table (50 years, U21). The rules are not
+  read by an accountant (U10).
 - **Change class**: the files that decide module access (edition rule, the
   files directly in `src/lib/modules/`, `app-layer/context.ts`,
   `lib/auth/guard.ts`, the `(app)` layout, the ownership map) are SIGNIFICANT,
@@ -8194,6 +8324,15 @@ trips D1 — hoist it to one `findMany({ where: { id: { in: [...] } } })`
 plus an in-memory map, or (for an intentional bounded-loop
 idempotency check) add `// guardrail-allow: n+1` or a
 `KNOWN_N_PLUS_ONE` entry with a reason.
+
+**A `take:` whose cut nobody reports is a wrong answer.** The bounded
+read is one rule: ask for one past the cap; order by something that
+says which rows a cut drops, ending in a unique column; when it cuts,
+name the read and its limit, and never show, count or conclude from
+the result as if it were whole (a loss, "none" and "not reached" are
+conclusions); and check the order in the SQL Prisma sends, not in the
+source. `usecases/framework/inherited-coverage.ts` (`truncated`,
+`truncatedBy`) is the worked example.
 
 All exempt/baseline maps carry a written reason per entry and a
 "no stale entries" test — when a real index lands or an N+1 is
@@ -8507,6 +8646,11 @@ stands for that PR only — not as a precedent.
 - **Audit trail**: Call `logEvent()` from `src/app-layer/events/audit.ts` after mutating state. Entries are hash-chained — never write directly to the `AuditLog` table.
 - **Error classes**: Use typed errors from `src/lib/errors/` rather than throwing raw `Error`.
 - **i18n**: UI strings go through `next-intl`. Message files are in `messages/`. Server components use `getTranslations()`, client components use `useTranslations()`.
+- **A table somebody uploaded is read through `src/lib/tabular`** (`openTabular`),
+  never held whole. A refusal is about the file and is thrown; an issue is about
+  one row and is listed; neither carries what a cell said. An amount or a day is
+  read with `decimalCell` / `dayCell`, which refuse what could be read two ways.
+  A damaged UTF-8 file is refused with its line, never read in another code page.
 - **Path alias**: `@/` maps to `src/`. Always use this alias — never relative paths crossing layer boundaries.
 - **Three DB connection vars**: `DATABASE_URL` points to PgBouncer (transaction-mode, used at runtime). `DIRECT_DATABASE_URL` points directly to Postgres (used for Prisma migrations). `DATABASE_READ_URL` is the optional read-replica string — when set, replica-tolerant reads route through `prismaRead` / `runInTenantReadContext`; unset means single-DB mode and `prismaRead === prisma`. See `docs/database-routing.md`.
 - **Every page renders on a 360 px phone.** Split at `md:`; header actions

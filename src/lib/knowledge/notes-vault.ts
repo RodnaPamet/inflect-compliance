@@ -17,6 +17,12 @@ export const NOTE_MAX_BYTES = 100 * 1024;
 export const NOTES_VAULT_MAX_BYTES = 5 * 1024 * 1024;
 /** Notes sent in one request. */
 export const NOTES_PER_BATCH = 25;
+/**
+ * The largest batch request, in bytes. JSON writes a quote, a backslash and a
+ * line end as two characters, so a full batch can be twice its text; the rest is
+ * for the paths.
+ */
+export const NOTES_BATCH_MAX_REQUEST_BYTES = 2 * NOTES_PER_BATCH * NOTE_MAX_BYTES + 64 * 1024;
 /** Folders an administrator may choose. */
 export const NOTES_VAULT_MAX_FOLDERS = 200;
 /** The longest path of a note or a folder, in characters. */

@@ -48,6 +48,7 @@ import { readTenantEdition } from '@/lib/edition/tenant-edition';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 import { hashForLookup } from '@/lib/security/encryption';
 import { logger } from '@/lib/observability/logger';
+import { bumpEntityCacheVersion } from '@/lib/cache/list-cache';
 import { computePermissions } from '@/lib/tenant-context';
 import { permissionsForMembership } from '@/lib/permissions';
 import { isAuditReadOnly } from '@/lib/audit-lifecycle';
@@ -90,6 +91,7 @@ import {
     type EvidenceRequestStepKind,
 } from '../notifications/evidence-request';
 import { logEvent } from '../events/audit';
+import { enqueueKnowledgeIndexForFiles } from '../jobs/knowledge-index-enqueue';
 import type { RequestContext } from '../types';
 import {
     readFirmRequestFields,
@@ -108,6 +110,7 @@ import {
     type RequestTemplateView,
 } from './evidence-request-templates';
 import { CLIENT_ITEM_CAP, CLIENT_ITEM_FILE_SELECT, serveClientItemFile } from '../services/client-request-files';
+import { acceptedFileRetentionInTx } from './client-file-retention';
 import { fileSafetyOf, type FileSafety } from '../services/file-safety';
 import { countRequestNotes } from './evidence-request-notes';
 import { addTagsInTx, cleanTag, copyTagsInTx, TAG_SELECT, tagViewOf } from './evidence-request-tags';
@@ -210,6 +213,8 @@ const requestSelect = {
             createdAt: true,
             promotedEvidenceId: true,
             fileRecord: { select: { originalName: true, sizeBytes: true, scanStatus: true } },
+            deletedFileName: true,
+            fileDeletedAt: true,
         },
         orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
         take: CLIENT_ITEM_CAP,
@@ -275,6 +280,8 @@ export interface EvidenceRequestView {
         addedBy: { id: string; name: string | null };
         createdAt: string;
         promotedEvidenceId: string | null;
+        /** FILE only: when it was deleted under the period the firm keeps client files for. */
+        fileDeletedAt: string | null;
     }>;
     /**
      * Files the firm attached for the client to download (Infleqt Audit 4Uf).
@@ -467,12 +474,13 @@ function toView(ctx: RequestContext, row: RequestRow, v: ViewContext): EvidenceR
             title: i.title,
             description: i.itemDescription,
             url: i.kind === 'LINK' ? i.webAddress : null,
-            fileName: i.fileRecord?.originalName ?? null,
+            fileName: i.fileRecord?.originalName ?? i.deletedFileName,
             sizeBytes: i.fileRecord?.sizeBytes ?? null,
-            safety: i.kind === 'FILE' ? fileSafetyOf(i.fileRecord?.scanStatus) : null,
+            safety: i.fileRecord ? fileSafetyOf(i.fileRecord.scanStatus) : null,
             addedBy: { id: i.addedByUserId, name: names.get(i.addedByUserId) ?? null },
             createdAt: i.createdAt.toISOString(),
             promotedEvidenceId: i.promotedEvidenceId,
+            fileDeletedAt: iso(i.fileDeletedAt),
         })),
         firmFields: requestFirmFields(v.firmDefs, row),
         createdByUserId: row.createdByUserId,
@@ -1756,6 +1764,7 @@ export async function transitionEvidenceRequest(
     input: TransitionInput,
 ): Promise<EvidenceRequestView> {
     assertCanReadEvidenceRequests(ctx);
+    let promoted: PromotedItem[] = [];
     const view = await runInTenantContext(ctx, async (db) => {
         const row = await lockRequest(db, ctx, requestId);
         const reason = cleanText(input.reason);
@@ -1796,10 +1805,16 @@ export async function transitionEvidenceRequest(
             data,
         });
         if (changed.count !== 1) throwChanged();
-        const promoted = input.transition === 'ACCEPT' ? await promoteClientItemsInTx(db, ctx, row) : [];
+        promoted = input.transition === 'ACCEPT' ? await promoteClientItemsInTx(db, ctx, row) : [];
         await logTransition(db, ctx, row, input.transition, promoted.length ? { promotedClientItems: promoted.length } : {});
         return viewOf(db, ctx, await loadRequest(db, ctx, requestId));
     });
+    // As every other new Evidence row: the cached register shows it at once, and
+    // its file goes into the knowledge index in the parser's nightly window.
+    if (promoted.length > 0) {
+        await bumpEntityCacheVersion(ctx, 'evidence');
+        await enqueueKnowledgeIndexForFiles(ctx, promoted.map((p) => p.fileRecordId), 'parser-window');
+    }
     await notifyEvidenceRequestStep(ctx, [requestId], TRANSITION_BELL[input.transition]);
     if (input.transition === 'RETURN' || input.transition === 'REOPEN') await emailReturnedRequest(ctx, requestId);
     return view;
@@ -1855,7 +1870,7 @@ async function logTransition(
  * it, linked to the request, the item stamped with it. An upload's Evidence
  * holds the item's own file record; a link's holds its address. Runs inside
  * the acceptance's transaction, after its compare-and-set, so a refused or
- * lost acceptance promotes nothing. Returns the new Evidence ids.
+ * lost acceptance promotes nothing. Returns what it added.
  */
 /**
  * The description an accepted client item's Evidence row carries (4Um,
@@ -1867,7 +1882,13 @@ export function promotedEvidenceDescription(clientDescription: string | null, re
     return clientDescription ? `${clientDescription}\n\n${provenance}` : provenance;
 }
 
-async function promoteClientItemsInTx(db: PrismaTx, ctx: RequestContext, row: RequestRow): Promise<string[]> {
+/** One item an acceptance put into the register; a web link has no file. */
+interface PromotedItem {
+    readonly evidenceId: string;
+    readonly fileRecordId: string | null;
+}
+
+async function promoteClientItemsInTx(db: PrismaTx, ctx: RequestContext, row: RequestRow): Promise<PromotedItem[]> {
     const pending = await db.auditEvidenceRequestClientItem.findMany({
         where: { tenantId: ctx.tenantId, requestId: row.id, promotedAt: null },
         select: {
@@ -1877,13 +1898,16 @@ async function promoteClientItemsInTx(db: PrismaTx, ctx: RequestContext, row: Re
             itemDescription: true,
             webAddress: true,
             addedByUserId: true,
+            createdAt: true,
             fileRecord: { select: { id: true, pathKey: true, originalName: true, sizeBytes: true, status: true } },
         },
         orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
         take: CLIENT_ITEM_CAP,
     });
     const at = new Date();
-    const created: string[] = [];
+    // The firm's period for client files (owner decision 24), counted from the upload.
+    const retentionOf = pending.some((i) => i.kind === 'FILE') ? await acceptedFileRetentionInTx(db, ctx.tenantId) : null;
+    const created: PromotedItem[] = [];
     for (const item of pending) {
         const file = item.kind === 'FILE' ? item.fileRecord : null;
         // A file that is no longer stored (removed, failed) is not evidence of anything.
@@ -1902,6 +1926,7 @@ async function promoteClientItemsInTx(db: PrismaTx, ctx: RequestContext, row: Re
                 // then where the item came from.
                 description: promotedEvidenceDescription(item.itemDescription, row.number),
                 status: 'SUBMITTED',
+                ...(file ? retentionOf?.(item.createdAt) : {}),
             },
             select: { id: true },
         });
@@ -1914,7 +1939,7 @@ async function promoteClientItemsInTx(db: PrismaTx, ctx: RequestContext, row: Re
             data: { promotedEvidenceId: evidence.id, promotedAt: at },
         });
         if (stamped.count !== 1) throwChanged();
-        created.push(evidence.id);
+        created.push({ evidenceId: evidence.id, fileRecordId: file ? file.id : null });
     }
     if (created.length > 0) {
         await logEvent(db, ctx, {
@@ -1928,7 +1953,7 @@ async function promoteClientItemsInTx(db: PrismaTx, ctx: RequestContext, row: Re
                 sourceEntity: 'AuditEvidenceRequest',
                 sourceId: row.id,
                 targetEntity: 'Evidence',
-                evidenceIds: created,
+                evidenceIds: created.map((item) => item.evidenceId),
                 relation: 'answers',
             },
         });

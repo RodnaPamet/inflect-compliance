@@ -841,6 +841,12 @@ export const ENCRYPTED_FIELDS: Readonly<Record<string, readonly string[]>> = {
     ErpTaxFilerProfile: ['taxFilerJson'],
     ErpTaxPackageFile: ['taxFileBase64'],
     ErpTaxBridgeSignoff: ['signoffNote'],
+    // P19 — why a corporate tax adjustment was made, in the preparer's words; the
+    // people, addresses and accounts a SAF-T file names; and the exact file bytes.
+    ErpCitEntry: ['citExplanation'],
+    ErpSaftProfile: ['saftProfileJson'],
+    ErpSaftParty: ['saftPartyJson'],
+    ErpFilingPacketPart: ['filingPartBase64'],
     // P06.2 — a quote decision's free text: the approver's or seller's note,
     // the customer's signatory as named on the acceptance, and the
     // customer's own reference (a purchase order or an e-mail subject).
@@ -905,6 +911,18 @@ export const ENCRYPTED_FIELDS: Readonly<Record<string, readonly string[]>> = {
     ErpPayRun: ['runNote', 'specialistNote'],
     ErpPayslip: ['frozenInput', 'payslipFigures', 'payslipDelta'],
     ErpSalaryInstruction: ['instructionAmount', 'instructionIban', 'instructionPayee'],
+    // P24 — a declaration's record says who somebody is and what they earned, a
+    // column what a few people cost together, and a protocol repeats both. Each
+    // hash beside them is keyed.
+    ErpInsuredPersonDetail: ['insuredDetails'],
+    ErpDeclarationRecord: ['recordPayload'],
+    ErpDeclarationColumn: ['columnPayload'],
+    ErpDeclarationDispute: ['disputeNote'],
+    ErpDeclarationProtocol: ['protocolBase64'],
+    // A sick note's number, reason and dates, what somebody stated about a
+    // person's insured service, and a certificate to НОИ, which repeats them all.
+    ErpSickDocument: ['sickDocumentDetails', 'insuredServiceStatement', 'sickHoldReference'],
+    ErpNoiCertificate: ['certificatePayload'],
     // P09.2 — a campaign revision's subject and text in each language.
     // Named apart from every other model's columns, as above.
     CrmCampaignRevision: [
@@ -928,6 +946,14 @@ export const ENCRYPTED_FIELDS: Readonly<Record<string, readonly string[]>> = {
     // P20.2 — a person's own note on a match (the codes, amounts and
     // references stay plaintext: they are compared and summed).
     ErpBankMatch: ['matchNote'],
+    // P21 — who is paid and where, what a tax or salary amount is for, the
+    // reason a payee reads, and what people wrote about a drawer of cash. An
+    // account is matched by its keyed hash and shown by its tail.
+    ErpPayee: ['payeeLegalName', 'payeeAccountNumber'],
+    ErpPaymentObligation: ['obligationLabel'],
+    ErpPaymentInstruction: ['remittanceText'],
+    ErpCashVoucher: ['voucherMemo'],
+    ErpCashCount: ['countNote'],
     // The PM module's work core (Islestone; module map, A1): a work item's
     // description and an item comment's body, each a plain-text projection
     // beside its item-text document (Islestone's decision 369), written

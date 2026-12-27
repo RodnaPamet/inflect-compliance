@@ -139,7 +139,7 @@ function parse<T>(schema: z.ZodType<T>, raw: unknown): T {
 
 function assertRunning(vault: NotesVaultRow | null, importId: string): asserts vault is NotesVaultRow {
     if (vault === null || vault.currentImportId !== importId) {
-        throw new ConflictError('This import is no longer running. Another import has replaced it, or the vault was deleted. Start again.', {
+        throw new ConflictError('This import is no longer running. It was cancelled, another import has replaced it, or the vault was deleted. Start again.', {
             reason: 'IMPORT_REPLACED',
         });
     }

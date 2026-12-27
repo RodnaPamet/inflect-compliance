@@ -375,7 +375,7 @@ over HTTP and on the framework page (below).
 ## Product-Facing Gap Analysis Usecase
 
 The `gap-analysis.ts` usecase bridges persisted mappings to the resolution engine
-and traceability business logic. It provides 4 consumer-facing entrypoints:
+and traceability business logic. It provides these entrypoints:
 
 | Function | Module | Purpose |
 |----------|--------|---------|
@@ -384,7 +384,6 @@ and traceability business logic. It provides 4 consumer-facing entrypoints:
 | `getFrameworkPairMappings(src, tgt, db?)` | `gap-analysis.ts` | List all mappings between two frameworks with semantic annotations |
 | `performGapAnalysis(input, db?)` | `gap-analysis.ts` | Full cross-framework coverage analysis with per-requirement status |
 | `preloadMappingEdges(db, rootIds, maxDepth?)` | `gap-analysis.ts` | Read the edges a walk can follow, one read per level (`maxDepth + 1` at most), and serve the walk from memory |
-| `createDbEdgeLoader(db)` | `gap-analysis.ts` | Factory: a `MappingEdgeLoader` that reads one requirement at a time |
 
 ### Output Structure
 

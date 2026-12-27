@@ -59,6 +59,7 @@ import { apiErrorMessage } from '@/lib/api-error';
 import { FormField } from '@/components/ui/form-field';
 import { ShadedRow } from '@/components/ui/shaded-row';
 import { ClientPeopleSection } from './ClientPeopleSection';
+import { ClientFileRetentionSection } from './ClientFileRetentionSection';
 import { RestrictedAccessCell, RestrictedAccessDialog } from './RestrictedAccessCell';
 import { ModuleRoleCell, moduleRoleRowOf } from './ModuleRoleCell';
 import { moduleRoleLayers, type ModuleRoleLayer } from '@/lib/modules/role-layers';
@@ -1577,6 +1578,7 @@ export default function MembersAdminPage() {
 
             {/* Infleqt Audit 2c — the people at the audited company (owner decision 48) */}
             {edition === 'AUDIT' && canManageMembers && <ClientPeopleSection />}
+            {edition === 'AUDIT' && canManageMembers && <ClientFileRetentionSection />}
 
             {/* Epic C.3 — sessions modal (Epic 54 Modal primitive) */}
             {showRestrictedAccess && canSetRestrictedAccess && (

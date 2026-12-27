@@ -55,6 +55,7 @@ import {
     noteUnauthorized,
 } from '@/lib/auth/session-expiry';
 import { apiErrorMessage } from '@/lib/api-error';
+import { MAX_UPLOAD_FILE_MB } from '@/lib/upload-size';
 
 const POLL_INTERVAL_MS = 2000;
 // EP-4 — after this many consecutive poll failures (throw / non-ok) the
@@ -366,7 +367,7 @@ export function EvidenceBulkImportModal({
                         accept=".zip,application/zip"
                         multiple={false}
                         autoStart={false}
-                        maxFileSizeMB={100}
+                        maxFileSizeMB={MAX_UPLOAD_FILE_MB}
                         disabled={busy}
                         onPick={(files) => {
                             setQueuedCount(files.length);
@@ -374,7 +375,7 @@ export function EvidenceBulkImportModal({
                         }}
                         onUpload={onUpload}
                         title={tx('bulkImport.dropTitle')}
-                        hint={tx('bulkImport.dropHint')}
+                        hint={tx('bulkImport.dropHint', { mb: MAX_UPLOAD_FILE_MB })}
                     />
 
                     {/* EP-3 — optional metadata applied to every imported row. */}

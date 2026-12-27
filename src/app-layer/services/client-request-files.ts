@@ -70,6 +70,7 @@ async function openServable(file: ServableFile) {
         const downloadUrl = await provider.createSignedDownloadUrl(file.pathKey, {
             expiresIn: SIGNED_DOWNLOAD_URL_TTL_SECONDS,
             downloadFilename: file.originalName,
+            downloadFilenameLetters: true,
         });
         return { ...base, mode: 'redirect' as const, downloadUrl };
     }

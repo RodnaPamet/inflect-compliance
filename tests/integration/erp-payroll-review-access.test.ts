@@ -57,7 +57,13 @@ jest.setTimeout(300_000);
 
 const JULY = '2026-07';
 const AUGUST = '2026-08';
-const EVERY = ['erp.payroll_view', 'erp.bank_view', 'erp.medical_view'] as const;
+const EVERY = ['erp.payroll_view', 'erp.bank_view', 'erp.medical_view', 'erp.treasury_view'] as const;
+/** What a handler asks beside payroll's own keys: the ledger's accounts, and amounts to pay, are accounting's too. */
+const ALSO_ASKS: Readonly<Record<string, string>> = {
+    'PUT posting-map': 'erp_accounting.accounting_manage',
+    'GET runs/[runId]/payments': 'erp_accounting.view',
+    'POST runs/[runId]/payments': 'erp_accounting.accounting_manage',
+};
 const OWN = ['GET own-payslips', 'GET own-payslips/[payslipId]'];
 /** What nobody refused may be told: the names, and a month's pay of each. */
 const SECRETS = ['Quilla Gate', 'Bruno Gate', 'Celia Gate', '1435.56', '143556', '1988.11', '198811', '1850.00', '2500.00'];
@@ -298,9 +304,7 @@ describe('each key by itself', () => {
             // Made-up record ids, so whoever is let in finds nothing and changes nothing.
             const a = await ask(person, team.slug, nameOf(r));
             const recorded = (await denials()) - before;
-            // Naming the ledger accounts asks the accounting key beside the payroll one.
-            const alsoAsks = nameOf(r) === 'PUT posting-map' ? 'erp_accounting.accounting_manage' : null;
-            const refused = r.keys.every((k) => k === missing) || alsoAsks === missing;
+            const refused = r.keys.every((k) => k === missing) || ALSO_ASKS[nameOf(r)] === missing;
             // Looking at a payroll person's own record takes the account link, and nobody here has one.
             if (refused ? a.status !== 403 || recorded !== 1 : a.status === 403 || recorded !== 0) wrong.push(`${nameOf(r)}: ${said(a)} (${recorded} recorded)`);
         }

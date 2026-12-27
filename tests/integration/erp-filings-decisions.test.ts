@@ -71,7 +71,7 @@ async function audited(entityId: string): Promise<string[]> {
 
 function authorityInput(over: Partial<NapAuthorityRequestInput> = {}): NapAuthorityRequestInput {
     return {
-        taxpayerId: TAXPAYER, representativeRef: 'MANDATE-2026/17', services: ['VAT_RETURN', 'SAF_T'], secretRef: 'vault://hsm-1/nap/signer',
+        taxpayerId: TAXPAYER, representativeRef: 'MANDATE-2026/17', services: ['VAT_RETURN', 'SAF_T', 'SOCIAL_INSURANCE_DECLARATION'], secretRef: 'vault://hsm-1/nap/signer',
         delegationEvidenceRef: 'DOC-2026-0042', validFrom: dayOffset(-1), validTo: dayOffset(300), ...over,
     };
 }
@@ -94,10 +94,10 @@ async function newBook(): Promise<string> {
     return book.id;
 }
 
-/** Of a service filed by hand: VAT and VIES are handed off with an approved package (`erp-tax-packages.test.ts`). */
+/** Of a service filed by hand: VAT and VIES go with an approved package (`erp-tax-packages.test.ts`), corporate tax and SAF-T with an attempt (`erp-filing-attempts.test.ts`). */
 async function newFiling(over: Partial<ErpFilingInput> = {}) {
     return createErpFiling(owner, {
-        bookId: over.bookId ?? (await newBook()), service: 'SAF_T', periodLabel: '2026-02', deadline: '2026-03-14', ...over,
+        bookId: over.bookId ?? (await newBook()), service: 'SOCIAL_INSURANCE_DECLARATION', periodLabel: '2026-02', deadline: '2026-03-14', ...over,
     });
 }
 

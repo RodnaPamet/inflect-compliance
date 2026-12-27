@@ -2,8 +2,8 @@
  * The link types a module's own task writer uses are nobody else's.
  *
  * `TaskLinkEntityType` holds CRM's `ACCOUNT` and `DEAL`, and ERP's
- * `EMPLOYMENT`, `PURCHASE_ORDER`, `STOCK_EXCEPTION`, `REORDER_PROPOSAL` and
- * `CLOSE_ITEM` (Inflect Business P05.1, P22, P25 and P18). The generic link
+ * `EMPLOYMENT`, `PURCHASE_ORDER`, `STOCK_EXCEPTION`, `REORDER_PROPOSAL`,
+ * `CLOSE_ITEM` and `PAYMENT_BATCH` (P05.1, P22, P25, P18, P21). The generic link
  * request must name none of them: it would attach a task to a module's record
  * without asking whether the workspace holds the module, or whether the person
  * may see that record.
@@ -14,7 +14,16 @@
 import { TaskLinkEntityType } from '@prisma/client';
 import { AddTaskLinkSchema } from '@/lib/schemas';
 
-const MODULE_OWNED = ['ACCOUNT', 'CLOSE_ITEM', 'DEAL', 'EMPLOYMENT', 'PURCHASE_ORDER', 'REORDER_PROPOSAL', 'STOCK_EXCEPTION'];
+const MODULE_OWNED = [
+    'ACCOUNT',
+    'CLOSE_ITEM',
+    'DEAL',
+    'EMPLOYMENT',
+    'PAYMENT_BATCH',
+    'PURCHASE_ORDER',
+    'REORDER_PROPOSAL',
+    'STOCK_EXCEPTION',
+];
 
 const accepts = (entityType: string) => AddTaskLinkSchema.safeParse({ entityType, entityId: 'cmrecord' }).success;
 

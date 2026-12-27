@@ -88,6 +88,7 @@ describe('the kind-to-page maps', () => {
             'DEAL',
             'EMPLOYMENT',
             'FILE',
+            'PAYMENT_BATCH',
             'PURCHASE_ORDER',
             'REORDER_PROPOSAL',
             'STOCK_EXCEPTION',

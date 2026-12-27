@@ -1,0 +1,11 @@
+-- Inflect Business P21: the value a payment batch's approval task links by,
+-- added before the tables and the code that use it (PostgreSQL does not let a
+-- value be used in the transaction that adds it).
+--
+-- Additive, and deployed BEFORE the code that writes it: a container whose
+-- client was generated without the value fails every read of a row holding
+-- it, so this release must be running everywhere before the payment usecases
+-- ship in a later one.
+--
+-- FORWARD-ONLY. A rollback of the application leaves the value unused.
+ALTER TYPE "TaskLinkEntityType" ADD VALUE IF NOT EXISTS 'PAYMENT_BATCH';

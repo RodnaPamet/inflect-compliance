@@ -85,10 +85,10 @@ describe('Audit S9 — Cross-Framework Traceability', () => {
         });
 
         it('all three findBy* read paths apply the active-window predicate', () => {
-            // findBySourceRequirement / findByFrameworkPair /
+            // findBySourceRequirements / findByFrameworkPair /
             // findByTargetRequirement.
             const occurrences =
-                repo.match(/\.\.\.activeMappingWindow\(\)/g) ?? [];
+                repo.match(/\.\.\.activeMappingWindow\(/g) ?? [];
             expect(occurrences.length).toBeGreaterThanOrEqual(3);
         });
     });

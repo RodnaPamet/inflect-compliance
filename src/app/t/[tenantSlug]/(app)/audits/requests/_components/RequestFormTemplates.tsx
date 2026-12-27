@@ -99,7 +99,7 @@ export function RequestFormTemplates({
                                     <span className="min-w-0 wrap-anywhere">
                                         <span className={removing ? 'text-content-subtle line-through' : undefined}>{x.fileName}</span>{' '}
                                         <span className="whitespace-nowrap text-xs text-content-muted">
-                                            {removing ? t('willRemove') : templateSizeLabel(x.sizeBytes)}
+                                            {removing ? t('willRemove') : x.sizeBytes !== null && templateSizeLabel(x.sizeBytes)}
                                         </span>
                                     </span>
                                 </span>

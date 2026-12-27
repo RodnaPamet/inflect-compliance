@@ -31,26 +31,31 @@ interface OpenForeignItem {
 export async function readForeignBalancesInTx(db: PrismaTx, scope: CloseScope): Promise<FxBalance[]> {
     const { tenantId, bookId, currency } = scope;
     // Matched and summed in the database: an item settled in full is over, and years of them never count to the limit.
+    // Items and allocations are summed as one list, never joined to each other: that join took seconds, past the
+    // transaction's limit, whenever the database chose to compare them row by row.
     const items = await db.$queryRaw<OpenForeignItem[]>`
-        WITH spent AS (
-            SELECT m."itemId", SUM(m."amountMinor") AS minor FROM (
-                SELECT "debitItemId" AS "itemId", "amountMinor" FROM "ErpAllocation"
+        WITH matched AS MATERIALIZED (
+            SELECT m."itemId", MAX(m."journalId") AS "journalId", MAX(m."lineId") AS "lineId", MAX(m."signedMinor") AS "signedMinor", SUM(m."spentMinor") AS "spentMinor"
+              FROM (
+                SELECT "id" AS "itemId", "journalId", "lineId", "signedMinor", 0 AS "spentMinor" FROM "ErpOpenItem"
+                 WHERE "tenantId" = ${tenantId} AND "bookId" = ${bookId} AND "currency" = ${currency} AND "entryDate" <= ${scope.endDay}::date
+                UNION ALL
+                SELECT "debitItemId", NULL, NULL, NULL, "amountMinor" FROM "ErpAllocation"
                  WHERE "tenantId" = ${tenantId} AND "bookId" = ${bookId} AND "reversedAt" IS NULL AND "allocationDay" <= ${scope.endDay}::date
                 UNION ALL
-                SELECT "creditItemId", "amountMinor" FROM "ErpAllocation"
+                SELECT "creditItemId", NULL, NULL, NULL, "amountMinor" FROM "ErpAllocation"
                  WHERE "tenantId" = ${tenantId} AND "bookId" = ${bookId} AND "reversedAt" IS NULL AND "allocationDay" <= ${scope.endDay}::date
-            ) m GROUP BY m."itemId"
+              ) m
+             GROUP BY m."itemId"
+            HAVING ABS(MAX(m."signedMinor")) <> SUM(m."spentMinor")
         )
-        SELECT i."signedMinor"::text AS "signedMinor", COALESCE(s.minor, 0)::text AS "spentMinor", l."amountMinor"::text AS "amountMinor",
+        SELECT i."signedMinor"::text AS "signedMinor", i."spentMinor"::text AS "spentMinor", l."amountMinor"::text AS "amountMinor",
                l."lineCurrency", a."controlKind"::text AS "controlKind"
-          FROM "ErpOpenItem" i
+          FROM matched i
           JOIN "ErpJournal" j ON j."id" = i."journalId" AND j."status" = 'POSTED'
           JOIN "ErpJournalLine" l ON l."id" = i."lineId" AND l."lineCurrency" <> ${currency}
           JOIN "ErpAccount" a ON a."id" = l."accountId" AND a."controlKind" IN ('RECEIVABLE', 'PAYABLE')
-          LEFT JOIN spent s ON s."itemId" = i."id"
-         WHERE i."tenantId" = ${tenantId} AND i."bookId" = ${bookId} AND i."currency" = ${currency} AND i."entryDate" <= ${scope.endDay}::date
-           AND ABS(i."signedMinor") <> COALESCE(s.minor, 0)
-         ORDER BY i."id" LIMIT ${ITEMS_MAX + 1}`;
+         ORDER BY i."itemId" LIMIT ${ITEMS_MAX + 1}`;
     if (items.length > ITEMS_MAX) tooMany();
     const totals = new Map<string, { balanceKind: FxBalanceKind; currency: string; foreign: bigint; carrying: bigint }>();
     const add = (balanceKind: FxBalanceKind, foreignCurrency: string, foreign: bigint, carrying: bigint) => {

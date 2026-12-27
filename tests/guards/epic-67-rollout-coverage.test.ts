@@ -39,6 +39,14 @@ const SITE_CONTRACTS: ReadonlyArray<SiteContract> = [
         handlers: ['removeDirectory'],
     },
     {
+        // Inflect Business P19 — taking a stated amount (adjustment, loss or
+        // advance) off a year's corporate tax. The remove is sent when the
+        // window closes; Undo shows the amount again.
+        file: 'src/app/t/[tenantSlug]/(app)/erp/filings/corporate-tax/EntrySection.tsx',
+        name: 'Corporate tax stated amount removal (Amounts view)',
+        handlers: ['removeEntry'],
+    },
+    {
         // Agent memory, Step 9 — deleting one memory an agent holds. The
         // DELETE is sent when the window closes; Undo shows the memory again.
         // (Deleting ALL of an agent's memories is the typed-confirmation

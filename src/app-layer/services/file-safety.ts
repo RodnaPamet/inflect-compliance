@@ -9,10 +9,12 @@
  * files (permissive or disabled scanning) never labels one as waiting.
  *
  * Also the limits an upload is held to, so the page can state them before a
- * file is chosen: the same constants `scanAndWrite` refuses on.
+ * file is chosen: the lower of the deployment's ceiling and what one upload
+ * request can carry, which is what the server refuses on.
  */
 import { FILE_ALLOWED_MIME, FILE_MAX_SIZE_BYTES } from '@/lib/storage';
 import { isDownloadAllowed } from '@/lib/storage/av-scan';
+import { MAX_UPLOAD_FILE_BYTES } from '@/lib/upload-size';
 
 export type FileSafety = 'AVAILABLE' | 'WAITING_FOR_CHECK' | 'FLAGGED';
 
@@ -29,5 +31,5 @@ export interface UploadLimits {
 }
 
 export function uploadLimits(): UploadLimits {
-    return { maxBytes: FILE_MAX_SIZE_BYTES, acceptedTypes: [...FILE_ALLOWED_MIME] };
+    return { maxBytes: Math.min(FILE_MAX_SIZE_BYTES, MAX_UPLOAD_FILE_BYTES), acceptedTypes: [...FILE_ALLOWED_MIME] };
 }

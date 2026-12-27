@@ -29,6 +29,7 @@ import {
     isAllowedMime,
     isAllowedSize,
 } from '@/lib/storage';
+import { normaliseUploadType } from '@/lib/upload/upload-type';
 import { badRequest } from '@/lib/errors/types';
 import { env } from '@/env';
 
@@ -50,7 +51,7 @@ interface ScannedWrite {
 
 /** Every check before a record: type, size, the scan, the write, the known-infected hash. */
 async function scanAndWrite(ctx: RequestContext, file: File, accept?: ReadonlySet<string>): Promise<ScannedWrite> {
-    const mimeType = file.type || 'application/octet-stream';
+    const mimeType = normaliseUploadType(file.type) || 'application/octet-stream';
     if (!isAllowedMime(mimeType) || (accept && !accept.has(mimeType))) {
         throw badRequest('FILE_TYPE_NOT_ALLOWED', `MIME type "${mimeType}" is not allowed`);
     }

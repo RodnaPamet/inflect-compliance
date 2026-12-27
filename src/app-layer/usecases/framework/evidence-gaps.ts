@@ -30,9 +30,12 @@
  *     panel beside this one leaves it out. It is listed when one of its own
  *     controls loses evidence, with how many others keep theirs.
  *   - `impact` is FULL only when every control linked to the requirement that
- *     holds evidence now loses it. A mapped requirement is never FULL: a mapping
+ *     holds evidence now loses it: none keeps it, and none rests on evidence
+ *     due for review. A mapped requirement is never FULL: a mapping
  *     says two obligations overlap, not that this one rested on that control.
  *   - FULL before PARTIAL, linked before mapped, the soonest lapse, then code.
+ *   - A requirement with a losing control of its own reads as linked, and lists
+ *     mapped losing controls beside it: `routes` says how each one gets there.
  *   - Requirements of packs the workspace did not choose are left out, as
  *     `computeCoverage` leaves them out (`pack-scope.ts`).
  *
@@ -109,24 +112,33 @@ export interface EvidenceGapControlView {
     readonly evidence: readonly EvidenceGapEvidenceView[];
 }
 
+/** How one control reaches the requirement: its own link, or the mapping it comes through. */
+export interface EvidenceGapRouteView {
+    readonly controlId: string;
+    readonly via: 'DIRECT' | 'INHERITED';
+    readonly mapping?: RequirementWitness['mapping'];
+    /** On a mapped route: where the control's own link lands. */
+    readonly linkedRequirement?: { readonly frameworkKey: string; readonly code: string };
+}
+
 export interface EvidenceGapRequirementView {
     readonly requirementId: string;
     readonly frameworkKey: string;
     readonly code: string;
     readonly title: string | null;
     readonly section: string | null;
+    /** DIRECT when at least one of its controls is linked to it; `routes` says which. */
     readonly via: 'DIRECT' | 'INHERITED';
-    /** FULL when no other control linked to it holds evidence by the horizon; never FULL through a mapping. */
+    /** FULL when no other control linked to it keeps its evidence or rests on evidence due for review; never through a mapping. */
     readonly impact: 'FULL' | 'PARTIAL';
     /** Other applicable controls linked to it that keep their evidence. */
     readonly stillSupportedBy: number;
     /** Other applicable controls linked to it that rest on evidence due for review by the horizon. */
     readonly othersDueForReview: number;
     readonly controlIds: readonly string[];
-    readonly witness: RequirementWitness & {
-        /** Present on an inherited route: where the control's own link lands. */
-        readonly linkedRequirement?: { readonly frameworkKey: string; readonly code: string };
-    };
+    /** One per control, in the order of `controlIds`. */
+    readonly routes: readonly EvidenceGapRouteView[];
+    readonly witness: RequirementWitness & Pick<EvidenceGapRouteView, 'linkedRequirement'>;
 }
 
 /** One class of controls on this framework, and its requirements they reach. */
@@ -459,6 +471,11 @@ async function assessFramework(
         [...projection.requirements, ...projection.reviewDue.requirements].map((r) => [r.requirementId, r]),
     );
 
+    const linkedRequirementOf = (route: { via: 'DIRECT' | 'INHERITED'; linkedRequirementId: string }) => {
+        const linked = route.via === 'INHERITED' ? projected.get(route.linkedRequirementId) : undefined;
+        return linked ? { linkedRequirement: { frameworkKey: linked.frameworkKey, code: linked.code } } : {};
+    };
+
     const view = (part: typeof losses): EvidenceGapClassView => ({
         controls: part.controls.map((c) => ({
             controlId: c.controlId,
@@ -470,7 +487,7 @@ async function assessFramework(
         })),
         requirements: part.impacts.map(({ own: requirement, routes, via, ...impact }) => {
             const { via: _via, onOwnRow: _onOwnRow, ...witness } = routes.reduce((a, b) => (outranks(b, a) ? b : a));
-            const linked = via === 'INHERITED' ? projected.get(witness.linkedRequirementId) : undefined;
+            const byControl = [...routes].sort((a, b) => compareText(a.controlId, b.controlId));
             return {
                 requirementId: requirement.id,
                 frameworkKey,
@@ -479,10 +496,14 @@ async function assessFramework(
                 section: requirement.section,
                 via,
                 ...impact,
-                controlIds: routes.map((r) => r.controlId).sort(),
-                witness: linked
-                    ? { ...witness, linkedRequirement: { frameworkKey: linked.frameworkKey, code: linked.code } }
-                    : witness,
+                controlIds: byControl.map((r) => r.controlId),
+                routes: byControl.map((r) => ({
+                    controlId: r.controlId,
+                    via: r.via,
+                    ...(r.mapping ? { mapping: r.mapping } : {}),
+                    ...linkedRequirementOf(r),
+                })),
+                witness: { ...witness, ...linkedRequirementOf({ ...witness, via }) },
             };
         }),
     });

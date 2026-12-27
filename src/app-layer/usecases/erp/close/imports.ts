@@ -20,6 +20,7 @@ import { minorAsText, normaliseAccountCode } from '@/lib/erp/ledger';
 import { assertErp, assertErpCommandId, assertErpPerson, erpFingerprint, erpPageSize, erpStaleVersion, isErpRecordId, recordErpDenial } from '../policy';
 import { asJson, cleanPeriodCode, cleanTaxRef, lockTaxBook, oneOf, readTaxBook } from '../tax-support';
 import { refreshCloseRunInTx } from './items';
+import { readConnectedBanksInTx } from './sources/bank';
 import type { ImportedBalance, ImportedPendingItem } from './sources/external';
 import { monthHasPayRunInTx } from './sources/payroll';
 import { assertVersion, commandReused, workingRunOfPeriodInTx } from './support';
@@ -100,6 +101,18 @@ async function assertAccountsOfSource(db: PrismaTx, ctx: RequestContext, bookId:
     }
 }
 
+/** A bank account whose statements are in ERP is read from them, so nobody states its balance. */
+async function assertNotReconciled(
+    db: PrismaTx, ctx: RequestContext, bookId: string, period: { readonly endsOn: Date; readonly currency: string }, balances: readonly ImportedBalance[],
+): Promise<void> {
+    const { banks } = await readConnectedBanksInTx(db, { tenantId: ctx.tenantId, bookId, endsOn: period.endsOn, currency: period.currency });
+    const connected = new Set(banks.map((b) => b.accountCode));
+    const accountCodes = balances.map((b) => b.accountCode).filter((c) => connected.has(c));
+    if (accountCodes.length > 0) {
+        throw new ConflictError('The close reads these accounts from their bank statements. Leave them out.', { reason: 'ERP_CLOSE_IMPORT_RECONCILED', accountCodes });
+    }
+}
+
 /** A month with a pay run in ERP is read from its runs, so nobody states or approves a payroll balance beside them. */
 async function assertStatedOutside(
     db: PrismaTx, ctx: RequestContext, bookId: string, periodCode: string, sourceCode: string, period: { startsOn: Date; endsOn: Date },
@@ -137,6 +150,7 @@ export async function importErpCloseBalances(ctx: RequestContext, input: CloseIm
         }
         await assertStatedOutside(db, ctx, book.id, periodCode, sourceCode, period);
         await assertAccountsOfSource(db, ctx, book.id, sourceCode, balances);
+        if (sourceCode === 'BANK') await assertNotReconciled(db, ctx, book.id, period, balances);
         const last = await db.erpCloseImport.findFirst({
             where: { tenantId: ctx.tenantId, bookId: book.id, periodCode, sourceCode }, orderBy: { revision: 'desc' }, select: { id: true, revision: true, importStatus: true, version: true },
         });

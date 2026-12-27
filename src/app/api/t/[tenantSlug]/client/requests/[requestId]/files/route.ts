@@ -11,6 +11,7 @@ import { uploadClientRequestFile } from '@/app-layer/usecases/client-evidence-re
 import { withApiErrorHandling } from '@/lib/errors/api';
 import { jsonResponse } from '@/lib/api-response';
 import { badRequest } from '@/lib/errors/types';
+import { readUploadForm } from '@/lib/http/read-upload-form';
 
 type Params = { tenantSlug: string; requestId: string };
 
@@ -23,7 +24,7 @@ const MetadataSchema = z.object({
 export const POST = withApiErrorHandling(async (req: NextRequest, { params }: { params: Promise<Params> }) => {
     const p = await params;
     const ctx = await getClientCtx(p, req);
-    const form = await req.formData();
+    const form = await readUploadForm(req);
     const file = form.get('file');
     if (!file || !(file instanceof File)) throw badRequest('Choose a file to upload.', { reason: 'FILE_REQUIRED' });
     const rawTitle = form.get('title');

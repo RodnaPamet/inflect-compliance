@@ -24,7 +24,11 @@ import type { Editor } from 'tldraw';
 
 import { AgentCanvasView } from '@/components/processes/agent-view/AgentCanvasView';
 import { TLDRAW_BG } from '@/components/processes/tldraw/translation-bg';
-import { tldrawLocaleFor } from '@/components/processes/tldraw/reader-language';
+import { SHAPE_NAMES, tldrawLocaleFor } from '@/components/processes/tldraw/reader-language';
+import { AGENT_FLOW_NODE_SHAPE_TYPE, AgentFlowNodeShapeUtil } from '@/components/processes/agent-flow/AgentFlowNodeShapeUtil';
+import { AGENT_VIEW_NODE_SHAPE_TYPE } from '@/components/processes/agent-view/AgentViewNodeShapeUtil';
+import { PROCESS_EDGE_SHAPE_TYPE } from '@/components/processes/tldraw/process-edge-shape';
+import { PROCESS_NODE_SHAPE_TYPE } from '@/components/processes/tldraw/process-node-shape';
 import type { AgentCanvasProjection } from '@/lib/agentic/agent-canvas-projection';
 
 const PROJECTION: AgentCanvasProjection = {
@@ -69,9 +73,51 @@ describe('the agent canvas in the reader\'s language', () => {
         await waitFor(() => expect(screen.getAllByTitle('Menu').length).toBeGreaterThan(0));
     });
 
+    it.each([
+        ['bg', 'Поле'],
+        ['en', 'Box'],
+    ])('tells a screen reader (%s) what the selected box says and is, never tldraw\'s key for it', async (locale, name) => {
+        mockLocale = locale;
+        const editor = await mount();
+        await waitFor(() => expect(editor.user.getLocale()).toBe(locale));
+        const box = editor.getCurrentPageShapes().find((s) => (s.props as { label?: string }).label === 'Posture agent')!;
+        act(() => {
+            editor.select(box.id);
+        });
+        const spoken = await waitFor(() => {
+            const text = screen.getAllByRole('status').map((e) => e.textContent ?? '').find((t) => t.includes('Posture agent'));
+            expect(text).toBeDefined();
+            return text!;
+        });
+        expect(spoken).toContain(`, ${name}. `);
+        expect(spoken).not.toContain('tool.');
+    });
+
+    it('opens on one box at its real size, not enlarged to fill the view', async () => {
+        // jsdom lays nothing out, so every element has no size to fit to.
+        const size = jest.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 900, 700));
+        const editor = await mount();
+        expect(editor.getCurrentPageShapes()).toHaveLength(1);
+        expect(editor.getZoomLevel()).toBe(1);
+        size.mockRestore();
+    });
+
     it('maps the product\'s locale to tldraw\'s code', () => {
         expect(tldrawLocaleFor('bg')).toBe('bg');
         expect(tldrawLocaleFor('en-GB')).toBe('en');
+    });
+});
+
+describe('the names of the product\'s own shapes', () => {
+    it('cover every shape a canvas here registers, in both languages', () => {
+        const types = [PROCESS_NODE_SHAPE_TYPE, PROCESS_EDGE_SHAPE_TYPE, AGENT_FLOW_NODE_SHAPE_TYPE, AGENT_VIEW_NODE_SHAPE_TYPE];
+        for (const names of Object.values(SHAPE_NAMES)) expect(Object.keys(names).sort()).toEqual(types.map((t) => `tool.${t}`).sort());
+    });
+
+    it('a flow step is announced with what is wrong with it', () => {
+        const say = AgentFlowNodeShapeUtil.prototype.getAriaDescriptor;
+        const props = { label: 'Read risks', detail: 'list_risks', problems: ['No tool is chosen'], replayNote: '' };
+        expect(say.call(null as never, { props } as never)).toBe('Read risks, list_risks, No tool is chosen');
     });
 });
 

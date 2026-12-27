@@ -1,0 +1,29 @@
+{
+  "about": "Samples the National Revenue Agency published with earlier versions of the format, read from a public mirror. Names, addresses, telephone numbers, e-mail and web addresses, personal numbers and company numbers that could be real were replaced by invented ones of the same length; nothing else was changed.",
+  "samples": [
+    {
+      "file": "monthly-1.0.1.masked.xml",
+      "publishedName": "VS_SAMPLE_AuditFile_Monthly_V_1.0.1.xml",
+      "publishedSha256": "f051522897adef6576291f77883395d64673479fe9b495e3f23e4727678e0e34",
+      "maskedSha256": "24c40dd6182a4129cb1f6a0083bf188bcd5326edba61f3fdcab2dcda086cc08e",
+      "source": "https://raw.githubusercontent.com/IvanNIvanov/BG-SAFT-Schema/HEAD/VS_SAMPLE_AuditFile_Monthly_V_1.0.1.xml",
+      "retrievedOn": "2026-12-22"
+    },
+    {
+      "file": "annual-1.0.masked.xml",
+      "publishedName": "VS_SAMPLE_AuditFile_Annual_V_1.0.xml",
+      "publishedSha256": "05d80155d3a2c9869d09a29ddc5b330e780deb0f0377318ede3fa6e568fbceff",
+      "maskedSha256": "74fdb2a128e4d58c4cc8184fbf08475554cc11629e81ffa0e322119680a98f23",
+      "source": "https://raw.githubusercontent.com/IvanNIvanov/BG-SAFT-Schema/HEAD/VS_SAMPLE_AuditFile_Annual_V_1.0.xml",
+      "retrievedOn": "2026-12-22"
+    },
+    {
+      "file": "on-demand-1.0.masked.xml",
+      "publishedName": "VS_SAMPLE_AuditFile_OnDemand_V_1.0.xml",
+      "publishedSha256": "ac50f723e9857ca6345b94e868d1f64fe5430cb78aa8859b0948ab41bed00b34",
+      "maskedSha256": "97bd4e0b478b876ca975ba59b74d430ef4c6dfecd746ed9e886697a7f64f7fcd",
+      "source": "https://raw.githubusercontent.com/IvanNIvanov/BG-SAFT-Schema/HEAD/VS_SAMPLE_AuditFile_OnDemand_V_1.0.xml",
+      "retrievedOn": "2026-12-22"
+    }
+  ]
+}

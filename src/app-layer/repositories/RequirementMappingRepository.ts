@@ -17,7 +17,6 @@ import { badRequest } from '@/lib/errors/types';
 import type {
     CreateMappingSetInput,
     CreateMappingInput,
-    MappingsBySourceQuery,
     MappingsByFrameworkPairQuery,
     MappingsByTargetQuery,
     BulkUpsertMappingInput,
@@ -195,45 +194,10 @@ export class RequirementMappingRepository {
     }
 
     /**
-     * Find all mappings originating from a specific source requirement.
-     * Optionally filter by target framework and minimum strength.
-     */
-    static async findBySourceRequirement(
-        db: PrismaTx,
-        query: MappingsBySourceQuery,
-    ) {
-        const where: Prisma.RequirementMappingWhereInput = {
-            sourceRequirementId: query.sourceRequirementId,
-            // Audit Coherence S9 — exclude historical / superseded
-            // mappings. Auditors querying the row directly still see
-            // them.
-            ...activeMappingWindow(),
-        };
-
-        if (query.targetFrameworkId) {
-            where.targetRequirement = { frameworkId: query.targetFrameworkId };
-        }
-
-        if (query.minStrength) {
-            const minRank = MAPPING_STRENGTH_RANK[query.minStrength];
-            const validStrengths = Object.entries(MAPPING_STRENGTH_RANK)
-                .filter(([, rank]) => rank >= minRank)
-                .map(([strength]) => strength as MappingStrengthValue);
-            where.strength = { in: validStrengths };
-        }
-
-        return db.requirementMapping.findMany({
-            where,
-            orderBy: { createdAt: 'asc' },
-            include: MAPPING_INCLUDE,
-        });
-    }
-
-    /**
      * The mappings leaving ANY of these requirements, in one read — what a
-     * walk loads per level instead of one read per requirement. Ordered like
-     * `findBySourceRequirement`, with the id settling a tie, so a read cut at
-     * `take` keeps the same rows on every run.
+     * walk loads per level instead of one read per requirement. Ordered by
+     * creation, with the id settling a tie, so a read cut at `take` keeps the
+     * same rows on every run.
      */
     static async findBySourceRequirements(
         db: PrismaTx,

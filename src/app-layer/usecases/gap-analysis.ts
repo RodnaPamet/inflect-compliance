@@ -71,27 +71,7 @@ async function loadFrameworkIdentityRegistry(db: PrismaTx): Promise<FrameworkIde
     return new Map(rows.map((f) => [f.key, f.sourceUrn]));
 }
 
-// ─── Edge Loader Factory ─────────────────────────────────────────────
-
-/**
- * Create a MappingEdgeLoader backed by the persisted RequirementMapping table.
- *
- * This is the bridge between the database and the resolution engine:
- * - Loads all outgoing edges from a given source requirement
- * - Returns denormalized ResolvedMappingEdge DTOs
- * - The resolution engine uses this to perform BFS traversal
- *
- * NOTE: one query per requirement visited. The two mapping reports use
- * `preloadMappingEdges` instead, whose query count does not grow with the walk.
- */
-export function createDbEdgeLoader(db: PrismaTx): MappingEdgeLoader {
-    return async (sourceRequirementId: string): Promise<ResolvedMappingEdge[]> => {
-        const rawMappings = await RequirementMappingRepository.findBySourceRequirement(db, {
-            sourceRequirementId,
-        });
-        return rawMappings.map(RequirementMappingRepository.resolveEdge);
-    };
-}
+// ─── Edge Loading ────────────────────────────────────────────────────
 
 /**
  * Read every mapping edge a walk from these requirements can follow, one read

@@ -10,6 +10,7 @@ import {
 } from '../policies/evidence.policies';
 import { logEvent } from '../events/audit';
 import { assertMayChangeEvidenceControlLinks } from './evidence-control-links';
+import { replacedFileRetentionInTx } from './client-file-retention';
 import { ConflictError, notFound, badRequest, forbidden, conflict } from '@/lib/errors/types';
 import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
 import { cachedListRead, bumpEntityCacheVersion } from '@/lib/cache/list-cache';
@@ -927,6 +928,7 @@ import {
     FILE_MAX_SIZE_BYTES,
 } from '@/lib/storage';
 import type { StorageDomain } from '@/lib/storage';
+import { normaliseUploadType } from '@/lib/upload/upload-type';
 import { isDownloadAllowed, getBlockedReason } from '@/lib/storage/av-scan';
 import { scanUploadOrRefuse } from '../services/file-scan';
 import { runWithWrittenFile } from '../services/written-file';
@@ -1052,7 +1054,7 @@ export async function uploadEvidenceFile(
     }
 
     // Validate before writing
-    const mimeType = file.type || 'application/octet-stream';
+    const mimeType = normaliseUploadType(file.type) || 'application/octet-stream';
     if (!isAllowedMime(mimeType)) {
         throw badRequest('FILE_TYPE_NOT_ALLOWED', `MIME type "${mimeType}" is not allowed`);
     }
@@ -1413,7 +1415,7 @@ export async function getEvidenceFileVersions(ctx: RequestContext, evidenceId: s
 export async function replaceEvidenceFile(ctx: RequestContext, evidenceId: string, file: File) {
     assertCanUploadEvidence(ctx);
 
-    const mimeType = file.type || 'application/octet-stream';
+    const mimeType = normaliseUploadType(file.type) || 'application/octet-stream';
     if (!isAllowedMime(mimeType)) {
         throw badRequest('FILE_TYPE_NOT_ALLOWED', `MIME type "${mimeType}" is not allowed`);
     }
@@ -1507,8 +1509,10 @@ export async function replaceEvidenceFile(ctx: RequestContext, evidenceId: strin
             });
         }
 
-        // Repoint the Evidence at the new file + bump the version. Retention
-        // and control links are untouched.
+        const retention = await replacedFileRetentionInTx(db, ctx.tenantId, evidenceId, fileRecord.createdAt);
+        // Repoint the Evidence at the new file + bump the version. Control links
+        // are untouched, and so is retention, except a date an audit firm's
+        // period for client files set: it counts from this upload.
         const updated = await db.evidence.update({
             where: { id: evidenceId },
             data: {
@@ -1517,6 +1521,7 @@ export async function replaceEvidenceFile(ctx: RequestContext, evidenceId: strin
                 fileSize: writeResult.sizeBytes,
                 content: pathKey,
                 fileVersion: target.fileVersion + 1,
+                ...retention,
                 ...(fileSubmitted ? { status: 'SUBMITTED' } : {}),
             },
         });
@@ -1793,6 +1798,7 @@ export async function serveEvidenceFileInTx(
                 // the URL does not honour.
                 expiresIn: SIGNED_DOWNLOAD_URL_TTL_SECONDS,
                 downloadFilename: fileRecord.originalName,
+                downloadFilenameLetters: true,
             });
             return {
                 mode: 'redirect' as const,

@@ -1,7 +1,8 @@
 /**
- * The first CRM and ERP slices (Inflect Business P01.3): synthetic data
- * behind the module's data gate. CRM's synthetic accounts were replaced by its
- * real records in P03.2b; the CRM access check and ERP's preview stay here.
+ * The access checks of the first CRM and ERP slices (Inflect Business P01.3),
+ * behind each module's data gate. The synthetic records those slices served
+ * are gone: CRM's gave way to its real records in P03.2b, and ERP's to the
+ * books (`usecases/erp/overview.ts`).
  *
  * The edge, the context builders and the layouts refuse a module path for a
  * workspace that does not hold the module (`module-gate.test.ts`). The
@@ -43,12 +44,9 @@ jest.mock('@/lib/prisma', () => ({
 
 import { confirmCrmAccess } from '@/app-layer/usecases/crm/access';
 import { confirmErpAccess } from '@/app-layer/usecases/erp/access';
-import { getErpPreviewOverview, listErpPreviewTrialBalance } from '@/app-layer/usecases/erp/accounting-preview';
-import { ERP_PREVIEW_TRIAL_BALANCE } from '@/app-layer/usecases/erp/preview-fixtures';
 import { MODULE_NOT_GRANTED } from '@/lib/modules/gate';
 import { GET as crmAccessGET } from '@/app/api/t/[tenantSlug]/crm/access/route';
 import { GET as erpAccessGET } from '@/app/api/t/[tenantSlug]/erp/access/route';
-import { GET as erpAccountingGET } from '@/app/api/t/[tenantSlug]/erp/accounting/route';
 
 import { makeRequestContext } from '../helpers/make-context';
 
@@ -77,8 +75,6 @@ describe('the data gate', () => {
     const reads: Array<[string, (c: ReturnType<typeof ctx>) => Promise<unknown>, 'CRM' | 'ERP']> = [
         ['confirmCrmAccess', confirmCrmAccess, 'CRM'],
         ['confirmErpAccess', confirmErpAccess, 'ERP'],
-        ['listErpPreviewTrialBalance', listErpPreviewTrialBalance, 'ERP'],
-        ['getErpPreviewOverview', getErpPreviewOverview, 'ERP'],
     ];
 
     it.each(reads)('%s refuses a workspace that holds no module', async (_name, read) => {
@@ -104,37 +100,12 @@ describe('the data gate', () => {
     });
 });
 
-describe('the synthetic ERP trial balance', () => {
-    it('balances: total debits equal total credits', async () => {
-        grant(undefined, 'acme');
-        const rows = await listErpPreviewTrialBalance(ctx());
-        const debit = rows.reduce((n, r) => n + r.debitCents, 0);
-        const credit = rows.reduce((n, r) => n + r.creditCents, 0);
-        expect(debit).toBeGreaterThan(0);
-        expect(debit).toBe(credit);
-        expect(await getErpPreviewOverview(ctx())).toEqual({ accounts: rows.length, debitCents: debit, creditCents: credit, balanced: true });
-    });
-
-    it('carries no payroll account (U20: payroll needs its own permission, and arrives with HR)', () => {
-        expect(ERP_PREVIEW_TRIAL_BALANCE.some((a) => /^42\d?$/.test(a.code))).toBe(false);
-        expect(JSON.stringify(ERP_PREVIEW_TRIAL_BALANCE).toLowerCase()).not.toMatch(/payroll|salar|заплат/);
-    });
-
-    it('returns copies, so a caller cannot change the fixture', async () => {
-        grant(undefined, 'acme');
-        const rows = await listErpPreviewTrialBalance(ctx());
-        (rows[0].name as { en: string }).en = 'changed';
-        expect(ERP_PREVIEW_TRIAL_BALANCE[0].name.en).not.toBe('changed');
-    });
-});
-
 describe('the routes refuse through the usecase even when the context lets them through', () => {
     const routes: Array<[string, typeof crmAccessGET, string]> = [
         // crm/accounts reads CRM's records since P03.2a; its gate is
         // tests/unit/crm/seller-routes.test.ts's and crm-records'.
         ['crm/access', crmAccessGET, '/api/t/acme/crm/access'],
         ['erp/access', erpAccessGET, '/api/t/acme/erp/access'],
-        ['erp/accounting', erpAccountingGET, '/api/t/acme/erp/accounting'],
     ];
 
     beforeEach(() => mockGetTenantCtx.mockReset());

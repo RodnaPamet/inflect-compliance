@@ -125,7 +125,7 @@ async function somebodyEmployedInTx(db: PrismaTx, scope: CloseScope): Promise<bo
 export async function readPayrollSourceInTx(db: PrismaTx, scope: CloseScope): Promise<CloseSourceReading> {
     const month = await readPayrollMonthInTx(db, scope);
     if (month) return month.reading;
-    return readExternalSourceInTx(db, scope, 'PAYROLL', (await somebodyEmployedInTx(db, scope)) ? 'PAYROLL_MISSING' : null);
+    return readExternalSourceInTx(db, scope, 'PAYROLL', { owed: (await somebodyEmployedInTx(db, scope)) ? 'PAYROLL_MISSING' : null });
 }
 
 /**

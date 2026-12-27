@@ -6,6 +6,7 @@
  */
 import { z } from 'zod';
 import { NAP_AUTHORITY_SERVICES } from '@/lib/erp/nap-authority';
+import { filingYearKnown } from '@/lib/erp/filing/contract';
 
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const service = z.enum(['VAT_RETURN', 'VIES_RETURN', 'CIT_ANNUAL_RETURN', 'SOCIAL_INSURANCE_DECLARATION', 'SAF_T']);
@@ -24,7 +25,7 @@ export const ErpFilingCreateBody = z
     .object({
         bookId: z.string().max(40),
         service,
-        periodLabel: z.string().max(7),
+        periodLabel: z.string().max(22).refine(filingYearKnown, 'The year is out of range.'),
         deadline: day,
         channel: z.enum(['PORTAL_HANDOFF', 'NAP_DIRECT']).optional(),
         authorityId: z.string().max(40).nullable().optional(),
@@ -35,7 +36,8 @@ export const ErpFilingHandOffBody = z.object({ authorityId: z.string().max(40), 
 
 export const ErpFilingOutcomeBody = z
     .object({
-        outcome: z.enum(['FILED', 'NOT_REQUIRED']),
+        /** `OPEN` takes "not required" back when the filing is owed after all. */
+        outcome: z.enum(['FILED', 'NOT_REQUIRED', 'OPEN']),
         filingReference: z.string().max(200).optional(),
         filedOn: day.optional(),
         expectedVersion: version,

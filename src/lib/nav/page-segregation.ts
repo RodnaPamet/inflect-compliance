@@ -156,11 +156,12 @@ export const MAIN_PAGES: readonly string[] = [
     '/crm/tasks',
     '/dashboard',
     '/erp',
-    '/erp/accounting',
     // P18: fixed assets, the month close and the annual statements.
     '/erp/assets',
     '/erp/close',
     '/erp/financial-statements',
+    // P19: the tax filing calendar, its decisions and its submissions.
+    '/erp/filings',
     // P20.3c: the bank of a book, a rail destination.
     '/erp/bank',
     // P15.3b: the general ledger and its journals, rail destinations.
@@ -171,9 +172,14 @@ export const MAIN_PAGES: readonly string[] = [
     // each person's own payslips.
     '/erp/hr',
     '/erp/hr/attendance',
+    // P24: sick notes and benefit applications.
+    '/erp/hr/benefits',
     '/erp/hr/payroll',
     '/erp/hr/payroll/own',
     '/erp/hr/team',
+    // P21: the payment batches and the cash forecast of a book, rail destinations.
+    '/erp/payments',
+    '/erp/cash',
     '/evidence',
     '/findings',
     '/framework-updates',
@@ -250,6 +256,7 @@ export const SUBPAGES: readonly string[] = [
     // P11.3c2b: the agent builder, reached from AI features (U25).
     '/admin/agent-builder',
     '/admin/modules',
+    '/admin/notes-vault',
     '/admin/integrations',
     '/admin/integrations/sharepoint-health',
     '/admin/integrations/[connectionId]',
@@ -427,6 +434,19 @@ export const SUBPAGES: readonly string[] = [
     '/erp/assets/[assetId]',
     '/erp/close/[runId]',
     '/erp/financial-statements/[setId]',
+    '/erp/filings/packets/[packetId]',
+    '/erp/filings/saft',
+    // P19: the year's corporate tax opens from the filing register's own tabs.
+    '/erp/filings/corporate-tax',
+    // P21: a batch opens from the payment list, the payees, amounts and limits
+    // beside it; the boxes, vouchers and counts open from the cash forecast.
+    '/erp/payments/[batchId]',
+    '/erp/payments/amounts',
+    '/erp/payments/limits',
+    '/erp/payments/payees',
+    '/erp/cash/boxes',
+    '/erp/cash/counts',
+    '/erp/cash/vouchers',
     // P06.3c: a quote opens from its deal, never from the rail.
     '/crm/quotes/[quoteId]',
     // Islestone module A3: a PM project's work items open from the module's
@@ -492,6 +512,13 @@ export const SUBPAGES: readonly string[] = [
     '/erp/hr/[employmentId]',
     // P23: one pay run, opened from payroll.
     '/erp/hr/payroll/[runId]',
+    // P24: declarations 1 and 6 open from payroll; one benefit document and
+    // the mandates of its signers open from the documents.
+    '/erp/hr/declarations',
+    '/erp/hr/declarations/[declarationId]',
+    '/erp/hr/declarations/month',
+    '/erp/hr/benefits/[documentId]',
+    '/erp/hr/benefits/mandates',
     // P06.3d: the finance queue opens from the CRM home, for finance reviewers.
     '/crm/finance',
     // P07.2b: finance's accounting links open from the finance queue.

@@ -178,6 +178,23 @@ export const TENANT_PURGE_RETAINED: ReadonlySet<string> = new Set([
     'ErpPayrollRuleReview',
     'ErpPayslip',
     'ErpSalaryInstruction',
+    // P24 (U21): what was declared to НАП and НОИ from that payroll, on what
+    // evidence, and what came back. Foreign keys only to the Tenant tombstone,
+    // the retained book, employment and absence, and each other; people,
+    // authorities and payments are plain ids.
+    'ErpDeclaration',
+    'ErpDeclarationAttempt',
+    'ErpDeclarationAttemptEvent',
+    'ErpDeclarationColumn',
+    'ErpDeclarationDispute',
+    'ErpDeclarationEmployerDetail',
+    'ErpDeclarationLiability',
+    'ErpDeclarationProtocol',
+    'ErpDeclarationRecord',
+    'ErpInsuredPersonDetail',
+    'ErpNoiCertificate',
+    'ErpNoiMandate',
+    'ErpSickDocument',
     // P14.2b: the НАП filing register and the authorities a filing was
     // handed off under are the record of what was filed, when and by whose
     // mandate. An obligation cascades only from its retained book; an
@@ -255,6 +272,32 @@ export const TENANT_PURGE_RETAINED: ReadonlySet<string> = new Set([
     'ErpStatementSet',
     'ErpStatementSignature',
     'ErpPublicationPackage',
+    // Inflect Business P19: what was filed for corporate tax and SAF-T, on what
+    // decision, and what НАП answered. Kept with its book.
+    'ErpFilingScope',
+    'ErpFilingApproverSetting',
+    'ErpCitYear',
+    'ErpCitEntry',
+    'ErpSaftProfile',
+    'ErpSaftParty',
+    'ErpSaftMapping',
+    'ErpFilingPacket',
+    'ErpFilingPacketPart',
+    'ErpFilingAttempt',
+    'ErpFilingAttemptEvent',
+    // The payment and cash records (P21): who was paid, who approved it, what
+    // left, what the bank said, and what a drawer held.
+    'ErpPayee',
+    'ErpPaymentLimit',
+    'ErpPaymentObligation',
+    'ErpPaymentBatch',
+    'ErpPaymentInstruction',
+    'ErpPaymentApproval',
+    'ErpPaymentDispatch',
+    'ErpPaymentNotice',
+    'ErpCashBox',
+    'ErpCashVoucher',
+    'ErpCashCount',
     'ExternalWriteJournal',
     'IdentityWriteJournal',
     'Incident',

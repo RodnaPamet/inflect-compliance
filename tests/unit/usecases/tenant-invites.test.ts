@@ -41,6 +41,8 @@ jest.mock('@/lib/edition/tenant-edition', () => ({
 
 jest.mock('@/lib/prisma', () => ({
     prisma: {
+        // The redeemer's own account, asked for before any claim.
+        user: { findUnique: jest.fn(async () => ({ id: 'user-1' })) },
         tenantInvite: {
             findUnique: jest.fn(),
             updateMany: jest.fn(),

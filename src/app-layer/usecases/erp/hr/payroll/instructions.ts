@@ -9,39 +9,27 @@ import { runInTenantContext, runInTenantReadContext } from '@/lib/db-context';
 import { logEvent } from '@/app-layer/events/audit';
 import type { RequestContext } from '@/app-layer/types';
 import { badRequest, ConflictError, notFound } from '@/lib/errors/types';
-import { dateAsDay } from '@/lib/erp/books';
+import { SALARY_PAYMENT_SOURCE } from '@/lib/erp/declarations/payments';
 import { ERP_PAYROLL_PAYOUT_ACTIVE } from '@/lib/erp/payroll/brakes';
+import { ERP_LINE_RESERVING } from '@/lib/erp/payments';
+import { lockErpBook } from '../../bank-accounts';
 import { erpStaleVersion, isErpRecordId } from '../../policy';
 import { holdsBankView, refuseHr } from '../policy';
 import { actorId, lockTimeMonthsInTx } from '../records';
 import { asPayrollRefusal, assertPayrollApprove, assertPayrollRead, lockPayrollInTx } from './gate';
-import { PAY_RUN_PEOPLE_MAX } from './inputs';
 import { salaryInstructionRowsInTx } from './instruction-rows';
 import { isOwnEmploymentInTx, readPayRunInTx, readSlipsInTx, recordPayRead, type PayRunRow } from './run-records';
 import { PAY_RUN_TX } from './runs';
 import { invalidField, readPayrollBookInTx, requireOneOf } from './setup';
+import { standingInstructionsInTx, type SalaryInstruction } from './standing-instructions';
+
+export type { SalaryInstruction } from './standing-instructions';
 
 export const SALARY_INSTRUCTIONS_CONTRACT = 'erp-salary-instructions/1';
 
 /** Why an instruction is withdrawn. A salary paid another way is not a reason here: that is a payment to record, not an instruction to repeat. */
 export const SALARY_INSTRUCTION_WITHDRAWAL_CODES = ['WRONG_ACCOUNT', 'WRONG_AMOUNT', 'OTHER_SPECIALIST'] as const;
 export type SalaryInstructionWithdrawalCode = (typeof SALARY_INSTRUCTION_WITHDRAWAL_CODES)[number];
-
-export interface SalaryInstruction {
-    readonly id: string;
-    /** A withdrawal names it. */
-    readonly version: number;
-    /** The key a payment carries, so one instruction is paid at most once. */
-    readonly instructionKey: string;
-    readonly employmentId: string;
-    /** Decimal text in euro, more than zero. */
-    readonly amount: string;
-    readonly iban: string;
-    readonly payee: string;
-    readonly payOn: string;
-    /** The approval did not ask for this person on this account: it was recorded, or changed, since. */
-    readonly accountChangedSinceApproval: boolean;
-}
 
 export interface SalaryInstructions {
     readonly contract: typeof SALARY_INSTRUCTIONS_CONTRACT;
@@ -69,7 +57,7 @@ export interface SalaryInstructions {
     readonly withdrawn: ReadonlyArray<{ readonly instructionKey: string; readonly employmentId: string; readonly withdrawalCode: SalaryInstructionWithdrawalCode; readonly withdrawnAt: string }>;
 }
 
-function assertPayoutActive(): void {
+export function assertPayoutActive(): void {
     if (!ERP_PAYROLL_PAYOUT_ACTIVE) {
         throw new ConflictError('Paying salaries is paused. Approved payslips stay readable.', { reason: 'ERP_PAYROLL_PAYOUT_PAUSED' });
     }
@@ -84,15 +72,6 @@ function assertApproved(run: PayRunRow): void {
 const planInTx = async (db: PrismaTx, tenantId: string, run: PayRunRow) =>
     salaryInstructionRowsInTx(db, tenantId, run, await readSlipsInTx(db, tenantId, run.id));
 
-/** More than one per person only by withdrawal, so a run never holds more than this. */
-const RUN_INSTRUCTIONS_MAX = PAY_RUN_PEOPLE_MAX * 10;
-
-/** What the approval itself asked for: each person, and the account it goes to. */
-function approvedAccounts(run: PayRunRow, written: ReadonlyArray<{ employmentId: string; instructionIban: string; createdAt: Date }>): ReadonlySet<string> {
-    const { decidedAt } = run;
-    return new Set(written.filter((w) => decidedAt !== null && w.createdAt <= decidedAt).map((w) => `${w.employmentId} ${w.instructionIban}`));
-}
-
 /** The instructions of one approved run. A correction's ask for what the month still owes, never for the month again. */
 export async function readSalaryInstructionsForPayment(ctx: RequestContext, input: { readonly runId: string }): Promise<SalaryInstructions> {
     await assertPayrollRead(ctx, 'ErpPayRun', input.runId);
@@ -102,19 +81,7 @@ export async function readSalaryInstructionsForPayment(ctx: RequestContext, inpu
         const run = await readPayRunInTx(db, ctx, input.runId);
         assertApproved(run);
         const plan = await planInTx(db, ctx.tenantId, run);
-        const written = await db.erpSalaryInstruction.findMany({
-            where: { tenantId: ctx.tenantId, runId: run.id }, take: RUN_INSTRUCTIONS_MAX, orderBy: { instructionKey: 'asc' },
-            select: {
-                id: true, version: true, employmentId: true, instructionKey: true, instructionStatus: true, instructionAmount: true,
-                instructionIban: true, instructionPayee: true, payOn: true, withdrawalCode: true, withdrawnAt: true, createdAt: true,
-            },
-        });
-        const asApproved = approvedAccounts(run, written);
-        const standing = written.filter((w) => w.instructionStatus === 'PREPARED').map((w): SalaryInstruction => ({
-            id: w.id, version: w.version, instructionKey: w.instructionKey, employmentId: w.employmentId, amount: w.instructionAmount,
-            iban: w.instructionIban, payee: w.instructionPayee, payOn: dateAsDay(w.payOn),
-            accountChangedSinceApproval: !asApproved.has(`${w.employmentId} ${w.instructionIban}`),
-        }));
+        const { written, standing } = await standingInstructionsInTx(db, ctx.tenantId, run);
         await recordPayRead(db, ctx, 'ErpPayRun', run.id);
         return {
             contract: SALARY_INSTRUCTIONS_CONTRACT, runId: run.id, periodCode: run.periodCode, runKind: run.runKind, currency: 'EUR',
@@ -187,6 +154,25 @@ export interface SalaryInstructionReceipt {
 }
 
 /**
+ * The month owes the person again once an instruction is taken back, so one a
+ * payment stands for, or may have paid, is settled as a payment first.
+ */
+async function assertNotInPaymentInTx(db: PrismaTx, tenantId: string, instructionKey: string): Promise<void> {
+    const amounts = await db.erpPaymentObligation.findMany({
+        where: { tenantId, obligationSource: SALARY_PAYMENT_SOURCE, sourceKey: instructionKey }, select: { id: true, obligationStatus: true }, orderBy: { sourceRevision: 'desc' }, take: 100,
+    });
+    const line = amounts.length === 0 ? null : await db.erpPaymentInstruction.findFirst({
+        where: { tenantId, obligationId: { in: amounts.map((a) => a.id) }, lineState: { in: [...ERP_LINE_RESERVING, 'SETTLED'] } }, select: { obligationId: true },
+    });
+    const asked = amounts.find((a) => a.obligationStatus === 'PROPOSED' || a.obligationStatus === 'APPROVED' || a.id === line?.obligationId);
+    if (asked) {
+        throw new ConflictError('This instruction is already an amount to pay. Withdraw that amount first, or settle its payment.', {
+            reason: 'ERP_PAYROLL_INSTRUCTION_IN_PAYMENT', obligationId: asked.id,
+        });
+    }
+}
+
+/**
  * Take back one prepared instruction that was not paid. What the month owes is
  * then completed with a new one, by somebody else. Whoever prepared or
  * submitted the run takes nothing back: they wrote the figures.
@@ -201,11 +187,12 @@ export async function withdrawErpSalaryInstruction(
     if (preparedByUserId === ctx.userId || submittedByUserId === ctx.userId) await refuseHr(ctx, 'ErpPayRun', runId, 'ERP_PAYROLL_SECOND_PERSON');
     return asPayrollRefusal(() => runInTenantContext(ctx, async (db) => {
         await lockPayrollInTx(db, ctx.tenantId, bookId);
+        await lockErpBook(db, bookId);
         const run = await readPayRunInTx(db, ctx, runId);
         const found = isErpRecordId(instructionId)
             ? await db.erpSalaryInstruction.findFirst({
                 where: { id: instructionId, tenantId: ctx.tenantId, runId: run.id },
-                select: { id: true, version: true, instructionStatus: true, employmentId: true, withdrawalCode: true, withdrawnByUserId: true },
+                select: { id: true, version: true, instructionKey: true, instructionStatus: true, employmentId: true, withdrawalCode: true, withdrawnByUserId: true },
             })
             : null;
         if (!found) throw notFound('Payment instruction not found.', { reason: 'ERP_HR_NOT_FOUND' });
@@ -218,6 +205,7 @@ export async function withdrawErpSalaryInstruction(
         if (found.instructionStatus !== 'PREPARED') {
             throw new ConflictError('This payment instruction was already withdrawn.', { reason: 'ERP_PAYROLL_INSTRUCTION_STEP' });
         }
+        await assertNotInPaymentInTx(db, ctx.tenantId, found.instructionKey);
         await db.erpSalaryInstruction.update({
             where: { id: found.id, version: found.version },
             data: { instructionStatus: 'WITHDRAWN', withdrawalCode, withdrawnByUserId: actorId(ctx), withdrawnAt: new Date(), version: { increment: 1 } },

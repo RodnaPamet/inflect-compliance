@@ -62,7 +62,7 @@ import {
 } from '@/app-layer/repositories/pm/WorkItemRepository';
 import { lockedSubset, type LockedWorkItemIds } from '@/app-layer/repositories/pm/work-item-locks';
 import type { PrismaTx } from '@/lib/db-context';
-import { AppError, ConflictError, badRequest, forbidden, notFound } from '@/lib/errors/types';
+import { AppError, ConflictError, ForbiddenError, badRequest, forbidden, notFound } from '@/lib/errors/types';
 import { runInPmContext, runInPmReadContext } from '@/lib/pm/db-context';
 import {
     clampLimit,
@@ -180,7 +180,9 @@ function refuseWaitingOnClosed(): ConflictError {
 }
 
 /** To a guest, about a wait on a firm (8.4h). */
-const FIRM_WAIT = 'Whether an item waits on a firm is said by the people of the workspace. Answer in a comment.';
+function refuseFirmWait(): ForbiddenError {
+    return forbidden('Whether an item waits on a firm is said by the people of the workspace. Answer in a comment.', { reason: 'FIRM_WAIT_GUEST' });
+}
 
 /** Whom an item under review waits on is its open step's reviewers (A13a). */
 function refuseWaitingOnReviewed(): ConflictError {
@@ -237,10 +239,19 @@ export async function assertParentAllowed(
     }
 }
 
+/**
+ * Whether a state or a label is one that is not there for the caller. What a team
+ * calls its work is the workspace's, and every role of it reads the lists; a guest
+ * reads the words of the projects they are in (8.4f), so another team's, named by its
+ * id, is answered as an id nobody has.
+ */
+const notThereFor = (ctx: RequestContext, ofTeamId: string | null, teamId: string): boolean => ctx.projectGuest !== undefined && ofTeamId !== null && ofTeamId !== teamId;
+
 /** The state a new item starts in: the one named, live and of `teamId`, or the team's default. */
 export async function startingState(db: PrismaTx, ctx: RequestContext, teamId: string, stateId?: string) {
     const state = stateId ? await TeamRepository.getState(db, ctx, stateId) : await TeamRepository.defaultState(db, ctx, teamId);
     if (!state) throw stateId ? notFound('Workflow state not found') : new ConflictError('The team has no default state.', { reason: 'NO_DEFAULT_STATE' });
+    if (notThereFor(ctx, state.teamId, teamId)) throw notFound('Workflow state not found');
     if (state.teamId !== teamId) throw badRequest(`${state.name} belongs to another team's workflow.`);
     if (state.archivedAt) throw badRequest(`${state.name} is archived and takes no work items.`);
     return state;
@@ -249,7 +260,7 @@ export async function startingState(db: PrismaTx, ctx: RequestContext, teamId: s
 /** Labels a write may put on an item of `teamId`: live, not being deleted, the workspace's or that team's. */
 export async function assertLabelsUsable(db: PrismaTx, ctx: RequestContext, labelIds: readonly string[], teamId: string) {
     const labels = await LabelRepository.getMany(db, ctx, labelIds);
-    if (labels.length !== labelIds.length) throw notFound('Label not found');
+    if (labels.length !== labelIds.length || labels.some((l) => notThereFor(ctx, l.teamId, teamId))) throw notFound('Label not found');
     for (const label of labels) {
         if (label.deletionStartedAt) throw new ConflictError(`The label ${label.name} is being deleted.`, { reason: 'LABEL_BEING_DELETED' });
         if (label.teamId && label.teamId !== teamId) throw badRequest(`The label ${label.name} belongs to another team.`, { reason: 'LABEL_OF_ANOTHER_TEAM' });
@@ -813,7 +824,7 @@ export async function createWorkItemInTx(db: PrismaTx, ctx: RequestContext, inpu
     if (!project) throw notFound('Project not found');
     assertProjectWritable(project);
     if (input.waitingOnFirmId && input.waitingOnUserId) throw badRequest('An item waits on a person or on a firm, not on both.', { reason: 'WAITING_ON_BOTH' });
-    if (input.waitingOnFirmId && !namesFirms(ctx)) throw forbidden(FIRM_WAIT, { reason: 'FIRM_WAIT_GUEST' });
+    if (input.waitingOnFirmId && !namesFirms(ctx)) throw refuseFirmWait();
     // The team's estimate unit (A19a): it decides the column and refuses a
     // value in the other one. Read only when the create names an estimate (a
     // template's context brings its own read).
@@ -1354,7 +1365,7 @@ export async function applyStateAudit(
  */
 export async function assertStateMove(db: PrismaTx, ctx: RequestContext, item: Pick<WorkItemGateRow, 'stateId'>, stateId: string) {
     const [from, to] = await Promise.all([TeamRepository.getState(db, ctx, item.stateId), TeamRepository.getState(db, ctx, stateId)]);
-    if (!to) throw notFound('Workflow state not found');
+    if (!to || notThereFor(ctx, to.teamId, from!.teamId)) throw notFound('Workflow state not found');
     const err = checkWorkflowStateTransition(from!, to);
     if (err) throw badRequest(formatStateTransitionError(err), { reason: err.kind });
     return { from: from!, to };
@@ -1444,7 +1455,7 @@ export type WaitingOnInput = { userId: string | null; firmId?: undefined } | { f
  */
 export async function setWorkItemWaitingOn(ctx: RequestContext, id: string, input: WaitingOnInput, expectedVersion?: number) {
     await assertCanEditWorkItems(ctx, id);
-    if (input.firmId && !namesFirms(ctx)) await refusePm(ctx, 'WorkItem', id, 'FIRM_WAIT_GUEST', FIRM_WAIT);
+    if (input.firmId && !namesFirms(ctx)) await refusePm(ctx, 'WorkItem', id, 'FIRM_WAIT_GUEST', refuseFirmWait().message);
     return runInPmContext(ctx, async (db) => {
         const v = await visibleProjects(ctx, db);
         await loadWritableItem(db, ctx, v, id);
@@ -1453,7 +1464,7 @@ export async function setWorkItemWaitingOn(ctx: RequestContext, id: string, inpu
         const item = await loadWritableItem(db, ctx, v, id);
         const to = { userId: input.userId ?? null, firmId: input.firmId ?? null };
         if (item.waitingOnUserId === to.userId && item.waitingOnFirmId === to.firmId) return readWorkItem(db, ctx, v, id);
-        if (item.waitingOnFirmId && !namesFirms(ctx)) throw forbidden(FIRM_WAIT, { reason: 'FIRM_WAIT_GUEST' });
+        if (item.waitingOnFirmId && !namesFirms(ctx)) throw refuseFirmWait();
         // Read under the item's lock, which a round's opening takes too.
         if (await ReviewRepository.hasOpenRound(db, ctx, id)) throw refuseWaitingOnReviewed();
         await assertFieldWrite(db, ctx, item, { waitingOnUserId: to.firmId ? firmKey(to.firmId) : to.userId });

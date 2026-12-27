@@ -71,10 +71,15 @@ export const BACK_LABEL_KEYS = [
     'parentLabels.erpAssets',
     'parentLabels.erpClose',
     'parentLabels.erpFinancialStatements',
+    'parentLabels.erpFilings',
+    'parentLabels.erpPayments',
+    'parentLabels.erpCash',
     'parentLabels.crmMarketing',
     'parentLabels.erpEmployment',
     // P23: payroll, the parent of one pay run.
     'parentLabels.erpPayroll',
+    'parentLabels.erpDeclarations',
+    'parentLabels.erpBenefits',
     'parentLabels.externalTools',
     'parentLabels.framework',
     'parentLabels.integrations',
@@ -260,6 +265,7 @@ const PARENT_MAP: Record<string, CanonicalParent> = {
     // admin console's AI section (U25), so Back returns there.
     '/admin/agent-builder': { href: '/admin/ai-features', labelKey: 'parentLabels.aiFeatures' },
     '/admin/modules': { href: '/admin', labelKey: 'sections.admin' },
+    '/admin/notes-vault': { href: '/admin', labelKey: 'sections.admin' },
     '/admin/integrations': { href: '/admin', labelKey: 'sections.admin' },
     '/admin/integrations/sharepoint-health': { href: '/admin/integrations', labelKey: 'parentLabels.integrations' },
     '/admin/integrations/[connectionId]': { href: '/admin/integrations', labelKey: 'parentLabels.integrations' },
@@ -441,6 +447,12 @@ const PARENT_MAP: Record<string, CanonicalParent> = {
     '/erp/hr/[employmentId]': { href: '/erp/hr', labelKey: 'parentLabels.erpEmployment' },
     // P23: one pay run is opened from payroll.
     '/erp/hr/payroll/[runId]': { href: '/erp/hr/payroll', labelKey: 'parentLabels.erpPayroll' },
+    // P24: declarations are reached from payroll; what belongs to sick notes from their list.
+    '/erp/hr/declarations': { href: '/erp/hr/payroll', labelKey: 'parentLabels.erpPayroll' },
+    '/erp/hr/declarations/[declarationId]': { href: '/erp/hr/declarations', labelKey: 'parentLabels.erpDeclarations' },
+    '/erp/hr/declarations/month': { href: '/erp/hr/declarations', labelKey: 'parentLabels.erpDeclarations' },
+    '/erp/hr/benefits/[documentId]': { href: '/erp/hr/benefits', labelKey: 'parentLabels.erpBenefits' },
+    '/erp/hr/benefits/mandates': { href: '/erp/hr/benefits', labelKey: 'parentLabels.erpBenefits' },
     // P09.1b: marketing is reached from the CRM home, a list from marketing.
     '/crm/marketing': { href: '/crm', labelKey: 'parentLabels.crmHome' },
     '/crm/marketing/lists/[listId]': { href: '/crm/marketing', labelKey: 'parentLabels.crmMarketing' },
@@ -458,6 +470,16 @@ const PARENT_MAP: Record<string, CanonicalParent> = {
     '/erp/assets/[assetId]': { href: '/erp/assets', labelKey: 'parentLabels.erpAssets' },
     '/erp/close/[runId]': { href: '/erp/close', labelKey: 'parentLabels.erpClose' },
     '/erp/financial-statements/[setId]': { href: '/erp/financial-statements', labelKey: 'parentLabels.erpFinancialStatements' },
+    '/erp/filings/packets/[packetId]': { href: '/erp/filings', labelKey: 'parentLabels.erpFilings' },
+    '/erp/filings/saft': { href: '/erp/filings', labelKey: 'parentLabels.erpFilings' },
+    '/erp/filings/corporate-tax': { href: '/erp/filings', labelKey: 'parentLabels.erpFilings' },
+    '/erp/payments/[batchId]': { href: '/erp/payments', labelKey: 'parentLabels.erpPayments' },
+    '/erp/payments/amounts': { href: '/erp/payments', labelKey: 'parentLabels.erpPayments' },
+    '/erp/payments/limits': { href: '/erp/payments', labelKey: 'parentLabels.erpPayments' },
+    '/erp/payments/payees': { href: '/erp/payments', labelKey: 'parentLabels.erpPayments' },
+    '/erp/cash/boxes': { href: '/erp/cash', labelKey: 'parentLabels.erpCash' },
+    '/erp/cash/counts': { href: '/erp/cash', labelKey: 'parentLabels.erpCash' },
+    '/erp/cash/vouchers': { href: '/erp/cash', labelKey: 'parentLabels.erpCash' },
 
     // Frameworks — a subpage of Internal Audit (frameworks are the
     // standards an audit is conducted against; not a top-level section).

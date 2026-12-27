@@ -20,7 +20,8 @@
  *   scope, never group-mapped).
  *
  *   BEHAVIOUR — every membership-role writer refuses it, and a membership that
- *   holds it is never moved into a product role (members page, campaign).
+ *   holds it is never moved into a product role (members page, campaign, Entra
+ *   group mapping).
  */
 import { strictMock } from '../helpers/strict-mock';
 
@@ -32,7 +33,13 @@ jest.mock('@/lib/audit', () =>
         appendAuditEntryOrQueue: jest.fn().mockResolvedValue({ recorded: 'chain', auditId: 'a' }),
     }),
 );
+jest.mock('@/lib/edition/tenant-edition', () => ({
+    ...jest.requireActual('@/lib/edition/tenant-edition'),
+    tenantEditionAdmitsRole: async () => true,
+}));
 const prismaMock = {
+    // The redeemer's own account, asked for before any claim.
+    user: { findUnique: jest.fn(async () => ({ id: 'u-1' })) },
     tenantInvite: { updateMany: jest.fn(), findUnique: jest.fn(), findMany: jest.fn() },
     $transaction: jest.fn(),
 };
@@ -62,6 +69,7 @@ import { getPermissionsForRole } from '@/lib/permissions';
 import { SCIM_ASSIGNABLE_ROLES, SCIM_GROUP_ASSIGNABLE_ROLES, isScimStatusProtectedRole } from '@/lib/scim/roles';
 import { resolveScimRole } from '@/app-layer/usecases/scim-users';
 import { ENTRA_MAPPABLE_ROLES, EntraGroupMappingCreateSchema } from '@/app-layer/schemas/entra-group-mapping.schemas';
+import { syncEntraMembershipRole } from '@/lib/auth/entra-group-sync';
 import { NEVER_GROUP_MAPPED_ROLES, resolveRoleFromGroups } from '@/lib/auth/entra-role-mapping';
 import { TRANSFER_RECIPIENT_MEMBERSHIP_ROLES } from '@/lib/agentic/ownership-transfer';
 import { UpsertSsoConfigInput } from '@/app-layer/schemas/sso-config.schemas';
@@ -91,6 +99,7 @@ const NAMING_FILES: Readonly<Record<string, string>> = {
     'src/lib/auth/sign-in-destinations.ts': 'workspaceHome: its front door is its namespace',
     'src/lib/edition/roles.ts': 'AUDIT_EDITION_TENANT_ROLES: an audit firm’s workspace still holds it (Infleqt Audit 1c); reads only',
     'src/app-layer/usecases/tenant-admin.ts': 'updateTenantMemberRole refuses a change OUT of it',
+    'src/app-layer/usecases/erp/cash-boxes.ts': 'a cash box custodian is never one: assertCustodian refuses it (P21); reads only',
     'src/app-layer/usecases/tenant-invites.ts': 'THE writer: an External auditor invitation, redeemed only with its grant',
     'src/app/api/t/[tenantSlug]/admin/_lib/create-invite-handler.ts': 'the invite email’s role label',
     'src/lib/email/invite-email.ts': 'the invite email’s worded roles',
@@ -281,6 +290,22 @@ describe('BEHAVIOUR — every writer refuses it', () => {
             ] as never,
         );
         expect(JSON.stringify(r)).not.toContain('"EXTERNAL_AUDITOR"');
+    });
+
+    it('Entra: a mapping never moves a membership that holds it into a product role', async () => {
+        const update = jest.fn();
+        const result = await syncEntraMembershipRole(
+            { userId: 'u1', tenantId: 't1', aadGroups: ['g-r'] },
+            {
+                db: {
+                    tenantIdentityProvider: { findFirst: async () => null },
+                    tenantEntraGroupMapping: { findMany: async () => [{ aadGroupId: 'g-r', role: 'READER', priority: 0 }] },
+                    tenantMembership: { findFirst: async () => ({ id: 'm1', role: 'EXTERNAL_AUDITOR' }), update },
+                },
+            },
+        );
+        expect(result).toEqual({ effectiveRole: 'EXTERNAL_AUDITOR', changed: false, gateDenied: false });
+        expect(update).not.toHaveBeenCalled();
     });
 
     it('SSO JIT: the default role cannot be it', () => {

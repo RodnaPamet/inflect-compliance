@@ -1,5 +1,5 @@
 /**
- * TWO FILES WRITE AN EVIDENCE REQUEST (#6038; Infleqt Audit 3b, #6237).
+ * WHO WRITES AN EVIDENCE REQUEST (#6038; Infleqt Audit 3b, #6237).
  *
  * `src/app-layer/usecases/audit-evidence-requests.ts` writes
  * `AuditEvidenceRequest`, its requester and requestee tables, its evidence
@@ -9,7 +9,9 @@
  * company's items (`AuditEvidenceRequestClientItem`), every act behind the
  * Client's scope. Both ask who may act, move the status by compare-and-set,
  * keep a completed audit's requests read-only and write the audit rows without
- * the encrypted text. A third writer could skip any of those, so any other file
+ * the encrypted text. `src/app-layer/jobs/data-lifecycle.ts` takes the file off an
+ * item past the period the firm set (owner decision 24), only on a finished
+ * request, with the request locked. Another writer could skip any of those, so any other file
  * under `src` that writes one of those tables — through a delegate or raw SQL —
  * fails here.
  */
@@ -22,12 +24,14 @@ const WRITES_EVIDENCE_REQUESTS =
     /\.auditEvidenceRequest(?:Requester|Requestee|Evidence|Sequence|ClientItem)?\.(?:create|createMany|createManyAndReturn|update|updateMany|upsert|delete|deleteMany)\(|\b(?:INSERT\s+INTO|UPDATE|DELETE\s+FROM)\s+"AuditEvidenceRequest(?:Requester|Requestee|Evidence|Sequence|ClientItem)?"/;
 
 const WRITERS = [
+    // The period an audit firm keeps a client's files for: it takes the file off an item, nothing else.
+    'src/app-layer/jobs/data-lifecycle.ts',
     'src/app-layer/usecases/audit-evidence-requests.ts',
     'src/app-layer/usecases/client-evidence-requests.ts',
 ];
 
 describe('who writes an evidence request', () => {
-    it('is the evidence-request usecase and the Client\'s, and nothing else', () => {
+    it('is the evidence-request usecase, the Client\'s and the retention pass, and nothing else', () => {
         const writers = repoFiles({ under: 'src', extensions: ['.ts', '.tsx'] })
             .filter((abs) => WRITES_EVIDENCE_REQUESTS.test(codeOf(readFileSync(abs, 'utf8'))))
             .map(repoRelative)

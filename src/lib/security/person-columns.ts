@@ -110,6 +110,13 @@ export const PERSON_COLUMNS: Readonly<Record<string, readonly string[]>> = {
     ErpEmployeeStatutoryRecord: ['statutoryName', 'personalIdentifier', 'personalIdentifierHash', 'bankIban'],
     // P23: who a salary instruction would pay, and into which account.
     ErpSalaryInstruction: ['instructionPayee', 'instructionIban'],
+    // P21: a payee may be a person (a sole trader, an employee), and what is
+    // written about a payment or a drawer may name one.
+    ErpPayee: ['payeeLegalName', 'payeeAccountNumber', 'payeeAccountHash', 'payeeAccountTail'],
+    ErpPaymentObligation: ['obligationLabel'],
+    ErpPaymentInstruction: ['remittanceText'],
+    ErpCashVoucher: ['voucherMemo'],
+    ErpCashCount: ['countNote'],
     CrmPerson: ['fullName', 'nameKey', 'emailAddress', 'emailHash', 'phoneNumber', 'phoneHash'],
     CrmLead: [
         'companyName',
@@ -319,6 +326,8 @@ export const NOT_PERSON_COLUMNS: Readonly<Record<string, string>> = {
     'StoredFile.fileName': 'An uploaded file name (Islestone module A31a); encrypted at rest.',
     'FileUpload.fileName': 'An uploaded file name (Islestone module A31a); encrypted at rest.',
     'FileRecord.originalName': 'An uploaded file name.',
+    'AuditEvidenceRequestClientItem.deletedFileName': 'The name of an uploaded file deleted since.',
+    'AuditEvidenceRequestTemplate.deletedFileName': 'The name of an uploaded file deleted since.',
     'Nis2ExternalAssessmentFile.originalName': 'An uploaded file name (#6287).',
     'Nis2ExternalAssessmentArchive.originalName': 'An uploaded archive name (#6294).',
 };

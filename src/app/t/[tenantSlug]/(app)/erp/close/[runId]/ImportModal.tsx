@@ -31,6 +31,7 @@ export function ImportModal({
     bookId,
     period,
     source,
+    leaveOut,
     onClose,
     onStale,
     onDone,
@@ -38,13 +39,16 @@ export function ImportModal({
     bookId: string;
     period: ClosePeriod;
     source: ErpExternalCloseSourceCode;
+    /** Accounts the close reads for itself: nobody states a balance for them. */
+    leaveOut: readonly string[];
     onClose: () => void;
     onStale: () => void;
     onDone: () => void;
 }) {
     const t = useTranslations('modules');
     const [commandId] = useState(() => newErpCommandId('close-import'));
-    const { accounts, loading, failed, truncated } = useCloseAccounts(bookId, CLOSE_SOURCE_CONTROL[source]);
+    const { accounts: all, loading, failed, truncated } = useCloseAccounts(bookId, CLOSE_SOURCE_CONTROL[source]);
+    const accounts = all.filter((a) => !leaveOut.includes(a.code));
     const [typed, setTyped] = useState<Readonly<Record<string, string>>>({});
     const [pending, setPending] = useState<Pending[]>([]);
     const [evidence, setEvidence] = useState('');

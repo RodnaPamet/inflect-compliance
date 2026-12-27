@@ -64,10 +64,12 @@ function chain(references: string[]): EvidenceChainWire {
         status: 'COMPLETE',
         now: '2027-03-01T12:00:00.000Z',
         assessed: 2,
-        thresholds: { handoffLinkDays: 14, issueRetryDays: 14, linkRecordDays: 7 },
-        counts: { ATTEMPT_UNRESOLVED: 0, IN_REVIEW_OPEN: references.length, HANDED_OFF_NO_LINK: 0, ISSUING_NO_INVOICE: 0, LINKED_NO_RECORD: 0, REVISION_NOT_RECONCILED: 0 },
+        openOffers: 0,
+        thresholds: { handoffLinkDays: 14, issueRetryDays: 14, linkRecordDays: 7, acceptedOfferDays: 14 },
+        counts: { ATTEMPT_UNRESOLVED: 0, IN_REVIEW_OPEN: references.length, HANDED_OFF_NO_LINK: 0, ISSUING_NO_INVOICE: 0, ACCEPTED_NOT_OFFERED: 0, LINKED_NO_RECORD: 0, REVISION_NOT_RECONCILED: 0 },
         gaps: references.map((ref, i) => ({
             intentId: `intent-${ref}`, quoteNumber: i + 1, quoteReference: ref, revisionNumber: 1, status: 'IN_REVIEW', code: 'IN_REVIEW_OPEN', since: '2027-02-28T12:00:00.000Z', ageDays: 1,
+            quoteId: null, next: 'DECIDE_REVIEW', buyerName: 'Пример Трейд ООД', issuer: 'MANUAL', issuerConnection: null, last: null, lastUnread: false, orderReference: null, mayAct: true,
         })),
     };
 }

@@ -485,6 +485,10 @@ describe('GUARDRAIL: Prisma schema has no unregistered self-referencing models',
             // run; not exportable, RLS-isolated, and a trigger holds both runs
             // to one workspace, book and month.
             'ErpPayRun',
+            // Inflect Business P24 — a correction or a deletion names the
+            // accepted certificate it is about; not exportable, RLS-isolated,
+            // and a trigger holds both to one document of one workspace.
+            'ErpNoiCertificate',
         ]);
 
         // Parse model blocks

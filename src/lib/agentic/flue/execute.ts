@@ -55,6 +55,7 @@ import {
 import { recordAgentKillRefusal } from '@/lib/observability/integration-metrics';
 import { ensureFlueRuntime } from './runtime-start';
 import { openDeclaredRunInput, runMessage } from './run-message';
+import { promptTokensOf } from './prompt-tokens';
 import type { PeerReplyEnvelope } from '../a2a-peer-reply-input';
 import { recordWorkflowContextIntegrityHalt } from '@/lib/observability/metrics';
 import {
@@ -517,7 +518,7 @@ export async function executeFlueRun(
         // under-bill exactly the runs long enough to need it.
         turns.push({
             totalTokens: usage.totalTokens,
-            tokensIn: usage.input,
+            tokensIn: promptTokensOf(usage),
             tokensOut: usage.output,
             durationMs: event.durationMs,
             role: event.taskId ? 'worker' : 'supervisor',

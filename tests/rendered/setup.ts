@@ -14,10 +14,19 @@
 
 import '../setup/jsdom-shims';
 import '@testing-library/jest-dom';
-import { cleanup } from '@testing-library/react';
+import { cleanup, configure } from '@testing-library/react';
 import { toHaveNoViolations } from 'jest-axe';
 
 expect.extend(toHaveNoViolations);
+
+// How long `findBy*` and `waitFor` look before they give up. The library's
+// default is one second, which a busy CI machine passes on a page that loads a
+// part of itself first (merge-queue run 51780968961: two such suites, both
+// green on the pull request and on a quiet machine). It costs a passing test
+// nothing: the wait ends as soon as the element is there. The test's own limit
+// is longer, so a missing element is still reported as that.
+configure({ asyncUtilTimeout: 10_000 });
+jest.setTimeout(30_000);
 
 // R32-task-64 — flag the jsdom project as a React-act environment.
 //

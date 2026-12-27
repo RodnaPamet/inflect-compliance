@@ -26,7 +26,7 @@ import { PayRunClient } from '@/app/t/[tenantSlug]/(app)/erp/hr/payroll/[runId]/
 
 const PATH = '/erp/hr/payroll/runs/run-1';
 const byId = (id: string) => document.getElementById(id);
-const show = () => render(<PayRunClient runId="run-1" viewer={{ bank: false }} initialTab="overview" today="2026-07-31" />);
+const show = () => render(<PayRunClient runId="run-1" viewer={{ bank: false, treasury: false, records: false }} initialTab="overview" today="2026-07-31" />);
 const press = async (id: string) => {
     fireEvent.click(byId(id)!);
     await settle();

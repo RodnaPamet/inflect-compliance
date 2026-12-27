@@ -145,6 +145,17 @@ const NOT_SENSITIVE: Readonly<Record<string, string>> = {
     'ErpBankStatement.contentHash':
         'The hex SHA-256 of a bank statement as received (Inflect Business P20.1), never the content: ' +
         'unique per account, so the same statement again is recognised, and it must be plaintext.',
+    'ErpPaymentBatch.contentHash':
+        'The hex SHA-256 of a payment batch\'s canonical content as submitted (Inflect Business P21.2), never the ' +
+        'content: an identifier. Plaintext because the batch trigger compares it with each approval\'s own by ' +
+        'equality, and release recomputes it to prove that what leaves is what was approved.',
+    'ErpPaymentApproval.contentHash':
+        'The batch\'s content hash a decision was taken against (Inflect Business P21.2): an identifier, never the ' +
+        'content. Plaintext because the approval trigger compares it with the batch\'s own hash by equality.',
+    'ErpPaymentDispatch.contentHash':
+        'The approved batch\'s content hash one release was sent for (Inflect Business P21.3): an identifier, never ' +
+        'the content. Plaintext because the dispatch trigger compares it with the batch\'s own by equality, and a ' +
+        'file is made again only while the batch still hashes to it.',
     'ErpDueReminder.withdrawnReason':
         'A closed code (SETTLED, DISPUTED, AMOUNT_CHANGED), held by a CHECK, naming why a queued due ' +
         'reminder was withdrawn at delivery (Inflect Business P16.H); never free text.',
@@ -176,6 +187,9 @@ const NOT_SENSITIVE: Readonly<Record<string, string>> = {
     'ErpStatementSignature.setContentHash':
         'The content hash of the exact statement set a person signed (Inflect Business P18.3), never the content: ' +
         'the signature trigger compares it with the set\'s own by equality, which an encrypted column could not be.',
+    'ErpFilingPacket.contentHash':
+        'The hex SHA-256 of a filing packet\'s canonical content and files (Inflect Business P19), never the content: ' +
+        'recomputed by every read of a file and compared by equality with the hash a person approved, so it must be plaintext.',
     'ErpAccountingPolicy.contentHash':
         'The hex SHA-256 of an accounting policy revision\'s canonical content (Inflect Business P14.2), ' +
         'never the content: frozen at insert by the policy trigger, and compared by equality when a ' +
@@ -197,6 +211,21 @@ const NOT_SENSITIVE: Readonly<Record<string, string>> = {
         'position class, never a person or a salary. Frozen at insert, and recomputed by equality, so it must be ' +
         'plaintext.',
     'ErpPayRun.timeContentHash': 'SHA-256 of the approved hours the run read, copied from their approval row; a digest, no wage or name.',
+    'ErpInsuredPersonDetail.detailKind':
+        'A closed code, DECLARATION or BENEFIT (Inflect Business P24): which of two kinds of detail the row holds. The ' +
+        'details themselves are `insuredDetails`, encrypted.',
+    'ErpInsuredPersonDetail.detailHash':
+        'A KEYED digest (HMAC) of one person\'s declaration or benefit details (Inflect Business P24), never the ' +
+        'details: compared by equality to tell whether anything changed since a certificate was prepared, so it must be plaintext.',
+    'ErpDeclaration.contentHash':
+        'A KEYED digest (HMAC) of a declaration\'s records and columns (Inflect Business P24): keyed because pay is ' +
+        'guessable from a plain hash. Recomputed and compared by equality at approval and by every attempt, so it must be plaintext.',
+    'ErpDeclarationAttempt.contentHash':
+        'The approved declaration\'s or certificate\'s own keyed digest, copied (Inflect Business P24): which approved ' +
+        'content this attempt files, compared by equality.',
+    'ErpNoiCertificate.contentHash':
+        'A KEYED digest (HMAC) of a certificate\'s fields (Inflect Business P24), never the fields: an approver names it, ' +
+        'and every later step compares it by equality, so it must be plaintext.',
     'CrmQuoteRevision.contentHash':
         'The hex SHA-256 of a quote revision\'s canonical content (Inflect Business P06.1), never the ' +
         'content: an identifier, frozen by the revision trigger. It must be plaintext because every read ' +

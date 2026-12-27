@@ -23,7 +23,8 @@
  *
  * ── WHERE THE ROWS COME FROM ────────────────────────────────────────────────
  *
- * The Claude API reference's model and migration notes, read on 2026-11-15:
+ * The Claude API reference's model and migration notes, read on 2026-11-15, and
+ * for Opus 5.6 and Sonnet 5.6 on 2026-12-26:
  *
  *   thinking 'adaptive'  `thinking: { type: 'adaptive' }` is accepted. Every
  *                        model from the 4.6 generation on.
@@ -39,8 +40,8 @@
  *                        4.5.
  *   fallbacks            `fallbacks: 'default'` under
  *                        `server-side-fallback-2026-07-01` is accepted and
- *                        means something: the Fable 5 family, Opus 5 and 5.5,
- *                        Sonnet 5.5. Haiku 5.5 has no server-side fallback (the
+ *                        means something: the Fable 5 family, Opus 5, 5.5 and
+ *                        5.6, Sonnet 5.5 and 5.6. Haiku 5.5 has no server-side fallback (the
  *                        reference says not to send the parameter); for the
  *                        others the reference does not say the scalar form is
  *                        accepted, so it is not sent. The beta header travels
@@ -81,12 +82,14 @@ export const MODEL_FAMILIES = [
     'claude-fable-5-2',
     'claude-fable-5-1',
     'claude-fable-5',
+    'claude-opus-5-6',
     'claude-opus-5-5',
     'claude-opus-5',
     'claude-opus-4-8',
     'claude-opus-4-7',
     'claude-opus-4-6',
     'claude-opus-4-5',
+    'claude-sonnet-5-6',
     'claude-sonnet-5-5',
     'claude-sonnet-5',
     'claude-sonnet-4-6',
@@ -104,12 +107,14 @@ export const MODEL_CAPABILITIES: Readonly<Record<ModelFamily, ModelCapabilities>
     'claude-fable-5-2': FULL,
     'claude-fable-5-1': FULL,
     'claude-fable-5': FULL,
+    'claude-opus-5-6': FULL,
     'claude-opus-5-5': FULL,
     'claude-opus-5': FULL,
     'claude-opus-4-8': ADAPTIVE_NO_FALLBACKS,
     'claude-opus-4-7': ADAPTIVE_NO_FALLBACKS,
     'claude-opus-4-6': ADAPTIVE_NO_FALLBACKS,
     'claude-opus-4-5': { thinking: 'budget', effort: true, fallbacks: false },
+    'claude-sonnet-5-6': FULL,
     'claude-sonnet-5-5': FULL,
     'claude-sonnet-5': ADAPTIVE_NO_FALLBACKS,
     'claude-sonnet-4-6': ADAPTIVE_NO_FALLBACKS,

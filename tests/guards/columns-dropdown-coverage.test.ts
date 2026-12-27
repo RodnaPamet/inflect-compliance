@@ -94,12 +94,20 @@ const EXEMPTIONS: Record<string, string> = {
         '(a) sub-component — the records one CRM sales figure counts (Inflect Business P11.2), fixed columns per figure; DashboardLayout owns chrome.',
     'erp/bank/accounts/[bankAccountId]/BankAccountTables.tsx':
         '(a) sub-component — the tables of one ERP bank account (Inflect Business P20.3c), fixed columns in the server\'s order; EntityDetailLayout owns chrome.',
+    'erp/payments/[batchId]/LinesPanel.tsx':
+        '(a) sub-component — the payments of one ERP batch (Inflect Business P21.4), fixed columns in the batch\'s order; EntityDetailLayout owns chrome.',
+    'erp/cash/ForecastTables.tsx':
+        '(b) multi-section — the holdings and the days ahead of one currency on the ERP cash forecast (Inflect Business P21.4), fixed columns; hiding one would hide part of the sum the balance is made of.',
     'erp/journals/[journalId]/JournalLinesTable.tsx':
         '(a) sub-component — the lines of one ERP journal (Inflect Business P15.3b), fixed columns in line order; EntityDetailLayout owns chrome.',
     'erp/ledger/accounts/[accountId]/AccountLedgerTable.tsx':
         '(a) sub-component — the posted lines of one ERP account (Inflect Business P15.3b), fixed columns in ledger order with the running balance; EntityDetailLayout owns chrome.',
     'erp/hr/attendance/MonthLinesTable.tsx':
         "(a) sub-component — the lines of one month's payroll preview (Inflect Business P22.3), read whole before approval, fixed columns; EntityListPage owns the page's chrome.",
+    'erp/hr/declarations/[declarationId]/RecordsPanel.tsx':
+        '(a) sub-component — the records of one declaration (Inflect Business P24), fixed columns; EntityDetailLayout owns chrome.',
+    'erp/hr/declarations/month/MonthPeople.tsx':
+        '(a) sub-component — the people of one declared month (Inflect Business P24), fixed columns under the month totals.',
     'erp/assets/BatchSheet.tsx':
         '(a) sub-component — the lines of one depreciation batch (Inflect Business P18), fixed columns; the sheet owns chrome.',
     'erp/assets/[assetId]/AssetSchedule.tsx':

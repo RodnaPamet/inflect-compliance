@@ -1,18 +1,25 @@
 /**
  * CRM's invoice evidence chain (roadmap F5, first and second gates): a read-only look at
- * every finance entry whose invoice is under way or issued, and the places
- * where the record of what happened to it has a gap. Pure and client-safe:
+ * every finance entry whose invoice is under way or issued, and every accepted
+ * quote finance never received, and the places where the record of what
+ * happened to it has a gap. Pure and client-safe:
  * the usecase reads the rows, this module decides, and the finance page's
  * sheet reads the same codes and thresholds.
  *
- * THE POPULATION is every intent whose chain has begun: HANDED_OFF, ISSUING,
- * LINKED and IN_REVIEW. QUEUED and HELD entries are outside it: the chain
- * starts when finance takes an entry (a handoff or a first issue attempt), and
- * until then the finance queue itself is the record. Its size, `assessed`, is
- * COUNTED by the database, never read row by row; a population of zero is
- * NOT_ASSESSED, never "no gaps".
+ * THE POPULATION has two halves, each COUNTED by the database, never read row
+ * by row; both empty is NOT_ASSESSED, never "no gaps":
+ *  - `assessed`: every intent whose chain has begun, HANDED_OFF, ISSUING,
+ *    LINKED and IN_REVIEW. QUEUED and HELD entries are outside it: they were
+ *    sent to finance, and the finance queue itself is their record. That holds
+ *    for an entry held because ERP issued its invoice with other figures too
+ *    (`ERP_FIGURES_DIFFER`): the queue names the reason, and a person decides.
+ *  - `openOffers`: every accepted quote at a TEAM account that has no entry at
+ *    all, on a deal not lost. Left out because somebody ended them: a lost
+ *    deal, and a quote whose only sales order was cancelled. A private
+ *    account's quote is left out because finance may not see it.
  *
- * THE GAPS, a closed list (owner decisions, 2026-12-18 and 2026-12-24):
+ * THE GAPS, a closed list (owner decisions, 2026-12-18, 2026-12-24 and
+ * 2026-12-25):
  *  - HANDED_OFF_NO_LINK: handed off to finance's own books at least
  *    `CRM_EVIDENCE_HANDOFF_LINK_DAYS` (14) days ago, measured from the
  *    HANDED_OFF event, and still no EFFECTIVE invoice reference.
@@ -35,6 +42,16 @@
  *    is when that attempt was last settled: `resolvedAt`, else `answeredAt`,
  *    else `dispatchedAt`; with no attempt read, `issuerLockedAt`. So a
  *    reconciliation made yesterday of an old attempt gives finance its 14 days.
+ *  - ACCEPTED_NOT_OFFERED: a quote accepted at least
+ *    `CRM_EVIDENCE_ACCEPTED_OFFER_DAYS` (14) days ago with no finance entry,
+ *    WHATEVER stopped it: nobody offered it, its order was never opened or
+ *    never confirmed, or its stored content no longer checks out. The clock is
+ *    when the acceptance was RECORDED (the revision's `statusChangedAt`; an
+ *    accepted revision is final), not the day the customer is said to have
+ *    accepted, which may be typed in later. The finance queue's own exclusion
+ *    code chooses the next step shown and never hides the row. A policy change,
+ *    an order opened since, or an account made a team account since does not
+ *    start the clock again.
  *  - REVISION_NOT_RECONCILED (second gate): an entry still in flight
  *    (HANDED_OFF, ISSUING or IN_REVIEW) whose intent, accepted revision and
  *    stored PDFs no longer agree, read now by the finance queue's own
@@ -62,6 +79,11 @@
  *    corrects) or a retraction (a fact naming one it retracts); and, for
  *    those, every observation and fact, judged here by `liveObservations` and
  *    `liveFacts`.
+ *  - `offers`: the accepted quotes of `openOffers` recorded at or before
+ *    now − 14 days, oldest first, capped at `CRM_EVIDENCE_OFFERS_MAX`, each
+ *    with the exclusion the finance queue's offer would answer now. A quote
+ *    leaves the set when it is offered. The database looks past the accepted
+ *    quotes that have an entry; none of them is read.
  *  - `intents`: the entries the attempts, review links and record links name,
  *    for display (number, revision, status).
  *  - `reconcile`: the in-flight entries (HANDED_OFF, ISSUING, IN_REVIEW),
@@ -94,22 +116,27 @@
  * PARTIAL), and the entry's own sheet still shows it for any entry.
  *
  * COMPLETENESS. Each capped read takes one row past its cap.
- *  - Any read cut but `reconcile`: the verdict is INCOMPLETE, names the cut
- *    reads and lists NO entry. A cut read could hide the row that closes a gap
+ *  - Any read cut but `reconcile` and `offers`: the verdict is INCOMPLETE, names
+ *    the cut reads and lists NO entry. A cut read could hide the row that closes a gap
  *    (an observation, a fact) and so invent one, or hide the gap itself.
- *  - Only `reconcile` cut: the verdict is PARTIAL. Its rows feed
+ *  - `reconcile` cut: the verdict is PARTIAL. Its rows feed
  *    REVISION_NOT_RECONCILED alone and never close a gap, so every other code
  *    is whole and is listed, and so are the mismatches found among the entries
  *    that were compared (the oldest, by when they were offered). `reconcileCut`
  *    says how many that was. A PARTIAL verdict with no gaps is never "no gaps".
+ *  - `offers` cut: PARTIAL too. Its rows are ACCEPTED_NOT_OFFERED and nothing
+ *    else, so the oldest are listed and `offersCut` says how many.
  *    Its cap is ten times lower than the others and two full handoffs fill
  *    it, so one status for both would hide every gap of a finance backlog.
  */
 import { effectiveAttemptState, type CrmInvoiceAttemptStateValue } from './accounting/issue';
 import { CRM_INVOICE_DISPATCH_GRACE_MS } from './accounting/issue-policy';
 import {
+    invoiceDimensions,
     liveFacts,
     liveObservations,
+    type CrmInvoiceFactKind,
+    type CrmInvoicePaymentState,
     type InvoiceBalanceObservationFacts,
     type InvoiceStatusFactFacts,
 } from './invoice-status';
@@ -122,6 +149,8 @@ export const CRM_EVIDENCE_HANDOFF_LINK_DAYS = 14;
 export const CRM_EVIDENCE_LINK_RECORD_DAYS = 7;
 /** An issuing entry whose latest attempt made no invoice is a gap this long after that attempt settled, if nobody tried again. */
 export const CRM_EVIDENCE_ISSUE_RETRY_DAYS = 14;
+/** A quote accepted this long ago (as recorded) with no finance entry is a gap. */
+export const CRM_EVIDENCE_ACCEPTED_OFFER_DAYS = 14;
 
 /** The statuses whose chain has begun: the population. */
 export const CRM_EVIDENCE_CHAIN_STATUSES = ['HANDED_OFF', 'ISSUING', 'LINKED', 'IN_REVIEW'] as const;
@@ -138,16 +167,78 @@ export type CrmEvidenceReconcileStatus = (typeof CRM_EVIDENCE_RECONCILE_STATUSES
  */
 export const EVIDENCE_RECONCILE_MAX = 200;
 
-/** The gaps, in the order the sheet groups them. */
+/**
+ * How many accepted quotes with no finance entry are read at once. Each is
+ * re-priced over its decrypted lines, as `EVIDENCE_RECONCILE_MAX` is; past it
+ * the oldest are listed and the verdict is PARTIAL.
+ */
+export const CRM_EVIDENCE_OFFERS_MAX = 200;
+
+/**
+ * The gaps, in the order the sheet groups them: an attempt nobody resolved,
+ * then a missing or undecided invoice reference, then a quote finance never
+ * received, then an invoice with nothing recorded. Overdue follow-up TASKS are
+ * not here: CRM's sales report counts them (`overdue_tasks`, Business P11).
+ */
 export const CRM_EVIDENCE_GAP_CODES = [
     'ATTEMPT_UNRESOLVED',
     'IN_REVIEW_OPEN',
     'HANDED_OFF_NO_LINK',
     'ISSUING_NO_INVOICE',
+    'ACCEPTED_NOT_OFFERED',
     'LINKED_NO_RECORD',
     'REVISION_NOT_RECONCILED',
 ] as const;
 export type CrmEvidenceGapCode = (typeof CRM_EVIDENCE_GAP_CODES)[number];
+
+/** What to do next about a gap: a closed list, each worded by the sheet. */
+export const CRM_EVIDENCE_NEXT_STEPS = [
+    'RECONCILE_ATTEMPT',
+    'DECIDE_REVIEW',
+    'ATTACH_INVOICE',
+    'ISSUE_AGAIN',
+    'RECORD_STANDING',
+    'COMPARE_WITH_QUOTE',
+    'OFFER_TO_FINANCE',
+    'OPEN_ORDER',
+    'CONFIRM_ORDER',
+    'CHECK_QUOTE',
+] as const;
+export type CrmEvidenceNextStep = (typeof CRM_EVIDENCE_NEXT_STEPS)[number];
+
+/** The step an entry's gap waits for; an accepted quote's depends on what stops it. */
+const ENTRY_STEP: Record<Exclude<CrmEvidenceGapCode, 'ACCEPTED_NOT_OFFERED'>, CrmEvidenceNextStep> = {
+    ATTEMPT_UNRESOLVED: 'RECONCILE_ATTEMPT',
+    IN_REVIEW_OPEN: 'DECIDE_REVIEW',
+    HANDED_OFF_NO_LINK: 'ATTACH_INVOICE',
+    ISSUING_NO_INVOICE: 'ISSUE_AGAIN',
+    LINKED_NO_RECORD: 'RECORD_STANDING',
+    REVISION_NOT_RECONCILED: 'COMPARE_WITH_QUOTE',
+};
+
+/** What the finance queue's offer would answer for an accepted quote now; null when it would take it. */
+export type CrmEvidenceOfferExclusion =
+    | 'NOT_ACCEPTED'
+    | 'INTEGRITY'
+    | 'ACCOUNT_PRIVATE'
+    | 'DEAL_LOST'
+    | 'ORDER_REQUIRED'
+    | 'ORDER_NOT_CONFIRMED'
+    | 'ORDER_CANCELLED';
+
+/**
+ * The step each exclusion waits for. Null: not a gap. The database already
+ * left these out; one read between its statements and this answer is dropped.
+ */
+const OFFER_STEP: Record<CrmEvidenceOfferExclusion, CrmEvidenceNextStep | null> = {
+    INTEGRITY: 'CHECK_QUOTE',
+    ORDER_REQUIRED: 'OPEN_ORDER',
+    ORDER_NOT_CONFIRMED: 'CONFIRM_ORDER',
+    NOT_ACCEPTED: null,
+    ACCOUNT_PRIVATE: null,
+    DEAL_LOST: null,
+    ORDER_CANCELLED: null,
+};
 
 /**
  * Production read caps, each on a set of outstanding work, never on history.
@@ -163,6 +254,7 @@ export const CRM_EVIDENCE_CHAIN_READ_CAPS = {
     observations: 20_000,
     facts: 20_000,
     reconcile: EVIDENCE_RECONCILE_MAX,
+    offers: CRM_EVIDENCE_OFFERS_MAX,
 } as const;
 export type CrmEvidenceChainReadName = keyof typeof CRM_EVIDENCE_CHAIN_READ_CAPS;
 export type CrmEvidenceChainCaps = Record<CrmEvidenceChainReadName, number>;
@@ -170,6 +262,11 @@ export type CrmEvidenceChainCaps = Record<CrmEvidenceChainReadName, number>;
 /** The latest a LINKED entry's effective reference may have been recorded and still be a LINKED_NO_RECORD gap now. */
 export function recordLinkCutoff(now: Date): Date {
     return new Date(now.getTime() - CRM_EVIDENCE_LINK_RECORD_DAYS * DAY_MS);
+}
+
+/** The latest an acceptance may have been recorded and still be an ACCEPTED_NOT_OFFERED gap now. */
+export function acceptedOfferCutoff(now: Date): Date {
+    return new Date(now.getTime() - CRM_EVIDENCE_ACCEPTED_OFFER_DAYS * DAY_MS);
 }
 
 export interface EvidenceChainIntentRow {
@@ -218,6 +315,16 @@ export interface EvidenceChainReconcileRow {
     state: 'RECONCILED' | 'NEEDS_REVIEW';
 }
 
+/** An accepted quote with no finance entry, and what the queue's offer would answer for it now. */
+export interface EvidenceChainOfferRow {
+    quoteId: string;
+    quoteNumber: number;
+    revisionNumber: number;
+    /** When the acceptance was recorded. */
+    acceptedAt: Date;
+    exclusion: CrmEvidenceOfferExclusion | null;
+}
+
 /** One read's rows and whether it was cut (it returned more than its cap). */
 export interface EvidenceChainRead<T> {
     rows: readonly T[];
@@ -245,6 +352,10 @@ export interface EvidenceChainInput {
     facts: EvidenceChainRead<InvoiceStatusFactFacts>;
     /** The in-flight entries (HANDED_OFF, ISSUING, IN_REVIEW) and their reconciliation, read now. */
     reconcile: EvidenceChainRead<EvidenceChainReconcileRow>;
+    /** Accepted quotes with no finance entry, counted whatever their age, never capped. */
+    openOffers: number;
+    /** Those recorded at or before now − 14 days, oldest first. */
+    offers: EvidenceChainRead<EvidenceChainOfferRow>;
     /** The entries the attempts, review links and record links name (read by id, so never cut). */
     intents: readonly EvidenceChainIntentRow[];
     /** Grace for an attempt still being sent; the issue policy's by default. */
@@ -252,14 +363,19 @@ export interface EvidenceChainInput {
 }
 
 export interface CrmEvidenceGap {
-    intentId: string;
+    /** The finance entry, or null for an accepted quote that has none. */
+    intentId: string | null;
+    /** The quote to open: exactly when there is no entry. */
+    quoteId: string | null;
     quoteNumber: number;
     revisionNumber: number;
+    /** The entry's status; ACCEPTED, the quote's, when there is no entry. */
     status: string;
     code: CrmEvidenceGapCode;
+    next: CrmEvidenceNextStep;
     /**
      * When the clock started: the handoff, the attempt, the reference recorded
-     * or put to review, or the last attempt settled. For
+     * or put to review, the last attempt settled, or the acceptance recorded. For
      * REVISION_NOT_RECONCILED, the instant of the read.
      */
     since: string;
@@ -272,16 +388,22 @@ export interface CrmEvidenceChainFindings {
     now: string;
     /** Entries in the chain (HANDED_OFF, ISSUING, LINKED, IN_REVIEW), counted. */
     assessed: number;
+    /** Accepted quotes with no finance entry, whatever their age, counted. */
+    openOffers: number;
     gaps: CrmEvidenceGap[];
     counts: Record<CrmEvidenceGapCode, number>;
-    thresholds: { handoffLinkDays: number; issueRetryDays: number; linkRecordDays: number };
+    thresholds: { handoffLinkDays: number; issueRetryDays: number; linkRecordDays: number; acceptedOfferDays: number };
 }
 
 export type CrmEvidenceChainVerdict =
     | { status: 'NOT_ASSESSED'; now: string; reason: 'NO_INTENTS_IN_CHAIN' }
     | { status: 'INCOMPLETE'; now: string; cutReads: CrmEvidenceChainReadName[]; caps: CrmEvidenceChainCaps; gaps: [] }
-    /** Every code whole but REVISION_NOT_RECONCILED: only the oldest `cap` entries under way were compared. */
-    | ({ status: 'PARTIAL'; reconcileCut: { cap: number } } & CrmEvidenceChainFindings)
+    /**
+     * Every code whole but the named ones: REVISION_NOT_RECONCILED compared only
+     * the oldest `reconcileCut.cap` entries under way, and ACCEPTED_NOT_OFFERED
+     * lists only the oldest `offersCut.cap` quotes. At least one is set.
+     */
+    | ({ status: 'PARTIAL'; reconcileCut: { cap: number } | null; offersCut: { cap: number } | null } & CrmEvidenceChainFindings)
     | ({ status: 'COMPLETE' } & CrmEvidenceChainFindings);
 
 function earliest<T>(rows: readonly T[], at: (row: T) => Date): T | null {
@@ -308,6 +430,75 @@ const ATTEMPT_MADE_NO_INVOICE: ReadonlySet<CrmInvoiceAttemptStateValue> = new Se
 
 const IN_CHAIN = new Set<string>(CRM_EVIDENCE_CHAIN_STATUSES);
 
+/** The reads whose cut hides only gaps of their own code (see COMPLETENESS). */
+const OWN_CODE_ONLY: ReadonlySet<CrmEvidenceChainReadName> = new Set(['reconcile', 'offers']);
+
+/** What Inflect last learned from the invoicing side about an entry, and when it learned it. */
+export type CrmEvidenceLastState =
+    /** The latest attempt made no invoice: refused, never sent, or reconciled as not issued. */
+    | { kind: 'ATTEMPT'; state: CrmInvoiceAttemptStateValue; at: string }
+    /** An invoice number was recorded: attached, or waiting in review. */
+    | { kind: 'INVOICE'; issuer: string; reference: string; inReview: boolean; at: string }
+    | { kind: 'BALANCE'; state: Exclude<CrmInvoicePaymentState, 'NOT_OBSERVED'>; at: string }
+    | { kind: 'FACT'; state: CrmInvoiceFactKind; at: string };
+
+export interface EvidenceLastStateInput {
+    now: Date;
+    /** The entry's latest attempt, or null. */
+    attempt: EvidenceChainIssuingRow['latestAttempt'];
+    /** Its references that are EFFECTIVE or IN_REVIEW. */
+    links: ReadonlyArray<{ id: string; state: string; externalIssuer: string; externalReference: string; recordedAt: Date }>;
+    /** Every balance observation and status fact on its EFFECTIVE reference. */
+    observations: readonly InvoiceBalanceObservationFacts[];
+    facts: readonly InvoiceStatusFactFacts[];
+}
+
+/**
+ * The last thing CONFIRMED about an entry's invoice, or null when nothing is.
+ * An attempt still being sent, or whose outcome is unknown, confirms nothing;
+ * one that made an invoice is told by the reference it recorded. The balance
+ * and the facts are the standing's own live ones. Of what is left the latest
+ * recorded stands, and at the same instant the later kind in the list above.
+ */
+export function lastConfirmedState(input: EvidenceLastStateInput): CrmEvidenceLastState | null {
+    const found: CrmEvidenceLastState[] = [];
+    const { attempt } = input;
+    if (attempt && ATTEMPT_MADE_NO_INVOICE.has(attempt.state)) {
+        found.push({ kind: 'ATTEMPT', state: attempt.state, at: attemptSettledAt(attempt).toISOString() });
+    }
+    for (const link of input.links) {
+        found.push({
+            kind: 'INVOICE',
+            issuer: link.externalIssuer,
+            reference: link.externalReference,
+            inReview: link.state === 'IN_REVIEW',
+            at: link.recordedAt.toISOString(),
+        });
+    }
+    const effective = input.links.find((l) => l.state === 'EFFECTIVE');
+    if (effective) {
+        const { payment } = invoiceDimensions({
+            intentStatus: 'LINKED',
+            effectiveLinkId: effective.id,
+            observations: input.observations,
+            facts: input.facts,
+            now: input.now,
+        });
+        if (payment.state !== 'NOT_OBSERVED' && payment.observedAt) {
+            found.push({ kind: 'BALANCE', state: payment.state, at: payment.observedAt.toISOString() });
+        }
+        for (const fact of liveFacts(input.facts, effective.id)) {
+            found.push({ kind: 'FACT', state: fact.factKind, at: fact.recordedAt.toISOString() });
+        }
+    }
+    return found.reduce<CrmEvidenceLastState | null>((last, state) => (last === null || state.at >= last.at ? state : last), null);
+}
+
+/** When an attempt was last settled: reconciled, else answered, else sent. */
+function attemptSettledAt(attempt: NonNullable<EvidenceChainIssuingRow['latestAttempt']>): Date {
+    return attempt.resolvedAt ?? attempt.answeredAt ?? attempt.dispatchedAt;
+}
+
 /** The evidence chain's verdict, from the rows read. */
 export function evidenceChainVerdict(input: EvidenceChainInput): CrmEvidenceChainVerdict {
     const now = input.now;
@@ -322,13 +513,13 @@ export function evidenceChainVerdict(input: EvidenceChainInput): CrmEvidenceChai
         observations: input.observations,
         facts: input.facts,
         reconcile: input.reconcile,
+        offers: input.offers,
     };
     const cutReads = (Object.keys(CRM_EVIDENCE_CHAIN_READ_CAPS) as CrmEvidenceChainReadName[]).filter((r) => reads[r].cut);
-    // A cut `reconcile` alone hides only its own code's gaps (see COMPLETENESS).
-    if (cutReads.some((r) => r !== 'reconcile')) return { status: 'INCOMPLETE', now: nowIso, cutReads, caps: input.caps, gaps: [] };
+    if (cutReads.some((r) => !OWN_CODE_ONLY.has(r))) return { status: 'INCOMPLETE', now: nowIso, cutReads, caps: input.caps, gaps: [] };
 
     const assessed = CRM_EVIDENCE_CHAIN_STATUSES.reduce((sum, s) => sum + (input.counts[s] ?? 0), 0);
-    if (assessed === 0) return { status: 'NOT_ASSESSED', now: nowIso, reason: 'NO_INTENTS_IN_CHAIN' };
+    if (assessed === 0 && input.openOffers === 0) return { status: 'NOT_ASSESSED', now: nowIso, reason: 'NO_INTENTS_IN_CHAIN' };
 
     const graceMs = input.graceMs ?? CRM_INVOICE_DISPATCH_GRACE_MS;
     const intentById = new Map<string, EvidenceChainIntentRow>();
@@ -339,15 +530,22 @@ export function evidenceChainVerdict(input: EvidenceChainInput): CrmEvidenceChai
     };
 
     const gaps: CrmEvidenceGap[] = [];
-    const gap = (intent: EvidenceChainIntentRow, code: CrmEvidenceGapCode, since: Date) => {
+    const clock = (since: Date) => ({
+        since: since.toISOString(),
+        ageDays: Math.max(0, Math.floor((now.getTime() - since.getTime()) / DAY_MS)),
+    });
+    // Issuing is refused while the entry does not match its quote, so that comes first.
+    const mismatched = new Set(input.reconcile.rows.filter((r) => r.state === 'NEEDS_REVIEW').map((r) => r.intent.id));
+    const gap = (intent: EvidenceChainIntentRow, code: Exclude<CrmEvidenceGapCode, 'ACCEPTED_NOT_OFFERED'>, since: Date) => {
         gaps.push({
             intentId: intent.id,
+            quoteId: null,
             quoteNumber: intent.quoteNumber,
             revisionNumber: intent.revisionNumber,
             status: intent.status,
             code,
-            since: since.toISOString(),
-            ageDays: Math.max(0, Math.floor((now.getTime() - since.getTime()) / DAY_MS)),
+            next: code === 'ISSUING_NO_INVOICE' && mismatched.has(intent.id) ? 'COMPARE_WITH_QUOTE' : ENTRY_STEP[code],
+            ...clock(since),
         });
     };
 
@@ -385,12 +583,27 @@ export function evidenceChainVerdict(input: EvidenceChainInput): CrmEvidenceChai
     for (const { intent, latestAttempt } of input.issuing.rows) {
         if (intent.status !== 'ISSUING' || openAttempt.has(intent.id)) continue;
         if (latestAttempt && !ATTEMPT_MADE_NO_INVOICE.has(latestAttempt.state)) continue;
-        const since = latestAttempt
-            ? latestAttempt.resolvedAt ?? latestAttempt.answeredAt ?? latestAttempt.dispatchedAt
-            : intent.issuerLockedAt;
+        const since = latestAttempt ? attemptSettledAt(latestAttempt) : intent.issuerLockedAt;
         if (since && now.getTime() - since.getTime() >= CRM_EVIDENCE_ISSUE_RETRY_DAYS * DAY_MS) {
             gap(intent, 'ISSUING_NO_INVOICE', since);
         }
+    }
+
+    // ACCEPTED_NOT_OFFERED: whatever stops the quote, the queue's own answer names the step.
+    const offerLine = acceptedOfferCutoff(now).getTime();
+    for (const offer of input.offers.rows) {
+        const next = offer.exclusion === null ? 'OFFER_TO_FINANCE' : OFFER_STEP[offer.exclusion];
+        if (next === null || offer.acceptedAt.getTime() > offerLine) continue;
+        gaps.push({
+            intentId: null,
+            quoteId: offer.quoteId,
+            quoteNumber: offer.quoteNumber,
+            revisionNumber: offer.revisionNumber,
+            status: 'ACCEPTED',
+            code: 'ACCEPTED_NOT_OFFERED',
+            next,
+            ...clock(offer.acceptedAt),
+        });
     }
 
     // LINKED_NO_RECORD: once per entry, on its earliest effective reference with nothing live.
@@ -420,26 +633,33 @@ export function evidenceChainVerdict(input: EvidenceChainInput): CrmEvidenceChai
     }
 
     const order = new Map(CRM_EVIDENCE_GAP_CODES.map((c, i) => [c, i]));
+    const idOf = (g: CrmEvidenceGap) => `${g.intentId ?? g.quoteId}`;
     gaps.sort(
         (a, b) =>
             order.get(a.code)! - order.get(b.code)!
             || a.since.localeCompare(b.since)
-            || (a.intentId < b.intentId ? -1 : a.intentId > b.intentId ? 1 : 0),
+            || (idOf(a) < idOf(b) ? -1 : idOf(a) > idOf(b) ? 1 : 0),
     );
     const counts = Object.fromEntries(CRM_EVIDENCE_GAP_CODES.map((c) => [c, 0])) as Record<CrmEvidenceGapCode, number>;
     for (const g of gaps) counts[g.code] += 1;
     const findings: CrmEvidenceChainFindings = {
         now: nowIso,
         assessed,
+        openOffers: input.openOffers,
         gaps,
         counts,
         thresholds: {
             handoffLinkDays: CRM_EVIDENCE_HANDOFF_LINK_DAYS,
             issueRetryDays: CRM_EVIDENCE_ISSUE_RETRY_DAYS,
             linkRecordDays: CRM_EVIDENCE_LINK_RECORD_DAYS,
+            acceptedOfferDays: CRM_EVIDENCE_ACCEPTED_OFFER_DAYS,
         },
     };
-    return input.reconcile.cut
-        ? { status: 'PARTIAL', reconcileCut: { cap: input.caps.reconcile }, ...findings }
-        : { status: 'COMPLETE', ...findings };
+    if (cutReads.length === 0) return { status: 'COMPLETE', ...findings };
+    return {
+        status: 'PARTIAL',
+        reconcileCut: input.reconcile.cut ? { cap: input.caps.reconcile } : null,
+        offersCut: input.offers.cut ? { cap: input.caps.offers } : null,
+        ...findings,
+    };
 }

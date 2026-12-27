@@ -26,7 +26,7 @@ import { PayRunClient } from '@/app/t/[tenantSlug]/(app)/erp/hr/payroll/[runId]/
 
 const PATH = '/erp/hr/payroll/runs/run-1';
 const byId = (id: string) => document.getElementById(id);
-const show = (initialTab: PayRunTab = 'overview', viewer = { bank: true }) =>
+const show = (initialTab: PayRunTab = 'overview', viewer = { bank: true, treasury: false, records: false }) =>
     render(<PayRunClient runId="run-1" viewer={viewer} initialTab={initialTab} today="2026-07-31" />);
 const press = async (id: string) => {
     fireEvent.click(byId(id)!);
@@ -206,8 +206,8 @@ describe('the payment list', () => {
     });
 
     it.each([
-        ['somebody who may not read bank details', { bank: false }, 'APPROVED'],
-        ['a run nobody approved', { bank: true }, 'SUBMITTED'],
+        ['somebody who may not read bank details', { bank: false, treasury: false, records: false }, 'APPROVED'],
+        ['a run nobody approved', { bank: true, treasury: true, records: true }, 'SUBMITTED'],
     ] as const)('is not there for %s', (_, viewer, status) => {
         api.stored.set(PATH, runOf({ status, can: NOTHING_OFFERED }));
         show('payment', viewer);

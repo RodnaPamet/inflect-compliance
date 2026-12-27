@@ -755,6 +755,7 @@ export const PM_PLAN_CHECK_EXEMPT: Readonly<Record<string, string>> = {
     'CommentEmailRepository.findInbound': "Not a list read: one received reply by its unique svix-id or email id (the webhook's repeat check, A38a).",
     'CommentEmailRepository.getInbound': 'Not a list read: one received reply by primary key (the fetch job, A38a).',
     'CommentEmailRepository.processedByDedupeHash': "Not a list read: one received reply by the unique (tenantId, sourceDedupeHash), so one message makes one comment (A38a).",
+    'WorkItemRepository.countOfThoseSeen': "Not a list read: how many of the items one drawing's PDF names are in a project the reader sees, by primary key (A34j).",
     'WorkItemRepository.anythingLeftInProject':
         "Not a list read: one row, whether the project an import made still holds anything once its undo has deleted the import's (A39a, f4).",
     'PageContentRepository.canvasKindOf': "Not a list read: one page by primary key, for its canvas's kind (A34d).",

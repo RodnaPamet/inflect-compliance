@@ -170,6 +170,8 @@ export const RESOLVERS: Readonly<Record<string, Resolver>> = {
         ({ uncaptured: 'the seed workspace holds no CRM grant', fixture: 'CRM quote' }),
     [`${T}/erp/bank/accounts/[bankAccountId]`]: async () =>
         ({ uncaptured: 'the seed workspace holds no ERP grant', fixture: 'ERP bank account' }),
+    [`${T}/erp/payments/[batchId]`]: async () =>
+        ({ uncaptured: 'the seed workspace holds no ERP grant', fixture: 'ERP payment batch' }),
     [`${T}/erp/journals/[journalId]`]: async () =>
         ({ uncaptured: 'the seed workspace holds no ERP grant', fixture: 'ERP journal' }),
     [`${T}/erp/ledger/accounts/[accountId]`]: async () =>
@@ -180,6 +182,8 @@ export const RESOLVERS: Readonly<Record<string, Resolver>> = {
         ({ uncaptured: 'the seed workspace holds no ERP grant', fixture: 'ERP fixed asset' }),
     [`${T}/erp/close/[runId]`]: async () =>
         ({ uncaptured: 'the seed workspace holds no ERP grant', fixture: 'ERP close run' }),
+    [`${T}/erp/filings/packets/[packetId]`]: async () =>
+        ({ uncaptured: 'the seed workspace holds no ERP grant', fixture: 'ERP filing packet' }),
     [`${T}/erp/financial-statements/[setId]`]: async () =>
         ({ uncaptured: 'the seed workspace holds no ERP grant', fixture: 'ERP statement set' }),
     [`${T}/crm/marketing/lists/[listId]`]: async () =>
@@ -190,6 +194,10 @@ export const RESOLVERS: Readonly<Record<string, Resolver>> = {
         ({ uncaptured: 'the seed workspace holds no ERP grant', fixture: 'ERP employment' }),
     [`${T}/erp/hr/payroll/[runId]`]: async () =>
         ({ uncaptured: 'the seed workspace holds no ERP grant', fixture: 'ERP pay run' }),
+    [`${T}/erp/hr/declarations/[declarationId]`]: async () =>
+        ({ uncaptured: 'the seed workspace holds no ERP grant', fixture: 'ERP payroll declaration' }),
+    [`${T}/erp/hr/benefits/[documentId]`]: async () =>
+        ({ uncaptured: 'the seed workspace holds no ERP grant', fixture: 'ERP sickness document' }),
     // A customer's booking link (P08.3d): its token is stored hashed, and a
     // link opens only in a workspace that holds CRM.
     ['/crm-booking/[token]']: async () =>

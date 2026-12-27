@@ -312,6 +312,11 @@ const RICH_TEXT_COVERAGE: Readonly<
     ErpTaxFilerProfile: { usecases: ['src/app-layer/usecases/erp/tax-rules.ts'], sanitizer: 'sanitizePlainText' },
     // P17 — why the ledger and the return differ, in the signer's own words.
     ErpTaxBridgeSignoff: { usecases: ['src/app-layer/usecases/erp/tax-packages.ts'], sanitizer: 'sanitizePlainText' },
+    // P19 — a tax adjustment's explanation, and the names, addresses and accounts a
+    // SAF-T file carries, each value sanitised before it is checked and stored.
+    ErpCitEntry: { usecases: ['src/app-layer/usecases/erp/cit/entries.ts'], sanitizer: 'sanitizePlainText' },
+    ErpSaftProfile: { usecases: ['src/app-layer/usecases/erp/saft/profile.ts'], sanitizer: 'sanitizePlainText' },
+    ErpSaftParty: { usecases: ['src/app-layer/usecases/erp/saft/profile.ts'], sanitizer: 'sanitizePlainText' },
     // P06.3a — a presentation's recipient and note go through `quoteText` too.
     CrmQuotePresentation: { usecases: ['src/app-layer/usecases/crm/quote-values.ts'], sanitizer: 'sanitizePlainText' },
     // P06.3b — a finance queue step's note goes through `quoteText` too.
@@ -357,6 +362,22 @@ const RICH_TEXT_COVERAGE: Readonly<
     // notes on a run.
     ErpPayComponent: { usecases: ['src/app-layer/usecases/erp/hr/payroll/components.ts'], sanitizer: 'sanitizePlainText' },
     ErpPayRun: { usecases: ['src/app-layer/usecases/erp/hr/payroll/runs.ts'], sanitizer: 'sanitizePlainText' },
+    // P24 — what a payroll specialist typed: a name as the register spells it,
+    // what a reviewer found about a month in doubt, and a benefit's address and
+    // a sick note's particulars, both through `requireText` in benefits/gate.ts.
+    ErpInsuredPersonDetail: { usecases: ['src/app-layer/usecases/erp/hr/declarations/details.ts', 'src/app-layer/usecases/erp/hr/benefits/gate.ts'], sanitizer: 'sanitizePlainText' },
+    ErpDeclarationDispute: { usecases: ['src/app-layer/usecases/erp/hr/declarations/disputes.ts'], sanitizer: 'sanitizePlainText' },
+    ErpSickDocument: { usecases: ['src/app-layer/usecases/erp/hr/benefits/gate.ts'], sanitizer: 'sanitizePlainText' },
+    // P21 — who is paid, what for and what a drawer's keeper wrote: each value a
+    // person typed goes through sanitizePlainText in its one writer, before it is
+    // checked. An account number is reduced to capitals and digits after that.
+    ErpPayee: { usecases: ['src/app-layer/usecases/erp/payment-payees.ts'], sanitizer: 'sanitizePlainText' },
+    ErpPaymentObligation: { usecases: ['src/app-layer/usecases/erp/payment-obligations.ts'], sanitizer: 'sanitizePlainText' },
+    ErpPaymentInstruction: { usecases: ['src/app-layer/usecases/erp/payment-batches.ts'], sanitizer: 'sanitizePlainText' },
+    // A voucher's memo and references and a count's note go through `cashText`
+    // in cash-boxes.ts, the one helper cash-vouchers.ts and cash-counts.ts use.
+    ErpCashVoucher: { usecases: ['src/app-layer/usecases/erp/cash-boxes.ts'], sanitizer: 'sanitizePlainText' },
+    ErpCashCount: { usecases: ['src/app-layer/usecases/erp/cash-boxes.ts'], sanitizer: 'sanitizePlainText' },
     // `EvidenceReview.comment` is the reviewer's rationale — including the
     // MANDATORY rejection reason. It is decrypted by the evidence UI, the owner
     // notification, the audit trail, PDF export and the audit-pack share link,
@@ -428,6 +449,10 @@ const NON_RICH_TEXT_MODELS: Readonly<Record<string, string>> = {
         'contentJson is a copy of PageContent\'s, taken by the same store path (storePageContent, held to one caller by ' +
         'pm-page-version-write-seam) from the projection it has just validated; no usecase writes text into it, and a ' +
         'restore validates it against the page schema again (Islestone module A27a).',
+    ErpFilingPacketPart:
+        'filingPartBase64 is one piece of the exact bytes of a tax filing as the server built it (Inflect Business P19), ' +
+        'whose SHA-256 the packet names. Nobody supplies it, and a sanitiser would change the bytes that were approved. ' +
+        'It is served only as a file download, never as markup.',
     ErpBankFeedConnection:
         'The token a bank feed\'s consent gave (Inflect Business P20.1b): an opaque provider credential no ' +
         'person types and no screen shows, never free text.',
@@ -445,6 +470,17 @@ const NON_RICH_TEXT_MODELS: Readonly<Record<string, string>> = {
     ErpSalaryInstruction:
         'instructionPayee and instructionIban are copied from the ErpEmployeeStatutoryRecord, sanitised when it was ' +
         'saved, and instructionAmount is the engine\'s own figure (Inflect Business P23).',
+    ErpDeclarationRecord:
+        'recordPayload is one declaration 1 record as the engine worked it out (Inflect Business P24): codes, dates, ' +
+        'days and amounts, with the name and identifier sanitised when they were saved. A change here would break the keyed hash an approver named.',
+    ErpDeclarationColumn:
+        'columnPayload is one declaration 6 column\'s amounts, worked out by the engine (Inflect Business P24). No text.',
+    ErpDeclarationProtocol:
+        'protocolBase64 is the exact bytes an authority returned (Inflect Business P24), kept with their SHA-256; a ' +
+        'sanitiser would destroy the evidence. It is served only as a file download, never as markup.',
+    ErpNoiCertificate:
+        'certificatePayload is built from the saved details, document and payroll records, each sanitised when it was ' +
+        'recorded (Inflect Business P24). A change here would break the keyed hash an approver named.',
     CrmImportRow:
         'stagedCells is a CSV row exactly as received (Inflect Business P03.3), a JSON array of strings ' +
         'kept so the row can be planned again and sent back in the reject list. Sanitising it would change ' +

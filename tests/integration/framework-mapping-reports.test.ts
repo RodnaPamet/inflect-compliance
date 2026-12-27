@@ -30,11 +30,12 @@ import { DB_AVAILABLE } from './db-helper';
 import { prismaTestClient, resetDatabase } from '../helpers/db';
 import { makeRequestContext } from '../helpers/make-context';
 import { deleteAuditRowsForTenants } from '../helpers/audit-cleanup';
+import { perRequirementEdgeLoader } from '../helpers/per-requirement-edge-loader';
 import { hashForLookup } from '@/lib/security/encryption';
 import { compareFrameworks, traceRequirement } from '@/app-layer/usecases/framework';
 import { NIS2_FAMILY_URN } from '@/app-layer/domain/mapping-report-alignment';
 import { DEFAULT_MAX_DEPTH, resolveMappingBatch } from '@/app-layer/services/mapping-resolution';
-import { createDbEdgeLoader, preloadMappingEdges } from '@/app-layer/usecases/gap-analysis';
+import { preloadMappingEdges } from '@/app-layer/usecases/gap-analysis';
 import { RequirementMappingRepository } from '@/app-layer/repositories/RequirementMappingRepository';
 import { runInGlobalContext } from '@/lib/db-context';
 import { MAPPING_WALK_MAX_DEPTH } from '@/lib/mapping-report-bounds';
@@ -346,7 +347,6 @@ describeFn('the framework page\u2019s mapping reports', () => {
 
         it('makes the same number of mapping reads for 10 requirements as for 100', async () => {
             const batch = jest.spyOn(RequirementMappingRepository, 'findBySourceRequirements');
-            const perNode = jest.spyOn(RequirementMappingRepository, 'findBySourceRequirement');
             try {
                 const narrow = await compareFrameworks(ctxFor(TA), NARROW, WIDE[2]);
                 const readsAt10 = batch.mock.calls.length;
@@ -356,10 +356,8 @@ describeFn('the framework page\u2019s mapping reports', () => {
                 expect(wide.summary.covered).toBe(100);
                 expect(batch.mock.calls.length).toBe(readsAt10);
                 expect(readsAt10).toBeLessThanOrEqual(MAPPING_WALK_MAX_DEPTH + 1);
-                expect(perNode).not.toHaveBeenCalled();
             } finally {
                 batch.mockRestore();
-                perNode.mockRestore();
             }
         });
 
@@ -372,7 +370,7 @@ describeFn('the framework page\u2019s mapping reports', () => {
                 expect(truncated).toBe(false);
                 return [
                     await resolveMappingBatch(queries, loadEdges),
-                    await resolveMappingBatch(queries, createDbEdgeLoader(db)),
+                    await resolveMappingBatch(queries, perRequirementEdgeLoader(db)),
                 ];
             });
             expect(preloaded).toEqual(perNode);

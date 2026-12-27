@@ -492,6 +492,21 @@ const CODES_THROUGH_A_VALUE: Readonly<Record<string, { sites: number; codes: rea
         codes: ['ERP_BANK_FEED_PAUSED', 'ERP_BANK_FEED_RESUMED', 'ERP_BANK_FEED_REVOKED', 'ERP_BANK_FEED_GAP_ACCEPTED', 'ERP_BANK_FEED_ROLLED_BACK'],
         why: 'each change to a feed names its audit action to the one locked writer (Inflect Business P20.1b)',
     },
+    'src/app-layer/usecases/erp/cash-boxes.ts': {
+        sites: 1,
+        codes: ['ERP_CASH_BOX_CUSTODIAN_CHANGED', 'ERP_CASH_BOX_CLOSED'],
+        why: 'each change to a cash box names its audit action to the one locked writer (Inflect Business P21.1)',
+    },
+    'src/app-layer/usecases/erp/payment-notices.ts': {
+        sites: 1,
+        codes: ['ERP_PAYMENT_HELD', 'ERP_PAYMENT_ACCEPTED', 'ERP_PAYMENT_REJECTED'],
+        why: 'a notice moves a payment to one of three states and the action names the state (noticeDecision, Inflect Business P21.3)',
+    },
+    'src/app-layer/usecases/erp/payment-settlement.ts': {
+        sites: 1,
+        codes: ['ERP_PAYMENT_UNSETTLED', 'ERP_PAYMENT_RETURNED', 'ERP_PAYMENT_SETTLED'],
+        why: 'the FOLLOWS table names the action for each way a payment follows its bank match (Inflect Business P21.3)',
+    },
     'src/app-layer/usecases/crm/pipelines.ts': {
         sites: 1,
         codes: ['CRM_STAGE_ADDED', 'CRM_STAGE_RENAMED', 'CRM_STAGES_REORDERED', 'CRM_STAGE_RETIRED'],
@@ -520,6 +535,74 @@ const CODES_THROUGH_A_VALUE: Readonly<Record<string, { sites: number; codes: rea
         codes: ['POLICY_DRAFT_UPDATED', 'POLICY_PUBLISHED', 'POLICY_VERSION_CREATED', 'POLICY_REVERTED', 'POLICY_ARCHIVED'],
         why: 'buildAction(<prefix>, <operation>); the policy adapter is the one config',
     },
+    'src/app-layer/usecases/erp/hr/benefits/certificates.ts': {
+        sites: 2,
+        codes: [
+            'ERP_NOI_CERTIFICATE_PREPARED',
+            'ERP_NOI_CERTIFICATE_SUBMITTED',
+            'ERP_NOI_CERTIFICATE_APPROVED',
+            'ERP_NOI_CERTIFICATE_DISCARDED',
+            'ERP_NOI_CERTIFICATE_READ',
+            'ERP_NOI_CERTIFICATE_SHEET_EXPORTED',
+        ],
+        why: 'the one step writer of a certificate, and its two whole reads (P24.2)',
+    },
+    'src/app-layer/usecases/erp/hr/benefits/documents.ts': {
+        sites: 1,
+        codes: [
+            'ERP_BENEFIT_DOCUMENT_RECORDED',
+            'ERP_BENEFIT_DOCUMENT_CHANGED',
+            'ERP_BENEFIT_DOCUMENT_HELD',
+            'ERP_BENEFIT_DOCUMENT_RELEASED',
+            'ERP_BENEFIT_DOCUMENT_WITHDRAWN',
+        ],
+        why: 'each change to a benefit document names its audit action to the one locked writer (P24.2)',
+    },
+    'src/app-layer/usecases/erp/hr/benefits/mandates.ts': {
+        sites: 1,
+        codes: [
+            'ERP_NOI_MANDATE_ACTIVATED',
+            'ERP_NOI_MANDATE_REVOKED',
+        ],
+        why: 'a mandate activated or revoked by the one locked writer (P24.2)',
+    },
+    'src/app-layer/usecases/erp/hr/declarations/attempt-support.ts': {
+        sites: 1,
+        codes: [
+            'ERP_DECLARATION_ATTEMPT_PREPARED',
+            'ERP_DECLARATION_ATTEMPT_HANDED_OFF',
+            'ERP_DECLARATION_ATTEMPT_SIGNING_REFUSED',
+            'ERP_DECLARATION_ATTEMPT_UNCERTAIN',
+            'ERP_DECLARATION_ATTEMPT_RECEIPT',
+            'ERP_DECLARATION_ATTEMPT_RECEIPT_WITHDRAWN',
+            'ERP_DECLARATION_ATTEMPT_ACCEPTED',
+            'ERP_DECLARATION_ATTEMPT_PARTLY_ACCEPTED',
+            'ERP_DECLARATION_ATTEMPT_REJECTED',
+            'ERP_DECLARATION_ATTEMPT_NOT_SENT',
+            'ERP_DECLARATION_ATTEMPT_OWNER_CHANGED',
+        ],
+        why: 'ERP_DECLARATION_ATTEMPT_<kind>, the one step writer of a payroll filing (P24.1)',
+    },
+    'src/app-layer/usecases/erp/hr/declarations/declarations.ts': {
+        sites: 1,
+        codes: [
+            'ERP_DECLARATION_PREPARED',
+            'ERP_DECLARATION_SUBMITTED',
+            'ERP_DECLARATION_APPROVED',
+            'ERP_DECLARATION_DISCARDED',
+        ],
+        why: 'ERP_DECLARATION_<verb>, the steps of a payroll declaration (P24.1)',
+    },
+    'src/app-layer/usecases/erp/hr/declarations/views.ts': {
+        sites: 1,
+        codes: [
+            'ERP_DECLARATION_READ',
+            'ERP_DECLARATION_RECORD_READ',
+            'ERP_DECLARATION_MONTH_READ',
+            'ERP_DECLARATION_SHEET_EXPORTED',
+        ],
+        why: 'the read event, upper-cased: each read of declared figures goes on record (P24.1)',
+    },
     'src/app-layer/usecases/erp/assets/depreciation.ts': {
         sites: 1,
         codes: ['ERP_DEPRECIATION_POSTED', 'ERP_DEPRECIATION_DISCARDED'],
@@ -529,6 +612,25 @@ const CODES_THROUGH_A_VALUE: Readonly<Record<string, { sites: number; codes: rea
         sites: 1,
         codes: ['ERP_ASSET_CHANGE_APPROVED', 'ERP_ASSET_CHANGE_REJECTED', 'ERP_ASSET_CHANGE_WITHDRAWN'],
         why: 'the one change writer’s parameter: a change approved, rejected or withdrawn (P18.1)',
+    },
+    'src/app-layer/usecases/erp/filing/attempt-support.ts': {
+        sites: 1,
+        codes: [
+            'ERP_FILING_ATTEMPT_HANDED_OFF',
+            'ERP_FILING_ATTEMPT_SIGNING_REFUSED',
+            'ERP_FILING_ATTEMPT_UNCERTAIN',
+            'ERP_FILING_ATTEMPT_RECEIPT',
+            'ERP_FILING_ATTEMPT_ACCEPTED',
+            'ERP_FILING_ATTEMPT_REJECTED',
+            'ERP_FILING_ATTEMPT_NOT_SENT',
+            'ERP_FILING_ATTEMPT_OWNER_CHANGED',
+        ],
+        why: 'ERP_FILING_ATTEMPT_<kind>, the one step writer of a filing attempt (P19)',
+    },
+    'src/app-layer/usecases/erp/filing/packets.ts': {
+        sites: 1,
+        codes: ['ERP_FILING_PACKET_SUBMITTED', 'ERP_FILING_PACKET_APPROVED'],
+        why: 'the one step writer’s parameter: a filing packet sent for approval or approved (P19)',
     },
     'src/app-layer/usecases/erp/statements/comparatives.ts': {
         sites: 1,

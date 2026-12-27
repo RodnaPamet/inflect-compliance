@@ -508,6 +508,13 @@ const LIST_QUERY_INDEXES: readonly CompositeIndex[] = [
     },
     // ── ERP's payroll (Inflect Business P23) ────────────────────────
     {
+        model: 'ErpSickDocument',
+        fields: ['tenantId', 'bookId', 'documentStatus', 'dueOn'],
+        justification:
+            "usecases/erp/hr/benefits/documents.ts lists a book's sick notes and applications by status, the latest due first "
+            + '(equality on tenantId, bookId and documentStatus, ORDER BY dueOn, a page at a time).',
+    },
+    {
         model: 'ErpPayrollRuleReview',
         fields: ['tenantId', 'bookId', 'rulesetHash', 'reviewedAt'],
         justification:
@@ -1095,10 +1102,30 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
         'usecases/erp/assets/assets.ts reads one asset\'s components (equality on tenantId and assetId, take n), served by the unique [assetId, componentNo].',
     FixedAssetEvent:
         'usecases/erp/assets reads one asset\'s changes (equality on assetId, ORDER BY eventNo, take n) by the unique [assetId, eventNo], and a book\'s undecided or approved ones (equality on tenantId, bookId and eventStatus) by [tenantId, bookId, eventStatus].',
+    FixedAssetSchedule:
+        'usecases/erp/cit/source.ts reads the tax schedules of one book\'s assets above the car limit (equality on tenantId, assetId IN, take n), served by [assetId].',
     ErpDepreciationRun:
         'usecases/erp/assets/depreciation.ts lists one book\'s batches (equality on tenantId and bookId, optional period and status, ORDER BY periodCode, runNo, take + 1), served by the unique [tenantId, bookId, periodCode, runNo].',
     ErpDepreciationLine:
         'usecases/erp/assets reads one batch\'s lines (equality on runId, take + 1) by the unique [runId, componentId, schedulePurpose], and one asset\'s charges (equality on assetId, take + 1) by [assetId].',
+    ErpFilingScope:
+        'usecases/erp/filing/scope.ts and support.ts read one book\'s decisions for one filing (equality on tenantId, bookId and filingService, optional scopeStatus, ORDER BY revision, take n), served by the unique [tenantId, bookId, filingService, revision].',
+    ErpFilingApproverSetting:
+        'usecases/erp/filing/approver.ts reads one book\'s settings (equality on tenantId and bookId, ORDER BY revision, take 20), served by the unique [tenantId, bookId, revision].',
+    ErpCitEntry:
+        'usecases/erp/cit reads one book\'s entries of one tax year (equality on tenantId, bookId and taxYear, optional kind, take n), served by [tenantId, bookId, taxYear, entryKind].',
+    ErpSaftParty:
+        'usecases/erp/saft reads the latest details of a set of partners (equality on tenantId, bookId and partyKind, partyId IN, take n), served by the unique [tenantId, bookId, partyKind, partyId, revision].',
+    ErpSaftMapping:
+        'usecases/erp/saft reads one book\'s mappings of one kind (equality on tenantId, bookId and mappingKind, ORDER BY sourceKey, revision, take n), served by the unique [tenantId, bookId, mappingKind, sourceKey, revision].',
+    ErpFilingPacket:
+        'usecases/erp/filing/packets.ts lists one book\'s packets (equality on tenantId and bookId, optional service, period and status, take n), served by the unique [tenantId, bookId, filingService, periodLabel, revision].',
+    ErpFilingPacketPart:
+        'usecases/erp/filing/packets.ts reads one packet\'s pieces of one file (equality on packetId and partKind, ORDER BY partNo), served by the unique [packetId, partKind, partNo].',
+    ErpFilingAttempt:
+        'usecases/erp/filing/attempts.ts reads one packet\'s or one filing\'s attempts (equality on tenantId and packetId, or filingId, take n), served by [tenantId, packetId] and the unique [tenantId, filingId, attemptNo]; the unresolved list is served by [tenantId, bookId, attemptStatus].',
+    ErpFilingAttemptEvent:
+        'usecases/erp/filing/attempts.ts reads one attempt\'s steps (equality on attemptId, ORDER BY attemptVersion, take n), served by the unique [attemptId, attemptVersion].',
     ErpCloseApproverSetting:
         'usecases/erp/close/approver.ts reads one book\'s settings (equality on tenantId and bookId, ORDER BY revision, take 20), served by the unique [tenantId, bookId, revision].',
     ErpCloseRun:
@@ -1125,6 +1152,43 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
         'usecases/erp/statements/signatures.ts reads one set\'s signatures (equality on tenantId and setId, take 3), served by the unique [setId, signerRole].',
     ErpPublicationPackage:
         'usecases/erp/statements/publication.ts lists one book\'s packages (equality on tenantId and bookId, optional fiscalYear, ORDER BY fiscalYear, packageNo, take 51), served by the unique [tenantId, bookId, fiscalYear, packageNo].',
+    ErpBankMatchTarget:
+        'usecases/erp/payment-obligations.ts looks for a payment of an approved amount made outside any batch: the lines of the ' +
+        'APPROVED matches of the page\'s book, by ledger account and amount, take 500. Reached through the match, served by ' +
+        'ErpBankMatch [tenantId, bookId, matchStatus, createdAt] and then the unique [matchId, position]; the account and the ' +
+        'amount are residual.',
+    ErpPayee:
+        'usecases/erp/payment-payees.ts lists one book\'s payees (equality on tenantId and bookId, optionally payeeStatus, ' +
+        'ORDER BY createdAt DESC, paged), served by [tenantId, bookId, payeeStatus, createdAt]; who shares an account is read by ' +
+        '[tenantId, payeeAccountHash].',
+    ErpPaymentLimit:
+        'usecases/erp/payment-limits.ts lists one book\'s limits (equality on tenantId and bookId, optionally bankAccountId and ' +
+        'limitStatus, paged), served by [tenantId, bankAccountId, limitStatus]: a book keeps a handful per bank account.',
+    ErpPaymentObligation:
+        'usecases/erp/payment-obligations.ts lists one book\'s taxes and salaries to pay (equality on tenantId and bookId, ' +
+        'optionally kind and status, paged), served by [tenantId, bookId, obligationStatus, dueDay].',
+    ErpPaymentBatch:
+        'usecases/erp/payment-batches.ts lists one book\'s batches (equality on tenantId and bookId, optionally batchStatus, ' +
+        'ORDER BY createdAt DESC, paged), served by [tenantId, bookId, batchStatus, createdAt]; a day\'s total reads ' +
+        '[tenantId, bankAccountId, executionDay].',
+    ErpPaymentInstruction:
+        'Read by batch (the unique [batchId, position]), by what it pays (tenantId and openItemId or obligationId IN, served by ' +
+        '[tenantId, openItemId] and [tenantId, obligationId]) and by the match that settled it ([tenantId, settledMatchId]).',
+    ErpPaymentApproval:
+        'usecases/erp/payment-approvals.ts reads one batch\'s decisions (batchId and revision, take 20), served by the unique ' +
+        '[batchId, revision, approverUserId] and [tenantId, batchId].',
+    ErpPaymentNotice:
+        'usecases/erp/payment-notices.ts reads one payment\'s notices (equality on tenantId and instructionId, ORDER BY createdAt ' +
+        'DESC, bounded), served by [tenantId, instructionId, createdAt]; a repeat is found by the unique [tenantId, noticeSource, noticeKey].',
+    ErpCashBox:
+        'usecases/erp/cash-boxes.ts lists one book\'s cash boxes (equality on tenantId and bookId, optionally boxStatus, take ' +
+        '200), served by [tenantId, bookId, boxStatus]: a book keeps at most 50 open ones.',
+    ErpCashVoucher:
+        'usecases/erp/cash-vouchers.ts lists one book\'s vouchers (equality on tenantId and bookId, optionally cashBoxId and ' +
+        'voucherStatus, paged), served by [tenantId, bookId, voucherStatus] and the unique [cashBoxId, voucherNumber].',
+    ErpCashCount:
+        'usecases/erp/cash-counts.ts lists one book\'s counts (equality on tenantId and bookId, optionally cashBoxId and ' +
+        'countStatus, paged), served by [tenantId, cashBoxId, createdAt]: a book keeps at most 50 open boxes.',
     ErpAccountingPolicy:
         'usecases/erp/books.ts reads one book\'s policy revisions (equality on tenantId and bookId, optionally status, ' +
         'ORDER BY revision or effectiveFrom, take 500), served by [tenantId, bookId, status] and the unique [bookId, revision].',
@@ -1190,6 +1254,33 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
     ErpSalaryInstruction:
         'usecases/erp/hr/payroll/instructions.ts reads one run\'s instructions (equality on tenantId and runId, bounded), ' +
         'served by the unique [runId, employmentId].',
+    ErpDeclaration:
+        'usecases/erp/hr/declarations reads one month\'s declarations (equality on tenantId, bookId, kind and periodLabel, ORDER BY sequence) ' +
+        'and lists a book\'s by month, newest first (bounded), served by [tenantId, bookId, periodLabel] and the unique [bookId, declarationKind, periodLabel, sequence].',
+    ErpDeclarationRecord:
+        'usecases/erp/hr/declarations reads the records of one or a bounded set of declarations (equality on declarationId, ORDER BY recordPosition, ' +
+        'bounded), served by the unique [declarationId, recordPosition].',
+    ErpDeclarationColumn:
+        'usecases/erp/hr/declarations reads one declaration\'s columns (equality on declarationId, ORDER BY columnPosition, four at most), ' +
+        'served by the unique [declarationId, columnPosition].',
+    ErpDeclarationLiability:
+        'usecases/erp/hr/declarations/payments.ts reads one declaration\'s liabilities (equality on declarationId, one row per liability), ' +
+        'served by the unique [declarationId, liability].',
+    ErpDeclarationDispute:
+        'usecases/erp/hr/declarations/disputes.ts reads named months\' doubts of one book, and lists a book\'s (bounded), served by ' +
+        '[tenantId, bookId, periodLabel]; a month has at most one open.',
+    ErpDeclarationAttempt:
+        'usecases/erp/hr/declarations reads one declaration\'s or certificate\'s attempts (equality, ORDER BY attemptNo, bounded), served by the ' +
+        'uniques [declarationId, attemptService, attemptNo] and [certificateId, attemptService, attemptNo], and named commands by [tenantId, commandId].',
+    ErpInsuredPersonDetail:
+        'usecases/erp/hr/declarations/details.ts reads named employments\' details (equality on kind, a bounded set of employments), served by ' +
+        'the unique [employmentId, detailKind] and [tenantId, employmentId].',
+    ErpNoiMandate:
+        'usecases/erp/hr/benefits/mandates.ts lists one book\'s mandates and one signer\'s (equality on tenantId and bookId, bounded; a book has a ' +
+        'handful), served by [tenantId, bookId, signerUserId].',
+    ErpNoiCertificate:
+        'usecases/erp/hr/benefits/certificates.ts lists a book\'s certificates, newest first, a page at a time, served by ' +
+        '[tenantId, bookId, certificateStatus], and one document\'s by [tenantId, documentId].',
     // ── The PM module's work configuration (Islestone module A2a) ──
     Team:
         'repositories/pm/TeamRepository.ts lists a workspace\'s teams (equality on tenantId, ORDER BY name, id, take 200), ' +

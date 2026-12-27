@@ -466,6 +466,17 @@ model Tenant {
   erpBankMatches                ErpBankMatch[]
   erpBankMatchMovements         ErpBankMatchMovement[]
   erpBankMatchTargets           ErpBankMatchTarget[]
+  erpPayees                     ErpPayee[]
+  erpPaymentLimits              ErpPaymentLimit[]
+  erpPaymentObligations         ErpPaymentObligation[]
+  erpPaymentBatches             ErpPaymentBatch[]
+  erpPaymentInstructions        ErpPaymentInstruction[]
+  erpPaymentApprovals           ErpPaymentApproval[]
+  erpPaymentDispatches          ErpPaymentDispatch[]
+  erpPaymentNotices             ErpPaymentNotice[]
+  erpCashBoxes                  ErpCashBox[]
+  erpCashVouchers               ErpCashVoucher[]
+  erpCashCounts                 ErpCashCount[]
   erpBankApprovalSetting        ErpBankApprovalSetting?
   erpTaxRulesetReviews          ErpTaxRulesetReview[]
   erpTaxApproverSettings        ErpTaxApproverSetting[]
@@ -486,6 +497,30 @@ model Tenant {
   erpLeaveEntries               ErpLeaveEntry[]
   erpTimeMonths                 ErpTimeMonthApproval[]
   erpTimeMonthLines             ErpTimeMonthLine[]
+  erpInsuredPersonDetails       ErpInsuredPersonDetail[]
+  erpDeclarationEmployerDetails ErpDeclarationEmployerDetail[]
+  erpDeclarations               ErpDeclaration[]
+  erpDeclarationRecords         ErpDeclarationRecord[]
+  erpDeclarationColumns         ErpDeclarationColumn[]
+  erpDeclarationLiabilities     ErpDeclarationLiability[]
+  erpDeclarationDisputes        ErpDeclarationDispute[]
+  erpDeclarationAttempts        ErpDeclarationAttempt[]
+  erpDeclarationAttemptEvents   ErpDeclarationAttemptEvent[]
+  erpDeclarationProtocols       ErpDeclarationProtocol[]
+  erpSickDocuments              ErpSickDocument[]
+  erpNoiMandates                ErpNoiMandate[]
+  erpNoiCertificates            ErpNoiCertificate[]
+  erpFilingScopes               ErpFilingScope[]
+  erpFilingApproverSettings     ErpFilingApproverSetting[]
+  erpCitYears                   ErpCitYear[]
+  erpCitEntries                 ErpCitEntry[]
+  erpSaftProfiles               ErpSaftProfile[]
+  erpSaftParties                ErpSaftParty[]
+  erpSaftMappings               ErpSaftMapping[]
+  erpFilingPackets              ErpFilingPacket[]
+  erpFilingPacketParts          ErpFilingPacketPart[]
+  erpFilingAttempts             ErpFilingAttempt[]
+  erpFilingAttemptEvents        ErpFilingAttemptEvent[]
   erpPayrollRuleReviews         ErpPayrollRuleReview[]
   erpPayrollProfiles            ErpPayrollEmployerProfile[]
   erpPayrollPostingMaps         ErpPayrollPostingMap[]
@@ -2547,6 +2582,12 @@ model TenantSecuritySettings {
   /// nothing while looking configured, and a reader that met an out-of-range
   /// value reads it as 100, never less.
   workpaperReviewSamplePercent               Int       @default(100)
+  /// HOW MANY YEARS AFTER THE UPLOAD THE CLIENT'S FILES ARE DELETED, in a
+  /// client workspace of an audit firm (Infleqt Audit, owner decision 24).
+  /// NULL = no period, and nothing is deleted. A CHECK holds 1..15. Written
+  /// only by `usecases/client-file-retention.ts`, by a partner or manager in
+  /// person, and read only in the audit edition.
+  clientFileRetentionYears                   Int?
   /// AGENT OVERSIGHT SETTINGS (round 15, #4895 / #4900 / #4896–#4898). Five
   /// switches an OWNER sets on Admin → AI features, through
   /// `usecases/agent-oversight-settings.ts` and nothing else.

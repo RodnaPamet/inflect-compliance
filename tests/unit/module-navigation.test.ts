@@ -81,13 +81,15 @@ describe('railGroups', () => {
 
     it('draws the employment entries of the ERP rail only for a person who may open them', () => {
         const hrefs = (keys: string[]) => railGroups(ERP_MANIFEST.navigation, (key) => keys.includes(key)).flatMap((g) => g.items.map((i) => i.href));
-        const books = ['erp', 'erp/accounting', 'erp/ledger', 'erp/journals', 'erp/assets', 'erp/tax', 'erp/close', 'erp/financial-statements'];
+        const books = ['erp', 'erp/ledger', 'erp/journals', 'erp/assets', 'erp/tax', 'erp/close', 'erp/filings', 'erp/financial-statements'];
         expect(hrefs([])).toEqual(books);
         const leaveAndPayslips = ['erp/hr/team', 'erp/hr/payroll/own'];
         expect(hrefs(['erp_hr.team_view'])).toEqual([...books, ...leaveAndPayslips]);
         expect(hrefs(['erp_hr.view', 'erp_hr.team_view'])).toEqual([...books, 'erp/hr', 'erp/hr/attendance', ...leaveAndPayslips]);
         // Payroll is a key held by a person (U20): no employment key opens it.
         expect(hrefs(['erp.payroll_view'])).toEqual([...books, 'erp/hr/payroll']);
+        // So is an illness: the sick notes open with the medical key alone.
+        expect(hrefs(['erp.medical_view'])).toEqual([...books, 'erp/hr/benefits']);
     });
 });
 
@@ -112,7 +114,7 @@ describe('moduleOfPathname', () => {
     it('names the module of a workspace page or API path', () => {
         expect(moduleOfPathname('/t/acme/crm')).toBe('CRM');
         expect(moduleOfPathname('/t/acme/crm/accounts?status=ACTIVE')).toBe('CRM');
-        expect(moduleOfPathname('/api/t/acme/erp/accounting')).toBe('ERP');
+        expect(moduleOfPathname('/api/t/acme/erp/ledger')).toBe('ERP');
     });
 
     it('is null outside a module, including a root that only starts with a module name', () => {
@@ -175,7 +177,7 @@ describe('switcherEntries', () => {
     });
 
     it('never lists a module that is not held, whatever is remembered for it', () => {
-        const entries = switcherEntries('COMPLIANCE', ['CRM'], () => '/erp/accounting');
+        const entries = switcherEntries('COMPLIANCE', ['CRM'], () => '/erp/ledger');
         expect(entries.map((e) => e.id)).toEqual(['GRC', 'CRM']);
     });
 });
@@ -210,7 +212,7 @@ describe('rememberedHref — storage is the browser\'s, so only a page of this m
 
     it.each([
         ['another workspace', '/t/beta/crm/accounts'],
-        ['another module', '/t/acme/erp/accounting'],
+        ['another module', '/t/acme/erp/ledger'],
         ['a product page', '/t/acme/controls'],
         ['an API path', '/api/t/acme/crm/accounts'],
         ['a lookalike root', '/t/acme/crmish'],

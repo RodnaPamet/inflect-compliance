@@ -36,6 +36,8 @@ export function FigureList({
         <div className="space-y-compact">
             <ul className="space-y-compact text-sm" data-testid={`erp-close-figures-${itemCode}`}>
                 {shown.map((f) => {
+                    // A bank statement states its own figure, whatever is still awaited for the accounts beside it.
+                    const stated = sourceStated || f.figure === 'BANK_STATEMENT_BALANCE';
                     const differs = !figureMatches(f);
                     const amounts = f.ledgerMinor === null || f.sourceMinor === null || f.differenceMinor === null ? null : { ledger: f.ledgerMinor, source: f.sourceMinor, difference: f.differenceMinor };
                     return (
@@ -52,12 +54,12 @@ export function FigureList({
                                     </div>
                                     <div>
                                         <dt className="text-xs text-content-muted">{t('erp.close.figures.source')}</dt>
-                                        <dd className="text-content-default">{sourceStated ? closeMoney(amounts.source, f.currency, locale) : '—'}</dd>
+                                        <dd className="text-content-default">{stated ? closeMoney(amounts.source, f.currency, locale) : '—'}</dd>
                                     </div>
                                     <div>
                                         <dt className="text-xs text-content-muted">{t('erp.close.figures.difference')}</dt>
-                                        <dd className={differs && sourceStated ? 'font-medium text-content-error' : 'text-content-default'}>
-                                            {sourceStated ? closeMoney(amounts.difference, f.currency, locale) : '—'}
+                                        <dd className={differs && stated ? 'font-medium text-content-error' : 'text-content-default'}>
+                                            {stated ? closeMoney(amounts.difference, f.currency, locale) : '—'}
                                         </dd>
                                     </div>
                                 </dl>

@@ -9,12 +9,12 @@ import {
     daysBetween,
     expiryRemindersDue,
     filingChannelAllowed,
-    isFilingPeriodFor,
     isVaultReference,
     looksLikeSecret,
     napAuthorityState,
     napToday,
 } from '@/lib/erp/nap-authority';
+import { isFilingPeriodFor } from '@/lib/erp/filing/contract';
 
 describe('НАП authority rules', () => {
     it('allows only the portal handoff for every service while U17 is open', () => {

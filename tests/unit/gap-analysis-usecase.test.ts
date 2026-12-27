@@ -30,12 +30,6 @@ let mockMappingSets: any[] = [];
 
 jest.mock('@/app-layer/repositories/RequirementMappingRepository', () => ({
     RequirementMappingRepository: {
-        findBySourceRequirement: jest.fn(async (_db: any, query: any) => {
-            return mockMappings.filter(m =>
-                m.sourceRequirement.id === query.sourceRequirementId &&
-                (!query.targetFrameworkId || m.targetRequirement.framework.id === query.targetFrameworkId)
-            );
-        }),
         findBySourceRequirements: jest.fn(async (_db: any, query: any) => {
             return mockMappings
                 .filter(m => query.sourceRequirementIds.includes(m.sourceRequirement.id))
@@ -113,7 +107,7 @@ const mockDb = {
 // ─── Import after mocks ─────────────────────────────────────────────
 
 import {
-    createDbEdgeLoader,
+    preloadMappingEdges,
     listAvailableMappingSets,
     getRequirementTraceability,
     getFrameworkPairMappings,
@@ -218,35 +212,28 @@ describe('Gap Analysis Usecase', () => {
         }];
     });
 
-    // ─── createDbEdgeLoader ──────────────────────────────────────
-    describe('createDbEdgeLoader', () => {
-        it('creates a loader that queries persisted mappings', async () => {
-            const loader = createDbEdgeLoader(mockDb);
-            const edges = await loader('req-iso-a51');
-
-            expect(edges).toHaveLength(1);
-            expect(edges[0].source.requirementCode).toBe('A.5.1');
-            expect(edges[0].target.requirementCode).toBe('GV.OC-01');
-            expect(edges[0].strength).toBe('EQUAL');
-        });
-
-        it('returns empty array for unknown source', async () => {
-            const loader = createDbEdgeLoader(mockDb);
-            const edges = await loader('req-nonexistent');
-
-            expect(edges).toHaveLength(0);
-        });
-
-        it('returns all outgoing edges from a source', async () => {
+    // ─── preloadMappingEdges ─────────────────────────────────────
+    describe('preloadMappingEdges', () => {
+        it('serves every outgoing edge of a requirement from memory', async () => {
             // Add a second edge from A.5.1
             mockMappings.push(
                 makePersistedMapping('m5', isoA51, nistGvRm01, 'RELATED', 'Also related'),
             );
 
-            const loader = createDbEdgeLoader(mockDb);
-            const edges = await loader('req-iso-a51');
+            const { loadEdges, truncated } = await preloadMappingEdges(mockDb, ['req-iso-a51']);
+            const edges = await loadEdges('req-iso-a51');
 
-            expect(edges).toHaveLength(2);
+            expect(truncated).toBe(false);
+            expect(edges.map((e) => [e.source.requirementCode, e.target.requirementCode, e.strength])).toEqual([
+                ['A.5.1', 'GV.OC-01', 'EQUAL'],
+                ['A.5.1', 'GV.RM-01', 'RELATED'],
+            ]);
+        });
+
+        it('returns no edges for a requirement the walk never reached', async () => {
+            const { loadEdges } = await preloadMappingEdges(mockDb, ['req-iso-a51']);
+
+            expect(await loadEdges('req-nonexistent')).toEqual([]);
         });
     });
 

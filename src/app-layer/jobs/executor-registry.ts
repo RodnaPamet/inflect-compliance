@@ -532,6 +532,7 @@ executorRegistry.register('data-lifecycle', async (payload) => {
         purgeRetiredAgentMemories,
         finishFileReleases,
         purgeTrustCenterAgentVisitsOlderThan,
+        purgeClientFilesPastPeriod,
         runRetentionSweep,
     } = await import('./data-lifecycle');
 
@@ -579,6 +580,13 @@ executorRegistry.register('data-lifecycle', async (payload) => {
 
     // Signed-agent visit counts past their year (web-bot-auth 3.3).
     const agentVisitPurge = await purgeTrustCenterAgentVisitsOlderThan({
+        tenantId: payload.tenantId,
+        dryRun: payload.dryRun,
+    });
+
+    // An audit client's files past the period its firm set. After the evidence
+    // purge above, which frees the uploads whose Evidence row it removed.
+    const clientFilePurge = await purgeClientFilesPastPeriod({
         tenantId: payload.tenantId,
         dryRun: payload.dryRun,
     });
@@ -679,6 +687,7 @@ executorRegistry.register('data-lifecycle', async (payload) => {
         + legacySnapshotPurge.reduce((s, r) => s + r.scanned, 0)
         + agentMemoryPurge.reduce((s, r) => s + r.scanned, 0)
         + agentVisitPurge.scanned
+        + clientFilePurge.reduce((s, r) => s + r.scanned, 0)
         + retentionResults.reduce((s, r) => s + r.scanned, 0)
         + tenantPurge.length;
     const totalActioned = purgeResults.reduce((s, r) => s + r.purged, 0)
@@ -688,9 +697,10 @@ executorRegistry.register('data-lifecycle', async (payload) => {
         + legacySnapshotPurge.reduce((s, r) => s + r.purged, 0)
         + agentMemoryPurge.reduce((s, r) => s + r.purged, 0)
         + agentVisitPurge.purged
+        + clientFilePurge.reduce((s, r) => s + r.purged, 0)
         + retentionResults.reduce((s, r) => s + r.expired, 0)
         + tenantPurge.reduce((s, r) => s + r.totalRows, 0);
-    const rowsFailed = purgeResults.reduce((s, r) => s + r.failed, evidencePurge.failed);
+    const rowsFailed = [...purgeResults, ...clientFilePurge].reduce((s, r) => s + r.failed, evidencePurge.failed);
 
     return makeResult(
         'data-lifecycle', startedAt, startMs,
@@ -699,7 +709,7 @@ executorRegistry.register('data-lifecycle', async (payload) => {
             webhookEventPurge,
             purgeResults, evidencePurge, identityPurge, legacySnapshotPurge, agentMemoryPurge,
             webhookRulesSealed,
-            agentVisitPurge, retentionResults, tenantPurge, managedAgentsCleanup, codeSandboxes, workIqTokensExpired, workIqToolListsExpired,
+            agentVisitPurge, clientFilePurge, retentionResults, tenantPurge, managedAgentsCleanup, codeSandboxes, workIqTokensExpired, workIqToolListsExpired,
             fileReleases,
             heldKeyRotations,
         },

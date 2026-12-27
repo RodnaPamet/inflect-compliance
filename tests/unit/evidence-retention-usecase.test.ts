@@ -374,6 +374,8 @@ describe('unarchiveEvidence', () => {
             retentionUntil: null,
             retentionPolicy: 'NONE',
             retentionDays: null,
+            // A person's decision, which an audit firm's period for client files keeps.
+            retentionSetBy: 'PERSON',
         });
         const details = (logEvent as jest.Mock).mock.lastCall[2].detailsJson;
         expect(details.clearedExpiredAt).toBe(expiredAt.toISOString());
