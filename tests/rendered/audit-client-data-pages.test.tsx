@@ -101,7 +101,7 @@ function dataset(over: Partial<DatasetDetailView> = {}): DatasetDetailView {
         request: { id: 'r-1', number: 4, title: 'Sales by line' },
         sourceFile: { deletedAt: null, keptYears: null },
         sameAs: null,
-        can: { import: true, readRefusals: true, remove: true, removeLines: false, summariseAgain: false },
+        can: { import: true, readRefusals: true, cancel: false, remove: true, removeLines: false, summariseAgain: false },
         ...over,
     } as DatasetDetailView;
 }
@@ -194,7 +194,7 @@ describe('one import', () => {
     const press = async (el: Element | null) => act(async () => { fireEvent.click(el!); });
 
     it('that runs says how far it is and asks again', () => {
-        expect(draw({ status: 'LOADING', rowsStored: 2, can: { import: true, readRefusals: true, remove: false, removeLines: false, summariseAgain: false } })).toBe(3000);
+        expect(draw({ status: 'LOADING', rowsStored: 2, can: { import: true, readRefusals: true, cancel: false, remove: false, removeLines: false, summariseAgain: false } })).toBe(3000);
         expect(byId('client-data-running')).not.toBeNull();
         expect(screen.getByRole('progressbar').getAttribute('aria-valuenow')).toBe('2');
         expect(byId('client-data-delete')).toBeNull();
@@ -359,7 +359,7 @@ describe('one import', () => {
     });
 
     it('that was refused shows no client cell to somebody who may not read them', () => {
-        draw({ status: 'REFUSED', failureCode: 'HAS_REFUSED_ROWS', refusedRows: 40, can: { import: false, readRefusals: false, remove: false, removeLines: false, summariseAgain: false } });
+        draw({ status: 'REFUSED', failureCode: 'HAS_REFUSED_ROWS', refusedRows: 40, can: { import: false, readRefusals: false, cancel: false, remove: false, removeLines: false, summariseAgain: false } });
         expect(byId('client-data-why')).not.toBeNull();
         expect(byId('client-data-groups')).toBeNull();
         expect(byId('client-data-refusals-download')).toBeNull();
@@ -421,7 +421,7 @@ describe('one import', () => {
     });
 
     it('that was deleted stays as a record without its rows', () => {
-        draw({ status: 'DELETED', deletedAt: '2027-01-06T09:00:00.000Z', deletedBy: { id: 'u-2', name: 'Boris Partner' }, can: { import: true, readRefusals: true, remove: false, removeLines: false, summariseAgain: false } });
+        draw({ status: 'DELETED', deletedAt: '2027-01-06T09:00:00.000Z', deletedBy: { id: 'u-2', name: 'Boris Partner' }, can: { import: true, readRefusals: true, cancel: false, remove: false, removeLines: false, summariseAgain: false } });
         expect(byId('client-data-deleted')?.textContent).toContain('Boris Partner');
         expect(screen.queryByTestId('client-data-rows')).toBeNull();
         expect(byId('client-data-delete')).toBeNull();

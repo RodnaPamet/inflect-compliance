@@ -14,6 +14,8 @@
  */
 import { createHash, randomUUID } from 'crypto';
 import { Role, type Prisma, type PrismaClient } from '@prisma/client';
+jest.mock('@/lib/audit-datasets/quiet-hours', () => jest.requireActual('../helpers/dataset-work').hours);
+jest.mock('@/app-layer/services/upload-disk-room', () => jest.requireActual('../helpers/dataset-work').disk);
 
 import { prismaTestClient } from '../helpers/db';
 import { makeRequestContext } from '../helpers/make-context';
@@ -162,6 +164,7 @@ async function clear() {
         await prisma.fileRecord.deleteMany({ where: { tenantId } });
         await prisma.tenantMembership.deleteMany({ where: { tenantId } });
     }
+    await prisma.notification.deleteMany({ where: { tenantId: { in: TENANTS } } });
     await deleteAuditRowsForTenants(prisma, TENANTS);
     await prisma.tenant.deleteMany({ where: { id: { in: TENANTS } } });
     await prisma.organization.deleteMany({ where: { id: { in: [FIRM, COMPANY] } } });

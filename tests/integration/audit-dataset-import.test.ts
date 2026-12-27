@@ -20,6 +20,8 @@ jest.mock('@/app-layer/jobs/queue', () => ({
         queue.push({ name, payload, jobId: options?.jobId });
     }),
 }));
+jest.mock('@/lib/audit-datasets/quiet-hours', () => jest.requireActual('../helpers/dataset-work').hours);
+jest.mock('@/app-layer/services/upload-disk-room', () => jest.requireActual('../helpers/dataset-work').disk);
 
 import { prismaTestClient } from '../helpers/db';
 import { deleteAuditRowsForTenants } from '../helpers/audit-cleanup';
@@ -41,6 +43,8 @@ import { executorRegistry } from '@/app-layer/jobs/executor-registry';
 import type { RequestContext } from '@/app-layer/types';
 
 const prisma: PrismaClient = prismaTestClient();
+/** In half a minute, less what was spent since. */
+const SOON = expect.closeTo(30_000, -3) as unknown as number;
 jest.setTimeout(120_000);
 
 const RUN = `di${randomUUID().slice(0, 8)}`;
@@ -151,6 +155,7 @@ async function clear() {
         await prisma.fileRecord.deleteMany({ where: { tenantId } });
         await prisma.tenantMembership.deleteMany({ where: { tenantId } });
     }
+    await prisma.notification.deleteMany({ where: { tenantId: { in: TENANTS } } });
     await deleteAuditRowsForTenants(prisma, TENANTS);
     await prisma.tenant.deleteMany({ where: { id: { in: TENANTS } } });
     await prisma.organization.deleteMany({ where: { id: FIRM } });
@@ -482,15 +487,15 @@ describe('what its page needs', () => {
         const as = async (role: Role) => (await getAuditDataset(ctxOf(A, role), dataset.id)).can;
         expect(dataset).toMatchObject({ audit: { id: audits[A] }, request: { id: dataset.requestId, title: 'Sales' }, sameAsId: null });
         expect([await as(Role.ADMIN), await as(Role.EDITOR), await as(Role.READER)]).toEqual([
-            { import: true, readRefusals: true, remove: true, removeLines: false, summariseAgain: false },
+            { import: true, readRefusals: true, cancel: false, remove: true, removeLines: false, summariseAgain: false },
             // Complete client data is a manager's to delete.
-            { import: true, readRefusals: true, remove: false, removeLines: false, summariseAgain: false },
-            { import: false, readRefusals: false, remove: false, removeLines: false, summariseAgain: false },
+            { import: true, readRefusals: true, cancel: false, remove: false, removeLines: false, summariseAgain: false },
+            { import: false, readRefusals: false, cancel: false, remove: false, removeLines: false, summariseAgain: false },
         ]);
         await prisma.audit.update({ where: { id: audits[A] }, data: { status: 'COMPLETED' } });
-        expect(await as(Role.ADMIN)).toEqual({ import: false, readRefusals: true, remove: false, removeLines: false, summariseAgain: false });
+        expect(await as(Role.ADMIN)).toEqual({ import: false, readRefusals: true, cancel: false, remove: false, removeLines: false, summariseAgain: false });
         await prisma.audit.update({ where: { id: audits[A] }, data: { status: 'CANCELLED' } });
-        expect(await as(Role.ADMIN)).toEqual({ import: false, readRefusals: true, remove: true, removeLines: false, summariseAgain: false });
+        expect(await as(Role.ADMIN)).toEqual({ import: false, readRefusals: true, cancel: false, remove: true, removeLines: false, summariseAgain: false });
         await prisma.audit.update({ where: { id: audits[A] }, data: { status: 'IN_PROGRESS' } });
     });
 
@@ -560,11 +565,11 @@ describe('whose turn it is', () => {
     it('is one import’s at a time, over every workspace, and waiting counts as nothing', async () => {
         const [first, second] = [await start(A, await sent(A, file(1))), await start(B, await sent(B, file(2)))];
         await prisma.auditDataset.update({ where: { id: first }, data: { leaseHolder: 'at work', leaseExpiresAt: new Date(Date.now() + 60_000) } });
-        for (let i = 0; i < 100; i++) expect(await job(B, second)).toEqual({ status: 'WAITING', waitMs: 30_000 });
+        for (let i = 0; i < 100; i++) expect(await job(B, second)).toEqual({ status: 'WAITING', waitMs: SOON });
         expect(await row(second)).toMatchObject({ status: 'QUEUED', restarts: 0, leaseHolder: null });
         expect((await row(second)).nextTryAt!.getTime()).toBeGreaterThan(Date.now() + 20_000);
         const executed = await executorRegistry.execute('audit-dataset-import', { tenantId: B, datasetId: second });
-        expect(executed).toMatchObject({ success: true, putBackMs: 30_000 });
+        expect(executed).toMatchObject({ success: true, putBackMs: SOON });
         await prisma.auditDataset.update({ where: { id: first }, data: { leaseHolder: null, leaseExpiresAt: null } });
         expect(await job(B, second)).toEqual({ status: 'COMPLETE' });
         expect(await job(B, second)).toEqual({ status: 'NOT_WAITING' });

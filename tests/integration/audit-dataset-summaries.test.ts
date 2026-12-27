@@ -15,6 +15,8 @@ import { Role, type Prisma, type PrismaClient } from '@prisma/client';
 
 const enqueue = jest.fn(async (..._args: unknown[]) => ({ id: 'j' }));
 jest.mock('@/app-layer/jobs/queue', () => ({ enqueue: (...args: unknown[]) => enqueue(...args) }));
+jest.mock('@/lib/audit-datasets/quiet-hours', () => jest.requireActual('../helpers/dataset-work').hours);
+jest.mock('@/app-layer/services/upload-disk-room', () => jest.requireActual('../helpers/dataset-work').disk);
 
 import { prismaTestClient } from '../helpers/db';
 import { makeRequestContext } from '../helpers/make-context';
@@ -56,6 +58,7 @@ async function clear() {
         await prisma.audit.deleteMany({ where: { tenantId } });
         await prisma.fileRecord.deleteMany({ where: { tenantId } });
     }
+    await prisma.notification.deleteMany({ where: { tenantId: { in: TENANTS } } });
     await deleteAuditRowsForTenants(prisma, TENANTS);
     await prisma.tenant.deleteMany({ where: { id: { in: TENANTS } } });
     await prisma.organization.deleteMany({ where: { id: { in: [FIRM, COMPANY] } } });
