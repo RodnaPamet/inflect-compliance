@@ -210,7 +210,7 @@ export function pmPublicLinkRateKey(pathname: string): string | null {
  * `isPublicPath(pathname)` and then, on a missing JWT,
  * `if (isApiRoute(pathname)) return unauthorizedJson()` — so a caller with
  * no NextAuth cookie is refused BEFORE the handler that would have
- * authenticated it. Stripe, Microsoft Graph, the AV scanner, a SCIM IdP and
+ * authenticated it. Stripe, Microsoft Graph, a SCIM IdP and
  * an MCP client all send exactly that request, and all got 401.
  *
  * Nothing about the routes looked wrong, which is why this survived: every
@@ -239,8 +239,6 @@ export const MACHINE_CALLER_PREFIXES = [
     // `constructWebhookEvent`. The route's own docblock already said
     // "Public (no auth), but verifies signature".
     '/api/stripe/webhook',
-    // HMAC over the raw body, compared with `crypto.timingSafeEqual`.
-    '/api/storage/av-webhook',
     // Graph validation-token handshake plus a `clientState` anti-spoof
     // check against the stored subscription id. Its header comment reads
     // "Unauthenticated by design (Graph is the caller)" — which was true

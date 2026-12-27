@@ -296,7 +296,6 @@ const NON_SUBPROCESSOR_ALLOWLIST: Record<string, string> = {
         + 'signing key (#5500), and apart from LOOKUP_HASH_KEY so an index and a '
         + 'signing key can rotate independently; nothing is sent anywhere.',
     DATA_ENCRYPTION_KEY_PREVIOUS: 'previous master KEK for rotation',
-    AV_WEBHOOK_SECRET: 'internal HMAC secret for the AV webhook',
     // Operator config / URLs.
     APP_URL: 'deployment URL config',
     BUILD_SHA: 'the commit the image was built from, reported by the health probes',
@@ -329,7 +328,6 @@ const NON_SUBPROCESSOR_ALLOWLIST: Record<string, string> = {
     AI_RISK_DAILY_QUOTA: 'AI usage quota config',
     AI_RISK_USER_RPM: 'AI per-user rate config',
     // Self-hosted ClamAV daemon (in-VPC, not a sub-processor — see the doc's note).
-    AV_SCAN_MODE: 'self-hosted antivirus mode',
     CLAMAV_HOST: 'self-hosted ClamAV daemon host (in-VPC, not a sub-processor)',
     // More feature flags / config / internal secrets.
     AI_RISK_ENABLED: 'AI feature flag',

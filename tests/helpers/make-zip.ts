@@ -17,6 +17,15 @@ export interface ZipEntry {
     readonly method?: number;
 }
 
+const SMALL_BYTES = 4096;
+/**
+ * zlib takes a quarter of a megabyte outside the heap for each part it packs,
+ * however small, and V8 collects the whole heap for every 64 of them: a test
+ * that makes hundreds of files stood still for seconds at a time in a full test
+ * process. This takes under forty kilobytes.
+ */
+const FOR_A_SMALL_PART = { windowBits: 12, memLevel: 4, chunkSize: SMALL_BYTES };
+
 export function makeZip(entries: readonly ZipEntry[], options: { readonly statedCount?: number; readonly comment?: string } = {}): Uint8Array<ArrayBuffer> {
     const files: Buffer[] = [];
     const directory: Buffer[] = [];
@@ -24,7 +33,7 @@ export function makeZip(entries: readonly ZipEntry[], options: { readonly stated
     for (const entry of entries) {
         const name = Buffer.from(entry.name);
         const bytes = Buffer.from(entry.bytes ?? entry.text ?? '');
-        const packed = entry.stored ? bytes : deflateRawSync(bytes);
+        const packed = entry.stored ? bytes : deflateRawSync(bytes, bytes.length > SMALL_BYTES ? {} : FOR_A_SMALL_PART);
         const flags = (entry.saysUtf8 ? 0x800 : 0) | (entry.encrypted ? 1 : 0);
         const method = entry.method ?? (entry.stored ? 0 : 8);
         // From "flags" to "extra length", the same in both headers.

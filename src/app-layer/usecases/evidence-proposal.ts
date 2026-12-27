@@ -5,7 +5,7 @@
  * A person on a run's page asks for one of its code files to become Evidence.
  * That is a proposal, never a write: `proposeRunCodeEvidence`
  * (`agent-run-code.ts`) queues it, and approving it runs the ordinary evidence
- * upload (`uploadEvidenceFile`: the malware scan, the deployment's type and
+ * upload (`uploadEvidenceFile`: the deployment's type and
  * size allowlist, the known-infected hash, the control-link rule) AS THE
  * APPROVER. Owner decisions of 2026-12-20: a proposal kind of its own, and the
  * person who asked approves only under the workspace's compose rule

@@ -1408,7 +1408,7 @@ ps) case "$*" in *service=app*) echo app1 ;; *service=clamav*) [ -n "$NO_CLAMAV"
 inspect) echo healthy ;;
 exec) shift; shift; env -i PATH="$PATH" \\
     AUDIT_EDITION_SMTP_FROM='Infleqt Audit <noreply@infleqt.io>' SMTP_FROM='noreply@inflect.bg' \\
-    APP_URL='https://app.inflect.bg' NEXTAUTH_URL='https://app.inflect.bg' AV_SCAN_MODE='strict' \\
+    APP_URL='https://app.inflect.bg' NEXTAUTH_URL='https://app.inflect.bg' \\
     CLAMAV_HOST='clamav:3310' FILE_MAX_SIZE_BYTES='26214400' REDIS_PASSWORD='not-printed' "$@" ;; # pragma: allowlist secret
 *) echo "fake docker: $*" >&2; exit 2 ;;
 esac`);
@@ -1443,7 +1443,6 @@ esac`);
         expect(out).toContain('| HTTPS https://audit.infleqt.io/api/readyz | 200 |');
         expect(out).toContain('| AUDIT_EDITION_SMTP_FROM | set, domain infleqt.io |');
         expect(out).toContain('| AUDIT_EDITION_HOSTS | unset (the default, audit.infleqt.io) |');
-        expect(out).toContain('| AV_SCAN_MODE | strict |');
         expect(out).toContain('| CLAMAV_HOST | set |');
         expect(out).toContain('| FILE_MAX_SIZE_BYTES | 26214400 bytes |');
         expect(out).toContain('clamav health: healthy');

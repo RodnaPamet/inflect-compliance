@@ -13,8 +13,8 @@ auditor can verify the inventory is accurate, not merely asserted.
 > self-hosted by default and are NOT sub-processors unless an operator
 > routes them off-box: the **OTel stack** (collector/Prometheus/Tempo/
 > Grafana — see [`docs/observability/01-deployment-topology.md`](./observability/01-deployment-topology.md))
-> and **ClamAV** antivirus (`CLAMAV_HOST`, an in-VPC daemon —
-> `src/lib/storage/av-scan.ts`). If an operator points telemetry at a
+> and **ClamAV** antivirus (`CLAMAV_HOST`, an in-VPC daemon the project
+> module's file check asks — `src/lib/pm/files/scanner.ts`). If an operator points telemetry at a
 > managed Grafana Cloud / AWS Managed Prometheus, that managed service
 > becomes a sub-processor and must be added here. Of an agent's work the
 > traces hold ids, tool and model names, token counts and the class of an error,

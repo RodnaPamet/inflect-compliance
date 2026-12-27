@@ -47,7 +47,6 @@ async function campaignEvidence(scope: 'AGENT' | 'ALL_USERS', controlId: string)
         new File([`campaign ${randomUUID()}`], 'campaign.txt', { type: 'text/plain' }),
         { title: `${scope} campaign evidence`, controlId },
     );
-    await prisma.fileRecord.update({ where: { id: ev.fileRecord.id }, data: { scanStatus: 'CLEAN' } });
     const agent = scope === 'AGENT' ? await preparerAgent() : null;
     await prisma.accessReview.create({
         data: {

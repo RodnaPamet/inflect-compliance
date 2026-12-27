@@ -81,8 +81,8 @@ import {
 } from '@/lib/evidence-review-currency';
 import { Heading } from '@/components/ui/typography';
 import { PageBreadcrumbs } from '@/components/layout/PageBreadcrumbs';
-import { Plus, Pen2, Download, BoxArchive, PaperPlane, Check, Xmark, CalendarRefresh, ShieldAlert, CircleHalfDottedClock } from '@inflect/ui/components/ui/icons/glyphs';
-import { isScanServable, isScanInfected } from '@/lib/evidence-scan';
+import { Plus, Pen2, Download, BoxArchive, PaperPlane, Check, Xmark, CalendarRefresh, ShieldAlert } from '@inflect/ui/components/ui/icons/glyphs';
+import { isScanInfected } from '@/lib/evidence-scan';
 import { ownerLabel } from '@/lib/evidence-owner-label';
 import { apiErrorMessage } from '@/lib/api-error';
 import { mayDownloadEvidenceFile } from '@/lib/evidence-download-access';
@@ -1465,25 +1465,13 @@ function EvidencePageInner({ initialEvidence, initialControls, controlsComplete,
                 // The route refuses archived evidence, and evidence linked to
                 // no control for a role below the write tier.
                 if (!mayDownload(ev)) return null;
-                // R5-P2 #1 — refuse the download affordance for a file the AV gate
-                // would block: an infected/pending link previously rendered
-                // unconditionally and navigated to a 403 the browser saved as a
-                // "file". Show the scan state instead of a broken download.
-                const scan = ev.fileRecord?.scanStatus;
-                if (isScanInfected(scan)) {
+                // R5-P2 #1 — no download for an infected file: the link would
+                // navigate to a 403 the browser saves as a "file".
+                if (isScanInfected(ev.fileRecord?.scanStatus)) {
                     return (
                         <Tooltip content={tx('scan.infectedTooltip')}>
                             <span className={ICON_ACTION_CLASS} aria-label={tx('scan.infected')}>
                                 <ShieldAlert className="size-3.5 text-content-error" />
-                            </span>
-                        </Tooltip>
-                    );
-                }
-                if (!isScanServable(scan)) {
-                    return (
-                        <Tooltip content={tx('scan.pendingTooltip')}>
-                            <span className={ICON_ACTION_CLASS} aria-label={tx('scan.pending')}>
-                                <CircleHalfDottedClock className="size-3.5 text-content-subtle animate-pulse" />
                             </span>
                         </Tooltip>
                     );

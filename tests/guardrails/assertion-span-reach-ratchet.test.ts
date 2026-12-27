@@ -229,7 +229,9 @@ const UNBOUNDED_INTERIOR_SPAN_BASELINE = 138;
 //   does not move.
 // 290 -> 289 (2026-12-22): `evidence-review-authz`'s re-review check reads each
 //   usecase through `functionBodyOf`, and its bounded span went. Measured.
-const INTERIOR_SPAN_BASELINE = 289;
+// 289 -> 288 (2026-12-26): a bounded span in a test of the virus check went with
+//   the check. Measured.
+const INTERIOR_SPAN_BASELINE = 288;
 
 /**
  * `toMatch` arguments whose pattern this detector could not recover.

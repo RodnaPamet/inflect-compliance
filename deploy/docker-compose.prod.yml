@@ -252,7 +252,7 @@ services:
     cpus: 1.0
     cpu_shares: 512
     # Pinned by digest at 1.4.7 (owner decision 826 of the Islestone module map:
-    # one ClamAV, used by the GRC product and by the PM module's file check). The
+    # one ClamAV; since 2026-12-26 only the PM module's file check uses it). The
     # signatures still update themselves (freshclam, into clamav-defs).
     image: clamav/clamav:1.4.7@sha256:918b668d446b43590ab99ed418b987b38dd8785a938a8d6e15f6836961458a83
     restart: unless-stopped
@@ -667,7 +667,12 @@ services:
     # 2026-12-01 month-start emitters inside it): max memory.peak 452 MiB,
     # set in the 2026-12-01 00:15-01:45 window; peak anon 334 MiB. 1.5x is
     # 678, rounded up to 768.
-    mem_limit: 768m
+    # Back to 1024 on 2026-12-26 (owner decision): jobs that hold a file work
+    # beside each other, and those nights held none. In a 768 MiB container
+    # stand-ins for a 94 MB evidence archive, two uploads and a document were
+    # killed; at 1024, with a client data import beside them, they peaked at 909.
+    # A kill takes every workspace's running jobs with it.
+    mem_limit: 1024m
     # Batch-shaped (the 02:00-05:30 UTC chain and every queued job), so one
     # core and half the weight under contention: a heavy pass slows itself,
     # not the request path.
@@ -703,9 +708,9 @@ services:
       - ./.env.prod
     environment:
       DATA_ENCRYPTION_KEY: "${DATA_ENCRYPTION_KEY:?DATA_ENCRYPTION_KEY is required for production. Generate with: openssl rand -base64 48}"
-      # As `app`: the heap ceiling stated, sized below `mem_limit`. 576 under
-      # 768m keeps the abort below the limit with ~192 MiB for buffers, code
-      # and native memory; the measured peak anonymous memory is 334 MiB.
+      # As `app`: the heap ceiling stated, sized below `mem_limit`. The heap
+      # stays 576 under 1024m: what a file job needs is buffers, which live
+      # outside it, and this leaves them ~448 MiB with code and native memory.
       NODE_OPTIONS: "--max-old-space-size=576"
       # As `app`: the PM collaboration server's private port (Islestone module A25).
       COLLAB_INTERNAL_URL: http://collab:1235

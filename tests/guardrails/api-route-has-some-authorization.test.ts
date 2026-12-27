@@ -516,8 +516,6 @@ const EXEMPT_HANDLERS: readonly ExemptEntry[] = [
     // ── SIGNED_WEBHOOK ───────────────────────────────────────────────
     { handler: 'api/stripe/webhook/route.ts#POST', klass: 'SIGNED_WEBHOOK',
       note: 'Stripe signature over the RAW body — the route must not JSON-parse first.' },
-    { handler: 'api/storage/av-webhook/route.ts#POST', klass: 'SIGNED_WEBHOOK',
-      note: 'HMAC-SHA256 in X-AV-Signature, timing-safe compared.' },
     { handler: 'api/pm-email/resend/route.ts#POST', klass: 'SIGNED_WEBHOOK',
       // The check is one hop away, in the gate the route awaits first:
       // `admitResendWebhook` (src/lib/pm/intake/email/http.ts) verifies the

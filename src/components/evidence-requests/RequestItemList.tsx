@@ -11,9 +11,8 @@
  * item's title and its address is shown beside it, as text, so what it points
  * at is never hidden behind a label. Nothing is rendered as HTML.
  *
- * A file the virus check has not cleared (Infleqt Audit 3H, decision 79) is
- * named, not linked, with a label saying why: in strict mode it cannot be
- * opened yet, and a link to a refusal tells nobody anything. So is a
+ * A file found infected (Infleqt Audit 3H) is named, not linked, with a label
+ * saying why: a link to a refusal tells nobody anything. So is a
  * colleague's upload the firm kept to its uploader (Infleqt Audit 4Ul,
  * decision 149): `canDownload` is the server's answer. Its description still
  * shows (Infleqt Audit 4Um, decision 155): only the download is held back.
@@ -34,8 +33,8 @@ import { StatusBadge } from '@/components/ui/status-badge';
 import { TextLink } from '@/components/ui/text-link';
 import { formatDate, formatDateTime } from '@inflect/ui/lib/format-date';
 
-/** The server's reading of a file's virus check (`fileSafetyOf`). */
-export type FileSafetyState = 'AVAILABLE' | 'WAITING_FOR_CHECK' | 'FLAGGED';
+/** Whether a file may be opened, as the server says (`fileSafetyOf`). */
+export type FileSafetyState = 'AVAILABLE' | 'FLAGGED';
 
 export interface RequestItem {
     id: string;
@@ -168,11 +167,6 @@ export function RequestItemList({
                                     {t('accepted')}
                                 </StatusBadge>
                             )}
-                            {item.kind === 'FILE' && item.safety === 'WAITING_FOR_CHECK' && (
-                                <StatusBadge variant="warning" size="sm" data-testid="request-item-waiting-check">
-                                    {t('waitingForCheck')}
-                                </StatusBadge>
-                            )}
                             {deleted && (
                                 <StatusBadge variant="neutral" size="sm">
                                     {t('deleted')}
@@ -202,9 +196,6 @@ export function RequestItemList({
                             <p className="text-xs text-content-muted">
                                 {item.fileDeletedAt ? t('deletedOn', { date: formatDate(item.fileDeletedAt) }) : t('deletedForClient')}
                             </p>
-                        )}
-                        {item.kind === 'FILE' && item.safety === 'WAITING_FOR_CHECK' && (
-                            <p className="text-xs text-content-muted">{t('waitingForCheckHint')}</p>
                         )}
                         <p className="text-xs text-content-muted wrap-anywhere">
                             {item.kind === 'FILE'

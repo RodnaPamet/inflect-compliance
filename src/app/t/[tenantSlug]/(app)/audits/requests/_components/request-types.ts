@@ -68,7 +68,7 @@ export interface EvidenceRequestRow {
         url: string | null;
         fileName: string | null;
         sizeBytes: number | null;
-        /** FILE only: whether its virus check lets it be opened (Infleqt Audit 3H). */
+        /** FILE only: whether it may be opened (Infleqt Audit 3H). */
         safety?: FileSafetyState | null;
         addedBy: PersonRef;
         createdAt: string;

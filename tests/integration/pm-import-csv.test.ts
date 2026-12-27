@@ -62,7 +62,7 @@ import type { WorkImportDto } from '@/lib/pm/import/types';
 
 import { prismaTestClient } from '../helpers/db';
 import { PmAnalyticsWorld } from '../helpers/pm-analytics-world';
-import { dueOf, withKnowledgeOpen } from '../helpers/pm-knowledge-open';
+import { withKnowledgeOpen } from '../helpers/pm-knowledge-open';
 import { DB_AVAILABLE } from './db-helper';
 
 const describeFn = DB_AVAILABLE ? describe : describe.skip;

@@ -136,7 +136,9 @@ jest.mock('@prisma/client', () => ({
 
 import { createTenantUnderOrg } from '@/app-layer/usecases/org-tenants';
 import { provisionAllOrgAdminsToTenant } from '@/app-layer/usecases/org-provisioning';
+import { TENANT_TX_OPTIONS } from '@/lib/db/concurrency-limits';
 import { ConflictError } from '@/lib/errors/types';
+import prisma from '@/lib/prisma';
 
 beforeEach(() => {
     provisionCalls.length = 0;
@@ -235,6 +237,9 @@ describe('createTenantUnderOrg — happy path', () => {
         expect(txCalls.tenantOnboardingCreate).toHaveBeenCalledWith({
             data: { tenantId: 't-1' },
         });
+        // It waits for a connection as long as other writes do: Prisma's own two
+        // seconds refused a workspace on a busy server.
+        expect(jest.mocked(prisma.$transaction).mock.calls[0][1]).toEqual(TENANT_TX_OPTIONS);
         // Provisioning ran AFTER the tx, with the new tenantId.
         expect(provisionCalls).toEqual([{ orgId: 'org-1', tenantId: 't-1' }]);
         expect(out).toEqual({

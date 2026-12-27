@@ -246,9 +246,8 @@ anything of the delivery is read:
 provider delivers for all of its customers from a few addresses. A 429 carries
 the usual headers, and a provider that retries on one redelivers later.
 
-The Stripe and antivirus webhooks carry no per-address ceiling, because each has
-one configured sender that delivers in bursts. They read the body under the same
-size cap (`WEBHOOK_MAX_BODY_BYTES`, answered 413) before verifying it.
+The Stripe webhook carries no per-address ceiling, because it has one configured
+sender that delivers in bursts. It reads the body under the same size cap (`WEBHOOK_MAX_BODY_BYTES`, answered 413) before verifying it.
 
 ## Bucketing
 

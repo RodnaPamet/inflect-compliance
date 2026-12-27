@@ -177,7 +177,7 @@ Same as SLO 2 (reads), plus:
 | Excluded | Reason |
 |---|---|
 | `/api/auth/*` | NextAuth flows — bound by external IdP redirect, not server latency |
-| `/api/stripe/webhook`, `/api/storage/av-webhook` | Inbound webhook receivers — bound by sender retry, not server latency |
+| `/api/stripe/webhook` | Inbound webhook receiver — bound by sender retry, not server latency |
 
 ### Telemetry Source
 

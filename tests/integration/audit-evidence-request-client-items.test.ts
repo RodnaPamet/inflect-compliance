@@ -194,7 +194,7 @@ describe('what the company provides is held on the request', () => {
         expect(record.status).toBe('DELETED');
     });
 
-    it('both sides download an upload once it is scanned; the bytes are what was uploaded', async () => {
+    it('both sides download an upload at once; the bytes are what was uploaded', async () => {
         const read = async (p: Promise<{ mode: string; stream?: NodeJS.ReadableStream }>) => {
             const served = await p;
             expect(served.mode).toBe('stream');
@@ -203,12 +203,8 @@ describe('what the company provides is held on the request', () => {
             return Buffer.concat(chunks).toString('utf8');
         };
         const item = await prisma.auditEvidenceRequestClientItem.findUniqueOrThrow({ where: { id: fileItemId } });
-        const record = await prisma.fileRecord.findUniqueOrThrow({ where: { id: item.fileRecordId! } });
-        if (record.scanStatus === 'PENDING') {
-            // Not yet scanned: refused, as every file read is under strict scanning.
-            await expect(downloadClientRequestFile(ctx.manager, requestId, fileItemId)).rejects.toMatchObject({ status: 403 });
-            await prisma.fileRecord.update({ where: { id: record.id }, data: { scanStatus: 'CLEAN', scannedAt: new Date() } });
-        }
+        // Nothing checks an upload for viruses, and nothing waits for a check.
+        expect((await prisma.fileRecord.findUniqueOrThrow({ where: { id: item.fileRecordId! } })).scanStatus).toBe('PENDING');
         expect(await read(downloadClientRequestFile(ctx.manager, requestId, fileItemId))).toBe('alice, bob');
         expect(await read(downloadRequestClientFile(ctx.auditor, requestId, fileItemId))).toBe('alice, bob');
         // A custom role that may not take evidence files takes this one no more than any other.
