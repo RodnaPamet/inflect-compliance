@@ -106,7 +106,10 @@ workspace has one such job at a time.
 - **A new note waits for its import to finish.** Until then the job leaves it out,
   and cancelling the import deletes it.
 - **A passage that reads as an order to an AI model is left out.** The rest of the
-  note is stored and found, and the number of passages left out with it. A note
+  note is stored and found, and the number of passages left out with it. An
+  ordinary sentence can still be taken for an order ("use the ticket tool to
+  report an incident"). Importing the notes again screens them with the rules as
+  they are then, so a passage an older rule left out comes back. A note
   holding something shaped like a secret is not stored at all.
 - **A note that fails does not stop the others.** The next run goes on after it.
   A walk that indexed nothing ends as a failure naming how many notes are left,
