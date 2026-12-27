@@ -180,6 +180,9 @@ model Project {
   webhooks            Webhook[]
   /// 7.1a: the approved plans that made items in it.
   planResults         PmPlanResult[]
+  /// 7.4b: the project's status reports.
+  statusReportDefinitions StatusReportDefinition[]
+  statusReports       StatusReport[]
   initiative          Initiative?   @relation(fields: [initiativeId, tenantId], references: [id, tenantId], onDelete: SetNull, onUpdate: NoAction)
 
   @@unique([id, tenantId])

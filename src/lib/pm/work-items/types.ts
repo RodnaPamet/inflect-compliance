@@ -10,6 +10,7 @@
 import type { WorkflowStateCategory, WorkItemPriority } from '@prisma/client';
 
 import type { ReviewOutcomeValue, ReviewRoundStatusValue, ReviewStepModeValue, ReviewSummary } from '@/app-layer/domain/pm/review-steps';
+import type { DraftedAnswer } from '@/lib/pm/answer/types';
 import type { AskedAgent, DelegateGlance, WritingAgent } from '@/lib/pm/delegate/types';
 import type { AttachmentData } from '@/lib/pm/files/attachments';
 import type { ViewGoal, ViewInitiative } from '@/lib/pm/goals/types';
@@ -23,6 +24,9 @@ export type { ReviewOutcomeValue, ReviewRoundStatusValue, ReviewStepModeValue, R
 
 /** The categories in their life-cycle order (ADR 0002 §3 of Islestone). */
 export const WORKFLOW_STATE_CATEGORIES: readonly WorkflowStateCategory[] = ['BACKLOG', 'UNSTARTED', 'STARTED', 'DONE', 'CANCELLED'];
+
+/** The most pressing first, as the views list them. */
+export const PRIORITY_ORDER: readonly WorkItemPriority[] = ['URGENT', 'HIGH', 'MEDIUM', 'LOW', 'NONE'];
 
 /** One work item as the list, the board and the sub-items table read it. */
 export interface WorkItemRow {
@@ -100,7 +104,7 @@ export interface WorkItemDetailData extends WorkItemRow {
     labels: Array<{ id: string; name: string; color: string | null }>;
     counts: { subItems: number; comments: number; watchers: number };
     /** The marked answer's comment (A10c), pinned on the detail; absent on an item read before A10c. */
-    answer?: { id: string; authorUserId: string; body: ItemTextDocument | null; mentions?: string[]; askedAgent?: AskedAgent | null; byAgent?: WritingAgent | null; editedAt: string | null; createdAt: string } | null;
+    answer?: { id: string; authorUserId: string; body: ItemTextDocument | null; mentions?: string[]; askedAgent?: AskedAgent | null; byAgent?: WritingAgent | null; drafted?: DraftedAnswer | null; editedAt: string | null; createdAt: string } | null;
 }
 
 /** `GET /pm/work-items/by-key/<key>`: the item sits under `item`, beside the key it has now. */
@@ -375,6 +379,8 @@ export interface CommentRow {
     askedAgent?: AskedAgent | null;
     /** The agent that wrote it by itself, as its author (6.3e). */
     byAgent?: WritingAgent | null;
+    /** Set on an answer an agent drafted and its author approved (7.8a). */
+    drafted?: DraftedAnswer | null;
     /** Its files (A31b); empty while files are closed. */
     attachments?: AttachmentData[];
     editedAt: string | null;
