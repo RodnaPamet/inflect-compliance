@@ -31,6 +31,7 @@ import {
   type ReactNode,
 } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useFollowedAddress } from "@/lib/hooks/use-followed-address";
 import type { FilterDef } from "./filter-definitions";
 import {
   addFilterValue,
@@ -105,6 +106,12 @@ export function useFilters(): FilterContextValue {
   return ctx;
 }
 
+/** What an address says about these filters and the search, and nothing of what else it holds. */
+function filterPart(address: string, filterKeys: string[], { prefix = "" }: FilterUrlConfig): string {
+  const params = new URLSearchParams(address);
+  return JSON.stringify([...filterKeys.map((key) => params.get(`${prefix}${key}`) || null), params.get("q") || null]);
+}
+
 // ── Factory Hook ────────────────────────────────────────────────────
 
 export interface UseFilterContextOptions {
@@ -176,6 +183,22 @@ export function useFilterContext(
     searchRef.current = search;
   }, [search]);
 
+  /** The address's filters become the page's. */
+  const follow = useCallback(
+    (from: string) => {
+      const next = parseUrlToFilterState(from, filterKeys, urlConfig);
+      stateRef.current = next;
+      setState(next);
+      const q = new URLSearchParams(from).get("q") ?? "";
+      setSearchRaw(q);
+      searchRef.current = q;
+    },
+    [filterKeys, urlConfig],
+  );
+
+  // A link to this very list, with other filters, while it is open (#6857).
+  const wrote = useFollowedAddress(syncUrl ? filterPart(address, filterKeys, urlConfig) : "", () => follow(address));
+
   // ── URL sync ──
   const pushToUrl = useCallback(
     (nextState: FilterState, nextSearch?: string) => {
@@ -206,9 +229,10 @@ export function useFilterContext(
       }
 
       const qs = params.toString();
+      wrote(filterPart(qs, filterKeys, urlConfig));
       router.replace(`${pathname}${qs ? `?${qs}` : ""}`, { scroll: false });
     },
-    [syncUrl, router, pathname, filterKeys, urlConfig],
+    [syncUrl, router, pathname, filterKeys, urlConfig, wrote],
   );
 
   // ── Mutations ──
@@ -286,17 +310,10 @@ export function useFilterContext(
   // ── Popstate sync ──
   useEffect(() => {
     if (!syncUrl) return;
-    const handlePopState = () => {
-      const next = parseUrlToFilterState(window.location.search, filterKeys, urlConfig);
-      stateRef.current = next;
-      setState(next);
-      const q = new URLSearchParams(window.location.search).get("q") ?? "";
-      setSearchRaw(q);
-      searchRef.current = q;
-    };
+    const handlePopState = () => follow(window.location.search);
     window.addEventListener("popstate", handlePopState);
     return () => window.removeEventListener("popstate", handlePopState);
-  }, [syncUrl, filterKeys, urlConfig]);
+  }, [syncUrl, follow]);
 
   // ── Derived ──
   const hasActive = useMemo(() => checkHasActive(state) || search.length > 0, [state, search]);
