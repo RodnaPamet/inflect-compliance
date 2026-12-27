@@ -91,7 +91,7 @@ function show(ui: React.ReactElement, userId = 'u-ana') {
         </SWRConfig>,
     );
 }
-const page = (data: ProjectAccessData, over: { userId?: string; isOwner?: boolean } = {}) => show(<ProjectPeopleView project={ROOF} access={data} isOwner={over.isOwner ?? false} guests={null} />, over.userId);
+const page = (data: ProjectAccessData, over: { userId?: string; isOwner?: boolean } = {}) => show(<ProjectPeopleView project={ROOF} access={data} isOwner={over.isOwner ?? false} guests={null} guestsOpen />, over.userId);
 const press = (name: string | RegExp) => userEvent.click(screen.getByRole('button', { name }));
 
 beforeEach(() => {
