@@ -8180,7 +8180,9 @@ above, says what is left.
   for now, why, that nothing is lost, and that the organization's owners find it under Modules and plans
   (`ModuleReadOnlyNotice`; a guest is told neither the module's name nor the plan). Until 2026-12-27 the buttons were gone
   without a word, and the settings told an Owner that changing them needs the admin role. The lines that name a role are
-  left out then (`WhoMayChange`), and a page that shows nothing without the key says that what is on it is kept.
+  left out then (`WhoMayChange`), and a page that shows nothing without the key says that what is on it is kept. A
+  settings page whose key is off for that reason alone says "Closed for now" (`admin-page-gate.tsx`, for every module):
+  only to somebody whose role, custom role and role in the module open the page once the module is back in full use.
 
 As built (8.1c, how much AI the module used in a month, and a limit nobody has yet), 2026-12-27:
 
