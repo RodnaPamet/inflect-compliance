@@ -21,16 +21,43 @@ import { getTranslations } from 'next-intl/server';
 import { getTenantCtx } from '@/app-layer/context';
 import type { RequestContext } from '@/app-layer/types';
 import { ForbiddenPage } from '@/components/ForbiddenPage';
+import type { GrantedModuleId } from '@/lib/modules/gate';
+import { isModuleReadKey, moduleOfPermissionDomain } from '@/lib/permissions';
+import { hasPermission } from '@/lib/security/permission-key';
 
 import {
     ADMIN_PAGE_REQUIREMENTS,
     admitsAdminPage,
+    admitsRole,
+    type AdminPageRequirement,
     type AdminPageRoute,
 } from './admin-page-requirements';
 
 export type AdminPageGate =
     | { readonly allowed: true; readonly ctx: RequestContext; readonly tenantSlug: string }
     | { readonly allowed: false; readonly forbidden: ReactElement };
+
+/**
+ * The module whose standing keeps this caller out: it may only be read for now,
+ * and the page asks a key of it that does more, which nobody holds then
+ * (`withHeldModules`). Null where the caller is refused for a reason of their
+ * own, their role or another key. It decides what the refusal says, never
+ * whether there is one.
+ */
+function closedWhileReadOnly(
+    ctx: Pick<RequestContext, 'appPermissions' | 'membershipRole' | 'readOnlyModules'>,
+    requirement: AdminPageRequirement,
+): GrantedModuleId | null {
+    const granted = ctx.appPermissions;
+    if (!granted || !admitsRole(ctx, requirement)) return null;
+    const missing = requirement.keys.filter((key) => !hasPermission(granted, key));
+    const owners = missing.map((key) => {
+        const [domain = '', action = ''] = key.split('.');
+        const owner = moduleOfPermissionDomain(domain);
+        return owner !== null && !isModuleReadKey(action) && ctx.readOnlyModules?.includes(owner) ? owner : null;
+    });
+    return owners.every((owner) => owner !== null) ? (owners[0] ?? null) : null;
+}
 
 export async function gateAdminPage(
     route: AdminPageRoute,
@@ -40,6 +67,15 @@ export async function gateAdminPage(
     const ctx = await getTenantCtx({ tenantSlug });
     if (admitsAdminPage(ctx, ADMIN_PAGE_REQUIREMENTS[route])) {
         return { allowed: true, ctx, tenantSlug };
+    }
+    // "You do not have permission" would send the module's own Owner looking for who took it away.
+    const closed = closedWhileReadOnly(ctx, ADMIN_PAGE_REQUIREMENTS[route]);
+    if (closed) {
+        const tModules = await getTranslations('modules');
+        return {
+            allowed: false,
+            forbidden: <ForbiddenPage title={tModules('guard.closedTitle')} message={tModules('guard.closed', { module: tModules(`names.${closed}`) })} />,
+        };
     }
     const t = await getTranslations('admin');
     return {
