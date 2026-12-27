@@ -90,3 +90,6 @@ export const IncludeArchivedQuery = z
 
 /** `?teamId=` on the labels list. */
 export const ListLabelsQuery = z.object({ teamId: Id.optional() }).strict();
+
+/** `?projectId=` on the picker's members (8.4a): those who see that project. */
+export const ListMembersQuery = z.object({ projectId: Id.optional() }).strict();
