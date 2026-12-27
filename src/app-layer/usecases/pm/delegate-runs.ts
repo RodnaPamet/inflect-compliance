@@ -165,7 +165,9 @@ export async function stopEndedRuns(ctx: RequestContext, sessionId?: string): Pr
  * End a session whose run is over and whose result never came: the Platform
  * tells it within minutes, tries for about a day, and tells nothing while the
  * workspace is without the module. Nothing else would end such a session. One
- * whose run was seen at work since is left to its result.
+ * whose run was seen at work since is left to its result, and so is one whose
+ * result the Platform still means to bring (`untold`): it waited while the
+ * module could only be read (8.1b).
  */
 async function endUntold(ctx: RequestContext, session: DelegateSessionRow, requestId: string, now: Date): Promise<boolean> {
     if ((session.lastSignAt ?? session.createdAt).getTime() > now.getTime() - DELEGATE_SILENCE.untoldMinutes * 60_000) return false;
@@ -191,7 +193,7 @@ export async function tendDelegateRuns(ctx: RequestContext, sessions: readonly D
     for (const { session, requestId } of waiting) {
         const run = known.get(requestId);
         if (run?.state === 'ENDED') {
-            if (await endUntold(ctx, session, requestId, now)) ended += 1;
+            if (!run.untold && (await endUntold(ctx, session, requestId, now))) ended += 1;
             continue;
         }
         if (run) {
