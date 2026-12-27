@@ -67,7 +67,8 @@ Closed unless `PM_KNOWLEDGE` is open ([docs/deployment.md](../deployment.md), "T
 
 - **Where a person sees it**: a group of its own under the results of the search page, and at the end of an item's Links tab. Closed, slow or failing, it adds nothing and the word search stands.
 - **What is shown** is cut from the record as it reads now, never from the store, and only where the reader may read the record now.
-- **The floor** `MIN_SIMILARITY` (`src/lib/pm/search/related.ts`) says where near stops being near. A person may ask 30 times a minute.
+- **The floor** `MIN_SIMILARITY` (`src/lib/pm/search/related.ts`) says where near stops being near: 0.77, read with the real model on 27 December 2026. A person may ask 30 times a minute.
+- **Every passage is read**, without an index, because an index lost texts that resemble no others ([docs/knowledge-store.md](../knowledge-store.md), "Whose a chunk is"). It takes some 300 ms at 100,000 passages, and is given up after 1.5 seconds.
 - **Keeping it true**: the repositories mark a changed text (`knowledge-marks.ts`), `pm-knowledge-index` embeds what is due, and `pm-knowledge-upkeep` fills what is missing each night.
 - **The agents' tool** `pm_find_related` is offered only when a committed evaluation of this search passes the Platform's floors ([docs/ai-architecture/ragas.md](../ai-architecture/ragas.md)).
 
