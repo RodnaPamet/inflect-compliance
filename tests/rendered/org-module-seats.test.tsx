@@ -4,7 +4,7 @@
  * 2026-12-19: a named seat per person per module).
  *
  *   1. Counts: each granted module shows the seats taken of the seats its
- *      plans buy (or "no limit") and the seats held for invitations; a module
+ *      plans buy (or that they are not counted) and the seats held for invitations; a module
  *      the organization was not granted is not shown, and with none granted
  *      the section renders nothing.
  *   2. "Seat" is offered only where the server would give one: the module in
@@ -161,7 +161,7 @@ describe('the organization seats section', () => {
             />,
         );
         expect(screen.getByTestId('org-module-seats-CRM-count')).toHaveTextContent(
-            'Seats taken: 0, with no limit. Held for invitations: 0.',
+            'Seats taken: 0. The plan does not count them, so nobody needs one for now. Held for invitations: 0.',
         );
         expect(screen.getByTestId('org-module-seats-CRM-empty')).toHaveTextContent(EN.empty);
         expect(document.getElementById('org-module-seat-assign-CRM')).not.toBeNull();
@@ -261,6 +261,16 @@ describe('the organization seats section', () => {
         await user.click(within(dialog).getByRole('button', { name: EN.releaseConfirm.confirm }));
         await waitFor(() => expect(mockRefresh).toHaveBeenCalledTimes(1));
         expect(calls).toEqual([{ url: '/api/org/acme/module-seats/seat-1/release', method: 'POST', body: undefined }]);
+    });
+
+    it('does not say that somebody loses the module while its plan counts no seats', async () => {
+        const user = userEvent.setup();
+        render(<ModuleSeatsSection seats={seats({ modules: [summary({ seats: null })], seats: [CLAIMED] })} />);
+        expect(screen.getByTestId('org-module-seats')).toHaveTextContent('Where a plan counts seats, each person who uses the module needs one.');
+        await user.click(document.getElementById('org-module-seat-release-seat-1')!);
+        const dialog = await screen.findByRole('dialog');
+        expect(dialog).toHaveTextContent('Ana Petrova keeps CRM for now, because the plan does not count seats.');
+        expect(dialog).not.toHaveTextContent(/loses/);
     });
 
     it('names the invitation when releasing a reserved seat, and shows a refused release', async () => {
