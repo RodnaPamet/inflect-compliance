@@ -20,11 +20,10 @@
  *     theme toggle flips the modal in lock-step with the rest of the app.
  *
  * Accessibility:
- *   - Always ships a `Dialog.Title` — either the `<Modal.Header title=…>`
- *     the consumer renders, or a visually-hidden fallback using the
- *     `title` prop. Radix refuses to mount without a title, so the
- *     fallback also prevents runtime warnings.
- *   - `description` is wired to `aria-describedby`.
+ *   - Always ships a `Dialog.Title`: a visually-hidden one with the `title`
+ *     prop, or, without that prop, the one of `<Modal.Header title=…>`, or,
+ *     with neither, a hidden "Dialog" (`overlay-name.tsx`).
+ *   - `description` is wired to `aria-describedby`, by the same rule.
  *   - Floating close button carries `aria-label="Close"` and focus-visible
  *     ring via the shared `focus-visible:ring-ring` token.
  *   - Focus moves INTO the dialog on open and back on close: to the control
@@ -37,7 +36,6 @@
 
 import { cn } from "@inflect/ui/lib/cn";
 import * as Dialog from "@radix-ui/react-dialog";
-import * as VisuallyHidden from "@radix-ui/react-visually-hidden";
 import { cva, type VariantProps } from "class-variance-authority";
 import { AlertTriangle, Info, X } from "lucide-react";
 import { useTranslations } from "next-intl";
@@ -56,6 +54,7 @@ import { Button } from "./button";
 import { useMediaQuery } from "@inflect/ui/components/ui/hooks/use-media-query";
 import { OverlayDepthProvider } from "./overlay-depth";
 import { focusSurface, useOverlayOpener } from "./overlay-focus";
+import { OverlayDescription, OverlayTitle, useOverlayName } from "./overlay-name";
 import { ProgressiveBlur } from "./progressive-blur";
 import { Tooltip } from "./tooltip";
 import { Heading } from '@/components/ui/typography';
@@ -279,18 +278,7 @@ function ModalRoot({
 
     const presentation = resolveModalPresentation({ isMobile, desktopOnly });
 
-    const fallbackDialogTitle = (
-        <VisuallyHidden.Root>
-            <Dialog.Title>{title ?? t("ui.dialog")}</Dialog.Title>
-            <Dialog.Description>{description ?? ""}</Dialog.Description>
-        </VisuallyHidden.Root>
-    );
-    const fallbackDrawerTitle = (
-        <VisuallyHidden.Root>
-            <Drawer.Title>{title ?? t("ui.dialog")}</Drawer.Title>
-            <Drawer.Description>{description ?? ""}</Drawer.Description>
-        </VisuallyHidden.Root>
-    );
+    const { hiddenName, named } = useOverlayName({ title, description, fallback: t("ui.dialog") });
 
     if (presentation === "drawer") {
         return (
@@ -357,7 +345,7 @@ function ModalRoot({
                         )}
                     >
                         <DrawerHandle />
-                        {fallbackDrawerTitle}
+                        {hiddenName}
                         <div
                             data-modal-body-wrapper
                             className="flex flex-1 flex-col overflow-hidden rounded-t-[10px] bg-inherit"
@@ -365,7 +353,7 @@ function ModalRoot({
                             {/* Mobile modal IS a drawer. A Combobox rendered in
                                 here must not open a second one. */}
                             <OverlayDepthProvider>
-                                {children}
+                                {named(children)}
                             </OverlayDepthProvider>
                             <KeepFieldInView keyboard={keyboard} />
                         </div>
@@ -404,8 +392,8 @@ function ModalRoot({
                     }}
                     className={cn(modalContentVariants({ size }), className)}
                 >
-                    {fallbackDialogTitle}
-                    {children}
+                    {hiddenName}
+                    {named(children)}
                     {showCloseButton && !preventDefaultClose ? (
                         <Tooltip content={t("close")} shortcut="Esc">
                             <Dialog.Close asChild>
@@ -437,8 +425,8 @@ function DrawerHandle() {
 }
 
 /**
- * Pinned header. Rendering this automatically declares the Dialog.Title
- * (so you don't need `title=` on <Modal>). Long body content scrolls
+ * Pinned header. Its title and description are the dialog's, unless <Modal>
+ * itself was given one. Long body content scrolls
  * underneath the header stays visible. A title that names a file or a record
  * breaks inside a long word rather than running off a phone.
  */
@@ -462,16 +450,16 @@ function Header({
             {...rest}
         >
             {title ? (
-                <Dialog.Title asChild>
+                <OverlayTitle asChild>
                     <Heading level={2} className="wrap-anywhere">
                         {title}
                     </Heading>
-                </Dialog.Title>
+                </OverlayTitle>
             ) : null}
             {description ? (
-                <Dialog.Description asChild>
+                <OverlayDescription asChild>
                     <p className="text-sm text-content-muted wrap-anywhere">{description}</p>
-                </Dialog.Description>
+                </OverlayDescription>
             ) : null}
             {children}
         </div>
@@ -710,17 +698,17 @@ function Confirm({
                 <div className="flex items-start gap-compact">
                     <span className="mt-0.5 shrink-0">{toneIcon[tone]}</span>
                     <div className="flex min-w-0 flex-col gap-1">
-                        <Dialog.Title asChild>
+                        <OverlayTitle asChild>
                             <Heading level={2} className="wrap-anywhere">
                                 {title}
                             </Heading>
-                        </Dialog.Title>
+                        </OverlayTitle>
                         {description ? (
-                            <Dialog.Description asChild>
+                            <OverlayDescription asChild>
                                 <p className="text-sm text-content-muted wrap-anywhere">
                                     {description}
                                 </p>
-                            </Dialog.Description>
+                            </OverlayDescription>
                         ) : null}
                     </div>
                 </div>
