@@ -122,7 +122,6 @@ const NAMING_FILES: Readonly<Record<string, string>> = {
     'src/app-layer/jobs/evidence-request-due-notification.ts': 'the due email leaves a guest out; reads only',
     'src/lib/auth/ended-guest.ts': 'where a guest’s access ended, for the page that says so; reads only',
     'src/app/no-tenant/page.tsx': 'its words to somebody who is only a guest',
-    'src/components/command-palette/PaletteScopeBridge.tsx': 'the palette is closed to a guest',
     'src/app/t/[tenantSlug]/(app)/admin/members/page.tsx': 'a badge tone; no role editor on the row',
     'src/app/t/[tenantSlug]/(app)/admin/rbac/page.tsx': 'the permission matrix, whose table names every role; its own column',
 };
