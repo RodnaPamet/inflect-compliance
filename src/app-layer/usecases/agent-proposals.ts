@@ -81,7 +81,7 @@ import {
     type PreparedEvidence,
 } from '@/app-layer/usecases/evidence-proposal';
 import { moduleProposalKeys } from '@/lib/agentic/module-proposal-catalogue';
-import { MODULE_PROPOSALS_KEY, moduleProposalAction, type RegisteredProposalAction } from '@/lib/modules/agent-proposals';
+import { isOfferedProposal, MODULE_PROPOSALS_KEY, moduleProposalAction, type RegisteredProposalAction } from '@/lib/modules/agent-proposals';
 import { modulesReadableBy, type GrantedModuleId } from '@/lib/modules/gate';
 import { assertHoldsRecordKind } from '@/lib/server/module-policy-surface.server';
 import {
@@ -1008,6 +1008,13 @@ async function prepareProposalState(
         }
         moduleAction = moduleProposalAction(input.moduleAction?.module, input.moduleAction?.action);
         if (!moduleAction) throw badRequest(`Unknown proposal kind: ${input.kind}`);
+        // An action this release only reads is proposed by nobody, whatever path the call took.
+        if (!isOfferedProposal(moduleAction)) {
+            throw badRequest(
+                'MODULE_PROPOSALS_NOT_AVAILABLE: this release reads module proposals but does not accept them',
+                { reason: MODULE_PROPOSALS_NOT_AVAILABLE },
+            );
+        }
         if (!modulesProposableBy(ctx.heldModules, ctx.appPermissions).includes(moduleAction.module)) {
             throw forbidden('This workspace does not offer that module to you.', { reason: MODULE_PROPOSAL_NOT_HELD });
         }
@@ -1061,7 +1068,7 @@ async function prepareProposalState(
         // What the item names, read and checked as the proposer may see it,
         // with the names the reviewer is shown (never a row the proposer
         // cannot read). Throws the module's own refusal.
-        payload = await moduleAction.prepare(ctx, payload);
+        payload = await moduleAction.prepare(ctx, payload, input.askedInAssistant ? { askedInAssistant: true } : {});
     }
 
     // 2. Sanitise ALL proposed free text at the boundary (Epic D).

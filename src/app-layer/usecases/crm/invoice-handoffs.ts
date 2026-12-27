@@ -49,11 +49,13 @@ import { assertModuleDispatchOpen } from '@/app-layer/automation/module-dispatch
 import { badRequest, ConflictError, internal, notFound } from '@/lib/errors/types';
 import { csvForLocale, toCsv } from '@/lib/csv/format-csv';
 import { formatMinorAsDecimal } from '@/lib/crm/money';
+import { localDateOf } from '@/lib/tasks/deadline';
 import { assertCrmFinanceReviewer, isRecordId } from './policy';
 import { CRM_COMMAND_KEY } from './deals';
 import { revisionWithQuoteSelect, viewOf, type RevisionWithQuote } from './quote-decisions';
 import { quoteReference } from './quote-views';
 import { utcToday } from './quote-values';
+import { CRM_DEFAULT_TIME_ZONE } from './tasks';
 import {
     handoffReference,
     intentSelect,
@@ -774,7 +776,8 @@ export async function downloadCrmInvoiceHandoff(
                 formatMinorAsDecimal(r.netMinor!, currency),
                 formatMinorAsDecimal(r.taxMinor!, currency),
                 formatMinorAsDecimal(r.grossMinor!, currency),
-                decision?.customerAcceptedAt ? decision.customerAcceptedAt.toISOString().slice(0, 10) : '',
+                // Its day in Bulgaria, as a delivery note's is: just after midnight there is still the day before in UTC.
+                decision?.customerAcceptedAt ? localDateOf(decision.customerAcceptedAt, CRM_DEFAULT_TIME_ZONE) : '',
                 decision?.acceptanceReference ?? '',
                 r.contentHash!,
             ];

@@ -54,7 +54,7 @@ lines, delete) under `/api/t/:slug/audits/datasets`, audit edition only.
 
 | File | Role |
 | --- | --- |
-| `prisma/schema/audit-datasets.prisma`, `prisma/migrations/20270228100000_audit_datasets/` | Eight tables, CHECKs, triggers, row security, grants |
+| `prisma/schema/audit-datasets.prisma`, `prisma/migrations/20270228110000_audit_datasets/` | Eight tables, CHECKs, triggers, row security, grants |
 | `src/lib/audit-datasets/kinds.ts` | The five kinds, their columns, what a canonical line is, what a line is worth |
 | `src/lib/audit-datasets/{hash-header,limits,refusals,statuses}.ts` | The hash's text, the numbers, the codes, the states |
 | `src/app-layer/repositories/AuditDatasetRepository.ts` | The only file that touches the tables |

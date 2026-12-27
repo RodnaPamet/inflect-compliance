@@ -349,6 +349,8 @@
       "pmWorkItemTypes": "Work item types",
       "pmCycles": "Cycles",
       "pmProject": "Project",
+      "pmProjectStatus": "Status",
+      "pmStatusReports": "Status reports",
       "pmMilestones": "Milestones",
       "pmChecklists": "Checklists",
       "pmChecklistRecords": "Records",
@@ -6830,7 +6832,7 @@
         "reasonLine": "Reason: {reason}",
         "liftReasonLine": "Lift reason: {reason}",
         "scopeLegend": "What should this stop?",
-        "scopeTenantWarning": "This stops every registered agent in the workspace, not just this one. It is checked at the tool boundary on every call, so a run already under way stops at its next tool call rather than continuing to the end. It is reversible, and lifting it is a separate deliberate act.",
+        "scopeTenantWarning": "This stops every registered agent in the workspace, not just this one. It is checked at the tool boundary on every call, so a run already under way stops at its next tool call rather than continuing to the end. The assistant stops with them. It is reversible, and lifting it is a separate deliberate act.",
         "scopeTypeToConfirm": "Type {slug} to confirm a workspace-wide stop"
       },
       "connect": {
@@ -10215,6 +10217,9 @@
         "tools": "Tools",
         "toolsHint": "The agent may use only the tools ticked here, and only while the workspace holds their module.",
         "toolsLeftOut": "These tools are no longer offered, so the new version is without them: {tools}.",
+        "skills": "Skills",
+        "skillsHint": "A skill is a written procedure the agent works by. It teaches; it grants no tool.",
+        "skillsLeftOut": "No run may use these skills any more, so the new version is without them: {skills}.",
         "capability": {
           "read": "Reads",
           "propose": "Proposes"
@@ -10254,6 +10259,7 @@
         "authorLabel": "Written by",
         "decidedLabel": "Decided by",
         "toolsLabel": "Tools",
+        "skillsLabel": "Skills",
         "triggersLabel": "Starts",
         "instructionsLabel": "Instructions",
         "rejectionReason": "Rejected: {reason}",
@@ -11491,6 +11497,7 @@
   "ui": {
     "filterList": {
       "clearFilters": "Clear filters",
+      "severalValues": "{count} values",
       "shortcutClearAll": "Clear all filters",
       "removeFilter": "Remove the {label} filter",
       "operatorIs": "is",
@@ -14724,10 +14731,13 @@
         "PM_work_item_change": "Work item change",
         "PM_assignment": "Work item assignment",
         "PM_comment": "Work item comment",
+        "PM_plan": "Project plan",
+        "PM_answer": "Answer to a question",
         "ERP_bank_match": "Bank match"
       },
       "approvalNote": {
-        "ERP_bank_match": "Approving posts nothing and settles no invoice. It only suggests this bank match in the books, in your name. A different person who may approve in the books then decides it."
+        "ERP_bank_match": "Approving posts nothing and settles no invoice. It only suggests this bank match in the books, in your name. A different person who may approve in the books then decides it.",
+        "PM_answer": "Approving posts this text as your comment, with what it rests on under it. It does not mark the comment as the answer: a person does that."
       },
       "priority": {
         "URGENT": "Urgent",
@@ -14809,6 +14819,18 @@
         "cycle": "Cycle",
         "milestone": "Milestone",
         "comment": "Comment",
+        "finishDate": "Finish date",
+        "wishedStart": "Start asked for",
+        "wishedFinish": "Finish asked for",
+        "milestones": "Milestones",
+        "items": "Work items",
+        "estimateUnit": "Estimates in",
+        "assumptions": "Taken for granted",
+        "openQuestions": "Open questions",
+        "reliedOn": "Existing work it relies on",
+        "warnings": "Finishing after a due date",
+        "draft": "Drafted answer",
+        "sources": "What it rests on",
         "runId": "Run",
         "artefactId": "Code file",
         "fileName": "File name",
@@ -17128,6 +17150,14 @@
       "overdueReview": {
         "title": "Overdue work",
         "description": "Lists the overdue work items by person and says what holds up the worst of them."
+      },
+      "questionAnswering": {
+        "title": "Answers to questions",
+        "description": "Looks for the answer to a question in your work items and comments, and drafts it with the lines it rests on, for a person to approve."
+      },
+      "planner": {
+        "title": "Planner",
+        "description": "Turns the work item it is handed into a proposed plan with milestones, work items and dates. A person approves or rejects it."
       }
     },
     "ERP": {
@@ -21465,7 +21495,8 @@
       "wallClock": "It ran for {limit, plural, one {# second} other {# seconds}}, the most it may for one question, so this answer may be incomplete.",
       "outputLimit": "The reply reached its length limit and was cut off, so this answer may be incomplete. Ask a narrower question to get a full one.",
       "providerUnavailable": "The language model was unavailable, so this question has no answer yet. Try again shortly.",
-      "guardReview": "The content guard flagged something in what it read, and a person needs to look at it. The answer does not use the flagged material."
+      "guardReview": "The content guard flagged something in what it read, and a person needs to look at it. The answer does not use the flagged material.",
+      "agentsStopped": "AI agents are stopped in this workspace at the moment, and the assistant stops with them, so this question was not finished. An administrator can tell you more."
     }
   },
   "agentCanvas": {
@@ -21523,6 +21554,7 @@
       "PROFILE_TOOL_NOT_GRANTED": "Not offered: the agent is no longer granted this tool.",
       "CONNECTION_READ_ONLY": "Not offered: the tool writes and its connection takes no writes.",
       "RETRIEVER_NOT_EVALUATED": "Not offered: knowledge search is offered only once an evaluation record for this deployment’s retriever passes its floors, and none does yet.",
+      "SKILL_NOT_EVALUATED": "Not offered: this tool is offered only once a model has passed the evaluation of the skill behind it, and none has yet.",
       "CODE_EXECUTION_OFF": "Not offered: agent code execution is turned off for this workspace. An owner turns it on under Admin, AI features.",
       "AGENT_NOT_ACTIVE": "Not offered: the agent is not active, so none of its runs are admitted.",
       "BEYOND_CEILING": "Unreachable: the tool needs a higher autonomy rung than this agent’s ceiling.",
@@ -21854,6 +21886,9 @@
       "PM_CHECKLIST_SIGN_OFF_REQUESTED": "Sign-off requested",
       "PM_CHECKLIST_SIGN_OFF_NEEDS_SIGNER": "A sign-off needs a signer",
       "PM_CHECKLIST_RECORD_COMPLETED": "Checklist record completed",
+      "PM_STATUS_REPORT_DRAFTED": "Status report to finish",
+      "PM_STATUS_REPORT_FILED": "New status report",
+      "PM_STATUS_REPORT_CORRECTED": "Status report corrected",
       "PM_AUTOMATION_NOTICE": "Automation notice",
       "PM_AUTOMATION_RULE_HELD_FAILURES": "Automation rule on hold",
       "PM_AUTOMATION_RULE_HELD_PROJECT": "Automation rule on hold",
@@ -22827,6 +22862,18 @@
       "CHECKLIST_RECORD_COMPLETED": "Checklist record completed",
       "CHECKLIST_RECORD_CANCELLED": "Checklist record cancelled",
       "CHECKLIST_RECORD_PDF_EXPORTED": "Checklist record exported as a PDF",
+      "STATUS_REPORT_DEFINITION_CREATED": "Status report set up",
+      "STATUS_REPORT_DEFINITION_UPDATED": "Status report settings changed",
+      "STATUS_REPORT_DEFINITION_ARCHIVED": "Status report archived",
+      "STATUS_REPORT_DEFINITION_RESTORED": "Status report restored",
+      "STATUS_REPORT_WRITERS_CLEARED_ON_MEMBER_REMOVAL": "Status report writers cleared on member removal",
+      "STATUS_REPORT_DRAFTED": "Status report draft started",
+      "STATUS_REPORT_DRAFT_UPDATED": "Status report draft changed",
+      "STATUS_REPORT_FIGURES_UPDATED": "Status report figures updated",
+      "STATUS_REPORT_FILED": "Status report filed",
+      "STATUS_REPORT_SENT": "Status report sent",
+      "STATUS_REPORT_DRAFT_DISCARDED": "Status report draft discarded",
+      "STATUS_REPORT_PDF_EXPORTED": "Status report exported as a PDF",
       "CHECKLIST_RECORD_PDF_FILED": "Checklist record's PDF filed",
       "CHECKLIST_RECORD_SENT": "Checklist record sent to its people",
       "DASHBOARD_CREATED": "Dashboard saved",
@@ -22839,6 +22886,7 @@
       "WORK_ITEM_CYCLE_CHANGED": "Work item's cycle changed",
       "WORK_ITEMS_RESCHEDULED": "Work items' dates changed together",
       "WORK_ITEMS_CREATED_FROM_CANVAS": "Work items created from a canvas",
+      "PROJECT_PLAN_APPLIED": "Approved plan made in a project",
       "WORK_ITEM_ESTIMATE_CHANGED": "Work item's estimate changed",
       "RECIPIENT_LIST_CREATED": "Recipient list created",
       "RECIPIENT_LIST_UPDATED": "Recipient list changed",
@@ -23865,6 +23913,9 @@
       "checklist_record": "Checklist record",
       "check_result": "Check result",
       "checklist_sign_off": "Checklist sign-off",
+      "status_report": "Status report",
+      "status_report_definition": "Status report settings",
+      "status_report_send": "Sending of a status report",
       "recipient_list": "Recipient list",
       "recipient_list_member": "People on a recipient list",
       "pm_notification_preference": "Project notification preferences",
@@ -24030,6 +24081,8 @@
       "automation_event": "Change waiting for automation rules",
       "automation_created_work_item": "Work item made by an automation rule",
       "pm_proposal_result": "What an approved proposal made",
+      "pm_plan_result": "What an approved plan made",
+      "pm_plan_result_record": "Work item or milestone of an approved plan",
       "automation_review_step_addition": "Review step added by an automation rule",
       "tenant_automation_settings": "Automation limits",
       "tenant_automation_usage": "Automation runs in an hour"
@@ -24906,6 +24959,9 @@
       "PM_CHECKLIST_SIGN_OFF_REQUESTED": "The section \"{section}\" of the checklist record {record} is ready for your sign-off.",
       "PM_CHECKLIST_SIGN_OFF_NEEDS_SIGNER": "The section \"{section}\" of the checklist record {record} has nobody to sign it off. Name a signer.",
       "PM_CHECKLIST_RECORD_COMPLETED": "The checklist record {record} was completed: {passed} passed, {failed} failed, {notApplicable} not applicable, work items opened: {opened}.",
+      "PM_STATUS_REPORT_DRAFTED": "The draft of \"{report}\" ({project}) for {from} to {to} is waiting for you to finish and file it.",
+      "PM_STATUS_REPORT_FILED": "\"{report}\" ({project}) for {from} to {to} was filed.",
+      "PM_STATUS_REPORT_CORRECTED": "\"{report}\" ({project}) for {from} to {to} was corrected. It replaces the one filed on {date}.",
       "PM_AUTOMATION_NOTICE": "{words} (rule \"{rule}\")",
       "PM_AUTOMATION_RULE_HELD_FAILURES": "The rule \"{rule}\" is on hold: it failed ten times in a row.",
       "PM_AUTOMATION_RULE_HELD_PROJECT": "The rule \"{rule}\" is on hold: its project is archived or deleted.",
@@ -40224,6 +40280,7 @@
           "myWaiting": "Which of my work items are blocked, and by what?",
           "analyticsPace": "How has our pace changed in the last weeks?",
           "pageSummary": "Sum up this page.",
+          "milestoneLate": "Will this milestone be late, and why?",
           "anyOverdue": "Which work items are overdue?",
           "anyUnassigned": "Which open work items have nobody assigned?",
           "anyCycle": "How is the current cycle going?"
@@ -40243,10 +40300,14 @@
           "pm_get_forecast": "Working out a forecast",
           "pm_search_pages": "Searching the pages",
           "pm_get_page": "Reading a page",
+          "pm_explain_dates": "Working out what holds it up",
+          "pm_show_list": "Putting the list together",
           "pm_propose_work_item": "Proposing a work item",
           "pm_propose_work_item_change": "Proposing a change to a work item",
           "pm_propose_assignment": "Proposing an assignee",
-          "pm_propose_comment": "Proposing a comment"
+          "pm_propose_comment": "Proposing a comment",
+          "pm_propose_answer": "Drafting an answer",
+          "pm_propose_plan": "Proposing a plan"
         },
         "records": {
           "items": "Work items in this answer",
@@ -40261,6 +40322,88 @@
           "goal": "Open this goal",
           "initiative": "Open this initiative",
           "forecastList": "Open these work items"
+        },
+        "list": {
+          "label": "The list you asked for",
+          "loading": "Reading the list…",
+          "failed": "What this list is filtered by could not be shown. The link still opens it.",
+          "count": "{count, plural, one {# work item now} other {# work items now}}",
+          "filters": "Filters",
+          "search": "Search",
+          "gone": "not available",
+          "leftOut": "Left out, because the list has no filter for it:",
+          "open": "Open this list",
+          "save": "Save as a view",
+          "all": "all work items",
+          "or": "{list} or {last}",
+          "openWork": "open",
+          "words": "with the words “{words}”",
+          "lanes": "as a board {lanes}",
+          "filter": {
+            "stateCategory": "{names}",
+            "stateId": "with the state {names}",
+            "priority": "with the priority {names}",
+            "typeId": "of the type {names}",
+            "labelId": "labelled {names}",
+            "assigneeId": "assigned to {names}",
+            "projectId": "in the project {names}",
+            "cycleId": "in the cycle {names}",
+            "milestoneId": "in the milestone {names}",
+            "waitingOnId": "waiting on {names}",
+            "reviewerId": "to be reviewed by {names}",
+            "delegate": "handed to the agent {names}",
+            "goalId": "for the goal {names}",
+            "initiativeId": "in the initiative {names}",
+            "due": "{names}",
+            "field": "{field}: {names}"
+          },
+          "alone": {
+            "priority": {
+              "NONE": "without a priority"
+            },
+            "assigneeId": {
+              "none": "assigned to nobody"
+            },
+            "waitingOnId": {
+              "none": "waiting on nobody"
+            },
+            "delegate": {
+              "any": "handed to an agent",
+              "none": "not handed to an agent"
+            },
+            "cycleId": {
+              "current": "in the current cycle",
+              "none": "in no cycle"
+            },
+            "milestoneId": {
+              "none": "in no milestone"
+            },
+            "due": {
+              "overdue": "overdue",
+              "next7d": "due in the next 7 days"
+            }
+          },
+          "layout": {
+            "list": "as a list",
+            "board": "as a board",
+            "timeline": "as a timeline",
+            "calendar": "as a calendar"
+          },
+          "sort": {
+            "manual": "in the manual order",
+            "updated": "the last changed first",
+            "created": "the newest first",
+            "due": "the soonest due first",
+            "priority": "the most urgent first",
+            "key": "in the order of their keys",
+            "field": "sorted by {field}"
+          },
+          "notes": {
+            "WEEK": "There is no filter for a calendar week. This shows the next 7 days.",
+            "DUE_IS_OPEN": "A filter by due date finds open work only, so nothing done or cancelled is here.",
+            "ARCHIVED": "The work of an archived project is not listed.",
+            "ORDER_IN_LIST": "The order shows when you switch to the list layout."
+          }
         },
         "suggestions": {
           "label": "Suggested changes",
@@ -40536,7 +40679,7 @@
           },
           "notStarted": {
             "NOT_ALLOWED": "The person the agent works for has left the workspace or may not start agent runs.",
-            "NOT_RUNNABLE": "The agent is stopped or not active, or it has no approved version that a work item may start.",
+            "NOT_RUNNABLE": "The agent is stopped or not active, it has no approved version that a work item may start, or this workspace keeps its AI inside the deployment, where no such agent can run.",
             "TEXT_REFUSED": "The workspace's AI safety check held back what was written to it.",
             "BUDGET": "The workspace's agent budget for this month is used up.",
             "AGENT_BUDGET": "The agent's own token budget for this month has no room for another run: it is used up, or held by runs that are still open.",
@@ -41049,6 +41192,10 @@
           "locked": "This is the answer. Clear the answer to edit or delete it.",
           "mark": "Mark as answer",
           "markCommentBy": "Mark as answer: the comment by {name}",
+          "drafted": "Drafted by {agent}, approved by the author",
+          "draftedByAgent": "Drafted by an agent, approved by the author",
+          "restsOn": "What it rests on",
+          "unseen": "{count, plural, one {# source you cannot see} other {# sources you cannot see}}",
           "dialogDescription": "Marking the answer moves this work item to a Done state. Choose which one.",
           "doneState": "Done state"
         },
@@ -42700,6 +42847,51 @@
           "created": "Milestone created."
         }
       },
+      "planProposal": {
+        "label": "Proposed plan",
+        "inProject": "For the project {project}.",
+        "wishedStart": "It was asked to start on {date}.",
+        "wishedFinish": "It was asked to finish by {date}.",
+        "figures": {
+          "items": "Work items",
+          "milestones": "Milestones",
+          "estimate": "Estimate",
+          "starts": "Starts",
+          "finishes": "Finishes"
+        },
+        "warnings": {
+          "AFTER_WISHED_FINISH": "Items that finish after {date}, the day that was asked for: {items}.",
+          "AFTER_PROJECT_DUE": "Items that finish after the project’s due date, {date}: {items}.",
+          "AFTER_MILESTONE_DUE": "Items that finish after the milestone “{milestone}” is due, {date}: {items}."
+        },
+        "openQuestions": "Open questions",
+        "assumptions": "Taken for granted",
+        "reliedOn": "Existing work it relies on",
+        "milestoneDue": "Due {date}",
+        "alreadyThere": "Already in the project",
+        "withoutMilestone": "Without a milestone",
+        "days": "{days, plural, one {# working day} other {# working days}}",
+        "after": "After: {items}",
+        "approving": "Approving makes all of it at once, in your name, assigned to nobody. To change anything, reject the plan and ask for a new one."
+      },
+      "answerProposal": {
+        "label": "Drafted answer",
+        "question": "Question",
+        "text": "Answer",
+        "restsOn": "What it rests on",
+        "page": "Page",
+        "quoted": "“{line}”",
+        "fromComment": "From a comment",
+        "unseen": "The agent used {count, plural, one {# source} other {# sources}} that you cannot see. Before you approve, ask somebody who can.",
+        "unseenSource": "A source you cannot see, or one that is gone.",
+        "changed": "What this answer rests on changed since it was proposed, so it can no longer be approved. Reject it and ask again.",
+        "changedSource": "Changed since, or gone.",
+        "standing": {
+          "CLOSED": "The question was closed after this was proposed.",
+          "ANSWERED": "After this was proposed, a person marked a comment as the answer.",
+          "UNSEEN": "The question is gone, or you cannot see it, so you cannot approve this."
+        }
+      },
       "checklists": {
         "title": "Checklists",
         "description": "The workspace's checklists and every project's you can see. A checklist changes only by saving a new version.",
@@ -43635,6 +43827,17 @@
           "notFound": "No work item has that key.",
           "keyPlaceholder": "ISL-123"
         },
+        "similar": {
+          "title": "Similar",
+          "note": "Work items and open requests that look like this one. Check before you merge.",
+          "arrived": "{count, plural, one {# similar work item or request, below the buttons} other {# similar work items or requests, below the buttons}}",
+          "request": "Request",
+          "words": "Words in both: {words}",
+          "near": "Close in meaning: {line}",
+          "nearTitle": "Its title is close in meaning.",
+          "merge": "Merge into this",
+          "mergeLabel": "Merge into this: {title}"
+        },
         "snooze": {
           "title": "Snooze the request",
           "description": "\"{title}\" comes back on the day you choose.",
@@ -43749,6 +43952,7 @@
           "greeting": "Hi {name},",
           "openItem": "Open the work item",
           "openMyWork": "Open your work",
+          "openStatusReport": "Open the status report",
           "assigned": {
             "subject": "Assigned to you: {label}",
             "heading": "A work item was assigned to you",
@@ -43888,6 +44092,8 @@
           "PM_CHAT_CHANNEL_REMOVED": "Slack channels rules can no longer post to",
           "PM_CHECKLIST_SIGN_OFF_REQUESTED": "Sign-offs asked of you",
           "PM_CHECKLIST_RECORD_COMPLETED": "Completed checklist records",
+          "PM_STATUS_REPORT_DRAFTED": "Status report drafts that wait for you",
+          "PM_STATUS_REPORT_FILED": "Filed status reports",
           "PM_AUTOMATION_NOTICE": "Notices from automation rules",
           "PM_AUTOMATION_RULE_HELD": "Automation rules put on hold",
           "PM_AUTOMATION_LIMIT_REACHED": "Automation limits reached",
@@ -44636,6 +44842,442 @@
           }
         }
       },
+      "projectStatus": {
+        "title": "Status",
+        "open": "Status",
+        "loadingAria": "Loading the project's status",
+        "description": "{project}: what happened in the period, what is blocked and what puts it at risk.",
+        "archived": "This project is archived.",
+        "period": {
+          "label": "Period",
+          "weeks": "{weeks, plural, one {# week} other {# weeks}}",
+          "dates": "Dates",
+          "tooLong": "Choose at most {max, number} days."
+        },
+        "frame": "{period}, days in {zone}. What is open or blocked, and the risks, are as of today, {today}.",
+        "loading": "Working out the status…",
+        "failed": "The status could not be loaded.",
+        "tooLarge": "More than {limit, number} changes have to be followed for this period. Choose a shorter one.",
+        "quiet": {
+          "title": "Nothing to report",
+          "description": "The project has no open items, and nothing changed in this period."
+        },
+        "listsHeading": "Items",
+        "more": "{count, plural, one {# more item} other {# more items}}",
+        "figures": {
+          "openNow": "Open now",
+          "done": "Done",
+          "added": "Added",
+          "left": "Moved out",
+          "slipped": "Slipped",
+          "blocked": "Blocked now"
+        },
+        "signals": {
+          "title": "Risks",
+          "state": {
+            "raised": "At risk",
+            "clear": "All right",
+            "unknown": "Not known"
+          },
+          "longStarted": {
+            "title": "Started for too long",
+            "raised": "These items are in progress for longer than 85% of the team's own items took: {limit, plural, one {# working day} other {# working days}}, from {measured, number} items done in the last {weeks, number} weeks.",
+            "clear": "No started item is older than {limit, plural, one {# working day} other {# working days}}, in which the team finishes 85% of its items ({measured, number} done in the last {weeks, number} weeks).",
+            "unknown": "The team has too little history to tell what is too long: {measured, plural, one {# item} other {# items}} done with a known start in the last {weeks, number} weeks, and it takes {needed, number}.",
+            "started": "Started {date}, {days, plural, one {# working day} other {# working days}} ago"
+          },
+          "criticalBlockers": {
+            "title": "Blockers on the critical path",
+            "raised": "Other items on the critical path wait for these. A day lost on one of them is a day later for the project.",
+            "clear": "No open item holds up another on the critical path.",
+            "unknown": {
+              "NO_DATES": "No open item has dates, so there is no critical path.",
+              "TOO_LARGE": "The project has more items than its timeline can hold, so there is no critical path.",
+              "CYCLE": "Some items block each other in a loop, so there is no critical path."
+            },
+            "late": "{days, plural, one {# working day} other {# working days}} late",
+            "holdsUp": "Holds up:",
+            "holdsUpNamed": "What {key} holds up",
+            "moreHeldUp": "{count, plural, one {# more item} other {# more items}}"
+          },
+          "scopeGrowth": {
+            "title": "Scope growth",
+            "raised": "More work came in than was finished in the period: {added, number} added, {done, number} done, {left, number} moved out.",
+            "clear": "No more work came in than was finished in the period: {added, number} added, {done, number} done, {left, number} moved out."
+          },
+          "overCapacity": {
+            "title": "People over capacity",
+            "raised": "{count, plural, one {# person with work on this project is} other {# people with work on this project are}} over capacity in some week, over all their projects.",
+            "clear": "Nobody with work on this project is over capacity.",
+            "unknown": "There is too much work to read the workload at once. Narrow it on the Workload page.",
+            "unnamed": "Unnamed",
+            "week": "Week of {date}: {hours} over",
+            "morePeople": "{count, plural, one {# more person} other {# more people}}",
+            "open": "Open the workload",
+            "private": "Shown only to people who may see workload. It is never part of a status report."
+          }
+        },
+        "done": {
+          "title": "Done",
+          "empty": "Nothing was finished in the period."
+        },
+        "added": {
+          "title": "Added",
+          "empty": "Nothing was added in the period.",
+          "count": {
+            "CREATED": "{count, number} created",
+            "IMPORTED": "{count, number} imported",
+            "MOVED_IN": "{count, number} moved in",
+            "BACK": "{count, number} taken up again"
+          },
+          "on": {
+            "CREATED": "Created {date}",
+            "IMPORTED": "Imported {date}",
+            "MOVED_IN": "Moved in {date}",
+            "BACK": "Taken up again {date}"
+          }
+        },
+        "left": {
+          "title": "Moved out",
+          "empty": "Nothing left the project in the period.",
+          "count": {
+            "MOVED": "{count, number} to another project",
+            "CANCELLED": "{count, number} cancelled",
+            "DELETED": "{count, number} deleted"
+          },
+          "on": {
+            "MOVED": "To another project {date}",
+            "CANCELLED": "Cancelled {date}"
+          }
+        },
+        "slipped": {
+          "title": "Slipped",
+          "empty": "No due date moved later in the period.",
+          "recordedSince": "Changes of due dates are recorded from {date} on; earlier ones in this period are not known.",
+          "nothingRecorded": "Changes of due dates were not recorded yet in this period, so it is not known what slipped.",
+          "moved": "{from} to {to}, {days, plural, one {# working day} other {# working days}} later",
+          "movedDaysOff": "{from} to {to}, over days off only",
+          "undated": "{count, plural, one {# item lost its due date:} other {# items lost their due date:}}",
+          "undatedList": "Items that lost their due date",
+          "wasDue": "Was due {date}",
+          "earlier": "{count, plural, one {# item} other {# items}} moved to an earlier date."
+        },
+        "blocked": {
+          "title": "Blocked now",
+          "empty": "No open item is blocked.",
+          "ofOpen": "Of {open, plural, one {# open item} other {# open items}}.",
+          "due": "Due {date}",
+          "by": "Blocked by:",
+          "byNamed": "What blocks {key}",
+          "moreBlockers": "{count, plural, one {# more item} other {# more items}}",
+          "hiddenBlockers": "{count, plural, one {# item} other {# items}} in projects you do not see"
+        }
+      },
+      "statusReports": {
+        "open": "Status reports",
+        "title": "Status reports",
+        "description": "{project}: reports on a period, with the project's figures and what people write about them.",
+        "loadingAria": "Loading the status reports",
+        "archivedProject": "This project is archived, so its reports can be read and not changed.",
+        "readOnly": "You can read these reports. Whoever may edit the project writes and files them.",
+        "loadFailed": "The status reports could not be loaded.",
+        "loading": "Loading…",
+        "failed": "That did not work. Try again.",
+        "formerMember": "a former member",
+        "frequency": {
+          "WEEKLY": "Every week",
+          "EVERY_TWO_WEEKS": "Every two weeks",
+          "MONTHLY": "Every month"
+        },
+        "sections": {
+          "SUMMARY": "Summary",
+          "FIGURES": "Figures",
+          "DONE": "Done",
+          "ADDED": "Added",
+          "LEFT": "Moved out",
+          "SLIPPED": "Slipped",
+          "BLOCKED": "Blocked",
+          "RISKS": "Risks",
+          "NEXT": "Next steps"
+        },
+        "definitions": {
+          "heading": "What the project reports on",
+          "empty": {
+            "title": "This project has no status report yet",
+            "description": "Set one up with how often it is due and what goes in it. Then start a draft for a period."
+          },
+          "emptyReadOnly": "This project has no status report yet.",
+          "create": "New status report",
+          "writer": "Written by {name}",
+          "unassigned": "Nobody is named to write it",
+          "next": "Next period: {period}",
+          "sentTo": "Filed reports are sent to the list “{list}”.",
+          "sentToArchived": "The list “{list}” is archived, so nobody is sent the reports.",
+          "sentToNobody": "Filed reports are sent to nobody.",
+          "autoDraft": "A draft starts by itself when a period has ended.",
+          "held": {
+            "NO_WRITER": "No draft starts by itself until somebody is named to write the report.",
+            "WRITER_CANNOT": "No draft starts by itself: {name} may no longer write this project's reports.",
+            "DRAFT_WAITS": "The next draft starts by itself once the current one is filed or discarded."
+          },
+          "sendingOff": "Nothing is sent and no draft starts by itself: this is switched off for the whole installation.",
+          "start": "Start a draft",
+          "startNamed": "Start a draft of {name}",
+          "edit": "Edit",
+          "editNamed": "Edit {name}",
+          "archive": "Archive",
+          "archiveNamed": "Archive {name}",
+          "restore": "Restore",
+          "restoreNamed": "Restore {name}",
+          "archived": "{name} is archived.",
+          "restored": "{name} is restored.",
+          "archivedList": "Archived ({count, number})"
+        },
+        "form": {
+          "createTitle": "New status report",
+          "editTitle": "Edit status report",
+          "editHint": "A change applies from the next draft on. Reports already drafted or filed keep their own name and sections.",
+          "name": "Name",
+          "namePlaceholder": "Weekly status",
+          "nameRequired": "Give the status report a name.",
+          "frequency": "How often",
+          "frequencyHint": "It proposes the dates of the next report. You can choose others.",
+          "sections": "Sections",
+          "sectionsRequired": "Choose at least one section.",
+          "writer": "Written by",
+          "writerHint": "Anyone who may edit the project can write and file the report. This only says whose job it is.",
+          "writerNobody": "Nobody",
+          "searchPeople": "Search people",
+          "recipients": "Sent to",
+          "recipientsHint": "When a report is filed, the people on this list who may read the project get a message with a link to it.",
+          "recipientsNobody": "Nobody",
+          "recipientsArchived": "{list} (archived)",
+          "searchLists": "Search recipient lists",
+          "autoDraft": "Start each period's draft by itself",
+          "autoDraftHint": "On the morning after a period ends the draft is ready, and whoever writes the report gets a message. Only a person files it.",
+          "autoDraftWriter": "Choose who writes the report, so that its drafts can start by themselves.",
+          "create": "Create",
+          "save": "Save",
+          "created": "The status report is set up.",
+          "saved": "The status report is saved."
+        },
+        "start": {
+          "title": "Start a draft of {name}",
+          "description": "The project's figures for the period are read now. You add the words and file the report when it is ready.",
+          "period": "Period",
+          "ahead": "This period has not started yet. Choose earlier dates or wait until {date}.",
+          "tooLong": "Choose at most {max, number} days.",
+          "submit": "Start the draft"
+        },
+        "list": {
+          "heading": "Reports",
+          "empty": "Nothing has been drafted or filed yet.",
+          "revision": "Revision {revision, number}",
+          "draftedBy": "Drafted by {name} on {date}",
+          "filedBy": "Filed by {name} on {date}",
+          "startedByItself": "Draft started by itself on {date}",
+          "loadMore": "Load more"
+        },
+        "state": {
+          "DRAFT": "Draft",
+          "FILED": "Filed",
+          "REPLACED": "Replaced"
+        },
+        "report": {
+          "loadingAria": "Loading the status report",
+          "missing": "This status report does not exist any more.",
+          "kind": "Status report",
+          "about": "About this report",
+          "name": "Report",
+          "project": "Project",
+          "period": "Period",
+          "figuresRead": "Figures read",
+          "filed": "Filed",
+          "drafted": "Drafted",
+          "byOn": "{name}, {when}",
+          "revision": "Revision",
+          "correctsRevision": "{revision, number}, which replaces revision {corrected, number}",
+          "startedByItself": "By itself, {when}",
+          "sent": "Sent",
+          "sentTo": "To {count, plural, one {# person} other {# people}} on the list “{list}”, {when}",
+          "sentToNobody": "To nobody: no one on the list “{list}” could be told ({when})",
+          "sendWaiting": "On its way to the list “{list}”",
+          "sendMissed": "It was not sent to the list “{list}”",
+          "contentHash": "Content hash (SHA-256)",
+          "times": "Times",
+          "timesUtc": "All times are in UTC.",
+          "link": "Open the report",
+          "replacedPdf": "This report was replaced by a corrected one. Open the report to find it.",
+          "partial": "The period had not ended when the figures were read. They go up to {date}.",
+          "replaced": "A corrected report replaced this one. It stays here as it was filed.",
+          "openCorrection": "Open revision {revision, number}",
+          "corrects": "This report corrects revision {revision, number} and replaces it.",
+          "correctsDraft": "This draft corrects revision {revision, number}. Once filed, it replaces that report.",
+          "beingCorrected": "A correction of this report is being written.",
+          "openCorrected": "Open revision {revision, number}",
+          "frozen": "This report is filed and does not change any more. Its figures are those of the day they were read, {date}.",
+          "nothingWritten": "Nothing was written here.",
+          "asOf": "As of {date}.",
+          "figures": {
+            "openNow": "Open",
+            "blocked": "Blocked",
+            "asOf": "Open and blocked items are as of {date}."
+          },
+          "tooLate": {
+            "figures": "How many items were open or blocked is not known: the figures were read on {date}, more than {days, number} days after the period ended.",
+            "blocked": "What was blocked is not known: the figures were read on {date}, more than {days, number} days after the period ended.",
+            "longStarted": "Not known: the figures were read on {date}, more than {days, number} days after the period ended.",
+            "criticalBlockers": "Not known: the figures were read on {date}, more than {days, number} days after the period ended."
+          },
+          "started": "Started {date}, in progress for {days, plural, one {# working day} other {# working days}}",
+          "hiddenBlockers": "{count, plural, one {# item} other {# items}} in other projects",
+          "pdf": "Download PDF",
+          "correct": "Correct",
+          "correctTitle": "Correct this report?",
+          "correctDescription": "A new draft starts with the same text and the same figures. The filed report stays as it is until the corrected one is filed and replaces it.",
+          "correctConfirm": "Start the correction"
+        },
+        "draft": {
+          "hint": "This is a draft. Write what the figures do not say, then file the report. After that nobody can change it.",
+          "text": "Text for “{section}”",
+          "textPlaceholder": "Write here…",
+          "save": "Save",
+          "saved": "The draft is saved.",
+          "unsaved": "There are changes you have not saved.",
+          "leave": "There are changes you have not saved. Leave without saving them?",
+          "refresh": "Update the figures",
+          "refreshed": "The figures are read again.",
+          "refreshFiled": "The figures are those of the filed report. Updating them reads the project as it is now.",
+          "outOfDate": "The figures were read on {date}. Update them before you file the report.",
+          "tooLarge": "The project changed too much in this period for its figures to be read again.",
+          "file": "File the report",
+          "fileTitle": "File this report?",
+          "fileDescription": "It becomes read-only for everyone. A mistake can be corrected later with a new report that replaces it.",
+          "sends": "{count, plural, one {# person on the list “{list}” gets a message about it.} other {# people on the list “{list}” get a message about it.}}",
+          "sendsToNoneOf": "Nobody on the list “{list}” can be told about it.",
+          "sendsLeftOut": "{count, plural, one {# person on the list does not, because they may not read the project's reports or turned these messages off.} other {# people on the list do not, because they may not read the project's reports or turned these messages off.}}",
+          "sendsToNobody": "Nobody gets a message about it, because the report has no recipient list.",
+          "sendsArchived": "Nobody gets a message about it, because the list “{list}” is archived.",
+          "sendsOff": "The list “{list}” gets no message, now or later: sending reports is switched off for the whole installation.",
+          "fileConfirm": "File",
+          "filed": "The report is filed.",
+          "discard": "Discard the draft",
+          "discardTitle": "Discard this draft?",
+          "discardDescription": "What you wrote in it is lost.",
+          "discardConfirm": "Discard",
+          "discarded": "The draft is discarded.",
+          "conflict": "Somebody else changed this draft. Your text is still here. Load theirs to see it, or save again to replace it with yours.",
+          "loadTheirs": "Load theirs"
+        }
+      },
+      "whyLate": {
+        "title": {
+          "late": "Why is this late?",
+          "willBeLate": "Why will this be late?",
+          "holdsUp": "What does this make late?"
+        },
+        "chainLabel": "What holds it, the first cause first",
+        "leftOut": "{count, plural, one {# more item in between} other {# more items in between}}",
+        "span": "{start} to {finish}",
+        "days": "{days, plural, one {# working day} other {# working days}}",
+        "andMore": "{list} and {count, number} more",
+        "head": {
+          "item": "By the plan it ends on {finish}:",
+          "milestone": "By the plan the last of its items ends on {finish}:",
+          "stillOpen": "It is still open today, {today}:",
+          "milestoneStillOpen": "An item of it is still open today, {today}:",
+          "holdsUp": "It is on time itself, but {key} after it ends on {finish}:",
+          "subItemLate": "It is on time itself, but its sub-item {key} ends on {finish}:",
+          "onTime": "Nothing makes it late: by the plan it ends on {finish}.",
+          "withoutDeadline": "It has no due date, and neither a milestone nor its project gives it one, so there is nothing to be late for.",
+          "milestoneNoDate": "The milestone has no due date, so there is nothing to be late for.",
+          "withoutDates": "It has no dates, so the timeline does not know when it ends.",
+          "subItemsWithoutDates": "Its open sub-items have no dates, so the timeline does not know when it ends.",
+          "milestoneNoDates": "None of its open items has dates, so the timeline does not know when it ends.",
+          "closed": "It is closed, so nothing holds it any more.",
+          "milestoneClosed": "It has no open items, so nothing holds it any more.",
+          "loop": "These items block each other in a loop, so no dates can be computed: {items}. Remove one of the blocks relations.",
+          "tooLarge": {
+            "items": "The project has {count, number} items and a timeline holds at most {limit, number}, so no dates can be computed.",
+            "relations": "The project has {count, number} blocks relations and a timeline reads at most {limit, number}, so no dates can be computed."
+          }
+        },
+        "missed": {
+          "DUE_DATE": "Past its due date, {date}{days, plural, =0 {} one {, by # working day} other {, by # working days}}",
+          "MILESTONE": "Past the date of the milestone {name}, {date}{days, plural, =0 {} one {, by # working day} other {, by # working days}}",
+          "PROJECT": "Past the due date of the project {name}, {date}{days, plural, =0 {} one {, by # working day} other {, by # working days}}"
+        },
+        "why": {
+          "blocked": "It waits for {key}, which ends on {finish}.",
+          "subItem": "It ends with the last of its sub-items, {key}, on {finish}.",
+          "subItemsDone": "All its sub-items are done; it only has to be closed.",
+          "finished": "It was finished on {finish}.",
+          "inProgress": "It started on {start} and takes {days, plural, one {# working day} other {# working days}}.",
+          "overrun": "It started on {start}, and its {days, plural, one {# working day} other {# working days}} ran out on {ended}. It is still open, so it can end on {finish} at the earliest.",
+          "startDate": "Its start date is {start}. Without that date it could start on {free}.",
+          "notStarted": "It has not started. The first day it can is {first}.",
+          "notStartedInTime": "It was to start on {planned} and has not. The first day it can now is {first}.",
+          "relation": "The relation is {from} blocks {to}.",
+          "startedLate": "It started {days, plural, one {# working day} other {# working days}} after its start date.",
+          "tied": "{count, plural, one {{items} holds it just as long.} other {{items} hold it just as long.}}",
+          "tiedSubItems": "{count, plural, one {{items} ends on the same day.} other {{items} end on the same day.}}",
+          "startDateToo": "Its start date, {start}, holds it just as long.",
+          "holidaysInside": "{count, plural, one {# holiday falls} other {# holidays fall}} between its first day and its last.",
+          "undated": "It has no dates, so it counts as taking no time.",
+          "undatedBlockers": "{count, plural, one {{items} blocks it too and has no dates, so it counts as taking no time: the real end can be later.} other {{items} block it too and have no dates, so they count as taking no time: the real end can be later.}}",
+          "hidden": "{count, plural, one {# item you may not see blocks it too. Its dates are not counted here.} other {# items you may not see block it too. Their dates are not counted here.}}",
+          "otherProject": "It belongs to another project. What holds it up there is not looked at."
+        },
+        "gap": {
+          "span": "{from} to {to}",
+          "weekend": "In between is a weekend, {span}.",
+          "dayOff": "In between nobody works, {span}.",
+          "holidays": "In between nobody works, {span}: {holidays, plural, one {# holiday} other {# holidays}}.",
+          "both": "In between nobody works, {span}: {holidays, plural, one {# holiday} other {# holidays}} beside the usual days off."
+        },
+        "note": {
+          "undatedItems": "{count, plural, one {# open item of the milestone has no dates, so nothing is known of its end.} other {# open items of the milestone have no dates, so nothing is known of their end.}}"
+        },
+        "lateItems": {
+          "title": "Items that end after the milestone",
+          "line": "{finish}{days, plural, =0 {} one {, # working day late} other {, # working days late}}",
+          "more": "{count, plural, one {# more item} other {# more items}}"
+        },
+        "whatIf": {
+          "open": "What if…",
+          "title": "What if",
+          "description": "Change one item and see what the timeline would say. Nothing is saved.",
+          "item": "Item",
+          "change": "Change",
+          "field": {
+            "days": "Length",
+            "startDate": "Start date",
+            "dueDate": "Due date"
+          },
+          "daysLabel": "Working days",
+          "daysInvalid": "A whole number from 1 to {max, number}.",
+          "submit": "See what changes",
+          "working": "Working it out…",
+          "failed": "It could not be worked out. Try again.",
+          "result": {
+            "label": "What would change",
+            "days": "If {key} took {days, plural, one {# working day} other {# working days}}:",
+            "startDate": "If {key} had the start date {date}:",
+            "dueDate": "If {key} had the due date {date}:"
+          },
+          "of": {
+            "ITEM": "{name}",
+            "MILESTONE": "Milestone {name}",
+            "PROJECT": "Project {name}"
+          },
+          "same": "still ends on {finish}",
+          "moved": "ends on {finish} instead of {was}",
+          "earlier": "{days, plural, one {# working day earlier} other {# working days earlier}}",
+          "later": "{days, plural, one {# working day later} other {# working days later}}",
+          "noLongerLate": "no longer late",
+          "nothingSaved": "Nothing was saved."
+        }
+      },
       "calendarSync": {
         "member": {
           "heading": "Calendar sync",
@@ -45364,6 +46006,11 @@
               "name": "Hand items that are due soon to an agent",
               "description": "Two days before a work item is due, hand it to an agent. Choose the agent and say what it should do.",
               "text": "This work item is due in two days. Read it and say what is still missing before it can be finished."
+            },
+            "questionToAgent": {
+              "name": "Hand new questions to an agent",
+              "description": "When a question is created, hand it to an agent that looks for the answer in your work items and their comments. Choose the agent. If it may propose answers, it drafts one for a person to approve; if not, it says what it found. A question nobody is assigned to is skipped.",
+              "text": "This is a new question. Look in the work items and their comments for what answers it, and read what you find. If you can propose an answer, propose one that says only what you read, with the line it rests on. If nothing answers it, say that no source was found and where you looked. What you know yourself is no source."
             },
             "reviewReturnedComment": {
               "name": "Comment when a review is returned",

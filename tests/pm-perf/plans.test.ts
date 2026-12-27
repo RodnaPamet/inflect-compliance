@@ -65,11 +65,13 @@ import { SEARCH_MATCH_CAP, SearchVectorRepository } from '@/app-layer/repositori
 import { WorkItemRelationRepository } from '@/app-layer/repositories/pm/WorkItemRelationRepository';
 import { WorkloadRepository } from '@/app-layer/repositories/pm/WorkloadRepository';
 import { WorkItemTransitionRepository, type RecordScope } from '@/app-layer/repositories/pm/WorkItemTransitionRepository';
+import { wordsQuery } from '@/app-layer/domain/pm/intake-similar';
 import { MODULE_AGENTS_MAX } from '@/app-layer/usecases/module-agents';
 import { getAnalyticsCounts, getDurations, getFlow, getThroughput } from '@/app-layer/usecases/pm/analytics';
 import { getForecast, type ForecastQuery } from '@/app-layer/usecases/pm/analytics-forecast';
 import { syncWindow } from '@/app-layer/usecases/pm/calendar-sync-run';
 import { getTimeWaiting } from '@/app-layer/usecases/pm/analytics-waiting';
+import { ITEM_TITLES_COMPARED, ITEMS_COMPARED, REQUESTS_COMPARED } from '@/app-layer/usecases/pm/intake-similar';
 import { getWorkItemCalendar } from '@/app-layer/usecases/pm/work-item-calendar';
 import { getWorkItemTimeline } from '@/app-layer/usecases/pm/work-item-timeline';
 import { getWorkload, getWorkloadCell } from '@/app-layer/usecases/pm/workload';
@@ -172,6 +174,12 @@ const list = (filters: WorkItemFilters, order: ListSort = 'manual'): Runner => a
 const open = 'BACKLOG,UNSTARTED,STARTED';
 /** The words every content search asks (A11): two common Bulgarian words of the seed's texts, stemmed. */
 const CONTENT_QUERY = 'задачата проекта';
+/**
+ * What a request asks the text search for, two words at a time (7.2a). Five words, not the eight it may be: each word of
+ * the seed stands in one text of six, and for eight of them the planner reads the workspace's texts, a third of which match.
+ */
+const REQUEST_WORDS = 'клиентът проект стар град община';
+const LIKE_REQUEST = wordsQuery({ title: REQUEST_WORDS, text: null }, [], new Map(REQUEST_WORDS.split(' ').map((word) => [word, [word]])));
 /** A word of a twelfth of the seeded file names (`scripts/pm-seed-scale/attachments.ts`). */
 const FILE_NAME_QUERY = 'договор';
 
@@ -430,6 +438,16 @@ const RUNNERS: Record<string, Runner> = {
         const openReviewItemIds = [...new Set(spans.filter((sp) => sp.end === null).map((sp) => sp.workItemId))];
         return WorkItemTransitionRepository.waitSpans(db, c, await recordScope(db, c, { projectIds: [w.projectId] }), { start: window.from, asOf: window.asOf, itemLimit: 20_000, reviewItemIds, openReviewItemIds });
     },
+    // 7.4a: the Status page's longest offered period, over the project the seed's record is thickest in.
+    "status: a project's items in and out": (db, c) => WorkItemTransitionRepository.projectPlaceChanges(db, c, w.projectId, analyticsWindow(), 20_001),
+    "status: a project's moved due dates": async (db, c) => {
+        await WorkItemTransitionRepository.dueDatesRecorded(db, c, await visibleProjects(c, db), w.projectId, analyticsWindow());
+        return WorkItemTransitionRepository.dueDateMoves(db, c, w.projectId, analyticsWindow(), 20_001);
+    },
+    "status: a project's blocked items": async (db, c) => {
+        const rows = await WorkItemRelationRepository.blockedItems(db, c, w.projectId, 25);
+        return WorkItemRelationRepository.openBlockersOf(db, c, await visibleProjects(c, db), rows.map((r) => r.id), 3);
+    },
     // A23a: the forecast's own reads: the workspace's history, the largest project's items, and 64 weeks' record of a
     // project of an eighth of the items (Islestone's largest, which its budget is for, is a tenth at 10k).
     "forecast: the history's first recorded row, the workspace": async (db, c) => WorkItemTransitionRepository.firstRecordedAt(db, c, { visibility: await visibleProjects(c, db), projectIds: null, teamId: null }),
@@ -640,6 +658,16 @@ const RUNNERS: Record<string, Runner> = {
         const v = await visibleProjects(c, db);
         await IntakeRepository.listRequests(db, c, v, { projectId: w.projectId, statuses: ['PENDING'] }, { limit: 50 });
         await IntakeRepository.countPendingByProject(db, c, v);
+    },
+    // The reads of `findSimilarToRequest`, whose own transaction this one's plans would not see.
+    'intake: what is like a request': async (db, c) => {
+        const v = await visibleProjects(c, db);
+        await IntakeRepository.listOpenTexts(db, c, v, w.itemId, REQUESTS_COMPARED);
+        const titles = await WorkItemRepository.titleFullTextIds(db, c, v, LIKE_REQUEST, ITEM_TITLES_COMPARED);
+        const contents = (await SearchVectorRepository.matchItems(db, c, v, LIKE_REQUEST, ITEMS_COMPARED / 2)).matches.map((m) => m.workItemId);
+        const ids = [...new Set([...contents, ...titles])];
+        await WorkItemRepository.findSearchRows(db, c, v, ids);
+        return WorkItemRepository.searchSnippetSources(db, c, v, { descriptionItemIds: ids.slice(0, ITEMS_COMPARED), commentIds: [] });
     },
     'intake: the snoozed to wake': (db, c) => IntakeRepository.listDueSnoozed(db, c, new Date()),
     'intake: the purge page': (db, c) => IntakeRepository.purgeDecided(db, c, { statuses: ['DECLINED', 'MERGED'], before: daysAgo(30) }),

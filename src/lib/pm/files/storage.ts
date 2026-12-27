@@ -9,7 +9,7 @@
 import type { FileStore } from '@prisma/client';
 
 import { env } from '@/env';
-import { getProviderByName, getStorageProvider, type StorageProvider, type StorageProviderType } from '@/lib/storage';
+import { deleteStoredObject, getProviderByName, getStorageProvider, type StorageProvider, type StorageProviderType } from '@/lib/storage';
 
 const NAME_OF = { LOCAL: 'local', S3: 's3' } as const satisfies Record<FileStore, StorageProviderType>;
 
@@ -22,4 +22,9 @@ export function configuredFileStore(): FileStore | null {
 /** The provider that wrote (or, for a new file, will write) this row's bytes. */
 export function providerOf(store: FileStore): StorageProvider {
     return configuredFileStore() === store ? getStorageProvider() : getProviderByName(NAME_OF[store]);
+}
+
+/** Delete a row's object, and any copy of it another store holds while files are moved between them. */
+export function deleteFileObject(store: FileStore, key: string): Promise<void> {
+    return deleteStoredObject(key, NAME_OF[store]);
 }

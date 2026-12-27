@@ -4,13 +4,14 @@
  * and one of which only the key was kept is looked for in both. Real local
  * store, real S3 client against a stand-in.
  */
+import { mkdtempSync } from 'node:fs';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { Readable } from 'node:stream';
 
 // The local store fixes its root when it is imported.
-const root = path.join(os.tmpdir(), `inflect-changed-store-${process.pid}`);
+const root = mkdtempSync(path.join(os.tmpdir(), 'inflect-changed-store-'));
 process.env.FILE_STORAGE_ROOT = root;
 
 const mockDb = { accessReview: { findFirst: jest.fn() }, fileRecord: { findFirst: jest.fn() } };

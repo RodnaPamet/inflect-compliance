@@ -59,6 +59,20 @@ export interface ModuleAnswerView {
     readonly path: string;
 }
 
+/**
+ * A list the module showed the person who asked for it (roadmap 7.3): an address
+ * of ids and fixed words, and the words the person searched by. What it is
+ * filtered by is read again by the module's card, as the reader.
+ */
+export interface ModuleShownList {
+    /** Its page after `/t/<slug>`, with the filters. */
+    readonly path: string;
+    /** What was asked for and no filter says, as the model passed it on. Shown as text. */
+    readonly leftOut: readonly string[];
+    /** What the filters do otherwise than was asked, by codes the module has words for. */
+    readonly notes: readonly string[];
+}
+
 /** A first question offered on an empty conversation. */
 export interface ModuleAssistantStarter {
     /** Its text: `starters.<key>` under the module's `texts`. */
@@ -95,8 +109,11 @@ export interface ModuleAssistant {
      * this assistant is about the compliance product too: a rule that tells the
      * two apart is no use where there is only one. `holds` is what the person
      * may do: a rule about tools they are not offered is not said to them.
+     * `offers` is which tools this turn has (7.1b), for a rule about one that
+     * waits for more than a key, such as a skill's evaluation record; where
+     * nobody says, it has none of those.
      */
-    guidance(me: string, besideCompliance: boolean, holds: (permission: string) => boolean): readonly string[];
+    guidance(me: string, besideCompliance: boolean, holds: (permission: string) => boolean, offers?: (tool: string) => boolean): readonly string[];
     /** By the name of a parameter in the module's page templates (`workItemKey`). A page with one that is not here is not described. */
     readonly records: Readonly<Record<string, ModuleAssistantRecord>>;
     /** The one kind of record the module opens beside a page, and where that record's own page is. */
@@ -123,6 +140,12 @@ export interface ModuleAssistant {
          * of this turn, for a page known by its record's key.
          */
         page(args: Readonly<Record<string, unknown>>, seen: readonly ModuleSeenRecord[]): string | null;
+        /** The module's tool that shows a person the list they asked for (7.3), if it has one. */
+        readonly shows?: {
+            readonly tool: string;
+            /** The list one result shows; `null` where the request was not clear and it shows none. */
+            shown(result: unknown): ModuleShownList | null;
+        };
     };
     readonly starters: readonly ModuleAssistantStarter[];
     /**

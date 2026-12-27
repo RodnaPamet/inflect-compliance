@@ -48,7 +48,7 @@ import { runInPmContext, runInPmReadContext } from '@/lib/pm/db-context';
 import { ALLOW_REASON_MAX, ALLOW_REASON_MIN, previewKindOf } from '@/lib/pm/files/attachments';
 import { assertPmFileKey, isHeldKey, storedFileKey } from '@/lib/pm/files/keys';
 import { resolveScanner, scannerAnswers, type FileScanner } from '@/lib/pm/files/scanner';
-import { providerOf } from '@/lib/pm/files/storage';
+import { deleteFileObject, providerOf } from '@/lib/pm/files/storage';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 
 import { ITEM_FILES, readableAttachment, type FileReadScope } from './attachment';
@@ -102,8 +102,7 @@ async function loadHeld(ctx: RequestContext, attachmentId: string, scope: FileRe
 
 /** The held object goes once the file is out; a failure leaves an object nothing reads or serves. */
 async function dropHeldObject(held: HeldFile): Promise<void> {
-    await providerOf(held.provider)
-        .delete(held.heldKey)
+    await deleteFileObject(held.provider, held.heldKey)
         .catch((err: unknown) => {
             logger.error('a held object was not deleted after its file was released', { component: 'pm-files', storedFileId: held.id, error: err instanceof Error ? err.name : 'unknown' });
         });
@@ -137,12 +136,12 @@ export async function allowHeldFile(ctx: RequestContext, attachmentId: string, i
     );
     await providerOf(held.provider).copy(held.heldKey, held.openKey);
     const allowed = await runInPmContext(ctx, async (db) => {
-        const count = await FileRepository.allowFile(db, ctx, held.id, { allowedAt: now, allowedByUserId: ctx.userId, allowReason: reason, fromKey: held.heldKey, toKey: held.openKey });
+        const count = await FileRepository.allowFile(db, ctx, held.id, { allowedAt: now, allowedByUserId: ctx.userId, allowReason: reason, provider: held.provider, fromKey: held.heldKey, toKey: held.openKey });
         if (count === 1) await FileRepository.clearUploadsHeld(db, ctx, held.id);
         return count === 1;
     });
     if (!allowed) {
-        // Lost to a re-check, a removal or another allowance.
+        // Lost to a re-check, a removal, another allowance or the move to the bucket.
         await dropUnusedCopy(ctx, held);
         throw notHeld();
     }

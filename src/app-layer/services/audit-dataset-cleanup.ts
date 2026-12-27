@@ -6,6 +6,7 @@
  * empty so they still count towards the workspace, and it goes on when asked again.
  */
 import { runInGlobalContext } from '@/lib/db-context';
+import { prisma } from '@/lib/prisma';
 import type { DatasetKind } from '@/lib/audit-datasets/kinds';
 import { AuditDatasetRepository } from '../repositories/AuditDatasetRepository';
 
@@ -16,7 +17,8 @@ export async function clearDatasetLines(tenantId: string, dataset: { id: string;
         let after: number | null = 0;
         do {
             if (Date.now() >= until) return false;
-            after = await AuditDatasetRepository.clearNextLines(owner, { tenantId }, dataset, after);
+            const from: number = after;
+            after = await prisma.$transaction((tx) => AuditDatasetRepository.clearNextLines(tx, { tenantId }, dataset, from), { maxWait: 10_000, timeout: 60_000 });
         } while (after !== null);
         return AuditDatasetRepository.markLinesCleared(owner, { tenantId }, dataset);
     });

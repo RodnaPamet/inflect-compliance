@@ -79,6 +79,15 @@ on:
                     - continuous-backup-off
                     - knowledge-backfill-preflight
                     - knowledge-backfill
+                    - files-copy-preflight
+                    - files-copy
+                    - files-bucket-on-preflight
+                    - files-bucket-on
+                    - files-bucket-off
+                    - files-rows-preflight
+                    - files-rows
+                    - files-remove-local-preflight
+                    - files-remove-local
 
 # One at a time: two applies to one VM at once would race on its compose
 # project. Its own group, not `vm-check`'s: VM check only reads and stages in
@@ -106,6 +115,13 @@ jobs:
               uses: actions/checkout@v7
               with:
                   persist-credentials: false
+
+            # A run keeps the commit it was dispatched on while it waits for
+            # approval. A write from files older than main's is refused.
+            - name: Refuse to write files that are no longer main's
+              env:
+                  ACTION: ${{ inputs.action }}
+              run: deploy/vm-apply/assert-current.sh "$ACTION"
 
             - name: Authenticate to GCP (Workload Identity Federation)
               uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0

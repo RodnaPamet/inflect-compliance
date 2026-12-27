@@ -26,31 +26,37 @@
  * Every argument schema is strict: a member a tool does not take is refused,
  * never ignored.
  *
- * `PM_PERSON_TOOLS` at the end is no agent's (6.4e): the analytics and the text
- * of a page, for a person who asks the in-product assistant. Who that is, is
+ * `PM_PERSON_TOOLS` at the end is no agent's (6.4e): the analytics, the text of
+ * a page, why something is late (7.5a) and a list shown to the person (7.3), for
+ * a person who asks the in-product assistant. Who that is, is
  * decided in one place, `src/lib/modules/person-tools.ts`.
  */
 import { z } from 'zod';
 
 import type { ForecastHistoryWeeks } from '@/app-layer/domain/pm/forecast/sample';
+import { DUE_ASKED, GROUPS, STATUS_GROUPS, type DueAsked, type StatusGroup } from '@/app-layer/domain/pm/list-request';
 import { DUE_FILTERS } from '@/app-layer/domain/pm/work-item-due';
 import { WORK_ITEM_PRIORITIES } from '@/app-layer/schemas/pm/work-item.schemas';
 import { DateOnly } from '@/app-layer/schemas/pm/date-only.schemas';
 import { getAgentWorkItem, getAgentWorkSetup, listAgentWorkItemComments } from '@/app-layer/usecases/pm/agent-reads';
 import { ANALYTICS_QUESTIONS, answerAnalytics, answerCycleProgress, answerForecast } from '@/app-layer/usecases/pm/assistant-analytics';
 import { findPages, readPageText } from '@/app-layer/usecases/pm/assistant-pages';
+import { answerWhyLate } from '@/app-layer/usecases/pm/assistant-why-late';
 import { listCycles } from '@/app-layer/usecases/pm/cycle';
 import { getDelegatedWork, listDelegatedWork, reportDelegatedWork } from '@/app-layer/usecases/pm/delegated-work';
 import { listMilestones } from '@/app-layer/usecases/pm/milestone';
 import { listProjects } from '@/app-layer/usecases/pm/project';
 import { findRelatedPassages, PASSAGES_DEFAULT, PASSAGES_MAX } from '@/app-layer/usecases/pm/related-passages';
 import { searchWorkspace } from '@/app-layer/usecases/pm/search';
+import { showList } from '@/app-layer/usecases/pm/shown-list';
 import { listWorkItems } from '@/app-layer/usecases/pm/work-item';
 import type { McpReadTool } from '@/lib/mcp/tools/types';
 import { AGENT_ENTRY_KINDS, DELEGATE_LIMITS } from '@/lib/pm/delegate/types';
 import { serializeCycle, serializeMilestone, serializeProject, serializeWorkItemSummary, toListQuery } from '@/lib/pm/api/v1/serialize';
 import { MAX_PER_TYPE_LIMIT } from '@/lib/pm/search/types';
 import { listCursorOf, toolPageInfo } from '@/lib/pm/tool-cursor';
+import { LIST_LAYOUTS } from '@/lib/pm/work-items/list-address';
+import { LIST_SORTS } from '@/lib/pm/work-items/list-sorts';
 
 import { pmKnowledgeTool } from './knowledge-tool';
 
@@ -403,10 +409,12 @@ export const PM_AGENT_TOOLS: ReadonlyArray<McpReadTool<unknown>> = [
 
 // ─── For a person alone (6.4e) ────────────────────────────────────────────
 
-/** The scopes of the last five. No API key can be given one (`src/lib/modules/person-tools.ts`). */
+/** The scopes of the last seven. No API key can be given one (`src/lib/modules/person-tools.ts`). */
 const ANALYTICS = { resource: 'pm_analytics', action: 'read' } as const;
 const CYCLES = { resource: 'pm_cycles', action: 'read' } as const;
 const PAGES = { resource: 'pm_pages', action: 'read' } as const;
+const SCHEDULE = { resource: 'pm_schedule', action: 'read' } as const;
+const LISTS = { resource: 'pm_lists', action: 'read' } as const;
 
 const SCOPE_IDS_MAX = 20;
 /** Ids by which figures are narrowed, few enough to be named in the answer. */
@@ -557,10 +565,125 @@ export const pmGetPageTool: McpReadTool<z.infer<typeof pageArgs>> = {
     run: async (ctx, args) => readPageText(ctx, args.pageId, args.from),
 };
 
+const whyArgs = z.object({ about: z.enum(['work_item', 'milestone']), id }).strict();
+
+/**
+ * For a person alone, like the figures (6.4e), though it names nobody either:
+ * whether what the module works out opens to agents is the same question 4,
+ * asked in `person-tools.ts`. Each call also reads a whole project's timeline,
+ * which an agent may do as often as its key's budget lets it. Opened later, it
+ * reads work items alone, so `pm_work_items:read` is the scope for it.
+ */
+export const pmExplainDatesTool: McpReadTool<z.infer<typeof whyArgs>> = {
+    name: 'pm_explain_dates',
+    description:
+        'Why an open work item or milestone is late, or will be, by the plan: the day the project timeline computes ' +
+        'for its end, the due dates that day misses, and the chain of work items, days off and set dates that leads ' +
+        'to it, the first cause first; or that nothing makes it late. Read-only.',
+    inputSchema: {
+        type: 'object',
+        properties: {
+            about: { type: 'string', enum: ['work_item', 'milestone'] },
+            id: { type: 'string', description: "A work item's key, such as ENG-12, or its id; a milestone's id, as pm_list_milestones gives it." },
+        },
+        required: ['about', 'id'],
+        additionalProperties: false,
+    },
+    argsSchema: whyArgs,
+    resourceScope: SCHEDULE,
+    authorize: { keys: ['pm_work_items.view'], basis: 'effective', mirrors: 'GET /api/t/:slug/pm/work-items/:id/why-late' },
+    run: async (ctx, args) => answerWhyLate(ctx, args),
+};
+
+/** The names of one filter. More of them than a person says in one sentence, and few enough that the answer can repeat them. */
+const NAMES_MAX = 8;
+const names = z.array(z.string().trim().min(1).max(200)).max(NAMES_MAX).optional();
+const oneOrMore = (description: string) => ({ type: 'array', items: { type: 'string' }, maxItems: NAMES_MAX, description }) as const;
+const keysOf = <K extends string>(record: Readonly<Record<K, unknown>>) => Object.keys(record) as [K, ...K[]];
+const STATUS_GROUP_NAMES = keysOf<StatusGroup>(STATUS_GROUPS);
+const DUE_NAMES = keysOf<DueAsked>(DUE_ASKED);
+
+const showListArgs = z
+    .object({
+        project: names,
+        statusGroup: z.array(z.enum(STATUS_GROUP_NAMES)).max(STATUS_GROUP_NAMES.length).optional(),
+        status: names,
+        priority: z.array(z.enum(WORK_ITEM_PRIORITIES)).max(WORK_ITEM_PRIORITIES.length).optional(),
+        type: names,
+        label: names,
+        assignee: names,
+        waitingOn: names,
+        reviewer: names,
+        agent: names,
+        cycle: names,
+        milestone: names,
+        goal: names,
+        initiative: names,
+        due: z.enum(DUE_NAMES).optional(),
+        fields: names,
+        words: z.string().trim().min(1).max(200).optional(),
+        sort: z.string().trim().min(1).max(200).optional(),
+        groupBy: z.string().trim().min(1).max(200).optional(),
+        layout: z.enum(LIST_LAYOUTS).optional(),
+        leftOut: z.array(z.string().max(500)).max(20),
+    })
+    .strict();
+
+/**
+ * A list for a person to open and save (7.3), so theirs alone: an agent has no
+ * screen, and reads items with `pm_list_work_items`. It takes every filter a
+ * saved view stores, by name. A person may be named here, as in the list: it
+ * finds work and measures nobody.
+ */
+export const pmShowListTool: McpReadTool<z.infer<typeof showListArgs>> = {
+    name: 'pm_show_list',
+    description:
+        'Show the person a list of work items they describe, as the filters of the work item list, to open and to save ' +
+        'as a view. Pass names as the person says them: they are looked up here, and one that nobody or more than one ' +
+        'record has is returned in unclear with what it could be, and no list is shown. Several names in one filter ' +
+        'mean any of them; filters together mean all of them. Every part of the request that no filter says goes into ' +
+        'leftOut in the words of the person, such as a date other than those of due, "not" or "except", an amount, or ' +
+        'who created it. Read-only.',
+    inputSchema: {
+        type: 'object',
+        properties: {
+            project: oneOrMore('Projects, by name or key.'),
+            statusGroup: { type: 'array', items: { type: 'string', enum: STATUS_GROUP_NAMES }, maxItems: STATUS_GROUP_NAMES.length, description: 'open is everything neither done nor cancelled.' },
+            status: oneOrMore('Single statuses by name. Only with one project.'),
+            priority: { type: 'array', items: { type: 'string', enum: [...WORK_ITEM_PRIORITIES] }, maxItems: WORK_ITEM_PRIORITIES.length },
+            type: oneOrMore('Work item types, by name.'),
+            label: oneOrMore('Labels, by name.'),
+            assignee: oneOrMore('Members, by name; me; or none for nobody.'),
+            waitingOn: oneOrMore('Members it waits on, by name; me; or none.'),
+            reviewer: oneOrMore('Members whose review is still asked for, by name; or me.'),
+            agent: oneOrMore('Agents it is handed to, by name; any; or none.'),
+            cycle: oneOrMore('Cycles, by name or number; current; or none for in no cycle.'),
+            milestone: oneOrMore('Milestones, by name; or none.'),
+            goal: oneOrMore('Goals, by title.'),
+            initiative: oneOrMore('Initiatives, by name.'),
+            due: { type: 'string', enum: DUE_NAMES, description: 'this_week is shown as the next 7 days. Any other date goes into leftOut.' },
+            fields: oneOrMore('Custom fields of one project, each as "Field = value": an option, a member, yes or no for a checkbox, any or none for whether it has a value.'),
+            words: { type: 'string', description: 'Words to find in titles, descriptions and comments. Only when the person asks for words.' },
+            sort: { type: 'string', description: `${LIST_SORTS.join(', ')}, or the name of a custom field of one project.` },
+            groupBy: { type: 'string', description: `The lanes of a board: ${keysOf(GROUPS).join(', ')}, or the name of a custom field of one project.` },
+            layout: { type: 'string', enum: [...LIST_LAYOUTS] },
+            leftOut: { type: 'array', items: { type: 'string' }, description: 'Empty when the filters say all of it.' },
+        },
+        required: ['leftOut'],
+        additionalProperties: false,
+    },
+    argsSchema: showListArgs,
+    resourceScope: LISTS,
+    authorize: { keys: ['pm_work_items.view'], basis: 'effective', mirrors: 'GET /api/t/:slug/pm/work-items' },
+    run: async (ctx, args) => showList(ctx, args),
+};
+
 export const PM_PERSON_TOOLS: ReadonlyArray<McpReadTool<unknown>> = [
     pmGetAnalyticsTool,
     pmGetCycleProgressTool,
     pmGetForecastTool,
     pmSearchPagesTool,
     pmGetPageTool,
+    pmExplainDatesTool,
+    pmShowListTool,
 ] as ReadonlyArray<McpReadTool<unknown>>;

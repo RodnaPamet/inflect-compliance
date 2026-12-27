@@ -26,6 +26,7 @@ import { Heading } from '@inflect/ui/components/ui/typography';
 import { isClosedCategory } from '@/lib/pm/work-items/field-sets';
 import type { WorkItemDetailData, WorkItemRow } from '@/lib/pm/work-items/types';
 
+import { DraftedLine } from '../../answers/AnswerRecords';
 import { ItemRichText } from '../../item-text/ItemRichText';
 import { useWorkConfig } from '../data/use-work-config';
 import { useWorkItemMutations } from '../data/use-work-item-mutations';
@@ -46,6 +47,7 @@ export function PinnedAnswer({ item, row, canEdit }: { item: WorkItemDetailData;
                 {nameOf(answer.authorUserId, answer.byAgent)} · {formatDateTime(answer.createdAt)}
             </p>
             <ItemRichText document={answer.body} mentions={answer.mentions} askedAgent={answer.askedAgent} />
+            {answer.drafted && <DraftedLine drafted={answer.drafted} />}
             {canEdit && <Button id={`pm-clear-answer-${item.id}`} variant="ghost" size="sm" text={tAnswer('answer.clear')} onClick={() => mutations.clearAnswer(row, answer)} />}
         </section>
     );

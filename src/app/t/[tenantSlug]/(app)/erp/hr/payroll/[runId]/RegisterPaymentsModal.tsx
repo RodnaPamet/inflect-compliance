@@ -20,11 +20,14 @@ interface Props {
     onDone: (rows: readonly SalaryPaymentRow[]) => void;
 }
 
-export function RegisterPaymentsModal({ runId, items, currency, onClose, onReread, onDone }: Props) {
+export function RegisterPaymentsModal({ runId, items: listed, currency, onClose, onReread, onDone }: Props) {
     const t = useHrT();
     const locale = useLocale();
     const send = useHrSend();
     const commandFor = useCommandId();
+    // Held as listed when the dialog opened: a re-read behind it could turn a ticked salary into a
+    // possible duplicate, already ticked. Sent as it was shown, the server leaves that one out.
+    const [items] = useState(listed);
     const ready = items.filter((i) => i.state === 'READY');
     const twice = items.filter((i) => i.code === 'POSSIBLE_DUPLICATE');
     const [chosen, setChosen] = useState<ReadonlySet<string>>(() => new Set(ready.map((i) => i.instructionKey)));

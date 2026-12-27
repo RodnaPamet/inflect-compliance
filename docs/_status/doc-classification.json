@@ -482,6 +482,9 @@
         "docs/plan-prisma-7-migration.md": {
             "class": "historical"
         },
+        "docs/pm-external-agents.md": {
+            "class": "authoritative"
+        },
         "docs/post-quantum-cryptography-design.md": {
             "class": "living"
         },
@@ -560,7 +563,13 @@
         "docs/runbooks/failed-migration-recovery.md": {
             "class": "authoritative"
         },
+        "docs/runbooks/files-bucket.md": {
+            "class": "authoritative"
+        },
         "docs/runbooks/google-calendar-oauth-verification.md": {
+            "class": "authoritative"
+        },
+        "docs/runbooks/infleqt-audit-first-firm.md": {
             "class": "authoritative"
         },
         "docs/runbooks/joule-byoa.md": {

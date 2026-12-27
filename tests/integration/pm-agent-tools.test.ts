@@ -175,10 +175,12 @@ describeFn('the PM module’s agent tools through /api/mcp', () => {
         const { plaintext } = await mint(as('olive'), READS);
         expect((await offered(plaintext)).sort()).toEqual([...TOOLS].sort());
 
-        const setup = await read<{ today: string; teams: Array<{ statuses: unknown[] }>; types: unknown[]; members: Array<Record<string, unknown>> }>(plaintext, 'pm_get_setup');
+        const setup = await read<{ today: string; teams: Array<{ statuses: unknown[]; estimateUnit: string | null }>; types: unknown[]; members: Array<Record<string, unknown>> }>(plaintext, 'pm_get_setup');
         expect(setup.today).toMatch(/^\d{4}-\d{2}-\d{2}$/);
         expect(setup.teams).toHaveLength(2);
         expect(setup.teams[0]!.statuses.length).toBeGreaterThan(0);
+        // What a number of the team's estimates means (7.1b); neither team has one here.
+        expect(setup.teams.map((t) => t.estimateUnit)).toEqual([null, null]);
         expect(setup.types.length).toBeGreaterThan(0);
         expect(setup.members.map((m) => m.id).sort()).toEqual([users.olive, users.adam].sort());
         for (const m of setup.members) expect(Object.keys(m).sort()).toEqual(['id', 'name', 'role']);

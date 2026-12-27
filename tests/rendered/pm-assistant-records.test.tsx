@@ -2,8 +2,8 @@
  * What the assistant shows and links below and in an answer (Islestone module
  * 6.4b), in English and Bulgarian over the real catalogues: the keys the
  * server vouched for as links, a card of each item as the reader may see it
- * now, projects by name, the list the answer was read from, and the written
- * pages and figures it rests on (6.4e).
+ * now, projects by name, the list the answer was read from, the written pages
+ * and figures it rests on (6.4e), and the list somebody asked for (7.3).
  *
  * As in `assistant-sheet.test.tsx`, `fetch` answers with a real stream and the
  * real hook reads it; the module's own reads answer beside it.
@@ -49,6 +49,7 @@ import { AssistantOpenProvider } from '@/components/assistant/assistant-open-con
 import { AssistantPageContextProvider } from '@/components/assistant/assistant-page-context';
 import { KeyboardShortcutProvider } from '@/lib/hooks/use-keyboard-shortcut';
 import { getPermissionsForRole, withModuleRoles } from '@/lib/permissions';
+import type { ShownList } from '@/lib/pm/work-items/list-words';
 import type { PageRefData } from '@/lib/pm/pages/types';
 import type { WorkItemRef } from '@/lib/pm/work-items/refs';
 import { TenantProvider, type TenantContextValue } from '@/lib/tenant-context-provider';
@@ -86,12 +87,14 @@ interface Answers {
     refs?: WorkItemRef[];
     projects?: Array<{ id: string; name: string; keyPrefix: string }> | number;
     pages?: PageRefData[];
+    /** What the address of a shown list reads as, or the status it is refused with. */
+    list?: ShownList | number;
     /** Hold the module's reads until this settles. */
     until?: Promise<void>;
 }
 
 /** The stream answers `text` with `records`; the module's reads answer `answers`. */
-function answer(text: string, records: AnswerRecords[], { refs = [], projects = [], pages = [], until }: Answers = {}) {
+function answer(text: string, records: AnswerRecords[], { refs = [], projects = [], pages = [], list = 404, until }: Answers = {}) {
     const events: AssistantStreamEvent[] = [{ type: 'answer', text }, ...(records.length > 0 ? [{ type: 'records' as const, records }] : []), { type: 'done', truncatedAny: false }];
     const json = (body: unknown, status = 200) => ({ ok: status < 400, status, headers: new Headers(), json: async () => body });
     global.fetch = jest.fn(async (url: string) => {
@@ -114,6 +117,7 @@ function answer(text: string, records: AnswerRecords[], { refs = [], projects = 
             const asked = new URL(path, 'https://x.test').searchParams.get('ids')!.split(',');
             return json({ refs: asked.map((i) => pages.find((r) => r.id === i) ?? { id: i, access: 'none' }) });
         }
+        if (path.includes('/pm/work-items/shown-list?')) return typeof list === 'number' ? json({ error: { code: 'NOT_FOUND', message: 'no' } }, list) : json(list);
         if (path.includes('/pm/projects')) return typeof projects === 'number' ? json({ error: { code: 'FORBIDDEN', message: 'no' } }, projects) : json(projects);
         if (path.includes('/pm/members')) return json([{ id: 'user-2', name: 'Мария', email: 'm@example.com' }]);
         return json({}, 404);
@@ -215,6 +219,76 @@ describe.each(['en', 'bg'] as const)('in %s', (language) => {
         expect(rows[1]).toHaveTextContent(new RegExp(`^${words().modules.pm.pages.editor.refs.noAccess}$`));
         expect(baseElement.textContent).not.toContain(id(71));
         expect(await axe(baseElement)).toHaveNoViolations();
+    });
+
+    it('shows the list that was asked for: what it holds, its filters, what was left out, and two ways on (7.3)', async () => {
+        const path = `/pm/work-items?assigneeId=${id(2)}&due=next7d&cycleId=none&q=login`;
+        const shown = { path, leftOut: ['създадени преди май', LONG], notes: ['WEEK', 'NOT_YET_INVENTED'] };
+        answer('Two are due.', [{ module: 'PM', items: [], list: path, shown }], {
+            list: {
+                filters: [{ key: 'labelId', values: [{ value: id(9), gone: true }, { value: id(8), name: LONG }] }, { key: 'assigneeId', values: [{ value: id(2), name: 'Мария', email: 'm@example.com' }] }, { key: 'cycleId', values: [{ value: 'none' }] }, { key: 'due', values: [{ value: 'next7d' }] }],
+                q: 'login', sort: null, lanes: null, layout: null, count: 2, maySave: true,
+            },
+        });
+        const { baseElement } = await ask();
+        const w = words().modules.pm.assistant.list;
+        const card = await screen.findByRole('region', { name: w.label });
+        const sentence = await within(card).findByText(
+            { en: `Labelled not available or ${LONG}, assigned to Мария, in no cycle, due in the next 7 days, with the words “login”.`, bg: `С етикет недостъпно или ${LONG}, с изпълнител Мария, извън цикъл, със срок до 7 дни, с думите „login“.` }[language],
+        );
+        expect(requested('/pm/work-items/shown-list')).toEqual([expect.stringContaining(`?address=${encodeURIComponent(path)}`)]);
+
+        const f = words().modules.pm.workItems.filters;
+        const chips = within(within(card).getByRole('list', { name: w.filters })).getAllByRole('listitem');
+        expect(chips.map((c) => [...c.querySelectorAll('div > span')].map((s) => s.textContent))).toEqual([[f.label, `${w.gone} ${language === 'en' ? 'or' : 'или'} ${LONG}`], [f.assignee, 'Мария'], [f.cycle, f.noCycle], [f.due, f.next7d], [w.search, 'login']]);
+        // As wide as the card at most, on a phone too: a word without a break is broken, not cut and not scrolled to.
+        for (const text of [sentence, ...card.querySelectorAll('li > div > span:last-child')]) expect(text).toHaveClass('wrap-anywhere');
+        for (const chip of chips) expect(chip).toHaveClass('min-w-0', 'max-w-full');
+
+        const left = within(card).getByTestId('pm-answer-list-left-out');
+        expect(left).toHaveTextContent(w.leftOut);
+        expect(within(left).getAllByRole('listitem').map((li) => li.textContent)).toEqual(shown.leftOut);
+        expect(card).toHaveTextContent(w.notes.WEEK);
+        expect(card.textContent).not.toMatch(/NOT_YET_INVENTED|modules\./);
+        expect(card).toHaveTextContent(language === 'en' ? '2 work items now' : '2 работни елемента в момента');
+
+        // The real list, and the same with its own "Save view" open: nothing is saved from here. The plain link is not said twice.
+        expect(within(card).getAllByRole('link').map((a) => [a.textContent, a.getAttribute('href')])).toEqual([[w.open, `/t/acme${path}`], [w.save, `/t/acme${path}&save=view`]]);
+        expect(screen.getAllByRole('link', { name: words().assistant.openList })).toHaveLength(1);
+        expect(screen.queryByTestId('assistant-links')).toBeNull();
+        expect(await axe(baseElement)).toHaveNoViolations();
+    });
+
+    it('says what was left out, and leads to the list, before its filters are read and where they cannot be (7.3)', async () => {
+        const path = '/pm/work-items?due=overdue';
+        let read!: () => void;
+        answer('One is late.', [{ module: 'PM', items: [], list: path, shown: { path, leftOut: ['without a comment'], notes: [] } }], { list: 403, until: new Promise<void>((resolve) => (read = resolve)) });
+        const { baseElement } = await ask();
+        const w = words().modules.pm.assistant.list;
+        const card = await screen.findByRole('region', { name: w.label });
+        const stands = () => {
+            expect(card).toHaveTextContent('without a comment');
+            expect(within(card).getAllByRole('link').map((a) => a.getAttribute('href'))).toEqual([`/t/acme${path}`]);
+        };
+        expect(card).toHaveTextContent(w.loading);
+        stands();
+        await act(async () => read());
+        await waitFor(() => expect(card).toHaveTextContent(w.failed));
+        stands();
+        expect(await axe(baseElement)).toHaveNoViolations();
+    });
+
+    it('offers to save a list only to who may, and names every work item where nothing is filtered (7.3)', async () => {
+        const path = '/pm/work-items?layout=board&lanes=assignee';
+        answer('Here.', [{ module: 'PM', items: [], list: path, shown: { path, leftOut: [], notes: [] } }], { list: { filters: [], q: null, sort: null, lanes: { by: 'assignee' }, layout: 'board', count: 0, maySave: false } });
+        await ask();
+        const w = words().modules.pm.assistant.list;
+        const card = await screen.findByRole('region', { name: w.label });
+        await within(card).findByText(language === 'en' ? 'All work items, as a board by assignee.' : 'Всички работни елементи, като табло по изпълнител.');
+        expect(card).toHaveTextContent(language === 'en' ? '0 work items now' : '0 работни елемента в момента');
+        expect(within(card).queryByRole('list')).toBeNull();
+        expect(within(card).getAllByRole('link')).toHaveLength(1);
+        expect(within(card).queryByTestId('pm-answer-list-left-out')).toBeNull();
     });
 
     it('links where the figures of the answer are, in its own words, and nothing it has none for (6.4e)', async () => {
