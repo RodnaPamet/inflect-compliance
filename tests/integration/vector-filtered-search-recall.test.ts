@@ -11,8 +11,10 @@
  * nothing. Case 0 shows that happening here, so the cases after it are known
  * to be able to fail.
  *
- *   L  "large": 2,400 vectors, above `EXACT_SCAN_MAX_ROWS`
- *   S  "small": 24 vectors, below it
+ *   L  "large": 2,400 vectors
+ *   S  "small": 24 vectors
+ *
+ * `EXACT_SCAN_MAX_ROWS` is 2,000 here, so that L is above it.
  *
  * Vectors are pseudo-random (seeded), so the two tenants' rows are interleaved
  * through the whole space and no query is close to one tenant only.
@@ -20,6 +22,11 @@
 import { PrismaClient, Prisma } from '@prisma/client';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { createHash, randomUUID } from 'crypto';
+
+jest.mock('@/app-layer/repositories/vector-search-params', () => ({
+    ...jest.requireActual('@/app-layer/repositories/vector-search-params'),
+    EXACT_SCAN_MAX_ROWS: 2_000,
+}));
 
 import { DB_URL, DB_AVAILABLE } from './db-helper';
 import {
