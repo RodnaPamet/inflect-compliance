@@ -3,7 +3,7 @@
  * one row are held at a time.
  */
 import { eventLoopTurns, inPieces } from './bytes';
-import { CsvRowReader, detectDelimiter, EncodingSniffer, type CsvDelimiter, type CsvEncoding } from './csv-text';
+import { CsvRowReader, detectDelimiter, EncodingSniffer, linesBeforeDamage, type CsvDelimiter, type CsvEncoding } from './csv-text';
 import { RowGate, rowsOf, TabularRefusal, type TabularLimits, type TabularRow, type TabularRows, type TabularRowsOptions } from './types';
 
 /** How a CSV file is read. Keep it to read the same file again without inspecting it. */
@@ -88,11 +88,18 @@ export function csvRows(open: () => Promise<AsyncIterable<Uint8Array>>, shape: C
             if (text.includes('\u0000')) throw new TabularRefusal('TABULAR_NOT_A_TABLE');
             return reader.push(text);
         };
+        /** The last bytes of the piece before: a character may start in them. */
+        let before: Uint8Array = new Uint8Array();
         const decode = (piece?: Uint8Array): string => {
             try {
-                return piece ? decoder.decode(piece, { stream: true }) : decoder.decode();
+                const text = piece ? decoder.decode(piece, { stream: true }) : decoder.decode();
+                if (piece) before = piece.length < 3 ? Uint8Array.from([...before, ...piece]).slice(-3) : piece.slice(-3);
+                return text;
             } catch {
-                throw new TabularRefusal('TABULAR_ENCODING_MISMATCH');
+                // Whoever gave the shape did not inspect this file, so the line is
+                // found here. In UTF-16 it is where the piece starts.
+                const further = shape.encoding === 'utf-8' ? linesBeforeDamage(before, piece ?? new Uint8Array()) : null;
+                throw new TabularRefusal('TABULAR_ENCODING_MISMATCH', { line: reader.currentLine + (further ?? 0) });
             }
         };
         const pass = (row: TabularRow) => (shape.separatorLine && row.line === 1 ? null : gate.pass(row));

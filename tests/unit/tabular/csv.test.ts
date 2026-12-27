@@ -1,5 +1,5 @@
 /** The shared CSV reader: encoding, delimiter, records and what it reports, over streams. */
-import { openTabular } from '@/lib/tabular';
+import { openTabular, type TabularRefusal } from '@/lib/tabular';
 import { CSV_DELIMITERS, CsvRowReader, detectDelimiter, EncodingSniffer, parseDelimited } from '@/lib/tabular/csv-text';
 
 import { readDelimitedPlainly } from '../../helpers/delimited-oracle';
@@ -74,6 +74,31 @@ describe('damage in a UTF-8 file', () => {
         // Named, or marked, it is the same file.
         expect(await refusalOf(bytes, { encoding: 'utf-8' })).toEqual(['TABULAR_ENCODING_MISMATCH', { line }]);
         expect(await refusalOf(Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), bytes]))).toEqual(['TABULAR_ENCODING_MISMATCH', { line }]);
+    });
+
+    it('says the line when the shape was given and nothing inspected the file', async () => {
+        const refused = async (bytes: Uint8Array, pieces?: number) => {
+            const csvShape = { encoding: 'utf-8' as const, encodingCertain: true, bomLength: 0, delimiter: ';' as const, delimiterCertain: true, separatorLine: false, bytes: bytes.length };
+            let opened = 0;
+            const file = await openTabular(() => (opened++, streamOf(bytes, pieces)()), { csvShape });
+            try {
+                for await (const _ of file.rows());
+            } catch (err) {
+                return { code: (err as TabularRefusal).code, line: (err as TabularRefusal).detail.line, opened };
+            }
+            return null;
+        };
+        // Once to tell what it is, once for its rows.
+        const at = (line: number) => ({ code: 'TABULAR_ENCODING_MISMATCH', line, opened: 2 });
+        // However the pieces fall: a character may start in one and break in the next.
+        for (const pieces of [1, 2, 3, 7, 64, undefined]) {
+            expect(await refused(damaged(3, [0xff]), pieces)).toEqual(at(5));
+            expect(await refused(damaged(3, []), pieces)).toEqual(at(5));
+            expect(await refused(Buffer.concat([whole, Buffer.from([0xd0])]), pieces)).toEqual(at(32));
+        }
+        // Far into a large file, past many pieces.
+        const long = Buffer.concat([Buffer.from('Код;Име\r\n'), Buffer.from('А1;Гайка\r\n'.repeat(40_000)), Buffer.from([0x41, 0xc3, 0x3b, 0x0d, 0x0a]), Buffer.from('А1;Гайка\r\n'.repeat(9_000))]);
+        expect(await refused(long)).toEqual(at(40_002));
     });
 
     it('counts the lines of an old Mac file too', async () => {

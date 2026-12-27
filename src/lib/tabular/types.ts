@@ -58,7 +58,7 @@ export type TabularRefusalCode =
     | 'TABULAR_NO_ROWS'
     | 'TABULAR_TOO_MANY_ROWS'
     // CSV
-    /** Bytes that are not in the file's encoding: in UTF-8, `line` is the first such line. */
+    /** Bytes that are not in the file's encoding: in UTF-8, `line` is the first such line; in UTF-16, a line at most 64 KB before it. */
     | 'TABULAR_ENCODING_MISMATCH'
     | 'TABULAR_UNTERMINATED_QUOTE'
     // .xlsx
