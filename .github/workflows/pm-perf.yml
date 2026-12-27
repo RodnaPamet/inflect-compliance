@@ -153,6 +153,12 @@ jobs:
       SKIP_ENV_VALIDATION: '1'
       # Closed, the search over file names answers none without searching.
       PM_FILES: '1'
+      # A production build refuses to start with files open and no store, scanner
+      # or staging directory. This run uploads nothing, so none is ever asked.
+      STORAGE_PROVIDER: local
+      FILE_STORAGE_ROOT: /tmp/pm-files
+      PM_FILE_UPLOAD_STAGING_PATH: /tmp/pm-uploads
+      CLAMAV_HOST: 127.0.0.1
       PM_PERF_SHAPE: ${{ github.event.inputs.shape || '10k' }}
       MODULE_PREVIEW_PM_TENANTS: pm-perf-${{ github.event.inputs.shape || '10k' }},pm-perf-${{ github.event.inputs.shape || '10k' }}-sib
 

@@ -7,6 +7,14 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 
+import * as yaml from 'js-yaml';
+
+import { checkProductionPmCalendarSync } from '@/lib/security/startup-pm-calendar-sync-check';
+import { checkProductionPmFiles } from '@/lib/security/startup-pm-files-check';
+import { checkProductionPmImports } from '@/lib/security/startup-pm-imports-check';
+import { checkProductionPmIntakeEmail } from '@/lib/security/startup-pm-intake-email-check';
+import { checkProductionPmSlack } from '@/lib/security/startup-pm-slack-check';
+
 import { PM_PERF_PASSWORD } from '../../../scripts/pm-seed-scale/sign-in';
 import { SHAPES } from '../../../scripts/pm-seed-scale/shapes';
 import { limitOf, SEED_PASSWORD, SHAPES as LOAD_SHAPES, targetOf, thresholdsFor } from '../../load/lib/pm-target';
@@ -93,5 +101,14 @@ describe('what a load script holds', () => {
         expect(read('.github/workflows/pm-perf.yml')).toContain("\n      PM_FILES: '1'\n");
         const demanding = read('scripts/pm-perf/run.mjs').split('\n').filter((l) => l.includes("some('hits'")).map((l) => /^\s+'?([\w-]+)'?: get\(/.exec(l)?.[1]);
         expect(demanding).toEqual(['search', 'search-files']);
+    });
+
+    it('starts that night: every production check on the module’s switches passes with the settings the workflow gives the app', () => {
+        const { env } = (yaml.load(read('.github/workflows/pm-perf.yml')) as { jobs: { latency: { env: Record<string, string> } } }).jobs.latency;
+        const night = { ...env, NODE_ENV: 'production' };
+        const checks = [checkProductionPmFiles, checkProductionPmImports, checkProductionPmSlack, checkProductionPmCalendarSync, checkProductionPmIntakeEmail];
+        expect(checks.map((check) => check(night))).toEqual(checks.map(() => ({ ok: true })));
+        // The check that stopped the first run, with the switch alone.
+        expect(checkProductionPmFiles({ NODE_ENV: 'production', PM_FILES: env.PM_FILES })).toMatchObject({ ok: false });
     });
 });
