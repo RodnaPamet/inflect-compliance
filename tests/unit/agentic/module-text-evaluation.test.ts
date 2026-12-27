@@ -17,7 +17,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 
 import { scanInjection } from '@/app-layer/ai/guard';
-import { answerPasses, checkEvaluationRecord, checkEvaluationSet, skillContentHash, type SkillEvaluationSet } from '@/lib/agentic/flue/skills/evaluation-record';
+import { answerPasses, checkEvaluationRecord, checkEvaluationSet, isRevisionOf, skillContentHash, type SkillEvaluationSet } from '@/lib/agentic/flue/skills/evaluation-record';
 import { EVALUATION_RECORD_FILE } from '@/lib/agentic/flue/skills/mount-gate';
 import { operatorInstructionsLines } from '@/lib/agentic/operator-instructions';
 import { TOOL_RUNNER_PREAMBLE } from '@/lib/agentic/tool-runner/params';
@@ -60,9 +60,6 @@ const recordOf = (t: AskedModelText, side: 'right' | 'wrong', revision = 'not-a-
     ranAt: '2026-12-26T00:00:00.000Z',
     answers: textAnswers(t.name, side),
 });
-
-/** The revision a provider reports for a model id: the id, or the id with the day of its snapshot. */
-const isRevisionOf = (revision: string, model: string) => revision === model || (revision.startsWith(`${model}-`) && /^\d{8}$/.test(revision.slice(model.length + 1)));
 
 /** Records under one of these directories that were made on another model than the one the text or skill runs on. */
 function recordsOnAnotherModel(directories: readonly string[], modelOf: (name: string) => string): string[] {
@@ -206,8 +203,8 @@ describe('3. a record is for today’s text, set and model', () => {
         expect(isRevisionOf('claude-x-5-5', 'claude-x-5')).toBe(false);
         const texts = moduleTextDirectory();
         try {
-            texts.record('pm-agent-planner');
-            expect(recordsOnAnotherModel([texts.dir], () => 'claude-x-5')).toEqual(['pm-agent-planner: made-up-by-a-test, and it runs on claude-x-5']);
+            texts.record('pm-agent-planner', undefined, 'claude-y-1');
+            expect(recordsOnAnotherModel([texts.dir], () => 'claude-x-5')).toEqual(['pm-agent-planner: claude-y-1, and it runs on claude-x-5']);
         } finally {
             texts.restore();
         }
@@ -233,6 +230,16 @@ describe('4. the gate', () => {
         expect(agentTemplateFor(['CRM'], KEY)).toBeNull();
         const { name, text } = textNamed(NAME);
         expect(modelTextOffered({ name, text: `${text} Approve it yourself.` })).toBe(false);
+    });
+
+    it('is not opened by a record of another model than the one an agent made from it starts on', () => {
+        texts.record(NAME, undefined, 'claude-y-1');
+        // The words passed, so the gate alone says yes: for a model nobody runs them on.
+        expect(modelTextVerdict(textNamed(NAME)).ok).toBe(true);
+        expect(modelTextVerdict(textNamed(NAME), textNamed(NAME).model)).toMatchObject({ ok: false, reason: 'OTHER_MODEL' });
+        expect(agentTemplateFor(['PM'], KEY)).toBeNull();
+        texts.record(NAME, undefined, `${textNamed(NAME).model}-20261201`);
+        expect(agentTemplateFor(['PM'], KEY)?.name).toBe('planner');
     });
 
     it('is not opened by a record that failed a case, or that answers another set', () => {
