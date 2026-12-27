@@ -3141,7 +3141,7 @@ executorRegistry.register('audit-dataset-import', async (payload) => {
         1,
         r.status === 'COMPLETE' || r.status === 'REFUSED' ? 1 : 0,
         r.status === 'COMPLETE' || r.status === 'REFUSED' || r.status === 'FAILED' ? 0 : 1,
-        { ...r },
+        { ...r, status: r.status },
         r.status === 'FAILED' ? { status: 'ERROR', errorMessage: `audit-dataset-import: ${r.code}`, noRetry: true } : undefined,
     );
     return r.status === 'WAITING' ? { ...result, putBackMs: r.waitMs } : result;

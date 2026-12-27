@@ -11,6 +11,7 @@ import { prisma } from '@/lib/prisma';
 import { failureCode } from '@/lib/errors/failure-code';
 import { logger } from '@/lib/observability/logger';
 import { isDatasetKind } from '@/lib/audit-datasets/kinds';
+import { scheduledJobId } from '../jobs/fan-out';
 import { enqueue } from '../jobs/queue';
 import { AuditDatasetRepository, type WaitingDataset } from '../repositories/AuditDatasetRepository';
 import { clearDatasetLines } from './audit-dataset-cleanup';
@@ -20,9 +21,9 @@ const LOST_AFTER_MS = 5 * 60_000;
 const BATCH = 100;
 
 /** Queue an import, one job at a time per dataset. A queue that is away loses nothing: the sweep asks again. */
-export async function askToImport({ id, tenantId }: Pick<WaitingDataset, 'id' | 'tenantId'>): Promise<boolean> {
+export async function askToImport({ id, tenantId, createdAt }: WaitingDataset): Promise<boolean> {
     try {
-        await enqueue('audit-dataset-import', { tenantId, datasetId: id }, { jobId: `audit-dataset-import-${id}` });
+        await enqueue('audit-dataset-import', { tenantId, datasetId: id }, { jobId: scheduledJobId('audit-dataset-import', id, createdAt.getTime()) });
         return true;
     } catch (err) {
         logger.warn('audit dataset: its import could not be queued', { component: 'audit-datasets', tenantId, datasetId: id, code: failureCode(err) });

@@ -14,10 +14,10 @@ import { createHash, randomUUID } from 'crypto';
 import { Readable } from 'stream';
 import { Role, type PrismaClient } from '@prisma/client';
 
-const queue: { name: string; payload: { tenantId: string; datasetId: string } }[] = [];
+const queue: { name: string; payload: { tenantId: string; datasetId: string }; jobId?: string }[] = [];
 jest.mock('@/app-layer/jobs/queue', () => ({
-    enqueue: jest.fn(async (name: string, payload: { tenantId: string; datasetId: string }) => {
-        queue.push({ name, payload });
+    enqueue: jest.fn(async (name: string, payload: { tenantId: string; datasetId: string }, options?: { jobId?: string }) => {
+        queue.push({ name, payload, jobId: options?.jobId });
     }),
 }));
 
@@ -512,8 +512,12 @@ describe('whose turn it is', () => {
         await make(12, { nextTryAt: minutes(60) });
         await make(13, { leaseHolder: 'x', leaseExpiresAt: minutes(1) });
         const late = await make(14, { nextTryAt: minutes(-6) });
+        const first = queue.find(({ payload }) => payload.datasetId === lost)!.jobId;
         queue.length = 0;
         await sweepDatasets();
+        // One job a dataset: while the first is still there, asking again adds none.
+        expect(first).toMatch(/^audit-dataset-import-/);
+        expect(queue.find(({ payload }) => payload.datasetId === lost)?.jobId).toBe(first);
         const ours = queue.filter(({ payload }) => TENANTS.includes(payload.tenantId)).map(({ payload }) => payload.datasetId);
         expect(ours.sort()).toEqual([lost, dead, late].sort());
         expect((await row(dead)).restarts).toBe(0);

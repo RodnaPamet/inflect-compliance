@@ -2,11 +2,12 @@
  * One line of a client's file as the auditor said it is written (Infleqt Audit
  * 6b): the canonical cells, everything wrong with it, or that it is left out.
  */
+import { workspaceTranslator } from '@/lib/i18n/workspace-text';
 import type { TabularRow } from '@/lib/tabular/types';
 import { DATASET_KIND_SPECS, type DatasetKind } from '@/lib/audit-datasets/kinds';
 import { lineReader } from '@/lib/audit-datasets/read-line';
 import { declarationProblem, presentColumnsOf, type DatasetDeclaration, type DatasetMapping, type DatasetReading } from '@/lib/audit-datasets/reading';
-import { splitLine, withLine } from '@/lib/audit-datasets/refusals';
+import { ROW_REFUSAL_CODES, splitLine, withLine } from '@/lib/audit-datasets/refusals';
 
 const CSV = { encoding: 'utf-8', delimiter: ';', bomLength: 0, separatorLine: false } as const;
 const READING: DatasetReading = { csv: CSV, headerLine: 1, firstDataLine: null, lastDataLine: null, decimalStyle: null, dayFormat: 'dd.mm.yyyy', flow: null, leaveOutOtherPeriods: false };
@@ -199,4 +200,11 @@ describe('what the auditor states', () => {
 it('keeps the line of a file’s refusal beside its code', () => {
     expect(splitLine(withLine('TABULAR_ENCODING_MISMATCH', 7))).toEqual({ code: 'TABULAR_ENCODING_MISMATCH', line: 7 });
     expect(splitLine(withLine('NO_ROWS', undefined))).toEqual({ code: 'NO_ROWS', line: null });
+});
+
+it.each(['en', 'bg'])('has words for every reason a row is refused, in %s', async (locale) => {
+    const t = await workspaceTranslator(locale, 'auditDatasets.refusals.codes');
+    const words = ROW_REFUSAL_CODES.map((code) => t(code));
+    expect(words.filter((text) => !text.endsWith('.') || text.includes('auditDatasets'))).toEqual([]);
+    expect(new Set(words).size).toBe(ROW_REFUSAL_CODES.length);
 });

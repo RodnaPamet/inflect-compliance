@@ -316,9 +316,13 @@ describe('an executor that computes a refusal must report one', () => {
             // 133 on 2026-12-26: the virus rescan went with the virus check.
             // 134 since `stored-upload-finish`, which carries the upload's outcome
             // as `status` and reports ERROR on a FAILED one.
-            callSites: 134,
-            carryingASignal: 29,
-            withoutASignal: 105,
+            // 136 since `audit-dataset-import` and `audit-dataset-sweep` (Infleqt Audit
+            // 6b). The first carries one: an import that FAILED is an error no
+            // retry changes, a client's file that was REFUSED is the job done, and
+            // one that waits its turn is put back. The second refuses nothing.
+            callSites: 136,
+            carryingASignal: 30,
+            withoutASignal: 106,
         });
     });
 

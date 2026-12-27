@@ -40,6 +40,13 @@ describe('columns by their headers', () => {
         }
     });
 
+    it.each(DATASET_KINDS)('knows each word of %s, as it is and in capitals', (kind) => {
+        const wrong = Object.entries(HEADER_DICTIONARY[kind]).flatMap(([field, words]) =>
+            words!.flatMap((word) => [word, word.toUpperCase()].filter((header) => proposed(kind, [header])[field] !== 1).map((header) => [field, header])),
+        );
+        expect(wrong).toEqual([]);
+    });
+
     it('knows the same headers again, whatever the case and the currency at their end', () => {
         expect(headerKeyText(['Код', 'Стойност (лв.)'])).toBe(headerKeyText([' КОД ', 'стойност, EUR']));
         expect(headerKeyText(['Код', 'Цена'])).not.toBe(headerKeyText(['Цена', 'Код']));
