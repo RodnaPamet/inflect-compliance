@@ -32,7 +32,7 @@
  */
 import { runInTenantContext } from '@/lib/db-context';
 import { runInGlobalContext } from '@/lib/db/rls-middleware';
-import { MODULE_STOP_MESSAGE, OPERATOR_ABORT_MESSAGE } from '@/lib/agentic/drivers/run-settlement';
+import { MODULE_STOP_MESSAGE, OPERATOR_ABORT_MESSAGE, stoppedAtGuard } from '@/lib/agentic/drivers/run-settlement';
 import { failureCode } from '@/lib/errors/failure-code';
 import { MODULE_AGENT_RUN_RETENTION_DAYS, type ModuleRunOutcome, type ModuleRunResult } from '@/lib/modules/agent-run-types';
 import { MODULE_AGENT_RUN_HANDLERS } from '@/lib/modules/agent-runs';
@@ -280,14 +280,15 @@ async function scannedAnswer(
 /**
  * STOPPED is somebody's decision: Abort on the runs page or through the module,
  * the module's own job, or a kill switch (`haltRunAtKill` writes the engine's
- * name and `_run_agent_killed`). Every other ABORTED is the engine stopping
- * itself, today at the guard (`haltRunAtGuard`), and for whoever waits on the
- * record that is a run that FAILED, as one that reached a cap or the budget,
- * broke, or found no tool (EMPTY_CATALOGUE) is.
+ * name and `_run_agent_killed`). At the guard (`haltRunAtGuard`) the engine
+ * stops itself: WITHHELD, because "it failed" would send people looking for a
+ * fault. One that reached a cap or the budget, broke, or found no tool
+ * (EMPTY_CATALOGUE) FAILED.
  */
 function endedWithoutAnAnswer(run: { status: string; errorMessage: string | null } | null): ModuleRunOutcome {
     if (run?.status !== 'ABORTED') return 'FAILED';
     const why = run.errorMessage ?? '';
+    if (stoppedAtGuard(why)) return 'WITHHELD';
     return why === OPERATOR_ABORT_MESSAGE || why === MODULE_STOP_MESSAGE || /^[a-z_]+_run_agent_killed:/.test(why) ? 'STOPPED' : 'FAILED';
 }
 
