@@ -25,6 +25,7 @@ import {
     type EntityPickerKind,
 } from '@/components/ui/entity-picker';
 import { useToastWithUndo, useToast } from '@/components/ui/hooks';
+import { takeBackRemoval } from '@/components/ui/hooks/use-toast-with-undo';
 import { Modal } from '@/components/ui/modal';
 import { FormField } from '@/components/ui/form-field';
 import { Input } from '@/components/ui/input';
@@ -645,6 +646,11 @@ export default function VendorDetailPage(props: { params: Promise<{ tenantSlug: 
         toast.error(apiRefusalMessage(err, tx('detail.addDocFailed')));
     };
 
+    // What an open undo toast is about, so that adding the same again calls its removal off.
+    const linkRemoval = (l: Pick<VendorLinkRow, 'entityType' | 'entityId' | 'relation'>) =>
+        `/vendors/${params.vendorId}/links#${l.entityType}:${l.entityId}:${l.relation}`;
+    const subprocessorRemoval = (vendorId: string) => `/vendors/${params.vendorId}/subprocessors#${vendorId}`;
+
     // Epic 67 — delayed-commit doc removal. The 5-second undo window
     // replaces the previous `confirm()` modal: the user gets a more
     // forgiving "you have time to take it back" affordance instead of
@@ -655,15 +661,16 @@ export default function VendorDetailPage(props: { params: Promise<{ tenantSlug: 
     // no confirm and no undo: one mis-click permanently detached a link or a
     // subprocessor relationship with nothing to grab. Optimistic remove,
     // 5-second window, restore on undo OR on failure.
-    const removeLink = (linkId: string) => {
+    const removeLink = (link: VendorLinkRow) => {
         const previous = links;
-        setLinks(prev => prev.filter(l => l.id !== linkId));
+        setLinks(prev => prev.filter(l => l.id !== link.id));
         triggerUndoToast({
+            subject: linkRemoval(link),
             message: tx('detail.linkRemovedToast'),
             undoMessage: tx('detail.undo'),
             action: async () => {
                 const res = await fetch(
-                    apiUrl(`/vendors/${params.vendorId}/links/${linkId}`),
+                    apiUrl(`/vendors/${params.vendorId}/links/${link.id}`),
                     { method: 'DELETE' },
                 );
                 if (!res.ok) throw new Error(tx('detail.removeLinkFailed'));
@@ -676,8 +683,10 @@ export default function VendorDetailPage(props: { params: Promise<{ tenantSlug: 
 
     const removeSubprocessor = (relationId: string) => {
         const previous = subs;
+        const relation = subs.find(r => r.id === relationId);
         setSubs(prev => prev.filter(r => r.id !== relationId));
         triggerUndoToast({
+            subject: relation && subprocessorRemoval(relation.subprocessorVendorId),
             message: tx('detail.subRemovedToast'),
             undoMessage: tx('detail.undo'),
             action: async () => {
@@ -1597,11 +1606,14 @@ export default function VendorDetailPage(props: { params: Promise<{ tenantSlug: 
                                 // target) or 403 closed the form and cleared
                                 // the input exactly like a success, leaving
                                 // the missing link as the only clue.
-                                const res = await fetch(apiUrl(`/vendors/${params.vendorId}/links`), {
-                                    method: 'POST', headers: { 'Content-Type': 'application/json' },
-                                    body: JSON.stringify(linkForm),
-                                });
-                                if (!res.ok) { toast.error(tx('detail.addLinkFailed')); return; }
+                                // Linked again while the undo toast is open: the link never left.
+                                if (!takeBackRemoval(linkRemoval(linkForm))) {
+                                    const res = await fetch(apiUrl(`/vendors/${params.vendorId}/links`), {
+                                        method: 'POST', headers: { 'Content-Type': 'application/json' },
+                                        body: JSON.stringify(linkForm),
+                                    });
+                                    if (!res.ok) { toast.error(tx('detail.addLinkFailed')); return; }
+                                }
                                 toast.success(tx('detail.addLinkToast'));
                                 setShowLinkForm(false); setLinkForm({ entityType: 'ASSET', entityId: '', relation: 'RELATED' }); void fetchLinks();
                             }}>{tx('detail.add')}</Button>
@@ -1650,7 +1662,7 @@ export default function VendorDetailPage(props: { params: Promise<{ tenantSlug: 
                                                 </StatusBadge>
                                             </span>
                                             {canWrite && (
-                                                <Button variant="destructive" size="xs" onClick={() => removeLink(l.id)}>
+                                                <Button variant="destructive" size="xs" id={`remove-link-${l.id}`} onClick={() => removeLink(l)}>
                                                     {tx('detail.remove')}
                                                 </Button>
                                             )}
@@ -1869,16 +1881,20 @@ export default function VendorDetailPage(props: { params: Promise<{ tenantSlug: 
                                     onChange={e => setSubForm(p => ({ ...p, country: e.target.value }))} id="sub-country" placeholder={tx('detail.subCountryPlaceholder')} />
                             </div>
                             <Button variant="secondary" disabled={!subForm.subprocessorVendorId} id="add-subprocessor-btn" onClick={async () => {
-                                const res = await fetch(apiUrl(`/vendors/${params.vendorId}/subprocessors`), {
-                                    method: 'POST', headers: { 'Content-Type': 'application/json' },
-                                    body: JSON.stringify(subForm),
-                                });
-                                // A refused add used to clear the form as if it
-                                // had worked; it now keeps it and says why (#5313).
-                                if (!res.ok) {
-                                    const err: unknown = await res.json().catch(() => null);
-                                    toast.error(apiErrorMessage(err, tx('detail.addSubFailed')));
-                                    return;
+                                // Added again, with nothing new said of it, while the undo toast is open: it never left.
+                                const saysMore = subForm.purpose || subForm.dataTypes || subForm.country;
+                                if (saysMore || !takeBackRemoval(subprocessorRemoval(subForm.subprocessorVendorId))) {
+                                    const res = await fetch(apiUrl(`/vendors/${params.vendorId}/subprocessors`), {
+                                        method: 'POST', headers: { 'Content-Type': 'application/json' },
+                                        body: JSON.stringify(subForm),
+                                    });
+                                    // A refused add used to clear the form as if it
+                                    // had worked; it now keeps it and says why (#5313).
+                                    if (!res.ok) {
+                                        const err: unknown = await res.json().catch(() => null);
+                                        toast.error(apiErrorMessage(err, tx('detail.addSubFailed')));
+                                        return;
+                                    }
                                 }
                                 setSubForm({ subprocessorVendorId: '', purpose: '', dataTypes: '', country: '' }); void fetchSubs();
                             }}>{tx('detail.add')}</Button>
@@ -2359,7 +2375,7 @@ function VendorSubprocessorsTable({ subs, canWrite, onRemove }: { subs: VendorSu
                               id: 'actions',
                               header: '',
                               cell: ({ row }: { row: { original: VendorSubprocessorRow } }) => (
-                                  <Button variant="destructive" size="xs" onClick={() => onRemove(row.original.id)}>
+                                  <Button variant="destructive" size="xs" id={`remove-subprocessor-${row.original.id}`} onClick={() => onRemove(row.original.id)}>
                                       {tx('detail.remove')}
                                   </Button>
                               ),
