@@ -29,7 +29,7 @@ import { resolveTenantContext } from '@/lib/tenant-context';
 import { generateApiKey, verifyApiKey } from '@/lib/auth/api-key-auth';
 import { MODULE_READ_ONLY, readModuleAccess, readModuleJobAdmission } from '@/lib/server/module-grants.server';
 import { MODULE_POLICY_REVISION } from '@/lib/modules/gate';
-import { moduleClosedHome } from '@/lib/edition/edition';
+import { moduleClosedHome } from '@/lib/modules/closed-home';
 import { modulePageRefusalTarget } from '@/lib/modules/module-page';
 import { executorRegistry } from '@/app-layer/jobs/executor-registry';
 import { dispatchModuleOutbox } from '@/app-layer/jobs/module-outbox-dispatch';

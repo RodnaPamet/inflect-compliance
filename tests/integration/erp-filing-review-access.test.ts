@@ -21,7 +21,7 @@ import { address, saftProfile } from '../helpers/erp-saft-files';
 import { generateApiKey } from '@/lib/auth/api-key-auth';
 import { runInTenantContext } from '@/lib/db-context';
 import { ERP_MANIFEST } from '@/lib/modules/erp/manifest';
-import { moduleClosedHome } from '@/lib/edition/edition';
+import { moduleClosedHome } from '@/lib/modules/closed-home';
 import { modulePageRefusalTarget } from '@/lib/modules/module-page';
 import { moduleRail, switcherEntries } from '@/lib/modules/navigation';
 import { hashForLookup } from '@/lib/security/encryption';

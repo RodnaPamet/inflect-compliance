@@ -72,7 +72,7 @@ jest.mock('@/app/t/[tenantSlug]/(app)/dashboard/AuditDashboardClient', () => ({
 }));
 
 import DashboardPage from '@/app/t/[tenantSlug]/(app)/dashboard/page';
-import { moduleClosedHome } from '@/lib/edition/edition';
+import { moduleClosedHome } from '@/lib/modules/closed-home';
 import RecentActivityCard from '@/app/t/[tenantSlug]/(app)/dashboard/RecentActivityCard';
 
 type AnyElement = React.ReactElement<Record<string, unknown>>;

@@ -22,7 +22,7 @@ import { dashboardQuickAddGates, mayReadRecentActivity } from './dashboard-gates
 import { Card } from '@/components/ui/card';
 import { ModuleClosedNotice } from '@/components/modules/ModuleClosedNotice';
 import { getTranslations } from 'next-intl/server';
-import { MODULE_CLOSED } from '@/lib/edition/edition';
+import { MODULE_CLOSED } from '@/lib/modules/closed-home';
 import { readTenantEdition } from '@/lib/edition/tenant-edition';
 import { getAuditDashboard } from '@/app-layer/usecases/audit-dashboard';
 import nextDynamic from 'next/dynamic';

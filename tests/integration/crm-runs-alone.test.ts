@@ -45,7 +45,7 @@ import { resolveTenantContext } from '@/lib/tenant-context';
 import { generateApiKey, verifyApiKey } from '@/lib/auth/api-key-auth';
 import { assertModuleAdmitsRequest, explicitPolicyRefusesPage, readModuleJobAdmission } from '@/lib/server/module-grants.server';
 import { classifyModulePath, MODULE_NOT_GRANTED } from '@/lib/modules/gate';
-import { moduleClosedHome } from '@/lib/edition/edition';
+import { moduleClosedHome } from '@/lib/modules/closed-home';
 import { modulePageRefusalTarget } from '@/lib/modules/module-page';
 import { CRM_MANIFEST } from '@/lib/modules/crm/manifest';
 import { executorRegistry } from '@/app-layer/jobs/executor-registry';

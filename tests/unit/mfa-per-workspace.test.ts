@@ -243,7 +243,7 @@ describe.each([
             const signedIn: any = await signIn();
             expect(signedIn.mfaPendingTenantIds).toEqual([]);
 
-            db.memberships = asClient('t-beta');
+            db.memberships = asOutsider('t-beta');
             const after = await refresh(signedIn);
             expect(after.mfaPendingTenantIds).toEqual(['t-beta']);
             expect(after.mfaPending).toBe(false);
@@ -256,7 +256,7 @@ describe.each([
 
         it('asks when it is the primary workspace', async () => {
             const signedIn: any = await signIn();
-            db.memberships = asClient('t-alpha');
+            db.memberships = asOutsider('t-alpha');
             const after = await refresh(signedIn);
             expect(after).toMatchObject({ tenantId: 't-alpha', mfaPending: true, mfaPendingTenantIds: [] });
         });
@@ -265,7 +265,7 @@ describe.each([
             const prisma = jest.requireMock('@/lib/prisma').prisma;
             db.memberships = [BOTH_WORKSPACES[0]];
             const signedIn: any = await signIn();
-            db.memberships = asClient('t-beta');
+            db.memberships = asOutsider('t-beta');
             prisma.tenantSecuritySettings.findMany.mockRejectedValueOnce(new Error('db down'));
             expect((await refresh(signedIn)).mfaPendingTenantIds).toEqual(['t-beta']);
 
@@ -284,7 +284,7 @@ describe.each([
 
         it("does not ask again once this session gave that workspace's code", async () => {
             const signedIn: any = await signIn();
-            db.memberships = asClient('t-beta');
+            db.memberships = asOutsider('t-beta');
             db.sessionPasses['sess-this'] = ['t-beta'];
             expect(await refresh(signedIn)).toMatchObject({ mfaPending: false, mfaPendingTenantIds: [] });
         });

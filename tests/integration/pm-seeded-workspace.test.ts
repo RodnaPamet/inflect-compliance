@@ -22,7 +22,7 @@ import * as yaml from 'js-yaml';
 import { resolveMemberContext } from '@/app-layer/context-system';
 import { setOrganizationModuleGrantAsPlatform } from '@/app-layer/usecases/org-module-grants';
 import { holdsPmKey } from '@/app-layer/usecases/pm/policy';
-import { moduleClosedHome } from '@/lib/edition/edition';
+import { moduleClosedHome } from '@/lib/modules/closed-home';
 import { modulePageRefusalTarget } from '@/lib/modules/module-page';
 import { hashForLookup } from '@/lib/security/encryption';
 

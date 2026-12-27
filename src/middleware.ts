@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server';
-import { editionHome, editionRefusalSlug, MODULE_CLOSED, orgEditionHome, orgEditionRefusalSlug } from '@/lib/edition/edition';
+import { editionHome, editionRefusalSlug, orgEditionHome, orgEditionRefusalSlug } from '@/lib/edition/edition';
 import { moduleRefusalFor } from '@/lib/modules/tenant-modules';
+import { MODULE_CLOSED } from '@/lib/modules/closed-home';
 import { explicitPolicyHome, modulePolicyRefusalSlug } from '@/lib/modules/policy';
 import { getToken } from 'next-auth/jwt';
 import { requestIdOrNew } from '@/lib/observability/request-id';

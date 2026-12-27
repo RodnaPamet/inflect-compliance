@@ -18,7 +18,7 @@
  * buys by the seat opens only to a person holding a seat for it. The layout
  * reads the session, so this file stays free of Next-only imports.
  */
-import { moduleClosedHome } from '@/lib/edition/edition';
+import { moduleClosedHome } from '@/lib/modules/closed-home';
 import { tenantSlugMayReadModule } from '@/lib/server/module-grants.server';
 import type { GrantedModuleId } from './gate';
 

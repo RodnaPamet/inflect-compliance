@@ -34,7 +34,7 @@ jest.mock('@/lib/prisma', () => ({
     },
 }));
 
-import { moduleClosedHome } from '@/lib/edition/edition';
+import { moduleClosedHome } from '@/lib/modules/closed-home';
 import middleware from '../../src/middleware';
 import { getToken } from 'next-auth/jwt';
 import { assertModuleAdmitsRequest } from '@/lib/server/module-grants.server';
