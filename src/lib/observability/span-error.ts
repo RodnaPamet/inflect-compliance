@@ -12,11 +12,14 @@ import { SpanStatusCode, type Span } from '@opentelemetry/api';
 
 import { failureCode } from '@/lib/errors/failure-code';
 
+/** How a frame ends: a place in a file, or one of the words the engine has for none. A line of a message that begins with "at" does not. */
+const FRAME = /^\s+at .*(?::\d+:\d+|<anonymous>|native|\(index \d+)\)?$/;
+
 /** The frames of an error's stack, without the head that repeats its message. */
 function framesOf(error: Error): string {
     const stack = error.stack ?? '';
     const said = error.message ? stack.indexOf(error.message) : -1;
-    const frames = (said === -1 ? stack : stack.slice(said + error.message.length)).split('\n').filter((line) => /^\s+at /.test(line));
+    const frames = (said === -1 ? stack : stack.slice(said + error.message.length)).split('\n').filter((line) => FRAME.test(line));
     return [error.name, ...frames].join('\n');
 }
 

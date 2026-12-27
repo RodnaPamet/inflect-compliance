@@ -64,12 +64,14 @@ describe('a failure in a span', () => {
     });
 
     it('whose message was changed after it was thrown keeps neither text', () => {
-        const error = new Error(`${PLANTED}, first`);
+        const error = new Error(`${PLANTED}, first\n    at the end of the month Ivanova`);
         error.message = 'second';
         const span = provider.getTracer('t').startSpan('s');
         recordSpanError(span, error);
         span.end();
-        expect(exported().all).not.toMatch(/Ivanova|second/);
+        const { all } = exported();
+        expect(all).not.toMatch(/Ivanova|second/);
+        expect(all).toContain('span-error.test.ts');
     });
 
     it('that is no error at all is told as unknown', () => {
