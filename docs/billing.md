@@ -374,7 +374,7 @@ an invoice event's type sets no status of its own (#5316).
   off, nobody can change a running plan by themselves.
   The same answer meets a workspace whose running plan the account does not
   store: Stripe is asked for the customer's subscriptions, so one that was just
-  paid, its event not yet here, or the older of two after the newer one ended,
+  paid, its event still on the way, or the older of two after the newer one ended,
   counts. Two checkouts opened before either was paid can still both be
   completed; the second takes the first one's place and logs one warning
   ("took the place of another stored subscription") with both ids. Cancel the

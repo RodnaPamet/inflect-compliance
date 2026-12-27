@@ -152,16 +152,21 @@ async function readDelegate(db: PrismaTx, ctx: RequestContext, item: Pick<WorkIt
 /** The item's delegate and its agent sessions, for whoever may read the item. */
 export async function getWorkItemDelegate(ctx: RequestContext, workItemId: string): Promise<WorkItemDelegateDto> {
     await assertCanReadWorkItems(ctx, workItemId);
-    return runInPmReadContext(ctx, async (db) => readDelegate(db, ctx, await loadVisibleItem(db, ctx, await visibleProjects(ctx, db), workItemId)));
+    const read = await runInPmReadContext(ctx, async (db) => readDelegate(db, ctx, await loadVisibleItem(db, ctx, await visibleProjects(ctx, db), workItemId)));
+    const live = read.sessions.find((s) => s.endedAt === null);
+    const startedByWords = read.affordances.steer && live?.runsHere === true && !live.run;
+    return startedByWords && (await monthUsedUp(ctx)) ? { ...read, monthUsedUp: true } : read;
 }
+
+/** Whether the plan's AI is used up for the month. The start itself asks again (`startModuleAgentRun`): this is so that nobody is promised one. */
+const monthUsedUp = async (ctx: RequestContext) => (await readModuleAiStanding(ctx, 'PM'))?.standing === 'USED_UP';
 
 /** The agents an item can be handed to now, by name. */
 export async function listDelegateOptions(ctx: RequestContext): Promise<DelegateOption[]> {
     await assertCanDelegateWorkItems(ctx);
     const agents = await runInPmReadContext(ctx, (db) => agentsToHand(db, ctx));
-    // The start itself asks again (`startModuleAgentRun`): this is so that nobody is promised one.
-    const monthUsedUp = agents.some((a) => a.runsHere) && (await readModuleAiStanding(ctx, 'PM'))?.standing === 'USED_UP';
-    return agents.map(({ id, name, ownerUserId, runsHere }) => ({ id, name, ownerUserId, runsHere, ...(runsHere && monthUsedUp ? { monthUsedUp } : {}) }));
+    const usedUp = agents.some((a) => a.runsHere) && (await monthUsedUp(ctx));
+    return agents.map(({ id, name, ownerUserId, runsHere }) => ({ id, name, ownerUserId, runsHere, ...(runsHere && usedUp ? { monthUsedUp: true } : {}) }));
 }
 
 /**

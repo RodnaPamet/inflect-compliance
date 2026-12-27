@@ -193,4 +193,6 @@ export interface WorkItemDelegateDto {
     proposals: DelegateProposalDto[];
     /** What the reader may do here; `decide`: approve and reject what the item's agent proposes, as far as each proposal allows. */
     affordances: { delegate: boolean; steer: boolean; decide: boolean };
+    /** What the reader writes to the live session's agent would start it, and it cannot start before the next month (8.1c). */
+    monthUsedUp?: true;
 }

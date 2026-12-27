@@ -176,9 +176,10 @@ function WaitingProposals({
 /**
  * The answer to a question, or a further word. The text stays in the box until
  * it is sent. An agent that runs here has one run at a time, so what is written
- * while it works is read when that run ends, and the box says so.
+ * while it works is read when that run ends, and the box says so. Where the
+ * plan's AI is used up for the month the answer would start nothing (8.1c).
  */
-function MessageForm({ asked, session, onSend }: { asked: boolean; session: DelegateSessionDto; onSend: (text: string) => Promise<DelegateWriteResult> }) {
+function MessageForm({ asked, session, monthUsedUp, onSend }: { asked: boolean; session: DelegateSessionDto; monthUsedUp: boolean; onSend: (text: string) => Promise<DelegateWriteResult> }) {
     const tForm = useTranslations('modules.pm.workItems.delegate');
     const [text, setText] = useState('');
     const [error, setError] = useState<string | null>(null);
@@ -198,6 +199,7 @@ function MessageForm({ asked, session, onSend }: { asked: boolean; session: Dele
     };
     return (
         <form onSubmit={submit} className="space-y-tight">
+            {monthUsedUp && <p className="text-sm text-content-warning">{tForm('startsNextMonth', { agent })}</p>}
             <FormField label={asked ? tForm('answer') : tForm('message')} description={readsWhen ? `${readsWhen} ${tForm('textMax', { max })}` : tForm('textMax', { max })}>
                 <Textarea id="pm-delegate-message" rows={3} maxLength={max} value={text} onChange={(e) => setText(e.target.value)} />
             </FormField>
@@ -322,7 +324,7 @@ export function DelegatePanel({
             </div>
             {waiting.length > 0 && <WaitingProposals waiting={waiting} sessions={data!.sessions} mayDecide={affordances.decide === true} onDecide={writes.decide} />}
             <Entries session={latest} proposals={proposals} onOpenComment={onOpenComment} />
-            {live && affordances.steer && <MessageForm key={latest.id} asked={asks} session={latest} onSend={writes.send} />}
+            {live && affordances.steer && <MessageForm key={latest.id} asked={asks} session={latest} monthUsedUp={data!.monthUsedUp === true} onSend={writes.send} />}
             <div className="flex flex-wrap gap-tight">
                 {live && affordances.steer && <Button id="pm-delegate-stop-btn" variant="secondary" size="sm" text={tPanel('stop')} onClick={() => void writes.stop()} />}
                 {mayHandOverAgain && <Button id="pm-delegate-again-btn" variant="secondary" size="sm" text={tPanel('handOverAgain')} onClick={() => setHandingOver(true)} />}

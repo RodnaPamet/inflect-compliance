@@ -8190,7 +8190,8 @@ As built (8.1c, how much AI the module used in a month, and a limit nobody has y
   seats, and none for an organization that holds the module from before it was sold. While there is none, asking costs no
   query (`tests/unit/billing/module-ai-allowance.test.ts`, `tests/integration/module-ai-use.test.ts`).
 - **Whoever may hand work over is told first** (2026-12-27): once the amount is used up, the list of agents, the
-  hand-over and the note under a comment say on which day an agent can start again. Without an amount nothing is read.
+  hand-over, the note under a comment and the box that answers an agent say on which day an agent can start
+  again. Without an amount nothing is read.
 - **The day it says a number**, two doors ask: the start of a run for an item (`MODULE_ALLOWANCE` among a request's
   refusals) and a question to a model (409, reason `AI_MONTH_USED_UP`). Both say the day it goes on. A run at work is never
   cut and what is asked at the same moment is not held back by a lock, so a month may end a little above its amount. An

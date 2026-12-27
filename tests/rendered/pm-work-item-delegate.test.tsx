@@ -432,6 +432,18 @@ describe('the agent session', () => {
             expect(screen.getByLabelText('Your answer')).toHaveAccessibleDescription('At most 3,000 characters.');
         });
 
+        it('says before the answer is written that the agent cannot start this month, and that alone', async () => {
+            const asked = here({ status: 'AWAITING_INPUT', run: null, entries: [entry(1, 'QUESTION', 'Which floor?')] });
+            const says = /^Helper cannot start now: the AI that the plan includes is used up for this month/;
+            routes(answerOf([asked], { monthUsedUp: true }));
+            const { unmount } = render(<DelegatePanel item={item()} />);
+            expect(await screen.findByText(says)).toBeInTheDocument();
+            expect(screen.getByLabelText('Your answer')).toBeEnabled();
+            unmount();
+            await shown(asked);
+            expect(screen.queryByText(says)).toBeNull();
+        });
+
         it('leads to the run whoever the server gave its id', async () => {
             const { unmount } = await shown(here({ run: { id: 'run-7', state: 'WORKING' } }));
             expect(screen.getByRole('link', { name: 'Open the run' })).toHaveAttribute('href', '/t/acme/agents/runs/run-7');
