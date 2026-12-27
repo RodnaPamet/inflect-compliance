@@ -283,14 +283,14 @@ const ENDED_SUBSCRIPTION_STATUSES: ReadonlySet<string> = new Set(['canceled', 'i
 
 /**
  * `APPLIED` — the live state was written.
- * `ENDED_WITH_NO_STORED_SUBSCRIPTION` — the subscription has ended and the
- *   account stores none, so there was nothing to end; nothing written.
+ * `ENDED_AND_NOT_STORED` — the subscription has ended and is not the one the
+ *   account stores, so there was nothing to end; nothing written.
  * `NAMES_NO_PLAN` — the subscription is not the stored one and names no
  *   workspace plan, so it is none of the account's; nothing written.
  * `SUPERSEDED` — the stored subscription changed during the re-fetch; the
  *   conditional write matched no row and nothing was written.
  */
-type LiveApplyOutcome = 'APPLIED' | 'ENDED_WITH_NO_STORED_SUBSCRIPTION' | 'NAMES_NO_PLAN' | 'SUPERSEDED';
+type LiveApplyOutcome = 'APPLIED' | 'ENDED_AND_NOT_STORED' | 'NAMES_NO_PLAN' | 'SUPERSEDED';
 
 /**
  * Re-fetch the subscription an event names and apply Stripe's current state
@@ -305,11 +305,13 @@ type LiveApplyOutcome = 'APPLIED' | 'ENDED_WITH_NO_STORED_SUBSCRIPTION' | 'NAMES
  *
  * A subscription that has ended, or that Stripe no longer has, is applied as
  * a deletion: the same write the `customer.subscription.deleted` branch made
- * before #5316 — except to an account that stores no subscription, which it
- * leaves alone. Such an account either never subscribed or already had the
- * deletion applied, and its plan may be one an operator set with
+ * before #5316 — except to an account that does not store it, which it leaves
+ * alone. One that stores no subscription either never subscribed or already had
+ * the deletion applied, and its plan may be one an operator set with
  * `changeTenantPlan`, which the deletion would reset to FREE (owner decision,
- * 2026-11-14).
+ * 2026-11-14). One that stores another has bought a plan since: a checkout that
+ * Stripe delivers again after its subscription ended must not take that plan
+ * away while it is being paid for (#6854).
  */
 async function applyLiveSubscription(
     customerId: string,
@@ -320,9 +322,7 @@ async function applyLiveSubscription(
     const sub = await retrieveLiveSubscription(subscriptionId);
     const ended = sub === null || ENDED_SUBSCRIPTION_STATUSES.has(sub.status as string);
 
-    if (ended && scope === 'STORED_SUBSCRIPTION_ONLY' && storedSubscriptionId === null) {
-        return 'ENDED_WITH_NO_STORED_SUBSCRIPTION';
-    }
+    if (ended && storedSubscriptionId !== subscriptionId) return 'ENDED_AND_NOT_STORED';
 
     const plan = sub === null ? null : planNamedBy(sub);
     if (plan === null && storedSubscriptionId !== subscriptionId) return 'NAMES_NO_PLAN';
@@ -345,12 +345,12 @@ async function applyLiveSubscription(
                   trialEndsAt: getSubscriptionTrialEnd(sub),
               };
 
-    // A completed checkout of a plan sets a new subscription over whatever is
-    // stored. Every other write lands only while the account still stores what
+    // A completed checkout of a plan sets a new, running subscription over
+    // whatever is stored. Every other write lands only while the account still stores what
     // was read before the Stripe round trip (null included), so a checkout
     // that commits during the re-fetch is not overwritten by an older event
     // (#5316).
-    if (scope === 'SETS_SUBSCRIPTION' && plan !== null) {
+    if (scope === 'SETS_SUBSCRIPTION' && plan !== null && !ended) {
         await db.billingAccount.update({ where: { stripeCustomerId: customerId }, data });
         return 'APPLIED';
     }
@@ -445,8 +445,8 @@ async function applySubscriptionEvent(
     }
 
     const outcome = await applyLiveSubscription(customerId, subscriptionId, stored, scope);
-    if (outcome === 'ENDED_WITH_NO_STORED_SUBSCRIPTION') {
-        logger.info('Stripe event: the subscription has ended and the account stores no subscription; nothing changed', logFields);
+    if (outcome === 'ENDED_AND_NOT_STORED') {
+        logger.info('Stripe event: the subscription has ended and the account does not store it; nothing changed', logFields);
     } else if (outcome === 'NAMES_NO_PLAN') {
         // Seen by an operator: somebody pays for something, and no workspace
         // plan came of it. Either it is not one, or its price is not configured.
