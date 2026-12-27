@@ -16,7 +16,7 @@
 
 // ── Stripe SDK mock ──────────────────────────────────────────────────
 const stripeMock = {
-    customers: { create: jest.fn() },
+    customers: { create: jest.fn(), retrieve: jest.fn() },
     checkout: { sessions: { create: jest.fn() } },
     billingPortal: { sessions: { create: jest.fn() } },
     webhooks: { constructEvent: jest.fn() },
@@ -98,6 +98,7 @@ describe('getPriceId', () => {
 describe('findOrCreateCustomer', () => {
     it('short-circuits when a billing account already exists', async () => {
         db.billingAccount.findUnique.mockResolvedValue({ id: 'ba1', stripeCustomerId: 'cus_1' });
+        stripeMock.customers.retrieve.mockResolvedValue({ id: 'cus_1' });
         const out = await stripeLib.findOrCreateCustomer('t1', 'Acme', 'a@x.io');
         expect(out).toEqual({ billingAccountId: 'ba1', stripeCustomerId: 'cus_1' });
         expect(stripeMock.customers.create).not.toHaveBeenCalled();
@@ -115,6 +116,52 @@ describe('findOrCreateCustomer', () => {
             data: { stripeCustomerId: 'cus_real' },
         });
         expect(db.billingAccount.create).not.toHaveBeenCalled();
+    });
+
+    describe('a customer that Stripe has no more (#6863)', () => {
+        const stored = { id: 'ba1', stripeCustomerId: 'cus_old', stripeSubscriptionId: 'sub_old', plan: 'PRO' };
+
+        it('is replaced when it was deleted, and the subscription it took along has ended', async () => {
+            db.billingAccount.findUnique.mockResolvedValue(stored);
+            stripeMock.customers.retrieve.mockResolvedValue({ id: 'cus_old', deleted: true });
+            stripeMock.customers.create.mockResolvedValue({ id: 'cus_new' });
+            expect(await stripeLib.findOrCreateCustomer('t1', 'Acme', '')).toEqual({ billingAccountId: 'ba1', stripeCustomerId: 'cus_new' });
+            expect(db.billingAccount.updateMany).toHaveBeenCalledWith({
+                where: { id: 'ba1', stripeCustomerId: 'cus_old', stripeSubscriptionId: 'sub_old' },
+                data: { stripeCustomerId: 'cus_new', status: 'CANCELED', plan: 'FREE', stripeSubscriptionId: null },
+            });
+        });
+
+        it('keeps the plan where no subscription is stored: an operator set it', async () => {
+            db.billingAccount.findUnique.mockResolvedValue({ ...stored, stripeSubscriptionId: null });
+            stripeMock.customers.retrieve.mockResolvedValue({ id: 'cus_old', deleted: true });
+            stripeMock.customers.create.mockResolvedValue({ id: 'cus_new' });
+            await stripeLib.findOrCreateCustomer('t1', 'Acme', '');
+            expect(db.billingAccount.updateMany).toHaveBeenCalledWith({
+                where: { id: 'ba1', stripeCustomerId: 'cus_old' },
+                data: { stripeCustomerId: 'cus_new' },
+            });
+        });
+
+        it('is not replaced when Stripe does not know it: it may be paying under another key', async () => {
+            db.billingAccount.findUnique.mockResolvedValue(stored);
+            stripeMock.customers.retrieve.mockRejectedValue(Object.assign(new Error('No such customer'), { code: 'resource_missing' }));
+            await expect(stripeLib.findOrCreateCustomer('t1', 'Acme', '')).rejects.toMatchObject({
+                status: 409,
+                message: expect.stringMatching(/does not know this workspace's billing account/),
+            });
+            expect(logger.error).toHaveBeenCalledWith(expect.any(String), { component: 'billing', stripeCustomerId: 'cus_old' });
+        });
+
+        it('is not taken for deleted when Stripe cannot be asked', async () => {
+            db.billingAccount.findUnique.mockResolvedValue(stored);
+            stripeMock.customers.retrieve.mockRejectedValue(new Error('timeout'));
+            await expect(stripeLib.findOrCreateCustomer('t1', 'Acme', '')).rejects.toThrow('timeout');
+        });
+
+        afterEach(() => {
+            if (stripeMock.customers.create.mock.calls.length === 0) expect(db.billingAccount.updateMany).not.toHaveBeenCalled();
+        });
     });
 
     it('goes on with the customer of the checkout that was first, when two ran at once', async () => {

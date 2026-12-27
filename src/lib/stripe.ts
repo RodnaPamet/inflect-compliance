@@ -52,7 +52,8 @@ export async function findOrCreateCustomer(
     // `manual:<tenantId>` sentinel, not a Stripe customer, and Stripe refused
     // every checkout and portal session for it (#5120). Such a row is given a
     // real customer here; its plan is left as the operator set it.
-    if (existing && !isManualCustomerId(existing.stripeCustomerId)) {
+    const deleted = existing !== null && !isManualCustomerId(existing.stripeCustomerId) && (await isDeletedCustomer(existing.stripeCustomerId));
+    if (existing && !deleted && !isManualCustomerId(existing.stripeCustomerId)) {
         return {
             billingAccountId: existing.id,
             stripeCustomerId: existing.stripeCustomerId,
@@ -67,11 +68,14 @@ export async function findOrCreateCustomer(
     });
 
     if (existing) {
-        // Only over the value that was read: of two checkouts at once the second
+        // Deleting a customer cancelled its subscriptions, and an event of theirs
+        // that is still on its way finds no account once the customer is replaced.
+        const ends = deleted && existing.stripeSubscriptionId !== null;
+        // Only over the values that were read: of two checkouts at once the second
         // would replace the first one's customer, whose payment then found no account.
         const { count } = await prisma.billingAccount.updateMany({
-            where: { id: existing.id, stripeCustomerId: existing.stripeCustomerId },
-            data: { stripeCustomerId: customer.id },
+            where: { id: existing.id, stripeCustomerId: existing.stripeCustomerId, ...(ends && { stripeSubscriptionId: existing.stripeSubscriptionId }) },
+            data: { stripeCustomerId: customer.id, ...(ends && SUBSCRIPTION_ENDED) },
         });
         const now = count > 0 ? customer.id : (await prisma.billingAccount.findUniqueOrThrow({ where: { id: existing.id }, select: { stripeCustomerId: true } })).stripeCustomerId;
         return { billingAccountId: existing.id, stripeCustomerId: now };
@@ -91,6 +95,25 @@ export async function findOrCreateCustomer(
         billingAccountId: billingAccount.id,
         stripeCustomerId: customer.id,
     };
+}
+
+/**
+ * Whether the customer was deleted in Stripe, which refuses every checkout and
+ * portal session for it (#6863). Stripe goes on naming a deleted customer. One
+ * that it does not know at all belongs to other keys, a test key's to a live one
+ * for example, and may be paying there: it is not replaced, somebody has to look.
+ */
+async function isDeletedCustomer(stripeCustomerId: string): Promise<boolean> {
+    try {
+        return (await getStripe().customers.retrieve(stripeCustomerId)).deleted === true;
+    } catch (err) {
+        if (!isResourceMissing(err)) throw err;
+        logger.error('Stripe does not know the customer a workspace stores; check that the configured key is the one it was made with', {
+            component: 'billing',
+            stripeCustomerId,
+        });
+        throw conflict('Stripe does not know this workspace\'s billing account, so no plan can be bought or changed here. Ask support to look at it.');
+    }
 }
 
 // ─── Checkout Session ───
@@ -327,6 +350,9 @@ async function retrieveLiveSubscription(
     }
 }
 
+/** What an account holds once its subscription has ended. */
+const SUBSCRIPTION_ENDED = { status: 'CANCELED', plan: 'FREE', stripeSubscriptionId: null } as const;
+
 /** A live status that means the subscription has ended. */
 const ENDED_SUBSCRIPTION_STATUSES: ReadonlySet<string> = new Set(['canceled', 'incomplete_expired']);
 
@@ -390,11 +416,7 @@ async function applyLiveSubscription(
     // when its subscription ends (#5082).
     const data =
         sub === null || ended
-            ? {
-                  status: 'CANCELED' as const,
-                  plan: 'FREE' as const,
-                  stripeSubscriptionId: null,
-              }
+            ? SUBSCRIPTION_ENDED
             : {
                   stripeSubscriptionId: subscriptionId,
                   ...(plan !== null && { plan }),

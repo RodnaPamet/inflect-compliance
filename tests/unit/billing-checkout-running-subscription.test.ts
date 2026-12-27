@@ -20,7 +20,7 @@ jest.mock('@/lib/prisma', () => {
 const stripe = {
     subscriptions: { retrieve: jest.fn(), list: jest.fn(async () => ({ data: [] as unknown[] })) },
     checkout: { sessions: { create: jest.fn() } },
-    customers: { create: jest.fn() },
+    customers: { create: jest.fn(), retrieve: jest.fn(async () => ({ id: 'cus_1' })) },
 };
 jest.mock('stripe', () => ({ __esModule: true, default: jest.fn(() => stripe) }));
 

@@ -2401,6 +2401,7 @@
   "Stock connection not found.": "Връзката със склад не е намерена.",
   "Stop the timer counting in this week before you submit it.": "Спрете таймера, който отчита в тази седмица, преди да я подадете.",
   "Strategy is already {0}; nothing to change.": "Стратегията вече е {0}; няма какво да се променя.",
+  "Stripe does not know this workspace's billing account, so no plan can be bought or changed here. Ask support to look at it.": "Stripe не познава платежния акаунт на това работно пространство, затова тук не може да се купи или смени план. Помолете поддръжката да провери.",
   "Sub-items nest at most {0} levels deep.": "Подзадачите се влагат най-много на {0} нива.",
   "Submitting a harness scan requires admin.agent_harness_ingest": "Подаването на сканиране за обвивката изисква admin.agent_harness_ingest",
   "Submitting a probe run requires admin.agent_probes_ingest": "Подаването на изпълнение на проби изисква admin.agent_probes_ingest",

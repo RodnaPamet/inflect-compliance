@@ -342,6 +342,21 @@ carries a `manual:<tenantId>` placeholder customer, which is replaced by a
 real Stripe customer when the tenant first opens checkout or the portal,
 keeping the plan the operator set.
 
+### A customer that Stripe has no more
+
+Checkout and the portal ask Stripe for the stored customer first (#6863).
+One that was deleted in Stripe's dashboard is replaced by a new one. Deleting
+it cancelled its subscriptions, so the stored one is written as ended (`FREE`,
+`CANCELED`) with the replacement.
+
+One that Stripe does not know at all was made with other keys, and may be
+paying there. It is not replaced: the caller gets a 409 that sends them to
+support, and one error line names the customer's id ("does not know the
+customer a workspace stores"). Check `STRIPE_SECRET_KEY` first. Only when the
+key is right and the customer is of no use (made with a test key, for
+example), set the account's `stripeCustomerId` to `manual:<tenantId>`, and the
+next checkout makes a real one.
+
 ### How the webhook applies a subscription event
 
 `handleWebhookEvent` in [`src/lib/stripe.ts`](../src/lib/stripe.ts)
