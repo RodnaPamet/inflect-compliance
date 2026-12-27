@@ -349,6 +349,8 @@
       "pmWorkItemTypes": "Work item types",
       "pmCycles": "Cycles",
       "pmProject": "Project",
+      "pmProjectStatus": "Status",
+      "pmStatusReports": "Status reports",
       "pmMilestones": "Milestones",
       "pmChecklists": "Checklists",
       "pmChecklistRecords": "Records",
@@ -10215,6 +10217,9 @@
         "tools": "Tools",
         "toolsHint": "The agent may use only the tools ticked here, and only while the workspace holds their module.",
         "toolsLeftOut": "These tools are no longer offered, so the new version is without them: {tools}.",
+        "skills": "Skills",
+        "skillsHint": "A skill is a written procedure the agent works by. It teaches; it grants no tool.",
+        "skillsLeftOut": "No run may use these skills any more, so the new version is without them: {skills}.",
         "capability": {
           "read": "Reads",
           "propose": "Proposes"
@@ -10254,6 +10259,7 @@
         "authorLabel": "Written by",
         "decidedLabel": "Decided by",
         "toolsLabel": "Tools",
+        "skillsLabel": "Skills",
         "triggersLabel": "Starts",
         "instructionsLabel": "Instructions",
         "rejectionReason": "Rejected: {reason}",
@@ -11062,8 +11068,8 @@
         "label": "Delete the client's files",
         "none": "No period: files are kept",
         "years": "{years, plural, one {# year} other {# years}} after they were uploaded",
-        "hintRequest": "Files on a request are deleted once they are past the period and the request or its audit is finished. The request keeps each file's name and the day it was deleted. Your template files are deleted the same way.",
-        "hintEvidence": "Files you accepted into the evidence register are archived when they pass the period and deleted 365 days later. A date somebody set on the record by hand is kept.",
+        "hintRequest": "Files on a request are deleted once they are past the period and the request or its audit is finished. The request keeps each file's name and the day it was deleted. Your template files are deleted the same way. Data already imported from a file stays with its audit until somebody deletes it.",
+        "hintEvidence": "Files you accepted into the evidence register are archived when they pass the period and deleted 365 days later. A date somebody set on the record by hand is kept. Data already imported from a file stays with its audit until somebody deletes it.",
         "save": "Save",
         "saved": "Saved.",
         "loadFailed": "The period could not be loaded.",
@@ -11491,6 +11497,7 @@
   "ui": {
     "filterList": {
       "clearFilters": "Clear filters",
+      "severalValues": "{count} values",
       "shortcutClearAll": "Clear all filters",
       "removeFilter": "Remove the {label} filter",
       "operatorIs": "is",
@@ -14725,10 +14732,12 @@
         "PM_assignment": "Work item assignment",
         "PM_comment": "Work item comment",
         "PM_plan": "Project plan",
+        "PM_answer": "Answer to a question",
         "ERP_bank_match": "Bank match"
       },
       "approvalNote": {
-        "ERP_bank_match": "Approving posts nothing and settles no invoice. It only suggests this bank match in the books, in your name. A different person who may approve in the books then decides it."
+        "ERP_bank_match": "Approving posts nothing and settles no invoice. It only suggests this bank match in the books, in your name. A different person who may approve in the books then decides it.",
+        "PM_answer": "Approving posts this text as your comment, with what it rests on under it. It does not mark the comment as the answer: a person does that."
       },
       "priority": {
         "URGENT": "Urgent",
@@ -14820,6 +14829,8 @@
         "openQuestions": "Open questions",
         "reliedOn": "Existing work it relies on",
         "warnings": "Finishing after a due date",
+        "draft": "Drafted answer",
+        "sources": "What it rests on",
         "runId": "Run",
         "artefactId": "Code file",
         "fileName": "File name",
@@ -17139,6 +17150,14 @@
       "overdueReview": {
         "title": "Overdue work",
         "description": "Lists the overdue work items by person and says what holds up the worst of them."
+      },
+      "questionAnswering": {
+        "title": "Answers to questions",
+        "description": "Looks for the answer to a question in your work items and comments, and drafts it with the lines it rests on, for a person to approve."
+      },
+      "planner": {
+        "title": "Planner",
+        "description": "Turns the work item it is handed into a proposed plan with milestones, work items and dates. A person approves or rejects it."
       }
     },
     "ERP": {
@@ -21535,6 +21554,7 @@
       "PROFILE_TOOL_NOT_GRANTED": "Not offered: the agent is no longer granted this tool.",
       "CONNECTION_READ_ONLY": "Not offered: the tool writes and its connection takes no writes.",
       "RETRIEVER_NOT_EVALUATED": "Not offered: knowledge search is offered only once an evaluation record for this deployment’s retriever passes its floors, and none does yet.",
+      "SKILL_NOT_EVALUATED": "Not offered: this tool is offered only once a model has passed the evaluation of the skill behind it, and none has yet.",
       "CODE_EXECUTION_OFF": "Not offered: agent code execution is turned off for this workspace. An owner turns it on under Admin, AI features.",
       "AGENT_NOT_ACTIVE": "Not offered: the agent is not active, so none of its runs are admitted.",
       "BEYOND_CEILING": "Unreachable: the tool needs a higher autonomy rung than this agent’s ceiling.",
@@ -21866,6 +21886,9 @@
       "PM_CHECKLIST_SIGN_OFF_REQUESTED": "Sign-off requested",
       "PM_CHECKLIST_SIGN_OFF_NEEDS_SIGNER": "A sign-off needs a signer",
       "PM_CHECKLIST_RECORD_COMPLETED": "Checklist record completed",
+      "PM_STATUS_REPORT_DRAFTED": "Status report to finish",
+      "PM_STATUS_REPORT_FILED": "New status report",
+      "PM_STATUS_REPORT_CORRECTED": "Status report corrected",
       "PM_AUTOMATION_NOTICE": "Automation notice",
       "PM_AUTOMATION_RULE_HELD_FAILURES": "Automation rule on hold",
       "PM_AUTOMATION_RULE_HELD_PROJECT": "Automation rule on hold",
@@ -22839,6 +22862,18 @@
       "CHECKLIST_RECORD_COMPLETED": "Checklist record completed",
       "CHECKLIST_RECORD_CANCELLED": "Checklist record cancelled",
       "CHECKLIST_RECORD_PDF_EXPORTED": "Checklist record exported as a PDF",
+      "STATUS_REPORT_DEFINITION_CREATED": "Status report set up",
+      "STATUS_REPORT_DEFINITION_UPDATED": "Status report settings changed",
+      "STATUS_REPORT_DEFINITION_ARCHIVED": "Status report archived",
+      "STATUS_REPORT_DEFINITION_RESTORED": "Status report restored",
+      "STATUS_REPORT_WRITERS_CLEARED_ON_MEMBER_REMOVAL": "Status report writers cleared on member removal",
+      "STATUS_REPORT_DRAFTED": "Status report draft started",
+      "STATUS_REPORT_DRAFT_UPDATED": "Status report draft changed",
+      "STATUS_REPORT_FIGURES_UPDATED": "Status report figures updated",
+      "STATUS_REPORT_FILED": "Status report filed",
+      "STATUS_REPORT_SENT": "Status report sent",
+      "STATUS_REPORT_DRAFT_DISCARDED": "Status report draft discarded",
+      "STATUS_REPORT_PDF_EXPORTED": "Status report exported as a PDF",
       "CHECKLIST_RECORD_PDF_FILED": "Checklist record's PDF filed",
       "CHECKLIST_RECORD_SENT": "Checklist record sent to its people",
       "DASHBOARD_CREATED": "Dashboard saved",
@@ -23883,6 +23918,9 @@
       "checklist_record": "Checklist record",
       "check_result": "Check result",
       "checklist_sign_off": "Checklist sign-off",
+      "status_report": "Status report",
+      "status_report_definition": "Status report settings",
+      "status_report_send": "Sending of a status report",
       "recipient_list": "Recipient list",
       "recipient_list_member": "People on a recipient list",
       "pm_notification_preference": "Project notification preferences",
@@ -24926,6 +24964,9 @@
       "PM_CHECKLIST_SIGN_OFF_REQUESTED": "The section \"{section}\" of the checklist record {record} is ready for your sign-off.",
       "PM_CHECKLIST_SIGN_OFF_NEEDS_SIGNER": "The section \"{section}\" of the checklist record {record} has nobody to sign it off. Name a signer.",
       "PM_CHECKLIST_RECORD_COMPLETED": "The checklist record {record} was completed: {passed} passed, {failed} failed, {notApplicable} not applicable, work items opened: {opened}.",
+      "PM_STATUS_REPORT_DRAFTED": "The draft of \"{report}\" ({project}) for {from} to {to} is waiting for you to finish and file it.",
+      "PM_STATUS_REPORT_FILED": "\"{report}\" ({project}) for {from} to {to} was filed.",
+      "PM_STATUS_REPORT_CORRECTED": "\"{report}\" ({project}) for {from} to {to} was corrected. It replaces the one filed on {date}.",
       "PM_AUTOMATION_NOTICE": "{words} (rule \"{rule}\")",
       "PM_AUTOMATION_RULE_HELD_FAILURES": "The rule \"{rule}\" is on hold: it failed ten times in a row.",
       "PM_AUTOMATION_RULE_HELD_PROJECT": "The rule \"{rule}\" is on hold: its project is archived or deleted.",
@@ -25692,6 +25733,8 @@
       "unitCost": "Cost per unit",
       "unitPrice": "Price per unit",
       "amount": "Total cost",
+      "purchaseUnitCost": "Cost per unit",
+      "purchaseAmount": "Total cost",
       "salesAmount": "Sales amount",
       "costAmount": "Cost of the sale",
       "productGroup": "Product group",
@@ -25713,7 +25756,6 @@
       "rows": "Rows",
       "rowsRemoved": "rows removed",
       "status": "Status",
-      "by": "Imported by",
       "at": "Started",
       "onDay": "on {day}",
       "resourcePlural": "imports",
@@ -25745,6 +25787,8 @@
       "title": "Import {name}",
       "reading": "Opening the file…",
       "another": "Choose another file",
+      "toRequest": "Open request {number}",
+      "leaveConfirm": "Leave this page? Your answers about the file are not saved.",
       "fileSection": "1. The file",
       "whatSection": "2. What it is",
       "columnsSection": "3. Its columns",
@@ -25753,6 +25797,8 @@
       "from": "{size}, from request {number}:",
       "sheet": "Sheet",
       "sheetHidden": "{name} (hidden)",
+      "sheetOnly": "Only this sheet is imported. Import the file once for each sheet you need.",
+      "sheetsAlike": "{count, plural, one {# more sheet has} other {# more sheets have}} the same column names: {names}. Only the chosen one is imported.",
       "encoding": "Letter encoding",
       "encodingHint": "If the letters below look wrong, choose another one.",
       "encodingOf": {
@@ -25839,27 +25885,33 @@
         "POSITIVE": "as a plain number: 5",
         "NEGATIVE": "with a minus: -5"
       },
+      "signsMixed": "In the first rows, {negative, number} with a minus and {positive, number} without.",
       "signed": "When the quantity has a minus, the amount",
       "signedOf": {
         "SIGNED": "has a minus too",
-        "POSITIVE": "is always without one"
+        "POSITIVE": "has none in some or all rows: give it one"
       },
       "currency": "Currency of the amounts",
       "currencyPlaceholder": "Choose a currency",
       "currencySearch": "Search currencies…",
       "currencyNone": "No currency found",
       "currencyHint": "Nothing is converted. A file with lev and euro is imported once for each.",
+      "quoted": "“{text}”",
+      "headerCurrency": "The column name says another currency: {columns}. Check it.",
       "vat": "The amounts are",
       "vatOf": {
         "EXCLUDED": "without VAT",
         "INCLUDED": "with VAT"
       },
-      "decimals": "Decimals are written",
-      "decimalsHint": "Some numbers in this file can be read in two ways.",
+      "headerVat": "The column name says otherwise: {columns}. Check it.",
+      "decimals": "What is {example} in “{field}”?",
+      "decimalsHint": "The numbers of this column can be read in two ways. Ask the client if the other columns do not show which is right.",
       "decimalsOf": {
         "comma": "with a comma: 1 234,56",
         "point": "with a point: 1,234.56"
       },
+      "decimalsPart": "{value}, with decimals",
+      "decimalsThousands": "{value}, a whole number",
       "dates": "Dates are written",
       "datesHint": "Which of these fits is not clear from the first rows.",
       "datesPlaceholder": "Choose",
@@ -25869,9 +25921,14 @@
         "dmySlash": "day/month/year: 31/12/2025",
         "mdySlash": "month/day/year: 12/31/2025"
       },
+      "daysMixed": "In “{column}”, {own, plural, one {# of the first rows holds} other {# of the first rows hold}} a real Excel date and {texts, plural, one {# holds} other {# hold}} a date typed as text.",
+      "daysSwapped": "This happens when a file is opened in an Excel set to another country: 03/04 then becomes 4 March instead of 3 April. Compare a few dates with the client’s documents.",
+      "daysConfirm": "I compared them: day and month are not swapped.",
       "firstLine": "First row with data",
       "lastLine": "Last row with data",
-      "linesHint": "Leave empty for the whole file. Fill in the last row when totals stand under the table.",
+      "linesHint": "Leave empty for the whole file. When totals stand under the table, the last row is the one above them.",
+      "totalsAreItems": "Rows that begin with “Total” are items",
+      "totalsAreItemsHint": "Otherwise such a row stops the import, because a total counted as an item doubles the sum.",
       "nothingToAsk": "Nothing more to ask for this kind of file.",
       "sampleHint": "As the import will read them. The whole file is checked before anything is stored.",
       "sampleWaits": "The first rows appear here once everything above is answered.",
@@ -25898,8 +25955,11 @@
         "CURRENCY_NEEDED": "the currency",
         "VAT_BASIS_NEEDED": "with or without VAT",
         "DAY_FORMAT_NEEDED": "how dates are written",
-        "DECIMAL_STYLE_NEEDED": "how decimals are written",
+        "DECIMAL_STYLE_NEEDED": "which sign marks the decimals in “{field}”",
         "TYPES_NEEDED": "what each movement type does",
+        "OUT_WRITTEN_NEEDED": "how what goes out is written",
+        "SIGNED_AMOUNTS_NEEDED": "whether an amount has a minus when its quantity does",
+        "DAYS_TO_CONFIRM": "that day and month are not swapped",
         "LINES_BACKWARDS": "a first row below the column names and above the last row",
         "OTHER": "an answer above"
       },
@@ -25921,25 +25981,27 @@
       "ANSWERS_INCOMPLETE": "The answers above do not go together. Check them and try again.",
       "TABULAR_FILE_EMPTY": "This file is empty.",
       "TABULAR_FILE_TOO_LARGE": "This file is too large. The limit is {limit}.",
-      "TABULAR_FILE_INCOMPLETE": "Only part of this file is stored. Ask the client to upload it again.",
-      "TABULAR_XLS_NOT_SUPPORTED": "This is an old Excel file (.xls). Open it in Excel and save it as .xlsx.",
-      "TABULAR_XLSB_NOT_SUPPORTED": "This is a binary Excel file (.xlsb). Open it in Excel and save it as .xlsx.",
-      "TABULAR_ODS_NOT_SUPPORTED": "This is an OpenDocument file (.ods). Save it as .xlsx.",
-      "TABULAR_MARKUP_NOT_SUPPORTED": "This is a web page or an XML file, whatever its name says. Open it in Excel and save it as .xlsx.",
-      "TABULAR_PASSWORD_PROTECTED": "This file is protected with a password. Ask for it without one.",
+      "TABULAR_FILE_INCOMPLETE": "Only part of this file is stored. Reopen the request and ask the client to upload it again.",
+      "TABULAR_XLS_NOT_SUPPORTED": "This is an old Excel file (.xls). Reopen the request and ask the client for it as .xlsx.",
+      "TABULAR_XLSB_NOT_SUPPORTED": "This is a binary Excel file (.xlsb). Reopen the request and ask the client for it as .xlsx.",
+      "TABULAR_ODS_NOT_SUPPORTED": "This is an OpenDocument file (.ods). Reopen the request and ask the client for it as .xlsx.",
+      "TABULAR_MARKUP_NOT_SUPPORTED": "This is a web page or an XML file, whatever its name says. Reopen the request and ask the client for it as .xlsx.",
+      "TABULAR_PASSWORD_PROTECTED": "This file is protected with a password. Reopen the request and ask the client for it without one.",
       "TABULAR_NOT_A_TABLE": "This file is not a table. Excel files (.xlsx) and CSV files can be imported.",
       "TABULAR_HEADER_NOT_FOUND": "There are no column names on row {line}. Choose another row.",
       "TABULAR_NO_ROWS": "There are no rows under the column names.",
-      "TABULAR_TOO_MANY_ROWS": "This file has more than {limit} rows, which is the limit for one file. Ask for it in parts.",
-      "TABULAR_ENCODING_MISMATCH": "The letters on row {line} are not in the chosen form. Choose another one under “Letters”.",
+      "TABULAR_SHEET_EMPTY": "This sheet is empty. Choose another one.",
+      "TABULAR_TOO_MANY_ROWS": "This file has more than {limit} rows, which is the limit for one file. Reopen the request and ask the client for it in parts.",
+      "TABULAR_ENCODING_MISMATCH": "The letters on row {line} are not in the chosen encoding. Choose another one under “Letter encoding”.",
       "TABULAR_UNTERMINATED_QUOTE": "A quotation mark opened on row {line} is never closed.",
       "TABULAR_SHEET_NOT_FOUND": "The chosen sheet is not in this file.",
-      "TABULAR_SHARED_STRINGS_TOO_LARGE": "This workbook holds too much text. Save the sheet you need as CSV.",
-      "TABULAR_DAMAGED": "This Excel file is damaged or was not saved by a spreadsheet program. Open it in Excel, save it and upload it again.",
+      "TABULAR_SHARED_STRINGS_TOO_LARGE": "This workbook holds too much text. Reopen the request and ask the client for the sheet you need as CSV.",
+      "TABULAR_DAMAGED": "This Excel file is damaged or was not saved by a spreadsheet program. Reopen the request and ask the client to open it in Excel, save it and send it again.",
       "NO_ROWS": "There are no rows to import once the left-out ones are gone.",
+      "DAYS_MAY_BE_SWAPPED": "Day and month may be swapped in some dates of this workbook: some are real Excel dates, others are text, and no real one has a day after the 12th. Compare a few with the client’s documents, then confirm them and try again.",
       "HEADER_CHANGED": "The column names in the file are not the ones the choices were made for. Start again from the file.",
       "SAME_AS_EXISTING": "This audit already has exactly the same data.",
-      "SOURCE_CHANGED": "The stored file is not the one the client sent, so nothing was imported. Ask the client to upload it again.",
+      "SOURCE_CHANGED": "The stored file is not the one the client sent, so nothing was imported. Reopen the request and ask the client to upload it again.",
       "DOES_NOT_ADD_UP": "What was stored did not match what was checked, so it was cleared. Try again; if it happens twice, tell support.",
       "IMPORTER_NOT_AUTHORISED": "The person who started this import can no longer import client data. Someone else can start it again.",
       "STOPPED_REPEATEDLY": "The import was interrupted ten times in a row and gave up. Try again; if it happens twice, tell support.",
@@ -25962,6 +26024,7 @@
       "checkingRows": "{count, number} rows read so far",
       "loadingTitle": "Importing the rows",
       "loadingRows": "{stored, number} of {total, number} rows",
+      "endedComplete": "Imported: {count, plural, one {# row} other {# rows}}.",
       "leaveHint": "You can leave this page: the import goes on, and the list shows how it ended.",
       "progress": "Import progress",
       "refusedTitle": "Nothing was imported",
@@ -26082,6 +26145,13 @@
       "ENCODING_GUESSED": "The file does not say how its letters are written. Check that names read correctly.",
       "HIDDEN_ROWS": "{count, plural, one {# row is hidden} other {# rows are hidden}} in the workbook; hidden rows are imported too.",
       "AMOUNT_SIGN_DIFFERS": "In {count, plural, one {# row} other {# rows}} the quantity and the amount have opposite signs.",
+      "AMOUNT_FAR_FROM_PRICE": "In {count, plural, one {# row} other {# rows}} the amount is less than half of the quantity times the price, or more than twice it. Check the decimals and the columns.",
+      "OUT_ABOVE_ZERO": "Most of what went out adds to the stock ({count, plural, one {# row} other {# rows}}). Check how going out is written in the file.",
+      "IN_BELOW_ZERO": "Most of what came in takes from the stock ({count, plural, one {# row} other {# rows}}). Check how in and out are chosen.",
+      "LAST_ROW_IS_THE_SUM": "In the last row, “{field}” is exactly the sum of all rows above it. If that row is a total, delete this data and import the file again with the last row filled in.",
+      "HEADER_SAYS_OTHER_CURRENCY": "The column name of “{field}” says another currency than the one chosen.",
+      "HEADER_SAYS_OTHER_VAT": "The column name of “{field}” contradicts the choice about VAT.",
+      "DAYS_OF_TWO_KINDS": "“{field}” held {own, plural, one {# real Excel date} other {# real Excel dates}} and {texts, plural, one {# date} other {# dates}} typed as text. Compare a few with the client’s documents.",
       "ZERO_COLUMN": "Every “{field}” is 0. The file may have been saved without its formulas worked out."
     },
     "refusals": {
@@ -26095,23 +26165,24 @@
         "NOT_A_NUMBER": "This is not a number.",
         "NUMBER_AMBIGUOUS": "This number can be read in two ways. Say which sign marks the decimals.",
         "NUMBER_TOO_LARGE": "This number is too large.",
-        "NUMBER_WAS_SHORTENED": "The program that made this file shortened this number, so some of its digits are lost.",
+        "NUMBER_WAS_SHORTENED": "The program that made this file shortened this number or code, so some of its digits are lost.",
         "NOT_A_DATE": "This is not a date in the chosen format.",
         "NO_SUCH_DATE": "There is no such date.",
         "DATE_OUTSIDE_PERIOD": "This date is outside the period.",
         "TEXT_TOO_LONG": "This text is too long.",
         "TEXT_HAS_CONTROL_CHARACTERS": "This text has a line break or another hidden character in it.",
-        "CODE_IS_A_DATE": "The program that made this file turned this text into a date. Format the column as text and enter it again.",
+        "CODE_IS_A_DATE": "The program that made this file turned this text into a date. The column has to be formatted as text and the value entered again.",
         "MOVEMENT_TYPE_UNKNOWN": "Nobody has chosen whether this type of movement is in, out, an internal transfer or an opening balance.",
         "IN_AND_OUT_BOTH": "This row has both a quantity in and a quantity out.",
         "CURRENCY_DIFFERS": "This row is in another currency.",
         "CELL_ERROR": "This cell holds a formula error.",
-        "FORMULA_NOT_CALCULATED": "This cell has a formula with no result. Open the file in Excel, save it and upload it again.",
+        "FORMULA_NOT_CALCULATED": "This cell has a formula with no result. The file has to be opened in Excel, saved and sent again.",
         "CELL_TOO_LONG": "This cell holds too much text.",
-        "ROW_TOO_SHORT": "This row has fewer columns than the header.",
+        "ROW_TOO_SHORT": "This row has fewer columns than the header, or than the rows before it.",
         "ROW_TOO_LONG": "This row has more columns than the header.",
         "ROW_TOO_LARGE": "This row holds too much text.",
-        "TEXT_AFTER_QUOTE": "There is text after a closing quotation mark. Two rows may have run together."
+        "TEXT_AFTER_QUOTE": "There is text after a closing quotation mark. Two rows may have run together.",
+        "LOOKS_LIKE_A_TOTAL": "This looks like a total and not an item. Put the row above the totals in “Last row with data”, or say that such rows are items."
       }
     }
   },
@@ -40274,10 +40345,13 @@
           "pm_search_pages": "Searching the pages",
           "pm_get_page": "Reading a page",
           "pm_explain_dates": "Working out what holds it up",
+          "pm_show_list": "Putting the list together",
           "pm_propose_work_item": "Proposing a work item",
           "pm_propose_work_item_change": "Proposing a change to a work item",
           "pm_propose_assignment": "Proposing an assignee",
-          "pm_propose_comment": "Proposing a comment"
+          "pm_propose_comment": "Proposing a comment",
+          "pm_propose_answer": "Drafting an answer",
+          "pm_propose_plan": "Proposing a plan"
         },
         "records": {
           "items": "Work items in this answer",
@@ -40292,6 +40366,88 @@
           "goal": "Open this goal",
           "initiative": "Open this initiative",
           "forecastList": "Open these work items"
+        },
+        "list": {
+          "label": "The list you asked for",
+          "loading": "Reading the list…",
+          "failed": "What this list is filtered by could not be shown. The link still opens it.",
+          "count": "{count, plural, one {# work item now} other {# work items now}}",
+          "filters": "Filters",
+          "search": "Search",
+          "gone": "not available",
+          "leftOut": "Left out, because the list has no filter for it:",
+          "open": "Open this list",
+          "save": "Save as a view",
+          "all": "all work items",
+          "or": "{list} or {last}",
+          "openWork": "open",
+          "words": "with the words “{words}”",
+          "lanes": "as a board {lanes}",
+          "filter": {
+            "stateCategory": "{names}",
+            "stateId": "with the state {names}",
+            "priority": "with the priority {names}",
+            "typeId": "of the type {names}",
+            "labelId": "labelled {names}",
+            "assigneeId": "assigned to {names}",
+            "projectId": "in the project {names}",
+            "cycleId": "in the cycle {names}",
+            "milestoneId": "in the milestone {names}",
+            "waitingOnId": "waiting on {names}",
+            "reviewerId": "to be reviewed by {names}",
+            "delegate": "handed to the agent {names}",
+            "goalId": "for the goal {names}",
+            "initiativeId": "in the initiative {names}",
+            "due": "{names}",
+            "field": "{field}: {names}"
+          },
+          "alone": {
+            "priority": {
+              "NONE": "without a priority"
+            },
+            "assigneeId": {
+              "none": "assigned to nobody"
+            },
+            "waitingOnId": {
+              "none": "waiting on nobody"
+            },
+            "delegate": {
+              "any": "handed to an agent",
+              "none": "not handed to an agent"
+            },
+            "cycleId": {
+              "current": "in the current cycle",
+              "none": "in no cycle"
+            },
+            "milestoneId": {
+              "none": "in no milestone"
+            },
+            "due": {
+              "overdue": "overdue",
+              "next7d": "due in the next 7 days"
+            }
+          },
+          "layout": {
+            "list": "as a list",
+            "board": "as a board",
+            "timeline": "as a timeline",
+            "calendar": "as a calendar"
+          },
+          "sort": {
+            "manual": "in the manual order",
+            "updated": "the last changed first",
+            "created": "the newest first",
+            "due": "the soonest due first",
+            "priority": "the most urgent first",
+            "key": "in the order of their keys",
+            "field": "sorted by {field}"
+          },
+          "notes": {
+            "WEEK": "There is no filter for a calendar week. This shows the next 7 days.",
+            "DUE_IS_OPEN": "A filter by due date finds open work only, so nothing done or cancelled is here.",
+            "ARCHIVED": "The work of an archived project is not listed.",
+            "ORDER_IN_LIST": "The order shows when you switch to the list layout."
+          }
         },
         "suggestions": {
           "label": "Suggested changes",
@@ -41080,6 +41236,10 @@
           "locked": "This is the answer. Clear the answer to edit or delete it.",
           "mark": "Mark as answer",
           "markCommentBy": "Mark as answer: the comment by {name}",
+          "drafted": "Drafted by {agent}, approved by the author",
+          "draftedByAgent": "Drafted by an agent, approved by the author",
+          "restsOn": "What it rests on",
+          "unseen": "{count, plural, one {# source you cannot see} other {# sources you cannot see}}",
           "dialogDescription": "Marking the answer moves this work item to a Done state. Choose which one.",
           "doneState": "Done state"
         },
@@ -42758,6 +42918,24 @@
         "after": "After: {items}",
         "approving": "Approving makes all of it at once, in your name, assigned to nobody. To change anything, reject the plan and ask for a new one."
       },
+      "answerProposal": {
+        "label": "Drafted answer",
+        "question": "Question",
+        "text": "Answer",
+        "restsOn": "What it rests on",
+        "page": "Page",
+        "quoted": "“{line}”",
+        "fromComment": "From a comment",
+        "unseen": "The agent used {count, plural, one {# source} other {# sources}} that you cannot see. Before you approve, ask somebody who can.",
+        "unseenSource": "A source you cannot see, or one that is gone.",
+        "changed": "What this answer rests on changed since it was proposed, so it can no longer be approved. Reject it and ask again.",
+        "changedSource": "Changed since, or gone.",
+        "standing": {
+          "CLOSED": "The question was closed after this was proposed.",
+          "ANSWERED": "After this was proposed, a person marked a comment as the answer.",
+          "UNSEEN": "The question is gone, or you cannot see it, so you cannot approve this."
+        }
+      },
       "checklists": {
         "title": "Checklists",
         "description": "The workspace's checklists and every project's you can see. A checklist changes only by saving a new version.",
@@ -43693,6 +43871,17 @@
           "notFound": "No work item has that key.",
           "keyPlaceholder": "ISL-123"
         },
+        "similar": {
+          "title": "Similar",
+          "note": "Work items and open requests that look like this one. Check before you merge.",
+          "arrived": "{count, plural, one {# similar work item or request, below the buttons} other {# similar work items or requests, below the buttons}}",
+          "request": "Request",
+          "words": "Words in both: {words}",
+          "near": "Close in meaning: {line}",
+          "nearTitle": "Its title is close in meaning.",
+          "merge": "Merge into this",
+          "mergeLabel": "Merge into this: {title}"
+        },
         "snooze": {
           "title": "Snooze the request",
           "description": "\"{title}\" comes back on the day you choose.",
@@ -43807,6 +43996,7 @@
           "greeting": "Hi {name},",
           "openItem": "Open the work item",
           "openMyWork": "Open your work",
+          "openStatusReport": "Open the status report",
           "assigned": {
             "subject": "Assigned to you: {label}",
             "heading": "A work item was assigned to you",
@@ -43946,6 +44136,8 @@
           "PM_CHAT_CHANNEL_REMOVED": "Slack channels rules can no longer post to",
           "PM_CHECKLIST_SIGN_OFF_REQUESTED": "Sign-offs asked of you",
           "PM_CHECKLIST_RECORD_COMPLETED": "Completed checklist records",
+          "PM_STATUS_REPORT_DRAFTED": "Status report drafts that wait for you",
+          "PM_STATUS_REPORT_FILED": "Filed status reports",
           "PM_AUTOMATION_NOTICE": "Notices from automation rules",
           "PM_AUTOMATION_RULE_HELD": "Automation rules put on hold",
           "PM_AUTOMATION_LIMIT_REACHED": "Automation limits reached",
@@ -44825,6 +45017,203 @@
           "hiddenBlockers": "{count, plural, one {# item} other {# items}} in projects you do not see"
         }
       },
+      "statusReports": {
+        "open": "Status reports",
+        "title": "Status reports",
+        "description": "{project}: reports on a period, with the project's figures and what people write about them.",
+        "loadingAria": "Loading the status reports",
+        "archivedProject": "This project is archived, so its reports can be read and not changed.",
+        "readOnly": "You can read these reports. Whoever may edit the project writes and files them.",
+        "loadFailed": "The status reports could not be loaded.",
+        "loading": "Loading…",
+        "failed": "That did not work. Try again.",
+        "formerMember": "a former member",
+        "frequency": {
+          "WEEKLY": "Every week",
+          "EVERY_TWO_WEEKS": "Every two weeks",
+          "MONTHLY": "Every month"
+        },
+        "sections": {
+          "SUMMARY": "Summary",
+          "FIGURES": "Figures",
+          "DONE": "Done",
+          "ADDED": "Added",
+          "LEFT": "Moved out",
+          "SLIPPED": "Slipped",
+          "BLOCKED": "Blocked",
+          "RISKS": "Risks",
+          "NEXT": "Next steps"
+        },
+        "definitions": {
+          "heading": "What the project reports on",
+          "empty": {
+            "title": "This project has no status report yet",
+            "description": "Set one up with how often it is due and what goes in it. Then start a draft for a period."
+          },
+          "emptyReadOnly": "This project has no status report yet.",
+          "create": "New status report",
+          "writer": "Written by {name}",
+          "unassigned": "Nobody is named to write it",
+          "next": "Next period: {period}",
+          "sentTo": "Filed reports are sent to the list “{list}”.",
+          "sentToArchived": "The list “{list}” is archived, so nobody is sent the reports.",
+          "sentToNobody": "Filed reports are sent to nobody.",
+          "autoDraft": "A draft starts by itself when a period has ended.",
+          "held": {
+            "NO_WRITER": "No draft starts by itself until somebody is named to write the report.",
+            "WRITER_CANNOT": "No draft starts by itself: {name} may no longer write this project's reports.",
+            "DRAFT_WAITS": "The next draft starts by itself once the current one is filed or discarded."
+          },
+          "sendingOff": "Nothing is sent and no draft starts by itself: this is switched off for the whole installation.",
+          "start": "Start a draft",
+          "startNamed": "Start a draft of {name}",
+          "edit": "Edit",
+          "editNamed": "Edit {name}",
+          "archive": "Archive",
+          "archiveNamed": "Archive {name}",
+          "restore": "Restore",
+          "restoreNamed": "Restore {name}",
+          "archived": "{name} is archived.",
+          "restored": "{name} is restored.",
+          "archivedList": "Archived ({count, number})"
+        },
+        "form": {
+          "createTitle": "New status report",
+          "editTitle": "Edit status report",
+          "editHint": "A change applies from the next draft on. Reports already drafted or filed keep their own name and sections.",
+          "name": "Name",
+          "namePlaceholder": "Weekly status",
+          "nameRequired": "Give the status report a name.",
+          "frequency": "How often",
+          "frequencyHint": "It proposes the dates of the next report. You can choose others.",
+          "sections": "Sections",
+          "sectionsRequired": "Choose at least one section.",
+          "writer": "Written by",
+          "writerHint": "Anyone who may edit the project can write and file the report. This only says whose job it is.",
+          "writerNobody": "Nobody",
+          "searchPeople": "Search people",
+          "recipients": "Sent to",
+          "recipientsHint": "When a report is filed, the people on this list who may read the project get a message with a link to it.",
+          "recipientsNobody": "Nobody",
+          "recipientsArchived": "{list} (archived)",
+          "searchLists": "Search recipient lists",
+          "autoDraft": "Start each period's draft by itself",
+          "autoDraftHint": "On the morning after a period ends the draft is ready, and whoever writes the report gets a message. Only a person files it.",
+          "autoDraftWriter": "Choose who writes the report, so that its drafts can start by themselves.",
+          "create": "Create",
+          "save": "Save",
+          "created": "The status report is set up.",
+          "saved": "The status report is saved."
+        },
+        "start": {
+          "title": "Start a draft of {name}",
+          "description": "The project's figures for the period are read now. You add the words and file the report when it is ready.",
+          "period": "Period",
+          "ahead": "This period has not started yet. Choose earlier dates or wait until {date}.",
+          "tooLong": "Choose at most {max, number} days.",
+          "submit": "Start the draft"
+        },
+        "list": {
+          "heading": "Reports",
+          "empty": "Nothing has been drafted or filed yet.",
+          "revision": "Revision {revision, number}",
+          "draftedBy": "Drafted by {name} on {date}",
+          "filedBy": "Filed by {name} on {date}",
+          "startedByItself": "Draft started by itself on {date}",
+          "loadMore": "Load more"
+        },
+        "state": {
+          "DRAFT": "Draft",
+          "FILED": "Filed",
+          "REPLACED": "Replaced"
+        },
+        "report": {
+          "loadingAria": "Loading the status report",
+          "missing": "This status report does not exist any more.",
+          "kind": "Status report",
+          "about": "About this report",
+          "name": "Report",
+          "project": "Project",
+          "period": "Period",
+          "figuresRead": "Figures read",
+          "filed": "Filed",
+          "drafted": "Drafted",
+          "byOn": "{name}, {when}",
+          "revision": "Revision",
+          "correctsRevision": "{revision, number}, which replaces revision {corrected, number}",
+          "startedByItself": "By itself, {when}",
+          "sent": "Sent",
+          "sentTo": "To {count, plural, one {# person} other {# people}} on the list “{list}”, {when}",
+          "sentToNobody": "To nobody: no one on the list “{list}” could be told ({when})",
+          "sendWaiting": "On its way to the list “{list}”",
+          "sendMissed": "It was not sent to the list “{list}”",
+          "contentHash": "Content hash (SHA-256)",
+          "times": "Times",
+          "timesUtc": "All times are in UTC.",
+          "link": "Open the report",
+          "replacedPdf": "This report was replaced by a corrected one. Open the report to find it.",
+          "partial": "The period had not ended when the figures were read. They go up to {date}.",
+          "replaced": "A corrected report replaced this one. It stays here as it was filed.",
+          "openCorrection": "Open revision {revision, number}",
+          "corrects": "This report corrects revision {revision, number} and replaces it.",
+          "correctsDraft": "This draft corrects revision {revision, number}. Once filed, it replaces that report.",
+          "beingCorrected": "A correction of this report is being written.",
+          "openCorrected": "Open revision {revision, number}",
+          "frozen": "This report is filed and does not change any more. Its figures are those of the day they were read, {date}.",
+          "nothingWritten": "Nothing was written here.",
+          "asOf": "As of {date}.",
+          "figures": {
+            "openNow": "Open",
+            "blocked": "Blocked",
+            "asOf": "Open and blocked items are as of {date}."
+          },
+          "tooLate": {
+            "figures": "How many items were open or blocked is not known: the figures were read on {date}, more than {days, number} days after the period ended.",
+            "blocked": "What was blocked is not known: the figures were read on {date}, more than {days, number} days after the period ended.",
+            "longStarted": "Not known: the figures were read on {date}, more than {days, number} days after the period ended.",
+            "criticalBlockers": "Not known: the figures were read on {date}, more than {days, number} days after the period ended."
+          },
+          "started": "Started {date}, in progress for {days, plural, one {# working day} other {# working days}}",
+          "hiddenBlockers": "{count, plural, one {# item} other {# items}} in other projects",
+          "pdf": "Download PDF",
+          "correct": "Correct",
+          "correctTitle": "Correct this report?",
+          "correctDescription": "A new draft starts with the same text and the same figures. The filed report stays as it is until the corrected one is filed and replaces it.",
+          "correctConfirm": "Start the correction"
+        },
+        "draft": {
+          "hint": "This is a draft. Write what the figures do not say, then file the report. After that nobody can change it.",
+          "text": "Text for “{section}”",
+          "textPlaceholder": "Write here…",
+          "save": "Save",
+          "saved": "The draft is saved.",
+          "unsaved": "There are changes you have not saved.",
+          "leave": "There are changes you have not saved. Leave without saving them?",
+          "refresh": "Update the figures",
+          "refreshed": "The figures are read again.",
+          "refreshFiled": "The figures are those of the filed report. Updating them reads the project as it is now.",
+          "outOfDate": "The figures were read on {date}. Update them before you file the report.",
+          "tooLarge": "The project changed too much in this period for its figures to be read again.",
+          "file": "File the report",
+          "fileTitle": "File this report?",
+          "fileDescription": "It becomes read-only for everyone. A mistake can be corrected later with a new report that replaces it.",
+          "sends": "{count, plural, one {# person on the list “{list}” gets a message about it.} other {# people on the list “{list}” get a message about it.}}",
+          "sendsToNoneOf": "Nobody on the list “{list}” can be told about it.",
+          "sendsLeftOut": "{count, plural, one {# person on the list does not, because they may not read the project's reports or turned these messages off.} other {# people on the list do not, because they may not read the project's reports or turned these messages off.}}",
+          "sendsToNobody": "Nobody gets a message about it, because the report has no recipient list.",
+          "sendsArchived": "Nobody gets a message about it, because the list “{list}” is archived.",
+          "sendsOff": "The list “{list}” gets no message, now or later: sending reports is switched off for the whole installation.",
+          "fileConfirm": "File",
+          "filed": "The report is filed.",
+          "discard": "Discard the draft",
+          "discardTitle": "Discard this draft?",
+          "discardDescription": "What you wrote in it is lost.",
+          "discardConfirm": "Discard",
+          "discarded": "The draft is discarded.",
+          "conflict": "Somebody else changed this draft. Your text is still here. Load theirs to see it, or save again to replace it with yours.",
+          "loadTheirs": "Load theirs"
+        }
+      },
       "whyLate": {
         "title": {
           "late": "Why is this late?",
@@ -45661,6 +46050,11 @@
               "name": "Hand items that are due soon to an agent",
               "description": "Two days before a work item is due, hand it to an agent. Choose the agent and say what it should do.",
               "text": "This work item is due in two days. Read it and say what is still missing before it can be finished."
+            },
+            "questionToAgent": {
+              "name": "Hand new questions to an agent",
+              "description": "When a question is created, hand it to an agent that looks for the answer in your work items and their comments. Choose the agent. If it may propose answers, it drafts one for a person to approve; if not, it says what it found. A question nobody is assigned to is skipped.",
+              "text": "This is a new question. Look in the work items and their comments for what answers it, and read what you find. If you can propose an answer, propose one that says only what you read, with the line it rests on. If nothing answers it, say that no source was found and where you looked. What you know yourself is no source."
             },
             "reviewReturnedComment": {
               "name": "Comment when a review is returned",

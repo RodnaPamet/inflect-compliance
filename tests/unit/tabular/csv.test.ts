@@ -218,7 +218,7 @@ describe('records', () => {
     });
 
     it('reports a short and a long row by line, and not the padding of empty cells', async () => {
-        const { rows, stats } = await readRows(utf8('a;b;c;;\n1;2\n1;2;3;4\n1;2;3;; ;\n1;2;3\n'));
+        const { rows, stats } = await readRows(utf8('a;b;c;;\n1;2\n1;2;3;4\n1;2;3;; \n1;2;3\n'));
         expect(rows).toEqual([
             { line: 1, cells: ['a', 'b', 'c'] },
             { line: 2, cells: ['1', '2'], issues: [{ code: 'ROW_TOO_SHORT', column: 2 }] },
@@ -227,6 +227,22 @@ describe('records', () => {
             { line: 5, cells: ['1', '2', '3'] },
         ]);
         expect(stats).toEqual({ rows: 4, hiddenRows: 0, rowsWithIssues: 2 });
+    });
+
+    it('reports a row a separator inside a name made longer, also when its last cell is empty', async () => {
+        // `Тръба 1/2; 3` is one name: without this, 10 pieces became 3.
+        const moved = await readRows(utf8('код;име;к-во;цена;бележка\nA;Винт;5;1,00;\nB;Тръба 1/2; 3;10;2,00;\n'));
+        expect(moved.rows.map((r) => r.issues)).toEqual([undefined, undefined, [{ code: 'ROW_TOO_LONG', column: 6 }]]);
+        // The header's own spare separators do not make room for one.
+        const spare = await readRows(utf8('a;b;c;;\n1;2;3\n1;x;y;3\n1;x;y;;\n'));
+        expect(spare.rows.map((r) => r.issues?.[0]?.code)).toEqual([undefined, undefined, 'ROW_TOO_LONG', 'ROW_TOO_LONG']);
+    });
+
+    it('takes a separator at the end of every row, and not of some', async () => {
+        const every = await readRows(utf8('a;b\n1;2;\n3;4;\n'));
+        expect(every.rows).toEqual([{ line: 1, cells: ['a', 'b'] }, { line: 2, cells: ['1', '2'] }, { line: 3, cells: ['3', '4'] }]);
+        const some = await readRows(utf8('a;b\n1;2;\n3;4\n5;6;;\n'));
+        expect(some.rows.map((r) => r.issues?.[0]?.code)).toEqual([undefined, undefined, 'ROW_TOO_SHORT', 'ROW_TOO_LONG']);
     });
 
     it('names a quote that never closes, and the line it is on, in a file larger than a cell may be', async () => {

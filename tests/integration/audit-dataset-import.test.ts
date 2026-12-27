@@ -377,6 +377,78 @@ function encryptedPackage(): Buffer {
     return bytes;
 }
 
+describe('what is worth knowing of an import that worked', () => {
+    const warnings = async (file: string, headers: readonly string[], more: Stated) => {
+        const { outcome, dataset } = await imported(A, file, headers, more);
+        expect(outcome).toEqual({ status: 'COMPLETE' });
+        await clearDatasets();
+        return dataset.warnings;
+    };
+    const STOCK = ['itemCode', 'quantity', 'unitCost', 'amount'];
+    const list: Stated = { kind: 'STOCK_LIST', period: [null, '2025-12-31'] };
+
+    it('is a last line that is the sum of the rest, whatever it calls itself', async () => {
+        expect(await warnings(csv(STOCK, ['A', 1, 10, 10], ['B', 2, 10, 20], ['9999', 3, '', 30]), STOCK, list)).toEqual(['LAST_ROW_IS_THE_SUM:quantity']);
+        expect(await warnings(csv(STOCK, ['A', 1, 10, 10], ['B', 2, 10, 20], ['C', 4, 10, 40]), STOCK, list)).toEqual([]);
+        // Two lines with one figure are two lines.
+        expect(await warnings(csv(STOCK, ['A', 1, 10, 10], ['B', 1, 10, 10]), STOCK, list)).toEqual([]);
+        const named = await imported(A, csv(STOCK, ['A', 1, 10, 10], ['Общо', 1, '', 10]), STOCK, list);
+        expect(named.outcome).toEqual({ status: 'REFUSED', code: 'HAS_REFUSED_ROWS' });
+        const [refusal] = (await listDatasetRefusals(ctxOf(A), named.id, { after: 0 })).refusals;
+        expect(refusal).toMatchObject({ lineNo: 3, code: 'LOOKS_LIKE_A_TOTAL', cellText: 'Общо' });
+        expect(await warnings(csv(STOCK, ['A', 1, 10, 10], ['Общо', 1, '', 10]), STOCK, { ...list, reading: { totalsAreItems: true } })).toEqual([]);
+    });
+
+    it('is an amount far from its quantity and price, as when the decimals were read wrongly', async () => {
+        const lines = [['A', '1,250', 10, '12,5'], ['B', 3, 10, 29], ['C', 1, '0,05', '0,01'], ['D', 5, 10, 0]];
+        expect(await warnings(csv(STOCK, ...lines), STOCK, { ...list, reading: { decimalStyles: { quantity: 'point' } } })).toEqual(['AMOUNT_FAR_FROM_PRICE:1']);
+        expect(await warnings(csv(STOCK, ...lines), STOCK, { ...list, reading: { decimalStyles: { quantity: 'comma' } } })).toEqual([]);
+    });
+
+    it('is a minus on one side only, of a sale and of its cost', async () => {
+        const headers = [...SALES_HEADERS, 'costAmount'];
+        const file = csv(headers, ['A', '14.03.2025', -1, -5, 3], ['B', '14.03.2025', 2, 9, 4], ['C', '14.03.2025', -1, 5, 3]);
+        expect(await warnings(file, headers, {})).toEqual(['AMOUNT_SIGN_DIFFERS:2']);
+        const turned = await imported(A, csv(headers, ['A', '14.03.2025', -1, 5, 3], ['B', '14.03.2025', 2, 9, 4]), headers, { reading: { returnAmounts: 'POSITIVE' } });
+        expect(turned.cells[0]).toMatchObject({ quantity: '-1', amount: '-5', costAmount: '-3' });
+        expect(turned.dataset.warnings).toEqual([]);
+    });
+
+    it('is what went out adding to the stock, and what came in taking from it', async () => {
+        const headers = ['itemCode', 'onDate', 'quantity', 'movementType'];
+        const file = csv(headers, ['A', '14.03.2025', -5, 'Продажба'], ['A', '14.03.2025', -4, 'Продажба'], ['A', '15.03.2025', 1, 'Продажба'], ['A', '16.03.2025', -2, 'Доставка']);
+        const flow = (outWritten: 'POSITIVE' | 'NEGATIVE') => ({ kind: 'STOCK_MOVEMENTS' as const, currency: null, reading: { flow: { by: 'TYPE' as const, outWritten, types: [{ type: 'Продажба', flow: 'OUT' as const }, { type: 'Доставка', flow: 'IN' as const }] } } });
+        expect(await warnings(file, headers, flow('POSITIVE'))).toEqual(['OUT_ABOVE_ZERO:2', 'IN_BELOW_ZERO:1']);
+        expect(await warnings(file, headers, flow('NEGATIVE'))).toEqual(['IN_BELOW_ZERO:1']);
+    });
+
+    it('is a column whose name says another currency or VAT than was chosen', async () => {
+        const headers = ['Код', 'Дата', 'К-во', 'Сума с ДДС, лв.'];
+        const itemId = await sent(A, csv(headers, ['A', '14.03.2025', 1, 5]));
+        const { id } = await startImport(ctxOf(A), { ...stated(itemId, SALES_HEADERS), mapping: Object.fromEntries(SALES_HEADERS.map((field, i) => [field, { column: i + 1, header: headers[i]! }])) });
+        expect(await job(A, id)).toEqual({ status: 'COMPLETE' });
+        expect((await getAuditDataset(ctxOf(A), id)).warnings).toEqual(['HEADER_SAYS_OTHER_CURRENCY:amount', 'HEADER_SAYS_OTHER_VAT:amount']);
+    });
+});
+
+describe('a workbook with days as days and days as text', () => {
+    const typed = (line: number, day: string) => `<row r="${line}"><c t="inlineStr"><is><t>T</t></is></c><c t="inlineStr"><is><t>${day}</t></is></c><c><v>1</v></c><c><v>${line}</v></c></row>`;
+    const slashed = { reading: { dayFormat: 'dd/mm/yyyy' as const } };
+
+    it('is refused while Excel may have swapped day and month, until somebody has compared them', async () => {
+        const file = book(textRow(1, ...SALES_HEADERS) + saleRow(2, 'A', '2025-04-03', '1', '7') + typed(3, '13/04/2025') + typed(4, '14/04/2025'));
+        const doubtful = await imported(A, file, SALES_HEADERS, slashed);
+        expect(doubtful.dataset).toMatchObject({ status: 'REFUSED', failureCode: 'DAYS_MAY_BE_SWAPPED', refusedRows: 0 });
+        const compared = await imported(A, file, SALES_HEADERS, { reading: { ...slashed.reading, daysConfirmed: true } });
+        expect(compared.dataset).toMatchObject({ status: 'COMPLETE', warnings: ['DAYS_OF_TWO_KINDS:onDate:1:2'] });
+    });
+
+    it('is only told of when one of its own days is after the 12th', async () => {
+        const file = book(textRow(1, ...SALES_HEADERS) + saleRow(2, 'A', '2025-04-23', '1', '1') + typed(3, '13/04/2025'));
+        expect((await imported(A, file, SALES_HEADERS, slashed)).dataset).toMatchObject({ status: 'COMPLETE', warnings: ['DAYS_OF_TWO_KINDS:onDate:1:1'] });
+    });
+});
+
 describe('two years in two currencies', () => {
     it('are two imports whose lines add up to the file', async () => {
         const lines = Array.from({ length: 40 }, (_, i) => [`A-${i}`, i % 3 ? '14.03.2025' : '14.03.2026', '1', String(i)]);
@@ -454,6 +526,31 @@ describe('what is asked again when the job runs', () => {
         expect(ended).toMatchObject({ status: 'FAILED', failureCode: code, rowsStored: 0, leaseHolder: null });
         expect(ended.rowsClearedAt).not.toBeNull();
         expect(await prisma.auditLog.count({ where: { tenantId: A, action: 'AUDIT_DATASET_FAILED', entityId: id } })).toBe(1);
+    });
+});
+
+describe('what is asked once more before it is sealed', () => {
+    it.each<[string, (item: string) => Promise<unknown>]>([
+        ['REQUEST_NOT_ACCEPTED', async (id) => {
+            const { requestId } = await prisma.auditEvidenceRequestClientItem.findUniqueOrThrow({ where: { id } });
+            return prisma.auditEvidenceRequest.update({ where: { id: requestId }, data: { status: 'RETURNED', returnReason: 'x' } });
+        }],
+        ['IMPORTER_NOT_AUTHORISED', () => prisma.tenantMembership.updateMany({ where: { tenantId: A }, data: { role: Role.READER } })],
+    ])('ends it, with every line stored: %s', async (code, change) => {
+        const item = await sent(A, csv(SALES_HEADERS, ...SALE_LINES));
+        const id = await start(A, item);
+        const bytes = stored.get([...stored.keys()].at(-1)!)!;
+        let passes = 0;
+        jest.spyOn(getProviderByName('local'), 'readStream').mockImplementation((_key, range) => {
+            if (range !== undefined) return Readable.from([bytes.subarray(range.start, range.end === undefined ? undefined : range.end + 1)]);
+            passes += 1;
+            const isLast = passes === 2;
+            return Readable.from((async function* () { yield bytes; if (isLast) await change(item); })());
+        });
+        expect(await job(A, id)).toEqual({ status: 'FAILED', code });
+        expect(passes).toBe(2);
+        expect(await row(id)).toMatchObject({ status: 'FAILED', contentHash: null });
+        expect(await prisma.auditDatasetSalesRow.count({ where: { datasetId: id } })).toBe(0);
     });
 });
 
@@ -577,7 +674,7 @@ describe('what the auditor sees first', () => {
         expect(seen.top.map(({ line }) => line)).toEqual([1, 3, 4, 5]);
         expect(seen.rows).toHaveLength(2);
         const sales = seen.suggestions.find(({ datasetKind }) => datasetKind === 'SALES_LINES')!;
-        expect(sales).toMatchObject({ from: 'HEADER_NAMES', currency: 'EUR', vatBasis: 'EXCLUDED', reading: { decimalStyle: 'comma', dayFormat: 'dd.mm.yyyy' } });
+        expect(sales).toMatchObject({ from: 'HEADER_NAMES', currency: 'EUR', vatBasis: 'EXCLUDED', reading: { decimalStyles: { amount: 'comma' }, dayFormat: 'dd.mm.yyyy' } });
         expect(presentColumnsOf('SALES_LINES', sales.mapping)).toEqual(['itemCode', 'onDate', 'quantity', 'amount']);
         const moves = seen.suggestions.find(({ datasetKind }) => datasetKind === 'STOCK_MOVEMENTS')!;
         expect(moves.reading.movementTypes).toEqual([{ type: 'Продажба', flow: 'OUT' }, { type: 'Ревизия', flow: null }]);
@@ -594,6 +691,25 @@ describe('what the auditor sees first', () => {
         const both = await Promise.all([reasonOf(previewImport(ctxOf(A), { itemId })), reasonOf(previewImport(ctxOf(A), { itemId }))]);
         expect(both.sort()).toEqual(['PREVIEW_BUSY', 'RESOLVED']);
         expect(await reasonOf(previewImport(ctxOf(A), { itemId }))).toBe('RESOLVED');
+    });
+
+    it('is the first sheet that is a table, past a cover that is empty or only a title', async () => {
+        const data = (month: string) => ({ name: month, data: textRow(1, 'Код', 'Цена') + textRow(2, 'A', '5') });
+        const titled = { name: 'Корица', data: textRow(1, 'Инвентаризация 2025') + textRow(3, 'Изготвил: счетоводител') };
+        const itemId = await sent(A, workbook({ sheets: [{ name: 'Празен', data: '' }, titled, data('Януари'), data('Февруари'), { name: 'Друго', data: textRow(1, 'x', 'y') + textRow(2, '1', '2') }] }));
+        const seen = await previewImport(ctxOf(A), { itemId });
+        expect(seen).toMatchObject({ sheet: 'Януари', headers: ['Код', 'Цена'] });
+        // A sheet per month: the others with these columns are named.
+        expect(seen.sheets.filter(({ sameHeaders }) => sameHeaders).map(({ name }) => name)).toEqual(['Февруари']);
+        expect(await reasonOf(previewImport(ctxOf(A), { itemId, sheet: 'Празен' }))).toBe('TABULAR_SHEET_EMPTY');
+        const empty = await sent(A, workbook({ sheets: [{ name: 'Празен', data: '' }] }));
+        expect(await reasonOf(previewImport(ctxOf(A), { itemId: empty }))).toBe('TABULAR_SHEET_EMPTY');
+    });
+
+    it('says which request an unreadable file is on, because only its client can send another', async () => {
+        const itemId = await sent(A, Buffer.concat([Buffer.from([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]), Buffer.alloc(1_024)]));
+        const { request } = await prisma.auditEvidenceRequestClientItem.findUniqueOrThrow({ where: { id: itemId }, include: { request: true } });
+        await expect(previewImport(ctxOf(A), { itemId })).rejects.toMatchObject({ details: { reason: 'TABULAR_XLS_NOT_SUPPORTED', request: { id: request.id, number: request.number } } });
     });
 
     it('takes the first 4 MB of a large file, wherever they end', async () => {
@@ -635,7 +751,7 @@ describe('what the auditor sees first', () => {
         });
         expect(await job(A, id)).toMatchObject({ status: 'REFUSED' });
         const again = await previewImport(ctxOf(A), { itemId, fromDatasetId: id });
-        expect(again).toMatchObject({ headerLine: 3, earlier: { datasetKind: 'SALES_LINES', label: 'Secret label', currency: 'EUR', period: { start: '2025-01-01', end: '2025-12-31' }, reading: { dayFormat: 'yyyy-mm-dd' } } });
+        expect(again).toMatchObject({ headerLine: 3, earlier: { datasetKind: 'SALES_LINES', label: 'Secret label', failureCode: 'HAS_REFUSED_ROWS', currency: 'EUR', period: { start: '2025-01-01', end: '2025-12-31' }, reading: { dayFormat: 'yyyy-mm-dd' } } });
         expect(await reasonOf(previewImport(ctxOf(A), { itemId: await sent(A, file), fromDatasetId: id }))).toBe('Client data not found');
     });
 
@@ -658,6 +774,8 @@ describe('what the auditor sees first', () => {
         expect(sources.map(({ itemId }) => itemId)).not.toContain(waiting);
         expect(sources[0]).toMatchObject({ name: 'secret-name.csv', imported: [{ id: made.id, datasetKind: 'SALES_LINES', label: 'Secret label' }] });
         expect((await listImportSources(ctxOf(B), { auditId: audits[A]! })).sources).toEqual([]);
+        await prisma.audit.update({ where: { id: audits[A] }, data: { status: 'COMPLETED' } });
+        expect(await listImportSources(ctxOf(A), { auditId: audits[A]! })).toEqual({ sources: [], cut: false, closed: true });
     });
 });
 

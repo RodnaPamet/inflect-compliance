@@ -102,7 +102,7 @@ export function DatasetsClient({ tenantSlug, mayImport, initialAuditId }: { tena
                 },
                 {
                     id: 'by',
-                    header: t('list.by'),
+                    header: t('detail.started'),
                     accessorFn: (d) => d.createdBy.name ?? '',
                     cell: ({ row: { original: d } }) => <span className="text-content-muted">{d.createdBy.name ?? t('someone')}</span>,
                 },

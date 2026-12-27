@@ -24,6 +24,8 @@ export const ROW_REFUSAL_CODES = [
     'TEXT_HAS_CONTROL_CHARACTERS',
     /** A spreadsheet turned `1-5` into the first of May. */
     'CODE_IS_A_DATE',
+    /** `Общо` where an item stands: added up with the items it is the sum of, it doubles them. */
+    'LOOKS_LIKE_A_TOTAL',
     'MOVEMENT_TYPE_UNKNOWN',
     'IN_AND_OUT_BOTH',
     'CURRENCY_DIFFERS',
@@ -44,6 +46,11 @@ export type DatasetRefusedCode =
     | 'SAME_AS_EXISTING'
     /** The file's headers are not the ones the auditor mapped. */
     | 'HEADER_CHANGED'
+    /**
+     * A workbook's column holds days and days written as text with slashes, and no
+     * day is above the 12th: what Excel leaves of a file whose day and month it swapped.
+     */
+    | 'DAYS_MAY_BE_SWAPPED'
     /** The file cannot be read as a table, or is over a limit. */
     | TabularRefusalCode;
 
@@ -61,8 +68,9 @@ export type DatasetFailedCode =
     | 'UNEXPECTED';
 
 /**
- * Said on a complete dataset for good. `ZERO_COLUMN` names its field after a
- * colon, `HIDDEN_ROWS` and `AMOUNT_SIGN_DIFFERS` how many lines.
+ * Said on a complete dataset for good. After a colon stands the field it is
+ * about, or how many lines; `DAYS_OF_TWO_KINDS` has the field, how many of its
+ * days are a workbook's own, and how many are text.
  */
 export type DatasetWarning =
     | 'AMOUNTS_WORKED_OUT'
@@ -75,6 +83,17 @@ export type DatasetWarning =
     | 'ENCODING_GUESSED'
     | `HIDDEN_ROWS:${number}`
     | `AMOUNT_SIGN_DIFFERS:${number}`
+    /** More than twice, or less than half, of the quantity times the price. */
+    | `AMOUNT_FAR_FROM_PRICE:${number}`
+    /** Most of what goes out raises the stock, or most of what comes in lowers it. */
+    | `OUT_ABOVE_ZERO:${number}`
+    | `IN_BELOW_ZERO:${number}`
+    /** The last line's quantity or amount is the sum of the lines above it. */
+    | `LAST_ROW_IS_THE_SUM:${string}`
+    /** A money column's own header names another currency, or VAT the other way. */
+    | `HEADER_SAYS_OTHER_CURRENCY:${string}`
+    | `HEADER_SAYS_OTHER_VAT:${string}`
+    | `DAYS_OF_TWO_KINDS:${string}:${number}:${number}`
     | `ZERO_COLUMN:${string}`;
 
 /**

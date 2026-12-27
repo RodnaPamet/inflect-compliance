@@ -94,6 +94,7 @@ const FULL = {
     templates: [{ id: 't-1', fileName: 'blank.xlsx', sizeBytes: 10, safety: 'AVAILABLE' }],
     tags: [{ id: 'tag-1', key: 'cash', label: 'Cash' }],
     tagsEditable: true,
+    auditClosed: false,
     noteCount: 3,
     notesVisible: true,
     release: { on: '2027-03-15', notifyByEmail: true, scheduledBy: { id: 'auditor-1', name: 'Ana Auditor' }, scheduledAt: '2026-12-01T09:00:00.000Z' },
@@ -262,8 +263,8 @@ describe('the request page', () => {
 describe('importing a client’s file from its request (6b)', () => {
     const item = { id: 'i-1', kind: 'FILE', title: 'sales.csv', sizeBytes: 10, safety: 'AVAILABLE', promotedEvidenceId: 'e-1', addedBy: { id: 'client-1', name: 'Clara Client' }, addedAt: '2026-12-02T09:00:00.000Z' };
     const others = [{ ...item, id: 'i-link', kind: 'LINK', url: 'https://example.com' }, { ...item, id: 'i-late', promotedEvidenceId: null }, { ...item, id: 'i-gone', fileDeletedAt: '2026-12-03T09:00:00.000Z' }];
-    const draw = (mayImportData: boolean, status = 'ACCEPTED') => {
-        request = { ...PLAIN, status, clientItems: [item, ...others], actions: { edit: false, link: false, transitions: [] } };
+    const draw = (mayImportData: boolean, status = 'ACCEPTED', auditClosed = false) => {
+        request = { ...PLAIN, status, auditClosed, clientItems: [item, ...others], actions: { edit: false, link: false, transitions: [] } };
         render(<RequestDetailClient tenantSlug="acme" requestId="r-1" mayImportData={mayImportData} />);
         return [...document.querySelectorAll('[id^="evidence-request-import-"]')].map((el) => el.getAttribute('href'));
     };
@@ -275,6 +276,9 @@ describe('importing a client’s file from its request (6b)', () => {
         expect(draw(false)).toEqual([]);
         cleanup();
         expect(draw(true, 'SUBMITTED')).toEqual([]);
+        cleanup();
+        // Of a completed audit nothing is imported, so no button leads to a refusal.
+        expect(draw(true, 'ACCEPTED', true)).toEqual([]);
         cleanup();
         edition = undefined;
         expect(draw(true)).toEqual([]);

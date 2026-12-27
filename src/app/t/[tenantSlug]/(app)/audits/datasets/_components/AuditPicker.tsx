@@ -11,7 +11,7 @@ import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
 import type { CappedList } from '@/lib/list-backfill-cap';
 import { CACHE_KEYS } from '@/lib/swr-keys';
 
-import { WHOLE_CHOICE } from '../../requests/_components/request-types';
+import { wholeChoice } from './dataset-ui';
 
 export interface AuditChoice {
     id: string;
@@ -41,19 +41,20 @@ export function useAuditChoice(initialAuditId: string | undefined, hrefOf: (audi
 export function AuditPicker({ audits, auditId, onChoose }: { audits: readonly AuditChoice[] | undefined; auditId: string | undefined; onChoose: (id: string) => void }) {
     const t = useTranslations('auditDatasets');
     const options = useMemo<ComboboxOption[] | undefined>(() => audits?.map(({ id, title }) => ({ value: id, label: title })), [audits]);
+    const chosen = options?.find(({ value }) => value === auditId) ?? null;
     return (
         <FormField label={t('list.audit')} className="max-w-xl">
             <Combobox
                 id="client-data-audit"
                 options={options}
-                selected={options?.find(({ value }) => value === auditId) ?? null}
+                selected={chosen}
                 setSelected={(option) => option && onChoose(option.value)}
                 placeholder={t('list.auditPlaceholder')}
                 searchPlaceholder={t('list.auditSearch')}
                 emptyState={t('list.auditNone')}
                 matchTriggerWidth
                 forceDropdown
-                {...WHOLE_CHOICE}
+                {...wholeChoice(t('list.audit'), chosen?.label as string | undefined)}
                 caret
             />
         </FormField>

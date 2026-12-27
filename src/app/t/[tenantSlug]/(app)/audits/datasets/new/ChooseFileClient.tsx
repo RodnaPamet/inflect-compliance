@@ -27,7 +27,7 @@ export function ChooseFileClient({ tenantSlug, initialAuditId }: { tenantSlug: s
     const { t, locale } = useDatasetWords();
     const ta = useTranslations('audits');
     const { audits, auditId, error: auditsError, choose } = useAuditChoice(initialAuditId, (id) => chooseHref(tenantSlug, id), true);
-    const query = useTenantSWR<{ sources: DatasetSourceView[]; cut: boolean }>(auditId ? `${DATASETS_ENDPOINT}/sources?auditId=${encodeURIComponent(auditId)}` : null, { keepPreviousData: false });
+    const query = useTenantSWR<{ sources: DatasetSourceView[]; cut: boolean; closed: boolean }>(auditId ? `${DATASETS_ENDPOINT}/sources?auditId=${encodeURIComponent(auditId)}` : null, { keepPreviousData: false });
     const sources = query.data?.sources;
     const error = auditsError ?? query.error;
     const none = audits !== undefined && audits.length === 0 && !auditId;
@@ -56,6 +56,10 @@ export function ChooseFileClient({ tenantSlug, initialAuditId }: { tenantSlug: s
                 </InlineNotice>
             ) : none ? null : !sources ? (
                 <Skeleton className="h-48" />
+            ) : query.data?.closed ? (
+                <InlineNotice variant="info" id="client-data-choose-closed">
+                    {t('list.closed')}
+                </InlineNotice>
             ) : sources.length === 0 ? (
                 <EmptyState
                     icon={Paperclip}

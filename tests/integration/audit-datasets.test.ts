@@ -351,7 +351,8 @@ describe('the loader', () => {
             valueDerivedRows: 0,
             costDerivedRows: 1,
             blankCells: { itemCode: 0, unitPrice: 10, itemName: 1 },
-            warnings: ['AMOUNTS_WORKED_OUT'],
+            // Something is sold, for less than nothing.
+            warnings: ['AMOUNTS_WORKED_OUT', 'AMOUNT_SIGN_DIFFERS:10'],
             createdBy: { name: 'The Importer' },
         });
         const page = await listAuditDatasetLines(ctxOf(A), id, { after: 0 });

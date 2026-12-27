@@ -10,7 +10,7 @@ import { declarationProblem, presentColumnsOf, type DatasetDeclaration, type Dat
 import { ROW_REFUSAL_CODES, splitPlace, withPlace } from '@/lib/audit-datasets/refusals';
 
 const CSV = { encoding: 'utf-8', delimiter: ';', bomLength: 0, separatorLine: false } as const;
-const READING: DatasetReading = { csv: CSV, headerLine: 1, firstDataLine: null, lastDataLine: null, decimalStyle: null, dayFormat: 'dd.mm.yyyy', flow: null, leaveOutOtherPeriods: false };
+const READING: DatasetReading = { csv: CSV, headerLine: 1, firstDataLine: null, lastDataLine: null, decimalStyles: {}, dayFormat: 'dd.mm.yyyy', daysConfirmed: false, flow: null, returnAmounts: 'SIGNED', leaveOutOtherPeriods: false, totalsAreItems: false };
 const mapped = (...fields: (keyof DatasetMapping)[]): DatasetMapping => Object.fromEntries(fields.map((field, i) => [field, { column: i + 1, header: field }]));
 
 function declare(kind: DatasetKind, mapping: DatasetMapping, over: Partial<Omit<DatasetDeclaration, 'reading'>> & { reading?: Partial<DatasetReading> } = {}): DatasetDeclaration {
@@ -46,10 +46,11 @@ describe('a line of sales', () => {
     });
 
     it('reads 1,234 only as the auditor said', () => {
-        const comma = declare('SALES_LINES', SALES.mapping, { reading: { decimalStyle: 'comma' } });
-        const point = declare('SALES_LINES', SALES.mapping, { reading: { decimalStyle: 'point' } });
-        expect(reads(comma, ['A', '14.03.2025', '1,234', '1'])[0]).toMatchObject({ quantity: '1.234' });
-        expect(reads(point, ['A', '14.03.2025', '1,234', '1'])[0]).toMatchObject({ quantity: '1234' });
+        const comma = declare('SALES_LINES', SALES.mapping, { reading: { decimalStyles: { quantity: 'comma', amount: 'point' } } });
+        const point = declare('SALES_LINES', SALES.mapping, { reading: { decimalStyles: { quantity: 'point', amount: 'comma' } } });
+        // Each column its own way: pieces to a thousandth beside amounts in thousands.
+        expect(reads(comma, ['A', '14.03.2025', '1,234', '5,678'])[0]).toMatchObject({ quantity: '1.234', amount: '5678' });
+        expect(reads(point, ['A', '14.03.2025', '1,234', '5,678'])[0]).toMatchObject({ quantity: '1234', amount: '5.678' });
     });
 
     it('rounds a seventh decimal and says which column', () => {
@@ -78,6 +79,39 @@ describe('a line of sales', () => {
     });
 });
 
+describe('a totals row', () => {
+    const LIST = declare('STOCK_LIST', mapped('itemCode', 'itemName', 'quantity'), { currency: null, period: { start: null, end: '2025-12-31' } });
+    it.each([['ОБЩО', ''], ['Общо:', 'за склада'], ['', 'Всичко'], ['Total', ''], ['', 'Grand total'], ['Крайна сума', '']])('is no item: “%s” “%s”', (code, name) => {
+        expect(codes(LIST, row([code, name, '10']))).toEqual([[code ? 1 : 2, code ? 'itemCode' : 'itemName', 'LOOKS_LIKE_A_TOTAL']]);
+    });
+
+    it.each([['TOTAL-5W30', 'Масло'], ['A-1', 'Total Quartz 9000 5W-40'], ['A-2', 'Общоукрепващ чай'], ['A-3', 'Билков сбор']])('is not what an item is called: “%s” “%s”', (code, name) => {
+        expect(lineReader(LIST)(row([code, name, '10']))).toHaveProperty('values');
+    });
+
+    it('is an item when the auditor says so, and in a price list, which nobody adds up', () => {
+        const said = { ...LIST, reading: { ...LIST.reading, totalsAreItems: true } };
+        expect(lineReader(said)(row(['Общо', '', '10']))).toHaveProperty('values');
+        expect(lineReader(declare('PRICE_LIST', mapped('itemCode', 'unitPrice'), { vatBasis: 'INCLUDED' }))(row(['Общо', '10']))).toHaveProperty('values');
+    });
+});
+
+describe('what a program did to a code', () => {
+    it('is said when it lost digits, and undone when only zeros in front are missing', () => {
+        const docs = declare('SALES_LINES', mapped('itemCode', 'onDate', 'quantity', 'amount', 'docNo'));
+        expect(codes(docs, row(['3,80012E+12', '14.03.2025', '1', '1', '1.2E+10']))).toEqual([[5, 'docNo', 'NUMBER_WAS_SHORTENED'], [1, 'itemCode', 'NUMBER_WAS_SHORTENED']].sort((a, b) => Number(a[0]) - Number(b[0])));
+        const read = lineReader(declare('SALES_LINES', SALES.mapping, { reading: { csv: null } }))(row(['42', '14.03.2025', '1', '1'], { types: ['number', 'text', 'number', 'number'], zeroFilled: { 0: 5 } }));
+        expect('values' in read && read.values[0]).toBe('00042');
+    });
+});
+
+it('gives the amount of a return its minus where the file leaves it out', () => {
+    const cost = declare('SALES_LINES', mapped('itemCode', 'onDate', 'quantity', 'amount', 'costAmount'), { reading: { returnAmounts: 'POSITIVE' } });
+    // A minus on the sale and none on its cost: the one that has it keeps it.
+    expect(reads(cost, ['A', '14.03.2025', '-1', '-10', '6'])).toEqual([expect.objectContaining({ amount: '-10', costAmount: '-6' })]);
+    expect(reads(cost, ['A', '14.03.2025', '-1', '10', '6'], ['A', '14.03.2025', '1', '10', '6'])).toEqual([expect.objectContaining({ amount: '-10', costAmount: '-6' }), expect.objectContaining({ amount: '10', costAmount: '6' })]);
+});
+
 describe('the currency column', () => {
     const mixed = declare('SALES_LINES', mapped('itemCode', 'onDate', 'quantity', 'amount', 'currency'));
 
@@ -100,6 +134,8 @@ describe('what is left out', () => {
 
     it('is a line of another period only when the auditor said so', () => {
         const older = ['A', '31.12.2024', '1', '1'];
+        // Also of a row with another mistake, so that one round of corrections is enough.
+        expect(codes(SALES, row(['', '31.12.2024', '1', '1']))).toEqual(expect.arrayContaining([[1, 'itemCode', 'VALUE_MISSING'], [2, 'onDate', 'DATE_OUTSIDE_PERIOD']]));
         expect(codes(SALES, row(older))).toEqual([[2, 'onDate', 'DATE_OUTSIDE_PERIOD']]);
         const leaving = declare('SALES_LINES', SALES.mapping, { reading: { leaveOutOtherPeriods: true } });
         expect(reads(leaving, older)).toEqual([{ leftOut: 'PERIOD' }]);
@@ -201,6 +237,27 @@ it('keeps the line of a file’s refusal beside its code', () => {
     expect(splitPlace(withPlace('TABULAR_ENCODING_MISMATCH', 7))).toEqual({ code: 'TABULAR_ENCODING_MISMATCH', line: 7, datasetId: null });
     expect(splitPlace(withPlace('NO_ROWS', undefined))).toEqual({ code: 'NO_ROWS', line: null, datasetId: null });
     expect(splitPlace(withPlace('SAME_AS_EXISTING', 'ds-1'))).toEqual({ code: 'SAME_AS_EXISTING', line: null, datasetId: 'ds-1' });
+});
+
+it('counts what it warns of, in both languages', async () => {
+    const said = async (locale: string) => {
+        const t = await workspaceTranslator(locale, 'auditDatasets');
+        return [t('warning.DAYS_OF_TWO_KINDS', { field: 'Дата', own: 3, texts: 1 }), t('warning.OUT_ABOVE_ZERO', { count: 1 }), t('new.daysMixed', { column: 'Дата', own: 1, texts: 2 }), t('new.sheetsAlike', { count: 2, names: 'Май, Юни' }), t('detail.endedComplete', { count: 1 })];
+    };
+    expect(await said('en')).toEqual([
+        '“Дата” held 3 real Excel dates and 1 date typed as text. Compare a few with the client’s documents.',
+        'Most of what went out adds to the stock (1 row). Check how going out is written in the file.',
+        'In “Дата”, 1 of the first rows holds a real Excel date and 2 hold a date typed as text.',
+        '2 more sheets have the same column names: Май, Юни. Only the chosen one is imported.',
+        'Imported: 1 row.',
+    ]);
+    expect(await said('bg')).toEqual([
+        'В „Дата“ имаше 3 истински дати на Excel и 1 въведена като текст. Сравнете няколко с документите на клиента.',
+        'Повечето разходи увеличават наличността (1 ред). Проверете как е записан разходът във файла.',
+        'В „Дата“ 1 от първите редове е с истинска дата на Excel, а 2 са с дата, въведена като текст.',
+        'Още 2 листа са със същите имена на колони: Май, Юни. Импортира се само избраният.',
+        'Импортирани: 1 ред.',
+    ]);
 });
 
 it.each(['en', 'bg'])('has words for every reason a row is refused, in %s', async (locale) => {

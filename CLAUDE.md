@@ -1360,6 +1360,12 @@ new tenant-membership creation path).
   Its pages (`/audits/datasets`) refuse through one loader, `datasets/load.ts`, and
   offer what the server's `can` says. The form's rules are the pure
   `lib/audit-datasets/import-draft.ts`.
+  A guess is never an answer: the currency, VAT and signs follow the headers and
+  the sample until the person says otherwise (`said`), the decimal sign is asked
+  of each column that leaves it open (never taken from another), and a totals row
+  or days Excel may have swapped refuse the file until somebody says otherwise.
+  The seal asks once more whether the request is accepted and the person may
+  import, holding the request's row (`noLongerAllowed`).
   **A dataset is added up once, or not at all** (6d, decision 197;
   `docs/implementation-notes/2026-12-27-audit-dataset-summaries.md`): by item, by
   item and month, by group and month, written only by `AuditDatasetSummaryRepository`

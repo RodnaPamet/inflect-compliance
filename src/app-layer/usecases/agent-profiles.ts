@@ -92,6 +92,7 @@ import { logEvent } from '../events/audit';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 import { knownToolsNamedIn, scanSkillText } from '@/lib/agentic/flue/skills/text-scan';
 import { mountableTenantSkillLines, repositorySkillCatalogue } from '@/lib/agentic/flue/skills/resolve';
+import { moduleOfSkill } from '@/lib/modules/agent-skills';
 import { readApprovedTenantSkillsByNameIn, readMountableTenantSkillLines } from '@/lib/agentic/flue/skills/tenant-mount';
 import { catalogBytes, MAX_CATALOG_BYTES } from '@/lib/agentic/flue/skills';
 import { agentProfilesOnFor, codeExecutionDecisionFor } from '@/lib/agentic/agent-switches-policy';
@@ -465,10 +466,21 @@ function assertProfileMemory(input: Parameters<typeof checkProfileMemory>[0], to
  * accepted before it writes anything else: the agent builder registers the
  * agent first and saves its first version after (Inflect Business P11.3c).
  * Throws the save's own refusals, by name; reads and writes nothing. The save
- * still asks everything again, the grants and the skills included.
+ * still asks everything again, the grants and the skills included; the skills can
+ * be asked before it too ({@link checkAgentProfileSkills}).
  */
 export function checkAgentProfileVersionInput(input: AgentProfileVersionInput): void {
     prepareVersion(input);
+}
+
+/**
+ * The skills half of the same question (Islestone module 7.1b): would a save
+ * accept these skills? A read of its own, with the save's own refusals.
+ */
+export async function checkAgentProfileSkills(ctx: RequestContext, refs: readonly ProfileSkillRef[]): Promise<void> {
+    if (refs.length === 0) return;
+    await assertMayManageProfiles(ctx);
+    await runInTenantContext(ctx, (db) => assertSkillsKnownAndWithinBudget(db, ctx, refs));
 }
 
 /** A prepared version's settings in the persona hash's shape (agent personas, Step 2). */
@@ -884,7 +896,9 @@ async function codeDecisionFor(ctx: RequestContext, toolNames: readonly string[]
  * refused here as `SKILL_UNKNOWN`, by name, and the picker does not offer it.
  * The same holds for a shipped skill the mount gate refuses, for want of a
  * passing evaluation record for its text (owner decision, 2026-10-30): the
- * catalogue asks the gate's cached verdict, as a run's mount does.
+ * catalogue asks the gate's cached verdict, as a run's mount does. A module's
+ * skill is in it only while the workspace holds the module, and is refused by a
+ * sentence of its own where it does not (Islestone module 6.6e).
  *
  * And for an APPROVED tenant skill the tenant mount gate now refuses (owner
  * decision, 2026-10-30). Its version is read as admission reads it
@@ -900,7 +914,18 @@ async function assertSkillsKnownAndWithinBudget(
     ctx: RequestContext,
     refs: readonly ProfileSkillRef[],
 ): Promise<void> {
-    const shipped = repositorySkillCatalogue();
+    const held: readonly (string | null)[] = ctx.heldModules ?? [];
+    for (const { origin, name } of refs) {
+        const owner = origin === 'repository' ? moduleOfSkill(name) : null;
+        if (owner !== null && !held.includes(owner)) {
+            throw refuse(
+                'SKILL_UNKNOWN',
+                `"${name}" is a skill of the ${owner} module, which this workspace does not hold. A module's skills are given only where the module is.`,
+                { skills: [`${origin}:${name}`] },
+            );
+        }
+    }
+    const shipped = repositorySkillCatalogue(ctx.heldModules);
     const tenantNames = refs.filter((r) => r.origin === 'tenant').map((r) => r.name);
     const mountable = mountableTenantSkillLines(await readApprovedTenantSkillsByNameIn(db, ctx.tenantId, tenantNames));
     const approvedByName = new Map(mountable.map((l) => [l.name, l.description]));
@@ -1752,7 +1777,7 @@ async function memberLabels(db: PrismaTx, ctx: RequestContext, userIds: string[]
 /**
  * The skills a profile may mount, each with what its catalogue line costs: the
  * MOUNTABLE shipped skills (one the text scan refused or the mount gate
- * refuses is absent, #4590) and the tenant's APPROVED skills a run could mount
+ * refuses is absent, #4590; so is one of a module not held) and the tenant's APPROVED skills a run could mount
  * (one the tenant mount gate refuses is absent). Exactly the population
  * `assertSkillsKnownAndWithinBudget` accepts, priced by the same
  * `catalogBytes`, so the editor's running total is the figure the save checks.
@@ -1766,7 +1791,7 @@ async function memberLabels(db: PrismaTx, ctx: RequestContext, userIds: string[]
 async function mountableSkills(db: PrismaTx, ctx: RequestContext): Promise<ProfileSkillOption[]> {
     const tenant = await readMountableTenantSkillLines(db, ctx.tenantId, PICKER_TENANT_VERSIONS);
     const byName = (a: { name: string }, b: { name: string }) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
-    const shipped = [...repositorySkillCatalogue().values()].sort(byName);
+    const shipped = [...repositorySkillCatalogue(ctx.heldModules).values()].sort(byName);
     const own = [...new Map(tenant.map((t) => [t.name, t.description])).entries()]
         .map(([name, description]) => ({ name, description }))
         .sort(byName);

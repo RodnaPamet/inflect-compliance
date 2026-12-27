@@ -24,7 +24,7 @@ export function WhatSection({ draft, onKind, onChange }: { draft: ImportDraft; o
     return (
         <FormSection title={t('new.whatSection')} data-testid="client-data-what-section">
             <FormField label={t('new.kind')} required>
-                <RadioGroup id="client-data-kind" value={draft.kind ?? ''} onValueChange={(kind) => onKind(kind as DatasetKind)} className="grid grid-cols-1 gap-tight sm:grid-cols-2 lg:grid-cols-3">
+                <RadioGroup id="client-data-kind" aria-label={t('new.kind')} value={draft.kind ?? ''} onValueChange={(kind) => onKind(kind as DatasetKind)} className="grid grid-cols-1 gap-tight sm:grid-cols-2 lg:grid-cols-3">
                     {DATASET_KINDS.map((kind) => (
                         <ShadedRow as="label" interactive selected={draft.kind === kind} key={kind} htmlFor={`client-data-kind-${kind}`} className="flex items-start gap-compact">
                             <RadioGroupItem value={kind} id={`client-data-kind-${kind}`} className="mt-0.5" />

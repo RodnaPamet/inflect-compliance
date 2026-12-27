@@ -8,8 +8,9 @@
  */
 import { DATASET_TABULAR_LIMITS, readClientFile, type StoredClientFile } from './audit-dataset-file';
 import { ConflictError } from '@/lib/errors/types';
-import { PREVIEW_CELL_MAX, PREVIEW_CSV_BYTES, PREVIEW_LINES, PREVIEW_SAMPLE_CELLS, PREVIEW_SAMPLE_LINES } from '@/lib/audit-datasets/limits';
+import { PREVIEW_CELL_MAX, PREVIEW_CSV_BYTES, PREVIEW_LINES, PREVIEW_SAMPLE_CELLS, PREVIEW_SAMPLE_LINES, PREVIEW_SHEETS_TRIED } from '@/lib/audit-datasets/limits';
 import { headerText } from '@/lib/audit-datasets/reading';
+import { headerKeyText } from '@/lib/audit-datasets/header-suggestions';
 import { kindOf, openTabular, RowGate, TabularRefusal, type CsvDelimiter, type CsvEncoding, type CsvShape, type TabularFile, type TabularRow } from '@/lib/tabular';
 
 export interface FileLook {
@@ -21,7 +22,8 @@ export interface FileLook {
 
 export interface PreviewedFile {
     csv: Pick<CsvShape, 'encoding' | 'encodingCertain' | 'delimiter' | 'delimiterCertain'> | null;
-    sheets: { name: string; hidden: boolean }[];
+    /** `sameHeaders`: another sheet with the column names of this one, as in a workbook with a sheet per month. */
+    sheets: { name: string; hidden: boolean; sameHeaders?: true }[];
     sheet: string | null;
     headerLine: number;
     headers: string[];
@@ -73,28 +75,68 @@ export async function previewFile(file: StoredClientFile, look: FileLook): Promi
 async function readStart({ opened, cut }: { opened: TabularFile; cut: boolean }, look: FileLook): Promise<PreviewedFile> {
     const { csv } = opened;
     try {
-        const sheets = opened.sheets.flatMap(({ name, hidden }) => (name === null ? [] : [{ name, hidden }]));
-        const sheet = csv ? null : (look.sheet ?? (sheets.find(({ hidden }) => !hidden) ?? sheets[0])?.name ?? null);
-        const { headerLine, top, below } = await firstLines(opened, sheet, look.headerLine ?? null, cut);
-        // The header sets the width the rest is held to, as it does for the job.
-        const gate = new RowGate(headerLine, Infinity, csv === null);
-        const [header, ...rows] = below.flatMap((row) => gate.pass(row) ?? []);
-        gate.finish();
+        const sheets: PreviewedFile['sheets'] = opened.sheets.flatMap(({ name, hidden }) => (name === null ? [] : [{ name, hidden }]));
+        const visible = sheets.filter(({ hidden }) => !hidden);
+        const seen = csv
+            ? await lookAt(opened, null, look.headerLine ?? null, cut)
+            : look.sheet !== undefined
+              ? await lookAt(opened, look.sheet, look.headerLine ?? null, cut)
+              : await firstTable(opened, visible.length > 0 ? visible : sheets, look.headerLine ?? null);
+        if (!csv) await markSameHeaders(opened, visible.filter(({ name }) => name !== seen.sheet), seen.headers);
         return {
             csv: csv && { encoding: csv.encoding, encodingCertain: csv.encodingCertain, delimiter: csv.delimiter, delimiterCertain: csv.delimiterCertain },
             sheets,
-            sheet,
-            headerLine,
-            headers: header!.cells.map(headerText),
-            top,
-            rows,
+            ...seen,
         };
     } finally {
         await opened.close();
     }
 }
 
-async function firstLines(opened: TabularFile, sheet: string | null, named: number | null, cut: boolean) {
+type SheetLook = Omit<PreviewedFile, 'csv' | 'sheets'>;
+
+async function lookAt(opened: TabularFile, sheet: string | null, headerNamed: number | null, cut: boolean, lines = PREVIEW_SAMPLE_LINES): Promise<SheetLook> {
+    const { headerLine, top, below } = await firstLines(opened, sheet, headerNamed, cut, lines);
+    // The header sets the width the rest is held to, as it does for the job.
+    const gate = new RowGate(headerLine, Infinity, opened.csv === null);
+    const [header, ...rows] = below.flatMap((row) => gate.pass(row) ?? []);
+    gate.finish();
+    return { sheet, headerLine, headers: header!.cells.map(headerText), top, rows };
+}
+
+const isNoTable = (err: unknown): err is TabularRefusal => err instanceof TabularRefusal && ['TABULAR_SHEET_EMPTY', 'TABULAR_NO_ROWS', 'TABULAR_HEADER_NOT_FOUND'].includes(err.code);
+
+/** The first sheet that is a table: a cover page stands before it in many workbooks. */
+async function firstTable(opened: TabularFile, sheets: PreviewedFile['sheets'], headerNamed: number | null): Promise<SheetLook> {
+    let narrow: SheetLook | null = null;
+    let refused: TabularRefusal | null = null;
+    for (const { name } of sheets.slice(0, PREVIEW_SHEETS_TRIED)) {
+        try {
+            const seen = await lookAt(opened, name, headerNamed, false);
+            // A title over a few lines of text is one column, and no kind of data has only one.
+            if (seen.headers.length > 1) return seen;
+            narrow ??= seen;
+        } catch (err) {
+            if (!isNoTable(err)) throw err;
+            refused ??= err;
+        }
+    }
+    if (narrow) return narrow;
+    throw refused ?? new TabularRefusal('TABULAR_SHEET_NOT_FOUND');
+}
+
+async function markSameHeaders(opened: TabularFile, others: PreviewedFile['sheets'], headers: readonly string[]): Promise<void> {
+    for (const sheet of others.slice(0, PREVIEW_SHEETS_TRIED)) {
+        try {
+            if (headerKeyText((await lookAt(opened, sheet.name, null, false, 1)).headers) === headerKeyText(headers)) sheet.sameHeaders = true;
+        } catch (err) {
+            // Whatever is wrong with a sheet nobody chose, the chosen one can be read.
+            if (!(err instanceof TabularRefusal)) throw err;
+        }
+    }
+}
+
+async function firstLines(opened: TabularFile, sheet: string | null, named: number | null, cut: boolean, lines: number) {
     const top: TabularRow[] = [];
     const seen: TabularRow[] = [];
     let headerLine = named;
@@ -110,14 +152,14 @@ async function firstLines(opened: TabularFile, sheet: string | null, named: numb
             // Its own arrays: the header's width is given to these.
             seen.push({ ...kept, cells: [...kept.cells], ...(row.types ? { types: [...row.types] } : {}), ...(row.issues ? { issues: [...row.issues] } : {}) });
             cells += row.cells.length;
-            if (seen.length > PREVIEW_SAMPLE_LINES + PREVIEW_LINES || cells > PREVIEW_SAMPLE_CELLS) break;
+            if (seen.length > lines + PREVIEW_LINES || cells > PREVIEW_SAMPLE_CELLS) break;
         }
     } catch (err) {
         // The first 4 MB ended inside a cell.
         if (!(cut && seen.length > 0 && err instanceof TabularRefusal && err.code === 'TABULAR_UNTERMINATED_QUOTE')) throw err;
     }
     headerLine ??= likelyHeader(top);
-    const below = seen.filter(({ line }) => line >= headerLine).slice(0, PREVIEW_SAMPLE_LINES + 1);
+    const below = seen.filter(({ line }) => line >= headerLine).slice(0, lines + 1);
     return { headerLine, top, below };
 }
 

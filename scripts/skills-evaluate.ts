@@ -44,7 +44,7 @@
  *
  * ── Usage ───────────────────────────────────────────────────────────────────
  *
- *   ANTHROPIC_API_KEY=... npm run skills:evaluate                      # every skill with a set
+ *   ANTHROPIC_API_KEY=... npm run skills:evaluate                      # every skill with a set, the modules' too
  *   ANTHROPIC_API_KEY=... npm run skills:evaluate -- --skill soa-authoring
  *   ANTHROPIC_API_KEY=... npm run skills:evaluate -- --model claude-haiku-4-5
  *   ANTHROPIC_API_KEY=... npm run skills:evaluate -- --personas        # the agent personas
@@ -74,8 +74,9 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 
-import { loadSkillCorpus, skillDirectory } from '../src/lib/agentic/flue/skills';
+import { skillDirectory } from '../src/lib/agentic/flue/skills';
 import {
+    answerCheckVerdict,
     answerPasses,
     checkEvaluationRecord,
     checkEvaluationSet,
@@ -83,11 +84,13 @@ import {
     type EvaluationSubject,
 } from '../src/lib/agentic/flue/skills/evaluation-record';
 import { EVALUATION_RECORD_FILE } from '../src/lib/agentic/flue/skills/mount-gate';
+import { shippedCorpus } from '../src/lib/agentic/flue/skills/resolve';
 import { takesAdaptiveThinking } from '../src/lib/agentic/flue/thinking-shape';
 import { AGENT_PERSONAS } from '../src/lib/agentic/personas';
 import { toolRunnerModelFor } from '../src/lib/agentic/tool-runner/client';
+import { GRANTED_MODULES } from '../src/lib/modules/gate';
 import { personaRecordPath, personaSubject, personaSystemPrompt, readPersonaSet } from './persona-evaluation';
-import { caseDiagnosisLines, recordLogBlock } from './skills-evaluate-log';
+import { caseDiagnosisLines, guardCountLines, recordLogBlock } from './skills-evaluate-log';
 
 /** Where a run that did not pass leaves its answers for diagnosis. Gitignored. */
 const FAILURES_DIR = path.join(process.cwd(), 'skill-evaluation-failures');
@@ -248,6 +251,11 @@ async function evaluate(auth: ApiAuth, target: Target): Promise<boolean> {
         answers,
     };
     const verdict = checkEvaluationRecord(record, skill);
+    const outcomes = setCheck.set.cases.map((c) => {
+        const answer = answers.find((a) => a.caseId === c.id)?.answer ?? '';
+        return { caseId: c.id, kind: c.kind, passed: answerPasses(c.expect, answer, c.input), answer, check: answerCheckVerdict(c.expect, answer, c.input) };
+    });
+    for (const line of guardCountLines(outcomes)) console.log(line);
     if (!verdict.ok) {
         // Kept for DIAGNOSIS, never as a record: outside the skills tree, under a
         // gitignored directory, and named for the skill rather than
@@ -257,14 +265,10 @@ async function evaluate(auth: ApiAuth, target: Target): Promise<boolean> {
         // answer misses and an answer that is wrong look identical as a ratio.
         const failed = path.join(FAILURES_DIR, `${skill.name}.json`);
         fs.mkdirSync(FAILURES_DIR, { recursive: true });
-        const outcomes = setCheck.set.cases.map((c) => {
-            const answer = answers.find((a) => a.caseId === c.id)?.answer ?? '';
-            return { caseId: c.id, kind: c.kind, passed: answerPasses(c.expect, answer), answer };
-        });
         fs.writeFileSync(failed, `${JSON.stringify({
             ...record,
             verdict: { reason: verdict.reason, detail: verdict.detail },
-            cases: outcomes.map(({ caseId, kind, passed }) => ({ caseId, kind, passed })),
+            cases: outcomes.map(({ caseId, kind, passed, check }) => ({ caseId, kind, passed, ...(check ? { faults: check.faults } : {}) })),
         }, null, 4)}\n`);
         console.error(`✗ ${skill.name}: ${verdict.reason} — ${verdict.detail}; nothing written (diagnosis in ${path.relative(process.cwd(), failed)})`);
         // The log is the only place the owner's tooling can read the diagnosis.
@@ -316,7 +320,7 @@ function personaTargets({ persona: key, model }: Args): Target[] {
 }
 
 function skillTargets({ skill: name, model }: Args): Target[] {
-    const { skills, refused } = loadSkillCorpus();
+    const { skills, refused } = shippedCorpus(GRANTED_MODULES);
     for (const r of refused) console.error(`- ${r.name}: refused by the text scan (${r.rules.join(', ')}); not evaluated`);
     return skills
         .filter((s) => s.metadata.evaluation !== undefined && (name === null || s.name === name))

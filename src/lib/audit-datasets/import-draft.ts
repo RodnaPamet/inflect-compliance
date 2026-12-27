@@ -6,12 +6,27 @@
  * Pure.
  */
 import type { TabularRow } from '@/lib/tabular/types';
-import { DAY_FORMATS, type DayFormat, type DecimalStyle } from '@/lib/tabular/values';
-import { carryOver, moneyHints } from './header-suggestions';
-import { DATASET_KIND_SPECS, columnTypeOf, type DatasetKind } from './kinds';
+import { DAY_FORMATS, shownText, type DayFormat } from '@/lib/tabular/values';
+import { carryOver, headersAgainst, moneyHints } from './header-suggestions';
+import { DATASET_KIND_SPECS, type DatasetKind } from './kinds';
 import { lineReader, type LineRead } from './read-line';
-import { declarationProblem, hasMoney, mappableFields, presentColumnsOf, typeKey, type DatasetDeclaration, type DatasetMapping, type DatasetReading, type FlowReading, type MappedField, type MovementFlow } from './reading';
-import { proposeReading, type ColumnFacts, type ProposedReading } from './sample-reading';
+import {
+    addsUp,
+    declarationProblem,
+    hasMoney,
+    looksLikeATotal,
+    mappableFields,
+    mappedOf,
+    presentColumnsOf,
+    typeKey,
+    type DatasetDeclaration,
+    type DatasetMapping,
+    type DatasetReading,
+    type FlowReading,
+    type MappedField,
+    type MovementFlow,
+} from './reading';
+import { isSlashed, proposeReading, signsOfOut, signsOfReturned, type ColumnFacts, type ProposedFlow, type ProposedReading, type Signs } from './sample-reading';
 
 export type VatBasis = NonNullable<DatasetDeclaration['vatBasis']>;
 
@@ -34,7 +49,22 @@ export interface EarlierTry {
     currency: string | null;
     vatBasis: VatBasis | null;
     period: { start: string | null; end: string };
+    /** Why it was refused. */
+    failureCode: string | null;
 }
+
+/** What the check of an earlier try found that the first rows do not show, so it is asked now. */
+export interface FoundLater {
+    /** A number that could be read two ways, by the field it is in. */
+    numbers: Partial<Record<MappedField, string>>;
+    totals: boolean;
+    days: boolean;
+}
+const NOTHING_LATER: FoundLater = { numbers: {}, totals: false, days: false };
+
+/** The answers the page fills in by itself, until the person gives them. */
+const GUESSED = ['currency', 'vatBasis', 'outWritten', 'signedAmounts'] as const;
+type Guessed = (typeof GUESSED)[number];
 
 export interface MovementTypeAnswer {
     type: string;
@@ -50,13 +80,19 @@ export interface ImportDraft {
     mapping: DatasetMapping;
     currency: string | null;
     vatBasis: VatBasis | null;
-    decimalStyle: DecimalStyle | null;
+    /** Which of the page's guesses the person has answered. The others follow the columns. */
+    said: readonly Guessed[];
+    decimalStyles: DatasetReading['decimalStyles'];
     dayFormat: DayFormat | null;
-    /** How movements say in and out, and the answers that go with each way. */
+    daysConfirmed: boolean;
+    totalsAreItems: boolean;
+    /** How movements say in and out, and the answers that go with each way. Null where the file shows both. */
     flowBy: FlowReading['by'];
-    signedAmounts: 'SIGNED' | 'POSITIVE';
-    outWritten: 'POSITIVE' | 'NEGATIVE';
+    /** Also of a sale's return. */
+    signedAmounts: 'SIGNED' | 'POSITIVE' | null;
+    outWritten: 'POSITIVE' | 'NEGATIVE' | null;
     types: MovementTypeAnswer[];
+    foundLater: FoundLater;
     firstDataLine: number | null;
     lastDataLine: number | null;
 }
@@ -77,12 +113,16 @@ export function emptyDraft(fileName: string): ImportDraft {
         mapping: {},
         currency: null,
         vatBasis: null,
-        decimalStyle: null,
+        said: [],
+        decimalStyles: {},
         dayFormat: null,
+        daysConfirmed: false,
+        totalsAreItems: false,
         flowBy: 'SIGN',
         signedAmounts: 'SIGNED',
-        outWritten: 'POSITIVE',
+        outWritten: null,
         types: [],
+        foundLater: NOTHING_LATER,
         firstDataLine: null,
         lastDataLine: null,
     };
@@ -100,24 +140,31 @@ export function withKind(draft: ImportDraft, kind: DatasetKind, file: LookedAtFi
         ...draft,
         kind,
         mapping,
-        // Said already stays said; the file's own words win over nothing.
-        currency: draft.currency ?? proposed.currency,
-        vatBasis: asksVat(kind) ? (draft.vatBasis ?? proposed.vatBasis) : null,
+        // What the person said stays; what the page guessed was of other columns.
+        currency: draft.said.includes('currency') ? draft.currency : proposed.currency,
+        vatBasis: draft.said.includes('vatBasis') || !asksVat(kind) ? draft.vatBasis : proposed.vatBasis,
         periodStart: spans(kind) ? draft.periodStart : null,
         leaveOutOtherPeriods: spans(kind) && draft.leaveOutOtherPeriods,
-        decimalStyle: reading.decimalStyle,
+        decimalStyles: reading.decimalStyles,
         dayFormat: reading.dayFormat,
-        ...flowAnswers(draft, reading),
+        ...signAnswers(draft, reading),
+        types: withTypes(reading.movementTypes, reading.flow?.by === 'TYPE' ? reading.flow.types : []),
         flowBy: reading.flow?.by ?? draft.flowBy,
     };
 }
 
-function flowAnswers(draft: ImportDraft, { flow, movementTypes }: ProposedReading): Pick<ImportDraft, 'signedAmounts' | 'outWritten' | 'types'> {
+/** How signs are written, as the sample shows, where the person has not said. */
+function signAnswers(draft: ImportDraft, { flow, returnAmounts }: ProposedReading): Pick<ImportDraft, 'signedAmounts' | 'outWritten'> {
     return {
-        signedAmounts: flow?.by === 'SIGN' ? flow.amounts : draft.signedAmounts,
-        outWritten: flow?.by === 'TYPE' ? flow.outWritten : draft.outWritten,
-        types: withTypes(movementTypes, flow?.by === 'TYPE' ? flow.types : []),
+        signedAmounts: draft.said.includes('signedAmounts') ? draft.signedAmounts : flow?.by === 'SIGN' ? flow.amounts : returnAmounts,
+        outWritten: draft.said.includes('outWritten') ? draft.outWritten : flow?.by === 'TYPE' ? flow.outWritten : null,
     };
+}
+
+/** An answer of the person. It stands from then on; how signs are written follows from the types until it is said too. */
+export function withAnswers(draft: ImportDraft, answers: Partial<ImportDraft>, file: LookedAtFile): ImportDraft {
+    const next = { ...draft, ...answers, said: [...new Set([...draft.said, ...GUESSED.filter((answer) => answer in answers)])] };
+    return 'types' in answers ? { ...next, ...signAnswers(next, readAgain(next, file)) } : next;
 }
 
 /** Each type once, in the order it was met; an answer wins over none. */
@@ -132,8 +179,9 @@ export function withTypes(first: readonly MovementTypeAnswer[], then: readonly M
 }
 
 /** The earlier try's own choices, for the file as it is now. */
-export function draftFromEarlier(earlier: EarlierTry, kind: DatasetKind, file: LookedAtFile): ImportDraft {
+export function draftFromEarlier(earlier: EarlierTry, kind: DatasetKind, file: LookedAtFile, found: Partial<FoundLater> = {}): ImportDraft {
     const { reading } = earlier;
+    const hints = moneyHints(earlier.mapping);
     const mapping = carryOver(earlier.mapping, file.headers);
     const draft: ImportDraft = {
         ...emptyDraft(''),
@@ -145,12 +193,17 @@ export function draftFromEarlier(earlier: EarlierTry, kind: DatasetKind, file: L
         mapping: Object.keys(mapping).length === Object.keys(earlier.mapping).length ? mapping : keepWhatFits(earlier.mapping, file.headers),
         currency: earlier.currency,
         vatBasis: earlier.vatBasis,
-        decimalStyle: reading.decimalStyle,
+        // What was only read off a header then is read off the header again.
+        said: [reading.flow?.by === 'TYPE' ? 'outWritten' : 'signedAmounts', ...(hints.currency !== earlier.currency ? (['currency'] as const) : []), ...(hints.vatBasis !== earlier.vatBasis ? (['vatBasis'] as const) : [])],
+        decimalStyles: reading.decimalStyles,
         dayFormat: reading.dayFormat,
+        daysConfirmed: reading.daysConfirmed,
+        totalsAreItems: reading.totalsAreItems,
         flowBy: reading.flow?.by ?? 'SIGN',
-        signedAmounts: reading.flow?.by === 'SIGN' ? reading.flow.amounts : 'SIGNED',
-        outWritten: reading.flow?.by === 'TYPE' ? reading.flow.outWritten : 'POSITIVE',
+        signedAmounts: reading.flow?.by === 'SIGN' ? reading.flow.amounts : reading.returnAmounts,
+        outWritten: reading.flow?.by === 'TYPE' ? reading.flow.outWritten : null,
         types: reading.flow?.by === 'TYPE' ? reading.flow.types : [],
+        foundLater: { ...NOTHING_LATER, days: earlier.failureCode === 'DAYS_MAY_BE_SWAPPED', ...found },
         firstDataLine: reading.firstDataLine,
         lastDataLine: reading.lastDataLine,
     };
@@ -162,16 +215,25 @@ function keepWhatFits(mapping: DatasetMapping, headers: readonly string[]): Data
     return Object.fromEntries(Object.entries(mapping).filter(([, { column, header }]) => headers[column - 1] === header));
 }
 
+const readAgain = (draft: ImportDraft, file: LookedAtFile): ProposedReading =>
+    proposeReading(draft.kind!, draft.mapping, file.rows, file.columns, {
+        decimalStyles: draft.decimalStyles,
+        dayFormat: draft.dayFormat,
+        flow: proposedFlowOf(draft),
+        returnAmounts: draft.signedAmounts,
+    });
+
 /** What the sample now shows, after a change of its columns. What the person answered stands where the sample does not contradict it. */
 function reread(draft: ImportDraft, file: LookedAtFile, keepAnswers = false): ImportDraft {
     if (draft.kind === null) return draft;
-    const reading = proposeReading(draft.kind, draft.mapping, file.rows, file.columns, { decimalStyle: draft.decimalStyle, dayFormat: draft.dayFormat, flow: flowOf(draft) });
-    return {
+    const reading = readAgain(draft, file);
+    const next = {
         ...draft,
-        decimalStyle: keepAnswers ? (draft.decimalStyle ?? reading.decimalStyle) : reading.decimalStyle,
+        decimalStyles: keepAnswers ? { ...reading.decimalStyles, ...draft.decimalStyles } : reading.decimalStyles,
         dayFormat: keepAnswers ? (draft.dayFormat ?? reading.dayFormat) : reading.dayFormat,
         types: withTypes(draft.types.filter(({ flow }) => flow !== null), reading.movementTypes),
     };
+    return { ...next, ...signAnswers(next, reading) };
 }
 
 /** The fields to offer: what the way of saying in and out does not use is not asked for. */
@@ -208,12 +270,27 @@ export function withColumn(draft: ImportDraft, field: MappedField, column: numbe
         }
         mapping[field] = { column, header: file.headers[column - 1] ?? '' };
     }
-    // The header may say the currency and the VAT where nobody has yet.
-    const hints = moneyHints(mapping);
-    const next = { ...draft, mapping, currency: draft.currency ?? hints.currency, vatBasis: draft.vatBasis ?? (draft.kind !== null && asksVat(draft.kind) ? hints.vatBasis : null) };
-    // Other types stand in another column.
-    if (field === 'movementType') next.types = [];
+    const next: ImportDraft = { ...draft, mapping, ...moneyAfter(draft, mapping), decimalStyles: { ...draft.decimalStyles }, foundLater: { ...draft.foundLater, numbers: { ...draft.foundLater.numbers } } };
+    // What was said of one column is not true of another.
+    for (const known of Object.keys({ ...draft.mapping, ...mapping }) as MappedField[]) {
+        if (mapping[known]?.column === draft.mapping[known]?.column) continue;
+        delete next.decimalStyles[known];
+        delete next.foundLater.numbers[known];
+        if (known === 'movementType') next.types = [];
+        if (known === 'onDate' || known === 'validFrom' || known === 'lastMovementOn') next.daysConfirmed = false;
+    }
     return reread(next, file);
+}
+
+/** The currency and the VAT after a change of the columns: read off the headers again, unless the person has said. */
+function moneyAfter(draft: ImportDraft, mapping: DatasetMapping): Pick<ImportDraft, 'currency' | 'vatBasis'> {
+    const [before, after] = [moneyHints(draft.mapping), moneyHints(mapping)];
+    // A guess no header gave, as from the last file, does not depend on them.
+    const guess = <T>(said: boolean, now: T | null, was: T | null, read: T | null): T | null => (said ? now : (read ?? (was === null ? now : null)));
+    return {
+        currency: guess(draft.said.includes('currency'), draft.currency, before.currency, after.currency),
+        vatBasis: draft.kind !== null && asksVat(draft.kind) ? guess(draft.said.includes('vatBasis'), draft.vatBasis, before.vatBasis, after.vatBasis) : draft.vatBasis,
+    };
 }
 
 export function withFlowBy(draft: ImportDraft, flowBy: ImportDraft['flowBy'], file: LookedAtFile): ImportDraft {
@@ -235,16 +312,24 @@ export function withFlowBy(draft: ImportDraft, flowBy: ImportDraft['flowBy'], fi
 export function onAnotherLook(draft: ImportDraft, file: LookedAtFile): ImportDraft {
     if (draft.kind === null) return draft;
     const carried = carryOver(draft.mapping, file.headers);
-    const bounds = { firstDataLine: null, lastDataLine: null };
+    // Said of the rows as they were.
+    const bounds = { firstDataLine: null, lastDataLine: null, daysConfirmed: false, foundLater: NOTHING_LATER };
     if (Object.keys(carried).length < Object.keys(draft.mapping).length) return { ...withKind({ ...draft, types: [] }, draft.kind, file), ...bounds };
     return { ...reread({ ...draft, mapping: carried }, file), ...bounds };
 }
 
-function flowOf(draft: ImportDraft): FlowReading | null {
+function proposedFlowOf(draft: ImportDraft): ProposedFlow | null {
     if (draft.kind !== 'STOCK_MOVEMENTS') return null;
     if (draft.flowBy === 'COLUMNS') return { by: 'COLUMNS' };
     if (draft.flowBy === 'SIGN') return { by: 'SIGN', amounts: draft.signedAmounts };
     return { by: 'TYPE', types: draft.types.flatMap(({ type, flow }) => (flow ? [{ type, flow }] : [])), outWritten: draft.outWritten };
+}
+
+/** An open answer is `missingAnswer`'s to ask for; what stands here for it is never sent. */
+function flowOf(draft: ImportDraft): FlowReading | null {
+    const flow = proposedFlowOf(draft);
+    if (flow?.by === 'SIGN') return { ...flow, amounts: flow.amounts ?? 'SIGNED' };
+    return flow?.by === 'TYPE' ? { ...flow, outWritten: flow.outWritten ?? 'POSITIVE' } : flow;
 }
 
 export function asksMoney(draft: ImportDraft): boolean {
@@ -253,20 +338,48 @@ export function asksMoney(draft: ImportDraft): boolean {
 export const asksVatBasis = (draft: ImportDraft) => draft.kind !== null && asksVat(draft.kind);
 export const asksPeriod = (draft: ImportDraft) => draft.kind !== null && spans(draft.kind);
 
-const factsOf = (draft: ImportDraft, file: LookedAtFile, type: 'numeric' | 'date'): ColumnFacts[] =>
-    (Object.entries(draft.mapping) as [MappedField, { column: number }][]).flatMap(([field, { column }]) => {
-        const own = field === 'quantityIn' || field === 'quantityOut' ? 'numeric' : field === 'currency' ? 'text' : columnTypeOf(field);
-        const facts = file.columns[column - 1];
-        return own === type && facts ? [facts] : [];
+const factsOf = (draft: ImportDraft, file: LookedAtFile, type: 'numeric' | 'date'): (ColumnFacts & { field: MappedField })[] =>
+    mappedOf(draft.mapping, type).flatMap((field) => {
+        const facts = file.columns[draft.mapping[field]!.column - 1];
+        return facts ? [{ ...facts, field }] : [];
     });
 
-/** A number of the sample can be read in two ways, and none of them shows which. */
-export function asksDecimals(draft: ImportDraft, file: LookedAtFile): boolean {
-    const numbers = factsOf(draft, file, 'numeric');
-    const shown = new Set(numbers.flatMap(({ decimalStyle }) => (decimalStyle === null ? [] : [decimalStyle])));
-    return numbers.some(({ ambiguousNumbers }) => ambiguousNumbers) && !(shown.size === 1 && !shown.has('both'));
+/** Each column with a number that can be read in two ways and none that shows which, with that number. */
+export function asksDecimals(draft: ImportDraft, file: LookedAtFile): { field: MappedField; example: string }[] {
+    return factsOf(draft, file, 'numeric').flatMap(({ field, decimalStyle, ambiguousNumber }) => {
+        const example = decimalStyle === 'comma' || decimalStyle === 'point' ? undefined : (ambiguousNumber ?? draft.foundLater.numbers[field]);
+        return example === undefined ? [] : [{ field, example }];
+    });
 }
-export const hasNumbers = (draft: ImportDraft, file: LookedAtFile) => factsOf(draft, file, 'numeric').length > 0;
+
+/** The signs that leave a question open, for the page to say how many of each there are. */
+export const outSigns = (draft: ImportDraft, file: LookedAtFile): Signs => signsOfOut(draft.mapping, file.rows, draft.types, draft.decimalStyles);
+export const returnSigns = (draft: ImportDraft, file: LookedAtFile): Signs => signsOfReturned(draft.mapping, file.rows, draft.decimalStyles);
+export const asksOutWritten = (draft: ImportDraft) => draft.kind === 'STOCK_MOVEMENTS' && draft.flowBy === 'TYPE' && draft.types.some(({ flow }) => flow === 'OUT');
+export const asksSignedAmounts = (draft: ImportDraft) =>
+    ((draft.kind === 'STOCK_MOVEMENTS' && draft.flowBy === 'SIGN') || draft.kind === 'SALES_LINES') && (draft.mapping.amount !== undefined || draft.mapping.costAmount !== undefined);
+
+/** The money columns whose own header says something else than what is stated. */
+export const headersThatDiffer = (draft: ImportDraft) => headersAgainst(draft.mapping, { currency: draft.currency, vatBasis: draft.kind !== null && asksVat(draft.kind) ? draft.vatBasis : null });
+
+/** The date columns of a workbook that hold both days and days written as text. */
+export function daysOfTwoKinds(draft: ImportDraft, file: LookedAtFile): { field: MappedField; header: string; ownDays: number; texts: number; mayBeSwapped: boolean }[] {
+    return factsOf(draft, file, 'date').flatMap(({ field, header, ownDays, texts, dayAbove12 }) =>
+        ownDays > 0 && texts > 0 ? [{ field, header, ownDays, texts, mayBeSwapped: !dayAbove12 && isSlashed(draft.dayFormat) }] : [],
+    );
+}
+/** Day and month may be swapped in the days Excel made: the person looks and says that they are not. */
+export const asksDaysConfirmed = (draft: ImportDraft, file: LookedAtFile) => draft.foundLater.days || daysOfTwoKinds(draft, file).some(({ mayBeSwapped }) => mayBeSwapped);
+
+/** Whether a row begins with the word for a total, so the person can say that it is an item. */
+export function asksTotals(draft: ImportDraft, file: LookedAtFile): boolean {
+    if (draft.kind === null || !addsUp(draft.kind)) return false;
+    const starts = (field: 'itemCode' | 'itemName') => {
+        const at = draft.mapping[field]?.column;
+        return at !== undefined && file.rows.some((row) => looksLikeATotal(shownText(row, at - 1).trim(), field));
+    };
+    return draft.totalsAreItems || draft.foundLater.totals || starts('itemCode') || starts('itemName');
+}
 
 /** The ways the mapped days may be written: one is settled, none is a workbook's own days. A CSV file with no day in the sample may be any. */
 export function dayFormatsOf(draft: ImportDraft, file: LookedAtFile): readonly DayFormat[] {
@@ -293,9 +406,12 @@ export function declarationOf(draft: ImportDraft, file: LookedAtFile): DatasetDe
             headerLine: file.headerLine,
             firstDataLine: draft.firstDataLine,
             lastDataLine: draft.lastDataLine,
-            decimalStyle: draft.decimalStyle,
+            decimalStyles: Object.fromEntries(Object.entries(draft.decimalStyles).filter(([field]) => field in mapping)),
             dayFormat: dayFormatsOf(draft, file).length > 0 ? draft.dayFormat : null,
+            daysConfirmed: draft.daysConfirmed,
             flow: flowOf(draft),
+            returnAmounts: kind === 'SALES_LINES' ? (draft.signedAmounts ?? 'SIGNED') : 'SIGNED',
+            totalsAreItems: draft.totalsAreItems,
             leaveOutOtherPeriods: spans(kind) && draft.leaveOutOtherPeriods,
         },
         currency: money ? draft.currency : null,
@@ -316,8 +432,14 @@ export function missingAnswer(draft: ImportDraft, file: LookedAtFile): MissingAn
     const problem = declarationProblem(declaration);
     if (problem && problem.code !== 'DAY_FORMAT_NEEDED' && problem.code !== 'LINES_BACKWARDS') return problem;
     if (draft.kind === 'STOCK_MOVEMENTS' && draft.flowBy === 'TYPE' && draft.types.some(({ flow }) => flow === null)) return { code: 'TYPES_NEEDED' };
-    if (asksDecimals(draft, file) && draft.decimalStyle === null) return { code: 'DECIMAL_STYLE_NEEDED' };
-    return problem;
+    if (asksOutWritten(draft) && draft.outWritten === null) return { code: 'OUT_WRITTEN_NEEDED' };
+    if (asksSignedAmounts(draft) && draft.signedAmounts === null) return { code: 'SIGNED_AMOUNTS_NEEDED' };
+    const unclear = asksDecimals(draft, file).find(({ field }) => !draft.decimalStyles[field]);
+    if (unclear) return { code: 'DECIMAL_STYLE_NEEDED', field: unclear.field };
+    if (problem) return problem;
+    // A workbook's text days need a way of writing too, once its own rows leave it open.
+    if (draft.dayFormat === null && dayFormatsOf(draft, file).length > 1) return { code: 'DAY_FORMAT_NEEDED' };
+    return asksDaysConfirmed(draft, file) && !draft.daysConfirmed ? { code: 'DAYS_TO_CONFIRM' } : null;
 }
 
 export interface SampleLine {

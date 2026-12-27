@@ -507,7 +507,9 @@ async function runGoverned(
     let { answer, by } = await produce(question, contextBlock, history, access);
 
     // Guard the outbound message before it leaves the boundary.
-    assertGuardAllowed(await guardEgress(ctx, { message: answer.message }, { source: 'assistant:outbound' }));
+    // With it what a list left out (roadmap 7.3): the model's words too, shown below the answer as they are.
+    const leftOut = by.moduleReads.flatMap((read) => read.shown?.leftOut ?? []);
+    assertGuardAllowed(await guardEgress(ctx, { message: answer.message, ...(leftOut.length > 0 ? { leftOut } : {}) }, { source: 'assistant:outbound' }));
 
     // ── GUIDANCE MUST STAY INSIDE THE REAL IA (#3845) ──
     //
@@ -993,7 +995,7 @@ async function answerFromToolLoop(
             contextBlock,
             offeredProposeKinds(set.tools),
             history.length > 0,
-            assistantModuleScope(ctx, access),
+            assistantModuleScope(ctx, access, set.tools),
             ctx.userId,
         ),
         // The guard scanned the original text; the model gets it with any forged
@@ -1427,7 +1429,7 @@ function assistantSystemPrompt(
         '',
         offScopeRule(modules.map((m) => m.subject), scope.compliance),
         '',
-        ...modules.flatMap((m) => [...m.guidance(me, scope.compliance, scope.holds), '']),
+        ...modules.flatMap((m) => [...m.guidance(me, scope.compliance, scope.holds, scope.offers), '']),
         'Use the provided tools to read live data. Rules you must follow:',
         '- If a tool returns an ERROR, say the data is unavailable. NEVER infer, estimate or recall a',
         `  ${scope.compliance ? 'control status, a count, or a posture' : 'status, a count or a date'} from anything but a successful tool result.`,

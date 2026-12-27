@@ -22,6 +22,7 @@ import { PM_AGENT_TOOLS, PM_PERSON_TOOLS } from '@/lib/modules/pm/agent-tools';
 import { PM_ASSISTANT } from '@/lib/modules/pm/assistant';
 import { PM_MANIFEST } from '@/lib/modules/pm/manifest';
 import { getPermissionsForRole, withModuleRoles } from '@/lib/permissions';
+import { ASSISTANT_PLAN_ITEMS } from '@/lib/pm/plan/in-an-answer';
 
 const LANGUAGES = { en, bg };
 const texts = (language: keyof typeof LANGUAGES, at: string): Record<string, string> =>
@@ -70,6 +71,15 @@ describe('the names it uses are the module\'s own', () => {
             expect({ name: t.name, said: named(true).includes(t.name) }).toEqual({ name: t.name, said: true });
             expect({ name: t.name, said: named(true, (k) => k !== key).includes(t.name) }).toEqual({ name: t.name, said: false });
         }
+    });
+
+    it('it speaks of a plan only where this turn may propose one, and of a size one answer can write (7.1b)', () => {
+        const rules = (offers?: (tool: string) => boolean): string => PM_ASSISTANT.guidance('m', true, all, offers).join(' ').replace(/\s+/g, ' ');
+        expect([rules(), rules(() => false)].filter((said) => /pm_propose_plan|plan of a project/.test(said))).toEqual([]);
+        const open = rules((tool) => tool === 'pm_propose_plan');
+        expect(open).toContain('gets it with pm_propose_plan');
+        expect(open).toContain(`at most ${ASSISTANT_PLAN_ITEMS} work items`);
+        expect(open).toContain('ask that and propose nothing yet');
     });
 
     it('its rules keep figures about the work, whatever the person may do (6.4e)', () => {
@@ -147,6 +157,28 @@ describe('the page of a list it read', () => {
             const filter = Object.entries(PM_ASSISTANT.filterNames).find(([, tool]) => tool === name)?.[0] ?? name;
             expect(WORK_ITEM_FILTER_KEYS as readonly string[]).toContain(filter);
         }
+    });
+});
+
+describe('the list it shows a person (7.3)', () => {
+    const { tool, shown } = PM_ASSISTANT.list.shows!;
+    const A = `c${'a'.repeat(24)}`;
+    const PAGE = `/pm/work-items?assigneeId=${A}&due=next7d`;
+
+    it('has an argument for every filter of the list, and is said to the browser as an address', () => {
+        const { inputSchema } = PM_PERSON_TOOLS.find((t) => t.name === tool)!;
+        const takes = Object.keys((inputSchema as { properties: Record<string, unknown> }).properties);
+        const NAMES: Record<string, string> = { stateCategory: 'statusGroup', stateId: 'status', typeId: 'type', labelId: 'label', assigneeId: 'assignee', projectId: 'project', cycleId: 'cycle', milestoneId: 'milestone', waitingOnId: 'waitingOn', reviewerId: 'reviewer', delegate: 'agent', goalId: 'goal', initiativeId: 'initiative' };
+        // A new filter of the list belongs here too: one the tool does not know is one it cannot say it left out.
+        for (const key of WORK_ITEM_FILTER_KEYS) expect({ key, takes: takes.includes(NAMES[key] ?? key) }).toEqual({ key, takes: true });
+        expect(takes.filter((name) => !WORK_ITEM_FILTER_KEYS.some((key) => (NAMES[key] ?? key) === name)).sort()).toEqual(['fields', 'groupBy', 'layout', 'leftOut', 'sort', 'words']);
+
+        expect(shown({ shown: true, understood: 'Assigned to Maria.', page: PAGE, leftOut: ['created in May'], notes: [{ code: 'WEEK', says: 'x' }] })).toEqual({ path: PAGE, leftOut: ['created in May'], notes: ['WEEK'] });
+    });
+
+    it('is none where the request was not clear, and none that is not a page of the list', () => {
+        for (const result of [null, 'x', { shown: false, unclear: [] }, { shown: true }, { shown: true, page: 7 }, { shown: true, page: 'https://evil.test/pm/work-items' }, { shown: true, page: '/admin/users' }, { shown: true, page: `${PAGE}&save=view` }]) expect(shown(result)).toBeNull();
+        expect(shown({ shown: true, page: PAGE, leftOut: ['a', 7, null], notes: [{ code: 1 }, 'x'] })).toEqual({ path: PAGE, leftOut: ['a'], notes: [] });
     });
 });
 

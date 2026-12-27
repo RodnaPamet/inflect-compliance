@@ -31,7 +31,7 @@ import { assertCanImportDatasets } from '../policies/audit-dataset.policies';
 import { AuditDatasetRepository, type SavedMapping, type StoredRefusal, type ViewedDataset } from '../repositories/AuditDatasetRepository';
 import { AuditRepository } from '../repositories/AuditRepository';
 import { SavedReadingSchema, StoredMappingSchema, StoredReadingSchema, type AuditDatasetPreviewInput, type AuditDatasetStartInput } from '../schemas/audit-dataset.schemas';
-import { importableFile, isFileGone, listClientFiles, readClientItem, type StoredClientFile } from '../services/audit-dataset-file';
+import { importableFile, isFileGone, listClientFiles, readClientItem, type ClientItem, type StoredClientFile } from '../services/audit-dataset-file';
 import { csvShapeOf, previewFile, type PreviewedFile } from '../services/audit-dataset-preview';
 import { headerKeyOf } from '../services/audit-dataset-run';
 import { askToImport } from '../services/audit-dataset-sweep';
@@ -57,10 +57,13 @@ export interface DatasetSourceView {
 }
 
 /** The files the client sent on the audit's accepted requests, newest first. `cut` says that there are more. */
-export async function listImportSources(ctx: RequestContext, query: { auditId: string }): Promise<{ sources: DatasetSourceView[]; cut: boolean }> {
+export async function listImportSources(ctx: RequestContext, query: { auditId: string }): Promise<{ sources: DatasetSourceView[]; cut: boolean; closed: boolean }> {
     assertCanImportDatasets(ctx);
     await assertInEdition(ctx);
     return runInTenantContext(ctx, async (db) => {
+        // Its files cannot be imported, so none is offered.
+        const audit = await db.audit.findFirst({ where: { id: query.auditId, tenantId: ctx.tenantId, deletedAt: null }, select: { status: true } });
+        if (audit && isAuditReadOnly(audit.status)) return { sources: [], cut: false, closed: true };
         const found = await listClientFiles(db, ctx, query.auditId, DATASET_SOURCES_SHOWN + 1);
         const shown = found.slice(0, DATASET_SOURCES_SHOWN);
         const made = await AuditDatasetRepository.listCompleteOfFiles(db, ctx, query.auditId, shown.map(({ sha256 }) => sha256));
@@ -71,6 +74,7 @@ export async function listImportSources(ctx: RequestContext, query: { auditId: s
                 imported: made.flatMap(({ sourceFileSha256, ...dataset }) => (sourceFileSha256 === sha256 ? [dataset] : [])),
             })),
             cut: found.length > shown.length,
+            closed: false,
         };
     });
 }
@@ -93,14 +97,15 @@ function fileToImport(ctx: RequestContext, item: Awaited<ReturnType<typeof readC
 const fileGone = () => new ConflictError('This file is no longer stored, so it cannot be imported.', { reason: 'SOURCE_FILE_GONE' });
 
 /** What the reader says of a file, as this request's refusal: `reason` is its code, which the page words. */
-async function readable<T>(work: Promise<T>): Promise<T> {
+async function readable<T>(item: ClientItem, work: Promise<T>): Promise<T> {
     try {
         return await work;
     } catch (err) {
         if (isFileGone(err)) throw fileGone();
         if (!(err instanceof TabularRefusal)) throw err;
         const { code, detail } = err;
-        throw badRequest('This file cannot be read as a table.', { reason: code, line: detail.line ?? null, limit: detail.limit ?? null });
+        // The request, because only its client can send another file.
+        throw badRequest('This file cannot be read as a table.', { reason: code, line: detail.line ?? null, limit: detail.limit ?? null, request: { id: item.requestId, number: item.request.number } });
     }
 }
 
@@ -124,7 +129,7 @@ export interface DatasetPreview extends PreviewedFile {
     columns: ColumnFacts[];
     suggestions: DatasetSuggestion[];
     /** What was stated of the earlier try named in the request. */
-    earlier: (Pick<DatasetDeclaration, 'mapping' | 'reading' | 'currency' | 'vatBasis' | 'period'> & { datasetKind: string; label: string }) | null;
+    earlier: (Pick<DatasetDeclaration, 'mapping' | 'reading' | 'currency' | 'vatBasis' | 'period'> & { datasetKind: string; label: string; failureCode: string | null }) | null;
 }
 
 export async function previewImport(ctx: RequestContext, input: AuditDatasetPreviewInput): Promise<DatasetPreview> {
@@ -140,6 +145,7 @@ export async function previewImport(ctx: RequestContext, input: AuditDatasetPrev
     const earlier = choices && {
         datasetKind: choices.datasetKind,
         label: choices.label,
+        failureCode: choices.failureCode && splitPlace(choices.failureCode).code,
         currency: choices.currency,
         vatBasis: choices.vatBasis as DatasetDeclaration['vatBasis'],
         period: { start: isoDay(choices.periodStart), end: isoDay(choices.periodEnd)! },
@@ -148,6 +154,7 @@ export async function previewImport(ctx: RequestContext, input: AuditDatasetPrev
     };
 
     const seen = await readable(
+        item!,
         previewFile(file, {
             encoding: input.encoding ?? earlier?.reading.csv?.encoding,
             delimiter: input.delimiter ?? earlier?.reading.csv?.delimiter,
@@ -212,9 +219,10 @@ const asDate = (day: string) => new Date(`${day}T00:00:00.000Z`);
 export async function startImport(ctx: RequestContext, input: AuditDatasetStartInput): Promise<{ id: string }> {
     assertCanImportDatasets(ctx);
     await assertInEdition(ctx);
-    const file = fileToImport(ctx, await runInTenantContext(ctx, (db) => readClientItem(db, ctx, input.itemId)));
+    const sent = await runInTenantContext(ctx, (db) => readClientItem(db, ctx, input.itemId));
+    const file = fileToImport(ctx, sent);
     const { encoding, delimiter, ...reading } = input.reading;
-    const shape = await readable(csvShapeOf(file, { encoding, delimiter }));
+    const shape = await readable(sent!, csvShapeOf(file, { encoding, delimiter }));
     const declaration: DatasetDeclaration = {
         kind: input.datasetKind,
         mapping: input.mapping,

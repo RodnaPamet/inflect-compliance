@@ -41,6 +41,8 @@ export type TabularLimits = Widened<typeof TABULAR_LIMITS>;
 export type TabularRefusalCode =
     // The file
     | 'TABULAR_FILE_EMPTY'
+    /** The sheet that was asked for holds nothing; another one may. */
+    | 'TABULAR_SHEET_EMPTY'
     | 'TABULAR_FILE_TOO_LARGE'
     /** It ended before (or went on after) the size it was said to have. */
     | 'TABULAR_FILE_INCOMPLETE'
@@ -91,9 +93,9 @@ export class TabularRefusal extends Error {
 }
 
 export type TabularIssueCode =
-    /** Fewer cells than the header (CSV only: a workbook leaves empty cells out). */
+    /** Fewer cells than the header, or than every row before it (CSV only: a workbook leaves empty cells out). */
     | 'ROW_TOO_SHORT'
-    /** A filled cell beyond the header, or beyond `maxColumns`. */
+    /** A filled cell beyond the header, or beyond `maxColumns`. In a CSV file an empty one too: a separator inside a name moves the rest of its row. */
     | 'ROW_TOO_LONG'
     /** Over `maxRowChars`; the cells past it are empty. */
     | 'ROW_TOO_LARGE'
@@ -141,6 +143,8 @@ export interface TabularRow {
     cells: string[];
     /** Beside `cells`, from a workbook only: a CSV cell is text. */
     types?: TabularCellType[];
+    /** By column (0-based), how many digits a workbook shows of a whole number: `00000` makes 123 the code 00123. */
+    zeroFilled?: Record<number, number>;
     /** A row the workbook hides. It is a row like any other. */
     hidden?: true;
     issues?: TabularIssue[];
@@ -190,6 +194,9 @@ export function rowsOf(stats: TabularStats, read: () => AsyncGenerator<TabularRo
 export class RowGate {
     readonly stats: TabularStats = { rows: 0, hiddenRows: 0, rowsWithIssues: 0 };
     private width: number | null = null;
+    /** CSV: how many cells the header line has, and how many every row does. */
+    private headerCells = 0;
+    private rowCells: number | null = null;
 
     constructor(
         private readonly headerLine: number | null | undefined,
@@ -203,6 +210,7 @@ export class RowGate {
         if (this.headerLine !== null && this.width === null) {
             if (this.headerLine !== undefined && row.line < this.headerLine) return null;
             if (this.headerLine !== undefined && row.line > this.headerLine) throw new TabularRefusal('TABULAR_HEADER_NOT_FOUND', { line: this.headerLine });
+            this.headerCells = row.cells.length;
             this.width = filledWidth(row.cells);
             row.cells.length = this.width;
             if (row.types) row.types.length = this.width;
@@ -220,12 +228,23 @@ export class RowGate {
     finish(): void {
         if (this.headerLine === null || this.width === null) {
             if (this.stats.rows > 0) return;
-            throw this.headerLine == null ? new TabularRefusal('TABULAR_FILE_EMPTY') : new TabularRefusal('TABULAR_HEADER_NOT_FOUND', { line: this.headerLine });
+            throw this.headerLine == null ? new TabularRefusal(this.padShortRows ? 'TABULAR_SHEET_EMPTY' : 'TABULAR_FILE_EMPTY') : new TabularRefusal('TABULAR_HEADER_NOT_FOUND', { line: this.headerLine });
         }
         if (this.stats.rows === 0) throw new TabularRefusal('TABULAR_NO_ROWS');
     }
 
     private fit(row: TabularRow, width: number): void {
+        const cells = row.cells.length;
+        if (!this.padShortRows) {
+            // Some programs end every row with a separator the header does not have.
+            // One row that does has a separator inside a name, and its figures have moved.
+            this.rowCells ??= cells >= width && filledWidth(row.cells) <= width ? cells : this.headerCells;
+            const code = cells > this.rowCells ? 'ROW_TOO_LONG' : cells < this.rowCells && this.rowCells > this.headerCells ? 'ROW_TOO_SHORT' : null;
+            if (code) {
+                if (!row.issues?.some((i) => i.code === code)) (row.issues ??= []).push({ code, column: cells });
+                return;
+            }
+        }
         if (row.cells.length > width) {
             const filled = filledWidth(row.cells);
             if (filled > width) {
@@ -233,7 +252,7 @@ export class RowGate {
                 if (!row.issues?.some((i) => i.code === 'ROW_TOO_LONG')) (row.issues ??= []).push({ code: 'ROW_TOO_LONG', column: filled });
                 return;
             }
-            // Empty cells beyond the header are a spreadsheet's padding.
+            // Empty cells beyond the header are padding.
             row.cells.length = width;
             if (row.types) row.types.length = width;
         } else if (row.cells.length < width) {

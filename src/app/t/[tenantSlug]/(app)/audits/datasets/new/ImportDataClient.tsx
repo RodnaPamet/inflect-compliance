@@ -24,20 +24,23 @@ import {
     missingAnswer,
     onAnotherLook,
     startBody,
+    withAnswers,
     withColumn,
     withFlowBy,
     withKind,
     withTypes,
+    type FoundLater,
     type ImportDraft,
     type MissingAnswer,
 } from '@/lib/audit-datasets/import-draft';
 import { isDatasetKind } from '@/lib/audit-datasets/kinds';
 import { suggestFlow } from '@/lib/audit-datasets/sample-reading';
+import { useUnsavedChangesWarning, useUnsavedNavigationGuard } from '@/lib/hooks/use-unsaved-changes-warning';
 import { useGuardedPush } from '@/lib/nav/use-guarded-push';
 import { useTenantApiUrl } from '@/lib/tenant-context-provider';
 import { cn } from '@inflect/ui/lib/cn';
 
-import { DATASETS_ENDPOINT, chooseHref, datasetHref, datasetPath, datasetsHref, refusedBecause, useDatasetWords, type RefusedBecause } from '../_components/dataset-ui';
+import { DATASETS_ENDPOINT, datasetHref, datasetPath, datasetsHref, mayPass, refusedBecause, useDatasetWords, type RefusedBecause } from '../_components/dataset-ui';
 import { ColumnsSection } from './ColumnsSection';
 import { FileSection, type Look } from './FileSection';
 import { ReadingSection } from './ReadingSection';
@@ -153,6 +156,11 @@ export function ImportDataClient({ tenantSlug, itemId, fromDatasetId }: { tenant
         }
     }
 
+    // The longest form there is, and none of it is stored until it is sent.
+    const answered = opened !== null && opened.draft.kind !== null && !starting;
+    useUnsavedChangesWarning(answered);
+    useUnsavedNavigationGuard(answered, t('new.leaveConfirm'));
+
     const missing = opened ? missingAnswer(opened.draft, opened.preview) : null;
     const auditId = opened?.preview.audit.id;
     const suggestion = opened?.preview.suggestions.find(({ datasetKind }) => datasetKind === opened.draft.kind);
@@ -183,17 +191,24 @@ export function ImportDataClient({ tenantSlug, itemId, fromDatasetId }: { tenant
                 <InlineNotice variant="error" id="client-data-problem">
                     <p>{problemText(problem.reason, problem)}</p>
                     <div className="mt-tight flex flex-wrap gap-tight">
-                        <Button
-                            variant="secondary"
-                            size="sm"
-                            onClick={() => {
-                                setOpening(true);
-                                setProblem(null);
-                                void openFirst();
-                            }}
-                        >
-                            {t('retry')}
-                        </Button>
+                        {mayPass(problem) && (
+                            <Button
+                                variant="secondary"
+                                size="sm"
+                                onClick={() => {
+                                    setOpening(true);
+                                    setProblem(null);
+                                    void openFirst();
+                                }}
+                            >
+                                {t('retry')}
+                            </Button>
+                        )}
+                        {problem.request && (
+                            <Link href={`/t/${tenantSlug}/audits/requests/${encodeURIComponent(problem.request.id)}`} className={cn(buttonVariants({ variant: 'secondary', size: 'sm' }))} id="client-data-to-request">
+                                {t('new.toRequest', { number: problem.request.number })}
+                            </Link>
+                        )}
                         <Link href={`/t/${tenantSlug}/audits/datasets/new`} className={cn(buttonVariants({ variant: 'ghost', size: 'sm' }))}>
                             {t('new.another')}
                         </Link>
@@ -223,7 +238,7 @@ export function ImportDataClient({ tenantSlug, itemId, fromDatasetId }: { tenant
                                 setTouched(false);
                                 change((draft, preview) => withKind(draft, kind, preview));
                             }}
-                            onChange={(part) => change((draft) => ({ ...draft, ...part }))}
+                            onChange={(part) => change((draft, preview) => withAnswers(draft, part, preview))}
                         />
                         {opened.draft.kind && (
                             <>
@@ -237,7 +252,7 @@ export function ImportDataClient({ tenantSlug, itemId, fromDatasetId }: { tenant
                                     }}
                                     onFlowBy={(by) => change((draft, preview) => withFlowBy(draft, by, preview))}
                                 />
-                                <ReadingSection draft={opened.draft} preview={opened.preview} again={fromDatasetId !== undefined} onChange={(part) => change((draft) => ({ ...draft, ...part }))} />
+                                <ReadingSection draft={opened.draft} preview={opened.preview} again={fromDatasetId !== undefined} onChange={(part) => change((draft, preview) => withAnswers(draft, part, preview))} />
                                 <SampleSection draft={opened.draft} preview={opened.preview} />
                             </>
                         )}
@@ -252,14 +267,9 @@ export function ImportDataClient({ tenantSlug, itemId, fromDatasetId }: { tenant
                         <p className="min-w-0 flex-1 text-sm text-content-muted max-md:basis-full" id="client-data-missing" role="status">
                             {missing ? t('new.stillNeeded', { what: missingText(missing) }) : t('new.ready')}
                         </p>
-                        <div className="flex flex-wrap items-center gap-tight">
-                            <Link href={auditId ? chooseHref(tenantSlug, auditId) : datasetsHref(tenantSlug)} className={cn(buttonVariants({ variant: 'ghost', size: 'sm' }))}>
-                                {t('new.another')}
-                            </Link>
-                            <Button type="submit" variant="primary" size="sm" disabled={missing !== null || opening} loading={starting} id="client-data-start">
-                                {t('new.start')}
-                            </Button>
-                        </div>
+                        <Button type="submit" variant="primary" size="sm" disabled={missing !== null || opening} loading={starting} id="client-data-start">
+                            {t('new.start')}
+                        </Button>
                     </div>
                 </form>
             )}
@@ -278,10 +288,16 @@ export function ImportDataClient({ tenantSlug, itemId, fromDatasetId }: { tenant
 async function firstDraft(preview: DatasetPreview, fromDatasetId: string | undefined, readRefusals: (id: string) => Promise<DatasetRefusalsView>): Promise<ImportDraft> {
     const { earlier } = preview;
     if (!earlier || !fromDatasetId || !isDatasetKind(earlier.datasetKind)) return emptyDraft(preview.file.name);
-    const draft = draftFromEarlier(earlier, earlier.datasetKind, preview);
-    if (draft.flowBy !== 'TYPE') return draft;
     // A failed or removed try has no list; the form works without it.
     const refused = await readRefusals(fromDatasetId).catch(() => null);
+    const numbers = (refused?.groups ?? []).flatMap(({ code, field }) => {
+        if (code !== 'NUMBER_AMBIGUOUS' || !field) return [];
+        // The first page of the list may not have one of this column.
+        return [[field, refused!.refusals.find((r) => r.code === code && r.field === field)?.cellText ?? '1,234']];
+    });
+    const totals = (refused?.groups ?? []).some(({ code }) => code === 'LOOKS_LIKE_A_TOTAL');
+    const draft = draftFromEarlier(earlier, earlier.datasetKind, preview, { numbers: Object.fromEntries(numbers) as FoundLater['numbers'], totals });
+    if (draft.flowBy !== 'TYPE') return draft;
     const unknown = refused?.texts.find(({ code }) => code === 'MOVEMENT_TYPE_UNKNOWN')?.values ?? [];
-    return { ...draft, types: withTypes(draft.types, unknown.map(({ text }) => ({ type: text, flow: suggestFlow(text) }))) };
+    return withAnswers(draft, { types: withTypes(draft.types, unknown.map(({ text }) => ({ type: text, flow: suggestFlow(text) }))) }, preview);
 }

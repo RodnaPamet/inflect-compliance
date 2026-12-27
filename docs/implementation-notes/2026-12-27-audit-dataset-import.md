@@ -49,8 +49,12 @@ firm's workspace only.
   button. The state is a pure module (`import-draft.ts`), so every rule of the form
   is tested without a browser.
 - **Only what the file leaves open is asked.** The day format is asked when the
-  first thousand rows fit two; the sign that marks decimals when a number reads two
-  ways; everything after a refused try, because then something was wrong.
+  first thousand rows fit two; what `1,250` is in each column that has such a number
+  and none that settles it; after a refused try, also what only its check found.
+- **A guess is not an answer.** The currency, the VAT and the signs are filled in
+  from the headers and the sample, and follow them until the person says otherwise
+  (`said`). What the headers say against an answer stands beside it, and is a
+  warning of the import.
 - **The sample is the job's own reading.** The rows come as text and `lineReader`
   reads them in the browser, so what is shown is what will be stored.
 - **Another try starts from the last one**, with the movement types its check did
@@ -108,6 +112,25 @@ firm's workspace only.
   assessments and the risk reports pages, written the same way, poll again too.
 - **Refusing a bad file is a job that worked.** Only `FAILED` is an error of the
   job, so a client's file raises no operator alert.
+
+- **Decimals are told apart by column.** `1.250` pieces beside `10,50` lev is one
+  and a quarter; the style of the amounts proves nothing of the quantities.
+- **A totals row is refused by its first word, and a last row that is the sum of the
+  rest is a warning.** The first is a reading (`Общо`, `Total`) that a person can
+  overrule; the second has no name to go by and may be a coincidence.
+- **Dates that Excel may have swapped refuse the file.** An export with `dd/mm/yyyy`
+  opened in an American Excel turns 03/04 into 4 March and leaves 13/04 as text. So a
+  workbook with both kinds, and no real day after the 12th, waits until somebody
+  compared a few with the client's documents (`daysConfirmed`).
+- **A CSV row with one cell more is refused, also when the cell is empty.** `1;234,50`
+  moves everything after it. Padding is accepted when every row has it.
+- **The seal asks once more** whether the request is still accepted and the person may
+  still import. It holds the request's row, as every step of a request does, so a
+  reopening waits for the seal or the seal sees it.
+- **The first sheet that is a table is opened**, at most twelve tried. A cover page
+  is empty or one column wide, which no kind of data is.
+- **The refusals file always begins with a byte-order mark.** Its values are the
+  client's Cyrillic in either language.
 
 ## What 6c takes from here
 

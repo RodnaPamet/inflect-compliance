@@ -1,7 +1,7 @@
 /** What the client-data routes take (Infleqt Audit 6a, 6b), and how a stored import reads its own choices back. */
 import { z } from 'zod';
 import { DATASET_KINDS, DATASET_KIND_SPECS, MOVEMENT_FLOWS, type DatasetColumn } from '@/lib/audit-datasets/kinds';
-import { HEADER_TEXT_MAX, MOVEMENT_TYPES_MAX, type MappedField } from '@/lib/audit-datasets/reading';
+import { HEADER_TEXT_MAX, MOVEMENT_TYPES_MAX, fieldTypeOf, type MappedField } from '@/lib/audit-datasets/reading';
 import { CSV_DELIMITERS, CSV_ENCODINGS } from '@/lib/tabular/csv-text';
 import { TABULAR_LIMITS } from '@/lib/tabular/types';
 import { DAY_FORMATS, parseDay } from '@/lib/tabular/values';
@@ -31,8 +31,9 @@ const MappingSchema = z.partialRecord(
     z.object({ column: z.number().int().min(1).max(TABULAR_LIMITS.maxColumns), header: plainText(HEADER_TEXT_MAX) }).strict(),
 );
 
+const signed = z.enum(['SIGNED', 'POSITIVE']);
 const FlowSchema = z.discriminatedUnion('by', [
-    z.object({ by: z.literal('SIGN'), amounts: z.enum(['SIGNED', 'POSITIVE']) }).strict(),
+    z.object({ by: z.literal('SIGN'), amounts: signed }).strict(),
     z.object({ by: z.literal('COLUMNS') }).strict(),
     z
         .object({
@@ -47,9 +48,12 @@ const readingFields = {
     headerLine: line,
     firstDataLine: line.nullable().default(null),
     lastDataLine: line.nullable().default(null),
-    decimalStyle: z.enum(['comma', 'point']).nullable().default(null),
+    decimalStyles: z.partialRecord(z.enum([...fields.filter((field) => fieldTypeOf(field) === 'numeric'), 'quantityIn', 'quantityOut']), z.enum(['comma', 'point'])).default({}),
     dayFormat: z.enum(DAY_FORMATS).nullable().default(null),
+    daysConfirmed: z.boolean().default(false),
     flow: FlowSchema.nullable().default(null),
+    returnAmounts: signed.default('SIGNED'),
+    totalsAreItems: z.boolean().default(false),
     leaveOutOtherPeriods: z.boolean().default(false),
 };
 
@@ -96,5 +100,5 @@ export const StoredReadingSchema = z
 export const StoredMappingSchema = MappingSchema;
 
 /** What a saved mapping remembers of the reading: what is true of the next file with these headers too. */
-export const SavedReadingSchema = z.object({ decimalStyle: readingFields.decimalStyle, dayFormat: readingFields.dayFormat, flow: readingFields.flow }).strict();
+export const SavedReadingSchema = z.object({ decimalStyles: readingFields.decimalStyles, dayFormat: readingFields.dayFormat, flow: readingFields.flow, returnAmounts: readingFields.returnAmounts }).strict();
 export type SavedReading = z.infer<typeof SavedReadingSchema>;

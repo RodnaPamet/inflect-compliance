@@ -14,12 +14,14 @@ import type { PrismaTx } from '@/lib/db-context';
 import { assertTenantKey, getProviderByName, type StorageProviderType } from '@/lib/storage';
 import { isDownloadAllowed } from '@/lib/storage/av-scan';
 import { isAuditReadOnly } from '@/lib/audit-lifecycle';
-import { openTabular, TABULAR_LIMITS, TabularRefusal, type TabularFile, type TabularRows } from '@/lib/tabular';
+import { openTabular, TABULAR_LIMITS, TabularRefusal, type TabularFile, type TabularRow, type TabularRows } from '@/lib/tabular';
 import { csvRows } from '@/lib/tabular/csv';
 import { DATASET_MAX_ROWS, DATASET_XLSX_MAX_BYTES, DATASET_XLSX_SHARED_TEXT_MAX_BYTES } from '@/lib/audit-datasets/limits';
+import { headersAgainst } from '@/lib/audit-datasets/header-suggestions';
 import { columnNoOf, lineReader } from '@/lib/audit-datasets/read-line';
-import { headerText, type DatasetDeclaration, type MappedColumn } from '@/lib/audit-datasets/reading';
+import { headerText, mappedOf, type DatasetDeclaration, type MappedColumn, type MappedField } from '@/lib/audit-datasets/reading';
 import type { DatasetWarning } from '@/lib/audit-datasets/refusals';
+import { isDayAbove12, isSlashed } from '@/lib/audit-datasets/sample-reading';
 import type { CanonicalLine } from '../repositories/AuditDatasetRepository';
 import type { RequestContext } from '../types';
 import { SourceFailed, SourceRefused, type DatasetSource, type RefusedLine } from './audit-dataset-loader';
@@ -54,6 +56,9 @@ export class DatasetFileSource implements DatasetSource {
     private leftOut = { ABOVE: 0, BELOW: 0, PERIOD: 0 };
     private hidden = 0;
     private rounded: Record<string, number> = {};
+    private days = new Map<MappedField, { own: number; texts: number; above12: boolean }>();
+    readonly onSealed?: DatasetSource['onSealed'];
+    readonly noLongerAllowed?: DatasetSource['noLongerAllowed'];
     /** The file's headers, once a pass has read them. */
     headers: string[] = [];
 
@@ -61,13 +66,17 @@ export class DatasetFileSource implements DatasetSource {
         private readonly file: StoredClientFile,
         private readonly declaration: DatasetDeclaration,
         private readonly sheetName: string | null,
-        readonly onSealed?: DatasetSource['onSealed'],
-    ) {}
+        atTheSeal: Pick<DatasetSource, 'onSealed' | 'noLongerAllowed'> = {},
+    ) {
+        this.onSealed = atTheSeal.onSealed;
+        this.noLongerAllowed = atTheSeal.noLongerAllowed;
+    }
 
     async *lines(): AsyncGenerator<CanonicalLine | RefusedLine> {
         this.leftOut = { ABOVE: 0, BELOW: 0, PERIOD: 0 };
         this.hidden = 0;
         this.rounded = {};
+        this.days = new Map(mappedOf(this.declaration.mapping, 'date').map((field) => [field, { own: 0, texts: 0, above12: false }]));
         const read = lineReader(this.declaration);
         let header = true;
         try {
@@ -88,15 +97,40 @@ export class DatasetFileSource implements DatasetSource {
                     continue;
                 }
                 for (const column of line.rounded) this.rounded[column] = (this.rounded[column] ?? 0) + 1;
+                this.countDays(row);
                 yield { lineNo: row.line, values: line.values };
             }
+            if (this.daysMayBeSwapped()) throw new SourceRefused('DAYS_MAY_BE_SWAPPED');
         } catch (err) {
             throw asOfTheSource(err);
         }
     }
 
+    private countDays({ types, cells }: TabularRow): void {
+        if (!types) return;
+        for (const [field, days] of this.days) {
+            const at = this.declaration.mapping[field]!.column - 1;
+            if (types[at] === 'text') days.texts += 1;
+            else if (types[at] === 'day') {
+                days.own += 1;
+                days.above12 ||= isDayAbove12(cells[at]!);
+            }
+        }
+    }
+
+    private daysMayBeSwapped(): boolean {
+        const { dayFormat, daysConfirmed } = this.declaration.reading;
+        return !daysConfirmed && isSlashed(dayFormat) && [...this.days.values()].some(({ own, texts, above12 }) => own > 0 && texts > 0 && !above12);
+    }
+
     seen() {
-        const warnings: DatasetWarning[] = [];
+        const { mapping, currency, vatBasis } = this.declaration;
+        const against = headersAgainst(mapping, { currency, vatBasis });
+        const warnings: DatasetWarning[] = [
+            ...against.currency.map((field) => `HEADER_SAYS_OTHER_CURRENCY:${field}` as const),
+            ...against.vatBasis.map((field) => `HEADER_SAYS_OTHER_VAT:${field}` as const),
+            ...[...this.days].flatMap(([field, { own, texts }]) => (own > 0 && texts > 0 ? [`DAYS_OF_TWO_KINDS:${field}:${own}:${texts}` as const] : [])),
+        ];
         if (this.hidden > 0) warnings.push(`HIDDEN_ROWS:${this.hidden}`);
         if (this.declaration.reading.csv?.encoding.startsWith('windows-')) warnings.push('ENCODING_GUESSED');
         return { leftOutAbove: this.leftOut.ABOVE, leftOutBelow: this.leftOut.BELOW, leftOutOfPeriod: this.leftOut.PERIOD, roundedCells: this.rounded, warnings };

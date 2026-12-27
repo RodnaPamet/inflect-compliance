@@ -15,8 +15,7 @@ import type { DatasetPreview } from '@/app-layer/usecases/audit-dataset-import';
 import { eitherFields, fieldsToMap, requiredFields, type ImportDraft } from '@/lib/audit-datasets/import-draft';
 import type { MappedField } from '@/lib/audit-datasets/reading';
 
-import { WHOLE_CHOICE } from '../../requests/_components/request-types';
-import { useDatasetWords } from '../_components/dataset-ui';
+import { useDatasetWords, wholeChoice } from '../_components/dataset-ui';
 
 const NOT_IN_FILE = '';
 const FLOWS = ['SIGN', 'COLUMNS', 'TYPE'] as const;
@@ -55,6 +54,7 @@ export function ColumnsSection({
         const must = required.includes(field);
         const samples = column === undefined ? [] : (columns[column - 1]?.samples ?? []);
         const options = must ? inFile : [{ value: NOT_IN_FILE, label: t('new.notInFile') }, ...inFile];
+        const chosen = options.find(({ value }) => value === (column === undefined ? NOT_IN_FILE : String(column))) ?? null;
         return (
             <FormField
                 key={field}
@@ -73,7 +73,7 @@ export function ColumnsSection({
                 <Combobox
                     id={`client-data-column-${field}`}
                     options={options}
-                    selected={options.find(({ value }) => value === (column === undefined ? NOT_IN_FILE : String(column))) ?? null}
+                    selected={chosen}
                     setSelected={(option) => option && onColumn(field, option.value === NOT_IN_FILE ? null : Number(option.value))}
                     placeholder={t('new.columnChoose')}
                     searchPlaceholder={t('new.columnSearch')}
@@ -81,7 +81,7 @@ export function ColumnsSection({
                     hideSearch={options.length <= 8}
                     matchTriggerWidth
                     forceDropdown
-                    {...WHOLE_CHOICE}
+                    {...wholeChoice(fieldName(field, kind), chosen?.label as string | undefined)}
                     caret
                 />
             </FormField>
@@ -97,7 +97,7 @@ export function ColumnsSection({
             )}
             {kind === 'STOCK_MOVEMENTS' && (
                 <FormField label={t('new.flow')} required>
-                    <RadioGroup id="client-data-flow" value={draft.flowBy} onValueChange={(by) => onFlowBy(by as ImportDraft['flowBy'])} className="space-y-compact">
+                    <RadioGroup id="client-data-flow" aria-label={t('new.flow')} value={draft.flowBy} onValueChange={(by) => onFlowBy(by as ImportDraft['flowBy'])} className="space-y-compact">
                         {FLOWS.map((by) => (
                             <label key={by} className="flex cursor-pointer items-start gap-compact text-sm" htmlFor={`client-data-flow-${by}`}>
                                 <RadioGroupItem value={by} id={`client-data-flow-${by}`} />

@@ -12,7 +12,7 @@ export function RunningPanel({ dataset }: { dataset: DatasetDetailView }) {
     const loading = dataset.status === 'LOADING';
     const waiting = dataset.status === 'QUEUED';
     return (
-        <section className="space-y-default rounded-lg border border-border-subtle p-4" id="client-data-running" aria-live="polite">
+        <section className="space-y-default rounded-lg border border-border-subtle p-4" id="client-data-running">
             <div className="space-y-tight">
                 <Heading level={3} as="h2">
                     {waiting ? t('detail.waitingTitle') : loading ? t('detail.loadingTitle') : t('detail.checkingTitle')}

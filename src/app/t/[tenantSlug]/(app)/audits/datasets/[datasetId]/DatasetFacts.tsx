@@ -3,7 +3,8 @@
 /** Where the data came from and what was stated about it (Infleqt Audit 6b). */
 import type { ReactNode } from 'react';
 
-import { CopyText } from '@/components/ui/copy-text';
+import { CopyButton } from '@/components/ui/copy-button';
+import { TOUCH_HIT_AREA_CLASS } from '@inflect/ui/components/ui/hit-area';
 import { TextLink } from '@/components/ui/text-link';
 import { Heading } from '@/components/ui/typography';
 import type { DatasetDetailView } from '@/app-layer/usecases/audit-datasets';
@@ -46,9 +47,8 @@ export function DatasetFacts({ tenantSlug, dataset: d }: { tenantSlug: string; d
                     <div className="min-w-0 sm:col-span-2">
                         <dt className="text-xs text-content-muted">{t('detail.hash')}</dt>
                         <dd>
-                            <CopyText value={d.contentHash} className="font-mono text-xs wrap-anywhere">
-                                {d.contentHash}
-                            </CopyText>
+                            <span className="font-mono text-xs wrap-anywhere">{d.contentHash}</span>
+                            <CopyButton value={d.contentHash} size="sm" className={`relative ml-1 align-middle ${TOUCH_HIT_AREA_CLASS}`} />
                             <p className="text-xs text-content-subtle">{t('detail.hashHint')}</p>
                         </dd>
                     </div>

@@ -178,6 +178,7 @@ export type ViewedDataset = Prisma.AuditDatasetGetPayload<{ select: typeof DATAS
 
 /** What the auditor stated of one, for another try at it. */
 export const DATASET_CHOICES_SELECT = {
+    failureCode: true,
     auditId: true,
     sourceItemId: true,
     datasetKind: true,

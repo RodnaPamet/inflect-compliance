@@ -39,6 +39,7 @@ import { WORK_ITEM_FILTER_KEYS } from '@/components/pm/work-items/filter-defs';
 import { parseUrlToFilterState } from '@/components/ui/filter/filter-state';
 import { MODULE_PROPOSAL_ACTION_ENTRIES, type ModuleProposalActionEntry } from '@/lib/agentic/module-proposal-catalogue';
 import { resolveMcpInvocation } from '@/lib/mcp/auth';
+import { toolMounted } from '@/lib/mcp/mount-gated-tools';
 import { MCP_PROPOSE_TOOL_NAMES, moduleOfMcpTool } from '@/lib/mcp/tool-catalogue';
 import { holdsDottedKey } from '@/lib/modules/dotted-key';
 import { PM_AGENT_TOOLS } from '@/lib/modules/pm/agent-tools';
@@ -137,7 +138,8 @@ describeFn('a person asks the assistant about their projects', () => {
         expect((await ask(as('olive'), says(answer))).message).not.toContain('/api/login');
     });
 
-    const OFFERED = (MODULE_PROPOSAL_ACTION_ENTRIES as readonly ModuleProposalActionEntry[]).filter((e) => e.module === 'PM' && e.offered !== false);
+    /** What this build offers: not an action it only reads, nor one behind a skill no model has passed. */
+    const OFFERED = (MODULE_PROPOSAL_ACTION_ENTRIES as readonly ModuleProposalActionEntry[]).filter((e) => e.module === 'PM' && e.offered !== false && toolMounted(e.toolName));
 
     it.each(['OWNER', 'ADMIN', 'MEMBER', 'VIEWER', 'GUEST', null])('with the role %s in the module, is offered what it may propose', async (pmRole) => {
         const ctx = as('mia', pmRole, 'READER');
@@ -146,7 +148,7 @@ describeFn('a person asks the assistant about their projects', () => {
         const set = assistantTools(await resolveMcpInvocation(ctx), { readOnly: false });
 
         const proposes = set.tools.map((t) => t.name).filter((n) => n.includes('propose') || n === 'draft_policy');
-        const may = OFFERED.filter((e) => holdsDottedKey(ctx.appPermissions, e.permissionKey));
+        const may = OFFERED.filter((e) => [e.permissionKey, ...(e.alsoRequires ?? [])].every((key) => holdsDottedKey(ctx.appPermissions, key)));
         expect(proposes.sort()).toEqual(may.map((e) => e.toolName).sort());
         // A reader of the compliance register proposes nothing for it, and the
         // record of the offer says why.
@@ -292,6 +294,20 @@ describeFn('a person asks the assistant about their projects', () => {
         // Six lists that differ, none of them empty: a filter that was dropped would show.
         expect(new Set(seen.map(String)).size).toBe(6);
         expect(seen.every((shown) => shown.length > 0)).toBe(true);
+    });
+
+    it('a list asked for in words reaches the person as its address, with what was left out (7.3)', async () => {
+        const project = await createProject(as('olive'), { teamId, name: 'Orchard', keyPrefix: 'ORC' });
+        const item = await createWorkItem(as('olive'), { projectId: project.id, typeId, title: 'Prune', dueDate: '2020-01-02' });
+        const show = (args: object) => calls('pm_show_list', { leftOut: [], ...args });
+        const said = await ask(as('mia'), show({ project: ['orchard'], due: 'overdue', leftOut: ['written by Olive'] }), says(`One is late: ${item.key}.`));
+        const path = `/pm/work-items?projectId=${project.id}&due=overdue`;
+        expect(said.records).toEqual([{ module: 'PM', items: [{ kind: 'work-item', id: item.id, ref: item.key }], list: path, shown: { path, leftOut: ['written by Olive'], notes: [] } }]);
+        // A second request that was not clear is what the answer is about now.
+        const unclear = await ask(as('mia'), show({ project: ['orchard'] }), show({ project: ['orchid'] }), says('Which project do you mean?'));
+        expect(unclear.records).toBeUndefined();
+        // Another tenant's project of that name is not there to be meant.
+        expect((await ask(as('mia', 'OWNER', 'OWNER', OTHER), show({ project: ['Orchard'] }), says('There is none.'))).records).toBeUndefined();
     });
 
     describe('what somebody wrote gives no orders', () => {

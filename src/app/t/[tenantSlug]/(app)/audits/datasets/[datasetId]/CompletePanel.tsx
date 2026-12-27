@@ -28,10 +28,10 @@ const counts = (cells: unknown): Record<string, number> => (typeof cells === 'ob
 
 /** A warning as a sentence; its field or its number stands after the colon. */
 function warningText({ t, field }: DatasetWords, warning: string, dataset: DatasetDetailView): string {
-    const [code = '', about = ''] = warning.split(':');
+    const [code = '', about = '', own, texts] = warning.split(':');
     if (!t.has(`warning.${code}`)) return t('warning.OTHER');
     const count = code === 'VALUES_ROUNDED' ? Object.values(counts(dataset.roundedCells)).reduce((sum, n) => sum + n, 0) : Number(about) || 0;
-    return t(`warning.${code}`, { count, field: field(about, dataset.datasetKind) });
+    return t(`warning.${code}`, { count, field: field(about, dataset.datasetKind), own: Number(own) || 0, texts: Number(texts) || 0 });
 }
 
 /** Said in figures beside the totals already. */

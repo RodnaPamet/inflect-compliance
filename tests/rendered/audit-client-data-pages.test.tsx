@@ -108,7 +108,7 @@ function dataset(over: Partial<DatasetDetailView> = {}): DatasetDetailView {
 const REFUSALS = {
     groups: [{ code: 'NOT_A_DATE', columnNo: 2, header: 'Дата', count: 2 }, { code: 'ROW_TOO_SHORT', columnNo: null, header: '', count: 1 }, { code: 'MOVEMENT_TYPE_UNKNOWN', columnNo: 3, header: 'Вид', count: 2 }],
     texts: [{ code: 'MOVEMENT_TYPE_UNKNOWN', values: [{ text: 'Мостри', count: 2 }] }],
-    refusals: [{ lineNo: 7, columnNo: 2, header: 'Дата', code: 'NOT_A_DATE', cellText: 'март' }, { lineNo: 9, columnNo: 1, header: 'Код', code: 'NOT_A_DATE', cellText: null }],
+    refusals: [{ lineNo: 7, columnNo: 2, header: 'Дата', code: 'NOT_A_DATE', cellText: 'март' }, { lineNo: 9, columnNo: 1, header: 'Код', code: 'VALUE_MISSING', cellText: null }, { lineNo: 11, columnNo: null, header: null, code: 'ROW_TOO_SHORT', cellText: null }],
     cut: true,
     listedRows: 2,
     refusedRows: 40,
@@ -177,6 +177,11 @@ describe('the choice of a file', () => {
         answers['/audits/datasets/sources?auditId=a-1'] = { sources: [], cut: false };
         render(<ChooseFileClient tenantSlug="acme" initialAuditId="a-1" />);
         expect(screen.getByText(words.choose.emptyDesc)).toBeTruthy();
+        cleanup();
+        answers['/audits/datasets/sources?auditId=a-1'] = { sources: [], cut: false, closed: true };
+        render(<ChooseFileClient tenantSlug="acme" initialAuditId="a-1" />);
+        expect(byId('client-data-choose-closed')?.textContent).toBe(words.list.closed);
+        expect(screen.queryByText(words.choose.emptyDesc)).toBeNull();
     });
 });
 
@@ -205,6 +210,34 @@ describe('one import', () => {
         expect(within(screen.getByTestId('client-data-rows')).getByText('A-1')).toBeTruthy();
         expect(byId('client-data-rows-more')).not.toBeNull();
         expect(byId('client-data-groups')).toBeNull();
+    });
+
+    it('shows its fingerprint as text, not as the face of a button named something else', () => {
+        draw();
+        expect(screen.getByText('b'.repeat(64)).closest('button')).toBeNull();
+    });
+
+    it('reads out each stage from one place, also the end', () => {
+        const view = () => <DatasetDetailClient tenantSlug="acme" datasetId="d-1" />;
+        answers['/audits/datasets/d-1'] = dataset({ status: 'LOADING' });
+        const { rerender } = render(view());
+        const line = byId('client-data-announcement')!;
+        expect([line.getAttribute('role'), line.textContent]).toEqual(['status', words.detail.loadingTitle]);
+        answers['/audits/datasets/d-1'] = dataset();
+        rerender(view());
+        expect(byId('client-data-announcement')).toBe(line);
+        expect(line.textContent).toMatch(/^Imported:/);
+        answers['/audits/datasets/d-1'] = dataset({ status: 'REFUSED', failureCode: 'NO_ROWS' });
+        rerender(view());
+        expect(line.textContent).toBe(words.detail.refusedTitle);
+    });
+
+    it('says what each warning is about', () => {
+        answers['/audits/datasets/d-1'] = dataset({ datasetKind: 'STOCK_LIST', warnings: ['AMOUNT_FAR_FROM_PRICE:2', 'LAST_ROW_IS_THE_SUM:quantity', 'HEADER_SAYS_OTHER_CURRENCY:amount', 'HEADER_SAYS_OTHER_VAT:amount', 'DAYS_OF_TWO_KINDS:lastMovementOn:3:1', 'OUT_ABOVE_ZERO:4', 'IN_BELOW_ZERO:1'] as never });
+        render(<DatasetDetailClient tenantSlug="acme" datasetId="d-1" />);
+        const said = byId('client-data-detail')!.textContent!;
+        for (const part of ['the amount is less than half of the quantity times the price', 'In the last row, “Quantity” is exactly the sum', 'The column name of “Total cost” says another currency', 'contradicts the choice about VAT', '“Last movement” held', 'Most of what went out adds to the stock', 'Most of what came in takes from the stock']) expect(said).toContain(part);
+        expect(said).not.toContain(words.warning.OTHER);
     });
 
     it('that is in says whether it was added up, and asks again only while that may change', () => {
@@ -318,6 +351,8 @@ describe('one import', () => {
         expect(byId('client-data-why')).not.toBeNull();
         expect(byId('client-data-groups')?.textContent).toContain('Мостри');
         expect(within(screen.getByTestId('client-data-refusals')).getByText(words.detail.emptyCell)).toBeTruthy();
+        // Of a row refused whole nothing is quoted, which is not to say that it was empty.
+        expect(within(screen.getByTestId('client-data-refusals')).getByText('—')).toBeTruthy();
         expect(byId('client-data-refusals-cut')).not.toBeNull();
         expect(byId('client-data-refusals-download')?.getAttribute('href')).toBe('/api/t/acme/audits/datasets/d-1/refusals/export');
         expect(byId('client-data-again')?.getAttribute('href')).toBe('/t/acme/audits/datasets/new?item=item-1&from=d-1');
