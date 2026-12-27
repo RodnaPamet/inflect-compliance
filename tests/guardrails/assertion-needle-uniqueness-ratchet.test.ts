@@ -706,7 +706,10 @@ const HIGH_MULTIPLICITY = 5;
 // their reads go through one helper, so its needle has one match. Measured.
 // 1083 -> 1081 on 2026-12-26. The ZIP import's source scans went with the code they
 // read; what they held is asserted by running it. Measured.
-const AMBIGUOUS_NEEDLE_BASELINE = 1081;
+// 1081 -> 1076 on 2026-12-27 (#6855). A dialog and a sheet write their title in
+// one place, `OverlayTitle`, so `modal-primitive`, `responsive-modal-sheet` and
+// `sheet-popover` find `<Dialog.Title` and `<Drawer.Title` there once. Measured.
+const AMBIGUOUS_NEEDLE_BASELINE = 1076;
 
 // 1303 (2026-09-21, #2246 batch 7 merge): +1, and a RISE here is a finding, so
 // here is the finding. It is the measured COST of fixing a prose-satisfied
