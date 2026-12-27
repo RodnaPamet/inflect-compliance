@@ -836,8 +836,8 @@ Closed, no module can ask a model a question. Open, a person who has the assista
 have a module draft a text from its own records, on a click
 ([`docs/module-questions.md`](module-questions.md)). In this release there are two such
 questions: the text of a project's status report, and what a request in the project
-management queue could be accepted with. No model has passed the evaluation of either, so
-opening the switch changes nothing yet: neither button is on its page.
+management queue could be accepted with. A model has passed the evaluation of both, on
+27 December 2026, so opening the switch puts both buttons on their pages.
 
 1. **Each question has passed its evaluation.** One without a passing record in the code
    stays closed, whatever this switch says.
