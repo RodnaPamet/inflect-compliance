@@ -9,7 +9,7 @@
  */
 
 import * as React from 'react';
-import { act, render } from '@testing-library/react';
+import { act, cleanup, render } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 jest.mock('sonner', () => ({
@@ -87,6 +87,7 @@ import { mayDoAuditFieldwork } from '@/lib/audit-fieldwork';
 
 type Role = 'OWNER' | 'ADMIN' | 'EDITOR' | 'READER' | 'AUDITOR';
 
+let edition: string | undefined;
 function tenantCtx(role: Role, membershipRole: Role = role) {
     const canWrite = role !== 'READER' && role !== 'AUDITOR';
     return {
@@ -99,6 +100,7 @@ function tenantCtx(role: Role, membershipRole: Role = role) {
         permissions: { canRead: true, canWrite, canAdmin: false, canAudit: false, canExport: true },
         appPermissions: getPermissionsForRole(role),
         modules: { processCanvas: false },
+        ...(edition ? { edition } : {}),
     };
 }
 
@@ -137,6 +139,7 @@ let frameworksResponse: unknown[];
 let putRefusal: { status: number; body: unknown } | null;
 
 beforeEach(() => {
+    edition = undefined;
     currentSearch = new URLSearchParams();
     detail = freshDetail();
     listResponse = { rows: [LIST_ROW], truncated: false };
@@ -223,4 +226,16 @@ it('no longer links to the retired auditor list', async () => {
     expect(externalAuditorsLink()).not.toBeNull();
     expect(document.getElementById('audits-auditors-manage-link')).toBeNull();
     expect(document.querySelector('a[href="/t/acme/audits/auditors"]')).toBeNull();
+});
+
+it('leads to the client data in an audit firm’s workspace, and in no other', async () => {
+    await renderHub('AUDITOR');
+    await openViewsMenu();
+    expect(document.getElementById('audits-evidence-requests-link')).not.toBeNull();
+    expect(document.getElementById('audits-client-data-link')).toBeNull();
+    cleanup();
+    edition = 'AUDIT';
+    await renderHub('AUDITOR');
+    await openViewsMenu();
+    expect(document.getElementById('audits-client-data-link')).toHaveAttribute('href', '/t/acme/audits/datasets');
 });

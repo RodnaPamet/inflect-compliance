@@ -259,6 +259,28 @@ describe('the request page', () => {
     });
 });
 
+describe('importing a client’s file from its request (6b)', () => {
+    const item = { id: 'i-1', kind: 'FILE', title: 'sales.csv', sizeBytes: 10, safety: 'AVAILABLE', promotedEvidenceId: 'e-1', addedBy: { id: 'client-1', name: 'Clara Client' }, addedAt: '2026-12-02T09:00:00.000Z' };
+    const others = [{ ...item, id: 'i-link', kind: 'LINK', url: 'https://example.com' }, { ...item, id: 'i-late', promotedEvidenceId: null }, { ...item, id: 'i-gone', fileDeletedAt: '2026-12-03T09:00:00.000Z' }];
+    const draw = (mayImportData: boolean, status = 'ACCEPTED') => {
+        request = { ...PLAIN, status, clientItems: [item, ...others], actions: { edit: false, link: false, transitions: [] } };
+        render(<RequestDetailClient tenantSlug="acme" requestId="r-1" mayImportData={mayImportData} />);
+        return [...document.querySelectorAll('[id^="evidence-request-import-"]')].map((el) => el.getAttribute('href'));
+    };
+
+    it('is offered beside each accepted file, in the audit edition, to whoever may', () => {
+        edition = 'AUDIT';
+        expect(draw(true)).toEqual(['/t/acme/audits/datasets/new?item=i-1']);
+        cleanup();
+        expect(draw(false)).toEqual([]);
+        cleanup();
+        expect(draw(true, 'SUBMITTED')).toEqual([]);
+        cleanup();
+        edition = undefined;
+        expect(draw(true)).toEqual([]);
+    });
+});
+
 describe('the form', () => {
     const SECTIONS = ['templates', 'tags', 'release', 'restrictions'];
     const section = (name: string) => screen.queryByTestId(`evidence-request-form-${name}`);
