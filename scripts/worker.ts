@@ -41,6 +41,7 @@ import Redis from 'ioredis';
 
 import { beat } from '../src/app-layer/jobs/worker-heartbeat';
 import { putJobBack } from '../src/app-layer/jobs/put-back';
+import { announceWorkerStopping } from '../src/app-layer/jobs/worker-stopping';
 import { createProcessLogger } from '../src/lib/observability/process-logger';
 import { jobPayloadLogFields } from '../src/lib/observability/job-payload-log';
 import {
@@ -349,6 +350,7 @@ async function bootstrap(): Promise<void> {
                     // without depending on bullmq from the executor side.
                     const result = await executorRegistry.execute(jobName, payload, {
                         updateProgress: (p) => job.updateProgress(p as object | number),
+                        neverRanBefore: job.attemptsStarted <= 1 && job.stalledCounter === 0,
                     });
                     const durationMs = Math.round(performance.now() - startTime);
 
@@ -476,6 +478,10 @@ async function shutdown(signal: string) {
         await pauseInFlightRuns(SHUTDOWN_PAUSE_RUNS_MS).catch((err) => {
             log.warn({ err }, 'shutdown: pausing in-flight agentic runs threw');
         });
+        // Jobs that work for hours stop where they can go on from and go back to
+        // the queue. `close` waits for them, and BullMQ drops a job on its second
+        // kill.
+        announceWorkerStopping();
         await worker?.close();
         // Stop the queue-depth reads before the connection they use goes:
         // shutdownTelemetry() below flushes metrics once more, and that

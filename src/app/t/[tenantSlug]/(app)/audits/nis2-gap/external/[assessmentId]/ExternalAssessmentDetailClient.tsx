@@ -12,8 +12,11 @@
  * The page sends one file per request, so each file has its own progress and
  * its own refusal, and a refused file does not stop the rest of a folder.
  *
+ * A file too large for one request is sent in pieces and handed to the uploads
+ * panel (`@/lib/upload/any-size`).
+ *
  * A ZIP is stored as it is and unpacked in the background (#6294): the
- * Archives section shows each one unpacking, then what it held, with every
+ * Archives section shows how far each one is, then what it held, with every
  * file that was not taken named with its reason. Its documents join the table
  * below as files of their own.
  *
@@ -29,6 +32,7 @@ import { Button } from '@/components/ui/button';
 import { InlineEmptyState } from '@/components/ui/inline-empty-state';
 import { InlineNotice } from '@/components/ui/inline-notice';
 import { MetaStrip } from '@/components/ui/meta-strip';
+import { ProgressBar } from '@/components/ui/progress-bar';
 import { ShadedRow } from '@/components/ui/shaded-row';
 import { Heading } from '@/components/ui/typography';
 import { StatusBadge, type StatusBadgeVariant } from '@/components/ui/status-badge';
@@ -41,15 +45,14 @@ import { extractMutationError } from '@/lib/mutations';
 import { apiErrorMessage } from '@/lib/api-error';
 import { CACHE_KEYS } from '@/lib/swr-keys';
 import { uploadWithProgress, UploadHttpError } from '@/lib/upload/upload-with-progress';
-import { MAX_UPLOAD_FILE_MB } from '@/lib/upload-size';
+import { goesInPieces, sendInPieces } from '@/lib/upload/any-size';
+import { useUploadSaved } from '@/lib/upload/use-upload-saved';
 import { ExternalEvaluationPanel } from './ExternalEvaluationPanel';
 
 type DetailTab = 'evidence' | 'evaluation';
 
 /** The types the server reads into text. The server is the authority. */
 export const EXTERNAL_ASSESSMENT_ACCEPT = '.pdf,.doc,.docx,.txt,.csv,.zip';
-/** Client-side size cap; the server enforces the canonical limit. */
-export const EXTERNAL_ASSESSMENT_MAX_FILE_MB = MAX_UPLOAD_FILE_MB;
 /** How often the page re-reads while a file is still being read. */
 const READING_POLL_MS = 3000;
 
@@ -79,6 +82,9 @@ export interface ExternalAssessmentArchive {
     duplicateCount: number;
     refusedCount: number;
     entries: Array<{ name: string; outcome: 'ADDED' | 'DUPLICATE' | 'REFUSED'; code?: string }>;
+    /** Both absent from a response of a build before archives of any size. */
+    progress?: { done: number; total: number } | null;
+    waitsForRoom?: boolean;
     createdAt: string;
     finishedAt: string | null;
 }
@@ -139,6 +145,8 @@ export function ExternalAssessmentDetailClient({
 
     const path = CACHE_KEYS.audits.nis2ExternalDetail(assessmentId);
     const { data, error, isLoading, mutate } = useTenantSWR<ExternalAssessmentDetail>(path, {
+        // The default would swallow every other ask.
+        dedupingInterval: READING_POLL_MS - 1000,
         // Files are read, and archives unpacked, in the background: keep
         // asking while any is still going.
         refreshInterval: (latest?: ExternalAssessmentDetail) =>
@@ -165,7 +173,12 @@ export function ExternalAssessmentDetailClient({
     );
 
     const onUpload = useCallback<FileUploadHandler>(
-        async (file, { onProgress, signal }) => {
+        async (file, { onProgress, signal, handOver }) => {
+            if (goesInPieces(file)) {
+                const purpose = /\.zip$/i.test(file.name) ? 'NIS2_EXTERNAL_ARCHIVE' : 'NIS2_EXTERNAL_FILE';
+                await sendInPieces(apiUrl('/uploads'), file, { purpose, targetId: assessmentId });
+                return handOver();
+            }
             const form = new FormData();
             form.append('file', file);
             let result: UploadResult;
@@ -188,8 +201,10 @@ export function ExternalAssessmentDetailClient({
             if (archive) toast.info(t('nis2External.archive.queued', { name: archive.originalName }));
             return result;
         },
-        [apiUrl, path, t, reasonText, toast],
+        [apiUrl, assessmentId, path, t, reasonText, toast],
     );
+    // A large file joins the table, and a large ZIP the archives, once it has arrived.
+    useUploadSaved(() => void mutate());
 
     const removeFile = (file: ExternalAssessmentFile) => {
         setHidden((prev) => new Set(prev).add(file.id));
@@ -378,12 +393,12 @@ export function ExternalAssessmentDetailClient({
                             inputId="nis2-external-file-input"
                             data-testid="nis2-external-dropzone"
                             accept={EXTERNAL_ASSESSMENT_ACCEPT}
-                            maxFileSizeMB={EXTERNAL_ASSESSMENT_MAX_FILE_MB}
+                            maxFileSizeMB={null}
                             multiple
                             onUpload={onUpload}
                             onAllSettled={() => void mutate()}
                             title={t('nis2External.dropTitle')}
-                            hint={t('nis2External.dropHint', { mb: EXTERNAL_ASSESSMENT_MAX_FILE_MB })}
+                            hint={t('nis2External.dropHint')}
                         />
                     ) : null}
                     {archives.length > 0 ? (
@@ -456,7 +471,7 @@ function ArchiveList({
                                     {t(`nis2External.archive.status.${a.status}`)}
                                 </StatusBadge>
                             </div>
-                            {a.status !== 'PENDING' ? (
+                            {a.status === 'PENDING' ? <UnpackingProgress archive={a} /> : (
                                 <p className="text-sm text-content-muted">
                                     {t('nis2External.archive.counts', {
                                         added: a.addedCount,
@@ -464,7 +479,7 @@ function ArchiveList({
                                         refused: a.refusedCount,
                                     })}
                                 </p>
-                            ) : null}
+                            )}
                             {a.statusReason ? (
                                 <p className="text-sm text-content-muted">{reasonText(a.statusReason)}</p>
                             ) : null}
@@ -493,5 +508,27 @@ function ArchiveList({
                 })}
             </ul>
         </section>
+    );
+}
+
+/** How many of the archive's files were looked at, once its list of files was read. */
+function UnpackingProgress({ archive: { originalName, progress, waitsForRoom } }: { archive: ExternalAssessmentArchive }) {
+    const t = useTranslations('audits');
+    return (
+        <>
+            {progress ? (
+                <>
+                    <ProgressBar
+                        size="sm"
+                        value={progress.done}
+                        max={progress.total}
+                        variant={waitsForRoom ? 'warning' : 'brand'}
+                        aria-label={t('nis2External.archive.progressOf', { name: originalName })}
+                    />
+                    <p className="text-sm text-content-muted">{t('nis2External.archive.progress', progress)}</p>
+                </>
+            ) : null}
+            {waitsForRoom ? <p className="text-sm text-content-warning">{t('nis2External.archive.waitsForRoom')}</p> : null}
+        </>
     );
 }

@@ -55,6 +55,11 @@ jest.mock('@/lib/tenant-context-provider', () => ({
     useTenantHref: () => (path: string) => `/t/acme${path}`,
     useTenantApiUrl: () => (path: string) => `/api/t/acme${path}`,
 }));
+const sendInPieces = jest.fn();
+jest.mock('@/lib/upload/any-size', () => ({
+    ...jest.requireActual('@/lib/upload/any-size'),
+    sendInPieces: (...args: unknown[]) => sendInPieces(...args),
+}));
 const triggerUndo = jest.fn();
 jest.mock('@/components/ui/hooks', () => ({
     ...jest.requireActual('@/components/ui/hooks'),
@@ -236,8 +241,61 @@ describe('ExternalAssessmentDetailClient', () => {
         expect(failed).toHaveTextContent('No document in the archive could be taken.');
     });
 
+    it('says how far an archive is, and that it waits for room', () => {
+        const waiting = {
+            id: 'z1', originalName: 'client-dump.zip', status: 'PENDING' as const, statusReason: null, entryCount: 0, addedCount: 0,
+            duplicateCount: 0, refusedCount: 0, entries: [], progress: { done: 3, total: 40 }, waitsForRoom: false, createdAt: '2026-12-11T09:00:00.000Z', finishedAt: null,
+        };
+        swr.mockReturnValue({
+            data: { ...detail, archives: [waiting, { ...waiting, id: 'z2', waitsForRoom: true }, { ...waiting, id: 'z3', progress: null }] },
+            error: undefined, isLoading: false, mutate: jest.fn(),
+        });
+        render(<ExternalAssessmentDetailClient tenantSlug="acme" assessmentId="a1" canRun />);
+        const [first, second, third] = ['z1', 'z2', 'z3'].map((id) => screen.getByTestId(`nis2-external-archive-${id}`));
+        expect(first).toHaveTextContent('3 of 40 files looked at');
+        expect(first.querySelector('[role="progressbar"]')).toHaveAttribute('aria-label', 'Unpacking progress for client-dump.zip');
+        expect(first).not.toHaveTextContent('Waiting for free space');
+        expect(second).toHaveTextContent('Waiting for free space on the server.');
+        // Its list of files was not read yet, so no number is made up.
+        expect(third.querySelector('[role="progressbar"]')).toBeNull();
+    });
+
     it('shows no archives section for an assessment without one', () => {
         render(<ExternalAssessmentDetailClient tenantSlug="acme" assessmentId="a1" canRun />);
         expect(screen.queryByTestId('nis2-external-archives')).toBeNull();
+    });
+});
+
+describe('a file too large for one request', () => {
+    const large = (name: string) => {
+        const file = new File(['x'], name);
+        Object.defineProperty(file, 'size', { value: 30 * 1024 * 1024 });
+        return file;
+    };
+    const choose = async (file: File) => {
+        sendInPieces.mockReset().mockResolvedValue(undefined);
+        render(<ExternalAssessmentDetailClient tenantSlug="acme" assessmentId="a1" canRun />);
+        fireEvent.change(document.getElementById('nis2-external-file-input')!, { target: { files: [file] } });
+    };
+
+    it('is handed to the uploads panel for this assessment', async () => {
+        const file = large('report.pdf');
+        await choose(file);
+        expect(await screen.findByText('Sending. See Uploads.')).toBeInTheDocument();
+        expect(sendInPieces).toHaveBeenCalledWith('/api/t/acme/uploads', file, { purpose: 'NIS2_EXTERNAL_FILE', targetId: 'a1' });
+    });
+
+    it('is handed over the same way when it is a ZIP, to be unpacked', async () => {
+        const file = large('Everything.ZIP');
+        await choose(file);
+        expect(await screen.findByText('Sending. See Uploads.')).toBeInTheDocument();
+        expect(sendInPieces).toHaveBeenCalledWith('/api/t/acme/uploads', file, { purpose: 'NIS2_EXTERNAL_ARCHIVE', targetId: 'a1' });
+    });
+
+    it('is promised a place: the text names no size', () => {
+        render(<ExternalAssessmentDetailClient tenantSlug="acme" assessmentId="a1" canRun />);
+        const zone = screen.getByTestId('nis2-external-dropzone');
+        expect(zone).toHaveTextContent('of any size');
+        expect(zone.textContent).not.toMatch(/\d+ ?MB/);
     });
 });

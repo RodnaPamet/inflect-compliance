@@ -20,12 +20,15 @@ import { useHydratedNow } from '@/lib/hooks/use-hydrated-now';
 // the chunk finished compiling). Static imports — the bundle cost is
 // acceptable and the E2E suite becomes deterministic.
 import { UploadEvidenceModal } from './UploadEvidenceModal';
+import { mayPreview } from '@/lib/upload/any-size';
+import { useUploadSaved } from '@/lib/upload/use-upload-saved';
 import { EvidenceDetailSheet } from './EvidenceDetailSheet';
 import { EditEvidenceModal } from './EditEvidenceModal';
 import type { EditEvidenceInitial } from './EditEvidenceModal';
 import { NewEvidenceTextModal } from './NewEvidenceTextModal';
 import { NewEvidenceLinkModal } from './NewEvidenceLinkModal';
 import { EvidenceBulkImportModal } from './EvidenceBulkImportModal';
+import { EvidenceImportNotice } from './EvidenceImports';
 import { RejectReasonModal } from './RejectReasonModal';
 import { Popover } from '@/components/ui/popover';
 import { CloudUpload, Note, Hyperlink, FileZip2 } from '@inflect/ui/components/ui/icons/glyphs';
@@ -206,7 +209,7 @@ interface EvidenceRow {
             code: string | null;
         };
     }>;
-    fileRecord: { id: string; mimeType: string | null; scanStatus?: string | null } | null;
+    fileRecord: { id: string; mimeType: string | null; scanStatus?: string | null; sizeBytes?: number | null } | null;
     /**
      * Tags on the row. FIXED — the row's Edit button now seeds
      * `EditEvidenceModal` with them (see the `tags:` mapping at the edit call
@@ -623,6 +626,7 @@ function EvidencePageInner({ initialEvidence, initialControls, controlsComplete,
     const [showTextModal, setShowTextModal] = useState(false);
     const [showLinkModal, setShowLinkModal] = useState(false);
     const [showBulkImport, setShowBulkImport] = useState(false);
+    const openImports = useCallback(() => setShowBulkImport(true), []);
     // `?create=1` opens the create menu, as it opens the create form on the
     // Risks and Policies lists — the dashboard's "Add Evidence" quick-add
     // lands here. The menu belongs to the create trigger, which renders only
@@ -679,6 +683,13 @@ function EvidencePageInner({ initialEvidence, initialControls, controlsComplete,
         },
         [swrMutate, apiUrl],
     );
+
+    // A large file arrives while the person works on; its row may be new here,
+    // or an open record's own.
+    useUploadSaved(({ recordId }) => {
+        void invalidateEvidence();
+        void invalidateEvidenceRecord(recordId);
+    });
 
     // Optimistically flip `isArchived` on the matching row across every
     // cached list variant, WITHOUT revalidating — so the row reacts
@@ -1979,7 +1990,7 @@ function EvidencePageInner({ initialEvidence, initialControls, controlsComplete,
                                             id="create-evidence-bulk"
                                             onClick={() => {
                                                 setCreateMenuOpen(false);
-                                                setShowBulkImport(true);
+                                                openImports();
                                             }}
                                         >
                                             {tx('list.createBulkImport')}
@@ -2027,6 +2038,10 @@ function EvidencePageInner({ initialEvidence, initialControls, controlsComplete,
                         </>
                     }
                 />
+
+                {canUploadEvidence && (
+                    <EvidenceImportNotice onShow={openImports} onEnded={invalidateEvidence} />
+                )}
 
                 {/* Archived warning */}
                 {retentionFilter === 'archived' && displayEvidence.length > 0 && (
@@ -2088,8 +2103,9 @@ function EvidencePageInner({ initialEvidence, initialControls, controlsComplete,
                         }
                         // A thumbnail loads while the user scrolls; it is a
                         // preview, recorded as one rather than as a download.
+                        // A very large picture is opened by the person instead.
                         previewUrl={(ev) =>
-                            ev.fileRecordId
+                            ev.fileRecordId && mayPreview(ev.fileRecord?.sizeBytes)
                                 ? apiUrl(`/evidence/files/${ev.fileRecordId}/download?purpose=preview`)
                                 : null
                         }

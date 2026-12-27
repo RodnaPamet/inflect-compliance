@@ -88,6 +88,11 @@ async function clientRefusalError(
         case CLIENT_REFUSAL.COLLEAGUES_LOCKED:
             return forbidden('The audit firm decides who this evidence request is sent to.', { reason: refusal });
         case CLIENT_REFUSAL.WRONG_STATUS:
+            if (action === 'LINK') {
+                return new ConflictError('This evidence request takes files and links only while it is open or returned to you.', {
+                    reason: refusal,
+                });
+            }
             return new ConflictError('This evidence request is not in a state that allows that.', { reason: refusal });
         case CLIENT_REFUSAL.AUDIT_READ_ONLY:
             return new ConflictError('This audit is completed or cancelled, so its evidence requests can no longer change.', {

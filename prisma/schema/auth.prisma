@@ -192,6 +192,7 @@ model Tenant {
   evidence                             Evidence[]
   fileRecords                          FileRecord[]
   storedUploads                        StoredUpload[]
+  archiveImports                       ArchiveImport[]
   findings                             Finding[]
   incidents                            Incident[]
   incidentNotifications                IncidentNotification[]
@@ -1761,6 +1762,7 @@ model User {
   vendorDocExtractionsCreated   VendorDocExtraction[]           @relation("VendorDocExtractionCreator")
   uploadedFiles                 FileRecord[]                    @relation("FileUploader")
   storedUploads                 StoredUpload[]                  @relation("StoredUploadUploader")
+  archiveImports                ArchiveImport[]                 @relation("ArchiveImportStarter")
   notifications                 Notification[]
   ownedPolicies                 Policy[]                        @relation("PolicyOwner")
   policyAcknowledgements        PolicyAcknowledgement[]

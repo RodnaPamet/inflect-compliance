@@ -153,7 +153,7 @@ export function EvidenceAddForm({
                                 />
                             </FormField>
                             {mayUpload && (
-                                <FormField label={t('uploadFile')}>
+                                <FormField label={t('uploadFile')} description={t('fileHint')}>
                                     {/* Still a raw <input type="file">: the Input
                                         primitive styles a text-shaped control, and the
                                         `file:*` utilities below target the browser's own

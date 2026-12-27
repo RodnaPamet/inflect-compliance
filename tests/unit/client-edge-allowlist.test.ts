@@ -235,6 +235,11 @@ describe('the real middleware, for a CLIENT in the URL tenant', () => {
             ['POST', '/api/t/acme/client/requests/r-1/colleagues'],
             ['POST', '/api/t/acme/client/notifications/n-1/read'],
             ['POST', '/api/t/acme/client/notification-settings'],
+            ['POST', '/api/t/acme/client/uploads'],
+            ['DELETE', '/api/t/acme/client/uploads/u-1'],
+            ['POST', '/api/t/acme/client/uploads/u-1/parts'],
+            ['PUT', '/api/t/acme/client/uploads/u-1/parts/1'],
+            ['POST', '/api/t/acme/client/uploads/u-1/complete'],
         ];
         // Every template is walked, not a sample of them.
         expect(writes).toHaveLength(CLIENT_WRITE_TEMPLATES.length);
@@ -252,6 +257,10 @@ describe('the real middleware, for a CLIENT in the URL tenant', () => {
             '/api/t/acme/client/requests/r-1/items',
             '/api/t/acme/client/requests//submit',
             '/api/t/acme/client/requests/r-1/r-2/submit',
+            '/api/t/acme/client/uploads/u-1',
+            '/api/t/acme/client/uploads/u-1/complete/x',
+            '/api/t/acme/client/uploads//complete',
+            '/api/t/acme/uploads',
         ]) {
             expect({ p, through: passedThrough(await run('CLIENT', p, 'POST')) }).toEqual({ p, through: false });
         }
@@ -274,7 +283,7 @@ describe('the real middleware, for a CLIENT in the URL tenant', () => {
             }
         }
         expect(handlers.sort()).toEqual(CLIENT_WRITE_TEMPLATES.map((w) => `${w.method} ${w.template}`).sort());
-        expect(handlers.length).toBe(10); // 4Um: an item's description.
+        expect(handlers.length).toBe(15); // Infleqt Audit 5: a file sent in pieces.
     });
 
     it('the template matcher reads one id per star, and never the slug placeholder', () => {
@@ -416,6 +425,8 @@ describe('in an audit firm\'s workspace', () => {
                 'DELETE [requestId]/notes/[noteId]',
                 'POST [requestId]/tags',
                 'POST [requestId]/templates',
+                'POST template-uploads',
+                'PUT template-uploads/[uploadId]/parts/[partNumber]',
                 'PUT [requestId]/bell',
                 'PUT [requestId]/restrictions',
                 'POST [requestId]/related',

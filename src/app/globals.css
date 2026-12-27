@@ -99,6 +99,13 @@ body {
     overflow: hidden;
   }
 }
+/* Below md the uploads panel lies across the bottom of the screen
+   (`UploadsPanel`, which sets the height). The page ends above it, and what
+   is scrolled to or focused is not left behind it. */
+@media screen and (max-width: 767px) {
+  html { scroll-padding-bottom: var(--uploads-panel-height, 0px); }
+  body { padding-bottom: var(--uploads-panel-height, 0px); }
+}
 @media print {
   html, body {
     height: auto !important;

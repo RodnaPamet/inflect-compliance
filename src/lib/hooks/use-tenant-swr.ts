@@ -60,7 +60,7 @@
  */
 'use client';
 
-import { useCallback, useMemo } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import useSWR, { preload, type SWRConfiguration, type SWRResponse } from 'swr';
 import type { ZodSchema } from 'zod';
 
@@ -158,6 +158,13 @@ export function useTenantSWR<T>(
         [schema],
     );
 
+    // SWR asks a function `refreshInterval` only when it mounts, before the
+    // first answer, so "poll while something is going on" never began. Asked
+    // here after every answer, and handed on as the number it gives.
+    const pollFor = typeof swrOverrides.refreshInterval === 'function' ? swrOverrides.refreshInterval : null;
+    const [pollMs, setPollMs] = useState(0);
+    if (pollFor) swrOverrides.refreshInterval = pollMs;
+
     // The override object is consumer-provided; deps follow its
     // identity. Consumers that pass a fresh literal each render accept
     // the cost of re-merging — they almost never matter for SWR (the
@@ -171,7 +178,12 @@ export function useTenantSWR<T>(
     // eslint-disable-next-line react-hooks/exhaustive-deps
     const config = useMemo<SWRConfiguration<T, ApiClientError | Error>>(() => ({ ...DEFAULT_SWR_CONFIG, ...swrOverrides }), [swrOverridesKey, refreshInterval]);
 
-    return useSWR<T, ApiClientError | Error>(key, fetcher, config);
+    const answer = useSWR<T, ApiClientError | Error>(key, fetcher, config);
+    if (pollFor) {
+        const next = pollFor(answer.data);
+        if (next !== pollMs) setPollMs(next);
+    }
+    return answer;
 }
 
 /**

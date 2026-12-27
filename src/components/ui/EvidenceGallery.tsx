@@ -270,11 +270,11 @@ function GalleryCard<T extends EvidenceGalleryRow>({
         null;
     const match = resolveFileTypeIcon(row.fileName, mime, row.type);
     const url = fileUrl(row);
-    const thumbUrl = url === null ? null : (previewUrl?.(row) ?? url);
+    const thumbUrl = url === null || !previewUrl ? url : previewUrl(row);
     // R5-P2 #1 — never auto-fetch a thumbnail/PDF (or offer download) for an
     // infected file; fall through to the file-type icon instead.
     const scanServable = !isScanInfected(row.fileRecord?.scanStatus);
-    const isImage = match.label === 'Image' && url !== null && scanServable;
+    const isImage = match.label === 'Image' && thumbUrl !== null && scanServable;
     const isPdf = match.label === 'PDF' && url !== null && scanServable;
 
     const retention = retentionStatus?.(row) ?? null;

@@ -193,6 +193,14 @@ const UNGATED_DESTRUCTIVE_ROUTES: readonly UngatedRoute[] = [
             'not from the audit.',
     },
     {
+        route: 't/[tenantSlug]/client/uploads/[uploadId]/route.ts',
+        disposition: 'exempt',
+        reason:
+            "Stops the CLIENT's own unfinished upload to an evidence request; anybody else's, and one of another " +
+            'door, is a 404. It destroys no record: an upload that became one can no longer be stopped. The role ' +
+            'holds no permission key, and the route builds getClientCtx.',
+    },
+    {
         route: 't/[tenantSlug]/security/mfa/enroll/passkeys/[passkeyId]/route.ts',
         disposition: 'exempt',
         reason:

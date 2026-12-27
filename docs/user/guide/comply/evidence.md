@@ -83,7 +83,7 @@ The footer holds the edit button and the review buttons that apply.
 
 ### Upload files
 
-Choose **{{ui:evidence.addEvidence}}** › **{{ui:evidence.list.createFileUpload}}**. In the **{{ui:evidence.upload.title}}** form, drop files under **{{ui:evidence.upload.filesLabel}}** or click to browse. It accepts PDF, Word, Excel, CSV, text, JSON, ZIP and image files (JPG, PNG, GIF, WebP), up to 25 MB each. A screenshot is uploaded as an image file; there is no separate screenshot type.
+Choose **{{ui:evidence.addEvidence}}** › **{{ui:evidence.list.createFileUpload}}**. In the **{{ui:evidence.upload.title}}** form, drop files under **{{ui:evidence.upload.filesLabel}}** or click to browse. It accepts PDF, Word, Excel, CSV, text, JSON, ZIP and image files (JPG, PNG, GIF, WebP), of any size. A file larger than 25 MB goes to the **{{ui:uploads.title}}** list; see [Send a large file](#send-a-large-file). A screenshot is uploaded as an image file; there is no separate screenshot type.
 
 The other fields are optional, and all but the title apply to every file: **{{ui:evidence.upload.titleLabel}}** (a single file only; several files are each named after their file), **{{ui:evidence.upload.retainLabel}}** (today or later), **{{ui:evidence.formFields.controlsLabel}}**, **{{ui:evidence.formFields.categoryLabel}}**, **{{ui:evidence.formFields.descriptionLabel}}** and **{{ui:evidence.upload.folderLabel}}**. The three fields every evidence form shares work the same way in each form:
 
@@ -91,7 +91,20 @@ The other fields are optional, and all but the title apply to every file: **{{ui
 - **{{ui:evidence.formFields.categoryLabel}}** offers ten standard categories first: Policy or procedure, Configuration or screenshot, Log or report, Contract or agreement, Audit or assessment, Training record, Approval or sign-off, Certificate or attestation, Ticket or change record, and Other. Then come the categories the workspace's evidence already uses. To use a new one, type it into the search and choose it. Leave the field empty for no category.
 - **{{ui:evidence.formFields.descriptionLabel}}** says what the evidence shows and why it supports its controls, in plain text of up to 2,000 characters.
 
-Click **{{ui:evidence.upload.upload}}**; **{{ui:evidence.upload.stop}}** cancels the uploads still running. Each file becomes its own record, and the form closes once every file has uploaded. When the workspace has SharePoint connected, **{{ui:evidence.upload.importSharePoint}}** picks files from there instead.
+Click **{{ui:evidence.upload.upload}}**; **{{ui:evidence.upload.stop}}** cancels the uploads still running. Each file becomes its own record, and the form closes once every file has uploaded or, for a large one, has started. When the workspace has SharePoint connected, **{{ui:evidence.upload.importSharePoint}}** picks files from there instead.
+
+### Send a large file
+
+A file larger than 25 MB is sent in the background. The **{{ui:uploads.title}}** list opens at the bottom of the page and stays there while you work on other pages. It shows how much has been sent, how fast, and about how long is left.
+
+- **{{ui:uploads.action.pause}}** stops sending, and **{{ui:uploads.action.resume}}** goes on from the same place.
+- If the connection drops, the list reads **{{ui:uploads.phase.waiting}}** You do not have to do anything; **{{ui:uploads.action.tryNow}}** does not wait for the next try.
+- When everything has been sent, the list reads **{{ui:uploads.phase.finishing}}** The evidence appears in the table a little later, and the list then reads **{{ui:uploads.phase.saved}}**. A very large file takes several minutes to finish.
+- **{{ui:uploads.action.cancel}}** stops the upload and deletes what was sent, after asking you.
+
+Keep the page open while the file is being sent. If it was closed or reloaded, open Inflect again in the same browser: the list shows the file and reads **{{ui:uploads.phase.needs-file}}** Click **{{ui:uploads.action.chooseFile}}** and pick the same file. Its name, its size and the time it was last changed must match. Only what is missing is sent. An upload that receives nothing for 48 hours ends, and what was sent is deleted.
+
+You can have at most 3 unfinished uploads at a time. A picture or a PDF larger than 25 MB is not shown in the details panel; download it to open it.
 
 ### Add a text note or a link
 
@@ -102,7 +115,13 @@ When you save any form on this page, markup such as HTML tags is removed from th
 
 ### Import a ZIP file
 
-Choose **{{ui:evidence.list.createBulkImport}}**. In **{{ui:evidence.bulkImport.title}}**, drop one .zip file of up to 25 MB. If you want, choose a **{{ui:evidence.bulkImport.defaultControlLabel}}** and type a **{{ui:evidence.bulkImport.folderLabel}}** for every record it creates. Click **{{ui:evidence.bulkImport.startImport}}**. Inflect unpacks the file in the background, and each PDF, Office, image, CSV or JSON file in it becomes its own record; other files are skipped, and so is a file larger than one evidence file may be. The form shows the progress and, at the end, how many files were extracted, skipped or failed, with the name of each skipped file (up to 50) and why it was skipped.
+Choose **{{ui:evidence.list.createBulkImport}}**. In **{{ui:evidence.bulkImport.title}}**, drop one .zip file, of any size. If you want, choose a **{{ui:evidence.bulkImport.defaultControlLabel}}** and type a **{{ui:evidence.bulkImport.folderLabel}}** for every record it creates. Click **{{ui:evidence.bulkImport.startImport}}**. Each PDF, Office, image, text, CSV or JSON file in the archive becomes its own record; other files are left out. An archive inside the archive is not opened: import it on its own.
+
+An archive larger than 25 MB is first sent in the background, as [Send a large file](#send-a-large-file) describes, and the form closes. When all of it has arrived, its import begins by itself.
+
+Inflect unpacks the archive in the background, so you can close the form and the page. While an import is under way, a line above the table says so; click **{{ui:evidence.bulkImport.show}}** to open the form again. Under **{{ui:evidence.bulkImport.importsHeading}}** it lists all your imports that are not over and the last 20 that ended in the past two days, with how many files are done. Open **2 files left out** under an import to read which ones they were, up to 500 of them, and why.
+
+An archive may hold up to 10,000 files, and up to 1 TB once unpacked. A larger one is refused before anything is added: split it. If there is no free space for its files, the import waits up to a day for it and then stops. You can have ten unfinished imports at a time. An import that stops on its way keeps the files it has already added, and says why it stopped. If you lose your right to upload evidence while it runs, it stops.
 
 ### Edit evidence or replace a file
 
@@ -110,7 +129,7 @@ Click **{{ui:evidence.list.editEvidence}}** on a row, or the pencil in the detai
 
 - Closing the form with unsaved changes asks **{{ui:evidence.edit.discardTitle}}**: **{{ui:evidence.edit.discardConfirmLabel}}** closes it, **{{ui:evidence.edit.discardCancelLabel}}** returns to the form.
 - Empty the **{{ui:evidence.text.contentLabel}}** box to clear a note's text. To clear the evidence's description, empty the **{{ui:evidence.formFields.descriptionLabel}}** box under **{{ui:evidence.formFields.categoryLabel}}**. A link's address cannot be cleared: **{{ui:evidence.edit.linkNeedsUrl}}** appears and the save button is greyed out. Clear the retention date to remove it.
-- For a file, choose a new file under **{{ui:evidence.edit.replaceFileLabel}}**. It uploads at once. If you changed nothing else, the form closes; otherwise it stays open and reads **{{ui:evidence.edit.replacedKeepEditing}}**, so click **{{ui:evidence.edit.save}}** to keep the rest. The record keeps its controls, retention and review history, and the earlier file stays under {{ui:evidence.detail.versionsLabel}}.
+- For a file, choose a new file under **{{ui:evidence.edit.replaceFileLabel}}**. It uploads at once. If you changed nothing else, the form closes; otherwise it stays open and reads **{{ui:evidence.edit.replacedKeepEditing}}**, so click **{{ui:evidence.edit.save}}** to keep the rest. The new file may be of any size; one larger than 25 MB replaces the current file when it has [arrived](#send-a-large-file). The record keeps its controls, retention and review history, and the earlier file stays under {{ui:evidence.detail.versionsLabel}}.
 
 ### Review evidence
 

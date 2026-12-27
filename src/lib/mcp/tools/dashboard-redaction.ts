@@ -124,7 +124,7 @@ export const ACTIVITY_DOMAIN_ENTITIES = {
         'TestPlan', 'TestRun',
     ],
     'evidence.view': [
-        'Evidence', 'EvidenceAssetLink', 'EvidenceControlLink', 'EvidenceReview', 'StoredUpload',
+        'Evidence', 'EvidenceAssetLink', 'EvidenceControlLink', 'EvidenceReview', 'StoredUpload', 'ArchiveImport',
         'EvidenceRiskLink', 'EvidenceTag', 'FileRecord',
         // The entity of a file download recorded by storage key. Nothing writes it
         // any more, and the trail keeps the rows that did.

@@ -5,7 +5,16 @@
  */
 
 /** What a file sent in pieces is for. The CHECK `StoredUpload_purpose_known` holds the same list. */
-export const STORED_UPLOAD_PURPOSES = ['EVIDENCE_FILE', 'EVIDENCE_REPLACEMENT', 'CONTROL_EVIDENCE', 'NIS2_EXTERNAL_FILE'] as const;
+export const STORED_UPLOAD_PURPOSES = [
+    'EVIDENCE_FILE',
+    'EVIDENCE_ARCHIVE',
+    'EVIDENCE_REPLACEMENT',
+    'CONTROL_EVIDENCE',
+    'NIS2_EXTERNAL_FILE',
+    'NIS2_EXTERNAL_ARCHIVE',
+    'CLIENT_REQUEST_FILE',
+    'REQUEST_TEMPLATE_FILE',
+] as const;
 export type StoredUploadPurpose = (typeof STORED_UPLOAD_PURPOSES)[number];
 
 /**
@@ -25,6 +34,8 @@ export const STORED_UPLOAD_FAILURES = [
     'UPLOADER_LEFT',
     'TARGET_GONE',
     'ASSESSMENT_FULL',
+    'REQUEST_FULL',
+    'REQUEST_CLOSED',
     'FILE_TYPE_NOT_ALLOWED',
     'FILE_INFECTED',
     'SIZE_MISMATCH',

@@ -430,7 +430,8 @@
       "uploading": "Uploading…",
       "uploaded": "Uploaded",
       "cancelled": "Cancelled",
-      "failed": "Failed"
+      "failed": "Failed",
+      "handedOver": "Sending. See Uploads."
     },
     "filePicker": {
       "choose": "Choose file",
@@ -3294,7 +3295,8 @@
       "usedByLabel": "Used by",
       "usedBySummary": "{controls} controls · {risks} risks · {assets} assets",
       "tagsLabel": "Tags",
-      "metaDescription": "Description"
+      "metaDescription": "Description",
+      "previewTooLarge": "This file is too large to show here. Download it to open it."
     },
     "edit": {
       "title": "Edit evidence",
@@ -3327,7 +3329,7 @@
       "controlsSearchPlaceholder": "Search controls…",
       "controlsEmpty": "No controls match",
       "replaceFileLabel": "Replace file",
-      "replaceFileDesc": "Upload a new file to replace the current one.",
+      "replaceFileDesc": "Upload a new file to replace the current one. Any size: large files can be paused and resumed.",
       "replacing": "Replacing…",
       "replaceFailed": "Failed to replace file",
       "replacedKeepEditing": "File replaced. Your other changes are not saved yet.",
@@ -3336,14 +3338,15 @@
       "tagsPlaceholder": "soc2, access-control, q3",
       "discardTitle": "Discard changes?",
       "discardConfirmLabel": "Discard changes",
-      "discardCancelLabel": "Keep editing"
+      "discardCancelLabel": "Keep editing",
+      "replaceSending": "The new file is on its way. Its progress is in Uploads, at the bottom of the page."
     },
     "upload": {
       "title": "Upload evidence",
       "descriptionModal": "Drag and drop one or more files — PDF, Office, CSV, image, JSON, or ZIP. Each file becomes its own evidence record.",
       "descriptionHeader": "Drag and drop one or more files (or click to browse). Files share the metadata you set below.",
       "filesLabel": "Files",
-      "dropHint": "PDF, Office, CSV, image, JSON, or ZIP — up to {mb} MB per file",
+      "dropHint": "PDF, Office, CSV, image, JSON, or ZIP. Any size: large files can be paused and resumed.",
       "or": "or",
       "importSharePoint": "Import from SharePoint",
       "titleLabel": "Title",
@@ -3383,37 +3386,51 @@
     },
     "bulkImport": {
       "title": "Bulk import evidence",
-      "descriptionModal": "Upload a ZIP of evidence files to extract into individual evidence records.",
-      "descriptionHeader": "Drop a .zip and the worker will extract each supported file into its own evidence record.",
+      "descriptionModal": "Upload a ZIP of evidence files. Each file in it becomes an evidence record of its own.",
+      "descriptionHeader": "Each file in the ZIP becomes an evidence record of its own.",
       "dropTitle": "Drop a .zip",
-      "dropHint": "Up to {mb} MB per archive. PDF / Office / image / CSV / JSON entries are extracted; other entries are skipped.",
-      "statusLine": "Status: {state}",
+      "dropHint": "Any size: a large archive can be paused and resumed. PDF, Office, image, text, CSV and JSON files are imported; other files are left out.",
+      "importsHeading": "Your imports",
+      "olderNotListed": "Only the 20 imports that ended last are listed.",
       "states": {
-        "queued": "Queued",
-        "running": "Running",
-        "paused": "Paused",
+        "waiting": "Queued",
+        "active": "Running",
         "completed": "Completed",
         "failed": "Failed"
       },
-      "progressLine": "{extracted} extracted · {skipped} skipped · {errored} errored · {total} total entries",
-      "extracted": "Extracted: {count}",
-      "skipped": "Skipped: {count}",
-      "skippedFile": "{path}: {reason}",
-      "skipReasons": {
-        "fileTooLarge": "larger than one evidence file may be",
-        "extensionNotAllowed": "this type of file is not imported",
-        "unsafePath": "its name or folder path is not allowed",
-        "compressionRatio": "compressed far more than an ordinary file, so it was not unpacked",
+      "reading": "Reading the archive's list of files…",
+      "progressLine": "{done} of {total} files · {imported} imported · {leftOut} left out",
+      "progressOf": "Import progress for {name}",
+      "waitsForRoom": "Waiting for free space on the server. The import goes on by itself, and stops if there is none for a day.",
+      "imported": "{count, plural, one {# file imported} other {# files imported}}",
+      "leftOut": "{count, plural, one {# file left out} other {# files left out}}",
+      "leftOutLoading": "Reading the list…",
+      "leftOutFailed": "The list could not be read. Close it and open it again.",
+      "leftOutFirst": "The first {shown} of {count} are listed.",
+      "leftOutFile": "{path}: {reason}",
+      "leftOutReasons": {
+        "unsafe-path": "its name or folder path is not allowed",
+        "not-a-file": "it is a link, not a file",
+        "encrypted": "it is locked with a password",
+        "unknown-compression": "it is compressed in a way that cannot be opened here",
+        "zip-bomb-ratio": "compressed far more than an ordinary file, so it was not unpacked",
+        "nested-archive": "an archive inside the archive; import it on its own",
+        "extension-not-allowed": "this type of file is not imported",
+        "empty": "the file is empty",
+        "duplicate-name": "the archive holds another file with the same name in the same folder, and the last one was taken",
+        "damaged": "the file is damaged in the archive",
+        "infected": "it was found to contain malware before",
+        "not-saved": "it could not be saved; import it again",
+        "no-room-in-target": "the record it was for is full",
         "other": "not imported"
       },
-      "errored": "Errored: {count}",
-      "firstError": "First error: {error}",
-      "jobFailed": "Job failed",
-      "pollFailed": "Lost contact with the import job — its status couldn't be updated. It may still be running; reopen this dialog or check the evidence list.",
-      "pollFailedSession": "Your session expired, so the import status stopped updating. The import itself is unaffected — sign in again to see where it got to.",
+      "listFailed": "The state of your imports could not be read. The imports themselves are not affected.",
+      "tryAgain": "Try again",
+      "underWay": "{count, plural, one {# ZIP import is under way.} other {# ZIP imports are under way.}}",
+      "show": "Show",
+      "endedDone": "{name}: {imported}.",
+      "endedFailed": "{name}: {reason}",
       "close": "Close",
-      "cancel": "Cancel",
-      "importRunning": "Import running…",
       "uploading": "Uploading…",
       "startImport": "Start import",
       "bulkImportFailed": "Bulk import failed",
@@ -3421,7 +3438,8 @@
       "defaultControlDesc": "Link every imported item to this control.",
       "defaultControlPlaceholder": "Select control…",
       "folderLabel": "Folder",
-      "folderPlaceholder": "e.g. Q3 audit"
+      "folderPlaceholder": "e.g. Q3 audit",
+      "cancel": "Cancel"
     },
     "filters": {
       "type": "Type",
@@ -5519,7 +5537,7 @@
       "detailAbout": "Drop in every NIS2 document the client gave you: policies, procedures, registers, reports — one by one or as a ZIP. Each file is stored with this assessment and read in the background. A file that cannot be read says why.",
       "metaRead": "Read",
       "dropTitle": "Drop the client's NIS2 evidence here",
-      "dropHint": "PDF, Word, text or CSV, or a ZIP of them — up to {mb} MB per file. Select a whole folder's files at once, or drop it as one ZIP.",
+      "dropHint": "PDF, Word, text or CSV, of any size: large files can be paused and resumed. Select a whole folder's files at once, or drop it as one ZIP.",
       "readingCount": "{count, plural, one {# file is being read…} other {# files are being read…}}",
       "filesEmptyTitle": "No evidence yet",
       "filesEmptyDesc": "Drop the client's documents above.",
@@ -5552,6 +5570,7 @@
         "FILE_INFECTED": "This file was found to contain malware before, so it is not accepted.",
         "EMPTY_FILE": "The file is empty.",
         "ASSESSMENT_FULL": "The assessment already holds the most files it can.",
+        "TOO_MANY_WAITING": "You already have ten ZIP archives that wait to be unpacked. Upload it when some of them are done.",
         "STORE_FAILED": "The file could not be stored. Try again.",
         "ENQUEUE_FAILED": "The file was stored but could not be queued to be read. Read it again.",
         "EMPTY_DOCUMENT": "No text was found in the file. A scanned document needs to be text-searchable.",
@@ -5584,6 +5603,13 @@
         "ARCHIVE_OVER_LIMIT": "The archive is larger than 100 MB, so it was not unpacked. Split it into several archives.",
         "ARCHIVE_TOO_LARGE": "The archive unpacks to more than 500 MB. Split it into several archives.",
         "SIZE_CLAIM_FALSE": "A file in the archive was larger than the archive said, so unpacking stopped there. Files taken before it are kept.",
+        "NOT_A_FILE": "It is a link or something else that is not a file, so it was not unpacked.",
+        "ENCRYPTED": "It is locked with a password. Upload it without one.",
+        "UNKNOWN_COMPRESSION": "It is compressed in a way that cannot be opened here. Make the archive again as an ordinary ZIP, or upload the file on its own.",
+        "DUPLICATE_NAME": "The archive holds another file with the same name in the same folder. The last one was taken.",
+        "UNPACKS_TOO_LARGE": "The archive unpacks to more than 1 TB. Split it into several archives.",
+        "ARCHIVE_UNSAFE": "The archive gives false information about its own files, as harmful archives do, so unpacking stopped. Files taken before that are kept.",
+        "NO_SPACE": "There is not enough free space on the server to unpack the archive. Files taken before that are kept. Ask your administrator.",
         "NO_USABLE_ENTRY": "No document in the archive could be taken."
       },
       "tabEvidence": "Evidence",
@@ -5599,7 +5625,10 @@
         "refusedList": "{count, plural, one {# file not taken} other {# files not taken}}",
         "unpackingCount": "{count, plural, one {# archive is being unpacked…} other {# archives are being unpacked…}}",
         "queued": "{name} is being unpacked. Its documents appear below as they are taken.",
-        "entryDuplicate": "already in the assessment"
+        "entryDuplicate": "already in the assessment",
+        "progress": "{done} of {total} files looked at",
+        "progressOf": "Unpacking progress for {name}",
+        "waitsForRoom": "Waiting for free space on the server. Unpacking goes on by itself, and stops if there is none for a day."
       }
     },
     "nis2Evaluation": {
@@ -18301,7 +18330,8 @@
       "uploading": "Uploading...",
       "linking": "Linking...",
       "uploadingAria": "Uploading evidence file",
-      "addTrigger": "Evidence"
+      "addTrigger": "Evidence",
+      "fileHint": "Any size. Large files can be paused and resumed."
     },
     "evidenceUpload": {
       "files": "Files",
@@ -18313,7 +18343,8 @@
       "failedLink": "Failed to link evidence",
       "downloadTitle": "Download {name}",
       "openTitle": "Open {name}",
-      "linkUrlLabel": "Link URL"
+      "linkUrlLabel": "Link URL",
+      "hint": "PDF, Office, CSV, image, JSON, or ZIP. Any size: large files can be paused and resumed."
     },
     "attachedEvidence": {
       "removed": "Evidence removed",
@@ -23456,6 +23487,7 @@
       "ai_guard": "AI guard",
       "ai_system": "AI system",
       "ai_system_requirement_link": "AI system requirement link",
+      "archive_import": "Archive import",
       "asset": "Asset",
       "asset_key_sequence": "Asset key sequence",
       "asset_risk_link": "Asset risk link",
@@ -26367,9 +26399,8 @@
       "saveFailed": "Your choice could not be saved. Try again.",
       "close": "Close"
     },
-    "uploadLimits": "Up to {size}. Accepted: {types}.",
+    "uploadLimits": "Any size. Large files can be paused and resumed. Accepted: {types}.",
     "uploadRefused": {
-      "tooLarge": "This file is larger than {size}, the most one upload can be. Choose a smaller file, or split it into parts.",
       "wrongType": "This kind of file cannot be uploaded. Accepted: {types}.",
       "infected": "This file was found to be unsafe before, so it was not kept. Please choose another file."
     },
@@ -26448,12 +26479,13 @@
     "removed": "{name} removed",
     "removeFailed": "The template could not be removed.",
     "fileLabel": "Template file",
+    "fileHint": "Any size. Large files can be paused and resumed.",
+    "sendingLarge": "A large template is still being sent. The client sees it once it is saved, so keep this tab open until then.",
     "choose": "Choose a file",
     "attach": "Attach",
     "attachFailed": "The template could not be attached.",
     "full": "A request holds at most {max} templates.",
     "refused": {
-      "TOO_LARGE": "This file is larger than an upload may be.",
       "WRONG_TYPE": "This kind of file cannot be attached.",
       "INFECTED": "This file was found to be unsafe before, so it was not kept."
     },
@@ -48036,5 +48068,58 @@
     "tooLarge": "This list is larger than one export holds, so nothing was exported. Choose an audit or a status to make it shorter.",
     "nothing": "No request is on the list as it is filtered.",
     "failed": "The export could not be made. Try again."
+  },
+  "uploads": {
+    "title": "Uploads",
+    "percent": "{percent}%",
+    "collapse": "Hide the list of uploads",
+    "expand": "Show the list of uploads",
+    "sentOf": "{sent} of {size}",
+    "progressOf": "Upload progress for {name}",
+    "actionOn": "{action}: {name}",
+    "announce": "{name}: {words}",
+    "pace": "{speed}/s, {left}",
+    "left": {
+      "moment": "less than a minute left",
+      "minutes": "about {count, plural, one {# minute} other {# minutes}} left",
+      "hours": "about {hours} h {minutes} min left"
+    },
+    "phase": {
+      "sending": "Sending",
+      "waiting": "Interrupted. It tries again by itself.",
+      "paused": "Paused",
+      "needs-file": "Not finished. Choose the same file to go on.",
+      "elsewhere": "Being sent in another tab.",
+      "finishing": "Finishing. The whole file has arrived, so you can close this page.",
+      "saved": "Saved",
+      "failed": "The file was not saved."
+    },
+    "notLoaded": "The page could not start sending the file. Check your connection, reload the page and send the file again.",
+    "duplicate": "This file was already there, so it was not added again.",
+    "archiveArrived": "The whole archive has arrived and is being unpacked. The page you sent it from shows how far it is.",
+    "problem": {
+      "SIGNED_OUT": "You have been signed out. Sign in again in another tab, then press Resume.",
+      "STORE_BLOCKED": "This network does not let the page reach the file storage. Try another network, then press Resume. Files up to {mb} MB do not need it.",
+      "STORE_REFUSES": "The file storage does not take the file at the moment. Press Resume to try again.",
+      "FILE_UNREADABLE": "The file can no longer be read. It was moved, changed or deleted. Choose it again.",
+      "OTHER_FILE": "That is not the same file. Its name, its size and the time it was last changed must match.",
+      "GONE": "This upload has ended. Send the file again.",
+      "REFUSED": "The server did not accept the file."
+    },
+    "action": {
+      "pause": "Pause",
+      "resume": "Resume",
+      "tryNow": "Try now",
+      "chooseFile": "Choose file",
+      "cancel": "Cancel",
+      "dismiss": "Dismiss"
+    },
+    "discard": {
+      "title": "Discard this upload?",
+      "body": "What has been sent of {name} is deleted.",
+      "confirm": "Discard upload",
+      "keep": "Keep it",
+      "failed": "The upload could not be cancelled. Try again."
+    }
   }
 }

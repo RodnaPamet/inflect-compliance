@@ -18,6 +18,7 @@ import { uploadEvidenceFile } from '../../../usecases/evidence';
 import { assertMayChangeEvidenceControlLinks } from '../../../usecases/evidence-control-links';
 import { ValidationError } from '@/lib/errors/types';
 import { edgeLogger } from '@/lib/observability/edge-logger';
+import { FILE_MAX_SIZE_BYTES } from '@/lib/storage';
 import { MAX_IN_MEMORY_BYTES } from '@/lib/storage/in-memory-limit';
 import { assertHoldsRecordKind } from '@/lib/server/module-policy-surface.server';
 import { getSharePointClient } from './service';
@@ -221,7 +222,7 @@ async function downloadAndStore(
     const item = await client.getItem(sel.driveId, sel.itemId);
     const name = sel.name ?? item.name ?? 'sharepoint-file';
     const mimeType = item.file?.mimeType ?? 'application/octet-stream';
-    const ab = await client.downloadItemContent(sel.driveId, sel.itemId, MAX_IN_MEMORY_BYTES);
+    const ab = await client.downloadItemContent(sel.driveId, sel.itemId, Math.min(FILE_MAX_SIZE_BYTES, MAX_IN_MEMORY_BYTES));
     const file = new File([ab], name, { type: mimeType });
 
     const evidence = await uploadEvidenceFile(ctx, file, {

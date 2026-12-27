@@ -652,47 +652,13 @@ export interface AutomationEventDispatchPayload {
 }
 
 /**
- * Bulk-import evidence from a tenant-scoped staged ZIP archive.
- *
- * The HTTP layer stages the upload to storage (domain
- * `evidence-import-staging`) and enqueues this job; the worker
- * extracts, validates each entry against the safety bounds, and
- * funnels accepted entries through the canonical
- * `uploadEvidenceFile` usecase so business rules (MIME allowlist,
- * size cap, dedup, audit trail) stay identical to the single-file
- * upload path.
- *
- * Payload is JSON-serialisable per the JobPayloadMap rule — no Date
- * objects, no Buffers, no functions. The actual ZIP bytes live in
- * storage at `stagingPathKey`; the worker streams them back.
+ * evidence-import: unpack one ZIP into evidence, a file at a time. The payload
+ * names the import and nothing else: the job reads the archive, who started it
+ * and what every file is given from the import's row when it runs.
  */
 export interface EvidenceImportPayload {
-    /** Tenant whose evidence will be enriched. Required for isolation. */
     tenantId: string;
-    /** User who uploaded the bundle — used for actor attribution + perm gate. */
-    initiatedByUserId: string;
-    /**
-     * The API key the upload request was made with, when it was made with one
-     * (#4369). The worker re-reads the key and runs with its authority AND the
-     * initiator's, refusing when the key is revoked, expired, gone or another
-     * tenant's. Absent for a session request, and on every payload queued
-     * before this member existed: both run with the initiator's authority.
-     */
-    apiKeyId?: string;
-    /** Storage key of the staged ZIP (under `evidence-import-staging`). */
-    stagingPathKey: string;
-    /** Storage `FileRecord.id` of the staging upload, deleted on success. */
-    stagingFileRecordId: string;
-    /** Optional control to attach every extracted evidence to. */
-    controlId?: string | null;
-    /** Optional retention date applied to every extracted evidence. */
-    retentionUntilIso?: string | null;
-    /** Optional category tag applied to every extracted evidence. */
-    category?: string | null;
-    /** Optional folder label applied to every extracted evidence. */
-    folder?: string | null;
-    /** Optional log-correlation id from the upstream HTTP request. */
-    requestId?: string;
+    importId: string;
 }
 
 /**
@@ -1280,7 +1246,6 @@ export interface Nis2ExternalEvaluatePayload {
 export interface Nis2ExternalUnpackPayload {
     tenantId: string;
     archiveId: string;
-    requestId?: string;
 }
 
 /** audit-dataset-import: import one client file into an audit. Ids only: what it reads is on the dataset's row. */
@@ -1966,14 +1931,11 @@ export const JOB_DEFAULTS: Record<JobName, {
         removeOnFail: 500,
     },
     'nis2-external-unpack': {
-        // ONE attempt. Every way an unpacking can end is written on the
-        // archive's row with its reason, and an entry already taken would be
-        // found again as a duplicate by a retry, reporting the archive wrongly.
-        // Uploading the archive again is the person's decision.
-        attempts: 1,
-        backoff: { type: 'fixed', delay: 1000 },
-        removeOnComplete: 100,
-        removeOnFail: 500,
+        // The same engine as `evidence-import`, and the same reasons.
+        attempts: 8,
+        backoff: { type: 'exponential', delay: 10_000 },
+        removeOnComplete: true,
+        removeOnFail: true,
     },
     'knowledge-index': {
         // RETRIED, because a retry can only finish what an attempt started:
@@ -3003,16 +2965,13 @@ export const JOB_DEFAULTS: Record<JobName, {
         removeOnFail: 500,
     },
     'evidence-import': {
-        // No auto-retry: an import that hits a safety-bound (zip-bomb,
-        // path-traversal, oversize) is a hard reject — auto-retrying
-        // would just hammer the same archive against the same checks.
-        // Transient failures (storage flakes) leave the staged ZIP
-        // intact for the operator to re-enqueue manually after
-        // investigating.
-        attempts: 1,
-        backoff: { type: 'fixed', delay: 0 },
-        removeOnComplete: 200,
-        removeOnFail: 1000,
+        // As `stored-upload-finish`: every step can be repeated, what a retry
+        // cannot change is recorded on the import, and a kept job would block
+        // the next ask, because its id is the import's.
+        attempts: 8,
+        backoff: { type: 'exponential', delay: 10_000 },
+        removeOnComplete: true,
+        removeOnFail: true,
     },
     'control-test-scheduler': {
         // Tick is a pure read-then-claim — DB optimistic-lock guards

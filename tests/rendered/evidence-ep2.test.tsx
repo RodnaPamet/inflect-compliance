@@ -180,6 +180,17 @@ describe('EP-2 — <EvidenceDetailSheet>', () => {
         ).toBeInTheDocument();
     });
 
+    it.each([['a.png', 'image/png'], ['a.pdf', 'application/pdf']])('does not load %s by itself above 25 MB, and says to download it', (originalName, mimeType) => {
+        renderSheet(imageEvidence({
+            fileName: originalName,
+            fileRecord: { scanStatus: 'CLEAN', id: 'fr_1', originalName, mimeType, sizeBytes: 25 * 1024 * 1024 + 1, sha256: SHA, retentionUntil: null },
+        }));
+        expect(screen.queryByTestId('evidence-sheet-preview-image')).toBeNull();
+        expect(screen.queryByTestId('evidence-sheet-preview-pdf')).toBeNull();
+        expect(screen.getByTestId('evidence-sheet-preview-fallback')).toHaveTextContent(/too large to show here|previewTooLarge/);
+        expect(document.getElementById('evidence-sheet-download-btn')).not.toBeNull();
+    });
+
     it('renders a PDF embed for PDF evidence', () => {
         renderSheet(
             imageEvidence({
