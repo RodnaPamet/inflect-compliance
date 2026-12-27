@@ -174,7 +174,7 @@ describe("a type's review steps", () => {
         fireEvent.click(within(dialog).getByRole('button', { name: 'Save step' }));
         expect(await within(dialog).findByRole('alert')).toHaveTextContent('Name at least one reviewer or recipient list.');
         expect(calls.some((c) => c.method === 'PUT')).toBe(false);
-        fireEvent.click(within(dialog).getByRole('combobox', { name: 'No member named' }));
+        fireEvent.click(within(dialog).getByRole('combobox', { name: 'Reviewers' }));
         fireEvent.click(await screen.findByRole('option', { name: 'Cy Reviewer' }));
         fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
         fireEvent.click(within(dialog).getByRole('button', { name: 'Save step' }));
@@ -190,7 +190,7 @@ describe("a type's review steps", () => {
         expect(await screen.findByText('Old board (archived list, not copied)')).toBeInTheDocument();
         fireEvent.click(screen.getByRole('button', { name: 'Edit the review step Peer review' }));
         const dialog = await screen.findByRole('dialog', { name: 'Edit review step' });
-        fireEvent.click(within(dialog).getByRole('combobox', { name: 'No recipient list' }));
+        fireEvent.click(within(dialog).getByRole('combobox', { name: 'Recipient lists' }));
         fireEvent.click(await screen.findByRole('option', { name: 'Legal team' }));
         fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
         expect(await axe(baseElement, { rules: { region: { enabled: false }, 'empty-table-header': { enabled: false } } })).toHaveNoViolations();
