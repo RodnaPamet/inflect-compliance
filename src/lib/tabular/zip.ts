@@ -14,7 +14,7 @@
  */
 import type { FileHandle } from 'node:fs/promises';
 import { pipeline, Readable } from 'node:stream';
-import { crc32, createInflateRaw } from 'node:zlib';
+import { constants, crc32, createInflateRaw } from 'node:zlib';
 
 import { PIECE_BYTES } from './bytes';
 import { TabularRefusal, type TabularLimits } from './types';
@@ -190,7 +190,7 @@ export class ZipFile {
 
         let size = 0;
         let crc = 0;
-        for await (const piece of entry.method === 0 ? this.packedBytes(start, entry.packed) : this.inflated(start, entry.packed)) {
+        for await (const piece of entry.method === 0 ? this.packedBytes(start, entry.packed) : this.inflated(start, entry.packed, entry.unpacked)) {
             size += piece.length;
             if (size > entry.unpacked) throw new TabularRefusal('TABULAR_ARCHIVE_BOMB', { limit: Math.min(entry.unpacked, this.limits.maxInflatedBytes) });
             crc = crc32(piece, crc);
@@ -203,9 +203,10 @@ export class ZipFile {
         for (let at = 0; at < length; at += PIECE_BYTES) yield await readExactly(this.file, start + at, Math.min(PIECE_BYTES, length - at));
     }
 
-    private async *inflated(start: number, length: number): AsyncGenerator<Buffer> {
+    private async *inflated(start: number, length: number, unpacked: number): AsyncGenerator<Buffer> {
         const packed = Readable.from(this.packedBytes(start, length), { objectMode: false });
-        const inflate = createInflateRaw({ chunkSize: PIECE_BYTES });
+        // The output buffer is taken whole at the start: no larger than what the part says it holds, and at least what zlib accepts.
+        const inflate = createInflateRaw({ chunkSize: Math.min(PIECE_BYTES, Math.max(constants.Z_MIN_CHUNK, unpacked)) });
         // An error on either side reaches the loop below through `inflate`.
         pipeline(packed, inflate, () => {});
         try {
