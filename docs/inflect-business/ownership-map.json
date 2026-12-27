@@ -522,6 +522,7 @@
     "sharepoint-subscription-renew": {"owner": "GRC"},
     "sla-monitor": {"owner": "PLATFORM"},
     "audit-dataset-import": {"owner": "AUDIT", "note": "Imports one client file into an audit; it asks the edition again when it runs."},
+    "audit-dataset-summarise": {"owner": "AUDIT", "note": "Adds up one imported client file by item and by month."},
     "audit-dataset-sweep": {"owner": "AUDIT", "note": "Asks again for lost imports of client files and clears what ended ones left."},
     "stored-upload-finish": {"owner": "GRC", "note": "Turns a file received in pieces into its evidence or assessment record."},
     "subflow-dispatch": {"owner": "PLATFORM"},

@@ -9,6 +9,8 @@
  *     complete dataset, not of a completed audit.
  *   - A deleted dataset keeps its own row (name, days, counts, totals, hash, who
  *     deleted it). Its lines go at once, and count until they are gone.
+ *   - The lines of a COMPLETED audit's dataset may be removed by hand (6d). It
+ *     stays complete, its summaries stay, and a read of its lines says when they went.
  *
  * Audit edition only (roadmap rule 3).
  */
@@ -20,9 +22,9 @@ import { logger } from '@/lib/observability/logger';
 import { NOT_IN_EDITION } from '@/lib/edition/edition';
 import { readTenantEdition } from '@/lib/edition/tenant-edition';
 import { DATASET_KIND_SPECS, isDatasetKind, type DatasetKind } from '@/lib/audit-datasets/kinds';
-import { DATASET_LINES_PAGE, DATASET_LIST_PAGE } from '@/lib/audit-datasets/limits';
+import { DATASET_LINES_PAGE, DATASET_LIST_PAGE, DATASET_SUMMARY_TRIES } from '@/lib/audit-datasets/limits';
 import { splitPlace } from '@/lib/audit-datasets/refusals';
-import { assertCanReadDatasets, assertCanRemoveDatasets, assertCanRemoveThisDataset, mayImportDatasets, mayRemoveDataset } from '../policies/audit-dataset.policies';
+import { assertCanReadDatasets, assertCanRemoveDatasets, assertCanRemoveLines, assertCanRemoveThisDataset, mayImportDatasets, mayRemoveDataset, mayRemoveLines } from '../policies/audit-dataset.policies';
 import { AuditDatasetRepository, type ViewedDataset } from '../repositories/AuditDatasetRepository';
 import { AuditRepository } from '../repositories/AuditRepository';
 import { clearDatasetLines } from '../services/audit-dataset-cleanup';
@@ -79,6 +81,11 @@ export interface DatasetView {
     endedAt: string | null;
     deletedAt: string | null;
     deletedBy: { id: string; name: string | null } | null;
+    /** Its lines were removed after its audit was completed; its figures stay. */
+    linesRemovedAt: string | null;
+    linesRemovedBy: { id: string; name: string | null } | null;
+    /** By item and by month, for the later work. Null until the import is complete. */
+    summary: { status: string; failureCode: string | null; at: string | null; triedAgain: boolean } | null;
 }
 
 async function assertInEdition(ctx: RequestContext): Promise<void> {
@@ -91,7 +98,7 @@ const iso = (at: Date | null) => at && at.toISOString();
 const isoDay = (day: Date | null) => day && day.toISOString().slice(0, 10);
 
 async function toViews(db: PrismaTx, rows: readonly ViewedDataset[]): Promise<DatasetView[]> {
-    const ids = [...new Set(rows.flatMap((r) => [r.createdByUserId, ...(r.deletedByUserId ? [r.deletedByUserId] : [])]))];
+    const ids = [...new Set(rows.flatMap((r) => [r.createdByUserId, r.deletedByUserId, r.linesRemovedByUserId]).filter((id) => id !== null))];
     const users = ids.length ? await db.user.findMany({ where: { id: { in: ids } }, select: { id: true, name: true }, take: ids.length }) : [];
     const names = new Map(users.map((u) => [u.id, u.name]));
     const person = (id: string) => ({ id, name: names.get(id) ?? null });
@@ -99,7 +106,8 @@ async function toViews(db: PrismaTx, rows: readonly ViewedDataset[]): Promise<Da
         const {
             sourceFileName, sourceFileBytes, sourceFileSha256, sourceFileKind, sheetName,
             quantityTotal, amountTotal, costAmountTotal, valueTotal, costValueTotal,
-            failureCode: storedFailure, createdByUserId, deletedByUserId, rowsClearedAt: _rowsClearedAt, ...rest
+            failureCode: storedFailure, createdByUserId, deletedByUserId, rowsClearedAt: _rowsClearedAt,
+            linesRemovedByUserId, summaryStatus, summaryFailure, summarisedAt, summaryTries, ...rest
         } = row;
         const failure = storedFailure === null ? null : splitPlace(storedFailure);
         const text = (total: { toFixed(): string } | null) => total && total.toFixed();
@@ -120,6 +128,9 @@ async function toViews(db: PrismaTx, rows: readonly ViewedDataset[]): Promise<Da
             endedAt: iso(rest.endedAt),
             deletedAt: iso(rest.deletedAt),
             deletedBy: deletedByUserId ? person(deletedByUserId) : null,
+            linesRemovedAt: iso(rest.linesRemovedAt),
+            linesRemovedBy: linesRemovedByUserId ? person(linesRemovedByUserId) : null,
+            summary: summaryStatus === null ? null : { status: summaryStatus, failureCode: summaryFailure, at: iso(summarisedAt), triedAgain: summaryStatus === 'FAILED' && summaryTries < DATASET_SUMMARY_TRIES },
         };
     });
 }
@@ -155,6 +166,8 @@ export interface DatasetDetailView extends DatasetView {
         readRefusals: boolean;
         /** Delete it, or remove the attempt. */
         remove: boolean;
+        /** Remove its lines and keep its summaries. */
+        removeLines: boolean;
     };
 }
 
@@ -172,6 +185,7 @@ export async function getAuditDataset(ctx: RequestContext, datasetId: string): P
                 import: mayImportDatasets(ctx) && !isAuditReadOnly(place.audit.status),
                 readRefusals: mayImportDatasets(ctx),
                 remove: mayRemoveDataset(ctx, dataset, place.audit.status),
+                removeLines: mayRemoveLines(ctx, dataset, place.audit.status),
             },
         };
     });
@@ -199,6 +213,9 @@ export async function listAuditDatasetLines(ctx: RequestContext, datasetId: stri
         const dataset = await readDataset(db, ctx, datasetId);
         if (dataset.status !== 'COMPLETE') {
             throw new ConflictError('This client data was not imported completely, so its lines cannot be read.', { reason: 'DATASET_NOT_COMPLETE' });
+        }
+        if (dataset.linesRemovedAt !== null) {
+            throw new ConflictError('The rows of this client data were removed after its audit was completed.', { reason: 'DATASET_LINES_REMOVED', removedAt: dataset.linesRemovedAt.toISOString() });
         }
         const found = await AuditDatasetRepository.linesAfter(db, ctx, { id: dataset.id, kind: dataset.datasetKind }, query.after, DATASET_LINES_PAGE + 1);
         const page = found.slice(0, DATASET_LINES_PAGE);
@@ -257,6 +274,42 @@ export async function deleteAuditDataset(ctx: RequestContext, datasetId: string)
         return found;
     });
     return { deleted: true, linesCleared: await clearNow(ctx, dataset) };
+}
+
+/**
+ * Remove the lines of a completed audit's dataset and keep everything else of it:
+ * its totals, its hash and its summaries. They cannot be read from the commit on,
+ * and stop counting towards the workspace when they are gone.
+ */
+export async function removeAuditDatasetLines(ctx: RequestContext, datasetId: string): Promise<{ removed: true; linesCleared: boolean }> {
+    await assertCanRemoveDatasets(ctx, datasetId);
+    await assertInEdition(ctx);
+    const dataset = await runInTenantContext(ctx, async (db) => {
+        const found = await readDataset(db, ctx, datasetId);
+        // The audit cannot be reopened while this decides.
+        const audit = await AuditRepository.lockStatus(db, ctx, found.auditId);
+        if (!audit) throw notFound('Client data not found');
+        await assertCanRemoveLines(ctx, found, audit.status);
+        if (!(await AuditDatasetRepository.markLinesRemoved(db, ctx, datasetId))) {
+            throw new ConflictError('This client data has just changed. Reload the page.', { reason: 'DATASET_CHANGED' });
+        }
+        await logEvent(db, ctx, {
+            action: 'AUDIT_DATASET_LINES_REMOVED',
+            entityType: 'AuditDataset',
+            entityId: datasetId,
+            detailsJson: {
+                category: 'custom',
+                event: 'dataset_lines_removed',
+                auditId: found.auditId,
+                datasetKind: found.datasetKind,
+                rowsStored: found.rowsStored,
+                contentHash: found.contentHash,
+                summaryStatus: found.summaryStatus,
+            },
+        });
+        return found;
+    });
+    return { removed: true, linesCleared: await clearNow(ctx, dataset) };
 }
 
 /** The deletion is committed, so a failure here is logged and told, never thrown. */

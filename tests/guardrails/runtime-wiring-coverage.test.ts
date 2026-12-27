@@ -209,6 +209,8 @@ const ON_DEMAND_JOBS: Readonly<Record<string, string>> = {
     'audit-dataset-import': 'dispatched by askToImport (services/audit-dataset-sweep.ts) once an auditor starts the '
         + 'import of a client file (usecases/audit-dataset-import.ts), and by the ten-minute audit-dataset-sweep for '
         + 'one whose job was lost.',
+    'audit-dataset-summarise': 'dispatched by askToSummarise (services/audit-dataset-summary.ts) once an import completes '
+        + '(services/audit-dataset-run.ts), and by the ten-minute audit-dataset-sweep for a complete dataset with no summaries.',
     'stored-upload-finish': 'dispatched by askToFinish (services/stored-upload-store.ts) once every piece of a '
         + 'file has arrived, when its page looks at one left unfinished, and by the daily data-lifecycle sweep.',
     'nis2-external-unpack': 'dispatched by addNis2ExternalAssessmentFiles '

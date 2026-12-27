@@ -3147,8 +3147,35 @@ executorRegistry.register('audit-dataset-import', async (payload) => {
     return r.status === 'WAITING' ? { ...result, putBackMs: r.waitMs } : result;
 });
 
-// audit-dataset-sweep (Infleqt Audit 6b): imports whose job was lost are asked
-// for again, and what ended imports left is cleared.
+// audit-dataset-summarise (Infleqt Audit 6d): one imported dataset added up by
+// item and by month. On demand, in the imports' own turn. How it ended is on the
+// dataset's row; the sweep asks again for one that failed, three runs in all.
+executorRegistry.register('audit-dataset-summarise', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { runAuditDatasetSummariseJob } = await import('./audit-dataset-summarise');
+    const forwarded: NamesEveryField<JobPayload<'audit-dataset-summarise'>> = {
+        tenantId: payload.tenantId,
+        datasetId: payload.datasetId,
+    };
+    const r = await runAuditDatasetSummariseJob(forwarded);
+    const made = r.status === 'READY' || r.status === 'PARTIAL';
+    const result = makeResult(
+        'audit-dataset-summarise',
+        startedAt,
+        startMs,
+        1,
+        made ? 1 : 0,
+        made || r.status === 'FAILED' ? 0 : 1,
+        { ...r, status: r.status },
+        r.status === 'FAILED' ? { status: 'ERROR', errorMessage: `audit-dataset-summarise: ${r.code}`, noRetry: true } : undefined,
+    );
+    return r.status === 'WAITING' ? { ...result, putBackMs: r.waitMs } : result;
+});
+
+// audit-dataset-sweep (Infleqt Audit 6b): imports whose job was lost, and
+// summaries that were not made, are asked for again, and what ended imports left
+// is cleared.
 executorRegistry.register('audit-dataset-sweep', async (payload) => {
     const startedAt = new Date().toISOString();
     const startMs = performance.now();
