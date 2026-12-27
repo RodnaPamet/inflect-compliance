@@ -34,3 +34,5 @@ in `docs/deployment.md` and `docs/disaster-recovery.md`; this note keeps why.
   need the owner to create it in GCP before anybody was told anything.
 - **The table-data check compares names, not row counts.** `pg_restore -l` lists a
   data entry for an empty table that was dumped, so an empty table is not a failure.
+- **A failed `up -d` is recorded, not fatal.** It is the likeliest real failure, and
+  ending the run there hid every other failed part and never asked the containers.

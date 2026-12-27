@@ -744,8 +744,10 @@ and not asked. It then asks Docker about `worker`, `a2a-grpc` and `collab`,
 which no origin answers for, for up to five minutes: each is healthy, still
 starting (not known at that point, look again with `VM check` `containers`), or
 fails the run by name with its restart count. The last lines name every part
-that failed (containers and origins, host config, Caddyfile) before the one
-exit, and a rollback is advised only when a container or an origin is unwell.
+that failed (`docker compose up -d` itself, containers and origins, host config,
+Caddyfile) and every host or container it could not judge, before the one exit.
+A rollback is advised only when `up -d` failed or a container or an origin is
+unwell. A connection to the VM that stays dropped stops the run at once instead.
 It uses
 `/api/readyz` rather than `/api/livez` deliberately: `livez` is
 dependency-free and stays green straight through a Redis or database outage,
@@ -981,7 +983,8 @@ places the file and runs `caddy reload`, which recreates no container and keeps
 the listeners and the certificates, so the Caddyfile alone needs no service
 window. It then fetches every hostname over public HTTPS, each up to six times
 ten seconds apart, so that a hostname the push adds can get its certificate. A
-reload that fails, or a hostname that does not answer, puts the backup back and
+file that did not land whole, a reload that fails, a hostname that does not
+answer, or a list of hostnames that cannot be read puts the backup back and
 reloads again, and the log says `restored` or `RESTORE FAILED`. Nothing is pushed
 when the backup is not a copy of the live file.
 
@@ -997,7 +1000,8 @@ the reason. **`audit.infleqt.io` is on it** (2026-12-27). While the VM's resolve
 answers that a listed host has no address record at all, the preflight says the
 host is left unchecked, and the apply goes through without asking it. The entry
 excuses nothing else. Once the host has an address it is checked like any other,
-and a lookup that fails for another reason does not count as "no record".
+the preflight refuses a record that names another machine, and a lookup that
+fails for another reason does not count as "no record".
 
 When the record exists, run `caddy-preflight` and then `caddy-apply`. No pull
 request is needed first: the reload makes Caddy ask for the certificate again,

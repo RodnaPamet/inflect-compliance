@@ -521,7 +521,8 @@ first_sha() { awk '!found && length($1) == 64 && $1 ~ /^[0-9a-f]+$/ { print $1; 
 # /api/readyz (not /api/livez): livez is dependency-free and stays green
 # through a Redis or DB outage, which is exactly the failure a deploy causes.
 # A function because both the apply and the rollback end with it. Sets
-# HEALTH_FAILED (the origins that did not answer 200) and adds to UNCHECKED.
+# HEALTH_FAILED (the origins that did not answer 200) and adds to UNCHECKED,
+# or takes out a host it did ask.
 UNCHECKED=""
 health_verify() {
     local origin host code
@@ -534,6 +535,8 @@ health_verify() {
             unchecked "$host"
             continue
         fi
+        # Its record can appear between caddy_apply's lookup and this one.
+        UNCHECKED="$(for waiting in $UNCHECKED; do [ "$waiting" = "$host" ] || printf ' %s' "$waiting"; done)"
         code=""
         for _ in 1 2 3 4 5 6 7 8; do
             # curl prints 000 itself when nothing answered; `|| true` because
@@ -593,7 +596,9 @@ unchecked() { case " $UNCHECKED " in *" $1 "*) ;; *) UNCHECKED="${UNCHECKED} $1"
 #
 # Says which hosts the push will leave unchecked, and refuses a hostname the
 # push ADDS that no client could reach: caddy_apply would find it not answering
-# and put the whole file back, after the write.
+# and put the whole file back, after the write. A LISTED host's new record is
+# compared with the VM too, also when the live file already has the host: any
+# machine that answers would pass caddy_apply's check.
 dns_preflight() {
     local host state added why vm_ip="" address refused=0
     for host in $1; do
@@ -613,11 +618,10 @@ dns_preflight() {
                 ;;
             ADDRESS*)
                 [ -z "$why" ] || log "    ${host} has a DNS record now and is checked like any other: take it out of DNS_PENDING"
-                [ "$added" = 1 ] || continue
                 [ -n "$vm_ip" ] || vm_ip="$(ssh_vm "curl -s --max-time 5 -H 'Metadata-Flavor: Google' 'http://metadata.google.internal/computeMetadata/v1/instance/network-interfaces/0/access-configs/0/external-ip' || true" | grep -oE '^[0-9]+(\.[0-9]+){3}$')" || vm_ip="unreadable"
                 for address in ${state#ADDRESS}; do
                     [ "$address" != "$vm_ip" ] || continue
-                    err "${host} is new and its DNS record names ${address}, not this VM (${vm_ip})."
+                    err "the DNS record of ${host} names ${address}, not this VM (${vm_ip})."
                     refused=1
                 done
                 ;;
@@ -641,7 +645,7 @@ dns_preflight() {
 # run 51335424309), and health_verify asks the web origins only. These three
 # have a healthcheck and no origin, so docker is asked, for up to five minutes:
 # `worker` can stay in its start period that long. Still starting at the end is
-# NOT YET KNOWN, not a failure. Sets SERVICES_FAILED.
+# NOT YET KNOWN, not a failure. Sets SERVICES_FAILED and SERVICES_STARTING.
 CHECKED_SERVICES="worker a2a-grpc collab"
 
 # `<service> <status> <health> <restarts>` per expected service.
@@ -656,6 +660,7 @@ services_read() {
 services_verify() {
     local defined service expected="" first="" now="" look status health restarts was
     SERVICES_FAILED=""
+    SERVICES_STARTING=""
     # A restored older file may not define all three. Service names only.
     defined="$(ssh_vm "sudo grep -oE '^  (${CHECKED_SERVICES// /|}):' '${REMOTE_COMPOSE}' || true" | tr -d ' :\r' | tr '\n' ' ')" || defined=""
     for service in $CHECKED_SERVICES; do
@@ -678,7 +683,8 @@ services_verify() {
             log "  OK   ${service}: running, healthy, ${restarts} restart(s)"
             continue
         elif [ "$status" = running ] && [ "$health" = starting ] && [ "$restarts" = "${was:-$restarts}" ]; then
-            warn "  ${service}: running and still starting. NOT YET KNOWN: look again with the VM check 'containers'"
+            warn "  ${service}: running and still starting. NOT YET KNOWN"
+            SERVICES_STARTING="${SERVICES_STARTING} ${service}"
             continue
         else
             err "  FAIL ${service}: ${status}, ${health}, ${restarts} restart(s), ${was:-unknown} at the first look"
@@ -687,12 +693,24 @@ services_verify() {
     done
 }
 
-# What health_verify and services_verify found wrong, in words. Fails when
-# either found something.
+# `up -d` that fails is recorded, not fatal: the containers it did not reach are
+# what the checks after it are for. (A connection that stays dropped still stops
+# the run, in deploy/lib/iap.sh.)
+UP_FAILED=0
+compose_up() {
+    log "docker compose up -d"
+    ssh_vm "cd '${REMOTE_DIR}' && sudo docker compose ${ENV_ARGS} -f '${COMPOSE_BASENAME}' up -d 2>&1" 2>&1 | show compose || UP_FAILED=1
+}
+
+# What compose_up, health_verify and services_verify found wrong, in words.
+# Fails when any found something. What nobody could tell is said either way.
 report_unhealthy() {
+    [ -z "$UNCHECKED" ] || log "NOT checked, waiting for a DNS record:${UNCHECKED}"
+    [ -z "$SERVICES_STARTING" ] || warn "NOT YET KNOWN, still starting:${SERVICES_STARTING}. Run the VM check 'containers'"
+    [ "$UP_FAILED" = 0 ] || err "docker compose up -d: FAILED. Its message is above."
     [ -z "$HEALTH_FAILED" ] || err "no 200 from /api/readyz on:${HEALTH_FAILED}"
     [ -z "$SERVICES_FAILED" ] || err "not running healthy:${SERVICES_FAILED}. Read its log: sudo docker logs --tail 100 inflect-<service>-1"
-    [ -z "${HEALTH_FAILED}${SERVICES_FAILED}" ]
+    [ -z "${HEALTH_FAILED}${SERVICES_FAILED}" ] && [ "$UP_FAILED" = 0 ]
 }
 
 # ── The pipelock overlay's env file: present, or refuse ──────────────────
@@ -1078,13 +1096,13 @@ CADDY_OUTCOME="Caddy was not reloaded: it serves what it served before this run.
 # caddy_restore <backup> <the hash the live file had before the push>
 #
 # Put the previous file back, reload, and say whether BOTH happened: a restore
-# that fails leaves the new file serving. It relays a count only, because the
+# that fails leaves what the push wrote, perhaps only part of it. It relays a count only, because the
 # previous live file is one this repository has never seen.
 caddy_restore() {
     local got rc=0
     if [ -z "$2" ]; then
-        err "  RESTORE FAILED: there was no earlier file to put back. The new file is still in place."
-        CADDY_OUTCOME="THE RESTORE FAILED: there was no earlier file, and the new one is still in place."
+        err "  RESTORE FAILED: there was no earlier file to put back. What the push wrote is still in place."
+        CADDY_OUTCOME="THE RESTORE FAILED: there was no earlier file, and what the push wrote is still in place."
         return 0
     fi
     ssh_vm "sudo cp -a '$1' '${CADDY_REMOTE}' && ${CADDY_RELOAD}" 2>&1 | show none || rc=$?
@@ -1096,19 +1114,20 @@ caddy_restore() {
         err "  RESTORE FAILED: the previous file is back, but caddy did not reload it and may still serve the new one."
         CADDY_OUTCOME="THE RESTORE FAILED: the previous file is back, but caddy did not reload it."
     else
-        err "  RESTORE FAILED: the new file is still in place. The previous one should be $1."
-        CADDY_OUTCOME="THE RESTORE FAILED: the new file is still in place. The previous one should be $1."
+        err "  RESTORE FAILED: what the push wrote is still in place. The previous one should be $1."
+        CADDY_OUTCOME="THE RESTORE FAILED: what the push wrote is still in place. The previous one should be $1."
     fi
 }
 
 # Push the Caddyfile and RELOAD, then prove every hostname still answers.
 #
-# Rolls back on a failed reload and on a hostname that stops responding. A
-# reload that fails leaves the previous config running — Caddy does not accept a
-# bad one — but the FILE would then disagree with what is being served, which is
-# drift created by the tool whose job is to prevent it.
+# Rolls back on a file that did not land whole, a failed reload and a hostname
+# that stops responding, or cannot be asked. A reload that fails leaves the
+# previous config running — Caddy does not accept a bad one — but the FILE would
+# then disagree with what is being served, which is drift created by the tool
+# whose job is to prevent it.
 caddy_apply() {
-    local staged backup before rc host code bad
+    local staged backup before rc hosts host code bad
     staged="/tmp/Caddyfile.new.${TS}"
     backup="${CADDY_REMOTE}.bak.${TS}"
 
@@ -1127,7 +1146,12 @@ caddy_apply() {
     # `/tmp/caddy/Caddyfile.new` for this nested path, and /tmp/caddy does not
     # exist — the mechanical blocker the UNRECONCILED entry named.
     scp_vm "$CADDY_LOCAL" "${staged}"
-    place_staged "${staged}" "${CADDY_REMOTE}" "$(sha256sum "$CADDY_LOCAL" | first_sha)" || return 1
+    if ! place_staged "${staged}" "${CADDY_REMOTE}" "$(sha256sum "$CADDY_LOCAL" | first_sha)"; then
+        # A partly written file takes every site down at Caddy's next start.
+        err "  restoring ${backup} and reloading again."
+        caddy_restore "$backup" "$before"
+        return 1
+    fi
 
     log "reloading caddy (keeps listeners and issued certificates)"
     rc=0
@@ -1149,8 +1173,15 @@ caddy_apply() {
     # answer 200, 302, 401 and 405 depending on what they front, and pinning a
     # code would make this fail on a healthy endpoint. A connection failure
     # gives curl's 000, which is what this is looking for.
+    hosts="$(ssh_vm "sudo docker exec '${CADDY_CONTAINER}' sh -c \"caddy adapt --config '${CADDY_CONFIG_IN_CONTAINER}' --adapter caddyfile 2>/dev/null | grep -oE '\\\"[a-z0-9.-]+\\\\.(bg|io)\\\"' | tr -d '\\\"' | sort -u\"" | tr -d '\r')" || hosts=""
+    if [ -z "$hosts" ]; then
+        err "the hostnames the new file serves could not be read, so none could be asked."
+        err "  restoring ${backup} and reloading again."
+        caddy_restore "$backup" "$before"
+        return 1
+    fi
     bad=""
-    for host in $(ssh_vm "sudo docker exec '${CADDY_CONTAINER}' sh -c \"caddy adapt --config '${CADDY_CONFIG_IN_CONTAINER}' --adapter caddyfile 2>/dev/null | grep -oE '\\\"[a-z0-9.-]+\\\\.(bg|io)\\\"' | tr -d '\\\"' | sort -u\"" | tr -d '\r'); do
+    for host in $hosts; do
         if dns_waiting "$host"; then
             log "    ${host} waits for its DNS record: NOT checked"
             unchecked "$host"
@@ -1530,12 +1561,11 @@ if [ "${ROLLBACK:-0}" = "1" ]; then
     fi
     log "restoring $(basename "$BACKUP") → ${COMPOSE_BASENAME}"
     ssh_vm "sudo cp -a '${BACKUP}' '${REMOTE_COMPOSE}' && sudo chown root:root '${REMOTE_COMPOSE}'"
-    log "docker compose up -d"
-    ssh_vm "cd '${REMOTE_DIR}' && sudo docker compose ${ENV_ARGS} -f '${COMPOSE_BASENAME}' up -d 2>&1" 2>&1 | show compose
+    compose_up
     health_verify
     services_verify
     if ! report_unhealthy; then
-        err "restored, but the checks above FAILED. The backup is still on the VM."
+        err "restored, but what is named above FAILED. The backup is still on the VM."
         exit 1
     fi
     log "rolled back to $(basename "$BACKUP"). The VM now drifts from the repo until a"
@@ -1819,9 +1849,7 @@ ssh_vm "sudo sh -c '
   done
 '"
 
-log "docker compose up -d"
-ssh_vm "cd '${REMOTE_DIR}' && sudo docker compose ${ENV_ARGS} -f '${COMPOSE_BASENAME}' up -d 2>&1" 2>&1 | show compose
-
+compose_up
 health_verify
 services_verify
 
@@ -1860,7 +1888,6 @@ if [ "$CADDY_FAILED" = "1" ]; then
 else
     log "Caddyfile: applied"
 fi
-[ -z "$UNCHECKED" ] || log "NOT checked, waiting for a DNS record:${UNCHECKED}"
 
 [ "$FAILED" = "0" ] || exit 1
 

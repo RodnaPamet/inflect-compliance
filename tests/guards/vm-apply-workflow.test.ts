@@ -631,7 +631,8 @@ describe('the scripts it runs print shape, never content', () => {
 
     it('apply.sh relays every VM compose command through show', () => {
         const relayed = executable(APPLY_SH).filter((l) => /\bssh_vm\b/.test(l) && /docker compose/.test(l));
-        expect(relayed.length).toBeGreaterThanOrEqual(5);
+        // Two `config`, one dry run, and the one `up -d` the apply and the rollback share.
+        expect(relayed.length).toBeGreaterThanOrEqual(4);
         expect(relayed.filter((l) => !/\| show compose\b/.test(l))).toEqual([]);
     });
 

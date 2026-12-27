@@ -58,6 +58,14 @@ type Opts = {
     /** `cp` of a file onto this path silently does nothing, or fails. */
     backupLost?: boolean;
     restoreCopyFails?: boolean;
+    /** The move onto the live Caddyfile writes 200 bytes and fails, as on a full disk. */
+    pushCutShort?: boolean;
+    /** Caddy cannot list the hostnames of the file it has just loaded. */
+    hostsUnreadable?: boolean;
+    /** Hosts that answer only once a reload that Caddy ACTED on found their record. */
+    needCertificate?: string[];
+    /** `docker compose up -d` fails, as on an unhealthy dependency. */
+    upFails?: boolean;
     /** Per service, what docker says at each look; the last one repeats. */
     services?: Record<string, string[]>;
     defines?: string[];
@@ -71,10 +79,12 @@ function fakeVm(o: Opts = {}) {
     fs.symlinkSync(at('vm/caddy'), at('container/etc/caddy'));
     fs.writeFileSync(at('home/.ssh/google_compute_engine'), '');
     fs.writeFileSync(at('vm/caddy/Caddyfile'), o.live ?? withoutHost(AUDIT));
+    fs.writeFileSync(at('loaded'), o.live ?? withoutHost(AUDIT));
     const compose = `services:\n${(o.defines ?? ['app', 'worker', 'a2a-grpc', 'collab']).map((n) => `  ${n}:\n    image: x\n`).join('')}`;
     fs.writeFileSync(at('vm/docker-compose.prod.yml'), `# live\n${compose}`);
     fs.writeFileSync(at('vm/docker-compose.prod.yml.bak.20261201-000000'), compose);
-    for (const [host, dns] of Object.entries({ [AUDIT]: 'none' as Dns, ...o.dns })) fs.writeFileSync(at('dns', host), nslookupSays(host, dns));
+    const setDns = (host: string, dns: Dns) => fs.writeFileSync(at('dns', host), nslookupSays(host, dns));
+    for (const [host, dns] of Object.entries({ [AUDIT]: 'none' as Dns, ...o.dns })) setDns(host, dns);
     const services: Record<string, string[]> = { worker: ['running healthy 0'], 'a2a-grpc': ['running healthy 0'], collab: ['running healthy 0'], ...o.services };
     for (const [name, looks] of Object.entries(services)) fs.writeFileSync(at('services', name), looks.map((l) => `${l}\n`).join(''));
 
@@ -99,9 +109,11 @@ ${o.backupLost ? 'case "$dest" in *Caddyfile.bak.*) exit 1 ;; esac' : ''}
 ${o.restoreCopyFails ? 'case "$*" in *Caddyfile.bak.*" "*/Caddyfile) exit 1 ;; esac' : ''}
 exec /bin/cp "$@"`,
     );
+    exe('mv', `${o.pushCutShort ? 'case "$2" in */caddy/Caddyfile) head -c 200 "$1" > "$2"; rm -f "$1"; exit 1 ;; esac' : ''}\nexec /bin/mv "$@"`);
     exe(
         'docker',
         `case "$1" in
+compose) ${o.upFails ? 'case "$*" in *" up -d") echo "dependency failed to start: container inflect-pgbouncer-1 is unhealthy" >&2; exit 1 ;; esac' : ''} ;;
 cp) exec /bin/cp "$2" "$ROOT/container\${3#*:}" ;;
 exec) shift 2; [ "$1" = rm ] && exec rm -f "$ROOT/container\${!#}"; exec "$@" ;;
 ps) all="$*"; s="\${all##*service=}"; [ -s "$ROOT/services/$s" ] && echo "id-$s" ;;
@@ -112,12 +124,16 @@ exit 0`,
     exe('nslookup', 'cat "$ROOT/dns/$1" 2>/dev/null || { echo ";; connection timed out; no servers could be reached"; exit 1; }');
     exe(
         'caddy',
-        `sub="$1"; while [ $# -gt 0 ]; do [ "$1" = --config ] && cfg="$2"; shift; done
+        `sub="$1"; all="$*"; while [ $# -gt 0 ]; do [ "$1" = --config ] && cfg="$2"; shift; done
 case "$sub" in
 validate) echo "Valid configuration" ;;
-adapt) grep -oE '^[a-z0-9.-]+\\.(bg|io) \\{' "$ROOT/container$cfg" | sed 's/ {//; s/.*/"&"/' ;;
-reload) echo x >> "$ROOT/reloads"; case " ${(o.reloadFails ?? []).join(' ')} " in *" $(wc -l < "$ROOT/reloads" | tr -d ' ') "*) echo "Error: rejected"; exit 1 ;; esac ;;
-esac`,
+adapt) ${o.hostsUnreadable ? '[ -s "$ROOT/reloads" ] && exit 1' : ':'}; grep -oE '^[a-z0-9.-]+\\.(bg|io) \\{' "$ROOT/container$cfg" | sed 's/ {//; s/.*/"&"/' ;;
+reload) echo x >> "$ROOT/reloads"; case " ${(o.reloadFails ?? []).join(' ')} " in *" $(wc -l < "$ROOT/reloads" | tr -d ' ') "*) echo "Error: rejected"; exit 1 ;; esac
+    # Caddy ignores a reload of the config it already runs, unless forced.
+    case "$all" in *--force*) ;; *) cmp -s "$ROOT/container$cfg" "$ROOT/loaded" && exit 0 ;; esac
+    cp "$ROOT/container$cfg" "$ROOT/loaded"; grep -lF ' ${VM_IP}' "$ROOT"/dns/* > "$ROOT/certificates" ;;
+esac
+exit 0`,
     );
     exe(
         'curl',
@@ -127,6 +143,7 @@ host="\${url#*://}"; host="\${host%%/*}"
 echo "$url" >> "$ROOT/asked"
 case " ${(o.down ?? []).join(' ')} " in *" $host "*) printf 000; exit 6 ;; esac
 case " ${(o.broken ?? []).join(' ')} " in *" $host "*) printf 503; exit 22 ;; esac
+case " ${(o.needCertificate ?? []).join(' ')} " in *" $host "*) grep -q "/$host$" "$ROOT/certificates" 2>/dev/null || { printf 000; exit 35; } ;; esac
 printf 200`,
     );
     const list = (f: string) => (fs.existsSync(at(f)) ? fs.readFileSync(at(f), 'utf8').split('\n').filter(Boolean) : []);
@@ -138,7 +155,7 @@ printf 200`,
         const out = `${p.stdout}${p.stderr}`.replace(/\x1b\[[0-9;]*m/g, '');
         return { status: p.status, out, asked: list('asked'), caddyfile: fs.readFileSync(at('vm/caddy/Caddyfile'), 'utf8') };
     };
-    return { run, at, live: o.live ?? withoutHost(AUDIT) };
+    return { run, at, setDns, live: o.live ?? withoutHost(AUDIT) };
 }
 
 const PREFLIGHT = { CADDY_ONLY: '1' };
@@ -189,6 +206,24 @@ describe('a hostname listed as waiting for its DNS record', () => {
         expect(r.out).toContain(`names 192.0.2.7, not this VM (${VM_IP})`);
         expect([r.status, r.caddyfile]).toEqual([1, vm.live]);
     });
+
+    it('is refused the same way when the live file already has it', () => {
+        // The host answers, so only the address can tell.
+        const r = fakeVm({ live: REPO_CADDYFILE, dns: { [AUDIT]: 'addr:104.21.5.9' } }).run(WRITE);
+        expect(r.out).toContain(`the DNS record of ${AUDIT} names 104.21.5.9, not this VM (${VM_IP})`);
+        expect([r.status, r.asked]).toEqual([1, []]);
+        expect(fakeVm({ live: REPO_CADDYFILE, dns: { [AUDIT]: `addr:${VM_IP}` } }).run(WRITE).status).toBe(0);
+    });
+
+    it('gets its certificate when the unchanged file is applied again after the record appears', () => {
+        const vm = fakeVm({ needCertificate: [AUDIT] });
+        expect(vm.run(WRITE).status).toBe(0);
+        vm.setDns(AUDIT, `addr:${VM_IP}`);
+        const r = vm.run(WRITE);
+        expect(r.out).toContain('unchanged');
+        expect(r.out).toContain(`${AUDIT} -> 200`);
+        expect(r.status).toBe(0);
+    });
 });
 
 describe('a hostname that is not on the list', () => {
@@ -220,13 +255,24 @@ describe('the Caddyfile restore is checked and reported', () => {
     });
 
     it.each([
-        ['the copy fails', { ...DOWN, restoreCopyFails: true }, 'RESTORE FAILED: the new file is still in place'],
+        ['the copy fails', { ...DOWN, restoreCopyFails: true }, 'RESTORE FAILED: what the push wrote is still in place'],
         ['the reload fails', { ...DOWN, reloadFails: [2] }, 'RESTORE FAILED: the previous file is back, but caddy did not reload it'],
     ])('says RESTORE FAILED when %s', (_what, o, message) => {
         const r = fakeVm(o).run(WRITE);
         expect(r.out).toContain(message);
         expect(r.out).not.toContain('restored: the previous file');
         expect(r.status).toBe(1);
+    });
+
+    it.each([
+        ['lands cut short', { pushCutShort: true }, 'did not land on the VM'],
+        ['serves hostnames that cannot be read', { ...DOWN, hostsUnreadable: true }, 'could not be read, so none could be asked'],
+    ])('puts the previous file back when the new one %s', (_what, o, message) => {
+        const vm = fakeVm(o);
+        const r = vm.run(WRITE);
+        expect(r.out).toContain(message);
+        expect(r.out).toContain('restored: the previous file');
+        expect([r.status, r.caddyfile]).toEqual([1, vm.live]);
     });
 
     it('pushes nothing when the backup is not a copy of the live file', () => {
@@ -262,7 +308,16 @@ describe('the containers no origin answers for', () => {
     it('calls one still in its start period not yet known, not failed', () => {
         const r = rollback({ services: { worker: ['running starting 0'] } });
         expect(r.out).toContain('worker: running and still starting. NOT YET KNOWN');
+        expect(r.out).toContain("NOT YET KNOWN, still starting: worker. Run the VM check 'containers'");
         expect(r.status).toBe(0);
+    });
+
+    it('is still asked about when `up -d` fails, and the rollback names both', () => {
+        const r = rollback({ upFails: true, services: { worker: ['exited none 0'] } });
+        expect(r.out).toContain('docker compose up -d: FAILED');
+        expect(r.out).toContain('not running healthy: worker.');
+        expect(r.out).toContain('restored, but what is named above FAILED');
+        expect(r.status).toBe(1);
     });
 
     it('does not expect a service the restored file does not define', () => {
@@ -278,7 +333,7 @@ describe('the closing report of a full apply', () => {
         const vm = fakeVm(o);
         const src = fs.readFileSync(APPLY, 'utf8');
         const start = src.indexOf('\n# Every mode below but DRY_RUN reaches the VM');
-        const end = src.lastIndexOf('\nhealth_verify\nservices_verify\n');
+        const end = src.lastIndexOf('\ncompose_up\nhealth_verify\nservices_verify\n');
         expect(start).toBeGreaterThan(0);
         expect(end).toBeGreaterThan(start);
         fs.mkdirSync(vm.at('deploy'));
@@ -292,6 +347,29 @@ describe('the closing report of a full apply', () => {
         expect(r.out).toContain(`NOT checked, waiting for a DNS record: ${AUDIT}`);
         expect(r.out).toContain('deploy OK');
         expect(r.status).toBe(0);
+    });
+
+    it('says it was checked when its record appeared during the run', () => {
+        const r = closing({ dns: { [AUDIT]: `addr:${VM_IP}` } }, `HOST_CONFIG_FAILED=0; CADDY_FAILED=0; UNCHECKED=" ${PROVING} ${AUDIT}"`);
+        expect(r.out).toContain(`OK   https://${AUDIT}/api/readyz`);
+        expect(r.out).toContain(`NOT checked, waiting for a DNS record: ${PROVING}\n`);
+    });
+
+    it('says which container nobody could judge yet', () => {
+        const r = closing({ services: { worker: ['running starting 0'] } }, 'HOST_CONFIG_FAILED=0; CADDY_FAILED=0');
+        expect(r.out.slice(r.out.indexOf('── result ──'))).toContain('deploy OK');
+        expect(r.out).toContain("NOT YET KNOWN, still starting: worker. Run the VM check 'containers'");
+        expect(r.status).toBe(0);
+    });
+
+    it('is written when `up -d` itself fails, naming it and every other failed part', () => {
+        const r = closing({ upFails: true }, 'HOST_CONFIG_FAILED=1; CADDY_FAILED=1');
+        expect(r.out).toContain('error class: dependency failed to start');
+        for (const part of ['docker compose up -d: FAILED', 'host config: FAILED', 'Caddyfile: FAILED', 'To roll back:']) expect(r.out).toContain(part);
+        // The origins and the containers are still asked.
+        expect(r.out).toContain('OK   https://app.inflect.bg/api/readyz');
+        expect(r.out).toContain('OK   worker: running, healthy');
+        expect(r.status).toBe(1);
     });
 
     it('names every part that failed, whichever failed first', () => {
