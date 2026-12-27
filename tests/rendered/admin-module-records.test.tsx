@@ -182,7 +182,7 @@ describe('a module with many kinds (Islestone module 8.3a)', () => {
         expect(screen.getAllByRole('button')).toHaveLength(1);
         expect(screen.getByRole('combobox', { name: records.chooseLabel })).toHaveTextContent(records.everything);
         fireEvent.click(screen.getByTestId('module-export-PM-download'));
-        await screen.findByTestId('module-export-done-PM');
+        expect(await screen.findByTestId('module-export-done-PM')).toHaveTextContent('Everything is saved in one file: 10 records.');
         expect(asked).toEqual(kinds);
         const lines = (await textOf((createObjectURL.mock.calls[0] as unknown as [Blob])[0])).trimEnd().split('\n').map((line) => JSON.parse(line) as Record<string, unknown>);
         expect(lines[0]).toEqual({ contract: open.contract, module: 'PM', exportedAt: '2027-03-01T10:00:00.000Z', rowCount: 10, kinds });
