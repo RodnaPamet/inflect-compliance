@@ -131,9 +131,9 @@ interface DelegateEvent {
     kind: 'PM_DELEGATE';
     workItemId: string;
     type: 'PM_DELEGATE_STARTED' | 'PM_DELEGATE_QUESTION' | 'PM_DELEGATE_ENDED';
-    sentence: 'PM_DELEGATE_STARTED' | 'PM_DELEGATE_STARTED_RULE' | 'PM_DELEGATE_QUESTION' | 'PM_DELEGATE_ENDED_ASKER' | NonNullable<(typeof DELEGATE_ENDS)[DelegateEndReason]>;
+    sentence: 'PM_DELEGATE_STARTED' | 'PM_DELEGATE_STARTED_RULE' | 'PM_DELEGATE_QUESTION' | 'PM_DELEGATE_HELD' | 'PM_DELEGATE_ENDED_ASKER' | NonNullable<(typeof DELEGATE_ENDS)[DelegateEndReason]>;
     session: DelegateSessionRef;
-    /** The session's id, and a question's number after it: what each bell is written once for. */
+    /** The session's id, and a question's number or a held run's request after it: what each bell is written once for. */
     event: string;
     /** The person whose act it is, whom the sentence names and nobody rings; null for an agent's or the job's. */
     byUserId: string | null;
@@ -247,6 +247,15 @@ export function ringDelegateStarted(db: PrismaTx, ctx: RequestContext, session: 
 /** The agent asks something (6.3b) and waits for the answer: whoever handed the item over and its assignee hear that it does, never what it asks. `seq`: the question's number. */
 export function ringDelegateQuestion(db: PrismaTx, ctx: RequestContext, session: DelegateSessionRef, seq: number): void {
     gatherDelegate(db, ctx, session, { type: 'PM_DELEGATE_QUESTION', sentence: 'PM_DELEGATE_QUESTION', event: `${session.id}:${seq}`, byUserId: null });
+}
+
+/**
+ * The AI safety check stopped the agent's run, which waits for a person: whoever handed
+ * the item over and its assignee hear that it did, never at what. Told as a question is,
+ * since the agent goes no further by itself either.
+ */
+export function ringDelegateHeld(db: PrismaTx, ctx: RequestContext, session: DelegateSessionRef, requestId: string): void {
+    gatherDelegate(db, ctx, session, { type: 'PM_DELEGATE_QUESTION', sentence: 'PM_DELEGATE_HELD', event: `${session.id}:held:${requestId}`, byUserId: null });
 }
 
 /**
