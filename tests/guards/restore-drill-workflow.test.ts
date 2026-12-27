@@ -212,13 +212,13 @@ describe('the schema comparison', () => {
 db() { # the answer to the query on stdin, from database $1
     q="$(cat)"
     case "$q" in
+    *'AS held'*) cat "$DIR/$1.module" ;;
     *pg_database_size*) echo 1 ;;
     *'FROM pg_tables WHERE tablename'*) echo owner_role ;;
     *'FROM _prisma_migrations'*) cat "$DIR/$1.migrations" ;;
     *'FROM pg_extension'*) echo vector ;;
     *"relkind IN"*) cat "$DIR/$1.tables" ;;
     *'FROM pg_policies'* | *relforcerowsecurity* | *role_table_grants* | *pg_trigger*) echo same ;;
-    *'AS held'*) cat "$DIR/$1.module" ;;
     *'FROM pg_roles'*) echo 1 ;;
     *'SET LOCAL ROLE app_user'*) echo t t t t ;;
     *'count(*) > 0 FROM "Tenant"'*) echo 't|t' ;;
