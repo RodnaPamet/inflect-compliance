@@ -68,7 +68,7 @@ import { test, expect, type Page } from '@playwright/test';
 import { runA11yScan } from './a11y-scan';
 import { signIn } from './audit-firm-session';
 import { createIsolatedTenant, loginAndGetTenant, reloadUntilVisible, safeGoto, signInAs } from './e2e-utils';
-import { ACCOUNT_BUTTON, PM_OWNER, PM_SEED_WORKSPACE, pmApi } from './pm-workspace';
+import { PM_OWNER, PM_SEED_WORKSPACE, pmApi } from './pm-workspace';
 
 // ─── Unauthenticated surfaces ────────────────────────────────────
 
@@ -151,8 +151,7 @@ test.describe('a11y — the evidence list', () => {
 
         await safeGoto(page, `/t/${tenantSlug}/evidence`);
         await reloadUntilVisible(page, page.locator('#evidence-table tbody').getByText(title));
-        // The account button shows the initials of whoever signed in: see its note.
-        await runA11yScan(page, 'evidence list', ACCOUNT_BUTTON);
+        await runA11yScan(page, 'evidence list');
     });
 });
 
@@ -199,25 +198,25 @@ test.describe('a11y — PM module', () => {
     test('My Work has no critical/serious WCAG violations', async ({ page }) => {
         await safeGoto(page, base);
         await expect(page.getByTestId('pm-my-work').getByText(FIRST_ITEM).first()).toBeVisible({ timeout: 30_000 });
-        await runA11yScan(page, 'PM My Work', ACCOUNT_BUTTON);
+        await runA11yScan(page, 'PM My Work');
     });
 
     test('project list has no critical/serious WCAG violations', async ({ page }) => {
         await safeGoto(page, `${base}/projects/SITE?layout=list`);
         await expect(page.getByTestId('pm-work-items-table').getByText(FIRST_ITEM)).toBeVisible({ timeout: 30_000 });
-        await runA11yScan(page, 'PM project list', ACCOUNT_BUTTON);
+        await runA11yScan(page, 'PM project list');
     });
 
     test('project board has no critical/serious WCAG violations', async ({ page }) => {
         await safeGoto(page, `${base}/projects/SITE?layout=board`);
         await expect(page.getByTestId('pm-work-item-board').getByText(FIRST_ITEM)).toBeVisible({ timeout: 30_000 });
-        await runA11yScan(page, 'PM project board', ACCOUNT_BUTTON);
+        await runA11yScan(page, 'PM project board');
     });
 
     test('project timeline has no critical/serious WCAG violations', async ({ page }) => {
         await safeGoto(page, `${base}/projects/SITE?layout=timeline`);
         await expect(page.getByRole('main').getByText(FIRST_ITEM).first()).toBeVisible({ timeout: 30_000 });
-        await runA11yScan(page, 'PM project timeline', ACCOUNT_BUTTON);
+        await runA11yScan(page, 'PM project timeline');
     });
 
     test('page has no critical/serious WCAG violations', async ({ page }) => {
@@ -225,7 +224,7 @@ test.describe('a11y — PM module', () => {
         const handbook = pages.find((p) => p.title === 'Team handbook')!;
         await safeGoto(page, `${base}/pages/${handbook.id}`);
         await expect(page.getByRole('heading', { name: 'Team handbook' })).toBeVisible({ timeout: 30_000 });
-        await runA11yScan(page, 'PM page', ACCOUNT_BUTTON);
+        await runA11yScan(page, 'PM page');
     });
 
     test('dashboard has no critical/serious WCAG violations', async ({ page }) => {
@@ -233,6 +232,6 @@ test.describe('a11y — PM module', () => {
         const relaunch = dashboards.find((d) => d.name === 'Relaunch')!;
         await safeGoto(page, `${base}/analytics/dashboards/${relaunch.id}`);
         await expect(page.getByRole('main').getByText('Open work').first()).toBeVisible({ timeout: 30_000 });
-        await runA11yScan(page, 'PM dashboard', ACCOUNT_BUTTON);
+        await runA11yScan(page, 'PM dashboard');
     });
 });

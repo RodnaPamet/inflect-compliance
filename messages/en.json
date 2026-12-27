@@ -420,7 +420,6 @@
       "settings": "Loading settings"
     },
     "upload": {
-      "dropzone": "Upload files",
       "promptMany": "Drag and drop files or click to browse",
       "promptOne": "Drag and drop a file or click to browse",
       "typeRejected": "{name}: file type not accepted",
@@ -594,7 +593,7 @@
     "accountMenu": "Account menu",
     "noBreadcrumbs": "No breadcrumbs",
     "openOrgNavigationMenu": "Open organization navigation menu",
-    "accountMenuFor": "Account menu for {name}",
+    "accountMenuFor": "{initials}: account menu for {name}",
     "account": "Account",
     "multiFactorAuth": "Multi-factor authentication",
     "signOut": "Sign out",
