@@ -6,26 +6,64 @@
  * Pure.
  */
 
-/** What is wrong with one line of the file. */
-export type RowRefusalCode =
-    | 'VALUE_MISSING'
-    | 'NOT_A_NUMBER'
-    | 'NUMBER_TOO_LARGE'
-    | 'NOT_A_DATE'
-    | 'TEXT_TOO_LONG'
-    | 'TEXT_HAS_CONTROL_CHARACTERS'
-    | 'MOVEMENT_TYPE_UNKNOWN';
+import type { TabularRefusalCode } from '@/lib/tabular/types';
 
-export type DatasetRefusedCode = 'NO_ROWS' | 'HAS_REFUSED_ROWS' | 'SAME_AS_EXISTING';
+/** What is wrong with one line of the file. */
+export const ROW_REFUSAL_CODES = [
+    'VALUE_MISSING',
+    'NOT_A_NUMBER',
+    /** `1,234`: one thousand or one and a bit, and nobody said which. */
+    'NUMBER_AMBIGUOUS',
+    'NUMBER_TOO_LARGE',
+    /** `1,23E+05`: the program that saved the file dropped the digits. */
+    'NUMBER_WAS_SHORTENED',
+    'NOT_A_DATE',
+    'NO_SUCH_DATE',
+    'DATE_OUTSIDE_PERIOD',
+    'TEXT_TOO_LONG',
+    'TEXT_HAS_CONTROL_CHARACTERS',
+    /** A spreadsheet turned `1-5` into the first of May. */
+    'CODE_IS_A_DATE',
+    'MOVEMENT_TYPE_UNKNOWN',
+    'IN_AND_OUT_BOTH',
+    'CURRENCY_DIFFERS',
+    'CELL_ERROR',
+    'FORMULA_NOT_CALCULATED',
+    'CELL_TOO_LONG',
+    // The line as a whole
+    'ROW_TOO_SHORT',
+    'ROW_TOO_LONG',
+    'ROW_TOO_LARGE',
+    'TEXT_AFTER_QUOTE',
+] as const;
+export type RowRefusalCode = (typeof ROW_REFUSAL_CODES)[number];
+
+export type DatasetRefusedCode =
+    | 'NO_ROWS'
+    | 'HAS_REFUSED_ROWS'
+    | 'SAME_AS_EXISTING'
+    /** The file's headers are not the ones the auditor mapped. */
+    | 'HEADER_CHANGED'
+    /** The file cannot be read as a table, or is over a limit. */
+    | TabularRefusalCode;
 
 export type DatasetFailedCode =
+    | 'SOURCE_FILE_GONE'
     | 'SOURCE_CHANGED'
     | 'DOES_NOT_ADD_UP'
     | 'AUDIT_CLOSED'
+    | 'REQUEST_NOT_ACCEPTED'
+    | 'IMPORTER_NOT_AUTHORISED'
     /** The same data was sealed by another import while this one was loading. */
-    | 'SAME_AS_EXISTING';
+    | 'SAME_AS_EXISTING'
+    /** It was cut off ten times in a row without storing one batch more. */
+    | 'STOPPED_REPEATEDLY'
+    | 'UNEXPECTED';
 
-/** Said on a complete dataset for good. `ZERO_COLUMN` names its field after a colon. */
+/**
+ * Said on a complete dataset for good. `ZERO_COLUMN` names its field after a
+ * colon, `HIDDEN_ROWS` and `AMOUNT_SIGN_DIFFERS` how many lines.
+ */
 export type DatasetWarning =
     | 'AMOUNTS_WORKED_OUT'
     | 'VALUES_MISSING'
@@ -33,4 +71,18 @@ export type DatasetWarning =
     | 'ROWS_LEFT_OUT'
     | 'LEV_AFTER_CHANGEOVER'
     | 'SAME_FILE_ALREADY_IMPORTED'
+    /** A code page cannot be told for sure: every byte is a letter in each of them. */
+    | 'ENCODING_GUESSED'
+    | `HIDDEN_ROWS:${number}`
+    | `AMOUNT_SIGN_DIFFERS:${number}`
     | `ZERO_COLUMN:${string}`;
+
+/** A refusal of the whole file is kept as its code, with the line after a colon where one is known. */
+export function withLine(code: DatasetRefusedCode, line: number | undefined): string {
+    return line === undefined ? code : `${code}:${line}`;
+}
+
+export function splitLine(stored: string): { code: string; line: number | null } {
+    const at = stored.indexOf(':');
+    return at === -1 ? { code: stored, line: null } : { code: stored.slice(0, at), line: Number(stored.slice(at + 1)) };
+}

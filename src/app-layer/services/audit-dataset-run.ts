@@ -1,0 +1,125 @@
+/**
+ * ONE RUN OF AN IMPORT (Infleqt Audit 6b): take the turn, ask again who started
+ * it and whether the file is still the one, then hand its lines to the loader.
+ *
+ * It can be stopped and run again at any point: the loader goes on from what is
+ * stored. A run that ends in an error is counted like one that was killed, and
+ * the tenth in a row without a new batch ends the import, so a fault that does
+ * not pass is said on the page instead of being tried for ever.
+ */
+import { createHash } from 'node:crypto';
+import type { Prisma } from '@prisma/client';
+import { runInTenantContext } from '@/lib/db-context';
+import { failureCode } from '@/lib/errors/failure-code';
+import { internal } from '@/lib/errors/types';
+import { readTenantEdition } from '@/lib/edition/tenant-edition';
+import { headerKeyText } from '@/lib/audit-datasets/header-suggestions';
+import { isDatasetKind, type DatasetKind } from '@/lib/audit-datasets/kinds';
+import { DATASET_RESTARTS_MAX } from '@/lib/audit-datasets/limits';
+import type { DatasetDeclaration } from '@/lib/audit-datasets/reading';
+import type { DatasetFailedCode } from '@/lib/audit-datasets/refusals';
+import { buildSystemContext, resolveMemberContextWithReason } from '../context-system';
+import { mayImportDatasets } from '../policies/audit-dataset.policies';
+import { AuditDatasetRepository, type ImportedDataset } from '../repositories/AuditDatasetRepository';
+import { StoredMappingSchema, StoredReadingSchema, type SavedReading } from '../schemas/audit-dataset.schemas';
+import type { RequestContext } from '../types';
+import { DatasetFileSource, importableFile, readClientItem, type StoredClientFile } from './audit-dataset-file';
+import { failDataset, loadDataset, type LoadOutcome } from './audit-dataset-loader';
+import { takeDatasetTurn, type DatasetTurn } from './audit-dataset-turn';
+
+const JOB = 'audit-dataset-import';
+
+export type DatasetRunOutcome =
+    | LoadOutcome
+    /** Another import is at work: ask again then. */
+    | { status: 'WAITING'; waitMs: number }
+    /** It ended, or was cancelled, before this run came. */
+    | { status: 'NOT_WAITING' };
+
+export async function runDatasetImport({ tenantId, datasetId }: { tenantId: string; datasetId: string }): Promise<DatasetRunOutcome> {
+    const turn = await takeDatasetTurn({ id: datasetId, tenantId });
+    if (!turn) return { status: 'NOT_WAITING' };
+    if ('waitMs' in turn) return { status: 'WAITING', waitMs: turn.waitMs };
+    const system = buildSystemContext({ tenantId, job: JOB, discriminator: datasetId });
+    try {
+        return await importOnce(system, datasetId, turn);
+    } catch (err) {
+        const stopped = await runInTenantContext(system, (db) => AuditDatasetRepository.countStop(db, system, datasetId, turn.holder));
+        if (stopped && stopped.restarts >= DATASET_RESTARTS_MAX) return await end(system, datasetId, turn, 'UNEXPECTED');
+        // A code and nothing else: a database's own words quote the client's line.
+        throw internal(`A dataset import stopped (${failureCode(err)}).`);
+    } finally {
+        await runInTenantContext(system, (db) => AuditDatasetRepository.releaseLease(db, system, datasetId, turn.holder));
+    }
+}
+
+async function importOnce(system: RequestContext, datasetId: string, turn: DatasetTurn): Promise<LoadOutcome> {
+    const { tenantId } = system;
+    if (turn.restarts >= DATASET_RESTARTS_MAX) return end(system, datasetId, turn, 'STOPPED_REPEATEDLY');
+    const dataset = await readOwn(system, datasetId);
+
+    // Everything the start asked, asked again: a queue may hold an import for hours.
+    const person = await resolveMemberContextWithReason({ tenantId, userId: dataset.createdByUserId, job: JOB, discriminator: datasetId });
+    if (!person.ok || !mayImportDatasets(person.ctx) || (await readTenantEdition({ tenantId })) !== 'AUDIT') return end(system, datasetId, turn, 'IMPORTER_NOT_AUTHORISED');
+    const { ctx } = person;
+    const found = importableFile(ctx, await runInTenantContext(ctx, (db) => readClientItem(db, ctx, dataset.sourceItemId)));
+    if ('code' in found) return end(ctx, datasetId, turn, found.code);
+    const { file } = found;
+    if (file.sha256 !== dataset.sourceFileSha256 || file.sizeBytes !== dataset.sourceFileBytes) return end(ctx, datasetId, turn, 'SOURCE_CHANGED');
+
+    const source = sourceOf(ctx, dataset, file);
+    try {
+        return await loadDataset(ctx, datasetId, turn.holder, source);
+    } finally {
+        await source.close();
+    }
+}
+
+type OwnDataset = ImportedDataset & { datasetKind: DatasetKind };
+
+async function readOwn(ctx: RequestContext, datasetId: string): Promise<OwnDataset> {
+    const dataset = await runInTenantContext(ctx, (db) => AuditDatasetRepository.getForImport(db, ctx, datasetId));
+    if (!dataset || !isDatasetKind(dataset.datasetKind)) throw internal('An import could not read its own dataset.');
+    return { ...dataset, datasetKind: dataset.datasetKind };
+}
+
+async function end(ctx: RequestContext, datasetId: string, turn: DatasetTurn, code: DatasetFailedCode): Promise<LoadOutcome> {
+    const { auditId, datasetKind } = await readOwn(ctx, datasetId);
+    const ended = await failDataset(ctx, { id: datasetId, auditId, kind: datasetKind }, turn.holder, code);
+    return ended ? { status: 'FAILED', code } : { status: 'STOPPED' };
+}
+
+const isoDay = (day: Date) => day.toISOString().slice(0, 10);
+
+/** What was stated at the start, as the file is read by it. */
+export function declarationOf(dataset: OwnDataset): DatasetDeclaration {
+    return {
+        kind: dataset.datasetKind,
+        mapping: StoredMappingSchema.parse(dataset.mappingJson),
+        reading: StoredReadingSchema.parse(dataset.readingJson),
+        currency: dataset.currency,
+        vatBasis: dataset.vatBasis as DatasetDeclaration['vatBasis'],
+        period: { start: dataset.periodStart && isoDay(dataset.periodStart), end: isoDay(dataset.periodEnd) },
+    };
+}
+
+export const headerKeyOf = (headers: readonly string[]) => createHash('sha256').update(headerKeyText(headers)).digest('hex');
+
+function sourceOf(ctx: RequestContext, dataset: OwnDataset, file: StoredClientFile): DatasetFileSource {
+    const declaration = declarationOf(dataset);
+    const { decimalStyle, dayFormat, flow } = declaration.reading;
+    // Only a mapping that worked is remembered, and only what the next file with these headers shares.
+    const source: DatasetFileSource = new DatasetFileSource(file, declaration, dataset.sheetName, (db) =>
+        AuditDatasetRepository.saveMapping(db, ctx, {
+            datasetKind: declaration.kind,
+            headerKey: headerKeyOf(source.headers),
+            headers: source.headers,
+            readingJson: { decimalStyle, dayFormat, flow } satisfies SavedReading,
+            mappingJson: declaration.mapping as Prisma.InputJsonObject,
+            currency: declaration.currency,
+            vatBasis: declaration.vatBasis,
+            savedByUserId: dataset.createdByUserId,
+        }),
+    );
+    return source;
+}
