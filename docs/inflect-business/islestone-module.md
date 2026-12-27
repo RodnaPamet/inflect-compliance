@@ -9057,11 +9057,9 @@ As built (6.6a, the hardening gate H6 held by tests; 6.6b the module's own evalu
   assistant and by an item's agent on the Tool Runner. One the content guard knows ends the turn or the run before
   the next request. One it misses makes suggestions that wait, and moves no row of any table of the module. An item, a
   project and a type of another workspace are answered to the letter as ones that nobody has.
-- **Neither the log nor what a turn adds to the audit trail and the bells repeats what the model read**, with two
-  exceptions that are known and written in the suite. A bell names an item by its key and title, as every bell of the
-  module does. The Platform's own line of a slow query shows the first 200 characters of its values
-  (`src/lib/prisma.ts`, `slow query`), so a title somebody saves while the database is slow stands in the operator's
-  log. That is the Platform's to decide; it is not changed here.
+- **Neither the log nor what a turn adds to the audit trail and the bells repeats what the model read**, with one
+  exception that is known and written in the suite: a bell names an item by its key and title, as every bell of the
+  module does. The Platform's line of a slow query showed the start of its values until #6842; it shows none now.
 - **The stop switch, pulled from inside the model's answer** (`tests/integration/pm-delegate-stopped-mid-run.test.ts`),
   once each for the agent, the workspace and the platform: no further request, no further step, and the item says that the
   agent was stopped.
