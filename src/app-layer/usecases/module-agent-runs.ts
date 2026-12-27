@@ -23,6 +23,7 @@ import { PROFILE_DELEGATION_INPUT_KEY, profileRunKey } from '@/lib/agentic/agent
 import { readBreakerLatch } from '@/lib/agentic/circuit-breaker-store';
 import { RESIDENCY_SELECT, residencyTermsFrom } from '@/lib/agentic/flue/model-selection';
 import { resolveKillState } from '@/lib/agentic/kill-switch';
+import { moduleAiStanding } from '@/lib/agentic/module-ai-use';
 import { assertSettableRunBudget, assertWithinGroupBudget, groupMonthlyUse } from '@/lib/agentic/run-budgets-policy';
 import { AppError, badRequest } from '@/lib/errors/types';
 import {
@@ -163,6 +164,8 @@ export async function startModuleAgentRun(ctx: RequestContext, request: ModuleRu
     if (await keepsItsAiInside(ctx)) return release('NOT_RUNNABLE', 'WORKSPACE_KEEPS_ITS_AI_INSIDE');
     const key = await delegationKeyOf(ctx, agentId);
     if (key === null) return release('NOT_RUNNABLE', 'AGENT_OR_VERSION_NOT_RUNNABLE');
+    // After what would refuse it next month too. A run at work is never asked: only a start is (8.1c).
+    if ((await moduleAiStanding(tenantId, module))?.standing === 'USED_UP') return release('MODULE_ALLOWANCE', 'MODULE_AI_USED_UP');
 
     const now = new Date();
     const written = await runInTenantContext(ctx, (db) =>
