@@ -11,7 +11,7 @@
  * A20c, Workload with A21c, Calendar sync with A18c, Files with A31c, Webhooks
  * with A37d, Chat with A38d, Equipment library with A34c, Electrical design with
  * A34e, Export everything with 8.3a, for whoever may open it, Public links with
- * 8.4e, while the product has them.
+ * 8.4e, while the product has them, AI use with 8.1c.
  */
 import { useTranslations } from 'next-intl';
 
@@ -24,7 +24,7 @@ import { useTenantHref } from '@/lib/tenant-context-provider';
 
 import { PM_SETTINGS_PAGES, type PmSettingsAffordances, useAllProjectTemplates, useLabels, useProjects, useTeams, useWorkItemTypes } from './settings-data';
 
-const SECTIONS = ['teams', 'workItemTypes', 'labels', 'projects', 'projectTemplates', 'intake', 'recipientLists', 'workingCalendars', 'calendarSync', 'chat', 'timeTracking', 'workload', 'files', 'publicLinks', 'guests', 'firms', 'webhooks', 'import', 'export', 'electricalDesign', 'electricalEquipment'] as const;
+const SECTIONS = ['teams', 'workItemTypes', 'labels', 'projects', 'projectTemplates', 'intake', 'recipientLists', 'workingCalendars', 'calendarSync', 'chat', 'timeTracking', 'workload', 'files', 'aiUse', 'publicLinks', 'guests', 'firms', 'webhooks', 'import', 'export', 'electricalDesign', 'electricalEquipment'] as const;
 type SectionKey = (typeof SECTIONS)[number];
 
 const SECTION_PATH: Record<SectionKey, string> = {
@@ -41,6 +41,7 @@ const SECTION_PATH: Record<SectionKey, string> = {
     timeTracking: PM_SETTINGS_PAGES.timeTracking,
     workload: PM_SETTINGS_PAGES.workload,
     files: PM_SETTINGS_PAGES.files,
+    aiUse: PM_SETTINGS_PAGES.aiUse,
     publicLinks: PM_SETTINGS_PAGES.publicLinks,
     guests: PM_SETTINGS_PAGES.guests,
     firms: PM_SETTINGS_PAGES.firms,
@@ -81,6 +82,8 @@ export function SettingsOverview({ affordances, canExport = false, back }: { aff
         workload: undefined,
         // The storage used is on the page itself.
         files: undefined,
+        // So are the months.
+        aiUse: undefined,
         // One switch, and the links on the page itself.
         publicLinks: undefined,
         // One switch and its levels, and how many guests there are, on the page itself.
