@@ -105,6 +105,8 @@ export function PageVersionsView({ initial, back }: { initial: PageVersionsData;
     const chosenLabel = chosen ? labelOf(chosen) : t('current');
     const options = [...(hasCurrent ? [{ value: CURRENT_VERSION_ID, label: t('current') }] : []), ...list.versions.map((v) => ({ value: v.id, label: labelOf(v) }))];
 
+    const mayCompare = options.length >= 2 && !compared;
+
     /** The chosen version against the newest side; the newest two when that is the one chosen. */
     const openCompare = () => {
         const toId = options[0]!.value;
@@ -117,10 +119,12 @@ export function PageVersionsView({ initial, back }: { initial: PageVersionsData;
             breadcrumbs={[{ label: list.page.title, href: tenantHref(`/pm/pages/${encodeURIComponent(pageId)}`) }, { label: t('heading') }]}
             title={t('title', { title: list.page.title })}
             actions={
-                <span className="flex flex-wrap gap-tight">
-                    {options.length >= 2 && !compared && <Button variant="secondary" text={t('compareAction')} onClick={openCompare} />}
-                    {list.affordances.save && <Button variant="primary" text={t('save')} onClick={() => setSaving(true)} />}
-                </span>
+                (mayCompare || list.affordances.save) && (
+                    <span className="flex flex-wrap gap-tight">
+                        {mayCompare && <Button variant="secondary" text={t('compareAction')} onClick={openCompare} />}
+                        {list.affordances.save && <Button variant="primary" text={t('save')} onClick={() => setSaving(true)} />}
+                    </span>
+                )
             }
         >
             {compared && (
