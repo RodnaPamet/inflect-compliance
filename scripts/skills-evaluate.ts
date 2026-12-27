@@ -44,7 +44,7 @@
  *
  * ── Usage ───────────────────────────────────────────────────────────────────
  *
- *   ANTHROPIC_API_KEY=... npm run skills:evaluate                      # every skill with a set
+ *   ANTHROPIC_API_KEY=... npm run skills:evaluate                      # every skill with a set, the modules' too
  *   ANTHROPIC_API_KEY=... npm run skills:evaluate -- --skill soa-authoring
  *   ANTHROPIC_API_KEY=... npm run skills:evaluate -- --model claude-haiku-4-5
  *   ANTHROPIC_API_KEY=... npm run skills:evaluate -- --personas        # the agent personas
@@ -74,7 +74,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 
-import { loadSkillCorpus, skillDirectory } from '../src/lib/agentic/flue/skills';
+import { skillDirectory } from '../src/lib/agentic/flue/skills';
 import {
     answerPasses,
     checkEvaluationRecord,
@@ -83,9 +83,11 @@ import {
     type EvaluationSubject,
 } from '../src/lib/agentic/flue/skills/evaluation-record';
 import { EVALUATION_RECORD_FILE } from '../src/lib/agentic/flue/skills/mount-gate';
+import { shippedCorpus } from '../src/lib/agentic/flue/skills/resolve';
 import { takesAdaptiveThinking } from '../src/lib/agentic/flue/thinking-shape';
 import { AGENT_PERSONAS } from '../src/lib/agentic/personas';
 import { toolRunnerModelFor } from '../src/lib/agentic/tool-runner/client';
+import { GRANTED_MODULES } from '../src/lib/modules/gate';
 import { personaRecordPath, personaSubject, personaSystemPrompt, readPersonaSet } from './persona-evaluation';
 import { caseDiagnosisLines, recordLogBlock } from './skills-evaluate-log';
 
@@ -316,7 +318,7 @@ function personaTargets({ persona: key, model }: Args): Target[] {
 }
 
 function skillTargets({ skill: name, model }: Args): Target[] {
-    const { skills, refused } = loadSkillCorpus();
+    const { skills, refused } = shippedCorpus(GRANTED_MODULES);
     for (const r of refused) console.error(`- ${r.name}: refused by the text scan (${r.rules.join(', ')}); not evaluated`);
     return skills
         .filter((s) => s.metadata.evaluation !== undefined && (name === null || s.name === name))

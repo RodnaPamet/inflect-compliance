@@ -85,6 +85,7 @@ import { DEFAULT_SORT_DIRECTION, isListSort, LIST_SORTS, QUESTION_ORDER, type So
 import { sanitizePlainText } from '@/lib/security/sanitize';
 import { isTenantSystemUserId } from '@/lib/tenant-system-user';
 
+import { draftedAnswersOf } from './answer-sources';
 import { recordAutomationEvent, recordWorkItemEvent } from './automation-events';
 import { ringAssigned, ringDue, ringWaitingOn, ringWatchers } from './bells';
 import { askedAgentsOf, writingAgentsOf } from './comment-agents';
@@ -449,6 +450,17 @@ export async function listWorkItems(ctx: RequestContext, query: ListWorkItemsQue
     });
 }
 
+/** How many work items the list with these filters holds, by the list's own `where` (7.3). */
+export async function countWorkItems(ctx: RequestContext, query: Omit<ListWorkItemsQuery, 'limit' | 'cursor' | 'order' | 'dir'> = {}): Promise<number> {
+    await assertCanReadWorkItems(ctx);
+    await assertMayFilterByGoals(ctx, query);
+    return runInPmReadContext(ctx, async (db) => {
+        const v = await visibleProjects(ctx, db);
+        const { listFilters, keyHit } = await resolveListFiltersInTx(db, ctx, v, query);
+        return WorkItemRepository.countForTimeline(db, ctx, v, listFilters, keyHit);
+    });
+}
+
 /** The Deleted view: the restore surface, capped (one past the cap marks truncation). */
 export async function listDeletedWorkItems(ctx: RequestContext) {
     await assertCanDeleteWorkItems(ctx);
@@ -497,6 +509,7 @@ export async function readWorkItem(db: PrismaTx, ctx: RequestContext, v: Project
                   mentions: answerMentions,
                   askedAgent: (await askedAgentsOf(db, ctx, [answer.id])).get(answer.id) ?? null,
                   byAgent: (await writingAgentsOf(db, ctx, [answer.id])).get(answer.id) ?? null,
+                  drafted: (await draftedAnswersOf(db, ctx, [answer.id])).get(answer.id) ?? null,
                   editedAt: answer.editedAt,
                   createdAt: answer.createdAt,
               }

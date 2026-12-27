@@ -24,6 +24,8 @@ import type { ElectricalPackPdfOutcome } from '@/app-layer/usecases/pm/electrica
 import type { FileRecheckOutcome } from '@/app-layer/usecases/pm/file-allow';
 import type { FileThumbnailOutcome } from '@/app-layer/usecases/pm/file-thumbnail';
 import type { FileSweepOutcome } from '@/app-layer/usecases/pm/file-sweep';
+import type { ScheduledDraftRun } from '@/app-layer/usecases/pm/status-report-schedule';
+import type { StatusReportSendOutcome } from '@/app-layer/usecases/pm/status-report-send';
 import type { TeardownOutcome } from '@/app-layer/usecases/pm/calendar-sync-run';
 import type { ImportJobResult } from '@/app-layer/usecases/pm/import-chain';
 import type { ProcessOutcome } from '@/app-layer/usecases/pm/intake-email';
@@ -322,6 +324,32 @@ export async function runPmChecklistRecordSend(payload: { tenantId: string; reco
     const ctx = await buildTenantSystemJobContext({ tenantId: payload.tenantId, job: 'pm-checklist-record-send' });
     if (payload.recordId === undefined) return { status: 'SWEPT', ...(await sendDueChecklistRecords(ctx)) };
     const { outcome } = await sendCompletedChecklistRecord(ctx, payload.recordId);
+    return { status: outcome, due: 1, sent: outcome === 'SENT' ? 1 : 0, failed: 0 };
+}
+
+/**
+ * Start the drafts of the workspace's status reports whose period has ended
+ * (`pm-status-report-draft`, 7.4c), each with the rights of the person named to write
+ * it, who hears that it waits. Nothing while `PM_STATUS_REPORT_SENDING` is closed.
+ */
+export async function runPmStatusReportDraft(payload: { tenantId: string }): Promise<ScheduledDraftRun> {
+    const { buildTenantSystemJobContext } = await import('@/app-layer/context-system');
+    const { startDueStatusReportDrafts } = await import('@/app-layer/usecases/pm/status-report-schedule');
+    return startDueStatusReportDrafts(await buildTenantSystemJobContext({ tenantId: payload.tenantId, job: 'pm-status-report-draft' }));
+}
+
+/**
+ * Send a filed status report to its recipient list, once (`pm-status-report-send`,
+ * 7.4c). With no report named it is the quarter hour's run: every filed report of the
+ * workspace whose sending is still owed. Nothing while `PM_STATUS_REPORT_SENDING` is
+ * closed.
+ */
+export async function runPmStatusReportSend(payload: { tenantId: string; reportId?: string }): Promise<{ status: StatusReportSendOutcome['outcome'] | 'SWEPT'; due: number; sent: number; failed: number }> {
+    const { buildTenantSystemJobContext } = await import('@/app-layer/context-system');
+    const { sendFiledStatusReport, sendOwedStatusReports } = await import('@/app-layer/usecases/pm/status-report-send');
+    const ctx = await buildTenantSystemJobContext({ tenantId: payload.tenantId, job: 'pm-status-report-send' });
+    if (payload.reportId === undefined) return { status: 'SWEPT', ...(await sendOwedStatusReports(ctx)) };
+    const { outcome } = await sendFiledStatusReport(ctx, payload.reportId);
     return { status: outcome, due: 1, sent: outcome === 'SENT' ? 1 : 0, failed: 0 };
 }
 

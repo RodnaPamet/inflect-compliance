@@ -167,7 +167,8 @@ DATABASE_URL=… npm run mobile:audit -- --base-url http://localhost:3006 --crea
   the app opens it on the same condition: set it for both. The setup makes what
   the seed does not: a form for members with one request sent through it, a form
   anyone with its link opens (the app needs `PM_INTAKE_PUBLIC_FORMS=1`), a
-  checklist record, a webhook that is off, and an import (`PM_IMPORTS=1`). A
+  checklist record, a webhook that is off, an import (`PM_IMPORTS=1`) and the
+  draft of a status report. A
   page of the module that answers 404 or sends the reader elsewhere is listed as
   not captured.
 - **Configurations** (`configs.ts`): 390 px dark Bulgarian, 390 px light

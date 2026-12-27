@@ -192,9 +192,9 @@ jest.unstable_mockModule('@/lib/mcp/tools/registry', () => ({
 // None is in this suite's catalogue, so none is mounted or withheld; faked for
 // the reason the registry is, since the real module reads the gate's files.
 jest.unstable_mockModule('@/lib/mcp/mount-gated-tools', () => ({
-    readToolMounted: () => true,
-    unmountedReadTools: () => [],
-    withheldReadToolNames: () => [],
+    toolMounted: () => true,
+    unmountedTools: () => [],
+    withheldToolNames: () => [],
 }));
 
 jest.unstable_mockModule('@/lib/mcp/tools/propose-tools', () => ({
