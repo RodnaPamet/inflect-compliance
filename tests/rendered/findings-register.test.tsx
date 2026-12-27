@@ -440,6 +440,7 @@ describe('the register filters by status', () => {
 
     it("the dashboard's link fetches the open statuses from the API and shows no closed finding", async () => {
         handler = byStatus;
+        mockNav.searchParams = new URLSearchParams({ status: openStatuses });
         window.history.replaceState({}, '', `/t/acme/findings?status=${openStatuses}`);
         mount('READER', [ROW, CLOSED_ROW]);
         await waitFor(() =>
@@ -457,6 +458,7 @@ describe('the register filters by status', () => {
 
     it('server-rendered rows for the same filter are used as they are', async () => {
         handler = byStatus;
+        mockNav.searchParams = new URLSearchParams('status=CLOSED');
         window.history.replaceState({}, '', '/t/acme/findings?status=CLOSED');
         render(
             <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 60_000, shouldRetryOnError: false, revalidateOnMount: false }}>
@@ -481,6 +483,7 @@ describe('the register filters by status', () => {
             const filtered = new URL(url, 'http://localhost').searchParams.has('status');
             return { status: 200, body: { rows: filtered ? [] : [ROW], truncated: false } };
         };
+        mockNav.searchParams = new URLSearchParams('status=READY_FOR_VERIFICATION');
         window.history.replaceState({}, '', '/t/acme/findings?status=READY_FOR_VERIFICATION');
         mount('READER', []);
         expect(await screen.findByText(F.list.emptyMatchTitle)).toBeInTheDocument();
@@ -492,6 +495,7 @@ describe('the register filters by status', () => {
 
     it('a status from another list is not sent to the API', async () => {
         handler = byStatus;
+        mockNav.searchParams = new URLSearchParams('status=ACTIVE');
         window.history.replaceState({}, '', '/t/acme/findings?status=ACTIVE');
         mount('READER', [ROW, CLOSED_ROW]);
         await screen.findByText(ROW.title);
