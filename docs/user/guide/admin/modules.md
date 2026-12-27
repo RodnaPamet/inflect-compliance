@@ -29,7 +29,7 @@ The {{ui:admin.nav.modules}} button on the {{ui:admin.title}} page is shown to O
 
 **{{ui:admin.modules.processCanvas.name}}.** A card with an **{{ui:admin.modules.on}}** or **{{ui:admin.modules.off}}** badge and a **{{ui:admin.modules.turnOn}}** or **{{ui:admin.modules.turnOff}}** button. {{ui:admin.modules.processCanvas.description}} It is off until an Owner turns it on.
 
-**{{ui:admin.modules.records.title}}.** {{ui:admin.modules.records.description}} The section is there only while a module of this workspace has records to take away, or had them until its exit window closed.
+**{{ui:admin.modules.records.title}}.** {{ui:admin.modules.records.description}} The section is there only while a module of this workspace has records to take away, or had them until its exit window closed. After a module's plan has ended, a line says until which day you can take the records away.
 
 ## What you can do
 
