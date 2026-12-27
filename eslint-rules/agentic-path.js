@@ -39,6 +39,8 @@
  *   - `src/app-layer/services/agent-*.ts`, `workflow-*.ts`
  *   - `src/app-layer/jobs/agent-*.ts`, `workflow-*.ts`
  *   - `src/app-layer/repositories/Agent*.ts`, `Workflow*.ts`
+ *   - the same for a held module: the seam its runs go through, its tools and
+ *     proposals, and PM's delegates, suggestions and search by meaning
  *
  * Every entry is a PREFIX or a WILDCARD, never a file name. Two other branches
  * are adding files to `src/lib/agentic/` right now; a list of the files that
@@ -103,6 +105,28 @@ const AGENTIC_PATH_GLOBS_LIVE = [
     // the prompt-logging rule matters doubly here, because a legacy display name is
     // personal data that must not reach a plaintext, never-deleted audit row.
     'src/app-layer/ai/identity-match/**/*.ts',
+    // THE AGENTS OF A HELD MODULE (Islestone module 6.6a; H6 of its roadmap). A
+    // module's agents are the engine's, but what they are told, what they read
+    // and what comes back passes through these files first: the seam a module
+    // starts a run through, its tools' and proposals' declarations, and PM's own
+    // sessions, reads, proposals, suggestions and search by meaning. All of it
+    // handles what people wrote in work items, comments and pages.
+    'src/app-layer/usecases/module-agent*.ts',
+    'src/app-layer/usecases/module-knowledge*.ts',
+    'src/app-layer/jobs/module-agent-*.ts',
+    'src/lib/modules/**/*.ts',
+    'src/lib/pm/delegate/**/*.ts',
+    'src/app-layer/usecases/pm/agent-*.ts',
+    'src/app-layer/usecases/pm/assistant-*.ts',
+    'src/app-layer/usecases/pm/comment-agent*.ts',
+    'src/app-layer/usecases/pm/delegate*.ts',
+    'src/app-layer/usecases/pm/knowledge-*.ts',
+    'src/app-layer/usecases/pm/related*.ts',
+    'src/app-layer/usecases/pm/suggestion*.ts',
+    'src/app-layer/repositories/pm/Delegate*.ts',
+    'src/app/api/t/*/pm/delegates/**/*.ts',
+    'src/app/api/t/*/pm/suggestions/**/*.ts',
+    'src/app/api/t/*/pm/work-items/*/delegate/**/*.ts',
 ];
 
 /**

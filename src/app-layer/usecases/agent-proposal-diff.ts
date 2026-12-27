@@ -273,6 +273,7 @@ export function moduleProposalDiff(p: DiffableProposal): ProposalDiff {
     return {
         status: 'CREATE',
         ...approvalNote,
+        ...(action.drawsReview ? { modulePreview: { module: action.module, action: action.action, payload: stored.data } } : {}),
         fields: lines
             .filter((line) => line.value !== null)
             .map((line) => ({ field: line.field, before: null, after: line.value, changed: true, baseHasField: true })),

@@ -149,11 +149,12 @@ export async function askAgentInTx(db: PrismaTx, ctx: RequestContext, v: Project
     const session = await DelegateRepository.start(db, ctx, { workItemId, agentId: agent.id, invocation, startedByUserId: asUserId, startedByRuleId: ruleId ?? null, runsHere: agent.runsHere });
     const entry = text ? await DelegateRepository.addEntry(db, ctx, session, { kind: 'PROMPT', text, authorUserId: asUserId, commentId }) : null;
     const asked = agent.runsHere ? await askDelegateRun(db, ctx, session, entry?.seq ?? 0) : null;
+    const itemKey = keyOf(item);
     await logEvent(db, ctx, {
         action: 'WORK_ITEM_DELEGATED',
         entityType: 'WorkItem',
         entityId: workItemId,
-        details: `Handed work item ${keyOf(item)} to an agent`,
+        details: `Handed work item ${itemKey} to an agent`,
         detailsJson: { category: 'entity_lifecycle', entityName: 'WorkItem', operation: 'updated', changedFields: ['delegateAgentId'] },
         metadata: {
             delegateAgentId: agent.id,
