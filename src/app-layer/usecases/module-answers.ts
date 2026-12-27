@@ -104,7 +104,7 @@ async function mayAsk<Input>(ctx: RequestContext, question: ModuleQuestion<Input
     if (!isPersonContext(ctx)) throw forbidden('Only a person can ask for this.', { reason: 'AI_PERSON_ONLY' });
     if (!keys.every((key) => holdsDottedKey(ctx.appPermissions, key))) throw forbidden('You may not read what this draft would rest on.', { reason: 'AI_FACTS_NOT_YOURS' });
     const text = evaluatedQuestion(name);
-    if (!text) throw new ConflictError('This draft is not open yet: no AI model has passed its evaluation.', { reason: 'AI_QUESTION_NOT_EVALUATED' });
+    if (!text) throw new ConflictError('This draft is not open: the AI model used here has not passed its evaluation.', { reason: 'AI_QUESTION_NOT_EVALUATED' });
 
     await enforceFeatureGate(ctx, 'assistant');
     await requireAssistantAccess(ctx);
@@ -135,13 +135,15 @@ export async function moduleQuestionRefusal<Input>(ctx: RequestContext, question
 }
 
 /**
- * How many answers a day the modules of this workspace may ask for, or null where none
- * of them has a question a model has passed, or the deployment keeps them closed: for
- * the page of the AI switches, which says what the assistant's covers.
+ * What the page of the AI switches says of the texts a module drafts, which the
+ * assistant's switch covers: how many a day the workspace may ask for, or the model
+ * that has passed none of their evaluations, which closes them all. Null where the
+ * deployment keeps them closed, or no module held here has one.
  */
-export function moduleAnswersADay(ctx: RequestContext): number | null {
-    const open = env.AI_MODULE_QUESTIONS === '1' && (ctx.heldModules ?? []).some((held) => MODULE_QUESTIONS[held].some((question) => evaluatedQuestion(question.name)));
-    return open ? MODULE_ANSWERS_BUDGET.daily : null;
+export function moduleDrafts(ctx: RequestContext): { readonly aDay: number } | { readonly closedFor: string } | null {
+    const questions = (ctx.heldModules ?? []).flatMap((held) => MODULE_QUESTIONS[held]);
+    if (env.AI_MODULE_QUESTIONS !== '1' || questions.length === 0) return null;
+    return questions.some((question) => evaluatedQuestion(question.name)) ? { aDay: MODULE_ANSWERS_BUDGET.daily } : { closedFor: agentFlueModel() };
 }
 
 /** The facts as this person may read them, in the form they are sent, or a refusal: none, or more than one answer takes in. */
