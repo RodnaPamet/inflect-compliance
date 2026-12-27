@@ -172,7 +172,7 @@ describeFn('the PM module export', () => {
 
         it('reads the same rows, and records each page by its count', async () => {
             const ctx = await ctxOf('owner');
-            expect(await readModuleExportStatus(ctx, 'pm')).toEqual({ module: 'PM', open: true, phase: 'NOT_GOVERNED', contract: 'inflect-pm-export/1', kinds: PM_EXPORT_KINDS });
+            expect(await readModuleExportStatus(ctx, 'pm')).toEqual({ module: 'PM', open: true, phase: 'NOT_GOVERNED', contract: 'inflect-pm-export/1', kinds: PM_EXPORT_KINDS, filesKind: null });
             const page = await exportModuleRecordsPage(ctx, 'pm', 'items', null);
             expect(page.rows).toEqual(all.items);
             const audit = await prisma.auditLog.findFirstOrThrow({ where: { tenantId: w.tenantId, action: 'MODULE_RECORDS_EXPORTED' }, orderBy: { createdAt: 'desc' } });
