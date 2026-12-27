@@ -11,9 +11,10 @@
 # production config living only on the VM, which is the exact class of drift
 # #2849 built these two scripts to eliminate.
 #
-# Run it on a WEEKLY cadence (cron, or a scheduled Actions job once a GCP
-# service-account secret exists) so a hand-edit on the VM surfaces in days
-# rather than during an incident. #2849 existed because nothing did this:
+# Run it on a WEEKLY cadence, from a machine signed in to gcloud, so a hand-edit
+# on the VM surfaces in days rather than during an incident. Not a scheduled
+# workflow: each run that reaches the VM waits for the owner's approval.
+# #2849 existed because nothing did this:
 # the host file and the repo file diverged ~148 lines and the first person
 # to notice would have been whoever reached for version control mid-outage.
 #
@@ -124,6 +125,11 @@ APPLIABLE=(
     "${SCRIPT_DIR}/images/inflect-prune-unnamed.sh:/usr/local/lib/inflect-images/inflect-prune-unnamed.sh"
     "${SCRIPT_DIR}/images/inflect-prune-unnamed.service:/etc/systemd/system/inflect-prune-unnamed.service"
     "${SCRIPT_DIR}/images/inflect-prune-unnamed.timer:/etc/systemd/system/inflect-prune-unnamed.timer"
+    # The dump watch, host config too: it reports whether last night's database
+    # dump is in the bucket.
+    "${SCRIPT_DIR}/backup-watch/inflect-db-backup-watch.sh:/usr/local/lib/inflect-backup-watch/inflect-db-backup-watch.sh"
+    "${SCRIPT_DIR}/backup-watch/inflect-db-backup-watch.service:/etc/systemd/system/inflect-db-backup-watch.service"
+    "${SCRIPT_DIR}/backup-watch/inflect-db-backup-watch.timer:/etc/systemd/system/inflect-db-backup-watch.timer"
 )
 
 # UNRECONCILED: watched, reported, NOT pushed by apply.sh. Each entry owes a

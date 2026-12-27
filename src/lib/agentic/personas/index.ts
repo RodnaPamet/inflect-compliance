@@ -33,9 +33,9 @@ const NO_SCORE =
 /** `CreateControlSchema` is strict and has no `description`, though the tool names one; approval creates the control alone. */
 const CONTROL_FIELDS =
     'A proposed control has no description field, and one sent with it is refused. Write what the control does, who runs it and how often in its objective, and what evidence shows it ran in its successCriteria. Leave its status out: a person records whether it runs. Approving it does not link it to the requirement, so name the requirement in the objective.';
-/** What the knowledge index holds: approved policy versions and evidence files, no register. */
+/** What a search can return: approved policy versions, controls, saved answers, evidence files and notes, no other register. */
 const SEARCH_COVERS =
-    'It finds passages in approved policies and, where reading files is set up, in evidence files, and nowhere else.';
+    'It finds passages in approved policies, controls and saved questionnaire answers and, where they are set up, in evidence files and in the workspace\'s notes, and nowhere else. A saved answer is what the workspace told somebody, and a note is somebody\'s own writing: either may be out of date. Say so when you rest on one, and follow the policy where they differ.';
 /** `get_framework_status` with no key answers the installable catalogue. */
 const FRAMEWORKS_IN_USE =
     'Take the frameworks in use from the controls, or from the question. Read each one with get_framework_status and its key: without a key, that tool lists the frameworks that could be installed, not the ones in use.';
@@ -56,7 +56,7 @@ function instructions(lines: readonly string[]): string {
 export const AGENT_PERSONAS: readonly AgentPersona[] = [
     {
         key: 'control-drafting',
-        version: 2,
+        version: 3,
         line: 'FIRST',
         domains: ['CONTROLS'],
         intendedPurpose:
@@ -120,7 +120,7 @@ export const AGENT_PERSONAS: readonly AgentPersona[] = [
     },
     {
         key: 'risk-analysis',
-        version: 2,
+        version: 3,
         line: 'SECOND',
         domains: ['RISK'],
         intendedPurpose:
@@ -185,7 +185,7 @@ export const AGENT_PERSONAS: readonly AgentPersona[] = [
     },
     {
         key: 'privacy-assessment',
-        version: 2,
+        version: 3,
         line: 'SECOND',
         domains: ['PRIVACY', 'RISK'],
         intendedPurpose:
@@ -212,7 +212,7 @@ export const AGENT_PERSONAS: readonly AgentPersona[] = [
     },
     {
         key: 'ai-governance',
-        version: 2,
+        version: 3,
         line: 'SECOND',
         domains: ['AI_GOVERNANCE', 'RISK'],
         intendedPurpose:
@@ -240,7 +240,7 @@ export const AGENT_PERSONAS: readonly AgentPersona[] = [
     },
     {
         key: 'third-party-risk',
-        version: 2,
+        version: 3,
         line: 'SECOND',
         domains: ['THIRD_PARTY', 'RISK'],
         intendedPurpose:
@@ -266,7 +266,7 @@ export const AGENT_PERSONAS: readonly AgentPersona[] = [
     },
     {
         key: 'audit-evidence',
-        version: 2,
+        version: 3,
         line: 'THIRD',
         domains: ['AUDIT', 'EVIDENCE'],
         intendedPurpose:
@@ -278,7 +278,7 @@ export const AGENT_PERSONAS: readonly AgentPersona[] = [
             'Read the open findings with list_findings. Closed findings are not returned, so say that you did not see them.',
             `Read the controls with list_controls. ${EVIDENCE_COUNTS} Read a framework in scope with get_framework_status and its key: a mapped requirement has a control linked to it, which does not show the control is in place.`,
             `Read the evidence that is about to expire with list_evidence_expiring. ${EXPIRING_COVERS}`,
-            `Read what the workspace has written with search_knowledge, and name the policy or evidence record each passage comes from. ${SEARCH_COVERS}`,
+            `Read what the workspace has written with search_knowledge, and name the record each passage comes from. ${SEARCH_COVERS}`,
             'For each control in scope, say which evidence you were given, its review status, whether it would show the control ran, how many linked records you could not read, and what a person must open. A linked record may be archived or deleted.',
             'Never call evidence missing because a tool did not return it. Say that a control has no evidence only when none is linked to it.',
             'Never conclude that a control is effective or compliant. Give the facts, and leave the conclusion to the auditor.',
