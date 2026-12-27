@@ -1,7 +1,8 @@
 import type { Metadata, Viewport } from 'next';
 import { headers, cookies } from 'next/headers';
-import { NextIntlClientProvider } from 'next-intl';
-import { getLocale, getMessages } from 'next-intl/server';
+import { getLocale, getMessages, getNow, getTimeZone } from 'next-intl/server';
+import { MessagesProvider } from '@/components/layout/MessagesProvider';
+import { resolveLocale } from '@/lib/locale-constants';
 import { Providers } from './providers';
 import { CatalogueScope } from '@/components/i18n/full-catalogue';
 import { PATHNAME_HEADER } from '@/lib/auth/guard';
@@ -50,14 +51,15 @@ export const viewport: Viewport = {
 };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
-    const locale = await getLocale();
+    const locale = resolveLocale(await getLocale());
+    const [timeZone, now] = await Promise.all([getTimeZone(), getNow()]);
     const requestHeaders = await headers();
     const nonce = requestHeaders.get(CSP_NONCE_HEADER) ?? undefined;
-    // A page outside a workspace and an organization is sent its own texts, not
-    // the product's megabytes of them (`page-catalogue.ts`).
+    // A page outside a workspace and an organization is sent its own texts, inside
+    // the page (`page-catalogue.ts`). Any other page may read every text of the
+    // product and loads them as a file that the browser keeps (`MessagesProvider`).
     const partial = !needsFullCatalogue(requestHeaders.get(PATHNAME_HEADER));
-    const allMessages = await getMessages();
-    const messages = partial ? pickMessages(allMessages, PUBLIC_PAGE_MESSAGE_PATHS) : allMessages;
+    const texts = partial ? pickMessages(await getMessages(), PUBLIC_PAGE_MESSAGE_PATHS) : undefined;
 
     // Flash-proof theme: render `data-theme` from the persisted cookie so the
     // FIRST SSR byte is already the user's theme — no client script has to beat
@@ -142,16 +144,17 @@ export default async function RootLayout({ children }: { children: React.ReactNo
                 )}
             </head>
             <body suppressHydrationWarning nonce={nonce}>
-                {/* NextIntlClientProvider MUST wrap <Providers>, not sit inside
+                {/* MessagesProvider (next-intl's provider, with its texts in a
+                    chunk of their own) MUST wrap <Providers>, not sit inside
                     it: <Providers> renders app-wide client chrome (the command
                     palette, the shortcut-help <Modal>, toasts) that now call
                     useTranslations(). If the intl provider sat inside Providers,
                     those components would render with no intl context and throw
                     during SSR — 500-ing every route, including /login. */}
                 <CatalogueScope partial={partial}>
-                    <NextIntlClientProvider messages={messages} locale={locale}>
+                    <MessagesProvider locale={locale} timeZone={timeZone} now={now} texts={texts}>
                         <Providers>{children}</Providers>
-                    </NextIntlClientProvider>
+                    </MessagesProvider>
                 </CatalogueScope>
             </body>
         </html>
