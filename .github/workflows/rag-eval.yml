@@ -416,16 +416,15 @@ jobs:
 
       # The same tenants, of the PM module's records, and the report its
       # similarity floor is read from, which needs the embedder and no database.
-      # The probe tenant is half as large again as the weekly run's: this search
-      # also names the caller's projects, and at 5,000 chunks the database reads
-      # all of the tenant's instead of the index, so there is no index to
-      # measure and the next step refuses (measured 2026-12-25 on pgvector 0.8.7
-      # with vectors no model made: 0 of 48 questions on the index at 5,000 of
-      # 20,000, 48 of 48 at 7,500 of 30,000).
+      # This search reads every passage of the workspace and uses no index, so
+      # the size of the probe tenant is what its latency is about: 15,000 passages
+      # are some 4,700 work items with their comments. Half of all are other
+      # workspaces', which it must not read.
       - name: Build the corpus of projects and read their similarities
         if: steps.key.outputs.present == 'true' && env.RAG_EVAL_SET == 'projects'
         env:
-          RAG_EVAL_PROBE_TENANT_CHUNKS: '7500'
+          RAG_EVAL_PROBE_TENANT_CHUNKS: '15000'
+          RAG_EVAL_SCALE_MULTIPLE: '2'
         run: |
           set -euo pipefail
           mkdir -p rag-out
