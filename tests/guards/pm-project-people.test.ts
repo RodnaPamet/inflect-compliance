@@ -127,7 +127,6 @@ const READS_WHO_IS_IN: Readonly<Record<string, string>> = {
     'repositories/pm/WorkItemRepository.ts#tombstoneProject': "a purged project's row is written back as it was",
     'src/app/api/t/[tenantSlug]/pm/projects/[projectId]/access/route.ts#<top level>': 'the request of the act (8.4d)',
     'usecases/pm/ai-use.ts#getAiUse': SHOWN,
-    'usecases/pm/ai-use.ts#monthOf': SHOWN,
     'usecases/pm/checklist.ts#<top level>': SHOWN,
     'usecases/pm/checklist.ts#listChecklistProjects': SHOWN,
     'usecases/pm/initiative.ts#getInitiative': SHOWN,

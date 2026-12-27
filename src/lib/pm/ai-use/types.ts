@@ -16,6 +16,8 @@ export interface AiUsePart {
 export interface AiUseProject extends AiUsePart {
     readonly id: string;
     readonly name: string;
+    /** Its page's address. */
+    readonly keyPrefix: string;
     readonly isPrivate: boolean;
 }
 
