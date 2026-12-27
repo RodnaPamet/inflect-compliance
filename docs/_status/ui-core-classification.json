@@ -94,6 +94,11 @@
   "derivation": "audited",
   "reason": "The tenant GRC nav register plus the product's identity block. Coupling is the whole point: `useNavSections()` enumerates assets/risks/controls/audits/tasks/calendar/tests/evidence/policies/vendors/agents/processes/reports with their permission and module gates, and the brand mark is spelled inline. It reads `useTenantContext/useTenantHref/usePermissions/useModules` and the command-palette provider. Only one of those is an `@/lib` path — `@/lib/tenant-context-provider` (line 7), which this audit reads as an app/infra seam rather than a domain module, the same call it recorded on `src/lib/hooks/use-tenant-mutation.ts`; `@/components/command-palette/command-palette-provider` (line 11) is a sibling component namespace the mechanical detector does not count either way. Nothing else trips: labels and accessible names all route through the `nav` and `common` catalogs (lines 98-191, 238, 249, 259, 266, 323, 339, 374-390), the only hardcoded text is the `IC` monogram at line 256 — a brand mark, not translatable copy — the brand tokens at line 255 are a gradient BACKGROUND, with the comment at lines 364-368 recording the contrast reason the role line declined `brand-default` for text, and there is no storage key. COUPLED is right: this file IS the register, so the GRC vocabulary is its content rather than a leak."
  },
+ "src/components/layout/SkipToContent.tsx": {
+  "classification": "GENERIC",
+  "derivation": "audited",
+  "reason": "The link that jumps over the navigation to the main content, first in every frame. Its one string is the REQUIRED `label` prop, so there is no copy default; it imports the sibling `main-content.ts` only."
+ },
  "src/components/layout/TopChrome.tsx": {
   "classification": "GENERIC",
   "derivation": "audited",
@@ -113,6 +118,11 @@
   "classification": "GENERIC",
   "derivation": "audited",
   "reason": "Clean on all five. Copy is translated — `t('staging')`, `t('dev')`, `t('stagingAria')`, `t('devAria')` — the uppercase \"STAGING\"/\"DEV\" strings appear only in the header prose describing the states (lines 15-16), not in the render. Tones are deliberately status, not brand (`bg-bg-warning-emphasis`, `bg-bg-error-emphasis`, `text-content-inverted`), and the header says so. Detection is hostname-pattern matching in the file's own `useAppEnv` hook (lines 86-115) — `window.location.hostname` only, no storage key, and `react` plus `next-intl` the only imports. The rendered copy is the catalogue's \"Staging\"/\"Dev\"; the all-caps look is the `uppercase` class at :58, not a literal. The tokens recur as state names at :40-47, still comment-side, and Vercel at :77 is a deploy aside, not a tenant brand."
+ },
+ "src/components/layout/main-content.ts": {
+  "classification": "GENERIC",
+  "derivation": "audited",
+  "reason": "The id and tabIndex of a frame's main content region, shared by the skip link and the frames. No copy, no imports."
  },
  "src/components/layout/nav-bar.tsx": {
   "classification": "MIXED",
