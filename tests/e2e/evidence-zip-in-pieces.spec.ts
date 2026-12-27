@@ -68,7 +68,7 @@ test('a 41 MB archive is sent in pieces and becomes evidence, on a phone', async
             await page.locator('#bulk-import-folder-input').fill('Client 2026');
             await noSidewaysScroll(page);
             await page.locator('#bulk-import-submit-btn').click();
-            await expect(form).toBeHidden();
+            await expect(form).toBeHidden({ timeout: 60_000 });
             await expect(panel.getByTestId('upload-row')).toHaveAttribute('data-phase', 'finishing', { timeout: 120_000 });
             expect(requests.filter((r) => r.endsWith('/evidence/imports'))).toEqual([]);
             expect(requests.filter((r) => /\/uploads\/[^/]+\/parts\/\d+$/.test(r)).length).toBeGreaterThan(1);

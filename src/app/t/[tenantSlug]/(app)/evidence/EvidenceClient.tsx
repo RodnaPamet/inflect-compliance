@@ -1990,7 +1990,7 @@ function EvidencePageInner({ initialEvidence, initialControls, controlsComplete,
                                             id="create-evidence-bulk"
                                             onClick={() => {
                                                 setCreateMenuOpen(false);
-                                                setShowBulkImport(true);
+                                                openImports();
                                             }}
                                         >
                                             {tx('list.createBulkImport')}

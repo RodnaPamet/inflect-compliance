@@ -3398,7 +3398,7 @@
       "progressLine": "{done} of {total} files · {imported} imported · {leftOut} left out",
       "progressOf": "Import progress for {name}",
       "waitsForRoom": "Waiting for free space on the server. The import goes on by itself, and stops if there is none for a day.",
-      "imported": "{count, plural, =0 {No file was imported} one {# file imported} other {# files imported}}",
+      "imported": "{count, plural, one {# file imported} other {# files imported}}",
       "leftOut": "{count, plural, one {# file left out} other {# files left out}}",
       "leftOutLoading": "Reading the list…",
       "leftOutFailed": "The list could not be read. Close it and open it again.",

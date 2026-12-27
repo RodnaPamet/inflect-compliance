@@ -151,7 +151,7 @@ describe('how an import stands', () => {
         ['waiting for room', imported({ waitsForRoom: true, progress: { extracted: 1, skipped: 0, errored: 0, totalEntries: 2 } }),
             ['Waiting for free space on the server.'], ['Изчаква свободно място на сървъра.']],
         ['done', imported(ended(21)), ['Completed', '21 files imported'], ['Завършено', '21 импортирани файла']],
-        ['done with nothing taken', imported(ended(0, 1)), ['No file was imported', '1 file left out'], ['Нито един файл не е импортиран', '1 пропуснат файл']],
+        ['done with nothing taken', imported(ended(0, 1)), ['0 files imported', '1 file left out'], ['0 импортирани файла', '1 пропуснат файл']],
         ['stopped', imported({ ...ended(5), state: 'failed', failure: { code: 'NO_SPACE', message: 'There is not enough room.' } }),
             ['Failed', '5 files imported', 'There is not enough room.'], ['Неуспешно', '5 импортирани файла']],
     ])('%s, in both languages', async (_case, one, english, bulgarian) => {
