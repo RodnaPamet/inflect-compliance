@@ -434,6 +434,7 @@ describe('the agent session', () => {
             BUDGET: /workspace's agent budget for this month is used up/,
             AGENT_BUDGET: /The agent's own token budget for this month has no room for another run/,
             GROUP_BUDGET: /The project's token budget for agents has no room for another run this month/,
+            MODULE_ALLOWANCE: /The AI that the plan includes is used up for this month\. Hand the item over again from the first day of next month/,
             BUSY: /As many agents were working as this workspace allows/,
             OTHER: /tell an administrator if it keeps happening/,
         };
