@@ -183,7 +183,7 @@ describe('opening and closing', () => {
         expect(screen.getByTestId('underlying-page')).toBeInTheDocument();
     });
 
-    it('returns focus to the launcher on close', () => {
+    it('returns focus to the launcher on close', async () => {
         stubStream([]);
         mount();
         const btn = screen.getByTestId('assistant-launcher');
@@ -191,7 +191,7 @@ describe('opening and closing', () => {
         fireEvent.click(screen.getByTestId('assistant-launcher'));
         // Without this a keyboard user lands at the top of the document and
         // has to traverse the page to get back to where they were.
-        expect(document.activeElement).toBe(screen.getByTestId('assistant-launcher'));
+        await waitFor(() => expect(document.activeElement).toBe(screen.getByTestId('assistant-launcher')));
     });
 
     it('opens from the keyboard shortcut, through the shared registry', () => {
