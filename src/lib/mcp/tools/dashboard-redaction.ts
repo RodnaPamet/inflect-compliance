@@ -375,6 +375,7 @@ export const MODULE_ACTIVITY_ENTITIES: readonly string[] = [
     'IntakeNotifyMember', 'IntakeForm', 'IntakeRequest', 'WorkingCalendar', 'WorkingCalendarHoliday',
     'Dashboard', 'DashboardWidget', 'DelegateSession', 'DelegateEntry', 'ApiKeyProjectLimit', 'ApiIdempotentRequest', 'PmAutomationRule',
     'AutomationEvent', 'PmAutomationExecution', 'AutomationCreatedWorkItem', 'AutomationReviewStepAddition', 'PmProposalResult',
+    'PmPlanResult', 'PmPlanResultRecord',
     'TenantAutomationSettings', 'TenantAutomationUsage', 'TenantCalendarSettings', 'CalendarConnection',
     'CalendarSyncedEvent', 'ChatConnection', 'ChatIdentity', 'ChatChannel', 'Checklist', 'ChecklistVersion',
     'ChecklistSection', 'ChecklistCheck', 'ChecklistRecord', 'CheckResult', 'ChecklistSignOff',

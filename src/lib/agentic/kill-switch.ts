@@ -77,7 +77,9 @@
  * queue, and cannot interrupt a tool call that is already inside `tool.run` —
  * the boundary is BETWEEN calls, not a preemption of one in progress. It also
  * does not stop non-agentic traffic: a human using the product is unaffected,
- * which is the point.
+ * which is the point. But for one thing: a person's assistant is a model that
+ * calls tools, so the two wider switches end its turn as well
+ * (`ai/assistant/agents-stopped.ts`).
  *
  * ## Scope is DERIVED, never stored
  *
