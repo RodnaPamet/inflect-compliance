@@ -109,8 +109,11 @@ export interface ModuleAssistant {
      * this assistant is about the compliance product too: a rule that tells the
      * two apart is no use where there is only one. `holds` is what the person
      * may do: a rule about tools they are not offered is not said to them.
+     * `offers` is which tools this turn has (7.1b), for a rule about one that
+     * waits for more than a key, such as a skill's evaluation record; where
+     * nobody says, it has none of those.
      */
-    guidance(me: string, besideCompliance: boolean, holds: (permission: string) => boolean): readonly string[];
+    guidance(me: string, besideCompliance: boolean, holds: (permission: string) => boolean, offers?: (tool: string) => boolean): readonly string[];
     /** By the name of a parameter in the module's page templates (`workItemKey`). A page with one that is not here is not described. */
     readonly records: Readonly<Record<string, ModuleAssistantRecord>>;
     /** The one kind of record the module opens beside a page, and where that record's own page is. */

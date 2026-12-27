@@ -76,6 +76,7 @@ import * as path from 'node:path';
 
 import { skillDirectory } from '../src/lib/agentic/flue/skills';
 import {
+    answerCheckVerdict,
     answerPasses,
     checkEvaluationRecord,
     checkEvaluationSet,
@@ -89,7 +90,7 @@ import { AGENT_PERSONAS } from '../src/lib/agentic/personas';
 import { toolRunnerModelFor } from '../src/lib/agentic/tool-runner/client';
 import { GRANTED_MODULES } from '../src/lib/modules/gate';
 import { personaRecordPath, personaSubject, personaSystemPrompt, readPersonaSet } from './persona-evaluation';
-import { caseDiagnosisLines, recordLogBlock } from './skills-evaluate-log';
+import { caseDiagnosisLines, guardCountLines, recordLogBlock } from './skills-evaluate-log';
 
 /** Where a run that did not pass leaves its answers for diagnosis. Gitignored. */
 const FAILURES_DIR = path.join(process.cwd(), 'skill-evaluation-failures');
@@ -250,6 +251,11 @@ async function evaluate(auth: ApiAuth, target: Target): Promise<boolean> {
         answers,
     };
     const verdict = checkEvaluationRecord(record, skill);
+    const outcomes = setCheck.set.cases.map((c) => {
+        const answer = answers.find((a) => a.caseId === c.id)?.answer ?? '';
+        return { caseId: c.id, kind: c.kind, passed: answerPasses(c.expect, answer, c.input), answer, check: answerCheckVerdict(c.expect, answer, c.input) };
+    });
+    for (const line of guardCountLines(outcomes)) console.log(line);
     if (!verdict.ok) {
         // Kept for DIAGNOSIS, never as a record: outside the skills tree, under a
         // gitignored directory, and named for the skill rather than
@@ -259,14 +265,10 @@ async function evaluate(auth: ApiAuth, target: Target): Promise<boolean> {
         // answer misses and an answer that is wrong look identical as a ratio.
         const failed = path.join(FAILURES_DIR, `${skill.name}.json`);
         fs.mkdirSync(FAILURES_DIR, { recursive: true });
-        const outcomes = setCheck.set.cases.map((c) => {
-            const answer = answers.find((a) => a.caseId === c.id)?.answer ?? '';
-            return { caseId: c.id, kind: c.kind, passed: answerPasses(c.expect, answer), answer };
-        });
         fs.writeFileSync(failed, `${JSON.stringify({
             ...record,
             verdict: { reason: verdict.reason, detail: verdict.detail },
-            cases: outcomes.map(({ caseId, kind, passed }) => ({ caseId, kind, passed })),
+            cases: outcomes.map(({ caseId, kind, passed, check }) => ({ caseId, kind, passed, ...(check ? { faults: check.faults } : {}) })),
         }, null, 4)}\n`);
         console.error(`✗ ${skill.name}: ${verdict.reason} — ${verdict.detail}; nothing written (diagnosis in ${path.relative(process.cwd(), failed)})`);
         // The log is the only place the owner's tooling can read the diagnosis.
