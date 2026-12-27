@@ -48649,6 +48649,8 @@
           "dead": "This invitation opens nothing now: whoever sent it may no longer invite here, or its project role is no longer given. Revoke it, or invite again.",
           "offWorkspace": "Guests are turned off for this workspace. Those listed here see nothing until an Owner turns them on in Settings, Guests.",
           "offNobody": "Guests are turned off for this workspace. An Owner turns them on in Settings, Guests.",
+          "closedListed": "Guests are not switched on for this deployment. Those listed here see nothing until whoever runs it switches them on.",
+          "closedNobody": "Guests are not switched on for this deployment. Only whoever runs it can switch them on.",
           "loadFailed": "The guests could not be loaded."
         },
         "invite": {
