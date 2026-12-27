@@ -563,10 +563,12 @@ services:
   # ── App (Next.js) — auto-updated by Watchtower ────────────────
   app:
     logging: *default-logging
-    # C1b (2026-11-14): max memory.peak 593 MiB over 24 hours of recorder
-    # history, the 00:15-01:45 parser and 02:00-05:30 nightly windows
-    # included; 1.5x is 890, rounded up to 1024.
-    mem_limit: 1024m
+    # 1024 -> 2048 on 2026-12-27. C1b had sized it from a peak of 593 MiB on
+    # 2026-11-14. The production build of 3.639.0, with Prisma's argument table
+    # kept packed (docs/implementation-notes/2026-12-27-prisma-memory.md),
+    # peaked at 1,340 MiB resident after opening all 230 pages without a
+    # parameter three times. 1.5x is 2,010, rounded up to 2048.
+    mem_limit: 2048m
     # Request path. Next.js runs JavaScript on one thread; 1.5 lets GC and the
     # libuv pool burst past it while guaranteeing the rest of the request path
     # half a core even if a render loop spins.
@@ -592,13 +594,13 @@ services:
       # cgroup limit (`uv_get_constrained_memory`): measured, 2096 MiB with
       # no limit and 792 MiB under 1536m. A heap overrun then ends in
       # "FATAL ERROR: Reached heap limit" and exit 134 at about half the
-      # limit, which no OOM-kill counter records. 768 under 1024m (C1b)
-      # keeps the abort below the limit with ~256 MiB for buffers, code and
-      # native memory; the measured peak anonymous memory is 445 MiB.
+      # limit, which no OOM-kill counter records. 1280 under 2048m keeps the
+      # abort below the limit with ~768 MiB for buffers, code and native
+      # memory; the app keeps about 500 MiB live after opening every page.
       # Set here, not in .env.prod: `environment:` overrides `env_file:`,
       # and the heap must follow `mem_limit` in the same file. Change one,
       # change the other — the guard holds the pair.
-      NODE_OPTIONS: "--max-old-space-size=768"
+      NODE_OPTIONS: "--max-old-space-size=1280"
       # #5541 — automation events emitted in the web process (a task, risk
       # or control created through the UI or the API) reach the job queue
       # and fire automation rules. ON by owner decision, 2026-11-14: the

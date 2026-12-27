@@ -442,6 +442,22 @@ nobody.
 import is refused while search does not cover notes, so a workspace has a vault
 only where it does.
 
+## Imported client data that mentions the person
+
+An audit firm can import a client's own data for an audit (`AuditDataset` and its
+lines, Infleqt Audit 6a). **The erasure does not search it and changes nothing in
+it.** Customers and suppliers are never imported: no field takes them. A product,
+a product group or a warehouse can still be named after a person, and the start
+of a refused cell is kept with a file that was not accepted. No program decides
+which of those names a person.
+
+Lines are never changed one at a time, because the dataset's hash proves it is
+whole. A partner or a manager deletes the dataset, and imports the corrected file
+again if the audit needs it.
+
+A dataset names who imported and who deleted it by a plain id with no foreign key,
+so it never blocks an erasure. After it, the id resolves to nobody.
+
 ## Employment records kept by law
 
 An employer keeps payroll and employment records for fifty years, so Art.
