@@ -2416,6 +2416,13 @@ api	training	GET	ADMIT	ADMIT	REFUSE
 api	training	POST	ADMIT	ADMIT	REFUSE
 api	training/[assignmentId]/complete	POST	ADMIT	ADMIT	REFUSE
 api	training/courses	POST	ADMIT	ADMIT	REFUSE
+api	uploads	GET	ADMIT	ADMIT	ADMIT
+api	uploads	POST	ADMIT	ADMIT	ADMIT
+api	uploads/[uploadId]	GET	ADMIT	ADMIT	ADMIT
+api	uploads/[uploadId]	DELETE	ADMIT	ADMIT	ADMIT
+api	uploads/[uploadId]/complete	POST	ADMIT	ADMIT	ADMIT
+api	uploads/[uploadId]/parts	POST	ADMIT	ADMIT	ADMIT
+api	uploads/[uploadId]/parts/[partNumber]	PUT	ADMIT	ADMIT	ADMIT
 api	users/assignable	GET	ADMIT	ADMIT	ADMIT
 api	vendor-assessment-reviews	GET	ADMIT	ADMIT	REFUSE
 api	vendor-assessment-reviews/[assessmentId]	GET	ADMIT	ADMIT	REFUSE

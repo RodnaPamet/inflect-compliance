@@ -320,8 +320,10 @@ describe('an executor that computes a refusal must report one', () => {
             // are PASSED in words. The first carries counts: a draft that could not be
             // started is an error too, and a report whose writer may no longer write it is
             // held, which its card says, and counts as skipped.
-            callSites: 135,
-            carryingASignal: 29,
+            // 136 since `stored-upload-finish`, which carries the upload's outcome
+            // as `status` and reports ERROR on a FAILED one.
+            callSites: 136,
+            carryingASignal: 30,
             withoutASignal: 106,
         });
     });

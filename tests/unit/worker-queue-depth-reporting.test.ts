@@ -92,6 +92,7 @@ const queues: FakeQueue[] = [];
 
 interface FakeWorker {
     readonly name: string;
+    readonly processor: (job: unknown, token?: string) => Promise<unknown>;
     readonly opts: { connection?: unknown };
     on: jest.Mock;
     close: jest.Mock;
@@ -152,12 +153,13 @@ jest.mock('bullmq', () => {
         readonly close = jest.fn(async () => {
             events.push('worker closed');
         });
-        constructor(readonly name: string, _processor: unknown, readonly opts: { connection?: unknown }) {
+        constructor(readonly name: string, readonly processor: unknown, readonly opts: { connection?: unknown }) {
             workers.push(this as unknown as FakeWorker);
         }
     }
     class UnrecoverableError extends Error {}
-    return { Queue, Worker, UnrecoverableError };
+    class DelayedError extends Error {}
+    return { Queue, Worker, UnrecoverableError, DelayedError };
 });
 
 jest.mock('@/lib/observability/instrumentation', () => ({
@@ -184,13 +186,16 @@ jest.mock('@/lib/agentic/in-flight-runs', () => ({
 }));
 
 jest.mock('@/lib/observability/job-trace', () => ({
-    runJobInTraceContext: jest.fn(),
+    runJobInTraceContext: jest.fn(async (...args: unknown[]) => (args[args.length - 1] as () => Promise<unknown>)()),
     readTraceCarrier: jest.fn(),
-    stripTraceCarrier: jest.fn(),
+    stripTraceCarrier: jest.fn((data: unknown) => data),
 }));
 
 jest.mock('@/app-layer/jobs/worker-heartbeat', () => ({ beat: jest.fn() }));
 jest.mock('@/app-layer/jobs/register-schedules', () => ({ registerSchedules: jest.fn(async () => 0) }));
+
+const executed = jest.fn();
+jest.mock('@/app-layer/jobs/executor-registry', () => ({ executorRegistry: { has: () => true, execute: (...args: unknown[]) => executed(...args) } }));
 
 // Dynamically imported by the worker's boot IIFEs and bootstrap().
 jest.mock('@/app-layer/automation/bus-bootstrap', () => ({ installAutomationBusDispatcher: jest.fn() }));
@@ -292,6 +297,33 @@ describe('the BullMQ worker registers the queue-depth gauge', () => {
         await bootWorker();
 
         expect(depthQueueOf().getJobCounts).not.toHaveBeenCalled();
+    });
+});
+
+describe('a job whose turn has not come', () => {
+    const job = () => ({ id: 'j', name: 'stored-upload-finish', data: { tenantId: 't', uploadId: 'u' }, attemptsMade: 0, moveToDelayed: jest.fn(async () => undefined) });
+
+    it('goes back to the queue for as long as it says, with the token of this run, and is no failure', async () => {
+        await bootWorker();
+        executed.mockResolvedValueOnce({ success: true, putBackMs: 40_000 });
+        const waiting = job();
+        const before = Date.now();
+        const error = await workers[0].processor(waiting, 'token').catch((err: unknown) => err);
+        // BullMQ knows its own DelayedError as "moved", and spends no attempt on it.
+        expect((error as Error).constructor.name).toBe('DelayedError');
+        expect(waiting.moveToDelayed).toHaveBeenCalledWith(expect.any(Number), 'token');
+        const [[at]] = waiting.moveToDelayed.mock.calls as unknown as [[number]];
+        expect(at - before).toBeGreaterThanOrEqual(40_000);
+        expect(at - before).toBeLessThan(45_000);
+    });
+
+    it('leaves every other job as it was', async () => {
+        await bootWorker();
+        const result = { success: true };
+        executed.mockResolvedValueOnce(result);
+        const done = job();
+        expect(await workers[0].processor(done, 'token')).toBe(result);
+        expect(done.moveToDelayed).not.toHaveBeenCalled();
     });
 });
 
