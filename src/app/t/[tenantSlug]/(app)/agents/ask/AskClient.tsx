@@ -6,6 +6,7 @@ import { useTranslations } from 'next-intl';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { EmptyState } from '@/components/ui/empty-state';
+import { plainAnswer } from '@/components/assistant/plain-answer';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { StatusBadge } from '@/components/ui/status-badge';
 // The sanctioned heading, not an inline <hN className>: `typography-eradication`
@@ -348,7 +349,7 @@ export function AskClient({ tenantSlug, maxChars }: { tenantSlug: string; maxCha
                                 id="agent-answer"
                                 className="mt-2 whitespace-pre-wrap text-sm text-content-default"
                             >
-                                {result.answer}
+                                {plainAnswer(result.answer)}
                             </p>
                         </div>
                     )}
