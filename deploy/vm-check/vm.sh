@@ -15,7 +15,7 @@ set -euo pipefail
 
 CHECK="${1:?check}"
 case "$CHECK" in
-    containers | library-sync | log-errors | access-review-dates | bcrypt | automation-rules | posture-provider-names | tei-embed-timing | migrate-role | calendar-observations | managed-agents-workspace-header | audit-job-writes | parser-window | disk | images | watchtower-cleanup | image-prune | knowledge-index | evidence-gap-prevalence | evidence-chain-prevalence | workspace-purge | audit-domain | firm-leavers | backup-sizes | continuous-backup | file-store) ;;
+    containers | library-sync | log-errors | access-review-dates | bcrypt | automation-rules | posture-provider-names | tei-embed-timing | migrate-role | calendar-observations | managed-agents-workspace-header | audit-job-writes | parser-window | disk | images | watchtower-cleanup | image-prune | knowledge-index | evidence-gap-prevalence | evidence-chain-prevalence | workspace-purge | pm-without-subscription | audit-domain | firm-leavers | backup-sizes | continuous-backup | file-store) ;;
     *) echo "unknown check: $CHECK" >&2; exit 2 ;;
 esac
 
