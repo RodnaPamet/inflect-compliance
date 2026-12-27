@@ -64,7 +64,6 @@ export function EvidenceImportNotice({ onShow, onEnded }: { onShow: () => void; 
         const news = known.current ? over.filter((one) => !known.current!.has(one.jobId)) : [];
         known.current = new Set(over.map((one) => one.jobId));
         if (news.length === 0) return;
-        // eslint-disable-next-line react-hooks/set-state-in-effect -- the end is the server's news, seen only by comparing two answers
         setEnded(news[0]);
         onEnded();
     }, [imports, onEnded]);
