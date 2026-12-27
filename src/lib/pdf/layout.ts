@@ -34,7 +34,7 @@ export function addCoverPage(doc: PDFKit.PDFDocument, meta: ReportMeta): void {
     // same moment showed "12:00" if the server ran in CET.
     const { t } = meta.wording;
     doc.fontSize(10).fillColor(BRAND.slateLight)
-        .text(t('layout.generated', { date: reportDates(meta.wording).dateTime(meta.generatedAt) }), MARGINS.left, 200);
+        .text(t('layout.generated', { date: reportDates(meta.wording, meta.timeZone).dateTime(meta.generatedAt) }), MARGINS.left, 200);
 
     if (meta.framework) {
         doc.text(t('layout.framework', { framework: meta.framework }), MARGINS.left, 216);
@@ -87,7 +87,7 @@ export function addMetadataPage(doc: PDFKit.PDFDocument, meta: ReportMeta, dataS
     const kvPairs: [string, string][] = [
         [t('layout.organization'), meta.tenantName],
         [t('layout.reportTitle'), meta.reportTitle],
-        [t('layout.generatedAt'), reportDates(meta.wording).dateTimeLong(meta.generatedAt)],
+        [t('layout.generatedAt'), reportDates(meta.wording, meta.timeZone).dateTimeLong(meta.generatedAt)],
     ];
     if (meta.framework) kvPairs.push([t('layout.frameworkLabel'), meta.framework]);
     if (meta.watermark && meta.watermark !== 'NONE') kvPairs.push([t('layout.status'), t(`layout.watermark.${meta.watermark}`)]);
@@ -174,7 +174,7 @@ export function addHeader(doc: PDFKit.PDFDocument, meta: ReportMeta): void {
     // same "DD/MM/YYYY" the inline call produced, but locked to UTC
     // so the header is stable across server regions and matches the
     // cover/metadata timestamps that Epic 58 also canonicalised.
-    const dateStr = reportDates(meta.wording).dateShort(meta.generatedAt);
+    const dateStr = reportDates(meta.wording, meta.timeZone).dateShort(meta.generatedAt);
     doc.text(dateStr, PAGE_WIDTH - MARGINS.right - 100, y, { width: 100, align: 'right', lineBreak: false, height: STAMP_TEXT_HEIGHT });
 
     // Bottom line
