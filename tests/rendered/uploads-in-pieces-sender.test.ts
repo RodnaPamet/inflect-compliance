@@ -30,6 +30,7 @@ function browserLocks() {
     const waiting: Array<() => void> = [];
     return {
         held,
+        query: async () => ({ held: [...held].map((name) => ({ name })), pending: [] }),
         request: async (name: string, options: LockOptions, run: (lock: unknown) => unknown) => {
             if (held.has(name)) {
                 if (options.ifAvailable) return run(null);
@@ -514,6 +515,105 @@ describe('after the tab was closed', () => {
         expect(only().phase).toBe('finishing');
         for (const n of sentByBoth) expect(server.put.slice(before)).not.toContain(n);
         secondTab.resetUploadsForTests();
+    });
+
+    it('says in the waiting tab what the other one does with the file after a pause there', async () => {
+        server.partMs = 3000;
+        await begin(bigFile('records.csv', 400 * MB));
+        await after(3500);
+        const secondTab = openPage();
+        const second = () => secondTab.uploadViews()[0];
+        await secondTab.offerUnfinished(UPLOADS);
+        await after(1);
+        expect(second().phase).toBe('elsewhere');
+
+        queue.pauseUpload('up-1');
+        await after(1);
+        expect(second().phase).toBe('needs-file');
+        secondTab.resumeUpload('up-1', bigFile('other.csv'));
+        await after(1);
+        expect(second().problem).toBe('OTHER_FILE');
+        queue.resumeUpload('up-1');
+        await after(30_000);
+        expect(only().phase).toBe('sending');
+        expect(second()).toMatchObject({ phase: 'elsewhere', problem: null });
+
+        // Followed to its end, and the pausing tab never lost its file to a look.
+        await after(60_000);
+        expect(only().phase).toBe('finishing');
+        server.finish('up-1');
+        await after(60_000);
+        expect(only().phase).toBe('saved');
+        expect(second().phase).toBe('saved');
+        secondTab.resetUploadsForTests();
+    });
+
+    it('learns that the file was saved while it waited, also from another computer, and asks no more', async () => {
+        const left = server.open({ sent: [1] });
+        light.rememberUploads(UPLOADS, [left.id]);
+        await queue.offerUnfinished(UPLOADS);
+        await after(1);
+        expect(only()).toMatchObject({ phase: 'needs-file', sentBytes: 8 * MB });
+        server.uploads.get(left.id)!.parts.add(2);
+        await after(30_000);
+        expect(only()).toMatchObject({ phase: 'needs-file', sentBytes: 16 * MB });
+
+        const hidden = jest.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+        server.finish(left.id);
+        const asked = server.asked.length;
+        await after(10 * 60_000);
+        expect(server.asked).toHaveLength(asked);
+        hidden.mockReturnValue('visible');
+        document.dispatchEvent(new Event('visibilitychange'));
+        await after(1);
+        expect(only().phase).toBe('saved');
+        const inAll = server.asked.length;
+        await after(10 * 60_000);
+        expect(server.asked).toHaveLength(inAll);
+    });
+
+    it('a paused file another tab goes on with says so, and does not go on by itself after it', async () => {
+        await begin();
+        await after(1500);
+        queue.pauseUpload('up-1');
+        const secondTab = openPage();
+        await secondTab.offerUnfinished(UPLOADS);
+        await after(1);
+        server.partMs = 25_000;
+        secondTab.resumeUpload('up-1', bigFile());
+        await after(35_000);
+        expect(only().phase).toBe('elsewhere');
+        secondTab.pauseUpload('up-1');
+        await after(1);
+        const sent = server.put.length;
+        await after(60_000);
+        expect(only().phase).toBe('paused');
+        expect(server.put).toHaveLength(sent);
+        queue.resumeUpload('up-1');
+        await after(200_000);
+        expect(only().phase).toBe('finishing');
+        secondTab.resetUploadsForTests();
+    });
+
+    it('is not taken for ended while the server is asked to cancel it', async () => {
+        const left = server.open();
+        light.rememberUploads(UPLOADS, [left.id]);
+        await queue.offerUnfinished(UPLOADS);
+        await after(1);
+        const phases = new Set<string>();
+        const forget = queue.subscribeUploads(() => queue.uploadViews().forEach((view) => phases.add(view.phase)));
+        const ask = server.fetch;
+        global.fetch = (async (url: string, init: RequestInit) => {
+            const res = await ask(url, init);
+            if (init.method === 'DELETE') await new Promise((resolve) => setTimeout(resolve, 60_000));
+            return res;
+        }) as typeof fetch;
+        const cancelled = queue.cancelUpload(left.id);
+        await after(61_000);
+        await cancelled;
+        forget();
+        expect(queue.uploadViews()).toEqual([]);
+        expect([...phases]).toEqual([]);
     });
 
     it('keeps no hold on a file paused before it had one', async () => {

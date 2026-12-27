@@ -145,6 +145,15 @@ export function nextAtOnce(atOnce: number, seconds: number, bytes: number): numb
 /** Let go of a held upload. Settles once another tab can have it. */
 type LetGo = () => Promise<unknown>;
 
+const lockName = (id: string) => `inflect-upload:${id}`;
+
+/** Whether a tab of this browser is sending it. */
+async function isHeld(id: string): Promise<boolean> {
+    if (typeof navigator === 'undefined' || !navigator.locks) return false;
+    const { held } = await navigator.locks.query();
+    return held?.some((lock) => lock.name === lockName(id)) ?? false;
+}
+
 /** Hold an upload for this tab; null when another tab has it. */
 async function holdUpload(id: string, signal?: AbortSignal): Promise<LetGo | null> {
     const locks = typeof navigator === 'undefined' ? undefined : navigator.locks;
@@ -155,7 +164,7 @@ async function holdUpload(id: string, signal?: AbortSignal): Promise<LetGo | nul
             return new Promise<void>((release) => resolve(() => { release(); return over; }));
         };
         // With a signal it waits for the other tab to let go.
-        const over: Promise<unknown> = locks.request(`inflect-upload:${id}`, signal ? { signal } : { ifAvailable: true }, held);
+        const over: Promise<unknown> = locks.request(lockName(id), signal ? { signal } : { ifAvailable: true }, held);
         over.catch(reject);
     });
 }
@@ -184,7 +193,11 @@ export class PieceTransfer {
     private release: LetGo | null = null;
     private freed: Promise<unknown> = Promise.resolve();
     private asking: Promise<LetGo | null> | null = null;
+    /** Whether it sends once it has the upload; one that only follows another tab does not. */
+    private goesOn = true;
     private dropped = false;
+    /** The person is ending it, and the server has not answered yet. */
+    private ending = false;
     private nudge: () => void = () => {};
     private toldAt = 0;
     private shown: TransferView;
@@ -209,6 +222,38 @@ export class PieceTransfer {
 
     /** Send what is missing, or follow a file that has all arrived. */
     async start(): Promise<void> {
+        this.goesOn = true;
+        await this.run();
+    }
+
+    /**
+     * While it waits for the person, look whether another tab or computer has
+     * gone on with the file, so this page does not ask for one that is being
+     * sent, or is saved.
+     */
+    async lookAgain(): Promise<void> {
+        const waits = () => (this.phase === 'needs-file' || this.phase === 'paused') && !this.stopper && !this.ending && !this.dropped;
+        if (!waits() || this.release || this.asking) return;
+        await this.freed;
+        if (await isHeld(this.id)) {
+            if (!waits()) return;
+            this.goesOn = false;
+            return this.run();
+        }
+        const upload = await this.ask().catch((err: unknown) => {
+            if (err instanceof ApiRefusal && err.status === 404 && waits()) this.stop('failed', 'GONE');
+            // Otherwise the next look may be answered.
+            return null;
+        });
+        if (!upload || !waits()) return;
+        this.take(upload);
+        // Going on asks again: more may arrive before the person does.
+        this.sentKnown = false;
+        if (upload.status !== 'OPEN') return this.follow();
+        this.tellNow();
+    }
+
+    private async run(): Promise<void> {
         if (this.upload.status !== 'OPEN') return this.follow();
         if (this.stopper) return;
         const stopper = new AbortController();
@@ -220,6 +265,7 @@ export class PieceTransfer {
             if (this.dropped) return;
             stopper.signal.throwIfAborted();
             if (!this.release) {
+                this.problem = this.message = null;
                 this.set('elsewhere');
                 this.release = await holdUpload(this.id, stopper.signal);
                 // The other tab let go. What it left is the server's to say.
@@ -227,7 +273,7 @@ export class PieceTransfer {
             }
             if (this.dropped) return;
             if (this.upload.status !== 'OPEN') return await this.follow();
-            if (!this.file) return this.stop('needs-file');
+            if (!this.file || !this.goesOn) return this.stop(this.file ? 'paused' : 'needs-file');
             this.problem = null;
             this.message = null;
             this.failuresInARow = this.refusalsInARow = this.busyInARow = this.timesIncomplete = this.notBefore = 0;
@@ -266,6 +312,7 @@ export class PieceTransfer {
     /** End the upload on the server. False when the whole file had already arrived. */
     async cancel(): Promise<boolean> {
         this.halt();
+        this.ending = true;
         try {
             await askApi(`${this.uploadsPath}/${this.id}`, { method: 'DELETE' });
         } catch (err) {
@@ -279,6 +326,8 @@ export class PieceTransfer {
                 this.stop(this.file ? 'paused' : 'needs-file', err instanceof ApiRefusal && err.status === 401 ? 'SIGNED_OUT' : null);
                 throw err;
             }
+        } finally {
+            this.ending = false;
         }
         this.letGo();
         return true;
@@ -448,7 +497,10 @@ export class PieceTransfer {
             return enough ? this.stop('paused', 'STORE_REFUSES') : this.tryLater();
         }
         if (!(err instanceof NoAnswer)) throw err;
-        if (!(await this.fileStillReads())) return this.stop('needs-file', 'FILE_UNREADABLE');
+        if (!(await this.fileStillReads())) {
+            this.file = null;
+            return this.stop('needs-file', 'FILE_UNREADABLE');
+        }
         this.failuresInARow++;
         if (this.failuresInARow >= REFUSALS_BEFORE_PAUSE && this.goesToTheStore() && (await this.serverAnswers(signal))) {
             // Our server answers and the store never does: a firewall, not the line.
@@ -483,11 +535,19 @@ export class PieceTransfer {
     }
 
     private async reread(signal?: AbortSignal): Promise<void> {
-        this.upload = await askApi<UploadOnServer>(`${this.uploadsPath}/${this.id}`, { method: 'GET', signal });
-        if (!this.upload.sentParts) return;
+        this.take(await this.ask(signal));
+    }
+
+    private ask(signal?: AbortSignal): Promise<UploadOnServer> {
+        return askApi<UploadOnServer>(`${this.uploadsPath}/${this.id}`, { method: 'GET', signal });
+    }
+
+    private take(upload: UploadOnServer): void {
+        this.upload = upload;
+        if (!upload.sentParts) return;
         this.sentKnown = true;
         this.sent.clear();
-        for (const n of this.upload.sentParts) this.sent.add(n);
+        for (const n of upload.sentParts) this.sent.add(n);
     }
 
     // ─── After the last part ─────────────────────────────────────────
@@ -502,6 +562,7 @@ export class PieceTransfer {
     private async follow(): Promise<void> {
         // The file has arrived, so another tab may follow it too.
         this.free();
+        this.problem = this.message = null;
         const waiting = new AbortController();
         this.stopper = waiting;
         try {
