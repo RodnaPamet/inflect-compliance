@@ -303,6 +303,10 @@ const FOREIGN_APP_LAYER = {
             reason: "6.3c: a work item handed to an agent that runs here starts that agent's run, through the engine's own admission (grants, budget, caps, guard). The module keeps the request's id and touches no table of the engine.",
         },
         {
+            path: 'src/app-layer/usecases/module-ai-use',
+            reason: "8.1c: the page of the AI the module used, and the news that a month's amount is nearly used up. This answers how many tokens the module's runs and questions took, by month and by the group they were started for, and how that stands against what the plan includes; numbers alone, of rows the Platform keeps anyway.",
+        },
+        {
             path: 'src/app-layer/usecases/module-guests',
             reason: "8.4g: a guest of a project is invited by Platform's invitation and leaves by Platform's removal of a member. This hands the module the writer of that one kind of invitation, its withdrawal, the end of a guest's membership with their last project, and how many guests there are; no other invitation and no other member.",
         },
