@@ -246,14 +246,14 @@ it('counts what it warns of, in both languages', async () => {
         '“Дата” held 3 real Excel dates and 1 date typed as text. Compare a few with the client’s documents.',
         'Most of what went out adds to the stock (1 row). Check how going out is written in the file.',
         'In “Дата”, 1 of the first rows holds a real Excel date and 2 hold a date typed as text.',
-        'Other sheets have the same column names: Май, Юни. Only the chosen one is imported.',
+        '2 more sheets have the same column names: Май, Юни. Only the chosen one is imported.',
         'Imported: 1 row.',
     ]);
     expect(await said('bg')).toEqual([
         'В „Дата“ имаше 3 истински дати на Excel и 1 въведена като текст. Сравнете няколко с документите на клиента.',
         'Повечето разходи увеличават наличността (1 ред). Проверете как е записан разходът във файла.',
         'В „Дата“ 1 от първите редове е с истинска дата на Excel, а 2 са с дата, въведена като текст.',
-        'Още 2 листа имат същите имена на колони: Май, Юни. Импортира се само избраният.',
+        'Още 2 листа са със същите имена на колони: Май, Юни. Импортира се само избраният.',
         'Импортирани: 1 ред.',
     ]);
 });

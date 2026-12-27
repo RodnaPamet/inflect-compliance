@@ -25736,7 +25736,7 @@
       "sheet": "Sheet",
       "sheetHidden": "{name} (hidden)",
       "sheetOnly": "Only this sheet is imported. Import the file once for each sheet you need.",
-      "sheetsAlike": "{count, plural, one {Another sheet has} other {Other sheets have}} the same column names: {names}. Only the chosen one is imported.",
+      "sheetsAlike": "{count, plural, one {# more sheet has} other {# more sheets have}} the same column names: {names}. Only the chosen one is imported.",
       "encoding": "Letter encoding",
       "encodingHint": "If the letters below look wrong, choose another one.",
       "encodingOf": {
