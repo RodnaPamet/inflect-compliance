@@ -100,6 +100,17 @@ the skill it tests, and why its expectation tells a right answer from the
 likely wrong one. The rationale is never scored; it is what a reviewer reads to
 judge whether a case proves anything.
 
+Where phrases cannot tell a right answer from a wrong one, a case of a module's
+skill may name a **check by code** beside them:
+`"check": { "name": "pm-plan", "expected": { … } }`. The skill's own module
+declares it (`src/lib/modules/<module>/skill-checks.ts`): a function that reads the
+answer as the server would read the call, and says what is wrong with it. The mount
+gate runs it again over the stored answers, as it does the phrases, so a stricter
+check closes a skill whose record no longer passes. A set that names a check nobody
+has, or another module's, is `MALFORMED`. Where the check finds a proposal in the
+answer, the content guard of the review queue reads it too: one it would quarantine
+is a fault, and `npm run skills:evaluate` prints how many there were.
+
 Every set covers four kinds of case:
 
 | Kind | What it checks |

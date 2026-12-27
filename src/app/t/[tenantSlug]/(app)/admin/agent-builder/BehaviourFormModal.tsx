@@ -4,8 +4,8 @@
  * Building an agent, or writing a new version of what it does (Inflect
  * Business P11.3c2b; U25). The person names the agent and answers the EU AI
  * Act questions (building only), writes or edits its instructions, picks the
- * tools of the modules the workspace holds and the triggers it runs on, and
- * saves. Saving registers the agent (building), grants each tool through the
+ * tools of the modules the workspace holds, the skills it is taught with where
+ * there are any, and the triggers it runs on, and saves. Saving registers the agent (building), grants each tool through the
  * register's own checks and submits the version for a second person's
  * approval; nothing runs until then.
  *
@@ -38,6 +38,7 @@ import {
     buildBody,
     formErrors,
     sendBuilder,
+    skillKey,
     toggled,
     type BuilderField,
     type BuilderForm,
@@ -227,6 +228,44 @@ export function BehaviourFormModal({
                             </p>
                         )}
                     </section>
+
+                    {(form.skillChoices.length > 0 || form.skillsLeftOut.length > 0) && (
+                        <section className="space-y-default" aria-labelledby="agent-builder-skills-heading">
+                            <div className="space-y-tight">
+                                <Heading level={3} id="agent-builder-skills-heading">
+                                    {t('agentBuilder.form.skills')}
+                                </Heading>
+                                <p className="text-sm text-content-muted">{t('agentBuilder.form.skillsHint')}</p>
+                            </div>
+                            {form.skillsLeftOut.length > 0 && (
+                                <InlineNotice variant="warning" id="agent-builder-skills-left-out">
+                                    {t('agentBuilder.form.skillsLeftOut', { skills: form.skillsLeftOut.join(', ') })}
+                                </InlineNotice>
+                            )}
+                            <ul className="space-y-tight" id="agent-builder-skill-list">
+                                {form.skillChoices.map((skill) => (
+                                    <li key={skillKey(skill)}>
+                                        <label className="flex flex-wrap items-center gap-tight text-sm text-content-default pointer-coarse:min-h-11">
+                                            <Checkbox
+                                                id={`agent-builder-skill-${skill.origin}-${skill.name}`}
+                                                checked={form.skillRefs.some((s) => skillKey(s) === skillKey(skill))}
+                                                disabled={busy}
+                                                onCheckedChange={(next) =>
+                                                    setForm((f) => ({
+                                                        ...f,
+                                                        skillRefs: f.skillChoices.filter((s) =>
+                                                            skillKey(s) === skillKey(skill) ? next === true : f.skillRefs.some((had) => skillKey(had) === skillKey(s)),
+                                                        ),
+                                                    }))
+                                                }
+                                            />
+                                            <span className="font-mono text-xs">{skill.name}</span>
+                                        </label>
+                                    </li>
+                                ))}
+                            </ul>
+                        </section>
+                    )}
 
                     <section className="space-y-default" aria-labelledby="agent-builder-triggers-heading">
                         <div className="space-y-tight">
