@@ -478,7 +478,7 @@ async function storeLines(run: Run): Promise<DatasetFailedCode | null> {
     let link = firstLink(dataset, kind);
     let read = 0;
     let changed = false;
-    let mayStartAt = 0;
+    let startedAt = -Infinity;
     for await (const batch of inBatches(run, () => (changed = true))) {
         link = nextLink(link, batch);
         read += batch.length;
@@ -492,10 +492,11 @@ async function storeLines(run: Run): Promise<DatasetFailedCode | null> {
         // The batches of a source that did not change meet the cursor exactly.
         if (read - batch.length < dataset.rowsStored) return 'SOURCE_CHANGED';
         // From the start of the last batch, and nothing is caught up.
-        const early = mayStartAt - performance.now();
-        if (early > 0) await wait(Math.ceil(early));
-        mayStartAt = performance.now() + DATASET_BATCH_EVERY_MS;
-        await held(run, (db) => AuditDatasetRepository.storeBatch(db, ctx, { id: dataset.id, kind }, holder, batch, { rowsStored: read, chainHash }));
+        for (let early; (early = startedAt + DATASET_BATCH_EVERY_MS - performance.now()) > 0; ) await wait(Math.ceil(early));
+        await held(run, (db) => {
+            startedAt = performance.now();
+            return AuditDatasetRepository.storeBatch(db, ctx, { id: dataset.id, kind }, holder, batch, { rowsStored: read, chainHash });
+        });
     }
     return !changed && read === dataset.rowsTotal && link.toString('hex') === dataset.checkedHash ? null : 'SOURCE_CHANGED';
 }

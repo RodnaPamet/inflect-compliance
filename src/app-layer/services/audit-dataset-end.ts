@@ -6,6 +6,7 @@
 import type { PrismaTx } from '@/lib/db-context';
 import { splitPlace } from '@/lib/audit-datasets/refusals';
 import { stockNotificationText, stockNotificationTitle } from '@/lib/notifications/stock-notifications';
+import { logger } from '@/lib/observability/logger';
 import { recordDatasetImport, recordDatasetWorkFailed } from '@/lib/observability/integration-metrics';
 import { CONFINED_ROLES } from '@/lib/roles';
 import { resolveTenantSlugForLinks, tenantPageLink } from '../notifications/tenant-link';
@@ -40,7 +41,13 @@ export async function tellImporter(db: PrismaTx, ctx: RequestContext, dataset: P
 }
 
 /** Once that transaction is committed. `code` may name a line or a number after a colon; the count does not. */
-export function measureEnd({ datasetKind: kind, startedAt }: Pick<ImportedDataset, 'datasetKind' | 'startedAt'>, end: DatasetEnd | 'CANCELLED', rows: number, code?: string): void {
+export function measureEnd({ id: datasetId, datasetKind: kind, startedAt }: Pick<ImportedDataset, 'id' | 'datasetKind' | 'startedAt'>, end: DatasetEnd | 'CANCELLED', rows: number, code?: string): void {
     recordDatasetImport({ outcome: end, kind, durationMs: startedAt ? Date.now() - startedAt.getTime() : 0, rows });
-    if (code) recordDatasetWorkFailed({ work: 'import', code: splitPlace(code).code });
+    if (code) measureFailure('import', datasetId, splitPlace(code).code);
+}
+
+export function measureFailure(work: 'import' | 'summary', datasetId: string, code: string): void {
+    recordDatasetWorkFailed({ work, code });
+    // Nobody at the firm can help it: for `docs/runbooks/client-data-imports.md`. `NO_DISK_ROOM` says itself how much was free.
+    if (code === 'STOPPED_REPEATEDLY') logger.error('audit dataset: work on it was cut off too often and has ended', { component: 'audit-datasets', datasetId, work });
 }

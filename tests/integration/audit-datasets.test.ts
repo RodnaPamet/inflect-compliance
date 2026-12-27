@@ -15,15 +15,18 @@
 import { createHash, randomUUID } from 'crypto';
 import { Role, type Prisma, type PrismaClient } from '@prisma/client';
 jest.mock('@/lib/audit-datasets/quiet-hours', () => jest.requireActual('../helpers/dataset-work').hours);
+jest.mock('@/app-layer/jobs/worker-stopping', () => jest.requireActual('../helpers/dataset-work').worker);
 jest.mock('@/app-layer/services/upload-disk-room', () => jest.requireActual('../helpers/dataset-work').disk);
 
 import { prismaTestClient } from '../helpers/db';
+import { machine, resetMachine } from '../helpers/dataset-work';
+import * as metrics from '@/lib/observability/integration-metrics';
 import { makeRequestContext } from '../helpers/make-context';
 import { deleteAuditRowsForTenants } from '../helpers/audit-cleanup';
 import { hashForLookup } from '@/lib/security/encryption';
 import { runInTenantContext } from '@/lib/db-context';
 import { logger } from '@/lib/observability/logger';
-import { DATASET_BATCH_ROWS } from '@/lib/audit-datasets/limits';
+import { DATASET_BATCH_EVERY_MS, DATASET_BATCH_ROWS, DATASET_DISK_BYTES_PER_LINE, WORKSPACE_LINES_MAX } from '@/lib/audit-datasets/limits';
 import { DATASET_KIND_SPECS, fromMillionths, lineValue, type DatasetKind } from '@/lib/audit-datasets/kinds';
 import { DATASET_STATUSES, RUNNING_DATASET_STATUSES } from '@/lib/audit-datasets/statuses';
 import { AuditDatasetRepository, type CanonicalLine } from '@/app-layer/repositories/AuditDatasetRepository';
@@ -184,6 +187,7 @@ beforeAll(async () => {
 });
 afterEach(async () => {
     jest.restoreAllMocks();
+    resetMachine();
     await clearDatasets();
     await prisma.audit.updateMany({ where: { tenantId: { in: TENANTS } }, data: { status: 'IN_PROGRESS' } });
 });
@@ -467,6 +471,58 @@ describe('the loader', () => {
         expect(renewals).toHaveBeenCalledTimes(3);
     });
 
+    /** When each written batch started, and which lines it was. */
+    function watchWrites() {
+        const writes: { at: number; from: number }[] = [];
+        const { storeBatch } = AuditDatasetRepository;
+        jest.spyOn(AuditDatasetRepository, 'storeBatch').mockImplementation((...args) => {
+            writes.push({ at: performance.now(), from: args[4][0]!.lineNo });
+            return storeBatch.apply(AuditDatasetRepository, args);
+        });
+        return writes;
+    }
+
+    it('is the same after a kill at any batch, stores no line twice, and keeps its pace before and after', async () => {
+        const lines = sales(DATASET_BATCH_ROWS * 4 + 5);
+        const hash = (await stored(await complete(A, lines))).contentHash;
+        await clearDatasets();
+        for (const killedAfter of [0, 1, 3, 4]) {
+            const id = await queued(A);
+            const writes = watchWrites();
+            await expect(run(A, id, sourceOf(lines, { stopAt: DATASET_BATCH_ROWS * killedAfter }), 'x')).rejects.toThrow();
+            expect(await salesRows(id)).toBe(DATASET_BATCH_ROWS * killedAfter);
+            const resumedAt = performance.now();
+            const before = writes.length;
+            expect(await loadDataset(ctxOf(A), id, 'x', sourceOf(lines))).toEqual({ status: 'COMPLETE' });
+            expect({ killedAfter, hash: (await stored(id)).contentHash, rows: await salesRows(id) }).toEqual({ killedAfter, hash, rows: lines.length });
+            expect(writes.map(({ from }) => from)).toEqual([0, 1, 2, 3, 4].map((n) => n * DATASET_BATCH_ROWS + 2));
+            for (const [first, second] of [writes.slice(0, before), writes.slice(before)].flatMap((run) => run.slice(1).map((w, i) => [run[i]!, w] as const))) {
+                expect(second.at - first.at).toBeGreaterThanOrEqual(DATASET_BATCH_EVERY_MS);
+            }
+            // What is only compared again is not held to the pace: four batches would be a second.
+            if (killedAfter === 4) expect(writes[before]!.at - resumedAt).toBeLessThan(DATASET_BATCH_EVERY_MS * 4);
+            jest.restoreAllMocks();
+            await clearDatasets();
+        }
+    });
+
+    it('waits from the start of the last batch, and catches nothing up', async () => {
+        const writes = watchWrites();
+        const source = sourceOf(sales(DATASET_BATCH_ROWS * 4));
+        const { lines } = source;
+        source.lines = async function* () {
+            for await (const line of lines()) {
+                // A store that is slow once: two batches' worth of time is lost, and stays lost.
+                if (source.passes === 2 && line.lineNo === DATASET_BATCH_ROWS * 2) await new Promise((resolve) => setTimeout(resolve, DATASET_BATCH_EVERY_MS * 3));
+                yield line;
+            }
+        };
+        expect(await run(A, await queued(A), source)).toEqual({ status: 'COMPLETE' });
+        const gaps = writes.slice(1).map(({ at }, i) => at - writes[i]!.at);
+        expect(gaps[0]).toBeGreaterThan(DATASET_BATCH_EVERY_MS * 2.5);
+        for (const gap of gaps) expect(gap).toBeGreaterThanOrEqual(DATASET_BATCH_EVERY_MS);
+    });
+
     it('is found out when a line is altered behind the triggers', async () => {
         const id = await complete(A, sales(5));
         await prisma.$transaction([
@@ -697,6 +753,68 @@ describe('the loader', () => {
         expect(await loadDataset(ctxOf(A), id, 'mine', source)).toEqual({ status: 'STOPPED' });
         expect(await salesRows(id)).toBe(DATASET_BATCH_ROWS);
         expect(await clearDatasetLines(A, { id, kind: 'SALES_LINES' })).toBe(true);
+        expect(await salesRows(id)).toBe(0);
+    });
+
+    /** Something that happens when pass `pass` comes to line `n`. */
+    function meanwhile(lines: readonly CanonicalLine[], pass: number, n: number, what: () => unknown): DatasetSource {
+        const source = sourceOf(lines);
+        const read = source.lines;
+        source.lines = async function* () {
+            for await (const line of read()) {
+                if (source.passes === pass && line.lineNo === n) await what();
+                yield line;
+            }
+        };
+        return source;
+    }
+
+    it.each([['the check', 1, 0], ['the load', 2, DATASET_BATCH_ROWS * 2]])('stops in %s at the quiet hours and when the worker is replaced, and goes on from there', async (_step, pass, kept) => {
+        const lines = sales(DATASET_BATCH_ROWS * 4);
+        const at = DATASET_BATCH_ROWS + 10;
+        const morning = new Date('2030-01-02T05:30:00Z');
+        for (const [begin, until] of [[() => (machine.quietUntil = morning), morning], [() => (machine.stopping = true), expect.any(Date)]] as const) {
+            const id = await queued(A);
+            await hold(A, id, 'x');
+            expect(await loadDataset(ctxOf(A), id, 'x', meanwhile(lines, pass, at, begin))).toEqual({ status: 'PAUSED', until });
+            expect(await stored(id)).toMatchObject({ status: pass === 1 ? 'CHECKING' : 'LOADING', rowsStored: kept, restarts: 0, failureCode: null });
+            resetMachine();
+            expect(await loadDataset(ctxOf(A), id, 'x', sourceOf(lines))).toEqual({ status: 'COMPLETE' });
+            expect(await salesRows(id)).toBe(lines.length);
+            await clearDatasets();
+        }
+    });
+
+    it('is refused when the workspace would hold more than it may, with what it holds, and stores nothing', async () => {
+        const full = await complete(A, sales(1));
+        const holds = (rowsStored: number) => prisma.$transaction([
+            prisma.$executeRaw`SET LOCAL session_replication_role = 'replica'`,
+            prisma.$executeRaw`UPDATE "AuditDataset" SET "rowsStored" = ${rowsStored}, "rowsTotal" = ${rowsStored}, "fileRows" = ${rowsStored} WHERE id = ${full}`,
+        ]);
+        await holds(WORKSPACE_LINES_MAX - 2);
+        const id = await queued(A);
+        expect(await run(A, id, sourceOf(sales(3)))).toEqual({ status: 'FAILED', code: 'WORKSPACE_FULL' });
+        expect(await stored(id)).toMatchObject({ failureCode: `WORKSPACE_FULL:${WORKSPACE_LINES_MAX - 2}`, rowsTotal: 3, rowsStored: 0, rowsClearedAt: expect.any(Date) });
+        expect(await getAuditDataset(ctxOf(A), id)).toMatchObject({ failureCode: 'WORKSPACE_FULL', rowsHeld: WORKSPACE_LINES_MAX - 2, rowsTotal: 3 });
+        // The last one that fits does, and another workspace's lines are not counted.
+        expect(await run(A, await queued(A), sourceOf(sales(2)))).toEqual({ status: 'COMPLETE' });
+        expect(await run(B, await queued(B), sourceOf(sales(3)))).toEqual({ status: 'COMPLETE' });
+    });
+
+    it('is refused when it would leave the disk too little, also when it goes on, and tells whoever runs the product', async () => {
+        const logged = jest.spyOn(logger, 'error').mockImplementation(() => undefined);
+        const counted = jest.spyOn(metrics, 'recordDatasetWorkFailed');
+        const lines = sales(DATASET_BATCH_ROWS * 2);
+        const needed = 10 * 1024 ** 3 + lines.length * DATASET_DISK_BYTES_PER_LINE;
+        machine.freeBytes = needed - 1;
+        expect(await run(A, await queued(A), sourceOf(lines))).toEqual({ status: 'FAILED', code: 'NO_DISK_ROOM' });
+        expect(counted).toHaveBeenCalledWith({ work: 'import', code: 'NO_DISK_ROOM' });
+        expect(logged).toHaveBeenCalledWith(expect.stringContaining('too little free disk'), expect.objectContaining({ freeBytes: needed - 1 }));
+        machine.freeBytes = needed;
+        const id = await queued(A);
+        await expect(run(A, id, sourceOf(lines, { stopAt: DATASET_BATCH_ROWS }), 'x')).rejects.toThrow();
+        machine.freeBytes = 0;
+        expect(await loadDataset(ctxOf(A), id, 'x', sourceOf(lines))).toEqual({ status: 'FAILED', code: 'NO_DISK_ROOM' });
         expect(await salesRows(id)).toBe(0);
     });
 

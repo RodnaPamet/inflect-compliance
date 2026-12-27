@@ -9,7 +9,7 @@ An import takes the whole file or nothing. If one row cannot be read, nothing is
 - You need to do fieldwork on this client and be allowed to download evidence.
 - The client sent the file on an evidence request, and your firm accepted it. See [Review the client's answers](review-client-answers.md).
 - The audit is planned or in progress.
-- The file is an Excel workbook (.xlsx) or a CSV file with a row of column names, and has at most 100,000 rows. An Excel file can be up to 50 MB.
+- The file is an Excel workbook (.xlsx) or a CSV file with a row of column names. A CSV file can have up to 3,000,000 rows. An Excel file can have up to 200,000 rows and be up to 50 MB; ask the client for a larger one as CSV.
 - Know what the file is meant to be and which days it covers. It can be one of five things:
 
 | What it is | What it needs |
@@ -30,7 +30,11 @@ An import takes the whole file or nothing. If one row cannot be read, nothing is
 6. Look at **{{ui:auditDatasets.new.sampleSection}}**. They are shown as the import will read them. If a row says that something is wrong, correct your choices.
 7. Click **{{ui:auditDatasets.new.start}}**.
 
-The next page shows how far the import is. You can leave it: the import goes on, and the {{ui:auditDatasets.title}} list shows how it ended.
+The next page shows how far the import is. It has two steps: first every row is checked, then the rows are stored. A small file takes seconds, and three million rows take about ten minutes. You can leave the page: the import goes on, and you get a notification when it has ended.
+
+Two things can make it wait. Files are imported one at a time, so yours may stand behind another. And nothing is imported at night, from 02:00 to 07:30 Bulgarian time (03:00 to 08:30 in summer). The page says when it goes on, and what was already stored is kept.
+
+To stop an import, open it and click **{{ui:auditDatasets.detail.stop}}**. Anybody doing fieldwork can. The rows stored so far are removed; the client's file stays.
 
 ## What happens next
 
@@ -79,6 +83,8 @@ If you open the audit again and need the rows, and the file is still there, dele
 | {{ui:auditDatasets.problem.SAME_AS_EXISTING}} | The very same rows are in this audit already | Follow the link to them |
 | {{ui:auditDatasets.detail.sameWithoutRows}} | The rows were removed after the audit was completed, and it was opened again since | Follow the link, delete that data, and import the file again |
 | {{ui:auditDatasets.detail.summaryFailedTitle}} | The rows are imported, but adding them up failed every time | {{ui:roles.audit.OWNER}} or {{ui:roles.audit.ADMIN}} clicks **{{ui:auditDatasets.detail.summaryAgain}}**. If it fails again, tell support |
+| "This workspace already holds … rows of client data" | A workspace holds at most 10,000,000 rows, over all its audits | {{ui:roles.audit.OWNER}} or {{ui:roles.audit.ADMIN}} deletes data nobody needs, or [removes the rows of completed audits](#remove-the-rows-of-a-completed-audit) |
+| {{ui:auditDatasets.problem.NO_DISK_ROOM}} | It has nothing to do with your file | Try again tomorrow. If it happens again, tell support |
 | {{ui:auditDatasets.problem.TABULAR_XLS_NOT_SUPPORTED}} | The file is in the older Excel format | Reopen the request and ask for it as .xlsx |
 | {{ui:auditDatasets.problem.TABULAR_PASSWORD_PROTECTED}} | The file opens only with a password | Reopen the request and ask the client for a copy without one |
 | {{ui:auditDatasets.refusals.codes.NUMBER_AMBIGUOUS}} | A number such as 1,234 can be one thousand or a little over one | Say what such a number is in that column and try again |

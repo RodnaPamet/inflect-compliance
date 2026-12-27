@@ -153,6 +153,7 @@ describe('what the baseline says about the legacy profiles', () => {
                     'api:audits/datasets/preview POST',
                     'api:audits/datasets/[datasetId]/refusals GET',
                     'api:audits/datasets/[datasetId]/refusals/export GET',
+                    'api:audits/datasets/[datasetId]/cancel POST',
                     'api:audits/datasets/[datasetId]/remove-lines POST',
                     'api:audits/datasets/[datasetId]/summarise POST',
                     'api:audits/evidence-requests/copy-forward POST',

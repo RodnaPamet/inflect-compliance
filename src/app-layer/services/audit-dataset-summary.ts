@@ -16,7 +16,6 @@ import { logger } from '@/lib/observability/logger';
 import { prisma } from '@/lib/prisma';
 import { fromMillionths, isDatasetKind, toMillionths } from '@/lib/audit-datasets/kinds';
 import { DATASET_ITEM_MONTHS_MAX, DATASET_LEASE_RENEW_MS, DATASET_SUMMARY_TIMEOUT_MS } from '@/lib/audit-datasets/limits';
-import { recordDatasetWorkFailed } from '@/lib/observability/integration-metrics';
 import { isSummedByMonth, type SummaryFailureCode } from '@/lib/audit-datasets/summaries';
 import { buildSystemContext } from '../context-system';
 import { scheduledJobId } from '../jobs/fan-out';
@@ -24,6 +23,7 @@ import { enqueue } from '../jobs/queue';
 import { AuditDatasetRepository } from '../repositories/AuditDatasetRepository';
 import { AuditDatasetSummaryRepository, type SummaryTable } from '../repositories/AuditDatasetSummaryRepository';
 import type { RequestContext } from '../types';
+import { measureFailure } from './audit-dataset-end';
 import { nextTurnAt } from './audit-dataset-turn';
 
 const JOB = 'audit-dataset-summarise';
@@ -63,7 +63,7 @@ class DoesNotAddUp extends Error {}
 export async function summariseDataset(asked: Asked): Promise<SummaryOutcome> {
     try {
         const outcome = await runInTurn(asked);
-        if (outcome.status === 'FAILED') recordDatasetWorkFailed({ work: 'summary', code: outcome.code });
+        if (outcome.status === 'FAILED') measureFailure('summary', asked.datasetId, outcome.code);
         return outcome;
     } catch (err) {
         throw internal(`A dataset summary stopped (${failureCode(err)}).`);
