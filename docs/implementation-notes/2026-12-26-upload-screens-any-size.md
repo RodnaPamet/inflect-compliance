@@ -52,5 +52,17 @@ bundle budgets are close to their limits.
   it asks the server only when this browser began an upload whose end was not
   seen. One begun on another computer shows when it stands in the way of a new
   one.
+- **Tabs share the list and the hold.** The list of what this browser left
+  unfinished is changed one upload at a time, because each tab knows only its own.
+  A tab holds an upload (a Web Lock) only while it is sending it. Paused, or
+  waiting for its file, it lets go, so the tab in front of the person can go on;
+  the first one asks the server again before it sends anything more.
+- **The keyboard is handed on.** A row has one main button whose act changes with
+  the phase. When what had the focus is gone, the panel's heading gets it, or the
+  page's `<main>` when the panel is gone too. Browsers report neither a removed nor
+  a disabled button losing the focus, so the panel counts as having it until
+  something else takes it.
+- **On a phone the page ends above the panel.** The panel says how tall it is
+  (`--uploads-panel-height`) and `globals.css` gives the page that much room.
 - **No preview above 25 MB.** The gallery and the details panel load a picture or
   a PDF without being asked, which for a large file is a download nobody wanted.

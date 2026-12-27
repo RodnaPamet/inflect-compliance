@@ -46683,6 +46683,7 @@
       "saved": "Saved",
       "failed": "The file was not saved."
     },
+    "notLoaded": "The page could not start sending the file. Check your connection, reload the page and send the file again.",
     "duplicate": "This file was already there, so it was not added again.",
     "problem": {
       "SIGNED_OUT": "You have been signed out. Sign in again in another tab, then press Resume.",

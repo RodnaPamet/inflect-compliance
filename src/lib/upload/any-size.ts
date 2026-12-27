@@ -36,19 +36,35 @@ export interface PiecesFor {
     readonly details?: Readonly<Record<string, unknown>>;
 }
 
+let notLoadedWords = '';
+
+/** What to say when the sender does not load, in the page's language. The frame knows it. */
+export function setNotLoadedWords(words: string): void {
+    notLoadedWords = words;
+}
+
+/**
+ * Load the sender. It fails on a lost line, and in a tab left open over a
+ * release, whose files the server no longer has. The loader's own error is not
+ * for a person.
+ */
+function loadSender(): Promise<typeof import('./upload-queue')> {
+    return import('./upload-queue').catch(() => { throw new Error(notLoadedWords); });
+}
+
 /**
  * Start sending `file` and answer once the server has accepted it. Refused,
- * it throws an `Error` whose message is for the person.
+ * it throws an `Error` whose message is for the person, or empty.
  * @param uploadsPath the uploads routes of this door, `/api/t/<slug>/uploads`
  */
 export async function sendInPieces(uploadsPath: string, file: File, what: PiecesFor): Promise<void> {
-    const { beginUpload } = await import('./upload-queue');
+    const { beginUpload } = await loadSender();
     await beginUpload(uploadsPath, file, what);
 }
 
 /** Bring the person's unfinished uploads into sight, from wherever they began them. */
 export async function showUnfinished(): Promise<void> {
-    const { offerEveryDoor } = await import('./upload-queue');
+    const { offerEveryDoor } = await loadSender();
     await offerEveryDoor();
 }
 
@@ -117,7 +133,17 @@ export function rememberedUploads(uploadsPath: string): string[] {
     }
 }
 
+/** Remember these too. Other tabs keep theirs in the same list. */
 export function rememberUploads(uploadsPath: string, ids: readonly string[]): void {
+    writeRemembered(uploadsPath, [...new Set([...rememberedUploads(uploadsPath), ...ids])]);
+}
+
+/** Forget these, whose end was seen, and no others. */
+export function forgetUploads(uploadsPath: string, ids: readonly string[]): void {
+    writeRemembered(uploadsPath, rememberedUploads(uploadsPath).filter((id) => !ids.includes(id)));
+}
+
+function writeRemembered(uploadsPath: string, ids: readonly string[]): void {
     try {
         if (ids.length > 0) window.localStorage.setItem(rememberedKey(uploadsPath), JSON.stringify(ids));
         else window.localStorage.removeItem(rememberedKey(uploadsPath));

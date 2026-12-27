@@ -112,14 +112,19 @@ export async function askApi<T>(url: string, init: { method: 'GET' | 'POST' | 'D
     const error = (body as { error?: { message?: unknown; details?: unknown } | string } | null)?.error;
     const said = typeof error === 'string' ? error : typeof error?.message === 'string' ? error.message : '';
     const details = (typeof error === 'object' && error?.details && typeof error.details === 'object' ? error.details : {}) as Record<string, unknown>;
-    const retryAfter = Number(res.headers.get('retry-after'));
     throw new ApiRefusal(
         res.status,
         typeof details.reason === 'string' ? details.reason : null,
         BARE_CODE.test(said) ? '' : said,
         details,
-        retryAfter > 0 ? retryAfter * 1000 : null,
+        retryAfterMs(res.headers.get('retry-after')),
     );
+}
+
+/** `Retry-After` in seconds, as this API sends it. */
+function retryAfterMs(header: string | null): number | null {
+    const seconds = Number(header);
+    return seconds > 0 ? seconds * 1000 : null;
 }
 
 /** Whether a chosen file is the one an upload was started with, by what a browser can tell. */
@@ -137,17 +142,21 @@ export function nextAtOnce(atOnce: number, seconds: number, bytes: number): numb
     return forEightMib > 30 ? 1 : atOnce;
 }
 
+/** Let go of a held upload. Settles once another tab can have it. */
+type LetGo = () => Promise<unknown>;
+
 /** Hold an upload for this tab; null when another tab has it. */
-async function holdUpload(id: string, signal?: AbortSignal): Promise<(() => void) | null> {
+async function holdUpload(id: string, signal?: AbortSignal): Promise<LetGo | null> {
     const locks = typeof navigator === 'undefined' ? undefined : navigator.locks;
-    if (!locks) return () => {};
+    if (!locks) return async () => undefined;
     return new Promise((resolve, reject) => {
         const held = (lock: Lock | null) => {
             if (!lock) return resolve(null);
-            return new Promise<void>((release) => resolve(release));
+            return new Promise<void>((release) => resolve(() => { release(); return over; }));
         };
         // With a signal it waits for the other tab to let go.
-        locks.request(`inflect-upload:${id}`, signal ? { signal } : { ifAvailable: true }, held).catch(reject);
+        const over: Promise<unknown> = locks.request(`inflect-upload:${id}`, signal ? { signal } : { ifAvailable: true }, held);
+        over.catch(reject);
     });
 }
 
@@ -167,11 +176,14 @@ export class PieceTransfer {
     private atOnce = 1;
     private failuresInARow = 0;
     private refusalsInARow = 0;
+    /** "Too busy" answers in a row. They never stop it, and each one makes the wait longer. */
+    private busyInARow = 0;
     private timesIncomplete = 0;
     private notBefore = 0;
     private stopper: AbortController | null = null;
-    private release: (() => void) | null = null;
-    private asking: Promise<(() => void) | null> | null = null;
+    private release: LetGo | null = null;
+    private freed: Promise<unknown> = Promise.resolve();
+    private asking: Promise<LetGo | null> | null = null;
     private dropped = false;
     private nudge: () => void = () => {};
     private toldAt = 0;
@@ -204,8 +216,8 @@ export class PieceTransfer {
         try {
             // Asked once: paused and resumed while the first answer is on its way,
             // this tab would find its own hold in the way.
-            this.release ??= await (this.asking ??= holdUpload(this.id).finally(() => { this.asking = null; }));
-            if (this.dropped) return this.letGo();
+            this.release ??= await (this.asking ??= this.freed.then(() => holdUpload(this.id)).finally(() => { this.asking = null; }));
+            if (this.dropped) return;
             stopper.signal.throwIfAborted();
             if (!this.release) {
                 this.set('elsewhere');
@@ -213,12 +225,12 @@ export class PieceTransfer {
                 // The other tab let go. What it left is the server's to say.
                 await this.reread(stopper.signal).catch(() => undefined);
             }
-            if (this.dropped) return this.letGo();
+            if (this.dropped) return;
             if (this.upload.status !== 'OPEN') return await this.follow();
             if (!this.file) return this.stop('needs-file');
             this.problem = null;
             this.message = null;
-            this.failuresInARow = this.refusalsInARow = this.timesIncomplete = this.notBefore = 0;
+            this.failuresInARow = this.refusalsInARow = this.busyInARow = this.timesIncomplete = this.notBefore = 0;
             this.samples = [];
             this.set('sending');
             await this.sendAll(stopper.signal);
@@ -227,6 +239,8 @@ export class PieceTransfer {
             if (!stopper.signal.aborted) throw err;
         } finally {
             if (this.stopper === stopper) this.stopper = null;
+            // Nothing is being sent now, so another tab may. Resumed meanwhile, it is still held.
+            if (!this.stopper) this.free();
         }
     }
 
@@ -274,8 +288,6 @@ export class PieceTransfer {
     letGo(): void {
         this.dropped = true;
         this.halt();
-        this.release?.();
-        this.release = null;
     }
 
     // ─── Sending ─────────────────────────────────────────────────────
@@ -357,7 +369,7 @@ export class PieceTransfer {
                 },
             });
             this.sent.add(n);
-            this.failuresInARow = this.refusalsInARow = 0;
+            this.failuresInARow = this.refusalsInARow = this.busyInARow = 0;
             this.atOnce = nextAtOnce(this.atOnce, (Date.now() - startedAt) / 1000, bytes);
         } catch (err) {
             if (signal.aborted || err instanceof ApiRefusal || err instanceof NoAnswer) throw err;
@@ -366,7 +378,7 @@ export class PieceTransfer {
             // The local store is our own API and answers in its words.
             const own = err.parsedBody as { error?: { message?: string; details?: { reason?: string } } } | null;
             if (typeof own === 'object' && own?.error) {
-                throw new ApiRefusal(err.status, own.error.details?.reason ?? null, own.error.message ?? '', { ...own.error.details }, null);
+                throw new ApiRefusal(err.status, own.error.details?.reason ?? null, own.error.message ?? '', { ...own.error.details }, retryAfterMs(err.retryAfter));
             }
             throw new StoreRefusal(err.status);
         } finally {
@@ -422,7 +434,8 @@ export class PieceTransfer {
             }
             const passing = err.status === 429 || err.status === 408 || err.status >= 500 || err.reason === 'PART_LENGTH';
             if (!passing) return this.stop('paused', 'REFUSED', err.message);
-            if (err.status !== 429) this.refusalsInARow++;
+            if (err.status === 429) this.busyInARow++;
+            else this.refusalsInARow++;
             if (this.refusalsInARow >= REFUSALS_BEFORE_PAUSE) return this.stop('paused', 'STORE_REFUSES');
             return this.tryLater(err.retryAfterMs);
         }
@@ -444,10 +457,11 @@ export class PieceTransfer {
         this.tryLater();
     }
 
-    private tryLater(afterMs: number | null = null): void {
-        const tries = Math.max(this.failuresInARow, this.refusalsInARow, 1);
+    /** Wait longer after each failure, and never less than the server asked. */
+    private tryLater(atLeastMs: number | null = null): void {
+        const tries = Math.max(this.failuresInARow, this.refusalsInARow, this.busyInARow, 1);
         const backOff = Math.min(RETRY_MAX_MS, 1000 * 2 ** (tries - 1)) * (0.75 + Math.random() / 2);
-        this.notBefore = Date.now() + (afterMs ?? backOff);
+        this.notBefore = Date.now() + Math.max(atLeastMs ?? 0, backOff);
     }
 
     /** A file moved, deleted or changed on disk no longer reads, and a request with it fails like a lost line. */
@@ -487,8 +501,7 @@ export class PieceTransfer {
     /** Wait for the record, asking less and less often. */
     private async follow(): Promise<void> {
         // The file has arrived, so another tab may follow it too.
-        this.release?.();
-        this.release = null;
+        this.free();
         const waiting = new AbortController();
         this.stopper = waiting;
         try {
@@ -496,9 +509,9 @@ export class PieceTransfer {
                 this.set('finishing');
                 await this.sleep(asked < 5 ? 2000 : asked < 20 ? 5000 : 15_000, waiting.signal);
                 await this.reread(waiting.signal).catch((err: unknown) => {
-                    if (waiting.signal.aborted) throw err;
-                    // The server is finishing it whether or not this page can ask.
                     if (err instanceof ApiRefusal && err.status === 404) this.stop('failed', 'GONE');
+                    if (waiting.signal.aborted) throw err;
+                    // Otherwise the server is finishing it whether or not this page can ask.
                 });
             }
         } catch (err) {
@@ -518,8 +531,16 @@ export class PieceTransfer {
         this.stopper = null;
     }
 
-    private stop(phase: TransferPhase, problem: TransferProblem | null = null, message: string | null = null): void {
+    /** Let another tab have it. */
+    private free(): void {
+        if (this.release) this.freed = this.release();
+        this.release = null;
+    }
+
+    /** Stop until a person acts. Another tab may send parts, or end it, meanwhile. */
+    private stop(phase: 'paused' | 'needs-file' | 'failed', problem: TransferProblem | null = null, message: string | null = null): void {
         this.halt();
+        this.sentKnown = false;
         if (phase === 'failed') this.letGo();
         this.problem = problem;
         this.message = message || null;

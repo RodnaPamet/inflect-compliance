@@ -13,11 +13,25 @@
  * client's own.
  */
 import dynamic from 'next/dynamic';
+import { useTranslations } from 'next-intl';
 import { useEffect, useSyncExternalStore } from 'react';
 
-import { panelWanted, rememberedUploads, setUploadDoors, subscribePanelWanted } from '@/lib/upload/any-size';
+import { panelWanted, rememberedUploads, setNotLoadedWords, setUploadDoors, subscribePanelWanted } from '@/lib/upload/any-size';
 
-const UploadsPanel = dynamic(() => import('./UploadsPanel').then((m) => m.UploadsPanel), { ssr: false });
+const TRY_AGAIN_MS = 5000;
+
+/** Asked for until it loads: a line that dropped as a file started must not take the page with it. */
+async function loadPanel() {
+    for (;;) {
+        try {
+            return (await import('./UploadsPanel')).UploadsPanel;
+        } catch {
+            await new Promise((resolve) => setTimeout(resolve, TRY_AGAIN_MS));
+        }
+    }
+}
+
+const UploadsPanel = dynamic(loadPanel, { ssr: false });
 
 const notOnTheServer = () => false;
 
@@ -25,6 +39,8 @@ export function UploadsHost({ uploadsPaths }: { uploadsPaths: readonly string[] 
     const wanted = useSyncExternalStore(subscribePanelWanted, panelWanted, notOnTheServer);
     // By their words, so a new list of the same doors asks nothing again.
     const key = uploadsPaths.join(' ');
+    const notLoaded = useTranslations('uploads')('notLoaded');
+    useEffect(() => setNotLoadedWords(notLoaded), [notLoaded]);
     useEffect(() => {
         const paths = key.split(' ');
         setUploadDoors(paths);

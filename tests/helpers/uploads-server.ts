@@ -34,7 +34,7 @@ export class UploadsServer {
     /** Answers instead of the API's own, by what is asked. */
     refuse: Partial<Record<'start' | 'read' | 'parts' | 'complete' | 'cancel', Refusal>> = {};
     /** What happens to a part instead of being stored; undefined stores it. */
-    onPart: (n: number, attempt: number) => 'lost' | 'hang' | number | undefined = () => undefined;
+    onPart: (n: number, attempt: number) => 'lost' | 'hang' | number | Refusal | undefined = () => undefined;
     partMs = 1000;
     urlPrefix = '';
     private attempts = new Map<number, number>();
@@ -114,6 +114,10 @@ export class UploadsServer {
             });
             if (fate === 'lost' || this.offline) throw new Error('network error');
             if (typeof fate === 'number') throw new UploadHttpError(fate, '<Error/>', '<Error/>');
+            if (typeof fate === 'object') {
+                const { status, reason, message = 'Refused.', retryAfter } = fate;
+                throw new UploadHttpError(status, '', { error: { code: 'X', message, details: { reason } } }, retryAfter ? String(retryAfter) : null);
+            }
             this.uploads.get(id)?.parts.add(part);
             options.onProgress?.({ loaded: size, total: size, percent: 100 });
             return null;

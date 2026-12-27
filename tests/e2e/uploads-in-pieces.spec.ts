@@ -70,6 +70,11 @@ test('a 40 MB file survives a dropped connection and a reload, and downloads as 
             await expect.poll(() => arrived.length, { timeout: 60_000 }).toBe(2);
             await expect(row).toHaveAttribute('data-phase', 'waiting', { timeout: 60_000 });
             await expect(row).toContainText(WORDS.phase.waiting);
+            // The keyboard stays on the button, whatever it says next.
+            await row.getByRole('button').first().focus();
+            await page.keyboard.press('Enter');
+            await expect(row).toHaveAttribute('data-phase', 'waiting', { timeout: 60_000 });
+            await expect(row.getByRole('button').first()).toBeFocused();
         });
 
         const before = [...arrived];
@@ -100,8 +105,10 @@ test('a 40 MB file survives a dropped connection and a reload, and downloads as 
             });
             expect(stdout).toContain('UPLOAD_OUTCOME DONE');
             await expect(row).toContainText(WORDS.phase.saved, { timeout: 30_000 });
-            await row.getByRole('button', { name: new RegExp(WORDS.action.dismiss) }).click();
+            await row.getByRole('button', { name: new RegExp(WORDS.action.dismiss) }).focus();
+            await page.keyboard.press('Enter');
             await expect(panel).toBeHidden();
+            await expect(page.getByRole('main')).toBeFocused();
         });
 
         await test.step('and is listed and downloads as it was', async () => {

@@ -2,6 +2,9 @@
  * The uploads panel: what a person sees and can do while a large file is on its
  * way, in both languages, and that a page with no upload loads none of it.
  */
+import { readFileSync } from 'node:fs';
+
+import postcss, { type AtRule, type Rule } from 'postcss';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 
 import { UploadsHost } from '@/components/upload-panel/UploadsHost';
@@ -23,6 +26,12 @@ jest.mock('@/lib/upload/upload-with-progress', () => ({
 const begin = (file = bigFile()) => act(() => beginUpload(UPLOADS, file, { purpose: 'EVIDENCE_FILE' }));
 const row = () => screen.getByTestId('upload-row');
 const button = (name: string) => within(row()).getByRole('button', { name });
+
+/** As the keyboard does it: the button has the focus and is pressed. */
+const press = (element: HTMLElement) => {
+    act(() => element.focus());
+    fireEvent.click(element);
+};
 
 beforeEach(() => {
     mockLocale = 'en';
@@ -95,6 +104,96 @@ it('pauses, resumes and names each button by its file', async () => {
     await waitFor(() => expect(row()).toHaveAttribute('data-phase', 'sending'));
 });
 
+describe('where the keyboard is', () => {
+    const page = () => render(<><main>The page</main><UploadsPanel /></>);
+
+    it('stays on the button whose act changes', async () => {
+        server.partMs = 60_000;
+        page();
+        await begin();
+        press(button('Pause: records.csv'));
+        await waitFor(() => expect(button('Resume: records.csv')).toHaveFocus());
+        press(button('Resume: records.csv'));
+        await waitFor(() => expect(button('Pause: records.csv')).toHaveFocus());
+        server.offline = true;
+        press(button('Pause: records.csv'));
+        await waitFor(() => expect(button('Resume: records.csv')).toHaveFocus());
+        press(button('Resume: records.csv'));
+        await waitFor(() => expect(button('Try now: records.csv')).toHaveFocus());
+    });
+
+    it('goes to the heading when the row has no button left', async () => {
+        page();
+        await begin();
+        act(() => button('Pause: records.csv').focus());
+        await waitFor(() => expect(row()).toHaveAttribute('data-phase', 'finishing'));
+        expect(screen.getByRole('heading', { name: /Uploads/ })).toHaveFocus();
+    });
+
+    it('goes to the heading when a cancelled file leaves others, and to the page when it was the last', async () => {
+        server.partMs = 60_000;
+        page();
+        await begin();
+        await begin(bigFile('second.csv'));
+        const cancel = async (name: string) => {
+            press(screen.getByRole('button', { name: `Cancel: ${name}` }));
+            const yes = await screen.findByRole('button', { name: 'Discard upload' });
+            press(yes);
+            // It is disabled while the server is asked, and a browser takes the focus off it.
+            act(() => yes.blur());
+        };
+        await cancel('records.csv');
+        await waitFor(() => expect(screen.getAllByTestId('upload-row')).toHaveLength(1));
+        await waitFor(() => expect(screen.getByRole('heading', { name: /Uploads/ })).toHaveFocus());
+        await cancel('second.csv');
+        await waitFor(() => expect(screen.queryByTestId('uploads-panel')).not.toBeInTheDocument());
+        await waitFor(() => expect(screen.getByRole('main')).toHaveFocus());
+        act(() => screen.getByRole('main').blur());
+        expect(screen.getByRole('main')).not.toHaveAttribute('tabindex');
+    });
+
+    it('is left alone when it is not in the panel', async () => {
+        render(<><input aria-label="Title" /><UploadsPanel /></>);
+        await begin();
+        act(() => button('Pause: records.csv').focus());
+        act(() => screen.getByLabelText('Title').focus());
+        await waitFor(() => expect(row()).toHaveAttribute('data-phase', 'finishing'));
+        expect(screen.getByLabelText('Title')).toHaveFocus();
+        await begin(bigFile('second.csv'));
+        act(() => screen.getByRole('button', { name: 'Pause: second.csv' }).focus());
+        // A press on an empty place of the page takes the focus and gives it to nothing.
+        fireEvent.pointerDown(document.body);
+        act(() => (document.activeElement as HTMLElement).blur());
+        act(() => resetUploadsForTests());
+        await act(async () => { await new Promise((r) => setTimeout(r, 5)); });
+        expect(document.body).toHaveFocus();
+    });
+});
+
+it('says how tall it is, for the room a phone’s page needs under it, and takes it back', async () => {
+    const height = jest.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(132);
+    server.partMs = 60_000;
+    render(<UploadsPanel />);
+    await begin();
+    const room = () => document.documentElement.style.getPropertyValue('--uploads-panel-height');
+    expect(room()).toBe('132px');
+    act(() => resetUploadsForTests());
+    expect(room()).toBe('');
+    height.mockRestore();
+});
+
+it('and the stylesheet gives a phone’s page that room', () => {
+    // jsdom lays nothing out; the browser test scrolls to the end of the page.
+    const rules: string[] = [];
+    postcss.parse(readFileSync('src/app/globals.css', 'utf8')).walkDecls((decl) => {
+        const { parent } = decl;
+        if (!decl.value.includes('--uploads-panel-height') || parent?.type !== 'rule') return;
+        const around = parent.parent;
+        rules.push(`${around?.type === 'atrule' ? (around as AtRule).params : ''} ${(parent as Rule).selector} ${decl.prop}`);
+    });
+    expect(rules).toEqual(['html scroll-padding-bottom', 'body padding-bottom'].map((rule) => `screen and (max-width: 767px) ${rule}`));
+});
+
 it('reads out what matters and never the percentage', async () => {
     render(<UploadsPanel />);
     await begin();
@@ -126,7 +225,7 @@ it('shows the reason a file was not saved, and lets it go', async () => {
     rememberUploads(UPLOADS, ['up-1', 'up-2']);
     render(<UploadsHost uploadsPaths={[UPLOADS]} />);
     expect(await screen.findByText('The control was deleted.')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Dismiss: records.csv' }));
+    press(screen.getByRole('button', { name: 'Dismiss: records.csv' }));
     expect(screen.queryByText('The control was deleted.')).not.toBeInTheDocument();
     // The keyboard is not left on a button that is gone.
     expect(screen.getByRole('heading', { name: /Uploads/ })).toHaveFocus();
@@ -140,6 +239,12 @@ it('says how fast and how much longer in Bulgarian too', async () => {
     expect(screen.getByRole('heading', { name: /Качвания/ })).toBeInTheDocument();
     expect(button('Пауза: архив.csv')).toBeInTheDocument();
     expect(within(row()).getByText('Изпраща се')).toBeInTheDocument();
+});
+
+it('agrees with the number of minutes and hours in Bulgarian', () => {
+    const t = jest.requireActual('../helpers/pm-intl-mock').pmIntlMock(() => 'bg').useTranslations('uploads');
+    expect([1, 4].map((count) => t('left.minutes', { count }))).toEqual(['остава около 1 минута', 'остават около 4 минути']);
+    expect([1, 2].map((hours) => t('left.hours', { hours, minutes: 5 }))).toEqual(['остава около 1 ч 5 мин', 'остават около 2 ч 5 мин']);
 });
 
 it('folds away and still says how far it is', async () => {

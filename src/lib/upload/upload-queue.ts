@@ -7,6 +7,7 @@
  */
 import {
     announceSaved,
+    forgetUploads,
     goesInPieces,
     rememberedUploads,
     rememberUploads,
@@ -59,13 +60,6 @@ if (typeof window !== 'undefined') {
     });
 }
 
-/** What this browser should still be told about: everything not seen to its end. */
-function remember(uploadsPath: string): void {
-    rememberUploads(uploadsPath, entries
-        .filter((entry) => entry.uploadsPath === uploadsPath && entry.transfer.view.phase !== 'saved')
-        .map((entry) => entry.transfer.id));
-}
-
 function add(uploadsPath: string, upload: UploadOnServer, file: File | null): PieceTransfer {
     let announced = false;
     const transfer = new PieceTransfer(uploadsPath, upload, file, (self) => {
@@ -73,12 +67,12 @@ function add(uploadsPath: string, upload: UploadOnServer, file: File | null): Pi
             announced = true;
             const { purpose, targetId, result } = self.about;
             if (result) announceSaved({ purpose, targetId, ...result });
-            remember(uploadsPath);
+            forgetUploads(uploadsPath, [self.id]);
         }
         changed();
     });
     entries = [...entries, { uploadsPath, transfer }];
-    remember(uploadsPath);
+    rememberUploads(uploadsPath, [upload.id]);
     changed();
     return transfer;
 }
@@ -131,8 +125,10 @@ export async function offerUnfinished(uploadsPath: string, all = false): Promise
         // Another offer may have brought it back while this one asked.
         if (!find(upload.id)) run(add(uploadsPath, whole, null).start());
     }
-    // What the list no longer has was saved or has ended, and is not asked for again.
-    remember(uploadsPath);
+    // What the list no longer has was saved or has ended, and is not asked for
+    // again. Only of those known before it was asked: another tab may have begun one since.
+    const listed = new Set(uploads.map((upload) => upload.id));
+    forgetUploads(uploadsPath, [...remembered].filter((id) => !listed.has(id)));
 }
 
 /** Everything the person has unfinished, whichever of the page's doors it came through. */
@@ -147,7 +143,7 @@ function find(id: string): Entry | undefined {
 function drop(entry: Entry): void {
     entry.transfer.letGo();
     entries = entries.filter((other) => other !== entry);
-    remember(entry.uploadsPath);
+    forgetUploads(entry.uploadsPath, [entry.transfer.id]);
     changed();
 }
 
