@@ -68,6 +68,8 @@ interface AsyncBaseProps<TMeta> {
     required?: boolean;
     invalid?: boolean;
     "aria-describedby"?: string;
+    /** What a required `<FormField>` hands its child, which `required` alone would miss. */
+    "aria-required"?: boolean;
     placeholder?: React.ReactNode;
     searchPlaceholder?: string;
     emptyState?: React.ReactNode;
@@ -187,6 +189,7 @@ export function AsyncCombobox<TMeta = unknown>(
         createLabel,
     } = props;
     const ariaDescribedBy = props["aria-describedby"];
+    const ariaRequired = props["aria-required"];
 
     // ── Selected-option cache ────────────────────────────────────────
     // The async search may not return the currently-selected option in
@@ -249,6 +252,7 @@ export function AsyncCombobox<TMeta = unknown>(
                 required={required}
                 invalid={invalid}
                 aria-describedby={ariaDescribedBy}
+                aria-required={ariaRequired}
                 options={options}
                 shouldFilter={false}
                 onSearchChange={setQuery}
@@ -285,6 +289,7 @@ export function AsyncCombobox<TMeta = unknown>(
             required={required}
             invalid={invalid}
             aria-describedby={ariaDescribedBy}
+            aria-required={ariaRequired}
             options={options}
             shouldFilter={false}
             onSearchChange={setQuery}
