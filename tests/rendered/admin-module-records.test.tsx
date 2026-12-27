@@ -4,7 +4,11 @@
  * one; a closed window says so; a module not held is not shown.
  */
 import * as React from 'react';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { axe } from 'jest-axe';
+
+let mockLocale: 'en' | 'bg' = 'en';
+jest.mock('next-intl', () => jest.requireActual('../helpers/pm-intl-mock').pmIntlMock(() => mockLocale));
 
 const reads: Record<string, { data: unknown; error: unknown; isLoading: boolean; mutate: jest.Mock }> = {};
 const read = (path: string) => {
@@ -20,6 +24,7 @@ jest.mock('@/lib/tenant-context-provider', () => ({
 import { ModuleRecordsSection } from '@/app/t/[tenantSlug]/(app)/admin/modules/ModuleRecordsSection';
 import { EXPORT_KIND_LABEL_KEY, collectModuleExport, collectWholeModuleExport } from '@/app/t/[tenantSlug]/(app)/admin/modules/module-export-file';
 import { PM_EXPORT_KINDS } from '@/lib/modules/pm/exports';
+import bg from '../../messages/bg.json';
 import en from '../../messages/en.json';
 
 const records = en.admin.modules.records;
@@ -41,6 +46,7 @@ beforeEach(() => {
     revokeObjectURL.mockClear();
 });
 afterEach(() => {
+    mockLocale = 'en';
     delete (globalThis as { fetch?: unknown }).fetch;
 });
 
@@ -204,5 +210,73 @@ describe('a module with many kinds (Islestone module 8.3a)', () => {
             const key = EXPORT_KIND_LABEL_KEY[kind];
             expect({ kind, en: typeof (records.kind as Record<string, string>)[key!], bg: typeof bg[key!] }).toEqual({ kind, en: 'string', bg: 'string' });
         }
+    });
+});
+
+/** The files a module's records name, to be taken away one by one (Islestone module 8.1b). */
+describe('the files among the records', () => {
+    const URL_OF = '/api/t/acme/admin/module-exports/PM';
+    const row = (id: string, storedFile: Record<string, unknown>) => ({ id, parent: 'WORK_ITEM', storedFile: { byteCount: '2048', check: 'CLEAN', allowedAt: null, ...storedFile } });
+    const page = (rows: unknown[], nextCursor: string | null) => ({ contract: 'inflect-pm-export/1', module: 'PM', kind: 'files', phase: 'ENDED_EXIT_WINDOW', exportedAt: '2026-12-27T10:00:00.000Z', rows, nextCursor });
+    const answers = (...pages: Array<{ status?: number; body: unknown }>) => {
+        const urls: string[] = [];
+        (globalThis as { fetch?: unknown }).fetch = jest.fn(async (url: string) => {
+            const { status = 200, body } = pages[Math.min(urls.length, pages.length - 1)]!;
+            urls.push(url);
+            return { ok: status < 400, status, json: async () => body, headers: new Headers() };
+        });
+        return urls;
+    };
+    const open = (filesKind: string | null) => setStatuses(NOT_GRANTED('CRM'), NOT_GRANTED('ERP'), { module: 'PM', open: true, phase: 'ENDED_EXIT_WINDOW', contract: 'inflect-pm-export/1', kinds: PM_EXPORT_KINDS, filesKind });
+
+    it.each([['en', en], ['bg', bg]] as const)('lists them a page at a time, each with a link to its bytes where it may be served (%s)', async (lang, words) => {
+        mockLocale = lang;
+        const t = words.admin.modules.records;
+        const urls = answers(
+            { body: page([row('f1', { fileName: 'Plan & budget.pdf' }), row('f2', { fileName: 'waiting.zip', check: 'PENDING' }), row('f3', { fileName: 'held.exe', check: 'QUARANTINED' })], 'f3') },
+            { body: page([row('f 4', { fileName: 'allowed.exe', check: 'QUARANTINED', allowedAt: '2026-12-01T10:00:00.000Z' })], null) },
+        );
+        open('files');
+        const { container } = render(<ModuleRecordsSection />);
+        const show = screen.getByRole('button', { name: t.filesShow });
+        expect(show).toHaveAttribute('aria-expanded', 'false');
+        expect(urls).toEqual([]);
+        fireEvent.click(show);
+
+        const list = await screen.findByRole('list', { name: t.filesLabel.replace('{module}', t.module.PM) });
+        expect(within(list).getAllByRole('listitem')).toHaveLength(3);
+        const link = (name: string) => within(list).queryByRole('link', { name: t.filesDownloadNamed.replace('{name}', name) });
+        expect(link('Plan & budget.pdf')).toHaveAttribute('href', `${URL_OF}?file=f1`);
+        expect(link('waiting.zip')).toBeNull();
+        expect(link('held.exe')).toBeNull();
+        expect(within(list).getByText(new RegExp(t.filesChecking))).toBeInTheDocument();
+        expect(within(list).getByText(new RegExp(t.filesHeld))).toBeInTheDocument();
+
+        fireEvent.click(screen.getByRole('button', { name: t.filesMore }));
+        await waitFor(() => expect(link('allowed.exe')).toHaveAttribute('href', `${URL_OF}?file=f%204`));
+        expect(urls).toEqual([`${URL_OF}?kind=files`, `${URL_OF}?kind=files&cursor=f3`]);
+        expect(screen.queryByRole('button', { name: t.filesMore })).toBeNull();
+        expect(await axe(container)).toHaveNoViolations();
+
+        fireEvent.click(screen.getByRole('button', { name: t.filesHide }));
+        expect(screen.queryByTestId('module-export-files')).toBeNull();
+    });
+
+    it('says so when there are none, and offers a refused page again', async () => {
+        const t = records;
+        const urls = answers({ status: 409, body: { error: { message: 'This module’s records cannot be exported now.' } } }, { body: page([], null) });
+        open('files');
+        render(<ModuleRecordsSection />);
+        fireEvent.click(screen.getByRole('button', { name: t.filesShow }));
+        expect(await screen.findByText('This module’s records cannot be exported now.')).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: t.retry }));
+        expect(await screen.findByText(t.filesNone)).toBeInTheDocument();
+        expect(urls).toHaveLength(2);
+    });
+
+    it('are not offered by a module, or a deployment, that keeps none', () => {
+        open(null);
+        render(<ModuleRecordsSection />);
+        expect(screen.queryByRole('button', { name: records.filesShow })).toBeNull();
     });
 });
