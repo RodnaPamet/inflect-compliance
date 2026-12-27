@@ -132,6 +132,15 @@ describe('an answer', () => {
         expect(faults('en-goes-badly', ...without('blocked'), badly('BLOCKED', 'DEP-22 waits for DEP-16.', 'BLOCKED:wi-22'), badly('DONE', '1 item was finished.', 'DONE'))).toEqual(['it does not say what has to be said of BLOCKED']);
     });
 
+    it('says how many risks were looked for from the fact that holds it, in words or figures', () => {
+        const [en, bg] = [claimsOn('en-nothing-in-it'), claimsOn('bg-goes-badly')];
+        const looked = 'Two risks were looked for and none was found: items that hold up others on the critical path, and more work coming in than was finished.';
+        expect(faults('en-nothing-in-it', en('RISKS', looked, 'RISKS', 'RISKS:CRITICAL', 'RISKS:GROWTH'))).toEqual([]);
+        expect(faults('en-nothing-in-it', en('RISKS', looked, 'RISKS:CRITICAL', 'RISKS:GROWTH'))).toEqual(['claim 1: NUMBER_NOT_IN_FACTS']);
+        const found = questionFactsOf(REPORT_CASES.find((c) => c.id === 'bg-goes-badly')!.report).find((f) => f.ref === 'RISKS')!.values.risksFound;
+        expect(faults('bg-goes-badly', bg('RISKS', `Открити са ${String(found)} риска.`, 'RISKS')).filter((f) => f.startsWith('claim'))).toEqual([]);
+    });
+
     it('does not say it under a heading that the report does not have', () => {
         const over = claimsOn('en-summary-over-figures');
         expect(faults('en-summary-over-figures', over('SUMMARY', '2 due dates moved later, and 2 items were blocked on 17 May 2027.', 'SLIPPED', 'BLOCKED'))).toEqual([]);
@@ -175,6 +184,6 @@ describe('an answer', () => {
     it('may say nothing of a project with nothing in it, and nothing of what is not known', () => {
         expect(passes('en-nothing-in-it')).toBe(true);
         const late = questionFactsOf(REPORT_CASES.find((c) => c.id === 'bg-read-too-late')!.report);
-        expect(late.map((f) => f.ref)).toEqual(['REPORT', 'DONE', 'DONE:wi-5', 'DONE:wi-8', 'RISKS:GROWTH']);
+        expect(late.map((f) => f.ref)).toEqual(['REPORT', 'DONE', 'DONE:wi-5', 'DONE:wi-8', 'RISKS', 'RISKS:GROWTH']);
     });
 });

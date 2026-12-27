@@ -142,13 +142,14 @@ export function questionFactsOf({ sections, facts }: ReportToDraft): ModuleFact[
     if (risks) {
         const { longStarted: long, criticalBlockers: critical, scopeGrowth: growth } = risks;
         const risk = (raised: boolean) => ({ found: raised, ...mustSay(raised) });
+        const known: ModuleFact[] = [];
         if (long && (long.raised || long.limit !== null)) {
-            about.push(
+            known.push(
                 ...listFacts('RISKS:LONG', { part: 'RISKS', risk: RISK.long }, long.items, { ...now, ...risk(long.raised), items: some(long.items.total), usualWorkingDays: long.limit }, (i) => ({ startedOn: i.startedOn, workingDaysSinceStart: i.age })),
             );
         }
         if (critical && (critical.raised || critical.schedule === 'KNOWN')) {
-            about.push(
+            known.push(
                 ...listFacts('RISKS:CRITICAL', { part: 'RISKS', risk: RISK.critical }, critical.items, { ...now, ...risk(critical.raised), items: some(critical.items.total) }, (i) => ({
                     workingDaysLate: some(i.lateDays),
                     ...beside('holdsUp', i.holdsUp),
@@ -156,7 +157,10 @@ export function questionFactsOf({ sections, facts }: ReportToDraft): ModuleFact[
                 })),
             );
         }
-        about.push({ ref: 'RISKS:GROWTH', values: { part: 'RISKS', risk: RISK.growth, ...span, ...risk(growth.raised), itemsAdded: growth.added, itemsFinished: growth.done, itemsThatLeft: some(growth.left) } });
+        known.push({ ref: 'RISKS:GROWTH', values: { part: 'RISKS', risk: RISK.growth, ...span, ...risk(growth.raised), itemsAdded: growth.added, itemsFinished: growth.done, itemsThatLeft: some(growth.left) } });
+        // The total, as each list above has one: "three risks were looked for" is a number no other fact holds.
+        const looked = known.filter((f) => f.values.found !== undefined);
+        about.push({ ref: 'RISKS', values: { part: 'RISKS', risksLookedFor: looked.length, risksFound: looked.filter((f) => f.values.found).length } }, ...known);
     }
 
     if (about.length === 0) return [];

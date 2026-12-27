@@ -29,8 +29,8 @@ same page, so say what matters in them and leave the rest to the lists.
   went, in a claim that lists this fact.
 - What has no fact is not known. It is not zero and it is not good news: do not
   mention it.
-- Count nothing yourself. A number that stands in none of a claim's facts does not
-  belong in it, and how many risks were looked for is one.
+- Count nothing yourself. A number belongs in a claim only when a fact that it
+  lists holds that number.
 
 ## The parts
 
@@ -46,7 +46,8 @@ and it lists every fact that it takes a number, a date, a key or a title from.
   working days. Items whose due date was taken away belong here too.
 - `BLOCKED`: which items are blocked, and what each waits for.
 - `RISKS`: each risk that was found, with its items or figures. If none was
-  found, one sentence says which were looked for.
+  found, one sentence says which were looked for. How many that were is a number
+  like any other: list the fact that holds it, or leave it out.
 
 A list whose total is 0 gets one short sentence, or nothing.
 
