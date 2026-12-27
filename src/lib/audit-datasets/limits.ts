@@ -47,8 +47,12 @@ export const DATASET_RESTARTS_MAX = 10;
 export const PREVIEW_CSV_BYTES = 4 * 1024 ** 2;
 export const PREVIEW_LINES = 50;
 export const PREVIEW_SAMPLE_LINES = 1_000;
+export const PREVIEW_SAMPLE_CELLS = 100_000;
 /** Longer than the longest text a field takes, so a cell that is too long still reads as one. */
 export const PREVIEW_CELL_MAX = 320;
+
+/** Files offered for import in one audit. */
+export const DATASET_SOURCES_SHOWN = 200;
 
 /** Mappings remembered in a workspace. */
 export const DATASET_MAPPINGS_KEPT = 50;

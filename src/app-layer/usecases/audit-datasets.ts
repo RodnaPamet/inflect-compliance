@@ -1,6 +1,6 @@
 /**
  * THE CLIENT DATA IMPORTED FOR AN AUDIT (Infleqt Audit 6a): list, detail, lines,
- * delete. The import is `services/audit-dataset-loader.ts`; every write is
+ * delete. Importing is `usecases/audit-dataset-import.ts`; every write is
  * `AuditDatasetRepository`'s.
  *
  *   - Lines are read of a COMPLETE dataset only. The rest are attempts, listed
@@ -20,6 +20,7 @@ import { NOT_IN_EDITION } from '@/lib/edition/edition';
 import { readTenantEdition } from '@/lib/edition/tenant-edition';
 import { DATASET_KIND_SPECS, isDatasetKind, type DatasetKind } from '@/lib/audit-datasets/kinds';
 import { DATASET_LINES_PAGE, DATASET_LIST_PAGE } from '@/lib/audit-datasets/limits';
+import { splitLine } from '@/lib/audit-datasets/refusals';
 import { assertCanReadDatasets, assertCanRemoveDatasets, assertCanRemoveThisDataset } from '../policies/audit-dataset.policies';
 import { AuditDatasetRepository, type ViewedDataset } from '../repositories/AuditDatasetRepository';
 import { AuditRepository } from '../repositories/AuditRepository';
@@ -34,6 +35,8 @@ export interface DatasetView {
     id: string;
     auditId: string;
     requestId: string;
+    /** The client's own item: what another try starts from. */
+    sourceItemId: string;
     datasetKind: string;
     label: string;
     status: string;
@@ -65,6 +68,8 @@ export interface DatasetView {
     costMissingRows: number;
     warnings: string[];
     failureCode: string | null;
+    /** The line of the file the reason is about, where it has one. */
+    failureLine: number | null;
     createdAt: string;
     createdBy: { id: string; name: string | null };
     sealedAt: string | null;
@@ -91,11 +96,14 @@ async function toViews(db: PrismaTx, rows: readonly ViewedDataset[]): Promise<Da
         const {
             sourceFileName, sourceFileBytes, sourceFileSha256, sourceFileKind, sheetName,
             quantityTotal, amountTotal, costAmountTotal, valueTotal, costValueTotal,
-            createdByUserId, deletedByUserId, rowsClearedAt: _rowsClearedAt, ...rest
+            failureCode: storedFailure, createdByUserId, deletedByUserId, rowsClearedAt: _rowsClearedAt, ...rest
         } = row;
+        const failure = storedFailure === null ? null : splitLine(storedFailure);
         const text = (total: { toFixed(): string } | null) => total && total.toFixed();
         return {
             ...rest,
+            failureCode: failure?.code ?? null,
+            failureLine: failure?.line ?? null,
             file: { name: sourceFileName, bytes: sourceFileBytes, sha256: sourceFileSha256, kind: sourceFileKind, sheetName },
             totals: { quantity: text(quantityTotal), amount: text(amountTotal), costAmount: text(costAmountTotal), value: text(valueTotal), costValue: text(costValueTotal) },
             periodStart: isoDay(rest.periodStart),

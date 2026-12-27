@@ -25620,6 +25620,38 @@
     "open": "Comments ({count})",
     "sheetTitle": "Checklist item comments"
   },
+  "auditDatasets": {
+    "refusals": {
+      "line": "Row",
+      "column": "Column",
+      "problem": "What is wrong",
+      "value": "Value in the file",
+      "cut": "{listed, number} of {refused, number} refused rows are listed.",
+      "codes": {
+        "VALUE_MISSING": "There is no value here, and one is needed.",
+        "NOT_A_NUMBER": "This is not a number.",
+        "NUMBER_AMBIGUOUS": "This number can be read in two ways. Say which sign marks the decimals.",
+        "NUMBER_TOO_LARGE": "This number is too large.",
+        "NUMBER_WAS_SHORTENED": "The spreadsheet shortened this number, so its digits are lost.",
+        "NOT_A_DATE": "This is not a date in the chosen format.",
+        "NO_SUCH_DATE": "There is no such date.",
+        "DATE_OUTSIDE_PERIOD": "This date is outside the period.",
+        "TEXT_TOO_LONG": "This text is too long.",
+        "TEXT_HAS_CONTROL_CHARACTERS": "This text has a line break or another hidden character in it.",
+        "CODE_IS_A_DATE": "The spreadsheet turned this text into a date. Format the column as text and enter it again.",
+        "MOVEMENT_TYPE_UNKNOWN": "Nobody has said whether this type of movement is in or out.",
+        "IN_AND_OUT_BOTH": "This row has both a quantity in and a quantity out.",
+        "CURRENCY_DIFFERS": "This row is in another currency.",
+        "CELL_ERROR": "This cell shows an error from the spreadsheet.",
+        "FORMULA_NOT_CALCULATED": "This cell has a formula with no result. Open the file in Excel, save it and upload it again.",
+        "CELL_TOO_LONG": "This cell holds too much text.",
+        "ROW_TOO_SHORT": "This row has fewer columns than the header.",
+        "ROW_TOO_LONG": "This row has more columns than the header.",
+        "ROW_TOO_LARGE": "This row holds too much text.",
+        "TEXT_AFTER_QUOTE": "There is text after a closing quotation mark, so two rows may have run together."
+      }
+    }
+  },
   "externalAudit": {
     "title": "External audit",
     "notYetShared": "Nothing has been shared with you here yet. When the workspace shares areas for your audit, they will appear on this page.",

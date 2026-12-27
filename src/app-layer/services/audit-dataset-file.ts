@@ -156,7 +156,6 @@ function asOfTheSource(err: unknown): unknown {
 
 const CLIENT_ITEM_SELECT = {
     id: true,
-    title: true,
     requestId: true,
     promotedAt: true,
     fileRecord: { select: { originalName: true, storageProvider: true, pathKey: true, sizeBytes: true, sha256: true, status: true, scanStatus: true } },
@@ -166,6 +165,19 @@ export type ClientItem = Prisma.AuditEvidenceRequestClientItemGetPayload<{ selec
 
 export async function readClientItem(db: PrismaTx, ctx: Pick<RequestContext, 'tenantId'>, itemId: string): Promise<ClientItem | null> {
     return db.auditEvidenceRequestClientItem.findFirst({ where: { id: itemId, tenantId: ctx.tenantId, kind: 'FILE' }, select: CLIENT_ITEM_SELECT });
+}
+
+/** The files of an audit's accepted requests, the newest first. */
+export async function listClientFiles(db: PrismaTx, ctx: Pick<RequestContext, 'tenantId'>, auditId: string, take: number) {
+    const items = await db.auditEvidenceRequestClientItem.findMany({
+        where: { tenantId: ctx.tenantId, kind: 'FILE', promotedAt: { not: null }, fileRecord: { status: 'STORED' }, request: { auditId, status: 'ACCEPTED', audit: { deletedAt: null } } },
+        orderBy: [{ promotedAt: 'desc' }, { id: 'desc' }],
+        take,
+        select: { id: true, promotedAt: true, fileRecord: { select: { originalName: true, sizeBytes: true, sha256: true } }, request: { select: { id: true, number: true, title: true } } },
+    });
+    return items.map(({ id, promotedAt, fileRecord, request }) => ({
+        itemId: id, name: fileRecord!.originalName, bytes: fileRecord!.sizeBytes, sha256: fileRecord!.sha256, promotedAt: promotedAt!, request,
+    }));
 }
 
 /** Why a client's file is not one to import now, or its record. Asked at the preview, at the start and again when the job runs. */

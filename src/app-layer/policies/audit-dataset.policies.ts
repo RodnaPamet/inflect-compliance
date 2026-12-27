@@ -45,7 +45,7 @@ export function mayImportDatasets(ctx: RequestContext): boolean {
     return ctx.appPermissions?.audits?.view === true && mayDoAuditFieldwork(ctx) && ctx.appPermissions.evidence?.download === true;
 }
 
-/** To choose a client's file, see what is in it, import it and read what was refused of it. The routes record who is refused. */
+/** To choose a client's file, see what is in it, import it and read what was refused of it. Fieldwork is also the routes' own key, which records who is refused. */
 export function assertCanImportDatasets(ctx: RequestContext): void {
     assertCanReadDatasets(ctx);
     if (!mayImportDatasets(ctx)) {

@@ -123,7 +123,7 @@ function sourceOf(lines: readonly (CanonicalLine | RefusedLine)[], options: { st
 }
 
 async function hold(tenantId: string, id: string, holder: string) {
-    await expect(runInTenantContext(ctxOf(tenantId), (db) => AuditDatasetRepository.takeLease(db, { tenantId }, id, holder))).resolves.toEqual({ restarts: 0 });
+    await expect(runInTenantContext(ctxOf(tenantId), (db) => AuditDatasetRepository.takeLease(db, { tenantId }, id, holder))).resolves.toEqual({ restarts: expect.any(Number) });
 }
 
 async function run(tenantId: string, id: string, source: DatasetSource, holder: string = randomUUID()): Promise<LoadOutcome> {

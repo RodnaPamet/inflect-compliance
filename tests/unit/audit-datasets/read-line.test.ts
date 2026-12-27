@@ -198,5 +198,5 @@ describe('what the auditor states', () => {
 
 it('keeps the line of a file’s refusal beside its code', () => {
     expect(splitLine(withLine('TABULAR_ENCODING_MISMATCH', 7))).toEqual({ code: 'TABULAR_ENCODING_MISMATCH', line: 7 });
-    expect(splitLine(withLine('NO_ROWS'))).toEqual({ code: 'NO_ROWS', line: null });
+    expect(splitLine(withLine('NO_ROWS', undefined))).toEqual({ code: 'NO_ROWS', line: null });
 });

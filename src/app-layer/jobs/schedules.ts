@@ -897,6 +897,13 @@ export const SCHEDULED_JOBS: ScheduleDefinition[] = [
         defaultPayload: {},
     },
     {
+        name: 'audit-dataset-sweep',
+        pattern: '*/10 * * * *',     // a lost import should not wait for a person to notice
+        description:
+            'Infleqt Audit 6b: ask again for client-data imports that are waiting or running with nobody at work on them and have been silent for five minutes past their time, and clear the lines and refused lines that ended or deleted imports left behind. It counts nothing against an import and ends none.',
+        defaultPayload: {},
+    },
+    {
         name: 'incident-notification-deadlines',
         pattern: '0 * * * *',     // hourly — a 24h Article 23 deadline needs sub-day granularity
         description:
