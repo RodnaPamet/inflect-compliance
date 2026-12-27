@@ -111,6 +111,7 @@ Before the call nothing is counted or paid for, and down to the limits no fact i
 | `AI_STOPPED` | A stop is in force, for the workspace or the product |
 | `LOCAL_ONLY_RESIDENCY` | The workspace keeps AI inside the deployment |
 | `MODEL_NOT_CONFIGURED` | The deployment has no key for a model |
+| `AI_MONTH_USED_UP` | What the module's plan includes for the month is used up (`src/lib/billing/module-ai-allowance.ts`). There is no such limit today, for anybody |
 | `AI_DAILY_LIMIT_REACHED`, `AI_TOO_MANY_REQUESTS` | The workspace's day (`ANSWERS_A_DAY`) or the person's minute is used up |
 | `AI_NO_FACTS`, `AI_TOO_MANY_FACTS` | Nothing to rest on, or more than one draft takes in |
 | `AI_FACT_READS_AS_ORDER` | A text reads like an instruction. `details.facts` lists your `ref`s of the ones the patterns found |

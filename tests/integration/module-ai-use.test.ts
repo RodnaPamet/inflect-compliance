@@ -118,7 +118,7 @@ describeFn('what a module’s AI came to', () => {
         // None of these is the module's, or nothing says that it is.
         await here.run(at('2027-01-05T09:00:00'), 5_000, { module: 'CRM', group: 'p1' });
         await here.alone(at('2027-01-05T09:00:00'), 6_000);
-        for (const feature of ['assistant', 'risk-suggestions', 'module-answer:crm-made-up', 'module-answer:pmx-made-up']) await here.answer(at('2027-01-08T09:00:00'), 7_000, 0, feature);
+        for (const feature of ['assistant', 'risk-suggestions', 'agentic-run:delegation', 'module-answer:crm-made-up', 'module-answer:pmx-made-up']) await here.answer(at('2027-01-08T09:00:00'), 7_000, 0, feature);
 
         const { months, rows } = await read();
         expect(months.map(day)).toEqual(['2027-01-01', '2026-12-01', '2026-11-01']);
