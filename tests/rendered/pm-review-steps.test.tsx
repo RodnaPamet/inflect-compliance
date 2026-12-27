@@ -365,6 +365,19 @@ describe('editing and sending', () => {
         expect(calls.some((c) => c.method === 'PUT')).toBe(false);
     });
 
+    it('changes no other step, and sends nothing, while a removed step can still be taken back', async () => {
+        const steps = [step('st-1', 'Peer review', { reviewers: [reviewer('u-bob')] }), step('st-2', 'Legal', { position: 2, reviewers: [reviewer('u-cy')] })];
+        const planned = review([round('r-1', 1, 'PLANNED', steps)], { editSteps: true, send: true });
+        routes(planned, { [`PUT ${BASE}/steps`]: { body: planned } });
+        render();
+        fireEvent.click(await screen.findByRole('button', { name: 'Remove the review step Peer review' }));
+        await waitFor(() => expect(screen.queryByRole('heading', { name: 'Peer review' })).toBeNull());
+        for (const name of ['Remove the review step Legal', 'Send for review', 'Add review step']) expect(screen.getByRole('button', { name })).toBeDisabled();
+        fireEvent.click(await screen.findByRole('button', { name: 'Undo' }));
+        await waitFor(() => expect(screen.getByRole('button', { name: 'Remove the review step Legal' })).toBeEnabled());
+        expect(screen.getByRole('button', { name: 'Send for review' })).toBeEnabled();
+    });
+
     it('removes a pending reviewer from the open step through the undo toast, with standing from the server', async () => {
         const answer = review([round('r-1', 1, 'OPEN', [openStep([reviewer('u-bob'), reviewer('u-cy')])])], { skip: true, withdraw: true, editSteps: true });
         const { calls } = routes(answer);

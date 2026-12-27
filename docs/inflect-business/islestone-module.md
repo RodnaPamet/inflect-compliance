@@ -2545,8 +2545,8 @@ Islestone's 2.8c, its decisions 149 and 159):
   (`/admin/pm/work-item-types/[typeId]/review-steps`, behind `pm_admin.view`):
   the steps every new item of the type starts with, in order, with whom each
   names, and "Review must finish before Done". Each write replaces the whole
-  set; a removal waits for the undo window. The writes are offered on
-  `manageWorkConfig`, asked on the server. The types list links to it and says
+  set; a removal waits for the undo window, and until then the page offers no
+  other write. The writes are offered on `manageWorkConfig`, asked on the server. The types list links to it and says
   which types hold Done; a type's fields page links to it too.
 - **The working calendars' sentences** now say that review steps count on them.
   The timeline says nothing of reviews, as in Islestone.
