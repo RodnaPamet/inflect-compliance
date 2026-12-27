@@ -240,7 +240,11 @@ describe('NAMESPACE — every evidence read the Client’s code reaches asks the
         expect(door.match(/\b[A-Z_]+(?=: \{)/g)).toEqual(['CLIENT_REQUEST_FILE']);
         expect(door).toMatch(/authorize: \(ctx, subject\) => assertClientFileWelcome\(ctx,/);
         expect(door).toMatch(/record: async \([^)]*\) => \{\s*const recordId = await recordClientFileInTx\(/);
-        for (const rule of ['assertClientFileWelcome', 'recordClientFileInTx']) expect(body(rule)).toContain('await assertClientMayAddFile(db, ctx, requestId,');
+        // Taken and recorded with the request's row locked, which submitting takes too.
+        expect(door).toMatch(/assertTakenInTx: async \(db, ctx, subject\) => void \(await lockRequestForFile\(db, ctx, targetOf\(subject\)\)\)/);
+        expect(body('recordClientFileInTx')).toContain('await lockRequestForFile(db, ctx, requestId)');
+        expect(body('lockRequestForFile')).toContain('await lockVisibleRequest(db, ctx, requestId)');
+        for (const rule of ['assertClientFileWelcome', 'lockRequestForFile']) expect(body(rule)).toContain('await assertClientMayAddFile(db, ctx, requestId,');
         expect(body('assertClientMayAddFile')).toMatch(/await assertClientMay\(ctx, requestId, factsOf\(row\), 'LINK'\)/);
         // And nothing in the module, a door's rule included, reads evidence without it.
         expect(own.filter((b) => unscopedEvidenceRead(b.text)).map((b) => b.trail)).toEqual([]);

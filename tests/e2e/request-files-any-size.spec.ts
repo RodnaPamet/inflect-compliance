@@ -128,6 +128,13 @@ test('a firm’s template and a client’s answer of any size', async ({ browser
             await expect(phone.getByTestId('uploads-panel').getByTestId('upload-row')).toHaveAttribute('data-phase', 'waiting', { timeout: 60_000 });
             await expect(main(phone, '#client-request-file-title')).toHaveValue('');
             expect(await phone.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+            // The panel lies over the bottom of the screen; the end of the page still scrolls clear of it.
+            const clear = await phone.evaluate(() => {
+                window.scrollTo(0, document.documentElement.scrollHeight);
+                const top = (selector: string) => document.querySelector(selector)!.getBoundingClientRect();
+                return top('[data-testid="uploads-panel"]').top - top('main').bottom;
+            });
+            expect(clear).toBeGreaterThanOrEqual(0);
             await testInfo.attach('phone', { body: await phone.screenshot(), contentType: 'image/png' });
         });
 

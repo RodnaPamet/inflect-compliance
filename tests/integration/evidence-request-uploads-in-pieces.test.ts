@@ -7,7 +7,9 @@
  *     and it goes on once the request takes files again;
  *   - gone, or no longer the person's to see: the upload ends and frees its place;
  *   - closed after the last piece arrived: the file is refused by name;
- *   - a person cannot submit past their own unfinished file.
+ *   - a person cannot submit past their own unfinished file;
+ *   - of a submission and a last piece at the same moment one waits for the
+ *     other, so a file that has arrived is never lost to one.
  */
 import type { PrismaClient } from '@prisma/client';
 
@@ -33,7 +35,8 @@ import {
     startStoredUpload,
     type StoredUploadView,
 } from '@/app-layer/usecases/stored-uploads';
-import { getStorageProvider } from '@/lib/storage';
+import { takeFinishingTurn } from '@/app-layer/services/stored-upload-turn';
+import { getProviderByName, getStorageProvider } from '@/lib/storage';
 import { prismaTestClient } from '../helpers/db';
 import { evidenceRequestWorld, textFile, type Scene } from '../helpers/evidence-request-world';
 import { freshBytes, sendParts, sha256, start } from '../helpers/pieces-fixture';
@@ -210,6 +213,11 @@ describe('a Client’s file', () => {
 
 describe('submitting while a file is on its way', () => {
     const submit = (ctx: RequestContext) => submitClientEvidenceRequest(ctx, s.request, { responseNote: 'Done' });
+    /** An upload to the request, for a moment no caller can bring about. */
+    const rowFor = (ctx: RequestContext, n: number) => ({
+        tenantId: ctx.tenantId, uploadedByUserId: ctx.userId, uploadPurpose: 'CLIENT_REQUEST_FILE', targetId: s.request, originalName: 'a.pdf', mimeType: 'application/pdf',
+        sizeBytes: 9, partSizeBytes: 9, partCount: 1, pathKey: `tenants/${ctx.tenantId}/evidence/${s.mark}-${n}`, storageProvider: 'local', expiresAt: new Date(),
+    });
 
     it('is refused for the person’s own unfinished file until they cancel it', async () => {
         const upload = await begin(contributor, CLIENT_UPLOADS);
@@ -225,17 +233,91 @@ describe('submitting while a file is on its way', () => {
         await expect(submit(manager)).resolves.toMatchObject({ status: 'SUBMITTED' });
     });
 
-    it('is not held back by a file nobody has saved for an hour, one that ran out, a colleague’s or another request’s', async () => {
+    it('takes no file whose request was submitted as the last piece was counted, and keeps all of it', async () => {
+        const bytes = freshBytes(200);
+        const upload = await begin(contributor, CLIENT_UPLOADS, bytes);
+        await sendParts(contributor, upload, bytes, undefined, CLIENT_UPLOADS);
+        const store = getProviderByName('local');
+        const listParts = store.listParts.bind(store);
+        jest.spyOn(store, 'listParts').mockImplementationOnce(async (...args) => {
+            const held = await listParts(...args);
+            await submit(manager);
+            return held;
+        });
+        await expect(completeStoredUpload(contributor, CLIENT_UPLOADS, upload.id)).rejects.toMatchObject(refusal('CLIENT_REQUEST_WRONG_STATUS'));
+        expect(await rowOf(upload)).toMatchObject({ status: 'OPEN', receivedAt: null });
+
+        await recallClientEvidenceRequest(manager, s.request);
+        expect(await getStoredUpload(contributor, CLIENT_UPLOADS, upload.id)).toMatchObject({ sentParts: [1] });
+        expect(await finish(await completeStoredUpload(contributor, CLIENT_UPLOADS, upload.id))).toEqual({ outcome: 'DONE' });
+    });
+
+    it('never both takes a colleague’s file and submits, however the two meet', async () => {
+        const reasonOf = (err: { details?: { reason?: string } }) => err.details?.reason;
+        for (let i = 0; i < 12; i++) {
+            const bytes = freshBytes(50);
+            const upload = await begin(contributor, CLIENT_UPLOADS, bytes);
+            await sendParts(contributor, upload, bytes, undefined, CLIENT_UPLOADS);
+            // Later by a little each time, so the two meet at every step of the way.
+            const [taken, answered] = await Promise.all([
+                completeStoredUpload(contributor, CLIENT_UPLOADS, upload.id).then((view) => view.status, reasonOf),
+                new Promise((resolve) => setTimeout(resolve, i * 2)).then(() => submit(manager)).then((view) => view.status, reasonOf),
+            ]);
+            expect([['RECEIVED', 'FILE_ON_ITS_WAY'], ['CLIENT_REQUEST_WRONG_STATUS', 'SUBMITTED']]).toContainEqual([taken, answered]);
+            if (answered === 'SUBMITTED') {
+                await recallClientEvidenceRequest(manager, s.request);
+                await cancelStoredUpload(contributor, CLIENT_UPLOADS, upload.id);
+            } else {
+                expect(await finish(upload)).toEqual({ outcome: 'DONE' });
+            }
+        }
+    });
+
+    describe('over an hour after a colleague’s file arrived', () => {
+        const anHourAgo = () => new Date(Date.now() - 61 * 60_000);
+        const arrived = () => prisma.storedUpload.create({ data: { ...rowFor(contributor, 1), status: 'RECEIVED', receivedAt: anHourAgo(), updatedAt: anHourAgo() } });
+
+        it('is refused while the file is being saved', async () => {
+            const turn = await takeFinishingTurn(await arrived());
+            if (!turn || !('release' in turn)) throw new Error('No turn was free');
+            try {
+                await expect(submit(manager)).rejects.toMatchObject(refusal('FILE_ON_ITS_WAY'));
+            } finally {
+                await turn.release();
+            }
+        });
+
+        it('is refused while the file waits for the turn other workspaces have, and not once its job is silent', async () => {
+            const upload = await arrived();
+            const away = world.ctx('sibling', 'auditor');
+            // Two of theirs are being saved, and so many wait that asking in turn would take over an hour.
+            const theirs = Array.from({ length: 400 }, (_, i) => ({
+                ...rowFor(away, i + 2), status: 'RECEIVED', receivedAt: new Date(), finishingUntil: i < 2 ? new Date(Date.now() + 90_000) : null,
+            }));
+            try {
+                await prisma.storedUpload.createMany({ data: theirs });
+                const { outcome, waitMs } = await finish(upload);
+                expect(outcome).toBe('WAITING');
+                // It asks again well before the hour is over.
+                expect(waitMs).toBeLessThanOrEqual(15 * 60_000);
+                await expect(submit(manager)).rejects.toMatchObject(refusal('FILE_ON_ITS_WAY'));
+                await prisma.storedUpload.update({ where: { id: upload.id }, data: { updatedAt: anHourAgo() } });
+                await expect(submit(manager)).resolves.toMatchObject({ status: 'SUBMITTED' });
+            } finally {
+                // The turns are the whole deployment's.
+                await prisma.storedUpload.deleteMany({ where: { pathKey: { in: theirs.map((each) => each.pathKey) } } });
+            }
+        });
+    });
+
+    it('is not held back by a file whose job has been silent for an hour, one that ran out, a colleague’s or another request’s', async () => {
         await prisma.storedUpload.createMany({
             data: [
-                { uploadedByUserId: contributor.userId, status: 'RECEIVED', receivedAt: new Date(Date.now() - 61 * 60_000), expiresAt: new Date() },
+                { uploadedByUserId: contributor.userId, status: 'RECEIVED', receivedAt: new Date(Date.now() - 61 * 60_000), updatedAt: new Date(Date.now() - 61 * 60_000), expiresAt: new Date() },
                 { uploadedByUserId: manager.userId, status: 'OPEN', expiresAt: new Date(Date.now() - 1000) },
                 { uploadedByUserId: contributor.userId, status: 'OPEN', expiresAt: new Date(Date.now() + 60_000) },
                 { uploadedByUserId: manager.userId, status: 'OPEN', expiresAt: new Date(Date.now() + 60_000), targetId: s.related },
-            ].map((row, i) => ({
-                tenantId: auditor.tenantId, uploadPurpose: 'CLIENT_REQUEST_FILE', targetId: s.request, originalName: 'a.pdf', mimeType: 'application/pdf',
-                sizeBytes: 9, partSizeBytes: 9, partCount: 1, pathKey: `tenants/${auditor.tenantId}/evidence/${s.mark}-${i}`, storageProvider: 'local', ...row,
-            })),
+            ].map((row, i) => ({ ...rowFor(manager, i), ...row })),
         });
         await expect(submit(manager)).resolves.toMatchObject({ status: 'SUBMITTED' });
     });

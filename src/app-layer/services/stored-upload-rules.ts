@@ -33,6 +33,13 @@ export interface UploadPurposeRules {
     accepts(file: { name: string; type: string }): boolean;
     /** The permission and the target. Asked at every request and again when the file is recorded. */
     authorize(ctx: RequestContext, subject: UploadSubject, surface: { method: string; path: string }): Promise<void>;
+    /**
+     * Ask it once more as the whole file is taken, in that transaction and
+     * holding whatever a person could close meanwhile. For a purpose whose
+     * record refuses to close while a file that has arrived is being saved: each
+     * then sees the other. Left out, `authorize` is enough.
+     */
+    assertTakenInTx?(db: PrismaTx, ctx: RequestContext, subject: UploadSubject): Promise<void>;
     record(db: PrismaTx, ctx: RequestContext, subject: UploadSubject, stored: StoredBytes): Promise<UploadRecorded>;
     /** What follows the commit. Safe to repeat. */
     after(ctx: RequestContext, subject: UploadSubject, recorded: Pick<UploadRecorded, 'recordId' | 'kind'>): Promise<void>;

@@ -17,7 +17,7 @@
  */
 import type { Readable } from 'node:stream';
 import type { StoredUpload } from '@prisma/client';
-import { runInTenantContext } from '@/lib/db-context';
+import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
 import { buildTenantObjectKey, getStorageProvider } from '@/lib/storage';
 import { PartLengthError, PartsGoneError } from '@/lib/storage/types';
 import { MAX_PARTS, multipartPartSize, partBytes } from '@/lib/storage/part-size';
@@ -154,9 +154,14 @@ async function readSendable(ctx: RequestContext, door: UploadDoor, uploadId: str
  * open. A record that is gone ends it, and this answers false: nothing would
  * take the file, and the person has only three places.
  */
-async function isStillTaken(ctx: RequestContext, door: UploadDoor, row: StoredUpload): Promise<boolean> {
+async function isStillTaken(
+    ctx: RequestContext,
+    door: UploadDoor,
+    row: StoredUpload,
+    ask: (rules: UploadPurposeRules) => Promise<void> = (rules) => rules.authorize(ctx, subjectOf(row), SURFACE),
+): Promise<boolean> {
     try {
-        await rulesOf(door, row.uploadPurpose).authorize(ctx, subjectOf(row), SURFACE);
+        await ask(rulesOf(door, row.uploadPurpose));
         return true;
     } catch (err) {
         if (!(err instanceof AppError) || err.status !== 404) throw err;
@@ -360,13 +365,23 @@ export async function completeStoredUpload(ctx: RequestContext, door: UploadDoor
         });
     }
 
-    await runInTenantContext(ctx, (db) => db.storedUpload.updateMany({
-        where: { id: row.id, tenantId: ctx.tenantId, status: 'OPEN' },
-        data: { status: 'RECEIVED', receivedAt: new Date() },
-    }));
+    await isStillTaken(ctx, door, row, (rules) => runInTenantContext(ctx, (db) => sealInTx(db, ctx, row, rules)));
     const sealed = await readOwn(ctx, door, uploadId);
     if (sealed.status === 'RECEIVED') await askToFinish(sealed);
     return toView(sealed);
+}
+
+/** Take the whole file, unless the upload ended or its record closed since it was last asked. */
+async function sealInTx(db: PrismaTx, ctx: RequestContext, row: StoredUpload, rules: UploadPurposeRules): Promise<void> {
+    // The upload's row before the record's, as the finishing job takes them.
+    const [locked] = await db.$queryRaw<Array<{ status: string }>>`
+        SELECT "status" FROM "StoredUpload" WHERE "id" = ${row.id} AND "tenantId" = ${ctx.tenantId} FOR UPDATE`;
+    if (locked?.status !== 'OPEN') return;
+    await rules.assertTakenInTx?.(db, ctx, subjectOf(row));
+    await db.storedUpload.updateMany({
+        where: { id: row.id, tenantId: ctx.tenantId, status: 'OPEN' },
+        data: { status: 'RECEIVED', receivedAt: new Date() },
+    });
 }
 
 export async function getStoredUpload(ctx: RequestContext, door: UploadDoor, uploadId: string): Promise<StoredUploadView & { sentParts?: number[] }> {

@@ -145,8 +145,11 @@ which reads their level and the workspace's edition again.
 
 A Client cannot submit past their own unfinished file, or anybody's that has
 arrived and is being saved (`FILE_ON_ITS_WAY`). A colleague's unfinished file
-does not hold them back, and one the job has not saved within an hour stops
-counting.
+does not hold them back. The whole file is taken under the request's lock, the
+one submitting takes: either the submission sees it, or the file is refused and
+stays open with everything that arrived. An arrived file stops counting an hour
+after its job last marked it, which it does while it saves the file and each time
+it asks for its turn.
 
 **A new purpose** is a name in `STORED_UPLOAD_PURPOSES` and in the CHECK
 `StoredUpload_purpose_known`, and its rules in a door (whether the type is

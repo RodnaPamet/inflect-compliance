@@ -711,6 +711,13 @@ async function assertClientMayAddFile(db: PrismaTx, ctx: RequestContext, request
     assertRoomForItem(await db.auditEvidenceRequestClientItem.count({ where: { tenantId: ctx.tenantId, requestId } }));
 }
 
+/** The same, with the request's row locked until the transaction ends. */
+async function lockRequestForFile(db: PrismaTx, ctx: RequestContext, requestId: string): Promise<RequestRow> {
+    const row = await lockVisibleRequest(db, ctx, requestId);
+    await assertClientMayAddFile(db, ctx, requestId, row);
+    return row;
+}
+
 interface ClientFileInput {
     title?: string | null;
     description?: string | null;
@@ -730,8 +737,7 @@ async function recordClientFileInTx(
 ): Promise<string> {
     const title = cleanItemTitle(input.title, sanitizePlainText(file.name).trim() || 'File');
     const description = cleanClientItemDescription(input.description);
-    const row = await lockVisibleRequest(db, ctx, requestId);
-    await assertClientMayAddFile(db, ctx, requestId, row);
+    const row = await lockRequestForFile(db, ctx, requestId);
     const { fileRecordId } = await file.createRecord();
     const item = await db.auditEvidenceRequestClientItem.create({
         data: {
@@ -783,6 +789,8 @@ export const CLIENT_UPLOADS = {
         CLIENT_REQUEST_FILE: {
             accepts: (file) => isAllowedMime(file.type),
             authorize: (ctx, subject) => assertClientFileWelcome(ctx, targetOf(subject), detailsOf(ClientRequestFileDetailsSchema, subject)),
+            // Submitting counts the files on their way under the same lock (`assertNoFileOnItsWay`).
+            assertTakenInTx: async (db, ctx, subject) => void (await lockRequestForFile(db, ctx, targetOf(subject))),
             record: async (db, ctx, subject, stored) => {
                 const recordId = await recordClientFileInTx(
                     db,
@@ -804,7 +812,7 @@ export const CLIENT_UPLOADS = {
     partPath: (ctx, uploadId, partNumber) => `/api/t/${ctx.tenantSlug}/client/uploads/${uploadId}/parts/${partNumber}`,
 } satisfies UploadDoor;
 
-/** How long a file that has all arrived holds its request back from being submitted. It is saved in minutes. */
+/** How long a file that has all arrived holds its request back once nothing is heard of its job. */
 const SAVING_HOLDS_MS = 60 * 60_000;
 
 /**
@@ -813,6 +821,10 @@ const SAVING_HOLDS_MS = 60 * 60_000;
  * the person themselves is still sending, which they can cancel, and any file
  * that has arrived and is being saved. A colleague's unfinished one is not
  * counted, or an upload nobody finishes would hold the answer back for days.
+ *
+ * Saving a very large file, or waiting for a turn to be saved, can take longer
+ * than an hour. Its job marks the row all that while (`stored-upload-turn`), so
+ * the hour is counted from the last mark.
  */
 async function assertNoFileOnItsWay(db: PrismaTx, ctx: RequestContext, requestId: string): Promise<void> {
     const now = Date.now();
@@ -823,7 +835,7 @@ async function assertNoFileOnItsWay(db: PrismaTx, ctx: RequestContext, requestId
             targetId: requestId,
             OR: [
                 { status: 'OPEN', expiresAt: { gt: new Date(now) }, uploadedByUserId: ctx.userId },
-                { status: 'RECEIVED', receivedAt: { gt: new Date(now - SAVING_HOLDS_MS) } },
+                { status: 'RECEIVED', updatedAt: { gt: new Date(now - SAVING_HOLDS_MS) } },
             ],
         },
     });

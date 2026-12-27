@@ -40,6 +40,18 @@ a row or a body says.
   the submission and refuse the file afterwards, which the person learns too late.
   Only what the submitter can cancel, or what the server will save in minutes, holds
   it back, so nobody else can keep a request from being submitted.
+- **A Client's file is taken under the request's lock** (`assertTakenInTx`).
+  Submitting counts the files on their way under that lock; taking the file used
+  to be a plain update, so a colleague could submit between the last question and
+  the update, both succeeded, and the job then threw the whole file away. Now one
+  waits for the other. The upload's row is locked before the request's, the order
+  the finishing job takes them in.
+- **An arrived file holds the request until its job has been silent for an hour**,
+  not until an hour after it arrived. Two files are saved at a time in the whole
+  deployment and one of a workspace, so a file can wait longer than that for its
+  turn. The job marks the row while it saves the file and each time it asks
+  (`updatedAt`). A workspace cannot see the others' files that hold the turns, so
+  the mark has to be on its own row.
 - **The finishing job builds the Client again** rather than trusting the level at the
   start: `resolveMemberContext` carries no `ctx.client`, so without
   `resolveClientContext` a Client's file would always end as refused.
