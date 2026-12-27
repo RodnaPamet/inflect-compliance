@@ -799,7 +799,7 @@ describe('handleWebhookEvent: null stored subscription and the conditional write
             expect(seenEvents.has(id)).toBe(true);
         }
         expect(logger.info).toHaveBeenCalledWith(
-            expect.stringMatching(/stores no subscription/),
+            expect.stringMatching(/does not store it/),
             expect.objectContaining({ eventId: 'evt_late_invoice', eventType: 'invoice.payment_failed' }),
         );
     });
