@@ -45,6 +45,9 @@
  *       riskId ? `/risks/${riskId}` : null,
  *   );
  *
+ * What waits behind an undo toast is left out of `data` (`removedFrom` of
+ * `useToastWithUndo`): the cache still holds it, a screen does not see it.
+ *
  * What this hook deliberately does NOT do (yet):
  *
  *   - Optimistic mutations. Use `mutate(...)` directly OR the
@@ -66,6 +69,7 @@ import type { ZodSchema } from 'zod';
 
 import { apiGet, ApiClientError } from '@/lib/api-client';
 import { useTenantApiUrl } from '@/lib/tenant-context-provider';
+import { useWithoutHeldRemovals } from './pending-removals';
 
 /**
  * Sane defaults for typical compliance-product reads. Each chosen
@@ -171,7 +175,7 @@ export function useTenantSWR<T>(
     // eslint-disable-next-line react-hooks/exhaustive-deps
     const config = useMemo<SWRConfiguration<T, ApiClientError | Error>>(() => ({ ...DEFAULT_SWR_CONFIG, ...swrOverrides }), [swrOverridesKey, refreshInterval]);
 
-    return useSWR<T, ApiClientError | Error>(key, fetcher, config);
+    return useWithoutHeldRemovals(key, useSWR<T, ApiClientError | Error>(key, fetcher, config));
 }
 
 /**
