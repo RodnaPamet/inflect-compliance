@@ -11,20 +11,25 @@
  *    (`<token>@<domain>`, or a reply address `<token>+r<replyToken>@…`) under
  *    `runWithoutRls({ reason: 'webhook-ingest' })`, this surface's one read
  *    before a workspace is known. An unknown or closed address, an archived
- *    or deleted project, a deleted workspace, one that does not hold PM in
- *    full now, or inbound email closed on the deployment stores nothing and
- *    answers the same 200. Then, in the workspace's context as its system
- *    user: a repeat delivery (`svix-id`) or a repeat email (`email_id`) is a
+ *    or deleted project, a deleted workspace, one without the module now, or
+ *    inbound email closed on the deployment stores nothing and answers the same
+ *    200. Then, in the workspace's context as its system user: a repeat delivery (`svix-id`) or a repeat email (`email_id`) is a
  *    no-op (one still pending is enqueued again, so a lost enqueue heals on
  *    the provider's retry); the per-address and per-sender throttles and the
  *    blocked senders record a DROPPED row (counted, never fetched); anything
  *    else records a PENDING row and enqueues `pm-intake-email-fetch`. Nothing
- *    is fetched inline.
+ *    is fetched inline. While the module may only be read (a plan that lapsed,
+ *    8.1b), the row is recorded and nothing else happens: an email is not lost
+ *    to that, and nobody is told. The provider keeps the email itself, for as
+ *    long as the row is kept.
  * 2. `processInboundEmail`: the job. It claims the row, retrieves the email
  *    from Resend's API, downloads the raw `.eml` from its signed URL (pinned
  *    hosts, `safeFetch`, a capped read), parses it, and makes the request or
  *    the follow-up in one transaction. Idempotent: a settled row is skipped,
  *    a message already stored (by its Message-ID's hash) is not stored twice.
+ *    `askWaitingInboundEmails`, run nightly with the other intake jobs, asks
+ *    again for what still waits: it came while the module could only be read, or
+ *    its job was lost.
  *
  * Sender authentication (decision 123): only the configured mail server's
  * `Authentication-Results` is believed. VERIFIED is acknowledged
@@ -59,7 +64,7 @@ import { PmMemberRepository } from '@/app-layer/repositories/pm/PmMemberReposito
 import type { RequestContext } from '@/app-layer/types';
 import type { PrismaTx } from '@/lib/db-context';
 import { runWithoutRls } from '@/lib/db/rls-middleware';
-import { runInPmContext } from '@/lib/pm/db-context';
+import { runInPmContext, runInPmReadContext } from '@/lib/pm/db-context';
 import { addressesIn, mailboxOf, mintReplyToken, parseCommentAddress, parseIntakeAddress, replyAddress, type IntakeAddress } from '@/lib/pm/intake/email/address';
 import { NO_SUBJECT, type InboundContent } from '@/lib/pm/intake/email/content';
 import { readInboundContent } from '@/lib/pm/intake/email/read-content';
@@ -70,13 +75,14 @@ import { intakeReference } from '@/lib/pm/intake/reference';
 import { requesterAddressHash } from '@/lib/pm/intake/requester-address';
 import { cleanRequesterName } from '@/lib/pm/intake/requester-name';
 import { hashForLookup } from '@/lib/security/encryption';
-import { readHeldModules } from '@/lib/server/module-grants.server';
+import { readableModulesOf, readModuleAccess } from '@/lib/server/module-grants.server';
 
 import { recordAutomationEvent } from './automation-events';
 import { ringIntakeReceived } from './bells';
 import { receiveCommentEmailEvent, type CommentEmailReceiveOutcome } from './comment-email';
 import { cleanText, cleanTitle } from './intake-request';
 import { inIntakeWriteQueue } from './intake-write-queue';
+import { withPmRowsVisible } from './pm-rows-visible';
 
 /** Per address: emails an hour and a day; per sender on an address: an hour (Islestone's `docs/porting/maps/2.6.md`). */
 export const INBOUND_THROTTLE = { addressPerHour: 30, addressPerDay: 300, senderPerHour: 10 } as const;
@@ -116,12 +122,16 @@ export type InboundOutcome =
     | 'THROTTLED'
     | 'THROTTLED_SENDER'
     | 'BLOCKED'
+    /** Recorded, and read once the module may be written again. */
+    | 'WAITING'
     | 'QUEUED';
 
 interface ResolvedAddress extends IntakeAddress {
     tenantId: string;
     tenantSlug: string;
     projectId: string;
+    /** The workspace may only read the module now. */
+    readsOnly: boolean;
 }
 
 function recipientsOf(data: { to?: string[] | string | null; cc?: string[] | string | null }): string[] {
@@ -158,8 +168,9 @@ async function resolveAddress(recipients: readonly string[]): Promise<ResolvedAd
         const r = rows.find((x) => x.emailToken === c.token);
         if (!r || !r.enabled || !r.emailEnabled || r.project.archivedAt || r.project.deletedAt || r.tenant.deletedAt) continue;
         // guardrail-allow: n+1 — at most five addresses of one email, and the first open one ends the loop.
-        if (!(await readHeldModules(r.tenant)).includes('PM')) continue;
-        return { ...c, tenantId: r.tenantId, tenantSlug: r.tenant.slug, projectId: r.projectId };
+        const access = await readModuleAccess(r.tenant);
+        if (!readableModulesOf(access).includes('PM')) continue;
+        return { ...c, tenantId: r.tenantId, tenantSlug: r.tenant.slug, projectId: r.projectId, readsOnly: !access.full.includes('PM') };
     }
     return null;
 }
@@ -168,8 +179,9 @@ function isUniqueViolation(err: unknown): boolean {
     return typeof err === 'object' && err !== null && (err as { code?: unknown }).code === 'P2002';
 }
 
-function jobIdFor(inboundId: string): string {
-    return `pm-intake-email-fetch-${inboundId}`;
+/** One job for a delivery, and one more for each night that asks for it again. */
+function jobIdFor(inboundId: string, night?: number): string {
+    return ['pm-intake-email-fetch', inboundId, night].filter((part) => part !== undefined).join('-');
 }
 
 /** Why a new delivery is recorded and not fetched, or null: the address's throttles, the sender's, then the blocks. */
@@ -222,24 +234,29 @@ export async function receiveInboundEmailEvent(input: { svixId: string; payload:
         // its project intake row's lock: the repeat check and the throttles
         // count one delivery after another, and a waiter holds no connection
         // (`intake-write-queue.ts`; H2f).
-        result = await inIntakeWriteQueue(`inbound:${address.tenantId}:${address.projectId}`, () =>
-            runInPmContext(ctx, async (db) => {
-                await IntakeEmailRepository.lockProjectIntake(db, ctx, address.projectId);
-                const seen = await IntakeEmailRepository.findInbound(db, ctx, input.svixId, data.email_id);
-                if (seen) return { outcome: seen.status === 'PENDING' ? 'REQUEUED' : 'DUPLICATE', enqueueId: seen.status === 'PENDING' ? seen.id : null };
+        const record = async (db: PrismaTx): Promise<typeof result> => {
+            await IntakeEmailRepository.lockProjectIntake(db, ctx, address.projectId);
+            const seen = await IntakeEmailRepository.findInbound(db, ctx, input.svixId, data.email_id);
+            if (seen && seen.status !== 'PENDING') return { outcome: 'DUPLICATE', enqueueId: null };
+            if (seen) return address.readsOnly ? { outcome: 'WAITING', enqueueId: null } : { outcome: 'REQUEUED', enqueueId: seen.id };
 
-                const dropped = await dropReason(db, ctx, address.projectId, senderAddressHash, now);
-                const row = await IntakeEmailRepository.createInbound(db, ctx, {
-                    projectId: address.projectId,
-                    svixId: input.svixId,
-                    emailId: data.email_id,
-                    senderAddressHash,
-                    replyToken: address.replyToken,
-                    status: dropped ? 'DROPPED' : 'PENDING',
-                    outcome: dropped,
-                });
-                return { outcome: dropped ?? 'QUEUED', enqueueId: dropped ? null : row.id };
-            }),
+            const dropped = await dropReason(db, ctx, address.projectId, senderAddressHash, now);
+            const row = await IntakeEmailRepository.createInbound(db, ctx, {
+                projectId: address.projectId,
+                svixId: input.svixId,
+                emailId: data.email_id,
+                senderAddressHash,
+                replyToken: address.replyToken,
+                status: dropped ? 'DROPPED' : 'PENDING',
+                outcome: dropped,
+            });
+            if (dropped) return { outcome: dropped, enqueueId: null };
+            return address.readsOnly ? { outcome: 'WAITING', enqueueId: null } : { outcome: 'QUEUED', enqueueId: row.id };
+        };
+        // The workspace's own context reaches the module's rows only while it holds the
+        // module in full, so an email that has to wait is recorded past that, and alone.
+        result = await inIntakeWriteQueue(`inbound:${address.tenantId}:${address.projectId}`, () =>
+            runInPmContext(ctx, (db) => (address.readsOnly ? withPmRowsVisible(db, () => record(db)) : record(db))),
         );
     } catch (err) {
         // Two deliveries of one email racing: the other recorded it.
@@ -253,6 +270,26 @@ export async function receiveInboundEmailEvent(input: { svixId: string; payload:
         await enqueue('pm-intake-email-fetch', { tenantId: address.tenantId, inboundId: result.enqueueId }, { jobId: jobIdFor(result.enqueueId) });
     }
     return result.outcome;
+}
+
+/** A delivery still pending this long after it came has no job at work: the queue's own retries are over. */
+export const INBOUND_WAITING_MS = HOUR;
+
+/**
+ * Ask again for one workspace's emails that still wait: they came while the module
+ * could only be read, their job met it so, or their job was lost. The night's
+ * number in the job's id keeps a job that ended without reading one from standing
+ * in the way of the next.
+ */
+export async function askWaitingInboundEmails(ctx: RequestContext, now: Date = new Date()): Promise<{ asked: number }> {
+    if (!isPmInboundEmailOpen()) return { asked: 0 };
+    const waiting = await runInPmReadContext(ctx, (db) => IntakeEmailRepository.waitingInbound(db, ctx, new Date(now.getTime() - INBOUND_WAITING_MS)));
+    const night = Math.floor(now.getTime() / (24 * HOUR));
+    for (const { id } of waiting) {
+        // guardrail-allow: n+1 — one queue write per waiting email, bounded by INBOUND_WAITING_TAKE.
+        await enqueue('pm-intake-email-fetch', { tenantId: ctx.tenantId, inboundId: id }, { jobId: jobIdFor(id, night) });
+    }
+    return { asked: waiting.length };
 }
 
 // ─── The job ──────────────────────────────────────────────────────────────
