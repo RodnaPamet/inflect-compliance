@@ -41,7 +41,14 @@ function nslookupSays(host: string, dns: Dns): string {
     return `${HEAD}Non-authoritative answer:\nName:\t${host}\nAddress: ${dns.slice(5)}\n\nNon-authoritative answer:\n\n`;
 }
 
-const withoutHost = (host: string) => REPO_CADDYFILE.replace(new RegExp(`^${host.replace(/\./g, '\\.')} \\{[\\s\\S]*?^\\}\\n`, 'm'), '');
+/** The repo's Caddyfile without one site block: from its first line to the closing brace at the line start. */
+function withoutHost(host: string): string {
+    const start = REPO_CADDYFILE.indexOf(`\n${host} {\n`) + 1;
+    const close = '\n}\n';
+    const end = REPO_CADDYFILE.indexOf(close, start);
+    if (start === 0 || end === -1) throw new Error(`the Caddyfile has no block for ${host}`);
+    return REPO_CADDYFILE.slice(0, start) + REPO_CADDYFILE.slice(end + close.length);
+}
 
 const roots: string[] = [];
 afterAll(() => roots.forEach((r) => fs.rmSync(r, { recursive: true, force: true })));
@@ -171,7 +178,7 @@ describe('a hostname listed as waiting for its DNS record', () => {
         expect(r.out).toContain(`${AUDIT} waits for its DNS record: NOT checked`);
         expect(r.status).toBe(0);
         expect(r.caddyfile).toBe(REPO_CADDYFILE);
-        expect(r.asked.filter((u) => u.includes(AUDIT))).toEqual([]);
+        expect(r.asked.filter((u) => new URL(u).hostname === AUDIT)).toEqual([]);
         // Every other host is asked, as before.
         expect(r.asked).toContain('https://app.inflect.bg/');
     });
