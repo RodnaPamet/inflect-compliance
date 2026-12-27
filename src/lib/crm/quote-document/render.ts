@@ -200,6 +200,7 @@ export async function renderQuoteDocument(input: QuoteDocumentInput): Promise<Bu
         reportSubtitle: model.seller.name,
         tenantName: model.seller.name,
         generatedAt: input.issuedAt.toISOString(),
+        madeWith: null,
     });
     const chunks: Buffer[] = [];
     const done = new Promise<Buffer>((resolve, reject) => {
