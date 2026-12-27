@@ -67,6 +67,19 @@ export function factsToSend(facts: readonly ModuleFact[]): SentFact[] {
     });
 }
 
+/** What the facts say, a text for each value; the pieces of one text (`text:1`, `text:2`) are one, whatever stands between them. */
+export function textsOfFacts(sent: readonly SentFact[]): string[] {
+    const texts = new Map<string, string>();
+    for (const { ref, values } of sent) {
+        for (const [name, value] of Object.entries(values)) {
+            const whole = `${name} ${ref.replace(/:\d+$/, '')}`;
+            const before = texts.get(whole);
+            texts.set(whole, before === undefined ? value : `${before}\n${value}`);
+        }
+    }
+    return [...texts.values()];
+}
+
 /** The id a fact is sent under: its place in the list. */
 export const factId = (index: number): string => `f${index + 1}`;
 

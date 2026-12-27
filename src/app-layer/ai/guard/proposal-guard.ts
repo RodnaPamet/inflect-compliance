@@ -55,6 +55,7 @@ import {
 
 import { scanInjection } from './injection-scanner';
 import { scanEgress } from './egress-scanner';
+import { joinTexts } from './own-texts';
 
 /** The persisted verdict. Mirrors the `AgentGuardVerdict` Prisma enum exactly. */
 export type AgentGuardVerdict = 'CLEAN' | 'FLAGGED' | 'QUARANTINED';
@@ -273,9 +274,10 @@ export function guardAgentProposal(
     //
     // The DIGEST still uses `JSON.stringify` below: identity and meaning are
     // different questions, and the digest has to stay stable.
-    const text = [rationale ?? '', ...payloadTextLeaves(input.payload ?? null)].join('\n');
+    // Each leaf is a text of its own: a title is not beside the title of the next item.
+    const { text, edges } = joinTexts([rationale ?? '', ...payloadTextLeaves(input.payload ?? null)]);
 
-    const injection = scanInjection(text);
+    const injection = scanInjection(text, edges);
     const egress = scanEgress(guarded);
 
     const ruleIds = [...injection.ruleIds, ...egress.ruleIds];
