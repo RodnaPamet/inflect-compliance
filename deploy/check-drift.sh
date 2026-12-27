@@ -11,9 +11,10 @@
 # production config living only on the VM, which is the exact class of drift
 # #2849 built these two scripts to eliminate.
 #
-# Run it on a WEEKLY cadence (cron, or a scheduled Actions job once a GCP
-# service-account secret exists) so a hand-edit on the VM surfaces in days
-# rather than during an incident. #2849 existed because nothing did this:
+# Run it on a WEEKLY cadence, from a machine signed in to gcloud, so a hand-edit
+# on the VM surfaces in days rather than during an incident. Not a scheduled
+# workflow: each run that reaches the VM waits for the owner's approval.
+# #2849 existed because nothing did this:
 # the host file and the repo file diverged ~148 lines and the first person
 # to notice would have been whoever reached for version control mid-outage.
 #
