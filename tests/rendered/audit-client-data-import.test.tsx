@@ -151,7 +151,7 @@ it('fills in what the column names say, waits for the rest, and sends the import
 
     // Read as the import reads: the day as a day, the amount as an amount; the row of another year is refused.
     const sample = within(screen.getByTestId('client-data-sample'));
-    expect(sample.getByText('10.5')).toBeTruthy();
+    expect(sample.getByText('10.50')).toBeTruthy();
     expect(sample.getByText(new RegExp(words.refusals.codes.DATE_OUTSIDE_PERIOD))).toBeTruthy();
     expect(byId('client-data-sample-refused')).not.toBeNull();
 

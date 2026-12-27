@@ -9,6 +9,7 @@ import { FormField } from '@/components/ui/form-field';
 import { FormSection } from '@/components/ui/form-section';
 import { Input } from '@/components/ui/input';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
+import { ShadedRow } from '@/components/ui/shaded-row';
 import { DATASET_KINDS, type DatasetKind } from '@/lib/audit-datasets/kinds';
 import { asksPeriod, type ImportDraft } from '@/lib/audit-datasets/import-draft';
 
@@ -25,17 +26,13 @@ export function WhatSection({ draft, onKind, onChange }: { draft: ImportDraft; o
             <FormField label={t('new.kind')} required>
                 <RadioGroup id="client-data-kind" value={draft.kind ?? ''} onValueChange={(kind) => onKind(kind as DatasetKind)} className="grid grid-cols-1 gap-tight sm:grid-cols-2 lg:grid-cols-3">
                     {DATASET_KINDS.map((kind) => (
-                        <label
-                            key={kind}
-                            htmlFor={`client-data-kind-${kind}`}
-                            className="flex cursor-pointer items-start gap-compact rounded-md border border-border-subtle p-3 has-[[data-state=checked]]:border-border-emphasis has-[[data-state=checked]]:bg-bg-subtle"
-                        >
+                        <ShadedRow as="label" interactive selected={draft.kind === kind} key={kind} htmlFor={`client-data-kind-${kind}`} className="flex items-start gap-compact">
                             <RadioGroupItem value={kind} id={`client-data-kind-${kind}`} className="mt-0.5" />
                             <span className="min-w-0">
                                 <span className="block text-sm font-medium text-content-emphasis">{kindName(kind)}</span>
                                 <span className="block text-xs text-content-muted">{t(`kindHint.${kind}`)}</span>
                             </span>
-                        </label>
+                        </ShadedRow>
                     ))}
                 </RadioGroup>
             </FormField>
