@@ -60,6 +60,16 @@ export function guardCountLines(cases: readonly CaseOutcome[]): string[] {
     ];
 }
 
+/**
+ * Ends the process once everything printed has left it. A write to a pipe that is
+ * full waits in this process, and a bare `process.exit` drops what waits: on 27
+ * December 2026 a record that had passed broke off in the job's log at 64 KB.
+ */
+export async function exitOncePrinted(code: number): Promise<never> {
+    for (const stream of [process.stdout, process.stderr]) await new Promise<void>((done) => stream.write('', () => done()));
+    process.exit(code);
+}
+
 /** A skill's record as its block names it: in its own directory, wherever that is. */
 export const skillRecordName = (skill: string): string => `${skill}/evaluation-record.json`;
 

@@ -106,7 +106,7 @@ import { modelTextSubject } from '../src/lib/modules/model-texts';
 import { questionFormat } from '../src/lib/modules/questions';
 import { modelTextRecordPath, modelTextSetPath, moduleModelTexts } from './module-text-evaluation';
 import { personaRecordPath, personaSubject, personaSystemPrompt, readPersonaSet } from './persona-evaluation';
-import { caseDiagnosisLines, guardCountLines, recordLogBlock, recordsInLog, skillRecordName } from './skills-evaluate-log';
+import { caseDiagnosisLines, exitOncePrinted, guardCountLines, recordLogBlock, recordsInLog, skillRecordName } from './skills-evaluate-log';
 
 /** Where a run that did not pass leaves its answers for diagnosis. Gitignored. */
 const FAILURES_DIR = path.join(process.cwd(), 'skill-evaluation-failures');
@@ -418,10 +418,10 @@ function skillTargets({ skill: name, model }: Pick<Args, 'skill' | 'model'>): Ta
 
 if (require.main === module) {
     main(process.argv.slice(2)).then(
-        (code) => process.exit(code),
+        (code) => exitOncePrinted(code),
         (err: unknown) => {
             console.error(err instanceof Error ? err.message : String(err));
-            process.exit(1);
+            return exitOncePrinted(1);
         },
     );
 }
