@@ -26049,7 +26049,7 @@
       "IN_BELOW_ZERO": "Most of what came in takes from the stock ({count, plural, one {# row} other {# rows}}). Check how in and out are chosen.",
       "LAST_ROW_IS_THE_SUM": "In the last row, “{field}” is exactly the sum of all rows above it. If that row is a total, delete this data and import the file again with the last row filled in.",
       "HEADER_SAYS_OTHER_CURRENCY": "The column name of “{field}” says another currency than the one chosen.",
-      "HEADER_SAYS_OTHER_VAT": "The column name of “{field}” says otherwise about VAT than was chosen.",
+      "HEADER_SAYS_OTHER_VAT": "The column name of “{field}” contradicts the choice about VAT.",
       "DAYS_OF_TWO_KINDS": "“{field}” held {own, plural, one {# real Excel date} other {# real Excel dates}} and {texts, plural, one {# date} other {# dates}} typed as text. Compare a few with the client’s documents.",
       "ZERO_COLUMN": "Every “{field}” is 0. The file may have been saved without its formulas worked out."
     },

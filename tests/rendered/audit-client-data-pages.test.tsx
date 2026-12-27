@@ -226,7 +226,7 @@ describe('one import', () => {
         answers['/audits/datasets/d-1'] = dataset({ datasetKind: 'STOCK_LIST', warnings: ['AMOUNT_FAR_FROM_PRICE:2', 'LAST_ROW_IS_THE_SUM:quantity', 'HEADER_SAYS_OTHER_CURRENCY:amount', 'HEADER_SAYS_OTHER_VAT:amount', 'DAYS_OF_TWO_KINDS:lastMovementOn:3:1', 'OUT_ABOVE_ZERO:4', 'IN_BELOW_ZERO:1'] as never });
         render(<DatasetDetailClient tenantSlug="acme" datasetId="d-1" />);
         const said = byId('client-data-detail')!.textContent!;
-        for (const part of ['the amount is less than half of the quantity times the price', 'In the last row, “Quantity” is exactly the sum', 'The column name of “Total cost” says another currency', 'says otherwise about VAT', '“Last movement” held', 'Most of what went out adds to the stock', 'Most of what came in takes from the stock']) expect(said).toContain(part);
+        for (const part of ['the amount is less than half of the quantity times the price', 'In the last row, “Quantity” is exactly the sum', 'The column name of “Total cost” says another currency', 'contradicts the choice about VAT', '“Last movement” held', 'Most of what went out adds to the stock', 'Most of what came in takes from the stock']) expect(said).toContain(part);
         expect(said).not.toContain(words.warning.OTHER);
     });
 

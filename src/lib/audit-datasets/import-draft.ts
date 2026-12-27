@@ -286,8 +286,11 @@ export function withColumn(draft: ImportDraft, field: MappedField, column: numbe
 function moneyAfter(draft: ImportDraft, mapping: DatasetMapping): Pick<ImportDraft, 'currency' | 'vatBasis'> {
     const [before, after] = [moneyHints(draft.mapping), moneyHints(mapping)];
     // A guess no header gave, as from the last file, does not depend on them.
-    const guess = <K extends 'currency' | 'vatBasis'>(key: K): ImportDraft[K] => (draft.said.includes(key) ? draft[key] : (after[key] ?? (before[key] === null ? draft[key] : null)));
-    return { currency: guess('currency'), vatBasis: draft.kind !== null && asksVat(draft.kind) ? guess('vatBasis') : draft.vatBasis };
+    const guess = <T>(said: boolean, now: T | null, was: T | null, read: T | null): T | null => (said ? now : (read ?? (was === null ? now : null)));
+    return {
+        currency: guess(draft.said.includes('currency'), draft.currency, before.currency, after.currency),
+        vatBasis: draft.kind !== null && asksVat(draft.kind) ? guess(draft.said.includes('vatBasis'), draft.vatBasis, before.vatBasis, after.vatBasis) : draft.vatBasis,
+    };
 }
 
 export function withFlowBy(draft: ImportDraft, flowBy: ImportDraft['flowBy'], file: LookedAtFile): ImportDraft {

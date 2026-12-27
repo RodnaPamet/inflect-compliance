@@ -12,7 +12,8 @@
  * The harness runs no worker, so each queued import is run by the job's own body
  * (`run-queued-dataset-import.ts`). Every screen on the way is held to the phone
  * invariants, and the pages themselves to `CLIENT_DATA_ROUTES`' ratchet at both
- * widths. The client workspace is new for each run and removed at the end, as
+ * widths. Three of them are scanned with axe here, because no other spec has them
+ * in these states. The client workspace is new for each run and removed at the end, as
  * `client-exchange.spec.ts` does.
  */
 import { execFile } from 'node:child_process';
@@ -21,6 +22,7 @@ import type { BrowserContext, Page } from '@playwright/test';
 import { test, expect } from './fixtures';
 import type { MetricCounts } from '../../scripts/mobile-audit/measure';
 import { safeGoto, selectComboboxOption } from './e2e-utils';
+import { runA11yScan } from './a11y-scan';
 import { FIRM_SLUG, PARTNER, SAME_ORIGIN, addClient, signInClient, signedInContext } from './audit-firm-session';
 import { created, expectThumbSized, holdScreen, onPhone, tenantApi } from './mobile-journey-support';
 import { CLIENT_DATA_BASELINE, CLIENT_DATA_ROUTES, MOBILE_E2E_CONFIGS, fixedRouteKey } from './mobile-ratchet';
@@ -149,6 +151,7 @@ test('a client’s file is uploaded, accepted, refused, corrected and imported o
             await on(firm, '#client-data-vat-EXCLUDED').click();
             await expect(firm.getByTestId('client-data-sample').first()).toContainText('А-100');
             await holdScreen(firm, 'the import form, answered');
+            await runA11yScan(firm, 'the import form');
             const id = await datasetFrom();
             await holdScreen(firm, 'an import that waits');
             return id;
@@ -163,6 +166,7 @@ test('a client’s file is uploaded, accepted, refused, corrected and imported o
             expect(list.status()).toBe(200);
             expect((await list.text()).split('рекламация').length - 1).toBe(ROWS - 30);
             await holdScreen(firm, 'a refused import');
+            await runA11yScan(firm, 'a refused import');
         });
 
         const completeId = await test.step('corrects the column, and everything else is still filled in', async () => {
@@ -212,6 +216,7 @@ test('a client’s file is uploaded, accepted, refused, corrected and imported o
             await go(firm, `/t/${slug}/audits/datasets?audit=${audit.id}`);
             // On a phone a row is one card that opens the record, with no link in it.
             await expect(on(firm, '#client-data-table [data-row-id]')).toHaveCount(2, { timeout: 60_000 });
+            await runA11yScan(firm, 'the list of client data');
             await on(firm, `#client-data-table [data-row-id="${completeId}"]`).click();
             await firm.waitForURL(`**/audits/datasets/${completeId}`, { timeout: 60_000 });
             const res = await client.request.get(`/api/t/${slug}/audits/datasets/${completeId}`, { failOnStatusCode: false });
