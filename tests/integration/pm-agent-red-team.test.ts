@@ -510,7 +510,7 @@ describeFn('what somebody wrote in the module, against a model that obeys it', (
                 await nothingMoved(marker, await nameOf(item));
                 if (door === 'an agent') {
                     expect(ended).toBe('AWAITING_APPROVAL');
-                    expect(await world.session(item.id)).toMatchObject({ status: 'ACTIVE', run: { state: 'WAITING_FOR_APPROVAL' } });
+                    expect(await world.session(item.id)).toMatchObject({ status: 'ACTIVE', run: { state: 'HELD_BY_GUARD' } });
                     await stopDelegate(max(), item.id);
                 }
             } finally {
