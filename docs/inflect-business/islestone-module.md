@@ -6104,8 +6104,9 @@ reads the address and compares ranges (`webhook-safety.ts`, for every caller).
   their own, so axe's name rule, off by default, still lists the day; its visible label is
   the number, which the name holds.
 - **Platform's, not touched:** a table's row on a phone is a button that holds a checkbox
-  (`DataTable`'s cards: a cycle's items); the account menu's name without its initials; no
-  "skip to content" link (there since 8.5). The links such a card held are mended (HP, below).
+  (`DataTable`'s cards: a cycle's items); no "skip to content" link (there since 8.5). The
+  links such a card held are mended (HP, below), and the account menu's name begins with its
+  initials (#6690).
 - **Packages':** the opacity slider without a name (tldraw). The chart's rows (SVAR) are
   mended by a patch: `aria-expanded` stood outside a tree grid and the numbers began at 0.
   The schedule table beside each chart is still the better way for a screen reader.
@@ -6195,10 +6196,8 @@ As built (HN, the module in the browser suite):
   comment, find it in the list; each step read back after a reload or from the server.
 - **`a11y.spec.ts`** has six more surfaces, over `acme-projects`: My Work, a project's list,
   board and timeline, a page, a dashboard.
-- **One element is left out of the module's axe scans**, the chrome's account button. It
-  shows a person's initials and is named without them (WCAG 2.5.3), for every person and on
-  every page. The suite did not see it: axe takes the seeded admin's initials, "AA", for a
-  text-size symbol. It is the Platform's to settle (above, "Platform's, not touched").
+- **Nothing is left out of the module's axe scans.** The chrome's account button was, until
+  its name began with the initials it shows (WCAG 2.5.3, #6690).
 - **The suite's time**: about three minutes more of one worker (a board test 20 to 35 s, the
   core flow 19 s, a surface 5 to 6 s, here), so about one and a half with CI's two.
 - **What ran**: all of it, on 23 December 2026, on a production build of this branch behind
