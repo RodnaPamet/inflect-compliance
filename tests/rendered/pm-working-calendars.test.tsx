@@ -354,6 +354,34 @@ describe("a team's working calendar", () => {
         expect(mockSend).toHaveBeenCalledWith('DELETE', `/api/t/acme${TEAM}`, undefined);
     });
 
+    it('keeps a holiday that is added again while its removal can still be undone', async () => {
+        jest.useFakeTimers();
+        const own = calendar({ id: 'cal-core', teamId: 't-core', name: 'Core', holidays: [{ id: 'h-9', day: '2027-01-01', name: 'New Year' }] });
+        Object.assign(mockReads, { [TEAM]: team(own), [WS]: overview() });
+        // The server still has the day, and passes it over.
+        mockSend.mockResolvedValue({ calendar: own, added: ['2027-03-03'], skipped: ['2027-01-01'] });
+        renderPage(<TeamWorkingCalendarSettings teamId="t-core" affordances={ALL} />);
+        fireEvent.click(await screen.findByRole('button', { name: 'Remove the holiday New Year (01 Jan 2027)' }));
+        await waitFor(() => expect(screen.queryByText('New Year')).toBeNull());
+        fireEvent.click(await screen.findByRole('button', { name: "Copy the workspace's holidays" }));
+        expect(await screen.findByText('New Year')).toBeInTheDocument();
+        await closeUndoWindow();
+        expect(mockSend.mock.calls.map((c) => c[0])).toEqual(['POST']);
+    });
+
+    it('keeps the calendar, with its holidays, when the team is given it again at once', async () => {
+        jest.useFakeTimers();
+        const own = calendar({ id: 'cal-core', teamId: 't-core', name: 'Core' });
+        Object.assign(mockReads, { [TEAM]: team(own), [WS]: overview() });
+        mockSend.mockResolvedValue(team(own));
+        renderPage(<TeamWorkingCalendarSettings teamId="t-core" affordances={ALL} />);
+        fireEvent.click(await screen.findByRole('button', { name: 'Use the workspace calendar' }));
+        fireEvent.click(await screen.findByRole('button', { name: 'Give this team its own calendar' }));
+        expect(await screen.findByText('Liberation Day')).toBeInTheDocument();
+        await closeUndoWindow();
+        expect(mockSend).not.toHaveBeenCalled();
+    });
+
     it('offers no write to a reader the server says may not manage', async () => {
         Object.assign(mockReads, { [TEAM]: team(null), [WS]: overview() });
         renderPage(<TeamWorkingCalendarSettings teamId="t-core" affordances={NONE} />);
