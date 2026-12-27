@@ -449,6 +449,20 @@ jobs:
 
       # The harness's own tests are the image's first stage; a harness that
       # fails them never scores anything. Not for a run that judges nothing.
+      - name: Print the vectors (scratch, not for main)
+        if: always() && env.RAG_EVAL_SET == 'projects' && inputs.measure == 'projects'
+        run: |
+          set -euo pipefail
+          node -e '
+            const m=require("./rag-out/corpus.json"); const set=require("./evals/rag/sets/projects.json");
+            console.log("MANIFEST "+JSON.stringify({slug:m.probeTenant.slug,sources:m.probeTenant.sources.filter(s=>s.kind!=="distractor")}));
+            const r=require("./rag-out/retrieval.json"); for (const c of r.cases) console.log("PROBE "+JSON.stringify(c));
+            (async()=>{ for (const c of set.cases) {
+              const a=await fetch("http://127.0.0.1:8080/v1/embeddings",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({model:"intfloat/multilingual-e5-small",input:["query: "+c.question]})});
+              const v=(await a.json()).data[0].embedding; console.log("QUESTION "+c.id+" "+Buffer.from(new Float32Array(v).buffer).toString("base64")); } })();'
+          PGPASSWORD=ci_password psql -h localhost -U ci -d ci_testdb -At -F ' ' -c "SELECT 'VERSION', extversion FROM pg_extension WHERE extname='vector'"
+          PGPASSWORD=ci_password psql -h localhost -U ci -d ci_testdb -At -F ' ' -c "SELECT 'VECTOR', e.\"writeSeq\", t.slug, coalesce(e.\"moduleScopeId\",'-'), c.\"sourceModel\", c.\"sourceId\", c.\"chunkIndex\", translate(encode(halfvec_send(e.embedding::halfvec(384)),'base64'),E'\n','') FROM \"KnowledgeChunkEmbedding\" e JOIN \"KnowledgeChunk\" c ON c.\"tenantId\"=e.\"tenantId\" AND c.id=e.\"chunkId\" JOIN \"Tenant\" t ON t.id=e.\"tenantId\" WHERE e.\"sourceModule\" IS NOT NULL ORDER BY e.ctid"
+
       - name: Build the Ragas image (its tests are the gate)
         if: steps.key.outputs.present == 'true' && (env.RAG_EVAL_SET == 'seed-corpus' || inputs.measure == 'projects-judged')
         run: |
