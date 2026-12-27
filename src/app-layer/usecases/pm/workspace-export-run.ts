@@ -164,7 +164,7 @@ async function storePart(system: RequestContext, run: { id: string; runNumber: n
     const store = configuredFileStore();
     if (!store) throw internal('No file store is configured for a workspace export');
     const bytes = await part.zip(now());
-    const named: StoredPart = { number: null, store, key: buildTenantObjectKey(system.tenantId, 'exports', `islestone-export-${part.number}.zip`), byteCount: bytes.byteLength, sha256: null, files: part.names };
+    const named: StoredPart = { number: null, provider: store, key: buildTenantObjectKey(system.tenantId, 'exports', `islestone-export-${part.number}.zip`), byteCount: bytes.byteLength, sha256: null, files: part.names };
     const parts = [...at.parts, named];
     if (!(await runInPmContext(system, (db) => WorkspaceExportRepository.namePart(db, system, run, parts, now())))) return false;
     const written = await providerOf(store).write(named.key, bytes, { mimeType: 'application/zip', maxSizeBytes: PART_MAX_BYTES });
@@ -180,10 +180,10 @@ async function storePart(system: RequestContext, run: { id: string; runNumber: n
 }
 
 /** Delete one part's bytes, from the store that keeps them; true also when there were none. */
-async function deletePart(system: RequestContext, exportId: string, part: Pick<StoredPart, 'key' | 'store'>): Promise<boolean> {
+async function deletePart(system: RequestContext, exportId: string, part: Pick<StoredPart, 'key' | 'provider'>): Promise<boolean> {
     try {
         assertTenantKey(part.key, system.tenantId);
-        await providerOf(part.store).delete(part.key);
+        await providerOf(part.provider).delete(part.key);
         return true;
     } catch (error) {
         logger.warn('a file of a workspace export was not deleted from the store; the next night tries again', { component: 'pm-export', tenantId: system.tenantId, exportId, error: error instanceof Error ? error.name : 'unknown' });

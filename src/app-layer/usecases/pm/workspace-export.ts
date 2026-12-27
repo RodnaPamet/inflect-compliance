@@ -148,7 +148,7 @@ export async function readWorkspaceExportPart(ctx: RequestContext, exportId: str
         return { row: found, part: named };
     });
     const fileName = exportFileName(row.requestedAt, number);
-    const provider = providerOf(part.store);
-    if (part.store === 'S3') return { kind: 'link', url: await provider.createSignedDownloadUrl(part.key, { expiresIn: SIGNED_DOWNLOAD_URL_TTL_SECONDS, downloadFilename: fileName }) };
+    const provider = providerOf(part.provider);
+    if (part.provider === 'S3') return { kind: 'link', url: await provider.createSignedDownloadUrl(part.key, { expiresIn: SIGNED_DOWNLOAD_URL_TTL_SECONDS, downloadFilename: fileName }) };
     return { kind: 'stream', body: provider.readStream(part.key), contentType: 'application/zip', byteCount: part.byteCount, fileName, disposition: 'attachment' };
 }

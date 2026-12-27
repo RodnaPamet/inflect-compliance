@@ -22,7 +22,7 @@ type Ctx = Pick<RequestContext, 'tenantId'>;
 const PartSchema = z.object({
     /** Its place among the parts, from 1; NULL until its bytes are stored. */
     number: z.number().int().min(1).nullable(),
-    store: z.enum(['LOCAL', 'S3']),
+    provider: z.enum(['LOCAL', 'S3']),
     key: z.string().min(1),
     byteCount: z.number().int().min(0),
     sha256: z.string().nullable(),
