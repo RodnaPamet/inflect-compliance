@@ -325,6 +325,8 @@ model Tenant {
   auditEvidenceRequestBells            AuditEvidenceRequestBell[]
   auditEvidenceRequestRelations        AuditEvidenceRequestRelation[]
   auditEvidenceRequestSequences        AuditEvidenceRequestSequence[]
+  auditDatasets                        AuditDataset[]
+  auditDatasetMappings                 AuditDatasetMapping[]
   taskLinks                            TaskLink[]
   taskWatchers                         TaskWatcher[]
   identityProviders                    TenantIdentityProvider[]

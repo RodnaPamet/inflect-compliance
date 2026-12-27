@@ -125,6 +125,11 @@ GB and Postgres then keeps at most 4 GB of log for it. Past that Postgres
 gives the slot up, the chain has a gap, and running `continuous-backup-on`
 again starts it afresh. A restore refuses a time that lies past a gap.
 
+**One large import can use up that room.** Loading 3,000,000 rows of client data
+(Infleqt Audit, Phase 6) wrote 2.45 GB of change log when it was measured. With
+the bucket in reach it is uploaded as it is written. With the bucket out of reach,
+one such import fills the 2 GB spool by itself.
+
 ### Turning it on
 
 Each is a run of the `VM apply` workflow from `main`, and waits for the owner's
