@@ -230,6 +230,12 @@ describe("a person's linked accounts", () => {
         expect(calls.find((c) => c.method === 'POST')?.body).toEqual({ connectionId: 'c1' });
     });
 
+    it('who came back from Slack while the module may only be read is told so', async () => {
+        installFetch({ [`GET ${MINE}`]: { accounts: [account()] } });
+        show(<ChatAccounts open outcome="read_only" />);
+        expect(await screen.findByRole('status')).toHaveTextContent('Your Slack account was not linked: this module can be read but not changed for now.');
+    });
+
     it('unlinks when the undo window closes; undone, the link is shown again and nothing is sent', async () => {
         jest.useFakeTimers();
         const own = { id: 'i1', linkedAt: '2026-11-21T08:00:00.000Z', lastActedAt: null };

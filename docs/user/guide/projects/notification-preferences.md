@@ -59,6 +59,7 @@ The new setting holds from the next notification on. Your calendar is filled a f
 | {{ui:modules.pm.inbox.preferences.cap.WORKSPACE_EMAIL_OFF}} | No email is sent to anyone | The same |
 | {{ui:modules.pm.inbox.preferences.cap.BELL_OFF}} | The digest needs the bell | Switch the bell on for that kind |
 | {{ui:modules.pm.calendarSync.member.syncOff}} | The workspace has not allowed it | Ask an Owner or Admin of the module |
+| {{ui:modules.pm.calendarSync.member.outcome.read_only}} | The module's plan or trial ran out or was put on hold while you were at Google or Microsoft | Connect your calendar when the module can be changed again |
 | {{ui:modules.pm.calendarSync.member.state.REVOKED}} | The connection ended at Google or Microsoft | {{ui:modules.pm.calendarSync.member.revokedHelp}} |
 | {{ui:modules.pm.calendarSync.member.state.CALENDAR_REMOVED}} | The calendar is gone from your account | {{ui:modules.pm.calendarSync.member.calendarRemovedHelp}} |
 

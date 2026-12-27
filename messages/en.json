@@ -18882,7 +18882,7 @@
       "INVITE_EMAIL_MISMATCH": "This invitation was sent to a different email address from the account you signed in with, so it can no longer be used. Ask your admin to send a new invite to the address you sign in with.",
       "INVITE_NOT_COMPLETED": "This invitation was claimed, but joining the workspace did not finish. Ask your admin to send a new invite.",
       "INVITE_SSO_SESSION": "You are signed in through a workspace’s single sign-on, which reaches only that workspace. Sign out, sign in with your password or a Google or Microsoft account, and open this invitation again.",
-      "PROJECT_GUEST_INVITE_OPENS_NOTHING": "This invitation opens no project any more: the project is closed, or whoever invited you may no longer invite guests to it. Ask them for a new invitation.",
+      "PROJECT_GUEST_INVITE_OPENS_NOTHING": "This invitation opens no project now: the project is closed, the workspace's projects can only be read for the moment, or whoever invited you may no longer invite guests to it. Ask them.",
       "PROJECT_GUEST_INVITE_ACTIVE_MEMBER": "You belong to this workspace already, so you cannot be a guest of it. Ask whoever invited you to add you to the project instead.",
       "PROJECT_GUEST_WAS_DEACTIVATED": "Your access to this workspace was turned off, so this invitation cannot be used. Ask whoever invited you for a new one."
     },
@@ -45933,7 +45933,8 @@
             "sync_off": "Calendar sync was turned off for this workspace before the connection finished.",
             "not_authorised": "Microsoft 365 is no longer authorised for this workspace.",
             "no_refresh_token": "The provider did not grant lasting access. Connect again and allow access.",
-            "refused": "The provider refused the connection. Try again."
+            "refused": "The provider refused the connection. Try again.",
+            "read_only": "The calendar was not connected: this module can be read but not changed for now."
           }
         },
         "settings": {
@@ -47123,6 +47124,7 @@
             "projectGone": "This project or type is no longer available to you.",
             "invalid": "Islestone could not accept this. Check the type, the title and the description.",
             "notConnected": "This Slack workspace is not connected to Islestone.",
+            "readOnly": "Islestone is read-only in this workspace for now, so nothing was done.",
             "help": "\"/islestone new\" and a title opens the form to create a work item. \"/islestone link\" links your Islestone account. \"/islestone channel add\" and \"/islestone channel remove\", in a channel, let automation rules post there or stop them. \"Create work item\" on a message's menu creates one from that message.",
             "channelAdded": "Islestone may now post to this channel. An Owner or Admin chooses it in an automation rule's Notify action.",
             "channelAlreadyAdded": "This channel is already added to Islestone.",
@@ -47249,7 +47251,8 @@
             "refused": "Slack could not confirm your sign-in. Try again.",
             "in_use": "That Slack account is linked to another member.",
             "already_linked": "You have already linked another Slack account in that Slack workspace. Unlink it first.",
-            "not_connected": "You signed in to a Slack workspace that is not connected to this workspace."
+            "not_connected": "You signed in to a Slack workspace that is not connected to this workspace.",
+            "read_only": "Your Slack account was not linked: this module can be read but not changed for now."
           }
         },
         "web": {
