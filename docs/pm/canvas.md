@@ -49,6 +49,6 @@ As a page's: saved, automatic, and one before each restore. A version keeps the 
 ## Tidy up and export (decisions 381, 384 and 522)
 
 - **"Tidy up"** lays out the selection, or the whole canvas, left to right or top to bottom, with the process canvas's own layout (dagre). One change, one step to undo.
-- **"Export"** makes a PNG or an SVG in the browser, of the selection or the whole, light or dark, for every reader. It is recorded first (`POST /pm/pages/:pageId/canvas/export`, `PAGE_EXPORTED` with the format and the scope, never a word of the drawing); what cannot be recorded is not handed out. tldraw's own ways out are taken away.
+- **"Export"** makes a PNG or an SVG in the browser, of the selection or the whole, light or dark, for every reader. It is recorded first (`GET /pm/pages/:pageId/canvas/export`, `PAGE_EXPORTED` with the format and the scope, never a word of the drawing); what cannot be recorded is not handed out. tldraw's own ways out are taken away.
 
 The tests are `tests/unit/pm/canvas/`, `tests/integration/pm-canvas-collab.test.ts`, `pm-canvas-work-items.test.ts`, `pm-canvas-versions.test.ts`, `pm-canvas-export.test.ts` and `pm-canvas-kind.test.ts`, the `pm-canvas` files in `tests/rendered/` (a real tldraw), and the guard `tests/guards/tldraw-pinned.test.ts`.

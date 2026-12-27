@@ -368,7 +368,7 @@ const ROUTES_BY_KEY: Readonly<Record<string, readonly string[]>> = {
         'GET pages',
         'GET pages/[pageId]',
         'GET pages/[pageId]/attachments',
-        'POST pages/[pageId]/canvas/export',
+        'GET pages/[pageId]/canvas/export',
         'POST pages/[pageId]/collaboration-token',
         'GET pages/[pageId]/comments',
         'GET pages/[pageId]/content',
