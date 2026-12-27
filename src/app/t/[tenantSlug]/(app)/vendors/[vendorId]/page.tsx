@@ -25,6 +25,8 @@ import {
     type EntityPickerKind,
 } from '@/components/ui/entity-picker';
 import { useToastWithUndo, useToast } from '@/components/ui/hooks';
+import { takeBackRemoval } from '@/components/ui/hooks/use-toast-with-undo';
+import { useWithoutHeld } from '@/lib/hooks/pending-removals';
 import { Modal } from '@/components/ui/modal';
 import { FormField } from '@/components/ui/form-field';
 import { Input } from '@/components/ui/input';
@@ -277,7 +279,10 @@ export default function VendorDetailPage(props: { params: Promise<{ tenantSlug: 
     const [tab, setTab] = useState<Tab>(() =>
         VENDOR_TABS.includes(tabParam as Tab) ? (tabParam as Tab) : 'overview',
     );
-    const [docs, setDocs] = useState<VendorDocRow[]>([]);
+    // The rows as they were read; what an open undo toast has removed is left out of `docs`, `links` and `subs`.
+    const listUrl = (list: 'documents' | 'links' | 'subprocessors') => apiUrl(`/vendors/${params.vendorId}/${list}`);
+    const [docsRead, setDocs] = useState<VendorDocRow[]>([]);
+    const docs = useWithoutHeld(listUrl('documents'), docsRead);
     const [assessments, setAssessments] = useState<VendorAssessmentRow[]>([]);
     const [editing, setEditing] = useState(false);
     const [editSaving, setEditSaving] = useState(false);
@@ -324,7 +329,8 @@ export default function VendorDetailPage(props: { params: Promise<{ tenantSlug: 
     // Enrichment
     const [enriching, setEnriching] = useState(false);
     // Links
-    const [links, setLinks] = useState<VendorLinkRow[]>([]);
+    const [linksRead, setLinks] = useState<VendorLinkRow[]>([]);
+    const links = useWithoutHeld(listUrl('links'), linksRead);
     const [showLinkForm, setShowLinkForm] = useState(false);
     const [linkForm, setLinkForm] = useState({ entityType: 'ASSET', entityId: '', relation: 'RELATED' });
     // Bundles
@@ -337,7 +343,8 @@ export default function VendorDetailPage(props: { params: Promise<{ tenantSlug: 
     const [bundleItemId, setBundleItemId] = useState('');
     const BUNDLE_ITEM_TYPE_OPTIONS = useMemo(() => buildBundleItemTypeOptions(tx), [tx]);
     // Subprocessors
-    const [subs, setSubs] = useState<VendorSubprocessorRow[]>([]);
+    const [subsRead, setSubs] = useState<VendorSubprocessorRow[]>([]);
+    const subs = useWithoutHeld(listUrl('subprocessors'), subsRead);
     // PR-T — dataTypes + country are the 4th-party data-residency fields; the
     // route/usecase/model already accept them, the form just never collected them.
     const [subForm, setSubForm] = useState({ subprocessorVendorId: '', purpose: '', dataTypes: '', country: '' });
@@ -645,39 +652,46 @@ export default function VendorDetailPage(props: { params: Promise<{ tenantSlug: 
         toast.error(apiRefusalMessage(err, tx('detail.addDocFailed')));
     };
 
+    // What an open undo toast is about, so that adding the same again calls its removal off.
+    const linkRemoval = (l: Pick<VendorLinkRow, 'entityType' | 'entityId' | 'relation'>) =>
+        `/vendors/${params.vendorId}/links#${l.entityType}:${l.entityId}:${l.relation}`;
+    const subprocessorRemoval = (vendorId: string) => `/vendors/${params.vendorId}/subprocessors#${vendorId}`;
+
     // Epic 67 — delayed-commit doc removal. The 5-second undo window
     // replaces the previous `confirm()` modal: the user gets a more
     // forgiving "you have time to take it back" affordance instead of
-    // a blocking double-click. Snapshot + optimistic-filter pattern,
-    // identical shape to tasks/removeLink and the other rolled-out
-    // sites — see docs/destructive-actions.md.
+    // a blocking double-click. Identical shape to tasks/removeLink and the
+    // other rolled-out sites — see docs/destructive-actions.md.
     // Epic 67 — same shape as removeDoc below. These were bare DELETEs with
     // no confirm and no undo: one mis-click permanently detached a link or a
     // subprocessor relationship with nothing to grab. Optimistic remove,
-    // 5-second window, restore on undo OR on failure.
-    const removeLink = (linkId: string) => {
-        const previous = links;
-        setLinks(prev => prev.filter(l => l.id !== linkId));
+    // 5-second window; Undo or a refusal shows the row again.
+    const removeLink = (link: VendorLinkRow) => {
+        const without = (rows: VendorLinkRow[]) => rows.filter(l => l.id !== link.id);
         triggerUndoToast({
+            subject: linkRemoval(link),
+            removedFrom: [{ key: listUrl('links'), without }],
             message: tx('detail.linkRemovedToast'),
             undoMessage: tx('detail.undo'),
             action: async () => {
                 const res = await fetch(
-                    apiUrl(`/vendors/${params.vendorId}/links/${linkId}`),
+                    apiUrl(`/vendors/${params.vendorId}/links/${link.id}`),
                     { method: 'DELETE' },
                 );
                 if (!res.ok) throw new Error(tx('detail.removeLinkFailed'));
+                setLinks(without);
                 void fetchLinks();
             },
-            undoAction: () => setLinks(previous),
-            onError: () => setLinks(previous),
+            onError: () => toast.error(tx('detail.removeLinkFailed')),
         });
     };
 
     const removeSubprocessor = (relationId: string) => {
-        const previous = subs;
-        setSubs(prev => prev.filter(r => r.id !== relationId));
+        const without = (rows: VendorSubprocessorRow[]) => rows.filter(r => r.id !== relationId);
+        const relation = subs.find(r => r.id === relationId);
         triggerUndoToast({
+            subject: relation && subprocessorRemoval(relation.subprocessorVendorId),
+            removedFrom: [{ key: listUrl('subprocessors'), without }],
             message: tx('detail.subRemovedToast'),
             undoMessage: tx('detail.undo'),
             action: async () => {
@@ -686,18 +700,18 @@ export default function VendorDetailPage(props: { params: Promise<{ tenantSlug: 
                     { method: 'DELETE' },
                 );
                 if (!res.ok) throw new Error(tx('detail.removeSubFailed'));
+                setSubs(without);
                 void fetchSubs();
                 void fetchChain();
             },
-            undoAction: () => setSubs(previous),
-            onError: () => setSubs(previous),
+            onError: () => toast.error(tx('detail.removeSubFailed')),
         });
     };
 
     const removeDoc = (docId: string) => {
-        const previous = docs;
-        setDocs(prev => prev.filter(d => d.id !== docId));
+        const without = (rows: VendorDocRow[]) => rows.filter(d => d.id !== docId);
         triggerUndoToast({
+            removedFrom: [{ key: listUrl('documents'), without }],
             message: tx('detail.docRemovedToast'),
             undoMessage: tx('detail.undo'),
             action: async () => {
@@ -706,9 +720,9 @@ export default function VendorDetailPage(props: { params: Promise<{ tenantSlug: 
                     { method: 'DELETE' },
                 );
                 if (!res.ok) throw new Error(tx('detail.removeDocFailed'));
+                setDocs(without);
             },
-            undoAction: () => setDocs(previous),
-            onError: () => setDocs(previous),
+            onError: () => toast.error(tx('detail.removeDocFailed')),
         });
     };
 
@@ -1597,11 +1611,14 @@ export default function VendorDetailPage(props: { params: Promise<{ tenantSlug: 
                                 // target) or 403 closed the form and cleared
                                 // the input exactly like a success, leaving
                                 // the missing link as the only clue.
-                                const res = await fetch(apiUrl(`/vendors/${params.vendorId}/links`), {
-                                    method: 'POST', headers: { 'Content-Type': 'application/json' },
-                                    body: JSON.stringify(linkForm),
-                                });
-                                if (!res.ok) { toast.error(tx('detail.addLinkFailed')); return; }
+                                // Linked again while the undo toast is open: the link never left.
+                                if (!takeBackRemoval(linkRemoval(linkForm))) {
+                                    const res = await fetch(apiUrl(`/vendors/${params.vendorId}/links`), {
+                                        method: 'POST', headers: { 'Content-Type': 'application/json' },
+                                        body: JSON.stringify(linkForm),
+                                    });
+                                    if (!res.ok) { toast.error(tx('detail.addLinkFailed')); return; }
+                                }
                                 toast.success(tx('detail.addLinkToast'));
                                 setShowLinkForm(false); setLinkForm({ entityType: 'ASSET', entityId: '', relation: 'RELATED' }); void fetchLinks();
                             }}>{tx('detail.add')}</Button>
@@ -1650,7 +1667,7 @@ export default function VendorDetailPage(props: { params: Promise<{ tenantSlug: 
                                                 </StatusBadge>
                                             </span>
                                             {canWrite && (
-                                                <Button variant="destructive" size="xs" onClick={() => removeLink(l.id)}>
+                                                <Button variant="destructive" size="xs" id={`remove-link-${l.id}`} onClick={() => removeLink(l)}>
                                                     {tx('detail.remove')}
                                                 </Button>
                                             )}
@@ -1869,16 +1886,20 @@ export default function VendorDetailPage(props: { params: Promise<{ tenantSlug: 
                                     onChange={e => setSubForm(p => ({ ...p, country: e.target.value }))} id="sub-country" placeholder={tx('detail.subCountryPlaceholder')} />
                             </div>
                             <Button variant="secondary" disabled={!subForm.subprocessorVendorId} id="add-subprocessor-btn" onClick={async () => {
-                                const res = await fetch(apiUrl(`/vendors/${params.vendorId}/subprocessors`), {
-                                    method: 'POST', headers: { 'Content-Type': 'application/json' },
-                                    body: JSON.stringify(subForm),
-                                });
-                                // A refused add used to clear the form as if it
-                                // had worked; it now keeps it and says why (#5313).
-                                if (!res.ok) {
-                                    const err: unknown = await res.json().catch(() => null);
-                                    toast.error(apiErrorMessage(err, tx('detail.addSubFailed')));
-                                    return;
+                                // Added again, with nothing new said of it, while the undo toast is open: it never left.
+                                const saysMore = subForm.purpose || subForm.dataTypes || subForm.country;
+                                if (saysMore || !takeBackRemoval(subprocessorRemoval(subForm.subprocessorVendorId))) {
+                                    const res = await fetch(apiUrl(`/vendors/${params.vendorId}/subprocessors`), {
+                                        method: 'POST', headers: { 'Content-Type': 'application/json' },
+                                        body: JSON.stringify(subForm),
+                                    });
+                                    // A refused add used to clear the form as if it
+                                    // had worked; it now keeps it and says why (#5313).
+                                    if (!res.ok) {
+                                        const err: unknown = await res.json().catch(() => null);
+                                        toast.error(apiErrorMessage(err, tx('detail.addSubFailed')));
+                                        return;
+                                    }
                                 }
                                 setSubForm({ subprocessorVendorId: '', purpose: '', dataTypes: '', country: '' }); void fetchSubs();
                             }}>{tx('detail.add')}</Button>
@@ -2359,7 +2380,7 @@ function VendorSubprocessorsTable({ subs, canWrite, onRemove }: { subs: VendorSu
                               id: 'actions',
                               header: '',
                               cell: ({ row }: { row: { original: VendorSubprocessorRow } }) => (
-                                  <Button variant="destructive" size="xs" onClick={() => onRemove(row.original.id)}>
+                                  <Button variant="destructive" size="xs" id={`remove-subprocessor-${row.original.id}`} onClick={() => onRemove(row.original.id)}>
                                       {tx('detail.remove')}
                                   </Button>
                               ),
