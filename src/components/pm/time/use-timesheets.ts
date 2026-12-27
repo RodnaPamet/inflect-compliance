@@ -137,20 +137,14 @@ export function useTimesheetWrites() {
             setRate: (scope: RateScope, input: { effectiveFrom: string; hourlyRateMinor: number | null }) => send('PUT', TIMESHEET_PATHS.ratesOf(scope), input),
             /** Remove a rate not yet in force, held behind the undo toast. */
             removeRate: (rate: Pick<BillableRateData, 'id'>) => {
-                void mutate(
-                    (key) => typeof key === 'string' && key.endsWith(TIMESHEET_PATHS.rates),
-                    (book: BillableRatesData | undefined) => (book ? { ...book, rates: book.rates.filter((r) => r.id !== rate.id) } : book),
-                    { revalidate: false },
-                );
+                const book = apiUrl(TIMESHEET_PATHS.rates);
                 triggerUndo({
                     message: t('rates.removed'),
                     undoMessage: t('writes.undo'),
+                    removedFrom: [{ key: book, without: (b: BillableRatesData) => ({ ...b, rates: b.rates.filter((r) => r.id !== rate.id) }) }],
                     action: () => pmSend('DELETE', apiUrl(TIMESHEET_PATHS.rate(rate.id))),
-                    undoAction: () => {
-                        void revalidate();
-                    },
                     onCommit: () => {
-                        void revalidate();
+                        void mutate((key) => key !== book && (isTimeKey(key) || isTimesheetKey(key)));
                     },
                     onError: (err) => {
                         void revalidate();

@@ -388,22 +388,20 @@ export default function TestRunPage() {
     // routine, reversible removal: the row leaves the list at once and the
     // DELETE is sent only when the five-second undo window closes.
     const unlinkEvidence = (linkId: string) => {
-        if (!run) return;
-        const snapshot = run;
-        void mutate({ ...snapshot, evidence: snapshot.evidence.filter((e) => e.id !== linkId) }, { revalidate: false });
         // Removing a link also invalidates any prior integrity verdict.
         setIntegrity(null);
         triggerUndoToast({
             message: t('run.evidenceRemovedToast'),
             undoMessage: t('run.undo'),
+            removedFrom: [{
+                key: apiUrl(`/tests/runs/${runId}`),
+                without: (a: TestRunDetail) => ({ ...a, evidence: a.evidence.filter((e) => e.id !== linkId) }),
+            }],
             action: async () => {
                 const res = await fetch(apiUrl(`/tests/runs/${runId}/evidence/${linkId}`), { method: 'DELETE' });
                 if (!res.ok) throw new Error(await refusalOf(res, t('run.errors.unlinkFailed')));
-                await mutate();
             },
-            undoAction: () => { void mutate(snapshot, { revalidate: false }); },
             onError: (e) => {
-                void mutate(snapshot, { revalidate: false });
                 toast.error(e instanceof Error && e.message ? e.message : t('run.errors.unlinkFailed'));
             },
         });

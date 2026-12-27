@@ -127,16 +127,13 @@ export function useTimeWrites() {
     /** Delete one's own entry (decision 277), held behind the undo toast. */
     const remove = useCallback(
         (entry: Pick<TimeEntryData, 'id'>) => {
-            void mutate(isTimeKey, (current: unknown) => withoutEntry(current, entry.id), { revalidate: false });
             triggerUndo({
                 message: t('writes.deleted'),
                 undoMessage: t('writes.undo'),
+                removedFrom: [{ key: isTimeKey, without: (current: unknown) => withoutEntry(current, entry.id) }],
                 action: () => pmSend('DELETE', apiUrl(TIME_PATHS.entry(entry.id))),
-                undoAction: () => {
-                    void revalidate();
-                },
                 onCommit: () => {
-                    void revalidate();
+                    void mutate(isTimesheetKey);
                 },
                 onError: (err) => {
                     void revalidate();
