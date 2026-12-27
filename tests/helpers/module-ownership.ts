@@ -506,7 +506,7 @@ export const AUDIT_EDITION_ONLY_GATES: readonly AuditOnlyGate[] = [
     requestFeatureGate({
         name: 'audit-datasets',
         refusedIn: 'src/app-layer/usecases/audit-datasets.ts',
-        entries: ['listAuditDatasets', 'getAuditDataset', 'listAuditDatasetLines', 'deleteAuditDataset'],
+        entries: ['listAuditDatasets', 'getAuditDataset', 'getDatasetAccess', 'listAuditDatasetLines', 'deleteAuditDataset'],
         scope: 'route',
         reaches: /@\/app-layer\/usecases\/audit-datasets['"]/,
     }),

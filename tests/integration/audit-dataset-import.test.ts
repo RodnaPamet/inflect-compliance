@@ -35,7 +35,7 @@ import { AuditDatasetStartSchema, type AuditDatasetStartInput } from '@/app-laye
 import { AuditDatasetRepository } from '@/app-layer/repositories/AuditDatasetRepository';
 import { runDatasetImport } from '@/app-layer/services/audit-dataset-run';
 import { sweepDatasets } from '@/app-layer/services/audit-dataset-sweep';
-import { deleteAuditDataset, getAuditDataset, listAuditDatasetLines } from '@/app-layer/usecases/audit-datasets';
+import { deleteAuditDataset, getAuditDataset, getDatasetAccess, listAuditDatasetLines } from '@/app-layer/usecases/audit-datasets';
 import { exportDatasetRefusals, listDatasetRefusals, listImportSources, previewImport, startImport } from '@/app-layer/usecases/audit-dataset-import';
 import { executorRegistry } from '@/app-layer/jobs/executor-registry';
 import type { RequestContext } from '@/app-layer/types';
@@ -395,7 +395,37 @@ describe('two years in two currencies', () => {
         await imported(A, file);
         const wider = await imported(A, file, SALES_HEADERS, { period: ['2025-01-01', '2026-01-01'] });
         expect(wider.dataset).toMatchObject({ status: 'COMPLETE', warnings: expect.arrayContaining(['SAME_FILE_ALREADY_IMPORTED']) });
-        expect((await imported(A, file)).outcome).toEqual({ status: 'REFUSED', code: 'SAME_AS_EXISTING' });
+        const again = await imported(A, file);
+        expect(again.outcome).toEqual({ status: 'REFUSED', code: 'SAME_AS_EXISTING' });
+        // The page links to the one that is already there.
+        expect(again.dataset).toMatchObject({ failureCode: 'SAME_AS_EXISTING', failureLine: null });
+        await expect(getAuditDataset(ctxOf(A), again.dataset.sameAsId!)).resolves.toMatchObject({ status: 'COMPLETE', contentHash: expect.any(String) });
+    });
+});
+
+describe('what its page needs', () => {
+    it('is where it belongs, and what this person may do with it now', async () => {
+        const file = csv(SALES_HEADERS, ...SALE_LINES);
+        const { dataset } = await imported(A, file, SALES_HEADERS, { period: ['2024-12-01', '2025-12-31'] });
+        const as = async (role: Role) => (await getAuditDataset(ctxOf(A, role), dataset.id)).can;
+        expect(dataset).toMatchObject({ audit: { id: audits[A] }, request: { id: dataset.requestId, title: 'Sales' }, sameAsId: null });
+        expect([await as(Role.ADMIN), await as(Role.EDITOR), await as(Role.READER)]).toEqual([
+            { import: true, remove: true },
+            // Complete client data is a manager's to delete.
+            { import: true, remove: false },
+            { import: false, remove: false },
+        ]);
+        await prisma.audit.update({ where: { id: audits[A] }, data: { status: 'COMPLETED' } });
+        expect(await as(Role.ADMIN)).toEqual({ import: false, remove: false });
+        await prisma.audit.update({ where: { id: audits[A] }, data: { status: 'CANCELLED' } });
+        expect(await as(Role.ADMIN)).toEqual({ import: false, remove: true });
+        await prisma.audit.update({ where: { id: audits[A] }, data: { status: 'IN_PROGRESS' } });
+    });
+
+    it('is refused outside the audit edition before anything is offered', async () => {
+        await expect(getDatasetAccess(ctxOf(A))).resolves.toEqual({ mayImport: true });
+        await expect(getDatasetAccess(ctxOf(A, Role.READER))).resolves.toEqual({ mayImport: false });
+        await expect(getDatasetAccess(ctxOf(COMPLIANCE))).rejects.toMatchObject({ details: { reason: 'NOT_IN_EDITION' } });
     });
 });
 

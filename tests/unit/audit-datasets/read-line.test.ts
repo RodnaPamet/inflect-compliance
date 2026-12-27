@@ -7,7 +7,7 @@ import type { TabularRow } from '@/lib/tabular/types';
 import { DATASET_KIND_SPECS, type DatasetKind } from '@/lib/audit-datasets/kinds';
 import { lineReader } from '@/lib/audit-datasets/read-line';
 import { declarationProblem, presentColumnsOf, type DatasetDeclaration, type DatasetMapping, type DatasetReading } from '@/lib/audit-datasets/reading';
-import { ROW_REFUSAL_CODES, splitLine, withLine } from '@/lib/audit-datasets/refusals';
+import { ROW_REFUSAL_CODES, splitPlace, withPlace } from '@/lib/audit-datasets/refusals';
 
 const CSV = { encoding: 'utf-8', delimiter: ';', bomLength: 0, separatorLine: false } as const;
 const READING: DatasetReading = { csv: CSV, headerLine: 1, firstDataLine: null, lastDataLine: null, decimalStyle: null, dayFormat: 'dd.mm.yyyy', flow: null, leaveOutOtherPeriods: false };
@@ -198,8 +198,9 @@ describe('what the auditor states', () => {
 });
 
 it('keeps the line of a file’s refusal beside its code', () => {
-    expect(splitLine(withLine('TABULAR_ENCODING_MISMATCH', 7))).toEqual({ code: 'TABULAR_ENCODING_MISMATCH', line: 7 });
-    expect(splitLine(withLine('NO_ROWS', undefined))).toEqual({ code: 'NO_ROWS', line: null });
+    expect(splitPlace(withPlace('TABULAR_ENCODING_MISMATCH', 7))).toEqual({ code: 'TABULAR_ENCODING_MISMATCH', line: 7, datasetId: null });
+    expect(splitPlace(withPlace('NO_ROWS', undefined))).toEqual({ code: 'NO_ROWS', line: null, datasetId: null });
+    expect(splitPlace(withPlace('SAME_AS_EXISTING', 'ds-1'))).toEqual({ code: 'SAME_AS_EXISTING', line: null, datasetId: 'ds-1' });
 });
 
 it.each(['en', 'bg'])('has words for every reason a row is refused, in %s', async (locale) => {

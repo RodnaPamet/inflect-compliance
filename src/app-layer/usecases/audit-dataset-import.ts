@@ -25,7 +25,7 @@ import { carryOver, fillIn, moneyHints, suggestMapping } from '@/lib/audit-datas
 import { DATASET_KINDS, isDatasetKind, type DatasetKind } from '@/lib/audit-datasets/kinds';
 import { DATASET_IMPORTS_AT_ONCE, DATASET_LINES_PAGE, DATASET_REFUSALS_LISTED, DATASET_SOURCES_SHOWN, DATASETS_PER_AUDIT, PREVIEW_LINES, REFUSED_TYPES_SHOWN } from '@/lib/audit-datasets/limits';
 import { declarationProblem, hasMoney, presentColumnsOf, type DatasetDeclaration, type DatasetMapping } from '@/lib/audit-datasets/reading';
-import { splitLine, type RowRefusalCode } from '@/lib/audit-datasets/refusals';
+import { splitPlace, type RowRefusalCode } from '@/lib/audit-datasets/refusals';
 import { columnFacts, proposeReading, type ColumnFacts, type ProposedReading } from '@/lib/audit-datasets/sample-reading';
 import { assertCanImportDatasets } from '../policies/audit-dataset.policies';
 import { AuditDatasetRepository, type SavedMapping, type StoredRefusal, type ViewedDataset } from '../repositories/AuditDatasetRepository';
@@ -119,6 +119,8 @@ export interface DatasetSuggestion {
 
 export interface DatasetPreview extends PreviewedFile {
     file: { name: string; bytes: number };
+    audit: { id: string; title: string };
+    request: { id: string; number: number; title: string };
     columns: ColumnFacts[];
     suggestions: DatasetSuggestion[];
     /** What was stated of the earlier try named in the request. */
@@ -158,6 +160,8 @@ export async function previewImport(ctx: RequestContext, input: AuditDatasetPrev
     return {
         ...seen,
         file: { name: file.name, bytes: file.sizeBytes },
+        audit: { id: item!.request.auditId, title: item!.request.audit.title },
+        request: { id: item!.requestId, number: item!.request.number, title: item!.request.title },
         rows: seen.rows.slice(0, PREVIEW_LINES),
         columns,
         suggestions: DATASET_KINDS.map((kind) => suggestionFor(kind, seen, columns, saved)),
@@ -348,7 +352,7 @@ export async function listDatasetRefusals(ctx: RequestContext, datasetId: string
         }
         const found = await AuditDatasetRepository.refusalsAfter(db, ctx, datasetId, query.after, DATASET_LINES_PAGE + 1);
         const page = found.slice(0, DATASET_LINES_PAGE);
-        const { code, line } = splitLine(dataset.failureCode!);
+        const { code, line } = splitPlace(dataset.failureCode!);
         return {
             code,
             line,

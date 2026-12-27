@@ -42,7 +42,7 @@ import {
     DATASET_REFUSALS_LISTED,
     DATASET_SEAL_TIMEOUT_MS,
 } from '@/lib/audit-datasets/limits';
-import { withLine, type DatasetFailedCode, type DatasetRefusedCode, type DatasetWarning, type RowRefusalCode } from '@/lib/audit-datasets/refusals';
+import { withPlace, type DatasetFailedCode, type DatasetRefusedCode, type DatasetWarning, type RowRefusalCode } from '@/lib/audit-datasets/refusals';
 import { logEvent } from '../events/audit';
 import {
     AuditDatasetRepository,
@@ -262,12 +262,12 @@ async function check(run: Run): Promise<DatasetRefusedCode | null> {
 
     const { roundedCells, warnings: seenWarnings = [], ...leftOut } = source.seen();
     const checkedHash = link.toString('hex');
-    const refuse = async (code: DatasetRefusedCode, line?: number) => {
+    const refuse = async (code: DatasetRefusedCode, place?: number | string) => {
         // A file that is refused as a whole was not read to its end, so its list would not be complete.
         const whole = ofTheFile === null;
         const found = { rowsChecked: sums.rows + refusedRows, refusedRows: whole ? refusedRows : 0, ...leftOut };
         await held(run, async (db) => {
-            if (!(await AuditDatasetRepository.refuse(db, ctx, dataset.id, holder, withLine(code, line), found, whole ? listed : []))) return false;
+            if (!(await AuditDatasetRepository.refuse(db, ctx, dataset.id, holder, withPlace(code, place), found, whole ? listed : []))) return false;
             await record(run, db, 'AUDIT_DATASET_REFUSED', 'dataset_refused', { code, rowsChecked: found.rowsChecked, refusedRows: found.refusedRows });
             return true;
         });
@@ -276,7 +276,8 @@ async function check(run: Run): Promise<DatasetRefusedCode | null> {
     if (ofTheFile) return refuse(ofTheFile.code, ofTheFile.line);
     if (refusedRows > 0) return refuse('HAS_REFUSED_ROWS');
     if (sums.rows === 0) return refuse('NO_ROWS');
-    if (await runInTenantContext(ctx, (db) => AuditDatasetRepository.findSameContent(db, ctx, dataset, checkedHash))) return refuse('SAME_AS_EXISTING');
+    const same = await runInTenantContext(ctx, (db) => AuditDatasetRepository.findSameContent(db, ctx, dataset, checkedHash));
+    if (same) return refuse('SAME_AS_EXISTING', same.id);
 
     const totals = sums.totals();
     const warnings = [...seenWarnings, ...sums.warnings(dataset.currency)];

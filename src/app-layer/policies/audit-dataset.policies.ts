@@ -53,6 +53,17 @@ export function assertCanImportDatasets(ctx: RequestContext): void {
     }
 }
 
+/** Whether this person may delete this dataset, or remove this attempt, now: what the assertions below decide, for a page to offer. */
+export function mayRemoveDataset(ctx: RequestContext, dataset: { status: string }, auditStatus: string): boolean {
+    return (
+        mayDoAuditFieldwork(ctx) &&
+        dataset.status !== 'DELETED' &&
+        !isRunningDataset(dataset.status) &&
+        auditStatus !== 'COMPLETED' &&
+        (dataset.status !== 'COMPLETE' || ctx.appPermissions?.audits?.manage === true)
+    );
+}
+
 /** Removing an attempt is fieldwork. */
 export async function assertCanRemoveDatasets(ctx: RequestContext, datasetId: string): Promise<void> {
     assertCanReadDatasets(ctx);

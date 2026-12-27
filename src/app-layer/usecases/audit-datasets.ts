@@ -13,6 +13,7 @@
  * Audit edition only (roadmap rule 3).
  */
 import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
+import { isAuditReadOnly } from '@/lib/audit-lifecycle';
 import { ConflictError, forbidden, notFound } from '@/lib/errors/types';
 import { failureCode } from '@/lib/errors/failure-code';
 import { logger } from '@/lib/observability/logger';
@@ -20,8 +21,8 @@ import { NOT_IN_EDITION } from '@/lib/edition/edition';
 import { readTenantEdition } from '@/lib/edition/tenant-edition';
 import { DATASET_KIND_SPECS, isDatasetKind, type DatasetKind } from '@/lib/audit-datasets/kinds';
 import { DATASET_LINES_PAGE, DATASET_LIST_PAGE } from '@/lib/audit-datasets/limits';
-import { splitLine } from '@/lib/audit-datasets/refusals';
-import { assertCanReadDatasets, assertCanRemoveDatasets, assertCanRemoveThisDataset } from '../policies/audit-dataset.policies';
+import { splitPlace } from '@/lib/audit-datasets/refusals';
+import { assertCanReadDatasets, assertCanRemoveDatasets, assertCanRemoveThisDataset, mayImportDatasets, mayRemoveDataset } from '../policies/audit-dataset.policies';
 import { AuditDatasetRepository, type ViewedDataset } from '../repositories/AuditDatasetRepository';
 import { AuditRepository } from '../repositories/AuditRepository';
 import { clearDatasetLines } from '../services/audit-dataset-cleanup';
@@ -70,6 +71,8 @@ export interface DatasetView {
     failureCode: string | null;
     /** The line of the file the reason is about, where it has one. */
     failureLine: number | null;
+    /** The dataset that already holds the same data, where that is the reason. */
+    sameAsId: string | null;
     createdAt: string;
     createdBy: { id: string; name: string | null };
     sealedAt: string | null;
@@ -98,12 +101,13 @@ async function toViews(db: PrismaTx, rows: readonly ViewedDataset[]): Promise<Da
             quantityTotal, amountTotal, costAmountTotal, valueTotal, costValueTotal,
             failureCode: storedFailure, createdByUserId, deletedByUserId, rowsClearedAt: _rowsClearedAt, ...rest
         } = row;
-        const failure = storedFailure === null ? null : splitLine(storedFailure);
+        const failure = storedFailure === null ? null : splitPlace(storedFailure);
         const text = (total: { toFixed(): string } | null) => total && total.toFixed();
         return {
             ...rest,
             failureCode: failure?.code ?? null,
             failureLine: failure?.line ?? null,
+            sameAsId: failure?.datasetId ?? null,
             file: { name: sourceFileName, bytes: sourceFileBytes, sha256: sourceFileSha256, kind: sourceFileKind, sheetName },
             totals: { quantity: text(quantityTotal), amount: text(amountTotal), costAmount: text(costAmountTotal), value: text(valueTotal), costValue: text(costValueTotal) },
             periodStart: isoDay(rest.periodStart),
@@ -140,10 +144,41 @@ async function readDataset(db: PrismaTx, ctx: RequestContext, datasetId: string)
     return { ...dataset, datasetKind: dataset.datasetKind };
 }
 
-export async function getAuditDataset(ctx: RequestContext, datasetId: string): Promise<DatasetView> {
+/** One dataset with where it belongs, and what this person may do with it now. */
+export interface DatasetDetailView extends DatasetView {
+    audit: { id: string; title: string; status: string };
+    request: { id: string; number: number; title: string };
+    can: {
+        /** Import a file into its audit: also to start over from an attempt. */
+        import: boolean;
+        /** Delete it, or remove the attempt. */
+        remove: boolean;
+    };
+}
+
+export async function getAuditDataset(ctx: RequestContext, datasetId: string): Promise<DatasetDetailView> {
     assertCanReadDatasets(ctx);
     await assertInEdition(ctx);
-    return runInTenantContext(ctx, async (db) => (await toViews(db, [await readDataset(db, ctx, datasetId)]))[0]!);
+    return runInTenantContext(ctx, async (db) => {
+        const dataset = await readDataset(db, ctx, datasetId);
+        const place = await AuditDatasetRepository.getPlace(db, ctx, datasetId);
+        if (!place) throw notFound('Client data not found');
+        return {
+            ...(await toViews(db, [dataset]))[0]!,
+            ...place,
+            can: {
+                import: mayImportDatasets(ctx) && !isAuditReadOnly(place.audit.status),
+                remove: mayRemoveDataset(ctx, dataset, place.audit.status),
+            },
+        };
+    });
+}
+
+/** What the pages of client data offer this person. Refuses whoever may not open them, and every workspace outside the audit edition. */
+export async function getDatasetAccess(ctx: RequestContext): Promise<{ mayImport: boolean }> {
+    assertCanReadDatasets(ctx);
+    await assertInEdition(ctx);
+    return { mayImport: mayImportDatasets(ctx) };
 }
 
 export interface DatasetLinesView {

@@ -77,12 +77,18 @@ export type DatasetWarning =
     | `AMOUNT_SIGN_DIFFERS:${number}`
     | `ZERO_COLUMN:${string}`;
 
-/** A refusal of the whole file is kept as its code, with the line after a colon where one is known. */
-export function withLine(code: DatasetRefusedCode, line: number | undefined): string {
-    return line === undefined ? code : `${code}:${line}`;
+/**
+ * A refusal of the whole file is kept as its code, with what it is about after a
+ * colon where that is known: a line of the file, or for `SAME_AS_EXISTING` the
+ * dataset that already holds the same data.
+ */
+export function withPlace(code: DatasetRefusedCode, place: number | string | undefined): string {
+    return place === undefined ? code : `${code}:${place}`;
 }
 
-export function splitLine(stored: string): { code: string; line: number | null } {
+export function splitPlace(stored: string): { code: string; line: number | null; datasetId: string | null } {
     const at = stored.indexOf(':');
-    return at === -1 ? { code: stored, line: null } : { code: stored.slice(0, at), line: Number(stored.slice(at + 1)) };
+    if (at === -1) return { code: stored, line: null, datasetId: null };
+    const [code, place] = [stored.slice(0, at), stored.slice(at + 1)];
+    return code === 'SAME_AS_EXISTING' ? { code, line: null, datasetId: place } : { code, line: Number(place), datasetId: null };
 }

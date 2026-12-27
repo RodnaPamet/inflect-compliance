@@ -209,10 +209,10 @@ function tableOf(kind: DatasetKind): Prisma.Sql {
 export class AuditDatasetRepository {
     // ─── Reads ───
 
-    /** The attempts and datasets of a live audit, newest first. */
+    /** The attempts and datasets of a live audit, newest first. A removed attempt is gone from it; a deleted dataset is not. */
     static async list(db: PrismaTx, ctx: Ctx, auditId: string, options: { cursor?: string; take: number }): Promise<ViewedDataset[]> {
         return db.auditDataset.findMany({
-            where: { tenantId: ctx.tenantId, auditId, audit: { deletedAt: null } },
+            where: { tenantId: ctx.tenantId, auditId, audit: { deletedAt: null }, NOT: { status: 'DELETED', sealedAt: null } },
             orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
             take: options.take,
             ...(options.cursor ? { cursor: { id: options.cursor }, skip: 1 } : {}),
@@ -222,6 +222,14 @@ export class AuditDatasetRepository {
 
     static async get(db: PrismaTx, ctx: Ctx, id: string): Promise<ViewedDataset | null> {
         return db.auditDataset.findFirst({ where: { id, tenantId: ctx.tenantId, audit: { deletedAt: null } }, select: DATASET_VIEW_SELECT });
+    }
+
+    /** The audit and the request a dataset belongs to, as its page names them. */
+    static async getPlace(db: PrismaTx, ctx: Ctx, id: string) {
+        return db.auditDataset.findFirst({
+            where: { id, tenantId: ctx.tenantId, audit: { deletedAt: null } },
+            select: { audit: { select: { id: true, title: true, status: true } }, request: { select: { id: true, number: true, title: true } } },
+        });
     }
 
     /** What was stated of an earlier try, which another one starts from. */
@@ -584,7 +592,7 @@ export class AuditDatasetRepository {
         ctx: Ctx,
         id: string,
         holder: string,
-        /** `withLine` of a `DatasetRefusedCode`. */
+        /** `withPlace` of a `DatasetRefusedCode`. */
         code: string,
         found: { rowsChecked: number; refusedRows: number; leftOutAbove: number; leftOutBelow: number; leftOutOfPeriod: number },
         listed: readonly ListedRefusal[],

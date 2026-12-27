@@ -159,7 +159,7 @@ const CLIENT_ITEM_SELECT = {
     requestId: true,
     promotedAt: true,
     fileRecord: { select: { originalName: true, storageProvider: true, pathKey: true, sizeBytes: true, sha256: true, status: true, scanStatus: true } },
-    request: { select: { status: true, auditId: true, audit: { select: { status: true, deletedAt: true } } } },
+    request: { select: { status: true, auditId: true, number: true, title: true, audit: { select: { title: true, status: true, deletedAt: true } } } },
 } as const satisfies Prisma.AuditEvidenceRequestClientItemSelect;
 export type ClientItem = Prisma.AuditEvidenceRequestClientItemGetPayload<{ select: typeof CLIENT_ITEM_SELECT }>;
 
