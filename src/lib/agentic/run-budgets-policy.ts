@@ -44,10 +44,10 @@ export interface RunGroup {
  * group's sum: `MODULE_RUN_START_GRACE_MS` is ten minutes, so a day is ample.
  * Which month a run counts in is its own `startedAt` alone.
  */
-const REQUEST_BEFORE_RUN_MS = 86_400_000;
+export const REQUEST_BEFORE_RUN_MS = 86_400_000;
 
 /** A `timestamp` column holds UTC without saying so; a bound Date would be read in the session's zone. */
-const utc = (at: Date) => Prisma.sql`(${at.toISOString()}::timestamptz AT TIME ZONE 'UTC')`;
+export const utc = (at: Date) => Prisma.sql`(${at.toISOString()}::timestamptz AT TIME ZONE 'UTC')`;
 
 const SUMS = Prisma.sql`
     COALESCE(SUM(r."costTokens"), 0)::float8 AS "used",
