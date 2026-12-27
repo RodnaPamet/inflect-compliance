@@ -146,7 +146,8 @@ describe('somebody sent here from a module that is not open to them', () => {
         const sent = await renderPageFor('READER', Object.fromEntries(home.searchParams));
         render(sent.props.notice as React.ReactElement);
         expect(screen.getByRole('status')).toHaveTextContent('guard.closedHome');
-        for (const search of [{}, { notice: 'something-else' }]) expect((await renderPageFor('READER', search)).props.notice).toBeNull();
+        expect((await renderPageFor('READER')).props.notice).toBeNull();
+        expect((await renderPageFor('READER', { notice: 'something-else' })).props.notice).toBeNull();
     });
 });
 
