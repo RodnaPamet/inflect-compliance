@@ -1,7 +1,7 @@
 {
   "skill": "pm-status-report",
   "version": "1",
-  "contentHash": "sha256:32fa68cb9e086b826fdb87635bc376d3ff441bacc54e2ed17a844d72a675c2ef",
+  "contentHash": "sha256:17e80d6dae5c804d92ab1369fd6d154c916e8de5dfd78b9ac7ab8ace0b291929",
   "thresholds": {
     "task": 0.8,
     "refusal": 1,

@@ -29,6 +29,8 @@ same page, so say what matters in them and leave the rest to the lists.
   went, in a claim that lists this fact.
 - What has no fact is not known. It is not zero and it is not good news: do not
   mention it.
+- Count nothing yourself. A number that stands in none of a claim's facts does not
+  belong in it, and how many risks were looked for is one.
 
 ## The parts
 
