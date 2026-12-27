@@ -6,10 +6,9 @@
  * 3.94:1 on a card and the blue of a link or a badge 4.29:1, 3.62:1 inside its own
  * badge: both were the stop that reads well on the page, which is darker than the
  * cards. The ratio is computed from the declarations, with the tints laid over the
- * ground they stand on, so a colour changed later meets the same floor.
- *
- * `--bg-elevated` (menus and popovers) is left out: the green is 4.46:1 there in
- * the dark theme, which is its own matter and not claimed here.
+ * ground they stand on, so a colour changed later meets the same floor. On
+ * `--bg-elevated` (menus and popovers), the lightest ground of the dark theme, the
+ * bare text is held to it: the green was 4.46:1 there.
  */
 import * as fs from 'node:fs';
 import * as path from 'node:path';
@@ -64,6 +63,7 @@ describe.each(['dark', 'light'] as const)('text in a status colour, %s theme', (
     it.each(['error', 'info', 'success', 'warning', 'attention'])('%s can be read on a card, the page and its own badge', (status) => {
         const text = token(`content-${status}`, theme).rgb;
         expect(tooFaint(() => text, grounds(theme, ['bg-subtle', `bg-${status}`]))).toEqual([]);
+        expect(tooFaint(() => text, [['bg-elevated', token('bg-elevated', theme).rgb]])).toEqual([]);
     });
 
     it('the count on a tab can be read, faded as it is, chosen or not', () => {

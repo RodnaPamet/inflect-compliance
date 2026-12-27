@@ -18,7 +18,7 @@ import type { AnswerRecords } from '@/app-layer/ai/assistant/records';
 import { knownSentence, type AssistantSentence } from '@/app-layer/ai/assistant/sentences';
 import type { AnswerProposal, AssistantStreamEvent } from '@/app-layer/ai/assistant/stream-events';
 import type { AssistantHistoryTurn } from '@/app-layer/ai/assistant/limits';
-import { answerAsText, LIVE_QUESTION_STATUSES, QUESTION_POLL_MS, type AskResult } from '@/components/agentic/question-run';
+import { LIVE_QUESTION_STATUSES, QUESTION_POLL_MS, type AskResult } from '@/components/agentic/question-run';
 import { apiErrorMessage } from '@/lib/api-error';
 
 /** What the UI needs to render, accumulated from the event stream. */
@@ -237,7 +237,7 @@ export function applyAssistantEvent(
 
 /** An agent's run, once it has settled, as a turn. */
 export function agentTurnState(state: AssistantTurnState, run: AskResult): AssistantTurnState {
-    const answer = run.catalogueWasEmpty || run.answer === null ? null : answerAsText(run.answer);
+    const answer = run.catalogueWasEmpty ? null : run.answer;
     return {
         ...state,
         phase: 'done',
