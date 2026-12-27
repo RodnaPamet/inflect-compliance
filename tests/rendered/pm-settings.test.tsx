@@ -235,10 +235,12 @@ describe('the landing page', () => {
     });
 
     it('tells a reader who may change nothing so', async () => {
-        Object.assign(mockReads, { '/pm/teams': [], '/pm/work-item-types?includeArchived=true': [], '/pm/labels': [], '/pm/projects?includeArchived=true': [], '/pm/project-templates?includeArchived=true': [] });
+        Object.assign(mockReads, { '/pm/teams': [], '/pm/work-item-types?includeArchived=true': [], '/pm/labels': [], '/pm/projects?includeArchived=true': [], '/pm/project-templates?includeArchived=true': [KIT] });
         renderPage(<SettingsOverview affordances={NONE} />);
         expect(screen.getByText(/You can read these settings/)).toBeInTheDocument();
         expect(await screen.findByTestId('pm-settings-count-teams')).toHaveTextContent('None yet');
+        // The templates are read by whoever may create a project: they are not asked for, so not counted.
+        expect(screen.queryByTestId('pm-settings-count-projectTemplates')).toBeNull();
     });
 });
 
@@ -863,8 +865,17 @@ describe('Project templates (A7c3b)', () => {
     });
 
     it('offers no change to a reader the server does not offer it', async () => {
-        renderPage(<ProjectTemplatesSettings templates={NO_TEMPLATES} />);
+        renderPage(<ProjectTemplatesSettings templates={{ ...NO_TEMPLATES, useProjectTemplates: true }} />);
         await screen.findByText('Launch kit');
         expect(screen.queryByRole('button', { name: /^Rename |^Delete |^Archive / })).toBeNull();
+    });
+
+    it('asks for nothing where the person may not create a project, and says who sees them', async () => {
+        delete mockReads['/pm/project-templates?includeArchived=true'];
+        renderPage(<ProjectTemplatesSettings templates={NO_TEMPLATES} />);
+        expect(screen.getByRole('heading', { level: 1, name: 'Project templates' })).toBeInTheDocument();
+        expect(screen.getByText('Whoever may create projects in Islestone sees the project templates.')).toBeInTheDocument();
+        expect(screen.queryByText('This list could not be loaded.')).toBeNull();
+        expect(screen.queryByRole('table')).toBeNull();
     });
 });
