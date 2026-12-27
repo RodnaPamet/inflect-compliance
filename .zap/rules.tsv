@@ -12,6 +12,11 @@
 # reads the report's `ignoredAlerts` too, so a High/Critical fails the job
 # whether or not it is listed here. A HIGH is fixed, not allowlisted.
 #
+# One address instead of a whole rule: <pluginId>\tOUTOFSCOPE\t<regex of the address>.
+# The rule stays on everywhere else. ZAP leaves no column for a reason on such a
+# line, so it stands in a comment right above; the same test asks for it, and for a
+# regex that is one whole address.
+#
 # A pluginId matches EVERY alert the rule emits, including sub-alerts with
 # different names (10055 alone covers three). Name each one in the reason.
 10202	IGNORE	Absence of Anti-CSRF Tokens: NextAuth/Next 16 use a double-submit cookie CSRF token ZAP cannot observe as a form field; CSRF is covered (src/auth.ts).
@@ -24,3 +29,10 @@
 10019	IGNORE	Content-Type header missing only on bodyless redirect responses (GET / and /dashboard return 30x with no body, so no Content-Type is correct). Informational (risk 0); X-Content-Type-Options: nosniff is set globally regardless. Triaged from WARN after confirming the offending responses are redirects.
 10104	IGNORE	User Agent Fuzzer: informational active-scan rule (weekly ZAP Full) that replays requests with assorted User-Agent strings to compare responses; it reports that the test ran, not a vulnerability — the only dast-full finding not already triaged by the baseline allowlist (#1241).
 10099	IGNORE	Source Code Disclosure - SQL: FALSE POSITIVE. The passive regex matched the plain-English session-management UI microcopy "Revoke any device to sign it out on its next request." (src/app/t/[tenantSlug]/(app)/admin/members/page.tsx) — a bundled i18n string, not SQL source. Fires identically on / login and the 404s served for robots.txt/sitemap.xml because it is the same shared chunk read on every response; there is no SQL and no source disclosure (#1468-1471, #1473).
+# 10044 Big Redirect (Low): a page that redirects is sent with Next's own error shell, 9 KB that say nothing but the address the Location header names. Signed in, "/" goes to the picker and the picker to the one workspace.
+10044	OUTOFSCOPE	^http://localhost:3006(/|/tenants)?$
+# 10112 Session Management Response Identified (Informational): ZAP noting that Auth.js sets its own cookies (callback-url, csrf-token). They are HttpOnly and hold no session.
+10112	OUTOFSCOPE	^http://localhost:3006/api/auth/callback/microsoft-entra-id$
+# 10031 User Controllable HTML Element Attribute (Informational): a search box shows the words that were searched for, and a filter the choice in the address. React escapes both; the active scan's XSS rules try them.
+10031	OUTOFSCOPE	^http://localhost:3006/t/acme-projects/pm/search\?q=ZAP$
+10031	OUTOFSCOPE	^http://localhost:3006/t/acme-client/client\?view=mine$

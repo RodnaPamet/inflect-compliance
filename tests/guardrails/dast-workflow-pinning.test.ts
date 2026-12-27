@@ -339,8 +339,22 @@ describe('.zap/rules.tsv allowlist', () => {
         for (const line of dataLines) {
             const cols = line.split('\t');
             expect(cols.length).toBeGreaterThanOrEqual(3);
-            expect(['WARN', 'IGNORE', 'FAIL']).toContain(cols[1]);
+            expect(['WARN', 'IGNORE', 'FAIL', 'OUTOFSCOPE']).toContain(cols[1]);
             expect(cols[2].trim().length).toBeGreaterThan(0);
+        }
+    });
+
+    it('a rule left out at an address names one whole address of the scanned app, with its reason right above', () => {
+        const lines = read(RULES_TSV).split('\n');
+        const narrowed = lines.flatMap((line, i) => (line.split('\t')[1] === 'OUTOFSCOPE' ? [{ id: line.split('\t')[0], regex: line.split('\t')[2], i }] : []));
+        expect(narrowed.length).toBeGreaterThan(0);
+        for (const { id, regex, i } of narrowed) {
+            // `*` as an id would take the address out of every rule, and an open end would take more than one.
+            expect(id).toMatch(/^\d+$/);
+            expect(regex).toMatch(/^\^http:\/\/localhost:3006[^*+]*\$$/);
+            expect(regex.replace(/\\\./g, '').replace('localhost', '')).not.toContain('.');
+            const above = lines.slice(0, i).reverse().find((l) => l.split('\t')[1] !== 'OUTOFSCOPE') ?? '';
+            expect(above).toMatch(new RegExp(`^# ${id} .{40,}`));
         }
     });
 });
