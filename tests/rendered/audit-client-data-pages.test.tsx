@@ -207,6 +207,11 @@ describe('one import', () => {
         expect(byId('client-data-groups')).toBeNull();
     });
 
+    it('shows its fingerprint as text, not as the face of a button named something else', () => {
+        draw();
+        expect(screen.getByText('b'.repeat(64)).closest('button')).toBeNull();
+    });
+
     it('reads out each stage from one place, also the end', () => {
         const view = () => <DatasetDetailClient tenantSlug="acme" datasetId="d-1" />;
         answers['/audits/datasets/d-1'] = dataset({ status: 'LOADING' });

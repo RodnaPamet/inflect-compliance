@@ -241,6 +241,17 @@ describe('DatePicker — single-date', () => {
         expect(queryByTestId('date-picker-clear')).toBeNull();
     });
 
+    it('a required date puts no aria-required on its button, which does not support it', () => {
+        const { container } = render(
+            <>
+                <DatePicker required />
+                <DateRangePicker required />
+            </>,
+        );
+        expect(container.querySelectorAll('button').length).toBeGreaterThanOrEqual(2);
+        expect(container.querySelector('button[aria-required]')).toBeNull();
+    });
+
     it('hasError flips aria-invalid on the trigger', () => {
         const { container } = render(
             <DatePicker placeholder="Pick" hasError />,
