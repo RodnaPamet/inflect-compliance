@@ -68,6 +68,7 @@ A decided request is deleted 90 days after the decision, and spam after 7 days. 
 | {{ui:modules.pm.intake.merge.notFound}} | The key is wrong, or you may not see that item | Check the key |
 | {{ui:modules.pm.intake.toast.failed}} | The change was not made, for example because a colleague decided the request first | Reload the page and look at it again |
 | {{ui:modules.pm.intake.suggest.readsAsOrder}} | Requests come from outside, and some texts read like an order to a model. Such a text is never sent | Read the request and accept it by hand |
+| {{ui:modules.pm.intake.suggest.holdsSecret}} | Somebody wrote what looks like a password or an access key in the request. Such a text is never sent | Read the request and accept it by hand. If the password is a real one, have it changed |
 | {{ui:modules.pm.modelQuestion.usedUp}} | A workspace gets a set number of AI answers a day | Accept by hand, or try tomorrow |
 | No **{{ui:modules.pm.intake.actions.accept}}** button | The request is already decided | Look under {{ui:modules.pm.intake.views.decided}} |
 
