@@ -24,7 +24,7 @@ jest.mock('@/app-layer/jobs/queue', () => ({
 import { prismaTestClient } from '../helpers/db';
 import { deleteAuditRowsForTenants } from '../helpers/audit-cleanup';
 import { makeRequestContext } from '../helpers/make-context';
-import { workbook, textRow } from '../helpers/xlsx-parts';
+import { textRow, workbook as workbookBytes, type WorkbookParts } from '../helpers/xlsx-parts';
 import { hashForLookup } from '@/lib/security/encryption';
 import { getProviderByName } from '@/lib/storage';
 import { logger } from '@/lib/observability/logger';
@@ -192,6 +192,7 @@ const SALE_CELLS = [
 ];
 /** Cyrillic as windows-1251 writes it. */
 const inWindows1251 = (text: string) => Buffer.from([...text].map((c) => { const at = c.codePointAt(0)!; return at >= 0x410 && at <= 0x44f ? at - 0x350 : at; }));
+const workbook = (parts: WorkbookParts) => Buffer.from(workbookBytes(parts));
 const DAY_STYLES = '<cellXfs count="2"><xf numFmtId="0"/><xf numFmtId="14" applyNumberFormat="1"/></cellXfs>';
 const serial = (day: string) => Math.round(Date.parse(`${day}T00:00:00Z`) / 86_400_000) + 25_569;
 const book = (rows: string) => workbook({ sheets: [{ name: 'Продажби', data: rows }], styles: DAY_STYLES });
