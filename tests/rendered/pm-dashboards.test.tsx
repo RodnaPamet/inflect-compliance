@@ -188,6 +188,19 @@ describe('a dashboard', () => {
         }
     });
 
+    it('sends a removed widget with the page that is left while its toast is open (#6731)', async () => {
+        installFetch({ ...ROUTES, [WIDGETS]: { body: dashboard({ version: 4, widgets: [] }) } });
+        renderTimeline(<DashboardView dashboard={dashboard()} {...PAGE} startEditing />);
+        fireEvent.click(await screen.findByRole('button', { name: 'Remove Open work' }));
+        await screen.findByRole('button', { name: 'Undo' });
+        const send = jest.spyOn(globalThis, 'fetch');
+        window.dispatchEvent(new Event('pagehide'));
+        // By now, in the same turn: a page that is gone has no later one.
+        expect(send.mock.calls.map(([url, init]) => [String(url).endsWith('/dashboards/d1/widgets'), init?.method, init?.keepalive])).toEqual([[true, 'PUT', true]]);
+        send.mockRestore();
+        await act(async () => undefined);
+    });
+
     it('ends editing with Done and leaves the editing address, so a reload shows the dashboard', async () => {
         installFetch(ROUTES);
         renderTimeline(<DashboardView dashboard={dashboard({ widgets: [] })} {...PAGE} startEditing />);
