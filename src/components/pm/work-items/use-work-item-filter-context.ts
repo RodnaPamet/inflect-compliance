@@ -14,7 +14,7 @@ import { useMemo } from 'react';
 
 import { useFilterContext, useFilters, type FilterContextValue } from '@/components/ui/filter';
 
-import { customFieldFilterParam, fieldIdOfFilterKey } from '@/lib/pm/work-items/custom-fields';
+import { listQueryOf } from '@/lib/pm/work-items/list-choices';
 
 import type { WorkItemListFilters } from './data/list-filters';
 import { useDelegatesInUse } from './data/use-delegates-in-use';
@@ -46,21 +46,8 @@ export function useListFiltersFromContext(): WorkItemListFilters {
     const { state, search } = useFilters();
     const config = useWorkConfig();
     return useMemo<WorkItemListFilters>(() => {
-        const joined: Record<string, string> = {};
-        const customFields: Record<string, string> = {};
         const typeOf = new Map(config.customFields.map((f) => [f.id, f.type]));
-        for (const [key, values] of Object.entries(state)) {
-            if (!values.length) continue;
-            const fieldId = fieldIdOfFilterKey(key);
-            if (fieldId) {
-                // A field filter (A5c): only a field this page knows the type of.
-                const type = typeOf.get(fieldId);
-                const param = type ? customFieldFilterParam(type, values) : undefined;
-                if (param) customFields[fieldId] = param;
-                continue;
-            }
-            joined[key] = values.join(',');
-        }
-        return { ...joined, q: search, ...(Object.keys(customFields).length ? { customFields } : {}) };
+        const { filters, customFields } = listQueryOf(state, (id) => typeOf.get(id));
+        return { ...filters, q: search, ...(Object.keys(customFields).length ? { customFields } : {}) };
     }, [state, search, config]);
 }

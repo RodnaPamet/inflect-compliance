@@ -55,7 +55,9 @@ const DELIVERIES = 'src/app-layer/notifications/pm/deliveries.ts';
  * The bell types nothing writes yet, so they have no sentence. A type lands a release
  * before its writer (A31): a running version that does not know a value cannot read
  * a row that holds it, and a bell is read by every part of the product. None waits
- * now: the last three, an agent session's (6.3a), are written since 6.3b.
+ * now: the last three, an agent session's (6.3a), are written since 6.3b. The two of a
+ * status report (7.4c) came with their writer, which a deployment's switch holds shut
+ * until every container knows them (`typeSwitches`).
  */
 const AWAITING: readonly string[] = [];
 
@@ -71,9 +73,9 @@ describe('the PM notification types', () => {
 
     it('are in the enums (the denominator)', () => {
         expect(bells).toContain('PM_WORK_ITEM_ASSIGNED');
-        expect(bells.length).toBe(37);
+        expect(bells.length).toBe(39);
         expect(emails).toContain('PM_NOTIFICATION_DIGEST');
-        expect(emails.length).toBe(20);
+        expect(emails.length).toBe(22);
         expect(sources.length).toBeGreaterThan(3000);
     });
 

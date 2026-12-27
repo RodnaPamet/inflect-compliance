@@ -12,7 +12,7 @@
  * Client-safe: the sheet finds the keys in the answer's text with the same
  * scanner the server chose the records with, so it can link no other word.
  */
-import type { ModuleAnswerRecord, ModuleAnswerView, ModuleSeenRecord } from '@/lib/modules/assistant-types';
+import type { ModuleAnswerRecord, ModuleAnswerView, ModuleSeenRecord, ModuleShownList } from '@/lib/modules/assistant-types';
 import type { GrantedModuleId } from '@/lib/modules/gate';
 
 /** What one module's read tools returned in a turn (`module-reads.ts`). */
@@ -21,6 +21,8 @@ export interface ModuleReads {
     readonly seen: readonly ModuleSeenRecord[];
     /** The page of the last list read, where one shows exactly that list. */
     readonly list: string | null;
+    /** The list the person asked for and was shown (7.3), if this turn showed one. */
+    readonly shown?: ModuleShownList;
     /** The pages where the figures this turn read can be seen (6.4e), each once. */
     readonly views: readonly ModuleAnswerView[];
 }
@@ -32,6 +34,8 @@ export interface AnswerRecords {
     readonly items: readonly ModuleAnswerRecord[];
     /** A path after `/t/<slug>`: the module's page with the filters of the list this turn read. */
     readonly list?: string;
+    /** The list the person asked for (7.3), which the module's card draws. `list` is then its page, for a sheet that does not know the card. */
+    readonly shown?: ModuleShownList;
     /** Where the figures this turn read can be seen. None from a server that does not know them. */
     readonly views?: readonly ModuleAnswerView[];
 }
@@ -84,8 +88,9 @@ export function recordsNamedIn(answer: string, reads: readonly ModuleReads[]): A
     return reads
         .map((read) => {
             // A link says what kind of page it opens. Of two alike nothing here tells which is which, so neither is one.
-            const views = read.views.filter((v) => v.path !== read.list && read.views.filter((other) => other.key === v.key).length === 1);
-            return { module: read.module, items: items.get(read)!, ...(read.list === null ? {} : { list: read.list }), ...(views.length === 0 ? {} : { views }) };
+            const list = read.shown?.path ?? read.list;
+            const views = read.views.filter((v) => v.path !== list && read.views.filter((other) => other.key === v.key).length === 1);
+            return { module: read.module, items: items.get(read)!, ...(list === null ? {} : { list }), ...(read.shown === undefined ? {} : { shown: read.shown }), ...(views.length === 0 ? {} : { views }) };
         })
         .filter((r) => r.items.length > 0 || r.list !== undefined || r.views !== undefined);
 }
