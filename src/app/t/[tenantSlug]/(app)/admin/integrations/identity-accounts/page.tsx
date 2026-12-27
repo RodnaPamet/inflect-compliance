@@ -39,6 +39,8 @@ import { Modal } from '@/components/ui/modal';
 import { FormField } from '@/components/ui/form-field';
 import { Textarea } from '@/components/ui/textarea';
 import { useToastWithUndo } from '@/components/ui/hooks';
+import { takeBackRemoval } from '@/components/ui/hooks/use-toast-with-undo';
+import { useWithoutHeld } from '@/lib/hooks/pending-removals';
 import { FilterProvider, useFilterContext, useFilters } from '@/components/ui/filter';
 import { FilterToolbar } from '@/components/filters/FilterToolbar';
 import { buildIdentityAccountFilters, IDENTITY_ACCOUNT_FILTER_KEYS } from './filter-defs';
@@ -132,6 +134,9 @@ function known<T extends string>(list: readonly T[], value: string | null): valu
     return value !== null && (list as readonly string[]).includes(value);
 }
 
+/** What the undo toast of a release is about, for a person who protects the account again meanwhile. */
+const releaseOf = (accountId: string) => `identity-account-release:${accountId}`;
+
 export default function IdentityAccountsPage() {
     // The toolbar's state IS this page's server query — see the docblock at the
     // top of the file — so it has to live above the component that fetches.
@@ -150,7 +155,9 @@ function IdentityAccountsContent() {
     const tenantHref = useTenantHref();
     const triggerUndoToast = useToastWithUndo();
     const { state, search, hasActive } = useFilters();
-    const [rows, setRows] = useState<AccountRow[]>([]);
+    const listUrl = apiUrl('/admin/integrations/identity-accounts');
+    const [read, setRead] = useState<AccountRow[]>([]);
+    const rows = useWithoutHeld(listUrl, read);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(false);
     // The account awaiting a reason. Protecting REQUIRES one — the usecase
@@ -268,7 +275,7 @@ function IdentityAccountsContent() {
             if (!res.ok) { setError(true); return; }
             const body = await res.json();
             if (seq !== requestSeq.current) return;
-            setRows(body.accounts ?? []);
+            setRead(body.accounts ?? []);
         } catch {
             if (seq !== requestSeq.current) return;
             setError(true);
@@ -284,6 +291,8 @@ function IdentityAccountsContent() {
     const setProtection = useCallback(async (account: AccountRow, isProtected: boolean, why: string | null) => {
         setSaving(true);
         setSaveError(null);
+        // Protected again while its release still waits: the release is called off, or it would be sent after this.
+        takeBackRemoval(releaseOf(account.id));
         try {
             const res = await fetch(apiUrl(`/admin/identity-account-protection/${account.id}`), {
                 method: 'PATCH',
@@ -319,18 +328,15 @@ function IdentityAccountsContent() {
     // not a confirm dialog: the commit is DEFERRED, so Undo inside the window
     // means the PATCH never fires at all and no audit row is ever written.
     const releaseProtection = (account: AccountRow) => {
-        // 1. Snapshot the operator's visible state.
-        const previous = rows;
         setReleaseError(null);
-        // 2. Optimistic release — the row reads unprotected immediately. The
+        // 1. The row reads unprotected for as long as the toast is open. The
         //    toast IS the pending indicator; no row-level spinner.
-        setRows((rs) =>
-            rs.map((r) =>
-                r.id === account.id ? { ...r, isProtected: false, protectionReason: null } : r,
-            ),
-        );
-        // 3. Trigger the toast — this is what schedules the real PATCH.
+        const released = (rs: AccountRow[]) =>
+            rs.map((r) => (r.id === account.id ? { ...r, isProtected: false, protectionReason: null } : r));
+        // 2. Trigger the toast — this is what schedules the real PATCH.
         triggerUndoToast({
+            subject: releaseOf(account.id),
+            removedFrom: [{ key: listUrl, without: released }],
             message: t('identityAccounts.released'),
             undoMessage: t('identityAccounts.undo'),
             action: async () => {
@@ -343,19 +349,16 @@ function IdentityAccountsContent() {
                     body: JSON.stringify({ isProtected: false, reason: null }),
                 });
                 if (!res.ok) throw new Error(await refusal(res, t('identityAccounts.releaseError')));
+                setRead(released);
                 // Refetch for the same reason the protect path does: the server
                 // owns protectedAt and protectedByUserId.
                 await load();
             },
-            // Undo and commit-failure restore the same snapshot — "the row came
-            // back" must look identical either way.
-            undoAction: () => setRows(previous),
-            onError: (err) => {
-                setRows(previous);
+            // After Undo and after a refusal alike the row shows what was last read.
+            onError: (err) =>
                 setReleaseError(
                     err instanceof Error && err.message ? err.message : t('identityAccounts.releaseError'),
-                );
-            },
+                ),
         });
     };
 
