@@ -595,6 +595,15 @@ describe('what the auditor sees first', () => {
         expect(await reasonOf(previewImport(ctxOf(A), { itemId: await sent(A, file), fromDatasetId: id }))).toBe('Client data not found');
     });
 
+    it('says that the file is gone when the store has lost it, and passes over a mapping it cannot read', async () => {
+        const itemId = await sent(A, file);
+        await prisma.auditDatasetMapping.create({ data: { tenantId: A, datasetKind: 'SALES_LINES', headerKey: 'x', headers: [], readingJson: { old: true }, mappingJson: {}, savedByUserId: person, usedAt: new Date() } });
+        expect(await reasonOf(previewImport(ctxOf(A), { itemId }))).toBe('RESOLVED');
+        stored.delete([...stored.keys()].at(-1)!);
+        expect(await reasonOf(previewImport(ctxOf(A), { itemId }))).toBe('SOURCE_FILE_GONE');
+        expect(await reasonOf(startImport(ctxOf(A), stated(itemId, SALES_HEADERS)))).toBe('SOURCE_FILE_GONE');
+    });
+
     it('lists the client’s files on accepted requests, with what was made of each', async () => {
         const made = await imported(A, csv(SALES_HEADERS, ['Z', '14.03.2025', '1', '1']));
         const waiting = await sent(A, 'x;y');

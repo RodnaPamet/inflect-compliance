@@ -1,0 +1,83 @@
+# 2026-12-27 — Importing a client's file (Infleqt Audit 6b, the engine)
+
+**Issue:** part of Phase 6 of `docs/infleqt-audit-roadmap.md`. The pages are a
+change of their own; this one holds everything they call.
+
+## Design
+
+```
+GET  sources    the client's files on accepted requests
+POST preview    the first lines, and how the file is probably to be read
+POST datasets   what the auditor stated ─▶ QUEUED, and a job
+                                            │
+   audit-dataset-import ── the turn ────────┤  another at work: back to the queue
+                          asked again ──────┤  person, edition, audit, request, file
+                          the loader (6a) ◀─┘  reads the file twice, by its hash
+                              │
+                 COMPLETE (the mapping is remembered) · REFUSED (the list) · FAILED (a code)
+```
+
+**A declaration says how a file is read** (`reading.ts`): the column of each
+field, how decimals, days and movements are written, the first and last data line,
+and whether lines of another period are left out. `read-line.ts` applies it to one
+row, and is pure, so a page shows its sample through the same code as the job.
+`declarationProblem` is what the start asks before it stores one.
+
+**One import runs at a time in the whole deployment.** The turn is a lease on the
+dataset's own row, taken under an advisory lock (`audit-dataset-turn.ts`). A job
+that finds somebody at work writes down when it asks again and goes back to the
+queue. That is not a failed attempt and is counted nowhere. A lease that lapsed is
+a run that died, and is; so is a run that ended in an error. A stored batch starts
+the count again, and the tenth in a row ends the import by name.
+
+**The job trusts nothing of the start.** It resolves the person again and asks for
+the edition, the audit, the request and the stored file, then holds every pass to
+the SHA-256 recorded when the client sent the file.
+
+**The sweep** (every ten minutes) asks again for an import that is silent with
+nobody at work on it, and clears what ended ones left. It ends nothing.
+
+## Files
+
+| File | Role |
+| --- | --- |
+| `src/lib/audit-datasets/{reading,read-line,currencies}.ts` | What the auditor states, and one row read by it |
+| `src/lib/audit-datasets/{header-suggestions,sample-reading}.ts` | What is proposed: the columns from their headers, the rest from the first lines |
+| `src/app-layer/services/audit-dataset-file.ts` | A stored file as the loader's source, and which files may be imported |
+| `src/app-layer/services/audit-dataset-preview.ts` | The first lines, in the web app |
+| `src/app-layer/services/audit-dataset-{turn,run,sweep}.ts`, `jobs/audit-dataset-import.ts` | Whose turn, one run, what is lost |
+| `src/app-layer/usecases/audit-dataset-import.ts`, `schemas/audit-dataset.schemas.ts` | Sources, preview, start, refusals, their export |
+| `src/lib/tabular/{csv,csv-text}.ts` | The line of a damaged character when a shape was given |
+
+## Decisions
+
+- **The start does not open a workbook.** It reads the first 4 MB of a CSV file for
+  its byte-order mark and its `sep=` line. A sheet or header that is not there is
+  the job's to refuse (`TABULAR_SHEET_NOT_FOUND`, `HEADER_CHANGED`), so a start
+  never waits for somebody else's preview.
+- **A refusal of the whole file lists no lines.** The check stopped before its end,
+  so its list would look complete and not be. Its line is kept beside the code
+  (`TABULAR_ENCODING_MISMATCH:48211`), and the views give the two apart.
+- **The list is of reasons, up to 10,000, and never half a line.** Its count of
+  refused lines is exact; the page and the file say how many of them are listed.
+- **A type column says how what goes out is written.** The design had OUT always
+  turned round. Some systems write it negative already, and turning that would
+  make every issue a receipt, so it is stated and proposed from the sample.
+- **A first data line, beside the last.** A units line under the header would
+  otherwise stop every such file.
+- **A movement type nobody named is refused also on the day before the period**,
+  where only an opening balance may stand. Leaving it out would hide one.
+- **`VALUES_MISSING` is said only where the file has a column for the value.** Most
+  sales files have no cost, and that is an absent column, not a missing value.
+- **A saved mapping keeps no line numbers.** The next file has other lines; its
+  headers, number style, day format and movement types are what it shares.
+- **Refusing a bad file is a job that worked.** Only `FAILED` is an error of the
+  job, so a client's file raises no operator alert.
+
+## What the pages and 6c take from here
+
+Progress, cancelling, the bell, the pace, the quiet hours, stopping on SIGTERM
+and the disk and workspace limits are 6c. Until then a file has at most 100,000
+rows. The words for the file's own codes, the warnings and the declaration's
+problems belong to the pages; `auditDatasets.refusals` holds those of a refused
+row, which the export needs.

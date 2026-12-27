@@ -130,17 +130,17 @@ function proposeFlow(reading: ProposedReading, mapping: DatasetMapping, rows: re
     }
     if (mapping.quantityIn && mapping.quantityOut) {
         reading.flow = { by: 'COLUMNS' };
-    } else if (mapping.movementType) {
+    } else if (mapping.movementType && earlier?.by !== 'SIGN') {
         const flowOf = new Map(reading.movementTypes.map(({ type, flow }) => [typeKey(type), flow]));
         const out = rows.filter((row) => flowOf.get(typeKey(row.cells[mapping.movementType!.column - 1] ?? '')) === 'OUT').map((row) => number(row, 'quantity'));
-        const negative = out.length > 0 && out.every((sign) => sign !== null && sign <= 0) && out.includes(-1);
+        const shown = out.includes(-1) && !out.includes(1) ? 'NEGATIVE' : out.includes(1) ? 'POSITIVE' : null;
         const known = reading.movementTypes.flatMap(({ type, flow }) => (flow ? [{ type, flow }] : []));
         // A type of the last file that this sample does not show may still come further on.
         const further = earlier?.by === 'TYPE' ? earlier.types.filter(({ type }) => !flowOf.has(typeKey(type))) : [];
-        reading.flow = { by: 'TYPE', types: [...known, ...further].slice(0, MOVEMENT_TYPES_MAX), outWritten: negative ? 'NEGATIVE' : 'POSITIVE' };
+        reading.flow = { by: 'TYPE', types: [...known, ...further].slice(0, MOVEMENT_TYPES_MAX), outWritten: shown ?? (earlier?.by === 'TYPE' ? earlier.outWritten : 'POSITIVE') };
     } else {
         const amounts = rows.filter((row) => number(row, 'quantity') === -1).map((row) => number(row, 'amount'));
-        const positive = amounts.includes(1) && !amounts.includes(-1);
-        reading.flow = { by: 'SIGN', amounts: positive ? 'POSITIVE' : 'SIGNED' };
+        const shown = amounts.includes(-1) ? 'SIGNED' : amounts.includes(1) ? 'POSITIVE' : null;
+        reading.flow = { by: 'SIGN', amounts: shown ?? (earlier?.by === 'SIGN' ? earlier.amounts : 'SIGNED') };
     }
 }

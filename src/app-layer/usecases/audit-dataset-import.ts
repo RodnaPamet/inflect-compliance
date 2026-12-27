@@ -26,12 +26,12 @@ import { DATASET_KINDS, isDatasetKind, type DatasetKind } from '@/lib/audit-data
 import { DATASET_IMPORTS_AT_ONCE, DATASET_LINES_PAGE, DATASET_REFUSALS_LISTED, DATASET_SOURCES_SHOWN, DATASETS_PER_AUDIT, PREVIEW_LINES, REFUSED_TYPES_SHOWN } from '@/lib/audit-datasets/limits';
 import { declarationProblem, hasMoney, presentColumnsOf, type DatasetDeclaration, type DatasetMapping } from '@/lib/audit-datasets/reading';
 import { splitLine, type RowRefusalCode } from '@/lib/audit-datasets/refusals';
-import { columnFacts, proposeReading, type ColumnFacts, type EarlierReading, type ProposedReading } from '@/lib/audit-datasets/sample-reading';
+import { columnFacts, proposeReading, type ColumnFacts, type ProposedReading } from '@/lib/audit-datasets/sample-reading';
 import { assertCanImportDatasets } from '../policies/audit-dataset.policies';
 import { AuditDatasetRepository, type SavedMapping, type StoredRefusal, type ViewedDataset } from '../repositories/AuditDatasetRepository';
 import { AuditRepository } from '../repositories/AuditRepository';
 import { SavedReadingSchema, StoredMappingSchema, StoredReadingSchema, type AuditDatasetPreviewInput, type AuditDatasetStartInput } from '../schemas/audit-dataset.schemas';
-import { importableFile, listClientFiles, readClientItem, type StoredClientFile } from '../services/audit-dataset-file';
+import { importableFile, isFileGone, listClientFiles, readClientItem, type StoredClientFile } from '../services/audit-dataset-file';
 import { csvShapeOf, previewFile, type PreviewedFile } from '../services/audit-dataset-preview';
 import { headerKeyOf } from '../services/audit-dataset-run';
 import { askToImport } from '../services/audit-dataset-sweep';
@@ -86,15 +86,18 @@ function fileToImport(ctx: RequestContext, item: Awaited<ReturnType<typeof readC
         case 'REQUEST_NOT_ACCEPTED':
             throw new ConflictError('This file is on a request that is not accepted. Accept the request first.', { reason: 'REQUEST_NOT_ACCEPTED' });
         case 'SOURCE_FILE_GONE':
-            throw new ConflictError('This file is no longer stored, so it cannot be imported.', { reason: 'SOURCE_FILE_GONE' });
+            throw fileGone();
     }
 }
+
+const fileGone = () => new ConflictError('This file is no longer stored, so it cannot be imported.', { reason: 'SOURCE_FILE_GONE' });
 
 /** What the reader says of a file, as this request's refusal: `reason` is its code, which the page words. */
 async function readable<T>(work: Promise<T>): Promise<T> {
     try {
         return await work;
     } catch (err) {
+        if (isFileGone(err)) throw fileGone();
         if (!(err instanceof TabularRefusal)) throw err;
         const { code, detail } = err;
         throw badRequest('This file cannot be read as a table.', { reason: code, line: detail.line ?? null, limit: detail.limit ?? null });
@@ -163,22 +166,25 @@ export async function previewImport(ctx: RequestContext, input: AuditDatasetPrev
 }
 
 function suggestionFor(kind: DatasetKind, { headers, rows }: PreviewedFile, columns: readonly ColumnFacts[], saved: readonly SavedMapping[]): DatasetSuggestion {
-    const ofKind = saved.filter(({ datasetKind }) => datasetKind === kind);
+    // One an earlier release wrote in another form is as good as none.
+    const ofKind = saved.flatMap(({ datasetKind, mappingJson, readingJson, ...rest }) => {
+        const [mapping, reading] = [StoredMappingSchema.safeParse(mappingJson), SavedReadingSchema.safeParse(readingJson)];
+        return datasetKind === kind && mapping.success && reading.success ? [{ ...rest, mapping: mapping.data, reading: reading.data }] : [];
+    });
     const key = headerKeyOf(headers);
     const same = ofKind.find(({ headerKey }) => headerKey === key);
     const last = same ?? ofKind[0];
-    const carried = last ? carryOver(StoredMappingSchema.parse(last.mappingJson), headers) : {};
+    const carried = last ? carryOver(last.mapping, headers) : {};
     const known = Object.keys(carried).length > 0;
     // The same headers were mapped by a person, and worked: nothing is added to that.
     const mapping = same && known ? carried : fillIn(carried, withoutOtherFlow(carried, suggestMapping(kind, headers)));
     const hints = moneyHints(mapping);
-    const reading: EarlierReading = last ? SavedReadingSchema.parse(last.readingJson) : null;
     const money = hasMoney(presentColumnsOf(kind, mapping));
     return {
         datasetKind: kind,
         from: !known ? 'HEADER_NAMES' : same ? 'SAME_HEADERS' : 'LATEST',
         mapping,
-        reading: proposeReading(kind, mapping, rows, columns, reading),
+        reading: proposeReading(kind, mapping, rows, columns, last?.reading ?? null),
         currency: money ? (hints.currency ?? last?.currency ?? null) : null,
         vatBasis: kind === 'SALES_LINES' || kind === 'PRICE_LIST' ? (hints.vatBasis ?? (last?.vatBasis as DatasetSuggestion['vatBasis'] | undefined) ?? null) : null,
     };

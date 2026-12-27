@@ -11,7 +11,7 @@ import { createHash } from 'node:crypto';
 import type { Prisma } from '@prisma/client';
 import { runInTenantContext } from '@/lib/db-context';
 import { failureCode } from '@/lib/errors/failure-code';
-import { internal } from '@/lib/errors/types';
+import { AppError, internal } from '@/lib/errors/types';
 import { readTenantEdition } from '@/lib/edition/tenant-edition';
 import { headerKeyText } from '@/lib/audit-datasets/header-suggestions';
 import { isDatasetKind, type DatasetKind } from '@/lib/audit-datasets/kinds';
@@ -36,7 +36,21 @@ export type DatasetRunOutcome =
     /** It ended, or was cancelled, before this run came. */
     | { status: 'NOT_WAITING' };
 
-export async function runDatasetImport({ tenantId, datasetId }: { tenantId: string; datasetId: string }): Promise<DatasetRunOutcome> {
+interface Asked {
+    tenantId: string;
+    datasetId: string;
+}
+
+export async function runDatasetImport(asked: Asked): Promise<DatasetRunOutcome> {
+    try {
+        return await runInTurn(asked);
+    } catch (err) {
+        // A code and nothing else: a database's own words quote the client's line.
+        throw err instanceof AppError ? err : internal(`A dataset import stopped (${failureCode(err)}).`);
+    }
+}
+
+async function runInTurn({ tenantId, datasetId }: Asked): Promise<DatasetRunOutcome> {
     const turn = await takeDatasetTurn({ id: datasetId, tenantId });
     if (!turn) return { status: 'NOT_WAITING' };
     if ('waitMs' in turn) return { status: 'WAITING', waitMs: turn.waitMs };
@@ -46,8 +60,7 @@ export async function runDatasetImport({ tenantId, datasetId }: { tenantId: stri
     } catch (err) {
         const stopped = await runInTenantContext(system, (db) => AuditDatasetRepository.countStop(db, system, datasetId, turn.holder));
         if (stopped && stopped.restarts >= DATASET_RESTARTS_MAX) return await end(system, datasetId, turn, 'UNEXPECTED');
-        // A code and nothing else: a database's own words quote the client's line.
-        throw internal(`A dataset import stopped (${failureCode(err)}).`);
+        throw err;
     } finally {
         await runInTenantContext(system, (db) => AuditDatasetRepository.releaseLease(db, system, datasetId, turn.holder));
     }

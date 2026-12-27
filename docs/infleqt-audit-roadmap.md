@@ -656,7 +656,7 @@ Decisions 97 to 99. The screens first, then the features, then the hardening.
 | Sub | What |
 | --- | --- |
 | 6a | The dataset model: a dated, hashed snapshot per audit of a known kind (stock list, stock movements, sales lines, purchase costs, price list). Built: the tables, the loader that takes canonical rows, and the routes that list, open, read and delete a dataset. No screen and no file reading yet (`docs/implementation-notes/2026-12-26-audit-datasets.md`). |
-| 6b | Import from a file linked to a request: CSV and Excel, a column-mapping screen with saved mappings per client, validation with a row-by-row refusal report. |
+| 6b | Import from a file linked to a request: CSV and Excel, a column-mapping screen with saved mappings per client, validation with a row-by-row refusal report. Built so far: the engine and its routes, up to 100,000 rows (`docs/implementation-notes/2026-12-27-audit-dataset-import.md`). The pages follow. |
 | 6c | Background import for millions of rows, with progress, a hard row limit and a clean refusal above it. |
 | 6d | Summary tables per snapshot, filled by a job, that the later analyses read. |
 | 6H | Hardening: malformed, huge, duplicate and hostile files; an interrupted import leaves no partial snapshot; a re-import gives the same hash; import time, memory and the effect on Inflect Compliance's response times measured at three million rows inside the worker's existing limits on the shared VM. If it does not fit, stop and put the options to the owner. |

@@ -95,6 +95,15 @@ describe('the way it is written', () => {
         expect(again.flow).toEqual({ by: 'TYPE', outWritten: 'POSITIVE', types: [{ type: 'Ревизия', flow: 'IN' }, { type: 'Брак', flow: 'OUT' }] });
     });
 
+    it('keeps what the last file settled where this one’s first lines do not show it', () => {
+        const last = (flow: NonNullable<EarlierReading>['flow']) => ({ decimalStyle: null, dayFormat: null, flow });
+        const lines = [['A', '14.03.2025', '5', '10', 'Доставка']];
+        expect(read('STOCK_MOVEMENTS', lines, last({ by: 'SIGN', amounts: 'POSITIVE' })).flow).toEqual({ by: 'SIGN', amounts: 'POSITIVE' });
+        expect(read('STOCK_MOVEMENTS', lines, last({ by: 'TYPE', types: [], outWritten: 'NEGATIVE' })).flow).toMatchObject({ outWritten: 'NEGATIVE' });
+        const shows = [['A', '14.03.2025', '5', '10', 'Продажба']];
+        expect(read('STOCK_MOVEMENTS', shows, last({ by: 'TYPE', types: [], outWritten: 'NEGATIVE' })).flow).toMatchObject({ outWritten: 'POSITIVE' });
+    });
+
     it('shows three values of a column and counts its blanks', () => {
         const { facts } = read('SALES_LINES', [['A', '14.03.2025', '1', ''], ['A', '14.03.2025', '2', ''], ['B', '14.03.2025', '3', '7'], ['C', '14.03.2025', '4', '8'], ['D', '14.03.2025', '5', '9']]);
         expect(facts[0]).toMatchObject({ samples: ['A', 'B', 'C'], filled: 5, blank: 0 });
