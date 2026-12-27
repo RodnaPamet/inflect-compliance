@@ -5,9 +5,9 @@ chunks, in Postgres with pgvector, and serves similarity search to agents and
 the assistant through one read tool, `search_knowledge`. It indexes five
 sources (`KNOWLEDGE_SOURCE_MODELS`, `src/app-layer/services/knowledge-sources.ts`):
 the text of **approved policy versions**, **evidence files**, **controls**,
-**saved questionnaire answers** and the **notes** of the workspace's vault. A source is searched only once an evaluation
-has measured it, which today is policies and evidence files. The phased design, and what
-comes after it, is in `docs/ai-architecture/weaviate.md` and
+**saved questionnaire answers** and the **notes** of the workspace's vault. A
+source is searched only once an evaluation has measured it, which today is all
+five. The phased design, and what comes after it, is in `docs/ai-architecture/weaviate.md` and
 `docs/ai-architecture/nemotron-retriever.md`; this page describes what is
 built.
 
@@ -119,10 +119,11 @@ workspace has one such job at a time.
   folder and name, and a note can be one line. So somebody with a copy of the
   database and no key can test a guess of both together. The digests on
   `KnowledgeNote` are keyed and allow no such test.
-- **No search returns a note today.** No committed record measured notes, and
-  starting an import is refused while that is so. The weekly evaluation asks
-  about notes ([ragas.md](ai-architecture/ragas.md), "Controls, saved answers
-  and notes in the evaluation").
+- **Search returns notes because a committed record measured them**
+  ([ragas.md](ai-architecture/ragas.md), "Controls, saved answers and notes in
+  the evaluation"). When the
+  retriever changes and no record covers it, search returns none and starting an
+  import is refused, until one does.
 
 ### A module's sources
 
@@ -328,7 +329,11 @@ nightly reads. The newest record decides, passing or not. The committed records
 vouch for the production revision, so on a deployment with both switches on and
 that revision the tool is `MOUNTED`. A record also says which sources its corpus
 held, and the gate opens a source only when the record measured it
-(`measuredSources`): controls, saved questionnaire answers and notes are
-indexed, and no search returns them while no record measured them. Each of the
-three also needs its own reading met (`readSourceFloors`); missing it leaves
-that source closed and closes nothing else.
+(`measuredSources`). Controls, saved questionnaire answers and notes also need
+a reading of their own met (`readSourceFloors`); missing it leaves that source
+closed and closes nothing else.
+
+**Who finds what** (`KNOWLEDGE_SOURCE_READ_POLICY`): a policy's passages, whoever
+may read policies; a control's and a saved answer's, whoever may read controls,
+so Readers and Auditors too; an evidence file's and a note's, only the write tier
+with the evidence view and download grants.
