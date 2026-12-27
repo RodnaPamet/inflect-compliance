@@ -563,6 +563,9 @@
         "docs/runbooks/failed-migration-recovery.md": {
             "class": "authoritative"
         },
+        "docs/runbooks/files-bucket.md": {
+            "class": "authoritative"
+        },
         "docs/runbooks/google-calendar-oauth-verification.md": {
             "class": "authoritative"
         },

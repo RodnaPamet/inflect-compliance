@@ -226,4 +226,12 @@ await build({
     outfile: 'dist/seal-prefixed-text.mjs',
 });
 
-console.log('✓ built dist/seal-prefixed-text.mjs + dist/knowledge-backfill.mjs + dist/dsar-erase.mjs + dist/worker.mjs + dist/scheduler.mjs + dist/a2a-grpc.mjs + dist/a2a-grpc-healthcheck.mjs + dist/collab.mjs + dist/seed-self-assessments.mjs + dist/seed-policy-templates.mjs + dist/seed-risk-templates.mjs + dist/seed-vendor-questionnaires.mjs + dist/seed-control-template-tasks.mjs + dist/seed-framework-catalogs.mjs + dist/sync-framework-libraries.mjs + dist/backfill-task-checklists.mjs + dist/decrypt-legacy-dsr-fields.mjs + dist/catalog-check.mjs');
+// The files bucket's check. Run by the `VM check` action `file-store`, in a
+// one-off container of the `worker` service (`deploy/vm-check/remote.sh`).
+await build({
+    ...common,
+    entryPoints: ['scripts/file-store-probe-main.ts'],
+    outfile: 'dist/file-store-probe.mjs',
+});
+
+console.log('✓ built dist/file-store-probe.mjs + dist/seal-prefixed-text.mjs + dist/knowledge-backfill.mjs + dist/dsar-erase.mjs + dist/worker.mjs + dist/scheduler.mjs + dist/a2a-grpc.mjs + dist/a2a-grpc-healthcheck.mjs + dist/collab.mjs + dist/seed-self-assessments.mjs + dist/seed-policy-templates.mjs + dist/seed-risk-templates.mjs + dist/seed-vendor-questionnaires.mjs + dist/seed-control-template-tasks.mjs + dist/seed-framework-catalogs.mjs + dist/sync-framework-libraries.mjs + dist/backfill-task-checklists.mjs + dist/decrypt-legacy-dsr-fields.mjs + dist/catalog-check.mjs');
