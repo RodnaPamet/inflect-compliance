@@ -24,9 +24,12 @@ export function importHref(tenantSlug: string, itemId: string, from?: string): s
 }
 export const chooseHref = (tenantSlug: string, auditId: string) => `/t/${tenantSlug}/audits/datasets/new?audit=${encodeURIComponent(auditId)}`;
 
-/** How often a page asks again while an import runs. */
-export const POLL_MS = 3_000;
-export const pollWhileRunning = (data?: { status: string }) => (data && isRunningDataset(data.status) ? POLL_MS : 0);
+/**
+ * How often a page asks again: while one of these imports runs, and not after.
+ * Hand SWR an inline arrow around it: SWR reads the interval when the page
+ * opens, before there is data, and again only for another function.
+ */
+export const pollWhileRunning = (datasets: readonly { status: string }[]) => (datasets.some(({ status }) => isRunningDataset(status)) ? 3_000 : 0);
 
 const VARIANT: Record<DatasetStatus, StatusBadgeVariant> = {
     QUEUED: 'neutral',

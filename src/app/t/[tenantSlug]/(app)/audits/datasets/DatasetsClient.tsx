@@ -19,7 +19,6 @@ import { TableTitleCell } from '@/components/ui/table-title-cell';
 import { createColumns } from '@/components/ui/table';
 import { Database, Upload } from 'lucide-react';
 import type { DatasetView } from '@/app-layer/usecases/audit-datasets';
-import { isRunningDataset } from '@/lib/audit-datasets/statuses';
 import { isAuditReadOnly } from '@/lib/audit-lifecycle';
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
 import { extractMutationError } from '@/lib/mutations';
@@ -28,14 +27,12 @@ import { cn } from '@inflect/ui/lib/cn';
 import { formatDate } from '@inflect/ui/lib/format-date';
 
 import { AuditPicker, useAuditChoice } from './_components/AuditPicker';
-import { DATASETS_ENDPOINT, POLL_MS, chooseHref, datasetHref, datasetsHref, statusVariant, useDatasetWords } from './_components/dataset-ui';
+import { DATASETS_ENDPOINT, chooseHref, datasetHref, datasetsHref, pollWhileRunning, statusVariant, useDatasetWords } from './_components/dataset-ui';
 
 interface DatasetPage {
     datasets: DatasetView[];
     nextCursor: string | null;
 }
-
-const pollList = (page?: DatasetPage) => (page?.datasets.some(({ status }) => isRunningDataset(status)) ? POLL_MS : 0);
 
 export function DatasetsClient({ tenantSlug, mayImport, initialAuditId }: { tenantSlug: string; mayImport: boolean; initialAuditId?: string }) {
     const words = useDatasetWords();
@@ -45,7 +42,10 @@ export function DatasetsClient({ tenantSlug, mayImport, initialAuditId }: { tena
 
     const { audits, auditId, audit, error: auditsError, choose } = useAuditChoice(initialAuditId, (id) => datasetsHref(tenantSlug, id));
 
-    const query = useTenantSWR<DatasetPage>(auditId ? `${DATASETS_ENDPOINT}?auditId=${encodeURIComponent(auditId)}` : null, { refreshInterval: pollList, dedupingInterval: 0 });
+    const query = useTenantSWR<DatasetPage>(auditId ? `${DATASETS_ENDPOINT}?auditId=${encodeURIComponent(auditId)}` : null, {
+        refreshInterval: (latest) => pollWhileRunning(latest?.datasets ?? []),
+        dedupingInterval: 0,
+    });
     const [cursors, setCursors] = useState<{ auditId: string; cursor: string } | null>(null);
     const older = useTenantSWR<DatasetPage>(
         cursors && cursors.auditId === auditId ? `${DATASETS_ENDPOINT}?auditId=${encodeURIComponent(auditId)}&cursor=${encodeURIComponent(cursors.cursor)}` : null,

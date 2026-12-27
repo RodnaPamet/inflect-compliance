@@ -41,7 +41,7 @@ export function DatasetDetailClient({ tenantSlug, datasetId }: { tenantSlug: str
     const push = useGuardedPush();
     const toast = useToast();
     const [asking, setAsking] = useState(false);
-    const { data: dataset, error, isLoading, mutate } = useTenantSWR<DatasetDetailView>(datasetPath(datasetId), { refreshInterval: pollWhileRunning, dedupingInterval: 0 });
+    const { data: dataset, error, isLoading, mutate } = useTenantSWR<DatasetDetailView>(datasetPath(datasetId), { refreshInterval: (latest) => pollWhileRunning(latest ? [latest] : []), dedupingInterval: 0 });
 
     const complete = dataset?.status === 'COMPLETE';
     const retry = dataset?.can.import && ['REFUSED', 'FAILED', 'CANCELLED'].includes(dataset.status);
