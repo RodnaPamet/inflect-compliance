@@ -71,6 +71,7 @@ import { TASK_SEVERITY_VARIANT } from '@/app-layer/domain/entity-status-mapping'
 import { taskStatusVariant, TASK_STATUS_BADGE } from '@/lib/task-status-badge';
 import { Heading } from '@/components/ui/typography';
 import { PageBreadcrumbs } from '@/components/layout/PageBreadcrumbs';
+import { ModuleClosedNotice } from '@/components/modules/ModuleClosedNotice';
 import { useCreateQueryParam } from '@inflect/ui/components/ui/hooks/use-create-query-param';
 import { useSsrFallback } from '@inflect/ui/components/ui/hooks/use-ssr-fallback';
 import { apiErrorMessage } from '@/lib/api-error';
@@ -239,6 +240,8 @@ export function TasksClient(props: TasksClientProps) {
     });
     return (
         <FilterProvider value={filterCtx}>
+            {/* A workspace with no dashboard has its home here (`explicitPolicyHome`). */}
+            <ModuleClosedNotice />
             <TasksPageInner {...props} />
         </FilterProvider>
     );
