@@ -3436,7 +3436,7 @@
   "This document no longer renders as it was issued.": "Документът вече не се визуализира така, както е издаден.",
   "This does not show that nothing was sent.": "Това не доказва, че нищо не е изпратено.",
   "This download link has expired. Download the file again.": "Връзката за изтегляне е изтекла. Изтеглете файла отново.",
-  "This draft is not open yet: no AI model has passed its evaluation.": "Тази чернова още не е достъпна: никой модел не е преминал проверката ѝ.",
+  "This draft is not open: the AI model used here has not passed its evaluation.": "Тази чернова не е достъпна: използваният тук модел на ИИ не е издържал проверката ѝ.",
   "This employment has ended and keeps its dates.": "Това трудово правоотношение е прекратено и запазва датите си.",
   "This employment is already restricted.": "Това трудово правоотношение вече е ограничено.",
   "This employment is finished.": "Това трудово правоотношение е приключило.",
