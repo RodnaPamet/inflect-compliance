@@ -218,6 +218,27 @@ describe('a plan somebody pays for', () => {
         await deliver('checkout.session.completed', 'sub_new');
         expect(row).toMatchObject({ stripeSubscriptionId: 'sub_new', plan: 'ENTERPRISE' });
     });
+
+    it('is not taken away by the checkout of an older one, delivered again after that one ended (#6854)', async () => {
+        row = { ...row, stripeSubscriptionId: 'sub_new', plan: 'ENTERPRISE' };
+        const running = { ...row };
+        live = { sub_old: { status: 'canceled', metadata: { plan: 'PRO' }, price: PRICE.PRO } };
+        await deliver('checkout.session.completed', 'sub_old');
+        live = {};
+        await deliver('checkout.session.completed', 'sub_old');
+        expect(row).toEqual(running);
+        expect(writes).not.toHaveBeenCalled();
+    });
+
+    it('is not taken away by one that ended, also when it was checked out while Stripe was asked', async () => {
+        row = { ...row, stripeSubscriptionId: 'sub_old', plan: 'PRO' };
+        stripeMock.subscriptions.retrieve.mockImplementationOnce(async () => {
+            row = { ...row, stripeSubscriptionId: 'sub_new', plan: 'ENTERPRISE' };
+            return { id: 'sub_old', customer: 'cus_1', status: 'canceled', metadata: { plan: 'PRO' } };
+        });
+        await deliver('checkout.session.completed', 'sub_old');
+        expect(row).toMatchObject({ stripeSubscriptionId: 'sub_new', plan: 'ENTERPRISE' });
+    });
 });
 
 /**
