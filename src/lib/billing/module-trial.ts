@@ -22,16 +22,27 @@
  *                   (the offer itself included): a module is tried once, so
  *                   an organization whose CRM trial ended cannot try CRM again
  *                   as part of Inflect Business. An offer sharing no module
- *                   (ERP beside a bought CRM) may still be tried.
+ *                   (ERP beside a bought CRM) may still be tried;
+ *   - HELD_WITHOUT_PLAN  the organization holds a module of the offer in full
+ *                   by its grant alone, as it did before the module was sold
+ *                   (`awaitsSubscription`). A trial would be its first
+ *                   subscription, which from then on decides: it would turn use
+ *                   without an end into 30 days, 7 of grace, and read only.
  *
  * The one writer decides again under the organization's lock (a trial used
  * meanwhile, a payment held on a shared module), and its answer stands.
  */
 import type { GrantedModuleId } from '@/lib/modules/gate';
 import type { BillingMode } from './billing-mode';
-import { OFFER_MODULES, isKnownOffer, isSoldOffer, type ModuleOfferId } from './module-plans';
+import { OFFER_MODULES, awaitsSubscription, isKnownOffer, isSoldOffer, type ModuleOfferId } from './module-plans';
 
-export const MODULE_TRIAL_REFUSALS = ['NOT_OFFERED', 'SELF_HOSTED', 'NOT_GRANTED', 'ALREADY_SUBSCRIBED'] as const;
+export const MODULE_TRIAL_REFUSALS = [
+    'NOT_OFFERED',
+    'SELF_HOSTED',
+    'NOT_GRANTED',
+    'ALREADY_SUBSCRIBED',
+    'HELD_WITHOUT_PLAN',
+] as const;
 export type ModuleTrialRefusal = (typeof MODULE_TRIAL_REFUSALS)[number];
 
 export interface ModuleTrialFacts {
@@ -54,5 +65,6 @@ export function moduleTrialRefusal(f: ModuleTrialFacts): ModuleTrialRefusal | nu
     if (f.subscribedOffers.some((o) => !isKnownOffer(o) || OFFER_MODULES[o].some((m) => modules.includes(m)))) {
         return 'ALREADY_SUBSCRIBED';
     }
+    if (modules.some((m) => awaitsSubscription(m, f.subscribedOffers))) return 'HELD_WITHOUT_PLAN';
     return null;
 }
