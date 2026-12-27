@@ -130,7 +130,7 @@ export function TemplateInstallDock({
 }) {
     return (
         <div
-            className="sticky bottom-0 z-30 -mx-4 border-t border-border-subtle bg-bg-elevated px-4 pb-[calc(0.5rem+env(safe-area-inset-bottom))] pt-2 md:hidden"
+            className="sticky bottom-[var(--uploads-panel-height,0px)] z-30 -mx-4 border-t border-border-subtle bg-bg-elevated px-4 pb-[calc(0.5rem+env(safe-area-inset-bottom))] pt-2 md:hidden"
             role="region"
             aria-label={installLabel}
             data-testid="template-install-dock"
