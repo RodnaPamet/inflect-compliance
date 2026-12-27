@@ -83,7 +83,7 @@ A new route or page is closed to guests by itself. `tests/guards/pm-guest-routes
 
 - **People by name.** Those whom something in their projects names, and never an address or a picture. Whoever gave no name has none.
 - **What is outside their projects** as a number, without a name: a blocker, a parent, a linked item. A status report leaves out the names of other projects.
-- **Nothing of the workspace's own**, which belongs to no project: its pages, saved views, checklists and labels that their projects do not use.
+- **Nothing of the workspace's own**, which belongs to no project: its pages, saved views, checklists and labels that their projects do not use. Another team's status, label or cycle, named by its id, is answered as an id that nobody has; whoever is of the workspace reads every team's and is told whose it is.
 - **No agent's name.** That an agent wrote a comment is said.
 - **Live notices** of their projects alone, and of the kinds they may read.
 
