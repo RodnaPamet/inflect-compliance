@@ -576,7 +576,7 @@ export default function PackDetailPage() {
                     : undefined,
             }),
         );
-    }, [packComplete, packId, packName, celebrate, tRoot]);
+    }, [packComplete, packId, packName, celebrate, tRoot, tx]);
 
     const breadcrumbs = [
         { label: tx('crumb.dashboard'), href: `/t/${tenantSlug}/dashboard` },
