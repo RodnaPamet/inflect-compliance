@@ -157,8 +157,8 @@ test('a client’s file is uploaded, accepted, refused, corrected and imported o
         await test.step('is refused, and is told where and why', async () => {
             expect(await runImport(tenantId, refusedId)).toBe('REFUSED');
             // The page asks again by itself.
-            await expect(on(firm, '#client-data-groups')).toContainText('рекламация', { timeout: 30_000 });
-            await expect(on(firm, '#client-data-refusals')).toContainText('Бележка');
+            await expect(on(firm, '#client-data-groups')).toContainText('Бележка', { timeout: 30_000 });
+            await expect(on(firm, '#client-data-refusals')).toContainText('рекламация');
             const list = await firm.request.get((await on(firm, '#client-data-refusals-download').getAttribute('href'))!);
             expect(list.status()).toBe(200);
             expect((await list.text()).split('рекламация').length - 1).toBe(ROWS - 30);

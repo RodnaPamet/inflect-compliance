@@ -101,8 +101,8 @@ function dataset(over: Partial<DatasetDetailView> = {}): DatasetDetailView {
     } as DatasetDetailView;
 }
 const REFUSALS = {
-    groups: [{ code: 'NOT_A_DATE', columnNo: 2, header: 'Дата', count: 2 }, { code: 'ROW_TOO_SHORT', columnNo: null, header: '', count: 1 }],
-    texts: [{ code: 'NOT_A_DATE', values: [{ text: 'март', count: 2 }] }],
+    groups: [{ code: 'NOT_A_DATE', columnNo: 2, header: 'Дата', count: 2 }, { code: 'ROW_TOO_SHORT', columnNo: null, header: '', count: 1 }, { code: 'MOVEMENT_TYPE_UNKNOWN', columnNo: 3, header: 'Вид', count: 2 }],
+    texts: [{ code: 'MOVEMENT_TYPE_UNKNOWN', values: [{ text: 'Мостри', count: 2 }] }],
     refusals: [{ lineNo: 7, columnNo: 2, header: 'Дата', code: 'NOT_A_DATE', cellText: 'март' }, { lineNo: 9, columnNo: 1, header: 'Код', code: 'NOT_A_DATE', cellText: null }],
     cut: true,
     listedRows: 2,
@@ -205,7 +205,7 @@ describe('one import', () => {
     it('that was refused shows why, row by row, with a download and another try from here', () => {
         expect(draw({ status: 'REFUSED', failureCode: 'HAS_REFUSED_ROWS', refusedRows: 40, rowsTotal: 0 })).toBe(0);
         expect(byId('client-data-why')).not.toBeNull();
-        expect(byId('client-data-groups')?.textContent).toContain('март');
+        expect(byId('client-data-groups')?.textContent).toContain('Мостри');
         expect(within(screen.getByTestId('client-data-refusals')).getByText(words.detail.emptyCell)).toBeTruthy();
         expect(byId('client-data-refusals-cut')).not.toBeNull();
         expect(byId('client-data-refusals-download')?.getAttribute('href')).toBe('/api/t/acme/audits/datasets/d-1/refusals/export');
