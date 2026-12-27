@@ -51,7 +51,7 @@ The page only reports. To act on what it shows:
 - **The connection reads {{ui:admin.sharepoint.connectionState.error}} or {{ui:admin.sharepoint.connectionState.never}}.** On the [{{ui:admin.integrations.title}}](integrations.md) page, click **{{ui:admin.sharepoint.test}}** on the SharePoint card to see why. If the consent has lapsed, disconnect SharePoint and connect it again.
 - **The connection reads {{ui:admin.sharepoint.connectionState.disabled}}.** Switch it back on from the [{{ui:admin.integrations.title}}](integrations.md) page if documents should keep syncing.
 - **Documents are stale.** Their files were deleted or moved in SharePoint. Open each evidence item from the list and replace or retire it.
-- **Documents failed.** Test the connection and check that Inflect may still read the sites they came from under **{{ui:admin.sharepoint.sites}}**. The next sync tries them again.
+- **Documents failed.** Read the reason beside each one. A file over 100 MB is not brought in: make it smaller, or split it, in SharePoint, and the next sync brings in the changed file.
 
 ## Empty and error states
 

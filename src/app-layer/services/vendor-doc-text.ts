@@ -134,6 +134,7 @@ export async function getFileRecordText(ctx: RequestContext, fileId: string): Pr
                 pathKey: true,
                 mimeType: true,
                 storageProvider: true,
+                sizeBytes: true,
                 status: true,
                 scanStatus: true,
             },
@@ -161,6 +162,8 @@ export async function getFileRecordText(ctx: RequestContext, fileId: string): Pr
     // read straight out of the wrong bucket. This is the guard evidence.ts
     // and file.ts already apply before any storage operation.
     assertTenantKey(file.pathKey, ctx.tenantId);
+
+    if (file.sizeBytes > MAX_EXTRACT_BYTES) throw tooLargeToRead();
 
     const provider = getProviderByName((file.storageProvider ?? 'local') as StorageProviderType);
     const isPdf = file.mimeType === 'application/pdf' || file.pathKey.toLowerCase().endsWith('.pdf');

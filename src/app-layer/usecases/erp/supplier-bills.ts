@@ -57,7 +57,7 @@ import { normaliseAccountCode } from '@/lib/erp/ledger';
 import { ERP_VAT_RATES_BP, priceSale } from '@/lib/erp/routing';
 import { addDays } from '@/lib/erp/sales';
 import { hashForLookup } from '@/lib/security/encryption';
-import { buildStatutoryObjectKey, getStorageProvider } from '@/lib/storage';
+import { buildStatutoryObjectKey, getProviderByName, getStorageProvider, type StorageProviderType } from '@/lib/storage';
 import { runWithWrittenFile } from '@/app-layer/services/written-file';
 import { isDownloadAllowed, getBlockedReason } from '@/lib/storage/av-scan';
 import {
@@ -508,7 +508,7 @@ export async function readErpSupplierBillFile(ctx: RequestContext, billId: strin
     const { bill, file } = await runInTenantContext(ctx, async (db) => {
         const b = await readBill(db, ctx, billId);
         const f = await db.fileRecord.findFirst({
-            where: { id: b.fileRecordId, tenantId: ctx.tenantId }, select: { pathKey: true, sha256: true, scanStatus: true },
+            where: { id: b.fileRecordId, tenantId: ctx.tenantId }, select: { pathKey: true, sha256: true, scanStatus: true, storageProvider: true },
         });
         return { bill: b, file: f };
     });
@@ -516,7 +516,8 @@ export async function readErpSupplierBillFile(ctx: RequestContext, billId: strin
         throw new ConflictError('The stored document does not check out.', { reason: 'ERP_BILL_FILE_ALTERED' });
     }
     if (!isDownloadAllowed(file.scanStatus)) throw forbidden(getBlockedReason());
-    const bytes = await readStream(getStorageProvider().readStream(file.pathKey), ERP_BILL_MAX_BYTES);
+    const store = getProviderByName(file.storageProvider as StorageProviderType);
+    const bytes = await readStream(store.readStream(file.pathKey), ERP_BILL_MAX_BYTES);
     if (bytes.length !== bill.sizeBytes || fileSha256(bytes) !== bill.fileSha256) {
         throw new ConflictError('The stored document does not check out.', { reason: 'ERP_BILL_FILE_ALTERED' });
     }

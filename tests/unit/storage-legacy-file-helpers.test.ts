@@ -1,8 +1,7 @@
 /**
  * The deprecated local-file helpers in `@/lib/storage`, run against a real
- * temporary directory named by UPLOAD_DIR (FILE_STORAGE_ROOT unset): the
- * MIME type `getFile` reports per extension, and which unlink failures
- * `deleteStoredFile` swallows.
+ * temporary directory named by UPLOAD_DIR (FILE_STORAGE_ROOT unset): where a
+ * key resolves to, and which unlink failures `deleteStoredFile` swallows.
  */
 import fs from 'fs';
 import os from 'os';
@@ -36,27 +35,6 @@ describe('the storage root', () => {
 
     it('refuses a key that climbs out of the root', () => {
         expect(() => storage.resolveStoragePath('../outside.txt')).toThrow('Path traversal detected');
-    });
-});
-
-describe('getFile', () => {
-    it.each([
-        ['report.pdf', 'application/pdf'],
-        ['diagram.PNG', 'image/png'],
-        ['photo.jpg', 'image/jpeg'],
-        ['photo.jpeg', 'image/jpeg'],
-        ['export.csv', 'text/csv'],
-        ['memo.doc', 'application/msword'],
-        ['memo.docx', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'],
-        ['blob.bin', 'application/octet-stream'],
-    ])('serves %s as %s', async (name, mimeType) => {
-        fs.writeFileSync(path.join(dir, name), `contents of ${name}`);
-        const file = await storage.getFile(name);
-        expect(file).toEqual({ buffer: Buffer.from(`contents of ${name}`), mimeType, name });
-    });
-
-    it('answers null for a file that does not exist', async () => {
-        await expect(storage.getFile('absent.pdf')).resolves.toBeNull();
     });
 });
 

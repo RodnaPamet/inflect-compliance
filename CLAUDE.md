@@ -749,6 +749,17 @@ allowlist (tags, attributes, link schemes) is in
 `src/lib/security/sanitize.ts`; do not widen it without a security
 review.
 
+**A stored file is read from the store its record names**
+(`getProviderByName(record.storageProvider)`), never `getStorageProvider()`,
+which is for new writes. An object of which only the key is kept goes through
+`findObjectByKey` / `deleteObjectByKey` with its owner
+(`tests/guards/stored-objects-read-from-their-own-store.test.ts`, no allowlist).
+Whatever must hold a whole file in memory asks its size first and refuses or
+skips by name one over `MAX_IN_MEMORY_BYTES` (100 MB), never the product's
+upload limit; everything else streams (`servedFileResponse`). The S3 client
+sends `Content-MD5` and no SDK checksum (`WHEN_REQUIRED`): the SDK's default
+signs an empty body's checksum into presigned uploads.
+
 **Uploads are not checked for viruses** (owner decision 188, 2026-12-26). A
 file is blocked only when its stored `scanStatus` is `INFECTED`
 (`isDownloadAllowed`); a new file stays `PENDING`, which means nobody checked

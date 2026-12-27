@@ -55,6 +55,7 @@ import { ArchiveSizeClaimError, inflateEntryBounded, type InflatedEntry } from '
 import { runInTenantContext } from '@/lib/db-context';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 import { isDownloadAllowed } from '@/lib/storage/av-scan';
+import { MAX_IN_MEMORY_BYTES } from '@/lib/storage/in-memory-limit';
 import { getProviderByName } from '@/lib/storage/index';
 import type { StorageProviderType } from '@/lib/storage/types';
 import { logger } from '@/lib/observability/logger';
@@ -67,6 +68,8 @@ export type Nis2ExternalUnpackFailure =
     | 'NOT_COLLECTING'
     | 'ARCHIVE_UNAVAILABLE'
     | 'ARCHIVE_UNREADABLE'
+    /** The stored archive is larger than one process takes into memory. */
+    | 'ARCHIVE_OVER_LIMIT'
     | 'TOO_MANY_ENTRIES'
     | 'ARCHIVE_TOO_LARGE'
     | 'SIZE_CLAIM_FALSE'
@@ -163,7 +166,7 @@ async function unpack(
                 assessmentId: true,
                 uploadedById: true,
                 assessment: { select: { status: true } },
-                fileRecord: { select: { pathKey: true, storageProvider: true, scanStatus: true } },
+                fileRecord: { select: { pathKey: true, storageProvider: true, scanStatus: true, sizeBytes: true } },
             },
         }),
     );
@@ -189,6 +192,7 @@ async function unpack(
     }
     if (archive.assessment.status !== 'DRAFT') return fail('NOT_COLLECTING');
     if (!isDownloadAllowed(archive.fileRecord.scanStatus)) return fail('ARCHIVE_UNAVAILABLE');
+    if (archive.fileRecord.sizeBytes > MAX_IN_MEMORY_BYTES) return fail('ARCHIVE_OVER_LIMIT');
 
     let bytes: Buffer;
     try {

@@ -24,7 +24,8 @@ jest.mock('@/lib/prisma', () => {
     return { __esModule: true, default: client, prisma: client };
 });
 
-const TENANT_DB = { tenantDb: true };
+const mockFindStaged = jest.fn();
+const TENANT_DB = { fileRecord: { findFirst: (...a: unknown[]) => mockFindStaged(...a) } };
 jest.mock('@/lib/db-context', () => ({
     withTenantDb: (_tenantId: string, fn: (db: unknown) => unknown) => fn(TENANT_DB),
 }));
@@ -39,8 +40,9 @@ jest.mock('@/app-layer/services/stored-file-release', () => ({
 
 const mockReadStream = jest.fn();
 jest.mock('@/lib/storage', () => ({
-    getStorageProvider: () => ({
-        readStream: (...a: unknown[]) => mockReadStream(...a),
+    FILE_MAX_SIZE_BYTES: 100 * 1024 * 1024,
+    getProviderByName: (name: string) => ({
+        readStream: (...a: unknown[]) => mockReadStream(name, ...a),
     }),
 }));
 
@@ -61,6 +63,7 @@ import {
     ArchiveSizeClaimError,
     type JSZipEntryStream,
 } from '@/lib/archive/inflate-entry';
+import { MAX_IN_MEMORY_BYTES } from '@/lib/storage/in-memory-limit';
 import type { EvidenceImportPayload } from '@/app-layer/jobs/types';
 import { makeRequestContext } from '../helpers/make-context';
 import { understateUncompressedSize } from '../helpers/zip-size-lie';
@@ -79,6 +82,7 @@ async function zipOf(files: Record<string, string | Buffer>): Promise<Buffer> {
 }
 
 function stage(buf: Buffer): void {
+    mockFindStaged.mockResolvedValue({ pathKey: PAYLOAD.stagingPathKey, storageProvider: 's3', sizeBytes: buf.length });
     mockReadStream.mockReturnValue(Readable.from([buf]));
 }
 
@@ -215,7 +219,30 @@ function expectStagingReleased(): void {
     expect(mockReleaseClaimed).toHaveBeenCalledWith(STAGING_CLAIM);
 }
 
+describe('the staged archive', () => {
+    it('is read from the store its record names', async () => {
+        stage(await zipOf({ 'a.pdf': 'a' }));
+        await runEvidenceImport(PAYLOAD);
+        expect(mockFindStaged).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 'staging-file-1', tenantId: 'tenant-1' } }));
+        expect(mockReadStream.mock.calls).toEqual([['s3', PAYLOAD.stagingPathKey]]);
+    });
+
+    it('stops the import when it is no longer on record', async () => {
+        mockFindStaged.mockResolvedValue(null);
+        await expect(runEvidenceImport(PAYLOAD)).rejects.toThrow('no longer on record');
+        expect(mockReadStream).not.toHaveBeenCalled();
+    });
+});
+
 describe('archives refused whole (staging cleaned up)', () => {
+    it('refuses one too large to open in memory, by its recorded size and before reading it', async () => {
+        stage(Buffer.alloc(0));
+        mockFindStaged.mockResolvedValue({ pathKey: 'k', storageProvider: 'local', sizeBytes: MAX_IN_MEMORY_BYTES + 1 });
+        await expect(runEvidenceImport(PAYLOAD)).rejects.toThrow('Split it into several archives');
+        expect(mockReadStream).not.toHaveBeenCalled();
+        expectStagingReleased();
+    });
+
     it('refuses an archive with more than the entry cap', async () => {
         const files: Record<string, string> = {};
         for (let i = 0; i <= MAX_ENTRIES; i++) files[`f${i}.txt`] = '';
@@ -233,6 +260,7 @@ describe('archives refused whole (staging cleaned up)', () => {
     });
 
     it('refuses an unreadable archive delivered as string chunks', async () => {
+        stage(Buffer.alloc(0));
         mockReadStream.mockReturnValue(Readable.from(['not', ' a zip']));
         await expect(runEvidenceImport(PAYLOAD)).rejects.toThrow();
         expectStagingReleased();

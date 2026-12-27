@@ -19,7 +19,8 @@ import { getLatestSimulation } from './monte-carlo';
 import { getAppetiteStatus } from './risk-appetite';
 import { renderCsv, renderPdf, renderPptx, type ReportData } from '../reports/risk-report-render';
 import { workspaceReportWording } from '@/lib/pdf/wording';
-import { getStorageProvider, generatePathKey, assertTenantKey } from '@/lib/storage';
+import { findObjectByKey, getStorageProvider, generatePathKey } from '@/lib/storage';
+import { MAX_IN_MEMORY_BYTES } from '@/lib/storage/in-memory-limit';
 import { sendEmail } from '@/lib/mailer';
 import { logger } from '@/lib/observability/logger';
 import { resolveTenantEmailEnvelope } from '../notifications/settings';
@@ -195,16 +196,22 @@ export async function getReport(ctx: RequestContext, reportRunId: string) {
  * `generatePathKey(ctx.tenantId, …)` and the ReportRun row is read
  * tenant-scoped), but that is a property of the current callers, not of this
  * function, and it is exactly the missing guard that made the cross-tenant read
- * in audit-hardening possible elsewhere. Matches `evidence.ts`'s
- * `assertTenantKey` usage.
+ * in audit-hardening possible elsewhere. `findObjectByKey` asks it, and finds
+ * a report written before the configured store changed: the run keeps only the
+ * key.
  *
  * Returns the stream, NOT a Buffer: the download route used to Buffer.concat
  * the whole artefact into memory before writing a byte to the client.
  */
-export function openReportArtefact(ctx: RequestContext, outputPath: string) {
+export async function openReportArtefact(ctx: RequestContext, outputPath: string) {
+    return (await findReportArtefact(ctx, outputPath)).open();
+}
+
+async function findReportArtefact(ctx: RequestContext, outputPath: string) {
     assertCanReadRisk(ctx);
-    assertTenantKey(outputPath, ctx.tenantId);
-    return getStorageProvider().readStream(outputPath);
+    const artefact = await findObjectByKey(outputPath, { tenantId: ctx.tenantId });
+    if (!artefact) throw notFound('The stored report was not found. Generate it again.');
+    return artefact;
 }
 
 /**
@@ -215,9 +222,12 @@ export function openReportArtefact(ctx: RequestContext, outputPath: string) {
  * `openReportArtefact` anywhere the destination is a stream.
  */
 export async function readReportArtefact(ctx: RequestContext, outputPath: string): Promise<Buffer> {
-    const stream = openReportArtefact(ctx, outputPath);
+    const artefact = await findReportArtefact(ctx, outputPath);
+    if (artefact.sizeBytes > MAX_IN_MEMORY_BYTES) {
+        throw badRequest('The report is too large to send. Download it instead.', { reason: 'REPORT_TOO_LARGE_TO_SEND' });
+    }
     const chunks: Buffer[] = [];
-    for await (const c of stream) chunks.push(Buffer.from(c as Buffer));
+    for await (const c of artefact.open()) chunks.push(Buffer.from(c as Buffer));
     return Buffer.concat(chunks);
 }
 

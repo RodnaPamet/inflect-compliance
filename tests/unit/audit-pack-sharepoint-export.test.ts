@@ -15,6 +15,9 @@ const mockClient = { uploadNewFile: jest.fn() };
 const mockGetPack = jest.fn();
 const mockExport = jest.fn();
 const mockReadStream = jest.fn();
+const mockStoreNamed = jest.fn();
+// A generated export keeps only its key; this is the store's answer to it.
+const mockFindByKey = jest.fn(async (key: string, _owner: unknown) => ({ sizeBytes: 4, open: () => mockReadStream(key) }));
 
 jest.mock('@/lib/db-context', () => ({
     __esModule: true,
@@ -22,7 +25,11 @@ jest.mock('@/lib/db-context', () => ({
 }));
 jest.mock('@/lib/storage', () => ({
     __esModule: true,
-    getStorageProvider: () => ({ readStream: (...a: unknown[]) => mockReadStream(...a) }),
+    getProviderByName: (name: string) => {
+        mockStoreNamed(name);
+        return { readStream: (...a: unknown[]) => mockReadStream(...a) };
+    },
+    findObjectByKey: (key: string, owner: unknown) => mockFindByKey(key, owner),
     sanitizeFileName: jest.requireActual('@/lib/storage').sanitizeFileName,
     // Mirrors the real `assertTenantKey` rather than stubbing it to a no-op:
     // the export's tenant-prefix check is one of the things under test here,
@@ -50,6 +57,7 @@ jest.mock('@/app-layer/services/file-distribution', () => ({
     recordFileDistributions: (rows: unknown[]) => mockRecordDistributions(rows),
 }));
 
+import { MAX_IN_MEMORY_BYTES } from '@/lib/storage/in-memory-limit';
 import { exportAuditPackToSharePoint } from '@/app-layer/usecases/audit-pack-sharepoint-export';
 
 const grants = (evidence: Record<string, boolean> = {}) => ({
@@ -132,8 +140,8 @@ describe('exportAuditPackToSharePoint', () => {
             ],
         });
         mockDb.evidence.findMany.mockResolvedValueOnce([
-            { fileRecord: { pathKey: 'tenants/t1/evidence/k1', originalName: 'a.pdf', scanStatus: 'CLEAN', status: 'STORED', deletedAt: null } },
-            { fileRecord: { pathKey: 'tenants/t1/evidence/k2', originalName: 'b.pdf', scanStatus: 'INFECTED', status: 'STORED', deletedAt: null } },
+            { fileRecord: { pathKey: 'tenants/t1/evidence/k1', storageProvider: 's3', sizeBytes: 7, originalName: 'a.pdf', scanStatus: 'CLEAN', status: 'STORED', deletedAt: null } },
+            { fileRecord: { pathKey: 'tenants/t1/evidence/k2', storageProvider: 's3', sizeBytes: 7, originalName: 'b.pdf', scanStatus: 'INFECTED', status: 'STORED', deletedAt: null } },
         ]);
         mockReadStream.mockImplementation(() => Readable.from([Buffer.from('PDFDATA')]));
 
@@ -142,6 +150,8 @@ describe('exportAuditPackToSharePoint', () => {
         // Only the clean file is read + bundled; the infected one is skipped.
         expect(mockReadStream).toHaveBeenCalledTimes(1);
         expect(mockReadStream).toHaveBeenCalledWith('tenants/t1/evidence/k1');
+        // From the store its record names.
+        expect(mockStoreNamed.mock.calls).toEqual([['s3']]);
         expect(mockDb.integrationExecution.create.mock.calls[0][0].data.resultJson).toMatchObject({
             evidenceBundled: 1,
             evidenceSkipped: 1,
@@ -155,8 +165,8 @@ describe('exportAuditPackToSharePoint', () => {
             items: [{ entityType: 'EVIDENCE', entityId: 'ev1' }, { entityType: 'EVIDENCE', entityId: 'ev2' }],
         });
         mockDb.evidence.findMany.mockResolvedValueOnce([
-            { fileRecord: { pathKey: 'tenants/t1/evidence/k1', originalName: '../../../Startup/x.bat', scanStatus: 'CLEAN', status: 'STORED', deletedAt: null } },
-            { fileRecord: { pathKey: 'tenants/t1/evidence/k2', originalName: '..', scanStatus: 'CLEAN', status: 'STORED', deletedAt: null } },
+            { fileRecord: { pathKey: 'tenants/t1/evidence/k1', storageProvider: 's3', sizeBytes: 7, originalName: '../../../Startup/x.bat', scanStatus: 'CLEAN', status: 'STORED', deletedAt: null } },
+            { fileRecord: { pathKey: 'tenants/t1/evidence/k2', storageProvider: 's3', sizeBytes: 7, originalName: '..', scanStatus: 'CLEAN', status: 'STORED', deletedAt: null } },
         ]);
         mockReadStream.mockImplementation(() => Readable.from([Buffer.from('DATA')]));
 
@@ -195,6 +205,7 @@ describe('exportAuditPackToSharePoint', () => {
         expect(mockDb.fileRecord.findMany).not.toHaveBeenCalled();
         expect(mockReadStream).toHaveBeenCalledTimes(1);
         expect(mockReadStream).toHaveBeenCalledWith(exportKey);
+        expect(mockFindByKey.mock.calls).toEqual([[exportKey, { tenantId: 't1' }]]);
         expect(res.bundled).toBe(1);
         // The key outside this tenant is refused, as for an evidence file.
         expect(res.skipped.foreignKey).toBe(1);
@@ -238,34 +249,35 @@ describe('exportAuditPackToSharePoint', () => {
         // fixture that could not exist in the database proves nothing about the
         // code that reads the database.
         const key = (k: string) => `tenants/t1/evidence/${k}`;
-        const clean = (k: string) => ({ pathKey: key(k), originalName: `${k}.pdf`, scanStatus: 'CLEAN', status: 'STORED', deletedAt: null });
-        const infected = (k: string) => ({ pathKey: key(k), originalName: `${k}.pdf`, scanStatus: 'INFECTED', status: 'STORED', deletedAt: null });
-        const pending = (k: string) => ({ pathKey: key(k), originalName: `${k}.pdf`, scanStatus: 'PENDING', status: 'STORED', deletedAt: null });
-        const removed = (k: string) => ({ pathKey: key(k), originalName: `${k}.pdf`, scanStatus: 'CLEAN', status: 'STORED', deletedAt: new Date() });
+        const clean = (k: string) => ({ pathKey: key(k), storageProvider: 's3', sizeBytes: 7, originalName: `${k}.pdf`, scanStatus: 'CLEAN', status: 'STORED', deletedAt: null });
+        const infected = (k: string) => ({ pathKey: key(k), storageProvider: 's3', sizeBytes: 7, originalName: `${k}.pdf`, scanStatus: 'INFECTED', status: 'STORED', deletedAt: null });
+        const pending = (k: string) => ({ pathKey: key(k), storageProvider: 's3', sizeBytes: 7, originalName: `${k}.pdf`, scanStatus: 'PENDING', status: 'STORED', deletedAt: null });
+        const removed = (k: string) => ({ pathKey: key(k), storageProvider: 's3', sizeBytes: 7, originalName: `${k}.pdf`, scanStatus: 'CLEAN', status: 'STORED', deletedAt: new Date() });
         /** A row whose pathKey points outside this tenant — the case the assertion exists for. */
-        const foreign = (k: string) => ({ pathKey: `tenants/OTHER-TENANT/evidence/${k}`, originalName: `${k}.pdf`, scanStatus: 'CLEAN', status: 'STORED', deletedAt: null });
+        const foreign = (k: string) => ({ pathKey: `tenants/OTHER-TENANT/evidence/${k}`, storageProvider: 's3', sizeBytes: 7, originalName: `${k}.pdf`, scanStatus: 'CLEAN', status: 'STORED', deletedAt: null });
 
-        it('reports an INFECTED and an oversized file separately, and does not record PASSED', async () => {
-            const { Readable } = await import('node:stream');
-            // 1 clean small, 1 infected, 1 clean but enormous (blows the cap).
-            const huge = Buffer.alloc(210 * 1024 * 1024);
-            let call = 0;
-            const res = await exportWith(
-                [clean('k1'), infected('k2'), clean('k3')],
-                () => Readable.from([call++ === 0 ? Buffer.from('SMALL') : huge]),
-            );
+        it('reports an INFECTED, an oversized and one file too many separately, and does not record PASSED', async () => {
+            // Sizes are the records': 2 files of 100 MB fill the ZIP's 200 MB, so the third does not fit.
+            const full = (k: string) => ({ ...clean(k), sizeBytes: MAX_IN_MEMORY_BYTES });
+            const res = await exportWith([
+                ...Array.from({ length: 3 }, (_, i) => full(`k${i}`)),
+                infected('i'),
+                { ...clean('big'), sizeBytes: MAX_IN_MEMORY_BYTES + 1 },
+            ]);
 
-            expect(res.skipped.infected).toBe(1);
-            expect(res.skipped.sizeCapped).toBe(1);
-            expect(res.skippedTotal).toBe(2);
-            expect(res.bundled).toBe(1);
+            expect(res.skipped).toMatchObject({ infected: 1, tooLarge: 1, sizeCapped: 1 });
+            expect(res.skippedTotal).toBe(3);
+            expect(res.bundled).toBe(2);
+            // Neither is read to find out that it is too large.
+            expect(mockReadStream).toHaveBeenCalledTimes(2);
+            expect(mockReadStream).not.toHaveBeenCalledWith(key('big'));
 
             const row = mockDb.integrationExecution.create.mock.calls[0][0].data;
             expect(row.status).not.toBe('PASSED');
             expect(row.status).toBe('PARTIAL');
             expect(row.resultJson).toMatchObject({
-                evidenceSkipped: 2,
-                evidenceSkippedByReason: expect.objectContaining({ infected: 1, sizeCapped: 1 }),
+                evidenceSkipped: 3,
+                evidenceSkippedByReason: expect.objectContaining({ infected: 1, tooLarge: 1, sizeCapped: 1 }),
             });
         });
 
@@ -343,6 +355,7 @@ describe('exportAuditPackToSharePoint', () => {
                     infected: expect.any(Number),
                     deleted: expect.any(Number),
                     sizeCapped: expect.any(Number),
+                    tooLarge: expect.any(Number),
                     unreadable: expect.any(Number),
                 }),
             }));

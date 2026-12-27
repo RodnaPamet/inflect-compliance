@@ -10,11 +10,11 @@
  * is: `EVIDENCE_DOWNLOADED` and a distribution row on channel
  * `EVIDENCE_DOWNLOAD`. There is no preview.
  */
-import { NextRequest, NextResponse } from 'next/server';
+import { NextRequest } from 'next/server';
 import { getExternalAuditCtx } from '@/app-layer/context';
 import { downloadExternalAuditEvidenceFile } from '@/app-layer/usecases/external-audit-reads';
 import { withApiErrorHandling } from '@/lib/errors/api';
-import { contentDispositionHeaderWithLetters } from '@/lib/http/content-disposition';
+import { servedFileResponse } from '@/lib/http/served-file-response';
 import { recordFileDistribution } from '@/app-layer/services/file-distribution';
 import { SIGNED_DOWNLOAD_URL_TTL_SECONDS } from '@/lib/storage/signed-url-policy';
 
@@ -35,35 +35,6 @@ export const GET = withApiErrorHandling(
                 result.mode === 'redirect' ? new Date(Date.now() + SIGNED_DOWNLOAD_URL_TTL_SECONDS * 1000) : null,
         });
 
-        if (result.mode === 'redirect') {
-            return NextResponse.redirect(result.downloadUrl, {
-                status: 302,
-                headers: { 'Cache-Control': 'private, no-cache, no-store', 'X-Content-SHA256': result.sha256 },
-            });
-        }
-
-        const nodeStream = result.stream;
-        const webStream = new ReadableStream({
-            start(controller) {
-                nodeStream.on('data', (chunk: string | Buffer) =>
-                    controller.enqueue(new Uint8Array(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk))),
-                );
-                nodeStream.on('end', () => controller.close());
-                nodeStream.on('error', (err: Error) => controller.error(err));
-            },
-            cancel() {
-                nodeStream.destroy();
-            },
-        });
-        return new NextResponse(webStream, {
-            status: 200,
-            headers: {
-                'Content-Type': result.mimeType || 'application/octet-stream',
-                'Content-Disposition': contentDispositionHeaderWithLetters(result.originalName),
-                'Content-Length': String(result.sizeBytes),
-                'X-Content-SHA256': result.sha256,
-                'Cache-Control': 'private, no-cache',
-            },
-        });
+        return servedFileResponse(result);
     },
 );

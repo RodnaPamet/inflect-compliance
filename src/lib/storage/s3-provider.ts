@@ -1,11 +1,11 @@
 /**
  * S3-Compatible Storage Provider
  *
- * Works with AWS S3, Cloudflare R2, MinIO, and any S3-compatible endpoint.
+ * Works with AWS S3, Google Cloud Storage (HMAC key), Cloudflare R2, MinIO, and any S3-compatible endpoint.
  * Uses @aws-sdk/client-s3 for operations and @aws-sdk/s3-request-presigner for signed URLs.
  */
 import crypto from 'crypto';
-import { Readable } from 'stream';
+import { addAbortSignal, Readable } from 'stream';
 import {
     S3Client,
     PutObjectCommand,
@@ -14,6 +14,11 @@ import {
     DeleteObjectCommand,
     CopyObjectCommand,
     ListObjectsV2Command,
+    CreateMultipartUploadCommand,
+    UploadPartCommand,
+    CompleteMultipartUploadCommand,
+    AbortMultipartUploadCommand,
+    type CompletedPart,
 } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { env } from '@/env';
@@ -24,6 +29,7 @@ import type {
     WriteOptions,
     HeadResult,
     PrefixDeleteResult,
+    ReadRange,
     DownloadUrlOptions,
     UploadUrlOptions,
     SignedUploadTarget,
@@ -32,12 +38,41 @@ import { assertTenantPrefix } from './tenant-prefix';
 
 const DEFAULT_MAX_SIZE = 50 * 1024 * 1024; // 50MB
 
+const MIB = 1024 * 1024;
+/** The smallest part sent. The store's own floor is 5 MiB. */
+const MIN_PART_SIZE = 8 * MIB;
+/** The most parts one upload may have. */
+const MAX_PARTS = 10_000;
+
+/**
+ * The part size for an object of at most `maxSizeBytes`: every part the same
+ * size, because some stores require it, and never more than 10,000 of them.
+ */
+export function multipartPartSize(maxSizeBytes: number): number {
+    return Math.max(MIN_PART_SIZE, Math.ceil(maxSizeBytes / MAX_PARTS / MIB) * MIB);
+}
+
+/**
+ * A body and the MD5 the store checks it against before it keeps it. Not one of
+ * the `x-amz-checksum-*` headers: Google Cloud Storage documents `Content-MD5`,
+ * which every S3-compatible store checks too. It guards the transfer only; what
+ * Inflect records and compares is the SHA-256.
+ */
+function withMd5(body: Buffer): { Body: Buffer; ContentMD5: string } {
+    return { Body: body, ContentMD5: crypto.createHash('md5').update(body).digest('base64') };
+}
+
 /** Deletes in flight at once during a prefix delete. */
 const PREFIX_DELETE_CONCURRENCY = 10;
 
 function getS3Client(): S3Client {
     const config: ConstructorParameters<typeof S3Client>[0] = {
         region: env.S3_REGION || 'us-east-1',
+        // The SDK's default adds a CRC32 of its own to every upload, and to a
+        // presigned one the CRC32 of an EMPTY body, and asks for one on reads.
+        // Google Cloud Storage knows neither.
+        requestChecksumCalculation: 'WHEN_REQUIRED',
+        responseChecksumValidation: 'WHEN_REQUIRED',
     };
 
     // Custom endpoint (R2, MinIO, LocalStack, etc.)
@@ -75,74 +110,98 @@ export class S3StorageProvider implements StorageProvider {
         this.bucket = getBucket();
     }
 
+    /**
+     * One request for a buffer or a stream of at most one part; a larger stream
+     * goes up in parts, so one part at a time is in memory and an object may
+     * pass the 5 GB one request can carry.
+     */
     async write(pathKey: string, source: Readable | Buffer, opts?: WriteOptions): Promise<WriteResult> {
         const maxSize = opts?.maxSizeBytes ?? DEFAULT_MAX_SIZE;
+        const target = { Bucket: this.bucket, Key: pathKey };
+        const typed = { ...target, ContentType: opts?.mimeType || 'application/octet-stream' };
         const hash = crypto.createHash('sha256');
-        let body: Buffer;
-
-        if (Buffer.isBuffer(source)) {
-            if (source.length > maxSize) {
+        let sizeBytes = 0;
+        const take = (buf: Buffer): void => {
+            sizeBytes += buf.length;
+            if (sizeBytes > maxSize) {
                 throw new Error(`File size exceeds maximum allowed (${maxSize} bytes)`);
             }
-            hash.update(source);
-            body = source;
-        } else {
-            // Collect stream into buffer (S3 PutObject needs known-length body for checksums)
-            const chunks: Buffer[] = [];
-            let sizeBytes = 0;
-            for await (const chunk of source) {
-                const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
-                hash.update(buf);
-                sizeBytes += buf.length;
-                if (sizeBytes > maxSize) {
-                    throw new Error(`File size exceeds maximum allowed (${maxSize} bytes)`);
-                }
-                chunks.push(buf);
-            }
-            body = Buffer.concat(chunks);
+            hash.update(buf);
+        };
+
+        if (Buffer.isBuffer(source)) {
+            take(source);
+            await this.client.send(new PutObjectCommand({ ...typed, ...withMd5(source) }));
+            return { sha256: hash.digest('hex'), sizeBytes };
         }
 
-        await this.client.send(new PutObjectCommand({
-            Bucket: this.bucket,
-            Key: pathKey,
-            Body: body,
-            ContentType: opts?.mimeType || 'application/octet-stream',
-            ChecksumSHA256: Buffer.from(hash.copy().digest()).toString('base64'),
-        }));
-
-        return {
-            sha256: hash.digest('hex'),
-            sizeBytes: body.length,
+        const partSize = multipartPartSize(maxSize);
+        const parts: CompletedPart[] = [];
+        let uploadId: string | undefined;
+        const sendPart = async (body: Buffer): Promise<void> => {
+            uploadId ??= (await this.client.send(new CreateMultipartUploadCommand(typed))).UploadId;
+            const PartNumber = parts.length + 1;
+            const sent = await this.client.send(new UploadPartCommand({ ...target, UploadId: uploadId, PartNumber, ...withMd5(body) }));
+            parts.push({ PartNumber, ETag: sent.ETag });
         };
+
+        try {
+            let held: Buffer[] = [];
+            let heldBytes = 0;
+            for await (const chunk of source) {
+                const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+                take(buf);
+                held.push(buf);
+                heldBytes += buf.length;
+                // Past one part, not at it: a file of exactly one part is one request.
+                while (heldBytes > partSize) {
+                    const all = held.length === 1 ? held[0] : Buffer.concat(held);
+                    await sendPart(all.subarray(0, partSize));
+                    held = [all.subarray(partSize)];
+                    heldBytes -= partSize;
+                }
+            }
+            const last = Buffer.concat(held);
+            if (parts.length === 0) {
+                await this.client.send(new PutObjectCommand({ ...typed, ...withMd5(last) }));
+            } else {
+                await sendPart(last);
+                await this.client.send(new CompleteMultipartUploadCommand({ ...target, UploadId: uploadId, MultipartUpload: { Parts: parts } }));
+            }
+        } catch (err) {
+            if (uploadId) {
+                // Best-effort: parts left behind are no object, and the bucket's lifecycle rule removes them.
+                await this.client.send(new AbortMultipartUploadCommand({ ...target, UploadId: uploadId })).catch(() => undefined);
+            }
+            throw err;
+        }
+
+        return { sha256: hash.digest('hex'), sizeBytes };
     }
 
-    readStream(pathKey: string): Readable {
-        // Return a lazy readable that fetches from S3 on first read
-        const client = this.client;
-        const bucket = this.bucket;
-
-        const passthrough = new Readable({
-            read() { /* data pushed from async fetch below */ },
-        });
-
-        // Start the S3 fetch asynchronously
-        // eslint-disable-next-line @typescript-eslint/no-floating-promises -- floating by design: the stream is the consumer, and the IIFE's own catch destroys it with the error (#4579)
-        (async () => {
-            try {
-                const response = await client.send(new GetObjectCommand({
-                    Bucket: bucket,
-                    Key: pathKey,
-                }));
-                const s3Stream = response.Body as Readable;
-                s3Stream.on('data', (chunk: Buffer) => passthrough.push(chunk));
-                s3Stream.on('end', () => passthrough.push(null));
-                s3Stream.on('error', (err: Error) => passthrough.destroy(err));
-            } catch (err) {
-                passthrough.destroy(err as Error);
-            }
-        })();
-
-        return passthrough;
+    readStream(pathKey: string, range?: ReadRange): Readable {
+        const { client, bucket } = this;
+        const abort = new AbortController();
+        // A generator is pulled, so the store is read only as fast as the reader
+        // reads, and the request starts with the first read.
+        async function* bytes(): AsyncGenerator<Buffer> {
+            const response = await client.send(new GetObjectCommand({
+                Bucket: bucket,
+                Key: pathKey,
+                ...(range && { Range: `bytes=${range.start ?? 0}-${range.end ?? ''}` }),
+            }), { abortSignal: abort.signal });
+            yield* addAbortSignal(abort.signal, response.Body as Readable);
+        }
+        const stream = Readable.from(bytes(), { objectMode: false });
+        // A reader that left ends the transfer, whether or not the store has
+        // answered. From `_destroy`, not on 'close': the generator closes only
+        // once what it waits for settles, so a silent store would hold both.
+        const close = stream._destroy;
+        stream._destroy = (err, done) => {
+            abort.abort();
+            close.call(stream, err, done);
+        };
+        return stream;
     }
 
     async createSignedDownloadUrl(pathKey: string, opts?: DownloadUrlOptions): Promise<string> {

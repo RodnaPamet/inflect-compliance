@@ -702,7 +702,9 @@ const HIGH_MULTIPLICITY = 5;
 // the exit removed from it, both failed, which neither did before.
 // 1085 -> 1084 on 2026-12-26. The upload tests that read the virus check in the
 // evidence usecase went with the check. Measured.
-const AMBIGUOUS_NEEDLE_BASELINE = 1084;
+// 1085 -> 1083 on 2026-12-26. Two source files name a storage call once now that
+// their reads go through one helper, so its needle has one match. Measured.
+const AMBIGUOUS_NEEDLE_BASELINE = 1083;
 
 // 1303 (2026-09-21, #2246 batch 7 merge): +1, and a RISE here is a finding, so
 // here is the finding. It is the measured COST of fixing a prose-satisfied

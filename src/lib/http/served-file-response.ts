@@ -1,11 +1,11 @@
 /**
  * The HTTP response for a file a usecase has already gated and opened: a 302
  * to a presigned URL (S3), or the bytes streamed through the server (local).
- * The same headers as the evidence download route; used by the evidence
- * request item downloads (Infleqt Audit 3b, #6237).
+ * Every download of a stored evidence file or evidence request file answers
+ * through it.
  */
 import { NextResponse } from 'next/server';
-import type { Readable } from 'node:stream';
+import { Readable } from 'node:stream';
 import { contentDispositionHeaderWithLetters } from './content-disposition';
 
 export type ServedFile =
@@ -19,20 +19,9 @@ export function servedFileResponse(result: ServedFile): NextResponse {
             headers: { 'Cache-Control': 'private, no-cache, no-store', 'X-Content-SHA256': result.sha256 },
         });
     }
-    const nodeStream = result.stream;
-    const webStream = new ReadableStream({
-        start(controller) {
-            nodeStream.on('data', (chunk: string | Buffer) =>
-                controller.enqueue(new Uint8Array(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk))),
-            );
-            nodeStream.on('end', () => controller.close());
-            nodeStream.on('error', (err: Error) => controller.error(err));
-        },
-        cancel() {
-            nodeStream.destroy();
-        },
-    });
-    return new NextResponse(webStream, {
+    // `toWeb` reads the file only as fast as the client takes it, and destroys
+    // the stream when the client goes away.
+    return new NextResponse(Readable.toWeb(result.stream) as ReadableStream<Uint8Array>, {
         status: 200,
         headers: {
             'Content-Type': result.mimeType || 'application/octet-stream',

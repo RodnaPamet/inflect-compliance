@@ -44,7 +44,7 @@ jest.mock('@/lib/observability/job-runner', () => ({
     runJob: (_name: string, fn: () => unknown) => fn(),
 }));
 
-jest.mock('@/lib/db-context', () => ({ runInTenantContext: jest.fn() }));
+jest.mock('@/lib/db-context', () => ({ runInTenantContext: jest.fn(), withTenantDb: jest.fn() }));
 
 jest.mock('@/app-layer/repositories/EvidenceRepository', () => ({
     EvidenceRepository: {
@@ -60,6 +60,7 @@ jest.mock('@/app-layer/repositories/FileRepository', () => ({
 
 jest.mock('@/lib/storage', () => ({
     getStorageProvider: jest.fn(),
+    getProviderByName: jest.fn(),
     buildTenantObjectKey: jest.fn(
         (tenantId: string, domain: string, name: string) => `${tenantId}/${domain}/${name}`,
     ),
@@ -92,10 +93,10 @@ jest.mock('@/lib/audit', () =>
 );
 
 import { runEvidenceImport } from '@/app-layer/jobs/evidence-import';
-import { runInTenantContext } from '@/lib/db-context';
+import { runInTenantContext, withTenantDb } from '@/lib/db-context';
 import { EvidenceRepository } from '@/app-layer/repositories/EvidenceRepository';
 import { FileRepository } from '@/app-layer/repositories/FileRepository';
-import { getStorageProvider } from '@/lib/storage';
+import { getProviderByName, getStorageProvider } from '@/lib/storage';
 import { getPermissionsForRole } from '@/lib/permissions';
 import type { EvidenceImportPayload } from '@/app-layer/jobs/types';
 
@@ -155,12 +156,15 @@ beforeAll(async () => {
 
 beforeEach(() => {
     jest.clearAllMocks();
-    const db = { fileRecord: { updateMany: jest.fn() } };
+    const staged = { pathKey: SESSION_PAYLOAD.stagingPathKey, storageProvider: 'local', sizeBytes: archive.length };
+    const db = { fileRecord: { updateMany: jest.fn(), findFirst: jest.fn(async () => staged) } };
     (runInTenantContext as jest.Mock).mockImplementation(async (_ctx: unknown, fn: (d: unknown) => unknown) => fn(db));
+    (withTenantDb as jest.Mock).mockImplementation(async (_t: string, fn: (d: unknown) => unknown) => fn(db));
     storage.readStream.mockImplementation(() => Readable.from([archive]));
     storage.write.mockResolvedValue({ sha256: 'a'.repeat(64), sizeBytes: 5 });
     storage.delete.mockResolvedValue(undefined);
     (getStorageProvider as jest.Mock).mockReturnValue(storage);
+    (getProviderByName as jest.Mock).mockReturnValue(storage);
     files.findBySha256.mockResolvedValue(null);
     files.createPending.mockResolvedValue({ id: 'fr-1' });
     files.markStored.mockResolvedValue(undefined);
