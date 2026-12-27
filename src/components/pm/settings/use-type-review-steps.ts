@@ -15,6 +15,7 @@ import { useMemo } from 'react';
 
 import { useToast, useToastWithUndo } from '@/components/ui/hooks';
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
+import { useTenantApiUrl } from '@/lib/tenant-context-provider';
 import type { TypeReviewStepData, TypeReviewStepsData } from '@/lib/pm/work-items/types';
 
 import type { ReviewStepDraft, ReviewWriteResult } from '../work-items/data/use-review';
@@ -30,6 +31,7 @@ export function defaultDraftOf(step: TypeReviewStepData): ReviewStepDraft {
 }
 
 export function useTypeReviewStepWrites(typeId: string) {
+    const apiUrl = useTenantApiUrl();
     const { send, revalidate, setPath } = useSettingsApi();
     const triggerUndo = useToastWithUndo();
     const toast = useToast();
@@ -57,27 +59,17 @@ export function useTypeReviewStepWrites(typeId: string) {
             /** Remove one step through the undo toast: it leaves at once, the PUT goes when the window closes. */
             removeStep(current: TypeReviewStepsData, step: TypeReviewStepData) {
                 const remaining = current.steps.filter((s) => s.id !== step.id);
-                let before: TypeReviewStepsData | undefined;
-                void setPath<TypeReviewStepsData>(path, (data) => {
-                    before = data;
-                    return data ? { ...data, steps: data.steps.filter((s) => s.id !== step.id) } : data;
-                });
                 triggerUndo({
                     message: t('stepRemoved', { name: step.name }),
                     undoMessage: tCommon('undo'),
+                    removedFrom: [{ key: apiUrl(path), without: (data: TypeReviewStepsData) => ({ ...data, steps: data.steps.filter((s) => s.id !== step.id) }) }],
                     action: () => put(current.reviewRequiredForDone, remaining.map(defaultDraftOf)),
-                    undoAction: () => {
-                        void setPath<TypeReviewStepsData>(path, () => before);
-                    },
-                    onCommit: () => {
-                        void revalidate(path);
-                    },
                     onError: (err) => {
-                        void setPath<TypeReviewStepsData>(path, () => before).then(() => revalidate(path));
+                        void revalidate(path);
                         toast.error(refusalText(err, tCommon('failed')));
                     },
                 });
             },
         };
-    }, [send, revalidate, setPath, triggerUndo, toast, t, tCommon, path]);
+    }, [apiUrl, send, revalidate, setPath, triggerUndo, toast, t, tCommon, path]);
 }

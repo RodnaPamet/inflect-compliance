@@ -129,7 +129,6 @@ export function useAutomationWrites() {
         const listKey = apiUrl(AUTOMATION_PATHS.rules);
         const roots = [listKey, apiUrl(AUTOMATION_PATHS.executions), apiUrl(ANALYTICS_PREFIX)];
         const reread = () => mutate((key) => typeof key === 'string' && roots.some((root) => key.startsWith(root)));
-        const setList = (change: (data: AutomationRuleList | undefined) => AutomationRuleList | undefined) => mutate<AutomationRuleList>(listKey, change, { revalidate: false });
         const change = async (rule: RuleVersion, body: Partial<RuleSaveBody>) => {
             const key = apiUrl(AUTOMATION_PATHS.rule(rule.id));
             const saved = await pmSend<AutomationRuleData>('PATCH', key, body, { ifMatch: rule.version });
@@ -150,19 +149,14 @@ export function useAutomationWrites() {
             /** Turn on, which also takes a held rule off hold, or off. */
             setStatus: (rule: RuleVersion, status: 'ENABLED' | 'DISABLED') => change(rule, { status }),
             archive(rule: RuleVersion & Pick<AutomationRuleData, 'name'>) {
-                let before: AutomationRuleList | undefined;
-                void setList((data) => {
-                    before = data;
-                    return data && { ...data, rules: data.rules.filter((r) => r.id !== rule.id) };
-                });
                 triggerUndo({
                     message: t('archived', { name: rule.name }),
                     undoMessage: t('undo'),
+                    removedFrom: [{ key: listKey, without: (data: AutomationRuleList) => ({ ...data, rules: data.rules.filter((r) => r.id !== rule.id) }) }],
                     action: () => pmSend('DELETE', apiUrl(AUTOMATION_PATHS.rule(rule.id)), undefined, { ifMatch: rule.version }),
-                    undoAction: () => void setList(() => before),
                     onCommit: () => void reread(),
                     onError: (err) => {
-                        void setList(() => before).then(() => reread());
+                        void reread();
                         toast.error(automationRefusal(err, t('failed')));
                     },
                 });
