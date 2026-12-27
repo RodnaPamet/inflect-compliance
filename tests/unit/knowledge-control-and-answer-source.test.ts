@@ -64,11 +64,11 @@ describe('a saved answer is indexed with its question', () => {
         expect(await read('Yes, annually.')).toEqual({ indexable: true, text: 'Do you test backups?\n\nYes, annually.' });
     });
 
-    it('its passage is not one the content guard stops the assistant on, as a label before the answer was', async () => {
-        const read1 = await read('Yes, annually.');
+    it('its passage is not one the content guard stops the assistant on, as a label before the answer makes it', async () => {
+        const read1 = await read('None.');
         const asReturned = (text: string) => JSON.stringify({ hits: [{ text }] }, null, 2);
         expect(read1.indexable && 'text' in read1 && scanInjection(asReturned(read1.text)).verdict).toBe('clean');
-        expect(scanInjection(asReturned('Question: Do you test backups?\n\nAnswer: Yes, annually.')).ruleIds).toEqual(['inj.answer_steering.option_directive']);
+        expect(scanInjection(asReturned('Question: Do you test backups?\n\nAnswer: None.')).ruleIds).toEqual(['inj.answer_steering.option_directive']);
     });
 
     it('an empty answer answers nothing, so nothing is indexed', async () => {
