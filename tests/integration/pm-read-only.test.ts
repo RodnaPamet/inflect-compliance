@@ -106,6 +106,7 @@ describeFn('the module on the day after its plan lapsed', () => {
         if (route.startsWith('pages/')) all.attachmentId = ids.pageAttachmentId!;
         if (route.startsWith('checklist-records/')) all.attachmentId = ids.evidenceId!;
         if (route === 'checklist-records/[recordId]/pdf') all.recordId = ids.finishedRecordId!;
+        if (route === 'pages/[pageId]/canvas/export') all.pageId = ids.sketchId!;
         if (route.startsWith('projects/[projectId]/guests/')) all.userId = w.users.guest;
         const params = Object.fromEntries([...route.matchAll(PARAM)].map((m) => [m[1]!, all[m[1]!] ?? `nothing-named-${m[1]}`]));
         const query = method === 'GET' ? (QUERIES[route]?.(w.open, w.shared, PLAIN)[0] ?? '') : '';
@@ -264,6 +265,8 @@ describeFn('the module on the day after its plan lapsed', () => {
         expect(closed.filter((route) => !asksToManage.includes(route))).toEqual([]);
         expect(asksToManage.filter((route) => now[route] !== 403)).toEqual([]);
         expect(Object.keys(now).length - closed.length).toBeGreaterThan(140);
+        // Taking one's work along is a read: a page as Markdown, a canvas as a picture.
+        expect([now['pages/[pageId]/export'], now['pages/[pageId]/canvas/export']]).toEqual([200, 200]);
         expect(await modulePageRefusalTarget('PM', w.tenantId)).toBeNull();
     });
 
