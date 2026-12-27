@@ -770,24 +770,13 @@ export default function TaskDetailPage() {
     // though the undo-toast hook was already imported and used by the two
     // sibling remove flows on this very page.
     const removeWatcher = (watcherUserId: string) => {
-        const previous = taskQuery.data;
-        // Optimistic drop so the row disappears on click; the undo path
-        // and the failure path both restore this snapshot.
-        void taskQuery.mutate(
-            (cur: TaskDetail | undefined) =>
-                cur
-                    ? {
-                          ...cur,
-                          watchers: (cur.watchers ?? []).filter(
-                              (w) => w.userId !== watcherUserId,
-                          ),
-                      }
-                    : cur,
-            { revalidate: false },
-        );
         triggerUndoToast({
             message: t('detail.watcherRemoved'),
             undoMessage: t('detail.undo'),
+            removedFrom: [{
+                key: apiUrl(`/tasks/${taskId}`),
+                without: (a: TaskDetail) => ({ ...a, watchers: (a.watchers ?? []).filter((w) => w.userId !== watcherUserId) }),
+            }],
             action: async () => {
                 const res = await fetch(
                     apiUrl(
@@ -796,13 +785,6 @@ export default function TaskDetailPage() {
                     { method: 'DELETE' },
                 );
                 if (!res.ok) throw new Error(t('detail.watchFailed'));
-                await taskQuery.mutate();
-            },
-            undoAction: () => {
-                void taskQuery.mutate(previous, { revalidate: false });
-            },
-            onError: () => {
-                void taskQuery.mutate(previous, { revalidate: false });
             },
         });
     };
@@ -859,18 +841,16 @@ export default function TaskDetailPage() {
         }
     };
 
-    // Epic 67 — delayed-commit link removal. Optimistic SWR cache
-    // filter so the row disappears immediately; undo restores it,
-    // commit-failure rolls back.
+    // Epic 67 — delayed-commit link removal. The row is left out of the
+    // list at once; undo and a refusal show it again.
     const removeLink = (linkId: string) => {
-        const previous = linksQuery.data ?? [];
-        void linksQuery.mutate(
-            previous.filter((l) => l.id !== linkId),
-            { revalidate: false },
-        );
         triggerUndoToast({
             message: t('detail.linkRemoved'),
             undoMessage: t('detail.undo'),
+            removedFrom: [{
+                key: apiUrl(`/tasks/${taskId}/links`),
+                without: (a: TaskLinkRow[]) => a.filter((l) => l.id !== linkId),
+            }],
             action: async () => {
                 const res = await fetch(
                     apiUrl(`/tasks/${taskId}/links/${linkId}`),
@@ -881,13 +861,7 @@ export default function TaskDetailPage() {
                 // lives on the TASK payload — not on `linksQuery`. Without
                 // this the row vanished but the badge kept the old count
                 // until a full reload. Mirrors `removeEvidence`.
-                await Promise.all([linksQuery.mutate(), taskQuery.mutate()]);
-            },
-            undoAction: () => {
-                void linksQuery.mutate(previous, { revalidate: false });
-            },
-            onError: () => {
-                void linksQuery.mutate(previous, { revalidate: false });
+                await taskQuery.mutate();
             },
         });
     };
@@ -949,32 +923,23 @@ export default function TaskDetailPage() {
     };
 
     // Epic 67 — delayed-commit evidence removal (detach Evidence.taskId).
-    // Optimistic SWR filter so the row disappears immediately; undo
-    // restores it, commit-failure rolls back.
+    // The row is left out of the list at once; undo and a refusal show it
+    // again.
     const removeEvidence = (evidenceId: string) => {
-        const previous = evidenceQuery.data;
-        void evidenceQuery.mutate(
-            previous
-                ? { ...previous, evidence: (previous.evidence ?? []).filter((ev) => ev.id !== evidenceId) }
-                : previous,
-            { revalidate: false },
-        );
         triggerUndoToast({
             message: t('detail.evidenceRemoved'),
             undoMessage: t('detail.undo'),
+            removedFrom: [{
+                key: apiUrl(`/tasks/${taskId}/evidence`),
+                without: (a: EvidenceTabData) => ({ ...a, evidence: (a.evidence ?? []).filter((ev) => ev.id !== evidenceId) }),
+            }],
             action: async () => {
                 const res = await fetch(
                     apiUrl(`/tasks/${taskId}/evidence/${evidenceId}`),
                     { method: 'DELETE' },
                 );
                 if (!res.ok) throw new Error(t('detail.removeEvidenceFailed'));
-                await Promise.all([evidenceQuery.mutate(), taskQuery.mutate()]);
-            },
-            undoAction: () => {
-                void evidenceQuery.mutate(previous, { revalidate: false });
-            },
-            onError: () => {
-                void evidenceQuery.mutate(previous, { revalidate: false });
+                await taskQuery.mutate();
             },
         });
     };

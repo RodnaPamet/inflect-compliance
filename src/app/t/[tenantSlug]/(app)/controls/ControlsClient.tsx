@@ -26,6 +26,7 @@ import { TaskEditPanel } from '@/components/controls-shared/TaskEditPanel';
 import { useTenantSWR, usePrefetchTenant } from '@/lib/hooks/use-tenant-swr';
 import { usePublishDisplayedOrder } from '@/lib/hooks/use-entity-list-ids';
 import { useTenantMutation } from '@/lib/hooks/use-tenant-mutation';
+import { rowsTakenOff } from '@/lib/hooks/pending-removals';
 import { CACHE_KEYS } from '@/lib/swr-keys';
 import { ownerDisplayName } from '@/lib/owner-display';
 import { BulkActionBar, type BulkActionDef } from '@/components/ui/bulk-action-bar';
@@ -1049,26 +1050,16 @@ function ControlsPageInner({
         const ids = selectedIds;
 
         // #3 — bulk delete is a SOFT/restorable delete → Epic 67 undo-toast
-        // (not a blocking confirm). Optimistically drop the rows from the SWR
-        // cache, fire the real bulk-delete only after the undo window elapses,
-        // restore on Undo / failure. See docs/destructive-actions.md +
+        // (not a blocking confirm). The rows are left out of the list at once
+        // and the real bulk-delete fires only after the undo window elapses;
+        // Undo and a failure show them again. See docs/destructive-actions.md +
         // AssetsClient. (Admin-gated: the action isn't offered to non-admins.)
         if (action === 'delete') {
-            const idSet = new Set(ids);
             setRowSelection({});
-            void controlsQuery.mutate(
-                (cur) => {
-                    if (!cur) return cur;
-                    // guardrail-ignore: optimistic-delete cache update (drop the just-deleted rows during the Epic 67 undo window) — NOT display refiltering; mutate() restores on Undo/failure.
-                    if (Array.isArray(cur)) return cur.filter((c) => !idSet.has(c.id));
-                    // guardrail-ignore: optimistic-delete cache update over the CappedList rows — same undo-window drop, not server-data refiltering.
-                    return { ...cur, rows: cur.rows.filter((c) => !idSet.has(c.id)) };
-                },
-                { revalidate: false },
-            );
             triggerUndoToast({
                 message: t('bulk.deletedToast', { count: ids.length }),
                 undoMessage: t('deleted.undo'),
+                removedFrom: [rowsTakenOff(apiUrl(CACHE_KEYS.controls.list()), ids)],
                 action: async () => {
                     const res = await fetch(apiUrl('/controls/bulk/delete'), {
                         method: 'POST',
@@ -1077,7 +1068,6 @@ function ControlsPageInner({
                     });
                     if (!res.ok) throw new Error('Bulk delete failed');
                     const outcome: unknown = await res.json().catch(() => null);
-                    await controlsQuery.mutate();
                     return outcome;
                 },
                 // The toast above said every selected control was deleted.
@@ -1093,10 +1083,8 @@ function ControlsPageInner({
                         toast.warning(t('bulk.deleteSkipped', { skipped, total: ids.length }));
                     }
                 },
-                undoAction: () => { void controlsQuery.mutate(); },
                 onError: () => {
                     toast.error(t('bulk.actionFailed'));
-                    void controlsQuery.mutate();
                 },
             });
             return;
