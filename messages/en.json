@@ -42867,6 +42867,7 @@
             "heading": "Pack as a PDF",
             "hint": "Made from the saved drawing, in the workspace's language, and kept with this canvas.",
             "absent": "There is no PDF yet.",
+            "withheld": "The last PDF is not shown: it may name work items that not everybody who reads this canvas can see now. A new one leaves them out.",
             "make": "Make PDF",
             "makeAgain": "Make the PDF again",
             "preparing": "The PDF is being prepared.",

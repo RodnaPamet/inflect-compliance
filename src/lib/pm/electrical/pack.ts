@@ -234,19 +234,24 @@ export function packUnderlayRecord(lines: readonly PackUnderlayLine[], files: Re
     return { drawn: [...drawn].sort(), waiting: [...waiting].sort() };
 }
 
-/** What a PDF was made from: when the drawing it shows was stored (null: never), and its underlays. */
+/**
+ * What a PDF was made from: when the drawing it shows was stored (null: never), its
+ * underlays, and the work items it names by key and title, which not everybody may see
+ * for ever (`pdfMayBeRead`); null for a PDF from before that was kept.
+ */
 export interface PackPdfSource extends PackUnderlayRecord {
     savedAt: string | null;
+    items: string[] | null;
 }
 
 /** A stored source read back; `null` when absent or not of this shape. */
 export function parsePackPdfSource(value: unknown): PackPdfSource | null {
     if (!value || typeof value !== 'object') return null;
-    const { savedAt, drawn, waiting } = value as { savedAt?: unknown; drawn?: unknown; waiting?: unknown };
+    const { savedAt, drawn, waiting, items } = value as { savedAt?: unknown; drawn?: unknown; waiting?: unknown; items?: unknown };
     const ids = (v: unknown) => (Array.isArray(v) && v.every((x) => typeof x === 'string') ? (v as string[]) : null);
     const d = ids(drawn);
     const w = ids(waiting);
-    return d && w && (savedAt === null || typeof savedAt === 'string') ? { savedAt, drawn: d, waiting: w } : null;
+    return d && w && (savedAt === null || typeof savedAt === 'string') ? { savedAt, drawn: d, waiting: w, items: ids(items) } : null;
 }
 
 /**
