@@ -41,4 +41,6 @@ export interface ModuleAgentTemplate {
     readonly toolNames: readonly string[];
     /** The triggers it starts with, at least one. */
     readonly allowedTriggers: readonly AgentTemplateTrigger[];
+    /** The module's own skills it is taught with (`src/lib/modules/agent-skills.ts`). The builder shows the template only while each may be mounted. */
+    readonly skillNames?: readonly string[];
 }

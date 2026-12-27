@@ -40,7 +40,11 @@ An administrator does this once.
    `pm_search`, `pm_list_work_items`, `pm_get_work_item`,
    `pm_list_work_item_comments`, `pm_get_setup`, and the proposing tools
    `pm_propose_comment`, `pm_propose_work_item_change`, `pm_propose_work_item`
-   and `pm_propose_assignment`.
+   and `pm_propose_assignment`. Two more can be granted once a model has passed
+   the evaluation of the skill behind them, and are on no list before that:
+   `pm_propose_plan` proposes a whole plan of one project
+   ([below](#proposing-a-plan-of-a-project)), and `pm_propose_answer` an answer to
+   a question with its sources ([below](#answering-a-question)).
 2. **Create an API key** under **Admin → API Keys**, bound to that agent. A key's
    agent is chosen when it is created and never changes. Give it the scopes
    `mcp:read` and `pm_work_items:read`; `mcp:propose` if it proposes changes;
@@ -139,8 +143,65 @@ For code, the usual end is a pull request in your own repository:
 The item stays open. Its assignee reviews the work and closes it, or hands it
 over again with what is missing, which starts a new session.
 
+### Answering a question
+
+A question is a work item whose type has an answer. `pm_propose_answer`, where the
+agent has it, drafts one, and takes only an answer that says what it rests on:
+
+```json
+{
+  "items": [
+    {
+      "workItem": "WEB-51",
+      "answer": "Exports are kept for 30 days.",
+      "sources": [
+        { "sourceModel": "WorkItemComment", "sourceId": "cmk…", "line": "We keep an export for 30 days, then it is deleted." }
+      ]
+    }
+  ]
+}
+```
+
+- A **source** is a work item (`WorkItem`: its title or description) or one comment
+  on a work item (`WorkItemComment`), by the `id` that `pm_get_work_item` or
+  `pm_list_work_item_comments` gave. Find them by words with `pm_search` and
+  `pm_list_work_items`. One to eight.
+- `line` is one line of that text, copied exactly, at most 300 characters. Inflect
+  looks it up in the record as it is now. A refusal names each source at fault by
+  its number, and nothing is queued until all of them stand.
+- What the agent knows itself is no source, nor is a comment an agent wrote, until a
+  person marked it as the answer.
+- **No source, no draft.** Finish with a `RESPONSE` that says no source was found and
+  where you looked.
+
+A person approves the draft, which posts it as a comment of theirs, and a person
+decides whether it is the answer.
+
 A proposal's outcome is not sent to the agent. Read the item again if you need to
 know whether a change was made.
+
+## Proposing a plan of a project
+
+`pm_propose_plan` takes one item, the whole plan: milestones, work items in up to
+three levels, their lengths in working days, what waits for what, and what the
+agent assumed or could not answer. A person approves or rejects all of it, and
+approving makes everything at once. The call needs the scopes `mcp:propose` and
+`pm_work_items:read`. The person who created the key, and the one who approves,
+each need the rights to create and edit work items and to edit projects.
+
+- **Read first.** `pm_get_setup` names the types, the labels and each team's
+  `estimateUnit`; the plan may use no others. Read what the project holds already,
+  and plan only what is missing.
+- **Send no dates and no people.** The dates are computed from the order, the
+  lengths and the team's calendar. Who does the work is for the person to say.
+- **At most 60 work items,** and a plan of 5 to 20 is easier to approve.
+- **A refusal names every fault at once,** by the keys the agent gave. Correct all
+  of them and send the whole plan again.
+- **Ask instead of guessing** which project is meant or what should exist at the
+  end: a `QUESTION` in the session costs less than a rejected plan.
+
+An agent at `/api/mcp` is taught none of the product's skills, so what it should
+keep to belongs in its own instructions.
 
 ## Rules worth keeping in the agent's instructions
 

@@ -41,7 +41,8 @@ export type Filter = {
   key: string;
   icon: FilterIcon;
   label: string;
-  labelPlural?: string; // Plural form of the label (optional, defaults to pluralize(label))
+  /** Said after the number of chosen values. Left out, the bar says "3 values". */
+  labelPlural?: string;
   /** Optional short help text for accessible descriptions / tooltips. */
   description?: string;
   /** Optional group label for sectioning filters in dropdowns (e.g. "Attributes", "Timeline"). */
