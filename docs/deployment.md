@@ -734,10 +734,15 @@ service-account or workload-identity secret first.
 survive). It health-verifies `/api/readyz` on **every** public origin —
 `app.inflect.bg`, `audit.infleqt.io` (Infleqt Audit, 5a) and the sslip.io
 host — because Caddy serves each as its own vhost and checking one would
-report another's outage as a clean deploy. A Caddy-only apply asks every
-hostname the new file serves, each up to six times ten seconds apart so a
-hostname the push adds can get its certificate, and restores the old file if
-one does not answer. It uses
+report another's outage as a clean deploy. One that
+[waits for its DNS record](#a-hostname-that-waits-for-its-dns-record) is named
+and not asked. It then asks Docker about `worker`, `a2a-grpc` and `collab`,
+which no origin answers for, for up to five minutes: each is healthy, still
+starting (not known at that point, look again with `VM check` `containers`), or
+fails the run by name with its restart count. The last lines name every part
+that failed (containers and origins, host config, Caddyfile) before the one
+exit, and a rollback is advised only when a container or an origin is unwell.
+It uses
 `/api/readyz` rather than `/api/livez` deliberately: `livez` is
 dependency-free and stays green straight through a Redis or database outage,
 which is exactly the failure a deploy causes.
@@ -964,8 +969,32 @@ The preflight validates the file with the running container's own `caddy`, and
 compares the hostnames it serves with those served now. The push keeps a backup,
 places the file and runs `caddy reload`, which recreates no container and keeps
 the listeners and the certificates, so the Caddyfile alone needs no service
-window. It then fetches every hostname over public HTTPS. A reload that fails,
-or a hostname that stops answering, puts the backup back and reloads again.
+window. It then fetches every hostname over public HTTPS, each up to six times
+ten seconds apart, so that a hostname the push adds can get its certificate. A
+reload that fails, or a hostname that does not answer, puts the backup back and
+reloads again, and the log says `restored` or `RESTORE FAILED`. Nothing is pushed
+when the backup is not a copy of the live file.
+
+#### A hostname that waits for its DNS record
+
+The preflight looks up every hostname the push adds, from the VM, and refuses
+before any write one that has no address record, names another machine, or cannot
+be looked up. So a record comes first and its site block second.
+
+`DNS_PENDING` in `deploy/apply.sh` is the exception: a short reviewed list of
+hostnames in the Caddyfile whose record does not exist, each with the date and
+the reason. **`audit.infleqt.io` is on it** (2026-12-27). While the VM's resolver
+answers that a listed host has no address record at all, the preflight says the
+host is left unchecked, and the apply goes through without asking it. The entry
+excuses nothing else. Once the host has an address it is checked like any other,
+and a lookup that fails for another reason does not count as "no record".
+
+When the record exists, run `caddy-preflight` and then `caddy-apply`. No pull
+request is needed first: the reload makes Caddy ask for the certificate again,
+and the host is then checked. If the certificate does not arrive within a minute
+that run ends red with the same file back in place; run it again. The VM's
+resolver can go on answering "no record" for a while after the record is made.
+Take the line out of `DNS_PENDING` in the next pull request.
 
 ### The pipelock overlay
 

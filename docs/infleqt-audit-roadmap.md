@@ -43,13 +43,16 @@
   assistant to such a workspace, and the AI feature gate refuses it
   (`AI_NOT_IN_EDITION`) whatever its own AI switches say.
 - **The domain on the VM** (5a, #6246, decision 180). The repo Caddyfile
-  serves `audit.infleqt.io` with the same site body as `app.inflect.bg`;
-  `apply.sh` health-checks it with the other origins, and a Caddy-only apply
-  asks a hostname it adds again while the certificate is issued. The `VM check`
-  action `audit-domain` says whether the name points at the VM and answers,
-  and shows the app's settings for the domain and for client files (the
-  senders' domains, the scanner and the upload limit) as
-  shapes, with the scanner's health.
+  has a site block for `audit.infleqt.io` with the same body as
+  `app.inflect.bg`. Its DNS record does not exist (2026-12-27), so nobody can
+  reach it, and `DNS_PENDING` in `deploy/apply.sh` lists it: an apply names it
+  as unchecked and goes through. Once the record exists it is checked with the
+  other origins, and `caddy-apply` gets its certificate
+  ([`docs/deployment.md`](deployment.md#a-hostname-that-waits-for-its-dns-record)).
+  The `VM check` action `audit-domain` says whether the name points at the VM
+  and answers, and shows the app's settings for the domain and for client files
+  (the senders' domains, the scanner and the upload limit) as shapes, with the
+  scanner's health.
 - **Side doors** (0H). The surfaces that reach a workspace without a tenant
   context — MCP and its token exchange, A2A, device-agent reports, the public
   trust center and its download links, public vendor questionnaires,
