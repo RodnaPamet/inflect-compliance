@@ -37,7 +37,7 @@ import { waitsOnMe } from './list-filters';
 import { useRefusalText } from './use-field-sets';
 import { useWorkConfig, type WorkConfigIndex } from './use-work-config';
 import { itemPaths } from './use-work-item-collab';
-import { useWorkItemCache, type WorkItemCache } from './work-item-cache';
+import { itemsLeftOut, useWorkItemCache, workItemDetailPath, type WorkItemCache } from './work-item-cache';
 
 /** The row fields of a detail (or a row) answer. */
 export function toRow(item: WorkItemRow): WorkItemRow {
@@ -248,21 +248,24 @@ export function useWorkItemMutations() {
             /**
              * Clear the answer (A10c): the state stays. A removal, so it
              * leaves the detail at once and is sent when the undo window
-             * closes.
+             * closes, unless another comment was marked meanwhile.
              */
-            clearAnswer(item: WorkItemRow, answer: WorkItemDetailData['answer']) {
-                cache.applyRow({ ...item, answerCommentId: null }, { answer: null });
+            clearAnswer(item: WorkItemRow) {
+                const cleared = (detail: WorkItemDetailData | undefined) => detail?.answerCommentId === item.answerCommentId;
                 triggerUndo({
                     message: t('answerCleared', { key: item.key }),
                     undoMessage: t('undo'),
-                    action: () => pmSend('DELETE', url(`/${item.id}/answer`)),
-                    undoAction: () => cache.applyRow(item, { answer }),
+                    removedFrom: [{ key: url(`/${item.id}`), without: (detail: WorkItemDetailData) => (cleared(detail) ? { ...detail, answerCommentId: null, answer: null } : detail) }],
+                    action: async () => {
+                        // None in the cache is no reason to stop: another field saved meanwhile writes there the row it was given, which lacks this answer.
+                        const now = cache.held<WorkItemDetailData>(workItemDetailPath(item.id))?.answerCommentId;
+                        if (!now || now === item.answerCommentId) await pmSend('DELETE', url(`/${item.id}/answer`));
+                    },
                     onCommit: () => {
                         void cache.revalidateItem(item.id);
                         void cache.revalidatePath(itemPaths(item.id).comments);
                     },
                     onError: (err) => {
-                        cache.applyRow(item, { answer });
                         void cache.revalidateItem(item.id);
                         notify(reason(err));
                     },
@@ -350,18 +353,14 @@ export function useWorkItemMutations() {
 
             /** Delete with undo: the row leaves every view now, the request goes when the window closes. */
             remove(item: WorkItemRow, onDeleted?: () => void) {
-                cache.removeRow(item.id);
                 onDeleted?.();
                 triggerUndo({
                     message: t('deleted', { key: item.key }),
                     undoMessage: t('undo'),
-                    action: () => pmSend('DELETE', url(`/${item.id}`)),
-                    undoAction: () => cache.applyRow(item),
+                    removedFrom: [itemsLeftOut(url(''), [item.id])],
+                    action: () => pmSend('DELETE', url(`/${item.id}`)).then(() => cache.removeRow(item.id)),
                     onCommit: () => cache.revalidateLists(),
-                    onError: (err) => {
-                        cache.applyRow(item);
-                        notify(reason(err));
-                    },
+                    onError: (err) => notify(reason(err)),
                 });
             },
 
@@ -396,19 +395,17 @@ export function useWorkItemMutations() {
 
             /** Bulk delete with undo. */
             bulkRemove(items: WorkItemRow[]) {
-                for (const item of items) cache.removeRow(item.id);
+                const ids = items.map((i) => i.id);
                 triggerUndo({
                     message: t('bulkDeleted', { count: items.length }),
                     undoMessage: t('undo'),
-                    action: () => pmSend<BulkResult>('POST', url('/bulk/delete'), { workItemIds: items.map((i) => i.id) }),
-                    undoAction: () => {
-                        for (const item of items) cache.applyRow(item);
-                    },
+                    removedFrom: [itemsLeftOut(url(''), ids)],
+                    action: () =>
+                        pmSend<BulkResult>('POST', url('/bulk/delete'), { workItemIds: ids }).then(() => {
+                            for (const id of ids) cache.removeRow(id);
+                        }),
                     onCommit: () => cache.revalidateLists(),
-                    onError: (err) => {
-                        for (const item of items) cache.applyRow(item);
-                        notify(reason(err));
-                    },
+                    onError: (err) => notify(reason(err)),
                 });
             },
 
