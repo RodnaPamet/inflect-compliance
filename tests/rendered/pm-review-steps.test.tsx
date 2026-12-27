@@ -274,9 +274,9 @@ describe('editing and sending', () => {
         fireEvent.change(within(dialog).getByLabelText('Name'), { target: { value: 'Legal' } });
         fireEvent.click(within(dialog).getByRole('button', { name: 'Save step' }));
         expect(await within(dialog).findByRole('alert')).toHaveTextContent('Name at least one reviewer or recipient list.');
-        fireEvent.click(within(dialog).getByRole('combobox', { name: 'All must sign off' }));
+        fireEvent.click(within(dialog).getByRole('combobox', { name: 'Who must sign off' }));
         fireEvent.click(await screen.findByRole('option', { name: 'Any one signs off' }));
-        fireEvent.click(within(dialog).getByRole('combobox', { name: 'No member named' }));
+        fireEvent.click(within(dialog).getByRole('combobox', { name: 'Reviewers' }));
         fireEvent.click(await screen.findByRole('option', { name: 'Cy Reviewer' }));
         fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
         expect(await axe(baseElement, { rules: { region: { enabled: false } } })).toHaveNoViolations();
@@ -311,7 +311,9 @@ describe('editing and sending', () => {
         expect(await screen.findByText('Recipient lists: Old board (archived)')).toBeInTheDocument();
         fireEvent.click(screen.getByRole('button', { name: 'Edit the review step Peer review' }));
         const dialog = await screen.findByRole('dialog', { name: 'Edit review step' });
-        fireEvent.click(await within(dialog).findByRole('combobox', { name: 'Old board (archived)' }));
+        const lists = within(dialog).getByRole('combobox', { name: 'Recipient lists' });
+        await waitFor(() => expect(lists).toHaveTextContent('Old board (archived)'));
+        fireEvent.click(lists);
         fireEvent.click(await screen.findByRole('option', { name: 'Old board (archived)' }));
         fireEvent.click(screen.getByRole('option', { name: 'Legal team (workspace)' }));
         fireEvent.click(screen.getByRole('option', { name: 'Service desk' }));
