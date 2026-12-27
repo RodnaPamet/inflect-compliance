@@ -286,6 +286,15 @@ describe('DashboardClient — SWR migration acceptance', () => {
         ).toBeInTheDocument();
     });
 
+    it('says why the reader was brought here, above everything else (#6858)', () => {
+        render(
+            <DashboardClient initialExec={buildExec({ stats: { ...buildExec().stats, risks: 7 } })} initialTrends={TRENDS_NULL} notice={<p>why you are here</p>} />,
+            { wrapper: makeWrapper() },
+        );
+        const said = screen.getByText('why you are here');
+        expect(said.compareDocumentPosition(screen.getByText('7')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
+
     it('passes RecentActivityCard children through unchanged (server-boundary preservation)', () => {
         render(
             <DashboardClient
