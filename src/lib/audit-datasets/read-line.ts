@@ -56,6 +56,9 @@ const SHORTENED = /^\d(?:[.,]\d+)?E[+-]\d{2,3}$/i;
 
 const turned = (value: string | null) => (value === null || value === '0' ? value : value.startsWith('-') ? value.slice(1) : `-${value}`);
 
+/** With a minus, also where the file already has one: a file may write it on the sale and not on its cost. */
+const belowZero = (value: string | null) => (value === null || value.startsWith('-') ? value : turned(value));
+
 /** The column of the file a dataset's column is read from: of a pair, the first. */
 export function columnNoOf({ mapping }: Pick<DatasetDeclaration, 'mapping'>, column: string): number | null {
     return (mapping[column as MappedField] ?? (column === 'quantity' ? mapping.quantityIn : undefined))?.column ?? null;
@@ -172,13 +175,13 @@ export function lineReader(declaration: DatasetDeclaration): (row: TabularRow) =
         } else if (flowReading?.by === 'SIGN') {
             const out = found.get('quantity')?.startsWith('-') === true;
             flow = out ? 'OUT' : 'IN';
-            if (out && flowReading.amounts === 'POSITIVE') found.set('amount', turned(found.get('amount') ?? null));
+            if (out && flowReading.amounts === 'POSITIVE') found.set('amount', belowZero(found.get('amount') ?? null));
         } else if (flow === 'OUT' && flowReading?.by === 'TYPE' && flowReading.outWritten === 'POSITIVE') {
             turnRound(found);
         }
 
         if (kind === 'SALES_LINES' && reading.returnAmounts === 'POSITIVE' && found.get('quantity')?.startsWith('-')) {
-            for (const column of ['amount', 'costAmount'] as const) found.set(column, turned(found.get(column) ?? null));
+            for (const column of ['amount', 'costAmount'] as const) found.set(column, belowZero(found.get(column) ?? null));
         }
 
         if (!reading.totalsAreItems && addsUp(kind)) {

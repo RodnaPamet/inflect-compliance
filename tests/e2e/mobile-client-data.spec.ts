@@ -30,6 +30,8 @@ import { failingRoutes, holdInvariants, holdRatchet, measureRoute } from './mobi
 
 const run = promisify(execFile);
 const ROWS = 40;
+/** Initials are no part of its name, on every page: `pm-workspace.ts` leaves it out for the same reason. */
+const USER_MENU = '[data-testid="top-chrome-user-menu"]';
 const FILE_NAME = 'prodazhbi_po_artikuli_i_dokumenti_vsichki_magazini_ot_skladovata_programa.csv';
 const pad = (n: number) => String(n).padStart(2, '0');
 
@@ -151,7 +153,7 @@ test('a client’s file is uploaded, accepted, refused, corrected and imported o
             await on(firm, '#client-data-vat-EXCLUDED').click();
             await expect(firm.getByTestId('client-data-sample').first()).toContainText('А-100');
             await holdScreen(firm, 'the import form, answered');
-            await runA11yScan(firm, 'the import form');
+            await runA11yScan(firm, 'the import form', USER_MENU);
             const id = await datasetFrom();
             await holdScreen(firm, 'an import that waits');
             return id;
@@ -166,7 +168,7 @@ test('a client’s file is uploaded, accepted, refused, corrected and imported o
             expect(list.status()).toBe(200);
             expect((await list.text()).split('рекламация').length - 1).toBe(ROWS - 30);
             await holdScreen(firm, 'a refused import');
-            await runA11yScan(firm, 'a refused import');
+            await runA11yScan(firm, 'a refused import', USER_MENU);
         });
 
         const completeId = await test.step('corrects the column, and everything else is still filled in', async () => {
@@ -216,7 +218,7 @@ test('a client’s file is uploaded, accepted, refused, corrected and imported o
             await go(firm, `/t/${slug}/audits/datasets?audit=${audit.id}`);
             // On a phone a row is one card that opens the record, with no link in it.
             await expect(on(firm, '#client-data-table [data-row-id]')).toHaveCount(2, { timeout: 60_000 });
-            await runA11yScan(firm, 'the list of client data');
+            await runA11yScan(firm, 'the list of client data', USER_MENU);
             await on(firm, `#client-data-table [data-row-id="${completeId}"]`).click();
             await firm.waitForURL(`**/audits/datasets/${completeId}`, { timeout: 60_000 });
             const res = await client.request.get(`/api/t/${slug}/audits/datasets/${completeId}`, { failOnStatusCode: false });

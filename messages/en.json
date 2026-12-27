@@ -25827,7 +25827,7 @@
       "signed": "When the quantity has a minus, the amount",
       "signedOf": {
         "SIGNED": "has a minus too",
-        "POSITIVE": "is always without one"
+        "POSITIVE": "has none in some or all rows: give it one"
       },
       "currency": "Currency of the amounts",
       "currencyPlaceholder": "Choose a currency",

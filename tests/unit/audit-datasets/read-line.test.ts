@@ -107,6 +107,8 @@ describe('what a program did to a code', () => {
 
 it('gives the amount of a return its minus where the file leaves it out', () => {
     const cost = declare('SALES_LINES', mapped('itemCode', 'onDate', 'quantity', 'amount', 'costAmount'), { reading: { returnAmounts: 'POSITIVE' } });
+    // A minus on the sale and none on its cost: the one that has it keeps it.
+    expect(reads(cost, ['A', '14.03.2025', '-1', '-10', '6'])).toEqual([expect.objectContaining({ amount: '-10', costAmount: '-6' })]);
     expect(reads(cost, ['A', '14.03.2025', '-1', '10', '6'], ['A', '14.03.2025', '1', '10', '6'])).toEqual([expect.objectContaining({ amount: '-10', costAmount: '-6' }), expect.objectContaining({ amount: '10', costAmount: '6' })]);
 });
 
