@@ -22069,7 +22069,8 @@
       "MODULE_READ_ONLY_UNTIL_PAID": "{module} is read-only",
       "MODULE_SUSPENDED": "{module} is suspended",
       "MODULE_ENDED": "{module} has ended",
-      "MODULE_EXPORT_CLOSING": "{module} export closes soon"
+      "MODULE_EXPORT_CLOSING": "{module} export closes soon",
+      "MODULE_AI_NEAR_LIMIT": "Most of the AI for {module} is used"
     }
   },
   "auditCodes": {
@@ -25276,7 +25277,8 @@
       "MODULE_READ_ONLY_UNTIL_PAID": "{module} can be read but not changed until its payment is settled.",
       "MODULE_SUSPENDED": "{module} was suspended and can be read but not changed. Contact support to restore it.",
       "MODULE_ENDED": "{module} is no longer available in this workspace. An owner can export its records until {date}.",
-      "MODULE_EXPORT_CLOSING": "An owner can export the {module} records until {date}. After that the export closes."
+      "MODULE_EXPORT_CLOSING": "An owner can export the {module} records until {date}. After that the export closes.",
+      "MODULE_AI_NEAR_LIMIT": "{module} has used 80 percent or more of the AI that the plan includes this month. Once it is used up, no new agent run, draft or suggestion starts until {date}. Everything else goes on."
     }
   },
   "agentMetrics": {
@@ -40492,6 +40494,7 @@
             "BUDGET": "The workspace's agent budget for this month is used up.",
             "AGENT_BUDGET": "The agent's own token budget for this month has no room for another run: it is used up, or held by runs that are still open.",
             "GROUP_BUDGET": "The project's token budget for agents has no room for another run this month: it is used up, or held by runs that are still open.",
+            "MODULE_ALLOWANCE": "The AI that the plan includes is used up for this month. Hand the item over again from the first day of next month (UTC).",
             "BUSY": "As many agents were working as this workspace allows.",
             "OTHER": "Something went wrong on our side. Hand the item over again, and tell an administrator if it keeps happening."
           },
@@ -42814,6 +42817,7 @@
         "readOnly": "This workspace can only be read for now, so the AI model is not asked.",
         "notEvaluated": "This is not open: the AI model used here has not passed its evaluation.",
         "stopped": "AI is stopped here for now. Try again later.",
+        "monthUsedUp": "The AI that the plan includes is used up for this month. You can ask again from the first day of next month (UTC).",
         "usedUp": "The workspace has used up its AI answers for today. Try again tomorrow.",
         "tooFast": "You have asked several times in a minute. Wait a moment and try again.",
         "unsure": "It could not be checked whether AI may be used here. Try again in a moment.",
