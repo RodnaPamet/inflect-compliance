@@ -553,6 +553,7 @@ describeFn("a project's status reports", () => {
             const text = (await readPdf(body)).text.replace(/\s+/g, ' ');
             for (const said of ['Седмичен отчет', 'Договорът още го няма.', 'Platform', 'Billing', 'Contract', 'Sign-in page', r.contentHash!.slice(0, 16)]) expect(text).toContain(said);
             expect(text).not.toMatch(/Zlatka|modules\.pm|statusReports\.|\{\w+\}/);
+            expect(text).not.toMatch(/confidential|compliance/i); // often made for a client (#6818)
             const bg = (await readPdf((await exportStatusReportPdf(viewer, r.id, 'bg', NOW)).body)).text;
             expect(bg).toMatch(/Рискове/);
             expect(bg).not.toMatch(/Slipped|Risks|modules\.pm/);
