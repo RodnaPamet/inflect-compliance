@@ -28,6 +28,7 @@ import type { EditEvidenceInitial } from './EditEvidenceModal';
 import { NewEvidenceTextModal } from './NewEvidenceTextModal';
 import { NewEvidenceLinkModal } from './NewEvidenceLinkModal';
 import { EvidenceBulkImportModal } from './EvidenceBulkImportModal';
+import { EvidenceImportNotice } from './EvidenceImports';
 import { RejectReasonModal } from './RejectReasonModal';
 import { Popover } from '@/components/ui/popover';
 import { CloudUpload, Note, Hyperlink, FileZip2 } from '@inflect/ui/components/ui/icons/glyphs';
@@ -625,6 +626,7 @@ function EvidencePageInner({ initialEvidence, initialControls, controlsComplete,
     const [showTextModal, setShowTextModal] = useState(false);
     const [showLinkModal, setShowLinkModal] = useState(false);
     const [showBulkImport, setShowBulkImport] = useState(false);
+    const openImports = useCallback(() => setShowBulkImport(true), []);
     // `?create=1` opens the create menu, as it opens the create form on the
     // Risks and Policies lists — the dashboard's "Add Evidence" quick-add
     // lands here. The menu belongs to the create trigger, which renders only
@@ -2036,6 +2038,10 @@ function EvidencePageInner({ initialEvidence, initialControls, controlsComplete,
                         </>
                     }
                 />
+
+                {canUploadEvidence && (
+                    <EvidenceImportNotice onShow={openImports} onEnded={invalidateEvidence} />
+                )}
 
                 {/* Archived warning */}
                 {retentionFilter === 'archived' && displayEvidence.length > 0 && (

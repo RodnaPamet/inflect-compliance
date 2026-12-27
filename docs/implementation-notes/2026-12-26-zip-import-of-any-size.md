@@ -1,4 +1,4 @@
-# 2026-12-26 — ZIP import of any size: the server side
+# 2026-12-26 — ZIP import of any size
 
 **Commit:** the pull request that adds this note
 
@@ -33,6 +33,7 @@ the reasons.
 | `src/app-layer/jobs/worker-stopping.ts` | Says that the worker was told to stop |
 | `src/app-layer/services/work-turn.ts` | The turn, shared with the job that finishes uploads in pieces |
 | `src/app-layer/usecases/evidence-bulk-import.ts` | What the page asks |
+| `evidence/EvidenceImports.tsx`, `EvidenceBulkImportModal.tsx` | The person's imports on screen, and the form that sends an archive |
 | `prisma/migrations/20270227100000_archive_imports` | The table, its one-way trigger and its row security |
 
 ## Decisions
@@ -94,3 +95,18 @@ the reasons.
 - **A failed archive may be uploaded to an assessment again.** It used to be a
   duplicate of itself, which left no way to repeat it after freeing room.
 - **SharePoint documents and exports keep JSZip.** They are small and bounded.
+- **The page shows imports, not the one it started.** An archive in pieces becomes an
+  import minutes or hours after the form closed, maybe on another day. So the form
+  lists what the person has under way, whoever started it from wherever, and the
+  evidence page says that something is going on. The list carries counts only: the
+  files left out can be hundreds, and are asked for when somebody opens them.
+- **An archive that arrived is not "Saved" in the uploads panel.** Its files are not
+  records yet, and a person who read "Saved" would look for them in the table.
+- **`useTenantSWR` asks a function `refreshInterval` after every answer.** SWR asks it
+  once, when it mounts, before there is an answer, so "poll while one is under way"
+  never began. The assessment's page and its evaluation were written that way and
+  stood still until the person came back to the tab.
+- **This migration names all eight purposes of an upload in pieces.** Two branches
+  each rewrote the CHECK with their own additions, which merges without a conflict and
+  leaves the later list in force. `tests/integration/stored-upload-purposes-check.test.ts`
+  holds it equal to `STORED_UPLOAD_PURPOSES`.

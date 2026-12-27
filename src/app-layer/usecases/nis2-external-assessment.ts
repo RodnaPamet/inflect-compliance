@@ -28,6 +28,7 @@
  *
  * @module app-layer/usecases/nis2-external-assessment
  */
+import type { ArchiveImport } from '@prisma/client';
 import { z } from 'zod';
 import type { RequestContext } from '../types';
 import { assertCanRead } from '../policies/common';
@@ -140,6 +141,10 @@ export interface Nis2ExternalAssessmentArchiveRow {
     refusedCount: number;
     /** Every entry the unpacking reported; empty while PENDING. */
     entries: Nis2ExternalArchiveEntry[];
+    /** While PENDING, how many of its files were looked at; null until its list of files was read. */
+    progress: { done: number; total: number } | null;
+    /** It goes on by itself once the server has room for the next file, and ends if it has none for a day. */
+    waitsForRoom: boolean;
     createdAt: Date;
     finishedAt: Date | null;
 }
@@ -224,7 +229,7 @@ export async function getNis2ExternalAssessment(
     assessmentId: string,
 ): Promise<Nis2ExternalAssessmentDetail> {
     assertCanRead(ctx);
-    const detail = await runInTenantContext(ctx, async (db): Promise<Nis2ExternalAssessmentDetail> => {
+    const { detail, imports } = await runInTenantContext(ctx, async (db) => {
         const row = await db.nis2ExternalAssessment.findFirst({
             where: { id: assessmentId, tenantId: ctx.tenantId },
             select: {
@@ -267,7 +272,8 @@ export async function getNis2ExternalAssessment(
             },
         });
         if (!row) throw notFound('External assessment not found');
-        return {
+        const imports = await readImportsOf(db, ctx, row.archives.filter((a) => a.status === 'PENDING').map((a) => a.id));
+        const detail: Nis2ExternalAssessmentDetail = {
             id: row.id,
             title: row.title,
             status: row.status,
@@ -293,13 +299,34 @@ export async function getNis2ExternalAssessment(
                 duplicateCount: a.duplicateCount,
                 refusedCount: a.refusedCount,
                 entries: readArchiveEntries(a.entriesJson),
+                progress: progressOf(imports.get(a.id)),
+                waitsForRoom: Boolean(imports.get(a.id)?.roomShortSince),
                 createdAt: a.createdAt,
                 finishedAt: a.finishedAt,
             })),
         };
+        return { detail, imports };
     });
-    await askForQuietArchives(ctx, detail.archives);
+    await askForQuietArchives(ctx, detail.archives, imports);
     return detail;
+}
+
+type UnpackingState = Pick<ArchiveImport, 'entryCount' | 'nextEntry' | 'roomShortSince' | 'updatedAt'>;
+
+/** How the unpacking of each of these archives stands, by the archive's id. */
+async function readImportsOf(db: PrismaTx, ctx: RequestContext, archiveIds: string[]): Promise<ReadonlyMap<string, UnpackingState>> {
+    if (archiveIds.length === 0) return new Map();
+    const rows = await db.archiveImport.findMany({
+        where: { tenantId: ctx.tenantId, importKind: 'NIS2_EXTERNAL', targetId: { in: archiveIds } },
+        orderBy: { id: 'asc' },
+        take: archiveIds.length,
+        select: { targetId: true, entryCount: true, nextEntry: true, roomShortSince: true, updatedAt: true },
+    });
+    return new Map(rows.map(({ targetId, ...state }) => [targetId!, state]));
+}
+
+function progressOf(state: UnpackingState | undefined): { done: number; total: number } | null {
+    return state && state.entryCount !== null ? { done: state.nextEntry, total: state.entryCount } : null;
 }
 
 export async function createNis2ExternalAssessment(
@@ -542,17 +569,15 @@ export async function assertMayAddNis2ExternalArchive(ctx: RequestContext): Prom
  * that two restarts met is gone from the queue. Asking for one that is still
  * there adds nothing.
  */
-async function askForQuietArchives(ctx: RequestContext, archives: ReadonlyArray<{ id: string; status: string; createdAt: Date }>): Promise<void> {
+async function askForQuietArchives(
+    ctx: RequestContext,
+    archives: ReadonlyArray<{ id: string; status: string; createdAt: Date }>,
+    imports: ReadonlyMap<string, UnpackingState>,
+): Promise<void> {
     const before = new Date(Date.now() - ARCHIVE_SILENCE_MS);
-    const waiting = archives.filter((archive) => archive.status === 'PENDING' && archive.createdAt < before).map((archive) => archive.id);
-    if (waiting.length === 0) return;
-    const heard = await runInTenantContext(ctx, (db) => db.archiveImport.findMany({
-        where: { tenantId: ctx.tenantId, importKind: 'NIS2_EXTERNAL', targetId: { in: waiting }, updatedAt: { gte: before } },
-        orderBy: { id: 'asc' }, take: waiting.length, select: { targetId: true },
-    }));
-    const said = new Set(heard.map((row) => row.targetId));
+    const quiet = archives.filter(({ id, status, createdAt }) => status === 'PENDING' && (imports.get(id)?.updatedAt ?? createdAt) < before);
     try {
-        for (const id of waiting) if (!said.has(id)) await enqueue('nis2-external-unpack', { tenantId: ctx.tenantId, archiveId: id }, { jobId: unpackJobId(id) });
+        for (const { id } of quiet) await enqueue('nis2-external-unpack', { tenantId: ctx.tenantId, archiveId: id }, { jobId: unpackJobId(id) });
     } catch (err) {
         // Nothing is lost: the next look, or the daily sweep, asks again.
         logger.warn('nis2-external: a quiet archive could not be asked for again', { component: 'nis2-external-assessment', code: failureCode(err) });

@@ -180,6 +180,14 @@ transaction that ends the upload, so its archive is imported once. What each kin
 of import may hold and what a file of it becomes are in
 `services/archive-import-rules.ts` and `services/nis2-external-unpack.ts`.
 
+**On screen** an import is the server's, not the form's. The evidence page asks for
+the person's own imports (`GET /evidence/imports`), every three seconds while one
+is under way: the import form lists them, a line above the table says one is
+running or has ended, and the files left out are asked for only when their list is
+opened (`GET /evidence/imports/:id`). An assessment's page shows the same of its
+archives. The uploads panel calls an archive that has arrived just that, because
+its files are not records yet.
+
 **Refused before anything is unpacked**, with a reason
 (`ARCHIVE_IMPORT_FAILURES`): a file that is no ZIP, an archive with no files, one
 of more than 10,000 files (1,000 for an assessment), one that says it unpacks to

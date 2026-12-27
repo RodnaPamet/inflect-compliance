@@ -782,6 +782,19 @@ describe.each(['local', 's3'] as const)('ZIP import, on the %s store', (storeNam
             await getEvidenceImport(editor, id);
             expect(queued).toHaveBeenCalledTimes(1);
         });
+
+        it('the list says how each stands, without the files it left out, and asks again for a quiet one', async () => {
+            const ctx = await person();
+            const [quiet, over] = [await begin([text('a.txt')], {}, ctx), await begin([text('b.txt'), text('c.exe')], {}, ctx)];
+            await run(over);
+            await prisma.$executeRaw`UPDATE "ArchiveImport" SET "updatedAt" = now() - interval '3 minutes' WHERE "id" = ${quiet}`;
+            queued.mockClear();
+            const listed = await listEvidenceImports(ctx);
+            expect(listed).toMatchObject([{ jobId: over, state: 'completed' }, { jobId: quiet, state: 'waiting', result: null }]);
+            expect(listed[0].result).toEqual({ details: { extracted: 1, skipped: 1, errored: 0 } });
+            expect(queued.mock.calls.map((call) => call[1].importId)).toEqual([quiet]);
+            expect((await getEvidenceImport(ctx, over)).result!.details.skipReasons).toEqual([{ path: 'c.exe', reason: 'extension-not-allowed' }]);
+        });
     });
 
     describe('tidying', () => {
@@ -914,6 +927,18 @@ describe.each(['local', 's3'] as const)('ZIP import, on the %s store', (storeNam
             // A queue that is away fails neither the page nor the archive.
             queued.mockRejectedValueOnce(new Error('redis is away'));
             expect((await getNis2ExternalAssessment(admin, id)).archives.filter((a) => a.status === 'PENDING')).toHaveLength(4);
+        });
+
+        it('says how far an archive is, and whether it waits for room', async () => {
+            const { id } = await createNis2ExternalAssessment(admin, { title: 'Client' });
+            const archiveId = (await addNis2ExternalAssessmentFiles(admin, id, [zipFile([text('a.txt'), text('b.txt')])])).archives[0].id;
+            const shown = async () => (await getNis2ExternalAssessment(admin, id)).archives[0];
+            expect(await shown()).toMatchObject({ status: 'PENDING', progress: null, waitsForRoom: false });
+            await prisma.archiveImport.create({ data: {
+                tenantId: A.id, importKind: 'NIS2_EXTERNAL', targetId: archiveId, startedByUserId: admin.userId, archiveName: 'x',
+                status: 'RUNNING', entryCount: 2, nextEntry: 1, importedCount: 1, roomShortSince: new Date(),
+            } });
+            expect(await shown()).toMatchObject({ status: 'PENDING', progress: { done: 1, total: 2 }, waitsForRoom: true });
         });
 
         it('takes ten waiting archives from one person, and names the next as one too many', async () => {

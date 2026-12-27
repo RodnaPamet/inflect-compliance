@@ -40,3 +40,27 @@ export const ENTRY_SKIPS = [
 /** Why one entry could not be taken in once it was opened. */
 export const ENTRY_ERRORS = ['damaged', 'infected', 'not-saved', 'no-room-in-target'] as const;
 export type EntryLeftOut = (typeof ENTRY_SKIPS)[number] | (typeof ENTRY_ERRORS)[number];
+
+/** How an evidence import stands, as its page reads it. */
+export interface EvidenceImportListed {
+    /** The import's id. */
+    jobId: string;
+    fileName: string;
+    state: 'waiting' | 'active' | 'completed' | 'failed';
+    /** Null until the archive's list of files was read. */
+    progress: { extracted: number; skipped: number; errored: number; totalEntries: number } | null;
+    /** It goes on by itself once the server has room for the next file, and ends if it has none for a day. */
+    waitsForRoom: boolean;
+    /** Once it has ended, whichever way. */
+    result: { details: { extracted: number; skipped: number; errored: number } } | null;
+    failure: { code: ArchiveImportFailure; message: string } | null;
+    /** The failure's sentence, or null. */
+    failedReason: string | null;
+    createdAt: Date | string;
+    endedAt: Date | string | null;
+}
+
+/** One import asked for by itself: with the files it left out, up to 500 of them. */
+export interface EvidenceImportView extends EvidenceImportListed {
+    result: { details: { extracted: number; skipped: number; errored: number; skipReasons: Array<{ path: string; reason: EntryLeftOut }> } } | null;
+}

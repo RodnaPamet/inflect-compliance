@@ -57,6 +57,8 @@ export interface TransferView {
     /** The server's own sentence, in the reader's language. */
     readonly message: string | null;
     readonly result: StoredUploadResultKind | null;
+    /** A ZIP whose files are unpacked once it has arrived. */
+    readonly isArchive: boolean;
 }
 
 /** An answer that is not a success. `message` is for the person, or empty. */
@@ -574,6 +576,7 @@ export class PieceTransfer {
             id, fileName, sizeBytes, sentBytes, phase: this.phase, problem: this.problem, message: this.message,
             bytesPerSecond: this.phase === 'sending' ? this.speed(sentBytes) : null,
             result: this.upload.result?.kind ?? null,
+            isArchive: this.upload.purpose === 'EVIDENCE_ARCHIVE' || this.upload.purpose === 'NIS2_EXTERNAL_ARCHIVE',
         };
     }
 
