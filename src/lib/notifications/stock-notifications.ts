@@ -9,7 +9,8 @@
  * reporting deadlines, an automation SLA breach, a SCIM AI-admin
  * deactivation, a framework update, an accepted A2A invitation, a comment
  * or reply on a control, evidence, a finding or an audit checklist item, an
- * evidence request's events, and a module's commercial term (P12.2c).
+ * evidence request's events, a module's commercial term (P12.2c), and a module's month of
+ * AI that is nearly used up (Islestone 8.1c).
  *
  * A row is written once, at emit time, for a recipient whose language the
  * server does not know (the UI locale is a per-browser cookie), so it carries
@@ -216,6 +217,13 @@ export const STOCK_NOTIFICATIONS = sentences({
         type: 'GENERAL',
         title: '{module} export closes soon',
         body: 'An owner can export the {module} records until {date}. After that the export closes.',
+    },
+    // What a module's plan includes of AI, told to those who look after the module once
+    // a month (Islestone module 8.1c). `{date}` is the first day of the next month.
+    MODULE_AI_NEAR_LIMIT: {
+        type: 'GENERAL',
+        title: 'Most of the AI for {module} is used',
+        body: '{module} has used 80 percent or more of the AI that the plan includes this month. Once it is used up, no new agent run, draft or suggestion starts until {date}. Everything else goes on.',
     },
 });
 

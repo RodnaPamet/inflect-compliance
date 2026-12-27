@@ -14,7 +14,8 @@
  *   the question's keys, a model has passed the question's evaluation
  *     → AI and the assistant are on here and this person has it, no stop is in
  *       force, the workspace may use an outside model, there is one
- *     → the modules' own daily number and the person's minute
+ *     → what the module's plan includes for the month (no limit today, 8.1c), the
+ *       modules' own daily number and the person's minute
  *     → the facts, read as this person, within the question's limits
  *     → the guard on every text and on what would leave
  *     → the call → no stop came meanwhile → the guard on the answer
@@ -42,6 +43,7 @@ import { env } from '@/env';
 import { agentFlueModel, RESIDENCY_SELECT } from '@/lib/agentic/flue/model-selection';
 import { evaluatedQuestion } from '@/lib/agentic/flue/skills/resolve';
 import { inSpan, startModelCallSpan } from '@/lib/agentic/gen-ai-spans';
+import { moduleAiStanding } from '@/lib/agentic/module-ai-use';
 import { runInTenantContext } from '@/lib/db-context';
 import { AppError, ConflictError, forbidden, internal } from '@/lib/errors/types';
 import { moduleOfSkill } from '@/lib/modules/agent-skills';
@@ -115,6 +117,9 @@ async function mayAsk<Input>(ctx: RequestContext, question: ModuleQuestion<Input
         throw forbidden('This workspace keeps AI inside the deployment, and the model for this draft is outside it.', { reason: 'LOCAL_ONLY_RESIDENCY' });
     }
     if (!env.ANTHROPIC_API_KEY) throw new ConflictError('No AI model is configured in this deployment.', { reason: 'MODEL_NOT_CONFIGURED' });
+    if ((await moduleAiStanding(ctx.tenantId, owner))?.standing === 'USED_UP') {
+        throw new ConflictError('The AI that the plan includes is used up for this month. You can ask again from the first day of next month (UTC).', { reason: 'AI_MONTH_USED_UP' });
+    }
     await checkRateLimit(ctx.tenantId, ctx.userId, MODULE_ANSWERS_BUDGET);
     return { instructions: text.instructions, apiKey: env.ANTHROPIC_API_KEY };
 }
