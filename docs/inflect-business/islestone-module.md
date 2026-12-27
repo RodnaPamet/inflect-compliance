@@ -8191,6 +8191,9 @@ As built (8.1c, how much AI the module used in a month, and a limit nobody has y
   are the organization's. There is none on a server its operator runs, none without a subscription that names a number of
   seats, and none for an organization that holds the module from before it was sold. While there is none, asking costs no
   query (`tests/unit/billing/module-ai-allowance.test.ts`, `tests/integration/module-ai-use.test.ts`).
+- **Whoever may hand work over is told first** (2026-12-27): once the amount is used up, the list of agents, the
+  hand-over, the note under a comment and the box that answers an agent say on which day an agent can start
+  again. Without an amount nothing is read.
 - **The day it says a number**, two doors ask: the start of a run for an item (`MODULE_ALLOWANCE` among a request's
   refusals) and a question to a model (409, reason `AI_MONTH_USED_UP`). Both say the day it goes on. A run at work is never
   cut and what is asked at the same moment is not held back by a lock, so a month may end a little above its amount. An
@@ -8304,6 +8307,16 @@ As built (6.3c2, agents that run here, on the pages):
   sentence why one did not start or how it ended. The page reads the session again every ten
   seconds while the run works and every minute while it waits, since the engine tells the module
   nothing of a pause or an approval. Lists and boards go on showing the session's status alone.
+- **Stopped by the content guard** (2026-12-27). Such a run waits, in the engine, as one that waits for
+  an approval does, and the page said so. It is told apart by what it waits on (`HELD_BY_GUARD`, no
+  column of its own) and says that the check stopped it and what a person can do. A run the guard
+  refused outright ends as `WITHHELD`, and rings as one that failed does. What to do is said to
+  whoever may do it: only a person who can stop the agent and hand the item over reads that, and a
+  message to it says that nobody reads it for now. **A bell says it too**: whoever handed the item
+  over and its assignee, once a run, by the job that looks every fifteen minutes. It is of the kind
+  an agent's question is (`PM_DELEGATE_QUESTION`, no new value), so one switch turns both off, and
+  it says never what the check found. The job knows the news by the run's last change being later
+  than the session's last sign, which it writes in the same transaction.
 - **Not here yet**: no mention, rule or schedule asks an agent (6.3d).
 
 Plan (6.3d, an agent asked by a mention or by a rule), written 2026-12-25:
