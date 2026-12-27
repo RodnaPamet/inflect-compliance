@@ -2,8 +2,8 @@
  * The question about a request in a test (Islestone module 7.2b): a record as a
  * model that got every case right would leave, so that the question opens with
  * its real text and its real evaluation set, and the ids a message gave its
- * facts, for a scripted model to name. No model is asked, and the repository
- * holds no record.
+ * facts, for a scripted model to name. No model is asked, and the record the
+ * repository holds is not read: the answers here are written by hand.
  */
 import * as fs from 'node:fs';
 import * as path from 'node:path';
