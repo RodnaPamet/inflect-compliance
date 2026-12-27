@@ -197,6 +197,7 @@ export async function renderDeliveryNoteDocument(input: DeliveryNoteDocumentInpu
         reportSubtitle: model.seller.name,
         tenantName: model.seller.name,
         generatedAt: input.issuedAt.toISOString(),
+        madeWith: null,
     });
     const chunks: Buffer[] = [];
     const done = new Promise<Buffer>((resolve, reject) => {
