@@ -113,6 +113,7 @@ interface DetailProps {
     perms: {
         canManageRegistry: boolean;
         canCloseBreaker: boolean;
+        canSetBudget?: boolean;
         canReadKillHistory?: boolean;
         canKill?: boolean;
         canReadRegistry?: boolean;
@@ -187,6 +188,8 @@ describe('per built-in role', () => {
         const perms = await detailPerms();
         expect(perms.canManageRegistry).toBe(true);
         expect(perms.canCloseBreaker).toBe(true);
+        // An agent's own token budget, by whoever sets the workspace's (`canSetCapacity` below).
+        expect(perms.canSetBudget).toBe(true);
         expect(perms.canReadKillHistory).toBe(true);
 
         const props = await registerProps();
@@ -220,6 +223,7 @@ describe('per built-in role', () => {
         const perms = await detailPerms();
         expect(perms.canManageRegistry).toBe(false);
         expect(perms.canCloseBreaker).toBe(false);
+        expect(perms.canSetBudget).toBe(false);
 
         const props = await registerProps();
         expect(props.canWrite).toBe(false);
@@ -262,6 +266,7 @@ describe('custom roles, judged as the edge judges them', () => {
         const perms = await detailPerms();
         expect(perms.canManageRegistry).toBe(false);
         expect(perms.canCloseBreaker).toBe(false);
+        expect(perms.canSetBudget).toBe(false);
     });
 
     it('the register key on a Reader-based custom role of an Admin membership: offered the writes', async () => {

@@ -303,6 +303,11 @@
   to somebody not asked, with nothing changed, and every answer a client gets
   is held to an exact list of fields. The exchange between a firm and its
   client runs whole in a browser.
+- **How long client files are kept** (decision 24). On a client workspace's
+  Members page a partner or manager sets a period of 1 to 15 years, counted
+  from the upload. Files on finished requests and the firm's templates are
+  deleted when it passes; accepted files follow the evidence retention flow.
+  Without a period they are kept. The client is not shown the period.
 - **Help guides** (5b, #6247). The product's help site has an Infleqt Audit
   section with step-by-step guides in English, one set for the audit firm's
   people and one for the client's. An audit firm's account menu, in a client

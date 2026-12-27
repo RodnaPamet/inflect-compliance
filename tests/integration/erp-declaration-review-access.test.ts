@@ -238,7 +238,8 @@ describe('each key by itself', () => {
             await prisma.tenantMembership.updateMany({ ...held, data: { role: Role.READER, restrictedAccess: [...EVERY] } });
             expect(Object.entries(await sweep(boss)).filter(([, a]) => !a.startsWith('403'))).toEqual([]);
             await prisma.tenantMembership.updateMany({ ...held, data: { status: 'DEACTIVATED' } });
-            expect(await sweep(boss)).toEqual(all('403'));
+            // An id that spells a planted amount, as a random one once did: the refusal repeats it, and it is nobody's data.
+            expect(await sweep(boss, world.slug, { 'x-request-id': 'db25271e-5126-4acb-b0ba-c51fd143556e' })).toEqual(all('403'));
         } finally {
             await prisma.tenantMembership.updateMany({ ...held, data: { role: Role.OWNER, status: 'ACTIVE', restrictedAccess: [...EVERY] } });
         }

@@ -206,6 +206,8 @@ export interface WorkItemAffordances {
     time?: { view: boolean; track: boolean };
     /** The deployment opened attachments (`PM_FILES`, A31c). Absent: no view asks for a file or shows where one would be. */
     files?: boolean;
+    /** The deployment opened search by meaning (`PM_KNOWLEDGE`, 6.5c). Absent: no view asks what is related to an item. */
+    related?: boolean;
 }
 
 /** A cycle's status, derived from its dates and the rollover (A6a). */

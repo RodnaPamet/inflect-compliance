@@ -52,6 +52,9 @@ import { runInTenantContext } from '@/lib/db-context';
 import { logEvent } from '../events/audit';
 import { logger } from '@/lib/observability/logger';
 import { isAiFeatureEnabled, isAIRiskEnabled } from '@/app-layer/ai/risk-assessment/feature-gate';
+import { LIMITS } from '@/app-layer/ai/risk-assessment/rate-limiter';
+import type { AssistantReach } from '@/lib/modules/assistant-access';
+import { assistantReachOf } from '@/lib/server/assistant-access.server';
 import {
     AI_TOGGLE_COLUMN,
     AI_TOGGLE_KEYS,
@@ -127,6 +130,17 @@ export async function readAiFeatureToggles(ctx: RequestContext): Promise<AiToggl
         }),
     );
     return toggleStatesFrom(row as Readonly<Record<string, boolean>> | null);
+}
+
+/** What the settings page says of the assistant beside its switch (Islestone module 6.4d). */
+export interface AssistantSettings extends AssistantReach {
+    /** How many AI requests the workspace has a day, for every AI feature and everybody together. */
+    readonly dailyLimit: number;
+}
+
+/** Who has the assistant here, and what they all share. */
+export async function readAssistantSettings(ctx: RequestContext): Promise<AssistantSettings> {
+    return { ...(await assistantReachOf(ctx)), dailyLimit: LIMITS.TENANT_DAILY_QUOTA };
 }
 
 /**

@@ -40,7 +40,9 @@ import {
     createVectorRepository,
     getVectorRepository,
     MAX_SEARCH_K,
+    MAX_SEARCH_SCOPES,
     VectorStoreError,
+    type VectorModuleRows,
     type VectorRecord,
     type VectorRepository,
 } from '@/app-layer/repositories/VectorRepository';
@@ -123,6 +125,72 @@ describe('a tenant never reaches another tenant’s vectors', () => {
     it('B rebuilding the revision deletes nothing of A’s', async () => {
         await repo.rebuildRevision(B, REV, batchesOf([rec('other', 0, [0, 0, 1, 0])]));
         expect(await repo.listKeys(A, REV)).toHaveLength(3);
+    });
+});
+
+// The pgvector backend reads a row's module and scope off its chunk; here the
+// source id says them. What the row policy adds is in tests/integration/knowledge-module-rows.test.ts.
+describe('a module’s rows are read, and rebuilt, only by name (Islestone module 6.5a)', () => {
+    const OWNERS: Record<string, { module: 'PM' | 'CRM'; moduleScopeId: string | null }> = {
+        'pm-one': { module: 'PM', moduleScopeId: 'project-1' },
+        'pm-two': { module: 'PM', moduleScopeId: 'project-2' },
+        'pm-none': { module: 'PM', moduleScopeId: null },
+        'crm-one': { module: 'CRM', moduleScopeId: 'project-1' },
+    };
+    const search = async (moduleRows?: VectorModuleRows) =>
+        (await repo.search(A, { embeddingRevision: REV, embedding: [1, 0, 0, 0], k: 10, ...(moduleRows ? { moduleRows } : {}) }))
+            .map((h) => h.sourceId)
+            .sort();
+    const listed = async () => (await repo.listKeys(A, REV)).map((k) => k.sourceId).sort();
+
+    beforeEach(async () => {
+        repo = createVectorRepository(createInProcessVectorStore((_ctx, key) => OWNERS[key.sourceId] ?? { module: null, moduleScopeId: null }));
+        await repo.upsert(A, ['pv1', ...Object.keys(OWNERS)].map((id) => rec(id, 0, [1, 0, 0, 0])));
+    });
+
+    it.each<[string, VectorModuleRows | undefined, string[]]>([
+        ['nothing named: the rows of no module', undefined, ['pv1']],
+        ['one scope', { module: 'PM', scopes: ['project-1'], unscoped: false }, ['pm-one']],
+        ['one scope and the rows of none', { module: 'PM', scopes: ['project-2'], unscoped: true }, ['pm-none', 'pm-two']],
+        ['the rows of no scope', { module: 'PM', scopes: [], unscoped: true }, ['pm-none']],
+        ['no scope at all', { module: 'PM', scopes: [], unscoped: false }, []],
+        ['a scope that holds nothing', { module: 'PM', scopes: ['project-9'], unscoped: false }, []],
+        ['another module under the same scope id', { module: 'CRM', scopes: ['project-1'], unscoped: true }, ['crm-one']],
+    ])('%s', async (_label, rows, expected) => {
+        expect(await search(rows)).toEqual(expected);
+    });
+
+    it('a rebuild of no module leaves every module’s rows', async () => {
+        await repo.rebuildRevision(A, REV, batchesOf([rec('pv2', 0, [1, 0, 0, 0])]));
+        expect(await listed()).toEqual(['crm-one', 'pm-none', 'pm-one', 'pm-two', 'pv2']);
+    });
+
+    it('a rebuild of one module leaves the rows of no module and of the others', async () => {
+        await repo.rebuildRevision(A, REV, batchesOf([rec('pm-one', 0, [1, 0, 0, 0])]), { module: 'PM' });
+        expect(await listed()).toEqual(['crm-one', 'pm-one', 'pv1']);
+    });
+
+    it.each<[string, unknown]>([
+        ['a module that is not one', { module: 'GRC', scopes: [], unscoped: true }],
+        ['a scope that is not text', { module: 'PM', scopes: [null], unscoped: false }],
+        ['more scopes than the bound', { module: 'PM', scopes: Array.from({ length: MAX_SEARCH_SCOPES + 1 }, (_, i) => `p${i}`), unscoped: false }],
+        ['no word on the rows of no scope', { module: 'PM', scopes: ['project-1'] }],
+        ['a condition the store does not know', { module: 'PM', scopes: [], unscoped: true, everything: true }],
+        ['null, which is not "no module"', null],
+    ])('refuses a search of %s', async (_label, moduleRows) => {
+        const query = { embeddingRevision: REV, embedding: [1, 0, 0, 0], k: 10, moduleRows: moduleRows as VectorModuleRows };
+        expect(await refusal(repo.search(A, query))).toBe('INVALID_QUERY');
+    });
+
+    it('refuses a rebuild of a module that is not one, before it reads or deletes anything', async () => {
+        const read = jest.fn();
+        const source = (async function* () {
+            read();
+            yield [rec('pv2', 0, [1, 0, 0, 0])];
+        })();
+        expect(await refusal(repo.rebuildRevision(A, REV, source, { module: 'pm' as 'PM' }))).toBe('INVALID_QUERY');
+        expect(read).not.toHaveBeenCalled();
+        expect(await listed()).toHaveLength(5);
     });
 });
 

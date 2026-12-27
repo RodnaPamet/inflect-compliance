@@ -51,6 +51,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 
 import type { RetrieverRevision } from '@/lib/ai/embeddings';
+import type { GrantedModuleId } from '@/lib/modules/gate';
 import { env } from '@/env';
 
 /** The decision the answer stage supplies: mounted, for this revision, for one tenant, for one evaluation. */
@@ -62,6 +63,8 @@ export interface RagEvaluationMount {
         readonly tenantId: string;
         /** The authored set's content hash the run answers, for the logs and the answers file. */
         readonly setHash: string;
+        /** The module whose search by meaning is measured (Islestone 6.5d); absent, it is `search_knowledge`. The other stays as the records leave it. */
+        readonly module?: GrantedModuleId;
     };
 }
 
@@ -79,8 +82,9 @@ export class RagEvaluationMountRefused extends Error {
 }
 
 /**
- * THE OPENER. Runs `fn` with `search_knowledge` mounted for `mount.revision`
- * and `mount.evaluation.tenantId`, whatever the committed records say.
+ * THE OPENER. Runs `fn` with `search_knowledge`, or the search by meaning of
+ * the module the decision names, mounted for `mount.revision` and
+ * `mount.evaluation.tenantId`, whatever the committed records say.
  *
  * Only the Ragas answer stage calls this (see the header); a production
  * process refuses it.

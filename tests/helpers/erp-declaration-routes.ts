@@ -183,5 +183,7 @@ export async function askFiling(
     const text = await res.text();
     const reason = res.headers.get('content-type')?.includes('json')
         ? (JSON.parse(text || '{}') as { error?: { details?: { reason?: string } } }).error?.details?.reason : undefined;
-    return { status: res.status, said: `${res.status} ${reason ?? ''}`.trim(), text, headers: res.headers };
+    // The request's own random id spells a planted amount now and then ("…1fd143556e"), and is nobody's data.
+    const id = res.headers.get('x-request-id');
+    return { status: res.status, said: `${res.status} ${reason ?? ''}`.trim(), text: id ? text.replaceAll(id, '') : text, headers: res.headers };
 }
