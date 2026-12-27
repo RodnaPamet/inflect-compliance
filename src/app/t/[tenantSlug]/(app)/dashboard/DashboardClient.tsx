@@ -225,6 +225,8 @@ interface DashboardClientProps {
      * gap.
      */
     agentic?: React.ReactNode;
+    /** Said above everything else: why the reader was brought here. */
+    notice?: React.ReactNode;
 }
 
 export default function DashboardClient({
@@ -233,6 +235,7 @@ export default function DashboardClient({
     initialPostureSummary,
     children,
     agentic,
+    notice,
     quickAdds: quickAddGates,
 }: DashboardClientProps) {
     const t = useTranslations('dashboard');
@@ -362,6 +365,7 @@ export default function DashboardClient({
                 actions: headerActions,
             }}
         >
+            {notice}
             <OnboardingBanner />
 
             {/* ─── Masthead — AI compliance-posture summary (cached daily) ───

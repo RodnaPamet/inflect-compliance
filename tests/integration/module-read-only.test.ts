@@ -29,6 +29,7 @@ import { resolveTenantContext } from '@/lib/tenant-context';
 import { generateApiKey, verifyApiKey } from '@/lib/auth/api-key-auth';
 import { MODULE_READ_ONLY, readModuleAccess, readModuleJobAdmission } from '@/lib/server/module-grants.server';
 import { MODULE_POLICY_REVISION } from '@/lib/modules/gate';
+import { moduleClosedHome } from '@/lib/edition/edition';
 import { modulePageRefusalTarget } from '@/lib/modules/module-page';
 import { executorRegistry } from '@/app-layer/jobs/executor-registry';
 import { dispatchModuleOutbox } from '@/app-layer/jobs/module-outbox-dispatch';
@@ -286,7 +287,7 @@ describe('a subscription that ended', () => {
         expect(Object.values(ctx.appPermissions.crm).some(Boolean)).toBe(false);
         const read = await call(accountsRoute.GET, 'GET', `/api/t/${ENDED}/crm/accounts`, ENDED);
         expect(read.status).toBe(404);
-        expect(await modulePageRefusalTarget('CRM', ENDED)).toBe(`/t/${ENDED}/dashboard`);
+        expect(await modulePageRefusalTarget('CRM', ENDED)).toBe(moduleClosedHome(ENDED));
         expect(await readModuleJobAdmission('CRM', { tenantId: ENDED })).toEqual({ admitted: false, reason: 'MODULE_NOT_HELD' });
     });
 });

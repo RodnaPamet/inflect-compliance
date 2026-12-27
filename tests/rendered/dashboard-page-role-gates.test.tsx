@@ -72,6 +72,7 @@ jest.mock('@/app/t/[tenantSlug]/(app)/dashboard/AuditDashboardClient', () => ({
 }));
 
 import DashboardPage from '@/app/t/[tenantSlug]/(app)/dashboard/page';
+import { moduleClosedHome } from '@/lib/edition/edition';
 import RecentActivityCard from '@/app/t/[tenantSlug]/(app)/dashboard/RecentActivityCard';
 
 type AnyElement = React.ReactElement<Record<string, unknown>>;
@@ -86,11 +87,11 @@ function findAll(node: unknown, type: unknown): AnyElement[] {
     return [...here, ...findAll(el.props.children, type)];
 }
 
-async function renderPageFor(role: string): Promise<AnyElement> {
+async function renderPageFor(role: string, search: Record<string, string> = {}): Promise<AnyElement> {
     mockCtx = makeRequestContext(role, { tenantSlug: 'acme' });
     return (await DashboardPage({
         params: Promise.resolve({ tenantSlug: 'acme' }),
-        searchParams: Promise.resolve({}),
+        searchParams: Promise.resolve(search),
     })) as AnyElement;
 }
 
@@ -135,6 +136,17 @@ describe('Recent Activity is shown only to roles that can read the audit log', (
 
     it.each(['EDITOR', 'AI_ADMIN'])('%s gets no card', async (role) => {
         expect(findAll(await renderPageFor(role), RecentActivityCard)).toHaveLength(0);
+    });
+});
+
+describe('somebody sent here from a module that is not open to them', () => {
+    it('is told why, and nobody else is', async () => {
+        const home = new URL(moduleClosedHome('acme'), 'https://test.local');
+        expect(home.pathname).toBe('/t/acme/dashboard');
+        const sent = await renderPageFor('READER', Object.fromEntries(home.searchParams));
+        render(sent.props.notice as React.ReactElement);
+        expect(screen.getByRole('status')).toHaveTextContent('guard.closedHome');
+        for (const search of [{}, { notice: 'something-else' }]) expect((await renderPageFor('READER', search)).props.notice).toBeNull();
     });
 });
 

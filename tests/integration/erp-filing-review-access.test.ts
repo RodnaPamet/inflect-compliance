@@ -20,8 +20,8 @@ import { day, filingDesk } from '../helpers/erp-filing-stand-in';
 import { address, saftProfile } from '../helpers/erp-saft-files';
 import { generateApiKey } from '@/lib/auth/api-key-auth';
 import { runInTenantContext } from '@/lib/db-context';
-import { editionHome } from '@/lib/edition/edition';
 import { ERP_MANIFEST } from '@/lib/modules/erp/manifest';
+import { moduleClosedHome } from '@/lib/edition/edition';
 import { modulePageRefusalTarget } from '@/lib/modules/module-page';
 import { moduleRail, switcherEntries } from '@/lib/modules/navigation';
 import { hashForLookup } from '@/lib/security/encryption';
@@ -359,7 +359,7 @@ describe('who reaches a filing route', () => {
             }
         }
         expect(seen).toEqual([]);
-        expect(await modulePageRefusalTarget('ERP', tenant, userId)).toBe(editionHome(tenant));
+        expect(await modulePageRefusalTarget('ERP', tenant, userId)).toBe(moduleClosedHome(tenant));
         expect(await counts()).toEqual(before);
     });
 });
@@ -374,7 +374,7 @@ describe('a right that ends while the work goes on', () => {
             const held = await readHeldModulesById(w.T1);
             expect(held).toEqual([]);
             expect(switcherEntries('COMPLIANCE', held)).toEqual([]);
-            expect(await modulePageRefusalTarget('ERP', w.T1, w.user.owner)).toBe(editionHome(w.T1));
+            expect(await modulePageRefusalTarget('ERP', w.T1, w.user.owner)).toBe(moduleClosedHome(w.T1));
             expect(await readModuleJobAdmission('ERP', { tenantId: w.T1 })).toMatchObject({ admitted: false, reason: 'MODULE_NOT_HELD' });
             // Asked past the routes, with what the workspace holds now, the database shows none of it either.
             const off = { ...ctx, heldModules: held };
