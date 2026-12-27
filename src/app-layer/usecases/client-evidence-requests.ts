@@ -812,8 +812,10 @@ export const CLIENT_UPLOADS = {
     partPath: (ctx, uploadId, partNumber) => `/api/t/${ctx.tenantSlug}/client/uploads/${uploadId}/parts/${partNumber}`,
 } satisfies UploadDoor;
 
-/** How long a file that has all arrived holds its request back once nothing is heard of its job. */
+/** How long a file that has all arrived holds its request back once its job is silent, or first failed. */
 const SAVING_HOLDS_MS = 60 * 60_000;
+/** And at most, counted from its arrival: a job that dies without a word leaves neither sign. */
+const SAVING_HOLDS_AT_MOST_MS = 24 * 60 * 60_000;
 
 /**
  * Refuse to submit while a file is on its way to the request: once submitted
@@ -824,23 +826,29 @@ const SAVING_HOLDS_MS = 60 * 60_000;
  *
  * Saving a very large file, or waiting for a turn to be saved, can take longer
  * than an hour. Its job marks the row all that while (`stored-upload-turn`), so
- * the hour is counted from the last mark.
+ * the hour is counted from the last mark. A file that cannot be saved is asked
+ * for again and again, and marked each time; an hour after it first went wrong
+ * it no longer counts, because nobody can cancel it.
  */
 async function assertNoFileOnItsWay(db: PrismaTx, ctx: RequestContext, requestId: string): Promise<void> {
     const now = Date.now();
-    const onTheirWay = await db.storedUpload.count({
-        where: {
-            tenantId: ctx.tenantId,
-            uploadPurpose: 'CLIENT_REQUEST_FILE',
-            targetId: requestId,
-            OR: [
-                { status: 'OPEN', expiresAt: { gt: new Date(now) }, uploadedByUserId: ctx.userId },
-                { status: 'RECEIVED', updatedAt: { gt: new Date(now - SAVING_HOLDS_MS) } },
-            ],
-        },
-    });
-    if (onTheirWay > 0) {
+    const anHourAgo = new Date(now - SAVING_HOLDS_MS);
+    const sentHere = { tenantId: ctx.tenantId, uploadPurpose: 'CLIENT_REQUEST_FILE', targetId: requestId };
+    if (await db.storedUpload.count({ where: { ...sentHere, status: 'OPEN', expiresAt: { gt: new Date(now) }, uploadedByUserId: ctx.userId } })) {
         throw new ConflictError('A file is still on its way to this evidence request. Wait until it is saved, or cancel it, and then submit.', {
+            reason: 'FILE_ON_ITS_WAY',
+        });
+    }
+    if (await db.storedUpload.count({
+        where: {
+            ...sentHere,
+            status: 'RECEIVED',
+            updatedAt: { gt: anHourAgo },
+            receivedAt: { gt: new Date(now - SAVING_HOLDS_AT_MOST_MS) },
+            OR: [{ failingSince: null }, { failingSince: { gt: anHourAgo } }],
+        },
+    })) {
+        throw new ConflictError('A file sent to this evidence request has arrived and is still being saved. Wait until it is saved, and then submit.', {
             reason: 'FILE_ON_ITS_WAY',
         });
     }

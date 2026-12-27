@@ -275,13 +275,49 @@ describe('submitting while a file is on its way', () => {
 
     describe('over an hour after a colleague’s file arrived', () => {
         const anHourAgo = () => new Date(Date.now() - 61 * 60_000);
-        const arrived = () => prisma.storedUpload.create({ data: { ...rowFor(contributor, 1), status: 'RECEIVED', receivedAt: anHourAgo(), updatedAt: anHourAgo() } });
+        const arrived = (receivedAt = anHourAgo()) => prisma.storedUpload.create({ data: { ...rowFor(contributor, 1), status: 'RECEIVED', receivedAt, updatedAt: anHourAgo() } });
 
         it('is refused while the file is being saved', async () => {
             const turn = await takeFinishingTurn(await arrived());
             if (!turn || !('release' in turn)) throw new Error('No turn was free');
             try {
                 await expect(submit(manager)).rejects.toMatchObject(refusal('FILE_ON_ITS_WAY'));
+            } finally {
+                await turn.release();
+            }
+        });
+
+        it('is not refused for a file that could not be saved for an hour, however often its job is asked for again', async () => {
+            const upload = await sealed(contributor, CLIENT_UPLOADS);
+            const joins = jest.spyOn(getProviderByName('local'), 'joinParts').mockRejectedValue(Object.assign(new Error('read'), { code: 'EIO' }));
+            try {
+                await expect(finish(upload)).rejects.toThrow('read');
+                const { failingSince } = await rowOf(upload);
+                expect(failingSince).not.toBeNull();
+                // It may be saved yet, and the sentence offers no cancelling: there is none for a file that has arrived.
+                await expect(submit(manager)).rejects.toMatchObject({ ...refusal('FILE_ON_ITS_WAY'), message: expect.stringMatching(/has arrived.*Wait until it is saved, and then submit/) });
+                await expect(cancelStoredUpload(contributor, CLIENT_UPLOADS, upload.id)).rejects.toMatchObject(refusal('UPLOAD_ALREADY_RECEIVED'));
+
+                await prisma.storedUpload.update({ where: { id: upload.id }, data: { failingSince: anHourAgo() } });
+                await expect(finish(upload)).rejects.toThrow('read');
+                // Marked just now, and still failing since then.
+                const row = await rowOf(upload);
+                expect(Date.now() - row.updatedAt.getTime()).toBeLessThan(60_000);
+                expect(Date.now() - row.failingSince!.getTime()).toBeGreaterThan(60 * 60_000);
+                await expect(submit(manager)).resolves.toMatchObject({ status: 'SUBMITTED' });
+            } finally {
+                joins.mockRestore();
+            }
+            // The file was not lost for good: with the request open again it is saved.
+            await recallClientEvidenceRequest(manager, s.request);
+            expect(await finish(upload)).toEqual({ outcome: 'DONE' });
+        });
+
+        it('is not refused a day after the file arrived, whatever its job does', async () => {
+            const turn = await takeFinishingTurn(await arrived(new Date(Date.now() - 25 * 60 * 60_000)));
+            if (!turn || !('release' in turn)) throw new Error('No turn was free');
+            try {
+                await expect(submit(manager)).resolves.toMatchObject({ status: 'SUBMITTED' });
             } finally {
                 await turn.release();
             }

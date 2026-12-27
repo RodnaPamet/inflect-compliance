@@ -52,6 +52,12 @@ a row or a body says.
   turn. The job marks the row while it saves the file and each time it asks
   (`updatedAt`). A workspace cannot see the others' files that hold the turns, so
   the mark has to be on its own row.
+- **A file that cannot be saved stops holding it after an hour of failing.** The job
+  of such a file is asked for again for a week and marks the row each time, and an
+  arrived file cannot be cancelled, so the request would have waited that week.
+  `failingSince` is the first fault. The file is kept and tried again: once the
+  request is recalled or returned it may still be saved. A day after arrival no file
+  holds, because a job that is killed leaves no fault.
 - **The finishing job builds the Client again** rather than trusting the level at the
   start: `resolveMemberContext` carries no `ctx.client`, so without
   `resolveClientContext` a Client's file would always end as refused.

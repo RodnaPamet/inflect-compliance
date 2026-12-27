@@ -149,7 +149,9 @@ does not hold them back. The whole file is taken under the request's lock, the
 one submitting takes: either the submission sees it, or the file is refused and
 stays open with everything that arrived. An arrived file stops counting an hour
 after its job last marked it, which it does while it saves the file and each time
-it asks for its turn.
+it asks for its turn. One that cannot be saved is marked at every retry too, so it
+stops counting an hour after the job first failed (`failingSince`), and any file a
+day after it arrived: nobody can cancel a file that has arrived.
 
 **A new purpose** is a name in `STORED_UPLOAD_PURPOSES` and in the CHECK
 `StoredUpload_purpose_known`, and its rules in a door (whether the type is
