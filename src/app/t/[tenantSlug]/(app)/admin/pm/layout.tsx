@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { redirect } from 'next/navigation';
 import { auth } from '@/auth';
+import { ModuleReadOnlyNotice } from '@/components/modules/ModuleReadOnlyNotice';
 import { TimerBar } from '@/components/pm/time/TimerBar';
 import { modulePageRefusalTarget } from '@/lib/modules/module-page';
 
@@ -12,7 +13,8 @@ export const dynamic = 'force-dynamic';
  * does not hold PM never reaches its settings. Each page then asks the
  * module's own `pm_admin.view` (`ADMIN_PAGE_REQUIREMENTS`), which the
  * person's role in the module decides, never an inflect role. The person's
- * running timer stands above these pages as above the module's own (A19d).
+ * running timer stands above these pages as above the module's own (A19d), and
+ * so does the line that the module may only be read.
  */
 export default async function PmAdminSectionLayout({
     children,
@@ -28,6 +30,7 @@ export default async function PmAdminSectionLayout({
     return (
         <>
             <TimerBar />
+            <ModuleReadOnlyNotice module="PM" />
             {children}
         </>
     );
