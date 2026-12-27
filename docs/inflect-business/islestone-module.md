@@ -6103,10 +6103,10 @@ reads the address and compares ranges (`webhook-safety.ts`, for every caller).
 - A calendar day is named "8 December 2026: 3 items due". The chips inside are controls of
   their own, so axe's name rule, off by default, still lists the day; its visible label is
   the number, which the name holds.
-- **Platform's, not touched:** a table's row on a phone is a button that holds a checkbox
-  (`DataTable`'s cards: a cycle's items); no "skip to content" link (there since 8.5). The
-  links such a card held are mended (HP, below), and the account menu's name begins with its
-  initials (#6690).
+- **Platform's, mended since:** a table's row on a phone was a button that held a checkbox
+  (`DataTable`'s cards: a cycle's items); it holds the button that opens it beside the others
+  now (#6732). There was no "skip to content" link (there since 8.5). The links such a card
+  held are mended (HP, below), and the account menu's name begins with its initials (#6690).
 - **Packages':** the opacity slider without a name (tldraw). The chart's rows (SVAR) are
   mended by a patch: `aria-expanded` stood outside a tree grid and the numbers began at 0.
   The schedule table beside each chart is still the better way for a screen reader.
