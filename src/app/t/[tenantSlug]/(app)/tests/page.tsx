@@ -788,7 +788,7 @@ function TestsRollupContent() {
                         ) : null,
                 },
             ])),
-        [t, tenantHref, orderColumns, FREQ_LABELS, PLAN_STATUS_LABELS, RESULT_LABELS, canRunTests, hydratedNow, handleQuickRun, planName],
+        [t, tenantHref, orderColumns, FREQ_LABELS, PLAN_STATUS_LABELS, RESULT_LABELS, lastResultLabel, canRunTests, hydratedNow, handleQuickRun, planName],
     );
 
     // R3-P1 — columns for the Automated checks view.

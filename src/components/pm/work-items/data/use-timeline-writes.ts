@@ -30,13 +30,14 @@ import { useMemo } from 'react';
 import { useToast, useToastWithUndo } from '@/components/ui/hooks';
 import { pmSend, refusalReasonOf } from '@/lib/pm/data/api-client';
 import { useTenantApiUrl } from '@/lib/tenant-context-provider';
-import { withEdge, withoutEdge, type TimelineEdge, type TimelineRow } from '@/lib/pm/work-items/timeline';
+import { withCalendarDates } from '@/lib/pm/work-items/calendar';
+import { withoutEdge, withRowDates, type TimelineEdge, type TimelineRow } from '@/lib/pm/work-items/timeline';
 import type { ItemDates, PushedItem } from '@/lib/pm/work-items/reschedule';
 import type { WorkItemDetailData } from '@/lib/pm/work-items/types';
 
 import { useRefusalText } from './use-field-sets';
 import { toRow } from './use-work-item-mutations';
-import { useWorkItemCache } from './work-item-cache';
+import { inEveryView, useWorkItemCache } from './work-item-cache';
 
 /** What a confirmation sends: the changed item and, when ticked, the items it pushes. */
 export interface DateChangeRequest {
@@ -82,17 +83,16 @@ export function useTimelineWrites() {
              */
             reschedule({ row, to, pushed }: DateChangeRequest): void {
                 const forward = [{ id: row.id, ...to }, ...pushed.map((p) => ({ id: p.id, ...p.to }))];
-                const back = [{ id: row.id, startDate: row.startDate, dueDate: row.dueDate }, ...pushed.map((p) => ({ id: p.id, ...p.from }))];
-                cache.placeDates(forward);
                 triggerUndo({
                     message: tTimeline('moving', { key: row.key, count: pushed.length }),
                     undoMessage: t('undo'),
+                    // Not a removal: every timeline and calendar shows the new dates for as long as they can be taken back.
+                    removedFrom: [inEveryView(apiUrl('/pm/work-items'), { page: (page) => page, timeline: (data) => withRowDates(data, forward), calendar: (data) => withCalendarDates(data, forward) })],
                     action: () =>
                         pmSend<{ items: Array<{ id: string; version: number; startDate: string | null; dueDate: string | null }> }>('POST', apiUrl('/pm/work-items/bulk/dates'), {
                             dragged: { id: row.id, version: row.version, startDate: to.startDate, dueDate: to.dueDate },
                             pushed: pushed.map((p) => ({ id: p.id, version: p.version, startDate: p.to.startDate, dueDate: p.to.dueDate })),
                         }),
-                    undoAction: () => cache.placeDates(back),
                     onCommit: (result) => {
                         cache.placeDates(result.items);
                         // Lists and details hold these rows too: read them again.
@@ -113,21 +113,17 @@ export function useTimelineWrites() {
 
             /** Remove a dependency: it leaves the chart now and is deleted when the undo window closes. */
             removeDependency(edge: TimelineEdge, label: string): void {
-                cache.updateTimelines((current) => withoutEdge(current, edge.id));
                 triggerUndo({
                     message: tTimeline('dependencyRemoved', { label }),
                     undoMessage: t('undo'),
+                    removedFrom: [inEveryView(apiUrl('/pm/work-items'), { page: (page) => page, timeline: (data) => withoutEdge(data, edge.id), calendar: (data) => data })],
                     action: () => pmSend('DELETE', apiUrl(`/pm/work-items/${edge.fromId}/relations/${edge.id}`)),
-                    undoAction: () => cache.updateTimelines((current) => withEdge(current, edge)),
                     onCommit: () => {
                         cache.revalidateTimelines();
                         void cache.revalidatePath(`/pm/work-items/${edge.fromId}/relations`);
                         void cache.revalidatePath(`/pm/work-items/${edge.toId}/relations`);
                     },
-                    onError: (err) => {
-                        cache.updateTimelines((current) => withEdge(current, edge));
-                        refused(err);
-                    },
+                    onError: refused,
                 });
             },
         };

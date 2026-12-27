@@ -63,9 +63,9 @@ jest.mock('next-intl/server', () => {
         getTranslations: async (ns: string) => {
             const en = require('../../messages/en.json') as Record<string, unknown>;
             const bag = lookup(en, ns);
-            const t = (key: string) => {
+            const t = (key: string, values: Record<string, string> = {}) => {
                 const v = lookup(bag, key);
-                return typeof v === 'string' ? v : key;
+                return typeof v === 'string' ? v.replace(/\{(\w+)\}/g, (whole, name: string) => values[name] ?? whole) : key;
             };
             t.rich = (key: string) => t(key);
             return t;
@@ -423,7 +423,7 @@ import PmTeamWorkingCalendarSettingsPage from '@/app/t/[tenantSlug]/(app)/admin/
 import { pmPermissionsForRole } from '@/lib/modules/pm/contract/roles';
 import ReconciliationPage from '@/app/t/[tenantSlug]/(app)/admin/integrations/[connectionId]/reconciliation/page';
 import { ReconciliationQueueClient } from '@/app/t/[tenantSlug]/(app)/admin/integrations/[connectionId]/reconciliation/ReconciliationQueueClient';
-import { getPermissionsForRole } from '@/lib/permissions';
+import { getPermissionsForRole, withHeldModules } from '@/lib/permissions';
 import AdminPage from '@/app/t/[tenantSlug]/(app)/admin/page';
 import AuditLogPage from '@/app/t/[tenantSlug]/(app)/admin/audit-log/page';
 import { AuditLogClient } from '@/app/t/[tenantSlug]/(app)/admin/audit-log/AuditLogClient';
@@ -820,6 +820,20 @@ describe("the PM module's settings — its own Admins' (Islestone module A4a, de
         expect(el.props).toMatchObject({ open: false });
         expectAdminForbidden(await renderAs('/admin/pm/export', withPmRole(role, 'ADMIN')));
         expectAdminForbidden(await renderAs('/admin/pm/export', withPmRole('CLIENT', 'OWNER')));
+        expect(readsStarted()).toEqual([]);
+    });
+
+    test('/admin/pm/export, while the module may only be read: says that, to whoever the page is for, and to nobody else', async () => {
+        const lapsed = (role: string, moduleRole: 'OWNER' | null) => {
+            const ctx = withPmRole(role, moduleRole);
+            return { ...ctx, heldModules: ['PM'], readOnlyModules: ['PM'], appPermissions: withHeldModules(ctx.appPermissions, ['PM'], ['PM']) } as RequestContext;
+        };
+        const el = await renderAs('/admin/pm/export', lapsed('READER', 'OWNER'));
+        expect(el.type).toBe(ForbiddenPage);
+        expect(el.props).toEqual({ title: 'Closed for now', message: 'Islestone can be read but not changed for now, and this page needs more than that. It opens again once the module is back in full use.' });
+        expectAdminForbidden(await renderAs('/admin/pm/export', lapsed('CLIENT', 'OWNER')));
+        // The settings that are only read stay open.
+        expect((await renderAs('/admin/pm/teams', lapsed('READER', 'OWNER'))).type).not.toBe(ForbiddenPage);
         expect(readsStarted()).toEqual([]);
     });
 

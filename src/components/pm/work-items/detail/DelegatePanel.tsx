@@ -34,7 +34,7 @@ import { FormField } from '@/components/ui/form-field';
 import { ShadedRow } from '@/components/ui/shaded-row';
 import { TextButton } from '@/components/ui/text-link';
 import { Textarea } from '@/components/ui/textarea';
-import { delegateDoing, delegateTextMax } from '@/lib/pm/delegate/doing';
+import { agentStart, delegateDoing, delegateTextMax } from '@/lib/pm/delegate/doing';
 import type { DelegateEntryDto, DelegateProposalDto, DelegateSessionDto, LiveDelegateStatus } from '@/lib/pm/delegate/types';
 import { isClosedCategory } from '@/lib/pm/work-items/field-sets';
 import type { WorkItemDetailData } from '@/lib/pm/work-items/types';
@@ -223,7 +223,7 @@ function TokensUsed({ session }: { session: DelegateSessionDto }) {
 }
 
 /** What a run's state means for whoever reads it, where the badge's word is not enough. */
-const NOTED = ['WAITING_FOR_APPROVAL', 'PAUSED', 'BUSY'] as const;
+const NOTED = ['WAITING_FOR_APPROVAL', 'HELD_BY_GUARD', 'PAUSED', 'BUSY'] as const;
 
 /** An earlier session, on the page. */
 const sessionElementId = (sessionId: string) => `pm-delegate-session-${sessionId}`;
@@ -344,7 +344,7 @@ export function DelegatePanel({
             {handingOver && delegate && (
                 <HandOverDialog
                     agentName={delegate.name ?? names.agent(latest)}
-                    runsHere={again?.runsHere ?? latest.runsHere}
+                    starts={agentStart(again ?? latest)}
                     stops={null}
                     unassigned={item.assigneeId === null && mayAssign}
                     onClose={() => setHandingOver(false)}

@@ -3575,8 +3575,8 @@ decisions 381, 384 and 522; A30 is complete):
   for every reader (`src/lib/pm/canvas/export.ts`): drawn in the browser by
   tldraw, on the process canvas's own background colours. A card in the picture is
   the item as that reader may see it. The file is named after the canvas.
-- **Recorded, which Islestone's is not**: `POST /pm/pages/:pageId/canvas/export`
-  (`pm_pages.view`) writes `PAGE_EXPORTED` with the format and "selection" or
+- **Recorded, which Islestone's is not**: `GET /pm/pages/:pageId/canvas/export`
+  (`pm_pages.view`; a POST until 2026-12-27, which a module that may only be read refuses) writes `PAGE_EXPORTED` with the format and "selection" or
   "canvas", never the title or a word of the drawing, before the file is made; no
   record, no file. tldraw's own ways out (its SVG and PNG exports, copy as an
   image, print) are removed from its menus and shortcuts. Copying shapes stays:
@@ -8133,7 +8133,7 @@ above, says what is left.
 
 | Way in | What happens | Test |
 | --- | --- | --- |
-| Pages and API: a person, a guest, an API key | Every write is refused by one sentence, "This module is read-only for this workspace." Every read answers as before, except the 36 of 195 whose key is one that writes: they close with it (settings of mail, chat, webhooks and imports, what was deleted, and the pages of hours, a person's own too) | the walk |
+| Pages and API: a person, a guest, an API key | Every write is refused by one sentence, "This module is read-only for this workspace." Every read answers as before, except the 36 whose key is one that writes: they close with it (settings of mail, chat, webhooks and imports, what was deleted, and the pages of hours, a person's own too) | the walk |
 | A public form, and its link "Confirm my address" | Not there, as for an address nobody made. Nothing is stored; the visitor's page keeps what they typed. The link opens again when the plan is paid, inside its 7 days | the walk |
 | An email to a project's address | **Mended.** It was thrown away. Its receipt is recorded, and it is read the night after the plan is paid. The sender hears nothing until then, and the usual answer afterwards | `pm-intake-email` |
 | A comment by email | **Mended**, the same. It is posted within a quarter of an hour once the plan is paid | `pm-comment-email` |
@@ -8160,7 +8160,8 @@ above, says what is left.
   for now, why, that nothing is lost, and that the organization's owners find it under Modules and plans
   (`ModuleReadOnlyNotice`; a guest is told neither the module's name nor the plan). Until 2026-12-27 the buttons were gone
   without a word, and the settings told an Owner that changing them needs the admin role. The lines that name a role are
-  left out then (`WhoMayChange`), and a page that shows nothing without the key says that what is on it is kept.
+  left out then (`WhoMayChange`), and a page that shows nothing without the key says that what is on it is kept. A
+  settings page whose key is off for that reason alone says "Closed for now" (`admin-page-gate.tsx`, for every module).
 
 As built (8.1c, how much AI the module used in a month, and a limit nobody has yet), 2026-12-27:
 
@@ -8187,6 +8188,8 @@ As built (8.1c, how much AI the module used in a month, and a limit nobody has y
   are the organization's. There is none on a server its operator runs, none without a subscription that names a number of
   seats, and none for an organization that holds the module from before it was sold. While there is none, asking costs no
   query (`tests/unit/billing/module-ai-allowance.test.ts`, `tests/integration/module-ai-use.test.ts`).
+- **Whoever may hand work over is told first** (2026-12-27): once the amount is used up, the list of agents, the
+  hand-over and the note under a comment say on which day an agent can start again. Without an amount nothing is read.
 - **The day it says a number**, two doors ask: the start of a run for an item (`MODULE_ALLOWANCE` among a request's
   refusals) and a question to a model (409, reason `AI_MONTH_USED_UP`). Both say the day it goes on. A run at work is never
   cut and what is asked at the same moment is not held back by a lock, so a month may end a little above its amount. An
@@ -8300,6 +8303,10 @@ As built (6.3c2, agents that run here, on the pages):
   sentence why one did not start or how it ended. The page reads the session again every ten
   seconds while the run works and every minute while it waits, since the engine tells the module
   nothing of a pause or an approval. Lists and boards go on showing the session's status alone.
+- **Stopped by the content guard** (2026-12-27). Such a run waits, in the engine, as one that waits for
+  an approval does, and the page said so. It is told apart by what it waits on (`HELD_BY_GUARD`, no
+  column of its own) and says that the check stopped it and what a person can do. A run the guard
+  refused outright ends as `WITHHELD`. Nobody is told by a bell.
 - **Not here yet**: no mention, rule or schedule asks an agent (6.3d).
 
 Plan (6.3d, an agent asked by a mention or by a rule), written 2026-12-25:
