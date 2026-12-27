@@ -45684,7 +45684,7 @@
           "sendMissed": "It was not sent to the list “{list}”",
           "contentHash": "Content hash (SHA-256)",
           "times": "Times",
-          "timesUtc": "All times are in UTC.",
+          "timesIn": "All times are in the {zone} time zone.",
           "link": "Open the report",
           "replacedPdf": "This report was replaced by a corrected one. Open the report to find it.",
           "partial": "The period had not ended when the figures were read. They go up to {date}.",
