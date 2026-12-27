@@ -33,10 +33,12 @@ import type { PrismaClient } from '@prisma/client';
 import { NextRequest } from 'next/server';
 
 import { buildTenantSystemJobContext, resolveMemberContext } from '@/app-layer/context-system';
+import { FileRepository } from '@/app-layer/repositories/pm/FileRepository';
 import type { RequestContext } from '@/app-layer/types';
 import { commentMailInTx } from '@/app-layer/usecases/pm/comment-mail';
 import { createCustomField } from '@/app-layer/usecases/pm/custom-field';
 import { createCycle } from '@/app-layer/usecases/pm/cycle';
+import { setFileSettings } from '@/app-layer/usecases/pm/file-settings';
 import { attachFileInTx } from '@/app-layer/usecases/pm/file-upload';
 import { offeredIn } from '@/app-layer/usecases/pm/guest-offers';
 import { createLabel } from '@/app-layer/usecases/pm/label';
@@ -54,9 +56,10 @@ import { addComment, addWorkItemLink } from '@/app-layer/usecases/pm/work-item-c
 import { addWorkItemRelation } from '@/app-layer/usecases/pm/work-item-relations';
 import { getPmWorkItemViewConfig, listPmMembers, workItemAffordances } from '@/app-layer/usecases/pm/work-item-views';
 import { isPmGuestLevel, PM_GUEST_API, PM_GUEST_LEVELS, pmGuestLevelsFrom, pmGuestPermissions, type PmGuestLevel } from '@/lib/modules/pm/contract/guest-routes';
-import { runInPmContext } from '@/lib/pm/db-context';
+import { runInPmContext, runInPmReadContext } from '@/lib/pm/db-context';
 import { resetScannerHealthForTests } from '@/lib/pm/files/scanner';
 import { resetTusServerForTests } from '@/lib/pm/files/tus';
+import { GUEST_FILE_SHARE } from '@/lib/pm/guests/config';
 import { encryptField } from '@/lib/security/encryption';
 import { clearAllRateLimits } from '@/lib/security/rate-limit-middleware';
 
@@ -520,6 +523,23 @@ describeFn('a guest in one project', () => {
                 await prisma.projectMember.create({ data: { ...mine, tenantId: w.tenantId, addedById: w.users.owner!, guestLevel: 'CONTRIBUTE' } });
             }
         }
+    });
+
+    it('a guest’s files take a tenth of the workspace’s space at most, also when two start at once, and leave the rest to its people', async () => {
+        const o = await on('bridge', 'contributes');
+        const start = async (who: string) => {
+            const r = await call(who, 'POST', 'uploads', {}, { headers: { 'tus-resumable': '1.0.0', 'upload-length': '4', 'upload-metadata': `filename ${b64('plan.txt')},parent ${b64('WORK_ITEM')},workItemId ${b64(o.item)}` } });
+            return r.status === 201 ? 'started' : `${r.status} ${/[A-Z_]*LIMIT_REACHED/.exec(r.text)?.[0]}`;
+        };
+        const used = Number(await runInPmReadContext(owner, (db) => FileRepository.bytesOf(db, owner, w.users.contributes!)));
+        await setFileSettings(owner, { maxFileBytes: 4, maxWorkspaceBytes: (used + 7) * GUEST_FILE_SHARE, attachmentsOn: true });
+        try {
+            expect((await Promise.all([start('contributes'), start('contributes')])).sort()).toEqual(['413 GUEST_FILE_LIMIT_REACHED', 'started']);
+            expect([await start('contributes'), await start('owner')]).toEqual(['413 GUEST_FILE_LIMIT_REACHED', 'started']);
+        } finally {
+            await setFileSettings(owner, { maxFileBytes: null, maxWorkspaceBytes: null, attachmentsOn: true });
+        }
+        expect(await start('contributes')).toBe('started');
     });
 
     it('a guest who is taken out of the project, or whose membership ends, finds nothing from the next request on', async () => {
