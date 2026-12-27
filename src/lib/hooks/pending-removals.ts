@@ -1,0 +1,118 @@
+'use client';
+/**
+ * What the undo toast has taken out of a cached read and not yet removed for
+ * good (#6731). `useToastWithUndo` holds it here for as long as its window is
+ * open, and `useTenantSWR` leaves it out of what it hands to a screen.
+ *
+ * The cached answer itself is not touched. A caller that wrote the shorter list
+ * into the cache lost it at the next read (a focus, a reconnect, a neighbour's
+ * `mutate`), and the row came back while the toast still said that it was gone;
+ * and its Undo put an older answer back over whatever had been read since.
+ *
+ * Outside React, as the toasts are: a removal outlives the panel it came from.
+ */
+import { useCallback, useSyncExternalStore } from 'react';
+import type { SWRResponse } from 'swr';
+
+export interface PendingRemoval {
+    /** The read's cache key, its whole address (`useTenantApiUrl()(path)`), or which keys are meant. */
+    key: string | ((key: string) => boolean);
+    /**
+     * The answer without what was removed. It is asked again for every new
+     * answer, and once more for one that may no longer hold the row.
+     */
+    without: (answer: never) => unknown;
+}
+
+type Take = (answer: unknown) => unknown;
+
+const NONE: readonly Take[] = [];
+let held: ReadonlyArray<{ key: PendingRemoval['key']; take: Take }> = [];
+/** What is held for a key, worked out once for each change of `held`. */
+let byKey = new Map<string, readonly Take[]>();
+const listeners = new Set<() => void>();
+/** An answer without what is held, so that every render hands out the same one. */
+const shown = new WeakMap<object, { takes: readonly Take[]; answer: unknown }>();
+
+function change(next: typeof held): void {
+    held = next;
+    byKey = new Map();
+    listeners.forEach((listener) => listener());
+}
+
+function takesOf(key: string | null): readonly Take[] {
+    if (key === null || held.length === 0) return NONE;
+    let takes = byKey.get(key);
+    if (!takes) {
+        takes = held.filter((h) => (typeof h.key === 'string' ? h.key === key : h.key(key))).map((h) => h.take);
+        if (takes.length === 0) takes = NONE;
+        byKey.set(key, takes);
+    }
+    return takes;
+}
+
+/** Leaves the removals out of what is shown, until the returned function is called. */
+export function holdRemovals(removals: readonly PendingRemoval[]): () => void {
+    if (removals.length === 0) return () => {};
+    const own = removals.map(({ key, without }) => ({ key, take: without as Take }));
+    change([...held, ...own]);
+    return () => change(held.filter((h) => !own.includes(h)));
+}
+
+function subscribe(listener: () => void): () => void {
+    listeners.add(listener);
+    return () => listeners.delete(listener);
+}
+
+function withoutHeld<T>(answer: T, takes: readonly Take[]): T {
+    if (typeof answer !== 'object' || answer === null) return answer;
+    const known = shown.get(answer);
+    if (known?.takes === takes) return known.answer as T;
+    const rest = takes.reduce<unknown>((left, take) => take(left), answer);
+    shown.set(answer, { takes, answer: rest });
+    return rest as T;
+}
+
+/** A read of `key` whose `data` lacks what is held for it. `mutate` still writes the whole answer. */
+export function useWithoutHeldRemovals<T, E>(key: string | null, response: SWRResponse<T, E>): SWRResponse<T, E> {
+    const takes = useSyncExternalStore(
+        subscribe,
+        useCallback(() => takesOf(key), [key]),
+        () => NONE,
+    );
+    if (takes.length === 0) return response;
+    // Getters, as in SWR's own object: to read one is to subscribe to it.
+    return {
+        mutate: response.mutate,
+        get data() {
+            return withoutHeld(response.data, takes);
+        },
+        get error() {
+            return response.error;
+        },
+        get isLoading() {
+            return response.isLoading;
+        },
+        get isValidating() {
+            return response.isValidating;
+        },
+    };
+}
+
+/**
+ * Rows taken off a list in one go: off `listUrl` and off every filtered view of
+ * it, each `{ rows }` or a bare array, so that a filter changed while the toast
+ * is open does not show them again.
+ */
+export function rowsTakenOff(listUrl: string, ids: Iterable<string>): PendingRemoval {
+    const gone = new Set(ids);
+    const left = (rows: unknown[]) => rows.filter((row) => !gone.has((row as { id: string }).id));
+    return {
+        key: (key) => key === listUrl || key.startsWith(`${listUrl}?`),
+        without: (answer: unknown) => {
+            if (Array.isArray(answer)) return left(answer);
+            const { rows } = answer as { rows?: unknown };
+            return Array.isArray(rows) ? { ...(answer as object), rows: left(rows) } : answer;
+        },
+    };
+}
