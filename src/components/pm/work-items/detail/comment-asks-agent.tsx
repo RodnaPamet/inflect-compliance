@@ -45,6 +45,7 @@ function AskNote({ item, named, agent, delegate }: { item: AskingItem; named: re
         if (live) {
             const at = { agent: live.agent.name ?? tNote('delegateList.removedAgent') };
             if (live.agent.id !== agentId) return [{ text: tNote('delegate.held', at), warns: true }];
+            if (live.run?.state === 'HELD_BY_GUARD') return [{ text: tNote('delegate.readsIfResumed', at), warns: true }];
             return [{ text: tNote('delegate.getsComment', at) }, ...(live.run ? [{ text: tNote('delegate.readsLater') }] : [])];
         }
         if (!agent) return [{ text: tNote('delegate.notReady'), warns: true }];

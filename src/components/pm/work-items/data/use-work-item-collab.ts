@@ -12,6 +12,7 @@ import { useTranslations } from 'next-intl';
 import { useMemo } from 'react';
 
 import { useToast, useToastWithUndo } from '@/components/ui/hooks';
+import { takeBackRemoval } from '@/components/ui/hooks/use-toast-with-undo';
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
 import { pmSend } from '@/lib/pm/data/api-client';
 import type { AttachmentData, WorkItemAttachmentsData } from '@/lib/pm/files/attachments';
@@ -106,8 +107,8 @@ export function useWorkItemCollab(id: string) {
         }
 
         /** A removal through the undo toast: left out of what `path` shows now, sent when the window closes. */
-        function removeWithUndo<T>(path: string, without: (current: T) => T, message: string, send: () => Promise<unknown>, after?: () => void) {
-            triggerUndo({ message, undoMessage: t('undo'), removedFrom: [{ key: apiUrl(path), without }], action: send, onCommit: after, onError: fail });
+        function removeWithUndo<T>(path: string, without: (current: T) => T, message: string, send: () => Promise<unknown>, after?: () => void, subject?: string) {
+            triggerUndo({ message, subject, undoMessage: t('undo'), removedFrom: [{ key: apiUrl(path), without }], action: send, onCommit: after, onError: fail });
         }
 
         return {
@@ -153,6 +154,7 @@ export function useWorkItemCollab(id: string) {
             },
 
             watch(userId: string, self: boolean) {
+                takeBackRemoval(`${paths.watchers}/${userId}`);
                 return optimistic<WatcherRow[]>(
                     paths.watchers,
                     (w) => [...(w ?? []).filter((x) => x.userId !== userId), { userId, createdAt: new Date().toISOString() }],
@@ -180,10 +182,12 @@ export function useWorkItemCollab(id: string) {
                     t('watcherRemoved'),
                     () => pmSend('DELETE', apiUrl(self ? paths.watchers : `${paths.watchers}/${userId}`)),
                     self ? revalidateWatching : undefined,
+                    `${paths.watchers}/${userId}`,
                 );
             },
 
             addLabels(labelIds: string[]) {
+                for (const labelId of labelIds) takeBackRemoval(`${paths.labels}/${labelId}`);
                 return optimistic<WorkItemDetailData>(
                     paths.item,
                     (d) => d && { ...d, labelIds: [...new Set([...d.labelIds, ...labelIds])] },
@@ -200,6 +204,7 @@ export function useWorkItemCollab(id: string) {
                     t('labelRemoved'),
                     () => pmSend('DELETE', apiUrl(`${paths.labels}/${labelId}`)),
                     () => cache.revalidateLists(),
+                    `${paths.labels}/${labelId}`,
                 );
             },
 

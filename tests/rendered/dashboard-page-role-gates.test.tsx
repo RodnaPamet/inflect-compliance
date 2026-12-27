@@ -144,8 +144,11 @@ describe('somebody sent here from a module that is not open to them', () => {
         const home = new URL(moduleClosedHome('acme'), 'https://test.local');
         expect(home.pathname).toBe('/t/acme/dashboard');
         const sent = await renderPageFor('READER', Object.fromEntries(home.searchParams));
+        window.history.replaceState(null, '', `${home.pathname}${home.search}&kept=1`);
         render(sent.props.notice as React.ReactElement);
-        expect(screen.getByRole('status')).toHaveTextContent('guard.closedHome');
+        expect(screen.getByRole('status')).toHaveTextContent(/module that is not open to you here/);
+        // Once: a reload or a bookmark does not say it again.
+        expect(`${window.location.pathname}${window.location.search}`).toBe('/t/acme/dashboard?kept=1');
         expect((await renderPageFor('READER')).props.notice).toBeNull();
         expect((await renderPageFor('READER', { notice: 'something-else' })).props.notice).toBeNull();
     });

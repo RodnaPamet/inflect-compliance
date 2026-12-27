@@ -824,14 +824,16 @@ describe("the PM module's settings — its own Admins' (Islestone module A4a, de
     });
 
     test('/admin/pm/export, while the module may only be read: says that, to whoever the page is for, and to nobody else', async () => {
-        const lapsed = (role: string, moduleRole: 'OWNER' | null) => {
+        const lapsed = (role: string, moduleRole: 'OWNER' | 'ADMIN' | 'MEMBER' | null) => {
             const ctx = withPmRole(role, moduleRole);
-            return { ...ctx, heldModules: ['PM'], readOnlyModules: ['PM'], appPermissions: withHeldModules(ctx.appPermissions, ['PM'], ['PM']) } as RequestContext;
+            return { ...ctx, moduleRoles: { PM: moduleRole }, heldModules: ['PM'], readOnlyModules: ['PM'], appPermissions: withHeldModules(ctx.appPermissions, ['PM'], ['PM']) } as RequestContext;
         };
         const el = await renderAs('/admin/pm/export', lapsed('READER', 'OWNER'));
         expect(el.type).toBe(ForbiddenPage);
         expect(el.props).toEqual({ title: 'Closed for now', message: 'Islestone can be read but not changed for now, and this page needs more than that. It opens again once the module is back in full use.' });
         expectAdminForbidden(await renderAs('/admin/pm/export', lapsed('CLIENT', 'OWNER')));
+        // The page is the module's Owner's: for these it does not open again.
+        for (const moduleRole of ['ADMIN', 'MEMBER', null] as const) expectAdminForbidden(await renderAs('/admin/pm/export', lapsed('READER', moduleRole)));
         // The settings that are only read stay open.
         expect((await renderAs('/admin/pm/teams', lapsed('READER', 'OWNER'))).type).not.toBe(ForbiddenPage);
         expect(readsStarted()).toEqual([]);

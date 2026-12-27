@@ -77,7 +77,7 @@ describe('what a model is told of a report', () => {
 
     it('is told back to a person by the keys they know', () => {
         expect(namesBehind(facts, ['BLOCKED:wi-3', 'RISKS:CRITICAL:wi-4'])).toEqual(['PLT-3', 'PLT-4']);
-        expect(namesBehind(facts, ['REPORT'])).toEqual(['Platform']);
+        expect(namesBehind(facts, ['REPORT'])).toEqual(['PLT']);
         expect(namesBehind(facts, [])).toEqual([]);
     });
 

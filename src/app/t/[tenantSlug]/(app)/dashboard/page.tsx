@@ -20,7 +20,7 @@ import RecentActivityCard from './RecentActivityCard';
 import AgenticGovernanceCard from './AgenticGovernanceCard';
 import { dashboardQuickAddGates, mayReadRecentActivity } from './dashboard-gates';
 import { Card } from '@/components/ui/card';
-import { InlineNotice } from '@/components/ui/inline-notice';
+import { ModuleClosedNotice } from '@/components/modules/ModuleClosedNotice';
 import { getTranslations } from 'next-intl/server';
 import { MODULE_CLOSED } from '@/lib/edition/edition';
 import { readTenantEdition } from '@/lib/edition/tenant-edition';
@@ -69,7 +69,6 @@ export default async function DashboardPage({
     }
 
     const t = await getTranslations('dashboard');
-    const tModules = await getTranslations('modules');
 
     // One parallel batch. Trends and the posture summary are best-effort:
     // a fresh tenant has neither yet, and the client renders their empty
@@ -96,13 +95,7 @@ export default async function DashboardPage({
     return (
         <DashboardClient
             // Somebody who followed a link to a module's page they may not open is told why they are here.
-            notice={
-                sp.notice === MODULE_CLOSED ? (
-                    <InlineNotice variant="info" data-testid="module-closed">
-                        {tModules('guard.closedHome')}
-                    </InlineNotice>
-                ) : null
-            }
+            notice={sp.notice === MODULE_CLOSED ? <ModuleClosedNotice /> : null}
             initialExec={exec}
             initialTrends={trends}
             initialPostureSummary={postureSummary}

@@ -81,6 +81,11 @@ function useTakes(key: string | null): readonly Take[] {
     );
 }
 
+/** Whether a removal from the read of `key` can still be taken back, so has not been sent. */
+export function useRemovalWaits(key: string): boolean {
+    return useTakes(key).length > 0;
+}
+
 /**
  * The same for the pages of an infinite list, each an answer of its own; `key`
  * is the first page's. SWR keeps the pages together under a key that no

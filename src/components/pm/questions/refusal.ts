@@ -61,6 +61,9 @@ export function sayWithNames(
     return names.length > 0 ? t(message, { items: names.join(', ') }) : t(UNNAMED[message]);
 }
 
+/** A name that is itself the text at fault: whole for an order, its start alone for a secret, which must not be shown again. */
+export const nameAtFault = (message: keyof typeof UNNAMED, name: string): string => (message === 'secret' ? `${[...name].slice(0, 3).join('')}…` : name);
+
 /** The facts at fault, by the ids the module gave them. */
 export function factsAtFault(details: unknown): string[] {
     const facts = (details as { facts?: unknown } | null | undefined)?.facts;

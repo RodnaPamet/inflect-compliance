@@ -18,7 +18,7 @@ jest.mock('@/lib/prisma', () => {
 });
 
 const stripe = {
-    subscriptions: { retrieve: jest.fn() },
+    subscriptions: { retrieve: jest.fn(), list: jest.fn(async () => ({ data: [] as unknown[] })) },
     checkout: { sessions: { create: jest.fn() } },
     customers: { create: jest.fn() },
 };
@@ -60,4 +60,13 @@ it('answers 409 and opens nothing while the subscription runs', async () => {
 it('opens a checkout once Stripe says that it has ended, though its event has not come', async () => {
     stripe.subscriptions.retrieve.mockResolvedValue({ id: 'sub_pro', status: 'canceled' });
     expect(await checkout()).toEqual({ status: 200, body: { url: 'https://pay.example.test' } });
+});
+
+it('answers 409 and opens nothing when the customer pays for a plan that the account does not store yet', async () => {
+    findUnique.mockResolvedValue({ id: 'ba-1', tenantId: 't-1', stripeCustomerId: 'cus_1', stripeSubscriptionId: null });
+    stripe.subscriptions.list.mockResolvedValueOnce({ data: [{ id: 'sub_new', status: 'active', metadata: { plan: 'PRO' } }] });
+    const { status, body } = await checkout();
+    expect(status).toBe(409);
+    expect(body.error?.message).toMatch(/charged for a plan already/);
+    expect(stripe.checkout.sessions.create).not.toHaveBeenCalled();
 });

@@ -257,8 +257,9 @@ export function useWorkItemMutations() {
                     undoMessage: t('undo'),
                     removedFrom: [{ key: url(`/${item.id}`), without: (detail: WorkItemDetailData) => (cleared(detail) ? { ...detail, answerCommentId: null, answer: null } : detail) }],
                     action: async () => {
-                        const now = cache.held<WorkItemDetailData>(workItemDetailPath(item.id));
-                        if (!now || cleared(now)) await pmSend('DELETE', url(`/${item.id}/answer`));
+                        // None in the cache is no reason to stop: another field saved meanwhile writes there the row it was given, which lacks this answer.
+                        const now = cache.held<WorkItemDetailData>(workItemDetailPath(item.id))?.answerCommentId;
+                        if (!now || now === item.answerCommentId) await pmSend('DELETE', url(`/${item.id}/answer`));
                     },
                     onCommit: () => {
                         void cache.revalidateItem(item.id);

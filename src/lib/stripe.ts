@@ -67,11 +67,14 @@ export async function findOrCreateCustomer(
     });
 
     if (existing) {
-        await prisma.billingAccount.update({
-            where: { id: existing.id },
+        // Only over the value that was read: of two checkouts at once the second
+        // would replace the first one's customer, whose payment then found no account.
+        const { count } = await prisma.billingAccount.updateMany({
+            where: { id: existing.id, stripeCustomerId: existing.stripeCustomerId },
             data: { stripeCustomerId: customer.id },
         });
-        return { billingAccountId: existing.id, stripeCustomerId: customer.id };
+        const now = count > 0 ? customer.id : (await prisma.billingAccount.findUniqueOrThrow({ where: { id: existing.id }, select: { stripeCustomerId: true } })).stripeCustomerId;
+        return { billingAccountId: existing.id, stripeCustomerId: now };
     }
 
     // Create billing account
@@ -105,11 +108,28 @@ const RUNNING_SUBSCRIPTION_STATUSES: ReadonlySet<string> = new Set(['active', 't
  * first payment (`incomplete`) ends by itself and keeps nobody back.
  */
 export async function assertNoRunningSubscription(tenantId: string): Promise<void> {
-    const account = await prisma.billingAccount.findUnique({ where: { tenantId }, select: { stripeSubscriptionId: true } });
-    if (!account?.stripeSubscriptionId) return;
-    const sub = await retrieveLiveSubscription(account.stripeSubscriptionId);
+    const account = await prisma.billingAccount.findUnique({ where: { tenantId }, select: { stripeCustomerId: true, stripeSubscriptionId: true } });
+    if (!account) return;
+    const sub = account.stripeSubscriptionId ? await retrieveLiveSubscription(account.stripeSubscriptionId) : null;
     if (sub !== null && RUNNING_SUBSCRIPTION_STATUSES.has(sub.status as string)) {
         throw conflict('This workspace has a running subscription already. Change its plan under "Manage billing"; a second one would be charged as well.');
+    }
+    // One the account does not store: just paid, its event still on its way, or
+    // the older of two, left over when the newer one ended.
+    if (!isManualCustomerId(account.stripeCustomerId) && (await runsAnotherPlan(account.stripeCustomerId))) {
+        throw conflict('This workspace is charged for a plan already, and this page does not show it yet. Reload it in a few minutes; a second one would be charged as well.');
+    }
+}
+
+/** Whether Stripe holds a running subscription of the customer's that names a workspace plan. */
+async function runsAnotherPlan(stripeCustomerId: string): Promise<boolean> {
+    try {
+        // Every status but `canceled`, Stripe's default.
+        const { data } = await getStripe().subscriptions.list({ customer: stripeCustomerId, limit: 100 });
+        return (data as unknown as Array<Record<string, unknown>>).some((s) => RUNNING_SUBSCRIPTION_STATUSES.has(s.status as string) && planNamedBy(s) !== null);
+    } catch (err) {
+        if (isResourceMissing(err)) return false;
+        throw new SubscriptionRefetchError(`of ${stripeCustomerId}`, err);
     }
 }
 
@@ -211,12 +231,18 @@ function priceIdsOf(sub: Record<string, unknown>): string[] {
  */
 function planNamedBy(sub: Record<string, unknown>): SoldPlan | null {
     const named = (sub.metadata as Record<string, unknown> | null | undefined)?.plan;
+    return planPricedBy(sub) ?? SOLD_PLANS.find((plan) => plan === named) ?? null;
+}
+
+/**
+ * The plan whose configured price the subscription is charged at, or `null` at
+ * any other price. Two plans configured with one price are told apart by the
+ * metadata alone, as before: the price would name every payer the higher one.
+ */
+function planPricedBy(sub: Record<string, unknown>): SoldPlan | null {
+    if (PLAN_PRICE_MAP.PRO === PLAN_PRICE_MAP.ENTERPRISE) return null;
     const prices = priceIdsOf(sub);
-    return (
-        SOLD_PLANS.find((plan) => prices.some((id) => id === PLAN_PRICE_MAP[plan])) ??
-        SOLD_PLANS.find((plan) => plan === named) ??
-        null
-    );
+    return SOLD_PLANS.find((plan) => prices.some((id) => id === PLAN_PRICE_MAP[plan])) ?? null;
 }
 
 // ─── Subscription period helpers ───
@@ -308,12 +334,14 @@ const ENDED_SUBSCRIPTION_STATUSES: ReadonlySet<string> = new Set(['canceled', 'i
  * `APPLIED` — the live state was written.
  * `ENDED_AND_NOT_STORED` — the subscription has ended and is not the one the
  *   account stores, so there was nothing to end; nothing written.
+ * `FIRST_PAYMENT_OPEN` — the subscription is not the stored one and its first
+ *   payment has not gone through (`incomplete`); its event for that writes it.
  * `NAMES_NO_PLAN` — the subscription is not the stored one and names no
  *   workspace plan, so it is none of the account's; nothing written.
  * `SUPERSEDED` — the stored subscription changed during the re-fetch; the
  *   conditional write matched no row and nothing was written.
  */
-type LiveApplyOutcome = 'APPLIED' | 'ENDED_AND_NOT_STORED' | 'NAMES_NO_PLAN' | 'SUPERSEDED';
+type LiveApplyOutcome = 'APPLIED' | 'FIRST_PAYMENT_OPEN' | 'ENDED_AND_NOT_STORED' | 'NAMES_NO_PLAN' | 'SUPERSEDED';
 
 /**
  * Re-fetch the subscription an event names and apply Stripe's current state
@@ -343,11 +371,18 @@ async function applyLiveSubscription(
     scope: SubscriptionScope,
 ): Promise<LiveApplyOutcome> {
     const sub = await retrieveLiveSubscription(subscriptionId);
+    // A plan is for who pays: entitlements read the plan and not the status, and
+    // the end of an attempt nobody paid would write FREE over the plan before it.
+    if (sub?.status === 'incomplete' && storedSubscriptionId !== subscriptionId) return 'FIRST_PAYMENT_OPEN';
     const ended = sub === null || ENDED_SUBSCRIPTION_STATUSES.has(sub.status as string);
 
     if (ended && storedSubscriptionId !== subscriptionId) return 'ENDED_AND_NOT_STORED';
 
-    const plan = sub === null ? null : planNamedBy(sub);
+    // The stored one, at a price that is not configured, keeps the plan the account
+    // holds: its metadata is its checkout's, and knows nothing of a later change of
+    // plan in the customer portal.
+    const atAnotherPrice = sub !== null && priceIdsOf(sub).length > 0 && planPricedBy(sub) === null;
+    const plan = sub === null || (atAnotherPrice && storedSubscriptionId === subscriptionId) ? null : planNamedBy(sub);
     if (plan === null && storedSubscriptionId !== subscriptionId) return 'NAMES_NO_PLAN';
 
     // Entitlements read `BillingAccount.plan` and nothing else
@@ -459,7 +494,10 @@ async function applySubscriptionEvent(
     const billingAccount = await db.billingAccount.findUnique({
         where: { stripeCustomerId: customerId },
     });
-    if (!billingAccount) return;
+    if (!billingAccount) {
+        logger.warn('Stripe event for a customer that no workspace has; nothing changed', { component: 'billing', eventId: event.id, eventType: event.type, stripeCustomerId: customerId });
+        return;
+    }
 
     const logFields = {
         component: 'billing',
@@ -479,6 +517,8 @@ async function applySubscriptionEvent(
     const outcome = await applyLiveSubscription(customerId, subscriptionId, stored, scope);
     if (outcome === 'ENDED_AND_NOT_STORED') {
         logger.info('Stripe event: the subscription has ended and the account does not store it; nothing changed', logFields);
+    } else if (outcome === 'FIRST_PAYMENT_OPEN') {
+        logger.info('Stripe event: the subscription waits for its first payment; nothing changed', logFields);
     } else if (outcome === 'NAMES_NO_PLAN') {
         // Seen by an operator: somebody pays for something, and no workspace
         // plan came of it. Either it is not one, or its price is not configured.

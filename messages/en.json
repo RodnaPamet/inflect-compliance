@@ -40437,6 +40437,8 @@
           "textMax": "At most {max, number} characters.",
           "openRun": "Open the run",
           "readsLater": "The agent reads your message when its current run ends.",
+          "readsIfResumed": "{agent} was stopped by the safety check and reads nothing more, unless an administrator lets its run go on.",
+          "stopAfterGuard": "To go on without this run, stop the agent and hand the item over again.",
           "oneAgent": "A comment asks one agent. Keep one and take the others out.",
           "held": "{agent} is working on this item. Stop it first, or take the agent out of your comment.",
           "getsComment": "{agent} is working on this item and will get your comment as a message.",
@@ -40459,7 +40461,7 @@
           },
           "runNote": {
             "WAITING_FOR_APPROVAL": "{agent} waits for somebody to approve a step before it goes on.",
-            "HELD_BY_GUARD": "The workspace's AI safety check stopped {agent} at something it read or wrote, and nothing has been changed since. Look through this item and what it links to, then stop the agent and hand the item over again. An administrator can look at the run itself.",
+            "HELD_BY_GUARD": "The workspace's AI safety check stopped {agent} at something it read or wrote, and nothing has been changed since. Look through this item and what it links to. An administrator can look at the run itself.",
             "PAUSED": "The run of {agent} is paused. It goes on when somebody resumes it.",
             "BUSY": "{agent} waits for a free place: as many agents are working as this workspace allows. It tries again by itself."
           },

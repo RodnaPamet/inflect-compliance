@@ -397,7 +397,7 @@ describe('the agent session', () => {
             ['STARTING', 'Starting', null],
             ['WORKING', 'Working', null],
             ['WAITING_FOR_APPROVAL', 'Waits for approval', 'Helper waits for somebody to approve a step before it goes on.'],
-            ['HELD_BY_GUARD', 'Stopped by the safety check', "The workspace's AI safety check stopped Helper at something it read or wrote, and nothing has been changed since. Look through this item and what it links to, then stop the agent and hand the item over again."],
+            ['HELD_BY_GUARD', 'Stopped by the safety check', "The workspace's AI safety check stopped Helper at something it read or wrote, and nothing has been changed since. Look through this item and what it links to. An administrator can look at the run itself. To go on without this run, stop the agent and hand the item over again."],
             ['PAUSED', 'Paused', 'The run of Helper is paused. It goes on when somebody resumes it.'],
         ] as const)('says what its run is doing: %s', async (state, word, note) => {
             const { container } = await shown(here({ run: { id: null, state } }));
@@ -405,6 +405,16 @@ describe('the agent session', () => {
             if (note) expect(screen.getByRole('status')).toHaveTextContent(note);
             else expect(screen.queryByRole('status')).toBeNull();
             expect(await axe(container)).toHaveNoViolations();
+        });
+
+        it('tells of a stop by the safety check only what the reader can do, and that a message is not read', async () => {
+            const held = here({ run: { id: null, state: 'HELD_BY_GUARD' } });
+            const { unmount } = await shown(held, { affordances: { delegate: false, steer: false, decide: false } });
+            expect(screen.getByRole('status')).toHaveTextContent(/An administrator can look at the run itself\.$/);
+            expect(screen.queryByRole('button')).toBeNull();
+            unmount();
+            await shown(held);
+            expect(screen.getByLabelText('Message to the agent')).toHaveAccessibleDescription('Helper was stopped by the safety check and reads nothing more, unless an administrator lets its run go on. At most 3,000 characters.');
         });
 
         it('says that it waits for a free place and tries again by itself', async () => {

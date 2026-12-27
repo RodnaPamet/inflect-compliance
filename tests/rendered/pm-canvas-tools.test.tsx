@@ -215,3 +215,11 @@ it('is worked from the keyboard, by a reader too, with no accessibility violatio
     await user.keyboard('{Enter}');
     await waitFor(() => expect(downloadDataUrl).toHaveBeenCalledTimes(1));
 });
+
+it('a drawing that is only shown offers "Export" where it is asked to, and "Tidy up" never', async () => {
+    const { recorded } = await mount(DRAWN, { variant: 'preview', provider: null, editable: false, items: undefined, exportable: true });
+    expect(tools().queryByRole('button', { name: 'Tidy up' })).toBeNull();
+    await choose('Export', 'SVG, light');
+    await waitFor(() => expect(downloadDataUrl).toHaveBeenCalled());
+    expect(recorded()).toEqual([{ format: 'svg', scope: 'canvas' }]);
+});

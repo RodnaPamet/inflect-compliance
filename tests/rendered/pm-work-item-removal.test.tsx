@@ -42,6 +42,8 @@ const API = '/api/t/acme/pm/work-items';
 let items: Array<{ id: string; key: string; dueDate: string | null; answerCommentId: string | null; labelIds: string[] }>;
 let sent: Array<{ method: string; url: string; keepalive: boolean }>;
 let refuse: boolean;
+/** Held back until it resolves: the answer to a PATCH. */
+let slow: Promise<void> | null;
 
 const item = (id: string) => ({ id, key: id, dueDate: '2026-03-03', answerCommentId: null, labelIds: ['l1', 'l2'] });
 const row = (id: string) => items.find((i) => i.id === id) as unknown as WorkItemRow;
@@ -62,7 +64,7 @@ function timeline(): TimelineData {
 function answer(url: string): unknown {
     const path = url.slice(API.length);
     if (path.startsWith('/timeline')) return encodeTimeline(timeline());
-    if (path.startsWith('/calendar')) return { items: items.map((i) => ({ ...i })) };
+    if (path.startsWith('/calendar')) return { items: items.map((i) => ({ ...i, version: 1 })) };
     const one = items.find((i) => path === `/${i.id}`);
     if (one) return { ...one, answer: one.answerCommentId ? { commentId: one.answerCommentId } : null, labels: one.labelIds.map((id) => ({ id })) };
     // Two items a page.
@@ -108,6 +110,7 @@ beforeEach(async () => {
     items = ['A-1', 'A-2', 'A-3'].map(item);
     sent = [];
     refuse = false;
+    slow = null;
     global.fetch = jest.fn(async (url: string, init: RequestInit = {}) => {
         const method = init.method ?? 'GET';
         sent.push({ method, url, keepalive: init.keepalive === true });
@@ -115,7 +118,10 @@ beforeEach(async () => {
         const gone = method === 'DELETE' ? /work-items\/([^/]+)$/.exec(url)?.[1] : null;
         if (!refused && gone) items = items.filter((i) => i.id !== gone);
         if (!refused && url.endsWith('/bulk/delete')) items = items.filter((i) => !(JSON.parse(String(init.body)) as { workItemIds: string[] }).workItemIds.includes(i.id));
-        const body = method === 'GET' ? answer(url) : {};
+        const label = /labels(?:\/([^/]+))?$/.exec(url);
+        if (label && method === 'DELETE') items = items.map((i) => ({ ...i, labelIds: i.labelIds.filter((l) => l !== label[1]) }));
+        if (method === 'PATCH') await slow;
+        const body = method === 'GET' ? answer(url) : method === 'PATCH' ? { ...(answer(url) as object), ...JSON.parse(String(init.body)), version: 2 } : {};
         return { ok: !refused, status: refused ? 409 : 200, json: async () => body, text: async () => JSON.stringify(body), headers: new Headers() };
     }) as unknown as typeof fetch;
     page = renderHook(useViews, { wrapper: ({ children }: { children: ReactNode }) => <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>{children}</SWRConfig> }).result;
@@ -202,6 +208,38 @@ describe('what is taken off an item, or moved on the timeline', () => {
         await pass(5_100);
         expect(writes()).toEqual([]);
         expect(page.current.detail!.answerCommentId).toBe('c-2');
+    });
+
+    it('put back by hand while it waits, it shows at once and is not taken off after all', async () => {
+        await act(async () => page.current.collab.removeLabel('l1'));
+        await act(async () => void page.current.collab.addLabels(['l1']));
+        await pass(100);
+        expect(page.current.detail!.labelIds).toEqual(['l1', 'l2']);
+        await pass(6_000);
+        expect(writes().map((w) => w.method)).toEqual(['POST']);
+        expect(page.current.detail!.labelIds).toEqual(['l1', 'l2']);
+    });
+
+    it('an answer is cleared also while another field of the item is being saved', async () => {
+        items = items.map((i) => (i.id === 'A-2' ? { ...i, answerCommentId: 'c-1' } : i));
+        await act(async () => page.current.mutations.updateFields(row('A-2'), {}));
+        await pass(0);
+        await act(async () => page.current.mutations.clearAnswer(page.current.detail as never));
+        await pass(4_500);
+        slow = new Promise(() => {});
+        await act(async () => void page.current.mutations.updateFields(page.current.detail as never, { title: 'New' }));
+        await pass(1_000);
+        expect(writes().filter((w) => w.method === 'DELETE')).toHaveLength(1);
+    });
+
+    it('new dates that wait do not cover newer ones', async () => {
+        const [at, next] = page.current.timeline!.rows;
+        const pushed = { id: next!.id, version: 1, from: { startDate: '2026-03-02', dueDate: '2026-03-03' }, to: { startDate: '2026-03-11', dueDate: '2026-03-12' } };
+        await act(async () => page.current.dates.reschedule({ row: at!, to: { startDate: '2026-03-09', dueDate: '2026-03-10' }, pushed: [pushed as never] }));
+        expect(page.current.timeline!.rows[1]!.dueDate).toBe('2026-03-12');
+        await act(async () => void page.current.dates.changeDates(page.current.timeline!.rows[1]!, { startDate: '2026-03-16', dueDate: '2026-03-17' }));
+        await pass(0);
+        expect(page.current.timeline!.rows.map((r) => r.dueDate)).toEqual(['2026-03-10', '2026-03-17', '2026-03-03']);
     });
 
     it('new dates and a dependency taken off hold on the timeline and the calendar while they are read again', async () => {

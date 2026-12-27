@@ -93,7 +93,8 @@ function enumAdditions(ddl: string): { idempotent: boolean }[] {
 /** Does the file carry DDL other than the enum additions themselves? */
 function hasOtherDdl(ddl: string): boolean {
     const rest = ddl.replace(new RegExp(`${ADDS_A_VALUE}[^;]*;`, 'gi'), '');
-    return /\b(CREATE|ALTER\s+TABLE|DROP|INSERT|UPDATE)\b/i.test(rest);
+    // Any statement at all, not a list of them: a renamed value, a changed index or a deleted row fails a second run too.
+    return /\S/.test(rest);
 }
 
 function offenders(): string[] {
@@ -140,6 +141,10 @@ describe('migrations — a bare enum addition is never mixed with other DDL', ()
             expect([enumAdditions(mixed), hasOtherDdl(mixed)]).toEqual([[{ idempotent: false }], true]);
             expect(hasOtherDdl(ddlOf(added))).toBe(false);
             expect(enumAdditions(ddlOf(`ALTER TYPE "pm"."K" ADD VALUE IF NOT EXISTS 'X';`))).toEqual([{ idempotent: true }]);
+        });
+
+        it.each(['ALTER TYPE "pm"."K" RENAME VALUE \'A\' TO \'B\';', 'ALTER INDEX "a" RENAME TO "b";', 'DELETE FROM "T" WHERE "k" = 1;', 'GRANT SELECT ON "T" TO app_user;'])('counts %s as another statement', (other) => {
+            expect(hasOtherDdl(ddlOf(`ALTER TYPE "pm"."K" ADD VALUE 'X';\n${other}`))).toBe(true);
         });
 
         it('does NOT flag the IF NOT EXISTS form — that is the fix', () => {

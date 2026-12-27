@@ -18,7 +18,7 @@ import { useTranslations } from 'next-intl';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 
 import { LoadingSpinner } from '@inflect/ui/components/ui/icons/loading-spinner';
-import { factsAtFault, modelQuestionMessage, namesRecords, sayWithNames } from '@/components/pm/questions/refusal';
+import { factsAtFault, modelQuestionMessage, nameAtFault, namesRecords, sayWithNames } from '@/components/pm/questions/refusal';
 import { QuestionSwitchedOff } from '@/components/pm/questions/SwitchedOff';
 import { useWorkConfig } from '@/components/pm/work-items/data/use-work-config';
 import { Button } from '@/components/ui/button';
@@ -75,7 +75,7 @@ function useRefusal(): (err: unknown) => string {
         const at = factsAtFault(err instanceof ApiClientError ? err.details : null).map((ref) => /^(project|type|label):(.+)$/.exec(ref));
         if (at.length === 0 || at.includes(null)) return tSuggest(message === 'order' ? 'readsAsOrder' : 'holdsSecret');
         const names = at.flatMap((m) => ({ project: projectById, type: typeById, label: labelById })[m![1] as 'project' | 'type' | 'label'].get(m![2]!)?.name ?? []);
-        return sayWithNames(tReason, message, names);
+        return sayWithNames(tReason, message, names.map((name) => nameAtFault(message, name)));
     };
 }
 

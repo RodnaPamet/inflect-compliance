@@ -83,11 +83,17 @@ export function useTimelineWrites() {
              */
             reschedule({ row, to, pushed }: DateChangeRequest): void {
                 const forward = [{ id: row.id, ...to }, ...pushed.map((p) => ({ id: p.id, ...p.to }))];
+                const versions = new Map([row, ...pushed].map((item) => [item.id, item.version]));
+                /** The dates still to come: an item changed meanwhile shows what it has now, since the server refuses this for it. */
+                const coming = (rows: ReadonlyArray<{ id: string; version: number }>) => {
+                    const asSent = new Set(rows.filter((r) => versions.get(r.id) === r.version).map((r) => r.id));
+                    return forward.filter((change) => asSent.has(change.id));
+                };
                 triggerUndo({
                     message: tTimeline('moving', { key: row.key, count: pushed.length }),
                     undoMessage: t('undo'),
                     // Not a removal: every timeline and calendar shows the new dates for as long as they can be taken back.
-                    removedFrom: [inEveryView(apiUrl('/pm/work-items'), { page: (page) => page, timeline: (data) => withRowDates(data, forward), calendar: (data) => withCalendarDates(data, forward) })],
+                    removedFrom: [inEveryView(apiUrl('/pm/work-items'), { page: (page) => page, timeline: (data) => withRowDates(data, coming(data.rows)), calendar: (data) => withCalendarDates(data, coming(data.items)) })],
                     action: () =>
                         pmSend<{ items: Array<{ id: string; version: number; startDate: string | null; dueDate: string | null }> }>('POST', apiUrl('/pm/work-items/bulk/dates'), {
                             dragged: { id: row.id, version: row.version, startDate: to.startDate, dueDate: to.dueDate },

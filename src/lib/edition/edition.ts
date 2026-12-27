@@ -235,7 +235,7 @@ export function editionHome(tenantSlug: string): string {
     return `/t/${tenantSlug}/dashboard`;
 }
 
-/** `?notice=` on the dashboard: the reader was sent there by a module's own layout. */
+/** `?notice=` on the dashboard, or on the tasks of a workspace that has none: the reader was sent there by a module's own page. */
 export const MODULE_CLOSED = 'module-closed';
 
 /** The dashboard, as a person is sent to it who may not open a module's page: it tells them why. */

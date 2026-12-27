@@ -22,6 +22,7 @@ import { getTenantCtx } from '@/app-layer/context';
 import type { RequestContext } from '@/app-layer/types';
 import { ForbiddenPage } from '@/components/ForbiddenPage';
 import type { GrantedModuleId } from '@/lib/modules/gate';
+import { layerOfPermissionDomain } from '@/lib/modules/role-layers';
 import { isModuleReadKey, moduleOfPermissionDomain } from '@/lib/permissions';
 import { hasPermission } from '@/lib/security/permission-key';
 
@@ -45,7 +46,7 @@ export type AdminPageGate =
  * whether there is one.
  */
 function closedWhileReadOnly(
-    ctx: Pick<RequestContext, 'appPermissions' | 'membershipRole' | 'readOnlyModules'>,
+    ctx: Pick<RequestContext, 'appPermissions' | 'membershipRole' | 'moduleRoles' | 'readOnlyModules'>,
     requirement: AdminPageRequirement,
 ): GrantedModuleId | null {
     const granted = ctx.appPermissions;
@@ -54,7 +55,10 @@ function closedWhileReadOnly(
     const owners = missing.map((key) => {
         const [domain = '', action = ''] = key.split('.');
         const owner = moduleOfPermissionDomain(domain);
-        return owner !== null && !isModuleReadKey(action) && ctx.readOnlyModules?.includes(owner) ? owner : null;
+        if (owner === null || isModuleReadKey(action) || !ctx.readOnlyModules?.includes(owner)) return null;
+        // A layered module's own role gives its keys: one that never gives this key does not when the module is back either.
+        const layer = layerOfPermissionDomain(domain);
+        return layer && !layer.permissionsForRole(ctx.moduleRoles?.[owner] ?? null)[domain]?.[action] ? null : owner;
     });
     return owners.every((owner) => owner !== null) ? (owners[0] ?? null) : null;
 }

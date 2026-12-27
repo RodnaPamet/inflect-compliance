@@ -1,8 +1,9 @@
 /**
  * CRM and ERP while the workspace may only read them (#6858): each page of the
- * module and of its settings says that it can be read and not changed, and why.
- * Their buttons are gone then, and nobody was told. The project module's own
- * pages are in `pm-module-read-only.test.tsx`.
+ * module says that it can be read and not changed, and why. Their buttons are
+ * gone then, and nobody was told. Their settings say it by themselves: each asks
+ * for a right to write, so all of them are "Closed for now" (`admin-page-gate`).
+ * The project module's own pages are in `pm-module-read-only.test.tsx`.
  */
 import * as React from 'react';
 import { render, screen } from '@testing-library/react';
@@ -23,8 +24,6 @@ jest.mock('@/lib/modules/module-page', () => ({ modulePageRefusalTarget: async (
 
 import CrmLayout from '@/app/t/[tenantSlug]/(app)/crm/layout';
 import ErpLayout from '@/app/t/[tenantSlug]/(app)/erp/layout';
-import CrmAdminLayout from '@/app/t/[tenantSlug]/(app)/admin/crm/layout';
-import ErpAdminLayout from '@/app/t/[tenantSlug]/(app)/admin/erp/layout';
 import { getPermissionsForRole } from '@/lib/permissions';
 import { TenantProvider, type TenantContextValue } from '@/lib/tenant-context-provider';
 
@@ -52,13 +51,11 @@ function show(children: React.ReactNode, readOnlyModules?: TenantContextValue['r
 }
 
 const LAYOUTS = [
-    ['CRM', 'its pages', CrmLayout],
-    ['CRM', 'its settings', CrmAdminLayout],
-    ['ERP', 'its pages', ErpLayout],
-    ['ERP', 'its settings', ErpAdminLayout],
+    ['CRM', CrmLayout],
+    ['ERP', ErpLayout],
 ] as const;
 
-it.each(LAYOUTS)('%s, %s: says that it can be read and not changed, and who sees to it', async (module, _where, Layout) => {
+it.each(LAYOUTS)('%s says that it can be read and not changed, and who sees to it', async (module, Layout) => {
     mockLocale = 'en';
     const { container } = show(await Layout({ children: <h1>A page</h1>, params }), [module]);
     const said = await screen.findByTestId('module-read-only');
@@ -67,7 +64,7 @@ it.each(LAYOUTS)('%s, %s: says that it can be read and not changed, and who sees
     expect(await axe(container)).toHaveNoViolations();
 });
 
-it.each(LAYOUTS)('%s, %s: in Bulgarian, and nothing of it while only another module may be read', async (module, _where, Layout) => {
+it.each(LAYOUTS)('%s says it in Bulgarian, and nothing of it while only another module may be read', async (module, Layout) => {
     mockLocale = 'bg';
     const first = show(await Layout({ children: <h1>A page</h1>, params }), [module]);
     expect(await screen.findByTestId('module-read-only')).toHaveTextContent(new RegExp(`^Засега ${module} може да се чете, но не и да се променя`));
