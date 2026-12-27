@@ -53,26 +53,13 @@ export function useWorkItemSeries(itemId: string) {
     );
 
     const stop = useCallback(() => {
-        let before: WorkItemSeriesData | undefined;
-        void mutate(
-            (current) => {
-                before = current;
-                return current ? { ...current, rule: null } : current;
-            },
-            { revalidate: false },
-        );
         triggerUndo({
             message: t('stopped'),
             undoMessage: t('undo'),
+            removedFrom: [{ key: apiUrl(path), without: (series: WorkItemSeriesData) => ({ ...series, rule: null }) }],
             action: () => pmSend('DELETE', apiUrl(path)),
-            undoAction: () => {
-                void mutate(before, { revalidate: false });
-            },
-            onCommit: () => {
-                void mutate();
-            },
             onError: (err) => {
-                void mutate(before, { revalidate: true });
+                void mutate();
                 toast.error(err instanceof ApiClientError && err.reason ? err.reason : t('failed'));
             },
         });
