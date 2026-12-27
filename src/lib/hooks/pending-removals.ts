@@ -11,7 +11,7 @@
  *
  * Outside React, as the toasts are: a removal outlives the panel it came from.
  */
-import { useCallback, useSyncExternalStore } from 'react';
+import { useCallback, useMemo, useSyncExternalStore } from 'react';
 import type { SWRResponse } from 'swr';
 
 export interface PendingRemoval {
@@ -73,13 +73,33 @@ function withoutHeld<T>(answer: T, takes: readonly Take[]): T {
     return rest as T;
 }
 
-/** A read of `key` whose `data` lacks what is held for it. `mutate` still writes the whole answer. */
-export function useWithoutHeldRemovals<T, E>(key: string | null, response: SWRResponse<T, E>): SWRResponse<T, E> {
-    const takes = useSyncExternalStore(
+function useTakes(key: string | null): readonly Take[] {
+    return useSyncExternalStore(
         subscribe,
         useCallback(() => takesOf(key), [key]),
         () => NONE,
     );
+}
+
+/** Whether a removal from the read of `key` can still be taken back, so has not been sent. */
+export function useRemovalWaits(key: string): boolean {
+    return useTakes(key).length > 0;
+}
+
+/**
+ * The same for the pages of an infinite list, each an answer of its own; `key`
+ * is the first page's. SWR keeps the pages together under a key that no
+ * `mutate` by address reaches, so the caller takes the rows out of them when
+ * the removal is done.
+ */
+export function useWithoutHeldFromPages<T>(key: string | null, pages: T[] | undefined): T[] | undefined {
+    const takes = useTakes(key);
+    return useMemo(() => (pages && takes.length > 0 ? pages.map((page) => withoutHeld(page, takes)) : pages), [pages, takes]);
+}
+
+/** A read of `key` whose `data` lacks what is held for it. `mutate` still writes the whole answer. */
+export function useWithoutHeldRemovals<T, E>(key: string | null, response: SWRResponse<T, E>): SWRResponse<T, E> {
+    const takes = useTakes(key);
     if (takes.length === 0) return response;
     // Getters, as in SWR's own object: to read one is to subscribe to it.
     return {

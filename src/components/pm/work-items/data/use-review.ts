@@ -26,6 +26,7 @@ import { useTranslations } from 'next-intl';
 import { useMemo } from 'react';
 
 import { useToast, useToastWithUndo } from '@/components/ui/hooks';
+import { takeBackRemoval } from '@/components/ui/hooks/use-toast-with-undo';
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
 import { ApiClientError, pmSend } from '@/lib/pm/data/api-client';
 import type { ReviewOutcomeValue, ReviewRoundData, ReviewStepData, ReviewStepModeValue, WorkItemDetailData, WorkItemReviewData } from '@/lib/pm/work-items/types';
@@ -158,7 +159,9 @@ export function useReviewWrites(itemId: string) {
             },
 
             /** Ask one more person on a step that has not ended. */
-            addReviewer(step: ReviewStepData, userId: string) {
+            async addReviewer(step: ReviewStepData, userId: string) {
+                // Withdrawn a moment ago and not yet told to the server, which still asks them.
+                if (takeBackRemoval(`${path}/${step.id}/${userId}`)) return true;
                 return act(() => pmSend<WorkItemReviewData>('POST', url(`/steps/${encodeURIComponent(step.id)}/reviewers`), { userId }));
             },
 
@@ -168,35 +171,25 @@ export function useReviewWrites(itemId: string) {
              * closes. Undo puts them back and sends nothing.
              */
             removeReviewer(step: ReviewStepData, userId: string, name: string) {
-                let before: WorkItemReviewData | undefined;
-                void cache.setPath<WorkItemReviewData>(path, (current) => {
-                    before = current;
-                    if (!current) return current;
-                    return {
-                        ...current,
-                        rounds: current.rounds.map((r) => ({
-                            ...r,
-                            steps: r.steps.map((s) =>
-                                s.id === step.id
-                                    ? { ...s, reviewers: s.reviewers.filter((x) => x.userId !== userId), pendingUserIds: s.pendingUserIds.filter((id) => id !== userId) }
-                                    : s,
-                            ),
-                        })),
-                    };
+                const without = (current: WorkItemReviewData): WorkItemReviewData => ({
+                    ...current,
+                    rounds: current.rounds.map((r) => ({
+                        ...r,
+                        steps: r.steps.map((s) =>
+                            s.id === step.id
+                                ? { ...s, reviewers: s.reviewers.filter((x) => x.userId !== userId), pendingUserIds: s.pendingUserIds.filter((id) => id !== userId) }
+                                : s,
+                        ),
+                    })),
                 });
                 triggerUndo({
                     message: t('reviewerRemoved', { name, step: step.name }),
+                    subject: `${path}/${step.id}/${userId}`,
                     undoMessage: t('undo'),
+                    removedFrom: [{ key: apiUrl(path), without }],
                     action: () => pmSend('DELETE', url(`/steps/${encodeURIComponent(step.id)}/reviewers/${encodeURIComponent(userId)}`)),
-                    undoAction: () => {
-                        void cache.setPath<WorkItemReviewData>(path, () => before);
-                    },
-                    onCommit: () => {
-                        void cache.revalidatePath(path);
-                        void afterChange();
-                    },
+                    onCommit: () => void afterChange(),
                     onError: (err) => {
-                        void cache.setPath<WorkItemReviewData>(path, () => before);
                         void cache.revalidatePath(path);
                         toast.error(reason(err));
                     },
@@ -210,25 +203,17 @@ export function useReviewWrites(itemId: string) {
              */
             removeStep(round: ReviewRoundData, step: ReviewStepData) {
                 const remaining = pendingSteps(round).filter((s) => s.id !== step.id).map(draftOf);
-                let before: WorkItemReviewData | undefined;
-                void cache.setPath<WorkItemReviewData>(path, (current) => {
-                    before = current;
-                    if (!current) return current;
-                    return { ...current, rounds: current.rounds.map((r) => (r.id === round.id ? { ...r, steps: r.steps.filter((s) => s.id !== step.id) } : r)) };
+                const without = (current: WorkItemReviewData): WorkItemReviewData => ({
+                    ...current,
+                    rounds: current.rounds.map((r) => (r.id === round.id ? { ...r, steps: r.steps.filter((s) => s.id !== step.id) } : r)),
                 });
                 triggerUndo({
                     message: t('stepRemoved', { name: step.name }),
                     undoMessage: t('undo'),
+                    removedFrom: [{ key: apiUrl(path), without }],
                     action: () => putSteps(round, remaining),
-                    undoAction: () => {
-                        void cache.setPath<WorkItemReviewData>(path, () => before);
-                    },
-                    onCommit: () => {
-                        void cache.revalidatePath(path);
-                        void afterChange();
-                    },
+                    onCommit: () => void afterChange(),
                     onError: (err) => {
-                        void cache.setPath<WorkItemReviewData>(path, () => before);
                         void cache.revalidatePath(path);
                         toast.error(reason(err));
                     },
