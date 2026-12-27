@@ -79,6 +79,8 @@ export type ModuleRunState = 'STARTING' | 'WORKING' | 'WAITING_FOR_APPROVAL' | '
 export interface ModuleRunStanding {
     runId: string | null;
     state: ModuleRunState;
+    /** An ENDED run whose result the Platform still means to bring: it tries, or it waits while the module may only be read. */
+    untold?: true;
 }
 
 /**
