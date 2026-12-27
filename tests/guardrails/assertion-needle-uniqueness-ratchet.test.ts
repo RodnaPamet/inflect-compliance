@@ -1364,7 +1364,9 @@ const HIGHLY_AMBIGUOUS_NEEDLE_BASELINE = 142;
 // 1364 -> 1357 on 2026-12-22. Four un-analysable whole-file reads went with the
 // route that served a file by its storage key, and three in
 // `evidence-review-authz` became `functionBodyOf` reads. Measured.
-const UNANALYSABLE_READ_BASELINE = 1357;
+// 1357 -> 1356 on 2026-12-27 (#6731). `p2-tests-ui-hardening` reads the
+// unlinking of evidence in its own handler's block. Measured.
+const UNANALYSABLE_READ_BASELINE = 1356;
 
 /**
  * Floor on the share of whole-file reads whose needle is recovered.
