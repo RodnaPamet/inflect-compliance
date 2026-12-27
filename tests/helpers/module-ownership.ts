@@ -504,6 +504,13 @@ export const AUDIT_EDITION_ONLY_GATES: readonly AuditOnlyGate[] = [
         reaches: /\bsetRequestStatusBells\(/,
     },
     requestFeatureGate({
+        name: 'audit-datasets',
+        refusedIn: 'src/app-layer/usecases/audit-datasets.ts',
+        entries: ['listAuditDatasets', 'getAuditDataset', 'listAuditDatasetLines', 'deleteAuditDataset'],
+        scope: 'route',
+        reaches: /@\/app-layer\/usecases\/audit-datasets['"]/,
+    }),
+    requestFeatureGate({
         name: 'evidence-request-relations',
         refusedIn: 'src/app-layer/usecases/evidence-request-relations.ts',
         entries: ['listRelatedRequests', 'linkRelatedRequest', 'unlinkRelatedRequest'],
@@ -631,6 +638,7 @@ export const EDITION_READERS: Readonly<Record<string, { kind: EditionReaderKind;
     'src/app-layer/usecases/client-people.ts': reader('GATE', 'Client people, audit edition only'),
     'src/app-layer/usecases/custom-roles.ts': reader('ROLE', 'A custom role is based only on a role the edition admits'),
     'src/app-layer/usecases/entra-grant-auth.ts': reader('DOOR', 'integration-inbound'),
+    'src/app-layer/usecases/audit-datasets.ts': reader('GATE', 'Client data imported for an audit (Infleqt Audit 6a) is the audit edition’s; every entry refuses elsewhere'),
     'src/app-layer/usecases/evidence-request-relations.ts': reader('GATE', 'Related evidence requests (Infleqt Audit 4Uo) are the audit edition’s; every entry refuses elsewhere'),
     'src/app-layer/usecases/evidence-request-export.ts': reader('GATE', 'The auditors’ Excel export (Infleqt Audit 4Un), audit edition only; the CSV is both products’'),
     'src/app-layer/usecases/evidence-request-notes.ts': reader('GATE', 'The firm’s notes on a request (Infleqt Audit 4Ue), audit edition only'),

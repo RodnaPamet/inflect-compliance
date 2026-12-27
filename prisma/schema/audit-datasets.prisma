@@ -1,0 +1,288 @@
+// Client data an audit firm works on (Infleqt Audit, Phase 6): one dataset per
+// import of one kind of table, and its lines in a table per kind.
+//
+// Complete or it does not exist: every reader outside the import asks for
+// `COMPLETE`. `AuditDatasetRepository` is the only writer. The rules the
+// database holds itself (the moves a dataset may make, when its lines may be
+// added, that they never change) are the triggers and CHECKs of
+// `20270228110000_audit_datasets`.
+//
+// Status and kind are text with a CHECK, not enums: an enum value needs two
+// deploys, a CHECK one migration.
+//
+// No column here may share a name with an encrypted column of another model
+// (`description`, `reason`, `summary`, ...): it would be sealed by name.
+
+/// One import: which file it came from, how it was read, what it holds.
+model AuditDataset {
+  id                String    @id @default(cuid())
+  tenantId          String
+  /// The dataset lives as long as its audit.
+  auditId           String
+  requestId         String
+  /// The client's own item. It names the file; the dataset does not, so the
+  /// firm's retention period can still delete the file.
+  sourceItemId      String
+  /// `STOCK_LIST`, `STOCK_MOVEMENTS`, `SALES_LINES`, `PURCHASE_COSTS` or `PRICE_LIST`.
+  datasetKind       String
+  /// The auditor's name for it.
+  label             String    @db.VarChar(120)
+  /// `QUEUED`, `CHECKING`, `LOADING`, `COMPLETE`, `REFUSED`, `FAILED`, `CANCELLED` or `DELETED`.
+  status            String    @default("QUEUED")
+  sourceFileName    String
+  sourceFileBytes   Float
+  sourceFileSha256  String
+  /// `csv` or `xlsx`.
+  sourceFileKind    String
+  sheetName         String?
+  /// How the file was read: encoding, separator, header line, number and day style.
+  readingJson       Json
+  /// Which column of the file each field came from.
+  mappingJson       Json
+  /// The fields the file had, in the specification's order. A field not here is
+  /// absent, which is never a zero.
+  presentColumns    String[]
+  /// Per present field, how many cells were empty and how many were rounded.
+  blankCells        Json?
+  roundedCells      Json?
+  /// Data rows in the file: `rowsTotal` and the three below.
+  fileRows          Int       @default(0)
+  leftOutAbove      Int       @default(0)
+  leftOutBelow      Int       @default(0)
+  leftOutOfPeriod   Int       @default(0)
+  currency          String?   @db.Char(3)
+  /// `EXCLUDED` or `INCLUDED`; sales and price lists only.
+  vatBasis          String?
+  /// NULL for a stock list and a price list, which show one day: `periodEnd`.
+  periodStart       DateTime? @db.Date
+  periodEnd         DateTime  @db.Date
+  rowsChecked       Int       @default(0)
+  rowsTotal         Int       @default(0)
+  rowsStored        Int       @default(0)
+  /// Exact, also when the stored list of refusals is cut.
+  refusedRows       Int       @default(0)
+  /// Running hash of the lines stored, the check's, and the sealed one.
+  chainHash         String?
+  checkedHash       String?
+  contentHash       String?
+  firstOn           DateTime? @db.Date
+  lastOn            DateTime? @db.Date
+  /// Sums of the file's own figures; NULL where the column is absent.
+  quantityTotal     Decimal?  @db.Decimal(30, 6)
+  amountTotal       Decimal?  @db.Decimal(30, 6)
+  costAmountTotal   Decimal?  @db.Decimal(30, 6)
+  /// Sums of the lines' values (`kinds.ts`), which later figures reconcile to.
+  valueTotal        Decimal?  @db.Decimal(30, 6)
+  costValueTotal    Decimal?  @db.Decimal(30, 6)
+  /// Lines whose value was worked out, and lines that have none.
+  valueDerivedRows  Int       @default(0)
+  valueMissingRows  Int       @default(0)
+  costDerivedRows   Int       @default(0)
+  costMissingRows   Int       @default(0)
+  warnings          String[]  @default([])
+  failureCode       String?
+  /// The run that holds this import. Every write of the import names it.
+  leaseHolder       String?
+  leaseExpiresAt    DateTime? @db.Timestamptz(3)
+  nextTryAt         DateTime? @db.Timestamptz(3)
+  restarts          Int       @default(0)
+  /// `PENDING`, `READY`, `PARTIAL` or `FAILED`; NULL until the dataset is sealed.
+  summaryStatus     String?
+  summaryFailure    String?
+  summarisedAt      DateTime?
+  createdByUserId   String
+  cancelledByUserId String?
+  deletedByUserId   String?
+  createdAt         DateTime  @default(now())
+  startedAt         DateTime?
+  sealedAt          DateTime?
+  endedAt           DateTime?
+  deletedAt         DateTime?
+  /// When the lines of an ended dataset were gone. Until then they count.
+  rowsClearedAt     DateTime?
+  updatedAt         DateTime  @updatedAt
+
+  tenant       Tenant                         @relation(fields: [tenantId], references: [id])
+  audit        Audit                          @relation(fields: [auditId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  request      AuditEvidenceRequest           @relation(fields: [requestId, tenantId], references: [id, tenantId], onDelete: NoAction)
+  sourceItem   AuditEvidenceRequestClientItem @relation(fields: [sourceItemId, tenantId], references: [id, tenantId], onDelete: NoAction)
+  stockRows    AuditDatasetStockRow[]
+  movementRows AuditDatasetMovementRow[]
+  salesRows    AuditDatasetSalesRow[]
+  costRows     AuditDatasetCostRow[]
+  priceRows    AuditDatasetPriceRow[]
+  refusals     AuditDatasetRefusal[]
+
+  /// The lines' key, tenant first, so deleting a dataset finds them by index.
+  @@unique([tenantId, id])
+  @@index([tenantId, auditId, createdAt])
+  @@index([tenantId, status])
+  @@index([status, leaseExpiresAt])
+  @@index([tenantId, requestId])
+  @@index([tenantId, sourceItemId])
+  @@schema("public")
+}
+
+// The five line tables. `lineNo` is the line in the client's file. Every column
+// holds what the file says: a value that is worked out is never written into
+// one. No CHECK judges a value, because its error would print the whole line.
+// Never add `lineNo` to the item index: it makes the index 12 times larger.
+
+/// A line of a stock list.
+model AuditDatasetStockRow {
+  tenantId       String
+  datasetId      String
+  lineNo         Int
+  itemCode       String
+  quantity       Decimal   @db.Decimal(21, 6)
+  unitCost       Decimal?  @db.Decimal(21, 6)
+  amount         Decimal?  @db.Decimal(21, 6)
+  itemName       String?
+  productGroup   String?
+  unit           String?
+  warehouse      String?
+  lastMovementOn DateTime? @db.Date
+
+  dataset AuditDataset @relation(fields: [tenantId, datasetId], references: [tenantId, id], onDelete: Cascade)
+
+  @@id([tenantId, datasetId, lineNo])
+  @@index([tenantId, datasetId, itemCode])
+  @@schema("public")
+}
+
+/// A line of stock movements.
+model AuditDatasetMovementRow {
+  tenantId     String
+  datasetId    String
+  lineNo       Int
+  itemCode     String
+  onDate       DateTime @db.Date
+  /// `IN`, `OUT`, `TRANSFER` or `OPENING`.
+  flow         String
+  quantity     Decimal  @db.Decimal(21, 6)
+  unitCost     Decimal? @db.Decimal(21, 6)
+  amount       Decimal? @db.Decimal(21, 6)
+  itemName     String?
+  productGroup String?
+  unit         String?
+  warehouse    String?
+  docNo        String?
+  movementType String?
+
+  dataset AuditDataset @relation(fields: [tenantId, datasetId], references: [tenantId, id], onDelete: Cascade)
+
+  @@id([tenantId, datasetId, lineNo])
+  @@index([tenantId, datasetId, itemCode])
+  @@index([tenantId, datasetId, onDate])
+  @@schema("public")
+}
+
+/// A line of sales.
+model AuditDatasetSalesRow {
+  tenantId     String
+  datasetId    String
+  lineNo       Int
+  itemCode     String
+  onDate       DateTime @db.Date
+  quantity     Decimal  @db.Decimal(21, 6)
+  unitCost     Decimal? @db.Decimal(21, 6)
+  unitPrice    Decimal? @db.Decimal(21, 6)
+  amount       Decimal? @db.Decimal(21, 6)
+  costAmount   Decimal? @db.Decimal(21, 6)
+  itemName     String?
+  productGroup String?
+  unit         String?
+  docNo        String?
+
+  dataset AuditDataset @relation(fields: [tenantId, datasetId], references: [tenantId, id], onDelete: Cascade)
+
+  @@id([tenantId, datasetId, lineNo])
+  @@index([tenantId, datasetId, itemCode])
+  @@index([tenantId, datasetId, onDate])
+  @@schema("public")
+}
+
+/// A line of purchase costs.
+model AuditDatasetCostRow {
+  tenantId     String
+  datasetId    String
+  lineNo       Int
+  itemCode     String
+  onDate       DateTime @db.Date
+  quantity     Decimal? @db.Decimal(21, 6)
+  unitCost     Decimal? @db.Decimal(21, 6)
+  amount       Decimal? @db.Decimal(21, 6)
+  itemName     String?
+  productGroup String?
+  unit         String?
+  docNo        String?
+
+  dataset AuditDataset @relation(fields: [tenantId, datasetId], references: [tenantId, id], onDelete: Cascade)
+
+  @@id([tenantId, datasetId, lineNo])
+  @@index([tenantId, datasetId, itemCode])
+  @@index([tenantId, datasetId, onDate])
+  @@schema("public")
+}
+
+/// A line of a price list.
+model AuditDatasetPriceRow {
+  tenantId     String
+  datasetId    String
+  lineNo       Int
+  itemCode     String
+  validFrom    DateTime? @db.Date
+  unitPrice    Decimal   @db.Decimal(21, 6)
+  itemName     String?
+  productGroup String?
+  unit         String?
+
+  dataset AuditDataset @relation(fields: [tenantId, datasetId], references: [tenantId, id], onDelete: Cascade)
+
+  @@id([tenantId, datasetId, lineNo])
+  @@index([tenantId, datasetId, itemCode])
+  @@schema("public")
+}
+
+/// Why a line of the file was refused. At most 10,000 a dataset, written once,
+/// in the transaction that refuses it.
+model AuditDatasetRefusal {
+  tenantId    String
+  datasetId   String
+  ordinal     Int
+  lineNo      Int
+  /// The column in the file; NULL when the line as a whole was refused.
+  columnNo    Int?
+  fieldKey    String?
+  refusalCode String
+  /// The cell as the file has it, cut at 200 characters.
+  cellText    String?
+
+  dataset AuditDataset @relation(fields: [tenantId, datasetId], references: [tenantId, id], onDelete: Cascade)
+
+  @@id([tenantId, datasetId, ordinal])
+  @@schema("public")
+}
+
+/// How a client's file with these headers was mapped the last time it worked.
+/// Left out of the automatic audit trail (`EXCLUDED_MODELS`), which would record
+/// the client's headers and send them on.
+model AuditDatasetMapping {
+  id            String   @id @default(cuid())
+  tenantId      String
+  datasetKind   String
+  /// SHA-256 of the normalised headers.
+  headerKey     String
+  headers       String[]
+  readingJson   Json
+  mappingJson   Json
+  currency      String?  @db.Char(3)
+  vatBasis      String?
+  savedByUserId String
+  usedAt        DateTime @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+
+  @@unique([tenantId, datasetKind, headerKey])
+  @@schema("public")
+}
