@@ -74,12 +74,13 @@ export async function runPmWorkItemRecurrence(payload: { tenantId: string }): Pr
     return repeatWorkspaceItems(ctx);
 }
 
-/** Wake one workspace's snoozed intake requests whose day has come (`pm-intake-snooze-wake`, A8). */
-export async function runPmIntakeSnoozeWake(payload: { tenantId: string }): Promise<{ woken: number }> {
+/** Wake one workspace's snoozed intake requests whose day has come, and ask again for the emails that waited (`pm-intake-snooze-wake`, A8, 8.1b). */
+export async function runPmIntakeSnoozeWake(payload: { tenantId: string }): Promise<{ woken: number; asked: number }> {
     const { buildTenantSystemJobContext } = await import('@/app-layer/context-system');
     const { wakeSnoozedRequests } = await import('@/app-layer/usecases/pm/intake-jobs');
+    const { askWaitingInboundEmails } = await import('@/app-layer/usecases/pm/intake-email');
     const ctx = await buildTenantSystemJobContext({ tenantId: payload.tenantId, job: 'pm-intake-snooze-wake' });
-    return wakeSnoozedRequests(ctx);
+    return { ...(await wakeSnoozedRequests(ctx)), ...(await askWaitingInboundEmails(ctx)) };
 }
 
 /** Purge one workspace's intake requests decided past the window (`pm-intake-purge`, A8). */
