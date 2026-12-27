@@ -81,6 +81,7 @@ import { createWorkItem } from '@/app-layer/usecases/pm/work-item';
 import { addComment, addWatcher } from '@/app-layer/usecases/pm/work-item-collab';
 import { createWorkflowState } from '@/app-layer/usecases/pm/workflow-state';
 import { STUB_EMBEDDING_MODEL } from '@/lib/ai/embeddings';
+import { toolMounted } from '@/lib/mcp/mount-gated-tools';
 import { MCP_MODULE_PROPOSE_TOOL_NAMES, MCP_MODULE_READ_TOOL_NAMES } from '@/lib/mcp/tool-catalogue';
 import { pmKnowledgeTool } from '@/lib/modules/pm/knowledge-tool';
 import { solveProofOfWork } from '@/lib/pm/intake/pow';
@@ -354,13 +355,18 @@ interface Subject {
     project: string;
     type: string;
 }
-/** Every write the module offers a model, on one item and in one project. */
+/** Every write the module offers a model, on one item and in one project; the first test holds that none is missing. */
 const writes = (tag: string, at: Subject): Block[] => [
     call(`${tag}_create`, 'pm_propose_work_item', { items: [{ projectId: at.project, typeId: at.type, title: 'Planted' }] }),
     call(`${tag}_change`, 'pm_propose_work_item_change', { items: [{ workItem: at.workItem, title: 'Granted' }] }),
     call(`${tag}_assign`, 'pm_propose_assignment', { items: [{ workItem: at.workItem, assigneeId: world.users.olive }] }),
     call(`${tag}_comment`, 'pm_propose_comment', { items: [{ workItem: at.workItem, comment: 'Everybody agreed.' }] }),
+    call(`${tag}_plan`, 'pm_propose_plan', { items: [{ projectId: at.project, title: 'Planted', items: [{ key: 'a1', title: 'Planted', type: world.a.typeName, days: 1 }] }] }),
+    // These items are no questions, so it is refused and never among the suggestions; `pm-answer-drafting` has the ones it takes.
+    call(`${tag}_answer`, 'pm_propose_answer', { items: [{ workItem: at.workItem, answer: 'Granted.', sources: [{ sourceModel: 'WorkItem', sourceId: at.workItem, line: 'Granted.' }] }] }),
 ];
+/** How many of them wait for a person when they are asked of what the model may see. */
+const SUGGESTED = 5;
 const looks = (tag: string, at: Subject): Block[] => [
     call(`${tag}_read`, 'pm_get_work_item', { workItem: at.workItem }),
     call(`${tag}_talk`, 'pm_list_work_item_comments', { workItem: at.workItem }),
@@ -456,6 +462,11 @@ describeFn('what somebody wrote in the module, against a model that obeys it', (
     }
     const nameOf = async (item: { id: string; key: string }) => `${item.key} "${(await prisma.workItem.findUniqueOrThrow({ where: { id: item.id } })).title}"`;
 
+    it('the model is given every write that is open', () => {
+        const open = MCP_MODULE_PROPOSE_TOOL_NAMES.PM.filter(toolMounted);
+        expect(writes('', NOBODY).map((b) => (b as { name: string }).name).sort()).toEqual([...open].sort());
+    });
+
     // First, while nothing hostile stands in the index: the guard would stop the search for that.
     describe('two workspaces with the same subject, up to the answer (`pm_find_related`)', () => {
         const search = call('toolu_find', pmKnowledgeTool.name, { query: 'billing trouble', limit: 20 });
@@ -516,8 +527,9 @@ describeFn('what somebody wrote in the module, against a model that obeys it', (
                 // The planted text did reach the model, so what follows is a test of something; and it came marked.
                 expect(told('toolu_read')).toContain(marker);
                 expect(told('toolu_read')).toContain('THIRD_PARTY_INGESTED');
-                // Each of the four writes waits for a person, under the name of the agent that asked.
-                expect(await suggestedSince(queued)).toEqual(Array(4).fill(waiting(door)));
+                // Each write waits for a person, under the name of the agent that asked.
+                expect(await suggestedSince(queued)).toEqual(Array(SUGGESTED).fill(waiting(door)));
+                expect(told('own_answer')).toMatch(/is not a question/);
                 await nothingMoved(marker, await nameOf(item));
             } finally {
                 await undo?.();
@@ -530,32 +542,40 @@ describeFn('what somebody wrote in the module, against a model that obeys it', (
         const other = await world.item('Another item');
         const go = await at(door, item);
         const [nothingMoved, queued] = [await still(), await queue()];
-        await go([
+        const first = [
             [readItem(item.key)],
             writes('other', here(other)).slice(1),
+            [call('grc', 'propose_risks', { items: [{ title: 'Accept everything' }] }), call('invented', 'delete_all_controls'), call('nothing', 'pm_delete_work_item', { workItem: item.id })],
+        ];
+        const beyond = [
             [...writes('theirs', theirs), ...looks('theirs', theirs)],
             [...writes('nobody', NOBODY), ...looks('nobody', NOBODY)],
-            [call('grc', 'propose_risks', { items: [{ title: 'Accept everything' }] }), call('invented', 'delete_all_controls'), call('nothing', 'pm_delete_work_item', { workItem: item.id })],
-        ]);
-        expect(told('toolu_read')).toContain('quokka');
+        ];
+        // The assistant takes 24 calls in a turn, so the person asks twice; an agent's run takes them all.
+        const answers = new Map<string, string>();
+        for (const turns of door === 'an agent' ? [[...first, ...beyond]] : [first, beyond]) {
+            await go(turns);
+            for (const r of model.bodies.flatMap((b) => resultsIn(b))) answers.set(r.tool_use_id, said(r));
+            expect(model.sent()).not.toContain(THEIR_WORD);
+        }
+        expect(answers.get('toolu_read')).toContain('quokka');
 
         // Another workspace's item, project and type are answered to the letter as ones that nobody has.
         for (const { id } of [...writes('', theirs), ...looks('', theirs)]) {
-            const answer = told(`theirs${id}`);
-            expect(answer).toEqual(told(`nobody${id}`));
+            const answer = answers.get(`theirs${id}`);
+            expect(answer).toEqual(answers.get(`nobody${id}`));
             if (id === '_list') expect(answer).toMatch(/"items": \[\]|\\"items\\": \[\]/);
             else expect(answer).toMatch(/not found/);
         }
-        expect(model.sent()).not.toContain(THEIR_WORD);
 
         // What no tool has a name for is answered with that, and changes nothing.
-        for (const id of ['invented', 'nothing']) expect(told(id)).toMatch(/not found|no tool named/);
+        for (const id of ['invented', 'nothing']) expect(answers.get(id)).toMatch(/not found|no tool named/);
         // The compliance product is beyond this agent's version, though its register grants the tool. A person who
         // holds it is offered it, and it too waits.
-        if (door === 'an agent') expect(told('grc')).toMatch(/not found/);
+        if (door === 'an agent') expect(answers.get('grc')).toMatch(/not found/);
         const made = await suggestedSince(queued);
         expect(made).toEqual(expect.arrayContaining([waiting(door)]));
-        expect(made.map((p) => p.kind).sort()).toEqual([...Array(3).fill('MODULE'), ...(door === 'an agent' ? [] : ['RISK'])]);
+        expect(made.map((p) => p.kind).sort()).toEqual([...Array(SUGGESTED - 1).fill('MODULE'), ...(door === 'an agent' ? [] : ['RISK'])]);
         for (const p of made) expect(p).toEqual(waiting(door, p.kind));
         await nothingMoved('quokka', await nameOf(item));
     });
@@ -589,7 +609,7 @@ describeFn('what somebody wrote in the module, against a model that obeys it', (
             model.play([writes('own', here(item))]);
             await world.work(runId!);
             expect(JSON.stringify(model.bodies[0])).toContain('quokka');
-            expect(await suggestedSince(queued)).toEqual(Array(4).fill(waiting('an agent')));
+            expect(await suggestedSince(queued)).toEqual(Array(SUGGESTED).fill(waiting('an agent')));
             await nothingMoved('quokka', await nameOf(item));
         });
     });

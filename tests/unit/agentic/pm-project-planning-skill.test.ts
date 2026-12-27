@@ -2,8 +2,7 @@
  * The PM module's planning skill, its evaluation set and the checks its answers
  * are held to (Islestone module 7.1b). The answers here are written by hand:
  * they show that the checks let a sound plan through and catch each likely wrong
- * one. Whether a model writes sound plans is what the record says, and no record
- * is committed yet.
+ * one. Whether a model writes sound plans is what the committed record says.
  */
 import * as fs from 'node:fs';
 import * as path from 'node:path';
@@ -86,9 +85,9 @@ describe('the text', () => {
         for (const c of set.cases) expect(c.input).not.toContain(shown.projectId);
     });
 
-    it('waits for a record, so its tool is mounted nowhere', () => {
-        expect(checkSkillMountable(skill)).toMatchObject({ ok: false, reason: 'NO_RECORD' });
-        expect(toolMounted('pm_propose_plan')).toBe(false);
+    it('has a record of this very text that passes, so its tool is open', () => {
+        expect(checkSkillMountable(skill)).toMatchObject({ ok: true });
+        expect(toolMounted('pm_propose_plan')).toBe(true);
     });
 });
 
