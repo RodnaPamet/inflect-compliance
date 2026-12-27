@@ -12,7 +12,7 @@
  */
 import type Stripe from 'stripe';
 
-const stripeMock = { subscriptions: { retrieve: jest.fn() } };
+const stripeMock = { subscriptions: { retrieve: jest.fn(), list: jest.fn() } };
 jest.mock('stripe', () => ({ __esModule: true, default: jest.fn(() => stripeMock) }));
 
 type Row = {
@@ -30,8 +30,8 @@ const writes = jest.fn();
 
 const db = {
     billingAccount: {
-        findUnique: async ({ where }: { where: { stripeCustomerId: string } }) =>
-            where.stripeCustomerId === row.stripeCustomerId ? { ...row } : null,
+        findUnique: async ({ where }: { where: { stripeCustomerId?: string; tenantId?: string } }) =>
+            (where.stripeCustomerId ?? row.stripeCustomerId) === row.stripeCustomerId && (where.tenantId ?? row.tenantId) === row.tenantId ? { ...row } : null,
         update: async ({ data }: { data: Partial<Row> }) => {
             writes(data);
             row = { ...row, ...data };
@@ -63,19 +63,21 @@ const PRICE = { PRO: 'price_test_pro', ENTERPRISE: 'price_test_enterprise', MODU
 let lib!: typeof import('@/lib/stripe');
 let warn!: jest.Mock;
 
-beforeAll(() => {
-    // The prices are read once, when the module loads.
+/** Loads the product with these prices: it reads them once, when the module loads. */
+function configure(prices: { PRO: string; ENTERPRISE: string }) {
     process.env = {
         ...OLD_ENV,
         STRIPE_SECRET_KEY: 'sk_test_x',
-        STRIPE_PRICE_ID_PRO: PRICE.PRO,
-        STRIPE_PRICE_ID_ENTERPRISE: PRICE.ENTERPRISE,
+        STRIPE_PRICE_ID_PRO: prices.PRO,
+        STRIPE_PRICE_ID_ENTERPRISE: prices.ENTERPRISE,
     };
     jest.isolateModules(() => {
         lib = require('@/lib/stripe');
         warn = require('@/lib/observability/logger').logger.warn;
     });
-});
+}
+
+beforeAll(() => configure(PRICE));
 afterAll(() => {
     process.env = OLD_ENV;
 });
@@ -110,6 +112,11 @@ beforeEach(() => {
             items: { data: prices.map((price) => ({ current_period_end: PERIOD_END, price: { id: price } })) },
         };
     });
+    stripeMock.subscriptions.list.mockImplementation(async () => ({
+        data: Object.entries(live)
+            .filter(([, sub]) => sub.status !== 'canceled')
+            .map(([id, sub]) => ({ id, status: sub.status, metadata: sub.metadata, items: { data: [sub.price ?? []].flat().map((price) => ({ price: { id: price } })) } })),
+    }));
 });
 
 let n = 0;
@@ -194,9 +201,23 @@ describe('a subscription that names no plan', () => {
 });
 
 describe('a plan somebody pays for', () => {
+    it('is not given for an attempt whose first payment never went through, nor taken by its end', async () => {
+        row = { ...row, plan: 'TRIAL' };
+        const before = { ...row };
+        for (const status of ['incomplete', 'incomplete_expired']) {
+            live = { sub_try: { status, metadata: { plan: 'ENTERPRISE' }, price: PRICE.ENTERPRISE } };
+            for (const type of EVERY_EVENT) await deliver(type, 'sub_try');
+        }
+        expect(row).toEqual(before);
+        live = { sub_try: { status: 'active', metadata: { plan: 'ENTERPRISE' }, price: PRICE.ENTERPRISE } };
+        await deliver('customer.subscription.updated', 'sub_try');
+        expect(row).toMatchObject({ stripeSubscriptionId: 'sub_try', plan: 'ENTERPRISE', status: 'ACTIVE' });
+    });
+
     it.each([
         ['its metadata', { status: 'active', metadata: { plan: 'ENTERPRISE' } }, 'ENTERPRISE'],
-        ['its metadata, whatever its price', { status: 'active', metadata: { plan: 'PRO' }, price: PRICE.ENTERPRISE }, 'PRO'],
+        ['its metadata, at a price that is not configured', { status: 'active', metadata: { plan: 'PRO' }, price: PRICE.MODULE }, 'PRO'],
+        ['the price that is charged, whatever its metadata', { status: 'active', metadata: { plan: 'PRO' }, price: PRICE.ENTERPRISE }, 'ENTERPRISE'],
         ['the PRO price alone', { status: 'active', price: PRICE.PRO }, 'PRO'],
         ['the ENTERPRISE price alone', { status: 'active', metadata: {}, price: PRICE.ENTERPRISE }, 'ENTERPRISE'],
         ['a plan’s price beside another', { status: 'active', price: [PRICE.MODULE, PRICE.PRO] }, 'PRO'],
@@ -212,11 +233,47 @@ describe('a plan somebody pays for', () => {
         expect(warn).not.toHaveBeenCalled();
     });
 
-    it('takes the place of the one before it when it is checked out', async () => {
+    it('takes the place of the one before it when it is checked out, and tells an operator that there were two', async () => {
         row = { ...row, stripeSubscriptionId: 'sub_old', plan: 'PRO' };
         live = { sub_new: { status: 'active', price: PRICE.ENTERPRISE } };
         await deliver('checkout.session.completed', 'sub_new');
         expect(row).toMatchObject({ stripeSubscriptionId: 'sub_new', plan: 'ENTERPRISE' });
+        expect(warn).toHaveBeenCalledWith(
+            expect.stringMatching(/took the place of another/),
+            expect.objectContaining({ stripeSubscriptionId: 'sub_new', replacedSubscriptionId: 'sub_old' }),
+        );
+        // Its own event, delivered again, replaces nothing.
+        warn.mockClear();
+        await deliver('checkout.session.completed', 'sub_new');
+        expect(warn).not.toHaveBeenCalled();
+    });
+
+    it('follows a change of price in the customer portal, up and down (#6854)', async () => {
+        row = { ...row, stripeSubscriptionId: 'sub_plan', plan: 'PRO' };
+        // The portal changes the item's price; the metadata is the checkout's still.
+        for (const plan of ['ENTERPRISE', 'PRO'] as const) {
+            live = { sub_plan: { status: 'active', metadata: { plan: 'PRO' }, price: PRICE[plan] } };
+            await deliver('customer.subscription.updated', 'sub_plan');
+            expect(row).toMatchObject({ stripeSubscriptionId: 'sub_plan', plan });
+        }
+    });
+
+    it('is the one its metadata names where both plans are configured with one price', async () => {
+        try {
+            configure({ PRO: PRICE.PRO, ENTERPRISE: PRICE.PRO });
+            live = { sub_plan: { status: 'active', metadata: { plan: 'PRO' }, price: PRICE.PRO } };
+            await deliver('customer.subscription.created', 'sub_plan');
+            expect(row).toMatchObject({ stripeSubscriptionId: 'sub_plan', plan: 'PRO' });
+        } finally {
+            configure(PRICE);
+        }
+    });
+
+    it('keeps the plan it moved to in the customer portal when that price is replaced in the configuration', async () => {
+        row = { ...row, stripeSubscriptionId: 'sub_plan', plan: 'ENTERPRISE' };
+        live = { sub_plan: { status: 'active', metadata: { plan: 'PRO' }, price: 'price_test_enterprise_before' } };
+        await deliver('invoice.payment_succeeded', 'sub_plan');
+        expect(row).toMatchObject({ stripeSubscriptionId: 'sub_plan', plan: 'ENTERPRISE' });
     });
 
     it('is not taken away by the checkout of an older one, delivered again after that one ended (#6854)', async () => {
@@ -289,5 +346,44 @@ describe('the subscription an account already stores goes on, whatever it names'
         });
         await deliver('checkout.session.completed', 'sub_hand');
         expect(row).toMatchObject({ stripeSubscriptionId: 'sub_new', plan: 'ENTERPRISE' });
+    });
+});
+
+describe('a second checkout (#6854)', () => {
+    it.each(['active', 'trialing', 'past_due', 'unpaid', 'paused'])('is refused while the stored subscription is %s', async (status) => {
+        row = { ...row, stripeSubscriptionId: 'sub_plan', plan: 'PRO' };
+        live = { sub_plan: { status, price: PRICE.PRO } };
+        await expect(lib.assertNoRunningSubscription('t1')).rejects.toMatchObject({ status: 409, message: expect.stringMatching(/running subscription already/) });
+    });
+
+    it.each(['canceled', 'incomplete_expired', 'incomplete'])('is let through when it is %s, whatever the account still says', async (status) => {
+        row = { ...row, stripeSubscriptionId: 'sub_plan', plan: 'PRO' };
+        live = { sub_plan: { status, price: PRICE.PRO } };
+        await expect(lib.assertNoRunningSubscription('t1')).resolves.toBeUndefined();
+    });
+
+    it('is let through when Stripe has the subscription no more', async () => {
+        row = { ...row, stripeSubscriptionId: 'sub_gone' };
+        await expect(lib.assertNoRunningSubscription('t1')).resolves.toBeUndefined();
+    });
+
+    it('asks Stripe nothing where an operator made the account by hand', async () => {
+        row = { ...row, stripeCustomerId: 'manual:t1' };
+        stripeMock.subscriptions.list.mockClear();
+        await expect(lib.assertNoRunningSubscription('t1')).resolves.toBeUndefined();
+        expect(stripeMock.subscriptions.list).not.toHaveBeenCalled();
+    });
+
+    it('is refused when a plan is paid for that the account does not store, and not for anything else', async () => {
+        live = { sub_module: { status: 'active', price: PRICE.MODULE }, sub_late: { status: 'incomplete', price: PRICE.PRO } };
+        await expect(lib.assertNoRunningSubscription('t1')).resolves.toBeUndefined();
+        live.sub_paid = { status: 'active', price: PRICE.PRO };
+        await expect(lib.assertNoRunningSubscription('t1')).rejects.toMatchObject({ status: 409, message: expect.stringMatching(/charged for a plan already/) });
+    });
+
+    it('is refused when Stripe cannot be asked, so none is made by guess', async () => {
+        row = { ...row, stripeSubscriptionId: 'sub_plan' };
+        stripeMock.subscriptions.retrieve.mockRejectedValueOnce(new Error('timeout'));
+        await expect(lib.assertNoRunningSubscription('t1')).rejects.toMatchObject({ status: 503 });
     });
 });

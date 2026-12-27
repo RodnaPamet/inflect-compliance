@@ -30,6 +30,7 @@ jest.mock('stripe', () => {
 const db = {
     billingAccount: {
         findUnique: jest.fn(),
+        findUniqueOrThrow: jest.fn(),
         create: jest.fn(),
         update: jest.fn(),
         updateMany: jest.fn(),
@@ -109,11 +110,19 @@ describe('findOrCreateCustomer', () => {
         stripeMock.customers.create.mockResolvedValue({ id: 'cus_real' });
         const out = await stripeLib.findOrCreateCustomer('t1', 'Acme', 'a@x.io');
         expect(out).toEqual({ billingAccountId: 'ba_m', stripeCustomerId: 'cus_real' });
-        expect(db.billingAccount.update).toHaveBeenCalledWith({
-            where: { id: 'ba_m' },
+        expect(db.billingAccount.updateMany).toHaveBeenCalledWith({
+            where: { id: 'ba_m', stripeCustomerId: 'manual:t1' },
             data: { stripeCustomerId: 'cus_real' },
         });
         expect(db.billingAccount.create).not.toHaveBeenCalled();
+    });
+
+    it('goes on with the customer of the checkout that was first, when two ran at once', async () => {
+        db.billingAccount.findUnique.mockResolvedValue({ id: 'ba_m', stripeCustomerId: 'manual:t1', plan: 'PRO' });
+        db.billingAccount.updateMany.mockResolvedValueOnce({ count: 0 });
+        db.billingAccount.findUniqueOrThrow.mockResolvedValueOnce({ stripeCustomerId: 'cus_first' });
+        stripeMock.customers.create.mockResolvedValue({ id: 'cus_second' });
+        expect(await stripeLib.findOrCreateCustomer('t1', 'Acme', 'a@x.io')).toEqual({ billingAccountId: 'ba_m', stripeCustomerId: 'cus_first' });
     });
 
     it('creates a Stripe customer + billing account when none exists', async () => {
