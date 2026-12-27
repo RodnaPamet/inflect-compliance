@@ -74,6 +74,7 @@ firm's workspace only.
 | `src/app-layer/usecases/audit-dataset-import.ts`, `schemas/audit-dataset.schemas.ts` | Sources, preview, start, refusals, their export |
 | `src/lib/audit-datasets/import-draft.ts` | The import page's answers: what is filled in, what is missing, what is sent |
 | `src/app/t/[tenantSlug]/(app)/audits/datasets/` | The list, the import and one import |
+| `src/lib/hooks/use-tenant-swr.ts` | A page that waits gets its new interval function to SWR |
 | `src/lib/tabular/{csv,csv-text}.ts` | The line of a damaged character when a shape was given |
 
 ## Decisions
@@ -98,6 +99,13 @@ firm's workspace only.
   sales files have no cost, and that is an absent column, not a missing value.
 - **A saved mapping keeps no line numbers.** The next file has other lines; its
   headers, number style, day format and movement types are what it shares.
+- **The day formats offered are those that fit most of the sample.** A file is
+  imported to find its bad dates, so one of them must not hide the format of the rest.
+- **The waiting page showed a fault of the shared read hook.** It compared its
+  options as JSON, which leaves functions out, so SWR kept the first
+  `refreshInterval` function, asked before there was data, and "0 until something
+  runs" never started. The hook now watches that function. The external
+  assessments and the risk reports pages, written the same way, poll again too.
 - **Refusing a bad file is a job that worked.** Only `FAILED` is an error of the
   job, so a client's file raises no operator alert.
 

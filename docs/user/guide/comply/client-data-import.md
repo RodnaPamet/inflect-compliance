@@ -24,7 +24,7 @@ With a file, it has five parts:
 - **{{ui:auditDatasets.new.whatSection}}**: what the file is, its name, and the days it covers. A stock list and a price list are as at one day.
 - **{{ui:auditDatasets.new.columnsSection}}**: the column for each field, with the first values under it. The needed fields come first. For stock movements, it first asks how the file says what came in and what went out.
 - **{{ui:auditDatasets.new.readSection}}**: only what the file leaves open, such as the currency, whether amounts include VAT, and how dates and decimals are written.
-- **{{ui:auditDatasets.new.sampleSection}}**: ten rows as the import will read them, with what is wrong beside a row that would be refused.
+- **{{ui:auditDatasets.new.sampleSection}}**: ten rows as the import will read them (three on a phone, those that would be refused first), with what is wrong beside a row that would be refused.
 
 Beside **{{ui:auditDatasets.new.start}}** the page says what is still needed.
 
