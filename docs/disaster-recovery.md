@@ -38,7 +38,8 @@ The drill is the `Restore drill` workflow
 the newest dump into a throwaway container on the VM, with no network, and
 checks the copy:
 
-- the backup is recent, whole and has its roles file;
+- the backup is less than 26 hours old, so last night's, and has its roles file;
+- every table has its data in the dump, not only its definition;
 - `pg_restore` finishes with no error;
 - extensions, migrations, tables, row-security policies, grants and triggers
   match the live database. Migrations deployed since the backup are applied to
@@ -50,7 +51,8 @@ checks the copy:
   when one is set;
 - every audit-log row from before the backup is there;
 - production's own key opens every workspace's data key in the copy;
-- the app, worker and database are healthy afterwards.
+- the app's container is running afterwards (it has no healthcheck of its own),
+  and the worker and database report healthy.
 
 It runs on the 1st of each month and by hand, and each run waits for the
 owner's approval. `mode: preflight` only reads. The weekly
