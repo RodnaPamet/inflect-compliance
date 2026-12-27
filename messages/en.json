@@ -19833,10 +19833,11 @@
       },
       "seats": {
         "title": "Seats",
-        "description": "Each person who uses a module holds a seat of it. A person without a seat keeps the rest of the product, but not the module.",
+        "description": "Where a plan counts seats, each person who uses the module needs one. A person without a seat keeps the rest of the product, but not the module.",
         "assign": "Seat",
         "count": "Seats taken: {claimed} of {seats}. Held for invitations: {reserved}.",
-        "countUnlimited": "Seats taken: {claimed}, with no limit. Held for invitations: {reserved}.",
+        "countUnlimited": "Seats taken: {claimed}. The plan does not count them, so nobody needs one for now. Held for invitations: {reserved}.",
+        "countOnly": "Seats taken: {claimed}. Held for invitations: {reserved}.",
         "notHeldInFull": "Seats can be given while {module} is in full use.",
         "allTaken": "Every seat is taken. Release one, or add seats to the plan, first.",
         "empty": "No seats taken yet",
@@ -19849,6 +19850,8 @@
         "releaseConfirm": {
           "title": "Release a seat of {module}?",
           "body": "{holder} loses {module} at once and keeps the rest of the product. The seat can be given again.",
+          "bodyUncounted": "{holder} keeps {module} for now, because the plan does not count seats. Once it counts them, {holder} needs a seat again.",
+          "bodyNotInFull": "{module} is not in full use now, so nothing changes for {holder} yet. When it is again, {holder} needs a seat if the plan counts them.",
           "bodyReserved": "The invitation no longer holds a seat of {module}. Whoever accepts it gets no seat until one is given.",
           "confirm": "Release seat"
         },
