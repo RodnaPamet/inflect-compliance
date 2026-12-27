@@ -2004,6 +2004,11 @@
   "derivation": "audited",
   "reason": "A React context counting drawer nesting depth, plus two read hooks. Zero copy, zero imports beyond react. The docblock talks only about Popover/Modal/Sheet/Combobox — UI primitives, not domain."
  },
+ "src/components/ui/overlay-focus.ts": {
+  "classification": "GENERIC",
+  "derivation": "audited",
+  "reason": "Where the focus goes when a dialog or a sheet opens and closes: on the surface itself, and back to the control that opened it. Imports react only; no copy, no storage key."
+ },
  "src/components/ui/popover.tsx": {
   "classification": "GENERIC",
   "derivation": "audited",
