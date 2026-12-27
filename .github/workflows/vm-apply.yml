@@ -116,6 +116,13 @@ jobs:
               with:
                   persist-credentials: false
 
+            # A run keeps the commit it was dispatched on while it waits for
+            # approval. A write from files older than main's is refused.
+            - name: Refuse to write files that are no longer main's
+              env:
+                  ACTION: ${{ inputs.action }}
+              run: deploy/vm-apply/assert-current.sh "$ACTION"
+
             - name: Authenticate to GCP (Workload Identity Federation)
               uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0
               with:

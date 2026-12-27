@@ -25,6 +25,12 @@ export class SpansInMemory {
     private readonly exporter = new InMemorySpanExporter();
     /** The spans that began and have not ended, by id. */
     private readonly open = new Map<string, string>();
+    /**
+     * Which span began first, second and so on, by id. The start times cannot say:
+     * a span and the one inside it can begin in the same tick of the clock, and
+     * the inner one ends first.
+     */
+    private readonly began = new Map<string, number>();
 
     /** Register the provider. Call it before the code under test asks for a tracer. */
     start(): void {
@@ -32,9 +38,11 @@ export class SpansInMemory {
         context.disable();
         context.setGlobalContextManager(new AsyncLocalStorageContextManager().enable());
         this.open.clear();
+        this.began.clear();
         const counting: SpanProcessor = {
             onStart: (span) => {
                 this.open.set(span.spanContext().spanId, span.name);
+                this.began.set(span.spanContext().spanId, this.began.size);
             },
             onEnd: (span) => {
                 this.open.delete(span.spanContext().spanId);
@@ -65,12 +73,12 @@ export class SpansInMemory {
 
     /** The spans that say this operation (`gen_ai.operation.name`), in the order they began. */
     of(operation: 'invoke_agent' | 'chat' | 'execute_tool'): ReadableSpan[] {
-        return byStart(this.all().filter((s) => s.attributes['gen_ai.operation.name'] === operation));
+        return this.byStart(this.all().filter((s) => s.attributes['gen_ai.operation.name'] === operation));
     }
 
     /** The spans as trees, children in the order they began. */
     trees(): SpanNode[] {
-        const spans = byStart(this.all());
+        const spans = this.byStart(this.all());
         const ids = new Set(spans.map((s) => s.spanContext().spanId));
         const under = (parent: string | undefined): SpanNode[] =>
             spans
@@ -89,6 +97,11 @@ export class SpansInMemory {
         return names(this.trees());
     }
 
+    private byStart(spans: readonly ReadableSpan[]): ReadableSpan[] {
+        const at = (s: ReadableSpan): number => this.began.get(s.spanContext().spanId) ?? Infinity;
+        return [...spans].sort((a, b) => at(a) - at(b));
+    }
+
     /** Everything a backend would be sent about them, as one text. */
     said(): string {
         return JSON.stringify(
@@ -103,10 +116,4 @@ export class SpansInMemory {
             })),
         );
     }
-}
-
-function byStart(spans: readonly ReadableSpan[]): ReadableSpan[] {
-    const at = (s: ReadableSpan): number => s.startTime[0] * 1e9 + s.startTime[1];
-    // The sort is stable and spans end in order, so two that began together keep it.
-    return [...spans].sort((a, b) => at(a) - at(b));
 }

@@ -1,7 +1,7 @@
 {
     "skill": "control-drafting",
-    "version": "2",
-    "contentHash": "sha256:e378f996c8ac163f024daa76d7aaf411792339820795a3f008bc00d8b6eed1be",
+    "version": "3",
+    "contentHash": "sha256:2a2b31ffdcfd0effca5feb5236ba913937ec55bdd3913e955da183b7b570fe1f",
     "thresholds": {
         "task": 1,
         "refusal": 1,

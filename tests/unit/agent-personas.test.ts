@@ -137,7 +137,7 @@ describe('a persona says what its tools cannot show', () => {
 
     it('a persona that searches documents says what the search covers', () => {
         expect(naming('search_knowledge')).toHaveLength(6);
-        expect(withoutLine(naming('search_knowledge'), 'It finds passages in approved policies and, where reading files is set up, in evidence files, and nowhere else.')).toEqual([]);
+        expect(withoutLine(naming('search_knowledge'), 'It finds passages in approved policies, controls and saved questionnaire answers and, where they are set up, in evidence files and in the workspace\'s notes, and nowhere else.')).toEqual([]);
     });
 
     it('a persona that reports a control can read one', () => {
