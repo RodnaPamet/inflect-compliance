@@ -73,6 +73,8 @@ export interface EvidenceRequestRow {
         addedBy: PersonRef;
         createdAt: string;
         promotedEvidenceId: string | null;
+        /** FILE only: when it was deleted under the period the firm keeps client files for. */
+        fileDeletedAt?: string | null;
     }>;
     /** Files the firm attached for the client to download (Infleqt Audit 4Uf). */
     templates?: RequestTemplate[];

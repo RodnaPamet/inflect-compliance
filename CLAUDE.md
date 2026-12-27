@@ -262,6 +262,7 @@ prisma/schema/         → Multi-file Prisma schema (GAP-09):
                             knowledge.prisma    — Knowledge-store chunks (encrypted text) + pgvector embeddings; the notes vault (KnowledgeVault, KnowledgeNote)
                             evals.prisma        — EvalNightlySwitch: platform-level on/off state of the LLM evaluation nightlies
                             comments.prisma     — Comment: discussion on controls, evidence, findings and audit checklist items (#6037)
+                            audit-datasets.prisma — AuditDataset, its five kinds of line, its refused lines and the saved mappings: client data imported for an audit (Infleqt Audit 6a)
                             modules.prisma      — OrganizationModuleGrant + TenantModuleOptOut: CRM/ERP/PM granted to an organization (PM, Islestone, granted since P3 but never beside CRM or ERP, decision 836), switched off per workspace (Inflect Business P02.1); TenantModuleRole: a member's role within a role-layered module (owner decision 802, PM's OWNER to GUEST; read by every resolver, written only by setMembershipModuleRole, P5); the organization's one-way module policy mode (LEGACY / EXPLICIT, P02.1b) is a column on Organization in auth.prisma
                             compliance.prisma   — now an empty stub (do NOT add models here)
                             schema.prisma       — transitional sediment file (currently empty)
@@ -1328,6 +1329,20 @@ new tenant-membership creation path).
   together (`createEvidenceRequestsInTx`) under `REQUEST_BULK_TX`; what is due
   in an audit is due only while it is live (`LIVE_AUDIT_STATUSES` in
   `lib/audit-lifecycle.ts`).
+  **An audit dataset is complete or it does not exist** (6a, decisions 191-194;
+  `docs/implementation-notes/2026-12-26-audit-datasets.md`): every reader asks for
+  `COMPLETE`. `AuditDatasetRepository` is the only file that touches its tables. Its
+  rows go in as array literals it builds itself, 2,500 to a transaction with the
+  cursor, never by a delegate or as JavaScript arrays, and no CHECK judges a value,
+  because the error would print the row. The batch size is part of the hash
+  version. A source gives exactly its kind's cells, and text as `canonicalText`
+  (trimmed, NFC), or the same data would have two hashes; both passes ask it of
+  every line. A line's value is `kinds.ts`'s: the amount, or quantity × price rounded
+  per line to 6 decimals; a figure is whole only when its filled-line count equals
+  its line count. No log line, error or audit row names a cell, a header or an
+  error's own message. Saved mappings are in `EXCLUDED_MODELS`, because the trail
+  would record the client's headers. Audit edition only, and a person's only, also
+  to read (`tests/guards/audit-dataset-single-write-seam.test.ts`).
   **What only an audit firm has** (4UH, decision 168): My Day, notes, template
   files, tags, primary people, release dates, the per-request bell, the
   restrictions and the Excel export. Each usecase asks `assertInEdition` in its
@@ -1423,6 +1438,19 @@ new tenant-membership creation path).
   `ctx.client` matches nothing. An ACTIVE Client is an eligible requestee in
   `readEligibility` without `evidence.upload` (and, since 3d, the only one in
   an audit-edition workspace).
+  **How long its files are kept** (decision 24): `TenantSecuritySettings.clientFileRetentionYears`
+  (1 to 15 years from the upload, NULL keeps them), one writer
+  `usecases/client-file-retention.ts`: an OWNER or ADMIN in person, audit
+  edition only, naming the period read and the past-due counts shown. It dates
+  accepted uploads through the evidence retention flow, never over
+  `Evidence.retentionSetBy = 'PERSON'`, and counts from the upload of the file
+  the record holds now (`replacedFileRetentionInTx`);
+  `purgeClientFilesPastPeriod` (nightly) deletes the other uploads and the
+  firm's template files, only once the request or its audit is over, leaving
+  name and date on the row. The client is never given a date. A job that
+  deletes by a date or a period asks again in the transaction that deletes:
+  the period through `heldPeriodInTx` (after a request's own lock), and
+  a lapsed evidence row under its lock.
 - **A read that turns members into recipients names the role.** A person
   re-invited as an External auditor or a Client can still be named on older
   records, and opens none of them, so the read carries
@@ -4983,9 +5011,11 @@ one careless edit from being undone:
     refused before anything external is read, and no refusal constructs a
     client. A client is built per call and never cached.
   - **What the SDK would read from the environment is pinned in code**: the
-    host, `logLevel: 'warn'` with our own logger, tracing at `metadata_only`
-    with no propagation, no webhook key. `ANTHROPIC_CUSTOM_HEADERS` cannot be
-    pinned, so while it is set the client is refused (`SDK_AMBIENT_HEADERS_SET`).
+    host, `logLevel: 'warn'` with our own logger, the SDK's own spans off (the
+    engines open theirs through `agentic/gen-ai-spans.ts`; a session's client
+    keeps them at `metadata_only`) with no propagation, no webhook key.
+    `ANTHROPIC_CUSTOM_HEADERS` cannot be pinned, so while it is set the client is
+    refused (`SDK_AMBIENT_HEADERS_SET`).
   - **A run's client sends Messages calls only.** Its `messagesOnly` middleware
     refuses, before `fetch`, another API path, a `thread`, a `container`,
     `mcp_servers` and any tool whose `type` is not `custom`. Widening it stores
@@ -8246,8 +8276,10 @@ See `docs/implementation-notes/2026-12-13-module-boundary-checks.md` and
   not `npx jest`. With V8's compilation cache on, a shard kept the vm context
   of almost every finished test file — shard 2/7 ended each run near 8.5 GB of
   live heap, and shard 7/7 intermittently climbed to its exit 134 the same way.
-  NODE_OPTIONS refuses the flag, so it stays on the command line;
-  `tests/guards/in-band-shard-heap-bound.test.ts` holds both. See
+  `--retain-maps-for-n-gc=0` beside it does the same for the hidden classes of
+  finished files, which held half a gigabyte each. NODE_OPTIONS refuses both
+  flags, so they stay on the command line;
+  `tests/guards/in-band-shard-heap-bound.test.ts` holds them and the ceiling. See
   `docs/implementation-notes/2026-10-30-shard-heap-runaway.md`.
 - Coverage floors live in `jest.thresholds.json` (five keys: `global` +
   `usecases/` / `policies/` / `events/` / `lib/`), with the reasoning in
@@ -8639,6 +8671,11 @@ stands for that PR only — not as a precedent.
 - **Audit trail**: Call `logEvent()` from `src/app-layer/events/audit.ts` after mutating state. Entries are hash-chained — never write directly to the `AuditLog` table.
 - **Error classes**: Use typed errors from `src/lib/errors/` rather than throwing raw `Error`.
 - **i18n**: UI strings go through `next-intl`. Message files are in `messages/`. Server components use `getTranslations()`, client components use `useTranslations()`.
+- **A table somebody uploaded is read through `src/lib/tabular`** (`openTabular`),
+  never held whole. A refusal is about the file and is thrown; an issue is about
+  one row and is listed; neither carries what a cell said. An amount or a day is
+  read with `decimalCell` / `dayCell`, which refuse what could be read two ways.
+  A damaged UTF-8 file is refused with its line, never read in another code page.
 - **Path alias**: `@/` maps to `src/`. Always use this alias — never relative paths crossing layer boundaries.
 - **Three DB connection vars**: `DATABASE_URL` points to PgBouncer (transaction-mode, used at runtime). `DIRECT_DATABASE_URL` points directly to Postgres (used for Prisma migrations). `DATABASE_READ_URL` is the optional read-replica string — when set, replica-tolerant reads route through `prismaRead` / `runInTenantReadContext`; unset means single-DB mode and `prismaRead === prisma`. See `docs/database-routing.md`.
 - **Every page renders on a 360 px phone.** Split at `md:`; header actions

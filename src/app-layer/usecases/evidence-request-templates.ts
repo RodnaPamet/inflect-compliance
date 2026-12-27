@@ -57,6 +57,8 @@ export const TEMPLATE_SELECT = {
     addedByUserId: true,
     createdAt: true,
     fileRecord: { select: { originalName: true, sizeBytes: true, scanStatus: true } },
+    deletedFileName: true,
+    fileDeletedAt: true,
 } satisfies Prisma.AuditEvidenceRequestTemplateSelect;
 
 export type TemplateRow = Prisma.AuditEvidenceRequestTemplateGetPayload<{ select: typeof TEMPLATE_SELECT }>;
@@ -65,14 +67,17 @@ export type TemplateRow = Prisma.AuditEvidenceRequestTemplateGetPayload<{ select
 export interface RequestTemplateView {
     id: string;
     fileName: string;
-    sizeBytes: number;
-    /** Whether it may be opened. */
-    safety: FileSafety;
+    /** Null once the file was deleted. */
+    sizeBytes: number | null;
+    /** Whether it may be opened; null once the file was deleted. */
+    safety: FileSafety | null;
     addedBy: { id: string; name: string | null };
     createdAt: string;
+    /** When it was deleted under the period the firm keeps client files for. */
+    fileDeletedAt: string | null;
 }
 
-/** A template as a Client sees it: the file, and nothing of who added it. */
+/** A template as a Client sees it: the file, and nothing of who added it. One deleted under the period is not shown. */
 export interface ClientRequestTemplateView {
     id: string;
     fileName: string;
@@ -80,23 +85,28 @@ export interface ClientRequestTemplateView {
     safety: FileSafety;
 }
 
+/** The file's name, which a deleted file leaves on its row. */
+export const templateFileName = (row: Pick<TemplateRow, 'fileRecord' | 'deletedFileName'>): string =>
+    row.fileRecord?.originalName ?? row.deletedFileName ?? '';
+
 export function templateViewOf(row: TemplateRow, names: ReadonlyMap<string, string | null>): RequestTemplateView {
     return {
         id: row.id,
-        fileName: row.fileRecord.originalName,
-        sizeBytes: row.fileRecord.sizeBytes,
-        safety: fileSafetyOf(row.fileRecord.scanStatus),
+        fileName: templateFileName(row),
+        sizeBytes: row.fileRecord?.sizeBytes ?? null,
+        safety: row.fileRecord ? fileSafetyOf(row.fileRecord.scanStatus) : null,
         addedBy: { id: row.addedByUserId, name: names.get(row.addedByUserId) ?? null },
         createdAt: row.createdAt.toISOString(),
+        fileDeletedAt: row.fileDeletedAt?.toISOString() ?? null,
     };
 }
 
 export function clientTemplateViewOf(row: TemplateRow): ClientRequestTemplateView {
     return {
         id: row.id,
-        fileName: row.fileRecord.originalName,
-        sizeBytes: row.fileRecord.sizeBytes,
-        safety: fileSafetyOf(row.fileRecord.scanStatus),
+        fileName: templateFileName(row),
+        sizeBytes: row.fileRecord?.sizeBytes ?? 0,
+        safety: fileSafetyOf(row.fileRecord?.scanStatus),
     };
 }
 
@@ -361,13 +371,13 @@ export async function copyTemplatesInTx(
     if (pairs.length === 0) return 0;
     const sources = pairs.map((p) => p.fromRequestId);
     const templates = await db.auditEvidenceRequestTemplate.findMany({
-        where: { tenantId: ctx.tenantId, requestId: { in: sources } },
+        where: { tenantId: ctx.tenantId, requestId: { in: sources }, fileRecordId: { not: null } },
         select: { requestId: true, fileRecordId: true },
         orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
         take: sources.length * REQUEST_TEMPLATE_CAP,
     });
     if (templates.length === 0) return 0;
-    const fileIds = [...new Set(templates.map((t) => t.fileRecordId))];
+    const fileIds = [...new Set(templates.map((t) => t.fileRecordId as string))];
     const live = await db.$queryRaw<Array<{ id: string }>>`
         SELECT "id" FROM "FileRecord"
         WHERE "id" IN (${Prisma.join(fileIds)}) AND "tenantId" = ${ctx.tenantId} AND "status" = 'STORED'
@@ -375,7 +385,7 @@ export async function copyTemplatesInTx(
     const stored = new Set(live.map((r) => r.id));
     const targetOf = new Map(pairs.map((p) => [p.fromRequestId, p.toRequestId]));
     const data = templates
-        .filter((t) => stored.has(t.fileRecordId) && targetOf.has(t.requestId))
+        .filter((t) => stored.has(t.fileRecordId as string) && targetOf.has(t.requestId))
         .map((t) => ({
             tenantId: ctx.tenantId,
             requestId: targetOf.get(t.requestId) as string,

@@ -171,6 +171,8 @@ const ON_DEMAND_JOBS: Readonly<Record<string, string>> = {
     'pm-comment-email-sweep': 'enqueued every quarter of an hour by module-quarter-hour-dispatch, once per live workspace holding PM, while PM_EMAIL_COMMENTS is 1',
     'pm-delegate-session-sweep': 'enqueued every quarter of an hour by module-quarter-hour-dispatch, once per live workspace holding PM',
     'pm-comment-email-purge': 'enqueued nightly by module-maintenance-dispatch, once per live workspace holding PM',
+    'pm-knowledge-index': 'enqueued every quarter of an hour by module-quarter-hour-dispatch, once per live workspace holding PM, while PM_KNOWLEDGE is 1, and by the run before it for the next workspace in line',
+    'pm-knowledge-upkeep': 'enqueued nightly by module-maintenance-dispatch, once per live workspace holding PM',
     'pm-chat-event': 'enqueued by the PM Slack receiver (receiveSlackEvent), one job per event that stops a connection',
     'pm-chat-teardown': 'enqueued when a person disconnects a workspace from Slack (disconnectChatConnection)',
     'pm-chat-preview': 'enqueued by the PM Slack receiver (receiveSlackEvent), one job per message that links to a work item of the workspace',

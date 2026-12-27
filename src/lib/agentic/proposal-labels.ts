@@ -131,6 +131,18 @@ export const PROPOSAL_FIELD_NAMES = [
     'cycle',
     'milestone',
     'comment',
+    // A PM plan (7.1a): `title`, `project`, `milestones`' dates and `items`, the
+    // days it was laid out on, and what the agent says beside it.
+    'finishDate',
+    'wishedStart',
+    'wishedFinish',
+    'milestones',
+    'items',
+    'estimateUnit',
+    'assumptions',
+    'openQuestions',
+    'reliedOn',
+    'warnings',
     // A code run's file asked to become Evidence (code execution, Step 5):
     // beside `title` and `description`, the file, its run and its controls.
     'runId',
@@ -164,6 +176,26 @@ export function proposalKindLabelKey(
 /** The `agents` message key naming a payload field, or null for a field not on the list. */
 export function proposalFieldLabelKey(field: string): string | null {
     return FIELDS.has(field) ? `proposals.field.${field}` : null;
+}
+
+/**
+ * The priorities a PM proposal names, as stored. A reviewer reads the word the
+ * work item's own page shows. No other proposal has a `priority`.
+ */
+export const PROPOSAL_PRIORITIES = ['URGENT', 'HIGH', 'MEDIUM', 'LOW'] as const;
+const PRIORITIES: ReadonlySet<string | null> = new Set(PROPOSAL_PRIORITIES);
+
+/** The `agents` message key naming a field's stored code, or null for a value shown as stored. */
+export function proposalFieldValueKey(field: string, value: string | null): string | null {
+    return field === 'priority' && PRIORITIES.has(value) ? `proposals.priority.${value}` : null;
+}
+
+/** The fields that hold a calendar day, stored as `2027-01-20`. */
+const DAY_FIELDS: ReadonlySet<string> = new Set(['startDate', 'dueDate', 'finishDate', 'wishedStart', 'wishedFinish']);
+
+/** Whether a field's stored value is a calendar day, which a reviewer reads as every other date on the page. */
+export function isProposalDay(field: string, value: string | null): value is string {
+    return DAY_FIELDS.has(field) && value !== null && /^\d{4}-\d{2}-\d{2}$/.test(value);
 }
 
 /**

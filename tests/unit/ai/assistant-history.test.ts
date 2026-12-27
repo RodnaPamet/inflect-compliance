@@ -20,6 +20,8 @@
  * resolution and provider (a scripted fake), and the tool set.
  */
 
+// No stop is in force. The switch has suites of its own: `assistant-loop-bounds`, `pm-delegate-stopped-mid-run`.
+jest.mock('@/app-layer/ai/assistant/agents-stopped', () => ({ assistantStopped: async () => false }));
 jest.mock('@/app-layer/ai/risk-assessment/feature-gate', () => ({
     enforceFeatureGate: jest.fn(),
 }));
@@ -43,6 +45,11 @@ jest.mock('@/lib/db-context', () => ({
 const logAiDecisionMock = jest.fn(async (..._args: unknown[]) => 'row-1');
 jest.mock('@/app-layer/ai/decision-log', () => ({
     logAiDecision: (...args: unknown[]) => logAiDecisionMock(...args),
+}));
+// The workspace's module policy is a read; this one has the compliance product.
+jest.mock('@/lib/server/module-policy-surface.server', () => ({
+    ...jest.requireActual('@/lib/server/module-policy-surface.server'),
+    readPolicyOf: async () => 'LEGACY',
 }));
 jest.mock('@/app-layer/usecases/dashboard', () => ({
     getDashboardData: jest.fn().mockResolvedValue({ stats: {}, recentActivity: [] }),
@@ -131,6 +138,8 @@ function readToolSet() {
         omitted: [],
         externalConnections: [],
         proposals: () => [],
+        quotedPaths: () => new Set<string>(),
+        moduleReads: () => [],
     });
 }
 
@@ -344,7 +353,7 @@ describe('history passes the same input guard as the question', () => {
         );
 
         expect(events).toEqual([
-            { type: 'refusal', reason: HISTORY_REFUSAL_SENTENCE },
+            { type: 'refusal', reason: HISTORY_REFUSAL_SENTENCE, sentence: { code: 'HISTORY' } },
             { type: 'done', truncatedAny: false },
         ]);
         expect(complete).not.toHaveBeenCalled();
@@ -359,6 +368,7 @@ describe("the server's own sentences scan clean, so a genuine answer does not re
         'halted-output-limit',
         'halted-provider-unavailable',
         'halted-guard-review',
+        'halted-agents-stopped',
     ];
 
     it.each(outcomes)('the halt notice for %s', (outcome) => {
@@ -498,6 +508,8 @@ function quarantiningToolSet() {
         omitted: [],
         externalConnections: [],
         proposals: () => outcomes,
+        quotedPaths: () => new Set<string>(),
+        moduleReads: () => [],
     });
 }
 

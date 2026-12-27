@@ -161,14 +161,18 @@ describeFn('the notes vault', () => {
     describe('closed until a search record covers notes', () => {
         it('the committed records open search for no notes, for any revision they were measured under', async () => {
             const dir = path.join(process.cwd(), RAG_RECORDS_DIR);
-            const mounts = fs.readdirSync(dir).filter((f) => f.endsWith('.json')).map((file) => {
+            const mounts = fs.readdirSync(dir).filter((f) => f.endsWith('.json')).flatMap((file) => {
                 const { retrieverRevision: r } = JSON.parse(fs.readFileSync(path.join(dir, file), 'utf8'));
-                return resolveKnowledgeSearchMount({
-                    storeEnabled: true,
-                    route: { model: r.embeddingModel, dimensions: r.dimensions },
-                    parserRevision: /docling-serve@.*$/.exec(r.chunker)?.[0] ?? null,
-                    rerankModel: r.rerankModel,
-                });
+                // A record with a similarity floor is of a module's own search, never of this one.
+                if (r.minSimilarity !== undefined) return [];
+                return [
+                    resolveKnowledgeSearchMount({
+                        storeEnabled: true,
+                        route: { model: r.embeddingModel, dimensions: r.dimensions },
+                        parserRevision: /docling-serve@.*$/.exec(r.chunker)?.[0] ?? null,
+                        rerankModel: r.rerankModel,
+                    }),
+                ];
             });
             // Document search is open, so what refuses the start is that notes were not measured.
             expect(mounts.length).toBeGreaterThan(0);

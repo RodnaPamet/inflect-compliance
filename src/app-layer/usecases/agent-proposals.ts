@@ -81,7 +81,7 @@ import {
     type PreparedEvidence,
 } from '@/app-layer/usecases/evidence-proposal';
 import { moduleProposalKeys } from '@/lib/agentic/module-proposal-catalogue';
-import { MODULE_PROPOSALS_KEY, moduleProposalAction, type RegisteredProposalAction } from '@/lib/modules/agent-proposals';
+import { isOfferedProposal, MODULE_PROPOSALS_KEY, moduleProposalAction, type RegisteredProposalAction } from '@/lib/modules/agent-proposals';
 import { modulesReadableBy, type GrantedModuleId } from '@/lib/modules/gate';
 import { assertHoldsRecordKind } from '@/lib/server/module-policy-surface.server';
 import {
@@ -339,6 +339,13 @@ export interface ProposeInput {
      * where a CHECK holds it to the kind.
      */
     moduleAction?: { module: GrantedModuleId; action: string };
+    /**
+     * The product's assistant queues this. The row then names the person whose
+     * own session it is (`askedByUserId`, Islestone module 6.4c). It takes no
+     * id: a caller cannot say that somebody else asked, and for a context that
+     * is a key's, an agent's or a job's the row names nobody.
+     */
+    askedInAssistant?: true;
 }
 
 export interface ProposalResult {
@@ -1001,6 +1008,13 @@ async function prepareProposalState(
         }
         moduleAction = moduleProposalAction(input.moduleAction?.module, input.moduleAction?.action);
         if (!moduleAction) throw badRequest(`Unknown proposal kind: ${input.kind}`);
+        // An action this release only reads is proposed by nobody, whatever path the call took.
+        if (!isOfferedProposal(moduleAction)) {
+            throw badRequest(
+                'MODULE_PROPOSALS_NOT_AVAILABLE: this release reads module proposals but does not accept them',
+                { reason: MODULE_PROPOSALS_NOT_AVAILABLE },
+            );
+        }
         if (!modulesProposableBy(ctx.heldModules, ctx.appPermissions).includes(moduleAction.module)) {
             throw forbidden('This workspace does not offer that module to you.', { reason: MODULE_PROPOSAL_NOT_HELD });
         }
@@ -1245,6 +1259,7 @@ export async function createAgentProposal(
                 proposedViaKeyId: ctx.apiKeyId ?? null,
                 proposedBySessionRef: input.proposedBySessionRef ?? null,
                 composedByUserId: input.composedByUserId ?? null,
+                askedByUserId: input.askedInAssistant && isPersonContext(ctx) ? ctx.userId : null,
                 // WHICH registered agent proposed this. Resolved at the MCP
                 // entry gate from the credential's binding; `null` means the
                 // credential names no agent, which only a tenant with the

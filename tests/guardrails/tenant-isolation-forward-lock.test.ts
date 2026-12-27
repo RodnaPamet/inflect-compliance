@@ -205,6 +205,15 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     AuditEvidenceRequestTag: 'tests/integration/evidence-request-tags.test.ts',
     AuditEvidenceRequestBell: 'tests/integration/evidence-request-bells.test.ts',
     AuditEvidenceRequestRelation: 'tests/integration/evidence-request-relations.test.ts',
+    // Infleqt Audit 6a — B reads and deletes none of A's datasets, lines, refused lines or saved mappings.
+    AuditDataset: 'tests/integration/audit-datasets.test.ts',
+    AuditDatasetStockRow: 'tests/integration/audit-datasets.test.ts',
+    AuditDatasetMovementRow: 'tests/integration/audit-datasets.test.ts',
+    AuditDatasetSalesRow: 'tests/integration/audit-datasets.test.ts',
+    AuditDatasetCostRow: 'tests/integration/audit-datasets.test.ts',
+    AuditDatasetPriceRow: 'tests/integration/audit-datasets.test.ts',
+    AuditDatasetRefusal: 'tests/integration/audit-datasets.test.ts',
+    AuditDatasetMapping: 'tests/integration/audit-datasets.test.ts',
     AuditEvidenceRequestSequence: 'tests/integration/audit-evidence-requests.test.ts',
     ExternalAuditorGrant: 'tests/integration/external-auditor-grants.test.ts',
     ExternalAuditorGrantArea: 'tests/integration/external-auditor-grants.test.ts',
@@ -609,6 +618,11 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     TenantAutomationUsage: 'tests/integration/pm-automation-engine.test.ts',
     // PM 6.2b — what approving an agent's proposal made.
     PmProposalResult: 'tests/integration/pm-agent-proposals.test.ts',
+    // PM 7.1a — what approving an agent's plan of a project made.
+    PmPlanResult: 'tests/integration/pm-plan-proposal.test.ts',
+    PmPlanResultRecord: 'tests/integration/pm-plan-proposal.test.ts',
+    // PM 6.5b1 — what the knowledge index has of each text.
+    KnowledgeSource: 'tests/integration/pm-knowledge-source-rows.test.ts',
     // PM A21a — capacity and time off.
     TenantWorkloadSettings: 'tests/integration/pm-time-off.test.ts',
     MemberCapacity: 'tests/integration/pm-time-off.test.ts',

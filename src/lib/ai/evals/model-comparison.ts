@@ -161,7 +161,7 @@ export const ProductLegSchema = z
     .object({
         revision: z.string().regex(REVISION),
         engine: z.enum(INSPECT_ENGINES),
-        /** Summed from the decision log over this engine's pass. */
+        /** Summed from the decision log over this engine's pass. See `inputTokensOf`. */
         usage: UsageSchema.extend({ decisionRows: z.number().int().min(0), largestPromptTokens: z.number().int().min(0) }).strict(),
         record: InspectRecordSchema,
     })
@@ -270,6 +270,18 @@ export function pairedProbability(gained: number, lost: number): number {
     return Math.min(1, 2 * tail);
 }
 
+/**
+ * The input a pass is priced for: the decision log's, or what the runs
+ * themselves were charged where that is more. Flue's decision rows left cached
+ * input out until 2026-12-26 (138 tokens over 45 calls in the first
+ * comparison, where the runs were charged 287,156), and a cost that forgets
+ * cached text would flatter that engine and every model on it.
+ */
+function inputTokensOf(p: ProductLeg): number {
+    const charged = p.record.samples.reduce((sum, s) => sum + (s.facts.run?.costTokens ?? 0), 0);
+    return Math.max(p.usage.inputTokens, charged - p.usage.outputTokens);
+}
+
 const legName = (revision: string, part: string) => `${revision} / ${part}`;
 
 /** Check that every planned leg is there once, and nothing else is. */
@@ -332,7 +344,7 @@ export function checkModelComparison(rawRecord: unknown, rawTaskSet: unknown): M
             applicable: check.verdicts.tasks.length,
             failed: named('FAIL'),
             notEvidenced: named('NOT_EVIDENCED'),
-            costUsd: costUsd(price, p.usage.inputTokens, p.usage.outputTokens),
+            costUsd: costUsd(price, inputTokensOf(p), p.usage.outputTokens),
         });
     }
 

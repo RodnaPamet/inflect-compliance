@@ -28,6 +28,9 @@ describe('assistant AI — governance + propose-not-commit', () => {
         expect(usecase).toMatch(/checkRateLimit\(ctx\.tenantId, ctx\.userId\)/);
         expect(usecase).toMatch(/recordGeneration\(ctx\.tenantId, ctx\.userId\)/);
         expect(usecase.indexOf('enforceFeatureGate')).toBeLessThan(usecase.indexOf('checkRateLimit'));
+        // Who has it here is asked after the switches and before anything is counted (Islestone 6.4d).
+        expect(usecase.indexOf('enforceFeatureGate(ctx')).toBeLessThan(usecase.indexOf('requireAssistantAccess(ctx)'));
+        expect(usecase.indexOf('requireAssistantAccess(ctx)')).toBeLessThan(usecase.indexOf('checkRateLimit(ctx'));
         expect(usecase.indexOf('checkRateLimit')).toBeLessThan(usecase.indexOf('recordGeneration'));
     });
 
@@ -57,9 +60,16 @@ describe('assistant AI — governance + propose-not-commit', () => {
         // already fails on ANY create-usecase import, and the assistant now
         // imports fewer of them than before.
 
-        // The propose surface reaches the MODEL — `readOnly: false` is what
-        // offers it, and `true` would silently return to read-only.
-        expect(usecase).toMatch(/assistantTools\(inv, \{ readOnly: false \}\)/);
+        // The propose surface reaches the MODEL: `readOnly: false` is what
+        // offers it, and `true` would silently return to read-only. Since
+        // Islestone 6.4d the access decides it, which is `true` for everyone
+        // on the compliance ground (`tests/unit/assistant-access.test.ts`),
+        // and narrows a person who has the assistant through a module alone to
+        // that module's tools.
+        expect(usecase).toMatch(
+            /assistantTools\(inv, \{ readOnly: !access\.proposes, \.\.\.\(access\.compliance \? \{\} : \{ onlyModules: access\.modules \}\) \}\)/,
+        );
+        expect(usecase.match(/assistantTools\(/g)).toHaveLength(1);
 
         // The outcome is read from the funnel's structured result, and the
         // user-facing sentence is COMPOSED from it rather than relayed. A
@@ -112,7 +122,9 @@ describe('assistant AI — governance + propose-not-commit', () => {
 
     it('the ask route is permission-gated and validates input', () => {
         const route = read('src/app/api/t/[tenantSlug]/assistant/ask/route.ts');
-        expect(route).toMatch(/requirePermission<\{ tenantSlug: string \}>\('controls\.view'/);
+        // Either of two keys since Islestone 6.4d: the controls', or the view of
+        // a module that declares itself to the assistant.
+        expect(route).toMatch(/requirePermission<\{ tenantSlug: string \}>\(\{ keys: \['controls\.view', 'pm\.view'\], mode: 'any' \}/);
         expect(route).toMatch(/AskAssistantSchema/);
         expect(route).toMatch(/askAssistant\(ctx, body\)/);
     });

@@ -49,6 +49,7 @@ import {
     type StepGuardObservation,
 } from '@/lib/agentic/engine-tools';
 import { evaluateFanOut, type FanOutVerdict } from '@/lib/agentic/subagent-fanout';
+import { inSpan, startToolCallSpan } from '@/lib/agentic/gen-ai-spans';
 import { recordExternalToolDecision } from '@/lib/agentic/flue/tool-decision';
 import type { RunBudget, RunCapHalt } from '@/lib/agentic/run-caps';
 import {
@@ -283,7 +284,15 @@ function runnableToolFor(
         input_schema: schema as { type: 'object'; [key: string]: unknown },
         parse: (content: unknown) => asToolArgs(content),
         run: (args: Record<string, unknown>, context?: BetaToolRunContext) =>
-            queue.run(() => ledgeredCall(offered, binding, args, context?.toolUse.id ?? `${name}:unidentified`, code, memory), context?.toolUse.id),
+            queue.run(
+                // The span opens when the call's turn comes, so the wait for the
+                // calls before it is not counted as this tool's time.
+                () =>
+                    inSpan(startToolCallSpan({ runId: binding.runId, tool: name }), () =>
+                        ledgeredCall(offered, binding, args, context?.toolUse.id ?? `${name}:unidentified`, code, memory),
+                    ),
+                context?.toolUse.id,
+            ),
     };
 }
 
@@ -498,7 +507,7 @@ export function resumedToolsFor(
             ...definition,
             parse: (content: unknown) => asToolArgs(content),
             run: (_args: unknown, context?: BetaToolRunContext) =>
-                queue.run(async () => {
+                queue.run(() => inSpan(startToolCallSpan({ runId: binding.runId, tool: label }), async () => {
                     const halt = binding.budget.charge('STEPS', 1);
                     if (halt) {
                         binding.stopAtCap(halt);
@@ -513,7 +522,7 @@ export function resumedToolsFor(
                         ...subagentOf(binding),
                     });
                     throw new Error(refusal.message);
-                }, context?.toolUse.id),
+                }), context?.toolUse.id),
         } as unknown as BetaRunnableTool;
     });
 }

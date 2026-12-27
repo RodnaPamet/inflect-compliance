@@ -23,6 +23,7 @@ import { NextRequest } from 'next/server';
 import { deleteAuditRowsForTenants, deleteAuditRowsForUsers, deleteOrgAuditRowsForOrganizations } from '../helpers/audit-cleanup';
 import { prismaTestClient } from '../helpers/db';
 import { makeRequestContext } from '../helpers/make-context';
+import { dueOf, withKnowledgeOpen } from '../helpers/pm-knowledge-open';
 import { DB_AVAILABLE } from './db-helper';
 import { POST } from '@/app/api/mcp/route';
 import { runAgentProposalSampleAudit } from '@/app-layer/jobs/agent-proposal-sample-audit';
@@ -207,9 +208,11 @@ describeFn('what a work item’s agent proposes, on its page', () => {
             const title = seen.proposals[0]!.review!.diff!.fields.find((f) => f.field === 'title');
             expect(title).toMatchObject({ before: item.title, after: `${item.title} by Friday`, changed: true });
 
-            const after = await decideDelegateProposal(ada(), item.id, id, 'approve');
+            const after = await withKnowledgeOpen(() => decideDelegateProposal(ada(), item.id, id, 'approve'));
             expect(after.proposals).toEqual([expect.objectContaining({ id, state: 'APPROVED', decidedByUserId: users.ada, review: null })]);
             expect((await getWorkItem(ada(), item.id)).title).toBe(`${item.title} by Friday`);
+            // What an agent wrote is due in the knowledge index once a person approved it (6.5b2).
+            expect(await dueOf(prisma, item.id)).toEqual([item.id]);
             expect(await row(id)).toMatchObject({ status: 'ACCEPTED', reviewedByUserId: users.ada, automaticForUserId: null });
             expect(await prisma.agentProposalApproval.count({ where: { proposalId: id, approverUserId: users.ada, outcome: 'ACCEPTED' } })).toBe(1);
             await expect(decideDelegateProposal(ada(), item.id, id, 'approve')).rejects.toThrow(/already ACCEPTED/);

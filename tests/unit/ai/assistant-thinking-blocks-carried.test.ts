@@ -47,6 +47,8 @@ jest.mock('@/lib/observability/logger', () => {
 
 // ── The usecase's seams, as in `assistant-proposes-through-the-loop.test.ts`.
 // The provider and the loop are REAL here; that is what is under test.
+// No stop is in force. The switch has suites of its own: `assistant-loop-bounds`, `pm-delegate-stopped-mid-run`.
+jest.mock('@/app-layer/ai/assistant/agents-stopped', () => ({ assistantStopped: async () => false }));
 jest.mock('@/app-layer/ai/risk-assessment/feature-gate', () => ({ enforceFeatureGate: jest.fn() }));
 jest.mock('@/app-layer/ai/risk-assessment/rate-limiter', () => ({
     checkRateLimit: jest.fn(),
@@ -68,6 +70,11 @@ jest.mock('@/lib/db-context', () => ({
     runInTenantContext: jest.fn(async (_c: unknown, fn: (db: unknown) => unknown) =>
         fn({ tenantSecuritySettings: { findUnique: async () => null } }),
     ),
+}));
+// The workspace's module policy is a read; this one has the compliance product.
+jest.mock('@/lib/server/module-policy-surface.server', () => ({
+    ...jest.requireActual('@/lib/server/module-policy-surface.server'),
+    readPolicyOf: async () => 'LEGACY',
 }));
 jest.mock('@/app-layer/usecases/dashboard', () => ({
     getDashboardData: jest.fn().mockResolvedValue({ stats: {}, recentActivity: [] }),
@@ -311,6 +318,8 @@ describe('3. no thinking text reaches a log line, the decision log or the answer
             omitted: [],
             externalConnections: [],
             proposals: () => [],
+            quotedPaths: () => new Set<string>(),
+            moduleReads: () => [],
         });
         const t = scriptedAnthropic(REPLIES);
         global.fetch = t.impl;
@@ -342,6 +351,8 @@ describe('3. no thinking text reaches a log line, the decision log or the answer
             omitted: [],
             externalConnections: [],
             proposals: () => [],
+            quotedPaths: () => new Set<string>(),
+            moduleReads: () => [],
         });
         global.fetch = scriptedAnthropic(REPLIES).impl;
 

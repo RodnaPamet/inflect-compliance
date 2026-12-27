@@ -69,6 +69,8 @@ const EXCLUSIONS: Record<string, string> = {
         'When an API key may use an `Idempotency-Key` again, 24 hours after it first did (Islestone module A37b, `pm` schema): housekeeping the nightly purge does by itself, with nothing for anybody to do by then.',
     'AutomationEvent.dueAt':
         'When the module may handle an outbox row a PM automation rule\'s own date made (Islestone module A36a, `pm` schema): it spreads a sweep\'s fires over the day\'s hours, and the row is deleted once handled. Scheduling machinery; the item\'s own due date is the deadline, and is `WorkItem.dueDate`, excluded below for its reason.',
+    'KnowledgeSource.dueAt':
+        'When the knowledge index reads a text again (Islestone module 6.5b, `pm` schema): two minutes after somebody changed it, or later when an attempt failed. Scheduling machinery of the `pm-knowledge-index` job, with nothing for anybody to do by then; the item\'s own due date is the deadline, and is `WorkItem.dueDate`, excluded below for its reason.',
     'AgentMemory.expiresAt':
         'When an agent stops recalling one memory (agent memory, Step 1): the retention its policy card set when the memory was written. Lapsing IS the designed outcome, as for a credential lifetime: an expired memory is simply forgotten, and a run that observes the fact again writes it anew. Nobody acts on the date, so it is not a deadline to put on a calendar.',
     'Agent365WorkIqToolCatalogue.expiresAt':
@@ -104,6 +106,8 @@ const EXCLUSIONS: Record<string, string> = {
         'Review-window deadline for an agent proposal (ASI09). Deliberately NOT on the calendar: the window exists because an unbounded queue is itself a driver of rubber-stamping, so the remedy for a proposal nobody reached is that it EXPIRES unapproved — not that somebody is reminded to go and approve it before the clock runs out. Putting it on a compliance calendar would turn the anti-automation-bias control into a prompt to clear the queue, which is the behaviour it exists to discourage. The queue itself, and the review-quality report, are where the backlog is meant to be seen.',
     'WorkflowRun.approvalExpiresAt':
         'Approval window for a run parked at a HUMAN_CHECKPOINT. Excluded for exactly the reason `AgentProposal.expiresAt` above is, and the argument transfers without modification: the window exists so a run cannot wait on a person for ever, and the remedy for a checkpoint nobody reached is that it CLOSES unapproved — not that somebody is reminded to go and approve it before the clock runs out. A compliance calendar entry would turn a bound on deliberation into a prompt to clear the queue, which is the behaviour the bound exists to discourage. The deadline is shown on the runs list beside the run it belongs to, which is where a reviewer is already deciding.',
+    'AuditDataset.leaseExpiresAt':
+        'Until when one run of the import holds a dataset (Infleqt Audit 6a), minutes ahead and renewed at every batch, like `WorkflowRun.leaseExpiresAt`. It lets another run take over from one that died: scheduling machinery, with nothing for anybody to do by then.',
     'WorkflowRun.leaseExpiresAt':
         'When a worker\'s claim on a run it is executing lapses unless renewed (#5854) — a liveness signal between workers, renewed every few seconds, with no person to remind and nothing to do.',
     'TenantInvite.expiresAt':
