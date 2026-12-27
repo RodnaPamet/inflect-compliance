@@ -38,6 +38,7 @@ jest.mock('@/components/ui/user-combobox', () => ({
     UserCombobox: (p: { placeholder?: string; onChange: (id: string | null) => void }) => <input data-picker={p.placeholder} onChange={(e) => p.onChange(e.target.value)} />,
 }));
 
+import ClientTeamSheet from '@/app/org/[orgSlug]/(app)/tenants/ClientTeamSheet';
 import { ToolsTab } from '@/app/t/[tenantSlug]/(app)/agents/[agentId]/tabs/ToolsTab';
 import PackDetailPage from '@/app/t/[tenantSlug]/(app)/audits/packs/[packId]/page';
 import { ControlMappingsTab } from '@/app/t/[tenantSlug]/(app)/controls/[controlId]/_tabs/ControlMappingsTab';
@@ -45,6 +46,8 @@ import ControlDetailPage from '@/app/t/[tenantSlug]/(app)/controls/[controlId]/p
 import { EvidenceDetailSheet } from '@/app/t/[tenantSlug]/(app)/evidence/EvidenceDetailSheet';
 import TaskDetailPage from '@/app/t/[tenantSlug]/(app)/tasks/[taskId]/page';
 import TestRunPage from '@/app/t/[tenantSlug]/(app)/tests/runs/[runId]/page';
+import VendorDetailPage from '@/app/t/[tenantSlug]/(app)/vendors/[vendorId]/page';
+import PolicyTraceabilityPanel from '@/components/PolicyTraceabilityPanel';
 import TraceabilityPanel from '@/components/TraceabilityPanel';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { __pendingUndoToastCountForTest, __resetPendingUndoToastsForTest } from '@/components/ui/hooks/use-toast-with-undo';
@@ -89,6 +92,12 @@ const READS: Record<string, unknown> = {
     '/tests/runs/run_1': RUN,
     '/audits/packs': [],
     '/controls/ctrl_1/traceability': { risks: [{ id: 't1', rationale: null, risk: { id: 'risk_1', title: 'Phishing', status: 'OPEN' } }], controls: [], assets: [] },
+    '/policies/pol_1/traceability': { controls: [{ id: 'pc1', source: 'DIRECT', control: { id: 'ctrl_9', name: 'Access reviews', code: 'AC-1', status: 'IMPLEMENTED' } }], risks: [], assets: [] },
+    '/vendors/v1': { id: 'v1', name: 'Cloudworks', status: 'ACTIVE', criticality: 'HIGH', inherentRisk: null, dataAccess: null, contacts: [], _count: {}, createdAt: AT, updatedAt: AT },
+    '/vendors/v1/links': [{ id: 'vl1', entityType: 'ASSET', entityId: 'as_1', entityName: 'Payroll', relation: 'RELATED', createdAt: AT }],
+    '/vendors/v1/subprocessors': [{ id: 'sp1', subprocessorVendorId: 'v2', purpose: 'Mail', country: null, subprocessor: { name: 'Mailworks', country: 'BG', criticality: 'LOW', inherentRisk: null } }],
+    '/vendors/v1/subprocessors/chain': { vendorId: 'v1', name: 'Cloudworks', criticality: 'HIGH', inherentRisk: null, depth: 0, subprocessors: [] },
+    '/api/org/firm/tenants/t_1/team': { assigned: [{ userId: 'bob', name: 'Bob', email: 'bob@example.test' }], available: [{ userId: 'eve', name: 'Eve', email: 'eve@example.test' }] },
     '/assets/as_1/traceability': { risks: [{ id: 't1', rationale: null, risk: { id: 'risk_1', title: 'Phishing', status: 'OPEN' } }], controls: [], assets: [] },
 };
 
@@ -138,6 +147,10 @@ const pick = async (picker: string, value: string) => {
 const trace = (entityType: 'control' | 'asset', entityId: string) => (
     <TraceabilityPanel apiBase="/api/t/acme" entityType={entityType} entityId={entityId} canLinkControlRisk canLinkAsset tenantHref={(p) => p} tenantSlug="acme" />
 );
+
+/** A promise that React's `use` reads at once, as one it has awaited before. */
+const settled = <T,>(value: T) => Object.assign(Promise.resolve(value), { status: 'fulfilled', value });
+const vendor = () => <VendorDetailPage params={settled({ tenantSlug: 'acme', vendorId: 'v1' })} />;
 
 const linkRisk = async () => {
     await press('#add-risk-link-btn');
@@ -224,6 +237,42 @@ const PLACES: Array<{ name: string; ui: () => React.ReactElement; open?: () => P
         ui: () => trace('control', 'ctrl_1'),
         remove: '#unlink-risk-risk_1',
         putBack: linkRisk,
+    },
+    {
+        name: 'a control of a policy',
+        ui: () => <PolicyTraceabilityPanel endpoint="/api/t/acme/policies/pol_1/traceability" tenantHref={(p) => p} policyId="pol_1" apiUrl={(p) => `/api/t/acme${p}`} canWrite />,
+        remove: '[aria-label="Unlink control"]',
+        putBack: () => pick('policy-link-control', 'ctrl_9'),
+    },
+    {
+        name: 'a link of a vendor',
+        ui: vendor,
+        open: () => press('#tab-links'),
+        remove: '#remove-link-vl1',
+        async putBack() {
+            await press('#add-link-btn');
+            await pick('link-entity-id', 'as_1');
+            await press('#submit-link-btn');
+        },
+    },
+    {
+        name: "a vendor's subprocessor",
+        ui: vendor,
+        open: () => press('#tab-subprocessors'),
+        remove: '#remove-subprocessor-sp1',
+        async putBack() {
+            await pick('sub-vendor-id', 'v2');
+            await press('#add-subprocessor-btn');
+        },
+    },
+    {
+        name: "a member of a client's team",
+        ui: () => <ClientTeamSheet orgSlug="firm" tenantId="t_1" clientName="Acme" onClose={() => {}} />,
+        remove: '[data-testid="client-team-remove-bob"]',
+        async putBack() {
+            await pick('client-team-add', 'bob');
+            await press('[data-testid="client-team-assign"]');
+        },
     },
 ];
 
