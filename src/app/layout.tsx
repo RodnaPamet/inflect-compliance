@@ -1,7 +1,8 @@
 import type { Metadata, Viewport } from 'next';
 import { headers, cookies } from 'next/headers';
-import { NextIntlClientProvider } from 'next-intl';
-import { getLocale, getMessages } from 'next-intl/server';
+import { getLocale, getNow, getTimeZone } from 'next-intl/server';
+import { MessagesProvider } from '@/components/layout/MessagesProvider';
+import { resolveLocale } from '@/lib/locale-constants';
 import { Providers } from './providers';
 import { CSP_NONCE_HEADER } from '@/lib/security/csp';
 // Import the theme constants from the SERVER-SAFE module — NOT from
@@ -46,8 +47,8 @@ export const viewport: Viewport = {
 };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
-    const locale = await getLocale();
-    const messages = await getMessages();
+    const locale = resolveLocale(await getLocale());
+    const [timeZone, now] = await Promise.all([getTimeZone(), getNow()]);
     const nonce = (await headers()).get(CSP_NONCE_HEADER) ?? undefined;
 
     // Flash-proof theme: render `data-theme` from the persisted cookie so the
@@ -133,15 +134,16 @@ export default async function RootLayout({ children }: { children: React.ReactNo
                 )}
             </head>
             <body suppressHydrationWarning nonce={nonce}>
-                {/* NextIntlClientProvider MUST wrap <Providers>, not sit inside
+                {/* MessagesProvider (next-intl's provider, with its texts in a
+                    chunk of their own) MUST wrap <Providers>, not sit inside
                     it: <Providers> renders app-wide client chrome (the command
                     palette, the shortcut-help <Modal>, toasts) that now call
                     useTranslations(). If the intl provider sat inside Providers,
                     those components would render with no intl context and throw
                     during SSR — 500-ing every route, including /login. */}
-                <NextIntlClientProvider messages={messages} locale={locale}>
+                <MessagesProvider locale={locale} timeZone={timeZone} now={now}>
                     <Providers>{children}</Providers>
-                </NextIntlClientProvider>
+                </MessagesProvider>
             </body>
         </html>
     );
