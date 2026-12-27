@@ -1864,7 +1864,10 @@ owner's to make.
 | `continuous-backup-off` | stops and removes the units, the receiver, the slot, both settings (by a reload) and its files on the VM. The bucket's objects stay until they expire. Restarts no service |
 
 Every action that writes runs its preflight first in the same run and writes
-only if it passed. The input is a choice, never a command, a path, a host or a
+only if it passed. **A run keeps the commit it was dispatched on**, also when it
+is approved days later, so before a write `deploy/vm-apply/assert-current.sh`
+compares `deploy/` and `prisma.config.ts` with `main` as it is then, and refuses
+when they differ, naming both commits: dispatch a fresh run. The input is a choice, never a command, a path, a host or a
 compose argument, so a new action is a pull request. The logs are public:
 `apply.sh` runs with `APPLY_PUBLIC_LOG=1`, which lets through only the
 resource lines `docker compose` prints, the name of a missing variable, and
