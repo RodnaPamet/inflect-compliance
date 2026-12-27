@@ -20,9 +20,9 @@
  *     group (decision 188). Context rows sit in their own group at the end.
  *   - **Critical links** are named by relation id; the adapter marks them.
  */
-import { fromEpochDay, toEpochDay, compileCalendar, workingDaysInclusive, type EpochDay, type IsoWeekday } from '@/app-layer/domain/pm/schedule/calendar';
+import { fromEpochDay, toEpochDay, type EpochDay, type IsoWeekday } from '@/app-layer/domain/pm/schedule/calendar';
 import type { ItemSchedule, ScheduleConflict } from '@/app-layer/domain/pm/schedule/types';
-import { scheduleStatusOf, type ScheduledTimeline, type TimelineData, type TimelineRow } from '@/lib/pm/work-items/timeline';
+import { scheduleStatusOf, scopeFinishOf, workingDaysPast, type ScheduledTimeline, type TimelineData, type TimelineRow } from '@/lib/pm/work-items/timeline';
 
 export type TimelineZoom = 'day' | 'week' | 'month' | 'quarter';
 
@@ -302,20 +302,11 @@ export function buildTimelineModel(resp: ScheduledTimeline, options: TimelineMod
         return row && !row.context && !i.summary && !i.unscheduled && (st === 'open' || st === 'started');
     });
     const scopeItems = schedule.items.filter((i) => !rowsById.get(i.id)?.context);
-    const anyScheduled = scopeItems.some((i) => !i.unscheduled);
-    const finish = anyScheduled ? fromEpochDay(Math.max(...scopeItems.filter((i) => !i.unscheduled).map((i) => i.earliestFinish))) : null;
-    const workspaceCal = resp.calendars.find((c) => c.teamId === null) ?? resp.calendars[0];
+    const finish = scopeFinishOf(resp, schedule.items);
     let projectDue: TimelineSummary['projectDue'] = null;
     const singleProject = options.scopeProjectId ?? (projectsInView.length === 1 ? projectsInView[0] : undefined);
     const dueDate = singleProject ? projectsById.get(singleProject)?.dueDate : null;
-    if (dueDate) {
-        let lateDays = 0;
-        if (finish && finish > dueDate && workspaceCal) {
-            const compiled = compileCalendar({ id: workspaceCal.id, workingWeekdays: workspaceCal.workingWeekdays, holidays: workspaceCal.holidays.map(toEpochDay) });
-            lateDays = workingDaysInclusive(compiled, toEpochDay(dueDate) + 1, toEpochDay(finish));
-        }
-        projectDue = { dueDate, lateDays };
-    }
+    if (dueDate) projectDue = { dueDate, lateDays: workingDaysPast(resp, dueDate, finish) };
     const summary: TimelineSummary = {
         finish,
         criticalCount: scopeItems.filter((i) => i.critical).length,

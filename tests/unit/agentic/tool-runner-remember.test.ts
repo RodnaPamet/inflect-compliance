@@ -60,7 +60,9 @@ import { logger } from '@/lib/observability/logger';
 import { ConflictError } from '@/lib/errors/types';
 import { runSummaryText } from '@/lib/agentic/tool-runner/compaction';
 import type { WorkflowDefinition } from '@/lib/agentic/workflow-types';
+import { SpanStatusCode } from '@opentelemetry/api';
 import { makeRequestContext } from '../../helpers/make-context';
+import { SpansInMemory } from '../../helpers/spans-in-memory';
 
 const neighbours = readRememberNeighbours as jest.MockedFunction<typeof readRememberNeighbours>;
 const write = writeExtractedMemories as jest.MockedFunction<typeof writeExtractedMemories>;
@@ -162,6 +164,55 @@ function sinks(): string {
         (logger.warn as jest.Mock).mock.calls,
     ]);
 }
+
+describe('6.6d: each memory call is a span, which holds nothing of what is remembered', () => {
+    const spans = new SpansInMemory();
+    beforeEach(() => spans.start());
+    afterEach(() => spans.stop());
+
+    it('both calls, with the run, the model and the tokens', async () => {
+        neighbours.mockResolvedValue({ ok: true, neighbours: [[{ id: 'm1', text: 'x', category: 'FACT', score: 0.95 }]] });
+        const { rt, create } = runtime([
+            extraction([{ text: FACT_A, category: 'FACT', namesPerson: false }]),
+            reply(JSON.stringify({ decisions: [{ fact: 0, action: 'NONE' }] })),
+        ]);
+        await rememberAfterRun(rt, CONVERSATION);
+        expect(create).toHaveBeenCalledTimes(2);
+        expect(spans.of('chat').map((s) => s.attributes)).toEqual(
+            Array(2).fill({
+                'gen_ai.operation.name': 'chat',
+                'gen_ai.provider.name': 'anthropic',
+                'gen_ai.request.model': 'claude-test',
+                'gen_ai.conversation.id': 'run-1',
+                'gen_ai.usage.input_tokens': 100,
+                'gen_ai.usage.output_tokens': 50,
+            }),
+        );
+        expect(spans.leftOpen()).toEqual([]);
+        expect(spans.said()).not.toMatch(/GRC|access review/i);
+    });
+
+    it.each([
+        ['the run was stopped under it', true, SpanStatusCode.UNSET, undefined],
+        ['the provider cut it off', false, SpanStatusCode.ERROR, 'AbortError'],
+    ])('a call aborted in flight ends its span: %s', async (_why, stopped, code, errorType) => {
+        const cut = new AbortController();
+        const { rt, create } = runtime([], { signal: cut.signal, stopped: () => stopped });
+        create.mockImplementationOnce(
+            (_request: unknown, options: { signal: AbortSignal }) =>
+                new Promise((_resolve, reject) => {
+                    options.signal.addEventListener('abort', () => reject(new DOMException(FACT_A, 'AbortError')), { once: true });
+                    setImmediate(() => cut.abort());
+                }),
+        );
+        await rememberAfterRun(rt, CONVERSATION);
+        const [call] = spans.of('chat');
+        expect(call.status).toEqual({ code });
+        expect(call.attributes['error.type']).toBe(errorType);
+        expect(spans.leftOpen()).toEqual([]);
+        expect(spans.said()).not.toContain('GRC');
+    });
+});
 
 describe('remember after a Tool Runner run', () => {
     it('a version that does not remember reads nothing and records nothing', async () => {

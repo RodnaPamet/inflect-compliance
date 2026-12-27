@@ -36,7 +36,13 @@ export interface PlantedRow {
     cycleId?: string | null;
     points?: number | null;
     waitingOn?: string | null;
+    /** The due date after the change (7.0). A row that gives none is from before the dates were kept. */
+    due?: string | null;
+    /** The row of a change of dates alone. */
+    datesOnly?: boolean;
 }
+
+const dateOf = (day: string | null) => (day === null ? null : new Date(`${day}T00:00:00.000Z`));
 
 export class PmAnalyticsWorld {
     readonly tenantId: string;
@@ -101,8 +107,8 @@ export class PmAnalyticsWorld {
     async item(title: string, category: WorkflowStateCategory, projectId = this.projectId): Promise<string> {
         const id = (await createWorkItem(this.as('owner'), { projectId, typeId: this.typeId, title })).id;
         this.ids[title] = id;
-        const teamId = projectId === this.otherProjectId ? this.otherTeamId : this.teamId;
-        const state = await this.prisma.workflowState.findFirstOrThrow({ where: { tenantId: this.tenantId, teamId, category, archivedAt: null } });
+        const { teamId } = await this.prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { teamId: true } });
+        const state = await this.prisma.workflowState.findFirstOrThrow({ where: { tenantId: this.tenantId, teamId: teamId!, category, archivedAt: null } });
         await this.prisma.workItem.update({ where: { id }, data: { stateId: state.id, stateCategory: category } });
         return id;
     }
@@ -112,6 +118,7 @@ export class PmAnalyticsWorld {
         const workItemId = this.ids[title]!;
         await this.prisma.workItemTransition.deleteMany({ where: { tenantId: this.tenantId, workItemId } });
         let previous: WorkflowStateCategory | null = null;
+        let previousDue: string | null = null;
         for (const r of rows) {
             await this.prisma.workItemTransition.create({
                 data: {
@@ -126,10 +133,12 @@ export class PmAnalyticsWorld {
                     waitingOnUserId: r.waitingOn ?? null,
                     deleted: r.deleted ?? false,
                     estimatePoints: r.points ?? null,
+                    ...(r.due === undefined ? {} : { datesRecorded: true, dueDate: dateOf(r.due), fromDueDate: dateOf(previousDue), datesOnly: r.datesOnly ?? false }),
                     at: r.at,
                 },
             });
             previous = r.category;
+            previousDue = r.due ?? null;
         }
     }
 
