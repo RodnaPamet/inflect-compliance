@@ -27,7 +27,7 @@ import { assertPm } from './policy';
 
 const sum = (rows: readonly AiUsePart[]): AiUsePart => rows.reduce((a, b) => ({ count: a.count + b.count, tokens: a.tokens + b.tokens }), { count: 0, tokens: 0 });
 
-function monthOf(month: string, rows: readonly ModuleAiUseRow[], named: ReadonlyMap<string, { name: string; isPrivate: boolean }>): AiUseMonth {
+function monthOf(month: string, rows: readonly ModuleAiUseRow[], named: ReadonlyMap<string, Pick<AiUseProject, 'name' | 'keyPrefix' | 'isPrivate'>>): AiUseMonth {
     const mine = rows.filter((r) => r.month === month);
     const runs = mine.filter((r) => r.kind === 'RUNS').sort((a, b) => b.tokens - a.tokens);
     const projects: AiUseProject[] = [];
@@ -48,7 +48,7 @@ export async function getAiUse(ctx: RequestContext, now: Date = new Date()): Pro
         const { months: told, rows } = await readModuleAiUse(db, ctx, 'PM', now);
         const ids = [...new Set(rows.flatMap((r) => r.groupId ?? []))];
         const seen = await ProjectRepository.visibleByIds(db, ctx, await visibleProjects(ctx, db), ids);
-        const named = new Map(seen.map((p) => [p.id, { name: p.name, isPrivate: p.isPrivate }]));
+        const named = new Map(seen.map((p) => [p.id, { name: p.name, keyPrefix: p.keyPrefix, isPrivate: p.isPrivate }]));
         return told.map((start) => monthOf(start.toISOString().slice(0, 7), rows, named));
     });
     const limit = await readModuleAiStanding(ctx, 'PM', now);
