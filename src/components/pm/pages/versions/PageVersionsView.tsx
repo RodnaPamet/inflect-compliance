@@ -26,7 +26,7 @@ import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
 import { isBlankDocument } from '@/lib/pm/pages/types';
 import { CURRENT_VERSION_ID, PAGE_VERSION_NAME_MAX, type PageVersionData, type PageVersionsData } from '@/lib/pm/pages/versions';
-import { useTenantHref } from '@/lib/tenant-context-provider';
+import { useModuleIsReadOnly, useTenantHref } from '@/lib/tenant-context-provider';
 import { Heading } from '@inflect/ui/components/ui/typography';
 import { formatDateTime } from '@inflect/ui/lib/format-date';
 
@@ -86,6 +86,8 @@ export function PageVersionsView({ initial, back }: { initial: PageVersionsData;
     const tenantHref = useTenantHref();
     const toast = useToast();
     const pageId = initial.page.id;
+    // The canvas's own page shows its text alone then, so its picture is taken from here.
+    const exportable = useModuleIsReadOnly('PM');
     const { data: list = initial } = usePageVersions(pageId, initial);
     const writes = usePageVersionWrites(pageId);
     const hasCurrent = list.currentAt !== null;
@@ -179,7 +181,7 @@ export function PageVersionsView({ initial, back }: { initial: PageVersionsData;
                         ) : !content.data ? (
                             <Skeleton className="h-40 w-full" />
                         ) : content.data.canvas?.records.some((r) => r.typeName === 'shape') ? (
-                            <CanvasVersionPreview pageId={pageId} canvasKind={initial.page.canvasKind} records={content.data.canvas.records} label={t('canvas.drawing', { version: chosenLabel })} />
+                            <CanvasVersionPreview pageId={pageId} canvasKind={initial.page.canvasKind} records={content.data.canvas.records} label={t('canvas.drawing', { version: chosenLabel })} exportable={exportable && selected === CURRENT_VERSION_ID} />
                         ) : content.data.canvas || isBlankDocument(content.data.content) ? (
                             <p className="text-sm text-content-muted">{t('empty')}</p>
                         ) : (
