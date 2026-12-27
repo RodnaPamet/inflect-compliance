@@ -22,6 +22,7 @@ import { Sheet } from '@/components/ui/sheet';
 import { StatusBadge, type StatusBadgeVariant } from '@/components/ui/status-badge';
 import { Heading } from '@/components/ui/typography';
 import { formatDateTime } from '@inflect/ui/lib/format-date';
+import type { ProfileSkillRef } from '@/lib/agentic/agent-profile';
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
 import { useTenantApiUrl } from '@/lib/tenant-context-provider';
 import { BehaviourFormModal } from './BehaviourFormModal';
@@ -70,11 +71,13 @@ const RUN_VARIANT: Record<string, StatusBadgeVariant> = {
 export function BuilderAgentSheet({
     agentId,
     tools,
+    skills,
     onClose,
     onChanged,
 }: {
     agentId: string;
     tools: readonly BuilderToolWire[];
+    skills: readonly ProfileSkillRef[];
     onClose: () => void;
     /** Something changed: the list reads again. */
     onChanged: () => void;
@@ -250,7 +253,7 @@ export function BuilderAgentSheet({
                                     disabled={busy !== null}
                                     onClick={() => {
                                         setNotice(null);
-                                        setRevising(newest ? formFromVersion(newest, tools) : emptyForm());
+                                        setRevising(newest ? formFromVersion(newest, tools, { offered: skills, mountable: profile.options.skills }) : emptyForm(skills));
                                     }}
                                     id="agent-builder-revise"
                                 >
@@ -297,6 +300,14 @@ export function BuilderAgentSheet({
                                                     )}
                                                     <dt className="text-content-muted">{t('agentBuilder.sheet.toolsLabel')}</dt>
                                                     <dd className="font-mono text-xs text-content-default">{version.toolNames.join(', ')}</dd>
+                                                    {version.skillRefs.length > 0 && (
+                                                        <>
+                                                            <dt className="text-content-muted">{t('agentBuilder.sheet.skillsLabel')}</dt>
+                                                            <dd className="font-mono text-xs text-content-default">
+                                                                {version.skillRefs.map((skill) => skill.name).join(', ')}
+                                                            </dd>
+                                                        </>
+                                                    )}
                                                     <dt className="text-content-muted">{t('agentBuilder.sheet.triggersLabel')}</dt>
                                                     <dd className="text-content-default">
                                                         {version.allowedTriggers
