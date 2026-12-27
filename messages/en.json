@@ -10543,7 +10543,7 @@
           "importedRecords": "Imported records"
         },
         "phase": {
-          "NOT_GOVERNED": "Not sold by plan",
+          "NOT_GOVERNED": "No plan needed",
           "SELF_HOSTED_DEFAULT": "Self-hosted",
           "NO_SUBSCRIPTION": "No plan",
           "TRIAL": "Trial",
@@ -19805,7 +19805,7 @@
           "NONE": "Closed"
         },
         "phase": {
-          "NOT_GOVERNED": "Not sold by plan",
+          "NOT_GOVERNED": "No plan needed",
           "SELF_HOSTED_DEFAULT": "Self-hosted: open in full",
           "NO_SUBSCRIPTION": "No plan",
           "TRIAL": "Trial",
