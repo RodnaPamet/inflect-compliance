@@ -79,6 +79,8 @@ jobs:
       MODULE_PREVIEW_PM_TENANTS: acme-projects
       PM_INTAKE_PUBLIC_FORMS: "1"
       PM_IMPORTS: "1"
+      # The app refuses to start with imports open and nowhere to put a file.
+      PM_FILE_UPLOAD_STAGING_PATH: /tmp/pm-uploads
       # The E2E build: distDir `.next-test`, the onboarding tour and the
       # sidebar's background polling off (next.config.js, ci.yml e2e-bundle).
       NEXT_TEST_MODE: "1"
