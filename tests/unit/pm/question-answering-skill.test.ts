@@ -13,7 +13,7 @@ import { checkSkillMountable } from '@/lib/agentic/flue/skills/mount-gate';
 import { toolMounted } from '@/lib/mcp/mount-gated-tools';
 import { MODULE_SKILL_DIRECTORIES } from '@/lib/modules/agent-skills';
 import { moduleProposalAction } from '@/lib/modules/agent-proposals';
-import { ANSWER_LIMITS } from '@/lib/pm/answer/types';
+import { ANSWER_LIMITS, AnswerRequest } from '@/lib/pm/answer/types';
 
 import { ANSWER_SET, ANSWER_SKILL, RIGHT, WRONG } from '../../helpers/pm-answer-cases';
 
@@ -34,6 +34,12 @@ describe('the skill', () => {
         expect(ANSWER_LIMITS).toMatchObject({ sources: 8, line: 300 });
         expect(skill.instructions).toMatch(/`sources`: one to eight/);
         expect(skill.instructions).toMatch(/at most 300 characters/);
+    });
+
+    it('names every field that an answer has, and says which language the report without one is in', () => {
+        const { sources } = AnswerRequest.shape;
+        for (const field of [...Object.keys(AnswerRequest.shape), ...Object.keys(sources.element.shape)]) expect(skill.instructions).toContain(`\`${field}\``);
+        expect(skill.instructions).toContain('Write the whole report in the language of the question');
     });
 
     it('opens the tool when its record passes, and not a day before', () => {
