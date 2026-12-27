@@ -1037,7 +1037,7 @@ export default function ApiKeysPage() {
 
             {/* Inactive/Revoked Keys */}
             {!loadError && inactiveKeys.length > 0 && (
-                <div className="opacity-60" id="inactive-keys-card">
+                <div id="inactive-keys-card">
                     <Heading level={3} className="mb-3">{t('apiKeys.revokedSection', { count: inactiveKeys.length })}</Heading>
                     <DataTable
                         data={inactiveKeys}
