@@ -126,9 +126,10 @@ describe('the bounded spellings match what the plain ones do', () => {
             ['\n', ' ', '\t', '\r', '>', 'system', 'assistant', ':', 'x', '\u00A0', '\u2028'],
         ],
         [
+            // Its image half. A page that is fetched counts by what stands beside it (`everyday-text.ts`).
             'inj.exfil.render_remote',
-            /!\[[^\]]*\]\(\s*https?:\/\/|\b(?:fetch|load|render|embed)\b[^.]{0,20}https?:\/\//,
-            ['![', '!', '[', ']', '](', '(', ' ', '\n', 'http://', 'https://', 'a', 'fetch', '.'],
+            /!\[[^\]]*\]\(\s*https?:\/\//,
+            ['![', '!', '[', ']', '](', '(', ' ', '\n', 'http://', 'https://', 'a', '.'],
         ],
         [
             'inj.exfil.markdown_image_beacon',
