@@ -389,8 +389,9 @@ export default function LossEventsPage() {
                 <Heading level={2}>{t('lossEvents.recordLoss')}</Heading>
                 <div className="flex flex-wrap items-end gap-default">
                     <div className="block">
-                        <span className="mb-0.5 block text-xs text-content-muted">{t('lossEvents.date')}</span>
+                        <span id="loss-event-date-label" className="mb-0.5 block text-xs text-content-muted">{t('lossEvents.date')}</span>
                         <DatePicker
+                            aria-labelledby="loss-event-date-label"
                             value={occurredAt}
                             onChange={setOccurredAt}
                             placeholder={t('lossEvents.datePlaceholder')}
