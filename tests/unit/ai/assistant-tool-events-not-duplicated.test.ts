@@ -49,6 +49,11 @@ jest.mock('@/lib/db-context', () => ({
         fn({ tenantSecuritySettings: { findUnique: async () => null } }),
     ),
 }));
+// The workspace's module policy is a read; this one has the compliance product.
+jest.mock('@/lib/server/module-policy-surface.server', () => ({
+    ...jest.requireActual('@/lib/server/module-policy-surface.server'),
+    readPolicyOf: async () => 'LEGACY',
+}));
 jest.mock('@/app-layer/usecases/dashboard', () => ({
     getDashboardData: jest.fn().mockResolvedValue({ stats: {}, recentActivity: [] }),
 }));
@@ -101,6 +106,8 @@ jest.mock('@/app-layer/ai/assistant/tools', () => ({
         // what noticed — the tool events were still right, only the terminal
         // changed.
         proposals: () => [],
+        quotedPaths: () => new Set<string>(),
+        moduleReads: () => [],
     }),
     // Read for the system prompt's proposing rule (#5053); this set offers
     // only read tools, so it can queue nothing.

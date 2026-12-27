@@ -34,7 +34,7 @@ import { NextRequest } from 'next/server';
 import { encode } from 'next-auth/jwt';
 
 import { prismaTestClient } from '../helpers/db';
-import { deleteAuditRowsForTenants, deleteAuditRowsForUsers } from '../helpers/audit-cleanup';
+import { deleteAuditRowsForTenants, deleteAuditRowsForUsers, deleteOrgAuditRowsForOrganizations } from '../helpers/audit-cleanup';
 import { hashForLookup } from '@/lib/security/encryption';
 import { generateApiKey } from '@/lib/auth/api-key-auth';
 import {
@@ -53,6 +53,9 @@ jest.setTimeout(20_000);
 
 const SUITE = randomUUID().slice(0, 8);
 const T = `open-stream-${SUITE}`;
+/** Workspaces whose organization holds PM, one for each way the assistant is withdrawn there. */
+const PM_SPACES = ['role', 'optout', 'grant', 'switch', 'policy', 'more'].map((k) => `open-stream-pm-${k}-${SUITE}`);
+const savedEnv = { pm: process.env.MODULE_PREVIEW_PM_TENANTS, open: process.env.AI_ASSISTANT_MODULE_ACCESS };
 const MAX_BELL_STREAMS_PER_PERSON = 10;
 /** Past how long one verdict stands for a burst of events. */
 const PAST_ONE_VERDICT_MS = 6_000;
@@ -80,10 +83,10 @@ async function mintKey(scopes: string[], agent: string | null = null): Promise<{
     return { id: row.id, bearer: `Bearer ${plaintext}` };
 }
 
-function request(path: string, headers: Record<string, string>, body?: unknown): NextRequest {
+function request(path: string, headers: Record<string, string>, body?: unknown, tenant = T): NextRequest {
     const ac = new AbortController();
     aborts.push(ac);
-    return new NextRequest(`http://localhost/api/t/${T}/${path}`, {
+    return new NextRequest(`http://localhost/api/t/${tenant}/${path}`, {
         method: body === undefined ? 'GET' : 'POST',
         headers: { ...headers, ...(body === undefined ? {} : { 'content-type': 'application/json' }) },
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
@@ -140,6 +143,13 @@ beforeAll(async () => {
             },
         })
     ).id;
+    process.env.MODULE_PREVIEW_PM_TENANTS = PM_SPACES.join(',');
+    for (const id of PM_SPACES) {
+        const organizationId = (await prisma.organization.create({ data: { name: id, slug: id, moduleGrants: { create: { module: 'PM' } } } })).id;
+        await prisma.tenant.create({ data: { id, name: id, slug: id, organizationId } });
+        await prisma.tenantMembership.create({ data: { tenantId: id, userId, role: Role.READER } });
+        await prisma.tenantMembership.create({ data: { tenantId: id, userId: owner.id, role: Role.OWNER } });
+    }
 });
 
 beforeEach(async () => {
@@ -170,7 +180,19 @@ afterEach(() => {
 });
 
 afterAll(async () => {
+    for (const [name, value] of [['MODULE_PREVIEW_PM_TENANTS', savedEnv.pm], ['AI_ASSISTANT_MODULE_ACCESS', savedEnv.open]] as const) {
+        if (value === undefined) delete process.env[name];
+        else process.env[name] = value;
+    }
     const people = (await prisma.tenantMembership.findMany({ where: { tenantId: T }, select: { userId: true } })).map((m) => m.userId);
+    const spaces = { in: PM_SPACES };
+    const orgs = (await prisma.tenant.findMany({ where: { id: spaces }, select: { organizationId: true } })).map((t) => t.organizationId!);
+    await deleteAuditRowsForTenants(prisma, PM_SPACES);
+    await prisma.tenant.updateMany({ where: { id: spaces }, data: { deletedAt: new Date() } });
+    await prisma.tenantMembership.deleteMany({ where: { tenantId: spaces } });
+    await prisma.tenant.deleteMany({ where: { id: spaces } });
+    await deleteOrgAuditRowsForOrganizations(prisma, orgs);
+    await prisma.organization.deleteMany({ where: { id: { in: orgs } } });
     await deleteAuditRowsForTenants(prisma, [T]);
     await prisma.workflowStep.deleteMany({ where: { tenantId: T } });
     await prisma.workflowRun.deleteMany({ where: { tenantId: T } });
@@ -342,5 +364,73 @@ describe('an assistant turn', () => {
         expect(heard.text().match(/"done"/g)).toHaveLength(1);
         expect(signal?.aborted).toBe(true);
         expect(streamCapacitySnapshot().total).toBe(0);
+    });
+
+    // What the turn may read and propose was decided when it began (Islestone
+    // module 6.4d), so it goes on only while the person still has all of that.
+    const answersAfter = (change: () => Promise<unknown>) =>
+        mockTurn.mockImplementation(async (_ctx: unknown, _input: unknown, { emit }: { emit: Emit }) => {
+            await change();
+            later();
+            emit({ type: 'answer', text: 'Three open findings.' });
+            emit({ type: 'done', truncatedAny: false });
+        });
+
+    it('is cut once the role that opened it may no longer write, though it still opens the controls', async () => {
+        answersAfter(() => prisma.tenantMembership.updateMany({ where: { tenantId: T, userId }, data: { role: Role.READER } }));
+        const heard = await open((await signIn()).cookie);
+        expect(await heard.ended()).toBe(true);
+        expect(heard.text()).not.toContain('Three open findings.');
+        expect(heard.text()).toContain('"ACCESS_CHANGED"');
+    });
+
+    describe('opened by the role in the PM module', () => {
+        const pmRole = (tenantId: string, role: string) =>
+            prisma.tenantModuleRole.upsert({
+                where: { tenantId_userId_module: { tenantId, userId, module: 'PM' } },
+                create: { tenantId, userId, module: 'PM', role },
+                update: { role },
+            });
+        const orgOf = async (id: string) => (await prisma.tenant.findUniqueOrThrow({ where: { id }, select: { organizationId: true } })).organizationId!;
+        /** Opens a turn in a workspace as a Reader of inflect who writes in PM, or in the given role, and lets `change` happen in it. */
+        async function heardAfter(key: string, change: (tenant: string) => Promise<unknown>, role: Role = Role.READER) {
+            const tenant = PM_SPACES.find((id) => id.includes(`-${key}-`))!;
+            process.env.AI_ASSISTANT_MODULE_ACCESS = '1';
+            await prisma.tenantMembership.updateMany({ where: { tenantId: tenant, userId }, data: { role } });
+            await pmRole(tenant, 'MEMBER');
+            answersAfter(() => change(tenant));
+            const { cookie } = await signIn();
+            const res = await ask(request('assistant/stream', { cookie }, { question: 'what is late?' }, tenant), { params: Promise.resolve({ tenantSlug: tenant }) });
+            expect(res.status).toBe(200);
+            const heard = listen(res);
+            expect(await heard.ended()).toBe(true);
+            return heard.text();
+        }
+
+        it.each<[string, string, (tenant: string) => Promise<unknown>]>([
+            ['that role is lowered to one that may only look', 'role', (t) => pmRole(t, 'VIEWER')],
+            ['the workspace switches the module off', 'optout', (t) => prisma.tenantModuleOptOut.create({ data: { tenantId: t, module: 'PM' } })],
+            ['the organization loses the module', 'grant', async (t) => prisma.organizationModuleGrant.updateMany({ where: { organizationId: await orgOf(t) }, data: { revokedAt: new Date() } })],
+            ['the deployment closes it to modules', 'switch', async () => { process.env.AI_ASSISTANT_MODULE_ACCESS = '0'; }],
+        ])('is cut once %s', async (_what, key, change) => {
+            const text = await heardAfter(key, change);
+            expect(text).not.toContain('Three open findings.');
+            expect(text).toContain('"ACCESS_CHANGED"');
+        });
+
+        it('is cut once the organization leaves the compliance product, for an Editor who keeps the module', async () => {
+            const leave = async (t: string) => prisma.organization.update({ where: { id: await orgOf(t) }, data: { modulePolicy: 'EXPLICIT' } });
+            const text = await heardAfter('policy', leave, Role.EDITOR);
+            expect(text).not.toContain('Three open findings.');
+            expect(text).toContain('"ACCESS_CHANGED"');
+            // And the next one opens, about the module alone.
+            expect(await heardAfter('policy', async () => undefined, Role.EDITOR)).toContain('Three open findings.');
+        });
+
+        it('goes on when nothing changes, and when the person is given more', async () => {
+            expect(await heardAfter('more', async () => undefined)).toContain('Three open findings.');
+            const more = (t: string) => prisma.tenantMembership.updateMany({ where: { tenantId: t, userId }, data: { role: Role.EDITOR } });
+            expect(await heardAfter('more', more)).toContain('Three open findings.');
+        });
     });
 });

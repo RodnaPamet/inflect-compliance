@@ -12,6 +12,7 @@ import { recordNotice } from '@/lib/pm/live/collector';
 import { buildKeysetWhere, keysetOrderBy, type CursorPayload, type KeysetOrder } from '@/lib/pm/pagination';
 import type { RequestContext } from '@/app-layer/types';
 
+import { markKnowledge } from './knowledge-marks';
 import { itemPartNotices } from './work-item-notices';
 
 /** Watchers and links listed on an item's detail. */
@@ -76,6 +77,7 @@ export class CommentRepository {
             select: commentSelect,
         });
         recordNotice(db, ctx.tenantId, ...itemPartNotices('comments', [workItemId]));
+        markKnowledge(db, ctx, { sources: [{ workItemId, commentId: row.id }] });
         return row;
     }
 
@@ -84,14 +86,20 @@ export class CommentRepository {
             where: { id, workItemId, tenantId: ctx.tenantId, deletedAt: null },
             data: { body: text.body, bodyJson: text.bodyJson, editedAt: new Date() },
         });
-        if (result.count > 0) recordNotice(db, ctx.tenantId, ...itemPartNotices('comments', [workItemId]));
+        if (result.count > 0) {
+            recordNotice(db, ctx.tenantId, ...itemPartNotices('comments', [workItemId]));
+            markKnowledge(db, ctx, { sources: [{ workItemId, commentId: id }] });
+        }
         return result;
     }
 
     /** Soft: the text stays until the item's purge. */
     static async softDelete(db: PrismaTx, ctx: RequestContext, workItemId: string, id: string) {
         const result = await db.pmComment.updateMany({ where: { id, workItemId, tenantId: ctx.tenantId, deletedAt: null }, data: { deletedAt: new Date() } });
-        if (result.count > 0) recordNotice(db, ctx.tenantId, ...itemPartNotices('comments', [workItemId]));
+        if (result.count > 0) {
+            recordNotice(db, ctx.tenantId, ...itemPartNotices('comments', [workItemId]));
+            markKnowledge(db, ctx, { sources: [{ workItemId, commentId: id }] });
+        }
         return result;
     }
 }

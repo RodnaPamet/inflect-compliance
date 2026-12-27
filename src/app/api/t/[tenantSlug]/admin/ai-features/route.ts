@@ -16,7 +16,7 @@ import type { NextRequest } from 'next/server';
 import { requirePermission } from '@/lib/security/permission-middleware';
 import { withApiErrorHandling } from '@/lib/errors/api';
 import { jsonResponse } from '@/lib/api-response';
-import { readAiFeatureToggles, setAiFeatureToggles } from '@/app-layer/usecases/ai-feature-toggles';
+import { readAiFeatureToggles, readAssistantSettings, setAiFeatureToggles } from '@/app-layer/usecases/ai-feature-toggles';
 
 /*
     A PARTIAL body, and `.strict()` so an unknown key is a 400.
@@ -46,7 +46,8 @@ const Body = z
 const getHandler = requirePermission(
     'admin.tenant_lifecycle',
     async (_req: NextRequest, _ctx, requestCtx) => {
-        return jsonResponse({ toggles: await readAiFeatureToggles(requestCtx) });
+        const [toggles, assistant] = await Promise.all([readAiFeatureToggles(requestCtx), readAssistantSettings(requestCtx)]);
+        return jsonResponse({ toggles, assistant });
     },
 );
 

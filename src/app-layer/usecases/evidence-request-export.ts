@@ -111,6 +111,8 @@ interface FirmDocumentRow {
     addedAt: string | null;
     description: string | null;
     accepted: boolean | null;
+    /** When the file was deleted under the period the firm keeps client files for. */
+    fileDeletedAt: string | null;
 }
 
 /**
@@ -196,6 +198,7 @@ export async function exportEvidenceRequestsWorkbook(
                 addedAt: null,
                 description: null,
                 accepted: null,
+                fileDeletedAt: null,
             }),
         ),
         ...r.clientItems.map(
@@ -209,6 +212,7 @@ export async function exportEvidenceRequestsWorkbook(
                 addedAt: i.createdAt,
                 description: i.description,
                 accepted: i.promotedEvidenceId !== null,
+                fileDeletedAt: i.fileDeletedAt,
             }),
         ),
         ...(r.templates ?? []).map(
@@ -222,6 +226,7 @@ export async function exportEvidenceRequestsWorkbook(
                 addedAt: t.createdAt,
                 description: null,
                 accepted: null,
+                fileDeletedAt: t.fileDeletedAt,
             }),
         ),
     ]);
@@ -237,6 +242,7 @@ export async function exportEvidenceRequestsWorkbook(
         { column: { header: c.addedAt, width: 12 }, cell: (d) => day(d.addedAt) },
         { column: { header: c.itemDescription, width: 48, wrap: true }, cell: (d) => d.description ?? '' },
         { column: { header: c.accepted, width: 14 }, cell: (d) => (d.accepted === null ? '' : yesNo(w, d.accepted)) },
+        { column: { header: c.fileDeletedAt, width: 14 }, cell: (d) => day(d.fileDeletedAt) },
     ];
 
     const bytes = await writeXlsx([

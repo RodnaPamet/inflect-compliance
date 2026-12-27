@@ -608,21 +608,19 @@ describe('slow-query listener', () => {
         expect(recordSlowQueryMock).toHaveBeenCalledWith('unknown');
     });
 
-    it('truncates the logged statement and params so a slow query cannot dump a row', () => {
-        const longQuery = `SELECT * FROM "Risk" WHERE note = '${'x'.repeat(2_000)}'`;
-        const longParams = `[${'"p",'.repeat(500)}"p"]`;
-
-        slowQueryListener()({ query: longQuery, params: longParams, duration: 120 });
+    it('names the statement, truncated, and never a value', () => {
+        slowQueryListener()({
+            query: `SELECT "id" FROM "Risk" WHERE "note" = 'Rent of Ivan''s flat' AND "title" = $1 ${'AND true '.repeat(200)}`,
+            params: '["Salary of the director","2026-12-26"]',
+            duration: 120,
+        });
 
         expect(loggerWarn).toHaveBeenCalledTimes(1);
-        const fields = loggerWarn.mock.calls[0][1] as {
-            query: string;
-            params: string;
-            durationMs: number;
-        };
+        const fields = loggerWarn.mock.calls[0][1] as Record<string, unknown>;
+        expect(fields).toEqual({ component: 'prisma', query: expect.any(String), paramsLength: 39, durationMs: 120 });
         expect(fields.query).toHaveLength(500);
-        expect(fields.params).toHaveLength(200);
-        expect(fields.durationMs).toBe(120);
+        expect(fields.query).toContain(`"note" = '?' AND "title" = $1`);
+        expect(JSON.stringify(loggerWarn.mock.calls)).not.toMatch(/Ivan|Rent|Salary|2026/);
     });
 });
 

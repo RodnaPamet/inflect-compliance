@@ -209,6 +209,7 @@ interface Agent {
         | 'UNRECOGNISED_SETTING'
         | 'DRIVER_NOT_IMPLEMENTED'
         | null;
+    monthlyTokens?: { budget: number | null; used: number; held: number };
 }
 
 function makeAgent(overrides: Partial<Agent> = {}): Agent {
@@ -238,7 +239,7 @@ function makeAgent(overrides: Partial<Agent> = {}): Agent {
     };
 }
 
-function renderTab(agent: Agent, canManageRegistry = true) {
+function renderTab(agent: Agent, canManageRegistry = true, canSetBudget?: boolean) {
     // One object per render call, so `mutate` keeps a stable identity across
     // re-renders and the refreshToken bridge effect does not re-fire.
     mockSWR.mockReturnValue({
@@ -252,6 +253,7 @@ function renderTab(agent: Agent, canManageRegistry = true) {
             tenantSlug="acme"
             agentId="agent-1"
             canManageRegistry={canManageRegistry}
+            canSetBudget={canSetBudget}
         />,
     );
 }
@@ -957,6 +959,16 @@ describe('the retire dialog previews the cascade, and a retired agent is not off
         renderTab(makeAgent({ status: 'RETIRED' }));
         expect(screen.queryByRole('button', { name: EN.activateAction })).not.toBeInTheDocument();
         expect(screen.queryByRole('button', { name: EN.retireAction })).not.toBeInTheDocument();
+    });
+
+    it('its own token budget is offered to whoever may set it, and of a RETIRED agent to nobody', () => {
+        const monthlyTokens = { budget: 400_000, used: 0, held: 0 };
+        for (const [status, may, offered] of [['ACTIVE', true, 1], ['SUSPENDED', true, 1], ['ACTIVE', undefined, 0], ['RETIRED', true, 0]] as const) {
+            const { unmount } = renderTab(makeAgent({ status, monthlyTokens }), true, may);
+            expect(screen.getByTestId('agent-tokens')).toBeInTheDocument();
+            expect(screen.queryAllByTestId('agent-token-budget-save')).toHaveLength(offered);
+            unmount();
+        }
     });
 
     it('the paired positive — a SUSPENDED agent is still offered Activate', () => {

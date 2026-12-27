@@ -1,0 +1,21 @@
+-- The knowledge store's first HNSW index goes (Islestone module 6.5b1): the one
+-- graph over the vectors of a module and of none together.
+--
+-- `20270224110000_knowledge_module_rows` built a graph for each kind beside it
+-- and kept this one for the build before that release, whose search names
+-- neither kind. Every container of that build is gone before this one ships, and
+-- the release between them names its kind in every search, so its searches are
+-- planned on the two others whether this one is here or not. Kept, it would
+-- take every vector a second time, about four milliseconds each, and hold a
+-- module's vectors beside everybody else's in memory.
+--
+-- A container of the build before that release, if one were still up, would
+-- compare a large workspace's vectors one by one: slower, and as right as before.
+--
+-- LOCKS. An index is dropped under ACCESS EXCLUSIVE on its table, so this waits
+-- for the searches and writes under way, and those that come meanwhile wait for
+-- it. The drop itself reads nothing and lasts milliseconds.
+--
+-- To go back: build it again with `20261205120000_knowledge_hnsw_ef_construction`'s
+-- statement, in one process, as `20270224110000_knowledge_module_rows` builds.
+DROP INDEX IF EXISTS "KnowledgeChunkEmbedding_hnsw_multilingual_e5_small_idx";

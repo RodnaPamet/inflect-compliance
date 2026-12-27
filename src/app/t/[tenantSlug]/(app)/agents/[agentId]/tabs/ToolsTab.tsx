@@ -433,7 +433,8 @@ export function ToolsTab({ agentId, refreshToken, onChanged, canGrantTools, canR
                     <FormField
                         label={t('agentDetail.tools.grantLabel')}
                         description={t('agentDetail.tools.grantHint')}
-                        className="min-w-0 flex-1"
+                        // Its own line on a phone, where the button beside it left the hint four words wide.
+                        className="w-full min-w-0 sm:w-auto sm:flex-1"
                     >
                         <Combobox
                             id="agent-tool-grant-input"

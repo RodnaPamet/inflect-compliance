@@ -231,6 +231,20 @@ export function haltNotice(outcome: LoopOutcome, bounds: LoopBounds): string | n
     }
 }
 
+/** The bound `haltNotice` names, in its sentence's unit; `null` where it names none. */
+export function haltLimit(outcome: LoopOutcome, bounds: LoopBounds): number | null {
+    switch (outcome) {
+        case 'halted-iterations':
+            return bounds.iterations;
+        case 'halted-tool-calls':
+            return bounds.toolCalls;
+        case 'halted-wall-clock':
+            return Math.round(bounds.wallClockMs / 1000);
+        default:
+            return null;
+    }
+}
+
 /**
  * Bound one tool result, and say whether it was cut.
  *

@@ -86,6 +86,7 @@ import {
     clientTemplateViewOf,
     REQUEST_TEMPLATE_CAP,
     TEMPLATE_SELECT,
+    templateFileName,
     type ClientRequestTemplateView,
 } from './evidence-request-templates';
 
@@ -143,6 +144,7 @@ const itemSelect = {
     createdAt: true,
     promotedAt: true,
     fileRecord: { select: { originalName: true, sizeBytes: true, mimeType: true, scanStatus: true } },
+    deletedFileName: true,
 } satisfies Prisma.AuditEvidenceRequestClientItemSelect;
 
 type ItemRow = Prisma.AuditEvidenceRequestClientItemGetPayload<{ select: typeof itemSelect }>;
@@ -174,6 +176,8 @@ export interface ClientRequestItemView {
      * (4Ul, decision 149); the file then shows by name only.
      */
     canDownload: boolean;
+    /** FILE only: deleted under the period the auditors keep client files for; its name stays. */
+    fileDeleted: boolean;
 }
 
 export interface ClientRequestListRow {
@@ -384,7 +388,7 @@ export async function getClientEvidenceRequest(ctx: RequestContext, requestId: s
             take: CLIENT_ITEM_CAP,
         });
         const templates = await db.auditEvidenceRequestTemplate.findMany({
-            where: { tenantId: ctx.tenantId, requestId },
+            where: { tenantId: ctx.tenantId, requestId, fileDeletedAt: null },
             select: TEMPLATE_SELECT,
             orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
             take: REQUEST_TEMPLATE_CAP,
@@ -438,9 +442,9 @@ export async function getClientEvidenceRequest(ctx: RequestContext, requestId: s
             kind: i.kind,
             title: i.title,
             url: i.kind === 'LINK' ? i.webAddress : null,
-            fileName: i.fileRecord?.originalName ?? null,
+            fileName: i.fileRecord?.originalName ?? i.deletedFileName,
             sizeBytes: i.fileRecord?.sizeBytes ?? null,
-            safety: i.kind === 'FILE' ? fileSafetyOf(i.fileRecord?.scanStatus) : null,
+            safety: i.fileRecord ? fileSafetyOf(i.fileRecord.scanStatus) : null,
             addedBy: { id: i.addedByUserId, name: names.get(i.addedByUserId) ?? null },
             addedByMe: i.addedByUserId === ctx.userId,
             createdAt: i.createdAt.toISOString(),
@@ -454,9 +458,10 @@ export async function getClientEvidenceRequest(ctx: RequestContext, requestId: s
                 viewer !== null &&
                 clientItemRemovalRefusal(viewer, facts, { addedByUserId: i.addedByUserId, promoted: i.promotedAt !== null }) === null,
             canDownload:
-                i.kind === 'FILE' &&
+                i.fileRecord !== null &&
                 viewer !== null &&
                 clientItemDownloadRefusal(viewer, facts, { addedByUserId: i.addedByUserId }) === null,
+            fileDeleted: i.kind === 'FILE' && i.fileRecord === null,
         });
         return {
             ...listRowOf(ctx, row, new Date(), await readFirmRequestFields(ctx.tenantId)),
@@ -551,7 +556,7 @@ export async function readClientRequestsForExport(
             take: CLIENT_EXPORT_DOCUMENT_CAP + 1,
         });
         const templates = await db.auditEvidenceRequestTemplate.findMany({
-            where: { tenantId: ctx.tenantId, requestId: { in: ids } },
+            where: { tenantId: ctx.tenantId, requestId: { in: ids }, fileDeletedAt: null },
             select: { ...TEMPLATE_SELECT, requestId: true },
             orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
             take: CLIENT_EXPORT_DOCUMENT_CAP + 1,
@@ -589,7 +594,7 @@ export async function readClientRequestsForExport(
                         kind: i.kind,
                         title: i.title,
                         url: i.kind === 'LINK' ? i.webAddress : null,
-                        fileName: i.fileRecord?.originalName ?? null,
+                        fileName: i.fileRecord?.originalName ?? i.deletedFileName,
                         sizeBytes: i.fileRecord?.sizeBytes ?? null,
                         addedBy: names.get(i.addedByUserId) ?? null,
                         createdAt: i.createdAt.toISOString(),
@@ -597,8 +602,8 @@ export async function readClientRequestsForExport(
                         accepted: i.promotedAt !== null,
                     })),
                 templates: (templatesOf.get(r.id) ?? []).map((t) => ({
-                        fileName: t.fileRecord.originalName,
-                        sizeBytes: t.fileRecord.sizeBytes,
+                        fileName: templateFileName(t),
+                        sizeBytes: t.fileRecord?.sizeBytes ?? 0,
                         createdAt: t.createdAt.toISOString(),
                     })),
             };

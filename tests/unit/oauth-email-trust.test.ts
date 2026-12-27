@@ -141,6 +141,10 @@ describe('claiming an account whose email nobody verified', () => {
                 `orgMembership.updateMany:${notJoined}`,
             ]),
         );
+        // The organization's row first, as a removal takes them (`org-membership-lock.ts`).
+        expect(state.ops.indexOf(`orgMembership.updateMany:${notJoined}`)).toBeLessThan(
+            state.ops.indexOf(`tenantMembership.updateMany:${notJoined}`),
+        );
         expect(db.$transaction).toHaveBeenCalledTimes(1);
         expect(recordUnverifiedAccountClaimed).toHaveBeenCalledWith(
             expect.objectContaining({ userId: 'u1', removedPassword: true, removedProviderLinks: 0 }),
