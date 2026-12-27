@@ -88,7 +88,8 @@ it; see [#2226](https://github.com/RodnaPamet/inflect-compliance/issues/2226).
 
 ## Who hears about a missed dump
 
-The dump's own timer reports to nobody. `inflect-db-backup-watch.timer` on the
+Nothing in this repository reported a missed dump until this watch; the job
+itself lives in `RodnaPamet/agri-saas`. `inflect-db-backup-watch.timer` on the
 VM (`deploy/backup-watch/`) reads the bucket every 15 minutes and reports every
 minute whether the newest dump with its roles file is less than 26 hours old.
 When it is not, the container-health policy e-mails the operator, naming the

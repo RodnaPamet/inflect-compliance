@@ -2,8 +2,8 @@
 #
 # TELL A PERSON WHEN LAST NIGHT'S DATABASE DUMP IS MISSING.
 #
-# The dump's own timer lives in another repository and reports to nobody, so a
-# failed dump was only seen by whoever next ran a restore drill. Every minute this
+# The dump job lives in another repository, and nothing in this one reported a
+# failed dump until somebody next ran a restore drill. Every minute this
 # posts one more `docker/container_health` series, `inflect-db-backup`: 1 when the
 # newest complete dump in the bucket is under 26 hours old, 0 otherwise. The
 # deployed container-health policy e-mails when that stays 0 for 5 minutes. It
