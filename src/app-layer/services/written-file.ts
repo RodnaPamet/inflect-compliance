@@ -17,6 +17,16 @@ export interface WrittenFile {
     readonly pathKey: string;
 }
 
+/** A file whose bytes are stored and hashed, and which no record names yet. */
+export interface StoredBytes {
+    readonly pathKey: string;
+    readonly originalName: string;
+    readonly mimeType: string;
+    readonly sizeBytes: number;
+    readonly sha256: string;
+    readonly storageProvider: string;
+}
+
 /**
  * Run the transaction that decides about bytes the caller has just stored, and
  * drop them when its work throws: nothing was committed, so no row names them.

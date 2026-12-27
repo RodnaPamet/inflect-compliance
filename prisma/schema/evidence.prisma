@@ -196,6 +196,69 @@ model FileRecord {
   @@schema("public")
 }
 
+/// One file being sent in pieces, from the first request to the record it
+/// becomes (`usecases/stored-uploads.ts`). The browser sends the pieces to the
+/// store itself; the `stored-upload-finish` job hashes the whole file and
+/// writes the records.
+///
+///   OPEN ──► RECEIVED ──► DONE | FAILED
+///     └────► CANCELLED | EXPIRED | FAILED
+///
+/// The trigger `stored_upload_one_way` holds the arrows and freezes what the
+/// person declared.
+model StoredUpload {
+  id               String    @id @default(cuid())
+  tenantId         String
+  /// NULL once the sender's account is erased; the row then stays only until
+  /// the store has let go of the bytes it names.
+  uploadedByUserId String?
+  /// What the file is for: a CHECK holds the list, `STORED_UPLOAD_PURPOSES` its twin.
+  uploadPurpose    String
+  /// The record the purpose names (the evidence replaced, the control, the
+  /// assessment), asked for again at every step; no foreign key, as it may go.
+  targetId         String?
+  /// What travels with the file (title, folder, links, …) as JSON. ENCRYPTED.
+  uploadDetails    String?
+  originalName     String
+  mimeType         String
+  /// Declared in bytes; the stored object must match. A Float, as `FileRecord.sizeBytes`.
+  sizeBytes        Float
+  /// The file's own modification time, so the same file is recognised on resume.
+  fileModifiedAt   DateTime?
+  /// Bytes in every piece but the last.
+  partSizeBytes    Int
+  partCount        Int
+  pathKey          String    @unique
+  storageProvider  String
+  /// The store's name for the unfinished object.
+  storeUploadRef   String?
+  status           String    @default("OPEN")
+  /// An OPEN upload ends when nothing was sent for 48 hours.
+  expiresAt        DateTime
+  /// The record it became: the Evidence row or the assessment's file row.
+  resultRecordId   String?
+  /// CREATED, REPLACED or DUPLICATE.
+  resultKind       String?
+  failureCode      String?
+  receivedAt       DateTime?
+  /// A finishing job holds the upload until then, and moves it on while it works.
+  finishingUntil   DateTime?
+  endedAt          DateTime?
+  /// Once the store holds nothing that belongs to this upload alone.
+  storeClearedAt   DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+  tenant           Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  uploadedBy       User?     @relation("StoredUploadUploader", fields: [uploadedByUserId], references: [id], onDelete: SetNull)
+
+  @@index([tenantId, uploadedByUserId, status])
+  @@index([tenantId, status])
+  /// The daily sweep: idle, left at finishing, and ended with bytes to remove.
+  @@index([status, expiresAt])
+  @@index([storeClearedAt, endedAt])
+  @@schema("public")
+}
+
 model EvidenceReview {
   // denorm-tenantId — Phase 2: tenantId is NOT NULL and the parent
   // relation is composite (evidenceId, tenantId) → Evidence(id,

@@ -92,6 +92,43 @@ export interface PrefixDeleteResult {
     failed: number;
 }
 
+// ─── An object sent in parts ───
+
+/** The object a caller is sending in parts, as `startParts` answered. */
+export interface PartsRef {
+    readonly pathKey: string;
+    /** The store's own name for the unfinished object. */
+    readonly ref: string;
+}
+
+/** One part: its number, from 1, and the exact bytes it carries. */
+export interface PartSpec {
+    readonly partNumber: number;
+    readonly sizeBytes: number;
+}
+
+/** How an object is cut: every part but the last carries `partSizeBytes`. */
+export interface PartLayout {
+    readonly partCount: number;
+    readonly partSizeBytes: number;
+}
+
+/** The store holds neither the parts nor the object they make. */
+export class PartsGoneError extends Error {
+    constructor() {
+        super('The store holds neither the parts of this object nor the object');
+        this.name = 'PartsGoneError';
+    }
+}
+
+/** A part whose body was not exactly the length it was declared with. Nothing of it is kept. */
+export class PartLengthError extends Error {
+    constructor() {
+        super('The part does not have its declared length');
+        this.name = 'PartLengthError';
+    }
+}
+
 // ─── Provider Interface ───
 
 export interface StorageProvider {
@@ -153,6 +190,40 @@ export interface StorageProvider {
      * Copy an object within the same storage backend.
      */
     copy(srcKey: string, destKey: string): Promise<void>;
+
+    // An object sent in parts by somebody else: the browser. Nothing is an
+    // object until `joinParts`, and every part but the last has one size.
+
+    /** Begin an object sent in parts. Answers the store's name for it. */
+    startParts(pathKey: string, opts: { mimeType: string }): Promise<string>;
+
+    /**
+     * An address one part is PUT to, signed for exactly its length (S3 only;
+     * the local provider throws, and `writePart` takes its parts).
+     */
+    signPart(object: PartsRef, part: PartSpec, expiresIn: number): Promise<string>;
+
+    /**
+     * Take one part (local only; S3 throws: its parts go to `signPart`'s
+     * address). The same part again replaces the one before. Any other length
+     * is a `PartLengthError`.
+     */
+    writePart(object: PartsRef, part: PartSpec, source: Readable): Promise<void>;
+
+    /** The parts the store holds, in order; `null` when it knows no such unfinished object. */
+    listParts(object: PartsRef): Promise<PartSpec[] | null>;
+
+    /**
+     * Make the object of its parts. Safe to repeat, after a success and after a
+     * crash half way. `PartsGoneError` when there is nothing to make it of.
+     */
+    joinParts(object: PartsRef, layout: PartLayout): Promise<void>;
+
+    /** Drop the parts of an unfinished object. No-op when there are none. */
+    dropParts(object: PartsRef): Promise<void>;
+
+    /** Free and total bytes of the disk the objects are on; `null` when the store is not a disk. */
+    diskSpace(): Promise<{ freeBytes: number; totalBytes: number } | null>;
 }
 
 // ─── Provider Type ───

@@ -600,6 +600,13 @@ executorRegistry.register('data-lifecycle', async (payload) => {
     // the tenant purge, which takes the rows that name them.
     const fileReleases = payload.dryRun ? null : await finishFileReleases({ tenantId: payload.tenantId });
 
+    // Uploads in pieces: idle ones ended, what ended ones left at the store
+    // removed, sealed ones whose job never ran asked for again. Before the
+    // tenant purge, which takes the rows that name them.
+    const storedUploads = payload.dryRun
+        ? null
+        : await (await import('../services/stored-upload-sweep')).sweepStoredUploads({ tenantId: payload.tenantId });
+
     // Step 5c (#4166) — what Inflect created in customers' Anthropic
     // workspaces. The OPEN clean-ups (a removed connection, a DSAR erasure)
     // are retried with the disabled connection's key until done, or ABANDONED
@@ -711,6 +718,7 @@ executorRegistry.register('data-lifecycle', async (payload) => {
             webhookRulesSealed,
             agentVisitPurge, clientFilePurge, retentionResults, tenantPurge, managedAgentsCleanup, codeSandboxes, workIqTokensExpired, workIqToolListsExpired,
             fileReleases,
+            storedUploads,
             heldKeyRotations,
         },
         // Reported last: a row that failed held back no other row and no later step.
@@ -3186,6 +3194,34 @@ executorRegistry.register('nis2-external-extract', async (payload) => {
                   noRetry: true,
               },
     );
+});
+
+// stored-upload-finish: one file received in pieces, turned into its record. On
+// demand, enqueued when the upload is sealed. A refusal is recorded on the
+// upload with its reason and is an ERROR no retry would change; a fault throws,
+// and the queue tries again. One whose turn has not come goes back to the queue.
+executorRegistry.register('stored-upload-finish', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { runStoredUploadFinishJob } = await import('./stored-upload-finish');
+    const forwarded: NamesEveryField<JobPayload<'stored-upload-finish'>> = {
+        tenantId: payload.tenantId,
+        uploadId: payload.uploadId,
+    };
+    const r = await runStoredUploadFinishJob(forwarded);
+    const result = makeResult(
+        'stored-upload-finish',
+        startedAt,
+        startMs,
+        1,
+        r.outcome === 'DONE' ? 1 : 0,
+        r.outcome === 'NOT_RECEIVED' || r.outcome === 'WAITING' ? 1 : 0,
+        { ...r, status: r.outcome },
+        r.outcome === 'FAILED'
+            ? { status: 'ERROR', errorMessage: `stored-upload-finish: ${r.failureCode}`, noRetry: true }
+            : undefined,
+    );
+    return r.waitMs === undefined ? result : { ...result, putBackMs: r.waitMs };
 });
 
 // nis2-external-unpack (#6294): one ZIP uploaded into an external NIS2

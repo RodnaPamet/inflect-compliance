@@ -152,6 +152,7 @@ jest.mock('@/app-layer/repositories/EvidenceRepository', () => ({
         create: jest.fn(async () => ({ id: 'ev-1', title: 'updated.pdf' })),
         createControlLinks: jest.fn(async () => undefined),
         addReview: jest.fn(async () => undefined),
+        lockForReview: jest.fn(async () => undefined),
     },
 }));
 

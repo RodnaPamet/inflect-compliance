@@ -39,7 +39,9 @@ import {
     buildErasureRecordDetails,
 } from '@/lib/audit/erasure-record';
 import type { ErasureRecordRow } from '@/lib/audit/erasure-record';
+import { failureCode } from '@/lib/errors/failure-code';
 import { ConflictError } from '@/lib/errors/types';
+import { logger } from '@/lib/observability/logger';
 import { readErasureWorkspaces } from './dsar-erasure-workspaces';
 import {
     ErasureRequestRefusedError,
@@ -347,7 +349,23 @@ export async function eraseUser(
     // one. Never failing the erasure, which has already happened: what is
     // left is an OPEN record the data-lifecycle job retries.
     await (options.afterCommit ?? deleteKeptManagedAgentsSessions)(erased.tenantIds);
+    // Files the subject was still sending. The delete left their rows without a
+    // sender, and those rows are all that names the bytes at the store. Only on
+    // the product's own client: an injected one is not where those rows are.
+    if (!options.db) await removeUnfinishedUploads();
     return erased.receipt;
+}
+
+/** Never throws: what the store does not let go of keeps its row, and the daily sweep tries again. */
+async function removeUnfinishedUploads(): Promise<void> {
+    try {
+        const { removeUploadsWithoutSender } = await import('@/app-layer/services/stored-upload-sweep');
+        await removeUploadsWithoutSender();
+    } catch (err) {
+        logger.warn('The unfinished uploads of an erased person wait for the daily sweep', {
+            component: 'dsar-erasure', code: failureCode(err),
+        });
+    }
 }
 
 /**

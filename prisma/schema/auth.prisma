@@ -191,6 +191,7 @@ model Tenant {
   controlTestSteps                     ControlTestStep[]
   evidence                             Evidence[]
   fileRecords                          FileRecord[]
+  storedUploads                        StoredUpload[]
   findings                             Finding[]
   incidents                            Incident[]
   incidentNotifications                IncidentNotification[]
@@ -1761,6 +1762,7 @@ model User {
   reviewedBias                  BusinessImpactAnalysis[]        @relation("BiaReviewer")
   vendorDocExtractionsCreated   VendorDocExtraction[]           @relation("VendorDocExtractionCreator")
   uploadedFiles                 FileRecord[]                    @relation("FileUploader")
+  storedUploads                 StoredUpload[]                  @relation("StoredUploadUploader")
   notifications                 Notification[]
   ownedPolicies                 Policy[]                        @relation("PolicyOwner")
   policyAcknowledgements        PolicyAcknowledgement[]

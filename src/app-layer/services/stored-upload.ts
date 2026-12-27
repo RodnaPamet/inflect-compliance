@@ -18,7 +18,7 @@ import { Readable } from 'node:stream';
 import type { RequestContext } from '../types';
 import { FileRepository } from '../repositories/FileRepository';
 import { refuseIfHashKnownInfected } from '../usecases/evidence';
-import { runWithWrittenFile } from './written-file';
+import { runWithWrittenFile, type StoredBytes } from './written-file';
 import type { PrismaTx } from '@/lib/db-context';
 import {
     buildTenantObjectKey,
@@ -31,7 +31,7 @@ import { normaliseUploadType } from '@/lib/upload/upload-type';
 import { badRequest } from '@/lib/errors/types';
 import { env } from '@/env';
 
-export interface StoredUpload {
+export interface RecordedUpload {
     readonly fileRecordId: string;
     /** True when a STORED record of the same bytes already existed and was reused. */
     readonly deduplicated: boolean;
@@ -78,29 +78,33 @@ export async function storeUpload(
     file: File,
     /** MIME types this caller accepts, a subset of the deployment's allowlist. */
     accept?: ReadonlySet<string>,
-): Promise<StoredUpload> {
+): Promise<RecordedUpload> {
     const { pathKey, originalName, mimeType, written, storage } = await checkAndWrite(ctx, file, accept);
 
-    return runWithWrittenFile(ctx, { storage, pathKey }, async (db) => {
-        const existing = await FileRepository.findBySha256(db, ctx.tenantId, written.sha256);
-        if (existing && existing.status === 'STORED') {
-            // Same bytes already stored: reuse the record and drop this copy.
-            try { await storage.delete(pathKey); } catch { /* best-effort orphan cleanup, as in uploadEvidenceFile */ }
-            return { fileRecordId: existing.id, deduplicated: true, sizeBytes: written.sizeBytes };
-        }
-        const record = await FileRepository.createPending(db, ctx, {
-            pathKey,
-            originalName,
-            mimeType,
-            sizeBytes: written.sizeBytes,
-            sha256: written.sha256,
-            storageProvider: storage.name,
-            bucket: env.S3_BUCKET || null,
-            domain: 'evidence',
-        });
-        await FileRepository.markStored(db, ctx, record.id);
-        return { fileRecordId: record.id, deduplicated: false, sizeBytes: written.sizeBytes };
-    });
+    const recorded = await runWithWrittenFile(ctx, { storage, pathKey }, (db) => recordStoredFileInTx(
+        db,
+        ctx,
+        { pathKey, originalName, mimeType, sizeBytes: written.sizeBytes, sha256: written.sha256, storageProvider: storage.name },
+    ));
+    if (recorded.deduplicated) {
+        try { await storage.delete(pathKey); } catch { /* best-effort orphan cleanup, as in uploadEvidenceFile */ }
+    }
+    return recorded;
+}
+
+/**
+ * Name stored bytes in a `FileRecord`, in the caller's transaction: the one
+ * that already holds the same bytes (`deduplicated`, and the caller then drops
+ * the copy after the commit), or a new one. The caller has refused a hash found
+ * infected.
+ */
+export async function recordStoredFileInTx(db: PrismaTx, ctx: RequestContext, stored: StoredBytes): Promise<RecordedUpload> {
+    const { sizeBytes, sha256 } = stored;
+    const existing = await FileRepository.findBySha256(db, ctx.tenantId, sha256);
+    if (existing && existing.status === 'STORED') return { fileRecordId: existing.id, deduplicated: true, sizeBytes };
+    const record = await FileRepository.createPending(db, ctx, { ...stored, bucket: env.S3_BUCKET || null, domain: 'evidence' });
+    await FileRepository.markStored(db, ctx, record.id);
+    return { fileRecordId: record.id, deduplicated: false, sizeBytes };
 }
 
 /**
@@ -117,7 +121,7 @@ export async function storeUploadAlone(
     ctx: RequestContext,
     file: File,
     accept?: ReadonlySet<string>,
-): Promise<{ write: UploadWrite; create: (db: PrismaTx) => Promise<StoredUpload> }> {
+): Promise<{ write: UploadWrite; create: (db: PrismaTx) => Promise<RecordedUpload> }> {
     const write = await checkAndWrite(ctx, file, accept);
     return {
         write,

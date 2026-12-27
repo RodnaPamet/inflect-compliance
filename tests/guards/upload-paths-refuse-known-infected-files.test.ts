@@ -7,7 +7,9 @@
  * file condemned before that is all that keeps the same bytes out. What a path
  * does with such a file is proved in `evidence-infected-hash-dedup`,
  * `evidence-replace-infected-hash` and `erp-supplier-bills`; this reads the
- * list of paths from the code, so a new one that does not ask fails by name.
+ * list of paths from the code, so a new one that does not ask fails by name. A
+ * recorder named `…InTx` is handed bytes already stored, so the asking is its
+ * callers', and every caller is held to it.
  *
  * A file recorded with `fileRecord.create` directly is one Inflect wrote
  * itself, except a supplier bill, which is a person's file and asks for itself.
@@ -44,10 +46,10 @@ function topLevel(rel: string, text: string): Map<string, string> {
 }
 
 /** `file#function` of each recorder that asks neither itself nor through a function of its own module. */
-function recordersThatDoNotAsk(rel: string, text: string): { recorders: string[]; silent: string[] } {
+function recordersThatDoNotAsk(rel: string, text: string, records = RECORDS): { recorders: string[]; silent: string[] } {
     const parts = topLevel(rel, text);
     const askers = [...parts].filter(([, body]) => ASKS.test(body)).map(([name]) => name);
-    const recorders = [...parts].filter(([, body]) => RECORDS.test(body));
+    const recorders = [...parts].filter(([name, body]) => records.test(body.replace(new RegExp(`function ${name}\\(`), '')));
     const silent = recorders.filter(
         ([, body]) => !ASKS.test(body) && !askers.some((name) => new RegExp(`\\b${name}\\(`).test(body)),
     );
@@ -55,11 +57,20 @@ function recordersThatDoNotAsk(rel: string, text: string): { recorders: string[]
     return { recorders: named(recorders), silent: named(silent) };
 }
 
+/** Recorders handed stored bytes inside their caller's transaction. */
+const HANDED_ON = /#\w+InTx$/;
+
 /** Recorders of a person's file that do not ask, and why that lets nothing in. */
 const DOES_NOT_ASK: Readonly<Record<string, string>> = {
     'src/app/api/t/[tenantSlug]/evidence/imports/route.ts#POST':
         'the staged ZIP of an import: no evidence record holds it, so nobody can download it, and each file in it goes through uploadEvidenceFile, which asks',
 };
+
+/** What an upload in pieces may be for: these hand the bytes on, and the finishing job asks first (its own case below). */
+const ASKED_BY_THE_FINISHING_JOB = [
+    'src/app-layer/services/stored-upload-purposes.ts#UPLOAD_PURPOSES',
+    'src/app-layer/services/stored-upload-purposes.ts#evidencePurpose',
+];
 
 /** Files Inflect writes itself, but for the supplier bill, which asks below. */
 const RECORDED_DIRECTLY = [
@@ -82,11 +93,36 @@ describe('a path that takes a file refuses a known infected hash', () => {
         // The evidence usecase's two paths are found, so the scan is not empty.
         expect(scanned.flatMap((s) => s.recorders)).toEqual(
             expect.arrayContaining([
-                'src/app-layer/usecases/evidence.ts#uploadEvidenceFile',
-                'src/app-layer/usecases/evidence.ts#replaceEvidenceFile',
+                'src/app-layer/usecases/evidence.ts#recordEvidenceFileInTx',
+                'src/app-layer/usecases/evidence.ts#recordEvidenceReplacementInTx',
             ]),
         );
-        expect(scanned.flatMap((s) => s.silent).sort()).toEqual(Object.keys(DOES_NOT_ASK).sort());
+        expect(scanned.flatMap((s) => s.silent).filter((name) => !HANDED_ON.test(name)).sort()).toEqual(Object.keys(DOES_NOT_ASK).sort());
+    });
+
+    it('every caller of a recorder that is handed stored bytes asks', () => {
+        const names = scanned.flatMap((s) => s.silent).filter((name) => HANDED_ON.test(name)).map((name) => name.split('#')[1]);
+        expect(names.length).toBeGreaterThan(0);
+        const calls = new RegExp(`\\b(?:${names.join('|')})\\(`);
+        const callers = SOURCES.map((rel) => ({ rel, text: read(rel) })).filter(({ text }) => calls.test(text)).map(({ rel, text }) => recordersThatDoNotAsk(rel, text, calls));
+        expect(callers.flatMap((c) => c.recorders)).toEqual(expect.arrayContaining([
+            'src/app-layer/usecases/evidence.ts#uploadEvidenceFile',
+            'src/app-layer/usecases/evidence.ts#replaceEvidenceFile',
+            'src/app-layer/services/stored-upload.ts#storeUpload',
+        ]));
+        expect(callers.flatMap((c) => c.silent).sort()).toEqual(ASKED_BY_THE_FINISHING_JOB);
+    });
+
+    it('the finishing job asks before it records, and nothing else records for a purpose', () => {
+        const uses = SOURCES.filter((rel) => /\bUPLOAD_PURPOSES\b/.test(read(rel))).sort();
+        expect(uses).toEqual([
+            'src/app-layer/services/stored-upload-finish.ts',
+            'src/app-layer/services/stored-upload-purposes.ts',
+            'src/app-layer/usecases/stored-uploads.ts',
+        ]);
+        expect(read('src/app-layer/usecases/stored-uploads.ts')).not.toMatch(/\.record\(/);
+        const body = functionBodyOf(read('src/app-layer/services/stored-upload-finish.ts'), 'recordUpload');
+        expect(ASKS.test(body.slice(0, body.indexOf('rules.record(')))).toBe(true);
     });
 
     it('a new path in a file that already has one that asks is still found', () => {

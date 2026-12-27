@@ -929,7 +929,8 @@ import {
 import type { StorageDomain } from '@/lib/storage';
 import { normaliseUploadType } from '@/lib/upload/upload-type';
 import { isDownloadAllowed, getBlockedReason } from '@/lib/storage/av-scan';
-import { runWithWrittenFile } from '../services/written-file';
+import { afterEvidenceFileRecorded, afterEvidenceFileReplaced } from '../services/evidence-file-recorded';
+import { runWithWrittenFile, type StoredBytes } from '../services/written-file';
 import { agentCampaignFilesWithheldFrom, assertMayReadAgentCampaignFile } from '../services/agent-campaign-evidence-access';
 import { SIGNED_DOWNLOAD_URL_TTL_SECONDS } from '@/lib/storage/signed-url-policy';
 import { Readable } from 'stream';
@@ -963,7 +964,7 @@ import { stockNotificationText, stockNotificationTitle } from '@/lib/notificatio
  */
 export async function refuseIfHashKnownInfected(
     ctx: RequestContext,
-    storage: ReturnType<typeof getStorageProvider>,
+    storage: Pick<ReturnType<typeof getStorageProvider>, 'delete'>,
     written: { sha256: string; sizeBytes: number },
     arrival: {
         pathKey: string;
@@ -971,8 +972,10 @@ export async function refuseIfHashKnownInfected(
         /** How these bytes turned up, for the audit detail line only. */
         via: 're-upload' | 'replacement';
     },
+    /** The caller removes the bytes itself, and may come back to ask again: a finishing job. */
+    { keepBytes = false }: { keepBytes?: boolean } = {},
 ): Promise<void> {
-    const known = await runWithWrittenFile(ctx, { storage, pathKey: arrival.pathKey }, async (db) => {
+    const lookUp = async (db: PrismaTx) => {
         const row = await FileRepository.findBySha256(db, ctx.tenantId, written.sha256);
         if (row?.scanStatus !== 'INFECTED') return null;
 
@@ -994,57 +997,102 @@ export async function refuseIfHashKnownInfected(
             },
         });
         return row;
-    });
+    };
+    const known = keepBytes
+        ? await runInTenantContext(ctx, lookUp)
+        : await runWithWrittenFile(ctx, { storage, pathKey: arrival.pathKey }, lookUp);
     if (!known) return;
 
     // The bytes are in the bucket already — drop that copy rather than leave
     // known malware behind. Best-effort, as on the dedup path: a failed delete
     // leaks one orphan for the GC sweep and must not change the refusal the
     // caller sees.
-    try { await storage.delete(arrival.pathKey); } catch { /* best-effort orphan cleanup — see reason above */ }
+    if (!keepBytes) try { await storage.delete(arrival.pathKey); } catch { /* best-effort orphan cleanup — see reason above */ }
     throw badRequest('FILE_INFECTED', 'This file was found to contain malware before, so it is not accepted.');
 }
 
-/**
- * Upload a file and create an Evidence record of type FILE in one flow.
- * Streams to disk + computes SHA-256 + creates FileRecord + Evidence.
- * Supports SHA-256 dedup: reuses existing FileRecord if same hash+tenant.
- */
-export async function uploadEvidenceFile(
-    ctx: RequestContext,
-    file: File,
-    metadata: {
-        title?: string;
-        controlId?: string | null;
-        /** EP-3 — many-to-many control association (one Evidence + N links). */
-        controlIds?: string[] | null;
-        /** Source task — set when uploaded from a task's Evidence tab. */
-        taskId?: string | null;
-        /** Source risk / asset — set when uploaded from that entity's Evidence tab. */
-        riskId?: string | null;
-        assetId?: string | null;
-        category?: string | null;
-        /** #5018 — what the evidence shows. Sanitised and null-coerced before `create`. */
-        description?: string | null;
-        /** B8 follow-up — folder applied to the newly-created
-         *  evidence row. Sanitised, trimmed + null-coerced before `create`. */
-        folder?: string | null;
-        owner?: string | null;         // Legacy free-text
-        ownerUserId?: string | null;   // Real user FK (preferred)
-        reviewCycle?: string | null;
-        nextReviewDate?: string | null;
-        domain?: StorageDomain;
-    },
-) {
-    assertCanUploadEvidence(ctx);
+/** What an upload says about the evidence it becomes, as the person wrote it. */
+export interface EvidenceUploadMetadata {
+    title?: string;
+    controlId?: string | null;
+    /** EP-3 — many-to-many control association (one Evidence + N links). */
+    controlIds?: string[] | null;
+    /** Source task — set when uploaded from a task's Evidence tab. */
+    taskId?: string | null;
+    /** Source risk / asset — set when uploaded from that entity's Evidence tab. */
+    riskId?: string | null;
+    assetId?: string | null;
+    category?: string | null;
+    /** #5018 — what the evidence shows. Sanitised and null-coerced before `create`. */
+    description?: string | null;
+    /** B8 follow-up — folder applied to the newly-created
+     *  evidence row. Sanitised, trimmed + null-coerced before `create`. */
+    folder?: string | null;
+    owner?: string | null;         // Legacy free-text
+    ownerUserId?: string | null;   // Real user FK (preferred)
+    reviewCycle?: string | null;
+    nextReviewDate?: string | null;
+    domain?: StorageDomain;
+}
 
-    // EP-3 — normalise the control association (many-to-many + legacy single).
-    const requestedControlIds = normalizeControlIds(metadata.controlIds, metadata.controlId);
-    // An upload with a control adds a link, which takes the control side's rule
-    // as well (#4326). Asked before the bytes are stored.
-    if (requestedControlIds.length > 0) {
-        await assertMayChangeEvidenceControlLinks(ctx, UPLOAD_SURFACE);
+/**
+ * Who may upload evidence, asked before the bytes are taken. An upload with a
+ * control adds a link, which takes the control side's rule as well (#4326).
+ */
+export async function assertMayUploadEvidence(
+    ctx: RequestContext,
+    metadata: Pick<EvidenceUploadMetadata, 'controlId' | 'controlIds'>,
+    surface: { method: string; path: string } = UPLOAD_SURFACE,
+): Promise<void> {
+    assertCanUploadEvidence(ctx);
+    if (normalizeControlIds(metadata.controlIds, metadata.controlId).length > 0) {
+        await assertMayChangeEvidenceControlLinks(ctx, surface);
     }
+}
+
+/** Every record an upload names belongs to this workspace and takes evidence. */
+export async function assertEvidenceUploadTargets(db: PrismaTx, ctx: RequestContext, metadata: EvidenceUploadMetadata): Promise<void> {
+    const controlIds = normalizeControlIds(metadata.controlIds, metadata.controlId);
+    const { taskId, riskId, assetId } = metadata;
+
+    if (controlIds.length > 0) {
+        const existing = await EvidenceRepository.filterExistingControlIds(db, ctx, controlIds);
+        if (controlIds.some((id) => !existing.has(id))) {
+            throw badRequest('INVALID_CONTROL', 'Control not found or belongs to a different tenant');
+        }
+    }
+    if (taskId) {
+        const task = await db.task.findFirst({
+            where: { id: taskId, tenantId: ctx.tenantId },
+            select: { id: true, sourceModule: true },
+        });
+        if (!task) throw badRequest('INVALID_TASK', 'Task not found or belongs to a different tenant');
+        refuseModuleTaskWrite([task]);
+    }
+    if (riskId) {
+        const risk = await db.risk.findFirst({
+            where: { id: riskId, tenantId: ctx.tenantId },
+            select: { id: true },
+        });
+        if (!risk) throw badRequest('INVALID_RISK', 'Risk not found or belongs to a different tenant');
+    }
+    if (assetId) {
+        const asset = await db.asset.findFirst({
+            where: { id: assetId, tenantId: ctx.tenantId },
+            select: { id: true },
+        });
+        if (!asset) throw badRequest('INVALID_ASSET', 'Asset not found or belongs to a different tenant');
+    }
+    await assertOwnerIsActiveMember(db, ctx, metadata.ownerUserId);
+}
+
+/**
+ * Upload a file and create an Evidence record of type FILE in one flow: take
+ * the bytes, then record them (`recordEvidenceFileInTx`). A file sent in pieces
+ * takes its bytes another way and is recorded by the same function.
+ */
+export async function uploadEvidenceFile(ctx: RequestContext, file: File, metadata: EvidenceUploadMetadata) {
+    await assertMayUploadEvidence(ctx, metadata);
 
     // Validate before writing
     const mimeType = normaliseUploadType(file.type) || 'application/octet-stream';
@@ -1058,16 +1106,6 @@ export async function uploadEvidenceFile(
     const storage = getStorageProvider();
     const originalName = file.name || 'unnamed';
     const domain = metadata.domain || 'evidence';
-
-    // An upload's title is optional: the file name stands in for an absent
-    // one, and so for one that was nothing but markup. The file name is the
-    // caller's text too (and a ZIP entry's or SharePoint item's on the import
-    // paths, which arrive here), so it is sanitised on its way into the title.
-    const nonBlank = (s: string) => (s.trim() ? s : null);
-    const title =
-        nonBlank(sanitizePlainText(metadata.title))
-        ?? nonBlank(sanitizePlainText(originalName))
-        ?? 'unnamed';
 
     const pathKey = buildTenantObjectKey(ctx.tenantId, domain, originalName);
 
@@ -1090,175 +1128,154 @@ export async function uploadEvidenceFile(
     );
 
     // Create FileRecord + Evidence in a transaction
-    const result = await runWithWrittenFile(ctx, { storage, pathKey }, async (db) => {
-        const taskId = metadata.taskId || null;
-        const riskId = metadata.riskId || null;
-        const assetId = metadata.assetId || null;
-
-        // Validate every control belongs to the same tenant
-        if (requestedControlIds.length > 0) {
-            const existing = await EvidenceRepository.filterExistingControlIds(db, ctx, requestedControlIds);
-            const missing = requestedControlIds.filter((id) => !existing.has(id));
-            if (missing.length > 0) {
-                throw badRequest('INVALID_CONTROL', 'Control not found or belongs to a different tenant');
-            }
-        }
-
-        // Validate task belongs to the same tenant
-        if (taskId) {
-            const task = await db.task.findFirst({
-                where: { id: taskId, tenantId: ctx.tenantId },
-                select: { id: true, sourceModule: true },
-            });
-            if (!task) throw badRequest('INVALID_TASK', 'Task not found or belongs to a different tenant');
-            refuseModuleTaskWrite([task]);
-        }
-
-        // Validate risk belongs to the same tenant
-        if (riskId) {
-            const risk = await db.risk.findFirst({
-                where: { id: riskId, tenantId: ctx.tenantId },
-                select: { id: true },
-            });
-            if (!risk) throw badRequest('INVALID_RISK', 'Risk not found or belongs to a different tenant');
-        }
-
-        // Validate asset belongs to the same tenant
-        if (assetId) {
-            const asset = await db.asset.findFirst({
-                where: { id: assetId, tenantId: ctx.tenantId },
-                select: { id: true },
-            });
-            if (!asset) throw badRequest('INVALID_ASSET', 'Asset not found or belongs to a different tenant');
-        }
-
-        // ─── SHA-256 Dedup ───
-        const existingFile = await FileRepository.findBySha256(db, ctx.tenantId, writeResult.sha256);
-        let fileRecordId: string;
-        let deduplicated = false;
-
-        if (existingFile && existingFile.status === 'STORED') {
-            // Reuse existing FileRecord — delete the new file
-            fileRecordId = existingFile.id;
-            deduplicated = true;
-            // Best-effort cleanup: on a SHA-256 dedup hit the just-written
-            // temp object is redundant (the canonical FileRecord already
-            // holds identical bytes). A failed delete only leaks one orphan
-            // object — it must NOT fail the dedup path, and there is no
-            // user-visible failure to surface. The retention/GC sweep
-            // reclaims orphans, so swallowing here is intentional.
-            try { await storage.delete(pathKey); } catch { /* best-effort orphan cleanup — see reason above */ }
-        } else {
-            // Create new FileRecord with cloud storage metadata
-            const fileRecord = await FileRepository.createPending(db, ctx, {
-                pathKey,
-                originalName,
-                mimeType,
-                sizeBytes: writeResult.sizeBytes,
-                sha256: writeResult.sha256,
-                storageProvider: storage.name,
-                bucket: env.S3_BUCKET || null,
-                domain,
-            });
-            await FileRepository.markStored(db, ctx, fileRecord.id);
-            fileRecordId = fileRecord.id;
-        }
-
-        await assertOwnerIsActiveMember(db, ctx, metadata.ownerUserId);
-
-        // Create Evidence linked to FileRecord
-        const evidence = await EvidenceRepository.create(db, ctx, {
-            type: 'FILE' as EvidenceType,
-            title,
-            // The storage pathKey derived above — never caller text, so it is
-            // not sanitised (rewriting it would detach the row from its file).
-            content: pathKey,
-            fileName: originalName,
-            fileSize: writeResult.sizeBytes,
-            fileRecordId,
-            taskId,
-            riskId,
-            assetId,
-            category: sanitizePlainText(metadata.category) || undefined,
-            description: sanitizeDescription(metadata.description) ?? null,
-            // B8 follow-up — same sanitise + null-coercion as the TEXT path.
-            folder: sanitizeFolder(metadata.folder) ?? null,
-            owner: sanitizePlainText(metadata.owner) || undefined,
-            ownerUserId: metadata.ownerUserId || null,
-            reviewCycle: (metadata.reviewCycle || null) as ReviewCadence | null,
-            nextReviewDate: metadata.nextReviewDate ? new Date(metadata.nextReviewDate) : null,
-            status: 'DRAFT',
-        });
-
-        // EP-3 — ONE Evidence + N join rows (no per-control clone, no
-        // ControlEvidenceLink bridge for Evidence entities).
-        await EvidenceRepository.createControlLinks(db, ctx, evidence.id, requestedControlIds);
-
-        // An upload started from a risk / asset creates the join row too —
-        // the singular FK above is provenance ("uploaded from"), the join
-        // is the association the tab reads. Without this an uploaded file
-        // would not appear on the very risk it was uploaded from.
-        if (riskId) {
-            await db.evidenceRiskLink.create({
-                data: { tenantId: ctx.tenantId, evidenceId: evidence.id, riskId, createdByUserId: ctx.userId },
-            });
-        }
-        if (assetId) {
-            await db.evidenceAssetLink.create({
-                data: { tenantId: ctx.tenantId, evidenceId: evidence.id, assetId, createdByUserId: ctx.userId },
-            });
-        }
-
-        const eventAction = deduplicated ? 'FILE_DEDUP_REUSED' : 'EVIDENCE_FILE_UPLOADED';
-        await logEvent(db, ctx, {
-            action: eventAction,
-            entityType: 'Evidence',
-            entityId: evidence.id,
-            details: `File uploaded: ${originalName}`,
-            detailsJson: {
-                category: 'entity_lifecycle',
-                entityName: 'Evidence',
-                operation: 'created',
-                after: {
-                    fileRecordId,
-                    originalName,
-                    mimeType,
-                    sizeBytes: writeResult.sizeBytes,
-                    sha256: writeResult.sha256,
-                    deduplicated,
-                    storageProvider: storage.name,
-                },
-                summary: `File uploaded: ${originalName}`,
-            },
-        });
-
-        return {
-            ...evidence,
-            controlIds: requestedControlIds,
-            fileRecord: {
-                id: fileRecordId,
-                originalName,
-                mimeType,
-                sizeBytes: writeResult.sizeBytes,
-                sha256: writeResult.sha256,
-                status: 'STORED',
-                deduplicated,
-                storageProvider: storage.name,
-            },
-        };
-    });
-    // List-cache invalidation — same pair as createEvidence(): a new
-    // Evidence row should appear in the evidence list immediately,
-    // and if linked to a control the control's evidence-count is now
-    // stale too. Without these bumps the list cache returns the
-    // pre-upload view for up to 60s (TTL), and the e2e
-    // upload-then-verify flow times out waiting for the new row.
-    await bumpEntityCacheVersion(ctx, 'evidence');
-    if (requestedControlIds.length > 0) await bumpEntityCacheVersion(ctx, 'control');
-    // Into the knowledge index, in the parser's nightly window (document
-    // parsing Phase 2.1).
-    await enqueueKnowledgeIndexForFiles(ctx, [result.fileRecord.id], 'parser-window');
+    const result = await runWithWrittenFile(ctx, { storage, pathKey }, (db) => recordEvidenceFileInTx(
+        db,
+        ctx,
+        { pathKey, originalName, mimeType, sizeBytes: writeResult.sizeBytes, sha256: writeResult.sha256, storageProvider: storage.name },
+        metadata,
+    ));
+    if (result.fileRecord.deduplicated) {
+        // Best-effort: the FileRecord reused already holds these bytes, so a
+        // failed delete leaks one orphan and must not fail the upload.
+        try { await storage.delete(pathKey); } catch { /* best-effort orphan cleanup — see reason above */ }
+    }
+    await afterEvidenceFileRecorded(ctx, result.fileRecord.id, result.controlIds.length > 0);
     return result;
+}
+
+/**
+ * Record stored bytes as evidence: the FileRecord (or the one that already
+ * holds the same bytes, `deduplicated`), the Evidence row, its links and the
+ * audit row, in the caller's transaction. Asks nothing about who may: the
+ * caller has asked (`assertMayUploadEvidence`) and has refused a hash found
+ * infected (`refuseIfHashKnownInfected`).
+ */
+export async function recordEvidenceFileInTx(db: PrismaTx, ctx: RequestContext, stored: StoredBytes, metadata: EvidenceUploadMetadata) {
+    const { pathKey, originalName, mimeType } = stored;
+    const domain = metadata.domain || 'evidence';
+    const requestedControlIds = normalizeControlIds(metadata.controlIds, metadata.controlId);
+    const taskId = metadata.taskId || null;
+    const riskId = metadata.riskId || null;
+    const assetId = metadata.assetId || null;
+
+    // An upload's title is optional: the file name stands in for an absent
+    // one, and so for one that was nothing but markup. The file name is the
+    // caller's text too (and a ZIP entry's or SharePoint item's on the import
+    // paths, which arrive here), so it is sanitised on its way into the title.
+    const nonBlank = (s: string) => (s.trim() ? s : null);
+    const title =
+        nonBlank(sanitizePlainText(metadata.title))
+        ?? nonBlank(sanitizePlainText(originalName))
+        ?? 'unnamed';
+
+    await assertEvidenceUploadTargets(db, ctx, metadata);
+
+    // ─── SHA-256 Dedup ───
+    const existingFile = await FileRepository.findBySha256(db, ctx.tenantId, stored.sha256);
+    let fileRecordId: string;
+    let deduplicated = false;
+
+    if (existingFile && existingFile.status === 'STORED') {
+        // The bytes just stored are redundant: the caller drops them once
+        // this has committed.
+        fileRecordId = existingFile.id;
+        deduplicated = true;
+    } else {
+        // Create new FileRecord with cloud storage metadata
+        const fileRecord = await FileRepository.createPending(db, ctx, {
+            pathKey,
+            originalName,
+            mimeType,
+            sizeBytes: stored.sizeBytes,
+            sha256: stored.sha256,
+            storageProvider: stored.storageProvider,
+            bucket: env.S3_BUCKET || null,
+            domain,
+        });
+        await FileRepository.markStored(db, ctx, fileRecord.id);
+        fileRecordId = fileRecord.id;
+    }
+
+    // Create Evidence linked to FileRecord
+    const evidence = await EvidenceRepository.create(db, ctx, {
+        type: 'FILE' as EvidenceType,
+        title,
+        // The storage pathKey derived above — never caller text, so it is
+        // not sanitised (rewriting it would detach the row from its file).
+        content: pathKey,
+        fileName: originalName,
+        fileSize: stored.sizeBytes,
+        fileRecordId,
+        taskId,
+        riskId,
+        assetId,
+        category: sanitizePlainText(metadata.category) || undefined,
+        description: sanitizeDescription(metadata.description) ?? null,
+        // B8 follow-up — same sanitise + null-coercion as the TEXT path.
+        folder: sanitizeFolder(metadata.folder) ?? null,
+        owner: sanitizePlainText(metadata.owner) || undefined,
+        ownerUserId: metadata.ownerUserId || null,
+        reviewCycle: (metadata.reviewCycle || null) as ReviewCadence | null,
+        nextReviewDate: metadata.nextReviewDate ? new Date(metadata.nextReviewDate) : null,
+        status: 'DRAFT',
+    });
+
+    // EP-3 — ONE Evidence + N join rows (no per-control clone, no
+    // ControlEvidenceLink bridge for Evidence entities).
+    await EvidenceRepository.createControlLinks(db, ctx, evidence.id, requestedControlIds);
+
+    // An upload started from a risk / asset creates the join row too —
+    // the singular FK above is provenance ("uploaded from"), the join
+    // is the association the tab reads. Without this an uploaded file
+    // would not appear on the very risk it was uploaded from.
+    if (riskId) {
+        await db.evidenceRiskLink.create({
+            data: { tenantId: ctx.tenantId, evidenceId: evidence.id, riskId, createdByUserId: ctx.userId },
+        });
+    }
+    if (assetId) {
+        await db.evidenceAssetLink.create({
+            data: { tenantId: ctx.tenantId, evidenceId: evidence.id, assetId, createdByUserId: ctx.userId },
+        });
+    }
+
+    const eventAction = deduplicated ? 'FILE_DEDUP_REUSED' : 'EVIDENCE_FILE_UPLOADED';
+    await logEvent(db, ctx, {
+        action: eventAction,
+        entityType: 'Evidence',
+        entityId: evidence.id,
+        details: `File uploaded: ${originalName}`,
+        detailsJson: {
+            category: 'entity_lifecycle',
+            entityName: 'Evidence',
+            operation: 'created',
+            after: {
+                fileRecordId,
+                originalName,
+                mimeType,
+                sizeBytes: stored.sizeBytes,
+                sha256: stored.sha256,
+                deduplicated,
+                storageProvider: stored.storageProvider,
+            },
+            summary: `File uploaded: ${originalName}`,
+        },
+    });
+
+    return {
+        ...evidence,
+        controlIds: requestedControlIds,
+        fileRecord: {
+            id: fileRecordId,
+            originalName,
+            mimeType,
+            sizeBytes: stored.sizeBytes,
+            sha256: stored.sha256,
+            status: 'STORED',
+            deduplicated,
+            storageProvider: stored.storageProvider,
+        },
+    };
 }
 
 /**
@@ -1381,15 +1398,7 @@ export async function replaceEvidenceFile(ctx: RequestContext, evidenceId: strin
     }
 
     // Validate the evidence exists + is FILE-type BEFORE touching storage.
-    const target = await runInTenantContext(ctx, async (db) => {
-        const ev = await db.evidence.findFirst({
-            where: { id: evidenceId, tenantId: ctx.tenantId, deletedAt: null },
-            select: { id: true, type: true, fileRecordId: true, fileVersion: true, title: true },
-        });
-        if (!ev) throw notFound('Evidence not found');
-        if (ev.type !== 'FILE') throw badRequest('NOT_FILE_EVIDENCE', 'Only FILE-type evidence can have its file replaced');
-        return ev;
-    });
+    await runInTenantContext(ctx, (db) => readReplaceableEvidence(db, ctx, evidenceId));
 
     const storage = getStorageProvider();
     const originalName = file.name || 'unnamed';
@@ -1412,100 +1421,122 @@ export async function replaceEvidenceFile(ctx: RequestContext, evidenceId: strin
         { pathKey, originalName, via: 'replacement' },
     );
 
-    const result = await runWithWrittenFile(ctx, { storage, pathKey }, async (db) => {
-        // R5-P2 #4 — swapping the bytes under an APPROVED artifact must void the
-        // prior approval: the reviewer signed off on DIFFERENT content. Reset to
-        // SUBMITTED so it re-enters the review queue instead of silently carrying
-        // an APPROVED badge over unreviewed bytes. As for an edited body, the
-        // person replacing the file becomes a submitter of what is under review.
-        // Read here, not with `target`: an approval can land during the write
-        // to storage.
-        const current = await db.evidence.findFirst({
-            where: { id: evidenceId, tenantId: ctx.tenantId, deletedAt: null },
-            select: { status: true },
-        });
-        if (!current) throw notFound('Evidence not found');
-        const fileSubmitted = CHANGED_CONTENT_AWAITS_REVIEW.has(current.status);
+    const result = await runWithWrittenFile(ctx, { storage, pathKey }, (db) => recordEvidenceReplacementInTx(
+        db,
+        ctx,
+        evidenceId,
+        { pathKey, originalName, mimeType, sizeBytes: writeResult.sizeBytes, sha256: writeResult.sha256, storageProvider: storage.name },
+    ));
+    await afterEvidenceFileReplaced(ctx, result.fileRecord);
+    return result;
+}
 
-        // New FileRecord, chained to the one it supersedes.
-        const fileRecord = await FileRepository.createPending(db, ctx, {
-            pathKey,
+/** The evidence a replacement names, or the refusal: it exists and holds a file. */
+export async function readReplaceableEvidence(db: PrismaTx, ctx: RequestContext, evidenceId: string) {
+    const ev = await db.evidence.findFirst({
+        where: { id: evidenceId, tenantId: ctx.tenantId, deletedAt: null },
+        select: { type: true, status: true, fileRecordId: true, fileVersion: true },
+    });
+    if (!ev) throw notFound('Evidence not found');
+    if (ev.type !== 'FILE') throw badRequest('NOT_FILE_EVIDENCE', 'Only FILE-type evidence can have its file replaced');
+    return ev;
+}
+
+/**
+ * Put stored bytes under an evidence record as its next version, in the
+ * caller's transaction. As `recordEvidenceFileInTx`, it asks nothing about who
+ * may.
+ */
+export async function recordEvidenceReplacementInTx(
+    db: PrismaTx,
+    ctx: RequestContext,
+    evidenceId: string,
+    stored: StoredBytes,
+) {
+    const { pathKey, originalName, mimeType } = stored;
+    const domain: StorageDomain = 'evidence';
+    // R5-P2 #4 — swapping the bytes under an APPROVED artifact must void the
+    // prior approval: the reviewer signed off on DIFFERENT content. Reset to
+    // SUBMITTED so it re-enters the review queue instead of silently carrying
+    // an APPROVED badge over unreviewed bytes. As for an edited body, the
+    // person replacing the file becomes a submitter of what is under review.
+    // Read here, and held: an approval or another replacement can land while
+    // the bytes are on their way, and two replacements chain one after the other.
+    await EvidenceRepository.lockForReview(db, ctx, [evidenceId]);
+    const target = await readReplaceableEvidence(db, ctx, evidenceId);
+    const fileSubmitted = CHANGED_CONTENT_AWAITS_REVIEW.has(target.status);
+
+    // New FileRecord, chained to the one it supersedes.
+    const fileRecord = await FileRepository.createPending(db, ctx, {
+        pathKey,
+        originalName,
+        mimeType,
+        sizeBytes: stored.sizeBytes,
+        sha256: stored.sha256,
+        storageProvider: stored.storageProvider,
+        bucket: env.S3_BUCKET || null,
+        domain,
+    });
+    await FileRepository.markStored(db, ctx, fileRecord.id);
+    if (target.fileRecordId) {
+        await db.fileRecord.update({
+            where: { id: fileRecord.id },
+            data: { previousFileRecordId: target.fileRecordId },
+        });
+    }
+
+    const retention = await replacedFileRetentionInTx(db, ctx.tenantId, evidenceId, fileRecord.createdAt);
+    // Repoint the Evidence at the new file + bump the version. Control links
+    // are untouched, and so is retention, except a date an audit firm's
+    // period for client files set: it counts from this upload.
+    const updated = await db.evidence.update({
+        where: { id: evidenceId },
+        data: {
+            fileRecordId: fileRecord.id,
+            fileName: originalName,
+            fileSize: stored.sizeBytes,
+            content: pathKey,
+            fileVersion: target.fileVersion + 1,
+            ...retention,
+            ...(fileSubmitted ? { status: 'SUBMITTED' } : {}),
+        },
+    });
+    if (fileSubmitted) await EvidenceRepository.addReview(db, ctx, evidenceId, 'SUBMITTED');
+
+    await logEvent(db, ctx, {
+        action: 'EVIDENCE_FILE_REPLACED',
+        entityType: 'Evidence',
+        entityId: evidenceId,
+        details: `File replaced: ${originalName} (v${target.fileVersion + 1})`,
+        detailsJson: {
+            category: 'entity_lifecycle',
+            entityName: 'Evidence',
+            operation: 'updated',
+            changedFields: ['fileRecordId', 'fileName', 'fileSize', 'fileVersion'],
+            after: {
+                fileRecordId: fileRecord.id,
+                previousFileRecordId: target.fileRecordId,
+                originalName,
+                sizeBytes: stored.sizeBytes,
+                sha256: stored.sha256,
+                fileVersion: target.fileVersion + 1,
+            },
+            summary: `File replaced: ${originalName}`,
+        },
+    });
+
+    return {
+        ...updated,
+        fileRecord: {
+            id: fileRecord.id,
             originalName,
             mimeType,
-            sizeBytes: writeResult.sizeBytes,
-            sha256: writeResult.sha256,
-            storageProvider: storage.name,
-            bucket: env.S3_BUCKET || null,
-            domain,
-        });
-        await FileRepository.markStored(db, ctx, fileRecord.id);
-        if (target.fileRecordId) {
-            await db.fileRecord.update({
-                where: { id: fileRecord.id },
-                data: { previousFileRecordId: target.fileRecordId },
-            });
-        }
-
-        const retention = await replacedFileRetentionInTx(db, ctx.tenantId, evidenceId, fileRecord.createdAt);
-        // Repoint the Evidence at the new file + bump the version. Control links
-        // are untouched, and so is retention, except a date an audit firm's
-        // period for client files set: it counts from this upload.
-        const updated = await db.evidence.update({
-            where: { id: evidenceId },
-            data: {
-                fileRecordId: fileRecord.id,
-                fileName: originalName,
-                fileSize: writeResult.sizeBytes,
-                content: pathKey,
-                fileVersion: target.fileVersion + 1,
-                ...retention,
-                ...(fileSubmitted ? { status: 'SUBMITTED' } : {}),
-            },
-        });
-        if (fileSubmitted) await EvidenceRepository.addReview(db, ctx, evidenceId, 'SUBMITTED');
-
-        await logEvent(db, ctx, {
-            action: 'EVIDENCE_FILE_REPLACED',
-            entityType: 'Evidence',
-            entityId: evidenceId,
-            details: `File replaced: ${originalName} (v${target.fileVersion + 1})`,
-            detailsJson: {
-                category: 'entity_lifecycle',
-                entityName: 'Evidence',
-                operation: 'updated',
-                changedFields: ['fileRecordId', 'fileName', 'fileSize', 'fileVersion'],
-                after: {
-                    fileRecordId: fileRecord.id,
-                    previousFileRecordId: target.fileRecordId,
-                    originalName,
-                    sizeBytes: writeResult.sizeBytes,
-                    sha256: writeResult.sha256,
-                    fileVersion: target.fileVersion + 1,
-                },
-                summary: `File replaced: ${originalName}`,
-            },
-        });
-
-        return {
-            ...updated,
-            fileRecord: {
-                id: fileRecord.id,
-                originalName,
-                mimeType,
-                sizeBytes: writeResult.sizeBytes,
-                sha256: writeResult.sha256,
-                status: 'STORED',
-                previousFileRecordId: target.fileRecordId,
-            },
-        };
-    });
-    await bumpEntityCacheVersion(ctx, 'evidence');
-    // Re-index on replacement (document parsing Phase 2.4): the replaced file
-    // leaves the index now (`REPLACED`), and the new one enters it in the
-    // parser's window.
-    await enqueueKnowledgeIndexForFiles(ctx, [result.fileRecord.previousFileRecordId], 'now');
-    await enqueueKnowledgeIndexForFiles(ctx, [result.fileRecord.id], 'parser-window');
-    return result;
+            sizeBytes: stored.sizeBytes,
+            sha256: stored.sha256,
+            status: 'STORED',
+            previousFileRecordId: target.fileRecordId,
+        },
+    };
 }
 
 /**

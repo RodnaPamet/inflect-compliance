@@ -376,6 +376,10 @@ export const ENCRYPTED_FIELDS: Readonly<Record<string, readonly string[]>> = {
     //  Evidence.description is not searched, so it is encrypted (#5018).
     Evidence: ['description'],
     EvidenceReview: ['comment'],
+    //  What a person wrote beside a file sent in pieces (title, description,
+    //  folder…), as JSON, until its record is made. Named `uploadDetails`, a
+    //  name no other model carries.
+    StoredUpload: ['uploadDetails'],
 
     // ─── Policy ────────────────────────────────────────
     //  Policy.description omitted — searched via PolicyRepository.
