@@ -5,6 +5,8 @@ import { taskRowScopeKey } from '@/lib/cache/list-cache';
 import { assertCanReadTasks } from '@/app-layer/policies/task.policies';
 import { TasksClient } from './TasksClient';
 import { ForbiddenPage } from '@/components/ForbiddenPage';
+import { ModuleClosedNotice } from '@/components/modules/ModuleClosedNotice';
+import { MODULE_CLOSED } from '@/lib/modules/closed-home';
 
 export const dynamic = 'force-dynamic';
 
@@ -74,6 +76,8 @@ export default async function TasksPage({
 
     return (
         <TasksClient
+            // A workspace with no dashboard has its home here (`explicitPolicyHome`).
+            notice={sp.notice === MODULE_CLOSED ? <ModuleClosedNotice /> : null}
             initialTasks={JSON.parse(JSON.stringify(tasks))}
             initialMetrics={JSON.parse(JSON.stringify(metrics))}
             initialFilters={filters}
