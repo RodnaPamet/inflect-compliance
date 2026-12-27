@@ -22,6 +22,7 @@ const Filter = { Select: FilterSelect, List: FilterList };
 
 // ── Components ──
 export { Filter };
+export { FilterChip } from "./filter-chip";
 
 // ── Types ──
 export type {

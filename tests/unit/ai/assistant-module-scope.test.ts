@@ -177,7 +177,7 @@ describe('a person who may open the PM module', () => {
             await askAssistant(ctx, { question: 'q' });
             return system();
         };
-        const TOOLS = { pm_analytics: ['pm_get_analytics', 'pm_get_forecast'], pm_cycles: ['pm_get_cycle_progress'], pm_pages: ['pm_get_page', 'pm_search_pages'], pm_work_items: ['pm_explain_dates'] } as const;
+        const TOOLS = { pm_analytics: ['pm_get_analytics', 'pm_get_forecast'], pm_cycles: ['pm_get_cycle_progress'], pm_pages: ['pm_get_page', 'pm_search_pages'], pm_work_items: ['pm_explain_dates', 'pm_show_list'] } as const;
         const full = await promptOf(planner);
         for (const [domain, tools] of Object.entries(TOOLS)) {
             const narrower = await promptOf(without(domain as keyof typeof TOOLS));

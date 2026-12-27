@@ -9,6 +9,7 @@
  * (`?request=<id>`) and moves to the next request after a decision. "Intake"
  * is not the notification inbox.
  */
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
@@ -24,11 +25,14 @@ import { ShadedRow } from '@/components/ui/shaded-row';
 import { TextLink } from '@/components/ui/text-link';
 import { memberLabel, useMembers, useWorkConfig } from '@/components/pm/work-items/data/use-work-config';
 import { intakeFormsPath } from '@/lib/pm/intake/paths';
-import { INTAKE_VIEWS, type IntakeAffordances, type IntakeRequestDetail, type IntakeRequestRow, type IntakeView as View } from '@/lib/pm/intake/types';
+import { INTAKE_VIEWS, type IntakeAffordances, type IntakeRequestDetail, type IntakeRequestRow, type IntakeView as View, type SimilarToRequest } from '@/lib/pm/intake/types';
 import { useTenantHref } from '@/lib/tenant-context-provider';
 
 import { INTAKE_PATHS, intakeRefusal, useIntakeApi, useIntakeRequest, useIntakeRequests } from './data/intake-data';
 import { IntakeDialog, type IntakeDialogKind } from './IntakeDialogs';
+
+/** Read after the request, and shown only when something looks like it (7.2a). */
+const SimilarRequests = dynamic(() => import('./SimilarRequests').then((m) => m.SimilarRequests), { ssr: false });
 
 const workItemHref = (key: string) => `/pm/work-items/${encodeURIComponent(key)}`;
 
@@ -37,11 +41,14 @@ function RequestDetail({
     affordances,
     openRequests,
     onDecided,
+    onOpen,
 }: {
     request: IntakeRequestDetail;
     affordances: IntakeAffordances;
     openRequests: IntakeRequestRow[];
     onDecided: (next: IntakeRequestDetail) => void;
+    /** Show another request. */
+    onOpen: (id: string) => void;
 }) {
     const t = useTranslations('modules.pm.intake');
     const config = useWorkConfig();
@@ -50,6 +57,11 @@ function RequestDetail({
     const toast = useToast();
     const { send } = useIntakeApi();
     const [dialog, setDialog] = useState<IntakeDialogKind | null>(null);
+    const [mergeInto, setMergeInto] = useState<SimilarToRequest | null>(null);
+    const openMerge = (into: SimilarToRequest | null) => {
+        setMergeInto(into);
+        setDialog('merge');
+    };
     const project = config.projectById.get(request.projectId);
     const open = request.status === 'PENDING' || request.status === 'SNOOZED';
     const reopenable = request.status === 'SNOOZED' || request.status === 'DECLINED' || request.status === 'MERGED';
@@ -184,12 +196,13 @@ function RequestDetail({
                 <div className="flex flex-wrap gap-tight" role="group" aria-label={t('detail.actions')}>
                     {open && affordances.createItems && <Button variant="primary" text={t('actions.accept')} onClick={() => setDialog('accept')} />}
                     {open && <Button variant="secondary" text={t('actions.decline')} onClick={() => setDialog('decline')} />}
-                    {open && <Button variant="secondary" text={t('actions.merge')} onClick={() => setDialog('merge')} />}
+                    {open && <Button variant="secondary" text={t('actions.merge')} onClick={() => openMerge(null)} />}
                     {open && <Button variant="secondary" text={t('actions.snooze')} onClick={() => setDialog('snooze')} />}
                     {open && <Button variant="ghost" text={t('actions.move')} onClick={() => setDialog('move')} />}
                     {reopenable && <Button variant="secondary" text={t('actions.reopen')} onClick={() => void reopen()} />}
                 </div>
             )}
+            {affordances.triage && open && <SimilarRequests key={request.id} requestId={request.id} onOpen={onOpen} onMerge={openMerge} />}
             {dialog && (
                 <IntakeDialog
                     kind={dialog}
@@ -197,6 +210,7 @@ function RequestDetail({
                     open
                     onOpenChange={(v) => !v && setDialog(null)}
                     openRequests={openRequests}
+                    mergeInto={mergeInto}
                     mayBlockSender={affordances.manage}
                     onDone={(next) => {
                         setDialog(null);
@@ -316,6 +330,7 @@ export function IntakeView({
                             affordances={affordances}
                             openRequests={rows.filter((r) => r.status === 'PENDING' || r.status === 'SNOOZED')}
                             onDecided={onDecided}
+                            onOpen={select}
                         />
                     ) : (
                         <p className="text-sm text-content-muted">{selectedId ? t('detail.loading') : t('detail.none')}</p>

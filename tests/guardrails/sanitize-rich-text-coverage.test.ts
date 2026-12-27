@@ -291,6 +291,8 @@ const RICH_TEXT_COVERAGE: Readonly<
     // A33b — a result's remark and a cancellation's reason.
     CheckResult: { usecases: ['src/app-layer/usecases/pm/checklist-record.ts'], sanitizer: 'sanitizePlainText' },
     ChecklistRecord: { usecases: ['src/app-layer/usecases/pm/checklist-record.ts'], sanitizer: 'sanitizePlainText' },
+    // 7.4b — what a person wrote in a status report's sections.
+    StatusReport: { usecases: ['src/app-layer/usecases/pm/status-report.ts'], sanitizer: 'sanitizePlainText' },
     // Islestone module A16 — a goal's and an initiative's description, on create and on change.
     Goal: { usecases: ['src/app-layer/usecases/pm/goal.ts'], sanitizer: 'sanitizePlainText' },
     Initiative: { usecases: ['src/app-layer/usecases/pm/initiative.ts'], sanitizer: 'sanitizePlainText' },

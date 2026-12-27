@@ -42,7 +42,7 @@ import { emptyCatalogueMessage } from '@/lib/agentic/empty-catalogue-message';
 import { MCP_MODULE_READ_TOOL_NAMES, MCP_READ_TOOL_NAMES } from '@/lib/mcp/tool-catalogue';
 import type { McpInvocation } from '@/lib/mcp/authorize';
 import { listReadToolDescriptors, loadableReadTools } from '@/lib/mcp/tools/registry';
-import { unmountedReadTools } from '@/lib/mcp/mount-gated-tools';
+import { unmountedTools } from '@/lib/mcp/mount-gated-tools';
 import { hashToolManifest } from '@/lib/mcp/tool-manifest';
 import { searchKnowledgeTool } from '@/lib/mcp/tools/knowledge-tools';
 import { getPermissionsForRole, withHeldModules, withModuleRoles } from '@/lib/permissions';
@@ -84,7 +84,7 @@ describe('1. with the mount gate closed, search_knowledge is in no catalogue, an
     it('is absent from the registry’s loadable set and the MCP listing, and listed as unmounted', () => {
         expect(names(loadableReadTools(invocation()))).not.toContain('search_knowledge');
         expect(names(listReadToolDescriptors(invocation()))).not.toContain('search_knowledge');
-        expect(names(unmountedReadTools(invocation()))).toEqual(['search_knowledge']);
+        expect(names(unmountedTools(invocation()))).toEqual(['search_knowledge']);
     });
 
     it('an engine’s offer omits it as RETRIEVER_NOT_EVALUATED, never as an ungranted profile tool', () => {
@@ -101,13 +101,13 @@ describe('1. with the mount gate closed, search_knowledge is in no catalogue, an
     });
 
     it('a caller who could not use it anyway is not told it was withheld', () => {
-        expect(names(unmountedReadTools(withoutPolicies()))).toEqual([]);
+        expect(names(unmountedTools(withoutPolicies()))).toEqual([]);
     });
 
     it('a deployment without the feature (store or route off) offers it nowhere and records nothing about it', () => {
         mockState = 'ABSENT';
         expect(names(loadableReadTools(invocation()))).not.toContain('search_knowledge');
-        expect(unmountedReadTools(invocation())).toEqual([]);
+        expect(unmountedTools(invocation())).toEqual([]);
         const set = offerToolSet(invocation(), (o) => o.tool.name, { sourcePrefix: 'test', profileTools: ['search_knowledge'] });
         expect(set.omitted).toEqual([]);
     });
@@ -345,14 +345,14 @@ describe('5. a module’s search by meaning is offered on the same terms', () =>
         mockModuleState = 'UNMOUNTED';
         mockState = 'ABSENT';
         expect(everywhere(held())).toEqual([false, false, false]);
-        expect(names(unmountedReadTools(held()))).toEqual([TOOL]);
+        expect(names(unmountedTools(held()))).toEqual([TOOL]);
         expect(omitted(held())).toEqual([{ name: TOOL, reason: 'RETRIEVER_NOT_EVALUATED' }]);
     });
 
     it('a record: offered beside the module’s other tools, whatever search_knowledge’s gate says', () => {
         mockModuleState = 'MOUNTED';
         expect(everywhere(held())).toEqual([true, true, true]);
-        expect(names(unmountedReadTools(held()))).toEqual(['search_knowledge']);
+        expect(names(unmountedTools(held()))).toEqual(['search_knowledge']);
         // And the other way round.
         mockModuleState = 'UNMOUNTED';
         mockState = 'MOUNTED';
@@ -363,7 +363,7 @@ describe('5. a module’s search by meaning is offered on the same terms', () =>
     it('the module’s texts not opened in this deployment: offered nowhere, and nothing is recorded about it', () => {
         expect(everywhere(held())).toEqual([false, false, false]);
         expect(omitted(held()).filter((o) => o.reason === 'RETRIEVER_NOT_EVALUATED')).toEqual([]);
-        expect(names(unmountedReadTools(held()))).not.toContain(TOOL);
+        expect(names(unmountedTools(held()))).not.toContain(TOOL);
     });
 
     it('a workspace that does not hold the module hears nothing of it, open or not', () => {
@@ -373,7 +373,7 @@ describe('5. a module’s search by meaning is offered on the same terms', () =>
         for (const state of ['MOUNTED', 'UNMOUNTED'] as const) {
             mockModuleState = state;
             expect(everywhere(bare)).toEqual([false, false, false]);
-            expect(names(unmountedReadTools(bare))).not.toContain(TOOL);
+            expect(names(unmountedTools(bare))).not.toContain(TOOL);
         }
     });
 });

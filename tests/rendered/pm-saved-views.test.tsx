@@ -99,9 +99,9 @@ const MINE: SavedViewData = {
     createdByUserId: 'u-ana', mine: true, createdAt: '2026-12-18T10:00:00.000Z', updatedAt: '2026-12-18T10:00:00.000Z',
 };
 
-function renderView(savedViews: SavedViewAffordances | null) {
-    mockSearch = '';
-    window.history.replaceState({}, '', '/t/acme/pm/work-items');
+function renderView(savedViews: SavedViewAffordances | null, search = '') {
+    mockSearch = search;
+    window.history.replaceState({}, '', `/t/acme/pm/work-items${search && `?${search}`}`);
     return render(
         <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
             <WorkConfigProvider config={CONFIG} affordances={ALL}>
@@ -149,6 +149,33 @@ describe('the PM views menu (A5c4)', () => {
         expect(body).toMatchObject({ name: 'My list', visibility: 'PERSONAL', layout: 'LIST', projectId: null });
         expect(body.config).toMatchObject({ filters: {}, sort: 'manual', laneBy: 'none' });
         expect(body.config.columns).toContain('title');
+    });
+
+    it('opens a list the assistant showed with its order, and saves it by its own dialog (7.3)', async () => {
+        renderView(SAVE, 'priority=HIGH&sort=due&layout=list&save=view');
+        // The dialog is open at once, and what it saves is the list in the address.
+        const name = await waitFor(() => document.getElementById('pm-saved-view-name')!);
+        await waitFor(() => expect(mockApiGet.mock.calls.map(([url]) => url)).toEqual(['/api/t/acme/pm/work-items?priority=HIGH&order=due&limit=50']));
+        fetchMock.mockResolvedValue({ ok: true, status: 201, text: async () => JSON.stringify({ ...MINE, id: 'v-3', name: 'High, by date' }) });
+        fireEvent.change(name, { target: { value: 'High, by date' } });
+        await act(async () => {
+            fireEvent.click(document.getElementById('pm-saved-view-submit')!);
+        });
+        expect(JSON.parse((fetchMock.mock.calls[0]! as [string, RequestInit])[1].body as string)).toMatchObject({ name: 'High, by date', visibility: 'PERSONAL', layout: 'LIST', config: { filters: { priority: ['HIGH'] }, sort: 'due' } });
+        // Asked once: neither a reload nor a copied address opens it again.
+        expect(window.location.search).toBe('?priority=HIGH&sort=due&layout=list');
+    });
+
+    it('opens the lanes and the layout an address names, and no dialog for who may not save (7.3)', async () => {
+        renderView({ savePersonal: false, saveShared: false, moderate: false }, 'lanes=assignee&layout=board&save=view');
+        expect(await screen.findByRole('combobox', { name: 'Swimlanes' })).toHaveTextContent('By assignee');
+        expect(document.getElementById('pm-saved-view-name')).toBeNull();
+        // What is not one of them is not taken: the page stays as it was left.
+        window.localStorage.clear();
+        document.body.innerHTML = '';
+        renderView(SAVE, 'sort=nonsense&layout=sideways&lanes=x');
+        await screen.findByText('Fix the footer');
+        expect(mockApiGet.mock.calls.at(-1)![0]).toBe('/api/t/acme/pm/work-items?order=manual&limit=50');
     });
 
     it('offers no views menu where the server gives none', async () => {

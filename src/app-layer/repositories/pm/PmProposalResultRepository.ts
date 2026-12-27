@@ -38,6 +38,17 @@ export class PmProposalResultRepository {
         return rows.flatMap(({ commentId, automaticAgentId }) => (commentId && automaticAgentId ? [{ commentId, agentId: automaticAgentId }] : []));
     }
 
+    /** The proposal each of these comments came from, whoever decided it; a comment that came from none is absent. */
+    static async proposalsOfComments(db: PrismaTx, ctx: RequestContext, commentIds: readonly string[]): Promise<Array<{ commentId: string; proposalId: string }>> {
+        if (commentIds.length === 0) return [];
+        const rows = await db.pmProposalResult.findMany({
+            where: { tenantId: ctx.tenantId, commentId: { in: [...commentIds] } },
+            select: { commentId: true, proposalId: true },
+            take: commentIds.length,
+        });
+        return rows.flatMap(({ commentId, proposalId }) => (commentId ? [{ commentId, proposalId }] : []));
+    }
+
     /** A second row for the same proposal is refused by the database, and with it whatever the transaction made. */
     static async record(db: PrismaTx, ctx: RequestContext, proposalId: string, made: { workItemId: string; commentId?: string }): Promise<void> {
         await db.pmProposalResult.create({

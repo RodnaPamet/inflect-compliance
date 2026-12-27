@@ -920,7 +920,7 @@ export class WorkItemRepository {
         });
     }
 
-    /** How many items the list's `where` holds: the count a too-large timeline answers with. */
+    /** How many items the list's `where` holds: the count a too-large timeline answers with, and a list the assistant shows (7.3). */
     static async countForTimeline(db: PrismaTx, ctx: RequestContext, v: ProjectVisibility, filters: WorkItemFilters, keyHit: KeyHit | null = null): Promise<number> {
         return db.workItem.count({ where: WorkItemRepository._buildWhere(ctx, v, filters, keyHit) });
     }

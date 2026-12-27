@@ -71,9 +71,19 @@
  * defect in the corpus that CI must see. A refused one is held apart instead,
  * so one suspect skill stops the runs that declare it rather than every run,
  * and the Skills tab can show what was refused rather than failing to load.
+ *
+ * ── A MODULE'S SKILLS (Islestone module 6.6e) ───────────────────────────────
+ *
+ * A granted module keeps skills of its own in its own directory
+ * (`src/lib/modules/agent-skills.ts`), and this loader reads that one too. A
+ * skill's name says whose it is, so `skillDirectory` finds every skill from its
+ * name alone, and one in the wrong directory is a load error.
  */
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+
+import { MODULE_SKILL_DIRECTORIES, moduleOfSkill } from '@/lib/modules/agent-skills';
+import { GRANTED_MODULES } from '@/lib/modules/gate';
 
 import { scanSkillText, type SkillTextRuleId } from './text-scan';
 
@@ -131,10 +141,16 @@ export interface RefusedSkill {
 
 const SKILLS_DIR = path.join(process.cwd(), 'src/lib/agentic/flue/skills');
 
+/** The directory a skill of this name lives in: its module's, or the product's own. */
+function corpusDirectoryOf(name: string): string {
+    const owner = moduleOfSkill(name);
+    return owner === null ? SKILLS_DIR : MODULE_SKILL_DIRECTORIES[owner];
+}
+
 /** A skill's own directory, where its SKILL.md and evaluation set live. */
 export function skillDirectory(name: string): string {
     if (!NAME_RE.test(name)) throw new SkillLoadError(name, 'name is not a valid Agent Skills identifier');
-    return path.join(SKILLS_DIR, name);
+    return path.join(corpusDirectoryOf(name), name);
 }
 /** Spec: lowercase letters, digits and hyphens; no leading/trailing/double hyphen. */
 const NAME_RE = /^[a-z0-9]+(-[a-z0-9]+)*$/;
@@ -173,7 +189,7 @@ function parseFrontmatter(raw: string, name: string): { fm: Record<string, strin
 
 /** Read and validate one skill directory. */
 export function loadSkill(name: string): LoadedSkill {
-    return loadSkillFrom(SKILLS_DIR, name);
+    return loadSkillFrom(corpusDirectoryOf(name), name);
 }
 
 function loadSkillFrom(dir: string, name: string): LoadedSkill {
@@ -302,11 +318,14 @@ export interface SkillCorpus {
 
 /**
  * The corpus, with every refused skill held apart. A structural error in any
- * document still throws.
+ * document still throws, and so does a skill named for another owner than the
+ * directory's: it would be looked for where it is not.
  *
- * `dir` is a test seam; production reads the shipped corpus.
+ * Production reads the shipped corpus, or a module's (`MODULE_SKILL_DIRECTORIES`);
+ * any other `dir` is a test's.
  */
 export function loadSkillCorpus(dir: string = SKILLS_DIR): SkillCorpus {
+    const owner = GRANTED_MODULES.find((m) => MODULE_SKILL_DIRECTORIES[m] === dir) ?? null;
     const names = fs
         .readdirSync(dir, { withFileTypes: true })
         .filter((e) => e.isDirectory())
@@ -315,6 +334,9 @@ export function loadSkillCorpus(dir: string = SKILLS_DIR): SkillCorpus {
     const loaded: LoadedSkill[] = [];
     const refused: RefusedSkill[] = [];
     for (const name of names) {
+        if (moduleOfSkill(name) !== owner) {
+            throw new SkillLoadError(name, 'is in the wrong directory: a skill named "<module>-…" is that module\'s, and any other is the product\'s');
+        }
         try {
             loaded.push(loadSkillFrom(dir, name));
         } catch (err) {
