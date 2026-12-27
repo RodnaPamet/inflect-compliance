@@ -3585,6 +3585,7 @@
   "This note names a document layout this build cannot render.": "Тази разписка посочва оформление на документ, което тази версия на приложението не може да изобрази.",
   "This notes import request is not valid.": "Тази заявка за внасяне на бележки не е валидна.",
   "This organization already has as many rule templates as it may.": "Организацията вече има максималния брой шаблони за правила.",
+  "This organization already has full use of a module of this plan, with no plan and no end date. A trial would end that.": "Тази организация вече ползва изцяло модул от този план, без план и без крайна дата. Пробният период би сложил край на това.",
   "This organization does not hold the {0} module.": "Тази организация няма модула {0}.",
   "This organization has already tried or bought a module of this plan.": "Тази организация вече е пробвала или купила модул от този план.",
   "This organization has not been granted every module of this plan.": "На тази организация не са предоставени всички модули от този план.",
