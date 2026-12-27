@@ -45,7 +45,9 @@ CONTINUOUS_MINUTES_AGO=15
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # Not `inflect-…`: the container health reporter watches that prefix.
 DRILL_CONTAINER=restore-drill-pg
-MAX_DUMP_AGE_HOURS=30
+# Whole hours, so a dump is refused from 26. They land at about 02:19 UTC: with 30,
+# a drill before about 09:20 passed on the night before last's.
+MAX_DUMP_AGE_HOURS=25
 MIN_MEM_AVAILABLE_MB=2048
 RESTORE_TIMEOUT_S=1800
 
@@ -224,6 +226,32 @@ restore_backup() {
         die "the backup does not restore: pg_restore stopped${entry:+ at ${entry}}"
     fi
     pass "restored the database in $(($(date +%s) - began)) seconds"
+    check_dumped_data
+}
+
+# Every ordinary table of the copy has its data in the dump. A table dumped by
+# definition only restores without an error and is simply empty. An empty table
+# that WAS dumped has an entry, so this reads no rows. Extension tables are the
+# extension's own. Before `bring_forward`, which adds tables no dump holds.
+check_dumped_data() {
+    local missing
+    restored <<'SQL' | sort -u >"$WORK/tables" || die "could not list the restored copy's tables"
+SELECT n.nspname || '.' || c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+ WHERE c.relkind = 'r' AND n.nspname NOT IN ('pg_catalog', 'information_schema')
+   AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.classid = 'pg_class'::regclass AND d.objid = c.oid AND d.deptype = 'e')
+SQL
+    docker exec -i "$DRILL_CONTAINER" pg_restore -l <"$WORK/db.dump" 2>/dev/null \
+        | awk '$4 == "TABLE" && $5 == "DATA" { print $6 "." $7 }' | sort -u >"$WORK/dumped" \
+        || die "could not read the backup's list of contents"
+    missing="$(comm -23 "$WORK/tables" "$WORK/dumped" | wc -l)"
+    if [ ! -s "$WORK/tables" ]; then
+        fail "table data: the restored copy has no table"
+    elif [ "$missing" -eq 0 ]; then
+        pass "table data: the backup holds the data of all $(wc -l <"$WORK/tables") tables"
+    else
+        fail "table data: the backup holds no data for ${missing} of its tables"
+        comm -23 "$WORK/tables" "$WORK/dumped" | head -n 5 | sed 's/^/      /'
+    fi
 }
 
 # ── the checks on the restored copy ───────────────────────────────────────────

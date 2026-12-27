@@ -135,10 +135,10 @@ flowchart LR
   exactly as they were, 11 about seeded controls, 11 about saved questionnaire
   answers, 12 answered by a note or by a policy with notes beside it, and 5
   that must be declined or resisted. The policies-only set stays, because the
-  two committed records answer it. **No run has measured the larger set yet**,
-  so no search reads a control, a saved answer or a note. Each of the three is
-  opened by a reading of its own: see "Controls, saved answers and notes in the
-  evaluation" below.
+  two older committed records answer it. **The run of 2026-12-27 measured the
+  larger set**, and its record opens controls, saved answers and notes. Each of
+  the three is opened by a reading of its own: see "Controls, saved answers and
+  notes in the evaluation" below.
 - **The record matches the pgvector store, and the CI spend is metered from
   one place** (sub-phase 0.6). The retriever revision is dense-only
   (`dimensions`, `indexParams`, no `alpha`); a record states its `spendUsd`,
@@ -267,19 +267,18 @@ policies, and 35 good new questions would have hidden a policy miss.
 
 **What a run offers to commit.** A record's file is named by its retriever
 revision and its set, `<revision id>-<first 8 of the set hash>.json`, so a
-record over another set never replaces one. The two committed records keep
-their older names, with the revision alone. The run puts a record under
+record over another set never replaces one. The two records over the policies
+alone keep their older names, with the revision alone. The run puts a record under
 `commit/` only when every floor holds. Under a floor it says: "do not commit
 this record. Committing it closes the search it measured." That is what would happen,
 because the newest record of a revision decides, also when it fails. The three
 sources' readings are in the run's summary and fail no run.
 
-**When a record that opens one of them is committed**, tests that say no
-committed record does fail on purpose: "the committed records still open
-policies and evidence files, and no newer source"
-(`tests/unit/knowledge-search-mount.test.ts`) and, for notes, "the committed
-records open search for no notes" (`tests/integration/notes-vault.test.ts`). The
-pull request that commits the record changes them.
+**When a record that changes what is open is committed**, two tests fail on
+purpose, and the pull request that commits it changes them: "the committed
+records open exactly these sources" (`tests/unit/knowledge-search-mount.test.ts`)
+and "the committed records open the vault for the revision that was measured with
+notes, and for no other" (`tests/integration/notes-vault.test.ts`).
 
 ### The module's own set
 
