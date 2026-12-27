@@ -209,6 +209,7 @@ const CLOSED_API: ReadonlyArray<{ why: string; routes: readonly string[] }> = [
     {
         why: 'settings of the workspace, its teams, types, labels, fields and templates',
         routes: [
+            'ai-use GET',
             'electrical-design-settings GET PUT',
             'electrical-equipment/[equipmentId] DELETE GET PATCH',
             'electrical-equipment/import POST',
