@@ -30,6 +30,7 @@ export function ProjectPeopleView({
     project,
     access: initial,
     guests,
+    guestsOpen,
     isOwner,
     back,
 }: {
@@ -37,6 +38,8 @@ export function ProjectPeopleView({
     access: ProjectAccessData;
     /** Null where the deployment has no guests, and the project none either. */
     guests: ProjectGuestsData | null;
+    /** Whether this deployment has guests. */
+    guestsOpen: boolean;
     /** The reader is an Owner in Islestone. */
     isOwner: boolean;
     back?: PageHeaderBack;
@@ -109,7 +112,7 @@ export function ProjectPeopleView({
                     ))}
                 </ul>
             )}
-            {guests && <ProjectGuests project={project} initial={guests} />}
+            {guests && <ProjectGuests project={project} initial={guests} open={guestsOpen} />}
             {asking?.kind === 'make' && <MakePrivateDialog {...dialog} seesAll={isOwner} />}
             {asking?.kind === 'open' && <OpenProjectDialog {...dialog} />}
             {asking?.kind === 'add' && <AddPeopleDialog {...dialog} inIt={people.filter((p) => p.isIn).map((p) => p.userId)} />}
