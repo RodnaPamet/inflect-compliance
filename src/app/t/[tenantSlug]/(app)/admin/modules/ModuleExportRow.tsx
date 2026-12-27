@@ -7,7 +7,8 @@
  * a refusal part way, such as the exit window closing, is shown here and saves
  * nothing. A module with more kinds than `KINDS_AS_BUTTONS` (Islestone's, 8.3a)
  * offers them in a list, with everything in one file first. A module that keeps
- * files lists them to be downloaded one by one (`ModuleExportFiles`, 8.1b). A closed
+ * files lists them to be downloaded one by one (`ModuleExportFiles`, 8.1b). In the
+ * exit window the row says until when, since this is where it has to be done. A closed
  * window says so: the module's own pages stay closed, and this row never reopens them.
  */
 import { useState } from 'react';
@@ -20,6 +21,7 @@ import { Combobox } from '@/components/ui/combobox';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { InlineNotice } from '@/components/ui/inline-notice';
 import { apiRefusalMessage } from '@/lib/api-error';
+import { formatDate } from '@inflect/ui/lib/format-date';
 import type { ModuleExportStatus } from '@/app-layer/usecases/module-owner-export';
 
 import { ModuleExportFiles } from './ModuleExportFiles';
@@ -117,6 +119,11 @@ export function ModuleExportRow({ status }: { readonly status: ModuleExportStatu
                     {t(`modules.records.phase.${status.phase}` as Parameters<typeof t>[0])}
                 </StatusBadge>
             </div>
+            {status.until && (
+                <p className="text-sm text-content-emphasis" data-testid={`module-export-until-${status.module}`}>
+                    {t('modules.records.until', { date: formatDate(status.until) })}
+                </p>
+            )}
             {status.kinds.length === 0 ? (
                 <p className="text-sm text-content-muted" data-testid={`module-export-nothing-${status.module}`}>
                     {t('modules.records.nothingYet')}
