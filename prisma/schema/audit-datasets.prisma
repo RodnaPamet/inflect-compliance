@@ -2,10 +2,11 @@
 // import of one kind of table, and its lines in a table per kind.
 //
 // Complete or it does not exist: every reader outside the import asks for
-// `COMPLETE`. `AuditDatasetRepository` is the only writer. The rules the
-// database holds itself (the moves a dataset may make, when its lines may be
+// `COMPLETE`. `AuditDatasetRepository` is the only writer, and
+// `AuditDatasetSummaryRepository` the summaries'. The rules the database holds
+// itself (the moves a dataset may make, when its lines and its summaries may be
 // added, that they never change) are the triggers and CHECKs of
-// `20270228110000_audit_datasets`.
+// `20270228110000_audit_datasets` and `20270312100000_audit_dataset_summaries`.
 //
 // Status and kind are text with a CHECK, not enums: an enum value needs two
 // deploys, a CHECK one migration.
@@ -88,8 +89,11 @@ model AuditDataset {
   restarts          Int       @default(0)
   /// `PENDING`, `READY`, `PARTIAL` or `FAILED`; NULL until the dataset is sealed.
   summaryStatus     String?
+  /// Why it is `PARTIAL` or `FAILED`: a code.
   summaryFailure    String?
   summarisedAt      DateTime?
+  /// Runs that took this dataset to summarise it. The third is the last.
+  summaryTries      Int       @default(0)
   createdByUserId   String
   cancelledByUserId String?
   deletedByUserId   String?
@@ -98,8 +102,12 @@ model AuditDataset {
   sealedAt          DateTime?
   endedAt           DateTime?
   deletedAt         DateTime?
-  /// When the lines of an ended dataset were gone. Until then they count.
+  /// When the lines of an ended dataset, or removed ones, were gone. Until then they count.
   rowsClearedAt     DateTime?
+  /// A partner or a manager removed the lines of a completed audit's dataset. It
+  /// stays COMPLETE and keeps its summaries, so whoever reads lines asks for this too.
+  linesRemovedAt       DateTime?
+  linesRemovedByUserId String?
   updatedAt         DateTime  @updatedAt
 
   tenant       Tenant                         @relation(fields: [tenantId], references: [id])
@@ -112,6 +120,9 @@ model AuditDataset {
   costRows     AuditDatasetCostRow[]
   priceRows    AuditDatasetPriceRow[]
   refusals     AuditDatasetRefusal[]
+  summaryItems       AuditDatasetItem[]
+  summaryItemMonths  AuditDatasetItemMonth[]
+  summaryGroupMonths AuditDatasetGroupMonth[]
 
   /// The lines' key, tenant first, so deleting a dataset finds them by index.
   @@unique([tenantId, id])
@@ -261,6 +272,128 @@ model AuditDatasetRefusal {
   dataset AuditDataset @relation(fields: [tenantId, datasetId], references: [tenantId, id], onDelete: Cascade)
 
   @@id([tenantId, datasetId, ordinal])
+  @@schema("public")
+}
+
+// The three summaries (6d): one dataset's lines added up once, in one
+// transaction, so the later work reads these and not three million lines. What
+// each figure is, per kind, is `lib/audit-datasets/summaries.ts`. A figure its
+// kind does not have is NULL, its count too; a sum over nothing is NULL, never
+// zero. Compare each `...Rows` with `rowCount`: a sum alone hides the blanks.
+
+/// One item over the whole dataset.
+model AuditDatasetItem {
+  tenantId          String
+  datasetId         String
+  itemCode          String
+  /// Lines; for movements, those in and out.
+  rowCount          Int
+  quantity          Decimal?  @db.Decimal(30, 6)
+  quantityRows      Int?
+  value             Decimal?  @db.Decimal(30, 6)
+  valueRows         Int?
+  costValue         Decimal?  @db.Decimal(30, 6)
+  costRows          Int?
+  quantityIn        Decimal?  @db.Decimal(30, 6)
+  quantityOut       Decimal?  @db.Decimal(30, 6)
+  valueIn           Decimal?  @db.Decimal(30, 6)
+  valueOut          Decimal?  @db.Decimal(30, 6)
+  openingRows       Int?
+  openingQuantity   Decimal?  @db.Decimal(30, 6)
+  openingValue      Decimal?  @db.Decimal(30, 6)
+  openingValueRows  Int?
+  transferRows      Int?
+  transferQuantity  Decimal?  @db.Decimal(30, 6)
+  transferValue     Decimal?  @db.Decimal(30, 6)
+  firstOn           DateTime? @db.Date
+  lastOn            DateTime? @db.Date
+  lastInOn          DateTime? @db.Date
+  lastOutOn         DateTime? @db.Date
+  /// What a stock list says itself.
+  lastMovementOn    DateTime? @db.Date
+  lastMovementRows  Int?
+  /// The last unit cost or price, and its day.
+  latestUnitValue   Decimal?  @db.Decimal(30, 6)
+  latestUnitValueOn DateTime? @db.Date
+  unitValueLow      Decimal?  @db.Decimal(30, 6)
+  unitValueHigh     Decimal?  @db.Decimal(30, 6)
+  /// The first in order of the names it has, and how many it has.
+  itemName          String?
+  productGroup      String?
+  unit              String?
+  nameVariants      Int
+  groupVariants     Int
+  /// Over 1, its quantities cannot be added or divided.
+  unitVariants      Int
+
+  dataset AuditDataset @relation(fields: [tenantId, datasetId], references: [tenantId, id], onDelete: Cascade)
+
+  @@id([tenantId, datasetId, itemCode])
+  @@schema("public")
+}
+
+/// One item in one month: movements, sales and purchase costs.
+model AuditDatasetItemMonth {
+  tenantId          String
+  datasetId         String
+  itemCode          String
+  /// The first day of the month.
+  monthOn           DateTime  @db.Date
+  rowCount          Int
+  quantity          Decimal?  @db.Decimal(30, 6)
+  quantityRows      Int?
+  value             Decimal?  @db.Decimal(30, 6)
+  valueRows         Int?
+  costValue         Decimal?  @db.Decimal(30, 6)
+  costRows          Int?
+  quantityIn        Decimal?  @db.Decimal(30, 6)
+  quantityOut       Decimal?  @db.Decimal(30, 6)
+  valueIn           Decimal?  @db.Decimal(30, 6)
+  valueOut          Decimal?  @db.Decimal(30, 6)
+  openingRows       Int?
+  openingQuantity   Decimal?  @db.Decimal(30, 6)
+  openingValue      Decimal?  @db.Decimal(30, 6)
+  openingValueRows  Int?
+  transferRows      Int?
+  transferQuantity  Decimal?  @db.Decimal(30, 6)
+  transferValue     Decimal?  @db.Decimal(30, 6)
+  firstOn           DateTime? @db.Date
+  lastOn            DateTime? @db.Date
+  lastInOn          DateTime? @db.Date
+  lastOutOn         DateTime? @db.Date
+  latestUnitValue   Decimal?  @db.Decimal(30, 6)
+  latestUnitValueOn DateTime? @db.Date
+
+  dataset AuditDataset @relation(fields: [tenantId, datasetId], references: [tenantId, id], onDelete: Cascade)
+
+  @@id([tenantId, datasetId, itemCode, monthOn])
+  @@schema("public")
+}
+
+/// One product group in one month, for the same three kinds. No quantity: a
+/// group holds pieces and kilograms.
+model AuditDatasetGroupMonth {
+  tenantId         String
+  datasetId        String
+  /// `''` where the line names none.
+  productGroup     String
+  monthOn          DateTime @db.Date
+  rowCount         Int
+  value            Decimal? @db.Decimal(30, 6)
+  valueRows        Int?
+  costValue        Decimal? @db.Decimal(30, 6)
+  costRows         Int?
+  valueIn          Decimal? @db.Decimal(30, 6)
+  valueOut         Decimal? @db.Decimal(30, 6)
+  openingRows      Int?
+  openingValue     Decimal? @db.Decimal(30, 6)
+  openingValueRows Int?
+  transferRows     Int?
+  transferValue    Decimal? @db.Decimal(30, 6)
+
+  dataset AuditDataset @relation(fields: [tenantId, datasetId], references: [tenantId, id], onDelete: Cascade)
+
+  @@id([tenantId, datasetId, productGroup, monthOn])
   @@schema("public")
 }
 
