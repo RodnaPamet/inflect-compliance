@@ -52,13 +52,11 @@ export function usePageAttachmentRemoval(pageId: string, mutate: ReturnType<type
     const triggerUndo = useToastWithUndo();
     return useCallback(
         (file: AttachmentData) => {
-            void mutate((d) => d && { ...d, attachments: d.attachments.filter((a) => a.id !== file.id) }, { revalidate: false });
             triggerUndo({
                 message: tRemoval('fileRemoved', { name: file.fileName }),
                 undoMessage: tRemoval('undo'),
+                removedFrom: [{ key: apiUrl(PAGE_PATHS.attachments(pageId)), without: (d: PageAttachmentsData) => ({ ...d, attachments: d.attachments.filter((a) => a.id !== file.id) }) }],
                 action: () => pmSend('DELETE', apiUrl(`${PAGE_PATHS.attachments(pageId)}/${encodeURIComponent(file.id)}`)),
-                undoAction: () => void mutate(),
-                onCommit: () => void mutate(),
                 onError: (err) => {
                     void mutate();
                     toast.error(pageRefusal(err, tRemoval('failed')));
