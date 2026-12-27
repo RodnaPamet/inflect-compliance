@@ -42023,6 +42023,11 @@
             "body": "The storage used, the limits for one file and for the workspace, and whether files can be attached.",
             "open": "Manage files"
           },
+          "aiUse": {
+            "title": "AI use",
+            "body": "How much AI the module used here each month, by kind and by project, and whether there is a limit.",
+            "open": "Open AI use"
+          },
           "publicLinks": {
             "title": "Public links",
             "body": "Whether a project's roadmap or a page may be shown to anyone who has its address, and what is public now.",
@@ -42214,6 +42219,7 @@
           "timeTracking": "Time tracking",
           "workload": "Workload",
           "files": "Files",
+          "aiUse": "AI use",
           "publicLinks": "Public links",
           "guests": "Guests",
           "firms": "Firms",
@@ -48704,6 +48710,37 @@
           "offTitle": "Turn guests off?",
           "offBody": "Every guest stops seeing every project at once, and no invitation can be accepted. Nobody is removed: turned on again, each is where they were.",
           "turnOff": "Turn guests off"
+        }
+      },
+      "aiUse": {
+        "title": "AI use",
+        "description": "How much AI was used here each month for work items, reports and requests. It is measured in tokens, which are pieces of words.",
+        "loadFailed": "The AI use could not be loaded.",
+        "limit": {
+          "title": "Monthly limit",
+          "unlimited": "There is no monthly limit.",
+          "used": "{used, number} of {allowance, number} tokens are used this month, by all workspaces of the organization together.",
+          "near": "Most of it is used. Once it is used up, no new agent run, draft or suggestion starts until {date}. Everything else goes on.",
+          "usedUp": "It is used up. New agent runs, drafts and suggestions start again on {date}. What was already running goes on, and so does everything else.",
+          "budgets": "You can give a project a budget for its agents on the project's own page. An administrator can also set one for an agent, and one for all agents of the workspace."
+        },
+        "month": {
+          "soFar": "{month}, so far",
+          "total": "{tokens, plural, one {# token} other {# tokens}}",
+          "unused": "No AI was used.",
+          "runs": "Agents' runs on work items",
+          "runsAmount": "{tokens, plural, one {# token} other {# tokens}}, {count, plural, one {# run} other {# runs}}",
+          "answers": "Drafted texts and suggestions",
+          "answersAmount": "{tokens, plural, one {# token} other {# tokens}}, {count, plural, one {# question} other {# questions}}",
+          "byProject": "Agents' runs by project",
+          "otherProjects": "Other projects",
+          "otherProjectsHint": "Projects that you do not see, deleted ones, and any after the first {most, number}."
+        },
+        "leftOut": {
+          "title": "What is not counted here",
+          "assistant": "The assistant. It has a daily limit of its own, for the whole workspace.",
+          "otherRuns": "Agents that somebody started on the agents' own pages, that run on a schedule, or that work from outside with a key.",
+          "earlier": "Anything before {month}. What a run was for is kept for 90 days, so an earlier month could not be shown in full."
         }
       },
       "firms": {
