@@ -77,6 +77,8 @@ export type ModuleExportStatus =
           readonly module: GrantedModuleId;
           readonly open: true;
           readonly phase: CommercialPhase;
+          /** In the exit window after a plan's end: when it closes. */
+          readonly until?: string;
           readonly contract: string | null;
           readonly kinds: readonly string[];
           /** The kind whose files can be fetched too, each by its row's id; `null` when the module keeps none. */
@@ -163,6 +165,7 @@ export async function readModuleExportStatus(ctx: RequestContext, moduleIdValue:
         module: moduleId,
         open: true,
         phase: standing.phase,
+        ...(standing.until ? { until: standing.until.toISOString() } : {}),
         contract: exporter?.contract ?? null,
         kinds: exporter?.kinds ?? [],
         filesKind: exporter?.files && (await exporter.files.isOpen()) ? exporter.files.kind : null,
