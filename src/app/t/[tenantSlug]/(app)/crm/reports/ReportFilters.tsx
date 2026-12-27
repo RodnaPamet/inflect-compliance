@@ -144,6 +144,7 @@ export function ReportFilters({
                         {choosingRange && (
                             <DateRangePicker
                                 id="crm-report-range"
+                                aria-label={t('crm.reports.filters.period')}
                                 className="w-full"
                                 align="start"
                                 placeholder={t('crm.reports.filters.rangePlaceholder')}

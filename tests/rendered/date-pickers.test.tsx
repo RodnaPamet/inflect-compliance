@@ -21,10 +21,14 @@
  *     - Resolvable presets materialise at open time and selecting one
  *       emits its resolved range + preset context.
  *     - Clearable footer emits `{from:null, to:null}`.
+ *
+ *   What a screen reader is told
+ *     - The field's name, the chosen day and that it is required.
  */
 
 import React from 'react';
 import { render, fireEvent, act, within } from '@testing-library/react';
+import { axe } from 'jest-axe';
 
 // Range picker uses next-auth-free popover + media query — stub
 // next/navigation for any transitive imports anyway.
@@ -46,6 +50,8 @@ import { DatePicker } from '@/components/ui/date-picker/date-picker';
 import { DateRangePicker } from '@/components/ui/date-picker/date-range-picker';
 
 import { Presets } from '@/components/ui/date-picker/presets';
+
+import { FormField } from '@/components/ui/form-field';
 
 import { DEFAULT_DATE_RANGE_PRESETS } from '@/components/ui/date-picker/presets-catalogue';
 
@@ -438,5 +444,61 @@ describe('DateRangePicker — two-day selection', () => {
             '[data-date-picker-trigger]',
         ) as HTMLButtonElement;
         expect(trigger.getAttribute('data-value')).toBe('2026-04-10|2026-04-20');
+    });
+});
+
+// ─── What a screen reader is told ────────────────────────────────────
+
+describe('a date field says its name, its day and that it is required', () => {
+    const DAY = new Date(Date.UTC(2026, 9, 29));
+    // The rule is experimental in axe 4.12 and on by default from 4.14.
+    const NAMES = { rules: { 'label-content-name-mismatch': { enabled: true } } };
+    const pickers = [
+        ['DatePicker', <DatePicker key="d" value={DAY} />, '29 Oct 2026'],
+        ['DateRangePicker', <DateRangePicker key="r" value={{ from: DAY, to: DAY }} />, '29 Oct 2026'],
+    ] as const;
+
+    it.each(pickers)('%s in a required FormField (#6851)', async (_name, picker, shown) => {
+        const { container, getByRole } = render(
+            <FormField label="Due date" description="The day it must be done." required>
+                {picker}
+            </FormField>,
+        );
+        const field = getByRole('combobox', { name: 'Due date' });
+        expect(field).toBeRequired();
+        // The text of a combobox is its value: read beside the name, not in its place.
+        expect(field).toHaveTextContent(shown);
+        expect(field).toHaveAttribute('aria-expanded', 'false');
+        expect(field).toHaveAccessibleDescription('The day it must be done.');
+        expect(await axe(container, NAMES)).toHaveNoViolations();
+    });
+
+    it('is not called required where it is not', () => {
+        const { getByRole } = render(
+            <FormField label="Due date">
+                <DatePicker value={DAY} />
+            </FormField>,
+        );
+        expect(getByRole('combobox', { name: 'Due date' })).not.toBeRequired();
+    });
+
+    it('holds with a name of its own beside a shown day (#6690)', async () => {
+        const { container, getByRole } = render(<DatePicker aria-label="Next review" value={DAY} />);
+        expect(getByRole('combobox', { name: 'Next review' })).toHaveTextContent('29 Oct 2026');
+        expect(await axe(container, NAMES)).toHaveNoViolations();
+    });
+
+    it('opens with the arrow, as a combobox does, and says that it is open', () => {
+        const { getByRole, getByTestId, queryByTestId } = render(<DatePicker aria-label="Next review" />);
+        const field = getByRole('combobox', { name: 'Next review' });
+        fireEvent.keyDown(field, { key: 'ArrowRight' });
+        expect(queryByTestId('calendar')).toBeNull();
+        fireEvent.keyDown(field, { key: 'ArrowDown' });
+        expect(getByTestId('calendar')).toBeInTheDocument();
+        expect(field).toHaveAttribute('aria-expanded', 'true');
+        expect(document.getElementById(field.getAttribute('aria-controls')!)).toContainElement(getByTestId('calendar'));
+        // Open, the arrow leaves it so.
+        fireEvent.keyDown(field, { key: 'ArrowDown' });
+        expect(getByTestId('calendar')).toBeInTheDocument();
     });
 });
