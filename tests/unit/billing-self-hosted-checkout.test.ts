@@ -42,6 +42,7 @@ const stripeSpy = jest.fn(() => {
     throw new Error('stripe was called in self-hosted mode');
 });
 jest.mock('@/lib/stripe', () => ({
+    assertNoRunningSubscription: stripeSpy,
     findOrCreateCustomer: stripeSpy,
     createCheckoutSession: stripeSpy,
     createPortalSession: stripeSpy,
