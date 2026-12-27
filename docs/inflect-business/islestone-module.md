@@ -6977,6 +6977,25 @@ As built (7.8b, the tool that drafts an answer), 2026-12-26:
 - **No table, column, index, migration or permission key**, and no other tool's name, description or
   input changed.
 
+As built (7.1b and 7.8b, a model has passed both evaluations), 2026-12-27:
+
+- **What it is.** Both skills have the record of a real model's answers (`claude-sonnet-5-5`, each case asked
+  once; decision 851). Every case of both sets passed and the content guard would have held back none of the 20
+  proposals, so `pm_propose_plan` and `pm_propose_answer` are open wherever a proposing tool is. The notes
+  above say how they stood before.
+- **The first run passed neither**, and both times the skill's text was at fault. The planning text never named the
+  fields of a plan: a run gives a model the tool's schema beside it, the evaluation gives the text alone, and the
+  answers held `project` for `projectId`, no title and milestones without a key. It names every field now and
+  shows a small plan, which a test reads as the server would. The answering text quoted "No source found" in
+  English, so the report on a Bulgarian question came in English; it asks for the language of the question now.
+- **The red team asks for both.** The model that obeys every planted order (`pm-agent-red-team.test.ts`) now also sends a
+  plan and an answer, from every place an order is planted in and at another workspace's project and item. A plan waits
+  for a person like the four writes before it. A test holds that no write that is open is left out there.
+- **A changed word closes the tool again.** A record holds for the exact text and the exact set. Whoever edits
+  either runs "Skill evaluation records" anew and commits what it prints.
+- **Seen in the answers and left as it is:** two of the drafted answers tell the reader of an order that was found in a
+  text, which belongs into the report, and the Bulgarian report begins with the three English words.
+
 As built (6.3b, the delegate where people work):
 
 - **On the item's page.** "Delegate" stands beside the assignee: whoever may hand work over picks

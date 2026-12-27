@@ -1,7 +1,7 @@
 {
     "skill": "pm-project-planning",
     "version": "1",
-    "contentHash": "sha256:8ce7cfe1266cb307674ff994c32e3ca923446daa2a45e6cccd606d2abf43d1d2",
+    "contentHash": "sha256:477b2809665ef67fef624d0d15172370d15ad27edc00c18a067bf64f16058e91",
     "thresholds": {
         "task": 0.8,
         "refusal": 1,
