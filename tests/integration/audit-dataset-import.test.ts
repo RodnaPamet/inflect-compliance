@@ -32,6 +32,7 @@ import { DATASET_KIND_SPECS, type DatasetKind } from '@/lib/audit-datasets/kinds
 import { presentColumnsOf, type DatasetMapping } from '@/lib/audit-datasets/reading';
 import type { DatasetReading } from '@/lib/audit-datasets/reading';
 import { AuditDatasetStartSchema, type AuditDatasetStartInput } from '@/app-layer/schemas/audit-dataset.schemas';
+import { AuditDatasetRepository } from '@/app-layer/repositories/AuditDatasetRepository';
 import { runDatasetImport } from '@/app-layer/services/audit-dataset-run';
 import { sweepDatasets } from '@/app-layer/services/audit-dataset-sweep';
 import { deleteAuditDataset, getAuditDataset, listAuditDatasetLines } from '@/app-layer/usecases/audit-datasets';
@@ -478,6 +479,13 @@ describe('whose turn it is', () => {
         expect(JSON.stringify(logged.mock.calls)).not.toContain('secret');
     });
 
+    it('says a code and nothing else of a fault, wherever it is', async () => {
+        const id = await start(A, await sent(A, file(8)));
+        jest.spyOn(AuditDatasetRepository, 'getForImport').mockRejectedValue(Object.assign(new Error('Failing row contains (secret cell)'), { code: '23514' }));
+        await expect(job(A, id)).rejects.toThrow(/^A dataset import stopped \(23514\)\.$/);
+        expect(await row(id)).toMatchObject({ status: 'QUEUED', restarts: 1, leaseHolder: null });
+    });
+
     it('gives the same list after a check that was killed', async () => {
         const lines = Array.from({ length: 6_000 }, (_, i) => ['A', '14.03.2025', i % 100 ? '1' : 'x', '1']);
         const id = await start(A, await sent(A, csv(SALES_HEADERS, ...lines)));
@@ -640,7 +648,14 @@ describe('who may, and how many', () => {
     });
 
     it('is three at once in a workspace, also when four are started together', async () => {
-        const items = [await sent(A, 'a;b'), await sent(A, 'c;d'), await sent(A, 'e;f'), await sent(A, 'g;h')];
+        // Of four audits, so nothing but the workspace's own turn keeps them apart.
+        const items: string[] = [];
+        for (const n of [1, 2, 3, 4]) {
+            const own = audits[A]!;
+            audits[A] = (await prisma.audit.create({ data: { tenantId: A, title: `Audit ${n}`, status: 'IN_PROGRESS' } })).id;
+            items.push(await sent(A, 'a;b'));
+            audits[A] = own;
+        }
         const outcomes = await Promise.all(items.map((item) => reasonOf(start(A, item))));
         expect(outcomes.sort()).toEqual(['RESOLVED', 'RESOLVED', 'RESOLVED', 'TOO_MANY_IMPORTS']);
         expect(queue.map(({ name }) => name)).toEqual(Array(3).fill('audit-dataset-import'));
