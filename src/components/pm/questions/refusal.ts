@@ -20,6 +20,7 @@ const MESSAGES = {
     MODULE_READ_ONLY: 'readOnly',
     AI_QUESTION_NOT_EVALUATED: 'notEvaluated',
     AI_STOPPED: 'stopped',
+    AI_MONTH_USED_UP: 'monthUsedUp',
     AI_DAILY_LIMIT_REACHED: 'usedUp',
     AI_TOO_MANY_REQUESTS: 'tooFast',
     AI_AVAILABILITY_UNCONFIRMED: 'unsure',
