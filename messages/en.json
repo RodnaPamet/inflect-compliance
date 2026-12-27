@@ -19792,7 +19792,8 @@
           "NOT_OFFERED": "This plan is not offered to this organization.",
           "SELF_HOSTED": "No trial is needed: the modules are open in full here.",
           "NOT_GRANTED": "The organization does not hold every module of this plan. The platform operator grants them.",
-          "ALREADY_SUBSCRIBED": "A plan covering these modules has already started."
+          "ALREADY_SUBSCRIBED": "A plan covering these modules has already started.",
+          "HELD_WITHOUT_PLAN": "No trial is needed: the organization already has this module in full, with no end date. A trial would end that."
         }
       },
       "terms": {
