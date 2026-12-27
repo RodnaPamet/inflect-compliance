@@ -15,14 +15,17 @@ import { createHash } from 'node:crypto';
 import type { Readable } from 'node:stream';
 import type { StoredUpload } from '@prisma/client';
 import { runInTenantContext, withTenantDb } from '@/lib/db-context';
+import { failureCode } from '@/lib/errors/failure-code';
+import { logger } from '@/lib/observability/logger';
 import { PartsGoneError } from '@/lib/storage/types';
 import type { StoredUploadFailure, StoredUploadPurpose } from '@/lib/upload/stored-upload';
 import { resolveMemberContext } from '../context-system';
 import type { RequestContext } from '../types';
 import { refuseIfHashKnownInfected } from '../usecases/evidence';
 import { uploadRefusal, uploadFailureOf } from './stored-upload-failure';
-import { subjectOf, UPLOAD_PURPOSES, type UploadRecorded } from './stored-upload-purposes';
-import { clearUploadBytes, storeNamed } from './stored-upload-store';
+import { UPLOAD_PURPOSES } from './stored-upload-purposes';
+import { subjectOf, type UploadRecorded } from './stored-upload-rules';
+import { clearUploadBytes, storeNamed, type UploadBytes } from './stored-upload-store';
 import { takeFinishingTurn } from './stored-upload-turn';
 
 export interface FinishUploadResult {
@@ -60,15 +63,31 @@ export async function finishStoredUpload({ tenantId, uploadId }: { tenantId: str
         return { outcome: 'DONE' };
     } catch (err) {
         const failure = uploadFailureOf(err);
-        if (!failure) throw err;
+        if (!failure) {
+            await noteFault(upload);
+            throw err;
+        }
         return await failReceivedUpload(upload, failure);
     } finally {
         await turn.release();
     }
 }
 
+/** Say on the row since when saving it goes wrong, so its request does not wait for it for ever. */
+async function noteFault(upload: StoredUpload): Promise<void> {
+    try {
+        await withTenantDb(upload.tenantId, (db) => db.storedUpload.updateMany({
+            where: { id: upload.id, tenantId: upload.tenantId, status: 'RECEIVED', failingSince: null },
+            data: { failingSince: new Date() },
+        }));
+    } catch (err) {
+        // The fault being thrown is the one to report.
+        logger.warn('A fault in saving an upload could not be noted on it', { component: 'stored-upload', uploadId: upload.id, code: failureCode(err) });
+    }
+}
+
 /** End a received upload that will not become a record, and remove its bytes. */
-export async function failReceivedUpload(upload: StoredUpload, failure: StoredUploadFailure): Promise<FinishUploadResult> {
+export async function failReceivedUpload(upload: UploadBytes, failure: StoredUploadFailure): Promise<FinishUploadResult> {
     const { count } = await withTenantDb(upload.tenantId, (db) => db.storedUpload.updateMany({
         where: { id: upload.id, tenantId: upload.tenantId, status: 'RECEIVED' },
         data: { status: 'FAILED', failureCode: failure, endedAt: new Date(), finishingUntil: null },
@@ -79,12 +98,11 @@ export async function failReceivedUpload(upload: StoredUpload, failure: StoredUp
     return { outcome: 'FAILED', failureCode: failure };
 }
 
-/** The uploader as they stand now; `null` once they are no active member. */
+/** The uploader as they stand now; `null` once they may send nothing here. */
 async function uploaderContext(upload: StoredUpload): Promise<RequestContext | null> {
     if (!upload.uploadedByUserId) return null;
-    return resolveMemberContext({
-        tenantId: upload.tenantId, userId: upload.uploadedByUserId, job: 'stored-upload-finish', discriminator: upload.id,
-    });
+    const resolve = UPLOAD_PURPOSES[upload.uploadPurpose as StoredUploadPurpose].uploader ?? resolveMemberContext;
+    return resolve({ tenantId: upload.tenantId, userId: upload.uploadedByUserId, job: 'stored-upload-finish', discriminator: upload.id });
 }
 
 async function recordUpload(ctx: RequestContext, upload: StoredUpload): Promise<UploadRecorded | null> {

@@ -22,6 +22,7 @@
  * exported acts no row proves.
  */
 import path from 'path';
+import { Readable } from 'stream';
 import { PrismaClient } from '@prisma/client';
 
 import { prismaTestClient } from '../helpers/db';
@@ -46,9 +47,12 @@ import * as tags from '@/app-layer/usecases/evidence-request-tags';
 import * as templates from '@/app-layer/usecases/evidence-request-templates';
 import * as comments from '@/app-layer/usecases/comments';
 import * as client from '@/app-layer/usecases/client-evidence-requests';
+import * as uploads from '@/app-layer/usecases/stored-uploads';
 import * as clientBells from '@/app-layer/usecases/client-notifications';
 import { getClientDashboard } from '@/app-layer/usecases/client-dashboard';
 import type { RequestContext } from '@/app-layer/types';
+
+jest.mock('@/app-layer/jobs/queue', () => ({ ...jest.requireActual('@/app-layer/jobs/queue'), enqueue: jest.fn(async () => ({ id: 'job' })) }));
 
 const prisma: PrismaClient = prismaTestClient();
 const world = evidenceRequestWorld(prisma);
@@ -113,6 +117,10 @@ const copying = (fromAuditId: string, toAuditId: string, ...requestIds: string[]
 const asRead = <R>(rows: R): R => rows;
 const audits = (...scenes: Scene[]) => scenes.map((s) => s.audit);
 const onRequest = (s: Scene) => ({ targetType: 'EVIDENCE_REQUEST' as const, targetId: s.request });
+
+/** A file one request cannot carry, as each door takes it. */
+const largeFile = (s: Scene) => ({ targetId: s.request, fileName: 'march.txt', mimeType: 'text/plain', sizeBytes: 40 * 1024 * 1024 });
+const part = (s: Scene) => Readable.from([Buffer.from(s.leavers)]);
 
 // ─── The firm's acts ────────────────────────────────────────────────
 
@@ -179,6 +187,14 @@ const FIRM: FirmRow[] = [
     firm(templates.downloadRequestTemplate)((s) => [s.request, s.template], READS),
     firm(templates.addRequestTemplate)((s) => [s.request, textFile('sheet')]),
     firm(templates.removeRequestTemplate)((s) => [s.request, s.template]),
+    // A template file sent in pieces
+    firm(uploads.startStoredUpload)((s) => [templates.REQUEST_TEMPLATE_UPLOADS, { purpose: 'REQUEST_TEMPLATE_FILE', ...largeFile(s) }]),
+    firm(uploads.listStoredUploads)(() => [templates.REQUEST_TEMPLATE_UPLOADS], { ...READS, toSibling: NOTHING }),
+    firm(uploads.getStoredUpload)((s) => [templates.REQUEST_TEMPLATE_UPLOADS, s.templateUpload], READS),
+    firm(uploads.addressUploadParts)((s) => [templates.REQUEST_TEMPLATE_UPLOADS, s.templateUpload, [1]], { shows: (s) => s.templateUpload }),
+    firm(uploads.receiveUploadPart)((s) => [templates.REQUEST_TEMPLATE_UPLOADS, s.templateUpload, 1, part(s)]),
+    firm(uploads.completeStoredUpload)((s) => [templates.REQUEST_TEMPLATE_UPLOADS, s.templateUpload]),
+    firm(uploads.cancelStoredUpload)((s) => [templates.REQUEST_TEMPLATE_UPLOADS, s.templateUpload]),
     firm(tags.listWorkspaceRequestTags)(() => [], { ...READS, toSibling: leavers }),
     firm(tags.addRequestTag)((s) => [s.request, 'Stock']),
     firm(tags.removeRequestTag)((s) => [s.request, s.tag]),
@@ -222,6 +238,8 @@ const clientAct =
 /** Each sees their own requests: the sibling its workspace's, the bystander the one asked of them. */
 const OWN_ONLY = { ...READS, toSibling: leavers, toBystander: (s: Scene) => s.bank };
 
+const UPLOADER = { by: 'contributor' } as const;
+
 const CLIENT: ClientRow[] = [
     clientAct(client.getClientEvidenceRequest)((s) => [s.request], READS),
     clientAct(client.listClientEvidenceRequests)((s) => [{ auditId: s.audit }], { ...OWN_ONLY, toSibling: NOTHING }),
@@ -233,6 +251,14 @@ const CLIENT: ClientRow[] = [
     clientAct(getClientDashboard)(() => [{ view: 'COMPANY' }], OWN_ONLY),
     clientAct(myDay.getClientMyDay)(() => [], OWN_ONLY),
     clientAct(client.uploadClientRequestFile)((s) => [s.request, textFile('march'), {}]),
+    // A file sent in pieces: the contributor's own, which the manager beside them does not reach either.
+    clientAct(uploads.startStoredUpload)((s) => [client.CLIENT_UPLOADS, { purpose: 'CLIENT_REQUEST_FILE', ...largeFile(s) }]),
+    clientAct(uploads.listStoredUploads)(() => [client.CLIENT_UPLOADS], { ...UPLOADER, ...READS, toSibling: NOTHING, toBystander: NOTHING }),
+    clientAct(uploads.getStoredUpload)((s) => [client.CLIENT_UPLOADS, s.clientUpload], { ...UPLOADER, ...READS }),
+    clientAct(uploads.addressUploadParts)((s) => [client.CLIENT_UPLOADS, s.clientUpload, [1]], { ...UPLOADER, shows: (s) => s.clientUpload }),
+    clientAct(uploads.receiveUploadPart)((s) => [client.CLIENT_UPLOADS, s.clientUpload, 1, part(s)], UPLOADER),
+    clientAct(uploads.completeStoredUpload)((s) => [client.CLIENT_UPLOADS, s.clientUpload], UPLOADER),
+    clientAct(uploads.cancelStoredUpload)((s) => [client.CLIENT_UPLOADS, s.clientUpload], UPLOADER),
     clientAct(client.addClientRequestLink)((s) => [s.request, { url: 'https://example.test/march' }]),
     clientAct(client.describeClientRequestItem)((s) => [s.request, s.item, { description: 'March' }]),
     clientAct(client.removeClientRequestItem)((s) => [s.request, s.item]),
@@ -566,7 +592,7 @@ const EXEMPT: Record<string, string> = {
 };
 
 describe('every act on a request is proved here', () => {
-    const MODULE = /^src\/app-layer\/usecases\/(audit-evidence-requests|evidence-request-[a-z-]+|client-[a-z-]+|comments)\.ts$/;
+    const MODULE = /^src\/app-layer\/usecases\/(audit-evidence-requests|evidence-request-[a-z-]+|client-[a-z-]+|comments|stored-uploads)\.ts$/;
 
     async function exportedActs(): Promise<Array<{ file: string; name: string; act: unknown }>> {
         const files = repoRelativeFiles().filter((f) => MODULE.test(f));

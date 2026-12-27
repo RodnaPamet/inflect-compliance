@@ -215,7 +215,7 @@ model StoredUpload {
   /// What the file is for: a CHECK holds the list, `STORED_UPLOAD_PURPOSES` its twin.
   uploadPurpose    String
   /// The record the purpose names (the evidence replaced, the control, the
-  /// assessment), asked for again at every step; no foreign key, as it may go.
+  /// assessment, the evidence request), asked for again at every step; no foreign key, as it may go.
   targetId         String?
   /// What travels with the file (title, folder, links, …) as JSON. ENCRYPTED.
   uploadDetails    String?
@@ -243,6 +243,8 @@ model StoredUpload {
   receivedAt       DateTime?
   /// A finishing job holds the upload until then, and moves it on while it works.
   finishingUntil   DateTime?
+  /// When saving it first went wrong; a request it was sent to waits for it only so long after that.
+  failingSince     DateTime?
   endedAt          DateTime?
   /// Once the store holds nothing that belongs to this upload alone.
   storeClearedAt   DateTime?

@@ -12,6 +12,10 @@
  * The page sends one file per request, so each file has its own progress and
  * its own refusal, and a refused file does not stop the rest of a folder.
  *
+ * A file too large for one request is sent in pieces and handed to the uploads
+ * panel (`@/lib/upload/any-size`). A ZIP is not: it is unpacked from one
+ * request's file.
+ *
  * A ZIP is stored as it is and unpacked in the background (#6294): the
  * Archives section shows each one unpacking, then what it held, with every
  * file that was not taken named with its reason. Its documents join the table
@@ -41,15 +45,15 @@ import { extractMutationError } from '@/lib/mutations';
 import { apiErrorMessage } from '@/lib/api-error';
 import { CACHE_KEYS } from '@/lib/swr-keys';
 import { uploadWithProgress, UploadHttpError } from '@/lib/upload/upload-with-progress';
+import { goesInPieces, sendInPieces } from '@/lib/upload/any-size';
 import { MAX_UPLOAD_FILE_MB } from '@/lib/upload-size';
+import { useUploadSaved } from '@/lib/upload/use-upload-saved';
 import { ExternalEvaluationPanel } from './ExternalEvaluationPanel';
 
 type DetailTab = 'evidence' | 'evaluation';
 
 /** The types the server reads into text. The server is the authority. */
 export const EXTERNAL_ASSESSMENT_ACCEPT = '.pdf,.doc,.docx,.txt,.csv,.zip';
-/** Client-side size cap; the server enforces the canonical limit. */
-export const EXTERNAL_ASSESSMENT_MAX_FILE_MB = MAX_UPLOAD_FILE_MB;
 /** How often the page re-reads while a file is still being read. */
 const READING_POLL_MS = 3000;
 
@@ -165,7 +169,15 @@ export function ExternalAssessmentDetailClient({
     );
 
     const onUpload = useCallback<FileUploadHandler>(
-        async (file, { onProgress, signal }) => {
+        async (file, { onProgress, signal, handOver }) => {
+            if (goesInPieces(file)) {
+                // A ZIP is unpacked from one request's file, not from pieces.
+                if (/\.zip$/i.test(file.name)) {
+                    throw new Error(t('nis2External.zipTooLarge', { mb: MAX_UPLOAD_FILE_MB }));
+                }
+                await sendInPieces(apiUrl('/uploads'), file, { purpose: 'NIS2_EXTERNAL_FILE', targetId: assessmentId });
+                return handOver();
+            }
             const form = new FormData();
             form.append('file', file);
             let result: UploadResult;
@@ -188,8 +200,10 @@ export function ExternalAssessmentDetailClient({
             if (archive) toast.info(t('nis2External.archive.queued', { name: archive.originalName }));
             return result;
         },
-        [apiUrl, path, t, reasonText, toast],
+        [apiUrl, assessmentId, path, t, reasonText, toast],
     );
+    // A large file joins the table once it has arrived.
+    useUploadSaved(() => void mutate());
 
     const removeFile = (file: ExternalAssessmentFile) => {
         setHidden((prev) => new Set(prev).add(file.id));
@@ -378,12 +392,12 @@ export function ExternalAssessmentDetailClient({
                             inputId="nis2-external-file-input"
                             data-testid="nis2-external-dropzone"
                             accept={EXTERNAL_ASSESSMENT_ACCEPT}
-                            maxFileSizeMB={EXTERNAL_ASSESSMENT_MAX_FILE_MB}
+                            maxFileSizeMB={null}
                             multiple
                             onUpload={onUpload}
                             onAllSettled={() => void mutate()}
                             title={t('nis2External.dropTitle')}
-                            hint={t('nis2External.dropHint', { mb: EXTERNAL_ASSESSMENT_MAX_FILE_MB })}
+                            hint={t('nis2External.dropHint', { mb: MAX_UPLOAD_FILE_MB })}
                         />
                     ) : null}
                     {archives.length > 0 ? (

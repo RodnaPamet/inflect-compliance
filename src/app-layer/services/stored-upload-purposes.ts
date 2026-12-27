@@ -6,21 +6,21 @@
  * upload's own recording function, and `after` does what follows its commit, so
  * a large file is held to exactly what a small one is.
  *
- * A new purpose is an entry here, its name in `STORED_UPLOAD_PURPOSES` and in
- * the CHECK `StoredUpload_purpose_known`, and the door that offers it
- * (`UploadDoor`, usecases/stored-uploads.ts).
+ * The staff's are here. A Client's file on an evidence request and the firm's
+ * template file on one are beside the ordinary uploads they follow
+ * (`CLIENT_UPLOADS`, `REQUEST_TEMPLATE_UPLOADS`), each with a door of its own.
+ *
+ * A new purpose is an entry in its door (`UploadDoor`, `stored-upload-rules`)
+ * and its name in `STORED_UPLOAD_PURPOSES` and in the CHECK
+ * `StoredUpload_purpose_known`.
  *
  * @module app-layer/services/stored-upload-purposes
  */
-import type { StoredUpload } from '@prisma/client';
-import type { z } from 'zod';
-import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
+import { runInTenantContext } from '@/lib/db-context';
 import { isAllowedMime } from '@/lib/storage';
 import { assertPermission } from '@/lib/security/assert-permission';
-import type { StoredUploadPurpose, StoredUploadResultKind } from '@/lib/upload/stored-upload';
-import { notFound } from '@/lib/errors/types';
+import type { StoredUploadPurpose } from '@/lib/upload/stored-upload';
 import { ControlEvidenceDetailsSchema, EvidenceFileDetailsSchema } from '../schemas/stored-upload.schemas';
-import type { RequestContext } from '../types';
 import {
     assertEvidenceUploadTargets,
     assertMayUploadEvidence,
@@ -37,42 +37,13 @@ import {
     isZipUpload,
     recordNis2ExternalFileInTx,
 } from '../usecases/nis2-external-assessment';
+import { assertCanRead } from '../policies/common';
+import { CLIENT_UPLOADS } from '../usecases/client-evidence-requests';
+import { REQUEST_TEMPLATE_UPLOADS } from '../usecases/evidence-request-templates';
 import { afterEvidenceFileRecorded, afterEvidenceFileReplaced } from './evidence-file-recorded';
 import { recordStoredFileInTx } from './stored-upload';
 import { uploadRefusal } from './stored-upload-failure';
-import type { StoredBytes } from './written-file';
-
-/** What an upload is about: the record it names and what the person wrote beside the file. */
-export interface UploadSubject {
-    readonly targetId: string | null;
-    readonly details: unknown;
-}
-
-export interface UploadRecorded {
-    readonly recordId: string;
-    readonly kind: StoredUploadResultKind;
-    /** An older record already holds the same bytes, so the copy just sent is not needed. */
-    readonly bytesRedundant: boolean;
-}
-
-export interface UploadPurposeRules {
-    accepts(file: { name: string; type: string }): boolean;
-    /** The permission and the target. Asked at every request and again when the file is recorded. */
-    authorize(ctx: RequestContext, subject: UploadSubject, surface: { method: string; path: string }): Promise<void>;
-    record(db: PrismaTx, ctx: RequestContext, subject: UploadSubject, stored: StoredBytes): Promise<UploadRecorded>;
-    /** What follows the commit. Safe to repeat. */
-    after(ctx: RequestContext, subject: UploadSubject, recorded: Pick<UploadRecorded, 'recordId' | 'kind'>): Promise<void>;
-}
-
-export function subjectOf(row: Pick<StoredUpload, 'targetId' | 'uploadDetails'>): UploadSubject {
-    return { targetId: row.targetId, details: row.uploadDetails ? JSON.parse(row.uploadDetails) : null };
-}
-
-/** The record a purpose names. The database refuses a row without one. */
-function target(subject: UploadSubject): string {
-    if (!subject.targetId) throw notFound('Upload not found');
-    return subject.targetId;
-}
+import { detailsOf, targetOf, type UploadDoor, type UploadPurposeRules, type UploadSubject } from './stored-upload-rules';
 
 /** A new evidence file, with the links the purpose gives it. */
 function evidencePurpose(metadataOf: (subject: UploadSubject) => EvidenceUploadMetadata): UploadPurposeRules {
@@ -98,20 +69,19 @@ function evidencePurpose(metadataOf: (subject: UploadSubject) => EvidenceUploadM
     };
 }
 
-const parsed = <T>(schema: z.ZodType<T>, details: unknown): T => schema.parse(details ?? {});
-
-export const UPLOAD_PURPOSES: Readonly<Record<StoredUploadPurpose, UploadPurposeRules>> = {
-    EVIDENCE_FILE: evidencePurpose((subject) => parsed(EvidenceFileDetailsSchema, subject.details)),
-    CONTROL_EVIDENCE: evidencePurpose((subject) => ({ ...parsed(ControlEvidenceDetailsSchema, subject.details), controlId: target(subject) })),
+/** What the staff pages send, each held to its own page's permission. */
+const STAFF_PURPOSES = {
+    EVIDENCE_FILE: evidencePurpose((subject) => detailsOf(EvidenceFileDetailsSchema, subject)),
+    CONTROL_EVIDENCE: evidencePurpose((subject) => ({ ...detailsOf(ControlEvidenceDetailsSchema, subject), controlId: targetOf(subject) })),
 
     EVIDENCE_REPLACEMENT: {
         accepts: (file) => isAllowedMime(file.type),
         authorize: async (ctx, subject, surface) => {
             await assertMayUploadEvidence(ctx, {}, surface);
-            await runInTenantContext(ctx, (db) => readReplaceableEvidence(db, ctx, target(subject)));
+            await runInTenantContext(ctx, (db) => readReplaceableEvidence(db, ctx, targetOf(subject)));
         },
         record: async (db, ctx, subject, stored) => {
-            const evidenceId = target(subject);
+            const evidenceId = targetOf(subject);
             await recordEvidenceReplacementInTx(db, ctx, evidenceId, stored);
             return { recordId: evidenceId, kind: 'REPLACED', bytesRedundant: false };
         },
@@ -130,11 +100,11 @@ export const UPLOAD_PURPOSES: Readonly<Record<StoredUploadPurpose, UploadPurpose
         authorize: async (ctx, subject, surface) => {
             // The key the assessment's upload route takes, denial row included.
             await assertPermission(ctx, 'admin.manage', surface);
-            await assertMayAddNis2ExternalFile(ctx, target(subject));
+            await assertMayAddNis2ExternalFile(ctx, targetOf(subject));
         },
         record: async (db, ctx, subject, stored) => {
             const file = await recordStoredFileInTx(db, ctx, stored);
-            const taken = await recordNis2ExternalFileInTx(db, ctx, target(subject), file, displayName({ name: stored.originalName }));
+            const taken = await recordNis2ExternalFileInTx(db, ctx, targetOf(subject), file, displayName({ name: stored.originalName }));
             if (taken.kind === 'refused') {
                 throw taken.code === 'ASSESSMENT_FULL'
                     ? uploadRefusal('ASSESSMENT_FULL')
@@ -147,4 +117,18 @@ export const UPLOAD_PURPOSES: Readonly<Record<StoredUploadPurpose, UploadPurpose
             if (kind === 'CREATED') await enqueueNis2ExternalExtraction(ctx, recordId);
         },
     },
+} satisfies UploadDoor['purposes'];
+
+/** The staff routes, `/api/t/:slug/uploads`. */
+export const STAFF_UPLOADS: UploadDoor = {
+    purposes: STAFF_PURPOSES,
+    assertMayEnter: assertCanRead,
+    partPath: (ctx, uploadId, partNumber) => `/api/t/${ctx.tenantSlug}/uploads/${uploadId}/parts/${partNumber}`,
+};
+
+/** Every purpose, for the finishing job. A route reads its own door's. */
+export const UPLOAD_PURPOSES: Readonly<Record<StoredUploadPurpose, UploadPurposeRules>> = {
+    ...STAFF_PURPOSES,
+    ...CLIENT_UPLOADS.purposes,
+    ...REQUEST_TEMPLATE_UPLOADS.purposes,
 };

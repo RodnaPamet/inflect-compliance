@@ -832,6 +832,13 @@ api	audits/evidence-requests/import	POST	ADMIT	ADMIT	ADMIT
 api	audits/evidence-requests/open	POST	ADMIT	ADMIT	ADMIT
 api	audits/evidence-requests/release	POST	REFUSE	REFUSE	ADMIT
 api	audits/evidence-requests/tags	GET	REFUSE	REFUSE	ADMIT
+api	audits/evidence-requests/template-uploads	GET	REFUSE	REFUSE	ADMIT
+api	audits/evidence-requests/template-uploads	POST	REFUSE	REFUSE	ADMIT
+api	audits/evidence-requests/template-uploads/[uploadId]	GET	REFUSE	REFUSE	ADMIT
+api	audits/evidence-requests/template-uploads/[uploadId]	DELETE	REFUSE	REFUSE	ADMIT
+api	audits/evidence-requests/template-uploads/[uploadId]/complete	POST	REFUSE	REFUSE	ADMIT
+api	audits/evidence-requests/template-uploads/[uploadId]/parts	POST	REFUSE	REFUSE	ADMIT
+api	audits/evidence-requests/template-uploads/[uploadId]/parts/[partNumber]	PUT	REFUSE	REFUSE	ADMIT
 api	audits/nis2-gap	GET	ADMIT	ADMIT	REFUSE
 api	audits/nis2-gap/external	GET	ADMIT	ADMIT	REFUSE
 api	audits/nis2-gap/external	POST	ADMIT	ADMIT	REFUSE
@@ -920,6 +927,13 @@ api	client/requests/[requestId]/recall	POST	REFUSE	REFUSE	ADMIT
 api	client/requests/[requestId]/submit	POST	REFUSE	REFUSE	ADMIT
 api	client/requests/[requestId]/templates/[templateId]/download	GET	REFUSE	REFUSE	ADMIT
 api	client/requests/export	GET	REFUSE	REFUSE	ADMIT
+api	client/uploads	GET	REFUSE	REFUSE	ADMIT
+api	client/uploads	POST	REFUSE	REFUSE	ADMIT
+api	client/uploads/[uploadId]	GET	REFUSE	REFUSE	ADMIT
+api	client/uploads/[uploadId]	DELETE	REFUSE	REFUSE	ADMIT
+api	client/uploads/[uploadId]/complete	POST	REFUSE	REFUSE	ADMIT
+api	client/uploads/[uploadId]/parts	POST	REFUSE	REFUSE	ADMIT
+api	client/uploads/[uploadId]/parts/[partNumber]	PUT	REFUSE	REFUSE	ADMIT
 api	comments	GET	ADMIT	ADMIT	ADMIT
 api	comments	POST	ADMIT	ADMIT	ADMIT
 api	comments/[id]	PATCH	ADMIT	ADMIT	ADMIT

@@ -222,6 +222,19 @@ describe('<FileDropzone>', () => {
         expect(onUpload).not.toHaveBeenCalled();
     });
 
+    it('takes a file of any size when it is given no cap, and says where one that was handed over went', async () => {
+        const onFileSettled = jest.fn();
+        const onUpload = jest.fn(async (_file: File, ctx: { handOver: () => void }) => ctx.handOver());
+        render(<FileDropzone maxFileSizeMB={null} onUpload={onUpload} onFileSettled={onFileSettled} />);
+        const large = makeFile('large.pdf');
+        Object.defineProperty(large, 'size', { value: 5000 * 1024 * 1024 });
+        dropFiles(screen.getByTestId('file-dropzone'), [large]);
+        expect(await screen.findByText('Sending. See Uploads.')).toBeInTheDocument();
+        expect(onFileSettled).toHaveBeenCalledWith(expect.objectContaining({ status: 'handed-over' }));
+        // Its progress is in the panel, so this row promises none.
+        expect(screen.queryByRole('progressbar')).toBeNull();
+    });
+
     it('multiple=false accepts only the first dropped file', async () => {
         const onUpload = jest.fn(async () => undefined);
         render(<FileDropzone multiple={false} onUpload={onUpload} />);

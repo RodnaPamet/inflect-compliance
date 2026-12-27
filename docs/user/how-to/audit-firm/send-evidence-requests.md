@@ -19,7 +19,7 @@ An evidence request asks the client for something you need for an audit: a docum
    - Optionally, **{{ui:audits.evidenceRequests.form.labelDescription}}**: what the evidence should show, the period, the format, up to 5,000 characters.
    - Optionally, **{{ui:audits.evidenceRequests.form.labelDue}}**.
    - Optionally, **{{ui:audits.evidenceRequests.form.labelChecklistItem}}**, when the audit has a checklist.
-4. Optionally, under {{ui:requestTemplates.formSection}}, choose files for the client to download and fill in, such as a blank workbook. A request holds at most 10. They are attached when you save.
+4. Optionally, under {{ui:requestTemplates.formSection}}, choose files for the client to download and fill in, such as a blank workbook. A request holds at most 10, each of any size. They are attached when you save. A file larger than 25 MB is then sent in the background, in the **{{ui:uploads.title}}** list at the bottom of the page: keep the page open until it reads **{{ui:uploads.phase.saved}}**. The client sees the file from then on, also when the request was sent to them before.
 5. If your firm has named its request fields, choose a value for each under {{ui:audits.evidenceRequests.firmFields.formSection}}. The client sees these values but cannot change them.
 6. Optionally, under {{ui:audits.evidenceRequests.tags.formSection}}, add tags: your firm's own labels for sorting work, up to 10, each up to 40 characters. Type a tag to create it, or pick one this client's requests already carry. The client never sees tags.
 7. Optionally, under {{ui:audits.evidenceRequests.restrictions.formSection}}, tick any of:

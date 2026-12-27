@@ -1754,7 +1754,7 @@ export function Table<T extends TableRowData>({
         </div>
       )}
       {pagination && !error && !!data?.length && !!rowCount && (
-        <div className="border-border-subtle bg-bg-default text-content-default sticky bottom-0 z-10 mx-auto -mt-px flex w-full max-w-full items-center justify-between rounded-b-[inherit] border-t px-4 py-3.5 text-sm leading-6 before:pointer-events-none before:absolute before:bottom-full before:left-0 before:right-0 before:h-6 before:bg-gradient-to-t before:from-bg-default before:to-transparent">
+        <div className="border-border-subtle bg-bg-default text-content-default sticky bottom-0 z-10 max-md:bottom-[var(--uploads-panel-height,0px)] mx-auto -mt-px flex w-full max-w-full items-center justify-between rounded-b-[inherit] border-t px-4 py-3.5 text-sm leading-6 before:pointer-events-none before:absolute before:bottom-full before:left-0 before:right-0 before:h-6 before:bg-gradient-to-t before:from-bg-default before:to-transparent">
           <div>
             <span className="hidden sm:inline-block">{t("table.viewing")}</span>{" "}
             <span className="font-medium">

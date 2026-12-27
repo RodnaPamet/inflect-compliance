@@ -30,13 +30,14 @@ import {
     previewEvidenceRequestReplace,
     transitionEvidenceRequest,
 } from '@/app-layer/usecases/audit-evidence-requests';
-import { submitClientEvidenceRequest, uploadClientRequestFile } from '@/app-layer/usecases/client-evidence-requests';
+import { CLIENT_UPLOADS, submitClientEvidenceRequest, uploadClientRequestFile } from '@/app-layer/usecases/client-evidence-requests';
 import { addComment } from '@/app-layer/usecases/comments';
 import { setEvidenceRequestBell } from '@/app-layer/usecases/evidence-request-bells';
 import { addRequestNote } from '@/app-layer/usecases/evidence-request-notes';
 import { linkRelatedRequest } from '@/app-layer/usecases/evidence-request-relations';
 import { addRequestTag } from '@/app-layer/usecases/evidence-request-tags';
-import { addRequestTemplate } from '@/app-layer/usecases/evidence-request-templates';
+import { addRequestTemplate, REQUEST_TEMPLATE_UPLOADS } from '@/app-layer/usecases/evidence-request-templates';
+import { sendParts, start } from './pieces-fixture';
 import type { ClientLevel } from '@/lib/client/scope-rules';
 import type { RequestContext } from '@/app-layer/types';
 
@@ -88,6 +89,10 @@ export interface Scene {
     note: string;
     tag: string;
     comment: string;
+    /** The contributor's file on its way to `request`, all sent and not yet sealed. */
+    clientUpload: string;
+    /** The auditor's template file on its way to `request`, the same. */
+    templateUpload: string;
     /** The manager's own bell row about the request. */
     notification: string;
     auditor: string;
@@ -124,7 +129,7 @@ export async function shown(result: unknown): Promise<string> {
 }
 
 /** What an act on a request writes beside the request's own tables. */
-const BESIDE = ['Comment', 'Evidence', 'FileRecord', 'Notification', 'NotificationOutbox'];
+const BESIDE = ['Comment', 'Evidence', 'FileRecord', 'Notification', 'NotificationOutbox', 'StoredUpload'];
 
 export function evidenceRequestWorld(prisma: PrismaClient) {
     const run = randomUUID().slice(0, 8);
@@ -255,6 +260,13 @@ export function evidenceRequestWorld(prisma: PrismaClient) {
         await linkRelatedRequest(auditor, request, related);
         const comment = await addComment(auditor, { targetType: 'EVIDENCE_REQUEST', targetId: request, body: leavers });
         await setEvidenceRequestBell(auditor, request, 'ON');
+        const bytes = Buffer.from(leavers);
+        const contributor = ctx(side, 'contributor');
+        const named = { targetId: request, fileName: `upload-${leavers}.txt`, mimeType: 'text/plain' };
+        const clientUpload = await start(contributor, bytes, { ...named, purpose: 'CLIENT_REQUEST_FILE' }, CLIENT_UPLOADS);
+        await sendParts(contributor, clientUpload, bytes, undefined, CLIENT_UPLOADS);
+        const templateUpload = await start(auditor, bytes, { ...named, purpose: 'REQUEST_TEMPLATE_FILE' }, REQUEST_TEMPLATE_UPLOADS);
+        await sendParts(auditor, templateUpload, bytes, undefined, REQUEST_TEMPLATE_UPLOADS);
         await moveTo(side, request, status);
 
         const preview = await previewEvidenceRequestReplace(auditor, {
@@ -265,7 +277,8 @@ export function evidenceRequestWorld(prisma: PrismaClient) {
         await prisma.notificationOutbox.deleteMany({ where: { tenantId } });
         return {
             ...made, mark, leavers, bank, request, draft, related, unrelated,
-            item: item.id, template: template.id, note: note.id, tag: tag.id, comment: comment.id, notification: bell.id,
+            item: item.id, template: template.id, note: note.id, tag: tag.id, comment: comment.id,
+            clientUpload: clientUpload.id, templateUpload: templateUpload.id, notification: bell.id,
             auditor: idOf(side, 'auditor'), manager: idOf(side, 'manager'), bystander: idOf(side, 'bystander'),
             bystanderEmail: emailOf(side, 'bystander'), fingerprint: preview.matches[0].fingerprint,
             submittedAt: await submissionOn(request),
@@ -286,6 +299,10 @@ export function evidenceRequestWorld(prisma: PrismaClient) {
         const where = { tenantId: tenantOf(side) };
         await prisma.notificationOutbox.deleteMany({ where });
         await prisma.notification.deleteMany({ where });
+        for (const { pathKey, storeUploadRef } of await prisma.storedUpload.findMany({ where })) {
+            if (storeUploadRef) await getStorageProvider().dropParts({ pathKey, ref: storeUploadRef });
+        }
+        await prisma.storedUpload.deleteMany({ where });
         await prisma.auditEvidenceRequestClientItem.deleteMany({ where });
         await prisma.auditEvidenceRequestTemplate.deleteMany({ where });
         // The rest of a request's rows go with it.

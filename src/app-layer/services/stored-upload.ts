@@ -1,15 +1,15 @@
 /**
  * Store one uploaded file as a `FileRecord`, the way every upload is.
  *
- * The same sequence as `uploadEvidenceFile`, without the Evidence row: the MIME
- * and size checks, the write, the known-infected-hash refusal
+ * The same sequence as `uploadEvidenceFile`, without the Evidence row: the type
+ * check, the write, the known-infected-hash refusal
  * (`refuseIfHashKnownInfected`), and the SHA-256 dedup that reuses a STORED
  * record of the same bytes. Used by the external NIS2 assessment (#6286), whose
  * files are kept apart from the evidence register but must not be any less
  * checked.
  *
  * Returns the record's id and whether it was a dedup. Throws the upload path's
- * own errors (`FILE_TYPE_NOT_ALLOWED`, `FILE_TOO_LARGE`, `FILE_INFECTED`), so a
+ * own errors (`FILE_TYPE_NOT_ALLOWED`, `FILE_INFECTED`), so a
  * caller handling several files can report each refusal by its code.
  *
  * @module app-layer/services/stored-upload
@@ -22,10 +22,8 @@ import { runWithWrittenFile, type StoredBytes } from './written-file';
 import type { PrismaTx } from '@/lib/db-context';
 import {
     buildTenantObjectKey,
-    FILE_MAX_SIZE_BYTES,
     getStorageProvider,
     isAllowedMime,
-    isAllowedSize,
 } from '@/lib/storage';
 import { normaliseUploadType } from '@/lib/upload/upload-type';
 import { badRequest } from '@/lib/errors/types';
@@ -46,15 +44,13 @@ interface UploadWrite {
     readonly storage: ReturnType<typeof getStorageProvider>;
 }
 
-/** Everything before a record: type, size, the write, the known-infected hash. */
+/** Everything before a record: type, the write, the known-infected hash. */
 async function checkAndWrite(ctx: RequestContext, file: File, accept?: ReadonlySet<string>): Promise<UploadWrite> {
     const mimeType = normaliseUploadType(file.type) || 'application/octet-stream';
     if (!isAllowedMime(mimeType) || (accept && !accept.has(mimeType))) {
         throw badRequest('FILE_TYPE_NOT_ALLOWED', `MIME type "${mimeType}" is not allowed`);
     }
-    if (!isAllowedSize(file.size)) {
-        throw badRequest('FILE_TOO_LARGE', `File exceeds maximum size of ${FILE_MAX_SIZE_BYTES} bytes`);
-    }
+    if (file.size === 0) throw badRequest('The file is empty.', { reason: 'EMPTY_FILE' });
 
     const storage = getStorageProvider();
     const originalName = file.name || 'unnamed';
@@ -125,19 +121,20 @@ export async function storeUploadAlone(
     const write = await checkAndWrite(ctx, file, accept);
     return {
         write,
-        create: async (db) => {
-            const record = await FileRepository.createPending(db, ctx, {
-                pathKey: write.pathKey,
-                originalName: write.originalName,
-                mimeType: write.mimeType,
-                sizeBytes: write.written.sizeBytes,
-                sha256: write.written.sha256,
-                storageProvider: write.storage.name,
-                bucket: env.S3_BUCKET || null,
-                domain: 'evidence',
-            });
-            await FileRepository.markStored(db, ctx, record.id);
-            return { fileRecordId: record.id, deduplicated: false, sizeBytes: write.written.sizeBytes };
-        },
+        create: (db) => recordStoredFileAloneInTx(db, ctx, {
+            pathKey: write.pathKey,
+            originalName: write.originalName,
+            mimeType: write.mimeType,
+            sizeBytes: write.written.sizeBytes,
+            sha256: write.written.sha256,
+            storageProvider: write.storage.name,
+        }),
     };
+}
+
+/** Name stored bytes in a `FileRecord` of their own, whatever else holds the same bytes. */
+export async function recordStoredFileAloneInTx(db: PrismaTx, ctx: RequestContext, stored: StoredBytes): Promise<RecordedUpload> {
+    const record = await FileRepository.createPending(db, ctx, { ...stored, bucket: env.S3_BUCKET || null, domain: 'evidence' });
+    await FileRepository.markStored(db, ctx, record.id);
+    return { fileRecordId: record.id, deduplicated: false, sizeBytes: stored.sizeBytes };
 }

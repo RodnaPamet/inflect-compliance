@@ -5,7 +5,8 @@
  * again, and the places left keep every other job running.
  *
  * A turn is a time on the upload's own row, moved on while its job works, so a
- * worker that died gives its turn back within two minutes.
+ * worker that died gives its turn back within two minutes. One that has to wait
+ * marks its row each time it asks, so the row says whether a job still has it.
  *
  * @module app-layer/services/stored-upload-turn
  */
@@ -20,6 +21,8 @@ const RENEW_EVERY_MS = 30_000;
 const ASK_AGAIN_MS = 30_000;
 /** The more that wait, the longer each does: together they ask six times a minute, whatever their number. */
 const ASK_AGAIN_PER_WAITING_MS = 10_000;
+/** But never so long that a waiting one looks forgotten (`assertNoFileOnItsWay`). */
+const ASK_AGAIN_AT_MOST_MS = 15 * 60_000;
 
 export interface FinishingTurn {
     /** Give the turn back. Never throws: one that stays held lapses. */
@@ -41,7 +44,11 @@ export async function takeFinishingTurn(upload: Pick<StoredUpload, 'id' | 'tenan
             const waiting = await tx.storedUpload.count({
                 where: { status: 'RECEIVED', OR: [{ finishingUntil: null }, { finishingUntil: { lte: now } }] },
             });
-            return { waitMs: Math.max(ASK_AGAIN_MS, waiting * ASK_AGAIN_PER_WAITING_MS) };
+            await tx.storedUpload.updateMany({
+                where: { id: upload.id, tenantId: upload.tenantId, status: 'RECEIVED' },
+                data: { updatedAt: now },
+            });
+            return { waitMs: Math.min(ASK_AGAIN_AT_MOST_MS, Math.max(ASK_AGAIN_MS, waiting * ASK_AGAIN_PER_WAITING_MS)) };
         }
         const until = new Date(now.getTime() + HOLD_MS);
         const { count } = await tx.storedUpload.updateMany({

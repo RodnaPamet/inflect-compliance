@@ -80,6 +80,14 @@ describe('<EvidenceGallery>', () => {
         );
     });
 
+    it('loads no picture the caller gives no preview for, and still offers the download', () => {
+        const row = { id: 'big', title: 'Plan', fileName: 'plan.png', type: 'FILE', status: 'APPROVED', fileRecordId: 'fr_9', fileRecord: { scanStatus: 'CLEAN' } };
+        render(<EvidenceGallery rows={[row]} fileUrl={fileUrl} previewUrl={() => null} />);
+        expect(screen.queryByTestId('evidence-gallery-thumb-big')).toBeNull();
+        expect(screen.getByTestId('evidence-gallery-iconfallback-big')).toBeInTheDocument();
+        expect(screen.getByTestId('evidence-gallery-download-big')).toBeInTheDocument();
+    });
+
     it('renders the PDF preview placeholder for PDF rows', () => {
         render(
             <EvidenceGallery

@@ -16,7 +16,8 @@ import { POST as COMPLETE } from '@/app/api/t/[tenantSlug]/uploads/[uploadId]/co
 import { PUT } from '@/app/api/t/[tenantSlug]/uploads/[uploadId]/parts/[partNumber]/route';
 import { POST as PARTS } from '@/app/api/t/[tenantSlug]/uploads/[uploadId]/parts/route';
 import { GET as LIST, POST as START } from '@/app/api/t/[tenantSlug]/uploads/route';
-import { cancelStoredUpload, completeStoredUpload, listStoredUploads, STAFF_UPLOADS } from '@/app-layer/usecases/stored-uploads';
+import { STAFF_UPLOADS } from '@/app-layer/services/stored-upload-purposes';
+import { cancelStoredUpload, completeStoredUpload, listStoredUploads } from '@/app-layer/usecases/stored-uploads';
 import { diskReserveBytes, hasRoomForUpload } from '@/app-layer/services/upload-disk-room';
 import { runInTenantContext } from '@/lib/db-context';
 import { LocalStorageProvider } from '@/lib/storage/local-provider';
