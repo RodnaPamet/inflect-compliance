@@ -4,12 +4,40 @@
 
 ## Provider Abstraction
 
-All file operations go through `getStorageProvider()` from `@/lib/storage`. Two implementations:
+New files are written through `getStorageProvider()` from `@/lib/storage`, the
+configured store. Two implementations:
 
 | Provider | Backend | Use When |
 |---|---|---|
 | `local` | Local filesystem (`FILE_STORAGE_ROOT`) | Development, testing |
 | `s3` | S3/R2/MinIO via `@aws-sdk/client-s3` | **Production** |
+
+### Reading a stored file
+
+A file stays where it was written when `STORAGE_PROVIDER` changes, so it is read
+from the store its record names: `getProviderByName(record.storageProvider)`,
+never `getStorageProvider()`. An object of which only the key is kept (a
+person's photo, a pack's generated export, a risk report) is read through
+`findObjectByKey(key, owner)`, which checks whose key it is and then asks the
+configured store and the other one in turn. `tests/guards/stored-objects-read-from-their-own-store.test.ts`
+refuses a provider read made any other way.
+
+A file is served as a stream that reads no faster than the client takes it and
+stops when the client leaves, so its size does not matter to memory. Work that
+has to hold a whole file (opening an archive, extracting text, adding a file to
+a ZIP) asks its size first and refuses or skips one over `MAX_IN_MEMORY_BYTES`
+(100 MB, `src/lib/storage/in-memory-limit.ts`), whatever the product's own upload
+limit is.
+
+### Large uploads
+
+`write()` sends one request up to 8 MB and a multipart upload above it, with a
+part size that fits the 10,000 parts one upload may have. Each request carries
+`Content-MD5`, which the store checks; the SDK's own checksum headers are not
+sent, because not every S3-compatible store (Google Cloud Storage's XML API, for
+one) accepts them. An upload that fails is
+aborted. A process killed half way leaves its parts, which no delete removes:
+give the bucket a lifecycle rule that aborts unfinished multipart uploads.
 
 ### Production Guard
 
@@ -80,7 +108,8 @@ A record that starts to point at a stored file takes it through
 `FileRepository.holdForAttach`, which refuses a file that is being deleted.
 
 **Permissions.** The S3 credential needs `s3:ListBucket` on the bucket as well as
-`s3:DeleteObject` on its objects. Without it the prefix delete is refused, logged
+`s3:DeleteObject` on its objects, and `s3:AbortMultipartUpload` to clean up after
+a failed large upload. Without `s3:ListBucket` the prefix delete is refused, logged
 and tried again each day.
 
 **What a delete removes.** The local provider unlinks the file. On S3 a delete

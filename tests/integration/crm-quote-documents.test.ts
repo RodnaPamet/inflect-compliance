@@ -18,6 +18,7 @@
  */
 import { randomUUID } from 'crypto';
 import { PrismaClient, Role } from '@prisma/client';
+import { afterTheStoreChanged } from '../helpers/changed-store';
 import { prismaTestClient } from '../helpers/db';
 import { makeRequestContext } from '../helpers/make-context';
 import { deleteAuditRowsForTenants, deleteAuditRowsForUsers } from '../helpers/audit-cleanup';
@@ -306,6 +307,8 @@ describe('the document', () => {
         const doc = await prisma.crmQuoteDocument.findUniqueOrThrow({ where: { id: file.documentId! }, select: { fileRecord: { select: { pathKey: true } } } });
         const { getStorageProvider } = await import('@/lib/storage');
         const { Readable } = await import('node:stream');
+        // Read from the store its record names, also once another one is configured.
+        await expect(afterTheStoreChanged(() => getCrmQuoteDocument(seller, q.revisionId, 'en'))).resolves.toMatchObject({ documentId: file.documentId });
         await getStorageProvider().write(doc.fileRecord.pathKey, Readable.from(Buffer.from('%PDF-1.3 tampered')), { mimeType: 'application/pdf' });
         await expect(getCrmQuoteDocument(seller, q.revisionId, 'en')).rejects.toMatchObject({ status: 409, details: { reason: 'CRM_QUOTE_DOCUMENT_ALTERED' } });
     });

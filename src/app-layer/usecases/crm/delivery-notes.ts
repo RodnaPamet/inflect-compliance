@@ -39,7 +39,7 @@ import type { RequestContext } from '@/app-layer/types';
 import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
 import { logEvent } from '@/app-layer/events/audit';
 import { badRequest, ConflictError, forbidden, notFound, NotFoundError } from '@/lib/errors/types';
-import { buildTenantObjectKey, getStorageProvider } from '@/lib/storage';
+import { buildTenantObjectKey, getProviderByName, getStorageProvider, type StorageProviderType } from '@/lib/storage';
 import { getBlockedReason, isDownloadAllowed } from '@/lib/storage/av-scan';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 import {
@@ -650,7 +650,7 @@ export async function getCrmDeliveryNoteDocument(ctx: RequestContext, noteId: st
     const row = await runInTenantContext(crmFulfilmentDbContext(ctx), async (db) => {
         const note = await db.crmDeliveryNote.findFirst({
             where: { tenantId: ctx.tenantId, id: noteId },
-            select: { ...deliveryNoteSelect, fileRecord: { select: { pathKey: true, sha256: true, scanStatus: true } } },
+            select: { ...deliveryNoteSelect, fileRecord: { select: { pathKey: true, sha256: true, scanStatus: true, storageProvider: true } } },
         });
         if (!note) throw notFound('Delivery note not found.', { reason: 'CRM_DELIVERY_NOTE_NOT_FOUND' });
         if (!fulfilment) {
@@ -668,7 +668,8 @@ export async function getCrmDeliveryNoteDocument(ctx: RequestContext, noteId: st
     if (row.fileRecord.sha256 !== row.sha256) {
         throw new ConflictError('The stored delivery note does not check out.', { reason: 'CRM_DELIVERY_NOTE_ALTERED' });
     }
-    const bytes = await readStoredBytes(getStorageProvider().readStream(row.fileRecord.pathKey)).catch((err: unknown) => {
+    const provider = getProviderByName(row.fileRecord.storageProvider as StorageProviderType);
+    const bytes = await readStoredBytes(provider.readStream(row.fileRecord.pathKey)).catch((err: unknown) => {
         if (err instanceof ConflictError) throw new ConflictError('The stored delivery note does not check out.', { reason: 'CRM_DELIVERY_NOTE_ALTERED' });
         throw err;
     });

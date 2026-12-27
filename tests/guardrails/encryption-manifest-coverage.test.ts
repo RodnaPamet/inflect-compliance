@@ -112,6 +112,11 @@ const NOT_SENSITIVE: Readonly<Record<string, string>> = {
         'compared by the database at all.',
     'AgentProfileVersion.personaContentHash':
         "SHA-256 of a persona in Inflect's own catalogue (agent personas, Step 2): the persona text is shipped source, so the hash reveals nothing a tenant wrote.",
+    'AuditDataset.contentHash':
+        "A SHA-256 over the lines of a client's imported file (Infleqt Audit 6a), compared by the database to complete a " +
+        'dataset once and recomputed to prove its lines are unchanged. A digest over the whole file discloses none of it.',
+    'AuditDataset.summaryStatus': 'One of four codes held by a CHECK (Infleqt Audit 6a): whether the figures of a dataset are added up.',
+    'AuditDataset.summaryFailure': 'A closed code of why the figures of a dataset could not be added up (Infleqt Audit 6a), never text of the file.',
     'CalendarConnection.revokedReason':
         'One of two codes (ACCESS_WITHDRAWN, GRANT_INVALID), held to them by the CHECK of Islestone module A18a; ' +
         "never the provider's text.",

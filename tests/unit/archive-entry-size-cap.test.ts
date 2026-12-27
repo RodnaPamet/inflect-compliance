@@ -1,6 +1,7 @@
 /**
- * One entry of a ZIP is one file, so it may be no larger than one stored file
- * (`FILE_MAX_SIZE_BYTES`). Both ZIP intakes, the evidence bulk import and the
+ * One entry of a ZIP is taken into memory whole and becomes one stored file, so
+ * it may be no larger than either allows (`MAX_IN_MEMORY_BYTES`,
+ * `FILE_MAX_SIZE_BYTES`). Both ZIP intakes, the evidence bulk import and the
  * NIS2 assessment's, ask that of the size the entry DECLARES, before any of it
  * is inflated, and name the entry they left out; every other document in the
  * archive is still taken. An entry that declares less than it holds is stopped
@@ -16,10 +17,8 @@ import { Readable } from 'node:stream';
 const CAP = 64 * 1024;
 
 const mockStorage = { readStream: jest.fn(), delete: jest.fn(async () => undefined) };
-jest.mock('@/lib/storage', () => ({
-    getStorageProvider: () => mockStorage,
-    FILE_MAX_SIZE_BYTES: 64 * 1024,
-}));
+jest.mock('@/lib/storage', () => ({ getProviderByName: () => mockStorage, FILE_MAX_SIZE_BYTES: 128 * 1024 }));
+jest.mock('@/lib/storage/in-memory-limit', () => ({ MAX_IN_MEMORY_BYTES: 64 * 1024 }));
 jest.mock('@/lib/storage/index', () => ({ getProviderByName: jest.fn() }));
 jest.mock('@/lib/storage/av-scan', () => ({ isDownloadAllowed: () => true }));
 jest.mock('@/lib/prisma', () => {
@@ -39,7 +38,12 @@ jest.mock('@/app-layer/usecases/nis2-external-assessment', () => ({
     enqueueNis2ExternalExtraction: jest.fn(async () => undefined),
 }));
 jest.mock('@/app-layer/events/audit', () => ({ logEvent: jest.fn(async () => undefined) }));
-jest.mock('@/lib/db-context', () => ({ runInTenantContext: jest.fn() }));
+// The archive's own size is not what this suite is about: the record says it fits.
+jest.mock('@/lib/db-context', () => ({
+    runInTenantContext: jest.fn(),
+    withTenantDb: (_tenantId: string, fn: (db: unknown) => unknown) =>
+        fn({ fileRecord: { findFirst: async () => ({ pathKey: 'tenant-1/temp/pack.zip', storageProvider: 'local', sizeBytes: 1 }) } }),
+}));
 
 import JSZip from 'jszip';
 
@@ -111,7 +115,7 @@ async function unpackNis2(archive: Buffer): Promise<{ result: Nis2ExternalUnpack
                     assessmentId: 'assess-1',
                     uploadedById: 'user-1',
                     assessment: { status: 'DRAFT' },
-                    fileRecord: { pathKey: 'k', storageProvider: 'local', scanStatus: 'CLEAN' },
+                    fileRecord: { pathKey: 'k', storageProvider: 'local', scanStatus: 'CLEAN', sizeBytes: 1 },
                 }),
                 updateMany: async ({ data }: { data: { entriesJson: string } }) => {
                     ({ entriesJson } = data);
@@ -130,7 +134,7 @@ async function unpackNis2(archive: Buffer): Promise<{ result: Nis2ExternalUnpack
 /** Random bytes do not compress, so what comes out tracks what was read in. */
 const bytes = (n: number) => crypto.randomBytes(n);
 
-describe('an entry larger than one stored file may be', () => {
+describe('an entry larger than may be taken into memory', () => {
     const pack = () =>
         zipOf({ 'a-first.pdf': bytes(500), 'big/scan.pdf': bytes(CAP + 1), 'edge.pdf': bytes(CAP), 'z-last.pdf': bytes(500) });
 
@@ -184,5 +188,20 @@ describe('an entry that declares no more than the cap and holds more', () => {
         expect(result).toMatchObject({ outcome: 'FAILED', reason: 'SIZE_CLAIM_FALSE' });
         expect(inflated.get('scan.pdf')).toBeLessThanOrEqual(CAP + ONE_READ);
         expect(take).not.toHaveBeenCalled();
+    });
+});
+
+describe('which limit decides', () => {
+    it.each([
+        ['the upload limit, where a deployment sets it lower', 10, 25, 10],
+        ['what may be taken into memory, where the upload limit is higher', 100, 25, 25],
+    ])('%s', (_label, uploadLimit, inMemory, cap) => {
+        jest.resetModules();
+        jest.doMock('@/lib/storage', () => ({ FILE_MAX_SIZE_BYTES: uploadLimit }));
+        jest.doMock('@/lib/storage/in-memory-limit', () => ({ MAX_IN_MEMORY_BYTES: inMemory }));
+        const { isOversizeEntry, entryInflateLimit } = require('@/app-layer/jobs/evidence-import') as typeof import('@/app-layer/jobs/evidence-import');
+        expect(isOversizeEntry({ uncompressedSize: cap })).toBe(false);
+        expect(isOversizeEntry({ uncompressedSize: cap + 1 })).toBe(true);
+        expect(entryInflateLimit({ uncompressedSize: 1000 }, 0)).toBe(cap);
     });
 });

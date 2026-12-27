@@ -713,6 +713,9 @@
         "docs/runbooks/google-calendar-oauth-verification.md": {
             "class": "authoritative"
         },
+        "docs/runbooks/infleqt-audit-first-firm.md": {
+            "class": "authoritative"
+        },
         "docs/runbooks/joule-byoa.md": {
             "class": "authoritative"
         },

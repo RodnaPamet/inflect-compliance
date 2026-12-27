@@ -27,6 +27,7 @@ import {
 } from '@/app-layer/usecases/nis2-external-assessment';
 import { logEvent } from '@/app-layer/events/audit';
 import { runInTenantContext } from '@/lib/db-context';
+import { MAX_IN_MEMORY_BYTES } from '@/lib/storage/in-memory-limit';
 import { makeRequestContext } from '../helpers/make-context';
 import { understateUncompressedSize } from '../helpers/zip-size-lie';
 
@@ -45,7 +46,7 @@ interface ArchiveRow {
     entryCount?: number;
 }
 
-function fakeDb(row: ArchiveRow | null, opts: { scanStatus?: string } = {}) {
+function fakeDb(row: ArchiveRow | null, opts: { scanStatus?: string; sizeBytes?: number } = {}) {
     const db = {
         nis2ExternalAssessmentArchive: {
             findFirst: jest.fn(async () =>
@@ -55,7 +56,7 @@ function fakeDb(row: ArchiveRow | null, opts: { scanStatus?: string } = {}) {
                           assessmentId: 'assess-1',
                           uploadedById: 'user-1',
                           assessment: { status: 'DRAFT' },
-                          fileRecord: { pathKey: 'k', storageProvider: 'local', scanStatus: opts.scanStatus ?? 'CLEAN' },
+                          fileRecord: { pathKey: 'k', storageProvider: 'local', scanStatus: opts.scanStatus ?? 'CLEAN', sizeBytes: opts.sizeBytes ?? 1 },
                       }
                     : null,
             ),
@@ -219,6 +220,15 @@ describe('unpackNis2ExternalArchive', () => {
         const readArchive = jest.fn();
         const result = await unpackNis2ExternalArchive(job, { readArchive });
         expect(result).toMatchObject({ outcome: 'FAILED', reason: 'UPLOADER_NOT_AUTHORISED' });
+        expect(readArchive).not.toHaveBeenCalled();
+    });
+
+    it('does not read an archive too large to open in memory, and says so', async () => {
+        const row: ArchiveRow = { status: 'PENDING' };
+        fakeDb(row, { sizeBytes: MAX_IN_MEMORY_BYTES + 1 });
+        const readArchive = jest.fn();
+        const result = await unpackNis2ExternalArchive(job, { readArchive });
+        expect(result).toMatchObject({ outcome: 'FAILED', reason: 'ARCHIVE_OVER_LIMIT' });
         expect(readArchive).not.toHaveBeenCalled();
     });
 

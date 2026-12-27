@@ -7,8 +7,9 @@
  * context never flips between Controls and Tests. */
 
 import { formatDate } from '@inflect/ui/lib/format-date';
+import { formatBytes } from '@/lib/format-bytes';
 import { useState, useMemo } from 'react';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { useLocalizedPlanName } from '@/lib/agentic/use-localized-plan-name';
 import { useParams, useRouter } from 'next/navigation';
 import { Paperclip } from 'lucide-react';
@@ -84,6 +85,7 @@ interface TestRunDetail {
 }
 
 export default function TestRunPage() {
+    const locale = useLocale();
     const t = useTranslations('controlTests');
     const planName = useLocalizedPlanName();
     const EV_KIND_OPTIONS = useMemo(() => buildEvKindOptions(t), [t]);
@@ -742,7 +744,7 @@ export default function TestRunPage() {
                                             <div className="text-sm text-content-emphasis flex items-center gap-tight">
                                                 <Paperclip className="w-4 h-4 text-[var(--brand-default)]" aria-hidden="true" />
                                                 <span>{evFile.name}</span>
-                                                <span className="text-xs text-content-subtle">({(evFile.size / 1024).toFixed(1)} KB)</span>
+                                                <span className="text-xs text-content-subtle">({formatBytes(evFile.size, locale)})</span>
                                             </div>
                                         ) : (
                                             <div className="text-center">

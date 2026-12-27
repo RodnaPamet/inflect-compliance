@@ -982,6 +982,20 @@ a separate reading when it is taken.
 `npm audit --omit=dev --audit-level=moderate` reports 0 findings after the
 install, and `npm run license:check` passes.
 
+## `@prisma/client` is patched — 2026-12-27
+
+`patches/@prisma+client+7.10.1.patch` changes two places of
+`runtime/client.js`: Prisma's table of query arguments stays packed, where the
+published runtime unpacks it into about 400 MB of objects per client on this
+schema. The queries, their plans and their results are the same: all 1,598,089
+entries were read both ways and compared
+([note](./implementation-notes/2026-12-27-prisma-memory.md)).
+
+`patch-package` stops the install when the patch no longer applies, which every
+Prisma update can bring about. Then read the two places again in the new version,
+and renew the patch or drop it if Prisma has solved it: with the patch gone,
+`tests/guardrails/prisma-client-memory.test.ts` says whether it has.
+
 ## Re-running this review
 
 When auditing the next batch of dependencies, copy the per-package

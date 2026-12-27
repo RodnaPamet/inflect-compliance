@@ -43,13 +43,16 @@
   assistant to such a workspace, and the AI feature gate refuses it
   (`AI_NOT_IN_EDITION`) whatever its own AI switches say.
 - **The domain on the VM** (5a, #6246, decision 180). The repo Caddyfile
-  serves `audit.infleqt.io` with the same site body as `app.inflect.bg`;
-  `apply.sh` health-checks it with the other origins, and a Caddy-only apply
-  asks a hostname it adds again while the certificate is issued. The `VM check`
-  action `audit-domain` says whether the name points at the VM and answers,
-  and shows the app's settings for the domain and for client files (the
-  senders' domains, the scanner and the upload limit) as
-  shapes, with the scanner's health.
+  has a site block for `audit.infleqt.io` with the same body as
+  `app.inflect.bg`. Its DNS record does not exist (2026-12-27), so nobody can
+  reach it, and `DNS_PENDING` in `deploy/apply.sh` lists it: an apply names it
+  as unchecked and goes through. Once the record exists it is checked with the
+  other origins, and `caddy-apply` gets its certificate
+  ([`docs/deployment.md`](deployment.md#a-hostname-that-waits-for-its-dns-record)).
+  The `VM check` action `audit-domain` says whether the name points at the VM
+  and answers, and shows the app's settings for the domain and for client files
+  (the senders' domains, the scanner and the upload limit) as shapes, with the
+  scanner's health.
 - **Side doors** (0H). The surfaces that reach a workspace without a tenant
   context — MCP and its token exchange, A2A, device-agent reports, the public
   trust center and its download links, public vendor questionnaires,
@@ -315,6 +318,11 @@
   firm's guides in a new tab, and the client frame's header a Help link to the
   client's (`src/lib/edition/help-links.ts`). An Inflect Compliance frame has
   no Help row. The Bulgarian guides are a follow-up.
+- **Setting up a firm by hand** (5c, #6248). The runbook
+  [Setting up an audit firm by hand](runbooks/infleqt-audit-first-firm.md)
+  takes the operator from the domain and the sender address, through the
+  organization, its edition and its partner, to a client's first submitted
+  answer, with a checklist and how to undo each step.
 - **Unchanged for everyone else.** A workspace under a `COMPLIANCE`
   organization, or with no organization, is Inflect Compliance as before. The
   request list, page and form are shared; what 4Ud to 4Up add to them is an
@@ -520,6 +528,13 @@ only the requests asked of their company and a dashboard of them.
 | 188 | No virus check on uploads in either product (26 Dec 2026). |
 | 189 | No limit on a file's size; large files go to a storage bucket in the EU (26 Dec 2026). |
 | 190 | Somebody moved from partner or manager to Auditor hands their clients to whoever moved them, as when leaving. |
+| 191 | (6) One refused row stops the whole import: nothing of the file is stored. The auditor gets the list of refused rows, each with its line, its column and the reason, and can download it. |
+| 192 | (6) An import takes at most 3,000,000 rows from a CSV file and 200,000 from an Excel file, and a workspace holds at most 10,000,000. The old .xls format is refused by name. |
+| 193 | (6) An imported dataset lives as long as its audit, also after the client's file it came from is deleted. |
+| 194 | (6) Imported rows are stored without field encryption, under the workspace's row security, because the analyses add them up in the database. They never go into a log or the audit trail. |
+| 195 | (6) The background worker gets 1 GB of memory instead of 768 MB, so a large import fits beside its other jobs. It ships as its own pull request. |
+| 196 | (6) The production VM's disk is a balanced or SSD disk, so the large import (6c) is built for that. |
+| 197 | (6d) A partner or a manager may remove the rows of a completed audit's datasets by hand. Its summaries stay. Nothing is removed by itself. |
 
 ## Rules every step obeys
 
@@ -648,7 +663,7 @@ Decisions 97 to 99. The screens first, then the features, then the hardening.
 
 | Sub | What |
 | --- | --- |
-| 6a | The dataset model: a dated, hashed snapshot per audit of a known kind (stock list, stock movements, sales lines, purchase costs, price list). |
+| 6a | The dataset model: a dated, hashed snapshot per audit of a known kind (stock list, stock movements, sales lines, purchase costs, price list). Built: the tables, the loader that takes canonical rows, and the routes that list, open, read and delete a dataset. No screen and no file reading yet (`docs/implementation-notes/2026-12-26-audit-datasets.md`). |
 | 6b | Import from a file linked to a request: CSV and Excel, a column-mapping screen with saved mappings per client, validation with a row-by-row refusal report. |
 | 6c | Background import for millions of rows, with progress, a hard row limit and a clean refusal above it. |
 | 6d | Summary tables per snapshot, filled by a job, that the later analyses read. |

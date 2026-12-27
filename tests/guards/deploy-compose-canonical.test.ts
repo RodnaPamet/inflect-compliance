@@ -608,8 +608,12 @@ describe('deploy compose — every container has a memory limit and a CPU cap, w
      * overlap, so one windowed service is counted at a time.
      */
     const MEASURED_WINDOW_PEAK_MIB: Readonly<Record<string, number>> = {
+        // 2026-12-27, not the recorder: resident memory of the production build
+        // of 3.639.0 after opening every page three times, higher than C1b's 593
+        // and than anything the parser window does to it
+        // (docs/implementation-notes/2026-12-27-prisma-memory.md).
+        app: 1340,
         // C1b, 2026-11-14: 9 of 9 recorder passes over 00:15-01:45 UTC.
-        app: 593,
         clamav: 2099,
         postgres: 343,
         'harness-scanner': 134,

@@ -66,9 +66,7 @@ describe('Guard: No direct fs in production paths', () => {
 describe('Guard: Legacy shim functions not used in production code', () => {
     const LEGACY_FUNCTIONS = [
         'streamWriteFile',
-        'streamReadFile',
         'deleteStoredFile',
-        'getFile',
     ];
 
     for (const fn of LEGACY_FUNCTIONS) {

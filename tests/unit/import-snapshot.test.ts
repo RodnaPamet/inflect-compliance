@@ -117,6 +117,7 @@ function makeSnapshot(overrides: Partial<SnapshotRecord> = {}): SnapshotRecord {
         snapshotId: 'snap-1234-abcd',
         tenantId: 'tenant-1',
         pathKey: 'tenants/tenant-1/exports/2026/04/uuid_snapshot-snap-1234-abcd.json.gz',
+        storageProvider: 'local',
         createdAt: '2026-04-17T00:00:00.000Z',
         entityCount: 1,
         sizeBytes: 100,
@@ -230,8 +231,10 @@ describe('Import snapshot: read', () => {
             storage,
         );
 
-        // Read it back
-        const envelope = await readSnapshot(created.snapshot, storage);
+        // Read it back, from the store it was written to
+        const storeNamed = jest.fn(() => storage);
+        const envelope = await readSnapshot(created.snapshot, storeNamed);
+        expect(storeNamed).toHaveBeenCalledWith(storage.name);
 
         expect(envelope.formatVersion).toBe('1.0');
         expect(envelope.metadata.tenantId).toBe('tenant-1');
@@ -246,7 +249,7 @@ describe('Import snapshot: read', () => {
             storage,
         );
 
-        const envelope = await readSnapshot(created.snapshot, storage);
+        const envelope = await readSnapshot(created.snapshot, () => storage);
         expect(envelope.formatVersion).toBe('1.0');
     });
 });
@@ -355,7 +358,7 @@ describe('Import snapshot: roundtrip', () => {
             storage,
         );
 
-        const restored = await readSnapshot(created.snapshot, storage);
+        const restored = await readSnapshot(created.snapshot, () => storage);
 
         // Compare key fields (not exact object reference)
         expect(restored.formatVersion).toBe(mockExportResult.envelope.formatVersion);

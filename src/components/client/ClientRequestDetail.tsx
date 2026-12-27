@@ -18,7 +18,7 @@
  */
 import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { Plus } from 'lucide-react';
 
 import { EntityDetailLayout } from '@/components/layout/EntityDetailLayout';
@@ -374,11 +374,12 @@ export type Act = (
  * the limits refuse is not sent at all.
  */
 function AddItems({ onAct, limits }: { onAct: Act; limits: UploadLimits }) {
+    const locale = useLocale();
     const tItems = useTranslations('clientRequests');
     const kinds = acceptedKinds(limits.acceptedTypes)
         .map((k) => (KNOWN_KINDS.has(k) ? tItems(`fileKinds.${k as FileKind}`) : k))
         .join(', ');
-    const size = sizeText(limits.maxBytes);
+    const size = sizeText(limits.maxBytes, locale);
     const [refusal, setRefusal] = useState<UploadRefusal | null>(null);
     const refusalText = (r: UploadRefusal) =>
         r === 'TOO_LARGE'

@@ -182,7 +182,7 @@ const SERVES_UNSCANNED_BY_DESIGN: Record<string, string> = {
 
 describe('R5-P1 (4b) every storage read is gated or declared non-serving', () => {
     /** Storage READ primitives — the ways bytes or a URL leave the provider. */
-    const READ_PRIMITIVE = /\.readStream\(|\.createSignedDownloadUrl\(/;
+    const READ_PRIMITIVE = /\.readStream\(|\.createSignedDownloadUrl\(|\bfindObjectByKey\(/;
 
     function walk(dir: string, out: string[] = []): string[] {
         for (const entry of readdirSync(join(ROOT, dir), { withFileTypes: true })) {

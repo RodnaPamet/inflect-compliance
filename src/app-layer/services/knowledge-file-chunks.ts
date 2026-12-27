@@ -102,6 +102,7 @@ function isTextMime(mime: string): boolean {
 
 /** Read the object whole, refusing past `max` bytes rather than truncating. */
 async function readStoredBytes(file: IndexableFile, max: number): Promise<Uint8Array | 'TOO_LARGE'> {
+    if (file.sizeBytes > max) return 'TOO_LARGE';
     const provider = getProviderByName((file.storageProvider || 'local') as StorageProviderType);
     const stream: Readable = provider.readStream(file.pathKey);
     const parts: Buffer[] = [];

@@ -262,6 +262,7 @@ prisma/schema/         → Multi-file Prisma schema (GAP-09):
                             knowledge.prisma    — Knowledge-store chunks (encrypted text) + pgvector embeddings; the notes vault (KnowledgeVault, KnowledgeNote)
                             evals.prisma        — EvalNightlySwitch: platform-level on/off state of the LLM evaluation nightlies
                             comments.prisma     — Comment: discussion on controls, evidence, findings and audit checklist items (#6037)
+                            audit-datasets.prisma — AuditDataset, its five kinds of line, its refused lines and the saved mappings: client data imported for an audit (Infleqt Audit 6a)
                             modules.prisma      — OrganizationModuleGrant + TenantModuleOptOut: CRM/ERP/PM granted to an organization (PM, Islestone, granted since P3 but never beside CRM or ERP, decision 836), switched off per workspace (Inflect Business P02.1); TenantModuleRole: a member's role within a role-layered module (owner decision 802, PM's OWNER to GUEST; read by every resolver, written only by setMembershipModuleRole, P5); the organization's one-way module policy mode (LEGACY / EXPLICIT, P02.1b) is a column on Organization in auth.prisma
                             compliance.prisma   — now an empty stub (do NOT add models here)
                             schema.prisma       — transitional sediment file (currently empty)
@@ -747,6 +748,24 @@ links, and future SDK consumers reading the row verbatim. The
 allowlist (tags, attributes, link schemes) is in
 `src/lib/security/sanitize.ts`; do not widen it without a security
 review.
+
+**A stored file is read from the store its record names**
+(`getProviderByName(record.storageProvider)`), never `getStorageProvider()`,
+which is for new writes. An object of which only the key is kept goes through
+`findObjectByKey` / `deleteObjectByKey` with its owner
+(`tests/guards/stored-objects-read-from-their-own-store.test.ts`, no allowlist).
+Whatever must hold a whole file in memory asks its size first and refuses or
+skips by name one over `MAX_IN_MEMORY_BYTES` (100 MB), never the product's
+upload limit; everything else streams (`servedFileResponse`). The S3 client
+sends `Content-MD5` and no SDK checksum (`WHEN_REQUIRED`): the SDK's default
+signs an empty body's checksum into presigned uploads.
+
+**A stored file's size is `Float`** (`FileRecord.sizeBytes`,
+`Evidence.fileSize`), never `Int` (it stops at 2 GiB) or `BigInt`
+(`JSON.stringify` throws in the audit writer); a CHECK keeps it whole and not
+negative. Show one with `formatBytes(bytes, locale)`. In a migration use
+`SET lock_timeout` … `RESET`: `prisma migrate deploy` runs each statement in
+its own transaction, so `SET LOCAL` has no effect.
 
 **Uploads are not checked for viruses** (owner decision 188, 2026-12-26). A
 file is blocked only when its stored `scanStatus` is `INFECTED`
@@ -1310,6 +1329,20 @@ new tenant-membership creation path).
   together (`createEvidenceRequestsInTx`) under `REQUEST_BULK_TX`; what is due
   in an audit is due only while it is live (`LIVE_AUDIT_STATUSES` in
   `lib/audit-lifecycle.ts`).
+  **An audit dataset is complete or it does not exist** (6a, decisions 191-194;
+  `docs/implementation-notes/2026-12-26-audit-datasets.md`): every reader asks for
+  `COMPLETE`. `AuditDatasetRepository` is the only file that touches its tables. Its
+  rows go in as array literals it builds itself, 2,500 to a transaction with the
+  cursor, never by a delegate or as JavaScript arrays, and no CHECK judges a value,
+  because the error would print the row. The batch size is part of the hash
+  version. A source gives exactly its kind's cells, and text as `canonicalText`
+  (trimmed, NFC), or the same data would have two hashes; both passes ask it of
+  every line. A line's value is `kinds.ts`'s: the amount, or quantity × price rounded
+  per line to 6 decimals; a figure is whole only when its filled-line count equals
+  its line count. No log line, error or audit row names a cell, a header or an
+  error's own message. Saved mappings are in `EXCLUDED_MODELS`, because the trail
+  would record the client's headers. Audit edition only, and a person's only, also
+  to read (`tests/guards/audit-dataset-single-write-seam.test.ts`).
   **What only an audit firm has** (4UH, decision 168): My Day, notes, template
   files, tags, primary people, release dates, the per-request bell, the
   restrictions and the Excel export. Each usecase asks `assertInEdition` in its

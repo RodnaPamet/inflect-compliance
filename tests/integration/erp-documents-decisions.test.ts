@@ -15,6 +15,7 @@
  */
 import { createHash, randomUUID } from 'crypto';
 import { PrismaClient, type Prisma } from '@prisma/client';
+import { afterTheStoreChanged } from '../helpers/changed-store';
 import { prismaTestClient } from '../helpers/db';
 import { lockPeriodForTest } from '../helpers/erp-close';
 import { ledgerWorld } from '../helpers/erp-ledger-fixture';
@@ -633,6 +634,8 @@ describe('capturing and deciding a supplier bill', () => {
         const original = (await readErpSupplierBillFile(clerk, bill.id)).bytes;
         const store = (bytes: Buffer) => getStorageProvider().write(file.pathKey, bytes, { mimeType: 'text/plain' });
         const read = () => refusalOf(readErpSupplierBillFile(clerk, bill.id));
+        // Read from the store its record names, also once another one is configured.
+        expect(await afterTheStoreChanged(read)).toBe('resolved');
 
         const sameLength = Buffer.from(original);
         sameLength[0] ^= 1;

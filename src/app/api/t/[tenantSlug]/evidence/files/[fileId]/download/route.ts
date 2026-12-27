@@ -10,11 +10,11 @@
  * as `EVIDENCE_PREVIEWED` / ledger channel `EVIDENCE_PREVIEW` instead of as a
  * download (#4277). Any other value, or none, is a download.
  */
-import { NextRequest, NextResponse } from 'next/server';
+import { NextRequest } from 'next/server';
 import { getTenantCtx } from '@/app-layer/context';
 import { downloadEvidenceFile } from '@/app-layer/usecases/evidence';
 import { withApiErrorHandling } from '@/lib/errors/api';
-import { contentDispositionHeaderWithLetters } from '@/lib/http/content-disposition';
+import { servedFileResponse } from '@/lib/http/served-file-response';
 import { recordFileDistribution } from '@/app-layer/services/file-distribution';
 import { SIGNED_DOWNLOAD_URL_TTL_SECONDS } from '@/lib/storage/signed-url-policy';
 
@@ -48,38 +48,5 @@ export const GET = withApiErrorHandling(async (req: NextRequest, { params: param
                 : null,
     });
 
-    // ─── S3: redirect to presigned URL ───
-    if (result.mode === 'redirect') {
-        return NextResponse.redirect(result.downloadUrl, {
-            status: 302,
-            headers: {
-                'Cache-Control': 'private, no-cache, no-store',
-                'X-Content-SHA256': result.sha256,
-            },
-        });
-    }
-
-    // ─── Local: stream file through server ───
-    const nodeStream = result.stream;
-    const webStream = new ReadableStream({
-        start(controller) {
-            nodeStream.on('data', (chunk: string | Buffer) => controller.enqueue(new Uint8Array(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk))));
-            nodeStream.on('end', () => controller.close());
-            nodeStream.on('error', (err: Error) => controller.error(err));
-        },
-        cancel() {
-            nodeStream.destroy();
-        },
-    });
-
-    return new NextResponse(webStream, {
-        status: 200,
-        headers: {
-            'Content-Type': result.mimeType || 'application/octet-stream',
-            'Content-Disposition': contentDispositionHeaderWithLetters(result.originalName),
-            'Content-Length': String(result.sizeBytes),
-            'X-Content-SHA256': result.sha256,
-            'Cache-Control': 'private, no-cache',
-        },
-    });
+    return servedFileResponse(result);
 });

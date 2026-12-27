@@ -76,14 +76,14 @@ const wholePersona = (p: (typeof AGENT_PERSONAS)[number]): string =>
  * old one: a mark that says "version 1" must always mean one text.
  */
 const PINNED: Readonly<Record<string, string>> = {
-    'control-drafting@2': '1d11755d0c36c5b8d2d22e1eb7eec34fec70a56569dbfa90bc0f52715410617d',
+    'control-drafting@3': '324f9f6e4993b54a9eb9a724d0287089da4b9344013dda1b74f57fe23751a0bd',
     'evidence-collection@2': '6f1c9080d803b7bd1cdc0c9d39fadc1cee25fca3b1448cd17832969f0b161bab',
-    'risk-analysis@2': 'f1b5d54f12b7151c73649bb5a344d3a0b7fb415e0bd2ab5215cd0b759379e0c4',
+    'risk-analysis@3': 'f1ccb08a85ba141dd5550322e43692ccf59efe75ea34a649e5a0dc5afd5d9b24',
     'compliance-monitoring@2': 'e604afddbbc6c9bba769b326c10d144db212d51612badc09b7217e9254b5f01c',
-    'privacy-assessment@2': 'c85c138c23678de8068c99522d41ad435f5fb10c1deacbe560e9c833e581357b',
-    'ai-governance@2': 'dde9a044f602329b118958ae5c546ae7c3d0a0892a2d73469cdf2c5c3c1c3d99',
-    'third-party-risk@2': 'ebae5b2aecf6400cb6aeb9f7c35cf46c605722c1fe2a083432a7b36865d37e7e',
-    'audit-evidence@2': 'ce9ee4479da7687f46c300110868b1a8d5a6b2ade92be0cb1e9d745637b23d22',
+    'privacy-assessment@3': '9608fc6643610d6542656055527864a4bb9520d77d5c642df5451f0acdae78e2',
+    'ai-governance@3': '8b2d147e394489dfe0264d70fe63c28cbe25fa4a0ee537067835b153822192f7',
+    'third-party-risk@3': '3b1236f83f6b66b21e1c7641b73888cbc2f9a239aec3d1af7e228e919eeeece5',
+    'audit-evidence@3': 'd35e9903c2659734ac8774f5fd6c1830f52960bb821e0e065eaae4d07fbdaf5a',
 };
 
 describe('the persona comparable hash', () => {

@@ -73,6 +73,9 @@ const EXCLUDED_MODELS = new Set([
     // by the hundred thousand. Every act on the import and every row it writes has its own entry.
     'ImportStagedEntity',
     'ImportedEntity',
+    // How a client's file was mapped (Infleqt Audit 6a): an update would record the client's own headers and movement
+    // types, and the trail goes on to the customer's SIEM. `AUDIT_DATASET_SEALED` says what was imported.
+    'AuditDatasetMapping',
     // The knowledge store's passages: cut from a record by the index job and made again at will, so an entry named no
     // person and no record ("batch"), once for every text indexed. What is done to the record, its purge among it, has
     // its own entries, and the purges remove the passages with raw SQL, which was never told here.

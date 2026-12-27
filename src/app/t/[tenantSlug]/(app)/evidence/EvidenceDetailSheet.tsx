@@ -18,7 +18,7 @@
  * quick-view) so it reads as a sibling of that pattern.
  */
 import { useMemo, useState, type Dispatch, type SetStateAction } from 'react';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { RejectReasonModal } from './RejectReasonModal';
 import { EVIDENCE_STATUS_VARIANT, evidenceStatusLabel, evidenceTypeLabel, evidenceReviewActionLabel } from '@/components/evidence/evidence-labels';
 import type { EditEvidenceInitial } from './EditEvidenceModal';
@@ -1030,12 +1030,13 @@ function EvidenceFileMetadata({
     evidence: EvidenceDetailPayload;
     t: Tx;
 }) {
+    const locale = useLocale();
     const fr = evidence.fileRecord ?? null;
     const rows: Array<{ label: string; value: React.ReactNode }> = [];
 
     if (fr) {
         rows.push({ label: t('detail.fileName'), value: fr.originalName });
-        rows.push({ label: t('detail.fileSize'), value: formatBytes(fr.sizeBytes) });
+        rows.push({ label: t('detail.fileSize'), value: formatBytes(fr.sizeBytes, locale) });
         rows.push({ label: t('detail.fileMime'), value: fr.mimeType });
         rows.push({
             label: t('detail.fileHash'),
@@ -1195,6 +1196,7 @@ function EvidenceFileVersions({
     /** Every version is served under the record's gates (see the sheet). */
     downloadAllowed: boolean;
 }) {
+    const locale = useLocale();
     const versionsQuery = useTenantSWR<{
         fileVersion: number;
         versions: EvidenceFileVersionRow[];
@@ -1237,7 +1239,7 @@ function EvidenceFileVersions({
                                     {t('detail.versionBadge', { version: v.version })} · {v.originalName}
                                 </span>
                                 <span className="block text-xs text-content-subtle">
-                                    {formatDateTime(v.createdAt)} · {formatBytes(v.sizeBytes)}
+                                    {formatDateTime(v.createdAt)} · {formatBytes(v.sizeBytes, locale)}
                                 </span>
                             </span>
                             {downloadAllowed && (

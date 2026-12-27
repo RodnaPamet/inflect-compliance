@@ -2608,6 +2608,7 @@ executorRegistry.register('sharepoint-delta-sync', async (payload) => {
         connectionId: payload.connectionId,
         reimported: r.reimported,
         staled: r.staled,
+        tooLarge: r.tooLarge,
     });
 });
 

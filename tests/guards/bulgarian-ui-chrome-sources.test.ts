@@ -459,6 +459,11 @@ const CODES_THROUGH_A_VALUE: Readonly<Record<string, { sites: number; codes: rea
     },
     'src/app-layer/jobs/dsar-erasure.ts': { sites: 1, codes: ['ERASURE_EXECUTED'], why: 'imported ERASURE_EXECUTED_ACTION' },
     'src/app-layer/repositories/DashboardRepository.ts': { sites: 1, codes: [], why: 'projects a stored row for the feed' },
+    'src/app-layer/services/audit-dataset-loader.ts': {
+        sites: 1,
+        codes: ['AUDIT_DATASET_SEALED', 'AUDIT_DATASET_REFUSED', 'AUDIT_DATASET_FAILED'],
+        why: 'the loader’s one way to record how an import ended (Infleqt Audit 6a)',
+    },
     'src/app-layer/usecases/access-review.ts': {
         sites: 2,
         codes: ['ACCESS_REVIEW_EVIDENCE_GENERATED', 'ACCESS_REVIEW_EVIDENCE_REGENERATED'],

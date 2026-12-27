@@ -19,6 +19,7 @@
  */
 import { randomUUID } from 'crypto';
 import { Prisma, PrismaClient, Role } from '@prisma/client';
+import { afterTheStoreChanged } from '../helpers/changed-store';
 import { prismaTestClient } from '../helpers/db';
 import { makeRequestContext } from '../helpers/make-context';
 import { deleteAuditRowsForTenants } from '../helpers/audit-cleanup';
@@ -496,6 +497,8 @@ describe('fulfilment and its delivery notes', () => {
         const row = await prisma.crmDeliveryNote.findUniqueOrThrow({ where: { id: note.id }, select: { fileRecord: { select: { pathKey: true } } } });
         const { getStorageProvider } = await import('@/lib/storage');
         const { Readable } = await import('node:stream');
+        // Read from the store its record names, also once another one is configured.
+        await expect(afterTheStoreChanged(() => getCrmDeliveryNoteDocument(warehouse, note.id))).resolves.toMatchObject({ note: { id: note.id } });
         await getStorageProvider().write(row.fileRecord.pathKey, Readable.from(Buffer.from('%PDF-1.3 tampered')), { mimeType: 'application/pdf' });
         await expect(getCrmDeliveryNoteDocument(warehouse, note.id)).rejects.toMatchObject({ status: 409, details: { reason: 'CRM_DELIVERY_NOTE_ALTERED' } });
     });
