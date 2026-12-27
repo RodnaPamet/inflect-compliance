@@ -1,0 +1,225 @@
+/**
+ * THE CLIENT DATA IMPORTED FOR AN AUDIT (Infleqt Audit 6a): list, detail, lines,
+ * delete. The import is `services/audit-dataset-loader.ts`; every write is
+ * `AuditDatasetRepository`'s.
+ *
+ *   - Lines are read of a COMPLETE dataset only. The rest are attempts, listed
+ *     with their code and never opened.
+ *   - Any fieldwork person removes an attempt; a partner or a manager deletes a
+ *     complete dataset, not of a completed audit.
+ *   - A deleted dataset keeps its own row (name, days, counts, totals, hash, who
+ *     deleted it). Its lines go at once, and count until they are gone.
+ *
+ * Audit edition only (roadmap rule 3).
+ */
+import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
+import { ConflictError, forbidden, notFound } from '@/lib/errors/types';
+import { failureCode } from '@/lib/errors/failure-code';
+import { logger } from '@/lib/observability/logger';
+import { NOT_IN_EDITION } from '@/lib/edition/edition';
+import { readTenantEdition } from '@/lib/edition/tenant-edition';
+import { DATASET_KIND_SPECS, isDatasetKind, type DatasetKind } from '@/lib/audit-datasets/kinds';
+import { DATASET_LINES_PAGE, DATASET_LIST_PAGE } from '@/lib/audit-datasets/limits';
+import { assertCanReadDatasets, assertCanRemoveDatasets, assertCanRemoveThisDataset } from '../policies/audit-dataset.policies';
+import { AuditDatasetRepository, type ViewedDataset } from '../repositories/AuditDatasetRepository';
+import { AuditRepository } from '../repositories/AuditRepository';
+import { clearDatasetLines } from '../services/audit-dataset-cleanup';
+import { logEvent } from '../events/audit';
+import type { RequestContext } from '../types';
+
+/** How long a person who deletes waits for the lines to go; three million take about 7 seconds. */
+const CLEAR_WHILE_WAITING_MS = 10_000;
+
+export interface DatasetView {
+    id: string;
+    auditId: string;
+    requestId: string;
+    datasetKind: string;
+    label: string;
+    status: string;
+    file: { name: string; bytes: number; sha256: string; kind: string; sheetName: string | null };
+    /** The fields the file had. A field not here is absent, which is never a zero. */
+    presentColumns: string[];
+    blankCells: unknown;
+    roundedCells: unknown;
+    fileRows: number;
+    leftOutAbove: number;
+    leftOutBelow: number;
+    leftOutOfPeriod: number;
+    currency: string | null;
+    vatBasis: string | null;
+    periodStart: string | null;
+    periodEnd: string;
+    rowsChecked: number;
+    rowsTotal: number;
+    rowsStored: number;
+    refusedRows: number;
+    contentHash: string | null;
+    firstOn: string | null;
+    lastOn: string | null;
+    /** Decimal text; null where the file had nothing to add up. */
+    totals: { quantity: string | null; amount: string | null; costAmount: string | null; value: string | null; costValue: string | null };
+    valueDerivedRows: number;
+    valueMissingRows: number;
+    costDerivedRows: number;
+    costMissingRows: number;
+    warnings: string[];
+    failureCode: string | null;
+    createdAt: string;
+    createdBy: { id: string; name: string | null };
+    sealedAt: string | null;
+    endedAt: string | null;
+    deletedAt: string | null;
+    deletedBy: { id: string; name: string | null } | null;
+}
+
+async function assertInEdition(ctx: RequestContext): Promise<void> {
+    if ((await readTenantEdition({ tenantId: ctx.tenantId })) !== 'AUDIT') {
+        throw forbidden(NOT_IN_EDITION, { reason: NOT_IN_EDITION });
+    }
+}
+
+const iso = (at: Date | null) => at && at.toISOString();
+const isoDay = (day: Date | null) => day && day.toISOString().slice(0, 10);
+
+async function toViews(db: PrismaTx, rows: readonly ViewedDataset[]): Promise<DatasetView[]> {
+    const ids = [...new Set(rows.flatMap((r) => [r.createdByUserId, ...(r.deletedByUserId ? [r.deletedByUserId] : [])]))];
+    const users = ids.length ? await db.user.findMany({ where: { id: { in: ids } }, select: { id: true, name: true }, take: ids.length }) : [];
+    const names = new Map(users.map((u) => [u.id, u.name]));
+    const person = (id: string) => ({ id, name: names.get(id) ?? null });
+    return rows.map((row) => {
+        const {
+            sourceFileName, sourceFileBytes, sourceFileSha256, sourceFileKind, sheetName,
+            quantityTotal, amountTotal, costAmountTotal, valueTotal, costValueTotal,
+            createdByUserId, deletedByUserId, rowsClearedAt: _rowsClearedAt, ...rest
+        } = row;
+        const text = (total: { toFixed(): string } | null) => total && total.toFixed();
+        return {
+            ...rest,
+            file: { name: sourceFileName, bytes: sourceFileBytes, sha256: sourceFileSha256, kind: sourceFileKind, sheetName },
+            totals: { quantity: text(quantityTotal), amount: text(amountTotal), costAmount: text(costAmountTotal), value: text(valueTotal), costValue: text(costValueTotal) },
+            periodStart: isoDay(rest.periodStart),
+            periodEnd: isoDay(rest.periodEnd)!,
+            firstOn: isoDay(rest.firstOn),
+            lastOn: isoDay(rest.lastOn),
+            createdAt: rest.createdAt.toISOString(),
+            createdBy: person(createdByUserId),
+            sealedAt: iso(rest.sealedAt),
+            endedAt: iso(rest.endedAt),
+            deletedAt: iso(rest.deletedAt),
+            deletedBy: deletedByUserId ? person(deletedByUserId) : null,
+        };
+    });
+}
+
+/** The datasets of an audit and the attempts at one, newest first. */
+export async function listAuditDatasets(
+    ctx: RequestContext,
+    query: { auditId: string; cursor?: string },
+): Promise<{ datasets: DatasetView[]; nextCursor: string | null }> {
+    assertCanReadDatasets(ctx);
+    await assertInEdition(ctx);
+    return runInTenantContext(ctx, async (db) => {
+        const rows = await AuditDatasetRepository.list(db, ctx, query.auditId, { cursor: query.cursor, take: DATASET_LIST_PAGE + 1 });
+        const page = rows.slice(0, DATASET_LIST_PAGE);
+        return { datasets: await toViews(db, page), nextCursor: rows.length > page.length ? page[page.length - 1]!.id : null };
+    });
+}
+
+async function readDataset(db: PrismaTx, ctx: RequestContext, datasetId: string): Promise<ViewedDataset & { datasetKind: DatasetKind }> {
+    const dataset = await AuditDatasetRepository.get(db, ctx, datasetId);
+    if (!dataset || !isDatasetKind(dataset.datasetKind)) throw notFound('Client data not found');
+    return { ...dataset, datasetKind: dataset.datasetKind };
+}
+
+export async function getAuditDataset(ctx: RequestContext, datasetId: string): Promise<DatasetView> {
+    assertCanReadDatasets(ctx);
+    await assertInEdition(ctx);
+    return runInTenantContext(ctx, async (db) => (await toViews(db, [await readDataset(db, ctx, datasetId)]))[0]!);
+}
+
+export interface DatasetLinesView {
+    /** The fields the file had, in the order of each line's values. */
+    columns: string[];
+    lines: Array<{ lineNo: number; values: (string | null)[] }>;
+    nextAfter: number | null;
+}
+
+/** A page of a complete dataset's lines, after a line of the client's file. */
+export async function listAuditDatasetLines(ctx: RequestContext, datasetId: string, query: { after: number }): Promise<DatasetLinesView> {
+    assertCanReadDatasets(ctx);
+    await assertInEdition(ctx);
+    return runInTenantContext(ctx, async (db) => {
+        const dataset = await readDataset(db, ctx, datasetId);
+        if (dataset.status !== 'COMPLETE') {
+            throw new ConflictError('This client data was not imported completely, so its lines cannot be read.', { reason: 'DATASET_NOT_COMPLETE' });
+        }
+        const found = await AuditDatasetRepository.linesAfter(db, ctx, { id: dataset.id, kind: dataset.datasetKind }, query.after, DATASET_LINES_PAGE + 1);
+        const page = found.slice(0, DATASET_LINES_PAGE);
+        // A column the file did not have is left out, so its blanks are not taken for empty cells.
+        const shown = DATASET_KIND_SPECS[dataset.datasetKind].columns.flatMap((column, i) => (dataset.presentColumns.includes(column) ? [i] : []));
+        return {
+            columns: dataset.presentColumns,
+            lines: page.map((line) => ({ lineNo: line.lineNo, values: shown.map((i) => line.values[i] ?? null) })),
+            nextAfter: found.length > page.length ? page[page.length - 1]!.lineNo : null,
+        };
+    });
+}
+
+/**
+ * What still refers to a dataset. The inventory and the profitability work
+ * (Phases 7 and 8) name themselves here; until then nothing does.
+ */
+export async function readDatasetUses(_db: PrismaTx, _ctx: RequestContext, _datasetId: string): Promise<string[]> {
+    return [];
+}
+
+/**
+ * Delete a dataset, or remove an attempt. Unreadable at once; its lines are
+ * cleared after the commit. Asked again of a deleted one, it goes on clearing.
+ */
+export async function deleteAuditDataset(ctx: RequestContext, datasetId: string): Promise<{ deleted: true; linesCleared: boolean }> {
+    await assertCanRemoveDatasets(ctx, datasetId);
+    await assertInEdition(ctx);
+    const dataset = await runInTenantContext(ctx, async (db) => {
+        const found = await readDataset(db, ctx, datasetId);
+        if (found.status === 'DELETED') return found;
+        // The audit cannot be completed while this decides.
+        const audit = await AuditRepository.lockStatus(db, ctx, found.auditId);
+        if (!audit) throw notFound('Client data not found');
+        await assertCanRemoveThisDataset(ctx, found, audit.status);
+        if ((await readDatasetUses(db, ctx, datasetId)).length > 0) {
+            throw new ConflictError('This client data is used in the audit’s work, so it cannot be deleted.', { reason: 'DATASET_IN_USE' });
+        }
+        if (!(await AuditDatasetRepository.markDeleted(db, ctx, datasetId, found.status))) {
+            throw new ConflictError('This client data has just changed. Reload the page.', { reason: 'DATASET_CHANGED' });
+        }
+        await logEvent(db, ctx, {
+            action: 'AUDIT_DATASET_DELETED',
+            entityType: 'AuditDataset',
+            entityId: datasetId,
+            detailsJson: {
+                category: 'custom',
+                event: 'dataset_deleted',
+                auditId: found.auditId,
+                datasetKind: found.datasetKind,
+                statusBefore: found.status,
+                rowsStored: found.rowsStored,
+                contentHash: found.contentHash,
+            },
+        });
+        return found;
+    });
+    return { deleted: true, linesCleared: await clearNow(ctx, dataset) };
+}
+
+/** The deletion is committed, so a failure here is logged and told, never thrown. */
+async function clearNow(ctx: RequestContext, dataset: { id: string; datasetKind: DatasetKind; rowsClearedAt: Date | null }): Promise<boolean> {
+    try {
+        const cleared = await clearDatasetLines(ctx.tenantId, { id: dataset.id, kind: dataset.datasetKind }, { forMs: CLEAR_WHILE_WAITING_MS });
+        return cleared || dataset.rowsClearedAt !== null;
+    } catch (err) {
+        logger.warn('audit dataset: its lines were not all cleared', { component: 'audit-datasets', tenantId: ctx.tenantId, datasetId: dataset.id, code: failureCode(err) });
+        return false;
+    }
+}
