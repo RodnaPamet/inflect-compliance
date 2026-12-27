@@ -96,7 +96,8 @@ async function readable<T>(work: Promise<T>): Promise<T> {
         return await work;
     } catch (err) {
         if (!(err instanceof TabularRefusal)) throw err;
-        throw badRequest('This file cannot be read as a table.', { reason: err.code, line: err.detail.line ?? null, limit: err.detail.limit ?? null });
+        const { code, detail } = err;
+        throw badRequest('This file cannot be read as a table.', { reason: code, line: detail.line ?? null, limit: detail.limit ?? null });
     }
 }
 
