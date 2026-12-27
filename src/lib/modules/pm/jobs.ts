@@ -28,6 +28,8 @@ import type { TeardownOutcome } from '@/app-layer/usecases/pm/calendar-sync-run'
 import type { ImportJobResult } from '@/app-layer/usecases/pm/import-chain';
 import type { ProcessOutcome } from '@/app-layer/usecases/pm/intake-email';
 import type { GoalPurgeOutcome } from '@/app-layer/usecases/pm/goal-purge';
+import type { KnowledgeRunResult } from '@/app-layer/usecases/pm/knowledge-index';
+import type { KnowledgeUpkeepResult } from '@/app-layer/usecases/pm/knowledge-upkeep';
 import type { PagePurgeOutcome, PageRebalanceOutcome } from '@/app-layer/usecases/pm/page-purge';
 import type { PageVersionCompactionResult } from '@/app-layer/usecases/pm/page-version-compaction';
 import type { RecurrenceRunResult } from '@/app-layer/usecases/pm/recurrence-run';
@@ -474,4 +476,20 @@ export async function runPmImportSourceExpiry(payload: { tenantId: string }): Pr
     const { removeUnusedImportSources } = await import('@/app-layer/usecases/pm/import-source');
     const ctx = await buildTenantSystemJobContext({ tenantId: payload.tenantId, job: 'pm-import-source-expiry' });
     return removeUnusedImportSources(ctx);
+}
+
+/** Bring the knowledge index up to date with one workspace's changed texts (`pm-knowledge-index`, 6.5b2). */
+export async function runPmKnowledgeIndex(payload: { tenantId: string }): Promise<KnowledgeRunResult> {
+    const { buildTenantSystemJobContext } = await import('@/app-layer/context-system');
+    const { runKnowledgeIndex } = await import('@/app-layer/usecases/pm/knowledge-index');
+    const ctx = await buildTenantSystemJobContext({ tenantId: payload.tenantId, job: 'pm-knowledge-index' });
+    return runKnowledgeIndex(ctx);
+}
+
+/** Every night, find one workspace's texts the knowledge index does not know, and passages of no record (`pm-knowledge-upkeep`, 6.5b2). */
+export async function runPmKnowledgeUpkeep(payload: { tenantId: string }): Promise<KnowledgeUpkeepResult | null> {
+    const { buildTenantSystemJobContext } = await import('@/app-layer/context-system');
+    const { keepKnowledgeIndex } = await import('@/app-layer/usecases/pm/knowledge-upkeep');
+    const ctx = await buildTenantSystemJobContext({ tenantId: payload.tenantId, job: 'pm-knowledge-upkeep' });
+    return keepKnowledgeIndex(ctx);
 }

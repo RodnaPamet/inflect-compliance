@@ -88,6 +88,7 @@ import { activateRegisteredAgent, registerAgentInTx } from '@/app-layer/usecases
 import { grantAgentTool } from '@/app-layer/usecases/agent-tool-exposure';
 import { runInTenantContext } from '@/lib/db-context';
 import { scanSkillText } from '@/lib/agentic/flue/skills/text-scan';
+import * as mountGatedTools from '@/lib/mcp/mount-gated-tools';
 import { MCP_MODULE_PROPOSE_TOOL_NAMES, MCP_MODULE_READ_TOOL_NAMES, MCP_OWN_RECORD_TOOL_NAMES } from '@/lib/mcp/tool-catalogue';
 import { moduleAgentTemplates, agentTemplatesFor, agentTemplateFor } from '@/lib/modules/agent-templates';
 import { makeRequestContext } from '../helpers/make-context';
@@ -170,7 +171,16 @@ describe('what the builder offers', () => {
         expect(builderToolsFor(['CRM']).every((t) => t.capability === 'read')).toBe(true);
         expect(builderToolsFor(['ERP']).map((t) => t.name)).toEqual([...MCP_MODULE_READ_TOOL_NAMES.ERP]);
         // But for the tools an agent works its own record with: nobody gives those to an agent built here.
-        expect(builderToolsFor(['PM']).map((t) => t.name)).toEqual(MCP_MODULE_READ_TOOL_NAMES.PM.filter((name) => !MCP_OWN_RECORD_TOOL_NAMES.includes(name)));
+        const pm = MCP_MODULE_READ_TOOL_NAMES.PM.filter((name) => !MCP_OWN_RECORD_TOOL_NAMES.includes(name));
+        expect(pm).toContain('pm_find_related');
+        // The search by meaning waits for its evaluation record, as in every engine's catalogue.
+        expect(builderToolsFor(['PM']).map((t) => t.name)).toEqual(pm.filter((name) => name !== 'pm_find_related'));
+        const open = jest.spyOn(mountGatedTools, 'readToolMounted').mockReturnValue(true);
+        try {
+            expect(builderToolsFor(['PM']).map((t) => t.name)).toEqual(pm);
+        } finally {
+            open.mockRestore();
+        }
     });
 
     it("offers a module's propose tools only once the MODULE proposal brake is released", () => {

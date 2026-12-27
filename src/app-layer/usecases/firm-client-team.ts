@@ -249,8 +249,12 @@ export async function releaseFirmStaffAssignments(
 ): Promise<ReleasedAssignment[]> {
     const role = edition === 'AUDIT' ? { not: Role.OWNER } : FIRM_STAFF_CLIENT_ROLE;
     const where = { userId, provisionedByOrgId: organizationId, role };
+    const assigned = await db.tenantMembership.findMany({ where, select: { tenantId: true } });
+    if (assigned.length === 0) return [];
+    // A role change on a client's Members page reads the row under this lock and
+    // then writes it; without it here, the row could go in between.
+    await lockTenantOwnersAcross(db, assigned.map((m) => m.tenantId));
     const rows = await db.tenantMembership.findMany({ where, select: { tenantId: true, role: true } });
-    if (rows.length === 0) return [];
     await db.tenantMembership.deleteMany({ where });
     return rows;
 }

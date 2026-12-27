@@ -28,6 +28,37 @@ export interface ModuleAssistantRecord {
     ref(segment: string): string | null;
 }
 
+/**
+ * A record an answer may link (Islestone module 6.4b): what the browser is
+ * told of it, and so never a title or another word somebody wrote.
+ */
+export interface ModuleAnswerRecord {
+    /** One of the module's `recordPages`. */
+    readonly kind: string;
+    readonly id: string;
+    /** What it is called in an answer and in its page's address: a key. */
+    readonly ref: string;
+}
+
+/** The same, as one read of this turn returned it. */
+export interface ModuleSeenRecord extends ModuleAnswerRecord {
+    /** The other thing an answer may call it: a project's name. Read by the server to find it in the answer, and sent nowhere. */
+    readonly name?: string;
+    /** Its text was read (6.4e), so the answer rests on it and links it, named or not. */
+    readonly read?: true;
+}
+
+/**
+ * A page of the module an answer's figures can be seen on (6.4e). Made of ids
+ * and keys by the server, like a record.
+ */
+export interface ModuleAnswerView {
+    /** What the page is: `views.<key>` under the module's `texts`. */
+    readonly key: string;
+    /** Its path after `/t/<slug>`, with the filters that page takes. */
+    readonly path: string;
+}
+
 /** A first question offered on an empty conversation. */
 export interface ModuleAssistantStarter {
     /** Its text: `starters.<key>` under the module's `texts`. */
@@ -47,6 +78,12 @@ export interface ModuleAssistant {
      * the module's read tools, so nothing here is said to them or about it.
      */
     readonly permission: string;
+    /**
+     * The keys of its everyday writes, those its proposing tools ask for. A
+     * person who holds one may use the assistant for the module (Islestone
+     * module 6.4d, `assistant-access.ts`), whatever their role in inflect.
+     */
+    readonly writes: readonly string[];
     /** What the assistant is introduced for, beside compliance: `project management`. */
     readonly field: string;
     /** What the scope rule admits, as a noun phrase after "Answer only about this tenant's …". */
@@ -54,15 +91,39 @@ export interface ModuleAssistant {
     /**
      * Fixed lines of the prompt, one string a rule. Never a workspace's own
      * text: what people wrote reaches the model only as the result of a
-     * guarded read. `me` is the asking member's id.
+     * guarded read. `me` is the asking member's id, `besideCompliance` whether
+     * this assistant is about the compliance product too: a rule that tells the
+     * two apart is no use where there is only one. `holds` is what the person
+     * may do: a rule about tools they are not offered is not said to them.
      */
-    guidance(me: string): readonly string[];
+    guidance(me: string, besideCompliance: boolean, holds: (permission: string) => boolean): readonly string[];
     /** By the name of a parameter in the module's page templates (`workItemKey`). A page with one that is not here is not described. */
     readonly records: Readonly<Record<string, ModuleAssistantRecord>>;
     /** The one kind of record the module opens beside a page, and where that record's own page is. */
     readonly beside: { readonly kind: string; readonly page: string };
     /** A page's filters by the name the module's list tool gives them, where the two differ. */
     readonly filterNames: Readonly<Record<string, string>>;
+    /** By the kind of a record an answer may link: the page of one is this path and its `ref`. */
+    readonly recordPages: Readonly<Record<string, string>>;
+    /**
+     * The records one successful result of the module's read tool `tool`
+     * returned. Read from the fields that carry an id and a key, and never out
+     * of a text, where anybody may have written another record's key.
+     */
+    recordsIn(tool: string, result: unknown): readonly ModuleSeenRecord[];
+    /** The pages where the figures of one successful result can be seen (6.4e), as strictly read. */
+    viewsIn(tool: string, result: unknown): readonly ModuleAnswerView[];
+    /** The module's list tool, and the page that shows what one call of it read. */
+    readonly list: {
+        readonly tool: string;
+        /**
+         * The page's path after `/t/<slug>`, with its filters; `null` where an
+         * argument has no filter there, since a page that shows more than was
+         * read, or something else, is not "this list". `seen` are the records
+         * of this turn, for a page known by its record's key.
+         */
+        page(args: Readonly<Record<string, unknown>>, seen: readonly ModuleSeenRecord[]): string | null;
+    };
     readonly starters: readonly ModuleAssistantStarter[];
     /**
      * The module's words for the sheet, a path in `messages/*.json`:

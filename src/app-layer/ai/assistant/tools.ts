@@ -40,12 +40,14 @@
 import { flueToolsFor } from '@/lib/agentic/flue/tools-adapter';
 import { loadableReadTools } from '@/lib/mcp/tools/registry';
 import { PROPOSE_TOOLS, loadableProposeTools } from '@/lib/mcp/tools/propose-tools';
-import { isModuleProposeTool } from '@/lib/mcp/tool-catalogue';
+import { isModuleProposeTool, moduleOfMcpTool } from '@/lib/mcp/tool-catalogue';
 import type { McpInvocation } from '@/lib/mcp/authorize';
 import type { ExternalConnectionFacts } from '@/lib/mcp/tools/types';
 import { isPersonContext } from '@/app-layer/request-context-kind';
 import { canSee } from '@/lib/mcp/tool-visibility';
 import { pathTokensInResult } from './guidance';
+import { moduleReadLog } from './module-reads';
+import type { ModuleReads } from './records';
 import type { LoopTool } from './tool-loop';
 
 /**
@@ -138,6 +140,8 @@ export interface AssistantToolSet {
      * flagged one never reaches the model.
      */
     quotedPaths(): ReadonlySet<string>;
+    /** What the held modules' read tools returned this turn, by the same rule: what an answer may link (6.4b). */
+    moduleReads(): readonly ModuleReads[];
 }
 
 /**
@@ -212,7 +216,17 @@ export function parseProposalOutcome(
 /** Read + propose tools this invocation may actually call, in the loop's shape. */
 export function assistantTools(
     inv: McpInvocation,
-    opts: { readOnly?: boolean } = {},
+    opts: {
+        readOnly?: boolean;
+        /**
+         * Offer the tools of these modules and nothing else (Islestone module
+         * 6.4d), for a person who has the assistant through them alone. By the
+         * tool's owner and not by its keys: an inflect Reader holds the keys of
+         * most compliance tools, `list_tasks` asks for one every role has, and
+         * a tool that asks for none is offered to everybody.
+         */
+        onlyModules?: readonly string[];
+    } = {},
 ): AssistantToolSet {
     const set = flueToolsFor(inv, undefined, undefined, { readOnly: opts.readOnly });
 
@@ -236,8 +250,16 @@ export function assistantTools(
     const withheld = new Set(
         isPersonContext(inv.ctx) ? proposeTools.filter((t) => !canSee(inv, t.authorize.keys)).map((t) => t.name) : [],
     );
+    const { onlyModules } = opts;
+    if (onlyModules !== undefined) {
+        for (const { name } of set.tools) {
+            const owner = moduleOfMcpTool(name);
+            if (owner === null || !onlyModules.includes(owner)) withheld.add(name);
+        }
+    }
     const outcomes: ProposalOutcome[] = [];
     const quoted = new Set<string>();
+    const reads = moduleReadLog();
 
     const out: LoopTool[] = [];
     for (const def of set.tools) {
@@ -265,6 +287,7 @@ export function assistantTools(
                 // honest sentence, which stays the second line of defence.
                 if (isPropose) outcomes.push(parseProposalOutcome(def.name, raw, titlesOf(args)));
                 for (const path of pathTokensInResult(raw)) quoted.add(path);
+                reads.note(def.name, args, raw);
                 return raw;
             },
         });
@@ -279,5 +302,6 @@ export function assistantTools(
         externalConnections: set.externalConnections,
         proposals: () => outcomes,
         quotedPaths: () => quoted,
+        moduleReads: reads.reads,
     };
 }

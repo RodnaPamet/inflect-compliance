@@ -55,7 +55,7 @@ jest.mock('@visx/responsive', () => ({
 }));
 
 import { ForecastAction, ForecastSection } from '@/components/pm/analytics/forecast';
-import { chancePercent } from '@/components/pm/analytics/forecast/chance';
+import { chancePercent } from '@/lib/pm/analytics/chance';
 import { dueBucketOf } from '@/components/pm/analytics/forecast/ForecastHistogram';
 import { forecastPath } from '@/components/pm/analytics/forecast/use-forecast';
 import type { ForecastResponse } from '@/lib/pm/analytics/types';

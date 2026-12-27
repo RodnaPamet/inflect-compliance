@@ -114,9 +114,12 @@ export function normaliseRoute(path: string): string | null {
  * labels are localised anyway (so an English gloss would be wrong in half the
  * product). The instruction that these are the ONLY nameable routes belongs
  * with the rest of the system prompt, not repeated here.
+ *
+ * `product: false` leaves the product's own pages out, for a person whose
+ * assistant is about a module alone (Islestone module 6.4d).
  */
-export function routeTableForPrompt(moduleRoutes: readonly string[] = []): string {
-    return [...ASSISTANT_NAV_ROUTES, ...moduleRoutes].join('\n');
+export function routeTableForPrompt(moduleRoutes: readonly string[] = [], product = true): string {
+    return [...(product ? ASSISTANT_NAV_ROUTES : []), ...moduleRoutes].join('\n');
 }
 
 /**
