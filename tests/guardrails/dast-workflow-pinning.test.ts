@@ -68,6 +68,7 @@ interface WorkflowStep {
 }
 interface WorkflowJob {
     steps?: WorkflowStep[];
+    strategy?: { matrix?: { user?: Record<string, string>[] } };
 }
 interface Workflow {
     jobs?: Record<string, WorkflowJob>;
@@ -240,6 +241,22 @@ describe('DAST workflow scope', () => {
         expect(yml).toMatch(/ZAP_AUTH_HEADER_VALUE=next-auth\.session-token=/);
     });
 
+    it.each(DAST_WORKFLOWS)('%s: the scanner is given the host name alone, and asked whether it signs in before it scans', (rel) => {
+        // ZAP adds the header where the request's HOST NAME contains the site. With
+        // `localhost:3006` it signed no request in, and every scan of every role
+        // stopped at the sign-in page and was green, until 27 December 2026. The
+        // step in between asks the scanner itself (tests/unit/zap-scanner-signs-in.test.ts).
+        const steps = Object.values(loadWorkflow(rel).jobs ?? {}).flatMap((job) => job.steps ?? []);
+        const at = (found: (s: (typeof steps)[number]) => boolean) => steps.findIndex(found);
+        const login = at((s) => (s.name ?? '').startsWith('Log in as'));
+        const asks = at((s) => (s.run ?? '') === 'node .zap/assert-scanner-signs-in.mjs http://localhost:3006/');
+        const scan = at((s) => (s.uses ?? '').startsWith('zaproxy/action-'));
+        expect([login, asks, scan]).toEqual([login, login + 1, login + 2]);
+        const site = /echo "ZAP_AUTH_HEADER_SITE=([^"]*)"/.exec(steps[login]?.run ?? '')?.[1];
+        const target = String(steps[scan]?.with?.target ?? '').replace('${{ matrix.user.home }}', '');
+        expect({ site, host: new URL(target).hostname }).toEqual({ site: 'localhost', host: 'localhost' });
+    });
+
     it('the baseline scans the full role matrix (owner/editor/reader/auditor/client)', () => {
         for (const role of ['owner', 'editor', 'reader', 'auditor', 'client']) {
             expect(nightly).toMatch(new RegExp(`role:\\s*${role}\\b`));
@@ -280,6 +297,23 @@ describe('DAST workflow scope', () => {
         });
         const expected = { asked: '${{ matrix.user.home }}', refuses: true, follows: false, target: 'http://localhost:3006${{ matrix.user.home }}' };
         expect(shape).toEqual([expected, expected]);
+    });
+
+    it('the title of every issue the scans open can be searched for', () => {
+        // The action looks for its open issue with GitHub's issue search, before it
+        // looks at what the scan found. A word straight after a closing bracket is
+        // refused there (422), which made the PM module's weekly job red over a scan
+        // without findings.
+        const titles = DAST_WORKFLOWS.flatMap((rel) =>
+            Object.values(loadWorkflow(rel).jobs ?? {}).flatMap((job) => {
+                const users = job.strategy?.matrix?.user ?? [];
+                const scan = (job.steps ?? []).find((s) => (s.uses ?? '').startsWith('zaproxy/action-'));
+                return users.map((user) => String(scan?.with?.issue_title ?? '').replace(/\$\{\{ matrix\.user\.(\w+) \}\}/g, (_, key: string) => user[key] ?? ''));
+            }),
+        );
+        expect(titles).toHaveLength(9);
+        expect(titles.filter((title) => title === '' || /\)\S/.test(title))).toEqual([]);
+        expect(new Set(titles).size).toBe(titles.length);
     });
 
     it('the full scan publishes to its own SARIF category + shares the allowlist', () => {
