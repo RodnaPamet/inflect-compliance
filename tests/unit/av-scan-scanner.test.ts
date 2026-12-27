@@ -1,7 +1,7 @@
 /**
- * Unit coverage for the antivirus scanner entrypoints that the existing
- * `av-scan.test.ts` (download-gate only) leaves untested:
- *   - `scanBuffer` with no host (disabled → CLEAN, otherwise ERROR)
+ * Unit coverage for the antivirus scanner entrypoints, which the PM module
+ * alone calls:
+ *   - `scanBuffer` with no host (ERROR, whatever the retired AV_SCAN_MODE says)
  *   - `scanBuffer` against an unreachable host (socket error → ERROR)
  *   - `scanStream` collect + too-large bound
  *   - `isClamavAvailable` (no host + unreachable host)
@@ -16,8 +16,7 @@ import net from 'net';
 import { Readable } from 'stream';
 
 // Mutated per test; the factory reads the live reference.
-const mockEnv: { AV_SCAN_MODE: string; CLAMAV_HOST: string | undefined } = {
-    AV_SCAN_MODE: 'strict',
+const mockEnv: { AV_SCAN_MODE?: string; CLAMAV_HOST: string | undefined } = {
     CLAMAV_HOST: undefined,
 };
 jest.mock('@/env', () => ({ env: mockEnv }));
@@ -30,22 +29,13 @@ import {
 import { LocalClamd } from '../helpers/pm-files-clamd';
 
 beforeEach(() => {
-    mockEnv.AV_SCAN_MODE = 'strict';
+    delete mockEnv.AV_SCAN_MODE;
     mockEnv.CLAMAV_HOST = undefined;
 });
 
 describe('scanBuffer — ClamAV not configured', () => {
-    it('returns CLEAN/disabled when scanning is disabled', async () => {
-        mockEnv.AV_SCAN_MODE = 'disabled';
-        const result = await scanBuffer(Buffer.from('hello'));
-        expect(result.status).toBe('CLEAN');
-        expect(result.engine).toBe('disabled');
-        expect(result.durationMs).toBe(0);
-        expect(result.rawOutput).toMatch(/disabled/i);
-    });
-
-    it('returns ERROR/none when not configured but scanning is required', async () => {
-        mockEnv.AV_SCAN_MODE = 'strict';
+    it.each(['disabled', undefined])('never answers CLEAN without a scan (AV_SCAN_MODE=%s)', async (mode) => {
+        mockEnv.AV_SCAN_MODE = mode;
         const result = await scanBuffer(Buffer.from('hello'));
         expect(result.status).toBe('ERROR');
         expect(result.engine).toBe('none');
@@ -101,20 +91,18 @@ describe('scanBuffer — unreachable ClamAV host', () => {
 });
 
 describe('scanStream', () => {
-    it('collects a small stream and delegates to scanBuffer', async () => {
-        mockEnv.AV_SCAN_MODE = 'disabled';
-        const stream = Readable.from([Buffer.from('ab'), Buffer.from('cd')]);
-        const result = await scanStream(stream);
-        expect(result.status).toBe('CLEAN');
-        expect(result.engine).toBe('disabled');
-    });
-
-    it('coerces non-buffer chunks then delegates', async () => {
-        mockEnv.AV_SCAN_MODE = 'disabled';
-        // string chunks → Buffer.from path inside scanStream.
-        const stream = Readable.from(['ab', 'cd']);
-        const result = await scanStream(stream);
-        expect(result.status).toBe('CLEAN');
+    // String chunks take the Buffer.from path inside scanStream.
+    it.each([
+        ['buffers', () => [Buffer.from('ab'), Buffer.from('cd')]],
+        ['strings', () => ['ab', 'cd']],
+    ])('collects a small stream of %s and hands it to scanBuffer', async (_kind, chunks) => {
+        const clamd = new LocalClamd();
+        mockEnv.CLAMAV_HOST = `127.0.0.1:${await clamd.start()}`;
+        try {
+            expect((await scanStream(Readable.from(chunks()))).status).toBe('CLEAN');
+        } finally {
+            await clamd.stop();
+        }
     });
 
     it('returns ERROR when the stream exceeds maxBytes', async () => {

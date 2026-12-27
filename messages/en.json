@@ -3493,10 +3493,7 @@
     "scan": {
       "infected": "Infected",
       "infectedTooltip": "This file was flagged as infected and cannot be downloaded.",
-      "infectedPreview": "Preview blocked — this file was flagged as infected by antivirus scanning.",
-      "pending": "Scanning",
-      "pendingTooltip": "This file is being scanned for viruses and is not available yet.",
-      "pendingPreview": "Preview available once the antivirus scan completes."
+      "infectedPreview": "Preview blocked — this file was flagged as infected."
     },
     "formFields": {
       "customControl": "Custom",
@@ -4526,8 +4523,7 @@
       "exportBtn": "Export to SharePoint",
       "exportFailed": "Export failed.",
       "exportedPartial": "Exported — but {count} evidence file(s) were left out.",
-      "skipReasonInfected": "{n} failed the malware scan",
-      "skipReasonUnscanned": "{n} not yet scanned",
+      "skipReasonInfected": "{n} flagged as infected",
       "skipReasonDeleted": "{n} deleted or unavailable",
       "skipReasonSizeCapped": "{n} over the 200 MB pack limit",
       "skipReasonUnreadable": "{n} could not be read",
@@ -5515,7 +5511,7 @@
       "creating": "Creating…",
       "createFailed": "The assessment could not be created.",
       "detailTitle": "External assessment",
-      "detailAbout": "Drop in every NIS2 document the client gave you: policies, procedures, registers, reports — one by one or as a ZIP. Each file is virus-scanned, stored with this assessment and read in the background. A file that cannot be read says why.",
+      "detailAbout": "Drop in every NIS2 document the client gave you: policies, procedures, registers, reports — one by one or as a ZIP. Each file is stored with this assessment and read in the background. A file that cannot be read says why.",
       "metaRead": "Read",
       "dropTitle": "Drop the client's NIS2 evidence here",
       "dropHint": "PDF, Word, text or CSV, or a ZIP of them — up to {mb} MB per file. Select a whole folder's files at once, or drop it as one ZIP.",
@@ -5548,7 +5544,7 @@
       "reason": {
         "FILE_TYPE_NOT_ALLOWED": "This type of file cannot be read. Upload PDF, Word, text or CSV.",
         "FILE_TOO_LARGE": "The file is larger than the upload limit.",
-        "FILE_INFECTED": "The virus scan rejected this file.",
+        "FILE_INFECTED": "This file was found to contain malware before, so it is not accepted.",
         "EMPTY_FILE": "The file is empty.",
         "ASSESSMENT_FULL": "The assessment already holds the most files it can.",
         "STORE_FAILED": "The file could not be stored. Try again.",
@@ -5559,7 +5555,7 @@
         "PARSE_WITHHELD": "The document's text was held back by the AI safety check.",
         "SOURCE_UNREADABLE": "The stored file could not be read back. Read it again.",
         "READ_FAILED": "The stored file could not be read back. Read it again.",
-        "SCAN_GATE": "The file is quarantined by the virus scan and cannot be read.",
+        "SCAN_GATE": "The file is flagged as infected and cannot be read.",
         "TOO_LARGE": "The file is too large to read.",
         "HASH_MISMATCH": "The stored file does not match what was uploaded and will not be read.",
         "UNSUPPORTED_MEDIA": "The reader does not handle this type of file.",
@@ -25793,7 +25789,7 @@
     "uploadRefused": {
       "tooLarge": "This file is larger than {size}, the most one upload can be. Choose a smaller file, or split it into parts.",
       "wrongType": "This kind of file cannot be uploaded. Accepted: {types}.",
-      "infected": "Our virus check flagged this file as unsafe, so it was not kept. Please check the file before trying again."
+      "infected": "This file was found to be unsafe before, so it was not kept. Please choose another file."
     },
     "fileKinds": {
       "pdf": "PDF",
@@ -25850,8 +25846,6 @@
     "addedBy": "Added by {name} · {at}",
     "someone": "someone",
     "remove": "Remove",
-    "waitingForCheck": "Waiting for its safety check",
-    "waitingForCheckHint": "It can be opened once the virus check has cleared it.",
     "flagged": "Flagged as unsafe",
     "downloadRestricted": "Only its uploader can download it",
     "deleted": "File deleted",
@@ -25879,7 +25873,7 @@
     "refused": {
       "TOO_LARGE": "This file is larger than an upload may be.",
       "WRONG_TYPE": "This kind of file cannot be attached.",
-      "INFECTED": "The virus check flagged this file as unsafe, so it was not kept."
+      "INFECTED": "This file was found to be unsafe before, so it was not kept."
     },
     "formSection": "Templates for the client",
     "formHint": "Files the client downloads and fills in, such as a blank workbook. They are attached when you save.",

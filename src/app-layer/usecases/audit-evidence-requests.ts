@@ -275,7 +275,7 @@ export interface EvidenceRequestView {
         url: string | null;
         fileName: string | null;
         sizeBytes: number | null;
-        /** FILE only: whether its virus check lets it be opened (3H, decision 79). */
+        /** FILE only: whether it may be opened (3H). */
         safety: FileSafety | null;
         addedBy: { id: string; name: string | null };
         createdAt: string;

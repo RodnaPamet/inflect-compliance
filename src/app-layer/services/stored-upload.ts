@@ -1,24 +1,22 @@
 /**
- * Store one uploaded file as a `FileRecord`, scanned, the way every upload is.
+ * Store one uploaded file as a `FileRecord`, the way every upload is.
  *
  * The same sequence as `uploadEvidenceFile`, without the Evidence row: the MIME
- * and size checks, the virus scan BEFORE the write, the write, the
- * known-infected-hash refusal (`refuseIfHashKnownInfected`, one helper for
- * every path that accepts bytes), and the SHA-256 dedup that reuses a STORED
- * record of the same bytes. Used by the external NIS2 assessment (#6286),
- * whose files are kept apart from the evidence register but must not be any
- * less checked.
+ * and size checks, the write, the known-infected-hash refusal
+ * (`refuseIfHashKnownInfected`), and the SHA-256 dedup that reuses a STORED
+ * record of the same bytes. Used by the external NIS2 assessment (#6286), whose
+ * files are kept apart from the evidence register but must not be any less
+ * checked.
  *
  * Returns the record's id and whether it was a dedup. Throws the upload path's
  * own errors (`FILE_TYPE_NOT_ALLOWED`, `FILE_TOO_LARGE`, `FILE_INFECTED`), so a
  * caller handling several files can report each refusal by its code.
  *
- * @module app-layer/services/scanned-upload
+ * @module app-layer/services/stored-upload
  */
 import { Readable } from 'node:stream';
 import type { RequestContext } from '../types';
 import { FileRepository } from '../repositories/FileRepository';
-import { scanUploadOrRefuse } from './file-scan';
 import { refuseIfHashKnownInfected } from '../usecases/evidence';
 import { runWithWrittenFile } from './written-file';
 import type { PrismaTx } from '@/lib/db-context';
@@ -33,24 +31,23 @@ import { normaliseUploadType } from '@/lib/upload/upload-type';
 import { badRequest } from '@/lib/errors/types';
 import { env } from '@/env';
 
-export interface ScannedUpload {
+export interface StoredUpload {
     readonly fileRecordId: string;
     /** True when a STORED record of the same bytes already existed and was reused. */
     readonly deduplicated: boolean;
     readonly sizeBytes: number;
 }
 
-interface ScannedWrite {
+interface UploadWrite {
     readonly pathKey: string;
     readonly originalName: string;
     readonly mimeType: string;
     readonly written: { sha256: string; sizeBytes: number };
-    readonly scan: Awaited<ReturnType<typeof scanUploadOrRefuse>>;
     readonly storage: ReturnType<typeof getStorageProvider>;
 }
 
-/** Every check before a record: type, size, the scan, the write, the known-infected hash. */
-async function scanAndWrite(ctx: RequestContext, file: File, accept?: ReadonlySet<string>): Promise<ScannedWrite> {
+/** Everything before a record: type, size, the write, the known-infected hash. */
+async function checkAndWrite(ctx: RequestContext, file: File, accept?: ReadonlySet<string>): Promise<UploadWrite> {
     const mimeType = normaliseUploadType(file.type) || 'application/octet-stream';
     if (!isAllowedMime(mimeType) || (accept && !accept.has(mimeType))) {
         throw badRequest('FILE_TYPE_NOT_ALLOWED', `MIME type "${mimeType}" is not allowed`);
@@ -64,48 +61,31 @@ async function scanAndWrite(ctx: RequestContext, file: File, accept?: ReadonlySe
     const pathKey = buildTenantObjectKey(ctx.tenantId, 'evidence', originalName);
     const buffer = Buffer.from(await file.arrayBuffer());
 
-    // Scan BEFORE the write: an infected payload never reaches storage.
-    const scan = await scanUploadOrRefuse(ctx, buffer, {
-        originalName,
-        mimeType,
-        sizeBytes: buffer.length,
-    });
-
     const written = await storage.write(pathKey, Readable.from(buffer), { mimeType });
 
-    // A hash that was ever quarantined stays refused, whatever the scan said now.
+    // A hash that was ever quarantined stays refused.
     await refuseIfHashKnownInfected(
         ctx,
         storage,
         { sha256: written.sha256, sizeBytes: written.sizeBytes },
         { pathKey, originalName, via: 're-upload' },
     );
-    return { pathKey, originalName, mimeType, written, scan, storage };
+    return { pathKey, originalName, mimeType, written, storage };
 }
 
-export async function storeScannedUpload(
+export async function storeUpload(
     ctx: RequestContext,
     file: File,
     /** MIME types this caller accepts, a subset of the deployment's allowlist. */
     accept?: ReadonlySet<string>,
-): Promise<ScannedUpload> {
-    const { pathKey, originalName, mimeType, written, scan, storage } = await scanAndWrite(ctx, file, accept);
+): Promise<StoredUpload> {
+    const { pathKey, originalName, mimeType, written, storage } = await checkAndWrite(ctx, file, accept);
 
     return runWithWrittenFile(ctx, { storage, pathKey }, async (db) => {
         const existing = await FileRepository.findBySha256(db, ctx.tenantId, written.sha256);
         if (existing && existing.status === 'STORED') {
             // Same bytes already stored: reuse the record and drop this copy.
             try { await storage.delete(pathKey); } catch { /* best-effort orphan cleanup, as in uploadEvidenceFile */ }
-            if (scan) {
-                await db.fileRecord.updateMany({
-                    where: { id: existing.id, tenantId: ctx.tenantId, scanStatus: 'PENDING' },
-                    data: {
-                        scanStatus: scan.scanStatus,
-                        scanDetails: scan.scanDetails ?? null,
-                        scannedAt: scan.scannedAt ?? new Date(),
-                    },
-                });
-            }
             return { fileRecordId: existing.id, deduplicated: true, sizeBytes: written.sizeBytes };
         }
         const record = await FileRepository.createPending(db, ctx, {
@@ -118,13 +98,13 @@ export async function storeScannedUpload(
             bucket: env.S3_BUCKET || null,
             domain: 'evidence',
         });
-        await FileRepository.markStored(db, ctx, record.id, scan);
+        await FileRepository.markStored(db, ctx, record.id);
         return { fileRecordId: record.id, deduplicated: false, sizeBytes: written.sizeBytes };
     });
 }
 
 /**
- * The same checks as `storeScannedUpload`, and ALWAYS a record of its own: the
+ * The same checks as `storeUpload`, and ALWAYS a record of its own: the
  * SHA-256 dedup is skipped, so the record holds only these bytes for this
  * caller. A Client's upload to an evidence request (Infleqt Audit 3b) uses it,
  * because the person who added it may remove it and a removal deletes the
@@ -133,12 +113,12 @@ export async function storeScannedUpload(
  * together. The bytes are already written, so the caller opens that transaction
  * with `runWithWrittenFile(ctx, write, …)`, which drops them when it refuses.
  */
-export async function storeScannedUploadAlone(
+export async function storeUploadAlone(
     ctx: RequestContext,
     file: File,
     accept?: ReadonlySet<string>,
-): Promise<{ write: ScannedWrite; create: (db: PrismaTx) => Promise<ScannedUpload> }> {
-    const write = await scanAndWrite(ctx, file, accept);
+): Promise<{ write: UploadWrite; create: (db: PrismaTx) => Promise<StoredUpload> }> {
+    const write = await checkAndWrite(ctx, file, accept);
     return {
         write,
         create: async (db) => {
@@ -152,7 +132,7 @@ export async function storeScannedUploadAlone(
                 bucket: env.S3_BUCKET || null,
                 domain: 'evidence',
             });
-            await FileRepository.markStored(db, ctx, record.id, write.scan);
+            await FileRepository.markStored(db, ctx, record.id);
             return { fileRecordId: record.id, deduplicated: false, sizeBytes: write.written.sizeBytes };
         },
     };

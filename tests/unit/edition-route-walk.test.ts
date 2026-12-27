@@ -532,7 +532,6 @@ const API_DIRS: Record<string, string> = {
     audit: 'Public audit-pack share link: Audits are in the edition.',
     scim: 'SCIM provisioning by its own token: SCIM is in the edition (admin `scim`).',
     invites: 'Joining a workspace by invitation: in every edition.',
-    storage: 'The virus scanner reporting on a stored file: files are in the edition.',
     account: 'The signed-in person’s own profile and avatar: no workspace module.',
     auth: 'Sign-in, registration and account email: branded by host in 0d.',
     security: 'Browser CSP reports: no workspace.',

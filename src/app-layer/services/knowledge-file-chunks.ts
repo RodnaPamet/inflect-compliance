@@ -7,7 +7,7 @@
  * hashes to what was parsed.
  *
  *   storage (the row's own provider) → at most the parser's input cap, read
- *     whole, its SHA-256 checked against the row (ClamAV passed THESE bytes)
+ *     whole, its SHA-256 checked against the row
  *   → parseDocument (the seam: the operator's backend, the stub on an outage)
  *   → guardParsedDocument (G4: parser output reaches a model only through it)
  *   → sections@1 chunks: sections bound them, each table one Markdown chunk
@@ -158,11 +158,10 @@ export async function chunkStoredFile(
     parserRevision: string,
     deps: FileChunkDeps = {},
 ): Promise<FileChunks> {
-    // ── The bytes the scanner passed, and only those ───────────────────────
+    // ── Never the bytes of an infected file ────────────────────────────────
     // The text cut from these bytes is served to whoever a search admits, so
     // the read asks the download gate as every serving read does
-    // (tests/guards/evidence-download-authz.test.ts), on top of the reader's
-    // own stricter CLEAN-only rule.
+    // (tests/guards/evidence-download-authz.test.ts), as the reader did.
     if (!isDownloadAllowed(file.scanStatus)) {
         return failed('SOURCE_UNREADABLE', { result: 'UNREADABLE', backend: 'none', reason: 'SCAN_GATE' }, { removeChunks: true });
     }

@@ -1,0 +1,119 @@
+/**
+ * Every function that records a file through `FileRepository.createPending`
+ * refuses bytes an earlier virus check found infected, or is named below with
+ * the reason it does not; and nothing but the project module calls the scanner.
+ *
+ * Uploads are no longer checked (owner decision, 2026-12-26), so the hash of a
+ * file condemned before that is all that keeps the same bytes out. What a path
+ * does with such a file is proved in `evidence-infected-hash-dedup`,
+ * `evidence-replace-infected-hash` and `erp-supplier-bills`; this reads the
+ * list of paths from the code, so a new one that does not ask fails by name.
+ *
+ * A file recorded with `fileRecord.create` directly is one Inflect wrote
+ * itself, except a supplier bill, which is a person's file and asks for itself.
+ * Those are listed too, so a new one is looked at.
+ */
+import * as fs from 'node:fs';
+import * as path from 'node:path';
+import ts from 'typescript';
+import { repoFiles } from '../helpers/repo-files';
+import { codeOf, functionBodyOf } from '../helpers/source-blocks';
+
+const ROOT = path.resolve(__dirname, '../..');
+const read = (rel: string): string => codeOf(fs.readFileSync(path.join(ROOT, rel), 'utf8'));
+const SOURCES = repoFiles()
+    .map((f) => path.relative(ROOT, f))
+    .filter((f) => /^src\/.*\.tsx?$/.test(f));
+
+const ASKS = /\brefuseIfHashKnownInfected\(/;
+const RECORDS = /\bFileRepository\.createPending\(/;
+
+/** A module's top-level functions and constants: name → text. */
+function topLevel(rel: string, text: string): Map<string, string> {
+    const file = ts.createSourceFile(rel, text, ts.ScriptTarget.Latest, true);
+    const found = new Map<string, string>();
+    for (const statement of file.statements) {
+        if (ts.isVariableStatement(statement)) {
+            for (const d of statement.declarationList.declarations) found.set(d.name.getText(file), d.getText(file));
+        } else {
+            const name = (ts.isFunctionDeclaration(statement) || ts.isClassDeclaration(statement)) && statement.name;
+            found.set(name ? name.text : `statement@${statement.pos}`, statement.getText(file));
+        }
+    }
+    return found;
+}
+
+/** `file#function` of each recorder that asks neither itself nor through a function of its own module. */
+function recordersThatDoNotAsk(rel: string, text: string): { recorders: string[]; silent: string[] } {
+    const parts = topLevel(rel, text);
+    const askers = [...parts].filter(([, body]) => ASKS.test(body)).map(([name]) => name);
+    const recorders = [...parts].filter(([, body]) => RECORDS.test(body));
+    const silent = recorders.filter(
+        ([, body]) => !ASKS.test(body) && !askers.some((name) => new RegExp(`\\b${name}\\(`).test(body)),
+    );
+    const named = (list: [string, string][]) => list.map(([name]) => `${rel}#${name}`);
+    return { recorders: named(recorders), silent: named(silent) };
+}
+
+/** Recorders of a person's file that do not ask, and why that lets nothing in. */
+const DOES_NOT_ASK: Readonly<Record<string, string>> = {
+    'src/app/api/t/[tenantSlug]/evidence/imports/route.ts#POST':
+        'the staged ZIP of an import: no evidence record holds it, so nobody can download it, and each file in it goes through uploadEvidenceFile, which asks',
+};
+
+/** Files Inflect writes itself, but for the supplier bill, which asks below. */
+const RECORDED_DIRECTLY = [
+    'src/app-layer/repositories/FileRepository.ts',
+    'src/app-layer/usecases/access-review-agent.ts',
+    'src/app-layer/usecases/access-review-connected.ts',
+    'src/app-layer/usecases/access-review.ts',
+    'src/app-layer/usecases/crm/delivery-notes.ts',
+    'src/app-layer/usecases/crm/quote-documents.ts',
+    'src/app-layer/usecases/erp/supplier-bills.ts',
+    'src/app/api/t/[tenantSlug]/reports/pdf/generate/route.ts',
+];
+
+describe('a path that takes a file refuses a known infected hash', () => {
+    const scanned = SOURCES.map((rel) => ({ rel, text: read(rel) }))
+        .filter(({ text }) => RECORDS.test(text))
+        .map(({ rel, text }) => recordersThatDoNotAsk(rel, text));
+
+    it('every recorder asks, or is named with its reason', () => {
+        // The evidence usecase's two paths are found, so the scan is not empty.
+        expect(scanned.flatMap((s) => s.recorders)).toEqual(
+            expect.arrayContaining([
+                'src/app-layer/usecases/evidence.ts#uploadEvidenceFile',
+                'src/app-layer/usecases/evidence.ts#replaceEvidenceFile',
+            ]),
+        );
+        expect(scanned.flatMap((s) => s.silent).sort()).toEqual(Object.keys(DOES_NOT_ASK).sort());
+    });
+
+    it('a new path in a file that already has one that asks is still found', () => {
+        const text = `
+            export async function asks(db) { await refuseIfHashKnownInfected(ctx); FileRepository.createPending(db); }
+            async function check() { await refuseIfHashKnownInfected(ctx); }
+            export async function through(db) { await check(); FileRepository.createPending(db); }
+            export const forgets = wrap(async (db) => FileRepository.createPending(db));`;
+        expect(recordersThatDoNotAsk('x.ts', text).silent).toEqual(['x.ts#forgets']);
+    });
+
+    it('nothing else records a file', () => {
+        const direct = SOURCES.filter((rel) => /\bfileRecord\.(?:create|createMany|upsert)\(/.test(read(rel))).sort();
+        expect(direct).toEqual([...RECORDED_DIRECTLY].sort());
+    });
+
+    it('a supplier bill asks before the original is stored', () => {
+        const body = functionBodyOf(read('src/app-layer/usecases/erp/supplier-bills.ts'), 'captureErpSupplierBill');
+        const asked = body.indexOf("'ERP_BILL_FILE_INFECTED'");
+        expect(asked).toBeGreaterThan(-1);
+        expect(body.indexOf('storage.write(')).toBeGreaterThan(asked);
+    });
+});
+
+describe('the scanner is the project module’s alone', () => {
+    it('nothing else in src calls it', () => {
+        const callers = SOURCES.filter((rel) => /\bscan(?:Buffer|Stream)\(/.test(read(rel))).sort();
+        expect(callers).toEqual(['src/lib/pm/files/scanner.ts', 'src/lib/storage/av-scan.ts']);
+    });
+});

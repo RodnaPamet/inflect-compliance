@@ -5,20 +5,20 @@
  * application/zip; one whose bytes the assessment already holds is a
  * duplicate; and a queue that refuses leaves it FAILED, not PENDING for ever.
  */
-jest.mock('@/app-layer/services/scanned-upload', () => ({ storeScannedUpload: jest.fn() }));
+jest.mock('@/app-layer/services/stored-upload', () => ({ storeUpload: jest.fn() }));
 jest.mock('@/app-layer/jobs/queue', () => ({ enqueue: jest.fn() }));
 jest.mock('@/app-layer/events/audit', () => ({ logEvent: jest.fn(async () => undefined) }));
 jest.mock('@/lib/db-context', () => ({ runInTenantContext: jest.fn() }));
 
 import { addNis2ExternalAssessmentFiles, isZipUpload } from '@/app-layer/usecases/nis2-external-assessment';
-import { storeScannedUpload } from '@/app-layer/services/scanned-upload';
+import { storeUpload } from '@/app-layer/services/stored-upload';
 import { enqueue } from '@/app-layer/jobs/queue';
 import { logEvent } from '@/app-layer/events/audit';
 import { runInTenantContext } from '@/lib/db-context';
 import { badRequest } from '@/lib/errors/types';
 import { makeRequestContext } from '../helpers/make-context';
 
-const store = storeScannedUpload as jest.MockedFunction<typeof storeScannedUpload>;
+const store = storeUpload as jest.MockedFunction<typeof storeUpload>;
 const queue = enqueue as jest.MockedFunction<typeof enqueue>;
 const run = runInTenantContext as jest.MockedFunction<typeof runInTenantContext>;
 

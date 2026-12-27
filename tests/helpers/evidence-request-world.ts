@@ -207,10 +207,6 @@ export function evidenceRequestWorld(prisma: PrismaClient) {
         };
     }
 
-    /** Strict scanning holds a fresh upload and the test scanner never answers, so the files are cleared by hand. */
-    const clearScans = (tenantId: string) =>
-        prisma.fileRecord.updateMany({ where: { tenantId }, data: { scanStatus: 'CLEAN', scannedAt: new Date() } });
-
     async function moveTo(side: Side, request: string, status: SceneStatus): Promise<void> {
         if (status === 'OPEN') return;
         await submitClientEvidenceRequest(ctx(side, 'manager'), request, { responseNote: 'Attached.' });
@@ -254,7 +250,6 @@ export function evidenceRequestWorld(prisma: PrismaClient) {
 
         const item = await uploadClientRequestFile(ctx(side, 'manager'), request, textFile(`item-${leavers}`), { description: leavers });
         const template = await addRequestTemplate(auditor, request, textFile(`template-${leavers}`));
-        await clearScans(tenantId);
         const note = await addRequestNote(auditor, request, leavers);
         const tag = await addRequestTag(auditor, request, leavers);
         await linkRelatedRequest(auditor, request, related);

@@ -361,13 +361,10 @@ describe('the parser is the deployment’s, so the record is for production’s 
         expect(start?.if).toBe("steps.key.outputs.present == 'true' && env.RAG_EVAL_SET == 'seed-corpus'");
     });
 
-    it('configures the parser route production sets, and the corpus’s storage and scan verdict for this job only', () => {
+    it('configures the parser route production sets, and the corpus’s storage for this job only', () => {
         expect(JOB.env.DOC_PARSER_BASE_URL).toBe('http://127.0.0.1:5001');
         expect(JOB.env.STORAGE_PROVIDER).toBe('local');
         expect(JOB.env.FILE_STORAGE_ROOT).toMatch(/^\/tmp\//);
-        expect(JOB.env.AV_WEBHOOK_SECRET).toMatch(/^ci-rag-eval-/);
-        // A CI-only value: never one of the repository's secrets.
-        expect(JOB.env.AV_WEBHOOK_SECRET).not.toContain('secrets.');
     });
 
     it('starts before the corpus is built, after the embedder', () => {

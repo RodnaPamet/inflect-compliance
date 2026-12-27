@@ -313,9 +313,10 @@ describe('an executor that computes a refusal must report one', () => {
             // errors that are not retried, since the next quarter hour tries again; a
             // closed index, a workspace that lost the module and one that waits its turn
             // are PASSED in words. The second refuses nothing.
-            callSites: 134,
+            // 133 on 2026-12-26: the virus rescan went with the virus check.
+            callSites: 133,
             carryingASignal: 28,
-            withoutASignal: 106,
+            withoutASignal: 105,
         });
     });
 

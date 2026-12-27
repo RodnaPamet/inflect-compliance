@@ -97,7 +97,7 @@ When an approved requester's link has expired, been used, or been lost, click **
 
 - Publishing and unpublishing are each recorded in the workspace's audit log, and so is saving changes to a published page. Turning **{{ui:admin.trustCenter.ndaRequired}}** on or off is recorded whether or not the page is published. Approving, denying, issuing a new link and removing a document are recorded too.
 - When the requester opens the link, the request shows when the document was downloaded, and the link stops working.
-- A link opened while the file is still being scanned, or while the page is unpublished, does not open the file and is not used up; it works once the scan passes or the page is published again, until it expires.
+- A link opened while the page is unpublished does not open the file and is not used up; it works once the page is published again, until it expires.
 
 ## Empty and error states
 

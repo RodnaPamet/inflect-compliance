@@ -2,7 +2,7 @@
  * R5-P2 — evidence review-flow + authz consistency (structural ratchet).
  *
  * Locks the load-bearing guarantees:
- *   1. The UI can see the AV verdict (repo selects scanStatus) and refuses
+ *   1. The UI can see an infected verdict (repo selects scanStatus) and refuses
  *      download/preview/thumbnail through the shared client predicate.
  *   2. Approve/Reject is offered only to ADMIN (matching the server), and a
  *      failed review is surfaced, not swallowed.
@@ -35,10 +35,10 @@ describe('R5-P2 (1) scan status is visible + gated', () => {
         expect(src).toMatch(/scanStatus: true,\s*\n\s*scannedAt: true/);
     });
     it('a client-safe scan predicate exists and gates all three surfaces', () => {
-        expect(read(SCAN)).toMatch(/export function isScanServable/);
-        expect(read(CLIENT)).toMatch(/isScanServable|isScanInfected/);
-        expect(read(SHEET)).toMatch(/isScanServable/);
-        expect(read(GALLERY)).toMatch(/scanServable/);
+        expect(read(SCAN)).toMatch(/export function isScanInfected/);
+        expect(read(CLIENT)).toMatch(/isScanInfected\(/);
+        expect(read(SHEET)).toMatch(/isScanInfected\(/);
+        expect(read(GALLERY)).toMatch(/isScanInfected\(/);
     });
 });
 

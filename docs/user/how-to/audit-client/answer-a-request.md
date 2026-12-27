@@ -62,7 +62,6 @@ A request is something your auditors have asked your company for. You answer it 
 
 - **Returned**: if the auditors need more, the request comes back as **{{ui:clientRequests.status.RETURNED}}**. The page shows {{ui:clientRequests.returnedTitle}} with their reason. Your earlier items stay. Add what is missing and submit again.
 - **Accepted**: when the auditors accept the request, its status becomes **{{ui:clientRequests.status.ACCEPTED}}**. Each item becomes part of the audit's evidence and shows **{{ui:requestItems.accepted}}**. It can no longer be removed or changed. The auditors can still reopen an accepted request, which sends it back to you as returned.
-- An uploaded file may show **{{ui:requestItems.waitingForCheck}}** for a while. It is kept, and it can be opened once the virus check has cleared it.
 - To choose which emails you get about your requests, see [Choose your emails](choose-your-emails.md).
 
 ## If something goes wrong
@@ -71,8 +70,8 @@ A request is something your auditors have asked your company for. You answer it 
 | --- | --- | --- |
 | A message under the upload form saying the file is larger than the most one upload can be | The file is too big | Choose a smaller file, or split it into parts |
 | A message under the upload form saying this kind of file cannot be uploaded | The file's kind is not on the accepted list shown on the form | Save the file as one of the accepted kinds, for example PDF, and upload that |
-| {{ui:clientRequests.uploadRefused.infected}} | The virus check flagged the file, and it was not kept | Check the file with your own IT team before trying again |
-| **{{ui:requestItems.flagged}}** beside a file | The virus check found a problem with a file already on the request | Remove it if you added it, and upload a clean copy |
+| {{ui:clientRequests.uploadRefused.infected}} | The same file was found to be unsafe before, so it was not kept | Check the file with your own IT team, and upload a clean copy |
+| **{{ui:requestItems.flagged}}** beside a file | The file was found to be unsafe, so it cannot be opened | Remove it if you added it, and upload a clean copy |
 | **A request can hold at most 50 items from your company.** | The request is full | Remove items you no longer need, or put several files into one ZIP file |
 | **Enter a full web address, starting with https://** | The link is not a complete web address | Copy the address from your browser's address bar and paste it |
 | {{ui:clientRequests.submitEmpty}} | There is nothing to submit yet | Add a file or a link, or write a note |

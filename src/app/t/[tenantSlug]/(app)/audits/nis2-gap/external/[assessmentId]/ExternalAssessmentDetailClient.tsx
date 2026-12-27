@@ -3,8 +3,8 @@
 /**
  * ONE EXTERNAL NIS2 GAP ASSESSMENT (#6287, epic #6286).
  *
- * Where a client's NIS2 evidence is dropped in. Each file is stored (virus
- * scanned, deduplicated by hash) and then read in the background; the table
+ * Where a client's NIS2 evidence is dropped in. Each file is stored
+ * (deduplicated by hash) and then read in the background; the table
  * shows where each one is: reading, read (with how many passages), or why it
  * could not be read. The files belong to the assessment alone and never enter
  * the evidence register (owner decision 2 of #6286).

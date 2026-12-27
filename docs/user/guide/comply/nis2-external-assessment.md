@@ -62,11 +62,11 @@ Click a question to open it. The side panel shows the drafted verdict, **{{ui:au
 
 ### Upload the client's documents
 
-On **{{ui:audits.nis2External.tabEvidence}}**, drop the files on **{{ui:audits.nis2External.dropTitle}}**, or click it to choose them. You can select a whole folder's files at once. Each file is virus-scanned and stored with this assessment, never in your evidence register, and then read in the background. A file that could not be read gives the reason. Click **{{ui:audits.nis2External.reread}}** to try again, or **{{ui:audits.nis2External.remove}}** to take it out; **{{ui:audits.nis2External.undo}}** brings it back for a few seconds.
+On **{{ui:audits.nis2External.tabEvidence}}**, drop the files on **{{ui:audits.nis2External.dropTitle}}**, or click it to choose them. You can select a whole folder's files at once. Each file is stored with this assessment, never in your evidence register, and then read in the background. A file that could not be read gives the reason. Click **{{ui:audits.nis2External.reread}}** to try again, or **{{ui:audits.nis2External.remove}}** to take it out; **{{ui:audits.nis2External.undo}}** brings it back for a few seconds.
 
 ### Upload a ZIP
 
-You can also drop the client's folder as one ZIP. The archive is virus-scanned and stored, then unpacked in the background. Each PDF, Word, text or CSV file in it joins the table as a document of its own, named by its path in the archive, and is checked exactly as a file uploaded on its own. Other files are not taken: images and spreadsheets, an archive inside the archive (upload it on its own), and anything that looks unsafe. The archive's entry in **{{ui:audits.nis2External.archive.heading}}** lists each with the reason.
+You can also drop the client's folder as one ZIP. The archive is stored, then unpacked in the background. Each PDF, Word, text or CSV file in it joins the table as a document of its own, named by its path in the archive, and is checked exactly as a file uploaded on its own. Other files are not taken: images and spreadsheets, an archive inside the archive (upload it on its own), and anything that looks unsafe. The archive's entry in **{{ui:audits.nis2External.archive.heading}}** lists each with the reason.
 
 An archive holds at most 1,000 files and 500 MB once unpacked; split a larger one. If nothing in it could be taken, it is shown as **{{ui:audits.nis2External.archive.status.FAILED}}**, never as an empty success. The assessment's limit of 500 documents counts the files taken from archives.
 
