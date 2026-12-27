@@ -1017,7 +1017,7 @@
  "src/components/ui/hooks/use-toast-with-undo.ts": {
   "classification": "GENERIC",
   "derivation": "audited",
-  "reason": "Delayed-commit + undo registry over sonner. `message` and `undoMessage` are REQUIRED props with no defaults, so the English strings ('Item deleted', 'Undo') appear only as JSDoc `e.g.` illustrations, not as a copy default — not rule-1 coupling. pendingId is an in-memory Map key, never storage. Imports only @/components/ui/undo-toast, which is allowed."
+  "reason": "Delayed-commit + undo registry over sonner. `message` and `undoMessage` are REQUIRED props with no defaults, so the English strings ('Item deleted', 'Undo') appear only as JSDoc `e.g.` illustrations, not as a copy default — not rule-1 coupling. pendingId is an in-memory Map key, never storage. Imports @/components/ui/undo-toast, which is allowed, SWR's `mutate`, and @/lib/hooks/pending-removals, a registry of functions by cache key that names no entity."
  },
  "packages/ui/src/components/ui/hooks/use-toast.ts": {
   "classification": "GENERIC",
@@ -2303,6 +2303,11 @@
   "classification": "GENERIC",
   "derivation": "audited",
   "reason": "Pure shortcut parser + event matcher (incl. the physical-code fix for non-Latin layouts). Every `control` occurrence here is the keyboard modifier alias — `control: 'ctrl'` at line 50 — not the GRC noun. Error strings are developer-facing throws at registration time, not UI copy."
+ },
+ "src/lib/hooks/pending-removals.ts": {
+  "classification": "GENERIC",
+  "derivation": "audited",
+  "reason": "A registry of the rows that wait behind an undo toast: functions held by cache key, and a hook that takes those rows out of an SWR answer while it is shown. Imports react and SWR's types; names no entity, holds no copy, stores nothing."
  },
  "src/lib/hooks/use-api.ts": {
   "classification": "MIXED",
