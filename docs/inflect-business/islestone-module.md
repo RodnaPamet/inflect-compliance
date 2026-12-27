@@ -7936,7 +7936,9 @@ As built (7.4d, the text of a status report, drafted by a model and filed by a p
 - **The mark is a field of the section** in `contentJson`, so there is no column and no migration: `drafted`, with the
   model, the answer, whether a person changed the text, and which figures it was drafted from. It is under the
   report's hash, a correction begins with it, and a release that does not know it keeps it. The model's name comes
-  from the decision log and never from the browser. An answer this person was not given is refused.
+  from the decision log and never from the browser. Which answer, for which report, over which figures, and whether
+  the person changed the text, come from a seal the server sends with the draft (`lib/pm/status/draft-seal.ts`) and
+  gets back with the save. An answer this person was not given, or was given for another report, is refused.
 - **The page, the PDF and the email to the readers say it**, the email with the sections alone.
 - **Outcomes.** ACCEPTED: filed as it was drafted. EDITED: changed, or filed in part. REJECTED: written over, thrown
   away with the draft, or taken back. A page that is left without a word stays PENDING, for nobody decided.
