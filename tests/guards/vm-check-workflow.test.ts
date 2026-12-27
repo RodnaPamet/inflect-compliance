@@ -181,7 +181,8 @@ describe('the scripts it runs', () => {
         // +evidence-chain-prevalence: counts per gap code and per read.
         // +workspace-purge: what deleted workspaces still hold.
         // +firm-leavers (Infleqt Audit 5H): one row of counts over memberships.
-        expect(psql).toHaveLength(12);
+        // +pm-without-subscription: one row of counts over the module's grants.
+        expect(psql).toHaveLength(13);
         expect(psql.filter((l) => !l.includes("PGOPTIONS='-c default_transaction_read_only=on'"))).toEqual([]);
         // bcrypt's probe, and posture-provider-names' digest step — the second
         // reads the query's rows on stdin and runs no query of its own.
@@ -279,7 +280,8 @@ describe('the scripts it runs', () => {
         // +evidence-chain-prevalence (one heredoc, two statements).
         // +workspace-purge (one heredoc, two statements).
         // +firm-leavers.
-        expect(queries).toHaveLength(12);
+        // +pm-without-subscription.
+        expect(queries).toHaveLength(13);
         expect(queries.filter((q) => !/^\s*SELECT\b/.test(q))).toEqual([]);
         expect(queries.filter((q) => /\b(INSERT|UPDATE|DELETE|ALTER|DROP|CREATE|TRUNCATE|GRANT|COPY|SET)\b/i.test(q))).toEqual([]);
     });
@@ -377,6 +379,23 @@ describe('the scripts it runs', () => {
         expect(outer.filter((c) => !/^\(?(SELECT )?count\(/.test(c.trim()))).toEqual([]);
         expect(statements[0]).toMatch(/\n\) m$/);
         expect(statements[0]).not.toMatch(/"(name|slug|email|keyPrefix|keyHash|tokenHash|label|detailsJson)"/);
+    });
+
+    it('the pm-without-subscription query returns one row of counts, and names no organization', () => {
+        const left = queries.filter((q) => q.includes('without_a_subscription'));
+        expect(left).toHaveLength(1);
+        const statements = left[0].split(/;\s*$/m).map((q) => q.trim()).filter(Boolean);
+        expect(statements).toHaveLength(1);
+        const outer = statements[0].split(/^FROM\b/m)[0].replace(/^SELECT /, '').split(/,\n {2}/);
+        expect(outer.map((c) => c.trim().split(/\s+/).pop())).toEqual([
+            'organizations_with_a_live_grant',
+            'without_a_subscription',
+            'of_those_with_a_workspace',
+        ]);
+        expect(outer.filter((c) => !/^count\(\*\)/.test(c.trim()))).toEqual([]);
+        // The row under those counts holds two yes-or-no answers, and nothing groups it.
+        expect(statements[0].match(/\bAS (subscribed|in_use)\b/g)).toHaveLength(2);
+        expect(statements[0]).not.toMatch(/GROUP BY|"(name|slug|seats)"/);
     });
 
     it('remote.sh writes no file on the VM', () => {

@@ -59,6 +59,7 @@ on:
                     - evidence-gap-prevalence
                     - evidence-chain-prevalence
                     - workspace-purge
+                    - pm-without-subscription
                     - audit-domain
                     - firm-leavers
                     - backup-sizes
