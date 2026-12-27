@@ -5,9 +5,8 @@
  * the page's own: a `<TableTitleCell href>` link (Risks, Policies, Vendors,
  * the org drill-downs) or a `<TableTitleButton>` quick-view trigger
  * (Controls, Tasks, Assets). As an inline link it was a 17-20px target, and
- * on a card that is itself a button (`onRowClick`) it was also an interactive
- * element inside an interactive element: two tab stops and a small target on
- * top of a large one that did something else.
+ * on a card that opens on a tap (`onRowClick`) it was also a second tab stop
+ * and a small target on top of a large one that did something else.
  *
  * The invariant, both halves:
  *
@@ -17,7 +16,7 @@
  *     the link or button wears the shared 44px touch hit area.
  *
  * Every negative assertion is paired with a positive one (the title text is
- * there, the card is a button, the action fires), so a title that stopped
+ * there, the card has its button, the action fires), so a title that stopped
  * rendering cannot pass. The desktop table is the control: nothing changes
  * there.
  */
@@ -102,7 +101,7 @@ describe('a clickable card has one target: its title is text', () => {
         expect(title.querySelector('a, button, [role="button"], [role="link"], [tabindex]')).toBeNull();
 
         const card = document.querySelector('[data-row-id="r1"]') as HTMLElement;
-        expect(card.getAttribute('role')).toBe('button');
+        expect(within(card).getByRole('button', { name: 'Alpha control OPEN' })).toBeInTheDocument();
         fireEvent.click(screen.getByTestId('title-r1'));
         expect(onRowClick).toHaveBeenCalledTimes(1);
         expect(onRowClick.mock.calls[0][0].id).toBe('r1');
