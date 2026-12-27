@@ -22,9 +22,11 @@ import { useTranslations } from 'next-intl';
 import { useId, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
+import { useRemovalWaits } from '@/lib/hooks/pending-removals';
 import type { ReviewOutcomeValue, ReviewRoundData, ReviewStepData } from '@/lib/pm/work-items/types';
+import { useTenantApiUrl } from '@/lib/tenant-context-provider';
 
-import { draftOf, liveRound, pendingSteps, useReviewWrites, useWorkItemReview, type ReviewStepDraft } from '../data/use-review';
+import { draftOf, liveRound, pendingSteps, reviewPath, useReviewWrites, useWorkItemReview, type ReviewStepDraft } from '../data/use-review';
 import { memberLabel, useMembers } from '../data/use-work-config';
 import { RespondDialog } from './ReviewRespondDialog';
 import { StepEditorDialog } from './ReviewStepEditor';
@@ -61,6 +63,9 @@ export function ReviewSteps({ workItemId, projectId, viewerId }: ReviewStepsProp
     const tReview = useTranslations('modules.pm.workItems.review');
     const { data: review, error } = useWorkItemReview(workItemId);
     const writes = useReviewWrites(workItemId);
+    // A write of the steps sends the whole list with the round's version, and "Send for review" opens the round the
+    // server has: after either, the removal that still waits is refused or wrong. Both open again when its toast goes.
+    const removalWaits = useRemovalWaits(useTenantApiUrl()(reviewPath(workItemId)));
     const nameOf = useNameOf();
     const headingId = useId();
     const [editing, setEditing] = useState<{ index: number | null } | null>(null);
@@ -124,6 +129,7 @@ export function ReviewSteps({ workItemId, projectId, viewerId }: ReviewStepsProp
                                             nameOf={nameOf}
                                             headingLevel={3}
                                             pendingIndex={viewer?.editSteps && index !== -1 ? index : null}
+                                            locked={removalWaits}
                                             pendingCount={pending.length}
                                             actions={actions}
                                         />
@@ -133,8 +139,8 @@ export function ReviewSteps({ workItemId, projectId, viewerId }: ReviewStepsProp
                         </div>
                     )}
                     <div className="flex flex-wrap gap-tight">
-                        {viewer?.editSteps && <Button variant="secondary" size="sm" text={tReview('addStep')} onClick={() => setEditing({ index: null })} />}
-                        {viewer?.send && live && <Button variant="primary" size="sm" text={tReview('send')} onClick={() => void writes.send(live)} />}
+                        {viewer?.editSteps && <Button variant="secondary" size="sm" text={tReview('addStep')} disabled={removalWaits} onClick={() => setEditing({ index: null })} />}
+                        {viewer?.send && live && <Button variant="primary" size="sm" text={tReview('send')} disabled={removalWaits} onClick={() => void writes.send(live)} />}
                         {viewer?.withdraw && live && <Button variant="ghost" size="sm" text={tReview('withdraw')} onClick={() => void writes.withdraw(live)} />}
                     </div>
                     {ended.length > 0 && (
