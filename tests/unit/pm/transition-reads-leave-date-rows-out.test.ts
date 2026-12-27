@@ -2,7 +2,8 @@
  * No figure counts a change of dates (Islestone module 7.0): the transition
  * record keeps a row when an item's dates alone changed (`datesOnly`), and
  * every read of the record leaves it out, a completion or creation by its own
- * predicate. Whether the figures hold still is `tests/integration/pm-date-history.test.ts`;
+ * predicate, but the one that asks what the dates did (`dueDateMoves`, 7.4a:
+ * what slipped in a project). Whether the figures hold still is `tests/integration/pm-date-history.test.ts`;
  * this holds the next read somebody writes, which no history there would know.
  */
 import { readFileSync } from 'node:fs';
@@ -15,6 +16,12 @@ const SOURCE = readFileSync(path.join(process.cwd(), FILE), 'utf8').replace(/^\s
 const WITHOUT: Readonly<Record<string, string>> = {
     itemIdsEverInCycle: 'an item is in a cycle by a row that put it there, so a date row adds no id',
 };
+
+/** The reads that take the date rows because those rows are what they ask for: each with why. None counts work. */
+const TAKES: Readonly<Record<string, { reads: number; why: string }>> = {
+    dueDateMoves: { reads: 2, why: "a project's slipped items (7.4a): a due date moved alone is the commonest slip, and the date an item ends the window with may stand on such a row" },
+};
+const named = (method: string) => method in WITHOUT || method in TAKES;
 
 interface Read {
     method: string;
@@ -49,16 +56,20 @@ describe('the reads of the transition record', () => {
     });
 
     it('leave out the rows of a change of dates alone, or say why they need not', () => {
-        expect(reads.filter((r) => !r.leavesOut && !(r.method in WITHOUT)).map((r) => `${r.method} (${r.alias ?? 'Prisma'})`)).toEqual([]);
+        expect(reads.filter((r) => !r.leavesOut && !named(r.method)).map((r) => `${r.method} (${r.alias ?? 'Prisma'})`)).toEqual([]);
     });
 
     it('that need not are still there and still name no such row', () => {
         for (const method of Object.keys(WITHOUT)) expect(reads.filter((r) => r.method === method).map((r) => r.leavesOut)).toEqual([false]);
     });
 
+    it('that ask for those rows leave none out, and nothing else of theirs reads the record', () => {
+        for (const [method, { reads: n }] of Object.entries(TAKES)) expect(reads.filter((r) => r.method === method).map((r) => r.leavesOut)).toEqual(Array(n).fill(false));
+    });
+
     it('a read without the predicate is caught', () => {
         const bad = SOURCE.replace('AND NOT f."datesOnly"', '');
         expect(bad).not.toBe(SOURCE);
-        expect(readsOf(bad).filter((r) => !r.leavesOut && !(r.method in WITHOUT))).toHaveLength(1);
+        expect(readsOf(bad).filter((r) => !r.leavesOut && !named(r.method))).toHaveLength(1);
     });
 });
