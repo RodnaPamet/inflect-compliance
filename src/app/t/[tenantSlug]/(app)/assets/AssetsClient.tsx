@@ -188,11 +188,14 @@ function AssetsPageInner({ initialAssets, initialFilters, tenantSlug, permission
         () => new Map((deletedMembers ?? []).map((m) => [m.id, m])),
         [deletedMembers],
     );
-    const deletedByLabel = (id: string | null): string => {
-        if (!id) return tx('deleted.byUnknown');
-        const m = memberById.get(id);
-        return (m?.name || m?.email) ?? tx('deleted.byUnknown');
-    };
+    const deletedByLabel = useCallback(
+        (id: string | null): string => {
+            if (!id) return tx('deleted.byUnknown');
+            const m = memberById.get(id);
+            return (m?.name || m?.email) ?? tx('deleted.byUnknown');
+        },
+        [memberById, tx],
+    );
     // Typed-confirm purge modal — Purge is irreversible, so it uses the
     // sanctioned type-to-confirm pattern (mirrors the org TenantsTable
     // remove flow), NOT the undo-toast.
@@ -215,7 +218,7 @@ function AssetsPageInner({ initialAssets, initialFilters, tenantSlug, permission
     // Stable across renders — a bare arrow here rebuilds the table model
     // mid-double-click and kills row navigation (#1678).
     const tenantHref = useTenantHref();
-    const apiUrl = (path: string) => `/api/t/${tenantSlug}${path}`;
+    const apiUrl = useCallback((path: string) => `/api/t/${tenantSlug}${path}`, [tenantSlug]);
 
     const filterCtx = useFilters();
     const { state, search, hasActive } = filterCtx;
@@ -267,7 +270,8 @@ function AssetsPageInner({ initialAssets, initialFilters, tenantSlug, permission
             ? { rows: initialAssets, truncated: false }
             : undefined,
     });
-    const assets = assetsQuery.data?.rows ?? [];
+    const readAssets = assetsQuery.data?.rows;
+    const assets = useMemo(() => readAssets ?? [], [readAssets]);
     const truncated = assetsQuery.data?.truncated ?? false;
     // A failed load must read as a failure, not as "No assets match your
     // filters" / "No deleted assets" — nor as the previous query's rows.
@@ -687,7 +691,8 @@ function AssetsPageInner({ initialAssets, initialFilters, tenantSlug, permission
     });
 
     // ─── Deleted-asset lifecycle actions ───
-    const handleRestore = async (id: string, name: string) => {
+    const { mutate: readAssetsAgain } = assetsQuery;
+    const handleRestore = useCallback(async (id: string, name: string) => {
         try {
             const res = await fetch(apiUrl(`/assets/${id}/restore`), {
                 method: 'POST',
@@ -705,12 +710,12 @@ function AssetsPageInner({ initialAssets, initialFilters, tenantSlug, permission
                 );
                 return;
             }
-            await assetsQuery.mutate();
+            await readAssetsAgain();
             toast.success(tx('deleted.restoredToast'));
         } catch {
             toast.error(tx('deleted.restoreFailed'));
         }
-    };
+    }, [apiUrl, readAssetsAgain, toast, tx]);
     const closePurge = () => {
         setPurgeTarget(null);
         setConfirmText('');
@@ -959,7 +964,7 @@ function AssetsPageInner({ initialAssets, initialFilters, tenantSlug, permission
                   },
               ]
             : []),
-    ]), [t, tx, sortAccessors, typeLabel, showDeleted, canManageLifecycle]);
+    ]), [t, tx, tenantHref, sortAccessors, typeLabel, showDeleted, canManageLifecycle, deletedByLabel, handleRestore]);
 
     // `orderColumns` spreads its input, so it returns a NEW array every
     // call. Calling it inline in JSX would hand DataTable a fresh
