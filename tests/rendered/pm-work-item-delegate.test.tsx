@@ -230,6 +230,21 @@ describe('the agent among the properties', () => {
         expect(closed.calls.some((c) => c.path === '/pm/delegates')).toBe(false);
     });
 
+    it('says on the option and in the dialog that one which runs here cannot start before next month, and not of one that works elsewhere', async () => {
+        const usedUp = OPTIONS.map((o) => (o.runsHere ? { ...o, monthUsedUp: true as const } : o));
+        routes(NOBODY, { 'GET /pm/delegates': { body: { items: usedUp } } });
+        render(<DelegateProperty item={item({ delegate: null })} />);
+        fireEvent.click(await screen.findByLabelText('Delegate'));
+        expect(await screen.findByRole('option', { name: /^Helper/ })).toHaveTextContent('HelperWorks elsewhere, picks the work up when it looks');
+        const second = screen.getByRole('option', { name: /^Second/ });
+        expect(second).toHaveTextContent('SecondCannot start this month');
+        fireEvent.click(second);
+        const dialog = await screen.findByRole('dialog', { name: 'Hand this work item to Second' });
+        expect(within(dialog).getByText('Second cannot start now: the AI that the plan includes is used up for this month. It can start again from the first day of next month (UTC).')).toBeInTheDocument();
+        expect(within(dialog).queryByText(/starts at once/)).toBeNull();
+        expect(within(dialog).getByLabelText('What the agent should do')).toHaveAttribute('maxlength', String(delegateTextMax(true)));
+    });
+
     it('tells an agent that starts at once from one that works elsewhere, on the option and before the hand-over', async () => {
         routes(NOBODY);
         render(<DelegateProperty item={item({ delegate: null })} />);
@@ -382,6 +397,7 @@ describe('the agent session', () => {
             ['STARTING', 'Starting', null],
             ['WORKING', 'Working', null],
             ['WAITING_FOR_APPROVAL', 'Waits for approval', 'Helper waits for somebody to approve a step before it goes on.'],
+            ['HELD_BY_GUARD', 'Stopped by the safety check', "The workspace's AI safety check stopped Helper at something it read or wrote, and nothing has been changed since. Look through this item and what it links to, then stop the agent and hand the item over again."],
             ['PAUSED', 'Paused', 'The run of Helper is paused. It goes on when somebody resumes it.'],
         ] as const)('says what its run is doing: %s', async (state, word, note) => {
             const { container } = await shown(here({ run: { id: null, state } }));
@@ -470,7 +486,7 @@ describe('the agent session', () => {
         it.each([
             ['RUN_FAILED', /: the agent's run failed$/],
             ['RUN_STOPPED', /: the agent's run was stopped$/],
-            ['ANSWER_WITHHELD', /: the workspace's AI safety check held back the agent's answer$/],
+            ['ANSWER_WITHHELD', /: the workspace's AI safety check stopped the agent or held back its answer$/],
             ['NOT_STARTED', /: the agent could not start$/],
         ] as const)('says how it ended: %s', async (endReason, words) => {
             await shown(ended({ runsHere: true, status: 'ERROR', endReason }));
