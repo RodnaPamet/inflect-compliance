@@ -81,6 +81,8 @@ Colleagues see your change within a second or two. The page is stored a few seco
 | --- | --- | --- |
 | {{ui:modules.pm.pages.noContent}} | Nobody has written anything | Write, if your role allows it |
 | {{ui:modules.pm.pages.editor.status.unavailable}} | The editor's server does not answer | Wait. Tell whoever runs your installation if it lasts |
+| {{ui:modules.pm.pages.editor.status.moduleReadOnly}} | Your organization's plan or trial for the module has run out or is on hold | Tell an owner of your organization |
+| {{ui:modules.pm.pages.canvas.status.moduleReadOnly}} | The same, for a canvas | Open **{{ui:modules.pm.pages.versions.heading}}** to look at the drawing |
 | {{ui:modules.pm.pages.editor.status.newerVersion}} | Inflect was updated while the page was open | Reload the page |
 | {{ui:modules.pm.pages.editor.refs.noAccess}} in place of a name | The item or page was deleted, or you may not see it | Ask whoever wrote it |
 | {{ui:modules.pm.pages.editor.status.tooLarge}} | The page has reached its limit | Move a part of it to a subpage |
