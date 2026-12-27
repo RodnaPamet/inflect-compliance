@@ -235,6 +235,14 @@ export function editionHome(tenantSlug: string): string {
     return `/t/${tenantSlug}/dashboard`;
 }
 
+/** `?notice=` on the dashboard: the reader was sent there by a module's own layout. */
+export const MODULE_CLOSED = 'module-closed';
+
+/** The dashboard, as a person is sent to it who may not open a module's page: it tells them why. */
+export function moduleClosedHome(tenantSlug: string): string {
+    return `${editionHome(tenantSlug)}?notice=${MODULE_CLOSED}`;
+}
+
 /**
  * The edge's question for one request: the workspace to send a refused
  * request home to, or `null` when this gate has nothing to say (not a tenant
