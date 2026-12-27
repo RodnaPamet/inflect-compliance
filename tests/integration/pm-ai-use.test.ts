@@ -90,8 +90,8 @@ describeFn('the AI the module used', () => {
         // Another workspace's, of a project with an id of ours: it has nothing to do with this one.
         await there.run(at('2027-01-05T09:00:00'), 9_999, { group: w.projectId });
 
-        const platform = { id: w.projectId, name: 'Platform', isPrivate: false };
-        const mobile = { id: w.otherProjectId, name: 'Mobile', isPrivate: true };
+        const platform = { id: w.projectId, name: 'Platform', keyPrefix: 'PLT', isPrivate: false };
+        const mobile = { id: w.otherProjectId, name: 'Mobile', keyPrefix: 'MOB', isPrivate: true };
         const january = { month: '2027-01', tokens: 1_850, runs: { count: 3, tokens: 850 }, answers: { count: 2, tokens: 1_000 } };
         const december = { month: '2026-12', tokens: 5, runs: { count: 1, tokens: 5 }, answers: NOTHING, projects: [{ ...platform, count: 1, tokens: 5 }], otherProjects: null };
         const november = { month: '2026-11', tokens: 0, runs: NOTHING, answers: NOTHING, projects: [], otherProjects: null };
@@ -105,7 +105,7 @@ describeFn('the AI the module used', () => {
             limit: null,
             months: [{ ...january, projects: [{ ...platform, count: 2, tokens: 150 }], otherProjects: { count: 1, tokens: 700 } }, december, november],
         });
-        expect(JSON.stringify(admins)).not.toMatch(new RegExp(`Mobile|${w.otherProjectId}`));
+        expect(JSON.stringify(admins)).not.toMatch(new RegExp(`Mobile|MOB|${w.otherProjectId}`));
     });
 
     it('puts a deleted project, and those past the list, in the line of the others', async () => {
