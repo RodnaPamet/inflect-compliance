@@ -74,6 +74,7 @@ A change applies to the whole workspace at once. It is kept in the audit log wit
 | --- | --- | --- |
 | {{ui:modules.pm.settings.sections.countNone}} on a card | Nothing of this kind exists | Make the first one if you need it |
 | {{ui:modules.pm.settings.readOnly}} | Your role may read and not change | Ask an Owner or Admin of the module |
+| {{ui:modules.pm.settings.unseenWhileReadOnly}} | The module's plan or trial has run out or is on hold, and this page cannot be read without the right to change it | Tell an owner of your organization. Nothing on the page is lost |
 | {{ui:admin.forbidden.title}} | Your role in the module may not open the settings | Ask an Owner or Admin of the module |
 
 ## Related
