@@ -173,6 +173,31 @@ const SEAMS = [
         reason: "Islestone 6.3c (U25): a run a module asked for ends in the platform's engine, and the job that notices it hands the result to the module's declared handler. The registry imports each module's handler; the dependency points from the platform to the module, never back.",
     },
     {
+        importer: 'src/lib/modules/assistant',
+        target: 'src/lib/modules/{m}/assistant',
+        reason: "Islestone 6.4a (U25): the one in-product assistant is told by each module's declaration what its subject is, which record a page of it shows and how its tools are named to a person. Data and pure functions; the registry imports each module's declaration, and the dependency points from the platform to the module, never back.",
+    },
+    {
+        importer: 'src/components/assistant/module-records',
+        target: 'src/components/{m}/assistant/AnswerRecords',
+        reason: "Islestone 6.4b (U25): below an answer the one assistant shows the records it names, and only the module knows how one is drawn and read. The registry loads each module's component as a chunk of its own, by `import()`, when there is a record to draw; it is handed ids, keys and addresses. The dependency points from the platform to the module, never back.",
+    },
+    {
+        importer: 'src/components/assistant/module-records',
+        target: 'src/components/{m}/assistant/AnswerSuggestions',
+        reason: "Islestone 6.4c (U25): what the one assistant proposed about a module's records is read and decided below the answer, by the person who asked. Only the module knows which of its items it is about and who may decide; the registry loads its component as a chunk of its own, by `import()`, and hands it ids. The dependency points from the platform to the module, never back.",
+    },
+    {
+        importer: 'src/lib/modules/knowledge-sources',
+        target: 'src/lib/modules/{m}/knowledge-sources',
+        reason: "Islestone 6.5b1: the platform's knowledge store files a module's passages beside GRC's, and learns from the module's declaration what a record says now and whether this caller may see it. The registry imports each module's declaration; the dependency points from the platform to the module, never back.",
+    },
+    {
+        importer: 'src/lib/modules/knowledge-tools',
+        target: 'src/lib/modules/{m}/knowledge-tool',
+        reason: "Islestone 6.5d: the platform's mount gate offers a module's search by meaning as a tool only while an evaluation record vouches for it, and learns from the module's declaration what the tool is called, whom it is for and with what similarity it searches. Data only, no use case: the gate is asked on every run. The dependency points from the platform to the module, never back.",
+    },
+    {
         importer: 'src/lib/modules/exports',
         target: 'src/lib/modules/{m}/exports',
         reason: "P12.2a: a workspace owner exports a module's records after the organization's right lapses or ends, through the Platform owner export, which reads them only through the module's declared exporter (its own usecase, loaded per page). The registry imports each module's exporter; the dependency points from the platform to the module, never back.",
@@ -240,11 +265,19 @@ const FOREIGN_APP_LAYER = {
         },
         {
             path: 'src/app-layer/usecases/module-agent-proposals',
-            reason: "6.3e: what an agent proposed about a work item is shown and decided on the item's page. This answers how each proposal stands and what it would change, and hands a person's decision to the one queue, which asks what it always asks.",
+            reason: "6.3e: what an agent proposed about a work item is shown and decided on the item's page, and what the assistant proposed is shown and decided where the person asked (6.4c). This answers how each proposal stands and what it would change, and hands a person's decision to the one queue, which asks what it always asks.",
         },
         {
             path: 'src/app-layer/usecases/module-agent-runs',
             reason: "6.3c: a work item handed to an agent that runs here starts that agent's run, through the engine's own admission (grants, budget, caps, guard). The module keeps the request's id and touches no table of the engine.",
+        },
+        {
+            path: 'src/app-layer/usecases/module-knowledge',
+            reason: "6.5b2: the module's own jobs and purges index, move and delete its passages in the Platform's knowledge store. The module names a source and an id; how a text is cut, embedded and kept is the Platform's, and the module touches no table of the store.",
+        },
+        {
+            path: 'src/app-layer/usecases/module-knowledge-search',
+            reason: "6.5c: the module's search by meaning over those passages. The module says which of its projects the caller sees; the Platform embeds the query, searches, and shows only what the module's own declaration cites for the caller now.",
         },
         {
             path: 'src/app-layer/ai/guard/egress-scanner',

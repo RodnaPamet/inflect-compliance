@@ -17,6 +17,10 @@
  * decision 149): `canDownload` is the server's answer. Its description still
  * shows (Infleqt Audit 4Um, decision 155): only the download is held back.
  *
+ * A file deleted under the period the firm keeps client files for (owner
+ * decision 24) keeps its name here, never a link: the firm sees when it went,
+ * the client only that it did.
+ *
  * An item's description (4Um) is what its adder said it is, shown as text
  * under its name, on both sides; its adder may change it while
  * `canEditDescription` says so.
@@ -27,7 +31,7 @@ import { ExternalLink, Paperclip } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { TextLink } from '@/components/ui/text-link';
-import { formatDateTime } from '@inflect/ui/lib/format-date';
+import { formatDate, formatDateTime } from '@inflect/ui/lib/format-date';
 import { formatBytes } from '@/lib/format-bytes';
 
 /** Whether a file may be opened, as the server says (`fileSafetyOf`). */
@@ -54,6 +58,10 @@ export interface RequestItem {
     canEditDescription?: boolean;
     /** FILE only, the server's own answer: false names the file without a link (4Ul). Absent reads as true. */
     canDownload?: boolean;
+    /** FILE only, the firm's side: when the file was deleted under its retention period. */
+    fileDeletedAt?: string | null;
+    /** FILE only, the client's side: the file was deleted; no date is given. */
+    fileDeleted?: boolean;
 }
 
 /** An http(s) address, or null: the server validates a link, and a page links nothing else. */
@@ -94,7 +102,9 @@ export function RequestItemList({
     }
     return (
         <ul className="divide-y divide-border-subtle rounded-md border border-border-subtle" id={`${idPrefix}-list`}>
-            {items.map((item) => (
+            {items.map((item) => {
+                const deleted = item.kind === 'FILE' && (item.fileDeleted === true || !!item.fileDeletedAt);
+                return (
                 <li
                     key={item.id}
                     className="flex flex-wrap items-start justify-between gap-default px-4 py-3"
@@ -111,7 +121,11 @@ export function RequestItemList({
                                 ) : (
                                     <ExternalLink className="mt-1 size-4 shrink-0 text-content-muted" aria-hidden="true" />
                                 )}
-                                {item.kind === 'FILE' && item.safety && item.safety !== 'AVAILABLE' ? (
+                                {deleted ? (
+                                    <span className="font-medium text-content-default wrap-anywhere" data-testid="request-item-deleted">
+                                        {item.title}
+                                    </span>
+                                ) : item.kind === 'FILE' && item.safety && item.safety !== 'AVAILABLE' ? (
                                     <span className="font-medium text-content-default wrap-anywhere" data-testid="request-item-unopenable">
                                         {item.title}
                                     </span>
@@ -148,7 +162,12 @@ export function RequestItemList({
                                     {t('accepted')}
                                 </StatusBadge>
                             )}
-                            {item.kind === 'FILE' && item.canDownload === false && (
+                            {deleted && (
+                                <StatusBadge variant="neutral" size="sm">
+                                    {t('deleted')}
+                                </StatusBadge>
+                            )}
+                            {item.kind === 'FILE' && !deleted && item.canDownload === false && (
                                 <StatusBadge variant="neutral" size="sm" data-testid="request-item-download-restricted">
                                     {t('downloadRestricted')}
                                 </StatusBadge>
@@ -166,6 +185,11 @@ export function RequestItemList({
                                 id={`${idPrefix}-description-${item.id}`}
                             >
                                 {item.description}
+                            </p>
+                        )}
+                        {deleted && (
+                            <p className="text-xs text-content-muted">
+                                {item.fileDeletedAt ? t('deletedOn', { date: formatDate(item.fileDeletedAt) }) : t('deletedForClient')}
                             </p>
                         )}
                         <p className="text-xs text-content-muted wrap-anywhere">
@@ -204,7 +228,8 @@ export function RequestItemList({
                         </div>
                     )}
                 </li>
-            ))}
+                );
+            })}
         </ul>
     );
 }

@@ -18,7 +18,7 @@ import { frameHelpHref } from '@/lib/edition/help-links';
 import { readTenantEdition } from '@/lib/edition/tenant-edition';
 import { moduleRefusalFor } from '@/lib/modules/tenant-modules';
 import { explicitPolicyHome } from '@/lib/modules/policy';
-import { explicitPolicyRefusesPage, readTenantModulePolicy } from '@/lib/server/module-grants.server';
+import { explicitPolicyRefusesPage } from '@/lib/server/module-grants.server';
 
 /**
  * Tenant app layout — Server Component.
@@ -141,13 +141,14 @@ export default async function AppLayout({
     //
     // Infleqt Audit has no AI features: no launcher for an audit-edition
     // workspace, whose assistant routes the edition gate refuses anyway.
-    // Nor for an EXPLICIT module workspace, whose assistant routes that mode
-    // refuses; its mode is read only when the launcher would otherwise mount.
+    //
+    // Who has it, in a workspace of this kind and with this role, is not asked
+    // here: the tenant layout asked the one function that knows, and the
+    // launcher reads its answer (`TenantContextValue.assistant`, 6.4d).
     const assistantEnabled =
         edition !== 'AUDIT' &&
         isAiFeatureEnabled('assistant') &&
-        isAIRiskEnabled() &&
-        (await readTenantModulePolicy({ tenantSlug })) === 'LEGACY';
+        isAIRiskEnabled();
 
     return (
         <AssistantPageContextProvider>

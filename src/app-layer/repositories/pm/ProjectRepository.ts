@@ -2,7 +2,7 @@
  * The PM module's projects and their key prefixes and sequences (Islestone
  * module A2; Islestone's `ProjectRepository.ts`, same licensor; search and
  * the roadmap arrive with their areas; A14 the due date, A16 the initiative,
- * A20b the billable default, A20 the tombstone).
+ * A20b the billable default, A20 the tombstone, 6.3f the agents' budget).
  *
  * Reads carry the caller's project visibility (`projectRowVisibilityWhere`),
  * so a guest sees only granted projects and a deleted project reads as absent.
@@ -118,6 +118,21 @@ export class ProjectRepository {
             take: SEARCH_ROW_CAP,
             select: { id: true, name: true, keyPrefix: true },
         });
+    }
+
+    /**
+     * The projects whose records a search offers the caller: live, visible and
+     * unarchived, by id, the newest first (6.5c). It narrows a search by meaning;
+     * what is shown is decided by `findSearchRows` of the items and pages.
+     */
+    static async searchableIds(db: PrismaTx, ctx: RequestContext, v: ProjectVisibility, take: number): Promise<string[]> {
+        const rows = await db.project.findMany({
+            where: { tenantId: ctx.tenantId, AND: [projectRowVisibilityWhere(v)] },
+            orderBy: { id: 'desc' },
+            take,
+            select: { id: true },
+        });
+        return rows.map((r) => r.id);
     }
 
     static async list(db: PrismaTx, ctx: RequestContext, v: ProjectVisibility, opts: { teamId?: string; includeArchived?: boolean } = {}) {
@@ -261,6 +276,26 @@ export class ProjectRepository {
         });
         if (r.count > 0) recordNotice(db, ctx.tenantId, ...projectNotices([id]));
         return r.count;
+    }
+
+    /**
+     * The project's monthly token budget for agents' runs (6.3f), apart from
+     * `projectSelect`: only whoever may edit the project reads it.
+     */
+    static async agentBudget(db: PrismaTx, ctx: RequestContext, v: ProjectVisibility, id: string) {
+        return db.project.findFirst({
+            where: { id, tenantId: ctx.tenantId, AND: [projectRowVisibilityWhere(v, { includeArchived: true })] },
+            select: { name: true, archivedAt: true, agentMonthlyTokenBudget: true },
+        });
+    }
+
+    /** Set or clear that budget; the caller holds the row's lock. */
+    static async setAgentBudget(db: PrismaTx, ctx: RequestContext, id: string, budget: number | null): Promise<void> {
+        const r = await db.project.updateMany({
+            where: { id, tenantId: ctx.tenantId, deletedAt: null },
+            data: { agentMonthlyTokenBudget: budget, version: { increment: 1 } },
+        });
+        if (r.count > 0) recordNotice(db, ctx.tenantId, ...projectNotices([id]));
     }
 
     /**

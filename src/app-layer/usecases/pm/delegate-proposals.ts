@@ -31,15 +31,19 @@ export function mayDecideProposals(ctx: RequestContext, item: Pick<WorkItemGateR
     return isPersonContext(ctx) && (item.assigneeId === ctx.userId || mayReadAgentActivity(ctx.appPermissions?.admin));
 }
 
-/** Of these proposals, those about an item or a project the reader sees. The page's own item is one of them: it was read for them. */
-function seenOn(db: PrismaTx, ctx: RequestContext, itemId: string): ProposalsSeen {
+/**
+ * Of these proposals, those about an item or a project the reader sees. On an
+ * item's page its own item (`itemId`) is one of them: it was read for them.
+ * Where no page stands around the proposals (6.4c), every item is asked for.
+ */
+export function proposalsSeen(db: PrismaTx, ctx: RequestContext, itemId: string | null = null): ProposalsSeen {
     return async (proposals) => {
         const about = proposals.map(({ id, stored }) => ({ id, subject: proposalSubject(stored) }));
         const itemIds = [...new Set(about.flatMap(({ subject }) => ('workItemId' in subject ? [subject.workItemId] : (subject.parentId ?? []))))].filter((id) => id !== itemId);
         const projectIds = [...new Set(about.flatMap(({ subject }) => ('projectId' in subject ? [subject.projectId] : [])))];
         const v = itemIds.length + projectIds.length > 0 ? await visibleProjects(ctx, db) : null;
         const others = v && itemIds.length > 0 ? await WorkItemRepository.findVisibleByIds(db, ctx, v, itemIds) : [];
-        const items = new Set([itemId, ...others.map((i) => i.id)]);
+        const items = new Set([...(itemId === null ? [] : [itemId]), ...others.map((i) => i.id)]);
         const projects = new Set((v ? await ProjectRepository.visibleByIds(db, ctx, v, projectIds) : []).map((p) => p.id));
         return new Set(
             about.flatMap(({ id, subject }) => {
@@ -53,7 +57,7 @@ function seenOn(db: PrismaTx, ctx: RequestContext, itemId: string): ProposalsSee
 /** What these sessions of the item proposed, in the order it was named, for this reader. */
 export async function proposalsOfSessions(db: PrismaTx, ctx: RequestContext, itemId: string, sessions: ReadonlyArray<Pick<DelegateSessionRow, 'id'>>): Promise<DelegateProposalDto[]> {
     const named = await DelegateRepository.proposalsNamed(db, ctx, sessions.map((s) => s.id), DELEGATE_LIMITS.proposalsShown);
-    const proposals = await readModuleAgentProposals(db, ctx, 'PM', named.map((n) => n.proposalId), seenOn(db, ctx, itemId));
+    const proposals = await readModuleAgentProposals(db, ctx, 'PM', named.map((n) => n.proposalId), proposalsSeen(db, ctx, itemId));
     // An agent may name one proposal in two entries; it is one decision, where it was named first.
     const first = new Map<string, string>();
     for (const { sessionId, proposalId } of named) if (!first.has(proposalId)) first.set(proposalId, sessionId);

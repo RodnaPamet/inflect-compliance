@@ -167,6 +167,26 @@ export function proposalFieldLabelKey(field: string): string | null {
 }
 
 /**
+ * The priorities a PM proposal names, as stored. A reviewer reads the word the
+ * work item's own page shows. No other proposal has a `priority`.
+ */
+export const PROPOSAL_PRIORITIES = ['URGENT', 'HIGH', 'MEDIUM', 'LOW'] as const;
+const PRIORITIES: ReadonlySet<string | null> = new Set(PROPOSAL_PRIORITIES);
+
+/** The `agents` message key naming a field's stored code, or null for a value shown as stored. */
+export function proposalFieldValueKey(field: string, value: string | null): string | null {
+    return field === 'priority' && PRIORITIES.has(value) ? `proposals.priority.${value}` : null;
+}
+
+/** The fields that hold a calendar day, stored as `2027-01-20`. */
+const DAY_FIELDS: ReadonlySet<string> = new Set(['startDate', 'dueDate']);
+
+/** Whether a field's stored value is a calendar day, which a reviewer reads as every other date on the page. */
+export function isProposalDay(field: string, value: string | null): value is string {
+    return DAY_FIELDS.has(field) && value !== null && /^\d{4}-\d{2}-\d{2}$/.test(value);
+}
+
+/**
  * The English noun for a proposal kind, for sentences written on the server:
  * the propose tools' result message and the assistant's outcome line. A
  * `Record` over the kind list, so a kind added without a noun fails `tsc`;

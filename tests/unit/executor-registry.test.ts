@@ -162,6 +162,11 @@ jest.mock('@/app-layer/jobs/data-lifecycle', () => ({
         { model: 'AgentMemory:EXPIRED', scanned: 0, purged: 0, blocked: 0, dryRun: false },
         { model: 'AgentMemory:REPLACED', scanned: 0, purged: 0, blocked: 0, dryRun: false },
     ]),
+    // An audit client's files past the period its firm set.
+    purgeClientFilesPastPeriod: jest.fn(async () => [
+        { model: 'AuditEvidenceRequestClientItem', scanned: 0, purged: 0, blocked: 0, failed: 0, dryRun: false },
+        { model: 'AuditEvidenceRequestTemplate', scanned: 0, purged: 0, blocked: 0, failed: 0, dryRun: false },
+    ]),
     // Stored files whose bytes a request could not delete.
     finishFileReleases: jest.fn(async () => ({ deleted: 0, held: 0, failed: 0 })),
     purgeTrustCenterAgentVisitsOlderThan: jest.fn(async () => (
