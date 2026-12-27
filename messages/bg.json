@@ -10546,7 +10546,7 @@
           "importedRecords": "Импортирани записи"
         },
         "phase": {
-          "NOT_GOVERNED": "Не се продава с план",
+          "NOT_GOVERNED": "Не е нужен план",
           "SELF_HOSTED_DEFAULT": "Собствен хостинг",
           "NO_SUBSCRIPTION": "Без план",
           "TRIAL": "Пробен период",
@@ -19808,7 +19808,7 @@
           "NONE": "Затворен"
         },
         "phase": {
-          "NOT_GOVERNED": "Не се продава с план",
+          "NOT_GOVERNED": "Не е нужен план",
           "SELF_HOSTED_DEFAULT": "Собствен сървър: отворен изцяло",
           "NO_SUBSCRIPTION": "Без план",
           "TRIAL": "Пробен период",
