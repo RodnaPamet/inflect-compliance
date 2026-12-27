@@ -105,18 +105,32 @@ describe('src/i18n.ts wiring (regression guard)', () => {
     });
 });
 
-describe('root layout wraps the whole app in NextIntlClientProvider', () => {
+describe('root layout wraps the whole app in next-intl', () => {
     const src = read('src/app/layout.tsx');
 
-    it('mounts <NextIntlClientProvider> OUTSIDE <Providers>', () => {
+    it('mounts <MessagesProvider> OUTSIDE <Providers>', () => {
         // App-wide client chrome inside <Providers> (command palette, the
         // shortcut-help <Modal>, toasts) calls useTranslations(). If the intl
         // provider sat inside <Providers>, those would render with no intl
         // context and throw during SSR — 500-ing every route incl. /login.
         // The provider MUST be the outer wrapper. (Match the real JSX, not the
         // prose in surrounding comments that also names <Providers>.)
-        expect(src).toMatch(/<NextIntlClientProvider[^>]*>\s*<Providers>/);
-        expect(src).not.toMatch(/<Providers>\s*<NextIntlClientProvider/);
+        expect(src).toMatch(/<MessagesProvider[^>]*>\s*<Providers>/);
+        expect(src).not.toMatch(/<Providers>\s*<MessagesProvider/);
+    });
+
+    it('gives the browser the texts as a chunk, not inside every page (#6877)', () => {
+        // next-intl's server provider writes the whole catalogue into the HTML, by
+        // itself when no `messages` are named: 2.3 MB on every page loaded in full,
+        // the sign-in page included. The client provider loads it as a file that the
+        // browser keeps. That it is so in a real build: tests/e2e/page-weight.spec.ts.
+        // What the layout reads itself is for the pages that are sent a few texts.
+        expect(src).not.toMatch(/from 'next-intl'/);
+        expect(src.match(/getMessages\(\)/g)).toHaveLength(1);
+        expect(src).toContain('pickMessages(await getMessages(), PUBLIC_PAGE_MESSAGE_PATHS)');
+        const provider = read('src/components/i18n/MessagesProvider.tsx');
+        expect(provider).toMatch(/^'use client';/);
+        for (const locale of SUPPORTED_LOCALES) expect(provider).toContain(`import('../../../messages/${locale}.json')`);
     });
 });
 
