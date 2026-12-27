@@ -15,10 +15,16 @@
  *
  * ═══ WHERE IT SITS ═══
  *
- * From `md` up: top-right, as before. Below `md` (the shell's phone/desktop
- * split): bottom-centre. Top-right on a phone sat over the page header and its
- * actions, which are exactly what a person reaches for after an action that
- * toasts. `sonner` takes one `position` per Toaster and has no per-breakpoint
+ * From `md` up: top-centre. Below `md` (the shell's phone/desktop split):
+ * bottom-centre. Both keep off the page header's actions, which are exactly
+ * what a person reaches for after an action that toasts. Top-right, where it
+ * stood on a desktop until #6889, a notice of the first "Freeze" caught 73
+ * clicks on "Share", and stayed, because `sonner` holds a toast while the
+ * pointer is over it. Measured on 62 pages at 1280 px: a notice top-right
+ * covers a button, a link or a field on all 62, bottom-centre on 9, top-centre
+ * on 4. Bottom-right is the assistant's corner.
+ *
+ * `sonner` takes one `position` per Toaster and has no per-breakpoint
  * form, so the position follows the viewport width. Its own phone styles
  * (below 600px) stretch the toast across the screen and read `mobileOffset`;
  * the bottom offset there adds the home-indicator inset so a toast never sits
@@ -69,7 +75,7 @@ export function AppToaster() {
     return (
         <Toaster
             theme={theme}
-            position={phone ? 'bottom-center' : 'top-right'}
+            position={phone ? 'bottom-center' : 'top-center'}
             mobileOffset={{ bottom: 'calc(16px + env(safe-area-inset-bottom, 0px))' }}
             richColors
             style={TEXT_COLOURS}
