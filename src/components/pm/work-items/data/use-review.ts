@@ -168,35 +168,24 @@ export function useReviewWrites(itemId: string) {
              * closes. Undo puts them back and sends nothing.
              */
             removeReviewer(step: ReviewStepData, userId: string, name: string) {
-                let before: WorkItemReviewData | undefined;
-                void cache.setPath<WorkItemReviewData>(path, (current) => {
-                    before = current;
-                    if (!current) return current;
-                    return {
-                        ...current,
-                        rounds: current.rounds.map((r) => ({
-                            ...r,
-                            steps: r.steps.map((s) =>
-                                s.id === step.id
-                                    ? { ...s, reviewers: s.reviewers.filter((x) => x.userId !== userId), pendingUserIds: s.pendingUserIds.filter((id) => id !== userId) }
-                                    : s,
-                            ),
-                        })),
-                    };
+                const without = (current: WorkItemReviewData): WorkItemReviewData => ({
+                    ...current,
+                    rounds: current.rounds.map((r) => ({
+                        ...r,
+                        steps: r.steps.map((s) =>
+                            s.id === step.id
+                                ? { ...s, reviewers: s.reviewers.filter((x) => x.userId !== userId), pendingUserIds: s.pendingUserIds.filter((id) => id !== userId) }
+                                : s,
+                        ),
+                    })),
                 });
                 triggerUndo({
                     message: t('reviewerRemoved', { name, step: step.name }),
                     undoMessage: t('undo'),
+                    removedFrom: [{ key: apiUrl(path), without }],
                     action: () => pmSend('DELETE', url(`/steps/${encodeURIComponent(step.id)}/reviewers/${encodeURIComponent(userId)}`)),
-                    undoAction: () => {
-                        void cache.setPath<WorkItemReviewData>(path, () => before);
-                    },
-                    onCommit: () => {
-                        void cache.revalidatePath(path);
-                        void afterChange();
-                    },
+                    onCommit: () => void afterChange(),
                     onError: (err) => {
-                        void cache.setPath<WorkItemReviewData>(path, () => before);
                         void cache.revalidatePath(path);
                         toast.error(reason(err));
                     },
@@ -210,25 +199,17 @@ export function useReviewWrites(itemId: string) {
              */
             removeStep(round: ReviewRoundData, step: ReviewStepData) {
                 const remaining = pendingSteps(round).filter((s) => s.id !== step.id).map(draftOf);
-                let before: WorkItemReviewData | undefined;
-                void cache.setPath<WorkItemReviewData>(path, (current) => {
-                    before = current;
-                    if (!current) return current;
-                    return { ...current, rounds: current.rounds.map((r) => (r.id === round.id ? { ...r, steps: r.steps.filter((s) => s.id !== step.id) } : r)) };
+                const without = (current: WorkItemReviewData): WorkItemReviewData => ({
+                    ...current,
+                    rounds: current.rounds.map((r) => (r.id === round.id ? { ...r, steps: r.steps.filter((s) => s.id !== step.id) } : r)),
                 });
                 triggerUndo({
                     message: t('stepRemoved', { name: step.name }),
                     undoMessage: t('undo'),
+                    removedFrom: [{ key: apiUrl(path), without }],
                     action: () => putSteps(round, remaining),
-                    undoAction: () => {
-                        void cache.setPath<WorkItemReviewData>(path, () => before);
-                    },
-                    onCommit: () => {
-                        void cache.revalidatePath(path);
-                        void afterChange();
-                    },
+                    onCommit: () => void afterChange(),
                     onError: (err) => {
-                        void cache.setPath<WorkItemReviewData>(path, () => before);
                         void cache.revalidatePath(path);
                         toast.error(reason(err));
                     },
