@@ -86,6 +86,30 @@ default (`db_dr_region = ""` → zero DR resources) even in intent. There is no
 RDS, no S3 and no cross-region copy in the recovery path. Do not plan against
 it; see [#2226](https://github.com/RodnaPamet/inflect-compliance/issues/2226).
 
+## Who hears about a missed dump
+
+The dump's own timer reports to nobody. `inflect-db-backup-watch.timer` on the
+VM (`deploy/backup-watch/`) reads the bucket every 15 minutes and reports every
+minute whether the newest dump with its roles file is less than 26 hours old.
+When it is not, the container-health policy e-mails the operator, naming the
+container `inflect-db-backup`: for a dump missed at 02:15 UTC, at about 04:25.
+There is no container of that name; it is the dump. If the watch cannot read the
+bucket it goes on judging the last dump it saw, so a backup key that stays broken
+raises the same e-mail within 26 hours.
+
+It is part of the host config set. **It runs only once the owner has approved
+`VM apply` `host-config-apply` from `main`** (`host-config-preflight` first shows
+what changes); a full `apply` installs it too. The apply runs one pass and fails
+if the bucket could not be read or the report was not accepted.
+
+One gap stays: if the watch itself stops, nothing says so. The policy notices
+silence only when every container's report stops. The monthly restore drill
+refuses a dump that is 26 hours old, whatever the watch says.
+
+To stop it: `sudo systemctl disable --now inflect-db-backup-watch.timer`, then
+take its three entries out of `HOST_CONFIG_SET` in `deploy/apply.sh` and
+`APPLIABLE` in `deploy/check-drift.sh`, or the next apply enables it again.
+
 ## Continuous backup (off by default)
 
 The switch is in the repository and **has not been turned on**. Until it is,

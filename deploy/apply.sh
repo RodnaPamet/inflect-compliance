@@ -54,18 +54,19 @@
 # can afford to run is the mechanism that goes unused, and an unused apply
 # path is how #2849's 148-line divergence happened in the first place.
 #
-# The set has THREE OWNERS: the ops agent (one file), the capacity recorder (a
-# script, a service and a timer — capacity budget C1b, 2026-11-13) and, since
-# document parsing Phase 1.3, the parser window (a script and two
+# The set has FIVE OWNERS: the ops agent (one file), the capacity recorder (a
+# script, a service and a timer — capacity budget C1b, 2026-11-13),
+# the parser window (a script and two
 # service/timer pairs that start the profiled `docling` service at 00:15 UTC
-# and remove it at 01:45, with an hourly backstop).
+# and remove it at 01:45, with an hourly backstop), the unnamed-image prune
+# (#6178) and the dump watch (reports a missed nightly dump).
 # Each file's owner is decided by its remote path (`host_config_owner`), and
 # each owner brings its own validation and activation: the ops agent is
 # validated by its engine, restarted and checked in its compiled config; the
 # recorder is checked with `bash -n` and `systemd-analyze verify`, trial-run
 # against this host's real cgroups into a throwaway directory, then enabled,
 # run once and checked for a row. A file whose path names no owner is refused
-# in preflight, so a third owner is a decision rather than a silent copy.
+# in preflight, so a new owner is a decision rather than a silent copy.
 #
 # WHAT IT DELIBERATELY DOES NOT PUSH:
 #
@@ -374,6 +375,9 @@ HOST_CONFIG_SET=(
     "${SCRIPT_DIR}/images/inflect-prune-unnamed.sh:/usr/local/lib/inflect-images/inflect-prune-unnamed.sh"
     "${SCRIPT_DIR}/images/inflect-prune-unnamed.service:/etc/systemd/system/inflect-prune-unnamed.service"
     "${SCRIPT_DIR}/images/inflect-prune-unnamed.timer:/etc/systemd/system/inflect-prune-unnamed.timer"
+    "${SCRIPT_DIR}/backup-watch/inflect-db-backup-watch.sh:/usr/local/lib/inflect-backup-watch/inflect-db-backup-watch.sh"
+    "${SCRIPT_DIR}/backup-watch/inflect-db-backup-watch.service:/etc/systemd/system/inflect-db-backup-watch.service"
+    "${SCRIPT_DIR}/backup-watch/inflect-db-backup-watch.timer:/etc/systemd/system/inflect-db-backup-watch.timer"
 )
 
 # The capacity recorder (capacity budget C1b, deploy/capacity/recorder/): a
@@ -402,6 +406,12 @@ PARSER_PROFILE="parser"
 # Pushed 0644 like the recorder: the unit runs the script through bash.
 PRUNE_UNIT="inflect-prune-unnamed"
 PRUNE_SCRIPT="/usr/local/lib/inflect-images/inflect-prune-unnamed.sh"
+
+# The dump watch (deploy/backup-watch/): a oneshot service its timer starts every
+# minute, reporting to Cloud Monitoring whether last night's database dump is in
+# the bucket, so that a missed one e-mails a person.
+WATCH_UNIT="inflect-db-backup-watch"
+WATCH_SCRIPT="/usr/local/lib/inflect-backup-watch/inflect-db-backup-watch.sh"
 
 # ── The Caddyfile ──────────────────────────────────────────────────────────
 #
@@ -735,12 +745,13 @@ host_config_owner() {
         "${PARSER_SCRIPT}" | "/etc/systemd/system/${PARSER_START_UNIT}".service | "/etc/systemd/system/${PARSER_START_UNIT}".timer \
             | "/etc/systemd/system/${PARSER_STOP_UNIT}".service | "/etc/systemd/system/${PARSER_STOP_UNIT}".timer) echo parser-window ;;
         "${PRUNE_SCRIPT}" | "/etc/systemd/system/${PRUNE_UNIT}".service | "/etc/systemd/system/${PRUNE_UNIT}".timer) echo image-prune ;;
+        "${WATCH_SCRIPT}" | "/etc/systemd/system/${WATCH_UNIT}".service | "/etc/systemd/system/${WATCH_UNIT}".timer) echo backup-watch ;;
         *) echo none ;;
     esac
 }
 
 host_config_preflight() {
-    local entry local_path remote_path base lsha rsha staged rc out verdict recorder=0 parser=0 prune=0
+    local entry local_path remote_path base lsha rsha staged rc out verdict recorder=0 parser=0 prune=0 watch=0
     log "host config set (pushed outside ${REMOTE_DIR}, reloads a host service):"
     for entry in "${HOST_CONFIG_SET[@]}"; do
         local_path="${entry%%:*}"; remote_path="${entry#*:}"; base="$(basename "$remote_path")"
@@ -750,6 +761,7 @@ host_config_preflight() {
             capacity-recorder) recorder=1 ;;
             parser-window) parser=1 ;;
             image-prune) prune=1 ;;
+            backup-watch) watch=1 ;;
             *) err "no host service owns ${remote_path}: name its owner in host_config_owner"; return 1 ;;
         esac
 
@@ -826,37 +838,43 @@ host_config_preflight() {
         parser_window_preflight || return 1
     fi
     if [ "$prune" = 1 ]; then
-        image_prune_preflight || return 1
+        script_and_timer_preflight image-prune "the unnamed-image prune" "$PRUNE_SCRIPT" "$PRUNE_UNIT" || return 1
+    fi
+    if [ "$watch" = 1 ]; then
+        script_and_timer_preflight backup-watch "the dump watch" "$WATCH_SCRIPT" "$WATCH_UNIT" || return 1
     fi
 }
 
-# The unnamed-image prune's script and two units, validated as they will run:
-# `bash -n` parses the script and `systemd-analyze verify` loads the units. No
-# trial run: a preflight removes nothing, and the script's one job is removal.
-image_prune_preflight() {
+# script_and_timer_preflight <owner> <what it is called> <script> <unit>
+#
+# One script and its two units, validated as they will run: `bash -n` parses the
+# script and `systemd-analyze verify` loads the units. No trial run: the image
+# prune's one job is removal and the dump watch's is a report, and a preflight
+# does neither.
+script_and_timer_preflight() {
     local entry local_path remote_path staged rc
-    staged="/tmp/inflect-prune-unnamed.validate.${TS}"
-    log "    validating the unnamed-image prune (bash -n, systemd-analyze verify)"
+    staged="/tmp/${4}.validate.${TS}"
+    log "    validating ${2} (bash -n, systemd-analyze verify)"
     ssh_vm "rm -rf '${staged}' && mkdir -m 700 '${staged}'" >/dev/null
     for entry in "${HOST_CONFIG_SET[@]}"; do
         local_path="${entry%%:*}"; remote_path="${entry#*:}"
-        [ "$(host_config_owner "$remote_path")" = image-prune ] || continue
+        [ "$(host_config_owner "$remote_path")" = "$1" ] || continue
         scp_vm "$local_path" "${staged}/$(basename "$remote_path")" >/dev/null
     done
     rc=0
     ssh_vm "set -e
-        bash -n '${staged}/$(basename "$PRUNE_SCRIPT")'
+        bash -n '${staged}/$(basename "$3")'
         rc=0
-        systemd-analyze verify '${staged}/${PRUNE_UNIT}.service' '${staged}/${PRUNE_UNIT}.timer' >'${staged}/verify.out' 2>&1 || rc=\$?
+        systemd-analyze verify '${staged}/${4}.service' '${staged}/${4}.timer' >'${staged}/verify.out' 2>&1 || rc=\$?
         sed 's/^/      /' '${staged}/verify.out'
         exit \$rc" 2>&1 | show diagnostics || rc=$?
     ssh_vm "sudo rm -rf '${staged}'" >/dev/null
     if [ "$rc" -ne 0 ]; then
-        err "the unnamed-image prune's script or units did NOT validate. The message is above."
+        err "${2}: its script or units did NOT validate. The message is above."
         err "  Nothing was changed."
         return 1
     fi
-    log "      unnamed-image prune OK"
+    log "      ${2} OK"
 }
 
 # The parser window's script and four units, validated as they will run.
@@ -1204,6 +1222,7 @@ host_config_apply() {
             capacity-recorder) recorder_activate || return 1 ;;
             parser-window) parser_window_activate || return 1 ;;
             image-prune) image_prune_activate || return 1 ;;
+            backup-watch) backup_watch_activate || return 1 ;;
         esac
     done
 }
@@ -1289,6 +1308,30 @@ image_prune_activate() {
         return 1
     fi
     log "  OK   the unnamed-image prune is enabled"
+}
+
+# Load the dump watch's units, enable its timer, run one pass now and prove it:
+# the pass fails unless the bucket was read and Cloud Monitoring took the report.
+# Its own line is shown: one time and one age.
+backup_watch_activate() {
+    local state enabled active result
+    log "loading ${WATCH_UNIT}.service and .timer, enabling the timer, running one pass (no container is touched)"
+    if ! ssh_vm "sudo systemctl daemon-reload && sudo systemctl enable --now '${WATCH_UNIT}.timer' \
+            && sudo systemctl start '${WATCH_UNIT}.service'" 2>&1 | show diagnostics; then
+        err "${WATCH_UNIT}: one pass did not report. Either the backup bucket could not be read"
+        err "  with the key on the VM, or Cloud Monitoring refused the point. Nobody hears of a"
+        err "  missed dump until it does. The reason is in: journalctl -u ${WATCH_UNIT}.service"
+        return 1
+    fi
+    state="$(ssh_vm "systemctl is-enabled '${WATCH_UNIT}.timer' 2>/dev/null; systemctl is-active '${WATCH_UNIT}.timer' 2>/dev/null; systemctl show -p Result --value '${WATCH_UNIT}.service' 2>/dev/null" | tr -d '\r' | tr '\n' ' ')" || state=""
+    read -r enabled active result <<<"${state:-unknown unknown unknown}"
+    log "    timer ${enabled:-unknown}/${active:-unknown}, last pass ${result:-unknown}"
+    log "    $(ssh_vm "sudo cat '/var/lib/${WATCH_UNIT}/status' 2>/dev/null" | grep -E '^(newest complete dump|the bucket holds no complete dump)[-A-Za-z0-9:,;() ]*$' | head -n 1 || true)"
+    if [ "$enabled" != enabled ] || [ "$active" != active ] || [ "$result" != success ]; then
+        err "${WATCH_UNIT} is installed but not both enabled and reporting."
+        return 1
+    fi
+    log "  OK   the dump watch is enabled and reporting"
 }
 
 # Enable the parser window's two timers, and prove what they need and what they

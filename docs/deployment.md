@@ -789,13 +789,19 @@ deploy/images/inflect-prune-unnamed.sh
                                 → /usr/local/lib/inflect-images/inflect-prune-unnamed.sh
 deploy/images/inflect-prune-unnamed.{service,timer}
                                 → /etc/systemd/system/inflect-prune-unnamed.{service,timer}
+deploy/backup-watch/inflect-db-backup-watch.sh
+                                → /usr/local/lib/inflect-backup-watch/inflect-db-backup-watch.sh
+deploy/backup-watch/inflect-db-backup-watch.{service,timer}
+                                → /etc/systemd/system/inflect-db-backup-watch.{service,timer}
 ```
 
-The set has four owners, decided by each file's remote path
+The set has five owners, decided by each file's remote path
 (`host_config_owner` in `apply.sh`): the ops agent, the capacity recorder
 (see "The capacity recorder" below), the parser window (see "`docling`:
-the nightly document parser") and the unnamed-image prune (see "The
-unnamed-image prune" below). A path with no owner is refused in
+the nightly document parser"), the unnamed-image prune (see "The
+unnamed-image prune" below) and the dump watch, which reports a missed nightly
+database dump (see
+[Disaster recovery](disaster-recovery.md#who-hears-about-a-missed-dump)). A path with no owner is refused in
 preflight. Each owner brings its own validation and activation, and every
 owner is activated on every host-config apply, whichever file changed.
 
@@ -812,8 +818,8 @@ array rather than a fourth row of the first:
 | | compose set | host config set |
 | --- | --- | --- |
 | remote path | basename under `/opt/inflect` | absolute, outside it |
-| activation | `docker compose up -d` | `systemctl restart <unit>` (ops agent); `daemon-reload`, `enable --now` the timer and one pass (recorder); the live compose file checked for the profiled service, its image pulled, both timers enabled and, outside the window, one stop (parser window) |
-| validation | `docker compose config -q` | the service's own engine parses it (ops agent); `bash -n`, `systemd-analyze verify` and one trial pass into a throwaway directory (recorder); `bash -n` and `systemd-analyze verify` (parser window) |
+| activation | `docker compose up -d` | `systemctl restart <unit>` (ops agent); `daemon-reload`, `enable --now` the timer and one pass (recorder); the live compose file checked for the profiled service, its image pulled, both timers enabled and, outside the window, one stop (parser window); `daemon-reload` and `enable --now` the timer (image prune, and the dump watch, which then runs one pass that must be able to report) |
+| validation | `docker compose config -q` | the service's own engine parses it (ops agent); `bash -n`, `systemd-analyze verify` and one trial pass into a throwaway directory (recorder); `bash -n` and `systemd-analyze verify` (parser window, image prune, dump watch) |
 | service window | yes — a 502 on `app` | **none**; no container is touched |
 
 The last row is why `HOST_CONFIG_ONLY=1 CONFIRM=1 deploy/apply.sh` exists. Were
