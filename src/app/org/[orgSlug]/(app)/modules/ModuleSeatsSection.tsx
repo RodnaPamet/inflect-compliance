@@ -58,6 +58,11 @@ export function ModuleSeatsSection({ seats }: { seats: OrgModuleSeats }) {
         }
     }
 
+    /** What giving up this seat does: nothing for now where the module's plans count no seats. */
+    const releaseBody = (seat: OrgModuleSeatRow) => {
+        if (!seat.holder) return 'releaseConfirm.bodyReserved';
+        return granted.find((m) => m.module === seat.module)?.seats === null ? 'releaseConfirm.bodyUncounted' : 'releaseConfirm.body';
+    };
     const holderOf = (seat: OrgModuleSeatRow) => seat.holder?.name ?? seat.holder?.email ?? t('anInvitation');
 
     return (
@@ -112,7 +117,7 @@ export function ModuleSeatsSection({ seats }: { seats: OrgModuleSeats }) {
                 }
                 description={
                     releasing
-                        ? t(releasing.holder ? 'releaseConfirm.body' : 'releaseConfirm.bodyReserved', {
+                        ? t(releaseBody(releasing), {
                               module: tm(`names.${releasing.module}`),
                               holder: holderOf(releasing),
                           })
