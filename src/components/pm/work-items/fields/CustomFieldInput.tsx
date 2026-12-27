@@ -27,6 +27,8 @@ export interface CustomFieldInputProps {
     field: ViewCustomField;
     value: CustomFieldValueData | undefined;
     disabled?: boolean;
+    /** Put here by a `FormField`, for the date's field. */
+    'aria-required'?: boolean;
     onChange: (value: CustomFieldValueData | null) => void;
 }
 
@@ -75,7 +77,7 @@ function TextLikeInput({ id, field, value, disabled, onChange }: CustomFieldInpu
 
 export function CustomFieldInput(props: CustomFieldInputProps) {
     const tField = useTranslations('modules.pm.workItems.customFields');
-    const { id, field, value, disabled, onChange } = props;
+    const { id, field, value, disabled, onChange, 'aria-required': ariaRequired } = props;
     const held = useMemo(() => new Set(Array.isArray(value) ? value : value === undefined ? [] : [String(value)]), [value]);
     const options = useMemo<ComboboxOption[]>(
         () => field.options.filter((o) => !o.archived || held.has(o.id)).map((o) => ({ value: o.id, label: o.name })),
@@ -114,7 +116,7 @@ export function CustomFieldInput(props: CustomFieldInputProps) {
         case 'PERSON':
             return <AssigneePicker id={id} projectId={field.projectId} label={field.name} disabled={disabled} value={typeof value === 'string' ? value : null} onChange={(userId) => onChange(userId)} />;
         case 'DATE':
-            return <DatePicker id={id} value={parseYMD(typeof value === 'string' ? value : null)} disabled={disabled} clearable onChange={(d) => onChange(toYMD(d))} />;
+            return <DatePicker id={id} value={parseYMD(typeof value === 'string' ? value : null)} disabled={disabled} aria-required={ariaRequired} clearable onChange={(d) => onChange(toYMD(d))} />;
         case 'CHECKBOX':
             return <Checkbox id={id} aria-label={field.name} disabled={disabled} checked={value === true} onCheckedChange={(c) => onChange(c === true)} />;
         default:
