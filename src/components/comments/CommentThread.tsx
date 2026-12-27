@@ -16,7 +16,6 @@
  */
 import { useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { mutate as swrMutate } from 'swr';
 
 import { Button } from '@/components/ui/button';
 import { FormField } from '@/components/ui/form-field';
@@ -65,7 +64,6 @@ export function CommentThread({
     const triggerUndoToast = useToastWithUndo();
     const apiUrl = useTenantApiUrl();
     const path = `/comments?targetType=${targetType}&targetId=${encodeURIComponent(targetId)}`;
-    const listUrl = apiUrl(path);
     const query = useTenantSWR<CommentListResponse>(path);
     const [draft, setDraft] = useState('');
     const [busy, setBusy] = useState(false);
@@ -97,29 +95,23 @@ export function CommentThread({
     const edit = (commentId: string, body: string) => send(apiUrl(`/comments/${commentId}`), 'PATCH', { body });
 
     const removeComment = (commentId: string) => {
-        const previous = query.data;
-        if (previous) {
-            const markRemoved = (c: CommentItem): CommentItem =>
-                c.id === commentId ? { ...c, removed: true, body: null, canEdit: false, canRemove: false } : c;
-            void swrMutate(
-                listUrl,
-                { ...previous, threads: previous.threads.map((th) => ({ ...markRemoved(th), replies: th.replies.map(markRemoved) })) },
-                { revalidate: false },
-            );
-        }
+        const markRemoved = (c: CommentItem): CommentItem =>
+            c.id === commentId ? { ...c, removed: true, body: null, canEdit: false, canRemove: false } : c;
         triggerUndoToast({
             message: t('removedToast'),
             undoMessage: t('undo'),
+            removedFrom: [{
+                key: apiUrl(path),
+                without: (a: CommentListResponse) => ({
+                    ...a,
+                    threads: a.threads.map((th) => ({ ...markRemoved(th), replies: th.replies.map(markRemoved) })),
+                }),
+            }],
             action: async () => {
                 const res = await fetch(apiUrl(`/comments/${commentId}`), { method: 'DELETE' });
                 if (!res.ok) throw new Error('Remove failed');
-                void swrMutate(listUrl);
-            },
-            undoAction: () => {
-                if (previous) void swrMutate(listUrl, previous, { revalidate: false });
             },
             onError: () => {
-                if (previous) void swrMutate(listUrl, previous, { revalidate: false });
                 toast.error(t('failed'));
             },
         });

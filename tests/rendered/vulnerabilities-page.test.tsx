@@ -70,7 +70,15 @@ jest.mock('next-intl', () => {
 });
 
 jest.mock('next/navigation', () => {
-    const searchParams = new URLSearchParams();
+    let address = '';
+    let searchParams = new URLSearchParams();
+    const useSearchParams = () => {
+        if (window.location.search !== address) {
+            address = window.location.search;
+            searchParams = new URLSearchParams(address);
+        }
+        return searchParams;
+    };
     const router = {
         push: jest.fn(),
         replace: jest.fn(),
@@ -82,7 +90,7 @@ jest.mock('next/navigation', () => {
     return {
         useRouter: () => router,
         usePathname: () => '/t/acme/vulnerabilities',
-        useSearchParams: () => searchParams,
+        useSearchParams,
         useParams: () => ({ tenantSlug: 'acme' }),
     };
 });
