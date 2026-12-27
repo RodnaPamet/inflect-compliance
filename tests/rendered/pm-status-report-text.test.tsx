@@ -238,7 +238,7 @@ describe('refused', () => {
     it.each([
         ['AI_TURNED_OFF_FOR_WORKSPACE', /AI features are turned off for this workspace/],
         ['AI_ROLE_REQUIRED', /Your role here cannot ask the AI model/],
-        ['AI_QUESTION_NOT_EVALUATED', /no AI model has passed its evaluation/],
+        ['AI_QUESTION_NOT_EVALUATED', /the AI model used here has not passed its evaluation/],
         ['AI_STOPPED', /AI is stopped here for now/],
         ['AI_DAILY_LIMIT_REACHED', /used up its AI answers for today/],
         ['AI_NO_FACTS', /not enough here/],
