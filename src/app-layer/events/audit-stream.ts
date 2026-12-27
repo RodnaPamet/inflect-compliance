@@ -398,6 +398,27 @@ export function __resetAuditStreamForTests(): void {
     buffers.clear();
 }
 
+/**
+ * Drop what waits for the given tenants and wait for a flush already under
+ * way, so that nothing asks for them later. A flush reads the tenant's
+ * settings; the first such read makes a missing data key, and that write is
+ * audited. Test clean-up only, never app code.
+ */
+export async function __dropAuditStreamsForTests(tenantIds: readonly string[]): Promise<void> {
+    const drop = (tenantId: string): Promise<void> | null => {
+        const buf = buffers.get(tenantId);
+        if (!buf) return null;
+        if (buf.timer) clearTimeout(buf.timer);
+        buf.timer = null;
+        buf.events = [];
+        return buf.flushInFlight;
+    };
+    await Promise.all(tenantIds.map(drop));
+    // The entry of a key made meanwhile was buffered, and a flush that could
+    // not read the settings puts its events back.
+    tenantIds.forEach(drop);
+}
+
 // ─── Flush ─────────────────────────────────────────────────────────
 
 async function flushTenant(tenantId: string): Promise<void> {
