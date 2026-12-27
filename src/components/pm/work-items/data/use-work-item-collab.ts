@@ -105,29 +105,9 @@ export function useWorkItemCollab(id: string) {
             }
         }
 
-        /** A removal through the undo toast: hidden now, sent when the window closes. */
-        function removeWithUndo<T>(path: string, change: (current: T | undefined) => T | undefined, message: string, send: () => Promise<unknown>, after?: () => void) {
-            let previous: T | undefined;
-            void cache.setPath<T>(path, (current) => {
-                previous = current;
-                return change(current);
-            });
-            triggerUndo({
-                message,
-                undoMessage: t('undo'),
-                action: send,
-                undoAction: () => {
-                    void cache.setPath<T>(path, () => previous);
-                },
-                onCommit: () => {
-                    void cache.revalidatePath(path);
-                    after?.();
-                },
-                onError: (err) => {
-                    void cache.setPath<T>(path, () => previous);
-                    fail(err);
-                },
-            });
+        /** A removal through the undo toast: left out of what `path` shows now, sent when the window closes. */
+        function removeWithUndo<T>(path: string, without: (current: T) => T, message: string, send: () => Promise<unknown>, after?: () => void) {
+            triggerUndo({ message, undoMessage: t('undo'), removedFrom: [{ key: apiUrl(path), without }], action: send, onCommit: after, onError: fail });
         }
 
         return {
@@ -147,7 +127,7 @@ export function useWorkItemCollab(id: string) {
             deleteComment(commentId: string) {
                 removeWithUndo<CommentsPage>(
                     paths.comments,
-                    (c) => c && { ...c, items: c.items.filter((x) => x.id !== commentId) },
+                    (c) => ({ ...c, items: c.items.filter((x) => x.id !== commentId) }),
                     t('commentDeleted'),
                     () => pmSend('DELETE', apiUrl(`${paths.comments}/${commentId}`)),
                     () => void cache.revalidateItem(id),
@@ -157,7 +137,7 @@ export function useWorkItemCollab(id: string) {
             removeAttachment(file: AttachmentData) {
                 removeWithUndo<WorkItemAttachmentsData>(
                     paths.attachments,
-                    (d) => d && { ...d, attachments: d.attachments.filter((a) => a.id !== file.id) },
+                    (d) => ({ ...d, attachments: d.attachments.filter((a) => a.id !== file.id) }),
                     t('fileRemoved', { name: file.fileName }),
                     () => pmSend('DELETE', apiUrl(`${paths.attachments}/${encodeURIComponent(file.id)}`)),
                     () => cache.revalidateLists(),
@@ -166,7 +146,7 @@ export function useWorkItemCollab(id: string) {
             removeCommentAttachment(commentId: string, file: AttachmentData) {
                 removeWithUndo<CommentsPage>(
                     paths.comments,
-                    (c) => c && { ...c, items: c.items.map((x) => (x.id === commentId ? { ...x, attachments: x.attachments?.filter((a) => a.id !== file.id) } : x)) },
+                    (c) => ({ ...c, items: c.items.map((x) => (x.id === commentId ? { ...x, attachments: x.attachments?.filter((a) => a.id !== file.id) } : x)) }),
                     t('fileRemoved', { name: file.fileName }),
                     () => pmSend('DELETE', apiUrl(`${paths.comments}/${commentId}/attachments/${encodeURIComponent(file.id)}`)),
                 );
@@ -196,7 +176,7 @@ export function useWorkItemCollab(id: string) {
             removeWatcher(userId: string, self: boolean) {
                 removeWithUndo<WatcherRow[]>(
                     paths.watchers,
-                    (w) => (w ?? []).filter((x) => x.userId !== userId),
+                    (w) => w.filter((x) => x.userId !== userId),
                     t('watcherRemoved'),
                     () => pmSend('DELETE', apiUrl(self ? paths.watchers : `${paths.watchers}/${userId}`)),
                     self ? revalidateWatching : undefined,
@@ -216,7 +196,7 @@ export function useWorkItemCollab(id: string) {
             removeLabel(labelId: string) {
                 removeWithUndo<WorkItemDetailData>(
                     paths.item,
-                    (d) => d && { ...d, labelIds: d.labelIds.filter((x) => x !== labelId), labels: d.labels.filter((l) => l.id !== labelId) },
+                    (d) => ({ ...d, labelIds: d.labelIds.filter((x) => x !== labelId), labels: d.labels.filter((l) => l.id !== labelId) }),
                     t('labelRemoved'),
                     () => pmSend('DELETE', apiUrl(`${paths.labels}/${labelId}`)),
                     () => cache.revalidateLists(),
@@ -237,7 +217,7 @@ export function useWorkItemCollab(id: string) {
             removeRelation(relationId: string) {
                 removeWithUndo<RelationsData>(
                     paths.relations,
-                    (r) => r && { outgoing: r.outgoing.filter((x) => x.id !== relationId), incoming: r.incoming.filter((x) => x.id !== relationId) },
+                    (r) => ({ outgoing: r.outgoing.filter((x) => x.id !== relationId), incoming: r.incoming.filter((x) => x.id !== relationId) }),
                     t('relationRemoved'),
                     () => pmSend('DELETE', apiUrl(`${paths.relations}/${relationId}`)),
                 );
@@ -251,7 +231,7 @@ export function useWorkItemCollab(id: string) {
                 return optimistic<LinkRow[]>(paths.links, (l) => l, () => pmSend('POST', apiUrl(paths.links), { type: 'PAGE', location: pageId }));
             },
             removeLink(linkId: string) {
-                removeWithUndo<LinkRow[]>(paths.links, (l) => (l ?? []).filter((x) => x.id !== linkId), t('linkRemoved'), () => pmSend('DELETE', apiUrl(`${paths.links}/${linkId}`)));
+                removeWithUndo<LinkRow[]>(paths.links, (l) => l.filter((x) => x.id !== linkId), t('linkRemoved'), () => pmSend('DELETE', apiUrl(`${paths.links}/${linkId}`)));
             },
         };
     }, [id, cache, apiUrl, toast, triggerUndo, t, refusalText]);
