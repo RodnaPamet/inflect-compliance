@@ -16,6 +16,7 @@
  */
 
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { axe } from 'jest-axe';
 import * as React from 'react';
 
 import {
@@ -63,6 +64,14 @@ describe('<FileDropzone>', () => {
         expect(
             screen.getByText(/drag and drop files or click to browse/i),
         ).toBeInTheDocument();
+    });
+
+    it('is named by all the text it shows, the hint too (WCAG 2.5.3, #6690)', async () => {
+        const { container } = render(
+            <FileDropzone title="Drop the signed copy here" hint="PDF up to 25 MB" onUpload={async () => undefined} />,
+        );
+        expect(screen.getByRole('button', { name: 'Drop the signed copy here PDF up to 25 MB' })).toBeInTheDocument();
+        expect(await axe(container, { rules: { 'label-content-name-mismatch': { enabled: true } } })).toHaveNoViolations();
     });
 
     it('keeps the file input out of the role="button" area (no nested interactive control)', () => {
