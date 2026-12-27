@@ -444,7 +444,12 @@ export type ModuleExportRefusal =
     | 'MODULE_EXPORT_WINDOW_CLOSED';
 
 export type ModuleExportStanding =
-    | { readonly open: true; readonly phase: CommercialPhase }
+    | {
+          readonly open: true;
+          readonly phase: CommercialPhase;
+          /** In the exit window after an end: when it closes. */
+          readonly until?: Date;
+      }
     | { readonly open: false; readonly reason: ModuleExportRefusal };
 
 /**
@@ -476,7 +481,12 @@ export async function readModuleExportStanding(
     if (!grant) return { open: false, reason: 'MODULE_EXPORT_NOT_GRANTED' };
     const subscriptions = await readOrganizationSubscriptions(tenant.organizationId);
     const [term] = commercialTermsOf(subscriptions, new Date(), getBillingMode(), [moduleId]);
-    if (term && (term.access !== 'NONE' || term.exportOpen)) return { open: true, phase: term.phase };
+    if (term && term.access !== 'NONE') return { open: true, phase: term.phase };
+    if (term?.exportOpen) {
+        // The plans that covered it have all ended: the last of their windows is the module's.
+        const ends = subscriptions.flatMap((s) => (s.exportUntil && term.decidedBy.some((o) => o === s.offer) ? [s.exportUntil.getTime()] : []));
+        return { open: true, phase: term.phase, until: new Date(Math.max(...ends)) };
+    }
     return { open: false, reason: 'MODULE_EXPORT_WINDOW_CLOSED' };
 }
 
