@@ -344,12 +344,17 @@ describe('names, groups and units', () => {
 });
 
 describe('a summary is whole, or there is none', () => {
-    it('is not READY when it does not add up, and nothing of it stays', async () => {
+    const EXTRA = {
+        AuditDatasetItem: `INSERT INTO "AuditDatasetItem" ("tenantId", "datasetId", "itemCode", "rowCount", "quantity", "nameVariants", "groupVariants", "unitVariants") VALUES ($1, $2, 'EXTRA', 0, 0.000001, 0, 0, 0)`,
+        AuditDatasetItemMonth: `INSERT INTO "AuditDatasetItemMonth" ("tenantId", "datasetId", "itemCode", "monthOn", "rowCount", "quantity") VALUES ($1, $2, 'EXTRA', '2025-01-01', 0, 0.000001)`,
+        AuditDatasetGroupMonth: `INSERT INTO "AuditDatasetGroupMonth" ("tenantId", "datasetId", "productGroup", "monthOn", "rowCount") VALUES ($1, $2, 'EXTRA', '2025-01-01', 1)`,
+    };
+    it.each(Object.entries(EXTRA))('is not READY when %s does not add up, and nothing of it stays', async (_table, extra) => {
         const id = await sealed('STOCK_MOVEMENTS', ROLL_FORWARD);
         const real = AuditDatasetSummaryRepository.addItems.bind(AuditDatasetSummaryRepository);
         jest.spyOn(AuditDatasetSummaryRepository, 'addItems').mockImplementation(async (db, ctx, dataset, from) => {
             await real(db, ctx, dataset, from);
-            await db.$executeRaw`INSERT INTO "AuditDatasetItem" ("tenantId", "datasetId", "itemCode", "rowCount", "quantity", "nameVariants", "groupVariants", "unitVariants") VALUES (${A}, ${id}, 'EXTRA', 0, 0.000001, 0, 0, 0)`;
+            await db.$executeRawUnsafe(extra, A, id);
         });
         expect(await summarise(id)).toEqual({ status: 'FAILED', code: 'DOES_NOT_ADD_UP' });
         expect(await summaryRows(id)).toEqual([0, 0, 0]);
@@ -400,18 +405,19 @@ describe('a summary is whole, or there is none', () => {
     it('keeps none of a dataset deleted while it is added up', async () => {
         const id = await sealed('STOCK_MOVEMENTS', ROLL_FORWARD);
         const real = AuditDatasetSummaryRepository.sumUp.bind(AuditDatasetSummaryRepository);
-        let deleted = false;
+        let turnsAfter: unknown;
         jest.spyOn(AuditDatasetSummaryRepository, 'sumUp').mockImplementation(async (db, ctx, datasetId, table) => {
             const summed = await real(db, ctx, datasetId, table);
             // Everything is written and adds up; only the last update can tell.
             if (table === 'AuditDatasetGroupMonth') {
                 await deleteAuditDataset(ctxOf(A), id);
-                deleted = true;
+                turnsAfter = await prisma.$transaction((owner) => AuditDatasetRepository.countTurns(owner));
             }
             return summed;
         });
         expect(await summarise(id)).toEqual({ status: 'STOPPED' });
-        expect(deleted).toBe(true);
+        // It was still at work then, so no import would have started beside it.
+        expect(turnsAfter).toMatchObject({ working: 1 });
         expect(await summaryRows(id)).toEqual([0, 0, 0]);
         expect(await stored(id)).toMatchObject({ status: 'DELETED', summaryStatus: 'PENDING', leaseHolder: null });
     });
@@ -422,6 +428,8 @@ describe('a summary is whole, or there is none', () => {
         const stopped = jest.spyOn(AuditDatasetSummaryRepository, 'clearNext').mockRejectedValue(new Error('away'));
         expect(await deleteAuditDataset(ctxOf(A), id)).toEqual({ deleted: true, linesCleared: false });
         expect(await prisma.auditDatasetMovementRow.count({ where: { datasetId: id } })).toBe(0);
+        // Nor by anybody who only looked at the lines.
+        await prisma.$transaction((owner) => AuditDatasetRepository.markLinesCleared(owner, { tenantId: A }, { id, kind: 'STOCK_MOVEMENTS' }));
         expect((await stored(id)).rowsClearedAt).toBeNull();
         stopped.mockImplementation(real);
         expect(await sweepDatasets({ tenantId: A })).toMatchObject({ cleared: 1, notCleared: 0 });
