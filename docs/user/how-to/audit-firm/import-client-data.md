@@ -63,7 +63,7 @@ A large file takes up room long after its audit is over. Once the audit is compl
 1. Open the data and click **{{ui:auditDatasets.detail.removeRows}}**. The button is there once the summaries are ready.
 2. Read what goes and what stays, and confirm.
 
-The rows are deleted for good, and nobody can open one from here again. The totals, the summaries by item and by month, the fingerprint and the client's file stay. The page says who removed the rows and when.
+The rows are deleted for good, and nobody can open one from here again. The totals, the summaries by item and by month, the fingerprint and the client's file stay. The page says who removed the rows and when. If you open the audit again and need the rows, delete this data and import the client's file once more.
 
 ## If something goes wrong
 

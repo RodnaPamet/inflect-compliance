@@ -92,6 +92,9 @@ primary key and wrote no change log of their own. The summary uses no other inde
 - **The page asks every fifteen seconds**, not three, while a summary is made.
 - **Removing asks in a dialog**, for the reason deleting does. It also says that the
   audit is completed, so the file cannot be imported into it again.
+- **A reopened audit gets its lines back by deleting the data and importing the
+  file again.** While the dataset is there, the same data would be a second copy of
+  it, so the import is refused as before.
 - **A removal does not free the summaries.** They count towards no limit.
 
 ## What 6c takes from here
