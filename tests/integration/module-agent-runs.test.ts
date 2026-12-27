@@ -59,7 +59,7 @@ import {
 } from '@/app-layer/usecases/module-agent-run-results';
 import type { AgentProfileVersionInput } from '@/app-layer/schemas/agent-profile.schemas';
 import type { RequestContext } from '@/app-layer/types';
-import { MODULE_STOP_MESSAGE, OPERATOR_ABORT_MESSAGE } from '@/lib/agentic/drivers/run-settlement';
+import { haltRunAtGuard, MODULE_STOP_MESSAGE, OPERATOR_ABORT_MESSAGE } from '@/lib/agentic/drivers/run-settlement';
 import { runInTenantContext } from '@/lib/db-context';
 import { MODULE_AGENT_RUN_RETENTION_DAYS, MODULE_RUN_TEXT_MAX, type ModuleRunRequest, type ModuleRunResult } from '@/lib/modules/agent-run-types';
 import { hashForLookup } from '@/lib/security/encryption';
@@ -456,6 +456,23 @@ describe('where a run stands', () => {
         expect((await standing([four.req.id])).get(four.req.id)).toEqual({ runId: four.runId, state: 'ENDED' });
         expect((await standing([])).size).toBe(0);
     });
+
+    it('tells a run that the content guard stopped from one with a step to approve, also after it went on', async () => {
+        const { req, runId } = await started();
+        const ctx = olive();
+        expect(await haltRunAtGuard(ctx, runId, 'FLAGGED', ['inj.x'], 'tool_runner')).toBe('AWAITING_APPROVAL');
+        const { updatedAt: heldAt } = await prisma.workflowRun.findUniqueOrThrow({ where: { id: runId }, select: { updatedAt: true } });
+        expect((await standing([req.id])).get(req.id)).toEqual({ runId, state: 'HELD_BY_GUARD', heldAt });
+        // Somebody let it go on; the message stays on the run, and now a proposal waits.
+        await prisma.workflowRun.update({ where: { id: runId }, data: { status: 'RUNNING' } });
+        expect((await standing([req.id])).get(req.id)).toEqual({ runId, state: 'WORKING' });
+        const { id: proposalId } = await prisma.agentProposal.create({ data: { tenantId: A, agentId: agents.helper, runId, kind: 'RISK', payloadJson: '{"title":"x"}' } });
+        await prisma.workflowRunDeferral.create({
+            data: { tenantId: A, runId, stepSeq: 1, toolUseId: 'tu-1', toolCalled: 'propose_risks', proposalId, transcriptJson: '{}', transcriptHash: 'a'.repeat(64), model: 'm', elapsedMsAtPark: 1 },
+        });
+        await prisma.workflowRun.update({ where: { id: runId }, data: { status: 'AWAITING_APPROVAL' } });
+        expect((await standing([req.id])).get(req.id)).toEqual({ runId, state: 'WAITING_FOR_APPROVAL' });
+    });
 });
 
 describe('stopping', () => {
@@ -581,7 +598,8 @@ describe('how it ended', () => {
         ['STOPPED', 'ABORTED', OPERATOR_ABORT_MESSAGE],
         ['STOPPED', 'ABORTED', MODULE_STOP_MESSAGE],
         ['STOPPED', 'ABORTED', 'tool_runner_run_agent_killed: the agent was stopped.'],
-        ['FAILED', 'ABORTED', 'tool_runner_guard_blocked: the guard refused the input.'],
+        ['WITHHELD', 'ABORTED', 'tool_runner_run_guard_blocked: the content guard refused this run.'],
+        ['WITHHELD', 'ABORTED', 'managed_agents_run_guard_blocked: the content guard refused this run.'],
         ['FAILED', 'ABORTED', null],
         ['FAILED', 'FAILED', 'monthly_token_budget_exceeded: no budget left.'],
         ['FAILED', 'EMPTY_CATALOGUE', 'no tool is reachable.'],
