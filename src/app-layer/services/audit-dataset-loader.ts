@@ -372,7 +372,10 @@ class Sums {
         const { valueDerivedRows, valueMissingRows, costDerivedRows, costMissingRows } = this.counts;
         const found: DatasetWarning[] = [];
         if (valueDerivedRows + costDerivedRows > 0) found.push('AMOUNTS_WORKED_OUT');
-        if (valueMissingRows + costMissingRows > 0) found.push('VALUES_MISSING');
+        // A file with no column for it at all has no value to miss: the page says that the column is absent.
+        const { value, costValue } = DATASET_KIND_SPECS[this.kind];
+        const has = (term: typeof value) => term !== null && this.present.some(({ column }) => column === term.amount || column === term.price);
+        if ((has(value) && valueMissingRows > 0) || (has(costValue) && costMissingRows > 0)) found.push('VALUES_MISSING');
         if (this.signsDiffer > 0) found.push(`AMOUNT_SIGN_DIFFERS:${this.signsDiffer}`);
         if (currency === 'BGN' && this.lastOn !== null && this.lastOn >= LEV_ENDED_ON) found.push('LEV_AFTER_CHANGEOVER');
         for (const { column, numeric } of this.present) {
