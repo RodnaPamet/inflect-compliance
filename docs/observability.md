@@ -178,7 +178,8 @@ conventions for generative AI:
   name of a workspace, a person or an agent is on these spans.
   `tests/guards/flue-telemetry-carries-no-content.test.ts` pins the list, and
   that no other agent code opens a span. Do not use `traceOperation` for such
-  work: it records the error's message and stack.
+  work: it records an event with the frames of the error's stack, and takes any
+  attribute it is given.
 - **How it ended** is the span's status: OK; ERROR, with the error's class in
   `error.type` (`_OTHER` where there is no class); or no status, where the run
   was stopped, aborted or ran into a limit while the span was open.
@@ -196,11 +197,26 @@ conventions for generative AI:
 - **Flue** keeps its `flue.*` attributes on the same spans, and has three spans
   of its own around them (`flue.submission`, `flue.task`, `flue.coordinator`).
 
-What this does not cover: a span AROUND the work. The worker's `execute <job>`
-span (`job-trace.ts`), `traceUsecase` and `traceOperation` put a thrown error's
-message and stack on the span, as they do for every job and request. A provider
-that refuses a call does not end that way (the engine settles the run and throws
-nothing), but an error that escapes an engine does.
+A span AROUND the work, such as the worker's `execute <job>` (`job-trace.ts`), is
+like every other span: an error that escapes an engine leaves its class, its code
+and its frames there (next section).
+
+### What a span says of an error
+
+The error's class, its code and the frames of its stack, and never its message,
+which can hold what a person or a record said (`src/lib/observability/span-error.ts`):
+
+- `recordSpanError` is how our own code marks a span as failed. The status says the
+  code, or the class where there is no code, and the event holds the class and the
+  frames. A guard (`tests/unit/observability-guards.test.ts`) keeps every other call of
+  `recordException` out of `src/`.
+- `withoutErrorMessages` stands round the exporter for the spans of others. Next.js
+  opens spans of its own and writes the message and the whole stack of an error on
+  them; both are taken out before anything leaves the process, and a status that is
+  not a code or a class becomes the class or is left out.
+
+The message is in the log line of the same failure, where the redaction above
+applies. The request's or the job's id leads from the trace to it.
 
 ### Backend Compatibility
 
