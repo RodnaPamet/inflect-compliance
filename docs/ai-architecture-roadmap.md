@@ -905,6 +905,10 @@ absorbed into `postgres`'s existing limit, the parser in its nightly window):
 | Vectors (absorbed by `postgres`) and the parser (in its window) | 0 |
 | **Total** | **15,309** |
 
+**`worker` is 1,024 again since 2026-12-26** (owner decision): several jobs that
+hold a file did not fit 768 beside each other. That is 256 MiB more than the
+table above; the canonical file holds 17,280 MiB of the 31,232 its guard allows.
+
 **The reranker took D-CAP-1's smaller piece (2026-12-11).** `bge-reranker-base`
 measured 3,072 MiB and about 2.2 passages a second on one core, which would
 have taken the canonical file over the stricter line (11,904 + 3,072 = 14,976
