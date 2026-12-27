@@ -60,6 +60,7 @@ import {
     useWorkingCalendars,
 } from './settings-data';
 import { useUndoDelete } from './use-undo-delete';
+import { WhoMayChange } from './WhoMayChange';
 
 /** The IANA zones the browser knows, with the calendar's own first if the list lacks it. */
 function timeZoneOptions(current: string): ComboboxOption[] {
@@ -351,7 +352,7 @@ export function WorkingCalendarsSettings({ affordances, back }: { affordances: P
 
     return (
         <DashboardLayout header={{ title: tPage('title'), description: tPage('description'), back }} data-testid="pm-working-calendars-page">
-            {!canManage && <p className="text-sm text-content-muted">{tPage('readOnly')}</p>}
+            {!canManage && <WhoMayChange>{tPage('readOnly')}</WhoMayChange>}
             {error && <p role="alert">{refusalText(error, tPage('loadFailed'))}</p>}
             {data && (
                 <>
