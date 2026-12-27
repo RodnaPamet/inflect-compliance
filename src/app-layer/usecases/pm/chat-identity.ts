@@ -33,6 +33,8 @@ import { runInPmContext, runInPmReadContext } from '@/lib/pm/db-context';
 import { IdTokenRefusedError } from '@/lib/security/oidc-client';
 import { assertTenantHoldsModule } from '@/lib/server/module-grants.server';
 
+import { withPmRowsVisible } from './pm-rows-visible';
+
 const isUniqueViolation = (err: unknown): boolean => typeof err === 'object' && err !== null && (err as { code?: unknown }).code === 'P2002';
 
 /** The member's own page: each Slack workspace this workspace connected, and their link to it. */
@@ -145,7 +147,8 @@ export async function endChatLinks(userIds: readonly string[], onlyIn: string | 
     for (const tenantId of tenantIds) {
         const ctx = await buildTenantSystemJobContext({ tenantId, job: 'pm-chat-links-end' });
         ended += await runInPmContext(ctx, async (db) => {
-            const count = await ChatRepository.deleteIdentitiesOfUsers(db, ctx, userIds);
+            // Also where the module may only be read, or is gone: nobody's link outlives their signing out.
+            const count = await withPmRowsVisible(db, () => ChatRepository.deleteIdentitiesOfUsers(db, ctx, userIds));
             if (count > 0) {
                 await logEvent(db, ctx, {
                     action: 'CHAT_ACCOUNTS_ENDED',
