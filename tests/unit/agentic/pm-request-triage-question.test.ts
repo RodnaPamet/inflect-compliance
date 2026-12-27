@@ -1,8 +1,7 @@
 /**
  * The PM module's question about a request (Islestone module 7.2b): its text, its
  * evaluation set, and the check its answers are held to. The answers here are
- * written by hand; whether a model writes sound ones is what a record says, and
- * none is committed, so the question is closed everywhere.
+ * written by hand; whether a model writes sound ones is what the committed record says.
  */
 import * as fs from 'node:fs';
 import * as path from 'node:path';
@@ -36,11 +35,11 @@ describe('the text', () => {
         for (const part of SUGGESTION_PARTS) expect(text.instructions).toContain(`\`${part}\``);
     });
 
-    it('waits for a record, so the question is declared and closed everywhere', () => {
+    it('has a record of this very text that passes, so only the switch holds the question back', () => {
         expect(MODULE_QUESTIONS.PM).toContain(REQUEST_TRIAGE);
-        expect(checkSkillMountable(text)).toMatchObject({ ok: false, reason: 'NO_RECORD' });
-        expect(evaluatedQuestion(NAME)).toBeNull();
-        // And nothing else holds it back: a record of right answers opens it.
+        expect(checkSkillMountable(text)).toMatchObject({ ok: true });
+        expect(evaluatedQuestion(NAME)?.instructions).toBe(text.instructions);
+        // Without one it is closed, and a record of right answers opens it.
         const files = openRequestTriage();
         try {
             expect(evaluatedQuestion(NAME)?.instructions).toBe(text.instructions);
