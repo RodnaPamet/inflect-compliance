@@ -42,6 +42,16 @@ export interface ModuleProposalAction<Item = unknown, Stored extends Record<stri
     readonly action: string;
     /** The agent tool that proposes it, named for the module (`crm_propose_task`). */
     readonly toolName: string;
+    /**
+     * `false` while this release only READS such proposals: every screen, the
+     * decision and the write know the action, and nothing offers its tool to a
+     * model, in no catalogue, grant, template or engine. A proposal is written by
+     * whichever container answers and read by any, so a new action's readers
+     * ship one release before its writer; the release after takes this out and
+     * adds the tool's name to the leaf catalogue (`MCP_MODULE_PROPOSE_TOOL_NAMES`).
+     * Absent: offered.
+     */
+    readonly offered?: false;
     /** What the model is told the tool does, and the shape of an item. */
     readonly description: string;
     /** The record, as the tool's input and result name it ("CRM follow-up task"). */
@@ -68,6 +78,14 @@ export interface ModuleProposalAction<Item = unknown, Stored extends Record<stri
      * shows `agents.proposals.approvalNote.<MODULE>_<action>` above Approve.
      */
     readonly explainsApproval?: true;
+    /**
+     * Set where a flat list of fields is a poor way to read the proposal: the
+     * review hands the stored payload to the module's own drawing of it
+     * (`src/components/agentic/module-proposal-previews.tsx`). `reviewFields`
+     * still holds every text of it, since they stand in while the drawing loads
+     * or when it cannot, and are what the queue scans before it shows anything.
+     */
+    readonly drawsReview?: true;
     /** The module's READ scope an API key needs beside `mcp:propose`. */
     readonly resourceScope: { readonly resource: string; readonly action: 'read' };
     /** The human route the permission mirrors, for the audit trail. */

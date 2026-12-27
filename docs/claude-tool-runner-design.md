@@ -42,7 +42,8 @@ Inflect would host it in the worker, the same way it hosts Flue.
   refuses a `LOCAL_ONLY` run first (`TOOL_RUNNER_LOCAL_ONLY_UNSERVED`), then a
   missing key (`EXTERNAL_CREDENTIAL_NOT_CONFIGURED`), then a set
   `ANTHROPIC_CUSTOM_HEADERS` (`SDK_AMBIENT_HEADERS_SET`). It pins the host, the
-  log level, tracing at `metadata_only` and no webhook key. Each client it
+  log level, the SDK's own tracing (off since 6.6d; the engines open the spans,
+  `gen-ai-spans.ts`) and no webhook key. Each client it
   builds refuses, before `fetch`, any request that is not a Messages call or
   that asks for a server-held thread, a container, the MCP connector or a server
   tool. `toolRunnerModelFor` maps a profile tier to a model id

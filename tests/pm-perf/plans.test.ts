@@ -430,6 +430,16 @@ const RUNNERS: Record<string, Runner> = {
         const openReviewItemIds = [...new Set(spans.filter((sp) => sp.end === null).map((sp) => sp.workItemId))];
         return WorkItemTransitionRepository.waitSpans(db, c, await recordScope(db, c, { projectIds: [w.projectId] }), { start: window.from, asOf: window.asOf, itemLimit: 20_000, reviewItemIds, openReviewItemIds });
     },
+    // 7.4a: the Status page's longest offered period, over the project the seed's record is thickest in.
+    "status: a project's items in and out": (db, c) => WorkItemTransitionRepository.projectPlaceChanges(db, c, w.projectId, analyticsWindow(), 20_001),
+    "status: a project's moved due dates": async (db, c) => {
+        await WorkItemTransitionRepository.dueDatesRecorded(db, c, await visibleProjects(c, db), w.projectId, analyticsWindow());
+        return WorkItemTransitionRepository.dueDateMoves(db, c, w.projectId, analyticsWindow(), 20_001);
+    },
+    "status: a project's blocked items": async (db, c) => {
+        const rows = await WorkItemRelationRepository.blockedItems(db, c, w.projectId, 25);
+        return WorkItemRelationRepository.openBlockersOf(db, c, await visibleProjects(c, db), rows.map((r) => r.id), 3);
+    },
     // A23a: the forecast's own reads: the workspace's history, the largest project's items, and 64 weeks' record of a
     // project of an eighth of the items (Islestone's largest, which its budget is for, is a tenth at 10k).
     "forecast: the history's first recorded row, the workspace": async (db, c) => WorkItemTransitionRepository.firstRecordedAt(db, c, { visibility: await visibleProjects(c, db), projectIds: null, teamId: null }),
