@@ -6342,6 +6342,7 @@
         "REMOVED": "Removed"
       },
       "matrixNote": "Built-in roles only. A member with a custom role can do what that role grants instead.",
+      "moduleNote": "What a person may do in {module} comes from their role there, which is set on the <members>Members & Roles</members> page.",
       "byRole": {
         "pickerAria": "Role",
         "summary": "{role}: {granted} of {total} permissions",
@@ -26679,7 +26680,9 @@
       "retry": "Try again",
       "backHome": "Go to the dashboard",
       "readOnly": "{module} can be read but not changed for now: its plan or trial has run out or is on hold. Nothing is lost. The organization's owners find its plan under Modules and plans.",
-      "readOnlyGuest": "This can be read but not changed for now. Whoever invited you can tell you more."
+      "readOnlyGuest": "This can be read but not changed for now. Whoever invited you can tell you more.",
+      "closedTitle": "Closed for now",
+      "closed": "{module} can be read but not changed for now, and this page needs more than that. It opens again once the module is back in full use."
     },
     "crm": {
       "nav": {
