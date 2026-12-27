@@ -28,6 +28,7 @@ import { useTranslations } from 'next-intl';
 import { useMemo } from 'react';
 
 import { useToast, useToastWithUndo } from '@/components/ui/hooks';
+import { takeBackRemoval } from '@/components/ui/hooks/use-toast-with-undo';
 import { pmSend, refusalReasonOf } from '@/lib/pm/data/api-client';
 import { useTenantApiUrl } from '@/lib/tenant-context-provider';
 import { withCalendarDates } from '@/lib/pm/work-items/calendar';
@@ -36,6 +37,7 @@ import type { ItemDates, PushedItem } from '@/lib/pm/work-items/reschedule';
 import type { WorkItemDetailData } from '@/lib/pm/work-items/types';
 
 import { useRefusalText } from './use-field-sets';
+import { relationSubject } from './use-work-item-collab';
 import { toRow } from './use-work-item-mutations';
 import { inEveryView, useWorkItemCache } from './work-item-cache';
 
@@ -111,6 +113,8 @@ export function useTimelineWrites() {
 
             /** "WEB-1 blocks WEB-2": the relation route; a refusal (a cycle) is thrown for the caller to show. */
             async addDependency(fromId: string, toId: string): Promise<void> {
+                // Not yet removed on the server, which refuses to make it twice.
+                if (takeBackRemoval(relationSubject('BLOCKS', fromId, toId))) return;
                 await pmSend('POST', apiUrl(`/pm/work-items/${fromId}/relations`), { type: 'BLOCKS', toId });
                 cache.revalidateTimelines();
                 void cache.revalidatePath(`/pm/work-items/${fromId}/relations`);
@@ -121,6 +125,7 @@ export function useTimelineWrites() {
             removeDependency(edge: TimelineEdge, label: string): void {
                 triggerUndo({
                     message: tTimeline('dependencyRemoved', { label }),
+                    subject: relationSubject('BLOCKS', edge.fromId, edge.toId),
                     undoMessage: t('undo'),
                     removedFrom: [inEveryView(apiUrl('/pm/work-items'), { page: (page) => page, timeline: (data) => withoutEdge(data, edge.id), calendar: (data) => data })],
                     action: () => pmSend('DELETE', apiUrl(`/pm/work-items/${edge.fromId}/relations/${edge.id}`)),

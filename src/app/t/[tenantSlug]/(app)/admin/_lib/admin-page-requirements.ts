@@ -243,7 +243,7 @@ export function admitsAdminPage(
 }
 
 /** Whether the caller's own membership role is one the page is for, whatever they hold. */
-export function admitsRole({ membershipRole }: Pick<RequestContext, 'membershipRole'>, { roles }: AdminPageRequirement): boolean {
+function admitsRole({ membershipRole }: Pick<RequestContext, 'membershipRole'>, { roles }: AdminPageRequirement): boolean {
     if (membershipRole == null) return false;
     return roles ? roles.includes(membershipRole) : EDGE_ADMIN_ROLES.has(membershipRole);
 }

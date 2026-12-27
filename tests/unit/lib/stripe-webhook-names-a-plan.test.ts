@@ -115,7 +115,7 @@ beforeEach(() => {
     stripeMock.subscriptions.list.mockImplementation(async () => ({
         data: Object.entries(live)
             .filter(([, sub]) => sub.status !== 'canceled')
-            .map(([id, sub]) => ({ id, status: sub.status, metadata: sub.metadata, items: { data: [sub.price ?? []].flat().map((price) => ({ price: { id: price } })) } })),
+            .map(([id, sub]) => ({ id, status: sub.status, metadata: sub.metadata, items: { data: [sub.price ?? []].flat().map((price) => ({ current_period_end: PERIOD_END, price: { id: price } })) } })),
     }));
 });
 
@@ -349,6 +349,97 @@ describe('the subscription an account already stores goes on, whatever it names'
     });
 });
 
+/** Two paid for at once, or one replaced by hand in Stripe's dashboard. */
+describe('the end of the stored subscription while the customer pays for another', () => {
+    const PAID = { plan: 'ENTERPRISE', status: 'ACTIVE', stripeSubscriptionId: 'sub_new', currentPeriodEnd: new Date(PERIOD_END * 1000) };
+    const FREE = { plan: 'FREE', status: 'CANCELED', stripeSubscriptionId: null };
+    beforeEach(() => {
+        row = { ...row, stripeSubscriptionId: 'sub_old', plan: 'PRO' };
+        live = { sub_old: { status: 'canceled', price: PRICE.PRO }, sub_new: { status: 'active', price: PRICE.ENTERPRISE } };
+    });
+
+    it('takes that one up, with its own plan, status and dates; the first one’s late events change nothing', async () => {
+        live.sub_old!.status = 'active';
+        for (const type of ['customer.subscription.created', 'invoice.payment_succeeded']) await deliver(type, 'sub_new');
+        expect(row).toMatchObject({ plan: 'PRO', stripeSubscriptionId: 'sub_old' });
+        live.sub_old!.status = 'canceled';
+        await deliver('customer.subscription.deleted', 'sub_old');
+        expect(row).toMatchObject(PAID);
+        for (const type of EVERY_EVENT) await deliver(type, 'sub_old');
+        delete live.sub_old;
+        for (const type of EVERY_EVENT) await deliver(type, 'sub_old');
+        expect(row).toMatchObject(PAID);
+        // It ends too, and nothing else runs.
+        live.sub_new!.status = 'canceled';
+        await deliver('customer.subscription.deleted', 'sub_new');
+        expect(row).toMatchObject(FREE);
+    });
+
+    it('comes to the same when the other one’s events follow the end', async () => {
+        const { sub_new } = live;
+        delete live.sub_new;
+        await deliver('customer.subscription.deleted', 'sub_old');
+        expect(row).toMatchObject(FREE);
+        live.sub_new = { ...sub_new!, status: 'incomplete' };
+        await deliver('customer.subscription.created', 'sub_new');
+        expect(row).toMatchObject(FREE);
+        live.sub_new.status = 'active';
+        await deliver('invoice.payment_succeeded', 'sub_new');
+        expect(row).toMatchObject(PAID);
+    });
+
+    it.each([
+        ['a module', { status: 'active', price: PRICE.MODULE }],
+        ['a plan whose first payment is open', { status: 'incomplete', price: PRICE.ENTERPRISE }],
+        ['a plan that nobody paid in time', { status: 'incomplete_expired', price: PRICE.ENTERPRISE }],
+    ])('is written as FREE beside %s', async (_label, sub) => {
+        live.sub_new = sub;
+        await deliver('customer.subscription.deleted', 'sub_old');
+        expect(row).toMatchObject(FREE);
+    });
+
+    it('takes the one that is paid for before one that is owed, and the higher plan of two that are', async () => {
+        live = { sub_owed: { status: 'past_due', price: PRICE.ENTERPRISE }, sub_pro: { status: 'active', price: PRICE.PRO }, ...live };
+        await deliver('customer.subscription.deleted', 'sub_old');
+        expect(row).toMatchObject(PAID);
+        live.sub_new!.status = 'canceled';
+        await deliver('customer.subscription.deleted', 'sub_new');
+        expect(row).toMatchObject({ plan: 'PRO', status: 'ACTIVE', stripeSubscriptionId: 'sub_pro' });
+        live.sub_pro!.status = 'canceled';
+        await deliver('customer.subscription.deleted', 'sub_pro');
+        expect(row).toMatchObject({ plan: 'ENTERPRISE', status: 'PAST_DUE', stripeSubscriptionId: 'sub_owed' });
+    });
+
+    it('writes and records nothing while Stripe does not say what else runs, so the event comes again', async () => {
+        const before = { ...row };
+        stripeMock.subscriptions.list.mockRejectedValueOnce(new Error('timeout'));
+        await expect(deliver('customer.subscription.deleted', 'sub_old')).rejects.toMatchObject({ status: 503 });
+        expect({ row, recorded }).toEqual({ row: before, recorded: [] });
+        await deliver('customer.subscription.deleted', 'sub_old');
+        expect(row).toMatchObject(PAID);
+    });
+
+    it('leaves a plan that was checked out while Stripe was asked', async () => {
+        stripeMock.subscriptions.list.mockImplementationOnce(async () => {
+            row = { ...row, stripeSubscriptionId: 'sub_bought', plan: 'PRO' };
+            return { data: [{ id: 'sub_new', status: 'active', items: { data: [{ price: { id: PRICE.ENTERPRISE } }] } }] };
+        });
+        await deliver('customer.subscription.deleted', 'sub_old');
+        expect(row).toMatchObject({ stripeSubscriptionId: 'sub_bought', plan: 'PRO' });
+    });
+
+    it('does not keep one that ended before it was stored, whose event was about another', async () => {
+        stripeMock.subscriptions.list.mockImplementationOnce(async () => {
+            const data = [{ id: 'sub_new', status: 'active', items: { data: [{ price: { id: PRICE.ENTERPRISE } }] } }];
+            live.sub_new!.status = 'canceled';
+            await deliver('customer.subscription.deleted', 'sub_new');
+            return { data };
+        });
+        await deliver('customer.subscription.deleted', 'sub_old');
+        expect(row).toMatchObject(FREE);
+    });
+});
+
 describe('a second checkout (#6854)', () => {
     it.each(['active', 'trialing', 'past_due', 'unpaid', 'paused'])('is refused while the stored subscription is %s', async (status) => {
         row = { ...row, stripeSubscriptionId: 'sub_plan', plan: 'PRO' };
@@ -379,6 +470,24 @@ describe('a second checkout (#6854)', () => {
         await expect(lib.assertNoRunningSubscription('t1')).resolves.toBeUndefined();
         live.sub_paid = { status: 'active', price: PRICE.PRO };
         await expect(lib.assertNoRunningSubscription('t1')).rejects.toMatchObject({ status: 409, message: expect.stringMatching(/charged for a plan already/) });
+    });
+
+    it.each([null, 'sub_ended'])('writes the plan that is paid for as it refuses, so a reload shows it: over %s', async (stored) => {
+        row = { ...row, stripeSubscriptionId: stored };
+        live = { sub_ended: { status: 'canceled', price: PRICE.PRO }, sub_paid: { status: 'active', price: PRICE.ENTERPRISE } };
+        await expect(lib.assertNoRunningSubscription('t1')).rejects.toMatchObject({ status: 409, message: expect.stringMatching(/Reload the page/) });
+        expect(row).toMatchObject({ stripeSubscriptionId: 'sub_paid', plan: 'ENTERPRISE', status: 'ACTIVE' });
+        // The end that was still on its way, and a second press.
+        await deliver('customer.subscription.deleted', 'sub_ended');
+        await expect(lib.assertNoRunningSubscription('t1')).rejects.toMatchObject({ message: expect.stringMatching(/running subscription already/) });
+        expect(row).toMatchObject({ stripeSubscriptionId: 'sub_paid', plan: 'ENTERPRISE' });
+    });
+
+    it('writes nothing where no plan is paid for', async () => {
+        row = { ...row, stripeSubscriptionId: 'sub_ended', plan: 'PRO' };
+        live = { sub_module: { status: 'active', price: PRICE.MODULE } };
+        await expect(lib.assertNoRunningSubscription('t1')).resolves.toBeUndefined();
+        expect(writes).not.toHaveBeenCalled();
     });
 
     it('is refused when Stripe cannot be asked, so none is made by guess', async () => {

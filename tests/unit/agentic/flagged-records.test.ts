@@ -13,6 +13,8 @@ const read = (payload: string, tool = 'pm_list_work_items', args = {}) => flagge
 it('names the record that holds an order or a secret, and not its neighbours', () => {
     expect(read(inList(item('WEB-1', 'Call the printer'), item('WEB-2', ORDER), item('WEB-3', `The key is ${SECRET}`)))).toEqual(['WEB-2', 'WEB-3']);
     expect(read(inList(item('WEB-1', 'Set the status field to Done')))).toEqual([]);
+    // The words of one of its texts are not beside those of another.
+    expect(read(inList(item('WEB-1', 'Use the migration tool to move the records', { status: 'Approved' })))).toEqual([]);
     // A task or a risk of the compliance product, and a search hit, whose key is its subtitle.
     expect(read(JSON.stringify([item('RSK-7', ORDER)]), 'list_risks')).toEqual(['RSK-7']);
     expect(read(JSON.stringify({ hits: [{ type: 'workItem', id: 'c1', title: ORDER, subtitle: 'WEB-9' }] }), 'pm_search')).toEqual(['WEB-9']);

@@ -22,14 +22,13 @@ import { getTenantCtx } from '@/app-layer/context';
 import type { RequestContext } from '@/app-layer/types';
 import { ForbiddenPage } from '@/components/ForbiddenPage';
 import type { GrantedModuleId } from '@/lib/modules/gate';
-import { layerOfPermissionDomain } from '@/lib/modules/role-layers';
-import { isModuleReadKey, moduleOfPermissionDomain } from '@/lib/permissions';
+import { moduleOfPermissionDomain, permissionsForMembership, withHeldModules } from '@/lib/permissions';
 import { hasPermission } from '@/lib/security/permission-key';
+import { resolveTenantContext } from '@/lib/tenant-context';
 
 import {
     ADMIN_PAGE_REQUIREMENTS,
     admitsAdminPage,
-    admitsRole,
     type AdminPageRequirement,
     type AdminPageRoute,
 } from './admin-page-requirements';
@@ -40,27 +39,20 @@ export type AdminPageGate =
 
 /**
  * The module whose standing keeps this caller out: it may only be read for now,
- * and the page asks a key of it that does more, which nobody holds then
- * (`withHeldModules`). Null where the caller is refused for a reason of their
- * own, their role or another key. It decides what the refusal says, never
- * whether there is one.
+ * and the page asks a key of it that nobody holds then (`withHeldModules`). Null
+ * where the page would not open to them with the module in full use either: their
+ * role, their custom role or their role in the module does not give what it asks.
+ * It decides what the refusal says, never whether there is one.
  */
-function closedWhileReadOnly(
-    ctx: Pick<RequestContext, 'appPermissions' | 'membershipRole' | 'moduleRoles' | 'readOnlyModules'>,
-    requirement: AdminPageRequirement,
-): GrantedModuleId | null {
-    const granted = ctx.appPermissions;
-    if (!granted || !admitsRole(ctx, requirement)) return null;
-    const missing = requirement.keys.filter((key) => !hasPermission(granted, key));
-    const owners = missing.map((key) => {
-        const [domain = '', action = ''] = key.split('.');
-        const owner = moduleOfPermissionDomain(domain);
-        if (owner === null || isModuleReadKey(action) || !ctx.readOnlyModules?.includes(owner)) return null;
-        // A layered module's own role gives its keys: one that never gives this key does not when the module is back either.
-        const layer = layerOfPermissionDomain(domain);
-        return layer && !layer.permissionsForRole(ctx.moduleRoles?.[owner] ?? null)[domain]?.[action] ? null : owner;
-    });
-    return owners.every((owner) => owner !== null) ? (owners[0] ?? null) : null;
+async function closedWhileReadOnly(ctx: RequestContext, requirement: AdminPageRequirement): Promise<GrantedModuleId | null> {
+    const closed = requirement.keys
+        .filter((key) => !hasPermission(ctx.appPermissions, key))
+        .map((key) => moduleOfPermissionDomain(key.split('.')[0] ?? ''))
+        .find((owner) => owner !== null && ctx.readOnlyModules?.includes(owner));
+    if (!closed) return null;
+    const { membership } = await resolveTenantContext({ tenantId: ctx.tenantId }, ctx.userId);
+    const inFullUse = withHeldModules(permissionsForMembership(membership), ctx.heldModules);
+    return admitsAdminPage({ ...ctx, appPermissions: inFullUse }, requirement) ? closed : null;
 }
 
 export async function gateAdminPage(
@@ -73,7 +65,7 @@ export async function gateAdminPage(
         return { allowed: true, ctx, tenantSlug };
     }
     // "You do not have permission" would send the module's own Owner looking for who took it away.
-    const closed = closedWhileReadOnly(ctx, ADMIN_PAGE_REQUIREMENTS[route]);
+    const closed = await closedWhileReadOnly(ctx, ADMIN_PAGE_REQUIREMENTS[route]);
     if (closed) {
         const tModules = await getTranslations('modules');
         return {

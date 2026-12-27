@@ -389,11 +389,26 @@ an invoice event's type sets no status of its own (#5316).
   off, nobody can change a running plan by themselves.
   The same answer meets a workspace whose running plan the account does not
   store: Stripe is asked for the customer's subscriptions, so one that was just
-  paid, its event still on the way, or the older of two after the newer one ended,
-  counts. Two checkouts opened before either was paid can still both be
-  completed; the second takes the first one's place and logs one warning
-  ("took the place of another stored subscription") with both ids. Cancel the
-  replaced one in Stripe by hand.
+  paid, its event still on the way, counts. It is written to the account as the
+  checkout is refused, so the page shows the plan and "Manage billing" when it is
+  loaded again.
+* **Two running subscriptions of one customer.** They come about in two ways.
+  Two checkouts opened before either was paid can both be completed: the second
+  takes the first one's place in the account and logs one warning ("took the
+  place of another stored subscription") with both ids. Or somebody makes a new
+  one by hand in Stripe's dashboard before cancelling the old one: the account
+  keeps the old one, and the new one's events are "non-current".
+  Either way **the customer pays for both until somebody cancels one**, and
+  nothing here does. Cancel the one that is not wanted in Stripe by hand, and
+  refund what was paid for it.
+  Which of the two is cancelled does not matter to the account. When the stored
+  one ends, Stripe is asked for the customer's other subscriptions, and one that
+  runs (the five statuses above) and names a workspace's plan is taken up in place
+  of `FREE`, with its own plan, status and dates; one log line names both ("took
+  up another that its customer is charged for"). Of several, the one that is paid
+  for goes before one that is owed, then the higher plan, then the newest. A
+  subscription of something else, and one whose first payment is still open, are
+  not taken up; the latter is applied by the event of its payment.
 * **Only a workspace's plan is applied** (#6852). A subscription names one
   by the price of one of its items, `STRIPE_PRICE_ID_PRO` or
   `STRIPE_PRICE_ID_ENTERPRISE`, or, at any other price, in `metadata.plan`
@@ -424,7 +439,8 @@ an invoice event's type sets no status of its own (#5316).
 
 * A live status of `canceled` or `incomplete_expired`, or Stripe
   answering `resource_missing`, is written as a deletion: `status =
-  CANCELED`, `plan = FREE`, `stripeSubscriptionId = null`. The
+  CANCELED`, `plan = FREE`, `stripeSubscriptionId = null`, unless another plan
+  of the customer's runs, which is taken up instead (above). The
   exception is an account that does not store that subscription: the
   event changes nothing (one log line, the event recorded). One that
   stores none never subscribed or already had the deletion applied, and
@@ -435,10 +451,10 @@ an invoice event's type sets no status of its own (#5316).
 * Any other live status is written as it stands: the plan the
   subscription names (above), status mapped from Stripe's, period end and
   trial end from the subscription.
-* If the re-fetch fails for any other reason (network, rate limit,
-  Stripe outage), nothing is written and the event is not recorded in
-  `BillingEvent`. `/api/stripe/webhook` answers `503`, so Stripe
-  delivers the event again, and the retry re-fetches.
+* If the re-fetch, or the question what else runs, fails for any other reason
+  (network, rate limit, Stripe outage), nothing is written and the event is
+  not recorded in `BillingEvent`. `/api/stripe/webhook` answers `503`, so
+  Stripe delivers the event again, and the retry re-fetches.
 
 Signature verification and the `BillingEvent.stripeEventId` idempotency
 check run before any of this. `/api/stripe/webhook` answers:

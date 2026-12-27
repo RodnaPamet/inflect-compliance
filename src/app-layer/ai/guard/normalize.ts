@@ -27,6 +27,8 @@
  */
 import { revealHiddenText } from '@/lib/text/invisible-chars';
 
+import { markEdges, readEdges, withoutEdgeMarks, type Edges } from './own-texts';
+
 // The hidden characters are read by `src/lib/text/invisible-chars.ts`, which
 // also holds the narrower strip identity reconciliation uses. That path must
 // not have this one, nor `foldHomoglyphs` (which maps Cyrillic в->b, р->p and so
@@ -101,7 +103,7 @@ function decodeBase64Blobs(input: string): string {
         if (blob.replace(/={1,2}$/, '').length % 4 === 1) continue;
         try {
             const decoded = Buffer.from(blob, 'base64').toString('utf8');
-            if (looksPrintable(decoded)) appended.push(decoded);
+            if (looksPrintable(decoded)) appended.push(withoutEdgeMarks(decoded));
         } catch {
             // not valid base64 — ignore
         }
@@ -167,12 +169,7 @@ function decodeJsonEscapes(input: string): string {
     });
 }
 
-/**
- * Fold untrusted text into its canonical, deobfuscated form for pattern
- * matching. Deterministic + pure. Returns the folded string only — the raw
- * input is never persisted or logged by this module.
- */
-export function normalizeForScan(input: string): string {
+function fold(input: string): string {
     if (!input) return '';
     let out = input;
     // (0) DECODE JSON-STYLE ESCAPES FIRST (#3896).
@@ -246,4 +243,16 @@ export function normalizeForScan(input: string): string {
     // matched no rule.
     out = foldHomoglyphs(out.toLowerCase());
     return out;
+}
+
+/**
+ * Fold untrusted text into its canonical, deobfuscated form for pattern
+ * matching. Deterministic + pure. Returns the folded string only — the raw
+ * input is never persisted or logged by this module.
+ */
+export const normalizeForScan = (input: string): string => readEdges(fold(markEdges(input, []))).text;
+
+/** The same of texts that somebody put together, with their edges where the folding has moved them. */
+export function readForScan(input: string, edges: Edges = []): ReadonlyArray<ReturnType<typeof readEdges>> {
+    return [readEdges(fold(markEdges(input, edges)))];
 }

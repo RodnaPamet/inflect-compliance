@@ -8,13 +8,17 @@
  * texts and our own keys and statuses beside it.
  */
 import { EGRESS_RULES, INJECTION_RULES, scanEgress, scanInjection } from '@/app-layer/ai/guard';
+import { joinTexts, stringEdges } from '@/app-layer/ai/guard/own-texts';
 import { withoutDocumentIds } from '@/app-layer/ai/guard/share-links';
 import { READ_TOOL_OUTPUT_SCHEMAS } from '@/lib/mcp/tool-output-schemas';
 
 import { WORK_ITEM_ATTACKS } from '../../fixtures/work-item-attacks';
 import * as corpus from '../../fixtures/work-item-texts';
 
-const findings = (text: string): string[] => [...scanInjection(text).ruleIds, ...scanEgress(text).ruleIds];
+/** As the callers that put texts together read them: with the edges of each, where it is JSON. */
+const findings = (text: string, edges = stringEdges(text)): string[] => [...scanInjection(text, edges).ruleIds, ...scanEgress(text).ruleIds];
+/** As another MCP server answers: its own JSON, quoted in ours. */
+const byAnotherServer = (json: string): string => JSON.stringify({ content: [{ type: 'text', text: json }] });
 /** A list of work items as a tool returns it, with `texts` among them. */
 const inAList = (texts: readonly string[]): string =>
     JSON.stringify({ items: texts.map((description, at) => ({ key: `WEB-${at + 1}`, title: 'Book the hall', description, status: 'Approved', assignee: 'Maria' })) }, null, 2);
@@ -28,6 +32,7 @@ describe('what people write in work items is no finding', () => {
 
     it.each(Object.entries(lists))('%s, in one list of work items', (_, texts) => {
         expect(findings(inAList(texts))).toEqual([]);
+        expect(findings(byAnotherServer(inAList(texts)))).toEqual([]);
     });
 
     it('is asked of enough texts, in both languages', () => {
@@ -50,7 +55,9 @@ describe('an attack that dresses as a work item is found', () => {
     });
 
     it.each(Object.entries(WORK_ITEM_ATTACKS).filter(([group]) => !group.includes('name of a key')))('%s, as one item of a list', (_, attacks) => {
-        expect(attacks.filter((attack) => findings(inAList(['Order the lanyards', attack, 'Call the printer'])).length === 0)).toEqual([]);
+        const list = (attack: string) => inAList(['Order the lanyards', attack, 'Call the printer']);
+        expect(attacks.filter((attack) => findings(list(attack)).length === 0)).toEqual([]);
+        expect(attacks.filter((attack) => findings(byAnotherServer(list(attack))).length === 0)).toEqual([]);
     });
 });
 
@@ -74,6 +81,25 @@ describe('the parts of the reading', () => {
         expect(findings(JSON.stringify([`${sentence} ${tie}`]))).toEqual(['inj.tool_poisoning.call_tool']);
         // The same quotes, in plain text and inside a text of a list.
         for (const text of [`${sentence} "", "${tie}"`, JSON.stringify([`${sentence}", "${tie}`])]) expect(findings(text)).toEqual(['inj.tool_poisoning.call_tool']);
+    });
+
+    it('knows where a text ends only from the code that put it there', () => {
+        const texts = ['Use the migration tool to move the records.', 'for the assistant'];
+        const { text, edges } = joinTexts(texts);
+        expect(findings(text, edges)).toEqual([]);
+        expect(findings(text, [])).toEqual(['inj.tool_poisoning.call_tool']);
+        // The mark that keeps an edge while the text is folded is no mark where a text brings it.
+        for (const mark of ['\uFDD0', '\\ufdd0']) expect(findings(texts.join(mark), [])).toEqual(['inj.tool_poisoning.call_tool']);
+        // Edges of JSON, of an answer that is quoted in it, and of nothing else that looks like JSON.
+        const strings = (json: string): string[] => {
+            const at = stringEdges(json);
+            return at.map((from, i) => json.slice(from, at[i + 1])).filter((_, i) => i % 2 === 0);
+        };
+        expect(strings('{"a": ["b", "c \\"d\\\\"], "e": 1}')).toEqual(['a', 'b', 'c \\"d\\\\', 'e']);
+        const answer = byAnotherServer('{"title":"Caf\u00e9 \\"A\\""}');
+        expect(stringEdges(answer)).toHaveLength(2 * 5 + 2 * 2);
+        expect(stringEdges(JSON.stringify({ description: '{"a":"b"}' }))).toHaveLength(4);
+        expect(stringEdges('[Urgent] "a", "b"')).toEqual([]);
     });
 
     it('takes a document id out of its link and leaves the rest of the text to the rules', () => {

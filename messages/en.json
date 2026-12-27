@@ -19830,6 +19830,7 @@
         "assign": "Seat",
         "count": "Seats taken: {claimed} of {seats}. Held for invitations: {reserved}.",
         "countUnlimited": "Seats taken: {claimed}. The plan does not count them, so nobody needs one for now. Held for invitations: {reserved}.",
+        "countOnly": "Seats taken: {claimed}. Held for invitations: {reserved}.",
         "notHeldInFull": "Seats can be given while {module} is in full use.",
         "allTaken": "Every seat is taken. Release one, or add seats to the plan, first.",
         "empty": "No seats taken yet",
@@ -19843,6 +19844,7 @@
           "title": "Release a seat of {module}?",
           "body": "{holder} loses {module} at once and keeps the rest of the product. The seat can be given again.",
           "bodyUncounted": "{holder} keeps {module} for now, because the plan does not count seats. Once it counts them, {holder} needs a seat again.",
+          "bodyNotInFull": "{module} is not in full use now, so nothing changes for {holder} yet. When it is again, {holder} needs a seat if the plan counts them.",
           "bodyReserved": "The invitation no longer holds a seat of {module}. Whoever accepts it gets no seat until one is given.",
           "confirm": "Release seat"
         },
@@ -45461,7 +45463,8 @@
             "sync_off": "Calendar sync was turned off for this workspace before the connection finished.",
             "not_authorised": "Microsoft 365 is no longer authorised for this workspace.",
             "no_refresh_token": "The provider did not grant lasting access. Connect again and allow access.",
-            "refused": "The provider refused the connection. Try again."
+            "refused": "The provider refused the connection. Try again.",
+            "read_only": "The calendar was not connected: this module can be read but not changed for now."
           }
         },
         "settings": {
@@ -46778,7 +46781,8 @@
             "refused": "Slack could not confirm your sign-in. Try again.",
             "in_use": "That Slack account is linked to another member.",
             "already_linked": "You have already linked another Slack account in that Slack workspace. Unlink it first.",
-            "not_connected": "You signed in to a Slack workspace that is not connected to this workspace."
+            "not_connected": "You signed in to a Slack workspace that is not connected to this workspace.",
+            "read_only": "Your Slack account was not linked: this module can be read but not changed for now."
           }
         },
         "web": {

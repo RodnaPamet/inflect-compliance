@@ -37,7 +37,7 @@ const SRC = path.resolve(__dirname, '../../src');
 // ─── 0. A span's failure is recorded in one place ───
 
 describe('Observability Guard: an error reaches a span through one helper', () => {
-    it('records no exception anywhere else, so no message leaves in a trace (#6816)', () => {
+    it('records no exception anywhere else, so no message of ours reaches a span (#6816)', () => {
         const recording = findTsFiles(SRC).filter((file) => /\.recordException\(/.test(readFile(file)));
         expect(recording.map((file) => path.relative(SRC, file))).toEqual([path.join('lib', 'observability', 'span-error.ts')]);
     });

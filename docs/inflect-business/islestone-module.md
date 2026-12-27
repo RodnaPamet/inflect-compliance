@@ -2545,8 +2545,8 @@ Islestone's 2.8c, its decisions 149 and 159):
   (`/admin/pm/work-item-types/[typeId]/review-steps`, behind `pm_admin.view`):
   the steps every new item of the type starts with, in order, with whom each
   names, and "Review must finish before Done". Each write replaces the whole
-  set; a removal waits for the undo window. The writes are offered on
-  `manageWorkConfig`, asked on the server. The types list links to it and says
+  set; a removal waits for the undo window, and until then the page offers no
+  other write. The writes are offered on `manageWorkConfig`, asked on the server. The types list links to it and says
   which types hold Done; a type's fields page links to it too.
 - **The working calendars' sentences** now say that review steps count on them.
   The timeline says nothing of reviews, as in Islestone.
@@ -8139,6 +8139,7 @@ above, says what is left.
 | An email to a project's address | **Mended.** It was thrown away. Its receipt is recorded, and it is read the night after the plan is paid. The sender hears nothing until then, and the usual answer afterwards | `pm-intake-email` |
 | A comment by email | **Mended**, the same. It is posted within a quarter of an hour once the plan is paid | `pm-comment-email` |
 | Slack: commands, "Create work item", its form | **Mended.** It answered that Slack is not connected. It says that the module is read-only for now, and the form stays open with what was typed. A link pasted there gets no preview | `pm-chat-acts` |
+| Coming back from Google, Microsoft or Slack to finish connecting a calendar or linking an account | **Mended.** Those addresses are outside the module's path, so its door did not see them. Who began the day before was connected. Now the provider is asked nothing, nothing is stored, and the page says that the module can only be read for now | the walk; it names every route of the module outside its path |
 | Signing out everywhere | **Mended.** The person's Slack links end at once, as they do in a workspace in full use | `pm-chat` |
 | A page or a canvas | **Mended** (2026-12-27). No live document is handed out and no store writes over it. The screens said that the page can no longer be opened. They ask for none now (`moduleReadOnly` in `use-page-collaboration.ts`): a page is shown as it was last stored, a canvas as its text, with the drawing under Versions. One that was open stays in view and closes for writing. An item's "Here now" asks for no token either | the walk; `pm-page-body`, `pm-canvas-body`, `pm-here-now` |
 | Rules, webhooks out, reports that are sent, imports, calendars, bells, digests: every job of the module | None is queued for the workspace. One that was queued pauses, and the sweeps take the work up again | the walk; `module-job-admission` |
@@ -8162,7 +8163,8 @@ above, says what is left.
   (`ModuleReadOnlyNotice`; a guest is told neither the module's name nor the plan). Until 2026-12-27 the buttons were gone
   without a word, and the settings told an Owner that changing them needs the admin role. The lines that name a role are
   left out then (`WhoMayChange`), and a page that shows nothing without the key says that what is on it is kept. A
-  settings page whose key is off for that reason alone says "Closed for now" (`admin-page-gate.tsx`, for every module).
+  settings page whose key is off for that reason alone says "Closed for now" (`admin-page-gate.tsx`, for every module):
+  only to somebody whose role, custom role and role in the module open the page once the module is back in full use.
 
 As built (8.1c, how much AI the module used in a month, and a limit nobody has yet), 2026-12-27:
 
@@ -8174,7 +8176,10 @@ As built (8.1c, how much AI the module used in a month, and a limit nobody has y
   other columns.
 - **What counts.** A run that the module asked for, live ones with what they used so far, wholly in the UTC month it
   started in, as the budgets count it. A question to a model, also one whose answer could not be used, since it was paid
-  for. Drafted reports and suggestions for requests are the two questions there are.
+  for. The provider says what an answer came to at its end. One that was cut off before that (its time was over, the
+  connection broke, it was too long) counts what had come of it, thinking included, at two characters a token
+  (`ai/structured-call`), which errs upwards. A run's call that is cut off brings no part of its reply, so nothing can be
+  said of it. Drafted reports and suggestions for requests are the two questions there are.
 - **What does not.** The assistant: its turns are the workspace's, and which of them read this module nobody records. A
   run started on the agents' own pages or by a schedule, also one that then reads the module's work. An agent that works
   from outside spends its owner's tokens. Search by meaning and the hint of similar requests run on our own server and
@@ -9072,7 +9077,8 @@ As built (6.6d, the traces: a run's calls without its words):
 - **Whether a trace leaves at all** is the deployment's `OTEL_ENABLED`, off by default, as before.
 - **What still holds text:** the span AROUND a run. The worker's job span writes down the message and stack of an error that is
   thrown through it (`src/lib/observability/job-trace.ts`), as for every job. That is the Platform's to decide; it is not
-  changed here.
+  changed here. (It has been since: a trace keeps an error's class, code and frames and no message, see
+  [observability.md](../observability.md#what-a-span-says-of-an-error).)
 - **Held by** `tests/integration/pm-delegate-trace.test.ts` (a word in the item, a comment, the instructions, the hand-over, a
   tool's arguments and the answer, looked for in every span of the run), `tests/unit/agentic/gen-ai-spans.test.ts`, the four
   engines' own suites, and `tests/guards/flue-telemetry-carries-no-content.test.ts`, which pins the list by name and that no

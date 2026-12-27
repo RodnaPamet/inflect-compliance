@@ -118,8 +118,11 @@ async function isDeletedCustomer(stripeCustomerId: string): Promise<boolean> {
 
 // ─── Checkout Session ───
 
-/** Statuses in which a subscription is charged, or would be once its payment or its pause is settled. */
-const RUNNING_SUBSCRIPTION_STATUSES: ReadonlySet<string> = new Set(['active', 'trialing', 'past_due', 'unpaid', 'paused']);
+/**
+ * Statuses in which a subscription is charged, or would be once its payment or
+ * its pause is settled. The nearest to being paid for comes first.
+ */
+const RUNNING_SUBSCRIPTION_STATUSES: readonly string[] = ['active', 'trialing', 'past_due', 'unpaid', 'paused'];
 
 /**
  * Refuses a checkout for a workspace whose subscription still runs. Stripe
@@ -129,31 +132,67 @@ const RUNNING_SUBSCRIPTION_STATUSES: ReadonlySet<string> = new Set(['active', 't
  * Stripe is asked and not the stored status: an end whose event has not come
  * yet must not keep a workspace from buying again. One that never took its
  * first payment (`incomplete`) ends by itself and keeps nobody back.
+ *
+ * A running plan that the account does not store is written to it first: the
+ * billing page then shows the plan, and the button that changes or cancels it.
  */
 export async function assertNoRunningSubscription(tenantId: string): Promise<void> {
     const account = await prisma.billingAccount.findUnique({ where: { tenantId }, select: { stripeCustomerId: true, stripeSubscriptionId: true } });
     if (!account) return;
     const sub = account.stripeSubscriptionId ? await retrieveLiveSubscription(account.stripeSubscriptionId) : null;
-    if (sub !== null && RUNNING_SUBSCRIPTION_STATUSES.has(sub.status as string)) {
+    if (sub !== null && RUNNING_SUBSCRIPTION_STATUSES.includes(sub.status as string)) {
         throw conflict('This workspace has a running subscription already. Change its plan under "Manage billing"; a second one would be charged as well.');
     }
     // One the account does not store: just paid, its event still on its way, or
-    // the older of two, left over when the newer one ended.
-    if (!isManualCustomerId(account.stripeCustomerId) && (await runsAnotherPlan(account.stripeCustomerId))) {
-        throw conflict('This workspace is charged for a plan already, and this page does not show it yet. Reload it in a few minutes; a second one would be charged as well.');
-    }
+    // left over by a build that did not look for it when the stored one ended.
+    const other = isManualCustomerId(account.stripeCustomerId) ? null : await runningPlanOf(account.stripeCustomerId, account.stripeSubscriptionId);
+    if (other === null) return;
+    await takeUp(account.stripeCustomerId, account.stripeSubscriptionId, other);
+    throw conflict('This workspace is charged for a plan already, which this page did not show. Reload the page and change the plan under "Manage billing"; a second one would be charged as well.');
 }
 
-/** Whether Stripe holds a running subscription of the customer's that names a workspace plan. */
-async function runsAnotherPlan(stripeCustomerId: string): Promise<boolean> {
+/**
+ * What the account holds of a running subscription of this customer's that
+ * names a workspace plan, other than `butNot`, or `null` when there is none. Of
+ * several, the nearest to being paid for, then the higher plan, then the newest,
+ * which Stripe lists first.
+ */
+async function runningPlanOf(stripeCustomerId: string, butNot: string | null) {
+    let subs: Array<Record<string, unknown>>;
     try {
         // Every status but `canceled`, Stripe's default.
         const { data } = await getStripe().subscriptions.list({ customer: stripeCustomerId, limit: 100 });
-        return (data as unknown as Array<Record<string, unknown>>).some((s) => RUNNING_SUBSCRIPTION_STATUSES.has(s.status as string) && planNamedBy(s) !== null);
+        subs = data as unknown as Array<Record<string, unknown>>;
     } catch (err) {
-        if (isResourceMissing(err)) return false;
+        if (isResourceMissing(err)) return null;
         throw new SubscriptionRefetchError(`of ${stripeCustomerId}`, err);
     }
+    const running = subs.flatMap((sub) => {
+        const [id, plan] = [idOf(sub), planNamedBy(sub)];
+        const status = RUNNING_SUBSCRIPTION_STATUSES.indexOf(sub.status as string);
+        return id === null || id === butNot || plan === null || status === -1 ? [] : [{ status, plan: SOLD_PLANS.indexOf(plan), holds: heldOf(id, sub, plan) }];
+    });
+    return running.sort((a, b) => a.status - b.status || a.plan - b.plan)[0]?.holds ?? null;
+}
+
+/**
+ * Writes a running subscription of the customer's in place of the one that
+ * ended, while the account still stores that one; whether it did. Then it reads
+ * the new one once more: had it ended in between, its event was about a
+ * subscription that the account did not store yet, and no other would come.
+ */
+async function takeUp(stripeCustomerId: string, endedSubscriptionId: string | null, held: ReturnType<typeof heldOf>): Promise<boolean> {
+    const { count } = await prisma.billingAccount.updateMany({ where: { stripeCustomerId, stripeSubscriptionId: endedSubscriptionId }, data: held });
+    if (count === 0) return false;
+    logger.info('A workspace whose stored subscription does not run took up another that its customer is charged for', {
+        component: 'billing',
+        stripeCustomerId,
+        endedSubscriptionId,
+        stripeSubscriptionId: held.stripeSubscriptionId,
+        plan: held.plan,
+    });
+    await applyLiveSubscription(stripeCustomerId, held.stripeSubscriptionId, held.stripeSubscriptionId, 'STORED_SUBSCRIPTION_ONLY');
+    return true;
 }
 
 export async function createCheckoutSession(
@@ -350,8 +389,19 @@ async function retrieveLiveSubscription(
     }
 }
 
-/** What an account holds once its subscription has ended. */
+/** What an account holds once its subscription has ended and no other of a plan runs. */
 const SUBSCRIPTION_ENDED = { status: 'CANCELED', plan: 'FREE', stripeSubscriptionId: null } as const;
+
+/** What an account holds of a subscription that has not ended. `plan` null leaves the plan it has. */
+function heldOf(stripeSubscriptionId: string, sub: Record<string, unknown>, plan: SoldPlan | null) {
+    return {
+        stripeSubscriptionId,
+        ...(plan !== null && { plan }),
+        status: mapStripeStatus(sub.status as string),
+        currentPeriodEnd: getSubscriptionPeriodEnd(sub),
+        trialEndsAt: getSubscriptionTrialEnd(sub),
+    };
+}
 
 /** A live status that means the subscription has ended. */
 const ENDED_SUBSCRIPTION_STATUSES: ReadonlySet<string> = new Set(['canceled', 'incomplete_expired']);
@@ -389,6 +439,11 @@ type LiveApplyOutcome = 'APPLIED' | 'FIRST_PAYMENT_OPEN' | 'ENDED_AND_NOT_STORED
  * 2026-11-14). One that stores another has bought a plan since: a checkout that
  * Stripe delivers again after its subscription ended must not take that plan
  * away while it is being paid for (#6854).
+ *
+ * An end asks Stripe whether another plan of the customer's runs: of two paid
+ * for at once, or of one replaced by hand in the dashboard, the account stores
+ * one, and Stripe sends nothing more about the other before its next payment.
+ * That one is taken up in place of FREE.
  */
 async function applyLiveSubscription(
     customerId: string,
@@ -411,19 +466,13 @@ async function applyLiveSubscription(
     const plan = sub === null || (atAnotherPrice && storedSubscriptionId === subscriptionId) ? null : planNamedBy(sub);
     if (plan === null && storedSubscriptionId !== subscriptionId) return 'NAMES_NO_PLAN';
 
+    const other = ended ? await runningPlanOf(customerId, subscriptionId) : null;
+    if (other !== null) return (await takeUp(customerId, storedSubscriptionId, other)) ? 'APPLIED' : 'SUPERSEDED';
+
     // Entitlements read `BillingAccount.plan` and nothing else
     // (docs/billing.md), so this write is what moves a workspace back to FREE
     // when its subscription ends (#5082).
-    const data =
-        sub === null || ended
-            ? SUBSCRIPTION_ENDED
-            : {
-                  stripeSubscriptionId: subscriptionId,
-                  ...(plan !== null && { plan }),
-                  status: mapStripeStatus(sub.status as string),
-                  currentPeriodEnd: getSubscriptionPeriodEnd(sub),
-                  trialEndsAt: getSubscriptionTrialEnd(sub),
-              };
+    const data = sub === null || ended ? SUBSCRIPTION_ENDED : heldOf(subscriptionId, sub, plan);
 
     // A completed checkout of a plan sets a new, running subscription over
     // whatever is stored. Every other write lands only while the account still stores what

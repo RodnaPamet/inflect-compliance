@@ -39,9 +39,12 @@ export function mayOnlyReadPm(ctx: Pick<RequestContext, 'readOnlyModules'>): boo
 }
 
 /**
- * Refuse a write that a key to READ admits (an agent writing its own session),
- * while the module may only be read. Every other write asks a key that is off
- * then, or comes through a door that refuses it (`assertModuleAdmitsRequest`).
+ * Refuse a write that a key to READ admits, while the module may only be read: an
+ * agent writing its own session, or a person whom a provider sent back to finish
+ * what they began (their calendar, their Slack account). The door that refuses a
+ * write (`assertModuleAdmitsRequest`) stands before the module's own paths, and the
+ * addresses that providers return to are outside them. Every other write comes
+ * through that door or asks a key that is off then.
  */
 export function assertPmTakesWrites(ctx: Pick<RequestContext, 'readOnlyModules'>): void {
     if (mayOnlyReadPm(ctx)) throw forbidden('This module is read-only for this workspace.', { reason: MODULE_READ_ONLY });

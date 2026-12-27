@@ -12,8 +12,9 @@ jest.mock('@/lib/security/permission-middleware', () => ({
 }));
 
 const findUnique = jest.fn();
+const updateMany = jest.fn(async (_args: unknown) => ({ count: 1 }));
 jest.mock('@/lib/prisma', () => {
-    const db = { billingAccount: { findUnique: (...a: unknown[]) => findUnique(...a) } };
+    const db = { billingAccount: { findUnique: (...a: unknown[]) => findUnique(...a), updateMany: (args: unknown) => updateMany(args) } };
     return { __esModule: true, default: db, prisma: db };
 });
 
@@ -62,11 +63,14 @@ it('opens a checkout once Stripe says that it has ended, though its event has no
     expect(await checkout()).toEqual({ status: 200, body: { url: 'https://pay.example.test' } });
 });
 
-it('answers 409 and opens nothing when the customer pays for a plan that the account does not store yet', async () => {
+it('answers 409, opens nothing and stores the plan when the customer pays for one that the account does not store', async () => {
     findUnique.mockResolvedValue({ id: 'ba-1', tenantId: 't-1', stripeCustomerId: 'cus_1', stripeSubscriptionId: null });
-    stripe.subscriptions.list.mockResolvedValueOnce({ data: [{ id: 'sub_new', status: 'active', metadata: { plan: 'PRO' } }] });
+    const paid = { id: 'sub_new', status: 'active', metadata: { plan: 'PRO' } };
+    stripe.subscriptions.list.mockResolvedValueOnce({ data: [paid] });
+    stripe.subscriptions.retrieve.mockResolvedValue(paid);
     const { status, body } = await checkout();
     expect(status).toBe(409);
-    expect(body.error?.message).toMatch(/charged for a plan already/);
+    expect(body.error?.message).toMatch(/charged for a plan already.*Reload the page/);
+    expect(updateMany).toHaveBeenCalledWith({ where: { stripeCustomerId: 'cus_1', stripeSubscriptionId: null }, data: expect.objectContaining({ stripeSubscriptionId: 'sub_new', plan: 'PRO', status: 'ACTIVE' }) });
     expect(stripe.checkout.sessions.create).not.toHaveBeenCalled();
 });

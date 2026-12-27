@@ -13,6 +13,8 @@
  *     queued before pauses, whichever it is;
  *   - outside: a public form, its confirmation and a public link are not there, a page
  *     cannot be edited live, and a guest's invitation opens nothing and stays;
+ *   - the addresses a provider sends a person back to, which the module's own door does
+ *     not see: nothing is asked of the provider, nothing is stored, and the page says why;
  *   - and through all of it NO ROW OF THE MODULE CHANGES: every table of its schema is
  *     compared before and after.
  *
@@ -24,10 +26,14 @@ const mockSession = jest.fn();
 jest.mock('@/lib/auth', () => ({ __esModule: true, ...jest.requireActual('@/lib/auth'), getSessionOrThrow: (...a: unknown[]) => mockSession(...a) }));
 const mockSessionId = jest.fn(async (): Promise<string | null> => null);
 jest.mock('@/lib/security/session-tracker', () => ({ __esModule: true, ...jest.requireActual('@/lib/security/session-tracker'), currentSessionIdOf: () => mockSessionId(), boundSessionOf: async () => ({ userSessionId: await mockSessionId(), sessionVersion: 0 }) }));
+// Each claims a state's one use in Redis, which their own unit tests ask.
+jest.mock('@/lib/pm/calendar-sync/oauth-state', () => ({ __esModule: true, ...jest.requireActual('@/lib/pm/calendar-sync/oauth-state'), claimStateNonce: async () => true }));
+jest.mock('@/lib/pm/chat/oauth-state', () => ({ __esModule: true, ...jest.requireActual('@/lib/pm/chat/oauth-state'), claimChatStateNonce: async () => true }));
 const mockEnqueue = jest.fn(async (..._a: unknown[]) => ({ id: 'job' }));
 jest.mock('@/app-layer/jobs/queue', () => ({ ...jest.requireActual('@/app-layer/jobs/queue'), enqueue: (...a: unknown[]) => mockEnqueue(...a) }));
 
 import { createHash, randomUUID } from 'node:crypto';
+import { readdir } from 'node:fs/promises';
 import path from 'node:path';
 
 import type { PrismaClient } from '@prisma/client';
@@ -55,6 +61,8 @@ import { PM_AGENT_TOOLS, PM_PERSON_TOOLS } from '@/lib/modules/pm/agent-tools';
 import { pmGuestInviteHook } from '@/lib/modules/pm/guest-invites';
 import { PM_MANIFEST } from '@/lib/modules/pm/manifest';
 import { modulePageRefusalTarget } from '@/lib/modules/module-page';
+import { CONNECT_STATE_COOKIE, newStateNonce, sealCalendarState } from '@/lib/pm/calendar-sync/oauth-state';
+import { CHAT_CONNECT_STATE_COOKIE, CHAT_LINK_STATE_COOKIE, sealChatState } from '@/lib/pm/chat/oauth-state';
 import { solveProofOfWork } from '@/lib/pm/intake/pow';
 import { resolveTenantContext } from '@/lib/tenant-context';
 
@@ -73,6 +81,10 @@ jest.setTimeout(600_000);
 const REFUSED = { status: 403, reason: 'MODULE_READ_ONLY', message: 'This module is read-only for this workspace.' };
 type Handler = (req: NextRequest, args: { params: Promise<Record<string, string>> }) => Promise<Response>;
 const PARAM = /\[(\w+)\]/g;
+/** The module's routes outside its own path, where no door of the module's stands. A new one belongs in one of the two lists. */
+const RETURN_ADDRESSES = ['pm-calendar/callback', 'pm-chat/slack/callback', 'pm-chat/slack/identity-callback'];
+/** Asked by the test OUTSIDE below, or by the suites that the head of this file names. */
+const ASKED_OF_THEIR_USECASES = ['pm-chat/slack/commands', 'pm-chat/slack/events', 'pm-chat/slack/interactions', 'pm-chat/slack/options', 'pm-email/resend', 'pm-intake/confirm', 'pm-intake/forms/[publicId]', 'pm-share/[token]/pictures/[ref]'];
 const digest = async (s: string) => new Uint8Array(createHash('sha256').update(s).digest());
 
 describeFn('the module on the day after its plan lapsed', () => {
@@ -326,6 +338,46 @@ describeFn('the module on the day after its plan lapsed', () => {
         // An invitation of a guest opens nothing now, and is not spent.
         expect(await pmGuestInviteHook.opens(invitation as never)).toEqual([]);
         expect(await prisma.tenantInvite.findUniqueOrThrow({ where: { id: invitation.id } })).toMatchObject({ acceptedAt: null, revokedAt: null });
+    });
+
+    it('RETURN ADDRESSES: who began the day before and comes back now connects nothing, and is told why', async () => {
+        const api = path.join(process.cwd(), 'src/app/api');
+        const outside = (await readdir(api, { recursive: true })).filter((f) => /^pm-.*\/route\.ts$/.test(f)).map((f) => path.dirname(f)).sort();
+        expect(outside).toEqual([...RETURN_ADDRESSES, ...ASKED_OF_THEIR_USECASES].sort());
+
+        const set = { PM_CALENDAR_SYNC: '1', PM_SLACK: '1', PM_SLACK_APP_ID: 'A0', PM_SLACK_CLIENT_ID: '1.2', PM_SLACK_CLIENT_SECRET: 'x', PM_SLACK_SIGNING_SECRET: 'x' };
+        const before = Object.fromEntries(Object.keys(set).map((k) => [k, process.env[k]]));
+        const network = jest.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('a provider was asked'));
+        Object.assign(process.env, set);
+        try {
+            const mine = { nonce: newStateNonce(), tenantSlug: w.tenantId, userId: w.users.owner };
+            const cookies = [
+                `${CONNECT_STATE_COOKIE}=${sealCalendarState({ ...mine, provider: 'GOOGLE', verifier: 'v'.repeat(43) })}`,
+                `${CHAT_CONNECT_STATE_COOKIE}=${sealChatState({ ...mine, purpose: 'connect' })}`,
+                `${CHAT_LINK_STATE_COOKIE}=${sealChatState({ ...mine, purpose: 'link', oidcNonce: newStateNonce() })}`,
+            ];
+            const said: Record<string, string> = {};
+            for (const route of RETURN_ADDRESSES) {
+                signIn('owner');
+                const { GET } = (await import(path.join(api, route, 'route.ts'))) as { GET: Handler };
+                const res = await GET(new NextRequest(`http://localhost/api/${route}?state=${mine.nonce}&code=c`, { headers: { cookie: cookies.join('; ') } }), {} as never);
+                const to = new URL(res.headers.get('location')!);
+                said[route] = to.pathname.replace(w.tenantId, 'T') + to.search;
+            }
+            expect(said).toEqual({
+                'pm-calendar/callback': '/t/T/pm/inbox/notification-preferences?calendar=read_only',
+                // Connecting a whole Slack workspace asks a key that is off then.
+                'pm-chat/slack/callback': '/tenants?slack=failed',
+                'pm-chat/slack/identity-callback': '/t/T/pm/inbox/linked-accounts?slack=read_only',
+            });
+            expect(network).not.toHaveBeenCalled();
+        } finally {
+            network.mockRestore();
+            for (const [k, v] of Object.entries(before)) {
+                if (v === undefined) delete process.env[k];
+                else process.env[k] = v;
+            }
+        }
     });
 
     it('LIVE EDITING: a page is read, not edited, and no store writes over it', async () => {

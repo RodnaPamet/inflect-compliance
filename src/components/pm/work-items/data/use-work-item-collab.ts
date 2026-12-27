@@ -18,9 +18,9 @@ import { pmSend } from '@/lib/pm/data/api-client';
 import type { AttachmentData, WorkItemAttachmentsData } from '@/lib/pm/files/attachments';
 import type { WorkItemAncestry } from '@/lib/pm/goals/types';
 import type { ItemTextDocument } from '@/lib/pm/item-text';
-import type { RecipientListWatchersResult } from '@/lib/pm/recipient-lists/types';
+import type { RecipientListData, RecipientListWatchersResult } from '@/lib/pm/recipient-lists/types';
 import { useTenantApiUrl } from '@/lib/tenant-context-provider';
-import type { ActivityPage, CommentsPage, LinkRow, RelationsData, WatcherRow, WorkItemDetailData, WorkItemRelationType } from '@/lib/pm/work-items/types';
+import type { ActivityPage, CommentsPage, LinkRow, RelationRow, RelationsData, WatcherRow, WorkItemDetailData, WorkItemRelationType } from '@/lib/pm/work-items/types';
 
 import { useRefusalText } from './use-field-sets';
 import { useLiveWorkItems } from './use-live-work-items';
@@ -42,6 +42,10 @@ export const itemPaths = (id: string) => {
         importedChanges: `${base}/imported-changes`,
     };
 };
+
+/** A relation as the undo window names it, the same from either end; `RELATES` has no direction. */
+export const relationSubject = (type: WorkItemRelationType, fromId: string, toId: string) =>
+    `/pm/work-items/relations/${type}/${(type === 'RELATES' ? [fromId, toId].sort() : [fromId, toId]).join('/')}`;
 
 /** The detail read (the page and the sheet), read again when the item or a part of it changes (A28b). */
 export function useWorkItem(id: string | null) {
@@ -165,9 +169,10 @@ export function useWorkItemCollab(id: string) {
                 });
             },
             /** Copy a recipient list's people onto the watchers (A12g2); the server says who. */
-            async addRecipientList(listId: string) {
+            async addRecipientList(list: Pick<RecipientListData, 'id' | 'memberUserIds'>) {
+                for (const userId of list.memberUserIds) takeBackRemoval(`${paths.watchers}/${userId}`);
                 try {
-                    const { added, skipped } = await pmSend<RecipientListWatchersResult>('POST', apiUrl(`${paths.watchers}/recipient-list`), { listId });
+                    const { added, skipped } = await pmSend<RecipientListWatchersResult>('POST', apiUrl(`${paths.watchers}/recipient-list`), { listId: list.id });
                     toast.success(skipped > 0 ? t('watchersAddedSome', { count: added.length, skipped }) : t('watchersAdded', { count: added.length }));
                 } catch (err) {
                     fail(err);
@@ -208,7 +213,9 @@ export function useWorkItemCollab(id: string) {
                 );
             },
 
-            addRelation(type: WorkItemRelationType, toId: string) {
+            async addRelation(type: WorkItemRelationType, toId: string) {
+                // Not yet removed on the server, which refuses to make it twice.
+                if (takeBackRemoval(relationSubject(type, id, toId))) return true;
                 return optimistic<RelationsData>(paths.relations, (r) => r, () => pmSend('POST', apiUrl(paths.relations), { type, toId })).then((ok) => {
                     // A duplicate is moved to its team's cancelled state by the server.
                     if (ok && type === 'DUPLICATES') void cache.revalidateItem(id);
@@ -216,15 +223,18 @@ export function useWorkItemCollab(id: string) {
                 });
             },
             /** "This item is blocked by `blockerId`": written from the blocker, as "it blocks this item". */
-            addBlockedBy(blockerId: string) {
+            async addBlockedBy(blockerId: string) {
+                if (takeBackRemoval(relationSubject('BLOCKS', blockerId, id))) return true;
                 return optimistic<RelationsData>(paths.relations, (r) => r, () => pmSend('POST', apiUrl(itemPaths(blockerId).relations), { type: 'BLOCKS', toId: id }));
             },
-            removeRelation(relationId: string) {
+            removeRelation(relation: RelationRow, direction: 'outgoing' | 'incoming') {
                 removeWithUndo<RelationsData>(
                     paths.relations,
-                    (r) => ({ outgoing: r.outgoing.filter((x) => x.id !== relationId), incoming: r.incoming.filter((x) => x.id !== relationId) }),
+                    (r) => ({ outgoing: r.outgoing.filter((x) => x.id !== relation.id), incoming: r.incoming.filter((x) => x.id !== relation.id) }),
                     t('relationRemoved'),
-                    () => pmSend('DELETE', apiUrl(`${paths.relations}/${relationId}`)),
+                    () => pmSend('DELETE', apiUrl(`${paths.relations}/${relation.id}`)),
+                    undefined,
+                    direction === 'outgoing' ? relationSubject(relation.type, id, relation.item.id) : relationSubject(relation.type, relation.item.id, id),
                 );
             },
 
@@ -232,11 +242,20 @@ export function useWorkItemCollab(id: string) {
                 return optimistic<LinkRow[]>(paths.links, (l) => l, () => pmSend('POST', apiUrl(paths.links), { type: 'URL', location, ...(title ? { title } : {}) }));
             },
             /** Link a page the caller can read (A26c); its title is read each time, never stored. */
-            addPageLink(pageId: string) {
+            async addPageLink(pageId: string) {
+                // The server would answer with the link that waits to be removed.
+                if (takeBackRemoval(`${paths.links}/${pageId}`)) return true;
                 return optimistic<LinkRow[]>(paths.links, (l) => l, () => pmSend('POST', apiUrl(paths.links), { type: 'PAGE', location: pageId }));
             },
-            removeLink(linkId: string) {
-                removeWithUndo<LinkRow[]>(paths.links, (l) => l.filter((x) => x.id !== linkId), t('linkRemoved'), () => pmSend('DELETE', apiUrl(`${paths.links}/${linkId}`)));
+            removeLink(link: Pick<LinkRow, 'id' | 'location'>) {
+                removeWithUndo<LinkRow[]>(
+                    paths.links,
+                    (l) => l.filter((x) => x.id !== link.id),
+                    t('linkRemoved'),
+                    () => pmSend('DELETE', apiUrl(`${paths.links}/${link.id}`)),
+                    undefined,
+                    `${paths.links}/${link.location}`,
+                );
             },
         };
     }, [id, cache, apiUrl, toast, triggerUndo, t, refusalText]);

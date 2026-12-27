@@ -24,6 +24,7 @@ import { useTranslations } from 'next-intl';
 import { useMemo } from 'react';
 
 import { useToast, useToastWithUndo } from '@/components/ui/hooks';
+import { takeBackRemoval } from '@/components/ui/hooks/use-toast-with-undo';
 import { ApiClientError, pmSend, refusalReasonOf } from '@/lib/pm/data/api-client';
 import { useTenantApiUrl } from '@/lib/tenant-context-provider';
 import { waitingOnColumns } from '@/lib/pm/firms/firm';
@@ -235,6 +236,8 @@ export function useWorkItemMutations() {
              * then offers.
              */
             markAnswer(item: WorkItemRow, commentId: string, stateId: string | null) {
+                // Of whichever comment: a clearing sent after this write would clear it.
+                takeBackRemoval(url(`/${item.id}/answer`));
                 const state = stateId ? config.stateById.get(stateId) : undefined;
                 const fields: Partial<WorkItemRow> = { answerCommentId: commentId, ...(state ? { stateId: state.id, ...stateRowFields(state) } : {}) };
                 return write(item, fields, (version) =>
@@ -254,6 +257,7 @@ export function useWorkItemMutations() {
                 const cleared = (detail: WorkItemDetailData | undefined) => detail?.answerCommentId === item.answerCommentId;
                 triggerUndo({
                     message: t('answerCleared', { key: item.key }),
+                    subject: url(`/${item.id}/answer`),
                     undoMessage: t('undo'),
                     removedFrom: [{ key: url(`/${item.id}`), without: (detail: WorkItemDetailData) => (cleared(detail) ? { ...detail, answerCommentId: null, answer: null } : detail) }],
                     action: async () => {

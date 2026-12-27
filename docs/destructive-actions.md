@@ -72,6 +72,15 @@ named keys again; other reads that count it are the caller's to refresh.
   is that for a list and its filtered views, as a bulk delete needs it.
 - A read of your own with `useSWR` is wrapped in `useWithoutHeldRemovals`
   (`TraceabilityPanel.tsx`).
+- **A row that can be put back by hand** (a member picked again, a link made
+  again) gives the toast a `subject`, a name built from the same ids on both
+  sides, and whatever puts it back calls `takeBackRemoval(subject)` before it
+  sends: the toast goes, the row is shown and the removal is never sent.
+  Without it the server, which still has the row, answers the add with "already
+  there", the row stays hidden, and the removal then takes away what was just
+  put back. When the call answers `true` and the add says nothing new of the row,
+  there is nothing left to send. The same holds for a value that is set again
+  while its clearing waits (an item's answer, a project's initiative).
 
 A row that a component keeps in its own state has no read to leave it out
 of. Snapshot, remove and restore it there:
@@ -157,6 +166,7 @@ If no, use a confirmation modal instead.
 | `src/components/ui/hooks/__tests__/use-toast-with-undo.test.ts` | Hook hardening (rapid-fire, unmount, cancel races, sync-throw) |
 | `tests/rendered/use-toast-with-undo.test.tsx` | Hook baseline (delay default + custom, undo cancel, concurrent triggers) |
 | `tests/rendered/undo-toast-removed-rows.test.tsx` | A hidden row against a fresh read, Undo, a refusal and a page that is left |
+| `tests/rendered/pm-removal-taken-back.test.tsx`, `tests/rendered/removal-taken-back-on-pages.test.tsx` | What is put back by hand while its removal waits, for each writer that can do so |
 | `tests/rendered/undo-toast.test.tsx` | UI variant tests (countdown, ARIA, keyboard) |
 | `tests/rendered/traceability-panel-undo.test.tsx` | Representative integration test for a wired surface |
 | `tests/guards/epic-67-rollout-coverage.test.ts` | Structural ratchet — every wired site imports the hook + dispatches via the trigger |

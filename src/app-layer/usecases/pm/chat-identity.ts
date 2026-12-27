@@ -34,6 +34,7 @@ import { IdTokenRefusedError } from '@/lib/security/oidc-client';
 import { assertTenantHoldsModule } from '@/lib/server/module-grants.server';
 
 import { withPmRowsVisible } from './pm-rows-visible';
+import { mayOnlyReadPm } from './policy';
 
 const isUniqueViolation = (err: unknown): boolean => typeof err === 'object' && err !== null && (err as { code?: unknown }).code === 'P2002';
 
@@ -77,6 +78,8 @@ export async function startSlackLink(ctx: RequestContext, connectionId: string, 
 /** The sign-in callback's work, after the route checked the sealed state, its single use and its person. */
 export async function completeSlackLink(ctx: RequestContext, input: { code: string; oidcNonce: string; redirectUri: string }): Promise<ChatCallbackOutcome> {
     await assertTenantHoldsModule(ctx, 'PM');
+    // Slack returns outside the module's own path, whose door refuses a write then.
+    if (mayOnlyReadPm(ctx)) return 'read_only';
     await assertCanLinkChatAccount(ctx);
     let slack: { userId: string; teamId: string };
     try {

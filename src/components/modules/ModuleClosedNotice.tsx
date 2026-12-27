@@ -26,7 +26,9 @@ export function ModuleClosedNotice() {
         if (!sentHere) return;
         const url = new URL(window.location.href);
         url.searchParams.delete('notice');
-        window.history.replaceState(window.history.state, '', url);
+        // `null`, not the state that is there: the router carries that state's mark, passes over a call that has it,
+        // and writes the old address again at the next refresh.
+        window.history.replaceState(null, '', url);
     }, [sentHere]);
     if (!says) return null;
     return (

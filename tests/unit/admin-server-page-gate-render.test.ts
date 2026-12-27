@@ -44,11 +44,14 @@ jest.mock('@/auth', () => ({
     __esModule: true,
     auth: async () => ({ user: { id: currentCtx.userId } }),
 }));
+/** The membership a refusal is worded by, for a page of a module that may only be read. */
+let currentMembership: unknown;
 jest.mock('@/lib/tenant-context', () => ({
     __esModule: true,
     resolveTenantContext: async () => ({
         tenant: { id: currentCtx.tenantId, slug: 'acme', name: 'Acme' },
         role: currentCtx.role,
+        membership: currentMembership,
     }),
 }));
 
@@ -423,7 +426,7 @@ import PmTeamWorkingCalendarSettingsPage from '@/app/t/[tenantSlug]/(app)/admin/
 import { pmPermissionsForRole } from '@/lib/modules/pm/contract/roles';
 import ReconciliationPage from '@/app/t/[tenantSlug]/(app)/admin/integrations/[connectionId]/reconciliation/page';
 import { ReconciliationQueueClient } from '@/app/t/[tenantSlug]/(app)/admin/integrations/[connectionId]/reconciliation/ReconciliationQueueClient';
-import { getPermissionsForRole, withHeldModules } from '@/lib/permissions';
+import { getPermissionsForRole, permissionsForMembership, withHeldModules } from '@/lib/permissions';
 import AdminPage from '@/app/t/[tenantSlug]/(app)/admin/page';
 import AuditLogPage from '@/app/t/[tenantSlug]/(app)/admin/audit-log/page';
 import { AuditLogClient } from '@/app/t/[tenantSlug]/(app)/admin/audit-log/AuditLogClient';
@@ -826,6 +829,7 @@ describe("the PM module's settings — its own Admins' (Islestone module A4a, de
     test('/admin/pm/export, while the module may only be read: says that, to whoever the page is for, and to nobody else', async () => {
         const lapsed = (role: string, moduleRole: 'OWNER' | 'ADMIN' | 'MEMBER' | null) => {
             const ctx = withPmRole(role, moduleRole);
+            currentMembership = { role, customRole: null, moduleRoles: moduleRole ? [{ module: 'PM', role: moduleRole }] : [] };
             return { ...ctx, moduleRoles: { PM: moduleRole }, heldModules: ['PM'], readOnlyModules: ['PM'], appPermissions: withHeldModules(ctx.appPermissions, ['PM'], ['PM']) } as RequestContext;
         };
         const el = await renderAs('/admin/pm/export', lapsed('READER', 'OWNER'));
@@ -875,6 +879,35 @@ describe('CRM pipeline stages — the sales manager key (P04.2c)', () => {
         const el = await render('/admin/crm', role);
         expect(el.type).not.toBe(ForbiddenPage);
         expect(reads.listCrmPipelines).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe('the settings of CRM and ERP, while the module may only be read', () => {
+    /** An ADMIN of a workspace whose plan has lapsed, by the built-in role or by a custom role that leaves `without` out. */
+    const lapsed = (without?: { domain: 'crm' | 'erp_accounting' | 'admin'; key: string }) => {
+        const own = getPermissionsForRole('ADMIN') as unknown as Record<string, Record<string, boolean>>;
+        const permissionsJson = without ? { ...own, [without.domain]: { ...own[without.domain], [without.key]: false } } : null;
+        currentMembership = { role: 'ADMIN', customRole: permissionsJson && { baseRole: 'ADMIN', permissionsJson }, moduleRoles: [], restrictedAccess: [] };
+        const held = ['CRM', 'ERP'] as const;
+        const set = permissionsForMembership(currentMembership as Parameters<typeof permissionsForMembership>[0]);
+        return makeRequestContext('ADMIN', { tenantSlug: 'acme', membershipRole: 'ADMIN', heldModules: [...held], readOnlyModules: [...held], appPermissions: withHeldModules(set, held, held) });
+    };
+    const renderAs = (route: string, ctx: RequestContext) => {
+        currentCtx = ctx;
+        return (PAGES[route] as PageFn)({ params: Promise.resolve({ tenantSlug: 'acme' }), searchParams: Promise.resolve({}) });
+    };
+
+    test.each([
+        ['/admin/crm', 'CRM', { domain: 'crm', key: 'team_manage' }],
+        ['/admin/crm/accounting', 'CRM', { domain: 'crm', key: 'finance_review' }],
+        ['/admin/erp', 'ERP', { domain: 'erp_accounting', key: 'accounting_approve' }],
+    ] as const)('%s: says that %s opens again only to somebody whose role opens the page then', async (route, name, withheld) => {
+        const el = await renderAs(route, lapsed());
+        expect(el.props).toEqual({ title: 'Closed for now', message: `${name} can be read but not changed for now, and this page needs more than that. It opens again once the module is back in full use.` });
+        // Their custom role withholds what the page asks: it stays closed to them with a plan too.
+        expectAdminForbidden(await renderAs(route, lapsed(withheld)));
+        expectAdminForbidden(await renderAs(route, lapsed({ domain: 'admin', key: 'view' })));
+        expect(readsStarted()).toEqual([]);
     });
 });
 

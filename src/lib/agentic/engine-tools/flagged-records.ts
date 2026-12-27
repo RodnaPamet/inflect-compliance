@@ -14,6 +14,7 @@
  * Engine-neutral, like everything in this folder.
  */
 import { scanEgress, scanInjection } from '@/app-layer/ai/guard';
+import { stringEdges } from '@/app-layer/ai/guard/own-texts';
 import { isKnownMcpTool, moduleOfMcpTool } from '@/lib/mcp/tool-catalogue';
 
 /** Every key this product gives a record: a task's, a risk's, a work item's. */
@@ -38,7 +39,7 @@ function sortByRecord(value: unknown, record: string | null, into: Map<string, s
 
 const isFlagged = (texts: readonly string[]): boolean => {
     const read = JSON.stringify(texts);
-    return scanInjection(read).verdict !== 'clean' || scanEgress(read).verdict !== 'clean';
+    return scanInjection(read, stringEdges(read)).verdict !== 'clean' || scanEgress(read).verdict !== 'clean';
 };
 
 function atFault(args: Readonly<Record<string, unknown>>, data: unknown): readonly string[] {

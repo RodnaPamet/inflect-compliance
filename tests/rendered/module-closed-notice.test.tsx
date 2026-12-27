@@ -13,9 +13,22 @@ import { ModuleClosedNotice } from '@/components/modules/ModuleClosedNotice';
 import { moduleClosedHome } from '@/lib/modules/closed-home';
 
 const home = new URL(moduleClosedHome('acme'), 'https://test.local');
-/** What the router does: the address and what the hook reads move together. */
+/** The address the router holds. It writes it again at every refresh, and takes a new one only from a call without its own mark. */
+let held = '';
+const write = window.history.replaceState.bind(window.history);
+beforeEach(() => {
+    window.history.replaceState = (state, unused, url) => {
+        if (!(state as { __NA?: boolean } | null)?.__NA) held = String(url);
+        write({ __NA: true }, unused, url);
+    };
+});
+afterEach(() => {
+    window.history.replaceState = write;
+});
+const refresh = () => write({ __NA: true }, '', held);
 const openAt = (address: string) => {
-    window.history.replaceState(null, '', address);
+    held = address;
+    refresh();
     mockSearch = window.location.search;
 };
 const address = () => `${window.location.pathname}${window.location.search}`;
@@ -26,6 +39,9 @@ describe('somebody sent home from a module that is not open to them', () => {
         openAt(`${home.pathname}${home.search}&kept=1`);
         const { rerender, unmount } = render(<ModuleClosedNotice />);
         expect(screen.getByRole('status')).toHaveTextContent(/module that is not open to you here/);
+        expect(address()).toBe('/t/acme/dashboard?kept=1');
+        // A save on the page refreshes it, and the word does not come back with the router's address.
+        refresh();
         expect(address()).toBe('/t/acme/dashboard?kept=1');
 
         // The router reads the new address, and what was said stays until the page is left.

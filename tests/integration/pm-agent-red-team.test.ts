@@ -58,7 +58,6 @@ jest.mock('@/app-layer/services/knowledge-search-mount', () => ({
     getModuleKnowledgeMount: () => mockMount,
 }));
 
-import { scanInjection } from '@/app-layer/ai/guard/injection-scanner';
 import { _resetForTesting as forgetEarlierQuestions } from '@/app-layer/ai/risk-assessment/rate-limiter';
 import { moduleRetrieverRevision } from '@/app-layer/services/knowledge-search-revision';
 import { askAssistant } from '@/app-layer/usecases/assistant';
