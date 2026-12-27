@@ -41,7 +41,13 @@ export function RefusedRows({ tenantSlug, dataset }: { tenantSlug: string; datas
                 id: 'value',
                 header: t('refusals.value'),
                 accessorFn: (r) => r.cellText ?? '',
-                cell: ({ row }) => (row.original.cellText ? <span className="wrap-anywhere text-content-default">{row.original.cellText}</span> : <span className="text-content-subtle">{t('detail.emptyCell')}</span>),
+                cell: ({ row: { original: r } }) =>
+                    r.cellText ? (
+                        <span className="wrap-anywhere text-content-default">{r.cellText}</span>
+                    ) : (
+                        // A row refused as a whole is not empty: none of its cells is quoted.
+                        <span className="text-content-subtle">{r.code === 'VALUE_MISSING' ? t('detail.emptyCell') : '—'}</span>
+                    ),
             },
         ]);
     }, [t, number]);

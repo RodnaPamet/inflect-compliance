@@ -4,13 +4,13 @@
 import { Combobox, type ComboboxOption } from '@/components/ui/combobox';
 import { FormField } from '@/components/ui/form-field';
 import { FormSection } from '@/components/ui/form-section';
+import { InlineNotice } from '@/components/ui/inline-notice';
 import { TextLink } from '@/components/ui/text-link';
 import type { DatasetPreview } from '@/app-layer/usecases/audit-dataset-import';
 import { formatBytes } from '@/lib/format-bytes';
 import { CSV_DELIMITERS, CSV_ENCODINGS } from '@/lib/tabular/csv-text';
 
-import { WHOLE_CHOICE } from '../../requests/_components/request-types';
-import { useDatasetWords } from '../_components/dataset-ui';
+import { chooseHref, useDatasetWords, wholeChoice } from '../_components/dataset-ui';
 
 /** How the file is looked at. Each choice opens it again. */
 export interface Look {
@@ -25,7 +25,7 @@ const HEADER_CELLS_SHOWN = 6;
 
 export function FileSection({ tenantSlug, preview, onLook }: { tenantSlug: string; preview: DatasetPreview; onLook: (look: Look) => void }) {
     const { t, locale, number } = useDatasetWords();
-    const { csv, sheets, headers, headerLine, top, file, request } = preview;
+    const { csv, sheets, headers, headerLine, top, file, request, audit } = preview;
     const pick = (options: ComboboxOption[], value: string | null) => options.find((option) => option.value === value) ?? null;
 
     const sheetOptions = sheets.map(({ name, hidden }) => ({ value: name, label: hidden ? t('new.sheetHidden', { name }) : name }));
@@ -37,15 +37,24 @@ export function FileSection({ tenantSlug, preview, onLook }: { tenantSlug: strin
         return { value: String(line), label: t('new.headerRow', { line: number(line), cells: filled.length > HEADER_CELLS_SHOWN ? `${shown}…` : shown }) };
     });
 
+    const label = (options: { value: string; label: string }[], value: string | null) => options.find((option) => option.value === value)?.label;
+    const visible = sheets.filter(({ hidden }) => !hidden);
+    const alike = sheets.filter(({ sameHeaders }) => sameHeaders).map(({ name }) => name);
+
     return (
         <FormSection title={t('new.fileSection')} data-testid="client-data-file-section">
             <p className="text-sm text-content-muted wrap-anywhere">
                 {t('new.from', { size: formatBytes(file.bytes, locale), number: request.number })}{' '}
                 <TextLink href={`/t/${tenantSlug}/audits/requests/${encodeURIComponent(request.id)}`}>{request.title}</TextLink>
             </p>
+            <p className="text-sm">
+                <TextLink href={chooseHref(tenantSlug, audit.id)} id="client-data-another">
+                    {t('new.another')}
+                </TextLink>
+            </p>
             <div className="grid grid-cols-1 gap-default md:grid-cols-2">
                 {sheets.length > 1 && (
-                    <FormField label={t('new.sheet')}>
+                    <FormField label={t('new.sheet')} description={visible.length > 1 ? t('new.sheetOnly') : undefined}>
                         <Combobox
                             id="client-data-sheet"
                             options={sheetOptions}
@@ -54,7 +63,7 @@ export function FileSection({ tenantSlug, preview, onLook }: { tenantSlug: strin
                             hideSearch={sheets.length <= 8}
                             matchTriggerWidth
                             forceDropdown
-                            {...WHOLE_CHOICE}
+                            {...wholeChoice(t('new.sheet'), label(sheetOptions, preview.sheet))}
                             caret
                         />
                     </FormField>
@@ -71,7 +80,7 @@ export function FileSection({ tenantSlug, preview, onLook }: { tenantSlug: strin
                                 hideSearch
                                 matchTriggerWidth
                                 forceDropdown
-                                {...WHOLE_CHOICE}
+                                {...wholeChoice(t('new.encoding'), label(encodingOptions, csv.encoding))}
                                 caret
                             />
                         </FormField>
@@ -84,13 +93,18 @@ export function FileSection({ tenantSlug, preview, onLook }: { tenantSlug: strin
                                 hideSearch
                                 matchTriggerWidth
                                 forceDropdown
-                                {...WHOLE_CHOICE}
+                                {...wholeChoice(t('new.delimiter'), label(delimiterOptions, csv.delimiter))}
                                 caret
                             />
                         </FormField>
                     </>
                 )}
             </div>
+            {alike.length > 0 && (
+                <InlineNotice variant="warning" id="client-data-other-sheets">
+                    {t('new.sheetsAlike', { count: alike.length, names: alike.join(', ') })}
+                </InlineNotice>
+            )}
             <FormField label={t('new.header')} description={t('new.headerHint')}>
                 <Combobox
                     id="client-data-header"
@@ -100,7 +114,7 @@ export function FileSection({ tenantSlug, preview, onLook }: { tenantSlug: strin
                     hideSearch
                     matchTriggerWidth
                     forceDropdown
-                    {...WHOLE_CHOICE}
+                    {...wholeChoice(t('new.header'), label(headerOptions, String(headerLine)))}
                     caret
                 />
             </FormField>

@@ -46,12 +46,21 @@ export interface DatasetReading {
     /** The first and last line that hold data, where the auditor said so; what lies outside is counted and left out. */
     firstDataLine: number | null;
     lastDataLine: number | null;
-    /** Null: only a number that can be read one way is read. */
-    decimalStyle: DecimalStyle | null;
+    /**
+     * How a column writes its decimals, where that is known: one column says nothing
+     * of another. In a column that is not here only a number that can be read one way is read.
+     */
+    decimalStyles: Partial<Record<MappedField, DecimalStyle>>;
     /** Null where no day is mapped, or a workbook's days are days. */
     dayFormat: DayFormat | null;
+    /** The auditor compared the days of a column that may have day and month swapped. */
+    daysConfirmed: boolean;
     /** Movements only. */
     flow: FlowReading | null;
+    /** Sales: whether the amounts of a return, whose quantity has a minus, have one too. */
+    returnAmounts: 'SIGNED' | 'POSITIVE';
+    /** A line that begins with `Общо` is an item, as in `Total Quartz`. */
+    totalsAreItems: boolean;
     leaveOutOtherPeriods: boolean;
 }
 
@@ -94,6 +103,28 @@ export function presentColumnsOf(kind: DatasetKind, mapping: DatasetMapping): Da
         return mapping[column] !== undefined;
     });
 }
+
+/** What a field's cells are read as. */
+export function fieldTypeOf(field: MappedField): ReturnType<typeof columnTypeOf> {
+    return field === 'quantityIn' || field === 'quantityOut' ? 'numeric' : field === 'currency' ? 'text' : columnTypeOf(field);
+}
+
+/** The mapped fields whose cells are read as this, in the file's order. */
+export function mappedOf(mapping: DatasetMapping, type: ReturnType<typeof columnTypeOf>): MappedField[] {
+    return (Object.keys(mapping) as MappedField[]).filter((field) => fieldTypeOf(field) === type);
+}
+
+const TOTAL_WORDS = /^(?:общо|всичко|общ сбор|итого|(?:междинна |обща |крайна )?сума|sub-?total|grand total)(?![\p{L}\p{N}-])/iu;
+/** `Total` is a brand too, so in a name it needs more than the word. */
+const TOTAL_IN_NAME = /^total(?:\s*(?:$|[:.=])|\s+(?:for|of|за)(?![\p{L}\p{N}]))/iu;
+
+/** Whether a code or a name reads as the label of a totals row. */
+export function looksLikeATotal(text: string, field: 'itemCode' | 'itemName'): boolean {
+    return TOTAL_WORDS.test(text) || (field === 'itemCode' ? /^total(?![\p{L}\p{N}-])/iu : TOTAL_IN_NAME).test(text);
+}
+
+/** Whether lines are added up, so that one more that is their sum would double them. */
+export const addsUp = (kind: DatasetKind) => DATASET_KIND_SPECS[kind].value !== null;
 
 export function hasMoney(columns: readonly string[]): boolean {
     return MONEY.some((column) => columns.includes(column));

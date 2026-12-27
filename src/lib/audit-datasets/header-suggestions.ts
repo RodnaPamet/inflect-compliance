@@ -125,16 +125,31 @@ export function fillIn(first: DatasetMapping, then: DatasetMapping): DatasetMapp
 
 const MONEY_FIELDS: readonly MappedField[] = ['unitPrice', 'amount', 'unitCost', 'costAmount'];
 
+/** What was sold is with or without VAT; what it cost is always without. */
+const VAT_FIELDS: readonly MappedField[] = ['unitPrice', 'amount'];
+
+type VatBasis = 'EXCLUDED' | 'INCLUDED';
+/** `ALL` and `TRY` are currencies too, so a code in small letters counts only where it is no word. */
+const currenciesIn = (header: string) =>
+    header.split(/[^\p{L}€$£]+/u).flatMap((word) => (/^[a-z]{3}$/i.test(word) && word !== word.toUpperCase() && !/^(?:eur|bgn|usd|gbp|ron|chf)$/i.test(word) ? [] : (currencyWritten(word) ?? [])));
+function vatIn(header: string): VatBasis | null {
+    const words = ` ${header.toLowerCase().replace(/[^\p{L}]+/gu, ' ')} `;
+    if (/ (?:без ддс|excl(?:uding)? vat|net|without vat|ex vat) /.test(words)) return 'EXCLUDED';
+    return / (?:с ддс|вкл(?:ючен[оа]?)? ддс|incl(?:uding)? vat|gross|with vat) /.test(words) ? 'INCLUDED' : null;
+}
+
 /** The currency and the VAT basis the money headers name, where they all name one. */
-export function moneyHints(mapping: DatasetMapping): { currency: string | null; vatBasis: 'EXCLUDED' | 'INCLUDED' | null } {
-    const headers = MONEY_FIELDS.flatMap((field) => (mapping[field] ? [mapping[field]!.header.toLowerCase()] : []));
+export function moneyHints(mapping: DatasetMapping): { currency: string | null; vatBasis: VatBasis | null } {
+    const headersOf = (fields: readonly MappedField[]) => fields.flatMap((field) => mapping[field]?.header ?? []);
     const only = <T>(found: T[]): T | null => (new Set(found).size === 1 ? found[0]! : null);
-    const currencies = headers.flatMap((header) => header.split(/[^\p{L}€$£]+/u).flatMap((word) => currencyWritten(word) ?? []));
-    // What it cost is always without VAT, so only the prices and the amounts say.
-    const bases = [mapping.unitPrice, mapping.amount].flatMap((column) => {
-        const words = ` ${column?.header.toLowerCase().replace(/[^\p{L}]+/gu, ' ') ?? ''} `;
-        if (/ (?:без ддс|excl(?:uding)? vat|net|without vat|ex vat) /.test(words)) return ['EXCLUDED' as const];
-        return / (?:с ддс|вкл(?:ючен[оа]?)? ддс|incl(?:uding)? vat|gross|with vat) /.test(words) ? ['INCLUDED' as const] : [];
-    });
-    return { currency: only(currencies), vatBasis: only(bases) };
+    return { currency: only(headersOf(MONEY_FIELDS).flatMap(currenciesIn)), vatBasis: only(headersOf(VAT_FIELDS).flatMap((header) => vatIn(header) ?? [])) };
+}
+
+/** The money fields whose own header names another currency than the one stated, or VAT the other way. */
+export function headersAgainst(mapping: DatasetMapping, { currency, vatBasis }: { currency: string | null; vatBasis: VatBasis | null }): { currency: MappedField[]; vatBasis: MappedField[] } {
+    const headerOf = (field: MappedField) => mapping[field]?.header ?? '';
+    return {
+        currency: currency === null ? [] : MONEY_FIELDS.filter((field) => currenciesIn(headerOf(field)).length > 0 && !currenciesIn(headerOf(field)).includes(currency)),
+        vatBasis: vatBasis === null ? [] : VAT_FIELDS.filter((field) => (vatIn(headerOf(field)) ?? vatBasis) !== vatBasis),
+    };
 }

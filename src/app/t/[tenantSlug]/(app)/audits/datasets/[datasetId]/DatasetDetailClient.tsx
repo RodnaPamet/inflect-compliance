@@ -62,6 +62,22 @@ export function DatasetDetailClient({ tenantSlug, datasetId }: { tenantSlug: str
         else push(datasetsHref(tenantSlug, dataset?.auditId));
     }
 
+    const announcement = !dataset
+        ? ''
+        : dataset.status === 'QUEUED'
+          ? t('detail.waitingTitle')
+          : dataset.status === 'CHECKING'
+            ? t('detail.checkingTitle')
+            : dataset.status === 'LOADING'
+              ? t('detail.loadingTitle')
+              : complete
+                ? t('detail.endedComplete', { count: dataset.rowsTotal })
+                : dataset.status === 'REFUSED'
+                  ? t('detail.refusedTitle')
+                  : dataset.status === 'FAILED'
+                    ? t('detail.failedTitle')
+                    : '';
+
     const meta: MetaItem[] = dataset
         ? [
               { kind: 'status', label: t('list.status'), value: words.status(dataset.status), variant: statusVariant(dataset.status), id: 'client-data-status' },
@@ -106,6 +122,10 @@ export function DatasetDetailClient({ tenantSlug, datasetId }: { tenantSlug: str
         >
             {dataset && (
                 <div className="space-y-section">
+                    {/* It outlives the panel of the running import, so the end is read out too. */}
+                    <p className="sr-only" role="status" id="client-data-announcement">
+                        {announcement}
+                    </p>
                     {isRunningDataset(dataset.status) && <RunningPanel dataset={dataset} />}
                     {(dataset.status === 'REFUSED' || dataset.status === 'FAILED') && (
                         <InlineNotice variant="error" title={dataset.status === 'REFUSED' ? t('detail.refusedTitle') : t('detail.failedTitle')} id="client-data-why">

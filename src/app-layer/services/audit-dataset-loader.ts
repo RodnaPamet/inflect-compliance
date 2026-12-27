@@ -68,6 +68,8 @@ export interface DatasetSource {
     seen(): { leftOutAbove: number; leftOutBelow: number; leftOutOfPeriod: number; roundedCells: Record<string, number>; warnings?: DatasetWarning[] };
     /** The column of the client's file a field comes from, for the list of refused lines. */
     columnNoOf?(field: string): number | null;
+    /** Why this import may not be completed any more, asked once more in the transaction that seals it. */
+    noLongerAllowed?(db: PrismaTx): Promise<DatasetFailedCode | null>;
     /** What the source remembers of an import that worked, in the transaction that seals it. */
     onSealed?(db: PrismaTx): Promise<void>;
 }
@@ -290,6 +292,18 @@ async function check(run: Run): Promise<DatasetRefusedCode | null> {
 }
 
 const LEV_ENDED_ON = '2026-01-01';
+const ZERO = BigInt(0);
+const TWO = BigInt(2);
+/** Two amounts under 5 cents apart are as good as one. */
+const NEAR = BigInt(50_000);
+
+/** Whether an amount is not its quantity times its price, by far: a discount is seldom over a half, and a gift is 0. */
+function isFar(amount: bigint, worked: bigint | undefined): boolean {
+    if (worked === undefined) return false;
+    const [a, b] = [amount, worked].map((value) => (value < ZERO ? -value : value)) as [bigint, bigint];
+    const [small, large] = a < b ? [a, b] : [b, a];
+    return small !== ZERO && large - small > NEAR && large > small * TWO;
+}
 
 /** What the check adds up, in whole millionths, exactly. */
 class Sums {
@@ -302,6 +316,10 @@ class Sums {
     private firstOn: string | null = null;
     private lastOn: string | null = null;
     private signsDiffer = 0;
+    private farFromPrice = 0;
+    /** The last line's quantity and amounts: a total stands under what it is the sum of. */
+    private last = new Map<string, bigint>();
+    private readonly went = { IN: { above: 0, below: 0 }, OUT: { above: 0, below: 0 } };
     private readonly counts = { valueDerivedRows: 0, valueMissingRows: 0, costDerivedRows: 0, costMissingRows: 0 };
 
     constructor(
@@ -327,17 +345,26 @@ class Sums {
             if (this.firstOn === null || day < this.firstOn) this.firstOn = day;
             if (this.lastOn === null || day > this.lastOn) this.lastOn = day;
         }
-        const flow = cell('flow');
-        const [quantity, amount] = [cell('quantity'), cell('amount')];
-        // A real correction can look like this, so it is said and not refused.
-        if ((flow === 'IN' || flow === 'OUT') && quantity && amount && quantity !== '0' && amount !== '0' && quantity.startsWith('-') !== amount.startsWith('-')) this.signsDiffer += 1;
+        this.last = new Map();
         for (const column of ['quantity', 'amount', 'costAmount']) {
             const value = cell(column);
-            if (value !== null) this.sum(column, toMillionths(value));
+            if (value === null) continue;
+            const millionths = toMillionths(value);
+            this.sum(column, millionths);
+            this.last.set(column, millionths);
         }
+        const flow = cell('flow');
+        const quantity = this.last.get('quantity') ?? ZERO;
+        if ((flow === 'IN' || flow === 'OUT') && quantity !== ZERO) this.went[flow][quantity > ZERO ? 'above' : 'below'] += 1;
+        // A real correction can look like each of these, so it is said and not refused.
+        const against = (column: string) => (this.last.get(column) ?? ZERO) * quantity < ZERO;
+        if (against('amount') || against('costAmount')) this.signsDiffer += 1;
         const { value, costValue } = DATASET_KIND_SPECS[this.kind];
+        let far = false;
         for (const [name, term] of [['value', value], ['cost', costValue]] as const) {
             if (term === null) continue;
+            const amount = this.last.get(term.amount);
+            if (amount !== undefined) far ||= isFar(amount, lineValue(null, cell('quantity'), cell(term.price))?.millionths);
             const worked = lineValue(cell(term.amount), cell('quantity'), cell(term.price));
             if (worked === null) this.counts[`${name}MissingRows`] += 1;
             else {
@@ -345,10 +372,11 @@ class Sums {
                 if (worked.derived) this.counts[`${name}DerivedRows`] += 1;
             }
         }
+        if (far) this.farFromPrice += 1;
     }
 
     private sum(name: string, millionths: bigint): void {
-        this.sums.set(name, (this.sums.get(name) ?? BigInt(0)) + millionths);
+        this.sums.set(name, (this.sums.get(name) ?? ZERO) + millionths);
     }
 
     totals(): DatasetTotals {
@@ -378,6 +406,13 @@ class Sums {
         const has = (term: typeof value) => term !== null && this.present.some(({ column }) => column === term.amount || column === term.price);
         if ((has(value) && valueMissingRows > 0) || (has(costValue) && costMissingRows > 0)) found.push('VALUES_MISSING');
         if (this.signsDiffer > 0) found.push(`AMOUNT_SIGN_DIFFERS:${this.signsDiffer}`);
+        if (this.farFromPrice > 0) found.push(`AMOUNT_FAR_FROM_PRICE:${this.farFromPrice}`);
+        const { IN, OUT } = this.went;
+        if (OUT.above > OUT.below) found.push(`OUT_ABOVE_ZERO:${OUT.above}`);
+        if (IN.below > IN.above) found.push(`IN_BELOW_ZERO:${IN.below}`);
+        // Of two lines with one figure nobody would say that one is the sum of the other.
+        const summed = this.rows < 3 ? undefined : [...this.last].find(([column, last]) => last !== ZERO && this.sums.get(column) === last * TWO)?.[0];
+        if (summed) found.push(`LAST_ROW_IS_THE_SUM:${summed}`);
         if (currency === 'BGN' && this.lastOn !== null && this.lastOn >= LEV_ENDED_ON) found.push('LEV_AFTER_CHANGEOVER');
         for (const { column, numeric } of this.present) {
             // Every value is 0, as when a workbook's formulas were never calculated.
@@ -445,6 +480,9 @@ async function seal(run: Run): Promise<DatasetFailedCode | null> {
                 // The audit cannot end while the dataset is being completed.
                 const audit = await AuditRepository.lockStatus(db, ctx, dataset.auditId);
                 if (!audit || isAuditReadOnly(audit.status)) return 'AUDIT_CLOSED';
+                // The rest it began on may have changed while the lines were stored.
+                const refused = await run.source.noLongerAllowed?.(db);
+                if (refused) return refused;
                 const { chainHash } = dataset;
                 if (chainHash === null || chainHash !== dataset.checkedHash || !sameTotals(stored, checkedTotals(dataset))) return 'DOES_NOT_ADD_UP';
                 if (await AuditDatasetRepository.findSameContent(db, ctx, dataset, chainHash)) return 'SAME_AS_EXISTING';

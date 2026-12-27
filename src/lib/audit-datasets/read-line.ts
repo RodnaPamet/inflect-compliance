@@ -9,10 +9,10 @@
  * Pure: the page shows its sample lines through the same function as the job.
  */
 import type { TabularIssueCode, TabularRow } from '@/lib/tabular/types';
-import { dayCell, decimalCell, type DayRefusal, type DecimalRefusal } from '@/lib/tabular/values';
+import { dayCell, decimalCell, shownText, type DayRefusal, type DecimalRefusal } from '@/lib/tabular/values';
 import { currencyWritten } from './currencies';
 import { DATASET_KIND_SPECS, canonicalText, columnTypeOf, isInPeriod, lineProblems, type DatasetColumn } from './kinds';
-import { typeKey, type DatasetDeclaration, type MappedField, type MovementFlow } from './reading';
+import { addsUp, looksLikeATotal, typeKey, type DatasetDeclaration, type MappedField, type MovementFlow } from './reading';
 import type { RowRefusalCode } from './refusals';
 
 export interface CellRefusal {
@@ -50,6 +50,9 @@ const OF_A_NUMBER: Record<Exclude<DecimalRefusal, 'EMPTY' | 'TOO_MANY_DECIMALS'>
     TOO_LARGE: 'NUMBER_TOO_LARGE',
 };
 const OF_A_DAY: Record<Exclude<DayRefusal, 'EMPTY'>, RowRefusalCode> = { NOT_A_DAY: 'NOT_A_DATE', IMPOSSIBLE_DAY: 'NO_SUCH_DATE' };
+
+/** `3,80012E+12`: what Excel leaves of a bar code when it saves a CSV file. Many bar codes become one. */
+const SHORTENED = /^\d(?:[.,]\d+)?E[+-]\d{2,3}$/i;
 
 const turned = (value: string | null) => (value === null || value === '0' ? value : value.startsWith('-') ? value.slice(1) : `-${value}`);
 
@@ -100,12 +103,14 @@ export function lineReader(declaration: DatasetDeclaration): (row: TabularRow) =
             const at = placeOf(field);
             if (at === -1) return null;
             if (row.types?.[at] === 'day') return refuse(field, 'CODE_IS_A_DATE');
-            return canonicalText(row.cells[at] ?? '') || null;
+            const said = canonicalText(shownText(row, at));
+            if ((field === 'itemCode' || field === 'docNo') && SHORTENED.test(said)) return refuse(field, 'NUMBER_WAS_SHORTENED');
+            return said || null;
         };
         const number = (field: MappedField, column: DatasetColumn): string | null => {
             const at = placeOf(field);
             if (at === -1) return null;
-            const read = decimalCell(row, at, { style: reading.decimalStyle ?? undefined, extraDecimals: 'round' });
+            const read = decimalCell(row, at, { style: reading.decimalStyles[field], extraDecimals: 'round' });
             if (!read.ok) return read.reason === 'EMPTY' ? null : refuse(field, OF_A_NUMBER[read.reason as keyof typeof OF_A_NUMBER]);
             if (read.rounded) rounded.push(column);
             return read.value;
@@ -170,6 +175,16 @@ export function lineReader(declaration: DatasetDeclaration): (row: TabularRow) =
             if (out && flowReading.amounts === 'POSITIVE') found.set('amount', turned(found.get('amount') ?? null));
         } else if (flow === 'OUT' && flowReading?.by === 'TYPE' && flowReading.outWritten === 'POSITIVE') {
             turnRound(found);
+        }
+
+        if (kind === 'SALES_LINES' && reading.returnAmounts === 'POSITIVE' && found.get('quantity')?.startsWith('-')) {
+            for (const column of ['amount', 'costAmount'] as const) found.set(column, turned(found.get(column) ?? null));
+        }
+
+        if (!reading.totalsAreItems && addsUp(kind)) {
+            const label = (['itemCode', 'itemName'] as const).find((column) => looksLikeATotal(found.get(column) ?? '', column));
+            // The one thing to say of it: what else it lacks, it lacks because it is no item.
+            if (label) return { refusals: [{ columnNo: columnNoOf(declaration, label), fieldKey: label, code: 'LOOKS_LIKE_A_TOTAL', cellText: found.get(label)! }] };
         }
 
         const values = columns.map((column) => (column === 'flow' ? flow : (found.get(column) ?? null)));

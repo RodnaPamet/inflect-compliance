@@ -9,7 +9,7 @@
  */
 import { createHash } from 'node:crypto';
 import type { Prisma } from '@prisma/client';
-import { runInTenantContext } from '@/lib/db-context';
+import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
 import { failureCode } from '@/lib/errors/failure-code';
 import { AppError, internal } from '@/lib/errors/types';
 import { readTenantEdition } from '@/lib/edition/tenant-edition';
@@ -72,9 +72,8 @@ async function importOnce(system: RequestContext, datasetId: string, turn: Datas
     const dataset = await readOwn(system, datasetId);
 
     // Everything the start asked, asked again: a queue may hold an import for hours.
-    const person = await resolveMemberContextWithReason({ tenantId, userId: dataset.createdByUserId, job: JOB, discriminator: datasetId });
-    if (!person.ok || !mayImportDatasets(person.ctx) || (await readTenantEdition({ tenantId })) !== 'AUDIT') return end(system, datasetId, turn, 'IMPORTER_NOT_AUTHORISED');
-    const { ctx } = person;
+    const ctx = await importerOf(tenantId, dataset);
+    if (!ctx) return end(system, datasetId, turn, 'IMPORTER_NOT_AUTHORISED');
     const found = importableFile(ctx, await runInTenantContext(ctx, (db) => readClientItem(db, ctx, dataset.sourceItemId)));
     if ('code' in found) return end(ctx, datasetId, turn, found.code);
     const { file } = found;
@@ -86,6 +85,20 @@ async function importOnce(system: RequestContext, datasetId: string, turn: Datas
     } finally {
         await source.close();
     }
+}
+
+/** The person who started it, if they may still import here. */
+async function importerOf(tenantId: string, dataset: Pick<ImportedDataset, 'id' | 'createdByUserId'>): Promise<RequestContext | null> {
+    const person = await resolveMemberContextWithReason({ tenantId, userId: dataset.createdByUserId, job: JOB, discriminator: dataset.id });
+    return person.ok && mayImportDatasets(person.ctx) && (await readTenantEdition({ tenantId })) === 'AUDIT' ? person.ctx : null;
+}
+
+/** The same questions at the end: loading may take minutes. The request's row is held, so it cannot be reopened in between. */
+async function noLongerAllowed(db: PrismaTx, ctx: RequestContext, dataset: OwnDataset): Promise<DatasetFailedCode | null> {
+    await db.$queryRaw`SELECT 1 FROM "AuditEvidenceRequest" WHERE "tenantId" = ${ctx.tenantId} AND "id" = ${dataset.requestId} FOR SHARE`;
+    const found = importableFile(ctx, await readClientItem(db, ctx, dataset.sourceItemId));
+    if ('code' in found) return found.code;
+    return (await importerOf(ctx.tenantId, dataset)) ? null : 'IMPORTER_NOT_AUTHORISED';
 }
 
 type OwnDataset = ImportedDataset & { datasetKind: DatasetKind };
@@ -120,19 +133,21 @@ export const headerKeyOf = (headers: readonly string[]) => createHash('sha256').
 
 function sourceOf(ctx: RequestContext, dataset: OwnDataset, file: StoredClientFile): DatasetFileSource {
     const declaration = declarationOf(dataset);
-    const { decimalStyle, dayFormat, flow } = declaration.reading;
-    // Only a mapping that worked is remembered, and only what the next file with these headers shares.
-    const source: DatasetFileSource = new DatasetFileSource(file, declaration, dataset.sheetName, (db) =>
-        AuditDatasetRepository.saveMapping(db, ctx, {
-            datasetKind: declaration.kind,
-            headerKey: headerKeyOf(source.headers),
-            headers: source.headers,
-            readingJson: { decimalStyle, dayFormat, flow } satisfies SavedReading,
-            mappingJson: declaration.mapping as Prisma.InputJsonObject,
-            currency: declaration.currency,
-            vatBasis: declaration.vatBasis,
-            savedByUserId: dataset.createdByUserId,
-        }),
-    );
+    const { decimalStyles, dayFormat, flow, returnAmounts } = declaration.reading;
+    const source: DatasetFileSource = new DatasetFileSource(file, declaration, dataset.sheetName, {
+        noLongerAllowed: (db) => noLongerAllowed(db, ctx, dataset),
+        // Only a mapping that worked is remembered, and only what the next file with these headers shares.
+        onSealed: (db) =>
+            AuditDatasetRepository.saveMapping(db, ctx, {
+                datasetKind: declaration.kind,
+                headerKey: headerKeyOf(source.headers),
+                headers: source.headers,
+                readingJson: { decimalStyles, dayFormat, flow, returnAmounts } satisfies SavedReading,
+                mappingJson: declaration.mapping as Prisma.InputJsonObject,
+                currency: declaration.currency,
+                vatBasis: declaration.vatBasis,
+                savedByUserId: dataset.createdByUserId,
+            }),
+    });
     return source;
 }

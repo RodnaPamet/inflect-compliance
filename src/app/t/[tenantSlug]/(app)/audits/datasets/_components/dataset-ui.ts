@@ -13,6 +13,8 @@ import { isRunningDataset } from '@/lib/audit-datasets/statuses';
 import { formatBytes } from '@/lib/format-bytes';
 import { formatDate } from '@inflect/ui/lib/format-date';
 
+import { WHOLE_CHOICE } from '../../requests/_components/request-types';
+
 export const DATASETS_ENDPOINT = '/audits/datasets';
 export const datasetPath = (id: string) => `${DATASETS_ENDPOINT}/${encodeURIComponent(id)}`;
 export const datasetsHref = (tenantSlug: string, auditId?: string) => `/t/${tenantSlug}/audits/datasets${auditId ? `?audit=${encodeURIComponent(auditId)}` : ''}`;
@@ -31,6 +33,12 @@ export const chooseHref = (tenantSlug: string, auditId: string) => `/t/${tenantS
  */
 export const pollWhileRunning = (datasets: readonly { status: string }[]) => (datasets.some(({ status }) => isRunningDataset(status)) ? 3_000 : 0);
 
+/** A picker shown whole, and named: the trigger is otherwise read out as the choice alone, without its question. */
+export const wholeChoice = (label: string, chosen?: string | null) => ({
+    ...WHOLE_CHOICE,
+    buttonProps: { ...WHOLE_CHOICE.buttonProps, 'aria-label': chosen ? `${label}: ${chosen}` : label },
+});
+
 const VARIANT: Record<DatasetStatus, StatusBadgeVariant> = {
     QUEUED: 'neutral',
     CHECKING: 'info',
@@ -48,7 +56,12 @@ export interface RefusedBecause {
     reason: string;
     line?: number | null;
     limit?: number | null;
+    /** The request the file is on, for a file only the client can put right. */
+    request?: { id: string; number: number };
 }
+
+/** Whether the same question may be answered otherwise a moment later. What a file is does not change. */
+export const mayPass = ({ reason }: RefusedBecause) => reason === '' || reason === 'PREVIEW_BUSY' || reason === 'REQUEST_NOT_ACCEPTED';
 
 /** The named reason in a failed call, whether `apiPost` threw it or SWR kept it. */
 export function refusedBecause(err: unknown): RefusedBecause | null {
@@ -82,9 +95,11 @@ export function useDatasetWords() {
             day: (value: string) => formatDate(value),
             kind: (kind: string) => (t.has(`kind.${kind}`) ? t(`kind.${kind}`) : kind),
             status: (status: string) => (t.has(`status.${status}`) ? t(`status.${status}`) : status),
-            /** A field as its kind calls it: the amount of a sale is not a cost. */
+            /** A field as its kind calls it: the amount of a sale is not a cost, and a purchase has a price paid. */
             field: (field: string, kind?: string | null) => {
-                const key = field === 'amount' && kind === 'SALES_LINES' ? 'salesAmount' : field;
+                const own = kind === 'SALES_LINES' ? 'sales' : kind === 'PURCHASE_COSTS' ? 'purchase' : null;
+                const ofKind = `${own}${field.charAt(0).toUpperCase()}${field.slice(1)}`;
+                const key = own && t.has(`field.${ofKind}`) ? ofKind : field;
                 return t.has(`field.${key}`) ? t(`field.${key}`) : field;
             },
             /** What stopped a file, a request or an import, in one sentence. */

@@ -259,10 +259,13 @@ export function lineProblems(kind: DatasetKind, values: readonly (string | null)
     }
     const at = (column: DatasetColumn) => values[spec.columns.indexOf(column)] ?? null;
     if (spec.oneOf && !spec.oneOf.some((set) => set.every((column) => at(column) !== null))) say(spec.oneOf[0]![0]!, 'VALUE_MISSING');
-    // What is asked of several cells together needs each of them right.
-    if (found) return found;
     const day = dayColumnOf(kind) && at('onDate');
-    if (day !== null && !isInPeriod(day, at('flow'), period)) say('onDate', 'DATE_OUTSIDE_PERIOD');
+    // Whatever else is wrong, so that one correction of the file is enough. Of a
+    // movement whose way is not known, only the day of an opening balance is let be.
+    const flow = spec.columns.includes('flow') ? (at('flow') ?? 'OPENING') : null;
+    if (day !== null && valueProblem(COLUMNS.onDate, day) === null && !isInPeriod(day, flow, period)) say('onDate', 'DATE_OUTSIDE_PERIOD');
+    // A worked-out value needs each of its cells right.
+    if (found) return found;
     for (const term of [spec.value, spec.costValue]) {
         if (term === null) continue;
         const value = lineValue(at(term.amount), at('quantity'), at(term.price));

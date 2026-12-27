@@ -356,7 +356,7 @@ export function RequestDetailClient({
                                                     }
                                                     // The acceptance made the file evidence; an audit firm may then read it as data.
                                                     itemAction={(item) =>
-                                                        auditFeatures && mayImportData && r.status === 'ACCEPTED' && item.kind === 'FILE' && item.accepted && !item.fileDeletedAt ? (
+                                                        auditFeatures && mayImportData && r.auditClosed === false && r.status === 'ACCEPTED' && item.kind === 'FILE' && item.accepted && !item.fileDeletedAt ? (
                                                             <Link
                                                                 href={importHref(tenantSlug, item.id)}
                                                                 className={buttonVariants({ variant: 'secondary', size: 'sm' })}
