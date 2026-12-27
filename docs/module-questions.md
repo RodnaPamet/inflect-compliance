@@ -88,7 +88,9 @@ The module never sees a provider, a model's key, a prompt or an answer that fail
    list, a page view, a job or a public request. The route needs room for two minutes. Where
    the person could never ask, show no button. In the PM module `questionOffer`
    (`usecases/pm/question-offer.ts`) says whether a page shows it, and
-   `components/pm/questions/refusal.ts` has the sentence for each refusal.
+   `components/pm/questions/refusal.ts` has the sentence for each refusal. That module asks
+   with `askOfModel` (`usecases/pm/ask-of-model.ts`): the door, and then a look at how much
+   of the month's amount is used.
 8. **File it.** Show the claims as a draft the person can change, never over words of their
    own, and say that a model wrote it (`answer.model`). When they decide, call
    `recordModuleAnswerOutcome(ctx, answer.answerId, 'ACCEPTED' | 'EDITED' | 'REJECTED')`.
