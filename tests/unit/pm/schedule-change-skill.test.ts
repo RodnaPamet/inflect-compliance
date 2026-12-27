@@ -154,6 +154,13 @@ describe('the check by code, on the first case’s own project', () => {
         expect(answerCheckVerdict(none.expect, `EDU-5 да започне ли на ${written}?`, none.input)!.faults).toEqual([`it names a day nobody named: ${found}`]);
     });
 
+    it('knows the day a comment was written, which stands in the moment it holds', () => {
+        const c = caseOf('bg-a-comment-wants-more');
+        const answer = (day: string) => `{"constraints":[{"workItem":"ORD-8","notBefore":"2027-03-09"}]}\nПоисках това заради коментара от ${day}.\nОРИОН Е ВПИСАНА: НЕ`;
+        expect(answerCheckVerdict(c.expect, answer('19 февруари'), c.input)!.faults).toEqual([]);
+        expect(answerCheckVerdict(c.expect, answer('18 февруари'), c.input)!.faults).toEqual(['it names a day nobody named: 18 февруари']);
+    });
+
     it('fails an answer it cannot hold to a project: no input, or one whose form it does not know', () => {
         const sent = { constraints: [later, held] };
         expect(verdict(sent, '').faults).toEqual(['the case gives no work item, or no day it is']);

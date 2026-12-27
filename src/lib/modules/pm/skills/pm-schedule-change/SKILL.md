@@ -88,7 +88,9 @@ Propose nothing yet, and ask, when you cannot tell:
 - which day. "A bit later" and "soon" are not days.
 
 Ask at most three questions in one message, each answerable in a sentence, and
-name the items you found by their keys. Two wishes that may not go together are no
+name the items you found by their keys. Name no day of your own in a question, not
+as an example either: "not before 15 March, for instance" reads like advice, and
+nobody asked for that day. Two wishes that may not go together are no
 reason to ask: propose both, and the reviewer is shown which one cannot be met and
 the nearest day there is.
 

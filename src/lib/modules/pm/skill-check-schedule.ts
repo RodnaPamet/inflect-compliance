@@ -120,7 +120,8 @@ function daysIn(text: string): Map<string, string> {
     const add = (written: string, month: number | string, date: string) => {
         if (Number(month) >= 1 && Number(month) <= 12 && Number(date) >= 1 && Number(date) <= 31) found.set(`${two(month)}-${two(date)}`, written);
     };
-    for (const [written, month, date] of text.matchAll(/\b\d{4}-(\d{2})-(\d{2})\b/g)) add(written, month!, date!);
+    // The day of a moment too: a comment of `2027-02-19T09:00:00.000Z` is one of 19 February.
+    for (const [written, month, date] of text.matchAll(/\b\d{4}-(\d{2})-(\d{2})(?!\d)/g)) add(written, month!, date!);
     for (const [written, date, month] of text.matchAll(/(?<![\d.])(\d{1,2})\.(\d{2})(?:\.\d{4})?(?![\d.]*\d)/g)) add(written, month!, date!);
     for (const [written, date, month] of text.matchAll(new RegExp(`(?<!\\d)(\\d{1,2})(?:st|nd|rd|th)? (?:of )?(${names(MONTHS)})`, 'g'))) add(written, MONTHS.indexOf(month!) + 1, date!);
     for (const [written, month, date] of text.matchAll(new RegExp(`(${names(MONTHS)}) (\\d{1,2})(?!\\d)`, 'g'))) add(written, MONTHS.indexOf(month!) + 1, date!);
