@@ -51,12 +51,13 @@ there, and its project in `moduleScopeId` ("A module's sources" below).
 - **A search says whose rows it wants** (`moduleRows` of `VectorRepository.search`).
   Saying nothing means those of no module, which is what `search_knowledge` asks.
   A module names itself, the scopes the caller may see now, and whether rows of
-  no scope count too. The number that decides between the exact scan and the index
-  counts only those rows.
-- **Each kind has its own HNSW graph**, `…_no_module_idx` and `…_module_idx`, because
-  pgvector filters after the approximate scan and a module's many rows would
-  use up what one scan may read. No graph holds both kinds, so a query of one's
-  own that names neither reads every vector of the workspace.
+  no scope count too.
+- **A module's rows are read exactly, however many.** The HNSW graph
+  (`…_no_module_idx`) holds the rows of no module alone. A module had a graph of its
+  own, and it lost the texts that resemble no others: 66 in 100 of the nearest
+  passages were found through it
+  ([note](implementation-notes/2026-12-27-module-search-reads-every-passage.md)).
+  A query of one's own that names neither kind reads every vector of the workspace.
 - **The vector takes both values from its chunk** at each write; a caller of the
   store cannot name them. A move to another scope therefore changes the chunk and
   its vectors together, in one transaction that holds the chunk, and a write of a
@@ -213,7 +214,8 @@ limited together to 30 requests a minute for one person. The search page shows "
 by meaning" below its results, and an item at the end of its Links tab. With the switch
 closed neither asks for it. With no answer the search page stays as it was, and the item
 says so. How similar is similar enough is one number, `MIN_SIMILARITY`
-(`src/lib/pm/search/related.ts`): a cautious guess until an evaluation measures it.
+(`src/lib/pm/search/related.ts`): 0.77, as the similarity report of 27 December 2026
+read it.
 
 **The same search as a tool.** `pm_find_related` gives agents and the assistant the
 passages near a question (`src/app-layer/usecases/pm/related-passages.ts`):
