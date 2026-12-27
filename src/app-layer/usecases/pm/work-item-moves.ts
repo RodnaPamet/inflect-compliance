@@ -43,6 +43,7 @@ import { runInPmContext, runInPmReadContext } from '@/lib/pm/db-context';
 import { recordWorkItemEvent } from './automation-events';
 import { ringWatchers } from './bells';
 import { syncCalendars } from './calendar-sync-enqueue';
+import { moveKnowledgeOf } from './knowledge-records';
 import { inProjectSequenceQueue } from './project-sequence-queue';
 import { applyStateAudit, assertParentAllowed, getWorkItem, sortKeyForPosition } from './work-item';
 import { lockWorkItemGraph } from './work-item-graph-lock';
@@ -249,6 +250,7 @@ export async function moveWorkItemToProject(ctx: RequestContext, id: string, inp
                 n += 1;
             }
             await WorkItemRepository.createAliases(db, ctx, aliases);
+            await moveKnowledgeOf(db, ctx, { workItemIds: rows.map((r) => r.id) }, dest.id);
             if (crossTeam) await LabelRepository.detachTeamLabels(db, ctx, rows.map((r) => r.id), item.teamId);
 
             const fromKey = keyOf(item);

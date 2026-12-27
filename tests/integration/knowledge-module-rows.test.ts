@@ -3,10 +3,11 @@
  * live.
  *
  * Two workspaces, A and B, hold the PM module and the SAME text: one policy
- * passage of no module, and three of PM's (two in a project, one in none). No
- * product code writes a module's row yet, so the chunks are written here the
- * way the module's indexer will: through the app's client, in a context that
- * holds the module. The vectors go in through the store's own write.
+ * passage of no module, and three of PM's (two in a project, one in none). The
+ * chunks are written here the way the index writes a module's
+ * (`pm-knowledge-index.test.ts` runs it on real records): through the app's
+ * client, in a context that holds the module. The vectors go in through the
+ * store's own write.
  *
  *   1. Two tenants (Islestone's gate H6): neither workspace's search or raw SQL
  *      returns the other's passage, whoever asks and whatever they name.
@@ -17,8 +18,8 @@
  *   4. The store takes module and scope from the chunk, and the CHECK refuses a
  *      scope without a module.
  *   5. A rebuild of one kind leaves the other's vectors.
- *   6. The statements of the build before this one still work, since its
- *      containers read and write these tables while this migration runs.
+ *   6. A write that names neither column files a row of no module, as every
+ *      row was before the columns came.
  *   7. Both key rotations reach a module's chunk, and a purge removes it.
  */
 import { randomUUID } from 'crypto';
@@ -288,8 +289,8 @@ describeFn('whose a passage is (pgvector, RLS live)', () => {
         });
     });
 
-    describe('6. the build before this one, on these tables', () => {
-        it('writes a chunk and its vector without naming the columns: a row of no module', async () => {
+    describe('6. a write that does not name the columns', () => {
+        it('files a chunk and its vector as rows of no module', async () => {
             await runInTenantContext(indexContext(B), async (db) => {
                 await db.$executeRaw`
                     INSERT INTO "KnowledgeChunk" ("id", "tenantId", "sourceModel", "sourceId", "chunkIndex", "text", "contentHash", "chunkerRevision", "kind", "updatedAt")
@@ -300,18 +301,6 @@ describeFn('whose a passage is (pgvector, RLS live)', () => {
             });
             expect(await search(holding(B))).toEqual(['older#0', 'pv#0']);
             await prisma.$executeRaw`DELETE FROM "KnowledgeChunk" WHERE "id" = ${`${B}-older-0`}`;
-        });
-
-        it('still finds a graph for its search, which names neither kind of row', async () => {
-            const plan = await runInTenantContext(indexContext(B), async (db) => {
-                await db.$executeRaw`SET LOCAL enable_seqscan = off`;
-                await db.$executeRaw`SET LOCAL enable_sort = off`;
-                return db.$queryRaw<Array<{ 'QUERY PLAN': string }>>`
-                    EXPLAIN SELECT e."chunkId" FROM "KnowledgeChunkEmbedding" e
-                    WHERE e."tenantId" = ${B} AND e."embeddingModel" = ${'intfloat/multilingual-e5-small'}
-                    ORDER BY ((e."embedding"::vector(384)) <=> (${`[${query.join(',')}]`}::vector(384))) LIMIT 20`;
-            });
-            expect(plan.map((r) => r['QUERY PLAN']).join('\n')).toContain('"KnowledgeChunkEmbedding_hnsw_multilingual_e5_small_idx"');
         });
     });
 

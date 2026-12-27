@@ -76,6 +76,7 @@ import { SEARCH_ROW_CAP, normaliseSearchQuery } from '@/lib/pm/search/query';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 
 import { recordPageEvent } from './automation-events';
+import { moveKnowledgeOf } from './knowledge-records';
 import { inPageTreeQueue, lockPageTree } from './page-tree-lock';
 import { preconditionRequired } from './work-item-shared';
 
@@ -508,7 +509,10 @@ export async function movePage(ctx: RequestContext, id: string, input: MovePageI
         const locked = await PageRepository.lockForWrite(db, ctx, subtree.map((s) => s.id));
         const sortKey = await placementKey(db, ctx, { projectId, parentId }, input, page.id);
         const changesTree = projectId !== page.projectId;
-        if (changesTree) await PageRepository.setTree(db, ctx, locked, projectId, page.projectId);
+        if (changesTree) {
+            await PageRepository.setTree(db, ctx, locked, projectId, page.projectId);
+            await moveKnowledgeOf(db, ctx, { pageIds: locked }, projectId);
+        }
         const count = await PageRepository.place(db, ctx, locked, page.id, { parentId, sortKey });
         if (count === 0) pageNotFound();
         await logEvent(db, ctx, {

@@ -13,9 +13,12 @@ import { useTranslations } from 'next-intl';
 
 import type { AssistantSentence } from '@/app-layer/ai/assistant/sentences';
 import type { LoopOutcome } from '@/app-layer/ai/assistant/tool-loop';
+import { useMayOpenProposalQueue } from '@/components/agentic/use-proposal-queue-href';
 import { proposalKindLabelKey } from '@/lib/agentic/proposal-labels';
 import { MCP_OWN_RECORD_TOOL_NAMES, MCP_PROPOSE_TOOL_NAMES, MCP_READ_TOOL_NAMES, moduleOfMcpTool } from '@/lib/mcp/tool-catalogue';
 import { MODULE_ASSISTANTS } from '@/lib/modules/assistant';
+import type { GrantedModuleId } from '@/lib/modules/gate';
+import { useTenantContext } from '@/lib/tenant-context-provider';
 
 import type { AssistantTurnState } from './use-assistant-stream';
 
@@ -48,6 +51,8 @@ export interface AssistantWords {
     tool(name: string): string;
     /** The line while it runs. */
     calling(name: string): string;
+    /** The link to a page an answer's figures are on, or `null` for a page this build has no words for. */
+    view(module: GrantedModuleId, key: string): string | null;
     /** The answer, without the notice of a turn that stopped early, which `halt` says. */
     answer(state: AssistantTurnState): string;
     halt(state: AssistantTurnState): string;
@@ -60,10 +65,16 @@ export function useAssistantWords(): AssistantWords {
     // For the keys that a name or a code decides, some of them a module's.
     const tOf = useTranslations();
     type Key = Parameters<typeof tOf>[0];
+    // A turn that fell over may have proposed something first, and its sentence
+    // sends the person to look (6.4d). To the queue, if its page opens for them;
+    // to an administrator, if not; nowhere, if they can propose nothing.
+    const mayOpenQueue = useMayOpenProposalQueue();
+    const { assistant } = useTenantContext();
+    const queue = !assistant?.proposes ? 'none' : mayOpenQueue ? 'open' : 'ask';
 
     const say = (sentence: AssistantSentence | null, text: string): string => {
         if (sentence === null) return text;
-        const values = { ...sentence.values };
+        const values: Record<string, string | number> = { ...sentence.values, queue };
         if (sentence.code === 'PROPOSAL_QUEUED' || sentence.code === 'PROPOSAL_WITHHELD') {
             const named = proposalKindLabelKey(String(values.kind), {
                 sourceModule: values.module === undefined ? null : String(values.module),
@@ -83,6 +94,10 @@ export function useAssistantWords(): AssistantWords {
     return {
         tool,
         calling: (name) => (toolKey(name) ? `${tool(name)}…` : t('phaseCalling', { tool: name })),
+        view: (module, key) => {
+            const at = `${MODULE_ASSISTANTS[module]?.texts}.views.${key}` as Key;
+            return tOf.has(at) ? tOf(at) : null;
+        },
         answer: (state) => {
             const text = state.answer ?? '';
             if (state.answerSentence) return say(state.answerSentence, text);

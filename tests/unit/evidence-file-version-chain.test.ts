@@ -32,6 +32,9 @@ jest.mock('@/lib/cache/list-cache', () => ({
 jest.mock('@/app-layer/usecases/soft-delete-operations', () => ({
     restoreEntity: jest.fn(), purgeEntity: jest.fn(),
 }));
+jest.mock('@/app-layer/usecases/client-file-retention', () => ({
+    replacedFileRetentionInTx: jest.fn().mockResolvedValue({}),
+}));
 jest.mock('@/lib/soft-delete', () => ({ withDeleted: jest.fn((a: unknown) => a) }));
 
 import { getEvidenceFileVersions } from '@/app-layer/usecases/evidence';

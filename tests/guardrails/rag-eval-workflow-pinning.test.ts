@@ -43,6 +43,9 @@
  *      own schema accepts it (tests/unit/rag-distractor-pass.test.ts runs the
  *      step), and a pass that measured nothing fails the run after the record
  *      was uploaded and held to its floors.
+ *   8. The PM module's texts (Islestone 6.5d) are measured by dispatch only,
+ *      and paid models are asked about them only by the choice that says so:
+ *      every other choice about them skips the only step that holds the key.
  */
 import * as fs from 'fs';
 import * as path from 'path';
@@ -58,6 +61,8 @@ const read = (rel: string) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
 /** A TypeScript module with its comments blanked, so prose cannot satisfy an assertion about code. */
 const readCode = (rel: string) => codeOf(read(rel));
 const WORKFLOW_SRC = read('.github/workflows/rag-eval.yml');
+/** The steps of a run that judges: the weekly one, and one about the projects' texts only where the choice asked for it. */
+const JUDGED = "steps.key.outputs.present == 'true' && (env.RAG_EVAL_SET == 'seed-corpus' || inputs.measure == 'projects-judged')";
 type Step = { id?: string; name?: string; if?: string; env?: Record<string, string>; run?: string; uses?: string; 'continue-on-error'?: boolean };
 const WORKFLOW = yaml.load(WORKFLOW_SRC) as {
     on: Record<string, unknown>;
@@ -65,7 +70,7 @@ const WORKFLOW = yaml.load(WORKFLOW_SRC) as {
     permissions: Record<string, string>;
     jobs: {
         'rag-eval': { env: Record<string, string>; services: Record<string, { image: string }>; outputs: Record<string, string>; steps: Step[] };
-        issue: { steps: Step[] };
+        issue: { if: string; steps: Step[] };
     };
 };
 const JOB = WORKFLOW.jobs['rag-eval'];
@@ -113,7 +118,7 @@ describe('the night is blocking (Ragas 2.3)', () => {
             'npx tsx scripts/rag-eval/check.ts --hold-retrieval rag-out/retrieval-verdict.json --hold-record rag-out/record-verdict.json',
         );
         expect(hold?.run).toContain('set -euo pipefail');
-        expect(hold?.if).toBe("steps.key.outputs.present == 'true'");
+        expect(hold?.if).toBe(JUDGED);
         expect(names.indexOf('Hold the floors (D-L4-9, D-EV-12)')).toBeGreaterThan(names.indexOf("Upload the night's outputs"));
     });
 });
@@ -243,6 +248,77 @@ describe('the distractor pass costs the run its green, never the record (Ragas 3
     });
 });
 
+describe('the PM module’s texts are measured by dispatch, and paid for only by the choice that says so (Islestone 6.5d, question 5)', () => {
+    const dispatch = WORKFLOW.on.workflow_dispatch as { inputs: Record<string, { type?: string; default?: unknown; options?: string[] }> };
+    const CHOICES = ['knowledge', 'projects', 'projects-judged'];
+
+    /**
+     * A step's or a job's condition, or an expression of the job env, worked out
+     * for one choice (`undefined`: the schedule, which passes no input). Only the
+     * operators these use are read, and anything left over is refused.
+     */
+    const evaluate = (expression: string, measure: string | undefined, env: Record<string, unknown> = {}): unknown => {
+        const js = expression
+            .replace(/^\$\{\{\s*|\s*\}\}$/g, '')
+            .replace(/startsWith\(inputs\.measure, '([^']*)'\)/g, (_m, prefix: string) => String((measure ?? '').startsWith(prefix)))
+            .replace(/always\(\)|(steps\.key|needs\.rag-eval)\.outputs\.present == 'true'/g, 'true')
+            .replace(/inputs\.measure/g, JSON.stringify(measure ?? ''))
+            .replace(/inputs\.rerank/g, 'true')
+            .replace(/env\.RAG_EVAL_SET/g, JSON.stringify(env.RAG_EVAL_SET ?? ''))
+            .replace(/github\.event_name/g, JSON.stringify(measure === undefined ? 'schedule' : 'workflow_dispatch'))
+            .replace(/steps\.judge\.outputs\.distractor_pass/g, "''");
+        if (!/^(?:"[^"]*"|'[^']*'|true|false|[\s()!]|==|!=|&&|\|\|)+$/.test(js)) throw new Error(`not an expression this reads: ${js}`);
+        return new Function(`return (${js});`)();
+    };
+    const envFor = (measure: string | undefined) => Object.fromEntries(Object.entries(JOB.env).map(([k, v]) => [k, v.startsWith('${{') ? evaluate(v, measure) : v]));
+    const stepsFor = (measure: string | undefined) => JOB.steps.slice(1).filter((s) => evaluate(s.if ?? 'true', measure, envFor(measure)));
+    const namesFor = (measure: string | undefined) => stepsFor(measure).map((s) => s.name ?? '');
+    /** What spends: a step that is given a model key, and one that asks or judges. */
+    const spends = (s: Step) => /secrets\.\w*ANTHROPIC/.test(JSON.stringify(s.env ?? {})) || /answer\.ts|anthropic-proxy|inflect-ragas/.test(s.run ?? '');
+
+    it('is one choice, which is the weekly measurement unless a person picks another', () => {
+        expect(dispatch.inputs.measure).toMatchObject({ type: 'choice', default: 'knowledge', options: CHOICES });
+    });
+
+    it('the reader of conditions refuses what it does not know', () => {
+        expect(() => evaluate("contains(inputs.measure, 'x')", 'projects')).toThrow(/not an expression/);
+        expect(evaluate(JUDGED, 'projects', { RAG_EVAL_SET: 'projects' })).toBe(false);
+    });
+
+    it('the schedule and `knowledge` run the same steps over the weekly set, and none of the projects’', () => {
+        // The weekly run counts a person's calls as production does.
+        expect(envFor(undefined)).toMatchObject({ RAG_EVAL_SET: 'seed-corpus', PM_KNOWLEDGE: '0', RATE_LIMIT_ENABLED: '1' });
+        expect(envFor('knowledge')).toEqual(envFor(undefined));
+        expect(namesFor('knowledge')).toEqual(namesFor(undefined));
+        expect(namesFor(undefined).filter((n) => /projects|retrieval floors alone/.test(n))).toEqual([]);
+        expect(stepsFor(undefined).filter(spends).map((s) => s.id ?? s.name)).toEqual(['Build the Ragas image (its tests are the gate)', 'judge']);
+    });
+
+    it('`projects` measures the retrieval and the similarities and runs no step that can spend', () => {
+        expect(envFor('projects')).toMatchObject({ RAG_EVAL_SET: 'projects', PM_KNOWLEDGE: '1', RATE_LIMIT_ENABLED: '0' });
+        expect(stepsFor('projects').filter(spends)).toEqual([]);
+        expect(namesFor('projects')).toEqual(
+            expect.arrayContaining(['Build the corpus of projects and read their similarities', 'Retrieval figures (recall@10 vs exact, p95 latency)', 'Hold the retrieval floors alone (D-L4-9)', "Upload the night's outputs"]),
+        );
+        expect(namesFor('projects')).not.toContain('Hold the floors (D-L4-9, D-EV-12)');
+        expect(step('Hold the retrieval floors alone (D-L4-9)')?.run).toContain('--hold-record not-asked');
+        // A choice that no one has thought of yet spends nothing either.
+        expect(stepsFor('projects-of-a-later-day').filter(spends)).toEqual([]);
+    });
+
+    it('`projects-judged` asks and judges too, and is held to every floor', () => {
+        expect(envFor('projects-judged')).toMatchObject({ RAG_EVAL_SET: 'projects', PM_KNOWLEDGE: '1' });
+        expect(namesFor('projects-judged')).toEqual(expect.arrayContaining(['Answer and judge (Ragas record)', 'Hold the floors (D-L4-9, D-EV-12)']));
+        expect(namesFor('projects-judged')).not.toContain('Hold the retrieval floors alone (D-L4-9)');
+        // Neither starts what no module's search uses, and neither files the weekly run's issue.
+        for (const m of ['projects', 'projects-judged']) {
+            expect(namesFor(m).filter((n) => /Docling|reranker|answer, probe and filler tenants|Name what this run measures/.test(n))).toEqual([]);
+            expect(evaluate(WORKFLOW.jobs.issue.if, m)).toBe(false);
+        }
+        expect(evaluate(WORKFLOW.jobs.issue.if, undefined)).toBe(true);
+    });
+});
+
 describe('the embedder is the deployment’s', () => {
     const compose = yaml.load(read('deploy/docker-compose.prod.yml')) as { services: Record<string, { image: string; command: string[] }> };
     const tei = compose.services['tei-embed'];
@@ -282,7 +358,7 @@ describe('the parser is the deployment’s, so the record is for production’s 
     it('starts Docling from the Compose file’s own definition, on loopback', () => {
         expect(compose.services.docling).toBeDefined();
         expect(start?.run).toContain('npx tsx scripts/parse-fidelity/service.ts start --name docling --publish 127.0.0.1:5001:5001');
-        expect(start?.if).toBe("steps.key.outputs.present == 'true'");
+        expect(start?.if).toBe("steps.key.outputs.present == 'true' && env.RAG_EVAL_SET == 'seed-corpus'");
     });
 
     it('configures the parser route production sets, and the corpus’s storage and scan verdict for this job only', () => {
@@ -336,7 +412,7 @@ describe('the reranker is the deployment’s, and every scheduled run starts it'
         // Production runs the reranked revision (AI_RERANK_LOCAL_* set on the
         // VM 2026-12-17), so the weekly record must be measured under it.
         expect(dispatch?.inputs?.rerank).toMatchObject({ type: 'boolean', default: true });
-        expect(start?.if).toBe("steps.key.outputs.present == 'true' && (github.event_name == 'schedule' || inputs.rerank)");
+        expect(start?.if).toBe("steps.key.outputs.present == 'true' && env.RAG_EVAL_SET == 'seed-corpus' && (github.event_name == 'schedule' || inputs.rerank)");
         expect(Object.keys(JOB.env).filter((k) => k.startsWith('AI_RERANK_'))).toEqual([]);
     });
 
@@ -453,6 +529,13 @@ describe('the plan fits the ragas share of the shared cap (D-EV-2, D-EV-11)', ()
         // The answers are in the plan, and measured, not left out.
         expect(budget.plannedAnswer.inputTokens).toBeGreaterThan(0);
         expect(budget.plannedAnswer.basis).toMatch(/^Measured \d{4}-\d{2}-\d{2}/);
+    });
+
+    it('a judged run of the projects’ set fits the same share', () => {
+        const projects = JSON.parse(read('evals/rag/sets/projects.json'));
+        const run = projects.cases.length * (judgeCase() + cost(budget.plannedAnswer)) + budget.sentinelCases * judgeCase();
+        expect(run).toBeGreaterThan(0);
+        expect(run).toBeLessThanOrEqual(shares.shares.ragas.usd);
     });
 
     it('the judge is Haiku and the answers are priced at the assistant’s own model (owner decision 2026-11-17)', () => {

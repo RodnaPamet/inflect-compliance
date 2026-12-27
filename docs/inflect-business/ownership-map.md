@@ -76,9 +76,11 @@ owner of its schema file unless `modelOverrides` names it.
    execute, resume, reap, expire and provision runs are Platform, and a module
    plugs its agent tools in from `src/lib/modules/<m>/agent-tools.ts`;
    `tests/guardrails/module-agent-engine.test.ts` holds it. The full agent
-   register (`agents`, `admin/agents`) and the assistant stay GRC: module users
-   get the lightweight builder (P11), and where its routes and tables sit is
-   P11's to decide. Two pages under the register's root are the engine's own,
+   register (`agents`, `admin/agents`) stays GRC: module users get the
+   lightweight builder (P11), and where its routes and tables sit is P11's to
+   decide. The assistant is Platform since Islestone module 6.4d: one function
+   says who has it and what it is about for them, and a workspace without GRC
+   gets it for a held module that declares itself to it, about that module alone. Two pages under the register's root are the engine's own,
    Platform by `routeOverrides`: the review queue (`agents/proposals`) and the
    runs (`agents/runs`), which every module's agents use.
 3. **Audit owns what exists only for audit firms and their clients**: the
