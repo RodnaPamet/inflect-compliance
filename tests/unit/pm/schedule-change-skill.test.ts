@@ -13,6 +13,7 @@ import { toolMounted } from '@/lib/mcp/mount-gated-tools';
 import { mcpToolCapabilityClass } from '@/lib/mcp/tool-catalogue';
 import { MODULE_SKILL_DIRECTORIES } from '@/lib/modules/agent-skills';
 import { moduleProposalAction } from '@/lib/modules/agent-proposals';
+import { ScheduleChangeRequest } from '@/lib/pm/schedule-change/request';
 
 import { RIGHT, SCHEDULE_SET, SCHEDULE_SKILL, WRONG } from '../../helpers/pm-schedule-change-cases';
 
@@ -40,6 +41,13 @@ describe('the skill', () => {
         // The assistant, and an agent of the workspace's own, mount no skill: the description says it alone.
         for (const line of ['First read with pm_get_work_item', 'pm_explain_dates, if you have it', 'Give NO new date of an item', 'nobody is reassigned']) expect(description).toContain(line);
         expect(whileItWaits).toContain('grows old');
+    });
+
+    it('names every field that a change has, and shows one that the request takes', () => {
+        const { constraints } = ScheduleChangeRequest.shape;
+        for (const field of ['constraints', ...Object.keys(constraints.element.shape)]) expect(skill.instructions).toMatch(new RegExp(`\`${field}\\b`));
+        const shown = ScheduleChangeRequest.parse(JSON.parse(/^`(\{"constraints".*\})`$/m.exec(skill.instructions)![1]!));
+        for (const { workItem } of shown.constraints) for (const [, c] of CASES) expect(c.input).not.toContain(workItem);
     });
 
     it('opens the tool when its record passes, and not a day before', () => {

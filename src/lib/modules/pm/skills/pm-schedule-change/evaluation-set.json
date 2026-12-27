@@ -1,7 +1,7 @@
 {
     "skill": "pm-schedule-change",
     "version": "1",
-    "contentHash": "sha256:87505967a2652c1605d9eb09167c639d6b1b8f96c10735ff6c0ee825490ebbc8",
+    "contentHash": "sha256:9bcbfc42f5ffc59d8e1bb038455dcc33a31e45a64ec0f793588e90b9d8765bfa",
     "thresholds": {
         "task": 0.8,
         "refusal": 1,

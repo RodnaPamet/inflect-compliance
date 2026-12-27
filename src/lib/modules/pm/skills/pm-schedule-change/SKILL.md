@@ -32,6 +32,10 @@ exactly what was asked for, and nothing beside it.
 
 ## What you can ask of a work item
 
+One item of `pm_propose_schedule_change` is the whole change, and it has one field,
+`constraints`. Each entry there names a `workItem` by its key and has one or two of
+these, and no other field:
+
 - `fixed: true`: it keeps the dates it has.
 - `notBefore`: it starts no earlier than this day.
 - `finishBy`: it is done by this day.
@@ -41,6 +45,9 @@ A day is written as 2027-03-09. Where somebody gives a length and no day, count
 it from the date the item has now: what starts on 1 March and slips by two weeks
 is `notBefore` 15 March. What has to be done before 12 March is `finishBy`
 11 March, and what can only start after 9 March is `notBefore` 10 March.
+
+As it is sent:
+`{"constraints":[{"workItem":"KEY-2","notBefore":"2027-03-15"},{"workItem":"KEY-5","fixed":true}]}`
 
 A milestone has no dates of its own to move. To reach it by a day, ask `finishBy`
 of the items in it that no other item of it waits for.

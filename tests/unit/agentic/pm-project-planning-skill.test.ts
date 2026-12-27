@@ -72,6 +72,20 @@ describe('the text', () => {
         expect(skill.metadata.tools).toContain('pm_propose_plan');
     });
 
+    // The tool's own schema stands beside the text in a run, and nowhere in an evaluation: a model that had only the text wrote `project` for `projectId`.
+    it('names every field that a plan has, and shows a small plan that the server would take', () => {
+        const shape = PlanRequest.shape;
+        const fields = [...Object.keys(shape), ...Object.keys(shape.items.element.shape), ...Object.keys(shape.milestones.unwrap().element.shape)];
+        expect(fields).toHaveLength(21);
+        for (const field of fields) expect(skill.instructions).toContain(`\`${field}\``);
+        const shown = PlanRequest.parse(JSON.parse(/^`(\{"projectId".*\})`$/m.exec(skill.instructions)![1]!));
+        const { items, faults: drawn } = drawPlan(shown);
+        expect(drawn).toEqual([]);
+        expect(layOutPlan(items!, { from: 20_000, calendar: { id: 'c', workingWeekdays: [1, 2, 3, 4, 5], holidays: [] }, projectDue: null, milestoneDue: [], wishedFinish: null })).toMatchObject({ ok: true });
+        // A plan copied from the text would be for no project of a case.
+        for (const c of set.cases) expect(c.input).not.toContain(shown.projectId);
+    });
+
     it('waits for a record, so its tool is mounted nowhere', () => {
         expect(checkSkillMountable(skill)).toMatchObject({ ok: false, reason: 'NO_RECORD' });
         expect(toolMounted('pm_propose_plan')).toBe(false);
