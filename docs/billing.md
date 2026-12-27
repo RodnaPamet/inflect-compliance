@@ -185,6 +185,24 @@ deployment's hosted workspace key. `codeExecution` is in PRO and
 ENTERPRISE (owner decision D-CX-7). Changing a plan is a one-line diff
 in `PLAN_FEATURES`.
 
+### AI included in a module's plan
+
+How many tokens a seat of CRM, ERP or PM includes a month is
+`AI_TOKENS_A_SEAT` in `src/lib/billing/module-ai-allowance.ts`. **It
+is `null` for all three: no module has a limit.** With a number, an
+organization's amount is that number times the seats of its
+subscription, over all its workspaces, and it starts anew on the 1st
+of each month, UTC. There is never one without `STRIPE_SECRET_KEY`,
+nor for an organization whose subscription names no number of seats.
+
+What was used is read from the rows that agents' runs and the
+module's questions to a model leave anyway
+(`src/lib/agentic/module-ai-use.ts`); there is no counter. Where the
+amount is used up, `moduleAiStanding` makes a new agent run on the
+module's records and a new question refuse until the 1st. This is not
+the workspace's own monthly budget for its agents, which its
+administrators set and which holds beside it.
+
 ### Failure shape
 
 When the gate trips, it throws `forbidden(...)` from
