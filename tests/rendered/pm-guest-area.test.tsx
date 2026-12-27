@@ -143,7 +143,7 @@ const answersOf = (may: boolean): Record<string, unknown> => ({
     'projects/p-1/custom-fields': [],
     'projects/p-2/custom-fields': [],
     'projects/p-1/milestones': [MILESTONE],
-    'projects/p-1/status-reports': { reports: [REPORT], nextCursor: null },
+    'projects/p-1/status-reports': { reports: [REPORT], timeZone: 'Europe/Sofia', nextCursor: null },
     'pages/pg-1': PAGE,
     'pages/pg-1/content': { content: null, contentUpdatedAt: null },
     'pages/pg-1/comments': { comments: [], viewer: { comment: may } },
