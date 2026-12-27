@@ -5,7 +5,7 @@
 // `COMPLETE`. `AuditDatasetRepository` is the only writer. The rules the
 // database holds itself (the moves a dataset may make, when its lines may be
 // added, that they never change) are the triggers and CHECKs of
-// `20270228100000_audit_datasets`.
+// `20270228110000_audit_datasets`.
 //
 // Status and kind are text with a CHECK, not enums: an enum value needs two
 // deploys, a CHECK one migration.
