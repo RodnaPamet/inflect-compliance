@@ -17,6 +17,7 @@ current Prisma 5.22.0 it is opt-in.
 | `auth.prisma` | Tenant, Organization, User, Account, Session, UserSession, TenantMembership, OrgMembership, TenantCustomRole, TenantInviteToken, TenantSecuritySettings, SsoConnection, ScimToken |
 | `vendor.prisma` | Vendor, VendorAssessment + template/section/question/response models |
 | `audit-trail.prisma` | AuditLog, OrgAuditLog — the platform's hash-chained immutable event log |
+| `audit-datasets.prisma` | AuditDataset, its five kinds of line (stock, movements, sales, purchase costs, prices), AuditDatasetRefusal, AuditDatasetMapping — client data imported for an audit (Infleqt Audit 6a, audit edition only) |
 | `audit-workflow.prisma` | Audit, AuditChecklistItem, AuditCycle, AuditPack(+Item/Share/Comment), ReadinessSnapshot — the compliance-audit domain; plus the agent-recertification children of `AccessReview` (AccessReviewAgentPack, AccessReviewAgentNarrowing, AccessReviewDecisionSampleAudit — #3674; AccessReviewAgentSpendingWithdrawal — Agent Pay 1.4, #5333) |
 | `automation.prisma` | AutomationRule/Execution/Event, IntegrationConnection/Credential, SyncMapping, Webhook, Notification |
 | `processes.prisma` | Business-process canvas graph |

@@ -923,6 +923,11 @@ because of the PII and guard-rail estimates, which are not yet measured; the
 first of THOSE that would take the canonical file over carries C2
 ([`nemotron-retriever.md`](./ai-architecture/nemotron-retriever.md) Phase 2).
 
+**`app` is 2,048 since 2026-12-27**, with a V8 heap of 1,280: it had grown past
+C1b's 1,024 ([note](./implementation-notes/2026-12-27-prisma-memory.md)). That is
+1,024 MiB more than the table above, inside the 31,232 MiB the guard allows since
+the VM's resize.
+
 The standing additions came to 5,837 MiB with the reranker's estimate, came to 6,093 with the amended reranker's planned limit, and come to 6,349 with its measured one. **The embedder's measurement
 (2026-11-15) crossed the plan:** at 2,560 MiB against its 1,024 estimate, the
 planned total was about 205 MiB over the 14.5 GB line (14,848 MiB); with

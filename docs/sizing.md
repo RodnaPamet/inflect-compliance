@@ -23,7 +23,7 @@ The services in `deploy/docker-compose.prod.yml`:
 | Service | Image | Role | Limits set in the compose file |
 |---|---|---|---|
 | `caddy` | `caddy:2.11-alpine` | TLS and reverse proxy. Publishes the only host ports, 80 and 443. | 256 MB, 1.0 CPU |
-| `app` | `ghcr.io/rodnapamet/inflect-compliance:latest` | Next.js web server. Runs `prisma migrate deploy` when it starts. | 1 GB, 1.5 CPU (memory from measured peaks, C1b) |
+| `app` | `ghcr.io/rodnapamet/inflect-compliance:latest` | Next.js web server. Runs `prisma migrate deploy` when it starts. | 2 GB with a 1.25 GB V8 heap, 1.5 CPU (1 GB until 2026-12-27, too little for the app as it has grown) |
 | `worker` | the same image | BullMQ worker and scheduler (`scripts/worker.ts`, `scripts/scheduler.ts`). | 1 GB with a 576 MB V8 heap, 1.0 CPU, half CPU weight (768 MB from 2026-12-03 to 2026-12-26, too little for several file jobs at once) |
 | `pgbouncer` | `edoburu/pgbouncer:v1.26.2-p0`, by digest | Transaction-mode pool between `app`/`worker` and Postgres. | 128 MB, 1.0 CPU; `DEFAULT_POOL_SIZE` 25, `MAX_DB_CONNECTIONS` 50, `MAX_CLIENT_CONN` 200 |
 | `postgres` | `ghcr.io/rodnapamet/postgres-pgvector:16-alpine` (`postgres:16-alpine` plus pgvector) | The database. | 2 GB, 1.5 CPU; `max_connections` is not set |
