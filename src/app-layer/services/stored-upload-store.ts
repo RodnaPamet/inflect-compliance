@@ -11,7 +11,7 @@ import { logger } from '@/lib/observability/logger';
 import { deleteStoredObject, getProviderByName, type StorageProviderType } from '@/lib/storage';
 import { enqueue } from '../jobs/queue';
 
-type UploadBytes = Pick<StoredUpload, 'id' | 'tenantId' | 'pathKey' | 'storageProvider' | 'storeUploadRef'>;
+export type UploadBytes = Pick<StoredUpload, 'id' | 'tenantId' | 'pathKey' | 'storageProvider' | 'storeUploadRef'>;
 
 /** The store that took the pieces, whatever store new files go to today. */
 export function storeNamed(storageProvider: StoredUpload['storageProvider']) {

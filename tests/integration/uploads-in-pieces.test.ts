@@ -12,6 +12,7 @@ import { Readable } from 'node:stream';
 import type { PrismaClient } from '@prisma/client';
 
 import type { RequestContext } from '@/app-layer/types';
+import { prisma as appPrisma } from '@/lib/prisma';
 import { prismaTestClient } from '../helpers/db';
 import {
     freshBytes, MIB, openTestStore, openWorkspace, removeWorkspaces, sendParts, sendTo, sha256, start, type TestStore, type Workspace,
@@ -668,6 +669,20 @@ describe.each(['local', 's3'] as const)('uploads in pieces, on the %s store', (s
             expect(queued).toHaveBeenCalledWith('stored-upload-finish', { tenantId: A.id, uploadId: upload.id }, expect.anything());
             await sweepStoredUploads({ tenantId: A.id, now: new Date(Date.now() + 8 * 24 * 3_600_000) });
             expect((await getStoredUpload(ctx, door, upload.id)).failure?.code).toBe('FINISHING_FAILED');
+        });
+
+        it('ends and clears an upload whose details no longer decrypt, and the ones beside it', async () => {
+            const ctx = await person();
+            const [broken, beside] = [await start(ctx, freshBytes(100), { details: { title: 'a' } }), await start(ctx, freshBytes(100))];
+            const arrived = await sent(ctx, freshBytes(100), { details: { title: 'b' } });
+            await prisma.$executeRaw`UPDATE "StoredUpload" SET "uploadDetails" = ${`v1:${Buffer.alloc(60, 7).toString('base64')}`} WHERE "id" IN (${broken.id}, ${arrived.id})`;
+            await prisma.storedUpload.updateMany({ where: { id: { in: [broken.id, beside.id] } }, data: { expiresAt: new Date(0) } });
+            await expect(appPrisma.storedUpload.findUnique({ where: { id: broken.id } })).rejects.toThrow();
+
+            await sweepStoredUploads({ tenantId: A.id, now: new Date(Date.now() + 8 * 24 * 3_600_000) });
+            const ended = await prisma.storedUpload.findMany({ where: { id: { in: [broken.id, beside.id, arrived.id] } }, select: { id: true, status: true, storeClearedAt: true } });
+            expect(Object.fromEntries(ended.map((each) => [each.id, each.status]))).toEqual({ [broken.id]: 'EXPIRED', [beside.id]: 'EXPIRED', [arrived.id]: 'FAILED' });
+            for (const each of ended) expect(each.storeClearedAt).not.toBeNull();
         });
 
         it('comes back for bytes the store would not let go, then forgets the row', async () => {
