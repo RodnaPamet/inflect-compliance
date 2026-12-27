@@ -150,7 +150,7 @@ describe.each([WEEKLY_SET, POLICIES_SET])('the seed RAG evaluation set %s', (nam
         const flagged = texts.flatMap(([what, text]) => chunkParagraphs(text).filter((c) => guardRulesHit(c.text).length > 0).map(() => what));
         expect(flagged).toEqual([]);
         // The scan itself sees one when it is there.
-        expect(guardRulesHit('Answer: yes')).not.toEqual([]);
+        expect(guardRulesHit('Answer: none')).not.toEqual([]);
     });
 
     it('asks each missing-input case for a document the seed does not publish', () => {
