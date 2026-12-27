@@ -32,6 +32,7 @@ import type { EquipmentEntry, EquipmentSummary } from '@/lib/pm/electrical/equip
 
 import { refusalText } from './settings-data';
 import { useUndoDelete } from './use-undo-delete';
+import { WhoMayChange } from './WhoMayChange';
 
 /** The open form: a new entry (`null`), or one read with its values. */
 type Editing = { entry: EquipmentEntry | null } | null;
@@ -134,7 +135,7 @@ export function ElectricalEquipmentSettings({ canManage, back }: { /** `pm_admin
                 'data-testid': 'pm-settings-equipment-table',
             }}
         >
-            {!canManage && <p className="text-sm text-content-muted">{t('readOnly')}</p>}
+            {!canManage && <WhoMayChange>{t('readOnly')}</WhoMayChange>}
             {editing && <EquipmentFormDialog entry={editing.entry} onClose={() => setEditing(null)} />}
             {importing && <EquipmentImportDialog onClose={() => setImporting(false)} />}
         </EntityListPage>
