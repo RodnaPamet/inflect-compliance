@@ -260,11 +260,13 @@ describeFn('the module on the day after its plan lapsed', () => {
         const now = await readEverything();
         const closed = Object.keys(now).filter((route) => now[route] !== dayBefore[route]);
         expect(closed.filter((route) => now[route] !== 403).map((route) => `${route}: ${dayBefore[route]} -> ${now[route]}`)).toEqual([]);
-        // What asks a key that writes (the webhooks, the imports, what was deleted, hours) is closed with it: exactly that.
+        // What asks a key that writes (the webhooks, the imports, what was deleted, others' timesheets) is closed with it: exactly that.
         const asksToManage = MATRIX.filter((row) => row.method === 'GET' && !/\.view\b/.test(row.key)).map((row) => row.route);
         expect(closed.filter((route) => !asksToManage.includes(route))).toEqual([]);
         expect(asksToManage.filter((route) => now[route] !== 403)).toEqual([]);
         expect(Object.keys(now).length - closed.length).toBeGreaterThan(140);
+        // The hours a person recorded are theirs to read; the key that records them is off.
+        expect([now['time-entries'], now['timesheets/week']]).toEqual([200, 200]);
         // Taking one's work along is a read: a page as Markdown, a canvas as a picture.
         expect([now['pages/[pageId]/export'], now['pages/[pageId]/canvas/export']]).toEqual([200, 200]);
         expect(await modulePageRefusalTarget('PM', w.tenantId)).toBeNull();
