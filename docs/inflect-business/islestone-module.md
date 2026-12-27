@@ -7539,10 +7539,11 @@ As built (8.1a, the offer "PM" can be read and nothing is sold), 2026-12-26:
   offer in both languages) and the units in `tests/unit/billing/`. `withModuleOnSale` (`tests/helpers/module-on-sale.ts`)
   runs the real readers as on the day of the switch.
 
-**How the module goes on sale.** Nothing below is decided, and what is built says so. The order matters.
+**How the module goes on sale.** What is decided or built since is said at its step. The order matters.
 
-1. **The owner decides**: by the seat or included, the price, whether AI use is charged (question 41 of the list for
-   the owner), whether guests cost a seat (39), who may start a workspace alone (42), and whether the module may stand
+1. **The owner decides**: the price of a seat, and how much AI a seat's month includes. By the seat, with the use of AI
+   up to a monthly limit, is decided (853); the use is counted and the limit is one constant with no amount in it (8.1c).
+   Also whether guests cost a seat (39), who may start a workspace alone (42), and whether the module may stand
    beside CRM or ERP (decision 836, question 43). U07 is the same question for CRM and ERP.
 2. **This release runs in every container** (`VM check`, `containers`). From the first `PM` row on, nothing may be
    rolled back past it.
@@ -7553,7 +7554,9 @@ As built (8.1a, the offer "PM" can be read and nothing is sold), 2026-12-26:
 4. **One release puts the module on sale**, without a migration: `PM` moves into `SOLD_OFFERS` and onto
    `COMMERCIALLY_GOVERNED_MODULES` in one change (a test holds the two together), and stays in
    `MODULES_HELD_BEFORE_SALE`. The plans page then lists it, and seats can be given. What the same change owes is its
-   guides and `tests/guards/module-sale.test.ts`. Three things it would have owed are built (8.1b): an owner's trial is
+   guides, `tests/guards/module-sale.test.ts`, and the amount of AI for a seat and a month (`AI_TOKENS_A_SEAT`), or the
+   owner's word that there is none at first: it binds nobody until their subscription names a number of seats, and it is
+   not for the first release that has 8.1c in it, whose older containers could not read the new refusal. Three things it would have owed are built (8.1b): an owner's trial is
    refused where the organization holds the module without a plan, the files can be taken away with the records, and the
    module was walked through while it may only be read. One thing that walk found is the owner's to decide: in a
    workspace that may only read, nobody can read hours, their own neither, because the key that reads them also writes.
@@ -8155,6 +8158,51 @@ above, says what is left.
   checked, when it lasted longer than a day. An email of the module that stood in the outbox is not sent. Slack's word that
   the app was removed there: the connection reads as connected until something is posted next.
 - **No new job.** The emails that wait are asked for by the nightly one that wakes snoozed requests.
+
+As built (8.1c, how much AI the module used in a month, and a limit nobody has yet), 2026-12-27:
+
+- **What was there.** A run records its tokens (`WorkflowRun.costTokens`), and the module's request for it says which
+  project it was for (`ModuleAgentRun.groupId`). A question through the shared door records its tokens in the decision
+  log, under a name that begins with the module's (`module-answer:pm-…`). Three budgets stand on such rows already: the
+  workspace's for all its agents, an agent's and a project's. So the count is one read of those rows
+  (`src/lib/agentic/module-ai-use.ts`), and nothing new is written. It reads numbers, times and ids; the texts are in
+  other columns.
+- **What counts.** A run that the module asked for, live ones with what they used so far, wholly in the UTC month it
+  started in, as the budgets count it. A question to a model, also one whose answer could not be used, since it was paid
+  for. The provider says what an answer came to at its end. One that was cut off before that (its time was over, the
+  connection broke, it was too long) counts what had come of it, thinking included, at two characters a token
+  (`ai/structured-call`), which errs upwards. A run's call that is cut off brings no part of its reply, so nothing can be
+  said of it. Drafted reports and suggestions for requests are the two questions there are.
+- **What does not.** The assistant: its turns are the workspace's, and which of them read this module nobody records. A
+  run started on the agents' own pages or by a schedule, also one that then reads the module's work. An agent that works
+  from outside spends its owner's tokens. Search by meaning and the hint of similar requests run on our own server and
+  ask no provider. The page says the first three to its reader.
+- **The months shown** are those whose rows are all still there. What a run was for is kept 90 days, so that is this
+  month, the one before and mostly one more. A sum kept for longer would be a second meter beside the rows.
+- **By project** for runs alone. A question's row names no project, and the log is only ever added to, so a column for it
+  would be a change to the Platform's record of every AI decision. What agents used on a private project that the reader
+  does not see, on a deleted one and past the first twenty stands in one line with no name.
+- **The limit is one constant**, `AI_TOKENS_A_SEAT` in `src/lib/billing/module-ai-allowance.ts`: tokens for a seat and a
+  month, `null` for every module. The amount is that times the organization's seats, over all its workspaces, since seats
+  are the organization's. There is none on a server its operator runs, none without a subscription that names a number of
+  seats, and none for an organization that holds the module from before it was sold. While there is none, asking costs no
+  query (`tests/unit/billing/module-ai-allowance.test.ts`, `tests/integration/module-ai-use.test.ts`).
+- **The day it says a number**, two doors ask: the start of a run for an item (`MODULE_ALLOWANCE` among a request's
+  refusals) and a question to a model (409, reason `AI_MONTH_USED_UP`). Both say the day it goes on. A run at work is never
+  cut and what is asked at the same moment is not held back by a lock, so a month may end a little above its amount. An
+  automation's hand-over fails with its reason and the rule goes on. Nothing else asks.
+- **From 80 percent** the Owners and Admins of the module are told, once a month each, in the workspace that uses it: a
+  bell of the type `GENERAL` with its own words, since a type of its own would need a release before it
+  (decision 842).
+- **The assistant is not touched by it.** It has a daily number of questions, the Platform's own.
+- **The previous release beside this one** cannot meet the new refusal: it is written only once there is an amount.
+  Migration `20270307120000_pm_module_allowance_refusal` admits the value in the CHECK of `DelegateSession`. The first
+  release with an amount therefore comes after one in which every container runs this.
+- **Left out.** An amount for a trial or for seats without a number, a price for more, a sum by person (it would measure
+  people), and one kept for years.
+- **Tests.** `module-ai-use.test.ts` (the count on real rows, two workspaces, the edge of a month, several workspaces of
+  one organization), `pm-ai-use.test.ts` (who reads what, the news once a month, the limit by a stand-in amount),
+  `agent-run-budgets.test.ts` and `module-answers.test.ts` (the two doors), `pm-ai-use.test.tsx` rendered.
 
 As built (6.3b, the delegate where people work):
 
