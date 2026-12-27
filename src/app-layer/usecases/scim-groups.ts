@@ -243,7 +243,7 @@ export async function scimPatchGroup(
         });
         // Keep the linked role mapping's cached display name in sync (UI only).
         await db.tenantEntraGroupMapping.updateMany({
-            where: { tenantId: ctx.tenantId, aadGroupId: group.externalId },
+            where: { tenantId: ctx.tenantId, aadGroupId: { in: [group.externalId, group.externalId.toUpperCase()] } },
             data: { aadGroupName: displayName },
         });
     });
@@ -259,7 +259,10 @@ export async function scimDeleteGroup(ctx: ScimContext, id: string) {
         await db.scimGroup.deleteMany({ where: { id, tenantId: ctx.tenantId } });
         // The role mapping itself is admin-curated (TenantEntraGroupMapping has
         // no active flag) — deleting the SCIM group just removes this membership
-        // source. Reconcile the ex-members so they lose any role this group gave.
+        // source. Reconcile the ex-members: another group of theirs may decide now. One
+        // that no mapped group is left for keeps the role this one gave
+        // (`lib/auth/entra-group-sync.ts`, which demotes nobody); the role in a module
+        // goes with its group (`module-roles-from-groups.ts`).
         return { ok: true, members: group.memberIds };
     });
     if (ok) await reconcileUsers(ctx.tenantId, members);
