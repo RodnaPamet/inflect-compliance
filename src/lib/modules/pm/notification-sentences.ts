@@ -21,7 +21,7 @@ import { formatDate } from '@inflect/ui/lib/format-date';
 import type { DayText, ModuleNotificationSentence, ModuleNotificationSentences } from '@/lib/modules/notification-sentences';
 import { fillSentence, parseSentence, type StockTranslator } from '@/lib/notifications/sentence-template';
 
-import type { PreferenceType } from './notification-preferences';
+import { PREFERENCE_TYPES, switchOfType, type PreferenceType } from './notification-preferences';
 
 /** A sentence of a type a member can choose about (A12e): a type with no preference has no sentence. */
 type PmSentence = ModuleNotificationSentence & { readonly type: PreferenceType };
@@ -173,6 +173,10 @@ export const PM_BELLS = sentences({
     PM_CHAT_CHANNEL_REMOVED_GONE: { type: 'PM_CHAT_CHANNEL_REMOVED', title: 'Automation posts to a Slack channel stopped', body: 'Slack no longer finds a channel that automation rules post to, so nothing is posted there. Change the rules that name it.' },
     PM_CHAT_CHANNEL_REMOVED_ARCHIVED: { type: 'PM_CHAT_CHANNEL_REMOVED', title: 'Automation posts to a Slack channel stopped', body: 'A Slack channel that automation rules post to was archived, so nothing is posted there. Change the rules that name it.' },
     PM_CHAT_CHANNEL_REMOVED_SHARED: { type: 'PM_CHAT_CHANNEL_REMOVED', title: 'Automation posts to a Slack channel stopped', body: 'A Slack channel that automation rules post to is shared with another organisation, so nothing is posted there. Change the rules that name it.' },
+    // Status reports (7.4c): the report's name, its project's and its days, never a person, a text or a figure of it.
+    PM_STATUS_REPORT_DRAFTED: { type: 'PM_STATUS_REPORT_DRAFTED', title: 'Status report to finish', body: 'The draft of "{report}" ({project}) for {from} to {to} is waiting for you to finish and file it.' },
+    PM_STATUS_REPORT_FILED: { type: 'PM_STATUS_REPORT_FILED', title: 'New status report', body: '"{report}" ({project}) for {from} to {to} was filed.' },
+    PM_STATUS_REPORT_CORRECTED: { type: 'PM_STATUS_REPORT_FILED', title: 'Status report corrected', body: '"{report}" ({project}) for {from} to {to} was corrected. It replaces the one filed on {date}.' },
     // An import that ended (A39a): counts and a closed code, never a word of the file.
     PM_IMPORT_COMPLETED: { type: 'PM_IMPORT_COMPLETED', title: 'Your import has finished', body: 'Work items created: {created}, updated: {updated}, refused: {refused}. Open the import for the details.' },
     PM_IMPORT_FAILED: { type: 'PM_IMPORT_FAILED', title: 'Your import has stopped with a failure', body: 'The import stopped ({code}). Open it to see what it wrote and to resume it.' },
@@ -308,6 +312,7 @@ function watchBody(body: string, t: StockTranslator, day: DayText): string | nul
 export const PM_NOTIFICATION_SENTENCES: ModuleNotificationSentences = {
     sentences: PM_BELLS,
     typeTitles: { PM_WORK_ITEM_DUE: { key: 'PM_WORK_ITEM_DUE', title: 'Work item due' } },
+    typeSwitches: Object.fromEntries(PREFERENCE_TYPES.flatMap((type) => (switchOfType(type) ? [[type, switchOfType(type)!]] : []))),
     localize(row, tTitles, tBodies, day = formatDate) {
         for (const kind of Object.keys(PM_BELLS) as PmBellKind[]) {
             const s = PM_BELLS[kind];

@@ -67,6 +67,8 @@ async function pull(scope: Scope): Promise<void> {
 }
 async function release(): Promise<void> {
     await liftPlatformKill({ liftedByRef: 'pm-stop', liftReason: 'the drill is over' });
+    // A lifted stop of the platform still counts, for every workspace of the database, as one that reached its agents this month.
+    await prisma.platformAgentKillSwitch.deleteMany({ where: { engagedByRef: 'pm-stop' } });
     await prisma.agentKillSwitch.deleteMany({ where: { tenantId: world.a.tenantId } });
 }
 

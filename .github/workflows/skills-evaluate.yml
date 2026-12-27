@@ -96,6 +96,7 @@ jobs:
           name: skill-evaluation-records
           path: |
             src/lib/agentic/flue/skills/*/evaluation-record.json
+            src/lib/modules/*/skills/*/evaluation-record.json
             evals/personas/records/*.json
           if-no-files-found: warn
           retention-days: 30
