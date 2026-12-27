@@ -79,14 +79,14 @@ npx tsx scripts/scheduler.ts --clean  # remove all
 | policy-review-reminder | `0 8 * * *` | Daily 08:00 |
 | retention-sweep | `0 4 * * *` | Daily 04:00 |
 
-## 4. S3 Storage
+## 4. Object storage
 
 | Env var | Required | Default |
 |---|---|---|
 | `STORAGE_PROVIDER` | No | `s3` |
 | `S3_BUCKET` | When s3 | — |
 | `S3_REGION` | When s3 | `us-east-1` |
-| `S3_ENDPOINT` | For MinIO/R2 | — |
+| `S3_ENDPOINT` | When the store is not AWS | — |
 | `S3_ACCESS_KEY_ID` | Optional (IAM) | — |
 | `S3_SECRET_ACCESS_KEY` | Optional (IAM) | — |
 

@@ -1,5 +1,5 @@
 -- `Evidence.fileSize`, the copy of its file's `sizeBytes`: the same change as
--- `20270223130000_file_record_size_double`, for the same reasons and with the
+-- `20270301100000_file_record_size_double`, for the same reasons and with the
 -- same lock and recovery. Measured: 14 ms for 1,000 rows, 1.1 s for 100,000.
 SET lock_timeout = '60s';
 

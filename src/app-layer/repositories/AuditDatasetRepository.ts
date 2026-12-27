@@ -242,6 +242,16 @@ export class AuditDatasetRepository {
     }
 
     /**
+     * Until the statistics know a new dataset, the planner expects one line of it
+     * and may take any index and sort: each page then reads every line that is
+     * left. Without sorting only the key gives the order. Holds until the
+     * caller's transaction ends.
+     */
+    private static async readInKeyOrder(tx: PrismaTx): Promise<void> {
+        await tx.$queryRaw`SELECT set_config('enable_sort', 'off', true)`;
+    }
+
+    /**
      * The lines after one, in the file's order, as canonical text. The caller has
      * asked for `COMPLETE`; the statement asks again.
      */
@@ -251,6 +261,7 @@ export class AuditDatasetRepository {
             if (type === 'numeric') return `trim_scale(l."${column}")::text`;
             return type === 'date' ? `to_char(l."${column}", 'YYYY-MM-DD')` : `l."${column}"`;
         });
+        await AuditDatasetRepository.readInKeyOrder(db);
         return db.$queryRaw<CanonicalLine[]>`
             SELECT l."lineNo", ARRAY[${raw(cells.join(', '))}]::text[] AS "values"
               FROM ${tableOf(dataset.kind)} l
@@ -262,6 +273,7 @@ export class AuditDatasetRepository {
 
     /** The last line stored: where a run that goes on must find itself. */
     static async lastLineStored(db: PrismaTx, ctx: Ctx, dataset: { id: string; kind: DatasetKind }): Promise<number | null> {
+        await AuditDatasetRepository.readInKeyOrder(db);
         const [found] = await db.$queryRaw<Array<{ lineNo: number }>>`
             SELECT "lineNo" FROM ${tableOf(dataset.kind)}
              WHERE "tenantId" = ${ctx.tenantId} AND "datasetId" = ${dataset.id}
@@ -655,6 +667,7 @@ export class AuditDatasetRepository {
      * instead of 1 for a million lines.
      */
     static async clearNextLines(owner: PrismaTx, ctx: Ctx, dataset: { id: string; kind: DatasetKind }, afterLine: number): Promise<number | null> {
+        await AuditDatasetRepository.readInKeyOrder(owner);
         const [step] = await owner.$queryRaw<Array<{ last: number | null }>>`
             WITH chosen AS MATERIALIZED (
                 SELECT ctid AS "at", "lineNo" FROM ${tableOf(dataset.kind)}

@@ -32,7 +32,7 @@ jest.mock('@/lib/db-context', () => ({
 
 const mockProvider: any = { delete: jest.fn() };
 jest.mock('@/lib/storage', () => ({
-    getProviderByName: jest.fn(() => mockProvider),
+    deleteStoredObject: (...args: unknown[]) => mockProvider.delete(...args),
 }));
 
 let mockHeld = new Set<string>();
@@ -161,18 +161,17 @@ describe('cleanupFailedOrPendingUploads', () => {
         const res = await cleanupFailedOrPendingUploads('tenant-1');
 
         expect(res.cleaned).toBe(1);
-        expect(mockProvider.delete.mock.calls).toEqual([['b/y.pdf']]);
+        expect(mockProvider.delete.mock.calls).toEqual([['b/y.pdf', 'local']]);
         expect(mockDb.fileRecord.update).toHaveBeenCalledTimes(1);
         mockHeld = new Set();
     });
 
     it('falls back to "local" storage provider when none recorded', async () => {
-        const { getProviderByName } = require('@/lib/storage');
         (mockDb.fileRecord.findMany as jest.Mock).mockResolvedValue([
             { id: 'fr-1', pathKey: 'x', storageProvider: null },
         ]);
         await cleanupFailedOrPendingUploads('tenant-1');
-        expect(getProviderByName).toHaveBeenCalledWith('local');
+        expect(mockProvider.delete).toHaveBeenCalledWith('x', 'local');
     });
 });
 

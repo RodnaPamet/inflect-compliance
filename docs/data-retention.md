@@ -267,6 +267,8 @@ a `userId` but stores no contact PII).
 | `PmAutomationRule` | Configuration | ind. (who made and last changed it) | Archived, never deleted, by a person; cascade with its project's purge and with the tenant | One automation rule of the PM module (A35a): its trigger, conditions, schedule (A36a) and action. What it writes to people (`actionConfigJson`) is encrypted |
 | `PmAutomationExecution` | Operational | ind. (who made the change it answers) | 90 days (`pm-automation-purge`, nightly), counted in one `AUTOMATION_EXECUTIONS_PURGED` entry; cascade with its rule and with the tenant | One run of a PM automation rule for one change (A35b): ids, enum values, a closed code and the refusing usecase's own sentence, never a title, a text or a value |
 | `PmProposalResult` | Operational | none | Cascade with the item, with the comment and with the tenant | Which work item or comment approving an agent's proposal made (6.2b), so an approval retried makes nothing twice |
+| `PmPlanResult` | Operational | none | Cascade with the project and with the tenant | That approving an agent's plan of a project made it (7.1a), and how many items, milestones and links, so an approval retried makes nothing twice |
+| `PmPlanResultRecord` | Operational | none | Cascade with the plan's row, with the item, with the milestone and with the tenant | Which work items and milestones approving that plan made (7.1a) |
 | `AutomationCreatedWorkItem` | Operational | none | Cascade with the item, with the rule and with the tenant | Which item a PM automation rule made, and for what (A35b), so it makes no second while the first is open |
 | `AutomationReviewStepAddition` | Operational | none | Cascade with the review round, with the rule and with the tenant | Which review round a PM automation rule added its step to (A36b), so it adds one a round, also when somebody took the step away |
 | `TenantAutomationSettings` | Configuration | none | Life of the tenant | The workspace's hourly limits on PM automation (A35b); no row is the defaults |
@@ -428,7 +430,7 @@ a `userId` but stores no contact PII).
 | `EvidenceAssetLink` | Business record | No | None today — cascade on parent/tenant delete only (Evidence or Asset delete) | Indefinite while tenant active — review w/ compliance |
 | `EvidenceTag` | Business record | No | None today — cascade on parent/tenant delete only (Evidence delete) | Indefinite while tenant active — review w/ compliance |
 | `EvidenceReview` | Business record | maybe | None today — cascade on parent/tenant delete only | Indefinite while tenant active — review w/ compliance |
-| `FileRecord` | Business record | No | The bytes go when the evidence, client request item or request template removed was the last record to hold the file (`services/stored-file-release.ts`); the row goes 90 days later (`data-lifecycle`) | Indefinite while a record holds it. The `retentionUntil` column exists but has NO writer anywhere in the product — no schema field, no DTO, no API field, no UI, no job — so it was removed from `RETENTION_MODELS` on 2026-08-12 rather than left as a sweep that could never match. |
+| `FileRecord` | Business record | No | The bytes go when the evidence, client request item or request template removed was the last record to hold the file (`services/stored-file-release.ts`); the row goes 90 days later (`data-lifecycle`). In the production files bucket the bytes can still be brought back by an operator for 30 days (see "Deleted files in the bucket") | Indefinite while a record holds it. The `retentionUntil` column exists but has NO writer anywhere in the product — no schema field, no DTO, no API field, no UI, no job — so it was removed from `RETENTION_MODELS` on 2026-08-12 rather than left as a sweep that could never match. |
 | `Finding` | Business record | No | Soft-delete (`deletedAt`); 90-day purge via `data-lifecycle` | Active: indefinite. Soft-deleted: 90-day purge |
 | `FindingAsset` | Business record | No | None today — cascade on parent/tenant delete only | Indefinite while tenant active — review w/ compliance |
 | `FindingEvidence` | Business record | No | None today — cascade on parent/tenant delete only | Indefinite while tenant active — review w/ compliance |
@@ -1212,6 +1214,23 @@ directions — the dead copy carried a global-row guard the live path lacked,
 while the live path gained storage-blob reclamation the dead copy never had.
 The guard moved across (`NULLABLE_TENANT_MODELS` in `jobs/data-lifecycle.ts`);
 the rest went.
+
+### Deleted files in the bucket — 30 days
+
+Files can be kept on the VM's disk, as production does, or in a Google Cloud
+Storage bucket ([`docs/cloud-storage.md`](cloud-storage.md)). The bucket has soft
+delete, so a file the product deletes there is not gone at once: for **30 days** a
+person with rights on the Google Cloud project can bring it back, and nobody can
+through the product. After that it is gone, with no other copy.
+
+This holds for every deletion of a file: evidence deleted by a person, a file
+purged by `data-lifecycle`, a whole workspace's files after its purge, and a
+photo removed. An answer to a person about when their file is gone for good
+counts these 30 days, as it counts the 30 days a database dump is kept.
+
+While files are being moved to the bucket one can have a copy in both places. A
+deletion reaches both. The disk's copy of a moved file is removed by an operator,
+no sooner than 30 days after the move.
 
 ### Candidate cleanup jobs the policy implies (NOT built here — follow-up PRs)
 

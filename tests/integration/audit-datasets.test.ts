@@ -655,10 +655,18 @@ describe('the loader', () => {
         const id = await filled();
         const read = await prisma.$transaction(
             async (tx) => {
+                const readSoFar = async () => {
+                    const [seen] = await tx.$queryRaw<Array<{ lines: number }>>`
+                        SELECT (seq_tup_read + idx_tup_fetch)::int AS "lines" FROM pg_stat_xact_user_tables WHERE relname = 'AuditDatasetSalesRow'`;
+                    return seen!.lines;
+                };
+                // Which index wins hangs on how tall each happens to be. This one always does, unless the order rules it out.
+                await tx.$executeRaw`CREATE INDEX "shorter_than_the_key" ON "AuditDatasetSalesRow" ("datasetId")`;
+                const before = await readSoFar();
                 for (let after: number | null = 0; after !== null; ) after = await AuditDatasetRepository.clearNextLines(tx as never, { tenantId: A }, { id, kind: 'SALES_LINES' }, after);
-                const [seen] = await tx.$queryRaw<Array<{ lines: number }>>`
-                    SELECT (seq_tup_read + idx_tup_fetch)::int AS "lines" FROM pg_stat_xact_user_tables WHERE relname = 'AuditDatasetSalesRow'`;
-                return seen!.lines;
+                const lines = (await readSoFar()) - before;
+                await tx.$executeRaw`DROP INDEX "shorter_than_the_key"`;
+                return lines;
             },
             { timeout: 60_000 },
         );

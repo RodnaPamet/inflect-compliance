@@ -20,6 +20,8 @@ export {
     storageProvidersInReach,
     findObjectByKey,
     deleteObjectByKey,
+    replaceObjectByKey,
+    deleteStoredObject,
     // Path utils
     generatePathKey,
     buildTenantObjectKey,

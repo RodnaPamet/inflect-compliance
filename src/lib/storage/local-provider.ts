@@ -32,6 +32,9 @@ import { assertTenantPrefix } from './tenant-prefix';
 const FILE_STORAGE_ROOT = env.FILE_STORAGE_ROOT || env.UPLOAD_DIR || '/tmp/uploads';
 const DEFAULT_MAX_SIZE = 50 * 1024 * 1024; // 50MB
 
+/** The directory the local store keeps its files in. */
+export const localStorageRoot = (): string => path.resolve(FILE_STORAGE_ROOT);
+
 /**
  * Resolve absolute path safely under FILE_STORAGE_ROOT. Throws on traversal.
  */

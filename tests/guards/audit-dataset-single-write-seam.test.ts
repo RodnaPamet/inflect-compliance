@@ -63,7 +63,7 @@ describe('the tables of imported client data', () => {
     });
 
     it('are named by nothing a Client or an External auditor reaches', () => {
-        const outside = sources.filter(({ rel }) => /\/(?:client|external-audit)\/|\/(?:client|external-audit)[-\w]*\.tsx?$/.test(rel));
+        const outside = sources.filter(({ rel }) => /\/(?:client|external-audit)(?:\/|[-\w]*\.tsx?$)/.test(rel));
         expect(outside.length).toBeGreaterThan(20);
         expect(outside.filter(({ code }) => /audit-?dataset|audits\/datasets/i.test(code)).map(({ rel }) => rel)).toEqual([]);
     });
