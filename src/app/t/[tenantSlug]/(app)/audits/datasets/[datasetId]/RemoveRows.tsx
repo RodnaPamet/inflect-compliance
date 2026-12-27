@@ -16,6 +16,7 @@ import { extractMutationError } from '@/lib/mutations';
 import { useTenantApiUrl } from '@/lib/tenant-context-provider';
 
 import { datasetPath, refusedBecause, useDatasetWords } from '../_components/dataset-ui';
+import { Sentences, aboutTheFile } from './removal-words';
 
 export function RemoveRows({ dataset, onRemoved }: { dataset: DatasetDetailView; onRemoved: () => Promise<unknown> }) {
     const { t, problem } = useDatasetWords();
@@ -47,11 +48,16 @@ export function RemoveRows({ dataset, onRemoved }: { dataset: DatasetDetailView;
                 tone="danger"
                 title={t('detail.removeRowsTitle')}
                 description={
-                    // The dialog's description is a paragraph itself.
-                    <>
-                        <span className="block">{t('detail.removeRowsGone', { count: dataset.rowsTotal, name: dataset.label })}</span>
-                        <span className="mt-2 block">{t('detail.removeRowsStays')}</span>
-                    </>
+                    <Sentences
+                        of={[
+                            t('detail.removeRowsWhy'),
+                            t('detail.removeRowsGone', { count: dataset.rowsTotal, name: dataset.label }),
+                            // The rows are the only place they are in.
+                            ...(dataset.summary?.status === 'PARTIAL' ? [t('detail.removeRowsMonths')] : []),
+                            t('detail.removeRowsStays'),
+                            ...aboutTheFile(t, dataset, 'fileGoneRows'),
+                        ]}
+                    />
                 }
                 confirmLabel={t('detail.removeRowsConfirm')}
                 cancelLabel={t('detail.keep')}

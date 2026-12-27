@@ -7,13 +7,15 @@
  */
 import { InlineNotice } from '@/components/ui/inline-notice';
 import type { DatasetDetailView } from '@/app-layer/usecases/audit-datasets';
+import { isAuditReadOnly } from '@/lib/audit-lifecycle';
 import { isDatasetKind } from '@/lib/audit-datasets/kinds';
 import { isSummedByMonth } from '@/lib/audit-datasets/summaries';
-import { formatDateTime } from '@inflect/ui/lib/format-date';
+import { formatDate, formatDateTime } from '@inflect/ui/lib/format-date';
 
 import { useDatasetWords } from '../_components/dataset-ui';
+import { SummariseAgain } from './SummariseAgain';
 
-export function SummaryState({ dataset: d }: { dataset: DatasetDetailView }) {
+export function SummaryState({ dataset: d, onAsked }: { dataset: DatasetDetailView; onAsked: () => Promise<unknown> }) {
     const { t } = useDatasetWords();
     const summary = d.summary;
     if (!summary) return null;
@@ -29,6 +31,8 @@ export function SummaryState({ dataset: d }: { dataset: DatasetDetailView }) {
         return (
             <InlineNotice variant={notice.variant} title={notice.title} id="client-data-summary">
                 {notice.text}
+                {/* Nothing tries by itself any more. */}
+                {summary.status === 'FAILED' && !summary.triedAgain && <SummariseAgain dataset={d} onAsked={onAsked} />}
             </InlineNotice>
         );
     }
@@ -41,9 +45,12 @@ export function SummaryState({ dataset: d }: { dataset: DatasetDetailView }) {
 
 export function RowsRemoved({ dataset: d }: { dataset: DatasetDetailView }) {
     const { t } = useDatasetWords();
+    const { deletedAt } = d.sourceFile;
+    const again = deletedAt ? t('detail.fileGoneRows', { date: formatDate(deletedAt) }) : isAuditReadOnly(d.audit.status) ? null : t('detail.rowsAgain');
     return (
         <InlineNotice variant="info" title={t('detail.rowsRemovedTitle')} id="client-data-rows-removed">
-            {t('detail.rowsRemovedBy', { name: d.linesRemovedBy?.name ?? t('someone'), date: d.linesRemovedAt ? formatDateTime(d.linesRemovedAt) : '' })}
+            <p>{t('detail.rowsRemovedBy', { name: d.linesRemovedBy?.name ?? t('someone'), date: d.linesRemovedAt ? formatDateTime(d.linesRemovedAt) : '' })}</p>
+            {again && <p>{again}</p>}
         </InlineNotice>
     );
 }

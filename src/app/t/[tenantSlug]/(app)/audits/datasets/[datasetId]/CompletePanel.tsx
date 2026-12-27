@@ -37,7 +37,7 @@ function warningText({ t, field }: DatasetWords, warning: string, dataset: Datas
 /** Said in figures beside the totals already. */
 const SAID_ELSEWHERE = ['AMOUNTS_WORKED_OUT', 'VALUES_MISSING', 'ROWS_LEFT_OUT'];
 
-export function CompletePanel({ tenantSlug, dataset: d }: { tenantSlug: string; dataset: DatasetDetailView }) {
+export function CompletePanel({ tenantSlug, dataset: d, onChanged }: { tenantSlug: string; dataset: DatasetDetailView; onChanged: () => Promise<unknown> }) {
     const words = useDatasetWords();
     const { t, number, decimal, money, field } = words;
     const cellText = useDatasetCell();
@@ -123,7 +123,7 @@ export function CompletePanel({ tenantSlug, dataset: d }: { tenantSlug: string; 
                         </ul>
                     </div>
                 )}
-                <SummaryState dataset={d} />
+                <SummaryState dataset={d} onAsked={onChanged} />
             </section>
             <section className="space-y-default" aria-labelledby="client-data-columns-heading">
                 <Heading level={3} as="h2" id="client-data-columns-heading">

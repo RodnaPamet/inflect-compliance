@@ -52,18 +52,22 @@ A type of movement that appears only further down the file is refused the first 
 ## Delete client data
 
 - To take an attempt that did not work off the list, open it and click **{{ui:auditDatasets.detail.remove}}**. Anybody doing fieldwork can.
-- To delete data that was imported, open it and click **{{ui:auditDatasets.detail.delete}}**. Only {{ui:roles.audit.OWNER}} and {{ui:roles.audit.ADMIN}} can. The rows are deleted for good and cannot be brought back; a record that they were there, and who deleted them, stays. The client's file stays too, so you can import it again.
+- To delete data that was imported, open it and click **{{ui:auditDatasets.detail.delete}}**. Only {{ui:roles.audit.OWNER}} and {{ui:roles.audit.ADMIN}} can. The rows are deleted for good, with the summaries made from them; a record that they were there, and who deleted them, stays. While the client's file is kept, you can import it again.
 
 Data of a completed audit can no longer be deleted.
 
 ## Remove the rows of a completed audit
 
-A large file takes up room long after its audit is over. Once the audit is completed, {{ui:roles.audit.OWNER}} and {{ui:roles.audit.ADMIN}} can remove its rows and keep the rest. Nothing is removed by itself.
+A large file takes up room long after its audit is over. Once the audit is completed, {{ui:roles.audit.OWNER}} and {{ui:roles.audit.ADMIN}} can remove its rows and keep the rest, which makes room for the next year's data. You never have to, and nothing is removed by itself.
 
 1. Open the data and click **{{ui:auditDatasets.detail.removeRows}}**. The button is there once the summaries are ready.
 2. Read what goes and what stays, and confirm.
 
-The rows are deleted for good, and nobody can open one from here again. The totals, the summaries by item and by month, the fingerprint and the client's file stay. The page says who removed the rows and when. If you open the audit again and need the rows, delete this data and import the client's file once more.
+The rows are deleted for good, and nobody can open one from here again. The totals, the summaries and the fingerprint stay. The summaries are kept for later work on stock and margins; there is no page that shows them yet. The page says who removed the rows and when.
+
+Do not count on the client's file to bring the rows back. If your firm set [how long client files are kept](set-up-a-client.md), the file of a completed audit is deleted after that time, or is gone already. The question says which.
+
+If you open the audit again and need the rows, and the file is still there, delete this data first and then import the client's file once more.
 
 ## If something goes wrong
 
@@ -71,6 +75,8 @@ The rows are deleted for good, and nobody can open one from here again. The tota
 | --- | --- | --- |
 | No **{{ui:auditDatasets.importAction}}** button beside a file | The request is not accepted yet, or you do not do fieldwork on this client | Accept the request first, or ask a partner or a manager |
 | {{ui:auditDatasets.problem.SAME_AS_EXISTING}} | The very same rows are in this audit already | Follow the link to them |
+| {{ui:auditDatasets.detail.sameWithoutRows}} | The rows were removed after the audit was completed, and it was opened again since | Follow the link, delete that data, and import the file again |
+| {{ui:auditDatasets.detail.summaryFailedTitle}} | The rows are imported, but adding them up failed every time | {{ui:roles.audit.OWNER}} or {{ui:roles.audit.ADMIN}} clicks **{{ui:auditDatasets.detail.summaryAgain}}**. If it fails again, tell support |
 | {{ui:auditDatasets.problem.TABULAR_XLS_NOT_SUPPORTED}} | The file is in the older Excel format | Ask for it as .xlsx |
 | {{ui:auditDatasets.problem.TABULAR_PASSWORD_PROTECTED}} | The file opens only with a password | Ask the client for a copy without one |
 | {{ui:auditDatasets.refusals.codes.NUMBER_AMBIGUOUS}} | A number such as 1,234 can be one thousand or a little over one | Choose how decimals are written and try again |

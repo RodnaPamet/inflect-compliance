@@ -511,6 +511,13 @@ export const AUDIT_EDITION_ONLY_GATES: readonly AuditOnlyGate[] = [
         reaches: /@\/app-layer\/usecases\/audit-datasets['"]/,
     }),
     requestFeatureGate({
+        name: 'audit-dataset-summaries',
+        refusedIn: 'src/app-layer/usecases/audit-dataset-summaries.ts',
+        entries: ['summariseAuditDatasetAgain'],
+        scope: 'route',
+        reaches: /@\/app-layer\/usecases\/audit-dataset-summaries['"]/,
+    }),
+    requestFeatureGate({
         name: 'audit-dataset-import',
         refusedIn: 'src/app-layer/usecases/audit-dataset-import.ts',
         entries: ['listImportSources', 'previewImport', 'startImport', 'listDatasetRefusals', 'exportDatasetRefusals'],
@@ -647,6 +654,7 @@ export const EDITION_READERS: Readonly<Record<string, { kind: EditionReaderKind;
     'src/app-layer/usecases/custom-roles.ts': reader('ROLE', 'A custom role is based only on a role the edition admits'),
     'src/app-layer/usecases/entra-grant-auth.ts': reader('DOOR', 'integration-inbound'),
     'src/app-layer/usecases/audit-datasets.ts': reader('GATE', 'Client data imported for an audit (Infleqt Audit 6a) is the audit edition’s; every entry refuses elsewhere'),
+    'src/app-layer/usecases/audit-dataset-summaries.ts': reader('GATE', 'Having the summaries of imported client data made again (Infleqt Audit 6d) is the audit edition’s'),
     'src/app-layer/usecases/audit-dataset-import.ts': reader('GATE', 'Importing a client’s file into an audit (Infleqt Audit 6b) is the audit edition’s; every entry refuses elsewhere'),
     'src/app-layer/services/audit-dataset-run.ts': reader('BEHAVIOUR', 'The import job asks the edition again when it runs (Infleqt Audit 6b); a workspace that left it ends its import by name'),
     'src/app-layer/usecases/evidence-request-relations.ts': reader('GATE', 'Related evidence requests (Infleqt Audit 4Uo) are the audit edition’s; every entry refuses elsewhere'),

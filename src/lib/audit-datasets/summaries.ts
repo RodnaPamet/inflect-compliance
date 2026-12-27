@@ -14,6 +14,7 @@
  * Pure.
  */
 import { DATASET_KIND_SPECS, unitValueSql, valueSql, type DatasetKind } from './kinds';
+import { DATASET_SUMMARY_CUT_OFFS, DATASET_SUMMARY_TRIES } from './limits';
 
 /** Kinds whose lines have a day: they are summed by month too. */
 export const isSummedByMonth = (kind: DatasetKind) => DATASET_KIND_SPECS[kind].columns.includes('onDate');
@@ -25,9 +26,13 @@ export type SummaryStatus = (typeof SUMMARY_STATUSES)[number];
 export type SummaryFailureCode =
     | 'TOO_MANY_ITEM_MONTHS'
     | 'DOES_NOT_ADD_UP'
-    /** Every run was cut off. */
+    /** Run after run was cut off. */
     | 'STOPPED_REPEATEDLY'
     | 'UNEXPECTED';
+
+/** Whether the sweep asks for a failed one again. When it does not, a person may. */
+export const isTriedAgain = (d: { summaryStatus: string | null; summaryTries: number; summaryCutOffs: number }) =>
+    d.summaryStatus === 'FAILED' && d.summaryTries < DATASET_SUMMARY_TRIES && d.summaryCutOffs < DATASET_SUMMARY_CUT_OFFS;
 
 /** How a column is added up again from what was added up by month. */
 const COLUMNS = {
@@ -49,6 +54,7 @@ const COLUMNS = {
     transferRows: 'sum',
     transferQuantity: 'sum',
     transferValue: 'sum',
+    transferValueRows: 'sum',
     firstOn: 'min',
     lastOn: 'max',
     lastInOn: 'max',
@@ -58,7 +64,7 @@ export type SummaryColumn = keyof typeof COLUMNS;
 export const SUMMARY_COLUMNS = Object.keys(COLUMNS) as SummaryColumn[];
 
 /** No quantity of a group: it would add pieces to kilograms. */
-export const GROUP_COLUMNS: readonly SummaryColumn[] = ['rowCount', 'value', 'valueRows', 'costValue', 'costRows', 'valueIn', 'valueOut', 'openingRows', 'openingValue', 'openingValueRows', 'transferRows', 'transferValue'];
+export const GROUP_COLUMNS: readonly SummaryColumn[] = ['rowCount', 'value', 'valueRows', 'costValue', 'costRows', 'valueIn', 'valueOut', 'openingRows', 'openingValue', 'openingValueRows', 'transferRows', 'transferValue', 'transferValueRows'];
 
 /** A day as a number. A price with no first day is older than any. */
 const NO_DAY = -1_000_000;
@@ -127,6 +133,7 @@ export function figuresOf(kind: DatasetKind): KindFigures {
                     transferRows: count('*', transfer),
                     transferQuantity: sum('"quantity"', transfer),
                     transferValue: sum(value!, transfer),
+                    transferValueRows: count(value!, transfer),
                     // A line that only corrects a cost moves nothing.
                     firstOn: `min("onDate") FILTER (WHERE ${moving} AND "quantity" <> 0)`,
                     lastOn: last(`${moving} AND "quantity" <> 0`),

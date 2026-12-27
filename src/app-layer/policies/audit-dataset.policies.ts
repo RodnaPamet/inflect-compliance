@@ -14,6 +14,7 @@ import { appendAuditEntry } from '@/lib/audit';
 import { mayDoAuditFieldwork } from '@/lib/audit-fieldwork';
 import { ConflictError, forbidden } from '@/lib/errors/types';
 import { isRunningDataset } from '@/lib/audit-datasets/statuses';
+import { isTriedAgain } from '@/lib/audit-datasets/summaries';
 import type { RequestContext } from '../types';
 import { NOT_A_PERSON } from './person-only.policies';
 
@@ -88,6 +89,29 @@ export async function assertCanRemoveLines(ctx: RequestContext, dataset: { id: s
     await assertIsDatasetManager(ctx, dataset.id);
     const refused = whyLinesStay(dataset, auditStatus);
     if (refused) throw refused;
+}
+
+type Summarised = { status: string; summaryStatus: string | null; summaryTries: number; summaryCutOffs: number };
+const isLeftFailed = (dataset: Summarised) => dataset.status === 'COMPLETE' && dataset.summaryStatus === 'FAILED' && !isTriedAgain(dataset);
+
+/** Whether this person may have a dataset's summaries made again now: what `assertCanSummariseAgain` decides, for a page to offer. */
+export function maySummariseAgain(ctx: RequestContext, dataset: Summarised): boolean {
+    return mayDoAuditFieldwork(ctx) && ctx.appPermissions?.audits?.manage === true && isLeftFailed(dataset);
+}
+
+/**
+ * A partner or a manager, as for the other acts on imported data, and also of a
+ * completed audit: it changes nothing the client gave, and without summaries the
+ * rows of a completed audit can neither be removed nor deleted.
+ */
+export async function assertCanSummariseAgain(ctx: RequestContext, dataset: Summarised & { id: string }): Promise<void> {
+    if (!mayDoAuditFieldwork(ctx) || ctx.appPermissions?.audits?.manage !== true) {
+        await recordDenial(ctx, dataset.id, 'NOT_AUDIT_MANAGER');
+        throw forbidden('Only a partner or a manager can have the summaries of client data made again.', { reason: 'NOT_AUDIT_MANAGER' });
+    }
+    if (!isLeftFailed(dataset)) {
+        throw new ConflictError('The summaries of this client data are ready, or are still being made.', { reason: 'SUMMARY_NOT_FAILED' });
+    }
 }
 
 /** Removing an attempt is fieldwork. */

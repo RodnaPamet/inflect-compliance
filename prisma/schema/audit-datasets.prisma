@@ -92,8 +92,11 @@ model AuditDataset {
   /// Why it is `PARTIAL` or `FAILED`: a code.
   summaryFailure    String?
   summarisedAt      DateTime?
-  /// Runs that took this dataset to summarise it. The third is the last.
+  /// Runs that took this dataset to summarise it. The third that fails is the
+  /// last, until a person asks again. One that was only cut off is taken off
+  /// again and counted beside them.
   summaryTries      Int       @default(0)
+  summaryCutOffs    Int       @default(0)
   createdByUserId   String
   cancelledByUserId String?
   deletedByUserId   String?
@@ -305,6 +308,7 @@ model AuditDatasetItem {
   transferRows      Int?
   transferQuantity  Decimal?  @db.Decimal(30, 6)
   transferValue     Decimal?  @db.Decimal(30, 6)
+  transferValueRows Int?
   firstOn           DateTime? @db.Date
   lastOn            DateTime? @db.Date
   lastInOn          DateTime? @db.Date
@@ -357,6 +361,7 @@ model AuditDatasetItemMonth {
   transferRows      Int?
   transferQuantity  Decimal?  @db.Decimal(30, 6)
   transferValue     Decimal?  @db.Decimal(30, 6)
+  transferValueRows Int?
   firstOn           DateTime? @db.Date
   lastOn            DateTime? @db.Date
   lastInOn          DateTime? @db.Date
@@ -390,6 +395,7 @@ model AuditDatasetGroupMonth {
   openingValueRows Int?
   transferRows     Int?
   transferValue    Decimal? @db.Decimal(30, 6)
+  transferValueRows Int?
 
   dataset AuditDataset @relation(fields: [tenantId, datasetId], references: [tenantId, id], onDelete: Cascade)
 

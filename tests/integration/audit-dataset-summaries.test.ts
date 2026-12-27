@@ -22,13 +22,14 @@ import { deleteAuditRowsForTenants } from '../helpers/audit-cleanup';
 import { hashForLookup } from '@/lib/security/encryption';
 import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
 import { DATASET_KIND_SPECS, type DatasetKind } from '@/lib/audit-datasets/kinds';
-import { closingAt, unitValueIn } from '@/lib/audit-datasets/summary-reading';
+import { closingAt, hasSeveralUnits, unitValueIn, type ItemMonths } from '@/lib/audit-datasets/summary-reading';
 import { AuditDatasetRepository, type CanonicalLine } from '@/app-layer/repositories/AuditDatasetRepository';
 import { AuditDatasetSummaryRepository } from '@/app-layer/repositories/AuditDatasetSummaryRepository';
 import { loadDataset } from '@/app-layer/services/audit-dataset-loader';
 import { summariseDataset, type SummaryOutcome } from '@/app-layer/services/audit-dataset-summary';
 import { sweepDatasets } from '@/app-layer/services/audit-dataset-sweep';
 import { deleteAuditDataset, getAuditDataset, listAuditDatasetLines, removeAuditDatasetLines } from '@/app-layer/usecases/audit-datasets';
+import { summariseAuditDatasetAgain } from '@/app-layer/usecases/audit-dataset-summaries';
 import type { RequestContext } from '@/app-layer/types';
 
 const prisma: PrismaClient = prismaTestClient();
@@ -92,6 +93,16 @@ type Cells = Record<string, string | null>;
 
 /** Seal these lines as a dataset. Line 1 of the file is its headers. */
 async function sealed(kind: DatasetKind, lines: Cells[], tenantId = A): Promise<string> {
+    const { id, outcome } = await loaded(kind, lines, tenantId);
+    expect(outcome).toEqual({ status: 'COMPLETE' });
+    return id;
+}
+async function queuedAgain(lines: Cells[]): Promise<string> {
+    const { id, outcome } = await loaded('STOCK_MOVEMENTS', lines, A);
+    expect(outcome).toEqual({ status: 'REFUSED', code: 'SAME_AS_EXISTING' });
+    return id;
+}
+async function loaded(kind: DatasetKind, lines: Cells[], tenantId: string) {
     const present = DATASET_KIND_SPECS[kind].columns.filter((column) => lines.some((cells) => cells[column] !== undefined));
     const oneDay = kind === 'STOCK_LIST' || kind === 'PRICE_LIST';
     const money = present.some((column) => ['unitCost', 'unitPrice', 'amount', 'costAmount'].includes(column));
@@ -125,9 +136,9 @@ async function sealed(kind: DatasetKind, lines: Cells[], tenantId = A): Promise<
         },
         seen: () => ({ leftOutAbove: 0, leftOutBelow: 0, leftOutOfPeriod: 0, roundedCells: {} }),
     };
-    expect(await loadDataset(ctxOf(tenantId), id, holder, source)).toEqual({ status: 'COMPLETE' });
+    const outcome = await loadDataset(ctxOf(tenantId), id, holder, source);
     await prisma.auditDataset.updateMany({ where: { id, leaseHolder: { not: null } }, data: { leaseHolder: null, leaseExpiresAt: null } });
-    return id;
+    return { id, outcome };
 }
 
 const summarise = (datasetId: string, tenantId = A): Promise<SummaryOutcome> => summariseDataset({ tenantId, datasetId });
@@ -152,6 +163,13 @@ function plain(row: object | null): Record<string, string | number> {
 const item = async (datasetId: string, itemCode: string) => plain(await prisma.auditDatasetItem.findUniqueOrThrow({ where: { tenantId_datasetId_itemCode: { tenantId: A, datasetId, itemCode } } }));
 const itemMonths = async (datasetId: string, itemCode: string) => (await prisma.auditDatasetItemMonth.findMany({ where: { datasetId, itemCode }, orderBy: { monthOn: 'asc' } })).map(plain);
 const groupMonths = async (datasetId: string) => (await prisma.auditDatasetGroupMonth.findMany({ where: { datasetId }, orderBy: [{ productGroup: 'asc' }, { monthOn: 'asc' }] })).map(plain);
+const readMonths = (datasetId: string, itemCode: string) => as(A, (db) => AuditDatasetSummaryRepository.itemMonths(db, { tenantId: A }, datasetId, [itemCode]));
+/** As the later work reads them. */
+async function monthsOf(datasetId: string, itemCode: string): Promise<ItemMonths> {
+    const read = await readMonths(datasetId, itemCode);
+    if (!read.available) throw new Error(read.why);
+    return read.items.get(itemCode)!;
+}
 async function summaryRows(datasetId: string): Promise<[number, number, number]> {
     const where = { datasetId };
     return [await prisma.auditDatasetItem.count({ where }), await prisma.auditDatasetItemMonth.count({ where }), await prisma.auditDatasetGroupMonth.count({ where })];
@@ -194,7 +212,7 @@ describe('every figure, worked out by hand', () => {
             rowCount: 6, quantity: 2, quantityRows: 6, value: 59.5, valueRows: 5,
             quantityIn: 52, quantityOut: 50, valueIn: 119.5, valueOut: 60,
             openingRows: 1, openingQuantity: 100, openingValue: 200, openingValueRows: 1,
-            transferRows: 1, transferQuantity: 10, transferValue: 20,
+            transferRows: 1, transferQuantity: 10, transferValue: 20, transferValueRows: 1,
             firstOn: '2025-02-10', lastOn: '2026-01-10', lastInOn: '2026-01-10', lastOutOn: '2025-11-30',
             latestUnitValue: 2.5, latestUnitValueOn: '2026-01-10', unitValueLow: 2.2, unitValueHigh: 2.5,
         });
@@ -203,22 +221,52 @@ describe('every figure, worked out by hand', () => {
         // The month a receipt was reversed in: nothing arrived in it.
         expect(months[2]).toEqual({
             itemCode: 'R', monthOn: '2025-03-01', rowCount: 1, quantity: -5, quantityRows: 1, value: -11, valueRows: 1, quantityIn: -5, valueIn: -11,
-            openingRows: 0, openingValueRows: 0, transferRows: 0, firstOn: '2025-03-05', lastOn: '2025-03-05',
+            openingRows: 0, openingValueRows: 0, transferRows: 0, transferValueRows: 0, firstOn: '2025-03-05', lastOn: '2025-03-05',
         });
         // The month of a transfer: no line in or out, and no last movement.
-        expect(months[4]).toEqual({ itemCode: 'R', monthOn: '2025-09-01', rowCount: 0, quantityRows: 0, valueRows: 0, openingRows: 0, openingValueRows: 0, transferRows: 1, transferQuantity: 10, transferValue: 20 });
+        expect(months[4]).toEqual({ itemCode: 'R', monthOn: '2025-09-01', rowCount: 0, quantityRows: 0, valueRows: 0, openingRows: 0, openingValueRows: 0, transferRows: 1, transferQuantity: 10, transferValue: 20, transferValueRows: 1 });
 
         // Closing at 31 December: 100 + 45 - 50.
-        const read = await as(A, (db) => AuditDatasetSummaryRepository.itemMonths(db, { tenantId: A }, id, ['R']));
+        const read = [await monthsOf(id, 'R')];
+        expect(read[0]!.dataset).toEqual({ kind: 'STOCK_MOVEMENTS', periodStart: '2025-01-01', periodEnd: '2026-01-31', firstOn: '2025-01-01', lastOn: '2026-01-10', currency: 'EUR', vatBasis: null, opens: true });
         expect(closingAt(read, '2025-12')).toEqual({
-            quantity: { value: '95', whole: true },
-            // 200 + 110 - 11 + 3 - 60, and one line went out at no cost.
-            value: { value: '242', whole: false },
-            lastMovementOn: '2025-11-30',
+            why: null,
+            found: {
+                quantity: { value: '95', whole: true },
+                // 200 + 110 - 11 + 3 - 60, and one line went out at no cost.
+                value: { value: '242', whole: false },
+                lastMovementOn: '2025-11-30',
+                fromOpening: true,
+                dataEndsOn: '2026-01-10',
+            },
         });
-        expect(closingAt(read, '2026-01')).toMatchObject({ quantity: { value: '102' }, lastMovementOn: '2026-01-10' });
-        expect(unitValueIn(read, '2025-12')).toEqual({ value: '2.2', on: '2025-02-10', ofAnEarlierMonth: true });
-        expect(unitValueIn(read, '2026-01')).toEqual({ value: '2.5', on: '2026-01-10', ofAnEarlierMonth: false });
+        expect(closingAt(read, '2026-01')).toMatchObject({ found: { quantity: { value: '102' }, lastMovementOn: '2026-01-10' } });
+        expect(closingAt(read, '2026-02')).toEqual({ why: 'PERIOD_NOT_COVERED' });
+        expect(unitValueIn(read, '2025-12')).toEqual({ why: null, found: { value: '2.2', on: '2025-02-10', ofAnEarlierMonth: true } });
+        expect(unitValueIn(read, '2026-01')).toEqual({ why: null, found: { value: '2.5', on: '2026-01-10', ofAnEarlierMonth: false } });
+    });
+
+    it('of transfers, one of them without a cost: what they come to is then not whole', async () => {
+        const id = await summarised('STOCK_MOVEMENTS', [
+            { itemCode: 'T', onDate: '2025-02-01', flow: 'TRANSFER', quantity: '-10', unitCost: null },
+            { itemCode: 'T', onDate: '2025-02-01', flow: 'TRANSFER', quantity: '10', unitCost: '2' },
+        ]);
+        for (const read of [await item(id, 'T'), (await itemMonths(id, 'T'))[0]]) expect(read).toMatchObject({ transferRows: 2, transferQuantity: 0, transferValue: 20, transferValueRows: 1 });
+        expect((await groupMonths(id))[0]).toMatchObject({ transferRows: 2, transferValue: 20, transferValueRows: 1 });
+    });
+
+    it('of two files, the second of which starts from what the first left', async () => {
+        const line = (onDate: string, flow: string, quantity: string) => ({ itemCode: 'R', onDate, flow, quantity, unitCost: '2', unit: 'бр' });
+        const first = await summarised('STOCK_MOVEMENTS', [line('2025-01-01', 'OPENING', '100'), line('2025-03-01', 'IN', '50'), line('2025-06-10', 'OUT', '-30')]);
+        const second = await summarised('STOCK_MOVEMENTS', [line('2025-07-01', 'OPENING', '120'), { ...line('2025-07-02', 'IN', '5'), unit: 'Бр.' }]);
+        const [a, b] = [await monthsOf(first, 'R'), await monthsOf(second, 'R')];
+        expect([a.unitKey, b.unitKey, hasSeveralUnits([a, b])]).toEqual(['бр', 'бр', false]);
+        // 245 would count the 120 twice.
+        expect(closingAt([a, b], '2025-12')).toEqual({ why: 'DATASET_OPENS_AGAIN' });
+        expect(closingAt([b], '2025-12')).toMatchObject({ why: null, found: { quantity: { value: '125', whole: true }, value: { value: '250', whole: true } } });
+        // An item the data has no line of, in data that was added up.
+        expect((await monthsOf(second, 'NONE')).months).toEqual([]);
+        expect(closingAt([await monthsOf(second, 'NONE')], '2025-12')).toEqual({ why: null, found: null });
     });
 
     it('of sales', async () => {
@@ -391,8 +439,18 @@ describe('a summary is whole, or there is none', () => {
         expect(await summaryRows(id)).toEqual([1, 0, 8]);
         expect(await item(id, 'R')).toEqual(figures);
         expect(await groupMonths(id)).toEqual(groups);
-        // Nobody reads months that are not there.
-        expect(await as(A, (db) => AuditDatasetSummaryRepository.itemMonths(db, { tenantId: A }, id, ['R']))).toEqual([]);
+        // Months that are not there are not months without a movement.
+        expect(await readMonths(id, 'R')).toEqual({ available: false, why: 'TOO_MANY_ITEM_MONTHS' });
+    });
+
+    it('has no months to read until it is READY, nor of a list, and says which', async () => {
+        const id = await sealed('STOCK_MOVEMENTS', ROLL_FORWARD);
+        expect(await readMonths(id, 'R')).toEqual({ available: false, why: 'DATASET_NOT_SUMMARISED' });
+        await summarise(id);
+        expect(await readMonths(id, 'R')).toMatchObject({ available: true });
+        await deleteAuditDataset(ctxOf(A), id);
+        expect(await readMonths(id, 'R')).toEqual({ available: false, why: 'DATASET_NOT_COMPLETE' });
+        expect(await readMonths(await summarised('STOCK_LIST', [{ itemCode: 'R', quantity: '1' }]), 'R')).toEqual({ available: false, why: 'KIND_HAS_NO_MONTHS' });
     });
 
     it('fits exactly at the limit', async () => {
@@ -465,7 +523,7 @@ describe('the database', () => {
         expect(await count(A)).toEqual([1, 8, 8]);
         expect(await count(B)).toEqual([0, 0, 0]);
         await expect(asApp(B, insert(A, id))).rejects.toThrow(/row-level security|AUDIT_DATASET_NOT_OPEN/);
-        expect(await as(B, (db) => AuditDatasetSummaryRepository.itemMonths(db, { tenantId: A }, id, ['R']))).toEqual([]);
+        expect(await as(B, (db) => AuditDatasetSummaryRepository.itemMonths(db, { tenantId: A }, id, ['R']))).toEqual({ available: false, why: 'DATASET_NOT_COMPLETE' });
         expect(await summarise(id, B)).toEqual({ status: 'NOT_WAITING' });
     });
 
@@ -533,12 +591,81 @@ describe('whose turn it is, and trying again', () => {
         await expect(listAuditDatasetLines(ctxOf(A), id, { after: 0 })).resolves.toMatchObject({ lines: [expect.anything()] });
     });
 
-    it('is left as failed when every run was cut off without a word', async () => {
+    const cutOff = (id: string) => prisma.$executeRaw`UPDATE "AuditDataset" SET "leaseHolder" = 'killed', "leaseExpiresAt" = now() - interval '1 minute', "updatedAt" = now() - interval '1 hour' WHERE "id" = ${id}`;
+    const breaks = () => jest.spyOn(AuditDatasetSummaryRepository, 'addItems').mockRejectedValue(new Error('broken'));
+
+    it('does not count a run a deploy cut off among the three that failed', async () => {
         const id = await two();
-        await prisma.$executeRaw`UPDATE "AuditDataset" SET "summaryTries" = 3, "leaseHolder" = 'killed', "leaseExpiresAt" = now() - interval '1 minute', "updatedAt" = now() - interval '1 hour' WHERE "id" = ${id}`;
+        breaks();
+        await summarise(id);
+        await summarise(id);
+        expect(await stored(id)).toMatchObject({ summaryTries: 2, summaryCutOffs: 0 });
+        // The third is taken and killed, more than once.
+        for (const _deploy of [1, 2]) {
+            await prisma.$executeRaw`UPDATE "AuditDataset" SET "summaryStatus" = 'PENDING', "summaryFailure" = NULL, "summaryTries" = 3 WHERE "id" = ${id}`;
+            await cutOff(id);
+            expect(await sweepDatasets({ tenantId: A })).toMatchObject({ askedAgain: 1 });
+            expect(await summarise(id)).toEqual({ status: 'FAILED', code: 'UNEXPECTED' });
+        }
+        expect(await stored(id)).toMatchObject({ summaryTries: 3, summaryCutOffs: 2 });
+        jest.restoreAllMocks();
+        await prisma.$executeRaw`UPDATE "AuditDataset" SET "summaryStatus" = 'PENDING', "summaryFailure" = NULL WHERE "id" = ${id}`;
+        await cutOff(id);
+        expect(await summarise(id)).toEqual({ status: 'READY' });
+    });
+
+    it('is left as failed when ten runs were cut off without a word, and is not asked for again', async () => {
+        const id = await two();
+        for (let run = 1; run <= 10; run++) {
+            expect(await prisma.$transaction((owner) => AuditDatasetSummaryRepository.takeLease(owner, { tenantId: A }, id, `run ${run}`))).toBe(true);
+            await cutOff(id);
+        }
         expect(await sweepDatasets({ tenantId: A })).toMatchObject({ askedAgain: 1 });
         expect(await summarise(id)).toEqual({ status: 'FAILED', code: 'STOPPED_REPEATEDLY' });
-        expect(await stored(id)).toMatchObject({ summaryStatus: 'FAILED', leaseHolder: null });
+        expect(await stored(id)).toMatchObject({ summaryStatus: 'FAILED', summaryTries: 1, summaryCutOffs: 10, leaseHolder: null });
+        await prisma.$executeRaw`UPDATE "AuditDataset" SET "updatedAt" = now() - interval '1 hour' WHERE "id" = ${id}`;
+        expect(await sweepDatasets({ tenantId: A })).toMatchObject({ askedAgain: 0 });
+        expect(await summarise(id)).toEqual({ status: 'NOT_WAITING' });
+        expect((await getAuditDataset(ctxOf(A), id)).summary).toMatchObject({ failureCode: 'STOPPED_REPEATEDLY', triedAgain: false });
+    });
+
+    it('is made again when a partner or a manager asks, of a completed audit too, and by nobody else', async () => {
+        const id = await two();
+        breaks();
+        for (const _run of [1, 2]) await summarise(id);
+        // One more comes by itself, so there is nothing to ask for.
+        expect((await getAuditDataset(ctxOf(A), id)).can.summariseAgain).toBe(false);
+        await expect(summariseAuditDatasetAgain(ctxOf(A), id)).rejects.toMatchObject({ status: 409, details: { reason: 'SUMMARY_NOT_FAILED' } });
+        // Nor while the third is at work, for one who asks at that moment.
+        await prisma.auditDataset.update({ where: { id }, data: { summaryStatus: 'PENDING', summaryFailure: null, summaryTries: 3 } });
+        expect(await as(A, (db) => AuditDatasetSummaryRepository.startOver(db, { tenantId: A }, id))).toBe(false);
+        await prisma.auditDataset.update({ where: { id }, data: { summaryTries: 2 } });
+        await summarise(id);
+        await prisma.audit.update({ where: { id: place[A]!.audit }, data: { status: 'COMPLETED' } });
+        expect((await getAuditDataset(ctxOf(A), id)).can).toMatchObject({ summariseAgain: true, removeLines: false });
+
+        const denied = () => prisma.auditLog.count({ where: { tenantId: A, action: 'AUTHZ_DENIED', entityId: id } });
+        for (const role of [Role.EDITOR, Role.READER]) {
+            const before = await denied();
+            await expect(summariseAuditDatasetAgain(ctxOf(A, role), id)).rejects.toMatchObject({ status: 403, details: { reason: 'NOT_AUDIT_MANAGER' } });
+            expect((await getAuditDataset(ctxOf(A, role), id)).can.summariseAgain).toBe(false);
+            expect(await denied()).toBe(before + 1);
+        }
+        await expect(summariseAuditDatasetAgain(ctxOf(A, Role.ADMIN, { apiKeyId: 'k' }), id)).rejects.toMatchObject({ status: 403 });
+        await expect(summariseAuditDatasetAgain(ctxOf(B), id)).rejects.toMatchObject({ status: 404 });
+        await expect(summariseAuditDatasetAgain(ctxOf(COMPLIANCE), id)).rejects.toMatchObject({ details: { reason: 'NOT_IN_EDITION' } });
+
+        enqueue.mockClear();
+        await summariseAuditDatasetAgain(ctxOf(A), id);
+        expect(asked()).toEqual([['audit-dataset-summarise', id]]);
+        expect(await stored(id)).toMatchObject({ summaryStatus: 'PENDING', summaryFailure: null, summaryTries: 0, summaryCutOffs: 0 });
+        const [entry] = await prisma.auditLog.findMany({ where: { tenantId: A, entityId: id, action: 'AUDIT_DATASET_SUMMARY_ASKED_AGAIN' } });
+        expect(entry).toMatchObject({ userId: person, detailsJson: expect.objectContaining({ failure: 'UNEXPECTED' }) });
+        // Asked twice, it is already on its way.
+        await expect(summariseAuditDatasetAgain(ctxOf(A), id)).rejects.toMatchObject({ details: { reason: 'SUMMARY_NOT_FAILED' } });
+        jest.restoreAllMocks();
+        expect(await summarise(id)).toEqual({ status: 'READY' });
+        expect((await getAuditDataset(ctxOf(A), id)).can).toMatchObject({ summariseAgain: false, removeLines: true });
     });
 
     async function copyOf(id: string): Promise<Prisma.AuditDatasetUncheckedCreateInput> {
@@ -575,8 +702,7 @@ describe('removing the lines of a completed audit', () => {
         expect(await linesOf(id)).toBe(0);
         expect(await held()).toBe(1);
         expect([await item(id, 'R'), await itemMonths(id, 'R'), await groupMonths(id)]).toEqual([figures, months, groups]);
-        const read = await as(A, (db) => AuditDatasetSummaryRepository.itemMonths(db, { tenantId: A }, id, ['R']));
-        expect(closingAt(read, '2025-12')?.quantity).toEqual({ value: '95', whole: true });
+        expect(closingAt([await monthsOf(id, 'R')], '2025-12')).toMatchObject({ found: { quantity: { value: '95', whole: true } } });
 
         const row = await stored(id);
         expect(row).toMatchObject({ status: 'COMPLETE', summaryStatus: 'READY', linesRemovedByUserId: person, rowsClearedAt: expect.any(Date), rowsTotal: ROLL_FORWARD.length });
@@ -609,6 +735,65 @@ describe('removing the lines of a completed audit', () => {
         expect(await sweepDatasets({ tenantId: A })).toMatchObject({ cleared: 1 });
         expect(await linesOf(id)).toBe(0);
         expect(await summaryRows(id)).toEqual([1, 8, 8]);
+    });
+
+    it('says whether the client’s file is still there to start over from', async () => {
+        const id = await removable();
+        expect((await getAuditDataset(ctxOf(A), id)).sourceFile).toEqual({ deletedAt: null, keptYears: null });
+        await prisma.tenantSecuritySettings.upsert({ where: { tenantId: A }, create: { tenantId: A, clientFileRetentionYears: 5 }, update: { clientFileRetentionYears: 5 } });
+        expect((await getAuditDataset(ctxOf(A), id)).sourceFile).toEqual({ deletedAt: null, keptYears: 5 });
+        const { fileRecordId } = await prisma.auditEvidenceRequestClientItem.findUniqueOrThrow({ where: { id: place[A]!.item } });
+        // As the daily job deletes it once the audit is over.
+        await prisma.auditEvidenceRequestClientItem.update({ where: { id: place[A]!.item }, data: { fileRecordId: null, deletedFileName: 'x.csv', fileDeletedAt: new Date('2031-02-03T04:05:06Z') } });
+        try {
+            const detail = await getAuditDataset(ctxOf(A), id);
+            expect(detail).toMatchObject({ can: { removeLines: true }, sourceFile: { deletedAt: '2031-02-03T04:05:06.000Z' } });
+        } finally {
+            await clearDatasets();
+            await prisma.auditEvidenceRequestClientItem.delete({ where: { id: place[A]!.item } });
+            const fresh = await prisma.auditEvidenceRequestClientItem.create({ data: { tenantId: A, requestId: place[A]!.request, kind: 'FILE', fileRecordId, title: 'x.csv', addedByUserId: person } });
+            place[A]!.item = fresh.id;
+            await prisma.tenantSecuritySettings.deleteMany({ where: { tenantId: A } });
+        }
+    });
+
+    it('tells one refused as the same data what is left of that data now', async () => {
+        const id = await removable();
+        await prisma.audit.update({ where: { id: place[A]!.audit }, data: { status: 'IN_PROGRESS' } });
+        const again = await queuedAgain(ROLL_FORWARD);
+        const same = async () => {
+            const { failureCode, sameAsId, sameAs } = await getAuditDataset(ctxOf(A), again);
+            return { failureCode, sameAsId, sameAs };
+        };
+        expect(await same()).toEqual({ failureCode: 'SAME_AS_EXISTING', sameAsId: id, sameAs: 'WHOLE' });
+        await prisma.audit.update({ where: { id: place[A]!.audit }, data: { status: 'COMPLETED' } });
+        await removeAuditDatasetLines(ctxOf(A), id);
+        await prisma.audit.update({ where: { id: place[A]!.audit }, data: { status: 'IN_PROGRESS' } });
+        expect((await same()).sameAs).toBe('WITHOUT_ROWS');
+        await deleteAuditDataset(ctxOf(A), id);
+        expect((await same()).sameAs).toBe('DELETED');
+        // And then the rows do come back.
+        await sealed('STOCK_MOVEMENTS', ROLL_FORWARD);
+    });
+
+    it('goes through no summary to remove lines, and has no step compiled', async () => {
+        const id = await removable();
+        const clearNext = jest.spyOn(AuditDatasetSummaryRepository, 'clearNext');
+        await removeAuditDatasetLines(ctxOf(A), id);
+        expect(clearNext).not.toHaveBeenCalled();
+        expect((await stored(id)).rowsClearedAt).toBeInstanceOf(Date);
+        await prisma.auditDataset.update({ where: { id }, data: { status: 'DELETED', deletedAt: new Date(), deletedByUserId: person } });
+        expect(await sweepDatasets({ tenantId: A })).toMatchObject({ notCleared: 0 });
+        expect(clearNext).toHaveBeenCalled();
+        expect(await summaryRows(id)).toEqual([0, 0, 0]);
+        const jit = async (step: (tx: PrismaTx) => Promise<unknown>) =>
+            prisma.$transaction(async (tx) => {
+                await tx.$executeRaw`SET LOCAL jit = on`;
+                await step(tx);
+                return (await tx.$queryRaw<Array<{ jit: string }>>`SHOW jit`)[0]!.jit;
+            });
+        expect(await jit((tx) => AuditDatasetRepository.clearNextLines(tx, { tenantId: A }, { id, kind: 'STOCK_MOVEMENTS' }, 0))).toBe('off');
+        expect(await jit((tx) => AuditDatasetSummaryRepository.clearNext(tx, { tenantId: A }, id, 'AuditDatasetItem', null))).toBe('off');
     });
 
     it('is refused before the audit is completed, without summaries, and to everybody but a partner or a manager', async () => {

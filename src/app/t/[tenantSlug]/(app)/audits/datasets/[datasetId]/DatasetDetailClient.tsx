@@ -46,8 +46,8 @@ export function DatasetDetailClient({ tenantSlug, datasetId }: { tenantSlug: str
 
     const complete = dataset?.status === 'COMPLETE';
     const retry = dataset?.can.import && ['REFUSED', 'FAILED', 'CANCELLED'].includes(dataset.status);
-    // The same data again would be refused again.
-    const offerRetry = retry && dataset.failureCode !== 'SAME_AS_EXISTING';
+    // The same data again would be refused again, while the other is there.
+    const offerRetry = retry && (dataset.failureCode !== 'SAME_AS_EXISTING' || dataset.sameAs === 'DELETED');
 
     async function remove() {
         try {
@@ -114,9 +114,13 @@ export function DatasetDetailClient({ tenantSlug, datasetId }: { tenantSlug: str
                             <p>
                                 {dataset.failureCode === 'HAS_REFUSED_ROWS'
                                     ? t('detail.refusedRows', { count: dataset.refusedRows })
-                                    : words.problem(dataset.failureCode, { line: dataset.failureLine })}
+                                    : dataset.sameAs === 'WITHOUT_ROWS'
+                                      ? t('detail.sameWithoutRows')
+                                      : dataset.sameAs === 'DELETED'
+                                        ? t('detail.sameDeleted')
+                                        : words.problem(dataset.failureCode, { line: dataset.failureLine })}
                             </p>
-                            {dataset.sameAsId && (
+                            {dataset.sameAsId && dataset.sameAs !== 'DELETED' && (
                                 <TextLink href={datasetHref(tenantSlug, dataset.sameAsId)} id="client-data-same">
                                     {t('detail.existing')}
                                 </TextLink>
@@ -134,7 +138,7 @@ export function DatasetDetailClient({ tenantSlug, datasetId }: { tenantSlug: str
                         </InlineNotice>
                     )}
                     {dataset.status === 'REFUSED' && dataset.refusedRows > 0 && dataset.can.readRefusals && <RefusedRows tenantSlug={tenantSlug} dataset={dataset} />}
-                    {complete ? <CompletePanel tenantSlug={tenantSlug} dataset={dataset} /> : <DatasetFacts tenantSlug={tenantSlug} dataset={dataset} />}
+                    {complete ? <CompletePanel tenantSlug={tenantSlug} dataset={dataset} onChanged={mutate} /> : <DatasetFacts tenantSlug={tenantSlug} dataset={dataset} />}
                     <RemoveDialog dataset={dataset} open={asking} setOpen={setAsking} onConfirm={remove} />
                 </div>
             )}

@@ -16,16 +16,37 @@ an import is COMPLETE ─▶ audit-dataset-summarise ── the imports' own tur
 `AuditDatasetItem`, `AuditDatasetItemMonth` and `AuditDatasetGroupMonth` are written
 once and never changed. A trigger takes a row only while the dataset is COMPLETE and
 its summary PENDING. `summaries.ts` says what each figure is for each kind, and the
-insert is made from it. `summary-reading.ts` says how one may be read: whole or not,
-the closing of a month, the unit cost in a month, units and overlapping days.
+insert is made from it. `summary-reading.ts` says how one may be read, and refuses by
+name what has no answer (below).
 
-**Three tries.** A run counts itself when it takes the dataset, so one that is killed
-is counted too. The ten-minute sweep asks again for a summary that failed or was
-lost. That is also how the datasets sealed before this get theirs. After the third
-the page says so; the data stays imported and readable.
+**Three tries, and ten stops.** A run counts itself when it takes the dataset. The next
+run moves one that was killed to `summaryCutOffs`: a deploy says nothing about the
+data, so ten of those are allowed, as an import has. The ten-minute sweep asks again
+for a summary that failed or was lost. That is also how the datasets sealed before
+this get theirs. After the last the page says so; the data stays imported and
+readable, and a partner or a manager can have it start over from the page
+(`usecases/audit-dataset-summaries.ts`, audited). That is support's way too: once the
+cause is gone, press it; no statement is run by hand.
 
 **Above 1,500,000 pairs of item and month** that table is taken back to a savepoint
 and the rest is added up from the lines: `PARTIAL`.
+
+## What a reader is refused
+
+No figure means that the item has no lines, and only that.
+
+| Code | When |
+| --- | --- |
+| `DATASET_NOT_COMPLETE`, `DATASET_NOT_SUMMARISED`, `TOO_MANY_ITEM_MONTHS`, `KIND_HAS_NO_MONTHS` | There are no months to read (`itemMonths`) |
+| `PERIOD_NOT_COVERED` | The month is before the data, not over by its last day, or after a gap between two files |
+| `DATASETS_OVERLAP` | Two files whose days meet |
+| `DATASET_OPENS_AGAIN` | A later file starts from its own opening balances. They hold all that came before, so it is read on its own. One file with an opening balance for every month is refused too |
+| `DATASETS_NOT_ALIKE`, `CURRENCIES_DIFFER`, `VAT_BASES_DIFFER` | Two files that cannot be one: the lev and the euro, with and without VAT |
+| `ITEM_HAS_SEVERAL_UNITS` | In one file, or pieces in one and boxes in the other. A closing keeps its value and gives no quantity |
+
+The period is the auditor's word, and the client's rows can end before it, so a closing
+also says the last day of the data. It says too whether anybody stated what was there
+before: without that it is a change, not the stock.
 
 ## Removing a completed audit's lines
 
@@ -34,6 +55,10 @@ and there are summaries. `linesRemovedAt` is set, the dataset stays COMPLETE, an
 the clean-up of 6a deletes the lines in small steps. From the commit on every read
 of a line refuses with `DATASET_LINES_REMOVED` and the day. The lines count towards
 the workspace until they are gone (`countLinesHeld`, for 6c's limit).
+
+The question does not promise the client's file: the firm's period may have deleted it
+already, or will, and completed old audits are where both happen. The page is told
+which (`sourceFile`).
 
 ## Measured
 
@@ -56,6 +81,8 @@ It fits: the limit is ten minutes, and Postgres has 2 GB in production. The seco
 column is the largest summary that is kept whole. Two things differ from production:
 the disk here is not capped, and to stay inside 6 GB the lines had only their
 primary key and wrote no change log of their own. The summary uses no other index.
+Two small counts were added after this was measured (`transferValueRows`,
+`summaryCutOffs`); it was not measured again.
 
 ## Files
 
@@ -67,7 +94,8 @@ primary key and wrote no change log of their own. The summary uses no other inde
 | `src/app-layer/services/audit-dataset-summary.ts`, `jobs/audit-dataset-summarise.ts` | One run |
 | `src/app-layer/services/audit-dataset-{cleanup,sweep,run}.ts` | A deleted dataset's summaries go; missing ones are asked for |
 | `src/app-layer/usecases/audit-datasets.ts`, `policies/audit-dataset.policies.ts` | Removing the lines, and what the page is told |
-| `src/app/t/[tenantSlug]/(app)/audits/datasets/[datasetId]/{SummaryState,RemoveRows}.tsx` | The page |
+| `src/app-layer/usecases/audit-dataset-summaries.ts` | Having a failed summary made again |
+| `src/app/t/[tenantSlug]/(app)/audits/datasets/[datasetId]/{SummaryState,SummariseAgain,RemoveRows}.tsx`, `removal-words.tsx` | The page |
 
 ## Decisions
 
@@ -87,8 +115,16 @@ primary key and wrote no change log of their own. The summary uses no other inde
   only corrects a cost and moves nothing.
 - **A count of something a kind does not have is NULL**, as its sum is. A column
   this one file lacks counts 0 and sums to NULL.
-- **A failed summary raises an error of the job**, unlike a refused file: nobody but
-  us can do anything about it.
+- **Every sum has its count, transfers too.** `transferValueRows` was left out of the
+  design's table: one of two transfer lines without a cost read as value made by
+  moving goods.
+- **A dataset refused as the same data says what is left of the other now**: its rows,
+  none, or nothing any more, and then another try is offered.
+- **Clearing turns the query compiler off** (`jit`). With sorting off the last ORDER BY
+  has a price at which Postgres compiles first, 0.1 seconds for a query of none. The
+  summary tables are gone through only for a deleted dataset.
+- **A failed summary raises an error of the job**, unlike a refused file: an
+  auditor can ask for it again, but only we can find the cause.
 - **The page asks every fifteen seconds**, not three, while a summary is made.
 - **Removing asks in a dialog**, for the reason deleting does. It also says that the
   audit is completed, so the file cannot be imported into it again.

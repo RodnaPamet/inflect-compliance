@@ -1,12 +1,13 @@
 -- Infleqt Audit 6d: summaries of imported client data, and removing the lines of
 -- a completed audit's dataset while its summaries stay.
 --
--- Additive: three new tables, three columns, and rules that admit more than
+-- Additive: three new tables, four columns, and rules that admit more than
 -- before. The build before it runs unchanged on it.
 
 -- AlterTable
 ALTER TABLE "AuditDataset" ADD COLUMN     "linesRemovedAt" TIMESTAMP(3),
 ADD COLUMN     "linesRemovedByUserId" TEXT,
+ADD COLUMN     "summaryCutOffs" INTEGER NOT NULL DEFAULT 0,
 ADD COLUMN     "summaryTries" INTEGER NOT NULL DEFAULT 0;
 
 -- CreateTable
@@ -32,6 +33,7 @@ CREATE TABLE "AuditDatasetItem" (
     "transferRows" INTEGER,
     "transferQuantity" DECIMAL(30,6),
     "transferValue" DECIMAL(30,6),
+    "transferValueRows" INTEGER,
     "firstOn" DATE,
     "lastOn" DATE,
     "lastInOn" DATE,
@@ -76,6 +78,7 @@ CREATE TABLE "AuditDatasetItemMonth" (
     "transferRows" INTEGER,
     "transferQuantity" DECIMAL(30,6),
     "transferValue" DECIMAL(30,6),
+    "transferValueRows" INTEGER,
     "firstOn" DATE,
     "lastOn" DATE,
     "lastInOn" DATE,
@@ -104,6 +107,7 @@ CREATE TABLE "AuditDatasetGroupMonth" (
     "openingValueRows" INTEGER,
     "transferRows" INTEGER,
     "transferValue" DECIMAL(30,6),
+    "transferValueRows" INTEGER,
 
     CONSTRAINT "AuditDatasetGroupMonth_pkey" PRIMARY KEY ("tenantId","datasetId","productGroup","monthOn")
 );
@@ -130,7 +134,7 @@ ALTER TABLE "AuditDataset"
         CHECK ("rowsClearedAt" IS NULL OR "status" IN ('REFUSED', 'FAILED', 'CANCELLED', 'DELETED')
            OR ("status" = 'COMPLETE' AND "linesRemovedAt" IS NOT NULL)),
     ADD CONSTRAINT "AuditDataset_summary_shape"
-        CHECK ("summaryTries" >= 0
+        CHECK ("summaryTries" >= 0 AND "summaryCutOffs" >= 0
            AND (COALESCE("summaryStatus", '') IN ('READY', 'PARTIAL')) = ("summarisedAt" IS NOT NULL)
            AND (COALESCE("summaryStatus", '') IN ('PARTIAL', 'FAILED')) = ("summaryFailure" IS NOT NULL)),
     -- Lines are removed only where there is a summary to stay.
@@ -179,7 +183,7 @@ BEGIN
         -- READY and PARTIAL are final, and only then may the lines be removed; only
         -- then may they be gone.
         WHEN 'COMPLETE>COMPLETE' THEN lease || CASE
-            WHEN OLD."summaryStatus" NOT IN ('READY', 'PARTIAL') THEN ARRAY['summaryStatus', 'summaryFailure', 'summarisedAt', 'summaryTries']
+            WHEN OLD."summaryStatus" NOT IN ('READY', 'PARTIAL') THEN ARRAY['summaryStatus', 'summaryFailure', 'summarisedAt', 'summaryTries', 'summaryCutOffs']
             WHEN OLD."linesRemovedAt" IS NULL THEN ARRAY['linesRemovedAt', 'linesRemovedByUserId']
             ELSE ARRAY['rowsClearedAt'] END
         WHEN 'COMPLETE>DELETED' THEN ARRAY['status', 'deletedAt', 'deletedByUserId', 'updatedAt']

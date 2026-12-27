@@ -2444,6 +2444,12 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
         note: 'Remove the lines of a completed audit\'s client data and keep its summaries (6d); the usecase asks audits.manage and records a refusal.',
     },
     {
+        path: new RegExp(`^${T}\\/audits\\/datasets\\/[^/]+\\/summarise$`),
+        methods: ['POST'],
+        permission: 'audits.fieldwork',
+        note: 'Have the summaries of imported client data made again after every try failed (6d); the usecase asks audits.manage and records a refusal.',
+    },
+    {
         path: new RegExp(`^${T}\\/audits\\/datasets$`),
         methods: ['POST'],
         permission: 'audits.fieldwork',

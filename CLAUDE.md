@@ -1368,7 +1368,9 @@ new tenant-membership creation path).
   an update that asks for `COMPLETE`, or rolls back. Opening balances and internal
   transfers are never in, out, or a last movement. What each figure is per kind is
   `summaries.ts`, and how one may be read `summary-reading.ts`: a figure is whole only
-  when its count equals the lines, and "as at" a month end is read by month. Above
+  when its count equals the lines, "as at" a month end is read by month, and what has
+  no answer is refused by name (a month past the data, a later file with its own
+  opening balances), never answered with the last figure there is. Above
   1,500,000 item-months it is `PARTIAL`, without that table. A partner or a manager
   may remove a COMPLETED audit's lines by hand once there are summaries; the dataset
   stays `COMPLETE`, so whoever reads lines also asks `linesRemovedAt IS NULL`.

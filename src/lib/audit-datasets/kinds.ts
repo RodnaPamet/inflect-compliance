@@ -235,7 +235,7 @@ export interface DatasetPeriod {
     end: string;
 }
 
-function dayBefore(day: string): string {
+export function dayBefore(day: string): string {
     const at = new Date(`${day}T00:00:00Z`);
     at.setUTCDate(at.getUTCDate() - 1);
     return at.toISOString().slice(0, 10);

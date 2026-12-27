@@ -22,13 +22,15 @@ import { logger } from '@/lib/observability/logger';
 import { NOT_IN_EDITION } from '@/lib/edition/edition';
 import { readTenantEdition } from '@/lib/edition/tenant-edition';
 import { DATASET_KIND_SPECS, isDatasetKind, type DatasetKind } from '@/lib/audit-datasets/kinds';
-import { DATASET_LINES_PAGE, DATASET_LIST_PAGE, DATASET_SUMMARY_TRIES } from '@/lib/audit-datasets/limits';
+import { DATASET_LINES_PAGE, DATASET_LIST_PAGE } from '@/lib/audit-datasets/limits';
 import { splitPlace } from '@/lib/audit-datasets/refusals';
-import { assertCanReadDatasets, assertCanRemoveDatasets, assertCanRemoveLines, assertCanRemoveThisDataset, mayImportDatasets, mayRemoveDataset, mayRemoveLines } from '../policies/audit-dataset.policies';
+import { isTriedAgain } from '@/lib/audit-datasets/summaries';
+import { assertCanReadDatasets, assertCanRemoveDatasets, assertCanRemoveLines, assertCanRemoveThisDataset, mayImportDatasets, mayRemoveDataset, mayRemoveLines, maySummariseAgain } from '../policies/audit-dataset.policies';
 import { AuditDatasetRepository, type ViewedDataset } from '../repositories/AuditDatasetRepository';
 import { AuditRepository } from '../repositories/AuditRepository';
 import { clearDatasetLines } from '../services/audit-dataset-cleanup';
 import { logEvent } from '../events/audit';
+import { readPeriod as readClientFilePeriod } from './client-file-retention';
 import type { RequestContext } from '../types';
 
 /** How long a person who deletes waits for the lines to go; three million take about 7 seconds. */
@@ -107,7 +109,7 @@ async function toViews(db: PrismaTx, rows: readonly ViewedDataset[]): Promise<Da
             sourceFileName, sourceFileBytes, sourceFileSha256, sourceFileKind, sheetName,
             quantityTotal, amountTotal, costAmountTotal, valueTotal, costValueTotal,
             failureCode: storedFailure, createdByUserId, deletedByUserId, rowsClearedAt: _rowsClearedAt,
-            linesRemovedByUserId, summaryStatus, summaryFailure, summarisedAt, summaryTries, ...rest
+            linesRemovedByUserId, summaryStatus, summaryFailure, summarisedAt, summaryTries: _summaryTries, summaryCutOffs: _summaryCutOffs, ...rest
         } = row;
         const failure = storedFailure === null ? null : splitPlace(storedFailure);
         const text = (total: { toFixed(): string } | null) => total && total.toFixed();
@@ -130,7 +132,7 @@ async function toViews(db: PrismaTx, rows: readonly ViewedDataset[]): Promise<Da
             deletedBy: deletedByUserId ? person(deletedByUserId) : null,
             linesRemovedAt: iso(rest.linesRemovedAt),
             linesRemovedBy: linesRemovedByUserId ? person(linesRemovedByUserId) : null,
-            summary: summaryStatus === null ? null : { status: summaryStatus, failureCode: summaryFailure, at: iso(summarisedAt), triedAgain: summaryStatus === 'FAILED' && summaryTries < DATASET_SUMMARY_TRIES },
+            summary: summaryStatus === null ? null : { status: summaryStatus, failureCode: summaryFailure, at: iso(summarisedAt), triedAgain: isTriedAgain(row) },
         };
     });
 }
@@ -159,6 +161,13 @@ async function readDataset(db: PrismaTx, ctx: RequestContext, datasetId: string)
 export interface DatasetDetailView extends DatasetView {
     audit: { id: string; title: string; status: string };
     request: { id: string; number: number; title: string };
+    /**
+     * The client's file, which the dataset outlives: when it was deleted, and the
+     * years this workspace keeps client files for, where that is set.
+     */
+    sourceFile: { deletedAt: string | null; keptYears: number | null };
+    /** Of one refused as the same data: what is left of the other now. */
+    sameAs: 'WHOLE' | 'WITHOUT_ROWS' | 'DELETED' | null;
     can: {
         /** Import a file into its audit: also to start over from an attempt. */
         import: boolean;
@@ -168,6 +177,8 @@ export interface DatasetDetailView extends DatasetView {
         remove: boolean;
         /** Remove its lines and keep its summaries. */
         removeLines: boolean;
+        /** Have its summaries made again, once nothing tries by itself any more. */
+        summariseAgain: boolean;
     };
 }
 
@@ -178,14 +189,23 @@ export async function getAuditDataset(ctx: RequestContext, datasetId: string): P
         const dataset = await readDataset(db, ctx, datasetId);
         const place = await AuditDatasetRepository.getPlace(db, ctx, datasetId);
         if (!place) throw notFound('Client data not found');
+        const { sourceItem, ...belongsTo } = place;
+        const view = (await toViews(db, [dataset]))[0]!;
+        const same = view.sameAsId && (await AuditDatasetRepository.getRemains(db, ctx, view.sameAsId));
         return {
-            ...(await toViews(db, [dataset]))[0]!,
-            ...place,
+            ...view,
+            ...belongsTo,
+            sourceFile: {
+                deletedAt: sourceItem.fileRecordId === null ? iso(sourceItem.fileDeletedAt) : null,
+                keptYears: await readClientFilePeriod(db, ctx.tenantId),
+            },
+            sameAs: view.sameAsId === null ? null : !same ? 'DELETED' : same.linesRemovedAt ? 'WITHOUT_ROWS' : 'WHOLE',
             can: {
                 import: mayImportDatasets(ctx) && !isAuditReadOnly(place.audit.status),
                 readRefusals: mayImportDatasets(ctx),
                 remove: mayRemoveDataset(ctx, dataset, place.audit.status),
                 removeLines: mayRemoveLines(ctx, dataset, place.audit.status),
+                summariseAgain: maySummariseAgain(ctx, dataset),
             },
         };
     });

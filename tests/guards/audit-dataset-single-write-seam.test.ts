@@ -43,7 +43,7 @@ describe('the tables of imported client data', () => {
         // Of a dataset itself it writes what is said of the summaries, and its turn.
         const written = [...summaries.matchAll(/UPDATE "AuditDataset"\s+SET ([\s\S]*?)\bWHERE\b/g)].flatMap((match) => [...match[1]!.matchAll(/"(\w+)" = /g)].map((set) => set[1]!));
         written.push(...[...summaries.matchAll(/\bdata: \{([^}]*)\}/g)].flatMap((match) => [...match[1]!.matchAll(/(\w+):/g)].map((set) => set[1]!)));
-        expect([...new Set(written)].sort()).toEqual(['leaseExpiresAt', 'leaseHolder', 'nextTryAt', 'summarisedAt', 'summaryFailure', 'summaryStatus', 'summaryTries', 'updatedAt']);
+        expect([...new Set(written)].sort()).toEqual(['leaseExpiresAt', 'leaseHolder', 'nextTryAt', 'summarisedAt', 'summaryCutOffs', 'summaryFailure', 'summaryStatus', 'summaryTries', 'updatedAt']);
     });
 
     it('are not reached through a relation of another model either', () => {
@@ -108,7 +108,7 @@ describe('the tables of imported client data', () => {
         const bodyOf = (name: string) => summaries.split('static async ').find((text) => text.startsWith(`${name}(`))!;
         expect(bodyOf('settle')).toMatch(/status: 'COMPLETE', summaryStatus: 'PENDING', leaseHolder: holder/);
         expect(bodyOf('clearNext')).toMatch(/"status" = 'DELETED'/);
-        expect(bodyOf('itemMonths')).toMatch(/d\."status" = 'COMPLETE' AND d\."summaryStatus" = 'READY'/);
+        expect(bodyOf('itemMonths')).toMatch(/ON d\."status" = 'COMPLETE' AND d\."summaryStatus" = 'READY' AND/);
         expect(summaries.match(/DELETE FROM/g)).toHaveLength(1);
     });
 });

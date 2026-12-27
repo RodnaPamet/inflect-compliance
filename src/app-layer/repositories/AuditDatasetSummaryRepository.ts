@@ -10,10 +10,10 @@
  */
 import { Prisma } from '@prisma/client';
 import type { PrismaTx } from '@/lib/db-context';
-import { DATASET_KIND_SPECS, type DatasetKind } from '@/lib/audit-datasets/kinds';
-import { DATASET_CLEAR_STEP, DATASET_LEASE_MS, DATASET_SUMMARY_TIMEOUT_MS, DATASET_SUMMARY_TRIES } from '@/lib/audit-datasets/limits';
-import { GROUP_COLUMNS, LATEST_DAY, LATEST_ROLLED_UP, LATEST_VALUE, SUMMARY_COLUMNS, UNIT_KEY, figuresOf, rolledUp, type SummaryColumn, type SummaryFailureCode } from '@/lib/audit-datasets/summaries';
-import type { ItemMonth } from '@/lib/audit-datasets/summary-reading';
+import { DATASET_KIND_SPECS, isDatasetKind, type DatasetKind } from '@/lib/audit-datasets/kinds';
+import { DATASET_CLEAR_STEP, DATASET_LEASE_MS, DATASET_SUMMARY_CUT_OFFS, DATASET_SUMMARY_TIMEOUT_MS, DATASET_SUMMARY_TRIES } from '@/lib/audit-datasets/limits';
+import { GROUP_COLUMNS, LATEST_DAY, LATEST_ROLLED_UP, LATEST_VALUE, SUMMARY_COLUMNS, UNIT_KEY, figuresOf, isSummedByMonth, rolledUp, type SummaryColumn, type SummaryFailureCode } from '@/lib/audit-datasets/summaries';
+import type { ItemMonth, ItemMonths, SummarisedDataset } from '@/lib/audit-datasets/summary-reading';
 import type { RequestContext } from '../types';
 import type { WaitingDataset } from './AuditDatasetRepository';
 
@@ -50,8 +50,24 @@ export interface SummedUp {
     costValue: string | null;
 }
 
+/** A holder that nobody gave back: that run was cut off. Asked together with `NOBODY_AT_WORK`. */
+const CUT_OFF = `("leaseHolder" IS NOT NULL)::int`;
+/** Another run may take it: too few failed, too few were cut off, the last one with them. */
+const TRIES_LEFT = `("summaryTries" - ${CUT_OFF} < ${DATASET_SUMMARY_TRIES} AND "summaryCutOffs" + ${CUT_OFF} < ${DATASET_SUMMARY_CUT_OFFS})`;
+/** Why there are no months to read. */
+export type MonthsUnavailable = 'DATASET_NOT_COMPLETE' | 'DATASET_NOT_SUMMARISED' | 'TOO_MANY_ITEM_MONTHS' | 'KIND_HAS_NO_MONTHS';
+/** Every item asked for is in it. One with no months has no lines in the dataset. */
+export type ItemMonthsRead = { available: false; why: MonthsUnavailable } | { available: true; items: Map<string, ItemMonths> };
+interface StateRead extends Omit<SummarisedDataset, 'kind' | 'firstOn' | 'lastOn'> {
+    datasetKind: string;
+    status: string;
+    summaryStatus: string | null;
+    dataFrom: string | null;
+    dataTo: string | null;
+}
+
 /** `COMPLETE`, and nobody has made its summaries. */
-const WAITS = raw(`"status" = 'COMPLETE' AND "summaryStatus" IN ('PENDING', 'FAILED') AND "summaryTries" < ${DATASET_SUMMARY_TRIES}`);
+const WAITS = raw(`"status" = 'COMPLETE' AND "summaryStatus" IN ('PENDING', 'FAILED') AND ${TRIES_LEFT}`);
 const NOBODY_AT_WORK = raw(`("leaseHolder" IS NULL OR "leaseExpiresAt" <= now())`);
 const NOW = raw(`now() AT TIME ZONE 'UTC'`);
 
@@ -60,11 +76,15 @@ const quoted = (columns: readonly string[], prefix = '') => columns.map((column)
 export class AuditDatasetSummaryRepository {
     // ─── Whose turn (as the owning role; the turn itself is `AuditDatasetRepository.lockTurns`) ───
 
-    /** Hold a dataset to summarise it, and count the try: one that is killed is counted too. */
+    /**
+     * Hold a dataset to summarise it, and count the try: one that is killed is
+     * counted too. A run that finds the last one cut off moves that try to the
+     * cut-offs, which are allowed more: a deploy says nothing about the data.
+     */
     static async takeLease(owner: PrismaTx, ctx: Ctx, id: string, holder: string): Promise<boolean> {
         const taken = await owner.$executeRaw`
             UPDATE "AuditDataset"
-               SET "summaryTries" = "summaryTries" + 1, "summaryStatus" = 'PENDING', "summaryFailure" = NULL,
+               SET "summaryTries" = "summaryTries" + 1 - ${raw(CUT_OFF)}, "summaryCutOffs" = "summaryCutOffs" + ${raw(CUT_OFF)}, "summaryStatus" = 'PENDING', "summaryFailure" = NULL,
                    "leaseHolder" = ${holder}, "leaseExpiresAt" = now() + ${DATASET_LEASE_MS} * interval '1 millisecond', "nextTryAt" = NULL, "updatedAt" = ${NOW}
              WHERE "id" = ${id} AND "tenantId" = ${ctx.tenantId} AND ${WAITS} AND ${NOBODY_AT_WORK}`;
         return taken === 1;
@@ -84,15 +104,24 @@ export class AuditDatasetSummaryRepository {
              WHERE "id" = ${id} AND "tenantId" = ${ctx.tenantId} AND ${WAITS} AND ${NOBODY_AT_WORK}`;
     }
 
-    /** Every try was cut off: say so, or its page would say for ever that they are being made. */
+    /** Too many runs were cut off: say so, or its page would say for ever that they are being made. */
     static async endCutOff(owner: PrismaTx, ctx: Ctx, id: string): Promise<boolean> {
         const ended = await owner.$executeRaw`
             UPDATE "AuditDataset"
-               SET "summaryStatus" = 'FAILED', "summaryFailure" = ${'STOPPED_REPEATEDLY' satisfies SummaryFailureCode},
+               SET "summaryStatus" = 'FAILED', "summaryFailure" = ${'STOPPED_REPEATEDLY' satisfies SummaryFailureCode}, "summaryCutOffs" = "summaryCutOffs" + ${raw(CUT_OFF)},
                    "leaseHolder" = NULL, "leaseExpiresAt" = NULL, "nextTryAt" = NULL, "updatedAt" = ${NOW}
              WHERE "id" = ${id} AND "tenantId" = ${ctx.tenantId} AND "status" = 'COMPLETE' AND "summaryStatus" = 'PENDING'
-               AND "summaryTries" >= ${DATASET_SUMMARY_TRIES} AND ${NOBODY_AT_WORK}`;
+               AND NOT ${raw(TRIES_LEFT)} AND ${NOBODY_AT_WORK}`;
         return ended === 1;
+    }
+
+    /** A person asks for a failed one again: it starts over, with all its tries. As `app_user`, with an audit row. */
+    static async startOver(db: PrismaTx, ctx: Ctx, id: string): Promise<boolean> {
+        const again = await db.auditDataset.updateMany({
+            where: { id, tenantId: ctx.tenantId, status: 'COMPLETE', summaryStatus: 'FAILED', OR: [{ summaryTries: { gte: DATASET_SUMMARY_TRIES } }, { summaryCutOffs: { gte: DATASET_SUMMARY_CUT_OFFS } }] },
+            data: { summaryStatus: 'PENDING', summaryFailure: null, summaryTries: 0, summaryCutOffs: 0 },
+        });
+        return again.count === 1;
     }
 
     /**
@@ -104,7 +133,7 @@ export class AuditDatasetSummaryRepository {
         return owner.$queryRaw<WaitingDataset[]>`
             SELECT d."id", d."tenantId", d."createdAt" FROM "AuditDataset" d JOIN "Tenant" t ON t."id" = d."tenantId"
              WHERE d."status" = 'COMPLETE' AND t."deletedAt" IS NULL
-               AND (d."summaryStatus" = 'PENDING' OR (d."summaryStatus" = 'FAILED' AND d."summaryTries" < ${DATASET_SUMMARY_TRIES}))
+               AND (d."summaryStatus" = 'PENDING' OR (d."summaryStatus" = 'FAILED' AND d."summaryTries" < ${DATASET_SUMMARY_TRIES} AND d."summaryCutOffs" < ${DATASET_SUMMARY_CUT_OFFS}))
                AND (d."leaseExpiresAt" IS NULL OR d."leaseExpiresAt" <= now())
                AND COALESCE(d."nextTryAt", d."updatedAt" AT TIME ZONE 'UTC') <= ${before}
                AND d."tenantId" = COALESCE(${of.tenantId ?? null}::text, d."tenantId")
@@ -220,25 +249,59 @@ export class AuditDatasetSummaryRepository {
 
     // ─── Reading ───
 
-    /** Some items' months, in order, of a dataset whose summaries are ready. A `PARTIAL` one has none, so it gives nothing. */
-    static async itemMonths(db: PrismaTx, ctx: Ctx, datasetId: string, itemCodes: readonly string[]): Promise<Array<ItemMonth & { itemCode: string }>> {
+    /**
+     * Some items' months, in order, with what says how far they reach; or why there
+     * are none to read. So an item with no months has no lines, and never a
+     * summary that is not there.
+     */
+    static async itemMonths(db: PrismaTx, ctx: Ctx, datasetId: string, itemCodes: readonly string[]): Promise<ItemMonthsRead> {
         const amount = (column: string) => `trim_scale(m."${column}")::text AS "${column}"`;
         const day = (column: string) => `to_char(m."${column}", 'YYYY-MM-DD') AS "${column}"`;
         const cells = SUMMARY_COLUMNS.map((column) => (column === 'rowCount' || column.endsWith('Rows') ? `m."${column}"` : column.endsWith('On') ? day(column) : amount(column)));
-        return db.$queryRaw<Array<ItemMonth & { itemCode: string }>>`
-            SELECT m."itemCode", to_char(m."monthOn", 'YYYY-MM') AS "month", ${raw(cells.join(', '))}, ${raw(amount('latestUnitValue'))}, ${raw(day('latestUnitValueOn'))}
-              FROM "AuditDatasetItemMonth" m
-             WHERE m."tenantId" = ${ctx.tenantId} AND m."datasetId" = ${datasetId} AND m."itemCode" = ANY(${[...itemCodes]}::text[])
-               AND EXISTS (SELECT 1 FROM "AuditDataset" d WHERE d."tenantId" = ${ctx.tenantId} AND d."id" = ${datasetId} AND d."status" = 'COMPLETE' AND d."summaryStatus" = 'READY')
-             ORDER BY m."itemCode", m."monthOn"`;
+        // One statement: its state and its months are of one moment.
+        const rows = await db.$queryRaw<Array<ItemMonth & StateRead & { itemCode: string | null; unitKey: string | null; unitVariants: number }>>`
+            SELECT d."datasetKind", d."status", d."summaryStatus", d."currency", d."vatBasis",
+                   to_char(d."periodStart", 'YYYY-MM-DD') AS "periodStart", to_char(d."periodEnd", 'YYYY-MM-DD') AS "periodEnd",
+                   to_char(d."firstOn", 'YYYY-MM-DD') AS "dataFrom", to_char(d."lastOn", 'YYYY-MM-DD') AS "dataTo",
+                   EXISTS (SELECT 1 FROM "AuditDatasetGroupMonth" g WHERE g."tenantId" = d."tenantId" AND g."datasetId" = d."id" AND g."openingRows" > 0) AS "opens",
+                   i."itemCode", i."unitVariants", ${raw(UNIT_KEY)} AS "unitKey",
+                   to_char(m."monthOn", 'YYYY-MM') AS "month", ${raw(cells.join(', '))}, ${raw(amount('latestUnitValue'))}, ${raw(day('latestUnitValueOn'))}
+              FROM "AuditDataset" d
+              LEFT JOIN "AuditDatasetItem" i
+                     ON d."status" = 'COMPLETE' AND d."summaryStatus" = 'READY' AND i."tenantId" = d."tenantId" AND i."datasetId" = d."id" AND i."itemCode" = ANY(${[...itemCodes]}::text[])
+              LEFT JOIN "AuditDatasetItemMonth" m ON m."tenantId" = i."tenantId" AND m."datasetId" = i."datasetId" AND m."itemCode" = i."itemCode"
+             WHERE d."tenantId" = ${ctx.tenantId} AND d."id" = ${datasetId}
+             ORDER BY i."itemCode", m."monthOn"`;
+        const state = rows[0];
+        if (!state || state.status !== 'COMPLETE' || !isDatasetKind(state.datasetKind)) return { available: false, why: 'DATASET_NOT_COMPLETE' };
+        if (!isSummedByMonth(state.datasetKind)) return { available: false, why: 'KIND_HAS_NO_MONTHS' };
+        if (state.summaryStatus !== 'READY') return { available: false, why: state.summaryStatus === 'PARTIAL' ? 'TOO_MANY_ITEM_MONTHS' : 'DATASET_NOT_SUMMARISED' };
+        const { datasetKind: kind, periodStart, periodEnd, dataFrom: firstOn, dataTo: lastOn, currency, vatBasis, opens } = state;
+        const dataset: SummarisedDataset = { kind, periodStart, periodEnd, firstOn, lastOn, currency, vatBasis, opens };
+        const items = new Map<string, ItemMonths>(itemCodes.map((code) => [code, { dataset, unitKey: null, unitVariants: 0, months: [] }]));
+        for (const { itemCode, unitKey, unitVariants, datasetKind: _kind, status: _status, summaryStatus: _summary, periodStart: _start, periodEnd: _end, dataFrom: _from, dataTo: _to, currency: _currency, vatBasis: _vat, opens: _opens, ...month } of rows) {
+            if (itemCode === null) continue;
+            const item = items.get(itemCode)!;
+            item.unitKey = unitKey;
+            item.unitVariants = unitVariants;
+            item.months.push(month);
+        }
+        return { available: true, items };
     }
 
     // ─── The end ───
 
+    /** Only then do its summaries go. As the owning role. */
+    static async isDeleted(owner: PrismaTx, ctx: Ctx, id: string): Promise<boolean> {
+        const [found] = await owner.$queryRaw<Array<{ deleted: boolean }>>`
+            SELECT "status" = 'DELETED' AS "deleted" FROM "AuditDataset" WHERE "tenantId" = ${ctx.tenantId} AND "id" = ${id}`;
+        return found?.deleted === true;
+    }
+
     /** Delete the next rows of a deleted dataset's summaries, and say where that was; null when there are none. As the owning role. */
     static async clearNext(owner: PrismaTx, ctx: Ctx, id: string, table: SummaryTable, after: SummaryPlace | null): Promise<SummaryPlace | null> {
         // As `AuditDatasetRepository.clearNextLines`: only the key gives the order without a sort.
-        await owner.$queryRaw`SELECT set_config('enable_sort', 'off', true)`;
+        await owner.$queryRaw`SELECT set_config('enable_sort', 'off', true), set_config('jit', 'off', true)`;
         const { text, byMonth } = KEY[table];
         const key = quoted(byMonth ? [text, 'monthOn'] : [text]);
         const past = after === null ? Prisma.sql`TRUE` : byMonth ? Prisma.sql`(${raw(key)}) > (${after.text}, ${after.monthOn}::date)` : Prisma.sql`${raw(key)} > ${after.text}`;

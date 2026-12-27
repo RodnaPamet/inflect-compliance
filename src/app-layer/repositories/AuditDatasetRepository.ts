@@ -172,6 +172,7 @@ export const DATASET_VIEW_SELECT = {
     summaryFailure: true,
     summarisedAt: true,
     summaryTries: true,
+    summaryCutOffs: true,
 } as const satisfies Prisma.AuditDatasetSelect;
 export type ViewedDataset = Prisma.AuditDatasetGetPayload<{ select: typeof DATASET_VIEW_SELECT }>;
 
@@ -235,12 +236,17 @@ export class AuditDatasetRepository {
         return db.auditDataset.findFirst({ where: { id, tenantId: ctx.tenantId, audit: { deletedAt: null } }, select: DATASET_VIEW_SELECT });
     }
 
-    /** The audit and the request a dataset belongs to, as its page names them. */
+    /** The audit and the request a dataset belongs to, as its page names them, and whether the client's file is still there. */
     static async getPlace(db: PrismaTx, ctx: Ctx, id: string) {
         return db.auditDataset.findFirst({
             where: { id, tenantId: ctx.tenantId, audit: { deletedAt: null } },
-            select: { audit: { select: { id: true, title: true, status: true } }, request: { select: { id: true, number: true, title: true } } },
+            select: { audit: { select: { id: true, title: true, status: true } }, request: { select: { id: true, number: true, title: true } }, sourceItem: { select: { fileRecordId: true, fileDeletedAt: true } } },
         });
+    }
+
+    /** What is left of a dataset another one was the same as. Null once it is deleted. */
+    static async getRemains(db: PrismaTx, ctx: Ctx, id: string): Promise<{ linesRemovedAt: Date | null } | null> {
+        return db.auditDataset.findFirst({ where: { id, tenantId: ctx.tenantId, status: 'COMPLETE' }, select: { linesRemovedAt: true } });
     }
 
     /** What was stated of an earlier try, which another one starts from. */
@@ -255,11 +261,13 @@ export class AuditDatasetRepository {
     /**
      * Until the statistics know a new dataset, the planner expects one line of it
      * and may take any index and sort: each page then reads every line that is
-     * left. Without sorting only the key gives the order. Holds until the
-     * caller's transaction ends.
+     * left. Without sorting only the key gives the order. A sort it cannot do
+     * without then has a price at which Postgres compiles the query first, which
+     * takes longer than the query: 0.1 seconds. Holds until the caller's
+     * transaction ends.
      */
     private static async readInKeyOrder(tx: PrismaTx): Promise<void> {
-        await tx.$queryRaw`SELECT set_config('enable_sort', 'off', true)`;
+        await tx.$queryRaw`SELECT set_config('enable_sort', 'off', true), set_config('jit', 'off', true)`;
     }
 
     /**
