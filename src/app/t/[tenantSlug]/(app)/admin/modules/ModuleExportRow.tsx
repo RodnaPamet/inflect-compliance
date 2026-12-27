@@ -172,12 +172,16 @@ export function ModuleExportRow({ status }: { readonly status: ModuleExportStatu
             )}
             {running && (
                 <p className="text-sm text-content-muted" role="status" data-testid={`module-export-running-${status.module}`}>
-                    {t('modules.records.running', { kind: kindLabel(running.exportKind), count: running.rows })}
+                    {running.exportKind === EVERYTHING
+                        ? t('modules.records.runningEverything', { count: running.rows })
+                        : t('modules.records.running', { kind: kindLabel(running.exportKind), count: running.rows })}
                 </p>
             )}
             {outcome?.kind === 'DONE' && (
                 <p className="text-sm text-content-muted" role="status" data-testid={`module-export-done-${status.module}`}>
-                    {t('modules.records.done', { kind: kindLabel(outcome.exportKind), count: outcome.rows })}
+                    {outcome.exportKind === EVERYTHING
+                        ? t('modules.records.doneEverything', { count: outcome.rows })
+                        : t('modules.records.done', { kind: kindLabel(outcome.exportKind), count: outcome.rows })}
                 </p>
             )}
             {outcome?.kind === 'FAILED' && (
