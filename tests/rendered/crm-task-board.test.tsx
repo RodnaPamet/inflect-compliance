@@ -41,7 +41,7 @@ jest.mock('next/navigation', () => ({
     useParams: () => ({ tenantSlug: 'acme' }),
     useRouter: () => ({ push: jest.fn(), replace: jest.fn(), refresh: jest.fn(), back: jest.fn(), forward: jest.fn(), prefetch: jest.fn() }),
     usePathname: () => '/t/acme/crm/tasks',
-    useSearchParams: () => new URLSearchParams(''),
+    useSearchParams: () => new URLSearchParams(window.location.search),
 }));
 
 jest.mock('@/lib/tenant-context-provider', () => ({
