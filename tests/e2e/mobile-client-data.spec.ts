@@ -210,7 +210,10 @@ test('a client’s file is uploaded, accepted, refused, corrected and imported o
 
         await test.step('the list names both, and the client reaches none of it', async () => {
             await go(firm, `/t/${slug}/audits/datasets?audit=${audit.id}`);
-            await expect(on(firm, '#client-data-table a[href*="/audits/datasets/"]')).toHaveCount(2, { timeout: 60_000 });
+            // On a phone a row is one card that opens the record, with no link in it.
+            await expect(on(firm, '#client-data-table [data-row-id]')).toHaveCount(2, { timeout: 60_000 });
+            await on(firm, `#client-data-table [data-row-id="${completeId}"]`).click();
+            await firm.waitForURL(`**/audits/datasets/${completeId}`, { timeout: 60_000 });
             const res = await client.request.get(`/api/t/${slug}/audits/datasets/${completeId}`, { failOnStatusCode: false });
             expect(res.status()).toBe(403);
             await go(client, `/t/${slug}/audits/datasets`);
