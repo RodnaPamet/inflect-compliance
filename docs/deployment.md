@@ -574,9 +574,9 @@ passages ([`docs/knowledge-store.md`](knowledge-store.md), "A module's sources")
 The search page then shows what is related in meaning below what it found by words,
 and a work item shows the same at the end of its Links tab. An intake request that somebody
 opens to triage is searched for in the same way; its text is stored in no index. How
-similar a text must be is a guess (`MIN_SIMILARITY` in `src/lib/pm/search/related.ts`)
-that nobody measured on real texts, so leave the switch unset until the release notes give
-the measured number.
+similar a text must be was read with the real model (`MIN_SIMILARITY` in
+`src/lib/pm/search/related.ts`), so the switch may be opened from the release that brings
+this sentence.
 
 Opening it does not give the search to agents or to the assistant. Their tool,
 `pm_find_related`, also needs a committed evaluation record
