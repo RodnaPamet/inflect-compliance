@@ -8308,9 +8308,13 @@ As built (6.3c2, agents that run here, on the pages):
 - **Stopped by the content guard** (2026-12-27). Such a run waits, in the engine, as one that waits for
   an approval does, and the page said so. It is told apart by what it waits on (`HELD_BY_GUARD`, no
   column of its own) and says that the check stopped it and what a person can do. A run the guard
-  refused outright ends as `WITHHELD`, and rings as one that failed does. Nobody is told of a held
-  run by a bell. What to do is said to whoever may do it: only a person who can stop the agent and
-  hand the item over reads that, and a message to it says that nobody reads it for now.
+  refused outright ends as `WITHHELD`, and rings as one that failed does. What to do is said to
+  whoever may do it: only a person who can stop the agent and hand the item over reads that, and a
+  message to it says that nobody reads it for now. **A bell says it too**: whoever handed the item
+  over and its assignee, once a run, by the job that looks every fifteen minutes. It is of the kind
+  an agent's question is (`PM_DELEGATE_QUESTION`, no new value), so one switch turns both off, and
+  it says never what the check found. The job knows the news by the run's last change being later
+  than the session's last sign, which it writes in the same transaction.
 - **Not here yet**: no mention, rule or schedule asks an agent (6.3d).
 
 Plan (6.3d, an agent asked by a mention or by a rule), written 2026-12-25:

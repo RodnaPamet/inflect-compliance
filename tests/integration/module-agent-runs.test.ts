@@ -461,7 +461,8 @@ describe('where a run stands', () => {
         const { req, runId } = await started();
         const ctx = olive();
         expect(await haltRunAtGuard(ctx, runId, 'FLAGGED', ['inj.x'], 'tool_runner')).toBe('AWAITING_APPROVAL');
-        expect((await standing([req.id])).get(req.id)).toEqual({ runId, state: 'HELD_BY_GUARD' });
+        const { updatedAt: heldAt } = await prisma.workflowRun.findUniqueOrThrow({ where: { id: runId }, select: { updatedAt: true } });
+        expect((await standing([req.id])).get(req.id)).toEqual({ runId, state: 'HELD_BY_GUARD', heldAt });
         // Somebody let it go on; the message stays on the run, and now a proposal waits.
         await prisma.workflowRun.update({ where: { id: runId }, data: { status: 'RUNNING' } });
         expect((await standing([req.id])).get(req.id)).toEqual({ runId, state: 'WORKING' });

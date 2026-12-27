@@ -20,9 +20,7 @@ import RecentActivityCard from './RecentActivityCard';
 import AgenticGovernanceCard from './AgenticGovernanceCard';
 import { dashboardQuickAddGates, mayReadRecentActivity } from './dashboard-gates';
 import { Card } from '@/components/ui/card';
-import { ModuleClosedNotice } from '@/components/modules/ModuleClosedNotice';
 import { getTranslations } from 'next-intl/server';
-import { MODULE_CLOSED } from '@/lib/modules/closed-home';
 import { readTenantEdition } from '@/lib/edition/tenant-edition';
 import { getAuditDashboard } from '@/app-layer/usecases/audit-dashboard';
 import nextDynamic from 'next/dynamic';
@@ -57,12 +55,12 @@ export default async function DashboardPage({
 }) {
     const { tenantSlug } = await params;
     const ctx = await getTenantCtx({ tenantSlug });
-    const sp = await searchParams;
 
     // An audit-edition workspace's dashboard is the audit dashboard for one
     // client (Infleqt Audit 4a, decision 81), read fresh: its figures are a
     // handful of counts, and a request moved a moment ago must show.
     if ((await readTenantEdition({ tenantId: ctx.tenantId })) === 'AUDIT') {
+        const sp = await searchParams;
         const auditId = typeof sp.audit === 'string' && sp.audit ? sp.audit : null;
         const data = await getAuditDashboard(ctx, { auditId });
         return <AuditDashboardClient tenantSlug={tenantSlug} data={data} />;
@@ -94,8 +92,6 @@ export default async function DashboardPage({
 
     return (
         <DashboardClient
-            // Somebody who followed a link to a module's page they may not open is told why they are here.
-            notice={sp.notice === MODULE_CLOSED ? <ModuleClosedNotice /> : null}
             initialExec={exec}
             initialTrends={trends}
             initialPostureSummary={postureSummary}

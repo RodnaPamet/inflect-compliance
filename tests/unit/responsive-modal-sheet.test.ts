@@ -223,8 +223,8 @@ describe('Sheet — source contract', () => {
         expect(EN.common.close).toBe('Close');
     });
 
-    it('Title renders a Drawer.Title so screen readers pick up the sheet name', () => {
-        expect(src).toMatch(/<Drawer\.Title\b/);
+    it('Title is the name of the sheet, so screen readers pick it up', () => {
+        expect(src).toMatch(/<OverlayTitle\b/);
     });
 });
 

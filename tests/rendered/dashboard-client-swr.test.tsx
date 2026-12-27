@@ -60,6 +60,7 @@ jest.mock('next-intl', () => {
 // next/link calls into next/navigation. Stub the router so we can
 // also assert that `refresh()` is NEVER invoked by the component.
 const refreshSpy = jest.fn();
+let mockSearch = '';
 jest.mock('next/navigation', () => ({
     useRouter: () => ({
         push: jest.fn(),
@@ -70,7 +71,7 @@ jest.mock('next/navigation', () => ({
         prefetch: jest.fn(),
     }),
     usePathname: () => '/',
-    useSearchParams: () => new URLSearchParams(),
+    useSearchParams: () => new URLSearchParams(mockSearch),
 }));
 
 // Onboarding banner queries its own state — stub it out so the
@@ -287,11 +288,18 @@ describe('DashboardClient — SWR migration acceptance', () => {
     });
 
     it('says why the reader was brought here, above everything else (#6858)', () => {
-        render(
-            <DashboardClient initialExec={buildExec({ stats: { ...buildExec().stats, risks: 7 } })} initialTrends={TRENDS_NULL} notice={<p>why you are here</p>} />,
-            { wrapper: makeWrapper() },
-        );
-        const said = screen.getByText('why you are here');
+        const dashboard = <DashboardClient initialExec={buildExec({ stats: { ...buildExec().stats, risks: 7 } })} initialTrends={TRENDS_NULL} />;
+        const { unmount } = render(dashboard, { wrapper: makeWrapper() });
+        expect(screen.queryByTestId('module-closed')).toBeNull();
+        unmount();
+
+        mockSearch = 'notice=module-closed';
+        try {
+            render(dashboard, { wrapper: makeWrapper() });
+        } finally {
+            mockSearch = '';
+        }
+        const said = screen.getByTestId('module-closed');
         expect(said.compareDocumentPosition(screen.getByText('7')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     });
 

@@ -5,7 +5,7 @@
  * migrate to useTenantSWR (Epic 69 shape) so the rule can lift. */
 
 /* eslint-disable react-hooks/exhaustive-deps -- Various useMemo dep arrays in this file deliberately omit identity-unstable callbacks (handlers/derived arrays recreated each render). The proper structural fix is wrapping parent-level callbacks in useCallback. Tracked as follow-up; existing per-line eslint-disable-next-line markers preserved. */
-import { useState, useEffect, useMemo, useCallback, type ReactNode } from 'react';
+import { useState, useEffect, useMemo, useCallback } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useGuardedPush } from '@/lib/nav/use-guarded-push';
 import { useTranslations } from 'next-intl';
@@ -71,6 +71,7 @@ import { TASK_SEVERITY_VARIANT } from '@/app-layer/domain/entity-status-mapping'
 import { taskStatusVariant, TASK_STATUS_BADGE } from '@/lib/task-status-badge';
 import { Heading } from '@/components/ui/typography';
 import { PageBreadcrumbs } from '@/components/layout/PageBreadcrumbs';
+import { ModuleClosedNotice } from '@/components/modules/ModuleClosedNotice';
 import { useCreateQueryParam } from '@inflect/ui/components/ui/hooks/use-create-query-param';
 import { useSsrFallback } from '@inflect/ui/components/ui/hooks/use-ssr-fallback';
 import { apiErrorMessage } from '@/lib/api-error';
@@ -196,8 +197,6 @@ export interface TaskListMetrics {
 }
 
 interface TasksClientProps {
-    /** Why the reader was brought here, above the list. */
-    notice?: ReactNode;
     initialTasks: TaskListItem[];
     /**
      * Server-rendered `getTaskMetrics` snapshot — seeds the KPI strip
@@ -241,7 +240,8 @@ export function TasksClient(props: TasksClientProps) {
     });
     return (
         <FilterProvider value={filterCtx}>
-            {props.notice}
+            {/* A workspace with no dashboard has its home here (`explicitPolicyHome`). */}
+            <ModuleClosedNotice />
             <TasksPageInner {...props} />
         </FilterProvider>
     );

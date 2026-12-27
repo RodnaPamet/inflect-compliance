@@ -90,6 +90,8 @@ export interface ModuleRunStanding {
     state: ModuleRunState;
     /** An ENDED run whose result the Platform still means to bring: it tries, or it waits while the module may only be read. */
     untold?: true;
+    /** Of a HELD_BY_GUARD run: when it last changed, which is when the guard stopped it. */
+    heldAt?: Date;
 }
 
 /**
