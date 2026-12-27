@@ -252,6 +252,13 @@ export class FileRepository {
         await db.tenantFileUsage.update({ where: { tenantId: ctx.tenantId }, data: { byteCount: usage.byteCount, reservedByteCount: usage.reservedByteCount } });
     }
 
+    /** What one person's files take: the stored ones, removed ones until their purge among them, and the uploads that hold a reservation. Read under `lockUsage`. */
+    static async bytesOf(db: PrismaTx, ctx: Ctx, userId: string): Promise<bigint> {
+        const stored = await db.storedFile.aggregate({ where: { tenantId: ctx.tenantId, uploadedByUserId: userId }, _sum: { byteCount: true } });
+        const coming = await db.fileUpload.aggregate({ where: { tenantId: ctx.tenantId, uploadedByUserId: userId, storedFileId: null, failure: null }, _sum: { byteCount: true } });
+        return (stored._sum.byteCount ?? BigInt(0)) + (coming._sum.byteCount ?? BigInt(0));
+    }
+
     // ─── Uploads ─────────────────────────────────────────────────────
 
     static async createUpload(db: PrismaTx, ctx: Ctx, data: FileParent & { uploadedByUserId: string; fileName: string; byteCount: bigint; expiresAt: Date; completedAt?: Date }): Promise<FileUploadRow> {
