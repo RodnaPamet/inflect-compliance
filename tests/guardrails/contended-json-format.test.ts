@@ -469,7 +469,7 @@ const GOVERNED: Readonly<Record<string, Format>> = {
         // docs/pm-external-agents.md (Islestone module 7.7), after
         // `docs/plan-prisma-7-migration.md` ('pl' < 'pm'), +3/-0, recomputed
         // with the guard's own `keyOrderSha`.
-        keyOrderSha: '2223c7de889eaf1ddf48848e064c6617d95d9fa58eef8bad022540eca524fa90',
+        keyOrderSha: '55f7db6693cb7f81b2b66977dbb1e6ac71b1680865afdbdfde400050f9ffa833',
     },
     // NO keyOrderSha for the two catalogues, deliberately. They gain keys on
     // essentially every i18n PR — #3289 added eighteen while this guard was in

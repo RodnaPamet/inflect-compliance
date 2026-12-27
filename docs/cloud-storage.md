@@ -10,7 +10,7 @@ configured store. Two implementations:
 | Provider | Backend | Use When |
 |---|---|---|
 | `local` | Local filesystem (`FILE_STORAGE_ROOT`) | Development, testing |
-| `s3` | S3/R2/MinIO via `@aws-sdk/client-s3` | **Production** |
+| `s3` | A bucket that speaks the S3 API, via `@aws-sdk/client-s3`: Google Cloud Storage, AWS S3, R2, MinIO | Production once its bucket is set up |
 
 ### Reading a stored file
 
@@ -99,10 +99,30 @@ in `CLIENT_WRITE_TEMPLATES` (`src/lib/auth/client-paths.ts`, which takes `PUT`
 only once its type does), and rules that ask `assertClientMay`. An upload of
 another door is a 404 at this one.
 
+### Google Cloud Storage
+
+The production bucket is Google Cloud Storage, spoken to through its
+S3-compatible XML API with an HMAC key: `S3_ENDPOINT=https://storage.googleapis.com`
+and `S3_REGION=auto`. The key belongs to a service account that holds two roles
+on that one bucket and none on the project: `roles/storage.objectUser` (read,
+write, delete, list, multipart) and `roles/storage.legacyBucketReader` (the
+`HeadBucket` the readiness probe sends, which the first does not include). The
+operator's steps are in the repository, `docs/runbooks/files-bucket.md`.
+
+`scripts/file-store-probe.ts` (built as `dist/file-store-probe.mjs`) proves that a
+bucket works from the app's own image. It reads `S3_*` whatever
+`STORAGE_PROVIDER` says, so a bucket can be proved before anything is kept in it.
+It writes, reads, reads a range, uploads in two parts, lists, abandons an upload,
+signs an upload address for an exact length and checks that another length is
+refused, deletes, and asks what a browser on each of the deployment's sites is
+told. It touches only `inflect-probe/`, removes what it wrote, and prints step
+names, states and codes. In production it is the `VM check` action `file-store`.
+
 ### Production Guard
 
-`getStorageProvider()` logs a warning if `local` is used in production. All production deployments
-MUST set `STORAGE_PROVIDER=s3`.
+`getStorageProvider()` logs a warning if `local` is used in production.
+Production keeps its files on the VM's disk today, so that warning is expected
+until the bucket takes over.
 
 ## Environment Variables
 
@@ -110,10 +130,10 @@ MUST set `STORAGE_PROVIDER=s3`.
 |---|---|---|---|
 | `STORAGE_PROVIDER` | Yes (prod) | `local` | `local` or `s3` |
 | `S3_BUCKET` | Yes (s3) | — | Bucket name |
-| `S3_REGION` | Yes (s3) | — | AWS region |
-| `S3_ENDPOINT` | No | — | Custom endpoint (R2/MinIO) |
-| `S3_ACCESS_KEY_ID` | Yes (s3) | — | AWS access key |
-| `S3_SECRET_ACCESS_KEY` | Yes (s3) | — | AWS secret key |
+| `S3_REGION` | Yes (s3) | — | The region, or `auto` for Google Cloud Storage |
+| `S3_ENDPOINT` | Not for AWS | — | The store's own address when it is not AWS |
+| `S3_ACCESS_KEY_ID` | Yes (s3) | — | The key's id |
+| `S3_SECRET_ACCESS_KEY` | Yes (s3) | — | The key's secret |
 | `FILE_STORAGE_ROOT` | Yes (local) | — | Local storage root path |
 
 ## Object Key Format
@@ -177,7 +197,9 @@ removes the current object. In a bucket with versioning on, the earlier versions
 stay until the bucket's own lifecycle rule expires them, and object lock keeps a
 locked version for its term. A deployment that uses either sets a
 noncurrent-version expiry that matches its own deletion commitments; the
-application does not list or delete versions.
+application does not list or delete versions. The production bucket has neither:
+it has soft delete, so a deleted object can be brought back for 30 days by an
+operator, and is gone after that.
 
 ## Files Are Not Checked for Viruses
 
@@ -205,29 +227,40 @@ service (`CLAMAV_HOST`); see `docs/deployment.md`.
 `AV_SCAN_MODE` and `AV_WEBHOOK_SECRET` are no longer read. A deployment that
 still sets them starts as before, and they can be removed.
 
-## Migration Script
+## Moving Files Between Stores
 
-```bash
-# Dry run
-npx tsx scripts/migrate-files-to-cloud.ts --dry-run
+`scripts/files-to-bucket.ts` (built as `dist/files-to-bucket.mjs`) moves stored
+files from the disk to the bucket in three steps. Each only reports without
+`--confirm`, prints counts and never a key, and can be repeated or interrupted.
 
-# Migrate single tenant
-npx tsx scripts/migrate-files-to-cloud.ts --tenant=<id>
+| Step | What it does | What it never does |
+|---|---|---|
+| `copy` | Walks the disk, so it finds the files known by their key alone (photos, reports, exports, originals the books keep) as well as those a record names. Creates what the bucket does not hold, with the type the record gives, and reads each new object back to compare its SHA-256. | Overwrite an object, or delete a file |
+| `rows` | For every table that names a store (`FileRecord`, the project module's `StoredFile`), points a row at the bucket where the object there has the row's own size and SHA-256. | Change a row whose bytes are not proved, or one that changed since it was read |
+| `remove-local` | Deletes a file from the disk after reading both copies and finding them the same. | Run while new files go to the disk, while a record names a file that is there, or while any file on the disk is younger than 30 days |
 
-# Full migration with local cleanup
-npx tsx scripts/migrate-files-to-cloud.ts --delete-local --batch=100
-```
+A new model that names a store fails `tests/integration/files-to-bucket.test.ts`
+until it is moved or listed in `NOT_MOVED` with a reason.
 
-Features: batch processing, SHA-256 integrity verification, rollback safety (local files kept by default).
+**While a file has two copies**, a delete reaches both: `deleteStoredObject`
+deletes from the store the record names and from every other in reach
+(`storageProvidersInReach`). A store is in reach once `S3_BUCKET` is set, whatever
+`STORAGE_PROVIDER` says, so set `S3_*` on the running app before the first copy.
+An object written again under the same key, a photo, goes through
+`replaceObjectByKey`, which removes the older copy elsewhere.
 
-### Dual-Read During Migration
+**A project module file's store is held by the database.** The trigger on
+`pm.StoredFile` admits one change of `provider`, from the disk to the bucket, with
+every other column as it was, and never by a request.
 
-Downloads use `getProviderByName(fileRecord.storageProvider)` — reads from the backend that
-actually stored the file. Old `local` files remain accessible while app is configured for `s3`.
+**Turning new writes over** is one line, `STORAGE_PROVIDER=s3`, in an environment
+file of its own that the Compose file reads after the main one and that does not
+exist until an operator action writes it. Going back is the same line saying
+`local`; `S3_*` stay, so what is in the bucket is still read. The operator's steps
+are in the repository, `docs/runbooks/files-bucket.md`.
 
 ## Dev/Test vs Production
 
 | | Dev/Test | Production |
 |---|---|---|
-| Provider | `local` | `s3` (required) |
-| Migration | N/A | Run `migrate-files-to-cloud.ts` |
+| Provider | `local` | `local` today; `s3` once the bucket takes over |
