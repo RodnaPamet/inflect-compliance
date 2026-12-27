@@ -1,19 +1,23 @@
 /**
- * The compliance pages: what a person takes off a list and puts back by hand
- * while the undo toast is still open stays on the list, and neither the
- * removal nor an add of what the server never lost is sent.
+ * The compliance pages, while the undo toast of a removal is still open.
+ *
+ * What a person takes off a list and puts back by hand stays on the list, and
+ * neither the removal nor an add of what the server never lost is sent.
+ *
+ * A page that keeps its rows in a state of its own leaves the removed one out
+ * of a fresh read too, and Undo loses nothing that was added since (#6872).
  *
  * The server still had the row, so the add was refused as already there or
  * changed nothing, the row stayed hidden, and five seconds later it was
  * removed. PM's lists: `pm-removal-taken-back.test.tsx`.
  */
 import * as React from 'react';
-import { act, fireEvent, render, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { SWRConfig } from 'swr';
 
 jest.mock('sonner', () => jest.requireActual('../helpers/undo-toasts').sonnerDouble);
 jest.mock('next-intl', () => jest.requireActual('../helpers/pm-intl-mock').pmIntlMock());
-const mockParams = { tenantSlug: 'acme', taskId: 'task_1', controlId: 'ctrl_1', packId: 'pack_1', runId: 'run_1' };
+const mockParams = { tenantSlug: 'acme', frameworkKey: 'nis2', taskId: 'task_1', controlId: 'ctrl_1', packId: 'pack_1', runId: 'run_1' };
 jest.mock('next/navigation', () => ({
     useParams: () => mockParams,
     useRouter: () => ({ push: jest.fn(), replace: jest.fn(), refresh: jest.fn(), back: jest.fn(), prefetch: jest.fn() }),
@@ -39,14 +43,19 @@ jest.mock('@/components/ui/user-combobox', () => ({
 }));
 
 import ClientTeamSheet from '@/app/org/[orgSlug]/(app)/tenants/ClientTeamSheet';
+import { GroupMappingsSection } from '@/app/t/[tenantSlug]/(app)/admin/entra/GroupMappingsSection';
+import { SharePointCard } from '@/app/t/[tenantSlug]/(app)/admin/integrations/SharePointCard';
 import { ToolsTab } from '@/app/t/[tenantSlug]/(app)/agents/[agentId]/tabs/ToolsTab';
 import PackDetailPage from '@/app/t/[tenantSlug]/(app)/audits/packs/[packId]/page';
 import { ControlMappingsTab } from '@/app/t/[tenantSlug]/(app)/controls/[controlId]/_tabs/ControlMappingsTab';
 import ControlDetailPage from '@/app/t/[tenantSlug]/(app)/controls/[controlId]/page';
 import { EvidenceDetailSheet } from '@/app/t/[tenantSlug]/(app)/evidence/EvidenceDetailSheet';
+import FrameworkDetailPage from '@/app/t/[tenantSlug]/(app)/frameworks/[frameworkKey]/page';
 import TaskDetailPage from '@/app/t/[tenantSlug]/(app)/tasks/[taskId]/page';
 import TestRunPage from '@/app/t/[tenantSlug]/(app)/tests/runs/[runId]/page';
 import VendorDetailPage from '@/app/t/[tenantSlug]/(app)/vendors/[vendorId]/page';
+import { VendorClientControlsPanel } from '@/app/t/[tenantSlug]/(app)/vendors/[vendorId]/_components/VendorClientControlsPanel';
+import { AttachedEvidencePanel } from '@/components/AttachedEvidencePanel';
 import PolicyTraceabilityPanel from '@/components/PolicyTraceabilityPanel';
 import TraceabilityPanel from '@/components/TraceabilityPanel';
 import { TooltipProvider } from '@/components/ui/tooltip';
@@ -54,7 +63,7 @@ import { __pendingUndoToastCountForTest, __resetPendingUndoToastsForTest } from 
 import { getPermissionsForRole } from '@/lib/permissions';
 import { TenantProvider } from '@/lib/tenant-context-provider';
 
-import { closeUndoWindows, undoToasts } from '../helpers/undo-toasts';
+import { closeUndoWindows, pressUndo, sonnerDouble, undoToasts } from '../helpers/undo-toasts';
 
 const AT = '2026-02-01T00:00:00.000Z';
 const TASK = {
@@ -72,7 +81,7 @@ const RUN = {
     testPlan: { id: 'plan_1', name: 'Quarterly review', controlId: 'ctrl_1', frequency: 'QUARTERLY', steps: [] }, executedBy: null, createdBy: null, createdAt: AT,
     evidence: [{ id: 'el1', kind: 'EVIDENCE', url: null, note: null, fileId: null, evidenceId: 'ev_1', evidence: { id: 'ev_1', title: 'Review export', type: 'FILE' }, createdBy: null, createdAt: AT }],
 };
-/** What the server holds: every read by its path. Nothing in these tests changes it. */
+/** What the server holds: every read by its path, with its query where that names the read. */
 const READS: Record<string, unknown> = {
     '/tasks/task_1': TASK,
     '/tasks/task_1/links': [LINK],
@@ -98,18 +107,41 @@ const READS: Record<string, unknown> = {
     '/vendors/v1/subprocessors': [{ id: 'sp1', subprocessorVendorId: 'v2', purpose: 'Mail', country: null, subprocessor: { name: 'Mailworks', country: 'BG', criticality: 'LOW', inherentRisk: null } }],
     '/vendors/v1/subprocessors/chain': { vendorId: 'v1', name: 'Cloudworks', criticality: 'HIGH', inherentRisk: null, depth: 0, subprocessors: [] },
     '/api/org/firm/tenants/t_1/team': { assigned: [{ userId: 'bob', name: 'Bob', email: 'bob@example.test' }], available: [{ userId: 'eve', name: 'Eve', email: 'eve@example.test' }] },
+    '/vendors/v1/documents': [{ id: 'vd1', type: 'CONTRACT', title: 'Master agreement', folder: null, createdAt: AT, validTo: null }],
+    '/vendors/v1/client-controls': { rows: [{ id: 'cc1', reference: 'CUEC 1', description: 'Review access', createdAt: AT, document: null, control: null, controlDeleted: false }], summary: { total: 1, linked: 0, truncated: false } },
+    '/risks/risk_1/evidence/attached': { links: [], evidence: [{ id: 'ev_1', title: 'Review export', type: 'TEXT', status: 'APPROVED', createdAt: AT }] },
+    '/sso/entra/group-mappings': [{ id: 'map1', aadGroupId: 'g-ed', aadGroupName: 'Builders', role: 'READER', pmRole: null, priority: 0 }],
+    '/admin/integrations/sharepoint': [{ id: 'sp_1', name: 'Head office', isEnabled: true, lastTestStatus: 'ok', configJson: { allowedSiteIds: [] } }],
+    '/frameworks/nis2': { id: 'fw', key: 'nis2', name: 'NIS2', version: '2022', description: null, kind: 'REGULATION', _count: { requirements: 1, packs: 2 } },
+    '/frameworks/nis2/tree': { framework: { id: 'fw', key: 'nis2', name: 'NIS2', version: '2022', kind: 'REGULATION', description: null }, nodes: [], totals: { sections: 0, requirements: 0, maxDepth: 0 } },
+    '/frameworks/nis2?action=coverage': { framework: { key: 'nis2', name: 'NIS2', version: '2022' }, total: 1, mapped: 0, unmapped: 1, coveragePercent: 0, bySection: [], unmappedRequirements: [], controlMappings: [] },
+    '/frameworks/nis2?action=packs': ['BASE', 'MORE'].map((key) => ({ id: key, key, name: key, chosen: true, description: null, version: null, _count: { templateLinks: 1 } })),
     '/assets/as_1/traceability': { risks: [{ id: 't1', rationale: null, risk: { id: 'risk_1', title: 'Phishing', status: 'OPEN' } }], controls: [], assets: [] },
 };
 
+/** The words of every error toast. */
+const errorToast = (sonnerDouble.toast as unknown as { error: jest.Mock<void, [string]> }).error;
+
 let sent: string[];
+/** What the server answers in this test, and whether it refuses every write. */
+let reads: Record<string, unknown>;
+let refuses: boolean;
 beforeEach(() => {
     undoToasts.length = 0;
+    errorToast.mockClear();
     sent = [];
+    reads = { ...READS };
+    refuses = false;
     global.fetch = jest.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-        const path = String(input).replace('/api/t/acme', '').replace(/\?.*$/, '');
+        const url = String(input).replace('/api/t/acme', '');
+        const path = url in reads ? url : url.replace(/\?.*$/, '');
         const method = init?.method ?? 'GET';
         if (method !== 'GET') sent.push(`${method} ${path}${init?.body ? ` ${String(init.body)}` : ''}`);
-        const body = method === 'GET' ? READS[path] : {};
+        if (method !== 'GET' && refuses) {
+            const refusal = { error: { code: 'FORBIDDEN', message: 'Not while the audit runs.' } };
+            return { ok: false, status: 403, url: String(input), headers: new Headers(), json: async () => refusal, text: async () => JSON.stringify(refusal) } as Response;
+        }
+        const body = method === 'GET' ? reads[path] : {};
         return { ok: body !== undefined, status: body === undefined ? 404 : 200, url: String(input), headers: new Headers(), json: async () => body ?? {}, text: async () => JSON.stringify(body ?? {}) } as Response;
     }) as unknown as typeof fetch;
 });
@@ -141,6 +173,11 @@ const press = async (selector: string) => {
 };
 const pick = async (picker: string, value: string) => {
     const el = await find(`[data-picker="${picker}"]`);
+    await act(async () => void fireEvent.change(el, { target: { value } }));
+};
+
+const type = async (selector: string, value: string) => {
+    const el = await find(selector);
     await act(async () => void fireEvent.change(el, { target: { value } }));
 };
 
@@ -266,6 +303,15 @@ const PLACES: Array<{ name: string; ui: () => React.ReactElement; open?: () => P
         },
     },
     {
+        name: 'the mapping of a directory group',
+        ui: () => <GroupMappingsSection apiUrl={(p) => `/api/t/acme${p}`} />,
+        remove: '[aria-label="Remove mapping for Builders"]',
+        async putBack() {
+            await type('#entra-mapping-group-id', 'G-ED');
+            await press('#entra-mapping-add');
+        },
+    },
+    {
         name: "a member of a client's team",
         ui: () => <ClientTeamSheet orgSlug="firm" tenantId="t_1" clientName="Acme" onClose={() => {}} />,
         remove: '[data-testid="client-team-remove-bob"]',
@@ -301,5 +347,164 @@ describe('put back by hand while its removal waits', () => {
         await waitFor(() => expect(document.querySelectorAll('#unlink-risk-risk_1')).toHaveLength(1));
         await closeUndoWindows();
         expect(sent).toEqual(['POST /assets/as_1/risks {"riskId":"risk_1","rationale":"Same data"}']);
+    });
+});
+
+const text = (words: string) => () => screen.queryByText(words);
+const button = (name: string) => () => screen.queryByRole('button', { name });
+const list = <T,>(path: string) => READS[path] as T[];
+const control = (id: string, code: string, name: string) => ({ id: `pc-${id}`, source: 'DIRECT', control: { id, name, code, status: 'IMPLEMENTED' } });
+
+/** The pages that keep what they read in a state of their own, what somebody adds meanwhile, and how a refusal is worded. */
+const OWN_ROWS: Array<{ name: string; ui: () => React.ReactElement; open?: () => Promise<void>; path: string; row: () => HTMLElement | null; remove: () => HTMLElement | null; meanwhile: unknown; added: () => HTMLElement | null; says: string }> = [
+    {
+        name: 'a policy and its controls',
+        ui: () => <PolicyTraceabilityPanel endpoint="/api/t/acme/policies/pol_1/traceability" tenantHref={(p) => p} policyId="pol_1" apiUrl={(p) => `/api/t/acme${p}`} canWrite />,
+        path: '/policies/pol_1/traceability',
+        row: text('AC-1'),
+        remove: button('Unlink control'),
+        meanwhile: { controls: [control('ctrl_9', 'AC-1', 'Access reviews'), control('ctrl_8', 'AC-2', 'Backups')], risks: [], assets: [] },
+        added: text('AC-2'),
+        says: 'The control could not be unlinked.',
+    },
+    {
+        name: 'a risk and its evidence',
+        ui: () => <AttachedEvidencePanel tenantSlug="acme" entityId="risk_1" entity="risk" endpoint="/risks/risk_1/evidence/attached" apiUrl={(p) => `/api/t/acme${p}`} tenantHref={(p) => p} canWrite />,
+        path: '/risks/risk_1/evidence/attached',
+        row: text('Review export'),
+        remove: button('× Remove'),
+        meanwhile: { links: [], evidence: ['Review export', 'Access log'].map((title, i) => ({ id: `ev_${i + 1}`, title, type: 'TEXT', status: 'APPROVED', createdAt: AT })) },
+        added: text('Access log'),
+        says: 'The evidence could not be removed.',
+    },
+    {
+        name: 'a vendor and its documents',
+        ui: vendor,
+        open: () => press('#tab-documents'),
+        path: '/vendors/v1/documents',
+        row: text('Master agreement'),
+        remove: button('Remove'),
+        meanwhile: [...list<object>('/vendors/v1/documents'), { ...list<object>('/vendors/v1/documents')[0], id: 'vd2', title: 'Annex 2' }],
+        added: text('Annex 2'),
+        says: 'Remove document failed',
+    },
+    {
+        name: 'a vendor and its links',
+        ui: vendor,
+        open: () => press('#tab-links'),
+        path: '/vendors/v1/links',
+        row: text('Payroll'),
+        remove: button('Remove'),
+        meanwhile: [...list<object>('/vendors/v1/links'), { ...list<object>('/vendors/v1/links')[0], id: 'vl2', entityId: 'as_2', entityName: 'Website' }],
+        added: text('Website'),
+        says: 'Could not remove the link.',
+    },
+    {
+        name: 'a vendor and its subprocessors',
+        ui: vendor,
+        open: () => press('#tab-subprocessors'),
+        path: '/vendors/v1/subprocessors',
+        row: text('Mailworks'),
+        remove: button('Remove'),
+        meanwhile: [...list<object>('/vendors/v1/subprocessors'), { id: 'sp2', subprocessorVendorId: 'v3', purpose: null, country: null, subprocessor: { name: 'Payworks', country: null, criticality: 'LOW', inherentRisk: null } }],
+        added: text('Payworks'),
+        says: 'Could not remove the subprocessor.',
+    },
+    {
+        name: 'a vendor and its client-side controls',
+        ui: () => <VendorClientControlsPanel tenantSlug="acme" vendorId="v1" canWrite />,
+        path: '/vendors/v1/client-controls',
+        row: text('Review access'),
+        remove: button('Remove client-side control CUEC 1'),
+        meanwhile: {
+            rows: ['Review access', 'Report leavers'].map((description, i) => ({ id: `cc${i + 1}`, reference: `CUEC ${i + 1}`, description, createdAt: AT, document: null, control: null, controlDeleted: false })),
+            summary: { total: 2, linked: 0, truncated: false },
+        },
+        added: text('Report leavers'),
+        says: 'Could not remove the client-side control.',
+    },
+    {
+        name: 'the directory groups that give a role',
+        ui: () => <GroupMappingsSection apiUrl={(p) => `/api/t/acme${p}`} />,
+        path: '/sso/entra/group-mappings',
+        row: text('Builders'),
+        remove: button('Remove mapping for Builders'),
+        meanwhile: [...list<object>('/sso/entra/group-mappings'), { id: 'map2', aadGroupId: 'g-au', aadGroupName: 'Checkers', role: 'AUDITOR', pmRole: null, priority: 0 }],
+        added: text('Checkers'),
+        says: 'Not while the audit runs.',
+    },
+    {
+        name: 'the SharePoint connections',
+        ui: () => <SharePointCard />,
+        path: '/admin/integrations/sharepoint',
+        row: text('Head office'),
+        remove: button('Disconnect'),
+        meanwhile: [...list<object>('/admin/integrations/sharepoint'), { ...list<object>('/admin/integrations/sharepoint')[0], id: 'sp_2', name: 'Branch' }],
+        added: text('Branch'),
+        says: 'Not while the audit runs.',
+    },
+    {
+        name: 'the packs of a framework in scope',
+        ui: () => <FrameworkDetailPage />,
+        async open() {
+            const tab = await screen.findByRole('tab', { name: /Packs/ });
+            await act(async () => void fireEvent.click(tab));
+        },
+        path: '/frameworks/nis2?action=packs',
+        row: () => document.querySelector('#remove-pack-MORE'),
+        remove: () => document.querySelector('#remove-pack-MORE'),
+        meanwhile: [...list<object>('/frameworks/nis2?action=packs'), { ...list<object>('/frameworks/nis2?action=packs')[0], id: 'p3', key: 'LATER', name: 'Later' }],
+        added: () => document.querySelector('#remove-pack-LATER'),
+        says: 'Not while the audit runs.',
+    },
+];
+
+describe('a list the page keeps itself, while a removal waits', () => {
+    const there = (row: () => HTMLElement | null) => waitFor(() => expect(row()).not.toBeNull());
+    const takeOff = async ({ ui, open, row, remove }: (typeof OWN_ROWS)[number]) => {
+        const view = show(ui());
+        await open?.();
+        await there(row);
+        await act(async () => void fireEvent.click(remove()!));
+        expect(row()).toBeNull();
+        return view;
+    };
+
+    it.each(OWN_ROWS)('$name: read again, it lacks the row, and Undo keeps what was added since', async (place) => {
+        const view = await takeOff(place);
+        reads[place.path] = place.meanwhile;
+        view.unmount();
+        show(place.ui());
+        await place.open?.();
+        await there(place.added);
+        expect(place.row()).toBeNull();
+        await pressUndo();
+        await there(place.row);
+        expect(place.added()).not.toBeNull();
+        await closeUndoWindows();
+        expect(sent).toEqual([]);
+    });
+
+    it.each(OWN_ROWS)('$name: a refused removal shows the row again and says why', async (place) => {
+        await takeOff(place);
+        refuses = true;
+        await closeUndoWindows();
+        await there(place.row);
+        expect(sent).toHaveLength(1);
+        const said = [...errorToast.mock.calls.map(([words]) => words), document.body.textContent].join(' | ');
+        expect(said).toContain(place.says);
+    });
+
+    it('a mapping added again with another role is sent, and the page shows the one that stands', async () => {
+        show(<GroupMappingsSection apiUrl={(p) => `/api/t/acme${p}`} />);
+        await press('[aria-label="Remove mapping for Builders"]');
+        await waitFor(() => expect(screen.queryByText('Builders')).toBeNull());
+        await type('#entra-mapping-group-id', 'g-ed');
+        await pick('entra-mapping-role', 'EDITOR');
+        refuses = true;
+        await press('#entra-mapping-add');
+        await waitFor(() => expect(screen.queryByText('Builders')).not.toBeNull());
+        await closeUndoWindows();
+        expect(sent).toEqual(['POST /sso/entra/group-mappings {"aadGroupId":"g-ed","role":"EDITOR","priority":0}']);
     });
 });

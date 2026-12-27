@@ -97,6 +97,16 @@ export function useWithoutHeldFromPages<T>(key: string | null, pages: T[] | unde
     return useMemo(() => (pages && takes.length > 0 ? pages.map((page) => withoutHeld(page, takes)) : pages), [pages, takes]);
 }
 
+/**
+ * The same for a page that keeps what it read in a state of its own. The state
+ * holds the whole answer, the page shows what this returns, and the removal's
+ * action takes the row out of the state when it is done.
+ */
+export function useWithoutHeld<T>(key: string | null, answer: T): T {
+    const takes = useTakes(key);
+    return takes.length === 0 ? answer : withoutHeld(answer, takes);
+}
+
 /** A read of `key` whose `data` lacks what is held for it. `mutate` still writes the whole answer. */
 export function useWithoutHeldRemovals<T, E>(key: string | null, response: SWRResponse<T, E>): SWRResponse<T, E> {
     const takes = useTakes(key);

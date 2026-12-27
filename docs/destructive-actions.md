@@ -82,20 +82,32 @@ named keys again; other reads that count it are the caller's to refresh.
   there is nothing left to send. The same holds for a value that is set again
   while its clearing waits (an item's answer, a project's initiative).
 
-A row that a component keeps in its own state has no read to leave it out
-of. Snapshot, remove and restore it there:
+A component that reads with `fetch` and keeps the answer in its own state
+keeps the whole answer, and shows it through `useWithoutHeld`. No snapshot:
+one put back on Undo hides whatever was read or added since (#6872).
 
 ```tsx
-const previous = items;
-setItems((prev) => prev.filter((x) => x.id !== id));
+const [read, setRead] = useState<Item[]>([]);
+const items = useWithoutHeld(listUrl, read);
+
+const without = (rows: Item[]) => rows.filter((x) => x.id !== id);
 triggerUndoToast({
     message: 'Item removed',
     undoMessage: 'Undo',
-    action: async () => { /* DELETE */ },
-    undoAction: () => setItems(previous),
-    onError: () => setItems(previous),
+    removedFrom: [{ key: listUrl, without }],
+    action: async () => {
+        /* DELETE, and throw when it is refused */
+        setRead(without);
+    },
+    onError: () => toast.error('…'),
 });
 ```
+
+`listUrl` is only a name here, so any address works that no other list has.
+
+A delayed step that is not a removal follows the same rule for what comes after
+it: protecting an account again, or deciding a row another way, first takes back
+the release or the confirmation that still waits, or that one is sent last.
 
 ## The four invariants
 
@@ -109,9 +121,9 @@ A wired site MUST satisfy all four:
    `removedFrom`. Do not write the shorter list into the SWR cache: the
    next read brings the row back while the toast says that it is removed.
    `useTenantSWR` leaves such rows out of its answers. A list read page by
-   page passes its pages through `useWithoutHeldFromPages`, and a `useSWR`
-   of its own its response through `useWithoutHeldRemovals`
-   (`src/lib/hooks/pending-removals.ts`).
+   page passes its pages through `useWithoutHeldFromPages`, a `useSWR` of
+   its own its response through `useWithoutHeldRemovals`, and a component's
+   own state goes through `useWithoutHeld` (`src/lib/hooks/pending-removals.ts`).
 
 3. **DELETE inside `action`, never outside, and first in it.** The whole
    point is the defer; calling `fetch(..., { method: 'DELETE' })` directly
@@ -121,10 +133,9 @@ A wired site MUST satisfy all four:
    closed tab, a link out) starts every waiting `action` at once, and only
    a request sent before the first `await` outlives the page.
 
-4. **Undo and a failure both bring the row back.** `removedFrom` does it;
-   for a component's own state `undoAction` and `onError` both restore the
-   snapshot. The user expects "the row came back" to look the same in both
-   cases, and to be told why on a failure.
+4. **Undo and a failure both bring the row back.** `removedFrom` does it.
+   The user expects "the row came back" to look the same in both cases, and
+   to be told why on a failure, so `onError` always says something.
 
 ## Message tone
 
