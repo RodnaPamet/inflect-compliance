@@ -189,22 +189,22 @@ export default function LossEventsPage() {
      * Admin's control.
      */
     const removeLossEvent = (row: Row) => {
-        const previous = listQuery.data;
-        if (previous) {
-            void listQuery.mutate({ ...previous, events: previous.events.filter((r) => r.id !== row.id) }, { revalidate: false });
-        }
+        // Every length the register has been read at ("Show more").
+        const registers = apiUrl('/loss-events?take=');
         triggerUndoToast({
             message: t('lossEvents.removedToast', { money: money(row.amount) }),
             undoMessage: t('lossEvents.undo'),
+            removedFrom: [{
+                key: (key) => key.startsWith(registers),
+                without: (a: { events: Row[] }) => ({ ...a, events: a.events.filter((r) => r.id !== row.id) }),
+            }],
             action: async () => {
                 const res = await fetch(apiUrl(`/loss-events/${row.id}`), { method: 'DELETE' }).catch(() => null);
                 if (!res || !res.ok) throw new Error(await refusalOf(res, t('lossEvents.removeFailed')));
-                await load();
+                await Promise.all([aggQuery.mutate(), runQuery.mutate()]);
             },
-            undoAction: () => { if (previous) void listQuery.mutate(previous, { revalidate: false }); },
             onError: (e) => {
                 toast.error(messageOf(e, t('lossEvents.removeFailed')));
-                if (previous) void listQuery.mutate(previous, { revalidate: false });
             },
         });
     };

@@ -210,24 +210,17 @@ export function ControlMappingsTab({
         }
     };
 
-    // Epic 67 — delayed-commit unmap against this tab's own SWR
-    // cache. Optimistically drop the row; the DELETE fires after the
-    // 5 s undo window.
+    // Epic 67 — delayed-commit unmap of this tab's own list. The row is
+    // left out of it at once; the DELETE fires after the 5 s undo window.
     const unmapRequirement = (reqId: string) => {
-        const previous = mappingsSWR.data;
-        if (previous) {
-            void mappingsSWR.mutate(
-                previous.filter(
-                    (m) =>
-                        m.fromRequirement?.id !== reqId &&
-                        m.fromRequirementId !== reqId,
-                ),
-                { revalidate: false },
-            );
-        }
         triggerUndoToast({
             message: t('mappingsTab.unmapped'),
             undoMessage: t('mappingsTab.undo'),
+            removedFrom: [{
+                key: apiUrl(CACHE_KEYS.controls.mappings(controlId)),
+                without: (a: MappingRow[]) =>
+                    a.filter((m) => m.fromRequirement?.id !== reqId && m.fromRequirementId !== reqId),
+            }],
             action: async () => {
                 const res = await fetch(
                     apiUrl(`/controls/${controlId}/requirements`),
@@ -238,18 +231,7 @@ export function ControlMappingsTab({
                     },
                 );
                 if (!res.ok) throw new Error(t('mappingsTab.unmapFailed'));
-                await mappingsSWR.mutate();
                 onMutated();
-            },
-            undoAction: () => {
-                if (previous) {
-                    void mappingsSWR.mutate(previous, { revalidate: false });
-                }
-            },
-            onError: () => {
-                if (previous) {
-                    void mappingsSWR.mutate(previous, { revalidate: false });
-                }
             },
         });
     };
