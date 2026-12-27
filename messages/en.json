@@ -6334,6 +6334,7 @@
         "REMOVED": "Removed"
       },
       "matrixNote": "Built-in roles only. A member with a custom role can do what that role grants instead.",
+      "moduleNote": "What a person may do in {module} comes from their role there, which is set on the <members>Members & Roles</members> page.",
       "byRole": {
         "pickerAria": "Role",
         "summary": "{role}: {granted} of {total} permissions",

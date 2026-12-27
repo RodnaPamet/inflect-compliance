@@ -38,7 +38,8 @@ jest.mock('@/lib/audit', () =>
 const mockHook = { opens: jest.fn(), hold: jest.fn(), settle: jest.fn() };
 jest.mock('@/lib/modules/guest-invites', () => strictMock('@/lib/modules/guest-invites', jest.requireActual('@/lib/modules/guest-invites'), { loadGuestInvites: async () => mockHook }));
 const prismaMock = {
-    user: { findUnique: jest.fn() },
+    // The redeemer's own account, asked for before any claim.
+    user: { findUnique: jest.fn(async () => ({ id: 'u-1' })) },
     tenant: { findUnique: jest.fn() },
     tenantMembership: { findFirst: jest.fn() },
     tenantInvite: { updateMany: jest.fn(), findUnique: jest.fn(), findMany: jest.fn() },
