@@ -10,7 +10,7 @@
  */
 import userEvent from '@testing-library/user-event';
 import * as React from 'react';
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { axe } from 'jest-axe';
 import { SWRConfig } from 'swr';
 
@@ -448,6 +448,23 @@ describe('settings → Intake', () => {
             expect(mockSend).not.toHaveBeenCalled();
             await closeUndoWindow();
             await waitFor(() => expect(mockSend).toHaveBeenCalledWith('DELETE', '/api/t/acme/pm/intake/blocked-senders/b-1', undefined));
+        });
+
+        it('keeps a block that is made again while its removal can still be undone', async () => {
+            readsFor();
+            mockReads['/pm/intake/blocked-senders'] = [EVERYWHERE];
+            // The server has the row and answers with it.
+            mockSend.mockResolvedValue(EVERYWHERE);
+            jest.useFakeTimers();
+            const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
+            renderPage(<IntakeSettings affordances={MANAGE} inboundEmail />);
+            const blocked = await section();
+            await user.click(await within(blocked).findByRole('button', { name: 'Unblock: The whole workspace' }));
+            fireEvent.change(within(blocked).getByLabelText(/^Email address/), { target: { value: 'spam@example.com' } });
+            await user.click(within(blocked).getByRole('button', { name: 'Block' }));
+            expect(await within(blocked).findByRole('button', { name: 'Unblock: The whole workspace' })).toBeInTheDocument();
+            await closeUndoWindow();
+            expect(mockSend.mock.calls.map((c) => c[0])).toEqual(['POST']);
         });
     });
 
