@@ -348,8 +348,8 @@ const moduleRule = require('../../eslint-rules/module-boundaries') as {
     moduleOfPath(rel: string): GrantedModuleId | null;
 };
 
-/** A module usecase asking the workspace it acts in whether it holds the module. */
-const MODULE_HOLD_CHECK = /\b(readHeldModules|readHeldModulesById|assertTenantHoldsModule|tenantHoldsModule)\(/;
+/** A module usecase asking the workspace it acts in whether it holds the module, or may still read it after a plan has ended (8.1b). */
+const MODULE_HOLD_CHECK = /\b(readHeldModules|readHeldModulesById|assertTenantHoldsModule|tenantHoldsModule|readModuleAccess|readModuleAccessById|tenantMayReadModule)\(/;
 
 /**
  * The module a flat route or a public page answers for, when it is module
