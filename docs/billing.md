@@ -384,18 +384,19 @@ an invoice event's type sets no status of its own (#5316).
   changes nothing and logs one line ("changed during the re-fetch"). The
   event is still recorded: the account already holds newer state, and a
   re-delivery would find it and change nothing either. A completed
-  checkout of a plan writes unconditionally, because it replaces whatever is
-  stored, including a deletion that committed during its own re-fetch.
+  checkout of a plan that runs writes unconditionally, because it replaces
+  whatever is stored, including a deletion that committed during its own re-fetch.
 
 * A live status of `canceled` or `incomplete_expired`, or Stripe
   answering `resource_missing`, is written as a deletion: `status =
   CANCELED`, `plan = FREE`, `stripeSubscriptionId = null`. The
-  exception is an account that stores no subscription: it never
-  subscribed or already had the deletion applied, so the event changes
-  nothing (one log line, the event recorded). That keeps a late event
-  about an old subscription from resetting a plan an operator set with
-  `changeTenantPlan` to FREE. A completed checkout of a plan whose
-  subscription has ended is still written as a deletion.
+  exception is an account that does not store that subscription: the
+  event changes nothing (one log line, the event recorded). One that
+  stores none never subscribed or already had the deletion applied, and
+  its plan may be one an operator set with `changeTenantPlan`. One that
+  stores another has bought a plan since, and a checkout that Stripe
+  delivers again after its own subscription ended must not reset that
+  plan to FREE while it is being paid for (#6854).
 * Any other live status is written as it stands: the plan the
   subscription names (above), status mapped from Stripe's, period end and
   trial end from the subscription.
