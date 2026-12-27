@@ -9115,7 +9115,8 @@ As built (6.6d, the traces: a run's calls without its words):
 - **Whether a trace leaves at all** is the deployment's `OTEL_ENABLED`, off by default, as before.
 - **What still holds text:** the span AROUND a run. The worker's job span writes down the message and stack of an error that is
   thrown through it (`src/lib/observability/job-trace.ts`), as for every job. That is the Platform's to decide; it is not
-  changed here.
+  changed here. (It has been since: a trace keeps an error's class, code and frames and no message, see
+  [observability.md](../observability.md#what-a-span-says-of-an-error).)
 - **Held by** `tests/integration/pm-delegate-trace.test.ts` (a word in the item, a comment, the instructions, the hand-over, a
   tool's arguments and the answer, looked for in every span of the run), `tests/unit/agentic/gen-ai-spans.test.ts`, the four
   engines' own suites, and `tests/guards/flue-telemetry-carries-no-content.test.ts`, which pins the list by name and that no
