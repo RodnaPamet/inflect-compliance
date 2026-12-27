@@ -27,6 +27,7 @@ import { formatMinorAmount } from '@/lib/pm/time/money';
 import type { TimeSettingsData } from '@/lib/pm/time/timesheets';
 import { Card } from '@inflect/ui/components/ui/card';
 import { Heading } from '@inflect/ui/components/ui/typography';
+import { WhoMayChange } from './WhoMayChange';
 
 type Save = (input: { approvalRequired?: boolean; approvalRecipientListId?: string | null; currency?: string }) => Promise<void>;
 
@@ -45,7 +46,7 @@ export function TimeTrackingSettings({ rates, back }: { rates: boolean; back?: P
 
     return (
         <DashboardLayout header={{ title: t('title'), description: t('description'), back }} data-testid="pm-time-tracking-settings">
-            {data && !data.viewer.manage && <p className="text-sm text-content-muted">{t('readOnly')}</p>}
+            {data && !data.viewer.manage && <WhoMayChange>{t('readOnly')}</WhoMayChange>}
             {error && (
                 <p role="alert" className="text-sm text-content-error">
                     {t('loadFailed')}
