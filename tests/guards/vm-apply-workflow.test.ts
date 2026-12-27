@@ -151,7 +151,65 @@ describe('the VM apply workflow', () => {
         // `${{ inputs.x }}` inside `run:` is pasted into the shell before it
         // runs, so an input becomes code. Through `env:` it stays a value.
         expect(steps.filter((s) => (s.run ?? '').includes('${{')).map((s) => s.name)).toEqual([]);
-        expect(steps.filter((s) => s.run).map((s) => s.run)).toEqual(['deploy/vm-apply/vm.sh "$ACTION"']);
+        expect(steps.filter((s) => s.run).map((s) => s.run)).toEqual([
+            'deploy/vm-apply/assert-current.sh "$ACTION"',
+            'deploy/vm-apply/vm.sh "$ACTION"',
+        ]);
+    });
+});
+
+/** A run approved days after it was dispatched still holds that day's files. */
+describe('a write whose files are no longer main’s is refused', () => {
+    /** A clone of a repository whose main then takes one more commit, changing `file`. */
+    function run(action: string, file: string | null, o: { unreachable?: boolean } = {}) {
+        const root = fs.mkdtempSync(path.join(os.tmpdir(), 'vm-apply-current-'));
+        try {
+            const origin = path.join(root, 'origin');
+            const checkout = path.join(root, 'checkout');
+            const git = (cwd: string, ...a: string[]) =>
+                execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.test', '-c', 'commit.gpgsign=false', ...a], { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+            const put = (rel: string, text: string) => {
+                fs.mkdirSync(path.dirname(path.join(origin, rel)), { recursive: true });
+                fs.writeFileSync(path.join(origin, rel), text);
+            };
+            fs.mkdirSync(origin);
+            git(origin, 'init', '-q', '-b', 'main');
+            for (const f of ['deploy/caddy/Caddyfile', 'prisma.config.ts', 'src/app.ts']) put(f, 'old\n');
+            put('deploy/vm-apply/assert-current.sh', read('deploy/vm-apply/assert-current.sh'));
+            git(origin, 'add', '-A');
+            git(origin, 'commit', '-qm', 'one');
+            git(root, 'clone', '-q', '--depth=1', `file://${origin}`, checkout);
+            if (file) {
+                put(file, 'new\n');
+                git(origin, 'commit', '-qam', 'two');
+            }
+            const commits = [git(checkout, 'rev-parse', 'HEAD'), git(origin, 'rev-parse', 'HEAD')];
+            if (o.unreachable) fs.renameSync(origin, `${origin}-gone`);
+            const p = spawnSync('bash', [path.join(checkout, 'deploy/vm-apply/assert-current.sh'), action], { encoding: 'utf8' });
+            return { status: p.status, out: p.stdout + p.stderr, commits };
+        } finally {
+            fs.rmSync(root, { recursive: true, force: true });
+        }
+    }
+
+    it.each(['deploy/caddy/Caddyfile', 'prisma.config.ts'])('refuses when %s changed on main, naming both commits', (file) => {
+        const r = run('caddy-apply', file);
+        expect(r.status).toBe(1);
+        for (const c of r.commits) expect(r.out).toContain(c);
+        expect(r.out).toContain(file);
+    });
+
+    it('lets through a write when nothing it pushes changed, and every preflight', () => {
+        expect(run('apply', null).status).toBe(0);
+        expect(run('apply', 'src/app.ts').status).toBe(0);
+        expect(run('preflight', 'deploy/caddy/Caddyfile').status).toBe(0);
+        expect(run('caddy-preflight', 'deploy/caddy/Caddyfile').status).toBe(0);
+    });
+
+    it('refuses when main cannot be read', () => {
+        const r = run('apply', null, { unreachable: true });
+        expect(r.status).toBe(1);
+        expect(r.out).toContain('UNKNOWN');
     });
 });
 
@@ -573,7 +631,8 @@ describe('the scripts it runs print shape, never content', () => {
 
     it('apply.sh relays every VM compose command through show', () => {
         const relayed = executable(APPLY_SH).filter((l) => /\bssh_vm\b/.test(l) && /docker compose/.test(l));
-        expect(relayed.length).toBeGreaterThanOrEqual(5);
+        // Two `config`, one dry run, and the one `up -d` the apply and the rollback share.
+        expect(relayed.length).toBeGreaterThanOrEqual(4);
         expect(relayed.filter((l) => !/\| show compose\b/.test(l))).toEqual([]);
     });
 
