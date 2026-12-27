@@ -224,6 +224,33 @@ describe("a type's review steps", () => {
         expect(calls.some((c) => c.method === 'PUT')).toBe(false);
     });
 
+    it("offers no other write while a removal can still be taken back: each sends the whole set", async () => {
+        const [peer, legal] = data().steps;
+        const three = data({ steps: [peer!, legal!, { ...legal!, id: 's-3', position: 3, name: 'Release' }] });
+        const { calls } = routes(three, { [`PUT ${PATH}`]: { body: three } });
+        show(<WorkItemTypeReviewStepsSettings typeId="ty-feature" affordances={ALL} />);
+        await screen.findByRole('button', { name: 'Remove the review step Legal' });
+        // The names of the members come after the rows, and the rows are then made anew.
+        await screen.findByText('Bob Builder');
+        const others = () => [
+            screen.getByRole('switch', { name: /moves to Done/ }),
+            screen.getByRole('button', { name: 'Review step' }),
+            screen.getByRole('button', { name: 'Edit the review step Peer review' }),
+            screen.getByRole('button', { name: 'Move down: review step Peer review' }),
+            screen.getByRole('button', { name: 'Move up: review step Release' }),
+            screen.getByRole('button', { name: 'Remove the review step Peer review' }),
+        ];
+        for (const control of others()) expect(control).toBeEnabled();
+        fireEvent.click(screen.getByRole('button', { name: 'Remove the review step Legal' }));
+        await waitFor(() => expect(screen.queryByRole('button', { name: 'Remove the review step Legal' })).toBeNull());
+        for (const control of others()) expect(control).toBeDisabled();
+        fireEvent.click(screen.getByRole('switch', { name: /moves to Done/ }));
+        fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+        expect(await screen.findByRole('button', { name: 'Remove the review step Legal' })).toBeInTheDocument();
+        for (const control of others()) expect(control).toBeEnabled();
+        expect(calls.some((c) => c.method === 'PUT')).toBe(false);
+    });
+
     it("shows a refusal as the server words it", async () => {
         routes(data(), {
             [`PUT ${PATH}`]: { status: 400, body: { error: { code: 'BAD_REQUEST', message: 'A default reviewer must be an active member who can see projects.', details: { reason: 'REVIEWER_NOT_ELIGIBLE' } } } },
