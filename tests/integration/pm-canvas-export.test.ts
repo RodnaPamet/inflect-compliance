@@ -59,11 +59,11 @@ function as(key: string) {
     });
 }
 const exportsOf = () => prisma.auditLog.findMany({ where: { tenantId, action: 'PAGE_EXPORTED' }, orderBy: { createdAt: 'asc' } });
-async function post(key: string, pageId: string, body: unknown): Promise<Response> {
+async function ask(key: string, pageId: string, made: Record<string, string>): Promise<Response> {
     mockCtx = as(key);
-    const { POST } = await import('@/app/api/t/[tenantSlug]/pm/pages/[pageId]/canvas/export/route');
-    const req = new NextRequest(`http://localhost/api/t/${tenantId}/pm/pages/${pageId}/canvas/export`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
-    return POST(req, { params: Promise.resolve({ tenantSlug: tenantId, pageId }) } as never);
+    const { GET } = await import('@/app/api/t/[tenantSlug]/pm/pages/[pageId]/canvas/export/route');
+    const req = new NextRequest(`http://localhost/api/t/${tenantId}/pm/pages/${pageId}/canvas/export?${new URLSearchParams(made)}`);
+    return GET(req, { params: Promise.resolve({ tenantSlug: tenantId, pageId }) } as never);
 }
 
 describeFn("the export of a canvas's drawing", () => {
@@ -106,8 +106,8 @@ describeFn("the export of a canvas's drawing", () => {
     });
 
     it('is recorded for any reader with its format and what was taken, and answered with the file name', async () => {
-        const res = await post('viewer', w.canvas!, { format: 'png', scope: 'selection' });
-        expect([res.status, await res.json()]).toEqual([201, { filename: 'идеи-пролет.png' }]);
+        const res = await ask('viewer', w.canvas!, { format: 'png', scope: 'selection' });
+        expect([res.status, await res.json()]).toEqual([200, { filename: 'идеи-пролет.png' }]);
         await expect(recordCanvasExport(as('owner'), w.canvas!, { format: 'svg', scope: 'canvas' })).resolves.toEqual({ filename: 'идеи-пролет.svg' });
         const entries = await exportsOf();
         expect(entries.map((e) => [e.userId, e.entity, e.entityId, e.metadataJson])).toEqual([
@@ -121,14 +121,14 @@ describeFn("the export of a canvas's drawing", () => {
     it("records an electrical design's table as CSV, and none of a whiteboard, which has no tables", async () => {
         await setElectricalDesignSettings(as('owner'), { enabled: true });
         const roof = (await createPage(as('owner'), { projectId: null, title: 'Покрив', kind: 'CANVAS', canvasKind: 'ELECTRICAL_DESIGN' })).id;
-        const res = await post('viewer', roof, { format: 'csv', scope: 'billOfMaterials' });
-        expect([res.status, await res.json()]).toEqual([201, { filename: 'покрив.csv' }]);
+        const res = await ask('viewer', roof, { format: 'csv', scope: 'billOfMaterials' });
+        expect([res.status, await res.json()]).toEqual([200, { filename: 'покрив.csv' }]);
         const entries = await exportsOf();
         expect(entries.at(-1)).toMatchObject({ userId: users.viewer, entityId: roof, metadataJson: { format: 'csv', scope: 'billOfMaterials' } });
 
         await expect(recordCanvasExport(as('viewer'), w.canvas!, { format: 'csv', scope: 'stringTable' })).rejects.toMatchObject({ status: 400, details: { reason: 'NOT_AN_ELECTRICAL_DESIGN' } });
         // Each format takes its own scopes.
-        expect([(await post('viewer', roof, { format: 'csv', scope: 'canvas' })).status, (await post('viewer', roof, { format: 'png', scope: 'stringTable' })).status]).toEqual([400, 400]);
+        expect([(await ask('viewer', roof, { format: 'csv', scope: 'canvas' })).status, (await ask('viewer', roof, { format: 'png', scope: 'stringTable' })).status]).toEqual([400, 400]);
         expect(await exportsOf()).toHaveLength(entries.length);
     });
 
@@ -137,10 +137,10 @@ describeFn("the export of a canvas's drawing", () => {
         const PNG = { format: 'png', scope: 'canvas' };
         // One at a time: each call's caller is the mocked session.
         const statuses = [
-            (await post('guest', w.board!, PNG)).status,
-            (await post('viewer', w.deleted!, PNG)).status,
-            (await post('viewer', w.canvas!, { format: 'pdf', scope: 'canvas' })).status,
-            (await post('viewer', w.canvas!, { ...PNG, title: 'mine' })).status,
+            (await ask('guest', w.board!, PNG)).status,
+            (await ask('viewer', w.deleted!, PNG)).status,
+            (await ask('viewer', w.canvas!, { format: 'pdf', scope: 'canvas' })).status,
+            (await ask('viewer', w.canvas!, { ...PNG, title: 'mine' })).status,
         ];
         expect(statuses).toEqual([403, 404, 400, 400]);
         // Past the permission, a page of a project the caller does not see is not there.

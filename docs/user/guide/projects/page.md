@@ -49,7 +49,7 @@ Use a page for text that a team keeps up to date. Use a canvas to think with sha
 - **Turn ideas into work.** Select stickies or shapes and click **{{ui:modules.pm.pages.canvas.items.create}}**. Each becomes a work item in its place.
 - **Say what comes first.** Select a connector between two work items and click **{{ui:modules.pm.pages.canvas.items.dependency}}**. The first then blocks the second.
 - **Tidy it.** Click **{{ui:modules.pm.pages.canvas.tools.tidyUp}}**, from left to right or from top to bottom.
-- **Take a picture.** Click **{{ui:modules.pm.pages.canvas.tools.export}}** for a PNG or SVG file of the selection or the whole canvas.
+- **Take a picture.** Click **{{ui:modules.pm.pages.canvas.tools.export}}** for a PNG or SVG file of the selection or the whole canvas. While your workspace can only read projects, the button stands over the current version, under **{{ui:modules.pm.pages.versions.heading}}**.
 
 A canvas holds up to 2,000 shapes and 500 work items.
 
