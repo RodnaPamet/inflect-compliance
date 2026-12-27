@@ -98,6 +98,13 @@
 #                        still holds rows of one past them; fails if any does.
 #                        Table names and counts only (docs/data-retention.md,
 #                        "Proof of a purge")
+#   pm-without-subscription
+#                        who is left before the project module's sale is
+#                        complete: how many organizations hold a live grant of
+#                        it, how many of those have no subscription for it, and
+#                        how many of those still have a workspace. One row of
+#                        counts (docs/inflect-business/islestone-module.md, "How
+#                        the module goes on sale", step 6)
 #   backup-sizes         what continuous backup would have to copy: the
 #                        database's size, the uploaded files' size and number,
 #                        and how much of its change log the database writes in
@@ -1329,6 +1336,26 @@ audit-domain)
     fi
     ;;
 
+pm-without-subscription)
+    # Which organizations still hold the project module (Islestone) by their
+    # grant alone, with no subscription that covers it: they keep it in full and
+    # free of charge until they are given one (awaitsSubscription,
+    # src/lib/billing/module-plans.ts). A subscription in any state counts as
+    # one. One row of counts over every organization: none is named.
+    echo "## Organizations holding the project module without a subscription"
+    echo
+    docker exec -i -e PGOPTIONS='-c default_transaction_read_only=on' "$(need postgres)" \
+        sh -c 'psql -X -q -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -P footer=off' <<'SQL'
+SELECT count(*) AS organizations_with_a_live_grant,
+  count(*) FILTER (WHERE NOT subscribed) AS without_a_subscription,
+  count(*) FILTER (WHERE NOT subscribed AND in_use) AS of_those_with_a_workspace
+FROM (
+  SELECT EXISTS (SELECT 1 FROM "OrganizationModuleSubscription" s WHERE s."organizationId" = g."organizationId" AND s.offer = 'PM') AS subscribed,
+    EXISTS (SELECT 1 FROM "Tenant" t WHERE t."organizationId" = g."organizationId" AND t."deletedAt" IS NULL) AS in_use
+  FROM "OrganizationModuleGrant" g WHERE g.module = 'PM' AND g."revokedAt" IS NULL
+) held;
+SQL
+    ;;
 workspace-purge)
     # Does a deleted workspace's data really go (Islestone module H8)? The
     # nightly data-lifecycle job empties a workspace 90 days after its deletion
