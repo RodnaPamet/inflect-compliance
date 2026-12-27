@@ -173,7 +173,6 @@ export function lineReader(declaration: DatasetDeclaration): (row: TabularRow) =
         }
 
         const values = columns.map((column) => (column === 'flow' ? flow : (found.get(column) ?? null)));
-        if (refusals.length === 0) return { values, rounded };
         for (const problem of lineProblems(kind, values, period)) {
             // Said already, or missing only because something it goes with could not be read.
             const { column, code } = problem;
@@ -182,7 +181,7 @@ export function lineReader(declaration: DatasetDeclaration): (row: TabularRow) =
             const columnNo = columnNoOf(declaration, column);
             refusals.push({ columnNo, fieldKey: column, code, cellText: columnNo === null ? null : row.cells[columnNo - 1]?.trim() || null });
         }
-        return { refusals };
+        return refusals.length === 0 ? { values, rounded } : { refusals };
     };
 }
 
