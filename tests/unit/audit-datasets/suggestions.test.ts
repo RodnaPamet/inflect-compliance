@@ -5,7 +5,7 @@
  */
 import type { TabularRow } from '@/lib/tabular/types';
 import { DATASET_KINDS, type DatasetKind } from '@/lib/audit-datasets/kinds';
-import { HEADER_DICTIONARY, carryOver, fillIn, headerKeyText, moneyHints, normaliseHeader, suggestMapping } from '@/lib/audit-datasets/header-suggestions';
+import { HEADER_DICTIONARY, carryOver, fillIn, headerKeyText, headersAgainst, moneyHints, normaliseHeader, suggestMapping } from '@/lib/audit-datasets/header-suggestions';
 import { mappableFields } from '@/lib/audit-datasets/reading';
 import { columnFacts, proposeReading, suggestFlow, type EarlierReading } from '@/lib/audit-datasets/sample-reading';
 
@@ -65,6 +65,14 @@ describe('columns by their headers', () => {
         expect(hints('Стойност без ДДС, лв.')).toEqual({ currency: 'BGN', vatBasis: 'EXCLUDED' });
         expect(hints('Total incl. VAT (EUR)')).toEqual({ currency: 'EUR', vatBasis: 'INCLUDED' });
         expect(hints('Сума с ДДС, лв.', 'Цена без ДДС, €')).toEqual({ currency: null, vatBasis: null });
+        // The Albanian lek and the Turkish lira are codes too, but these are words.
+        expect(hints('Total all', 'Try price')).toEqual({ currency: null, vatBasis: null });
+    });
+
+    it('names the columns that say something else than was chosen', () => {
+        const mapping = { unitPrice: { column: 1, header: 'Цена, лв. с ДДС' }, amount: { column: 2, header: 'Сума' }, costAmount: { column: 3, header: 'Себестойност EUR без ДДС' } };
+        expect(headersAgainst(mapping, { currency: 'EUR', vatBasis: 'EXCLUDED' })).toEqual({ currency: ['unitPrice'], vatBasis: ['unitPrice'] });
+        expect(headersAgainst(mapping, { currency: null, vatBasis: null })).toEqual({ currency: [], vatBasis: [] });
     });
 });
 
@@ -78,15 +86,15 @@ describe('the way it is written', () => {
     };
 
     it('is proposed only where the lines prove it', () => {
-        expect(read('SALES_LINES', [['A', '14.03.2025', '1', '1 234,50']])).toMatchObject({ decimalStyle: 'comma', askDecimalStyle: false, dayFormat: 'dd.mm.yyyy' });
-        expect(read('SALES_LINES', [['A', '03/04/2025', '1,234', '5']])).toMatchObject({ decimalStyle: null, askDecimalStyle: true, dayFormat: null, dayFormats: expect.arrayContaining(['dd/mm/yyyy', 'mm/dd/yyyy']) });
-        expect(read('SALES_LINES', [['A', '03/04/2025', '1,234', '5'], ['A', '30/04/2025', '1', '2.5']])).toMatchObject({ decimalStyle: 'point', dayFormat: 'dd/mm/yyyy' });
+        expect(read('SALES_LINES', [['A', '14.03.2025', '1', '1 234,50']])).toMatchObject({ decimalStyles: { amount: 'comma' }, askDecimals: [], dayFormat: 'dd.mm.yyyy' });
+        expect(read('SALES_LINES', [['A', '03/04/2025', '1,234', '5']])).toMatchObject({ decimalStyles: {}, askDecimals: ['quantity'], dayFormat: null, dayFormats: expect.arrayContaining(['dd/mm/yyyy', 'mm/dd/yyyy']) });
+        expect(read('SALES_LINES', [['A', '03/04/2025', '1,234', '5'], ['A', '30/04/2025', '1', '2.5']])).toMatchObject({ decimalStyles: { amount: 'point' }, askDecimals: ['quantity'], dayFormat: 'dd/mm/yyyy' });
     });
 
     it('is what it was last time, unless the lines show something else', () => {
-        const earlier = { decimalStyle: 'comma', dayFormat: 'mm/dd/yyyy', flow: null } as const;
-        expect(read('SALES_LINES', [['A', '03/04/2025', '1', '5']], earlier)).toMatchObject({ decimalStyle: 'comma', dayFormat: 'mm/dd/yyyy' });
-        expect(read('SALES_LINES', [['A', '30/04/2025', '1', '5.25']], earlier)).toMatchObject({ decimalStyle: 'point', dayFormat: 'dd/mm/yyyy' });
+        const earlier = { decimalStyles: { quantity: 'comma', amount: 'comma' }, dayFormat: 'mm/dd/yyyy', flow: null, returnAmounts: 'POSITIVE' } as const;
+        expect(read('SALES_LINES', [['A', '03/04/2025', '1,234', '5']], earlier)).toMatchObject({ decimalStyles: { quantity: 'comma' }, dayFormat: 'mm/dd/yyyy', returnAmounts: 'POSITIVE' });
+        expect(read('SALES_LINES', [['A', '30/04/2025', '-1', '-5.25']], earlier)).toMatchObject({ decimalStyles: { amount: 'point' }, dayFormat: 'dd/mm/yyyy', returnAmounts: 'SIGNED' });
     });
 
     it('asks nothing of a workbook’s own days and numbers', () => {
@@ -94,7 +102,7 @@ describe('the way it is written', () => {
         expect(read('SALES_LINES', [['A', '31.02.2025', '1', '5'], ['A', '14.03.2025', '1', '5'], ['A', '15.03.2025', '1', '5']])).toMatchObject({ dayFormat: 'dd.mm.yyyy', dayFormats: [] });
         // Half of them one way and half another: nobody knows.
         expect(read('SALES_LINES', [['A', '14.03.2025', '1', '5'], ['A', '2025-03-15', '1', '5']])).toMatchObject({ dayFormat: null, dayFormats: [] });
-        expect(read('SALES_LINES', [['A', '2025-03-14', '1.234', '5']], null, ['text', 'day', 'number', 'number'])).toMatchObject({ dayFormat: null, dayFormats: [], askDecimalStyle: false });
+        expect(read('SALES_LINES', [['A', '2025-03-14', '1.234', '5']], null, ['text', 'day', 'number', 'number'])).toMatchObject({ dayFormat: null, dayFormats: [], askDecimals: [] });
     });
 
     it('proposes how movements go', () => {
@@ -102,12 +110,29 @@ describe('the way it is written', () => {
         expect(read('STOCK_MOVEMENTS', [['A', '14.03.2025', '-5', '-10']])).toMatchObject({ flow: { by: 'SIGN', amounts: 'SIGNED' } });
         const typed = read('STOCK_MOVEMENTS', [['A', '14.03.2025', '-5', '-10', 'Продажба'], ['A', '14.03.2025', '5', '10', 'Ревизия']]);
         expect(typed).toMatchObject({ flow: { by: 'TYPE', types: [{ type: 'Продажба', flow: 'OUT' }], outWritten: 'NEGATIVE' }, movementTypes: [{ type: 'Продажба', flow: 'OUT' }, { type: 'Ревизия', flow: null }] });
-        const again = read('STOCK_MOVEMENTS', [['A', '14.03.2025', '5', '10', 'Ревизия']], { decimalStyle: null, dayFormat: null, flow: { by: 'TYPE', outWritten: 'POSITIVE', types: [{ type: 'РЕВИЗИЯ', flow: 'IN' }, { type: 'Брак', flow: 'OUT' }] } });
+        const again = read('STOCK_MOVEMENTS', [['A', '14.03.2025', '5', '10', 'Ревизия']], { decimalStyles: {}, dayFormat: null, returnAmounts: null, flow: { by: 'TYPE', outWritten: 'POSITIVE', types: [{ type: 'РЕВИЗИЯ', flow: 'IN' }, { type: 'Брак', flow: 'OUT' }] } });
         expect(again.flow).toEqual({ by: 'TYPE', outWritten: 'POSITIVE', types: [{ type: 'Ревизия', flow: 'IN' }, { type: 'Брак', flow: 'OUT' }] });
     });
 
+    it('leaves the auditor to say what signs both ways mean', () => {
+        const out = (quantity: string) => ['A', '14.03.2025', quantity, '10', 'Продажба'];
+        expect(read('STOCK_MOVEMENTS', [out('5'), out('-1'), out('7')]).flow).toMatchObject({ outWritten: null });
+        expect(read('STOCK_MOVEMENTS', [out('0')]).flow).toMatchObject({ outWritten: null });
+        expect(read('SALES_LINES', [['A', '14.03.2025', '-1', '-5'], ['A', '14.03.2025', '-1', '5']])).toMatchObject({ returnAmounts: null });
+        expect(read('SALES_LINES', [['A', '14.03.2025', '-1', '5']])).toMatchObject({ returnAmounts: 'POSITIVE' });
+    });
+
+    it('counts a workbook’s own days beside those typed as text', () => {
+        const rows: TabularRow[] = [
+            { line: 2, cells: ['2025-04-03'], types: ['day'] },
+            { line: 3, cells: ['13/04/2025'], types: ['text'] },
+            { line: 4, cells: [''], types: ['text'] },
+        ];
+        expect(columnFacts(rows, 1, 'Дата')).toMatchObject({ ownDays: 1, texts: 1, dayAbove12: false, dayFormats: ['dd/mm/yyyy'] });
+    });
+
     it('keeps what the last file settled where this one’s first lines do not show it', () => {
-        const last = (flow: NonNullable<EarlierReading>['flow']) => ({ decimalStyle: null, dayFormat: null, flow });
+        const last = (flow: NonNullable<EarlierReading>['flow']) => ({ decimalStyles: {}, dayFormat: null, returnAmounts: null, flow });
         const lines = [['A', '14.03.2025', '5', '10', 'Доставка']];
         expect(read('STOCK_MOVEMENTS', lines, last({ by: 'SIGN', amounts: 'POSITIVE' })).flow).toEqual({ by: 'SIGN', amounts: 'POSITIVE' });
         expect(read('STOCK_MOVEMENTS', lines, last({ by: 'TYPE', types: [], outWritten: 'NEGATIVE' })).flow).toMatchObject({ outWritten: 'NEGATIVE' });

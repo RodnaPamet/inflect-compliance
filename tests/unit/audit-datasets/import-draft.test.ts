@@ -4,17 +4,23 @@
  */
 import { AuditDatasetStartSchema } from '@/app-layer/schemas/audit-dataset.schemas';
 import {
+    asksDecimals,
+    asksTotals,
     dayFormatsOf,
+    daysOfTwoKinds,
     declarationOf,
     draftFromEarlier,
     emptyDraft,
     fieldsToMap,
+    headersThatDiffer,
     labelFrom,
     missingAnswer,
     onAnotherLook,
+    outSigns,
     requiredFields,
     sampleLines,
     startBody,
+    withAnswers,
     withColumn,
     withFlowBy,
     withKind,
@@ -26,13 +32,15 @@ import { suggestMapping } from '@/lib/audit-datasets/header-suggestions';
 import { DATASET_KINDS } from '@/lib/audit-datasets/kinds';
 import { declarationProblem } from '@/lib/audit-datasets/reading';
 import { columnFacts, proposeReading } from '@/lib/audit-datasets/sample-reading';
+import type { TabularRow } from '@/lib/tabular/types';
 
 /** A CSV file as a preview gives it. */
-function fileOf(headers: string[], ...lines: string[][]): LookedAtFile {
-    const rows = lines.map((cells, i) => ({ line: i + 2, cells }));
+const fileOf = (headers: string[], ...lines: string[][]) => lookedAt(headers, lines.map((cells, i) => ({ line: i + 2, cells })));
+
+function lookedAt(headers: string[], rows: TabularRow[], csv: LookedAtFile['csv'] = { encoding: 'utf-8', delimiter: ';' }): LookedAtFile {
     const columns = headers.map((header, i) => columnFacts(rows, i + 1, header));
     return {
-        csv: { encoding: 'utf-8', delimiter: ';' },
+        csv,
         headerLine: 1,
         headers,
         rows,
@@ -46,7 +54,7 @@ function fileOf(headers: string[], ...lines: string[][]): LookedAtFile {
 
 const SALES = fileOf(['Код', 'Дата', 'Количество', 'Стойност', 'Група'], ['A-1', '14.03.2025', '2', '10,50', 'Обувки'], ['A-2', '15.03.2025', '-1', '-3,00', 'Обувки']);
 const YEAR = { periodStart: '2025-01-01', periodEnd: '2025-12-31' };
-const answered = (file = SALES): ImportDraft => ({ ...withKind(emptyDraft('sales_2025.csv'), 'SALES_LINES', file), ...YEAR, currency: 'EUR', vatBasis: 'EXCLUDED' });
+const answered = (file = SALES): ImportDraft => ({ ...withKind(emptyDraft('sales_2025.csv'), 'SALES_LINES', file), ...YEAR, currency: 'EUR', vatBasis: 'EXCLUDED', said: ['currency', 'vatBasis'] });
 const MOVES = fileOf(
     ['Код', 'Дата', 'Количество', 'Вид движение', 'Приход', 'Разход'],
     ['A-1', '14.03.2025', '2', 'Приход', '2', ''],
@@ -73,7 +81,7 @@ it('asks for one thing at a time, and then sends what the start takes', () => {
     expect(missingAnswer(draft, SALES)).toBeNull();
     expect(declarationProblem(declarationOf(draft, SALES)!)).toBeNull();
     const body = startBody(draft, SALES, { itemId: 'item-1', sheet: null });
-    expect(AuditDatasetStartSchema.parse(body)).toMatchObject({ datasetKind: 'SALES_LINES', label: 'sales', currency: 'BGN', reading: { dayFormat: 'dd.mm.yyyy', decimalStyle: 'comma', encoding: 'utf-8', delimiter: ';' } });
+    expect(AuditDatasetStartSchema.parse(body)).toMatchObject({ datasetKind: 'SALES_LINES', label: 'sales', currency: 'BGN', reading: { dayFormat: 'dd.mm.yyyy', decimalStyles: { amount: 'comma' }, returnAmounts: 'SIGNED', totalsAreItems: false, encoding: 'utf-8', delimiter: ';' } });
 });
 
 it('shows the first rows only once the answers make an import, and through the job’s own reader', () => {
@@ -98,7 +106,25 @@ it('reads the currency and the VAT off a header nobody has answered for', () => 
     const file = fileOf(['Код', 'Дата', 'Количество', 'Всичко с ДДС, лв.'], ['A-1', '14.03.2025', '2', '10,50']);
     const draft = withColumn(withKind(emptyDraft('x.csv'), 'SALES_LINES', file), 'amount', 4, file);
     expect([draft.currency, draft.vatBasis]).toEqual(['BGN', 'INCLUDED']);
-    expect(withColumn({ ...draft, currency: 'EUR' }, 'amount', 4, file).currency).toBe('EUR');
+    expect(withColumn(withAnswers(draft, { currency: 'EUR' }, file), 'amount', 4, file).currency).toBe('EUR');
+});
+
+describe('a guessed currency or VAT', () => {
+    const file = fileOf(['Код', 'Дата', 'Количество', 'Сума с ДДС, лв.', 'Сума без ДДС, EUR'], ['A-1', '14.03.2025', '2', '10,50', '4,47']);
+    const guessed = () => withColumn(withKind(emptyDraft('x.csv'), 'SALES_LINES', file), 'amount', 4, file);
+
+    it('goes with the column it was read off', () => {
+        expect(withColumn(guessed(), 'amount', 5, file)).toMatchObject({ currency: 'EUR', vatBasis: 'EXCLUDED' });
+        expect(withColumn(guessed(), 'amount', null, file)).toMatchObject({ currency: null, vatBasis: null });
+    });
+
+    it('stays once the person has said it, and the header that disagrees is named', () => {
+        const said = withAnswers(guessed(), { currency: 'BGN', vatBasis: 'INCLUDED' }, file);
+        const moved = withColumn(said, 'amount', 5, file);
+        expect(moved).toMatchObject({ currency: 'BGN', vatBasis: 'INCLUDED' });
+        expect(headersThatDiffer(moved)).toEqual({ currency: ['amount'], vatBasis: ['amount'] });
+        expect(withKind(moved, 'PRICE_LIST', file).currency).toBe('BGN');
+    });
 });
 
 it('keeps the answers when the file is looked at another way, and starts over when its columns are others', () => {
@@ -123,9 +149,7 @@ describe('the days', () => {
     });
 
     it('of a workbook that has them as days are not asked for', () => {
-        const rows = [{ line: 2, cells: ['A-1', '2025-03-14', '2', '10.5'], types: ['text', 'day', 'number', 'number'] as const }];
-        const headers = ['Код', 'Дата', 'Количество', 'Стойност'];
-        const book = { ...fileOf(headers), csv: null, rows: rows.map((r) => ({ ...r, types: [...r.types] })), columns: headers.map((h, i) => columnFacts(rows.map((r) => ({ ...r, types: [...r.types] })), i + 1, h)) };
+        const book = lookedAt(['Код', 'Дата', 'Количество', 'Стойност'], [{ line: 2, cells: ['A-1', '2025-03-14', '2', '10.5'], types: ['text', 'day', 'number', 'number'] }], null);
         const draft = { ...answered(), dayFormat: null };
         expect(dayFormatsOf(draft, book)).toEqual([]);
         expect(missingAnswer(draft, book)).toBeNull();
@@ -136,8 +160,20 @@ describe('the days', () => {
 describe('a number that can be read in two ways', () => {
     const file = fileOf(['Код', 'Дата', 'Количество', 'Стойност'], ['A-1', '14.03.2025', '2', '1,234']);
     it('is asked about until somebody says', () => {
-        expect(missingAnswer(answered(file), file)).toEqual({ code: 'DECIMAL_STYLE_NEEDED' });
-        expect(missingAnswer({ ...answered(file), decimalStyle: 'point' }, file)).toBeNull();
+        expect(asksDecimals(answered(file), file)).toEqual([{ field: 'amount', example: '1,234' }]);
+        expect(missingAnswer(answered(file), file)).toEqual({ code: 'DECIMAL_STYLE_NEEDED', field: 'amount' });
+        expect(missingAnswer({ ...answered(file), decimalStyles: { amount: 'point' } }, file)).toBeNull();
+    });
+
+    it('is asked about in its own column, whatever another one shows', () => {
+        const mixed = fileOf(['Код', 'Дата', 'Количество', 'Стойност'], ['A-1', '14.03.2025', '1.250', '10,50'], ['A-2', '14.03.2025', '2.500', '11,20']);
+        const draft = answered(mixed);
+        expect(draft.decimalStyles).toEqual({ amount: 'comma' });
+        expect(missingAnswer(draft, mixed)).toEqual({ code: 'DECIMAL_STYLE_NEEDED', field: 'quantity' });
+        const said = withAnswers(draft, { decimalStyles: { ...draft.decimalStyles, quantity: 'point' } }, mixed);
+        expect(sampleLines(said, mixed, 1)[0]!.read).toMatchObject({ values: expect.arrayContaining(['1.25', '10.5']) });
+        // Another column: what was said of the first is not said of it.
+        expect(withColumn(said, 'quantity', null, mixed).decimalStyles).toEqual({ amount: 'comma' });
     });
 });
 
@@ -162,6 +198,23 @@ describe('movements', () => {
         expect(sampleLines(done, MOVES, 2).map(({ read }) => 'values' in read && read.values.slice(2, 4))).toEqual([['IN', '2'], ['OUT', '-1']]);
     });
 
+    it('wait for the person where what goes out has both signs, and follow the types until then', () => {
+        const both = fileOf(['Код', 'Дата', 'Количество', 'Вид движение'], ['A-1', '14.03.2025', '5', 'Продажба'], ['A-1', '15.03.2025', '-1', 'Продажба'], ['A-1', '16.03.2025', '-3', 'Липса']);
+        const draft = { ...withKind(emptyDraft('m.csv'), 'STOCK_MOVEMENTS', both), ...YEAR };
+        const typed = withAnswers(draft, { types: withTypes([{ type: 'Липса', flow: 'OUT' }], draft.types) }, both);
+        expect(missingAnswer(typed, both)).toEqual({ code: 'OUT_WRITTEN_NEEDED' });
+        expect(outSigns(typed, both)).toEqual({ negative: 2, positive: 1 });
+        expect(missingAnswer(withAnswers(typed, { outWritten: 'NEGATIVE' }, both), both)).toBeNull();
+
+        const only = withAnswers(draft, { types: [{ type: 'Продажба', flow: 'IN' }, { type: 'Липса', flow: 'OUT' }] }, both);
+        expect(only.outWritten).toBe('NEGATIVE');
+        // Once said, it no longer follows them.
+        expect(withAnswers(withAnswers(only, { outWritten: 'POSITIVE' }, both), { types: only.types }, both).outWritten).toBe('POSITIVE');
+        // Nothing goes out: there is nothing to ask.
+        const none = withAnswers(draft, { types: [{ type: 'Продажба', flow: 'IN' }, { type: 'Липса', flow: 'IN' }] }, both);
+        expect(missingAnswer(none, both)).toBeNull();
+    });
+
     it('forget the types of another column', () => {
         const draft = withFlowBy(base(), 'TYPE', MOVES);
         expect(withColumn(draft, 'movementType', 1, MOVES).types.map(({ type }) => type)).toEqual(['A-1']);
@@ -177,9 +230,36 @@ it('starts from an earlier try, and keeps what it said although the first rows s
         vatBasis: 'EXCLUDED' as const,
         period: { start: '2025-01-01', end: '2025-06-30' },
         mapping: { itemCode: { column: 1, header: 'Код' }, onDate: { column: 2, header: 'Дата' }, quantity: { column: 3, header: 'Количество' }, amount: { column: 4, header: 'Стойност' } },
-        reading: { csv: null, headerLine: 1, firstDataLine: null, lastDataLine: 90, decimalStyle: 'comma' as const, dayFormat: 'dd.mm.yyyy' as const, flow: null, leaveOutOtherPeriods: true },
+        reading: { csv: null, headerLine: 1, firstDataLine: null, lastDataLine: 90, decimalStyles: { amount: 'comma' as const }, dayFormat: 'dd.mm.yyyy' as const, daysConfirmed: false, flow: null, returnAmounts: 'POSITIVE' as const, leaveOutOtherPeriods: true, totalsAreItems: false },
+        failureCode: 'ROWS_REFUSED',
     };
     const draft = draftFromEarlier(earlier, 'SALES_LINES', file);
-    expect(draft).toMatchObject({ label: 'Продажби', currency: 'BGN', decimalStyle: 'comma', leaveOutOtherPeriods: true, lastDataLine: 90, periodEnd: '2025-06-30' });
+    expect(draft).toMatchObject({ label: 'Продажби', currency: 'BGN', decimalStyles: { amount: 'comma' }, signedAmounts: 'POSITIVE', leaveOutOtherPeriods: true, lastDataLine: 90, periodEnd: '2025-06-30' });
     expect(missingAnswer(draft, file)).toBeNull();
+
+    // What only the whole file showed is asked now, though the first rows do not show it.
+    const found = draftFromEarlier({ ...earlier, reading: { ...earlier.reading, decimalStyles: {} } }, 'SALES_LINES', file, { numbers: { quantity: '1,234' }, totals: true });
+    expect(asksDecimals(found, file)).toEqual([{ field: 'quantity', example: '1,234' }]);
+    expect(asksTotals(found, file)).toBe(true);
+    expect(missingAnswer(found, file)).toEqual({ code: 'DECIMAL_STYLE_NEEDED', field: 'quantity' });
+    const days = draftFromEarlier({ ...earlier, failureCode: 'DAYS_MAY_BE_SWAPPED' }, 'SALES_LINES', file);
+    expect(missingAnswer(days, file)).toEqual({ code: 'DAYS_TO_CONFIRM' });
+    expect(declarationOf({ ...days, daysConfirmed: true }, file)!.reading.daysConfirmed).toBe(true);
+});
+
+it('asks to compare the days of a workbook that holds them as days and as text', () => {
+    const headers = ['Код', 'Дата', 'Количество', 'Стойност'];
+    const bookOf = (...days: [string, 'day' | 'text'][]) => {
+        const rows = days.map(([day, type], i) => ({ line: i + 2, cells: ['A-1', day, '2', '10.5'], types: ['text' as const, type, 'number' as const, 'number' as const] }));
+        return lookedAt(headers, rows, null);
+    };
+    const doubtful = bookOf(['2025-04-03', 'day'], ['13/04/2025', 'text']);
+    const draft = answered(doubtful);
+    expect(draft.dayFormat).toBe('dd/mm/yyyy');
+    expect(daysOfTwoKinds(draft, doubtful)).toEqual([{ field: 'onDate', header: 'Дата', ownDays: 1, texts: 1, mayBeSwapped: true }]);
+    expect(missingAnswer(draft, doubtful)).toEqual({ code: 'DAYS_TO_CONFIRM' });
+    expect(missingAnswer(withAnswers(draft, { daysConfirmed: true }, doubtful), doubtful)).toBeNull();
+    // A real day after the 12th: Excel read them the right way.
+    const sound = bookOf(['2025-04-23', 'day'], ['13/04/2025', 'text']);
+    expect(missingAnswer(answered(sound), sound)).toBeNull();
 });

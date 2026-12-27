@@ -161,11 +161,10 @@ function signAnswers(draft: ImportDraft, { flow, returnAmounts }: ProposedReadin
     };
 }
 
-/** An answer of the person. It stands from then on, and what is worked out from the sample is worked out again. */
+/** An answer of the person. It stands from then on; how signs are written follows from the types until it is said too. */
 export function withAnswers(draft: ImportDraft, answers: Partial<ImportDraft>, file: LookedAtFile): ImportDraft {
     const next = { ...draft, ...answers, said: [...new Set([...draft.said, ...GUESSED.filter((answer) => answer in answers)])] };
-    // Which rows go out follows from the types.
-    return 'types' in answers ? reread(next, file, true) : next;
+    return 'types' in answers ? { ...next, ...signAnswers(next, readAgain(next, file)) } : next;
 }
 
 /** Each type once, in the order it was met; an answer wins over none. */
@@ -216,15 +215,18 @@ function keepWhatFits(mapping: DatasetMapping, headers: readonly string[]): Data
     return Object.fromEntries(Object.entries(mapping).filter(([, { column, header }]) => headers[column - 1] === header));
 }
 
-/** What the sample now shows, after a change of its columns. What the person answered stands where the sample does not contradict it. */
-function reread(draft: ImportDraft, file: LookedAtFile, keepAnswers = false): ImportDraft {
-    if (draft.kind === null) return draft;
-    const reading = proposeReading(draft.kind, draft.mapping, file.rows, file.columns, {
+const readAgain = (draft: ImportDraft, file: LookedAtFile): ProposedReading =>
+    proposeReading(draft.kind!, draft.mapping, file.rows, file.columns, {
         decimalStyles: draft.decimalStyles,
         dayFormat: draft.dayFormat,
         flow: proposedFlowOf(draft),
-        returnAmounts: null,
+        returnAmounts: draft.signedAmounts,
     });
+
+/** What the sample now shows, after a change of its columns. What the person answered stands where the sample does not contradict it. */
+function reread(draft: ImportDraft, file: LookedAtFile, keepAnswers = false): ImportDraft {
+    if (draft.kind === null) return draft;
+    const reading = readAgain(draft, file);
     const next = {
         ...draft,
         decimalStyles: keepAnswers ? { ...reading.decimalStyles, ...draft.decimalStyles } : reading.decimalStyles,
