@@ -161,6 +161,9 @@ function unescapeText(text: string): string {
 
 const SEGMENT_BYTES = 4 * 1024 * 1024;
 const INDEX_ITEMS = 64 * 1024;
+/** What the first of each starts with; it doubles until it is a whole one. */
+const FIRST_SEGMENT_BYTES = 16 * 1024;
+const FIRST_INDEX_ITEMS = 256;
 const CUT = 0x80000000;
 
 /**
@@ -170,6 +173,7 @@ const CUT = 0x80000000;
  */
 export class SharedStrings {
     private readonly segments: Buffer[] = [];
+    /** Of the last segment, counted as if there were a full one before the first. */
     private used = SEGMENT_BYTES;
     /** Where each text starts: its segment, then its place in it. */
     private readonly index: Uint32Array[] = [];
@@ -188,16 +192,42 @@ export class SharedStrings {
         this.bytes += needed + 4;
         if (this.bytes > this.maxBytes || needed > SEGMENT_BYTES) throw new TabularRefusal('TABULAR_SHARED_STRINGS_TOO_LARGE', { limit: this.maxBytes });
         if (this.used + needed > SEGMENT_BYTES) {
-            this.segments.push(Buffer.allocUnsafeSlow(SEGMENT_BYTES));
+            this.segments.push(Buffer.allocUnsafeSlow(this.segments.length === 0 ? FIRST_SEGMENT_BYTES : SEGMENT_BYTES));
             this.used = 0;
         }
-        if (this.count % INDEX_ITEMS === 0) this.index.push(new Uint32Array(INDEX_ITEMS));
-        const segment = this.segments[this.segments.length - 1]!;
-        this.index[this.index.length - 1]![this.count % INDEX_ITEMS] = (this.segments.length - 1) * SEGMENT_BYTES + this.used;
+        const segment = this.segmentWithRoomFor(this.used + needed);
+        this.indexWithRoomFor(this.count % INDEX_ITEMS)[this.count % INDEX_ITEMS] = (this.segments.length - 1) * SEGMENT_BYTES + this.used;
         segment.writeUInt32LE((cut ? length | CUT : length) >>> 0, this.used);
         segment.write(text, this.used + 4);
         this.used += needed;
         this.count++;
+    }
+
+    /**
+     * The last segment, at least `bytes` long. Most workbooks hold a few names,
+     * and a whole segment for each one opened makes the process collect its
+     * entire heap every sixteen files: V8 counts this memory apart.
+     */
+    private segmentWithRoomFor(bytes: number): Buffer {
+        const last = this.segments[this.segments.length - 1]!;
+        if (bytes <= last.length) return last;
+        let size = last.length;
+        while (size < bytes) size *= 2;
+        const grown = Buffer.allocUnsafeSlow(Math.min(size, SEGMENT_BYTES));
+        last.copy(grown, 0, 0, this.used);
+        this.segments[this.segments.length - 1] = grown;
+        return grown;
+    }
+
+    /** The index that holds item `at` of it, made or grown when it is not there yet. */
+    private indexWithRoomFor(at: number): Uint32Array {
+        if (at === 0) this.index.push(new Uint32Array(this.index.length === 0 ? FIRST_INDEX_ITEMS : INDEX_ITEMS));
+        const last = this.index[this.index.length - 1]!;
+        if (at < last.length) return last;
+        const grown = new Uint32Array(last.length * 2);
+        grown.set(last);
+        this.index[this.index.length - 1] = grown;
+        return grown;
     }
 
     get(at: number): { text: string; cut: boolean } | undefined {

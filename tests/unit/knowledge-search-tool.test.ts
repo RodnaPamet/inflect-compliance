@@ -14,11 +14,18 @@
  *      on the tool's real output, the run's review latch trips, and the next
  *      tool call — on either surface — is refused without reaching the funnel
  *      (the review latch is reused, as every engine's tool set reuses it).
+ *   5. A module's search by meaning (PM's `pm_find_related`, Islestone module
+ *      6.5d) has the same three states in the same three places, in a workspace
+ *      that holds the module, and its gate and this one do not answer for each
+ *      other.
  */
-let mockState: 'MOUNTED' | 'UNMOUNTED' | 'ABSENT' = 'UNMOUNTED';
+type Gate = 'MOUNTED' | 'UNMOUNTED' | 'ABSENT';
+let mockState: Gate = 'UNMOUNTED';
+let mockModuleState: Gate = 'ABSENT';
 jest.mock('@/app-layer/services/knowledge-search-mount', () => ({
     knowledgeSearchMounted: () => mockState === 'MOUNTED',
     getKnowledgeSearchMount: () => ({ state: mockState }),
+    getModuleKnowledgeMount: () => ({ state: mockModuleState }),
 }));
 jest.mock('@/app-layer/usecases/knowledge-search', () => ({
     ...jest.requireActual('@/app-layer/usecases/knowledge-search'),
@@ -32,12 +39,13 @@ import { offerToolSet } from '@/lib/agentic/engine-tools/offer-tools';
 import { runGuardedTool } from '@/lib/agentic/engine-tools/run-guarded-tool';
 import { ReviewLatch } from '@/lib/agentic/engine-tools/review-latch';
 import { emptyCatalogueMessage } from '@/lib/agentic/empty-catalogue-message';
-import { MCP_READ_TOOL_NAMES } from '@/lib/mcp/tool-catalogue';
+import { MCP_MODULE_READ_TOOL_NAMES, MCP_READ_TOOL_NAMES } from '@/lib/mcp/tool-catalogue';
 import type { McpInvocation } from '@/lib/mcp/authorize';
 import { listReadToolDescriptors, loadableReadTools } from '@/lib/mcp/tools/registry';
 import { unmountedReadTools } from '@/lib/mcp/mount-gated-tools';
 import { hashToolManifest } from '@/lib/mcp/tool-manifest';
 import { searchKnowledgeTool } from '@/lib/mcp/tools/knowledge-tools';
+import { getPermissionsForRole, withHeldModules, withModuleRoles } from '@/lib/permissions';
 import { makeRequestContext } from '../helpers/make-context';
 
 const mockSearch = searchKnowledge as jest.MockedFunction<typeof searchKnowledge>;
@@ -68,6 +76,7 @@ const names = (tools: ReadonlyArray<{ name: string }>) => tools.map((t) => t.nam
 
 beforeEach(() => {
     mockState = 'UNMOUNTED';
+    mockModuleState = 'ABSENT';
     mockSearch.mockReset();
 });
 
@@ -318,5 +327,53 @@ describe('4. what the model is told is changed on purpose, never as a side effec
     it('names no source beyond the two every workspace has, so a new source needs no new text', () => {
         expect(searchKnowledgeTool.description).toContain('any other text this workspace has made searchable');
         expect(searchKnowledgeTool.description).not.toMatch(/control|questionnaire|note/i);
+    });
+});
+
+describe('5. a module’s search by meaning is offered on the same terms', () => {
+    const TOOL = 'pm_find_related';
+    /** Someone who may read the module's items there, and no more. */
+    const held = (): McpInvocation => {
+        const appPermissions = withModuleRoles(getPermissionsForRole('READER'), { PM: 'VIEWER' });
+        const ctx = makeRequestContext('READER', { tenantId: 't1', requestId: 'r1', heldModules: ['PM'], moduleRoles: { PM: 'VIEWER' }, appPermissions });
+        return { ...invocation(), ctx, offeredTools: [...MCP_READ_TOOL_NAMES, ...MCP_MODULE_READ_TOOL_NAMES.PM] } as unknown as McpInvocation;
+    };
+    const everywhere = (inv: McpInvocation) => [listReadToolDescriptors(inv), assistantTools(inv).tools, loadableReadTools(inv)].map((tools) => names(tools).includes(TOOL));
+    const omitted = (inv: McpInvocation) => offerToolSet(inv, (o) => o.tool.name, { sourcePrefix: 'test', profileTools: [TOOL] }).omitted;
+
+    it('no record: in no catalogue, and an agent’s run names it as withheld', () => {
+        mockModuleState = 'UNMOUNTED';
+        mockState = 'ABSENT';
+        expect(everywhere(held())).toEqual([false, false, false]);
+        expect(names(unmountedReadTools(held()))).toEqual([TOOL]);
+        expect(omitted(held())).toEqual([{ name: TOOL, reason: 'RETRIEVER_NOT_EVALUATED' }]);
+    });
+
+    it('a record: offered beside the module’s other tools, whatever search_knowledge’s gate says', () => {
+        mockModuleState = 'MOUNTED';
+        expect(everywhere(held())).toEqual([true, true, true]);
+        expect(names(unmountedReadTools(held()))).toEqual(['search_knowledge']);
+        // And the other way round.
+        mockModuleState = 'UNMOUNTED';
+        mockState = 'MOUNTED';
+        expect(names(listReadToolDescriptors(held()))).toContain('search_knowledge');
+        expect(everywhere(held())).toEqual([false, false, false]);
+    });
+
+    it('the module’s texts not opened in this deployment: offered nowhere, and nothing is recorded about it', () => {
+        expect(everywhere(held())).toEqual([false, false, false]);
+        expect(omitted(held()).filter((o) => o.reason === 'RETRIEVER_NOT_EVALUATED')).toEqual([]);
+        expect(names(unmountedReadTools(held()))).not.toContain(TOOL);
+    });
+
+    it('a workspace that does not hold the module hears nothing of it, open or not', () => {
+        const without = held();
+        const { ctx } = without;
+        const bare = { ...without, ctx: { ...ctx, heldModules: [], appPermissions: withHeldModules(ctx.appPermissions, []) } } as McpInvocation;
+        for (const state of ['MOUNTED', 'UNMOUNTED'] as const) {
+            mockModuleState = state;
+            expect(everywhere(bare)).toEqual([false, false, false]);
+            expect(names(unmountedReadTools(bare))).not.toContain(TOOL);
+        }
     });
 });

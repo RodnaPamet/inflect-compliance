@@ -1044,7 +1044,14 @@ jobs:
           # flag that NODE_OPTIONS refuses ("not allowed in NODE_OPTIONS"), so
           # node runs jest's bin directly instead of through npx.
           # tests/guards/in-band-shard-heap-bound.test.ts holds the flag here.
-          node --no-compilation-cache node_modules/jest/bin/jest.js --runInBand --coverage --coverageReporters=json \
+          #
+          # `--retain-maps-for-n-gc=0`: V8 keeps the hidden classes of finished
+          # code for two more full collections by default, and each holds the
+          # whole context of its test file, now about half a gigabyte for one
+          # that loads the application. Finished files then stay in the heap
+          # for as long as V8 waits between full collections. See the same
+          # note, "A second retainer". NODE_OPTIONS refuses this one as well.
+          node --no-compilation-cache --retain-maps-for-n-gc=0 node_modules/jest/bin/jest.js --runInBand --coverage --coverageReporters=json \
             --selectProjects node jsdom \
             --shard=${{ matrix.shard }}/${{ matrix.total }}
 

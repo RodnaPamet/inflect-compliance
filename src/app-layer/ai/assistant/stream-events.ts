@@ -11,6 +11,7 @@
  *     wait to the person watching. A bare spinner does not;
  *   · `tool_result` — the lookup returned, and whether it was TRUNCATED;
  *   · `answer` — the text, in one or more chunks;
+ *   · `records` — what the sheet may link in that text, and draw below it;
  *   · `refusal` — a guard said no, WITH its reason. An empty stream that ends
  *     is indistinguishable from a crash, so the user retries, which spends
  *     again and teaches them the feature is unreliable;
@@ -25,8 +26,21 @@
  * for — the provider being unavailable — is already a `halt` outcome that says
  * the data was not read and nothing was created.
  */
+import type { GrantedModuleId } from '@/lib/modules/gate';
+
+import type { AnswerRecords } from './records';
 import type { AssistantSentence } from './sentences';
 import type { LoopOutcome } from './tool-loop';
+
+/** One proposal a turn made, by the id array the funnel put it in. */
+export interface AnswerProposal {
+    readonly id: string;
+    readonly kind: string;
+    /** `PENDING`, or `QUARANTINED` for one the content guard withheld, which nobody will review. */
+    readonly status: string;
+    /** For a module's proposal: the module, whose own card shows it to the person who asked. */
+    readonly module?: GrantedModuleId;
+}
 
 export type AssistantStreamEvent =
     | { readonly type: 'thinking' }
@@ -58,7 +72,18 @@ export type AssistantStreamEvent =
               readonly kind: string;
               readonly status: string;
           };
+          /**
+           * Every proposal of the turn (Islestone module 6.4c). `proposal`
+           * above stays for a page from before it, and names the first alone;
+           * a page that knows this one reads nothing else.
+           */
+          readonly proposals?: readonly AnswerProposal[];
       }
+    /**
+     * After the `answer` it is about, and only when there is something to link
+     * (Islestone module 6.4b): keys, ids and a filtered page, never a title.
+     */
+    | { readonly type: 'records'; readonly records: readonly AnswerRecords[] }
     | { readonly type: 'refusal'; readonly reason: string; readonly sentence?: AssistantSentence }
     /** `limit` is the number `notice` names, where it names one. */
     | { readonly type: 'halt'; readonly outcome: LoopOutcome; readonly notice: string; readonly limit?: number }

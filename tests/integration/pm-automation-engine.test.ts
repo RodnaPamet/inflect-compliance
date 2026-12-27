@@ -46,6 +46,7 @@ import { tenantSystemUserId } from '@/lib/tenant-system-user';
 import { deleteAuditRowsForTenants, deleteAuditRowsForUsers, deleteOrgAuditRowsForOrganizations } from '../helpers/audit-cleanup';
 import { prismaTestClient } from '../helpers/db';
 import { makeRequestContext } from '../helpers/make-context';
+import { dueOf, withKnowledgeOpen } from '../helpers/pm-knowledge-open';
 import { DB_AVAILABLE } from './db-helper';
 
 interface Queued {
@@ -357,11 +358,13 @@ describeFn('the automation engine', () => {
                 await updateWorkItem(as('owner'), made.id, { priority });
                 await drain();
             };
-            await change('LOW');
+            await withKnowledgeOpen(() => change('LOW'));
             const { key } = (await readItemSnapshot(as('owner'), made.id))!;
             const [follow] = await prisma.workItem.findMany({ where: { tenantId: A, parentId: made.id } });
             // A title that holds a placeholder's words is not read as one.
             expect(follow).toMatchObject({ title: `Follow up ${key}: Say {state}`, createdByUserId: system });
+            // What a rule writes is due in the knowledge index like anybody's (6.5b2).
+            expect(await dueOf(prisma, follow!.id)).toEqual([follow!.id]);
             await change('HIGH');
             expect(await summary({ ruleId: r.id })).toEqual([['SUCCEEDED', null, 0], ['SKIPPED', 'OPEN_ITEM_EXISTS', 0]]);
             await setWorkItemState(as('owner'), follow!.id, { stateId: states.DONE! });
