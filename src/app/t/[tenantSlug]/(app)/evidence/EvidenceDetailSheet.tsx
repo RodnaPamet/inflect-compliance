@@ -32,6 +32,7 @@ import { StatusBadge, type StatusBadgeVariant } from '@/components/ui/status-bad
 import { CopyText } from '@/components/ui/copy-text';
 import { EntityPicker } from '@/components/ui/entity-picker';
 import { useToast, useToastWithUndo } from '@/components/ui/hooks';
+import { takeBackRemoval } from '@/components/ui/hooks/use-toast-with-undo';
 import {
     FileTypeIcon,
     resolveFileTypeIcon,
@@ -270,6 +271,7 @@ export function EvidenceDetailSheet({
         const { id } = evidence;
         triggerUndoToast({
             message: t('detail.controlUnlinked'),
+            subject: `/evidence/${id}/controls/${controlId}`,
             undoMessage: t('detail.undo'),
             removedFrom: [{
                 key: tenantApiUrl(CACHE_KEYS.evidence.detail(id)),
@@ -301,6 +303,12 @@ export function EvidenceDetailSheet({
     // EP-3 — link a new control. Idempotent POST, then revalidate.
     const handleLinkControl = async () => {
         if (!evidence || !linkControlId) return;
+        // Unlinked a moment ago: the server still has the link.
+        if (takeBackRemoval(`/evidence/${evidence.id}/controls/${linkControlId}`)) {
+            setLinkControlId('');
+            setLinkError(null);
+            return;
+        }
         setLinking(true);
         setLinkError(null);
         try {
