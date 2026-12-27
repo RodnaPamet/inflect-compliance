@@ -60,7 +60,8 @@ export interface StoredVectorKey extends VectorKey {
 /**
  * How a search reaches its rows (vector store Phase 3.2).
  *
- *   auto   the store decides: an EXACT scan while the tenant holds at most
+ *   auto   the store decides. A module's rows (`moduleRows`): always an EXACT
+ *          scan. Of the others: an EXACT scan while the tenant holds at most
  *          `EXACT_SCAN_MAX_ROWS` vectors of the revision, the shared ANN index
  *          above that, and an exact scan again when the index returned fewer
  *          than `k` rows of a tenant that holds more. What every caller uses.

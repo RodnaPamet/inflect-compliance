@@ -127,7 +127,7 @@ says how. What the server has set today: not checked.
 | `PM_STATUS_REPORT_SENDING` | Status reports by email, drafts that start by themselves | One release in every container |
 | `PM_PUBLIC_LINKS` | A roadmap or a page shown to anyone with a link | One release in every container. Each workspace's Owner turns it on for their own |
 | `PM_PROJECT_GUESTS` | People of other companies in single projects | One release in every container, and outgoing email works. Each workspace's Owner turns it on for their own |
-| `PM_KNOWLEDGE` | Search by meaning | One free measuring run, and its number in the code (`MIN_SIMILARITY`) |
+| `PM_KNOWLEDGE` | Search by meaning | One release in every container. The measuring run is made and its number is in the code (`MIN_SIMILARITY`). The agents' tool stays closed until a judged run has passed (at most USD 10) |
 | `AI_ASSISTANT_MODULE_ACCESS` | The assistant for people who hold only this module | The daily limit of AI requests looked at |
 | `AI_MODULE_QUESTIONS` | Drafts a model writes from the module's own records, on a click: the text of a status report, and how a request in Intake could be accepted. A model has passed the evaluation of both | One release in every container; what it sends named in the register of processors, which is done |
 
