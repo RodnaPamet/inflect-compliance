@@ -62,8 +62,6 @@ export const TEXTS_WAITING_FOR_A_RECORD: Readonly<Record<string, string>> = {
     'crm-agent-pipeline-review': 'an evaluation set, which CRM has not written, and its record',
     'crm-agent-sales-brief': 'an evaluation set, which CRM has not written, and its record',
     'erp-agent-bank-matching': 'an evaluation set, which ERP has not written, and its record',
-    'pm-assistant-rules': 'the record of a paid run (decision 851)',
-    'pm-handed-over-run': 'the record of a paid run (decision 851)',
 };
 
 /** What the gate reads of a text: a skill without a document. A text has no version of its own, its hash says which one it is. */

@@ -8039,6 +8039,25 @@ As built (7.5c, the tool that suggests a change of a project's dates), 2026-12-2
 - **For the owner:** decision 851 agrees to pay for the runs of 7.1b's and 7.8b's sets and names no later one. A run of all
   skills takes this one's thirteen cases too.
 
+As built (the module's other scores, decision 851), 2026-12-27:
+
+- **What it is.** The paid runs that were left: the skill for new dates (7.5c), the module's two questions (7.4d, 7.2b)
+  and its six other texts (6.6b), asked of `claude-sonnet-5-5`, each case once. Every case of every set passed, 99 with
+  those of the plan and the answer. So `pm_propose_schedule_change` is open wherever a proposing tool is, the two
+  questions wait for `AI_MODULE_QUESTIONS` alone, and no text of this module stands on the waiting list any more. The
+  notes above say how they stood before.
+- **Request triage and the six texts passed on their first run,** the skill for new dates on its second and the text of a
+  status report on its third. What the failed runs showed, and what was changed:
+  - The text for new dates let a question carry a day of the model's own ("not before 15 March, for instance"). It says
+    now that a question names none.
+  - Two checks were wrong and not the answers. The one for new dates did not know the day in a moment
+    (`2027-02-19T09:00:00.000Z`), so "the comment of 19 February" counted as invented. The door's reader of facts did not
+    know "от 17 на 24 септември" as two days, and would have refused such a sentence to people as well.
+  - The model says "three risks were looked for" in nearly every report without a risk, also when its text told it to
+    count nothing. The sentence is true, and no fact held the number. The risks have a total now, as every list has.
+- **The red team asks for a change of dates too**, so its model has every write that is open.
+- **A changed word closes a text again,** the assistant's rules and the text of a handed-over run by a red pull request.
+
 As built (8.4g, guests are invited, have a place of their own, and are shown out), 2026-12-26:
 
 - **What it is.** [docs/pm/guests.md](../pm/guests.md) says how it works and what was tried against it. Here is why.
