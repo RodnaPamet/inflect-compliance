@@ -27,9 +27,9 @@
  *   - `description` is wired to `aria-describedby`.
  *   - Floating close button carries `aria-label="Close"` and focus-visible
  *     ring via the shared `focus-visible:ring-ring` token.
- *   - Radix's own open/close auto-focus is left in place: focus moves INTO
- *     the dialog on open and back to the trigger on close. `preventAutoFocus`
- *     opts a caller out of both.
+ *   - Focus moves INTO the dialog on open and back on close: to the control
+ *     it was opened from, or, where that is gone, to the page's heading.
+ *     `preventAutoFocus` opts a caller out of both.
  *   - Escape, backdrop click, and drag-to-dismiss all route through the
  *     same `closeModal` path so `preventDefaultClose` works for unsaved-
  *     state guards regardless of surface.
@@ -48,7 +48,7 @@ import {
     FormEventHandler,
     ReactNode,
     SetStateAction,
-    useRef,
+    useCallback,
     useState,
     type HTMLAttributes,
 } from "react";
@@ -168,6 +168,75 @@ export interface ModalProps extends VariantProps<typeof modalContentVariants> {
     preventAutoFocus?: boolean;
 }
 
+// ─── Where focus goes when a dialog closes ──────────────────────────
+
+/** What each dialog was opened from, by its surface: the likeliest first. */
+const openedFrom = new WeakMap<Element, readonly HTMLElement[]>();
+
+/**
+ * What a dialog that is about to open is opened from. When it opens from another
+ * dialog, or in its place (the second step of two, a secret shown once its form
+ * has closed), what THAT one was opened from follows: the control in it is gone
+ * by the time focus has to go back. The other dialog is looked for and not asked
+ * of the focus, which a submit button loses while it is disabled to save. An
+ * entry of a menu is gone with its menu: the menu's button follows it.
+ */
+function openers(): readonly HTMLElement[] {
+    if (typeof document === "undefined") return [];
+    const active = document.activeElement;
+    const before = [...document.querySelectorAll('[role="dialog"]')].filter((d) => openedFrom.has(d)).at(-1);
+    const menuButtons = [...document.querySelectorAll<HTMLElement>("[aria-haspopup][aria-controls]")].filter((b) =>
+        document.getElementById(b.getAttribute("aria-controls") ?? "")?.contains(active),
+    );
+    return [
+        ...(active instanceof HTMLElement && active !== document.body ? [active] : []),
+        ...menuButtons,
+        ...((before && openedFrom.get(before)) ?? []),
+    ];
+}
+
+const holdsFocus = (el: Element) => document.activeElement === el;
+const nothingHasFocus = () => document.activeElement === null || holdsFocus(document.body);
+/** Another dialog is open over it: Radix hides the page from a screen reader then. */
+const isCovered = (el: Element) => el.closest('[aria-hidden="true"], [inert]') !== null;
+
+/**
+ * Where focus goes for want of the control: the dialog that is still open, or
+ * the page's heading, which a screen reader says and the next Tab begins at. It
+ * is no tab stop, and the page does not scroll to it.
+ */
+function focusHeading() {
+    const heading = document.querySelector<HTMLElement>("main h1") ?? document.querySelector<HTMLElement>("main");
+    const place =
+        heading && !isCovered(heading)
+            ? heading
+            : [...document.querySelectorAll<HTMLElement>('[role="dialog"][data-state="open"]')].filter((d) => !isCovered(d)).at(-1);
+    if (!place) return;
+    if (!place.hasAttribute("tabindex")) place.tabIndex = -1;
+    place.focus({ preventScroll: true });
+}
+
+/** The control can go a moment later, when the list it stood in is read again. */
+function mindRemoval(opener: HTMLElement) {
+    const changes = new MutationObserver(() => {
+        if (holdsFocus(opener)) return;
+        changes.disconnect();
+        if (!opener.isConnected && nothingHasFocus()) focusHeading();
+    });
+    changes.observe(document.body, { childList: true, subtree: true });
+}
+
+function returnFocus(from: readonly HTMLElement[]) {
+    for (const opener of from) {
+        if (!opener.isConnected || isCovered(opener)) continue;
+        // A disabled control takes no focus and says nothing about it.
+        opener.focus();
+        if (holdsFocus(opener)) return mindRemoval(opener);
+    }
+    // Whatever took this dialog's place has the focus already.
+    if (nothingHasFocus()) focusHeading();
+}
+
 // ─── Component ──────────────────────────────────────────────────────
 
 function ModalRoot({
@@ -194,9 +263,24 @@ function ModalRoot({
     // near the bottom of a long form then sits behind the keyboard.
     const keyboard = useKeyboardInset();
 
-    // The control the dialog was opened from, so focus can go back to it. See
-    // restoreOpener for why Radix cannot do this for us.
-    const restoreFocusRef = useRef<HTMLElement | null>(null);
+    // What the dialog was opened from, so focus can go back to it. See
+    // restoreOpener for why Radix cannot do this for us. Read as it opens and
+    // not in `onOpenAutoFocus`, which Radix does not send where a field of the
+    // dialog has `autoFocus`, and sends too late where one takes another's place.
+    const open = setShowModal ? showModal === true : true;
+    const [wasOpen, setWasOpen] = useState(false);
+    const [from, setFrom] = useState<readonly HTMLElement[]>([]);
+    if (open !== wasOpen) {
+        setWasOpen(open);
+        if (open) setFrom(openers());
+    }
+    // One function while the dialog is open: Radix reads its surface through it.
+    const surface = useCallback(
+        (node: HTMLElement | null) => {
+            if (node) openedFrom.set(node, from);
+        },
+        [from],
+    );
 
     // ─── Focus, both halves, on BOTH surfaces ───────────────────────────
     //
@@ -220,15 +304,7 @@ function ModalRoot({
     // underneath, so it fires the same two events, and it has the same
     // missing trigger, so it lost focus to <body> on close exactly as the
     // Dialog did before it got this handler.
-    const recordOpener = (event: Event) => {
-        // Radix's FocusScope reads the outgoing `document.activeElement` and
-        // THEN dispatches this event, so focus has not moved yet: this is
-        // still the control the user opened the dialog from. Recorded here
-        // because the close handler below has to put it back by hand.
-        restoreFocusRef.current =
-            document.activeElement instanceof HTMLElement
-                ? document.activeElement
-                : null;
+    const enterDialog = (event: Event) => {
         // On the drawer, vaul then prevents the open half itself unless its
         // Root gets `autoFocus`: see enterSheet below.
         if (preventAutoFocus) event.preventDefault();
@@ -250,7 +326,7 @@ function ModalRoot({
     // focus passes `drawerRootProps={{ autoFocus: true }}`; vaul then leaves
     // the event alone and Radix moves on from here.
     const enterSheet = (event: Event) => {
-        recordOpener(event);
+        enterDialog(event);
         if (preventAutoFocus) return;
         const sheet = event.currentTarget;
         if (sheet instanceof HTMLElement) sheet.focus({ preventScroll: true });
@@ -269,12 +345,7 @@ function ModalRoot({
         // composeEventHandlers skips Radix's once the default is prevented)
         // and do the restore ourselves.
         event.preventDefault();
-        if (preventAutoFocus) return;
-        const target = restoreFocusRef.current;
-        // An intercepting-route modal's trigger can be gone by now; focusing a
-        // detached node is a silent no-op, so check rather than pretend it
-        // worked.
-        if (target?.isConnected) target.focus();
+        if (!preventAutoFocus) returnFocus(from);
     };
 
     // `preventDefaultClose` refuses EVERY dismissal while it is set — on the
@@ -308,7 +379,7 @@ function ModalRoot({
     if (presentation === "drawer") {
         return (
             <Drawer.Root
-                open={setShowModal ? showModal : true}
+                open={open}
                 onOpenChange={(open) => {
                     if (!open) closeModal();
                 }}
@@ -320,6 +391,7 @@ function ModalRoot({
                         className="fixed inset-0 z-50 bg-bg-overlay backdrop-blur"
                     />
                     <Drawer.Content
+                        ref={surface}
                         // Into the sheet on open, back to the opener on
                         // close: see enterSheet / restoreOpener above.
                         onOpenAutoFocus={enterSheet}
@@ -386,7 +458,7 @@ function ModalRoot({
 
     return (
         <Dialog.Root
-            open={setShowModal ? showModal : true}
+            open={open}
             onOpenChange={(open) => {
                 if (!open) closeModal();
             }}
@@ -398,9 +470,10 @@ function ModalRoot({
                     className="data-[state=open]:animate-fade-in data-[state=closed]:animate-fade-out fixed inset-0 z-40 bg-bg-overlay backdrop-blur-md"
                 />
                 <Dialog.Content
+                    ref={surface}
                     // Focus in on open, back to the opener on close: see
-                    // recordOpener / restoreOpener above.
-                    onOpenAutoFocus={recordOpener}
+                    // enterDialog / restoreOpener above.
+                    onOpenAutoFocus={enterDialog}
                     onCloseAutoFocus={restoreOpener}
                     onPointerDownOutside={(e) => {
                         if (
