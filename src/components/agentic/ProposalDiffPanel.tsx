@@ -8,6 +8,7 @@ import { cn } from '@inflect/ui/lib/cn';
 import { formatDate } from '@inflect/ui/lib/format-date';
 import { isDiffReviewable, type ProposalDiff } from '@/lib/agentic/proposal-diff-status';
 import { isProposalDay, proposalFieldLabelKey, proposalFieldValueKey } from '@/lib/agentic/proposal-labels';
+import { ModuleProposalPreview } from '@/components/agentic/module-proposal-previews';
 import { ProcessMapProposalPreview } from '@/components/agentic/ProcessMapProposalPreview';
 import { ShadedRow } from '@/components/ui/shaded-row';
 import { useContentText } from '@/lib/content-i18n/use-content-text';
@@ -207,6 +208,13 @@ export function ProposalDiffPanel({
                         showRunLink
                     />
                 </>
+            ) : diff.status === 'CREATE' && diff.modulePreview ? (
+                // The module's own drawing (7.1a), over the same fields in plain
+                // lines, which stand in for as long as it is not there.
+                <ModuleProposalPreview
+                    preview={diff.modulePreview}
+                    fallback={<ProposedOnlyList proposalId={proposalId} diff={diff} variant="create" />}
+                />
             ) : diff.status === 'CREATE' ? (
                 <ProposedOnlyList proposalId={proposalId} diff={diff} variant="create" />
             ) : (

@@ -422,6 +422,27 @@ const KNOWN_UNANALYSABLE: readonly string[] = [
     // its length.
     'src/app/api/mcp/entra-grant/route.ts — identifier bound elsewhere',
     'src/app/api/t/[tenantSlug]/agent-runs/[id]/stream/route.ts — identifier bound elsewhere',
+    // THE AGENTS OF A HELD MODULE (Islestone module 6.6a). Ids, closed codes and
+    // `failureCode` of an error, each bound to a local above its sink. What a run
+    // is told, what it answered, what a person wrote to it and what the module's
+    // tools returned reach none of them.
+    'src/app-layer/usecases/module-agent-run-results.ts — identifier bound elsewhere',
+    'src/app-layer/usecases/module-agent-runs.ts — identifier bound elsewhere',
+    'src/app-layer/usecases/module-knowledge-search.ts — identifier bound elsewhere',
+    'src/app-layer/usecases/module-knowledge.ts — identifier bound elsewhere',
+    'src/app-layer/usecases/pm/delegate-ask.ts — identifier bound elsewhere',
+    'src/app-layer/usecases/pm/delegate-runs.ts — identifier bound elsewhere',
+    'src/app-layer/usecases/pm/delegate.ts — identifier bound elsewhere',
+    'src/app-layer/usecases/pm/related.ts — identifier bound elsewhere',
+    // Its one hole is the error's message of a module's own hook, told that a
+    // person's access changed. No agent, no text.
+    'src/lib/modules/access-changes.ts — identifier bound elsewhere',
+    // Two audit rows whose optional fields are left out where they say nothing.
+    // Their names do stand in the source, inside the spread, which the rule does
+    // not open: how the work was handed over and for whom, and why a run did not
+    // start. Closed words and one id.
+    'src/app-layer/usecases/pm/delegate-ask.ts — spread of an object whose keys are not in the source',
+    'src/app-layer/usecases/pm/delegate-shared.ts — spread of an object whose keys are not in the source',
 ];
 /**
  * Floor on the sink calls the sweep recognised. Measured at 33 across 11 files
@@ -1033,7 +1054,14 @@ const SINK_FLOOR = 30;
 // write's run id, card version, written and duplicate counts, memory ids,
 // superseded ids and keyed digests, hoisted to consts so no helper call
 // sits in a sink. The memory text reaches no sink.
-const MEASURED_HOLES = 299;
+// 299 -> 337 on 2026-12-25 (Islestone module 6.6a): the scope takes in a held
+// module's agent code, and nothing new is logged by it. Thirty-eight holes at
+// sixteen sinks, all but three `identifier bound elsewhere`: workspace, request,
+// run, agent, session and item ids, a module's name, closed refusal and reason
+// codes, and `failureCode` of an error. Where that code used to hand the logger a
+// whole error, or a bag built above the sink, it names its fields now, which is
+// why the count is higher than the scope alone made it.
+const MEASURED_HOLES = 337;
 // 140 → 143: AGENTIC UI 4/4 (#2467). Three holes in one new sink — the pack
 // export's audit row — all `identifier bound elsewhere`, all values that are
 // local bindings (`title`, `documentBytes`, `PACK_RETENTION_DAYS`) beside field
@@ -1103,7 +1131,11 @@ const MEASURED_HOLES = 299;
 // retry pause's audit row, and two `workflow-runs.ts` warns (the checkpoint
 // close, the retry pause). Raising the denominator TIGHTENS the ratio:
 // (249+6)/136 = 1.875 against (242+6)/130 = 1.908.
-const MEASURED_SINKS = 136;
+// 136 -> 152: the sixteen sinks the scope gained with a held module's agent code
+// (Islestone module 6.6a). Thirty-eight holes at sixteen sinks LOOSENS the ratio
+// a little, (337+6)/152 = 2.257 against 2.243, because a request is logged with
+// the ids of everything it is about.
+const MEASURED_SINKS = 152;
 const MOST_OPAQUE_SINGLE_CALL = 6;
 const HOLES_PER_SINK_CEILING =
     (MEASURED_HOLES + MOST_OPAQUE_SINGLE_CALL) / MEASURED_SINKS;
@@ -1120,6 +1152,13 @@ describe('the agentic path is swept, and the sweep is real', () => {
         expect(AGENTIC_FILES).toContain('src/app-layer/usecases/agent-proposals.ts');
         expect(AGENTIC_FILES).toContain('src/app-layer/usecases/workflow-runs.ts');
         expect(AGENTIC_FILES).toContain('src/lib/agentic/workflow-registry.ts');
+        // A held module's: the seam its runs go through, and PM's own (H6).
+        for (const file of ['module-agent-runs', 'module-agent-run-results', 'module-knowledge', 'pm/agent-reads', 'pm/delegate-runs', 'pm/suggestions', 'pm/related']) {
+            expect(AGENTIC_FILES).toContain(`src/app-layer/usecases/${file}.ts`);
+        }
+        expect(AGENTIC_FILES).toContain('src/lib/pm/delegate/run-text.ts');
+        expect(AGENTIC_FILES).toContain('src/lib/modules/pm/agent-tools.ts');
+        expect(AGENTIC_FILES).toContain('src/app/api/t/[tenantSlug]/pm/work-items/[workItemId]/delegate/messages/route.ts');
         // The bracketed route segment specifically. `[tenantSlug]` is a
         // CHARACTER CLASS to minimatch, so a scope written with the literal
         // path would match a one-character directory and quietly cover none of

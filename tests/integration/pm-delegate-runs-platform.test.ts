@@ -253,6 +253,21 @@ describe('a work item handed to an agent that runs here', () => {
         await results();
     });
 
+    it('in a workspace that keeps its AI inside the deployment no run is made, and the session says that it cannot run here (H6)', async () => {
+        const residency = (aiResidency: 'LOCAL_ONLY' | 'EXTERNAL') => prisma.tenantSecuritySettings.update({ where: { tenantId: A }, data: { aiResidency } });
+        await residency('LOCAL_ONLY');
+        try {
+            const item = await newItem();
+            const before = (await runs()).length;
+            const answer = await delegateWorkItem(max(), item.id, { agentId, text: 'Order the boards' });
+            // Not "the run failed", which is all a person heard while the engine was the one to refuse.
+            expect(answer.sessions[0]).toMatchObject({ status: 'ERROR', endReason: 'NOT_STARTED', startRefusal: 'NOT_RUNNABLE', run: null });
+            expect(await runs()).toHaveLength(before);
+        } finally {
+            await residency('EXTERNAL');
+        }
+    });
+
     it('a person who may not start runs is told so on the session', async () => {
         // A member of the module by a role of their own, and a reader of everything else.
         await prisma.tenantModuleRole.create({ data: { tenantId: A, userId: users.max!, module: 'PM', role: 'MEMBER' } });

@@ -27,6 +27,8 @@ model Milestone {
   tenant    Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   project   Project    @relation(fields: [projectId, tenantId], references: [id, tenantId], onDelete: Cascade)
   workItems WorkItem[]
+  /// 7.1a: the approved plan that made it, when one did.
+  planRecord PmPlanResultRecord?
 
   @@unique([id, tenantId])
   /// Target of WorkItem's composite FK: a milestone of another project cannot be stored.
