@@ -72,6 +72,8 @@ const WorkItemChecklistRecords = dynamic(() => import('@/components/pm/checklist
 const MentionedInPages = dynamic(() => import('./detail/page-panels').then((m) => m.MentionedInPages), { ssr: false });
 /** What is near the item in meaning (6.5c); asked for only where the deployment opened that search. */
 const RelatedToItem = dynamic(() => import('@/components/pm/search/RelatedByMeaning').then((m) => m.RelatedToItem), { ssr: false });
+/** Read after the page, over the whole project's timeline, and shown only when there is something to say (7.5a). */
+const WhyLatePanel = dynamic(() => import('@/components/pm/why-late/WhyLatePanel').then((m) => m.WhyLatePanel), { ssr: false });
 const ImportedChanges = dynamic(() => import('./detail/imported-changes').then((m) => m.ImportedChanges), { ssr: false });
 const AttachmentsPanel = dynamic(() => import('./attachments/AttachmentsPanel').then((m) => m.AttachmentsPanel), { ssr: false });
 /** The agent's sessions on the item (6.3b); nothing where there never was one. */
@@ -172,6 +174,8 @@ export function WorkItemDetail({ workItemId, variant, onOpenItem, onDeleted, bac
     const archived = !!item?.project?.archivedAt;
     const mayEdit = can.edit && !archived;
     const isClosed = item?.stateCategory === 'DONE' || item?.stateCategory === 'CANCELLED';
+    // Its own page only, and only an item that can be late: open, and with a date, a milestone or sub-items to be dated by.
+    const asksWhyLate = variant === 'page' && !!item && !isClosed && !archived && Boolean(item.startDate || item.dueDate || item.milestoneId || item.counts.subItems > 0);
     const project = item ? config.projectById.get(item.projectId) : undefined;
     const serverDescription = item?.description ? itemTextPlainText(item.description) : '';
     const fieldValues: FieldValues = item
@@ -380,6 +384,7 @@ export function WorkItemDetail({ workItemId, variant, onOpenItem, onDeleted, bac
                                 )}
                             </section>
                         )}
+                        {asksWhyLate && <WhyLatePanel about={{ kind: 'ITEM', workItemId: item.id }} stamp={String(item.version)} />}
                         <PinnedAnswer item={item} row={row} canEdit={mayEdit} />
                         <LazyDelegatePanel item={item} {...arriving('session')} onOpenComment={(id) => goTo('comment', id)} />
                         {can.files && <AttachmentsPanel workItemId={item.id} />}

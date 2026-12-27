@@ -171,6 +171,11 @@ export const PM_PLAN_CHECKED_QUERIES: readonly PlanCheckedQuery[] = [
     { name: 'analytics: counts now and a filter on current values', methods: ['WorkItemRepository.countsByCategory', 'WorkItemRepository.idsMatchingCurrentValues'], indexes: ['WorkItemLabel_tenantId_labelId_workItemId_idx', 'WorkItem_tenantId_id_covering'], maxBuffers: 950, maxBuffers100k: 62000 },
     // A22b, Islestone's entry and budgets: time waiting over a project's twelve weeks.
     { name: 'analytics: waits over a project', methods: ['WorkItemTransitionRepository.waitSpans'], indexes: ['WorkItemTransition_tenantId_projectId_at_idx', 'WorkItemTransition_tenantId_workItemId_at_idx'], maxBuffers: 27000, maxBuffers100k: 540000 },
+    // 7.4a: a project's status over twelve weeks: what came in and left, the due dates that moved and since when they are
+    // recorded, and the blocked items with their blockers. Measured at 10k (2026-12-25): 8,806, 871 and 2,810 buffers.
+    { name: "status: a project's items in and out", methods: ['WorkItemTransitionRepository.projectPlaceChanges'], indexes: ['WorkItemTransition_tenantId_projectId_at_idx', 'WorkItemTransition_tenantId_workItemId_at_idx'], maxBuffers: 16000, maxBuffers100k: 320000 },
+    { name: "status: a project's moved due dates", methods: ['WorkItemTransitionRepository.dueDateMoves', 'WorkItemTransitionRepository.dueDatesRecorded'], indexes: ['WorkItemTransition_tenantId_projectId_at_idx'], maxBuffers: 1800, maxBuffers100k: 36000 },
+    { name: "status: a project's blocked items", methods: ['WorkItemRelationRepository.blockedItems', 'WorkItemRelationRepository.openBlockersOf'], indexes: ['WorkItemRelation_tenantId_toId_type_idx'], maxBuffers: 5600, maxBuffers100k: 112000 },
     // A23a, Islestone's three entries and budgets: the first recorded row a project of the workspace, the open items of
     // the largest project (its decision 557's probe) and that project's completions over 64 weeks (52 and the window).
     { name: "forecast: the history's first recorded row, the workspace", methods: ['WorkItemTransitionRepository.firstRecordedAt'], indexes: ['WorkItemTransition_tenantId_projectId_at_idx'], maxBuffers: 100, maxBuffers100k: 1000 },

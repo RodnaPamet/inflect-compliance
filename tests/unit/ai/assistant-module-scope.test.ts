@@ -10,6 +10,8 @@
  * would otherwise end the turn before the loop. The prompt, the check of the
  * answer's paths and the composed sentences are real.
  */
+// No stop is in force. The switch has suites of its own: `assistant-loop-bounds`, `pm-delegate-stopped-mid-run`.
+jest.mock('@/app-layer/ai/assistant/agents-stopped', () => ({ assistantStopped: async () => false }));
 jest.mock('@/app-layer/ai/risk-assessment/feature-gate', () => ({ enforceFeatureGate: jest.fn() }));
 jest.mock('@/app-layer/ai/risk-assessment/rate-limiter', () => ({ checkRateLimit: jest.fn(), recordGeneration: jest.fn() }));
 jest.mock('@/app-layer/ai/guard', () => ({
@@ -165,7 +167,7 @@ describe('a person who may open the PM module', () => {
     });
 
     it('is told of figures and pages only as far as their role reads them (6.4e)', async () => {
-        const without = (...domains: ('pm_analytics' | 'pm_cycles' | 'pm_pages')[]) =>
+        const without = (...domains: ('pm_analytics' | 'pm_cycles' | 'pm_pages' | 'pm_work_items')[]) =>
             person({
                 heldModules: ['PM'],
                 appPermissions: domains.reduce((p, d) => ({ ...p, [d]: { ...p[d], view: false } }), planner.appPermissions),
@@ -175,7 +177,7 @@ describe('a person who may open the PM module', () => {
             await askAssistant(ctx, { question: 'q' });
             return system();
         };
-        const TOOLS = { pm_analytics: ['pm_get_analytics', 'pm_get_forecast'], pm_cycles: ['pm_get_cycle_progress'], pm_pages: ['pm_get_page', 'pm_search_pages'] } as const;
+        const TOOLS = { pm_analytics: ['pm_get_analytics', 'pm_get_forecast'], pm_cycles: ['pm_get_cycle_progress'], pm_pages: ['pm_get_page', 'pm_search_pages'], pm_work_items: ['pm_explain_dates'] } as const;
         const full = await promptOf(planner);
         for (const [domain, tools] of Object.entries(TOOLS)) {
             const narrower = await promptOf(without(domain as keyof typeof TOOLS));

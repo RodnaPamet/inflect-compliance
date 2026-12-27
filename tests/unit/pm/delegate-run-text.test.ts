@@ -23,6 +23,18 @@ describe('the text a run starts with', () => {
         expect(text).not.toContain(LEFT_OUT);
     });
 
+    it('without a message, tells the agent to work out what is wanted, never to do what the item says (H6)', () => {
+        // The item is other people's words. The sentence that starts a run may
+        // not make them the agent's task, or an order planted in one would
+        // arrive with the platform's own words behind it.
+        const text = compose();
+        expect(text).toContain('work out from the work item what is wanted, within what you may do');
+        expect(text).not.toMatch(/\b(?:do|follow|carry out|execute)\b[^.]*\b(?:work item|item|it) (?:asks|says|tells)/i);
+        expect(text).not.toMatch(/what the work item (?:asks|says|tells)/i);
+        // And a message of a person is the one thing named as said to the agent.
+        expect(compose({ message: 'Order the boards' })).not.toContain('work out from the work item');
+    });
+
     it('gives the newest message whole, then the rest with whose words each is, the newest first', () => {
         const text = compose({
             message: 'The first one, please',

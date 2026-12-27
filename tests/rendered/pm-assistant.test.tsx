@@ -199,6 +199,25 @@ describe.each(['en', 'bg'] as const)('in %s', (language) => {
         expect(await axe(baseElement)).toHaveNoViolations();
     });
 
+    it('says that the agents are stopped, and a page one release older shows the sentence it was sent (6.6a)', async () => {
+        const notice = 'AI agents are stopped in this workspace at the moment, and the assistant stops with them, so I did not finish this. An administrator can tell you more.';
+        const stopped = (outcome: string) => [{ type: 'halt', outcome, notice, limit: 0 }, { type: 'answer', text: notice }, done] as AssistantStreamEvent[];
+        answer(stopped('halted-agents-stopped'));
+        const { baseElement } = mount();
+        open();
+        await ask();
+        expect(screen.getByTestId('assistant-halt')).toHaveTextContent(words().assistant.halted.agentsStopped);
+        // Once, in the reader's language, and not again as the answer.
+        expect(baseElement.textContent!.split(words().assistant.halted.agentsStopped)).toHaveLength(2);
+        if (language === 'bg') expect(baseElement.textContent).not.toContain(notice);
+        expect(await axe(baseElement)).toHaveNoViolations();
+
+        // What the older page does with an outcome it has no words for.
+        answer(stopped('halted-not-yet-invented'));
+        await ask();
+        expect(screen.getAllByTestId('assistant-halt').at(-1)).toHaveTextContent(notice);
+    });
+
     it('offers one question about progress or the page where there is something to read, and says what it reads while it does (6.4e)', async () => {
         const w = words().modules.pm.assistant;
         for (const [path, first] of [

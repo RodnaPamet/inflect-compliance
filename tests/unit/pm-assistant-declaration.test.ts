@@ -64,7 +64,7 @@ describe('the names it uses are the module\'s own', () => {
         // Without the compliance product (6.4d), of the module's alone.
         expect(named(false).length).toBeGreaterThan(0);
         for (const name of named(false)) expect(reads).toContain(name);
-        // Each of the five is spoken of, and to nobody who is not offered it (6.4e).
+        // Each of them is spoken of, and to nobody who is not offered it (6.4e).
         for (const t of PM_PERSON_TOOLS) {
             const [key] = t.authorize.keys!;
             expect({ name: t.name, said: named(true).includes(t.name) }).toEqual({ name: t.name, said: true });
@@ -226,6 +226,18 @@ describe('a page it read, or found (6.4e)', () => {
         expect(PM_ASSISTANT.recordsIn('pm_find_related', { available: false, reason: 'OFF' })).toEqual([]);
     });
 
+    it('is every item an answer about dates names, each by its key, and the milestone is its page (7.5a)', () => {
+        const C = `c${'c'.repeat(24)}`;
+        const answer = { about: { workItem: { id: A, key: 'ENG-3' } }, makesLate: { id: C, key: 'ENG-9' }, chain: [{ id: B, key: 'ENG-1', title: 'ENG-77' }, { id: A, key: 'ENG-3' }, { id: 'x', key: 'ENG-4' }] };
+        expect([...new Set(PM_ASSISTANT.recordsIn('pm_explain_dates', answer).map((r) => r.ref))]).toEqual(['ENG-3', 'ENG-1', 'ENG-9']);
+        expect(PM_ASSISTANT.viewsIn('pm_explain_dates', answer)).toEqual([]);
+        const milestone = { about: { milestone: { id: B, name: 'Beta', projectKey: 'ENG' } }, chain: [], lateItems: { total: 1, items: [{ id: A, key: 'ENG-3' }] } };
+        expect(PM_ASSISTANT.recordsIn('pm_explain_dates', milestone)).toEqual([{ kind: 'work-item', id: A, ref: 'ENG-3' }]);
+        expect(PM_ASSISTANT.viewsIn('pm_explain_dates', milestone)).toEqual([{ key: 'milestone', path: `/pm/projects/ENG/milestones/${B}` }]);
+        expect(PM_ASSISTANT.viewsIn('pm_explain_dates', { about: { milestone: { id: '../x', projectKey: 'ENG' } } })).toEqual([]);
+        expect(PM_ASSISTANT.recordsIn('pm_explain_dates', null)).toEqual([]);
+    });
+
     it('stays apart from the item figures name', () => {
         expect(PM_ASSISTANT.recordsIn('pm_get_analytics', { inProgressNow: { longest: [{ id: A, key: 'ENG-7' }] } })).toEqual([{ kind: 'work-item', id: A, ref: 'ENG-7' }]);
     });
@@ -257,6 +269,7 @@ describe('the first questions', () => {
         expect(startersOn('/pm/cycles/x')).toEqual(['cycleLeft', 'cycleAtRisk', 'cycleForecast']);
         expect(startersOn('/pm/analytics')[0]).toBe('analyticsPace');
         expect(startersOn('/pm/pages/x')[0]).toBe('pageSummary');
+        expect(startersOn('/pm/projects/ENG/milestones/x')).toEqual(['milestoneLate', 'anyOverdue', 'anyUnassigned']);
         expect(startersOn('/controls')).toEqual([]);
     });
 

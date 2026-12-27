@@ -60,7 +60,8 @@ async function nearInMeaning(
         return found.answered ? found.passages.map((p) => nearHit(p, query)) : null;
     } catch (err) {
         // Whatever it was, the words' answer stands without this one.
-        logger.warn('pm_related.failed', { component: 'pm-search', tenantId: ctx.tenantId, error: failureCode(err) });
+        const error = failureCode(err);
+        logger.warn('pm_related.failed', { component: 'pm-search', tenantId: ctx.tenantId, error });
         return null;
     }
 }
