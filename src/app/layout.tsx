@@ -3,6 +3,10 @@ import { headers, cookies } from 'next/headers';
 import { NextIntlClientProvider } from 'next-intl';
 import { getLocale, getMessages } from 'next-intl/server';
 import { Providers } from './providers';
+import { CatalogueScope } from '@/components/i18n/full-catalogue';
+import { PATHNAME_HEADER } from '@/lib/auth/guard';
+import { needsFullCatalogue, PUBLIC_PAGE_MESSAGE_PATHS } from '@/lib/i18n/page-catalogue';
+import { pickMessages } from '@/lib/i18n/pick-messages';
 import { CSP_NONCE_HEADER } from '@/lib/security/csp';
 // Import the theme constants from the SERVER-SAFE module — NOT from
 // ThemeProvider ('use client'), whose exports resolve to client-reference
@@ -47,8 +51,13 @@ export const viewport: Viewport = {
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
     const locale = await getLocale();
-    const messages = await getMessages();
-    const nonce = (await headers()).get(CSP_NONCE_HEADER) ?? undefined;
+    const requestHeaders = await headers();
+    const nonce = requestHeaders.get(CSP_NONCE_HEADER) ?? undefined;
+    // A page outside a workspace and an organization is sent its own texts, not
+    // the product's megabytes of them (`page-catalogue.ts`).
+    const partial = !needsFullCatalogue(requestHeaders.get(PATHNAME_HEADER));
+    const allMessages = await getMessages();
+    const messages = partial ? pickMessages(allMessages, PUBLIC_PAGE_MESSAGE_PATHS) : allMessages;
 
     // Flash-proof theme: render `data-theme` from the persisted cookie so the
     // FIRST SSR byte is already the user's theme — no client script has to beat
@@ -139,9 +148,11 @@ export default async function RootLayout({ children }: { children: React.ReactNo
                     useTranslations(). If the intl provider sat inside Providers,
                     those components would render with no intl context and throw
                     during SSR — 500-ing every route, including /login. */}
-                <NextIntlClientProvider messages={messages} locale={locale}>
-                    <Providers>{children}</Providers>
-                </NextIntlClientProvider>
+                <CatalogueScope partial={partial}>
+                    <NextIntlClientProvider messages={messages} locale={locale}>
+                        <Providers>{children}</Providers>
+                    </NextIntlClientProvider>
+                </CatalogueScope>
             </body>
         </html>
     );
