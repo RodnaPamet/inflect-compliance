@@ -77,8 +77,8 @@ The module never sees a provider, a model's key, a prompt or an answer that fail
 5. **Get a record.** It costs money and is started by a person, never by a job or by CI:
    Actions, "Skill evaluation records", with `skill` set to the question's name. The
    passing record is committed as `evaluation-record.json` in a pull request. Until then,
-   and again after any change to the text, the set or the Platform's rules, the question is
-   closed.
+   and again after any change to the text, the set, the Platform's rules or the deployment's
+   model, the question is closed.
 6. **Name what it sends** in [sub-processors.md](sub-processors.md), entry (i): which
    records and fields, and whether they can name people, in the same pull request. The
    processor is one the product already has; whether customers are told of the new kind of
@@ -106,7 +106,7 @@ Before the call nothing is counted or paid for, and down to the limits no fact i
 | `AI_QUESTIONS_OFF` | `AI_MODULE_QUESTIONS` is not `1` in this deployment |
 | `AI_PERSON_ONLY` | A key, a job or an agent asks |
 | `AI_FACTS_NOT_YOURS` | One of the question's keys is missing |
-| `AI_QUESTION_NOT_EVALUATED` | No passing record for this exact text |
+| `AI_QUESTION_NOT_EVALUATED` | No passing record for this exact text, of the model this deployment names (`AGENT_FLUE_MODEL`) |
 | The assistant's own (`AI_TURNED_OFF_FOR_WORKSPACE`, `AI_ROLE_REQUIRED`, …) | This person has no assistant here: a question goes to the same people, by the same switch |
 | `AI_STOPPED` | A stop is in force, for the workspace or the product |
 | `LOCAL_ONLY_RESIDENCY` | The workspace keeps AI inside the deployment |
