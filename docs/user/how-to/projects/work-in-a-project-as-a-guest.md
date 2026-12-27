@@ -48,6 +48,6 @@ Whoever invited you, or a colleague of theirs, can end your access at any time. 
 
 | What you see | What it means | What to do |
 | --- | --- | --- |
-| The invitation opens no project any more | The project is closed, or whoever invited you may no longer invite | Ask them for a new one |
+| The invitation opens no project now | The project is closed, the workspace's projects can only be read for the moment, or whoever invited you may no longer invite | Ask whoever invited you |
 | {{ui:modules.pm.workItems.projects.emptyForGuest}} | Guests were turned off for a while, or your project was deleted | Ask whoever invited you |
 | {{ui:noTenant.titleGuestEnded}} | Your access has ended | Ask whoever invited you, if you still need it |
