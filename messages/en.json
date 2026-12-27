@@ -43955,6 +43955,7 @@
             "offline": "Offline. Your changes are kept in this tab and sent when the connection returns.",
             "unavailable": "The canvas cannot be reached right now. This is its text as it was last saved. It opens here when the connection returns.",
             "readOnly": "Read only: you can see this canvas, not change it.",
+            "moduleReadOnly": "You can read this canvas but not change it for now. This is its text as it was last saved; the drawing is under Versions.",
             "forbidden": "You can no longer open this canvas. It may have been deleted, or your access changed.",
             "tooLarge": "This canvas is too large. Changes after this point were not saved.",
             "stopped": "Changes after this point were not saved: reload the page to continue from what was.",
@@ -44046,6 +44047,7 @@
             "newerVersion": "This page was saved by a newer version of the app. Reload the page to keep editing. What you see here is the page as it was last saved.",
             "updating": "The page editor is being updated. This is the page as it was last saved: you can read it, not change it. It opens for editing here in a moment.",
             "readOnly": "Read only: you can read this page, not change it.",
+            "moduleReadOnly": "You can read this page but not change it for now. This is the page as it was last saved.",
             "forbidden": "You can no longer open this page in the editor. It may have been deleted, or your access changed.",
             "tooLarge": "This page is too large. Changes after this point were not saved."
           },
