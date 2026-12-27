@@ -15,6 +15,8 @@ import { recordNotice } from '@/lib/pm/live/collector';
 import { SEARCH_ROW_CAP } from '@/lib/pm/search/query';
 import type { RequestContext } from '@/app-layer/types';
 
+import { markKnowledge } from './knowledge-marks';
+
 type Ctx = Pick<RequestContext, 'tenantId'>;
 
 /** A page's live comments are read at most this many (one past says there are more). */
@@ -97,6 +99,7 @@ export class PageCommentRepository {
             select: SELECT,
         });
         recordNotice(db, ctx.tenantId, { kind: 'page', op: 'comments', pageId: input.pageId });
+        markKnowledge(db, ctx, { sources: [{ pageId: input.pageId, commentId: row.id }] });
         return row;
     }
 
@@ -106,7 +109,10 @@ export class PageCommentRepository {
             where: { id, pageId, tenantId: ctx.tenantId, deletedAt: null },
             data: { body: text.body, bodyJson: text.bodyJson, editedAt: new Date() },
         });
-        if (count > 0) recordNotice(db, ctx.tenantId, { kind: 'page', op: 'comments', pageId });
+        if (count > 0) {
+            recordNotice(db, ctx.tenantId, { kind: 'page', op: 'comments', pageId });
+            markKnowledge(db, ctx, { sources: [{ pageId, commentId: id }] });
+        }
         return count;
     }
 
@@ -125,7 +131,10 @@ export class PageCommentRepository {
     static async softDelete(db: PrismaTx, ctx: Ctx, pageId: string, ids: readonly string[]): Promise<number> {
         if (ids.length === 0) return 0;
         const { count } = await db.pmComment.updateMany({ where: { tenantId: ctx.tenantId, pageId, id: { in: [...ids] }, deletedAt: null }, data: { deletedAt: new Date() } });
-        if (count > 0) recordNotice(db, ctx.tenantId, { kind: 'page', op: 'comments', pageId });
+        if (count > 0) {
+            recordNotice(db, ctx.tenantId, { kind: 'page', op: 'comments', pageId });
+            markKnowledge(db, ctx, { sources: ids.map((commentId) => ({ pageId, commentId })) });
+        }
         return count;
     }
 

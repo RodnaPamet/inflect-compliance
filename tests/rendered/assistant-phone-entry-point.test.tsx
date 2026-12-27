@@ -55,11 +55,12 @@ const TENANT: TenantContextValue = {
     permissions: { canRead: true, canWrite: true, canAdmin: true, canAudit: true, canExport: true },
     appPermissions: getPermissionsForRole('OWNER'),
     modules: { processCanvas: true },
+    assistant: { compliance: true, modules: [], proposes: true },
 };
 
 /** The two entry points as the tenant layout mounts them: bar icon + launcher. */
-function mount({ canWrite = true }: { canWrite?: boolean } = {}) {
-    const ctx = { ...TENANT, permissions: { ...TENANT.permissions, canWrite } };
+function mount({ has = true }: { has?: boolean } = {}) {
+    const ctx = { ...TENANT, ...(has ? {} : { assistant: null }) };
     return render(
         <KeyboardShortcutProvider>
             <AssistantOpenProvider>
@@ -163,8 +164,8 @@ describe('one sheet, whichever entry point opens it', () => {
 });
 
 describe('the icon follows the launcher\'s gate rather than a copy of it', () => {
-    it('a reader gets neither entry point', () => {
-        mount({ canWrite: false });
+    it('a person without the assistant gets neither entry point', () => {
+        mount({ has: false });
         expect(screen.queryByTestId('assistant-top-bar-button')).toBeNull();
         expect(screen.queryByTestId('assistant-launcher')).toBeNull();
     });

@@ -190,6 +190,19 @@ model AgentProposal {
   /// when it was made. A bare id, as `reviewedByUserId` is, for its reason.
   automaticForUserId String?
 
+  /// ─── Who asked the assistant for it (Islestone module 6.4c) ───
+  ///
+  /// The PERSON in whose own session the assistant queued this proposal. NULL on
+  /// every other row: an agent's, a run's, an API key's, and any a release before
+  /// this column wrote, which only the review queue decides. It is not
+  /// `composedByUserId`, which stops a person from approving what they wrote:
+  /// here the model wrote it and the person asked. It approves nothing by itself;
+  /// a module's page reads it to know whom to show the proposal to. Written with
+  /// the row and never changed (trigger `agent_proposal_asker_kept`), on a row
+  /// that names no agent, no key and no run (CHECK `AgentProposal_asked_shape`).
+  /// A bare id, as `reviewedByUserId` is, for its reason.
+  askedByUserId String?
+
   createdAt DateTime                @default(now())
   updatedAt DateTime                @updatedAt
   tenant    Tenant                  @relation(fields: [tenantId], references: [id], onDelete: Cascade)

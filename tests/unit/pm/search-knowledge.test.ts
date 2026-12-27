@@ -1,11 +1,20 @@
 /**
  * What the PM module's search by meaning is built from (Islestone module
  * 6.5b1): the text of each source, cut by the Platform's own chunker, and which
- * comments are too short to have one.
+ * comments are too short to have one. And when a source is tried again, and at
+ * what hours the index runs on (6.5b2).
  */
 import { chunkParagraphs, PARAGRAPH_CHUNKER_REVISION } from '@/lib/knowledge/paragraph-chunker';
 import { MAX_VECTORISED_LENGTH } from '@/lib/pm/search/configuration';
-import { commentKnowledgeText, KNOWLEDGE_REVISION, MIN_COMMENT_WORDS, pageKnowledgeText, workItemKnowledgeText } from '@/lib/pm/search/knowledge';
+import {
+    commentKnowledgeText,
+    isIndexingNight,
+    KNOWLEDGE_REVISION,
+    MIN_COMMENT_WORDS,
+    nextIndexTry,
+    pageKnowledgeText,
+    workItemKnowledgeText,
+} from '@/lib/pm/search/knowledge';
 import { searchWords } from '@/lib/pm/search/words';
 
 describe('words, as the search counts them', () => {
@@ -81,4 +90,31 @@ describe('a comment', () => {
 
 it('the revision names the chunker, so its next revision makes every source stale', () => {
     expect(KNOWLEDGE_REVISION).toBe(`${PARAGRAPH_CHUNKER_REVISION}+1`);
+});
+
+describe('a source that could not be indexed', () => {
+    const now = new Date('2027-03-01T12:00:00.000Z');
+    const minutes = (failures: number) => (nextIndexTry(failures, now).getTime() - now.getTime()) / 60_000;
+
+    it('waits a quarter of an hour, then twice as long after each further failure, and never more than a day', () => {
+        expect([0, 1, 2, 3, 6].map(minutes)).toEqual([15, 30, 60, 120, 960]);
+        expect([7, 8, 31, 5_000].map(minutes)).toEqual([1_440, 1_440, 1_440, 1_440]);
+    });
+});
+
+describe('the hours the index runs on', () => {
+    it.each<[string, string, boolean]>([
+        ['2027-01-15T19:59:59Z', 'Europe/Sofia', false],
+        ['2027-01-15T20:00:00Z', 'Europe/Sofia', true],
+        ['2027-01-15T22:00:00Z', 'Europe/Sofia', true],
+        ['2027-01-16T03:59:59Z', 'Europe/Sofia', true],
+        ['2027-01-16T04:00:00Z', 'Europe/Sofia', false],
+        // Summer time: an hour earlier in UTC.
+        ['2027-07-15T19:00:00Z', 'Europe/Sofia', true],
+        ['2027-07-16T03:00:00Z', 'Europe/Sofia', false],
+        ['2027-01-15T20:00:00Z', 'UTC', false],
+        ['2027-01-15T00:00:00Z', 'UTC', true],
+    ])('%s in %s: %s', (at, timeZone, night) => {
+        expect(isIndexingNight(new Date(at), timeZone)).toBe(night);
+    });
 });

@@ -282,6 +282,14 @@ export interface McpInvocation {
      */
     ownRecordTools?: true;
     /**
+     * The product's own assistant calls, for whoever `ctx` speaks for. Set by
+     * the assistant alone. What it proposes then names the person who asked
+     * (`AgentProposal.askedByUserId`), and the modules' tools for a person
+     * resolve (`mayUsePersonTools`), if `ctx` is a person's own session. Every
+     * tool is told of it (`McpToolCaller`).
+     */
+    askedInAssistant?: true;
+    /**
      * The RFC 8693 audience the presented token was minted for, or `null` when
      * the caller presented the long-lived API key itself.
      *

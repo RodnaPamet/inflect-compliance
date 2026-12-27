@@ -1,10 +1,10 @@
 /**
  * A module's texts in the Platform's knowledge store (Islestone module 6.5b1):
- * index them, move them to another of the module's scopes, delete them. What a
- * module's texts are, and who may see them, is its declaration
- * (`src/lib/modules/knowledge-sources.ts`); how a text is cut, embedded and kept
- * is the index's own (`../services/knowledge-index.ts`). A module calls these
- * three and touches no table of the store.
+ * index them, move them to another of the module's scopes, delete them, and
+ * name those that are stored. What a module's texts are, and who may see them,
+ * is its declaration (`src/lib/modules/knowledge-sources.ts`); how a text is
+ * cut, embedded and kept is the index's own (`../services/knowledge-index.ts`).
+ * A module calls these and touches no table of the store.
  *
  * ── Which switch each obeys ─────────────────────────────────────────────
  *
@@ -38,6 +38,9 @@ import { readHeldModulesById } from '@/lib/server/module-grants.server';
 
 import { indexModuleSourceObserved, moveStoredSources, openIndex, type KnowledgeIndexDeps } from '../services/knowledge-index';
 import type { RequestContext } from '../types';
+
+/** What a run may be given in place of the deployment's store and service: a module's own tests. */
+export type { KnowledgeIndexDeps };
 
 /** Why a run indexed nothing. Each is a state of the deployment or of the workspace, not a fault. */
 export type ModuleKnowledgeRefusal = 'MODULE_KNOWLEDGE_OFF' | 'MODULE_NOT_HELD' | 'VECTOR_STORE_DISABLED' | 'EMBEDDING_NOT_CONFIGURED';
@@ -182,6 +185,22 @@ export async function deleteModuleSources(
     if ('moduleScopeId' in input) return KnowledgeChunkRepository.deleteForScope(db, ctx, input.module, input.moduleScopeId);
     const sourceModel = moduleKnowledgeSource(input.module, input.source).name;
     return KnowledgeChunkRepository.deleteForSources(db, ctx, { module: input.module, sourceModel, sourceIds: input.ids });
+}
+
+/**
+ * The records of one source that have a passage now, by id, each once, in id
+ * order after `after` ('' = from the first), at most `take`. For the module's own
+ * upkeep, which knows which of them it still has: the store has no key to a
+ * module's rows and cannot tell.
+ */
+export async function listStoredModuleSources(
+    db: PrismaTx,
+    ctx: RequestContext,
+    input: { readonly module: GrantedModuleId; readonly source: string; readonly after: string; readonly take: number },
+): Promise<string[]> {
+    assertHolds(ctx, input.module);
+    const sourceModel = moduleKnowledgeSource(input.module, input.source).name;
+    return KnowledgeChunkRepository.listSourceIds(db, ctx, { module: input.module, sourceModel }, { after: input.after, take: input.take });
 }
 
 /**

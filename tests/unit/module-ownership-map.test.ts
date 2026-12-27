@@ -261,6 +261,8 @@ describe('owners', () => {
             'jobs.pm-intake-email-fetch',
             'jobs.pm-intake-purge',
             'jobs.pm-intake-snooze-wake',
+            'jobs.pm-knowledge-index',
+            'jobs.pm-knowledge-upkeep',
             'jobs.pm-notification-digest',
             'jobs.pm-notification-purge',
             'jobs.pm-page-purge',

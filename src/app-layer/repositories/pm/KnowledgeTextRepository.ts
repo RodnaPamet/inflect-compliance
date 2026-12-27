@@ -1,15 +1,17 @@
 /**
  * The PM module's texts as the knowledge index reads them (Islestone module
- * 6.5b1), decrypted by the client's extension: live records of live projects,
- * by id.
+ * 6.5b1), decrypted by the client's extension: live records, by id.
  *
  * For the index alone, never for a person: these reads ask nobody's visibility.
  * What a person sees of a passage is decided by the module's `cite`
  * (`src/lib/modules/pm/knowledge-sources.ts`), which asks for it.
  *
- * An archived project's records are read too: they are not found while it is
- * archived, and unarchiving it then asks for no indexing. A deleted project's
- * are not.
+ * What became of their project is not asked. An archived or a deleted project's
+ * records are found by nobody while it is so, which `cite` sees to, and keep
+ * their passages, so unarchiving or restoring it finds them again at once: a
+ * project holds up to a hundred thousand records, and neither act may write a
+ * row for each or have them embedded again. The purge of a deleted project
+ * removes their passages (`knowledge-records.ts`).
  *
  * `hold` locks the record that carries the project, `FOR KEY SHARE` in id
  * order, before it is read: `projectId` is in a unique key of `WorkItem` and of
@@ -18,7 +20,6 @@
  */
 import type { Prisma } from '@prisma/client';
 
-import { projectRowVisibilityWhere, projectVisibilityWhere } from '@/app-layer/policies/pm/project-visibility';
 import type { RequestContext } from '@/app-layer/types';
 import type { PrismaTx } from '@/lib/db-context';
 
@@ -28,16 +29,10 @@ interface ReadOptions {
     hold?: boolean;
 }
 
-const EVERY_PROJECT = { kind: 'ALL' } as const;
-const WITH_ARCHIVED = { includeArchived: true } as const;
-
-/** A live item of a live project, archived or not. */
-const LIVE_ITEM: Prisma.WorkItemWhereInput = { deletedAt: null, AND: [projectVisibilityWhere(EVERY_PROJECT, WITH_ARCHIVED)] };
-/** A live page of the workspace, or of a live project, archived or not. */
-const LIVE_PAGE: Prisma.PageWhereInput = {
-    deletedAt: null,
-    OR: [{ projectId: null }, { project: projectRowVisibilityWhere(EVERY_PROJECT, WITH_ARCHIVED) }],
-};
+/** An item that is not deleted itself. */
+const LIVE_ITEM: Prisma.WorkItemWhereInput = { deletedAt: null };
+/** A page that is not deleted itself. */
+const LIVE_PAGE: Prisma.PageWhereInput = { deletedAt: null };
 
 export class KnowledgeTextRepository {
     static async workItems(

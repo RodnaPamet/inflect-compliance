@@ -57,7 +57,7 @@ function owner(tenantId = A, heldModules: GrantedModuleId[] = ['PM']): RequestCo
     });
 }
 const within = <T>(fn: (db: PrismaTx) => Promise<T>, ctx = owner()) => runInTenantContext(ctx, fn);
-const mark = (refs: readonly KnowledgeSourceRef[], now: Date, ctx = owner()) => within((db) => KnowledgeSourceRepository.markDue(db, ctx, refs, now), ctx);
+const mark = (refs: readonly KnowledgeSourceRef[], now: Date, ctx = owner()) => within((db) => KnowledgeSourceRepository.markDue(db, ctx, { sources: refs }, { addNew: true, now }), ctx);
 const due = (now: Date, take = 100, ctx = owner()) => within((db) => KnowledgeSourceRepository.listDue(db, ctx, { take, now }), ctx);
 const settle = (read: ReadonlyArray<{ id: string; changes: number }>, now: Date) => within((db) => KnowledgeSourceRepository.settle(db, owner(), read, now));
 const row = (where: { workItemId?: string; pageId?: string; commentId?: string | null }) => prisma.knowledgeSource.findFirstOrThrow({ where: { commentId: null, ...where } });

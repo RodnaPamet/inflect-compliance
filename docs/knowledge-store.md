@@ -165,8 +165,77 @@ The last two ask no switch: what is stored stays true while the index is closed.
 `pm."KnowledgeSource"` keeps, per record, whether the index has its text as it is
 now or is due to read it again.
 
-**Nothing in the product calls these yet**, and no search asks for a module's
-passages. Marking a record when it changes, and the jobs, come next.
+**What keeps the PM module's passages true:**
+
+- **Every write marks its text.** The repository method that writes a title, a
+  description, a page or a comment says so (`knowledge-marks.ts`), and one
+  statement at the end of the transaction makes all of them due in two minutes.
+  A guard holds every such method to it
+  (`tests/guards/pm-knowledge-mark-seam.test.ts`).
+- **A move takes the passages along and a purge removes them**, in its own
+  transaction (`knowledge-records.ts`). A deleted project's passages stay until
+  the project is purged; `cite` shows none of them meanwhile, and a restored
+  project has them at once.
+- **`pm-knowledge-index`** runs every quarter of an hour while the switch is on:
+  one workspace at a time in the whole deployment, 200 passages a run by day, and
+  from 22:00 to 06:00 (`NOTIFICATIONS_TZ`) until nothing is due. A text that
+  cannot be indexed is tried again after 15 minutes, then after twice as long
+  each time, at most a day.
+- **`pm-knowledge-upkeep`** runs every night. It finds the texts the index does not
+  know, which is also the first fill, the ones an older revision built, and
+  passages whose record is gone.
+
+**Search by meaning over them** (`src/app-layer/usecases/module-knowledge-search.ts`,
+`searchModuleKnowledge`) embeds a query and answers with the nearest passages, for a
+page of the module one a record:
+
+- The module says which of its scopes the caller sees now and how similar a passage
+  must be. The sources the caller may not read (`mayRead`) are left out. Both only
+  narrow the search. What is shown is decided by `cite`, for every hit, on the
+  primary database.
+- **No stored text is shown.** The store says which passage is near, by its hash. The
+  passage is then cut from the record as it is now, and dropped when the record no
+  longer says it. So text that was removed is not shown while the index waits for its
+  next run.
+- A query is at most 500 characters, is given up after 1.5 seconds, and no transaction
+  is open meanwhile. A statement of the search may run for 1.5 seconds in the database
+  (`statementTimeoutMs`).
+- Every state in which it cannot search is a named answer (`answered: false`), never an
+  empty list. The log line has the reason, never the query.
+
+The PM module joins it with its search by words (`src/app-layer/usecases/pm/related.ts`)
+behind two routes, `GET /pm/search/related?q=` and `GET /pm/work-items/<id>/related`,
+limited together to 30 requests a minute for one person. The search page shows "Related
+by meaning" below its results, and an item at the end of its Links tab. With the switch
+closed neither asks for it. With no answer the search page stays as it was, and the item
+says so. How similar is similar enough is one number, `MIN_SIMILARITY`
+(`src/lib/pm/search/related.ts`): a cautious guess until an evaluation measures it.
+
+**The same search as a tool.** `pm_find_related` gives agents and the assistant the
+passages near a question (`src/app-layer/usecases/pm/related-passages.ts`):
+
+- **It is offered only with an evaluation record**, as `search_knowledge` is
+  (`resolveModuleKnowledgeMount`, `src/app-layer/services/knowledge-search-mount.ts`):
+  the newest committed record of the module's own retriever revision holds every floor.
+  The similarity floor is a term of that revision. With no record the tool is in no
+  catalogue, and a run that was granted it says why it is withheld. With `PM_KNOWLEDGE`
+  closed it does not exist. **No record is committed, so today it is offered nowhere.**
+  How one is made: [ragas.md](ai-architecture/ragas.md), "The module's own set".
+- **The gate is asked again by the search** (`forTool`), against the floor and the model
+  it is about to search with. Another one is `NOT_EVALUATED`, never a search.
+- **It gives passages, not records.** An item's own text and a comment on it are two
+  hits, because the model answers from the text.
+- **Agents, runs and API keys get work items and their comments only.** A signed-in
+  person who asks the assistant also gets pages, where they may read them
+  (`mayReadPagesByTool`, `src/app-layer/policies/pm/page.ts`, the one place that decides
+  it). The funnel says whether the assistant asked (`McpToolCaller`), because a run that
+  no registered agent carries has the context of the person who started it.
+- **30 searches a minute for one person** over everything that acts for them: the
+  assistant, the agents' runs they started and their keys. Over it, the answer is
+  `available: false` with its reason. So is every other state in which it cannot search.
+- The passages are people's text: the tool funnel marks them as untrusted and scans them.
+
+`scripts/pm-seed-scale/measure-knowledge.ts` measures recall and time on the scale seed.
 
 ### Rebuild and backfill
 

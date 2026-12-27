@@ -8,8 +8,8 @@
 //  as it is now. It has no text and no vector.
 //
 //  What Prisma cannot declare (the CHECKs, the null-aware unique key, row-level
-//  security with the module-visibility policy, the grants) lives in migration
-//  `20270225100000_pm_knowledge_sources`.
+//  security with the module-visibility policy, the grants) lives in migrations
+//  `20270225100000_pm_knowledge_sources` and `20270227100000_pm_knowledge_upkeep`.
 // ─────────────────────────────────────────────────────────────────
 
 /// One text of the module that search by meaning may find: a work item's title
@@ -30,6 +30,10 @@ model KnowledgeSource {
   /// Counts the changes: a run clears `dueAt` only where this has not moved
   /// since it read the row, so a change made meanwhile stays due.
   changes    Int       @default(1)
+  /// How many runs in a row failed on the text as it is now. Each puts `dueAt`
+  /// off for longer, so a source that always fails does not stand before the
+  /// others for ever; a change or a success sets it back to 0.
+  failures   Int       @default(0)
   /// The last run that left the index right, and how the text was built and cut
   /// then (`KNOWLEDGE_REVISION`). Both or neither (a CHECK).
   indexedAt  DateTime?

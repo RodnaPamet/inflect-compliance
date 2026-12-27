@@ -29,6 +29,8 @@ import { NOTICE_BATCH_MAX } from '@/lib/pm/live/publish';
 
 import { SEARCH_ROW_CAP, containsPattern, prefixPattern } from '@/lib/pm/search/query';
 
+import { markKnowledge, pageTexts } from './knowledge-marks';
+
 type Ctx = Pick<RequestContext, 'tenantId'>;
 type Raw = { $queryRaw: (q: TemplateStringsArray, ...v: unknown[]) => Promise<unknown> };
 
@@ -238,6 +240,7 @@ export class PageRepository {
         const page = await db.page.create({ data: { tenantId: ctx.tenantId, createdByUserId: ctx.userId, ...data }, select: pageSelect });
         await db.pageContent.create({ data: { pageId: page.id, tenantId: ctx.tenantId }, select: { id: true } });
         recordNotice(db, ctx.tenantId, treeNotice(data.projectId));
+        markKnowledge(db, ctx, { sources: pageTexts([page.id]) });
         return page;
     }
 
@@ -250,7 +253,10 @@ export class PageRepository {
             where: { id, tenantId: ctx.tenantId, deletedAt: null, version: expectedVersion },
             data: { title, version: { increment: 1 } },
         });
-        if (r.count > 0) recordNotice(db, ctx.tenantId, ...treeNotices([id]));
+        if (r.count > 0) {
+            recordNotice(db, ctx.tenantId, ...treeNotices([id]));
+            markKnowledge(db, ctx, { sources: pageTexts([id]) });
+        }
         return r.count;
     }
 
@@ -267,7 +273,10 @@ export class PageRepository {
     static async setTree(db: PrismaTx, ctx: Ctx, locked: readonly string[], projectId: string | null, fromProjectId: string | null): Promise<number> {
         if (locked.length === 0) return 0;
         const r = await db.page.updateMany({ where: { tenantId: ctx.tenantId, id: { in: [...locked] } }, data: { projectId } });
-        if (r.count > 0) recordNotice(db, ctx.tenantId, treeNotice(fromProjectId), treeNotice(projectId));
+        if (r.count > 0) {
+            recordNotice(db, ctx.tenantId, treeNotice(fromProjectId), treeNotice(projectId));
+            markKnowledge(db, ctx, { pageIds: locked });
+        }
         return r.count;
     }
 
@@ -298,7 +307,10 @@ export class PageRepository {
             where: { tenantId: ctx.tenantId, id: { in: [...locked] }, deletedAt: null },
             data: { deletedAt: at, deletedByUserId: ctx.userId, deletionId, version: { increment: 1 } },
         });
-        if (r.count > 0) recordNotice(db, ctx.tenantId, ...pageNotices('delete', locked), ...treeNotices(locked));
+        if (r.count > 0) {
+            recordNotice(db, ctx.tenantId, ...pageNotices('delete', locked), ...treeNotices(locked));
+            markKnowledge(db, ctx, { pageIds: locked });
+        }
         return r.count;
     }
 
@@ -319,7 +331,10 @@ export class PageRepository {
             where: { tenantId: ctx.tenantId, id: { in: [...locked] }, deletionId },
             data: { deletedAt: null, deletedByUserId: null, deletionId: null, version: { increment: 1 } },
         });
-        if (r.count > 0) recordNotice(db, ctx.tenantId, ...treeNotices(locked));
+        if (r.count > 0) {
+            recordNotice(db, ctx.tenantId, ...treeNotices(locked));
+            markKnowledge(db, ctx, { sources: pageTexts(locked), pageIds: locked });
+        }
         return r.count;
     }
 

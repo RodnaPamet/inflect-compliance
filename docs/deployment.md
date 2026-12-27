@@ -571,15 +571,37 @@ opened.
 
 Open, the knowledge store may hold the module's work items, pages and comments as
 passages ([`docs/knowledge-store.md`](knowledge-store.md), "A module's sources").
-In this release nothing in the product fills it or searches it yet, so leave the
-switch unset until the release notes say that it does something.
+The search page then shows what is related in meaning below what it found by words,
+and a work item shows the same at the end of its Links tab. How similar a text must be is
+a guess (`MIN_SIMILARITY` in `src/lib/pm/search/related.ts`) that nobody measured on real
+texts, so leave the switch unset until the release notes give the measured number.
+
+Opening it does not give the search to agents or to the assistant. Their tool,
+`pm_find_related`, also needs a committed evaluation record
+([`docs/ai-architecture/ragas.md`](ai-architecture/ragas.md), "The module's own set"),
+and no setting stands in for one.
 
 It also needs the store and the embedding service: `VECTOR_STORE_BACKEND=pgvector`
 and the `AI_EMBED_LOCAL_*` values. Without them a run indexes nothing and says which
-is missing. The texts are embedded inside the deployment and sent to nobody.
+is missing, and a search answers with what its words find. The texts and what people
+search for are embedded inside the deployment and sent to nobody. A search waits at most
+1.5 seconds for its query's vector; `module_knowledge.search_unanswered` in the log of
+`app` says why one was not answered, without the query.
+
+To open it, set `PM_KNOWLEDGE=1` and recreate `app`, `worker`, `a2a-grpc` and `collab`,
+since each of them writes the module's texts. The next night finds everything written
+before (`pm-knowledge-upkeep`), and `pm-knowledge-index` then embeds it, the newest
+first: 200 passages a quarter of an hour by day, and from 22:00 to 06:00
+(`NOTIFICATIONS_TZ`) one run after another. The job's result says how a workspace
+stands: `COVERED` (nothing is due), `MORE_DUE`, `IN_LINE` (another workspace's run has
+the turn), or what is missing or failing, which is also an error in the job's log.
 
 Closed again, nothing more of the module's is read for the index or embedded. What it
 holds stays, is still moved and deleted with its records, and goes with the workspace.
+A text the index knows is still marked when it changes, so an index that is opened again
+brings itself up to date. An image from before this release does not mark: after running
+one with the index open, set every row due again once the newer image is back:
+`UPDATE pm."KnowledgeSource" SET "dueAt" = now(), "changes" = "changes" + 1`.
 
 ### Imports from Jira Cloud (`PM_IMPORT_JIRA`)
 
@@ -653,6 +675,29 @@ address is "not found", Slack is never called, and a rule that posts only to a c
 fails.
 
 ---
+
+### The assistant through the PM module (`AI_ASSISTANT_MODULE_ACCESS`)
+
+Closed, the assistant is for Editors, Admins and Owners of a workspace that has the
+compliance product. Open, it is also for a workspace that holds the PM module and
+not the compliance product, and for everyone whose role in the module may write
+(Member and above), whatever their role in Inflect. Those people ask about projects
+alone: they are offered the module's tools and nothing of the compliance product
+([`docs/assistant.md`](assistant.md)).
+
+1. **The cost.** More people ask, and what they ask goes to the same model on the
+   same key. The bound is unchanged: `AI_RISK_DAILY_QUOTA` requests a day (50 by
+   default) for each workspace, shared by all its AI features, and
+   `AI_RISK_USER_RPM` a minute for each person. A workspace with many project
+   members reaches its day's number sooner, and then its Editors have none left
+   either. Raise the first if the budget allows it; it is one number for every
+   workspace.
+2. Set `AI_ASSISTANT_MODULE_ACCESS=1` and recreate `app`. No other service reads it.
+3. A workspace's Owner turns the assistant off, or on again, under Admin, AI
+   features, which also says who has it there.
+
+Closed again, the next question of a person who had it this way is refused, and they
+are no longer offered it. Nothing they asked for before is undone.
 
 ## The production VM's Compose file is repo-canonical
 

@@ -339,6 +339,13 @@ export interface ProposeInput {
      * where a CHECK holds it to the kind.
      */
     moduleAction?: { module: GrantedModuleId; action: string };
+    /**
+     * The product's assistant queues this. The row then names the person whose
+     * own session it is (`askedByUserId`, Islestone module 6.4c). It takes no
+     * id: a caller cannot say that somebody else asked, and for a context that
+     * is a key's, an agent's or a job's the row names nobody.
+     */
+    askedInAssistant?: true;
 }
 
 export interface ProposalResult {
@@ -1245,6 +1252,7 @@ export async function createAgentProposal(
                 proposedViaKeyId: ctx.apiKeyId ?? null,
                 proposedBySessionRef: input.proposedBySessionRef ?? null,
                 composedByUserId: input.composedByUserId ?? null,
+                askedByUserId: input.askedInAssistant && isPersonContext(ctx) ? ctx.userId : null,
                 // WHICH registered agent proposed this. Resolved at the MCP
                 // entry gate from the credential's binding; `null` means the
                 // credential names no agent, which only a tenant with the

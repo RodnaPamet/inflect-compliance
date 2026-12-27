@@ -204,29 +204,48 @@ describe('what a workbook points at', () => {
     });
 });
 
-it('answers any damaged workbook with rows or a named refusal, and no other error', async () => {
-    const bytes = workbook(good);
-    const cases: Uint8Array[] = [];
-    // Bytes of the package changed, then characters of a part inside a sound one.
-    holds(400, (d) => {
-        const copy = Uint8Array.from(bytes);
-        for (let n = d.int(1, 4); n > 0; n--) copy[d.int(4, copy.length - 1)] = d.int(0, 255);
-        cases.push(d.chance(0.1) ? copy.subarray(0, d.int(4, copy.length)) : copy);
-    });
-    holds(800, (d) => {
-        const part = d.pick(workbookEntries(good));
-        let text = part.text!;
-        for (let n = d.int(1, 3); n > 0; n--) {
-            const at = d.int(0, text.length);
-            text = text.slice(0, at) + d.pick(['', '<', '>', '"', "'", '&', ';', '/', '=', ' ', '9', '<!', '<?', '-->', ']]>', '&#0;']) + text.slice(at + d.int(0, 6));
+describe('a damaged workbook is answered with rows or a named refusal, and no other error', () => {
+    /**
+     * What each came to. Sixteen are read at a time: a read waits for the disk
+     * more than it computes, and one after another twelve hundred of them took
+     * a test past its time on a busy machine.
+     */
+    async function outcomesOf(damaged: Uint8Array[]): Promise<Set<string>> {
+        const outcomes = new Set<string>();
+        for (let i = 0; i < damaged.length; i += 16) {
+            const results = await Promise.all(damaged.slice(i, i + 16).map((bytes) => refusal(bytes)));
+            for (const result of results) outcomes.add(typeof result === 'string' ? result : 'read');
         }
-        cases.push(workbook({ ...good, parts: [{ name: part.name, text }] }));
-    });
-    const outcomes = new Set<string>();
-    for (const damaged of cases) {
-        const result = await refusal(damaged);
-        outcomes.add(typeof result === 'string' ? result : 'read');
+        return outcomes;
     }
-    expect(outcomes.size).toBeGreaterThan(5);
-    expect([...outcomes].filter((o) => !/^(read|TABULAR_[A-Z_]+)$/.test(o))).toEqual([]);
+    const unnamed = (outcomes: Set<string>) => [...outcomes].filter((o) => !/^(read|TABULAR_[A-Z_]+)$/.test(o));
+
+    it('when bytes of the package changed', async () => {
+        const bytes = workbook(good);
+        const cases: Uint8Array[] = [];
+        holds(400, (d) => {
+            const copy = Uint8Array.from(bytes);
+            for (let n = d.int(1, 4); n > 0; n--) copy[d.int(4, copy.length - 1)] = d.int(0, 255);
+            cases.push(d.chance(0.1) ? copy.subarray(0, d.int(4, copy.length)) : copy);
+        });
+        const outcomes = await outcomesOf(cases);
+        expect(outcomes.size).toBeGreaterThan(5);
+        expect(unnamed(outcomes)).toEqual([]);
+    });
+
+    it('when characters of a part inside a sound package changed', async () => {
+        const cases: Uint8Array[] = [];
+        holds(800, (d) => {
+            const part = d.pick(workbookEntries(good));
+            let text = part.text!;
+            for (let n = d.int(1, 3); n > 0; n--) {
+                const at = d.int(0, text.length);
+                text = text.slice(0, at) + d.pick(['', '<', '>', '"', "'", '&', ';', '/', '=', ' ', '9', '<!', '<?', '-->', ']]>', '&#0;']) + text.slice(at + d.int(0, 6));
+            }
+            cases.push(workbook({ ...good, parts: [{ name: part.name, text }] }));
+        });
+        const outcomes = await outcomesOf(cases);
+        expect(outcomes.size).toBeGreaterThan(4);
+        expect(unnamed(outcomes)).toEqual([]);
+    });
 });

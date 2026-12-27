@@ -237,4 +237,19 @@ describe('SharedStrings', () => {
         for (const i of [0, 1, 20_000, 65_535, 65_536, 69_999]) expect(strings.get(i)).toEqual({ text: text(i), cut: i % 2 === 1 });
         expect([strings.get(70_000), strings.get(-1)]).toEqual([undefined, undefined]);
     });
+
+    it('takes the memory of the text it holds, and keeps it as that grows', () => {
+        const strings = new SharedStrings(64 * 1024 * 1024);
+        const outsideTheHeap = () => process.memoryUsage().arrayBuffers;
+        const before = outsideTheHeap();
+        strings.add('name', false);
+        // A whole segment and a whole index are over four megabytes, and most workbooks hold a few names.
+        expect(outsideTheHeap() - before).toBeLessThan(64 * 1024);
+
+        // One that is larger than the first segment, then more than the first index counts.
+        const long = 'д'.repeat(200_000);
+        strings.add(long, true);
+        for (let i = 0; i < 1_000; i++) strings.add(`n${i}`, false);
+        expect([0, 1, 2, 255, 256, 1_001].map((i) => strings.get(i)!.text)).toEqual(['name', long, 'n0', 'n253', 'n254', 'n999']);
+    });
 });
