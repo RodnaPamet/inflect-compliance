@@ -2595,6 +2595,7 @@
   "The AI guard only observes in this workspace, so a harmful fact would not be stopped. An administrator sets it to block first.": "В това работно пространство защитата на ИИ само наблюдава, затова вреден факт няма да бъде спрян. Първо администратор трябва да я настрои да блокира.",
   "The AI model declined to answer this.": "Моделът отказа да отговори на това.",
   "The AI model gave no usable answer. Try again in a while.": "Моделът не даде използваем отговор. Опитайте отново след малко.",
+  "The AI that the plan includes is used up for this month. You can ask again from the first day of next month (UTC).": "Включеният в плана ИИ за този месец е изчерпан. Отново може да питате от първо число на следващия месец (UTC).",
   "The AI wrote something that the records do not say, so the draft was dropped.": "ИИ написа нещо, което записите не казват, затова черновата беше отхвърлена.",
   "The CRM account is not mapped to this customer.": "CRM акаунтът не е свързан с този клиент.",
   "The IBAN is not valid.": "IBAN номерът не е валиден.",
