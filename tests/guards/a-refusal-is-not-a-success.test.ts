@@ -307,12 +307,18 @@ describe('an executor that computes a refusal must report one', () => {
             // again; one whose people were told already is PASSED in words.
             // 132 since `pm-delegate-session-sweep` (Islestone module 6.3a): a session
             // that is not due to end is no refusal, and counts as skipped here.
-            // 131 on 2026-12-26: the virus rescan went with the virus check.
-            // 132 since `stored-upload-finish`, which carries the upload's outcome
+            // 134 since `pm-knowledge-index` and `pm-knowledge-upkeep` (Islestone module
+            // 6.5b2). The first carries one: an index that is open with no store or no
+            // embedding service, and a service that failed three times in a row, are
+            // errors that are not retried, since the next quarter hour tries again; a
+            // closed index, a workspace that lost the module and one that waits its turn
+            // are PASSED in words. The second refuses nothing.
+            // 133 on 2026-12-26: the virus rescan went with the virus check.
+            // 134 since `stored-upload-finish`, which carries the upload's outcome
             // as `status` and reports ERROR on a FAILED one.
-            callSites: 132,
-            carryingASignal: 28,
-            withoutASignal: 104,
+            callSites: 134,
+            carryingASignal: 29,
+            withoutASignal: 105,
         });
     });
 

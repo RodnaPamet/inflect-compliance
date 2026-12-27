@@ -110,6 +110,7 @@ import {
     type RequestTemplateView,
 } from './evidence-request-templates';
 import { CLIENT_ITEM_CAP, CLIENT_ITEM_FILE_SELECT, serveClientItemFile } from '../services/client-request-files';
+import { acceptedFileRetentionInTx } from './client-file-retention';
 import { fileSafetyOf, type FileSafety } from '../services/file-safety';
 import { countRequestNotes } from './evidence-request-notes';
 import { addTagsInTx, cleanTag, copyTagsInTx, TAG_SELECT, tagViewOf } from './evidence-request-tags';
@@ -212,6 +213,8 @@ const requestSelect = {
             createdAt: true,
             promotedEvidenceId: true,
             fileRecord: { select: { originalName: true, sizeBytes: true, scanStatus: true } },
+            deletedFileName: true,
+            fileDeletedAt: true,
         },
         orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
         take: CLIENT_ITEM_CAP,
@@ -277,6 +280,8 @@ export interface EvidenceRequestView {
         addedBy: { id: string; name: string | null };
         createdAt: string;
         promotedEvidenceId: string | null;
+        /** FILE only: when it was deleted under the period the firm keeps client files for. */
+        fileDeletedAt: string | null;
     }>;
     /**
      * Files the firm attached for the client to download (Infleqt Audit 4Uf).
@@ -469,12 +474,13 @@ function toView(ctx: RequestContext, row: RequestRow, v: ViewContext): EvidenceR
             title: i.title,
             description: i.itemDescription,
             url: i.kind === 'LINK' ? i.webAddress : null,
-            fileName: i.fileRecord?.originalName ?? null,
+            fileName: i.fileRecord?.originalName ?? i.deletedFileName,
             sizeBytes: i.fileRecord?.sizeBytes ?? null,
-            safety: i.kind === 'FILE' ? fileSafetyOf(i.fileRecord?.scanStatus) : null,
+            safety: i.fileRecord ? fileSafetyOf(i.fileRecord.scanStatus) : null,
             addedBy: { id: i.addedByUserId, name: names.get(i.addedByUserId) ?? null },
             createdAt: i.createdAt.toISOString(),
             promotedEvidenceId: i.promotedEvidenceId,
+            fileDeletedAt: iso(i.fileDeletedAt),
         })),
         firmFields: requestFirmFields(v.firmDefs, row),
         createdByUserId: row.createdByUserId,
@@ -1892,12 +1898,15 @@ async function promoteClientItemsInTx(db: PrismaTx, ctx: RequestContext, row: Re
             itemDescription: true,
             webAddress: true,
             addedByUserId: true,
+            createdAt: true,
             fileRecord: { select: { id: true, pathKey: true, originalName: true, sizeBytes: true, status: true } },
         },
         orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
         take: CLIENT_ITEM_CAP,
     });
     const at = new Date();
+    // The firm's period for client files (owner decision 24), counted from the upload.
+    const retentionOf = pending.some((i) => i.kind === 'FILE') ? await acceptedFileRetentionInTx(db, ctx.tenantId) : null;
     const created: PromotedItem[] = [];
     for (const item of pending) {
         const file = item.kind === 'FILE' ? item.fileRecord : null;
@@ -1917,6 +1926,7 @@ async function promoteClientItemsInTx(db: PrismaTx, ctx: RequestContext, row: Re
                 // then where the item came from.
                 description: promotedEvidenceDescription(item.itemDescription, row.number),
                 status: 'SUBMITTED',
+                ...(file ? retentionOf?.(item.createdAt) : {}),
             },
             select: { id: true },
         });

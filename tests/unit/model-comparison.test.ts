@@ -222,6 +222,17 @@ describe('the figures are recomputed', () => {
         expect(totalUsd).toBeCloseTo(judgeUsd + candidates.reduce((s, c) => s + c.candidateUsd, 0), 9);
     });
 
+    it('prices what the runs were charged where the decision log counted less', () => {
+        const record = recordOf();
+        const leg = productLeg(record, OTHER);
+        const charged = leg.record.samples.reduce((n, s) => n + (s.facts.run?.costTokens ?? 0), 0);
+        // Flue's rows before 2026-12-26: no cached input.
+        leg.usage = { ...leg.usage, inputTokens: 138, outputTokens: 1_000 };
+        const p = COMMITTED_PLAN.candidates.find((c) => c.revision === OTHER)!.price;
+        expect(charged).toBeGreaterThan(100_000);
+        expect(candidate(record, OTHER).engines[0].costUsd).toBeCloseTo(((charged - 1_000) * p.usdPerMillionInputTokens + 1_000 * p.usdPerMillionOutputTokens) / 1e6, 9);
+    });
+
     it('prices a pass that sent one long prompt at the long rate', () => {
         const cheap = COMMITTED_PLAN.candidates.find((c) => c.revision === CHEAP)!;
         const record = recordOf();

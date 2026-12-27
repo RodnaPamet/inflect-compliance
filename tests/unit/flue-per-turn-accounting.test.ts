@@ -200,7 +200,7 @@ const CTX: RequestContext = makeRequestContext('ADMIN', { agentId: 'agent-1' });
  */
 function emitTurn(
     runId: string,
-    usage: { input: number; output: number } | null,
+    usage: { input: number; output: number; cacheRead?: number; cacheWrite?: number } | null,
     durationMs = 0,
     /** Present on a call a DELEGATE made — the runtime's `taskId` (D-L3-1). */
     taskId?: string,
@@ -218,9 +218,9 @@ function emitTurn(
                   usage: {
                       input: usage.input,
                       output: usage.output,
-                      cacheRead: 0,
-                      cacheWrite: 0,
-                      totalTokens: usage.input + usage.output,
+                      cacheRead: usage.cacheRead ?? 0,
+                      cacheWrite: usage.cacheWrite ?? 0,
+                      totalTokens: usage.input + (usage.cacheRead ?? 0) + (usage.cacheWrite ?? 0) + usage.output,
                       cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
                   },
               }
@@ -341,6 +341,22 @@ describe('one decision row per MODEL CALL, carrying that call’s own tokens', (
 
         expect(decisionRows().map((r) => r.tokensIn)).toEqual([100]);
         expect(persistedCostTokens()).toBe(110);
+    });
+
+    it('records the whole prompt of a cached call, so the rows add up to what the run was charged', async () => {
+        // A provider with prompt caching reports almost the whole prompt under
+        // the two cache counts. The rows once held the third alone.
+        mockRead = async () => {
+            emitTurn('run-1', { input: 3, output: 40, cacheWrite: 5_000 });
+            emitTurn('run-1', { input: 3, output: 60, cacheRead: 5_000, cacheWrite: 900 });
+            return { text: 'done', metadata: {} };
+        };
+
+        await executeFlueRun(CTX, 'run-1', DEF, 0, Date.now(), 'anthropic/claude');
+
+        const rows = decisionRows();
+        expect(rows.map((r) => [r.tokensIn, r.tokensOut])).toEqual([[5_003, 40], [5_903, 60]]);
+        expect(rows.reduce((sum, r) => sum + Number(r.tokensIn) + Number(r.tokensOut), 0)).toBe(persistedCostTokens());
     });
 
     it('claims nothing for a turn the provider reported no usage for', async () => {

@@ -53,6 +53,8 @@ export const UpdateProjectSchema = z
     .object({ name: Name.optional(), keyPrefix: KeyPrefix.optional(), teamId: Id.optional(), dueDate: DateOnly.nullable().optional() })
     .strict();
 export const ArchiveProjectSchema = z.object({ archived: z.boolean() }).strict();
+/** The project's monthly token budget for agents' runs (6.3f): `null` is none, 0 is no runs. The usecase holds the bounds. */
+export const ProjectTokenBudgetSchema = z.object({ budget: z.number().int().nullable() }).strict();
 export const ListProjectsQuery = z
     .object({ teamId: Id.optional(), includeArchived: z.enum(['true', 'false']).optional() })
     .strict()

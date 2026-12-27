@@ -33,6 +33,11 @@ jest.mock('@/app-layer/ai/guard', () => ({
         if (o?.reviewRequired) throw new Error('ai_guard_review_required');
     }),
 }));
+// The workspace's module policy is a read; this one has the compliance product.
+jest.mock('@/lib/server/module-policy-surface.server', () => ({
+    ...jest.requireActual('@/lib/server/module-policy-surface.server'),
+    readPolicyOf: async () => 'LEGACY',
+}));
 jest.mock('@/app-layer/usecases/dashboard', () => ({
     getDashboardData: jest.fn(),
 }));
