@@ -159,6 +159,9 @@ one such import fills the 2 GB spool by itself.
 
 ### Turning it on
 
+With the first customer (owner decision of 22 December 2026). The step sits in
+[the runbook for a first audit firm](runbooks/infleqt-audit-first-firm.md#18-continuous-backup-owner).
+
 Each is a run of the `VM apply` workflow from `main`, and waits for the owner's
 approval.
 
