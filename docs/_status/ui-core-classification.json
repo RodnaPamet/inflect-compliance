@@ -2009,6 +2009,11 @@
   "derivation": "audited",
   "reason": "Where the focus goes when a dialog or a sheet opens and closes: on the surface itself, and back to the control that opened it. Imports react only; no copy, no storage key."
  },
+ "src/components/ui/overlay-name.tsx": {
+  "classification": "GENERIC",
+  "derivation": "audited",
+  "reason": "The accessible name and description of a dialog or a sheet: the visible title, or a hidden stand-in whose text the surface passes. Imports react and Radix only; no copy, no storage key."
+ },
  "src/components/ui/popover.tsx": {
   "classification": "GENERIC",
   "derivation": "audited",
