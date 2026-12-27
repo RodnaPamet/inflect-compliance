@@ -26016,7 +26016,7 @@
       "OTHER": "Something about this data needs a look.",
       "AMOUNTS_WORKED_OUT": "Some amounts were not in the file and were worked out.",
       "VALUES_MISSING": "Some rows have no amount, and none could be worked out.",
-      "VALUES_ROUNDED": "{count, plural, =0 {Some of the numbers had} one {# number had} other {# numbers had}} more than six decimals; each is rounded.",
+      "VALUES_ROUNDED": "Numbers with more than six decimals were rounded{count, plural, =0 {} other {: #}}.",
       "ROWS_LEFT_OUT": "Some rows of the file were left out, as chosen.",
       "LEV_AFTER_CHANGEOVER": "The amounts are in lev, but some rows are dated after Bulgaria adopted the euro on 1 January 2026. Check the currency.",
       "SAME_FILE_ALREADY_IMPORTED": "The same file was already imported into this audit for days that overlap.",
