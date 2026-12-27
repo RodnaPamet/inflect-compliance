@@ -2,8 +2,7 @@
  * The question behind "Draft the text" (Islestone module 7.4d): its instructions, its
  * evaluation set and the check its answers are held to. The answers here are written
  * by hand: they show that the check lets a sound text through and catches each likely
- * wrong one. Whether a model writes sound ones is what the record says, and no record
- * is committed yet.
+ * wrong one. Whether a model writes sound ones is what the committed record says.
  */
 import * as fs from 'node:fs';
 import * as path from 'node:path';
@@ -69,9 +68,9 @@ describe('the text', () => {
         expect(overCeilings(moduleQuestionNamed(NAME)!)).toEqual([]);
     });
 
-    it('waits for a record, so the button is nowhere', () => {
-        expect(checkSkillMountable(skill)).toMatchObject({ ok: false, reason: 'NO_RECORD' });
-        expect(evaluatedQuestion(NAME)).toBeNull();
+    it('has a record of this very text that passes, so only the switch holds the button back', () => {
+        expect(checkSkillMountable(skill)).toMatchObject({ ok: true });
+        expect(evaluatedQuestion(NAME)?.instructions).toBe(skill.instructions);
     });
 });
 
