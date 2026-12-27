@@ -22,7 +22,8 @@ import type { AgentGuardVerdict } from '@/app-layer/ai/guard/proposal-guard';
 import { forbidden } from '@/lib/errors/types';
 
 /**
- * One guard flag. Rule ids and verdict only — never the content that tripped it.
+ * One guard flag. Rule ids and verdict only — never the content that tripped it,
+ * and at most the keys of the records it stands in.
  */
 export interface ReviewFlag {
     readonly tool: string;
@@ -31,6 +32,8 @@ export interface ReviewFlag {
     readonly direction: GuardDirection;
     readonly verdict: GuardVerdict;
     readonly ruleIds: readonly string[];
+    /** `flaggedRecords`: for whoever the call ran for, and nobody else. Absent where none can be named. */
+    readonly records?: readonly string[];
 }
 
 /**
@@ -154,6 +157,8 @@ export class ReviewLatch {
         tool: string,
         slice: ReviewFlag['slice'],
         toolCallId = 'standalone',
+        /** The records at fault, asked only of a verdict that ends the run. */
+        recordsAtFault: () => readonly string[] = () => [],
     ): void {
         // REPORTED FIRST, before either assertion below can throw.
         //
@@ -176,12 +181,14 @@ export class ReviewLatch {
         });
 
         if (outcome.reviewRequired) {
+            const records = recordsAtFault();
             this.recorded.push({
                 tool,
                 slice,
                 direction: outcome.direction,
                 verdict: outcome.verdict,
                 ruleIds: [...outcome.ruleIds],
+                ...(records.length > 0 ? { records } : {}),
             });
         }
         assertGuardAllowed(outcome);

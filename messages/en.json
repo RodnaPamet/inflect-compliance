@@ -21631,6 +21631,7 @@
       "outputLimit": "The reply reached its length limit and was cut off, so this answer may be incomplete. Ask a narrower question to get a full one.",
       "providerUnavailable": "The language model was unavailable, so this question has no answer yet. Try again shortly.",
       "guardReview": "The content guard flagged something in what it read, and a person needs to look at it. The answer does not use the flagged material.",
+      "guardReviewIn": "The content guard flagged something in {records}: either words that read as an order to an AI, or what looks like a password or a key. Change it there and ask again. The answer does not use the flagged material.",
       "agentsStopped": "AI agents are stopped in this workspace at the moment, and the assistant stops with them, so this question was not finished. An administrator can tell you more."
     },
     "agent": {
