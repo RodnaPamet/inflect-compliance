@@ -10461,6 +10461,7 @@
         "retry": "Try again",
         "closed": "Export closed",
         "windowClosed": "These records cannot be exported now. They can be exported while the module's plan is in use, read only or suspended, and until its exit window closes.",
+        "until": "You can take these records away until {date}.",
         "nothingYet": "This module has no records to export yet.",
         "running": "Collecting {kind}: {count, plural, one {# record} other {# records}} so far.",
         "done": "{kind} saved: {count, plural, one {# record} other {# records}}.",
