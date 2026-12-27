@@ -165,13 +165,13 @@ export function questionFactsOf({ sections, facts }: ReportToDraft): ModuleFact[
 
 /**
  * Whose titles stand in these facts, as a person knows them: the items' keys, those
- * named beside one too, and the project's name for the fact about the report. For the
- * refusal of a text that reads as an order.
+ * named beside one too, and the project's key for the fact about the report. Never a text
+ * that was at fault: it may be the secret the refusal is about.
  */
 export function namesBehind(facts: readonly ModuleFact[], refs: readonly string[]): string[] {
     const keyIn = (value: FactValue) => String(value).split(' ', 1)[0]!;
     const names = facts.filter((f) => refs.includes(f.ref)).flatMap(({ ref, values }) => {
-        if (ref === REPORT) return [String(values.project)];
+        if (ref === REPORT) return [String(values.projectKey)];
         const others = Object.entries(values).flatMap(([name, value]) => (/^(?:waitsFor|holdsUp)\d$/.test(name) ? [keyIn(value!)] : []));
         return [...(values.key ? [String(values.key)] : []), ...others];
     });
