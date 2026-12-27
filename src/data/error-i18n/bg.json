@@ -3447,6 +3447,7 @@
   "This evidence request takes files and links only while it is open or returned to you.": "Тази заявка приема файлове и връзки само докато е отворена или върната за допълване.",
   "This evidence was reviewed by someone else in the meantime. Reload it and try again.": "Това доказателство междувременно беше прегледано от някой друг. Заредете го отново и опитайте пак.",
   "This export is not there any more. Ask for a new one.": "Този експорт вече не съществува. Поискайте нов.",
+  "This export names no such file.": "В този експорт няма такъв файл.",
   "This feed has a gap. Roll it back to a verified checkpoint, or accept the gap.": "В този канал има липса. Върнете го до проверена контролна точка или приемете липсата.",
   "This feed has no gap to accept.": "В този канал няма липса за приемане.",
   "This field already has a value with that name.": "Това поле вече има стойност с това име.",
