@@ -219,6 +219,7 @@ export async function listStatusReports(ctx: RequestContext, projectId: string, 
                     startedByItself: r.filedAt === null && startedByItself(ctx, r),
                 }),
             ),
+            timeZone: (await projectToday(db, ctx, project, new Date())).timeZone,
             nextCursor: rows.length > take && last ? Buffer.from(`${last.createdAt.toISOString()}|${last.id}`, 'utf8').toString('base64url') : null,
         };
     });
