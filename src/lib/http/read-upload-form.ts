@@ -7,7 +7,7 @@
  * then each file's own size, and a body that still does not parse is a 400.
  *
  * The code is the message, as the rest of the upload path sends it
- * (`services/scanned-upload.ts`), so every page words it the way it already does.
+ * (`services/stored-upload.ts`), so every page words it the way it already does.
  */
 import { badRequest } from '@/lib/errors/types';
 import { MAX_UPLOAD_FILE_BYTES, MAX_UPLOAD_REQUEST_BYTES } from '@/lib/upload-size';

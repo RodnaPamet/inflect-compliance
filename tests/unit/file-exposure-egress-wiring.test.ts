@@ -24,17 +24,14 @@
  * rejection reason having no relationship to the return type.
  */
 /**
- * Every path that lets bytes leave the platform must say so, and a late
- * INFECTED verdict must ask what already left.
+ * Every path that lets bytes leave the platform must say so.
  *
- * The gap these lock: quarantine only refuses FUTURE reads. The auditor
- * already holding a ZIP, the presigned URL still live for another four
- * minutes, the copy sitting in a customer's SharePoint — none of them were
- * recorded anywhere, so when the verdict flipped the product could not name a
- * single artefact. A gate that fires *after* the bytes are gone is not an
- * answer to "who has them".
+ * The gap these lock: the auditor already holding a ZIP, the presigned URL
+ * still live for another four minutes, the copy sitting in a customer's
+ * SharePoint — none of them were recorded anywhere, so when a file turned out
+ * to be harmful the product could not name a single artefact.
  *
- * These drive the REAL exports of all four surfaces with the ledger module
+ * These drive the REAL exports of all three surfaces with the ledger module
  * mocked, so what is under test is the wiring itself: the call happens, on the
  * right occasions, carrying the fields the later hash-join needs.
  */
@@ -43,64 +40,18 @@ import { NextRequest } from 'next/server';
 // ─── The ledger (mocked — its own behaviour is tested separately) ───
 const recordMock = jest.fn();
 const recordManyMock = jest.fn();
-/**
- * #2096 split the webhook's ledger call in two: the READS take the
- * tenant-bound connection, the WRITE lands outside that scope because
- * `appendAuditEntry` opens its own advisory-locked transaction. So the route
- * no longer calls `assessExposureOnInfection` — it calls the two halves.
- */
-// `_input` is declared even though the implementation ignores it, and that is
-// load-bearing rather than tidiness. Handing `jest.fn` an implementation is what
-// NARROWS its signature: with `async () => …` tsc infers `() => Promise<…>`, so
-// `mock.calls` becomes an array of EMPTY tuples and `mock.calls[0][0]` below is
-// TS2493 — "tuple of length 0 has no element at index 0".
-//
-// Jest does not care; the suite passes. Only the central `tsc` rejects it, so
-// verifying with `npx jest` alone shows green and gives no signal. Note the
-// contrast with `recordExposureMock` below: a BARE `jest.fn()` narrows nothing
-// and indexes fine, so the more carefully-written mock is the one that breaks.
-const buildExposureMock = jest.fn(async (_input: unknown) => ({
-    fileRecordId: 'file-1',
-    sha256: 'a'.repeat(64),
-    siblingFileRecordIds: [],
-    totalDistributions: 0,
-    byChannel: {},
-    firstDistributedAt: null,
-    lastDistributedAt: null,
-    unrevocableCopies: 0,
-    liveSignedUrls: 0,
-    signedUrlExposureEndsAt: null,
-    recipientUserIds: [],
-    artefacts: [],
-    exhaustive: true,
-    assessedAt: '2026-01-01T00:00:00.000Z',
-}));
-const recordExposureMock = jest.fn();
 
 jest.mock('@/app-layer/services/file-distribution', () => ({
     __esModule: true,
     recordFileDistribution: (...a: unknown[]) => recordMock(...a),
     recordFileDistributions: (...a: unknown[]) => recordManyMock(...a),
-    // `a[0]` rather than a spread cast: `...(a as [])` asserted an EMPTY tuple,
-    // which matched the old zero-arg signature and stops compiling the moment
-    // the mock declares a parameter. Passing the argument by position says what
-    // is meant and needs no cast.
-    buildFileExposureReport: (...a: unknown[]) => buildExposureMock(a[0]),
-    recordFileExposureReport: (...a: unknown[]) => recordExposureMock(...a),
 }));
 
-// ─── Prisma: the AV webhook uses the DEFAULT export, trust uses the named one ───
-let avRow: Record<string, unknown>;
-const avFindUnique = jest.fn(async () => ({ ...avRow }));
-const avUpdateMany = jest.fn(async ({ where }: any) => {
-    if ((where.scanStatus?.not ?? null) === avRow.scanStatus) return { count: 0 };
-    return { count: 1 };
-});
+// ─── Prisma: the trust-center route's named export ───
 const trustFindUnique = jest.fn();
 
 jest.mock('@/lib/prisma', () => ({
     __esModule: true,
-    default: { fileRecord: { findUnique: (...a: unknown[]) => avFindUnique(...(a as [])), findFirst: (...a: unknown[]) => avFindUnique(...(a as [])), updateMany: (...a: unknown[]) => avUpdateMany(...(a as [any])) } },
     prisma: { fileRecord: { findUnique: (...a: unknown[]) => trustFindUnique(...a) } },
 }));
 
@@ -128,7 +79,7 @@ jest.mock('@/lib/storage', () => ({
 }));
 jest.mock('@/lib/storage/av-scan', () => ({
     __esModule: true,
-    isDownloadAllowed: (s: string) => s === 'CLEAN' || s === 'SKIPPED',
+    isDownloadAllowed: (s: string) => s !== 'INFECTED',
 }));
 
 // ─── Trust-center token ───
@@ -181,21 +132,6 @@ const mockExport = jest.fn();
 jest.mock('@/lib/db-context', () => ({
     __esModule: true,
     runInTenantContext: (_ctx: any, fn: (db: any) => any) => fn(mockDb),
-    // #2096 — the AV webhook's writes run in the file's tenant context. Must
-    // live in THIS factory: a second `jest.mock` of the same module silently
-    // replaces the first rather than merging, so a separate one higher up the
-    // file would be overridden and the route would see no mock at all.
-    runInTenantJobContext: async (
-        _job: { tenantId: string; source: string },
-        fn: (db: any) => Promise<unknown>,
-    ) =>
-        fn({
-            fileRecord: {
-                findUnique: (...a: unknown[]) => avFindUnique(...(a as [])),
-                findFirst: (...a: unknown[]) => avFindUnique(...(a as [])),
-                updateMany: (...a: unknown[]) => avUpdateMany(...(a as [any])),
-            },
-        }),
 }));
 jest.mock('@/app-layer/usecases/audit-readiness/packs', () => ({
     __esModule: true,
@@ -218,15 +154,6 @@ function bufStream(text: string) {
 
 beforeEach(() => {
     jest.clearAllMocks();
-    avRow = {
-        id: 'file-1',
-        tenantId: 'tenant-1',
-        pathKey: 'tenants/tenant-1/evidence/report.pdf',
-        sha256: 'a'.repeat(64),
-        uploadedByUserId: 'user-1',
-        scanStatus: 'PENDING',
-        status: 'STORED',
-    };
     createSignedDownloadUrlMock.mockResolvedValue('https://signed.example/blob');
     readStreamMock.mockImplementation(() => bufStream('bytes'));
     resolveDownloadTokenMock.mockResolvedValue({ fileRecordId: 'file-1', accessRequestId: 'tcar-77' });
@@ -256,66 +183,6 @@ beforeEach(() => {
 });
 
 // ════════════════════════════════════════════════════════════════════
-describe('AV webhook — a late INFECTED verdict asks what already left', () => {
-    function post(body: Record<string, unknown>) {
-        return new NextRequest('http://localhost/api/storage/av-webhook', {
-            method: 'POST',
-            headers: { 'content-type': 'application/json' },
-            body: JSON.stringify(body),
-        });
-    }
-
-    it('assesses exposure for the quarantined file, keyed by id AND content hash', async () => {
-        const { POST } = await import('@/app/api/storage/av-webhook/route');
-
-        await POST(post({ fileId: 'file-1', status: 'infected', engine: 'clamav' }));
-
-        expect(buildExposureMock).toHaveBeenCalledTimes(1);
-        // The hash is what lets the report cover OTHER rows holding the same
-        // bytes. Without it the answer only covers the row the scanner named.
-        expect(buildExposureMock.mock.calls[0][0]).toMatchObject({
-            tenantId: 'tenant-1',
-            fileRecordId: 'file-1',
-            sha256: 'a'.repeat(64),
-        });
-        // And the built report reaches the writer — the half that lands the row.
-        expect(recordExposureMock).toHaveBeenCalledTimes(1);
-        expect(recordExposureMock.mock.calls[0][1]).toMatchObject({
-            tenantId: 'tenant-1',
-            fileRecordId: 'file-1',
-        });
-    });
-
-    it('does not assess exposure on a CLEAN verdict', async () => {
-        const { POST } = await import('@/app/api/storage/av-webhook/route');
-        const res = await POST(post({ fileId: 'file-1', status: 'clean', engine: 'clamav' }));
-
-        // The negative below is only evidence if the route actually RAN and took
-        // the CLEAN branch. On its own `not.toHaveBeenCalled()` passes just as
-        // well when POST threw, refused, or never reached the verdict at all —
-        // an absence cannot say WHICH absence it is without something positive
-        // beside it. So: the request succeeded, and the CLEAN verdict was written.
-        expect(res.status).toBe(200);
-        expect(avUpdateMany).toHaveBeenCalledTimes(1);
-        expect(avUpdateMany.mock.calls[0][0]).toMatchObject({
-            data: expect.objectContaining({ scanStatus: 'CLEAN' }),
-        });
-
-        expect(buildExposureMock).not.toHaveBeenCalled();
-        expect(recordExposureMock).not.toHaveBeenCalled();
-    });
-
-    it('still returns 200 when the assessment itself fails — quarantine already committed', async () => {
-        buildExposureMock.mockRejectedValueOnce(new Error('ledger unreachable'));
-        const { POST } = await import('@/app/api/storage/av-webhook/route');
-
-        const res = await POST(post({ fileId: 'file-1', status: 'infected' }));
-
-        expect(res.status).toBe(200);
-    });
-});
-
-// ════════════════════════════════════════════════════════════════════
 describe('trust-center download — the unauthenticated egress is recorded', () => {
     const ctx = { params: Promise.resolve({ token: 'ictc_valid' }) };
     const req = () => new NextRequest('https://example.test/api/trust/download/ictc_valid');
@@ -335,7 +202,7 @@ describe('trust-center download — the unauthenticated egress is recorded', () 
             channel: 'TRUST_CENTER_DOWNLOAD',
             // The CONTEXT is the access request, not the document. That is the
             // whole point on this channel: the request row carries the approved
-            // requester, so an exposure report here can name a person. Pointing
+            // requester, so an entry here can name a person. Pointing
             // context at the fileRecordId would repeat what the entry already
             // holds and answer nobody's question.
             contextType: 'TrustCenterAccessRequest',

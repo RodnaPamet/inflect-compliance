@@ -14,8 +14,8 @@
  *     this year's. Narrowed to some audits or statuses, the database applies
  *     them before the cap (4UH).
  *   • An item is an upload or a web link, held on the request alone
- *     (decisions 61, 62). An upload is scanned and stored as a file record of
- *     its own (`storeScannedUploadAlone`), never one reused by SHA-256 dedup.
+ *     (decisions 61, 62). An upload is stored as a file record of
+ *     its own (`storeUploadAlone`), never one reused by SHA-256 dedup.
  *   • The person who added an item removes it while the request is Open or
  *     Returned and the item is not yet in the register (decision 64). A
  *     removed upload's file record is marked DELETED and its bytes dropped,
@@ -65,7 +65,7 @@ import {
     clientEvidenceRequestWhere,
     clientViewerOf,
 } from '../policies/client-scope';
-import { storeScannedUploadAlone } from '../services/scanned-upload';
+import { storeUploadAlone } from '../services/stored-upload';
 import { claimUnheldFiles, releaseClaimedFiles } from '../services/stored-file-release';
 import { runWithWrittenFile } from '../services/written-file';
 import { fileSafetyOf, uploadLimits, type FileSafety, type UploadLimits } from '../services/file-safety';
@@ -158,7 +158,7 @@ export interface ClientRequestItemView {
     /** FILE only. */
     fileName: string | null;
     sizeBytes: number | null;
-    /** FILE only: whether its virus check lets it be opened (3H, decision 79). */
+    /** FILE only: whether it may be opened (3H). */
     safety: FileSafety | null;
     addedBy: { id: string; name: string | null };
     addedByMe: boolean;
@@ -703,9 +703,9 @@ async function logItem(
 
 /**
  * Upload one file to a request. The act is asked before the bytes are
- * scanned and stored, and again under the request's lock in the transaction
+ * stored, and again under the request's lock in the transaction
  * that records the item, so a request that moved during the upload refuses and
- * the bytes are dropped. Nothing is locked while the file is scanned.
+ * the bytes are dropped. Nothing is locked while the file is stored.
  */
 export async function uploadClientRequestFile(
     ctx: RequestContext,
@@ -720,7 +720,7 @@ export async function uploadClientRequestFile(
         assertRoomForItem(await db.auditEvidenceRequestClientItem.count({ where: { tenantId: ctx.tenantId, requestId } }));
     });
     const title = cleanItemTitle(input.title, file.name || 'File');
-    const stored = await storeScannedUploadAlone(ctx, file);
+    const stored = await storeUploadAlone(ctx, file);
     const itemId = await runWithWrittenFile(ctx, stored.write, async (db) => {
         const row = await lockVisibleRequest(db, ctx, requestId);
         await assertClientMay(ctx, requestId, factsOf(row), 'LINK');

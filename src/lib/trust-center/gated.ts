@@ -161,10 +161,9 @@ export interface ResolvedDownload {
  * Spending is a SEPARATE act ({@link spendDownloadToken}) because a refusal
  * must not cost the requester their one use (#5614). #5385 already established
  * that for the `enabled` check below — it sits here, above the claim, so an
- * unpublished center does not burn the token — but the AV and lifecycle gate
- * lives in the route, and consuming first meant a file that was merely
- * mid-scan or awaiting a rescan spent the token on a 404 that would have
- * succeeded minutes later. The two refusals differed only in which side of
+ * unpublished center does not burn the token — but the infected-file and lifecycle
+ * gate lives in the route, and consuming first meant a file that gate refused
+ * for now spent the token on a 404 that could have succeeded later. The two refusals differed only in which side of
  * this module boundary they fell on.
  *
  * So: the caller resolves, applies its own gates, and spends only once it is

@@ -85,7 +85,6 @@ async function member(key: string, role: Role, clientLevel?: 'CONTRIBUTOR') {
 const file = (name: string, type = 'application/pdf') => new File([`${name} ${randomUUID()}`], name, { type });
 const request = async () =>
     (await createEvidenceRequest(ctx.lead, { auditId, title: 'Rent', requesteeIds: [people.client], open: true })).id;
-const clearScans = () => prisma.fileRecord.updateMany({ where: { tenantId: T }, data: { scanStatus: 'CLEAN', scannedAt: new Date() } });
 
 /** Every way a person hands a file over, each answering the stored record's id. */
 const UPLOADS: Array<[string, (f: File) => Promise<string>]> = [
@@ -175,7 +174,6 @@ describe('a download keeps the letters of the name', () => {
         ids.itemId = (await uploadClientRequestFile(ctx.client, ids.requestId, file(NAME), {})).id;
         ids.templateId = (await addRequestTemplate(ctx.lead, ids.requestId, file(NAME))).id;
         ids.fileId = (await uploadEvidenceFile(ctx.lead, file(NAME), {})).fileRecord.id;
-        await clearScans();
         ctx.external = makeRequestContext('EXTERNAL_AUDITOR', {
             tenantId: T,
             tenantSlug: T,

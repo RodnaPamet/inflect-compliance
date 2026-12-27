@@ -127,7 +127,6 @@ export const AUDIT_EDITION_API_ROOTS: readonly string[] = [
 /** Second segments under `/api/t/[slug]/admin/`. The bare prefix is not a route. */
 export const AUDIT_EDITION_ADMIN_API_ROOTS: readonly string[] = [
     'api-keys',
-    'av-rescan',
     'calendar',
     // The Members page's Client people section (2c), which exists only in
     // this edition; its routes take `admin.members`.

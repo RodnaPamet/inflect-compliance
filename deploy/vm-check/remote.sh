@@ -76,10 +76,10 @@
 #                        they are this VM's address, what HTTPS /api/readyz
 #                        answers on it, and the app's settings for it and for
 #                        client files, each reduced to a shape: the audit
-#                        hosts, the senders' DOMAINS only, the virus-scan mode,
-#                        whether a scanner host is set, the upload size limit
-#                        and how many file types are allowed; plus the
-#                        scanner container's health
+#                        hosts, the senders' DOMAINS only, whether a
+#                        scanner host is set (the project module's), the
+#                        upload size limit and how many file types are
+#                        allowed; plus the scanner container's health
 #   knowledge-index      the evidence PDFs the knowledge index should hold,
 #                        per size band: how many are indexed, how many of
 #                        those name a page on every passage, and how many are
@@ -629,9 +629,8 @@ END {
 # audit-domain's reading of the app's settings, run with `node -e` in the app
 # container. Each named variable is reduced to a shape before it is printed:
 # a host list only when every entry is a plain host name, a sender only as its
-# domain, the scan mode only when it is one of the three it may be, the size
-# only when it is digits, the allowed types only as a count, the scanner host
-# only as set or unset. Nothing else of the environment is read.
+# domain, the size only when it is digits, the allowed types only as a count,
+# the scanner host only as set or unset. Nothing else of the environment is read.
 AUDIT_DOMAIN_SHAPES='
 const e = process.env;
 const host = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/;
@@ -651,10 +650,6 @@ function origin(v) {
   try { const u = new URL(v); return host.test(u.hostname) ? u.protocol + "//" + u.hostname : "set, unreadable"; }
   catch (err) { return "set, unreadable"; }
 }
-function mode(v) {
-  if (!v) return "unset (the default, strict)";
-  return ["strict", "permissive", "disabled"].includes(v) ? v : "set, unrecognised";
-}
 function size(v) {
   if (!v) return "unset (the default applies)";
   return /^[0-9]+$/.test(v) ? v + " bytes" : "set, unreadable";
@@ -669,7 +664,6 @@ const rows = [
   ["SMTP_FROM", sender(e.SMTP_FROM)],
   ["APP_URL", origin(e.APP_URL)],
   ["NEXTAUTH_URL", origin(e.NEXTAUTH_URL)],
-  ["AV_SCAN_MODE", mode(e.AV_SCAN_MODE)],
   ["CLAMAV_HOST", e.CLAMAV_HOST ? "set" : "unset"],
   ["FILE_MAX_SIZE_BYTES", size(e.FILE_MAX_SIZE_BYTES)],
   ["FILE_ALLOWED_MIME", types(e.FILE_ALLOWED_MIME)],
@@ -1215,12 +1209,12 @@ knowledge-index)
     # gave up leaves nothing behind but a log line, so this counts what is
     # missing from the tables themselves. "Should hold" is the reader's own rule
     # (readFileRecord in src/app-layer/services/knowledge-sources.ts): stored,
-    # scanned clean, not deleted, not replaced by a newer version, and held by
+    # not found infected, not deleted, not replaced by a newer version, and held by
     # live evidence. Counts per size band only: a file's name, id, tenant and
     # exact size are the tenant's, and this log is public.
     echo "## Evidence PDFs in the knowledge index"
     echo
-    echo "A file the index should hold is stored, scanned clean, current, and held by live evidence."
+    echo "A file the index should hold is stored, not found infected, current, and held by live evidence."
     echo
     docker exec -i -e PGOPTIONS='-c default_transaction_read_only=on' "$(need postgres)" \
         sh -c 'psql -X -q -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -P footer=off' <<'SQL'
@@ -1238,7 +1232,7 @@ FROM (
     (SELECT count(c.page) FROM "KnowledgeChunk" c
       WHERE c."tenantId" = f."tenantId" AND c."sourceModel" = 'FileRecord' AND c."sourceId" = f.id) AS chunks_with_page
   FROM "FileRecord" f
-  WHERE f."mimeType" = 'application/pdf' AND f.status = 'STORED' AND f."deletedAt" IS NULL AND f."scanStatus" = 'CLEAN'
+  WHERE f."mimeType" = 'application/pdf' AND f.status = 'STORED' AND f."deletedAt" IS NULL AND f."scanStatus" != 'INFECTED'
     AND NOT EXISTS (SELECT 1 FROM "FileRecord" n WHERE n."tenantId" = f."tenantId" AND n."previousFileRecordId" = f.id)
     AND EXISTS (SELECT 1 FROM "Evidence" e WHERE e."tenantId" = f."tenantId" AND e."fileRecordId" = f.id
       AND e."deletedAt" IS NULL AND e."isArchived" = false)
@@ -1291,7 +1285,7 @@ SQL
 
 audit-domain)
     # Infleqt Audit 5a (#6246): is the domain served, and are client files
-    # scanned and limited. Prints addresses, status codes and shapes; never a
+    # limited. Prints addresses, status codes and shapes; never a
     # value that could be a secret (a sender is reduced to its domain, a
     # scanner host to set or unset).
     domain="audit.infleqt.io"
@@ -1321,7 +1315,7 @@ audit-domain)
     echo "| --- | --- |"
     docker exec "$(need app)" node -e "$AUDIT_DOMAIN_SHAPES"
     echo
-    echo "## The virus scanner"
+    echo "## The virus scanner (the project module's files only)"
     echo
     id="$(container clamav)"
     if [ -z "$id" ]; then echo "no running clamav container"

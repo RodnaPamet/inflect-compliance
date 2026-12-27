@@ -2442,8 +2442,8 @@ export async function approveAgentProposal(
                 }
                 case 'EVIDENCE': {
                     // Prepared before the claim; `null` only for another kind.
-                    // The ordinary evidence upload, as the approver: the scan,
-                    // the allowlist and the control-link rule are its own.
+                    // The ordinary evidence upload, as the approver: the
+                    // allowlist and the control-link rule are its own.
                     if (!preparedEvidence) throw badRequest('This proposal carries no evidence file');
                     createdEntityId = await applyApprovedEvidence(ctx, preparedEvidence);
                     break;

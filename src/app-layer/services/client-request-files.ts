@@ -48,11 +48,11 @@ export const SERVABLE_FILE_SELECT = CLIENT_ITEM_FILE_SELECT.fileRecord.select;
 
 export type ServableFile = Prisma.FileRecordGetPayload<{ select: typeof SERVABLE_FILE_SELECT }>;
 
-/** A STORED record of this tenant whose virus check lets it be opened, or the refusal. */
+/** A STORED record of this tenant not found infected, or the refusal. */
 function assertServable(ctx: RequestContext, file: ServableFile | null | undefined): asserts file is ServableFile {
     if (!file || file.status !== 'STORED') throw notFound('File not found');
     assertTenantKey(file.pathKey, ctx.tenantId);
-    if (!isDownloadAllowed(file.scanStatus)) throw forbidden(getBlockedReason(file.scanStatus));
+    if (!isDownloadAllowed(file.scanStatus)) throw forbidden(getBlockedReason());
 }
 
 /** The bytes of a record already passed by `assertServable`: a signed redirect or a stream. */
@@ -80,7 +80,7 @@ async function openServable(file: ServableFile) {
 /**
  * Serve an item's file that its caller has already read beside its own gate on
  * the request (the Client's scope, or an auditor's read of the request). It
- * reads nothing itself: a STORED record, the tenant key, the AV verdict, then
+ * reads nothing itself: a STORED record, the tenant key, not infected, then
  * the record of the read (`EVIDENCE_REQUEST_CLIENT_FILE_DOWNLOADED`).
  */
 export async function serveClientItemFile(

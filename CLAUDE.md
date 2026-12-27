@@ -749,6 +749,16 @@ allowlist (tags, attributes, link schemes) is in
 `src/lib/security/sanitize.ts`; do not widen it without a security
 review.
 
+**Uploads are not checked for viruses** (owner decision 188, 2026-12-26). A
+file is blocked only when its stored `scanStatus` is `INFECTED`
+(`isDownloadAllowed`); a new file stays `PENDING`, which means nobody checked
+and is never shown. Every function that records a file through
+`FileRepository.createPending` refuses a hash found infected before
+(`refuseIfHashKnownInfected`), except the evidence-import ZIP, which nobody can
+open and whose entries each ask
+(`tests/guards/upload-paths-refuse-known-infected-files.test.ts`). The project
+module alone scans its files, with `CLAMAV_HOST`.
+
 **See `docs/epic-c-security.md`** for the unified operator
 runbook (env vars, verification commands, rollback procedures,
 failure modes) and `SECURITY.md` for the responsible-disclosure
@@ -1273,7 +1283,7 @@ new tenant-membership creation path).
   encrypted, CHECK `…_kind_shape`, frozen by trigger), held on the request ALONE
   until an acceptance promotes each into the register (`promoteClientItemsInTx`
   in the ACCEPT transaction: an Evidence row, the request link, the item
-  stamped). An upload is `storeScannedUploadAlone` (scanned, never deduplicated,
+  stamped). An upload is `storeUploadAlone` (never deduplicated,
   so a removal deletes nobody else's bytes); only its adder removes it, Open or
   Returned, not once promoted (`clientItemRemovalRefusal`). RECALL is the
   Client's own step, not the status machine's (`CLIENT_RECALL`): a requestee or
@@ -1376,8 +1386,8 @@ new tenant-membership creation path).
   a refusal (`FILE_TOO_LARGE`, `FILE_TYPE_NOT_ALLOWED`, `FILE_INFECTED`) is
   worded in place by `uploadRefusalOf` (`components/client/upload-limits.ts`).
   Every file item on both sides carries `safety` (`fileSafetyOf`, the download
-  gate's own rule): AVAILABLE, WAITING_FOR_CHECK (an unreachable scanner keeps
-  the upload, decision 79) or FLAGGED, and only AVAILABLE renders a link.
+  gate's own rule): AVAILABLE, or FLAGGED for a file found infected before, and only
+  AVAILABLE renders a link.
   `tests/integration/client-exchange-hardening.test.ts` proves decision 55 and
   the hidden draft and firm-only fields; `tests/e2e/client-exchange.spec.ts`
   runs the whole exchange with two auditors and two client users, in a client

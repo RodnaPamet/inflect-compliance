@@ -664,7 +664,7 @@ export async function getCrmDeliveryNoteDocument(ctx: RequestContext, noteId: st
         }
         return note;
     });
-    if (!isDownloadAllowed(row.fileRecord.scanStatus)) throw forbidden(getBlockedReason(row.fileRecord.scanStatus));
+    if (!isDownloadAllowed(row.fileRecord.scanStatus)) throw forbidden(getBlockedReason());
     if (row.fileRecord.sha256 !== row.sha256) {
         throw new ConflictError('The stored delivery note does not check out.', { reason: 'CRM_DELIVERY_NOTE_ALTERED' });
     }

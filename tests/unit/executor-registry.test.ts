@@ -313,6 +313,13 @@ describe('executorRegistry — default registrations', () => {
         expect(reg.getExecutor('health-check')).toBeInstanceOf(Function);
         expect(reg.getExecutor('definitely-not-a-job')).toBeUndefined();
     });
+
+    it('a virus re-scan an earlier version left in the queue has no executor, and fails quietly', async () => {
+        // The worker skips a job `has()` denies (scripts/worker.ts), so it is
+        // completed and never retried; asking for it anyway throws nothing.
+        expect(reg.has('av-rescan')).toBe(false);
+        await expect(reg.execute('av-rescan', { tenantId: 't-1' })).resolves.toMatchObject({ success: false });
+    });
 });
 
 describe('executorRegistry.execute — dispatch + fault isolation', () => {

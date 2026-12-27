@@ -33,14 +33,6 @@ jest.mock('@/lib/storage', () => ({
         }
     },
 }));
-jest.mock('@/lib/storage/av-scan', () => ({
-    __esModule: true,
-    // Mirrors the real predicate's enforcing-mode semantics against the REAL
-    // ScanStatus values ('PENDING' | 'CLEAN' | 'INFECTED' | 'SKIPPED'). The
-    // fixtures below previously used lowercase, which no row ever holds — the
-    // stub `s === 'clean'` was the only reason that passed.
-    isDownloadAllowed: (s: string) => s === 'CLEAN' || s === 'SKIPPED',
-}));
 jest.mock('@/app-layer/usecases/audit-readiness/packs', () => ({
     __esModule: true,
     getAuditPack: (...a: unknown[]) => mockGetPack(...a),
@@ -213,8 +205,8 @@ describe('exportAuditPackToSharePoint', () => {
     /**
      * A pack handed to an external auditor must never be quietly incomplete.
      *
-     * Every reason a file gets dropped — infected, still unscanned,
-     * soft-deleted, over the 200MB cap, unreadable — used to land in one
+     * Every reason a file gets dropped — infected, soft-deleted,
+     * over the 200MB cap, unreadable — used to land in one
      * `skipped` counter, and then:
      *   - the usecase returned only { spItemId, webUrl }, discarding it;
      *   - the IntegrationExecution row hardcoded status 'PASSED';
@@ -277,16 +269,17 @@ describe('exportAuditPackToSharePoint', () => {
             });
         });
 
-        it('distinguishes unscanned from infected — they are different sentences to an auditor', async () => {
+        it('bundles a file nobody checked for viruses, and says nothing about it', async () => {
             const res = await exportWith([infected('k1'), pending('k2')]);
             expect(res.skipped.infected).toBe(1);
-            expect(res.skipped.unscanned).toBe(1);
+            expect(res.bundled).toBe(1);
+            expect(res.skippedTotal).toBe(1);
         });
 
-        it('counts a soft-deleted file under deleted, not under scan reasons', async () => {
+        it('counts a soft-deleted file under deleted, not under infected', async () => {
             const res = await exportWith([removed('k1')]);
             expect(res.skipped.deleted).toBe(1);
-            expect(res.skipped.infected + res.skipped.unscanned).toBe(0);
+            expect(res.skipped.infected).toBe(0);
         });
 
         it('counts an unreadable file rather than losing it', async () => {
@@ -348,7 +341,6 @@ describe('exportAuditPackToSharePoint', () => {
                 skippedTotal: expect.any(Number),
                 skipped: expect.objectContaining({
                     infected: expect.any(Number),
-                    unscanned: expect.any(Number),
                     deleted: expect.any(Number),
                     sizeCapped: expect.any(Number),
                     unreadable: expect.any(Number),

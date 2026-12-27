@@ -85,7 +85,6 @@ export const MACHINE_ONLY_PREFIXES: readonly string[] = [
     'src/app/api/stripe/',
     'src/app/api/webhooks/',
     'src/app/api/integrations/webhooks/',
-    'src/app/api/storage/av-webhook/',
     'src/app/api/staging/',
     'src/app/api/evals/',
     'src/app-layer/jobs/',

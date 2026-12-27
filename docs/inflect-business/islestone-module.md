@@ -4597,7 +4597,7 @@ comments as people read, download, preview and remove them; c, the browser):
   scans; and writes the object under `pm-files/` when clean, under `pm-held/`
   when malware was found or the scanner could not look inside. No answer is
   asked again after 1, 5, 30, 120 and 360 minutes, then held. A file is never
-  called clean without a scan, whatever `AV_SCAN_MODE` says.
+  called clean without a scan.
 - **Every byte has an end.** `pm-file-sweep` (each quarter of an hour, through
   Platform's dispatch) queues checks nobody took, ends uploads older than a day
   and deletes the objects of deleted files, which a trigger queued.

@@ -8,8 +8,8 @@
  *     (`assertCanEditEvidenceRequest`: a requester doing fieldwork, while the
  *     request is Draft, Open or Returned and its audit is not closed). Once it
  *     is Submitted or Accepted its templates stay as they are.
- *   - Every upload is checked as every upload is (type, size, the virus scan)
- *     and stored as a record of its own (`storeScannedUploadAlone`). A record
+ *   - Every upload is checked as every upload is (type, size)
+ *     and stored as a record of its own (`storeUploadAlone`). A record
  *     is shared only with the templates a copy-forward made from it
  *     (`copyTemplatesInTx`), so removing the last holder deletes the bytes.
  *   - A download is recorded nowhere but the file-egress ledger the route
@@ -36,7 +36,7 @@ import {
     assertCanEditEvidenceRequest,
     assertCanReadEvidenceRequests,
 } from '../policies/audit-evidence-request.policies';
-import { storeScannedUploadAlone } from '../services/scanned-upload';
+import { storeUploadAlone } from '../services/stored-upload';
 import { claimUnheldFiles, releaseClaimedFiles } from '../services/stored-file-release';
 import { runWithWrittenFile } from '../services/written-file';
 import { fileSafetyOf, type FileSafety } from '../services/file-safety';
@@ -65,7 +65,7 @@ export interface RequestTemplateView {
     fileName: string;
     /** Null once the file was deleted. */
     sizeBytes: number | null;
-    /** Whether its virus check lets it be opened; null once the file was deleted. */
+    /** Whether it may be opened; null once the file was deleted. */
     safety: FileSafety | null;
     addedBy: { id: string; name: string | null };
     createdAt: string;
@@ -238,7 +238,7 @@ export async function downloadRequestTemplate(ctx: RequestContext, requestId: st
 
 /**
  * Attach one file. The edit right and the room are asked before the bytes are
- * scanned and stored, and again in the transaction that records the template,
+ * stored, and again in the transaction that records the template,
  * so a request that moved during the upload refuses and the bytes are dropped.
  */
 export async function addRequestTemplate(
@@ -252,7 +252,7 @@ export async function addRequestTemplate(
         await readEditableRequest(db, ctx, requestId);
         await assertRoom(db, ctx, requestId);
     });
-    const stored = await storeScannedUploadAlone(ctx, file);
+    const stored = await storeUploadAlone(ctx, file);
     return runWithWrittenFile(ctx, stored.write, async (db) => {
         const row = await readEditableRequest(db, ctx, requestId);
         await assertRoom(db, ctx, requestId);

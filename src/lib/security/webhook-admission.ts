@@ -14,8 +14,8 @@ import { enforceRateLimit, isRateLimitBypassed } from '@/lib/security/rate-limit
 
 /**
  * 1 MiB. The deliveries acted on are GitHub `branch_protection_rule` events,
- * ServiceNow change records, Microsoft Graph change notifications, scan results
- * and Stripe events: tens of kilobytes at most. A sender's documented maximum
+ * ServiceNow change records, Microsoft Graph change notifications and Stripe
+ * events: tens of kilobytes at most. A sender's documented maximum
  * is not the cap. GitHub allows a payload of up to 25 MB, which only an event
  * nothing here acts on (a very large `push`) approaches, and the answer to one
  * is a 413 in the sender's own delivery log.

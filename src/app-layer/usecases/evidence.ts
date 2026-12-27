@@ -930,7 +930,6 @@ import {
 import type { StorageDomain } from '@/lib/storage';
 import { normaliseUploadType } from '@/lib/upload/upload-type';
 import { isDownloadAllowed, getBlockedReason } from '@/lib/storage/av-scan';
-import { scanUploadOrRefuse } from '../services/file-scan';
 import { runWithWrittenFile } from '../services/written-file';
 import { agentCampaignFilesWithheldFrom, assertMayReadAgentCampaignFile } from '../services/agent-campaign-evidence-access';
 import { SIGNED_DOWNLOAD_URL_TTL_SECONDS } from '@/lib/storage/signed-url-policy';
@@ -942,27 +941,22 @@ import { stockNotificationText, stockNotificationTitle } from '@/lib/notificatio
  * A hash that was ever quarantined stays poisoned — on EVERY path that accepts
  * user-supplied bytes.
  *
- * The inline scan reports what the engine knows at this instant. The whole
- * reason the AV webhook exists is that a verdict can arrive later — and a
- * verdict that arrives later has to survive the NEXT arrival of the same
- * bytes. Quarantine moves the row to `status: 'FAILED'`, so the condemned hash
- * used to fall straight out of a `status: 'STORED'` dedup lookup and the
- * identical bytes re-entered as a fresh PENDING row that nothing had scanned.
- * `findBySha256` now returns the quarantined row (the fix is there, not in the
- * quarantine, which stays atomic); this is where the arrival is refused.
+ * Uploads are not checked for viruses (owner decision, 2026-12-26), and the
+ * verdicts recorded while they were still hold. A quarantined row has
+ * `status: 'FAILED'`, so a `status: 'STORED'` dedup lookup would miss it and
+ * the identical bytes would be admitted as a new file. `findBySha256` returns
+ * the quarantined row; this is where the arrival is refused.
  *
  * ONE helper rather than a copy per path, for two reasons that are not tidiness:
  *   - the audit `action` and `disposition` are literal SIEM contract, and two
  *     copies drift — a rule written against the upload wording would then miss
  *     the same threat arriving through replace;
- *   - `replaceEvidenceFile` had no hash lookup AT ALL, so the "verdict arrives
- *     later" story #118 established for upload simply did not exist for the
- *     path that swaps bytes under an already-APPROVED evidence row.
+ *   - `replaceEvidenceFile` once had no hash lookup at all, and it swaps the
+ *     bytes under an evidence row that may already be APPROVED.
  *
  * The gate runs OUTSIDE the caller's write transaction on purpose. The refusal
  * is a security event, and an audit row written inside a transaction that then
- * throws rolls back with it — the same reason `scanUploadOrRefuse` audits
- * before it throws.
+ * throws rolls back with it.
  *
  * Returns normally when the hash is unknown or carries a non-INFECTED verdict;
  * throws `badRequest('FILE_INFECTED')` otherwise, after dropping the copy the
@@ -985,8 +979,8 @@ export async function refuseIfHashKnownInfected(
 
         const detail = `Refused ${arrival.via} of quarantined content: ${arrival.originalName}`;
         await logEvent(db, ctx, {
-            // Same action string the webhook and the inline refusal use, so
-            // one SIEM rule catches every disposition of the same threat.
+            // The action every quarantine row carries, so one SIEM rule
+            // catches every disposition of the same threat.
             action: 'FILE_QUARANTINED',
             entityType: 'FileRecord',
             entityId: row.id,
@@ -1009,7 +1003,7 @@ export async function refuseIfHashKnownInfected(
     // leaks one orphan for the GC sweep and must not change the refusal the
     // caller sees.
     try { await storage.delete(arrival.pathKey); } catch { /* best-effort orphan cleanup — see reason above */ }
-    throw badRequest('FILE_INFECTED', 'This file was rejected by the malware scanner.');
+    throw badRequest('FILE_INFECTED', 'This file was found to contain malware before, so it is not accepted.');
 }
 
 /**
@@ -1048,7 +1042,7 @@ export async function uploadEvidenceFile(
     // EP-3 — normalise the control association (many-to-many + legacy single).
     const requestedControlIds = normalizeControlIds(metadata.controlIds, metadata.controlId);
     // An upload with a control adds a link, which takes the control side's rule
-    // as well (#4326). Asked before the bytes are scanned or stored.
+    // as well (#4326). Asked before the bytes are stored.
     if (requestedControlIds.length > 0) {
         await assertMayChangeEvidenceControlLinks(ctx, UPLOAD_SURFACE);
     }
@@ -1081,15 +1075,6 @@ export async function uploadEvidenceFile(
     // Write through the storage abstraction (local or S3)
     const arrayBuffer = await file.arrayBuffer();
     const buffer = Buffer.from(arrayBuffer);
-
-    // Scan BEFORE the bytes reach storage. An infected upload is refused here,
-    // so it never enters the bucket and never enters the SHA-256 dedup index
-    // (where a later identical upload would reuse its FileRecord).
-    const scan = await scanUploadOrRefuse(ctx, buffer, {
-        originalName,
-        mimeType,
-        sizeBytes: buffer.length,
-    });
 
     const readable = Readable.from(buffer);
     const writeResult = await storage.write(pathKey, readable, { mimeType });
@@ -1164,31 +1149,6 @@ export async function uploadEvidenceFile(
             // user-visible failure to surface. The retention/GC sweep
             // reclaims orphans, so swallowing here is intentional.
             try { await storage.delete(pathKey); } catch { /* best-effort orphan cleanup — see reason above */ }
-
-            // #117 — the dedup arm used to discard the verdict along with the
-            // bytes. It should not: we just scanned these exact bytes, and the
-            // canonical row holds the same SHA-256, so a fresh CLEAN is a
-            // fresh CLEAN for it too. A row left PENDING (clamd was down at
-            // its original upload, or it predates inline scanning) otherwise
-            // stays PENDING forever and the download gate keeps blocking it.
-            //
-            // The write is CONDITIONAL — `updateMany` with `scanStatus:
-            // 'PENDING'` in the predicate — so a terminal verdict is never
-            // overwritten. An INFECTED row matches zero rows and is untouched
-            // (nothing here could clear a quarantine), and an already-CLEAN
-            // row keeps its original scan provenance rather than being
-            // restamped. No verdict (scanner down / disabled / oversize) means
-            // no write at all: PENDING is the honest record of "not scanned".
-            if (scan) {
-                await db.fileRecord.updateMany({
-                    where: { id: fileRecordId, tenantId: ctx.tenantId, scanStatus: 'PENDING' },
-                    data: {
-                        scanStatus: scan.scanStatus,
-                        scanDetails: scan.scanDetails ?? null,
-                        scannedAt: scan.scannedAt ?? new Date(),
-                    },
-                });
-            }
         } else {
             // Create new FileRecord with cloud storage metadata
             const fileRecord = await FileRepository.createPending(db, ctx, {
@@ -1201,7 +1161,7 @@ export async function uploadEvidenceFile(
                 bucket: env.S3_BUCKET || null,
                 domain,
             });
-            await FileRepository.markStored(db, ctx, fileRecord.id, scan);
+            await FileRepository.markStored(db, ctx, fileRecord.id);
             fileRecordId = fileRecord.id;
         }
 
@@ -1297,9 +1257,7 @@ export async function uploadEvidenceFile(
     await bumpEntityCacheVersion(ctx, 'evidence');
     if (requestedControlIds.length > 0) await bumpEntityCacheVersion(ctx, 'control');
     // Into the knowledge index, in the parser's nightly window (document
-    // parsing Phase 2.1). The job itself checks the scan verdict: a file the
-    // scanner has not passed is not indexable, and the verdict's own write
-    // path enqueues it again when it is.
+    // parsing Phase 2.1).
     await enqueueKnowledgeIndexForFiles(ctx, [result.fileRecord.id], 'parser-window');
     return result;
 }
@@ -1347,8 +1305,8 @@ interface FileVersionRecord {
  *
  * Prior versions download through the existing
  * `/evidence/files/[fileId]/download` route — it resolves any
- * tenant-scoped FileRecord and re-checks the tenant path guard and the AV
- * scan status, so historical versions get the same protections as the head.
+ * tenant-scoped FileRecord and re-checks the tenant path guard and the
+ * infected-file guard, so historical versions get the same protections as the head.
  */
 export async function getEvidenceFileVersions(ctx: RequestContext, evidenceId: string) {
     assertCanRead(ctx);
@@ -1442,32 +1400,12 @@ export async function replaceEvidenceFile(ctx: RequestContext, evidenceId: strin
     const arrayBuffer = await file.arrayBuffer();
     const buffer = Buffer.from(arrayBuffer);
 
-    // Scan BEFORE the bytes reach storage, exactly as `uploadEvidenceFile`
-    // does. This path accepted user-supplied bytes and called `markStored`
-    // with NO verdict, so the replacement FileRecord sat at the schema's
-    // PENDING forever — nothing ever scanned it, because the only scan in
-    // this file is on the create path.
-    //
-    // The consequence differed by mode rather than being uniformly fatal,
-    // which is why it stayed hidden: under `strict` the PENDING row is
-    // refused at download (a replaced file silently becomes undownloadable),
-    // and under `permissive` it is served — unscanned bytes behind an
-    // existing, already-approved evidence row.
-    const scan = await scanUploadOrRefuse(ctx, buffer, {
-        originalName,
-        mimeType,
-        sizeBytes: buffer.length,
-    });
-
     const readable = Readable.from(buffer);
     const writeResult = await storage.write(pathKey, readable, { mimeType });
 
-    // Same gate the upload path runs — a verdict that arrived after the last
-    // upload of these bytes has to hold here too. This path had NO hash lookup
-    // at all, so bytes the scanner had already condemned took the create
-    // branch unchallenged and landed under an existing evidence row, one that
-    // may already carry an APPROVED badge. A hash refused at one of two doors
-    // is not refused; #118 locked the upload door, this locks the other.
+    // The same gate the upload path runs: a hash refused at one of two doors
+    // is not refused, and this one lands under an existing evidence row that
+    // may already carry an APPROVED badge.
     await refuseIfHashKnownInfected(
         ctx,
         storage,
@@ -1481,8 +1419,8 @@ export async function replaceEvidenceFile(ctx: RequestContext, evidenceId: strin
         // SUBMITTED so it re-enters the review queue instead of silently carrying
         // an APPROVED badge over unreviewed bytes. As for an edited body, the
         // person replacing the file becomes a submitter of what is under review.
-        // Read here, not with `target`: an approval can land during the scan and
-        // the write to storage.
+        // Read here, not with `target`: an approval can land during the write
+        // to storage.
         const current = await db.evidence.findFirst({
             where: { id: evidenceId, tenantId: ctx.tenantId, deletedAt: null },
             select: { status: true },
@@ -1501,7 +1439,7 @@ export async function replaceEvidenceFile(ctx: RequestContext, evidenceId: strin
             bucket: env.S3_BUCKET || null,
             domain,
         });
-        await FileRepository.markStored(db, ctx, fileRecord.id, scan);
+        await FileRepository.markStored(db, ctx, fileRecord.id);
         if (target.fileRecordId) {
             await db.fileRecord.update({
                 where: { id: fileRecord.id },
@@ -1659,7 +1597,7 @@ export async function downloadEvidenceFile(
  * Every gate a file read passes, the record of it, and the read itself
  * (#6043: shared with the External auditor's download, which brings its own
  * `holderRule`). The gates, in order: a STORED file in the tenant, the tenant
- * key, the AV scan, the version chain walked to its head, an owning record
+ * key, not known infected, the version chain walked to its head, an owning record
  * that is neither orphaned, deleted nor archived — then the caller's rule,
  * then the rule of a file an agent recertification filed.
  * Only then is `EVIDENCE_DOWNLOADED` / `EVIDENCE_PREVIEWED` written and the
@@ -1681,11 +1619,9 @@ export async function serveEvidenceFileInTx(
         // Tenant isolation guard
         assertTenantKey(fileRecord.pathKey, ctx.tenantId);
 
-        // ─── AV Scan Guard (single shared predicate — R5-P1 #3) ───
-        // Was an inline reimplementation of isDownloadAllowed with a
-        // `|| 'permissive'` fallback; two copies of one security check drift.
+        // ─── Infected-file guard (single shared predicate — R5-P1 #3) ───
         if (!isDownloadAllowed(fileRecord.scanStatus)) {
-            throw forbidden(getBlockedReason(fileRecord.scanStatus));
+            throw forbidden(getBlockedReason());
         }
 
         // ─── Owning-evidence gates (deleted / archived), version-aware ───

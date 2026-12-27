@@ -1,14 +1,12 @@
 /**
  * The largest file one upload request carries, held to one number by every
- * party that decides it: the framework's body limit, the pages, the routes and
- * the virus scan.
+ * party that decides it: the framework's body limit, the pages and the routes.
  *
  * The framework's limit was unset, so it was 10 MB: a longer body was cut
  * short without an error, and every file between 10 MB and the 25 MB the
  * evidence page promises failed to upload. The browser proof is in
  * `tests/e2e/large-uploads.spec.ts`; this holds the numbers together.
  */
-import { AV_SCAN_MAX_BYTES } from '@/app-layer/services/file-scan';
 import { uploadLimits } from '@/app-layer/services/file-safety';
 import { readUploadForm } from '@/lib/http/read-upload-form';
 import {
@@ -32,10 +30,6 @@ describe('one number for an upload', () => {
         expect(config.experimental.proxyClientMaxBodySize).toBe(PROXY_BODY_BYTES);
         expect(PROXY_BODY_BYTES).toBeGreaterThan(MAX_UPLOAD_REQUEST_BYTES);
         expect(MAX_UPLOAD_REQUEST_BYTES).toBeGreaterThan(MAX_UPLOAD_FILE_BYTES);
-    });
-
-    it('no file is accepted that the virus scan would skip', () => {
-        expect(MAX_UPLOAD_FILE_BYTES).toBeLessThanOrEqual(AV_SCAN_MAX_BYTES);
     });
 
     it('a client is told the size that works, not the deployment’s higher ceiling', () => {

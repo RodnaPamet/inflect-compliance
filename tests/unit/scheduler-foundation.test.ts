@@ -491,8 +491,8 @@ describe('Scheduler', () => {
         // worker heartbeat), which silently made the premise false and this test
         // fail for a reason that had nothing to do with the scheduler. So the
         // premise is now ASSERTED rather than assumed — if someone schedules
-        // `av-rescan` too, this fails with a sentence explaining what to do.
-        const SENTINEL = 'av-rescan';
+        // `key-rotation` too, this fails with a sentence explaining what to do.
+        const SENTINEL = 'key-rotation';
         const { SCHEDULED_JOBS } = await import('../../src/app-layer/jobs/schedules');
         expect({
             sentinel: SENTINEL,

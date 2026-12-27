@@ -31,6 +31,7 @@
  * get fresh ADMIN rows.
  */
 
+import { TENANT_TX_OPTIONS } from '@/lib/db/concurrency-limits';
 import { isOrgAdminTier } from '@/lib/org-roles';
 import { financialYearEndOf } from '@/lib/financial-year-end';
 import { financialYearEndColumnsForNewWorkspace } from './financial-year-end';
@@ -190,7 +191,7 @@ export async function createTenantUnderOrg(
 
             await applyNewWorkspaceModulesInTx(tx, { tenantId: tenant.id, plan: modulePlan });
             plan = modulePlan;
-        });
+        }, TENANT_TX_OPTIONS);
     } catch (err) {
         // Translate the Prisma unique-violation on Tenant.slug into a
         // friendlier 409. Other Prisma errors bubble as-is for the API
