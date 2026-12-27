@@ -26056,7 +26056,7 @@
       "SUMMARY_NOT_FAILED": "The summaries are ready, or are still being made.",
       "TABULAR_TOO_MANY_ROWS_XLSX": "This Excel file has more than {limit} rows, which is the limit for Excel. Reopen the request and ask the client for it as CSV, which may have {csvRows}.",
       "WORKSPACE_FULL": "This workspace already holds {held} rows of client data. With the {rows} of this file it would be over its limit of {limit}. Delete client data nobody needs, or have the rows of completed audits removed, and try again.",
-      "NO_DISK_ROOM": "There is not enough free space on our server for this file, so nothing was imported. We have been told. Try again tomorrow; if it happens again, tell support.",
+      "NO_DISK_ROOM": "There is not enough free space on our server for this file, so nothing was imported. Tell support, and try again once they have made room.",
       "DATASET_NOT_RUNNING": "This import had already ended, so there was nothing to stop."
     },
     "problemElsewhere": "This did not work. Try again.",

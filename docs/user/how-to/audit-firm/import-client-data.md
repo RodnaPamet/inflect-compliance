@@ -84,7 +84,7 @@ If you open the audit again and need the rows, and the file is still there, dele
 | {{ui:auditDatasets.detail.sameWithoutRows}} | The rows were removed after the audit was completed, and it was opened again since | Follow the link, delete that data, and import the file again |
 | {{ui:auditDatasets.detail.summaryFailedTitle}} | The rows are imported, but adding them up failed every time | {{ui:roles.audit.OWNER}} or {{ui:roles.audit.ADMIN}} clicks **{{ui:auditDatasets.detail.summaryAgain}}**. If it fails again, tell support |
 | "This workspace already holds … rows of client data" | A workspace holds at most 10,000,000 rows, over all its audits | {{ui:roles.audit.OWNER}} or {{ui:roles.audit.ADMIN}} deletes data nobody needs, or [removes the rows of completed audits](#remove-the-rows-of-a-completed-audit) |
-| {{ui:auditDatasets.problem.NO_DISK_ROOM}} | It has nothing to do with your file | Try again tomorrow. If it happens again, tell support |
+| {{ui:auditDatasets.problem.NO_DISK_ROOM}} | It has nothing to do with your file | Tell support. Your file stays on its request, so you can start the import again later |
 | {{ui:auditDatasets.problem.TABULAR_XLS_NOT_SUPPORTED}} | The file is in the older Excel format | Reopen the request and ask for it as .xlsx |
 | {{ui:auditDatasets.problem.TABULAR_PASSWORD_PROTECTED}} | The file opens only with a password | Reopen the request and ask the client for a copy without one |
 | {{ui:auditDatasets.refusals.codes.NUMBER_AMBIGUOUS}} | A number such as 1,234 can be one thousand or a little over one | Say what such a number is in that column and try again |
