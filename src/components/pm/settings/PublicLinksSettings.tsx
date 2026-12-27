@@ -46,7 +46,7 @@ export function PublicLinksSettings({ open, back }: { /** Whether this deploymen
         if (!data) return;
         setBusy(true);
         try {
-            const saved = await pmSend<PublicLinkSettingsData>('PUT', apiUrl(PATH), { linksOn }, { ifMatch: data.version });
+            const saved = await pmSend<PublicLinkSettingsData>('PUT', apiUrl(PATH), { linksOn }, data.version > 0 ? { ifMatch: data.version } : {});
             await mutate(apiUrl(PATH), saved, { revalidate: false });
             toast.success(linksOn ? tLinks('turnedOn') : tLinks('turnedOff'));
         } catch (err) {

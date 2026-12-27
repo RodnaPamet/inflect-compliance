@@ -60,6 +60,7 @@ const ABOUT_NO_PROJECT: Readonly<Record<string, string>> = {
     'usecases/pm/billable-rate.ts#setMemberRate: 1': "a person's own rate",
     'usecases/pm/chat-identity.ts#completeSlackLink: 1': 'the caller themselves',
     'usecases/pm/comment-mail.ts#textOf: 1': 'names that stand in a text already',
+    'usecases/pm/firms.ts#peopleSeen: 1': 'the people of the workspace on the Firms page, which names no project; a guest is told only to whoever sees a project of theirs (8.4h)',
     'usecases/pm/goal-shared.ts#assertLeadMember: 1': "a goal or an initiative, which are the workspace's",
     'usecases/pm/project-access.ts#assertMayBeIn: 1': 'whom a private project takes in: they do not see it yet (8.4d)',
     'usecases/pm/project-access.ts#peopleOfImportedProject: 1': 'whom a new private project takes in, of those who were in the earlier one (8.4d)',
@@ -76,6 +77,7 @@ const ABOUT_NO_PROJECT: Readonly<Record<string, string>> = {
 const SEES_EVERY_PROJECT: Readonly<Record<string, string>> = {
     'policies/pm/project-visibility.ts#<top level>: 1': 'the one place that answers it',
     'policies/pm/project-visibility.ts#projectVisibilityWhere: 1': 'the part of a fragment that leaves out deleted projects; the ids stand beside it',
+    'usecases/pm/bells.ts#writeWorkItemBells: 1': "the name of the rule that handed an item over, told to the item's own people as it does",
     'usecases/pm/checklist-record.ts#ringSignOffsAfterEvidence: 1': "the job that checked a file asks a section's signer",
     'usecases/pm/checklist-record-email.ts#finishChecklistRecordEmail: 1': 'the outbox, which asks again whether the reader may read the record',
     'usecases/pm/checklist-record-pdf-file.ts#readForPdf: 1': "the job that draws a record's PDF",
@@ -103,6 +105,7 @@ const READS_WHO_IS_IN: Readonly<Record<string, string>> = {
     'repositories/pm/ProjectAccessRepository.ts#accessOf': 'the one place that reads it',
     'repositories/pm/ProjectAccessRepository.ts#countPlaces': 'in how many projects each guest is, for the limit and the lists of people (8.4g)',
     'repositories/pm/ProjectAccessRepository.ts#countPrivateHeld': 'how many private projects there are, for the limit (8.4d)',
+    'repositories/pm/ProjectAccessRepository.ts#guestsAmong': 'the guests of the projects a reader sees, for the list of firms (8.4h)',
     'repositories/pm/ProjectAccessRepository.ts#guestsIn': 'which projects name a guest, and at what level: the other half of the one place (8.4f)',
     'repositories/pm/ProjectAccessRepository.ts#guestsOf': "a project's guests, for its page and for an act (8.4g)",
     'repositories/pm/ProjectAccessRepository.ts#hold': 'the row an act on who sees it holds (8.4d)',

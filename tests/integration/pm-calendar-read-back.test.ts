@@ -304,6 +304,20 @@ describeFn("the PM module's calendar read-back, end to end against a fake provid
             expect(last.linkUrl).toBe(`/t/${T}/pm/projects/RB/milestones/${ids.milestone}`);
         });
 
+        it('a milestone of a project that was closed to the member meanwhile leaves the calendar, and no bell says what it is called now (8.4b)', async () => {
+            const closed = (await createProject(ctxOf('OWNER'), { teamId: (await prisma.project.findUniqueOrThrow({ where: { id: ids.project! } })).teamId!, name: 'Tender', keyPrefix: 'RBT' })).id;
+            const its = (await createMilestone(ctxOf('OWNER'), closed, { name: 'Handover', dueDate: day(16) })).id;
+            await createWorkItem(ctxOf('OWNER'), { projectId: closed, typeId: ids.type!, title: 'Crane', assigneeId: users.MEG } as never);
+            await run(ids.meg!);
+            const [event, before] = [eventOf(ids.meg!, its, 'MILESTONE'), (await bells('MEG')).length];
+            await prisma.project.update({ where: { id: closed }, data: { isPrivate: true } });
+            await prisma.milestone.update({ where: { id: its }, data: { name: 'Outbid them' } });
+            moveTo(ids.meg!, its, day(18), 'MILESTONE');
+            await run(ids.meg!);
+            expect((await bells('MEG')).slice(before).map((b) => b.message)).toEqual([]);
+            expect(fake.events.get(event.id)?.cancelled).toBe(true);
+        });
+
         it('another edit (a title) is not read: the item is untouched and nobody is notified', async () => {
             const before = (await bells('MEG')).length;
             fake.personRetitle(eventOf(ids.meg!, ids.retitled!).id, 'Renamed in my phone');

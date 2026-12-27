@@ -29,6 +29,7 @@ import {
 import { RESOLVERS, resolveRoute, type ResolveContext } from '../../scripts/mobile-audit/resolve';
 import { paramsOf, audienceOf, type AppRoute } from '../../scripts/mobile-audit/routes';
 import { LIBRARY_V1_PROCEDURE_IDS } from '@/lib/agentic/audit-procedure-library';
+import { DraftStatusReportSchema, StatusReportDefinitionInputSchema } from '@/app-layer/schemas/pm/status-report.schemas';
 
 /** Routes the seed alone cannot fill, which the setup must. */
 const SETUP_ROUTES = [
@@ -56,6 +57,7 @@ const SETUP_ROUTES = [
     '/pm-forms/[publicId]',
     '/pm-share/[token]',
     '/t/[tenantSlug]/pm/checklists/records/[recordId]',
+    '/t/[tenantSlug]/pm/projects/[projectKey]/status/reports/[reportId]',
     '/t/[tenantSlug]/admin/pm/webhooks/[webhookId]',
     '/t/[tenantSlug]/admin/pm/import/[importId]',
 ];
@@ -137,7 +139,7 @@ const EVERYTHING = {
     tenantMembership: { id: 'm1' },
     // The seed's PM workspace, and what the setup makes there.
     project: { id: 'pp1', keyPrefix: 'SITE' }, intakeForm: { id: 'pf1', publicId: 'pub-1' }, intakeRequest: { id: 'pr1' },
-    checklist: { id: 'pc1' }, checklistRecord: { id: 'pcr1' }, webhook: { id: 'ph1' }, workImport: { id: 'pi1' },
+    checklist: { id: 'pc1' }, checklistRecord: { id: 'pcr1' }, webhook: { id: 'ph1' }, workImport: { id: 'pi1' }, statusReport: { id: 'ps1' },
 };
 
 describe('fixture setup', () => {
@@ -405,7 +407,7 @@ describe('the PM module', () => {
         const nobody = fakeApi([], []);
         const out = await setUpAuditFixtures(nobody, nobody, ctx(SEEDED), fixtures.filter((f) => f.what !== 'PM intake request'), sessions);
         expect(out.failed).toEqual(new Map());
-        expect(out.created).toEqual(['PM intake form', 'PM public intake form', 'PM checklist record', 'PM webhook', 'PM import']);
+        expect(out.created).toEqual(['PM intake form', 'PM public intake form', 'PM checklist record', 'PM webhook', 'PM import', 'PM status report']);
         expect(signedIn).toEqual(['pm-owner@acme.com']);
         expect(calls).toEqual([
             'PUT /api/t/acme-projects/pm/projects/pp1/intake',
@@ -415,6 +417,8 @@ describe('the PM module', () => {
             'POST /api/t/acme-projects/pm/checklist-records',
             'POST /api/t/acme-projects/pm/webhooks',
             'POST /api/t/acme-projects/pm/imports/csv?name=site-ideas.csv',
+            'POST /api/t/acme-projects/pm/projects/pp1/status-report-definitions',
+            'POST /api/t/acme-projects/pm/projects/pp1/status-reports',
         ]);
         const body = (end: string) => bodies.find(([k]) => k.endsWith(end))![1];
         // A member sends a request through a form for members only; a public one has its own page.
@@ -424,6 +428,11 @@ describe('the PM module', () => {
         ]);
         // Nothing is ever sent from an audit.
         expect(body('/webhooks')).toMatchObject({ status: 'DISABLED', url: expect.stringContaining('.example.invalid/') });
+        // The bodies are what the routes take, and the period is a week that has ended.
+        expect(StatusReportDefinitionInputSchema.safeParse(body('/status-report-definitions')).success).toBe(true);
+        const draft = DraftStatusReportSchema.parse(body('/status-reports'));
+        expect(draft.definitionId).toBe('new');
+        expect(Date.parse(draft.to) - Date.parse(draft.from)).toBe(6 * 86_400_000);
         expect(body('site-ideas.csv')).toMatch(/^What to do,What we want to show,Where it stands,Needed by\n/);
     });
 
@@ -588,6 +597,7 @@ describe('resolving the routes the setup serves', () => {
         expect(url('/invite/[token]')).toBe('/invite/ti');
         expect(url('/invite/org/[token]')).toBe('/invite/org/oi');
         expect(url('/pm-share/[token]')).toBe('/pm-share/pl');
+        expect(url('/t/[tenantSlug]/pm/projects/[projectKey]/status/reports/[reportId]')).toBe('/t/acme-projects/pm/projects/SITE/status/reports/ps1');
         // The respondent's page takes its token from `?t=`, encoded.
         expect(url('/vendor-assessment/[assessmentId]')).toBe('/vendor-assessment/va-1?t=tok%2F%2B%3D');
         // The review page shows the same assessment the link was minted for.

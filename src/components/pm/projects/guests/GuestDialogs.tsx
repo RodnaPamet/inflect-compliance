@@ -11,6 +11,7 @@ import { useId, useRef, useState } from 'react';
 import { accessRefusal } from '@/components/pm/projects/access/access-data';
 import { SettingsFormModal } from '@/components/pm/settings/SettingsFormModal';
 import { Button } from '@/components/ui/button';
+import { Combobox, type ComboboxOption } from '@/components/ui/combobox';
 import { CopyButton } from '@/components/ui/copy-button';
 import { FormField } from '@/components/ui/form-field';
 import { useToast } from '@/components/ui/hooks';
@@ -18,6 +19,7 @@ import { Input } from '@/components/ui/input';
 import { Modal } from '@/components/ui/modal';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import type { PmGuestLevel } from '@/lib/modules/pm/contract/guest-routes';
+import { FIRM_NAME_MAX, type FirmChoice } from '@/lib/pm/firms/firm';
 
 import { useProjectGuestWrites } from './guest-data';
 
@@ -54,14 +56,52 @@ function LevelChoice({ levels, value, onChange }: { levels: readonly PmGuestLeve
     );
 }
 
+/** Which firm they are from: one of the workspace's, or a new one by its name. */
+function FirmChoiceField({ firms, value, onChange, onCreate }: { firms: readonly FirmChoice[]; value: string | null; onChange: (firmId: string | null) => void; onCreate: (name: string) => Promise<string> }) {
+    const t = useTranslations('modules.pm.guests');
+    const toast = useToast();
+    /** Those made here: the list the page read does not hold them yet. */
+    const [made, setMade] = useState<FirmChoice[]>([]);
+    const nobody: ComboboxOption = { value: '', label: t('invite.firmNone') };
+    const options: ComboboxOption[] = [nobody, ...[...firms.filter((f) => !f.retired), ...made].map((f) => ({ value: f.id, label: f.name }))];
+    const chosen = options.find((o) => o.value === (value ?? '')) ?? nobody;
+    return (
+        <FormField label={t('invite.firm')} description={t('invite.firmHint')}>
+            <Combobox
+                selected={chosen}
+                setSelected={(o) => onChange(o?.value || null)}
+                options={options}
+                createLabel={(name) => t('invite.firmCreate', { name })}
+                onCreate={async (typed) => {
+                    const name = typed.trim().slice(0, FIRM_NAME_MAX);
+                    if (!name) return false;
+                    try {
+                        const id = await onCreate(name);
+                        setMade((before) => [...before, { id, name }]);
+                        onChange(id);
+                        return true;
+                    } catch (err) {
+                        toast.error(accessRefusal(err, t('invite.firmFailed')));
+                        return false;
+                    }
+                }}
+                buttonProps={{ 'aria-label': `${t('invite.firm')}: ${chosen.label}` }}
+                caret
+                matchTriggerWidth
+            />
+        </FormField>
+    );
+}
+
 /** Invite somebody by their address, at a level. The least is chosen to begin with. */
-export function InviteGuestDialog({ project, levels, onClose }: DialogProps & { levels: readonly PmGuestLevel[] }) {
+export function InviteGuestDialog({ project, levels, firms, onClose }: DialogProps & { levels: readonly PmGuestLevel[]; firms: readonly FirmChoice[] }) {
     const t = useTranslations('modules.pm.guests');
     const toast = useToast();
     const writes = useProjectGuestWrites(project.id);
     const emailId = useId();
     const [email, setEmail] = useState('');
     const [level, setLevel] = useState<PmGuestLevel>(levels[0]!);
+    const [firmId, setFirmId] = useState<string | null>(null);
     const [byHand, setByHand] = useState<{ link: string; email: string } | null>(null);
     /** The form closes itself once it was accepted; with a link to send by hand, that follows instead. */
     const linkFollows = useRef(false);
@@ -69,9 +109,9 @@ export function InviteGuestDialog({ project, levels, onClose }: DialogProps & { 
 
     const submit = async (): Promise<string | null> => {
         const to = email.trim();
-        if (!to) return t('invite.emailRequired');
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) return t('invite.emailRequired');
         try {
-            const done = await writes.invite(to, level);
+            const done = await writes.invite(to, level, firmId);
             if (done.did === 'INVITED' && done.link) {
                 linkFollows.current = true;
                 setByHand({ link: done.link, email: to });
@@ -94,6 +134,7 @@ export function InviteGuestDialog({ project, levels, onClose }: DialogProps & { 
             <FormField label={t('invite.email')} description={t('invite.emailHint')}>
                 <Input id={emailId} type="email" autoComplete="off" maxLength={254} value={email} onChange={(e) => setEmail(e.target.value)} />
             </FormField>
+            <FirmChoiceField firms={firms} value={firmId} onChange={setFirmId} onCreate={writes.createFirm} />
             <LevelChoice levels={levels} value={level} onChange={setLevel} />
         </SettingsFormModal>
     );

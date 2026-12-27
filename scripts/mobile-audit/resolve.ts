@@ -205,7 +205,7 @@ export const RESOLVERS: Readonly<Record<string, Resolver>> = {
     [`${T}/pm/projects/[projectKey]/status/reports/[reportId]`]: async (c): Promise<ResolverResult> => {
         const project = await pmProjectRow(c);
         const report = project && (await c.db.statusReport.findFirst({ where: { tenantId: c.pmTenantId ?? '', projectId: project.id }, orderBy: OLDEST, select: { id: true } }));
-        return project && report ? { projectKey: project.keyPrefix, reportId: report.id } : { uncaptured: 'the database holds no PM status report' };
+        return project && report ? { projectKey: project.keyPrefix, reportId: report.id } : { uncaptured: 'the database holds no PM status report', fixture: 'PM status report' };
     },
     [`${T}/pm/projects/[projectKey]/milestones`]: pmProject,
     [`${T}/pm/projects/[projectKey]/milestones/[milestoneId]`]: async (c): Promise<ResolverResult> => {

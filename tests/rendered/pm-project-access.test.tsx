@@ -30,7 +30,7 @@ import { HELD_AS, STOPS, TAKEN_OFF, type ProjectAccessData, type ProjectAccessEn
 import { TenantProvider } from '@/lib/tenant-context-provider';
 
 const ROOF = { id: 'p-1', name: 'Roof', keyPrefix: 'ROOF' };
-const person = (userId: string, name: string | null, more: Partial<ProjectPersonData> = {}): ProjectPersonData => ({ userId, name, email: `${userId}@example.com`, image: null, isIn: true, isOwner: false, isAway: false, ...more });
+const person = (userId: string, name: string | null, more: Partial<ProjectPersonData> = {}): ProjectPersonData => ({ userId, name, email: `${userId}@example.com`, image: null, isIn: true, isOwner: false, isAway: false, firm: null, ...more });
 const access = (more: Partial<ProjectAccessData> = {}): ProjectAccessData => ({
     projectId: 'p-1',
     isPrivate: true,
@@ -129,7 +129,9 @@ describe('the page of a project\'s people', () => {
             expect.stringMatching(/u-gone@example\.comDeactivatedWill see the project again once reactivated\./),
             expect.stringMatching(/OlgaOwner.*Not in the project\. Sees it because an Owner sees every private project\./),
         ]);
-        expect(screen.getAllByRole('button').map((b) => b.getAttribute('aria-label') ?? b.textContent)).toEqual(['Open to everybody', 'Add people', 'Leave the project', 'Take Boris out of the project', 'Take u-gone@example.com out of the project']);
+        expect(screen.getAllByRole('button').map((b) => b.getAttribute('aria-label') ?? b.textContent)).toEqual(['Open to everybody', 'Add people', 'Leave the project', 'Take out Boris', 'Take out u-gone@example.com']);
+        // Whoever speaks to the page says what is written on the button (WCAG 2.5.3).
+        for (const b of screen.getAllByRole('button', { name: /^Take/ })) expect(b).toHaveAccessibleName(expect.stringContaining(b.textContent!));
         expect(await axe(container)).toHaveNoViolations();
     });
 
@@ -270,7 +272,7 @@ describe('the other acts', () => {
             'DELETE /pm/projects/p-1/people/u-ana': ok({ ends: NOTHING, access: null }),
         });
         page(access());
-        await press('Take Boris out of the project');
+        await press('Take out Boris');
         expect(screen.getByRole('dialog', { name: 'Take Boris out of Roof?' })).toBeInTheDocument();
         const ends = await screen.findByTestId('pm-access-ends');
         expect(within(ends).getAllByRole('listitem').map((l) => l.textContent)).toEqual(['Open work items assigned to them: 2', 'Their repeating work items go on hold: 1']);
@@ -328,6 +330,8 @@ describe('the mark and the questions', () => {
         show(<ProjectsSettings affordances={{ manageWorkConfig: true, createProject: true, editProject: true, archiveProject: true, manageCustomFields: true }} templates={{ manageItemTemplates: true, useProjectTemplates: true, manageProjectTemplates: true }} />);
         await screen.findByRole('link', { name: /Roof/ });
         expect(screen.getByTestId('pm-private-mark')).toBeInTheDocument();
+        // Named by what is written on it, then by the project (WCAG 2.5.3).
+        expect(screen.getByText('Who can see this').closest('button')).toHaveAccessibleName('Who can see this: Roof');
         await userEvent.click(screen.getByRole('button', { name: /save.*template/i }));
         const dialog = within(await screen.findByRole('dialog'));
         const save = dialog.getAllByRole('button').at(-1)!;

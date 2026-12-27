@@ -40,8 +40,11 @@ import { approveTimesheet, getTimesheet } from '@/app-layer/usecases/pm/timeshee
 import { getWebhookDelivery, listWebhookDeliveries, listWebhooks, sendDeliveryAgain } from '@/app-layer/usecases/pm/webhook';
 import { queueWebhookDeliveriesForEvent, type WebhookSourceEvent } from '@/app-layer/usecases/pm/webhook-delivery';
 import { deliveriesOutside } from '@/app-layer/usecases/pm/webhook-sight';
-import { createWorkItem } from '@/app-layer/usecases/pm/work-item';
+import { createWorkItem, updateWorkItem } from '@/app-layer/usecases/pm/work-item';
+import { getWorkItemActivity } from '@/app-layer/usecases/pm/work-item-collab';
+import { createWorkflowState, deleteWorkflowState } from '@/app-layer/usecases/pm/workflow-state';
 import { moveWorkItemToProject } from '@/app-layer/usecases/pm/work-item-moves';
+import { setWorkItemReviewSteps } from '@/app-layer/usecases/pm/work-item-review';
 import { purgeWorkspaceWorkItems, WORK_ITEM_PURGE_DAYS } from '@/app-layer/usecases/pm/work-item-purge';
 import { listWorkImports } from '@/app-layer/usecases/pm/work-import';
 import { getWorkload, getWorkloadCell } from '@/app-layer/usecases/pm/workload';
@@ -285,6 +288,15 @@ describeFn('a private project, and who is not in it', () => {
             expect(await from('admin')).toBe(w.marked.projectId);
             await takeOut(w.marked.projectId!, w.users.admin);
         });
+
+        it('an item that came out of it says that a rule was at work on it, and not what the project calls the rule', async () => {
+            const [id, its] = [await item('marked'), await rule({ projectId: w.marked.projectId, name: 'Tender deadline' })];
+            await updateWorkItem({ ...w.as('owner'), pmVia: { via: 'automation', ruleId: its.id, executionId: 'execution' } } as never, id, { title: 'Girder' } as never, 1);
+            await moveWorkItemToProject(w.as('owner'), id, { projectId: w.open.projectId!, confirmWhoSees: true });
+            const behind = async (who: 'admin' | 'insider') => (await getWorkItemActivity(w.as(who), id)).items.flatMap((e) => ('automation' in e && e.automation ? [[e.automation.name, e.automation.linkable]] : []));
+            expect((await behind('insider')).map(([name]) => name)).toEqual(['Tender deadline']);
+            expect(await behind('admin')).toEqual([[null, false]]);
+        });
     });
 
     describe('what was said while it was open', () => {
@@ -417,6 +429,28 @@ describeFn('a private project, and who is not in it', () => {
             expect(await finishBellsOfProject(system, w.marked.projectId!, [member])).toBe(0);
             expect(await prisma.notification.count({ where: { tenantId: w.tenantId, userId: insider, archivedAt: { not: null } } })).toBe(0);
         });
+    });
+
+    it('a state is not deleted under a review it holds there, and says so without the item\'s key or its id', async () => {
+        const [owner, admin] = [w.as('owner'), w.as('admin')];
+        const type = await prisma.workItemType.create({ data: { tenantId: w.tenantId, name: 'Reviewed', reviewRequiredForDone: true, sortKey: 'zz' } as never });
+        const [from, done] = [await createWorkflowState(owner, w.teamId, { name: 'Checking', category: 'STARTED' }), await prisma.workflowState.findFirstOrThrow({ where: { teamId: w.teamId, category: 'DONE', archivedAt: null } })];
+        const hold = async (of: 'open' | 'marked') => {
+            const id = await item(of, { typeId: type.id, stateId: from.id });
+            await setWorkItemReviewSteps(owner, id, { steps: [{ name: 'Site manager', mode: 'ALL', dueInWorkingDays: 2, memberIds: [w.users.insider], recipientListIds: [] }] });
+            return prisma.workItem.findUniqueOrThrow({ where: { id }, include: { project: { select: { keyPrefix: true } } } });
+        };
+        const [seen, unseen] = [await hold('open'), await hold('marked')];
+        const said = async (who: RequestContext) => {
+            const refused = await deleteWorkflowState(who, w.teamId, from.id, { moveToStateId: done.id }).then(() => null, (e: { message: string; details: unknown }) => e);
+            const text = JSON.stringify([refused!.message, refused!.details]);
+            return { seen: text.includes(`${seen.project.keyPrefix}-${seen.number}`), unseen: text.includes(unseen.project.keyPrefix) || text.includes(unseen.id), reason: text.includes('REVIEW_INCOMPLETE') };
+        };
+        expect(await said(owner)).toEqual({ seen: true, unseen: true, reason: true });
+        expect(await said(admin)).toEqual({ seen: true, unseen: false, reason: true });
+        // With only what they may not see there, it is refused all the same.
+        await prisma.workItem.update({ where: { id: seen.id }, data: { stateId: done.id, stateCategory: 'DONE' } });
+        expect(await said(admin)).toEqual({ seen: false, unseen: false, reason: true });
     });
 
     it('an Admin who is in it has its webhooks and imports again', async () => {

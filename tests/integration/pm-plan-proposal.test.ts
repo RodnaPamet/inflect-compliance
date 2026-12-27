@@ -50,9 +50,9 @@ import { approveAgentProposal, createAgentProposal, getAgentProposal, listAgentP
 import { createCustomField } from '@/app-layer/usecases/pm/custom-field';
 import { setProjectTypeField, setTypeField } from '@/app-layer/usecases/pm/field-set';
 import { createLabel, deleteLabel } from '@/app-layer/usecases/pm/label';
-import { createMilestone, deleteMilestone, listMilestones } from '@/app-layer/usecases/pm/milestone';
+import { createMilestone, deleteMilestone, listMilestones, updateMilestone } from '@/app-layer/usecases/pm/milestone';
 import { makeProposedPlan, PM_PLAN_DATES_PASSED, PM_PLAN_INVALID, PM_PLAN_OUTDATED } from '@/app-layer/usecases/pm/plan-proposal';
-import { createProject, setProjectArchived } from '@/app-layer/usecases/pm/project';
+import { createProject, setProjectArchived, updateProject } from '@/app-layer/usecases/pm/project';
 import { decideSuggestion, getSuggestions } from '@/app-layer/usecases/pm/suggestions';
 import { createTeam, updateTeam } from '@/app-layer/usecases/pm/team';
 import { createWorkItem, getWorkItem } from '@/app-layer/usecases/pm/work-item';
@@ -386,6 +386,30 @@ describeFn('a plan of a project as one proposal', () => {
             await deleteMilestone(olive(), projectId, milestone.id);
             await expect(approveAgentProposal(adam(), id)).rejects.toMatchObject({ ...refusedAs(PM_PLAN_OUTDATED), message: expect.stringContaining('no longer has the milestone Launch') });
             await expectWaiting(id, projectId);
+        });
+
+        it('a due date moved before the plan ends refuses it, unless the plan was shown to miss that day', async () => {
+            const projectId = await newProject('Sooner');
+            const beta = await createMilestone(olive(), projectId, { name: 'Beta', dueDate: '2027-03-05' });
+            await updateProject(olive(), projectId, { dueDate: '2027-03-09' });
+            const id = await propose(launch(projectId));
+            // Everything ends in time, so the card says nothing against it.
+            expect((await stored(id)).warnings).toEqual([]);
+            const there = { ...NOTHING, milestones: 1 };
+
+            await updateProject(olive(), projectId, { dueDate: '2027-03-08' });
+            await expect(approveAgentProposal(adam(), id)).rejects.toMatchObject({ ...refusedAs(PM_PLAN_OUTDATED), message: expect.stringContaining('project is now due on 2027-03-08') });
+            await expectWaiting(id, projectId, there);
+            await updateProject(olive(), projectId, { dueDate: '2027-03-31' });
+
+            await updateMilestone(olive(), projectId, beta.id, { dueDate: '2027-03-04' });
+            await expect(approveAgentProposal(adam(), id)).rejects.toMatchObject({ ...refusedAs(PM_PLAN_OUTDATED), message: expect.stringContaining('milestone Beta is now due on 2027-03-04') });
+            await expectWaiting(id, projectId, there);
+
+            // One proposed now says it on its card, and whoever reads that may approve it.
+            const told = await propose(launch(projectId));
+            expect((await stored(told)).warnings).toEqual([{ code: 'AFTER_MILESTONE_DUE', date: '2027-03-04', items: [3], milestone: 0 }]);
+            expect((await approveAgentProposal(adam(), told)).createdEntityId).toBe(projectId);
         });
 
         it('its first item’s last day is the last day to approve it', async () => {

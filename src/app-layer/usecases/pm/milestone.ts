@@ -31,7 +31,7 @@ import { dayKey, fromDayKey } from '@/app-layer/domain/pm/cycle';
 import { keyBetween } from '@/app-layer/domain/pm/fractional-index';
 import { isLate, progressByKey } from '@/app-layer/domain/pm/progress';
 import { assertCanManageMilestones, assertCanReadMilestones, mayReadMilestones } from '@/app-layer/policies/pm/milestone';
-import { visibleProjects, type ProjectVisibility } from '@/app-layer/policies/pm/project-visibility';
+import { seesProject, visibleProjects, type ProjectVisibility } from '@/app-layer/policies/pm/project-visibility';
 import { assertCanEditWorkItems } from '@/app-layer/policies/pm/work-item';
 import { MilestoneRepository, type MilestoneRow } from '@/app-layer/repositories/pm/MilestoneRepository';
 import { ProjectRepository } from '@/app-layer/repositories/pm/ProjectRepository';
@@ -328,12 +328,13 @@ export async function deleteMilestone(ctx: RequestContext, projectId: string, mi
 
 // ─── An item's milestone ──────────────────────────────────────────────────
 
-/** A milestone an item of `projectId` may be aimed at: one of that project (400 otherwise). */
+/** A milestone an item of `projectId` may be aimed at: one of that project. Another project's is a 400 that names it to whoever sees that project, and a 404 to anybody else (8.4b). */
 export async function assertMilestoneOfProject(db: PrismaTx, ctx: RequestContext, milestoneId: string, projectId: string): Promise<MilestoneRow> {
     const m = await MilestoneRepository.getById(db, ctx, milestoneId);
     if (!m) throw notFound('Milestone not found');
-    if (m.projectId !== projectId) throw badRequest(`The milestone ${m.name} belongs to another project.`);
-    return m;
+    if (m.projectId === projectId) return m;
+    if (!seesProject(await visibleProjects(ctx, db), m.projectId)) throw notFound('Milestone not found');
+    throw badRequest(`The milestone ${m.name} belongs to another project.`);
 }
 
 /**

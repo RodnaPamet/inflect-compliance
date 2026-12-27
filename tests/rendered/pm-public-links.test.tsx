@@ -40,6 +40,8 @@ import type { PageDetail } from '@/lib/pm/pages/types';
 import type { PublicLinkData, PublicLinkSettingsData, PublicLinkState } from '@/lib/pm/public-links/types';
 import { TenantProvider } from '@/lib/tenant-context-provider';
 
+import bg from '../../messages/bg.json';
+
 interface Call {
     method: string;
     path: string;
@@ -130,7 +132,7 @@ describe('sharing', () => {
         fireEvent.click(screen.getByRole('button', { name: locale === 'en' ? 'Share with a link' : 'Споделяне с връзка' }));
         const box = await dialog();
         // What an outsider will see is said before anything is made.
-        expect(box).toHaveTextContent(locale === 'en' ? 'Work items, people and comments stay here.' : 'Работните задачи, хората и коментарите остават тук.');
+        expect(box).toHaveTextContent(locale === 'en' ? 'Work items, people and comments stay here.' : 'Работните елементи, хората и коментарите остават тук.');
         expect(await axe(box)).toHaveNoViolations();
         fireEvent.click(within(box).getByRole('button', { name: locale === 'en' ? 'Make the link' : 'Създаване на връзката' }));
 
@@ -243,13 +245,14 @@ describe('the settings', () => {
         expect(await axe(container)).toHaveNoViolations();
     });
 
-    it('is turned on by an Owner at once, on the version read', async () => {
+    // The server refuses If-Match "0" (`expectedVersionFrom`), so a workspace that never saved this names no version.
+    it('is turned on by an Owner at once, for the first time with no version to name', async () => {
         const calls = installFetch({ [`GET ${LINKS}`]: { body: OFF }, [`PUT ${LINKS}`]: { body: data({ version: 1, links: [] }) } });
         show(<PublicLinksSettings open />);
         expect(await toggle()).not.toBeChecked();
         expect(screen.queryByText('Public now')).toBeNull();
         fireEvent.click(await toggle());
-        await waitFor(() => expect(sent(calls, 'PUT')).toEqual([{ method: 'PUT', path: LINKS, body: { linksOn: true }, ifMatch: '"0"' }]));
+        await waitFor(() => expect(sent(calls, 'PUT')).toEqual([{ method: 'PUT', path: LINKS, body: { linksOn: true }, ifMatch: null }]));
         expect(await screen.findByText('Public links are on.')).toBeInTheDocument();
         expect(await screen.findByText('Nothing is public.')).toBeInTheDocument();
     });
@@ -282,4 +285,9 @@ describe('the settings', () => {
         expect(screen.queryByRole('switch')).toBeNull();
         expect(calls).toEqual([]);
     });
+});
+
+it('calls a work item in Bulgarian what the module calls it everywhere', () => {
+    expect(bg.modules.pm.publicLinks.view.reference.workItem).toBe('работен елемент');
+    expect(JSON.stringify(bg.modules.pm.publicLinks)).not.toMatch(/работн\S* задач/i);
 });

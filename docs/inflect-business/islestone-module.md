@@ -6519,8 +6519,9 @@ As built (7.1a, a plan of a project can be read), 2026-12-25:
 - **Stored as it will be made**: ids beside names, positions in place of keys, the computed days, and
   what the schedule says against it. Approving computes nothing again. What the project no longer
   takes, a required or hidden field, a lost type, label or milestone, another estimate unit, an
-  archived project, or a day of the plan that has passed, is refused by name before the approval is
-  recorded (`PM_PLAN_OUTDATED`, `PM_PLAN_DATES_PASSED`), and the row waits.
+  archived project, a due date the plan now ends after and was not shown to miss, or a day of the plan
+  that has passed, is refused by name before the approval is recorded (`PM_PLAN_OUTDATED`,
+  `PM_PLAN_DATES_PASSED`), and the row waits.
 - **All of it or nothing.** `makeProposedPlan` runs the module's own creates for milestones, items and
   relations in one transaction (60 seconds, as a project template has), in the graph's and the
   project's turn and under the graph lock. `createMilestoneInTx` and `relateWorkItemsInTx` were taken
@@ -7316,6 +7317,13 @@ As built (8.4b, a project can be private and every read knows it), 2026-12-26:
   who must be told of it wherever they are told of the open one, and a key with no list. Three answers may
   name a record by its id and no word: the other end of a relation, that a relation was added, and an entry
   of a week.
+- **What outlives the access is asked again.** An upload lives a day: its next chunk, and the file it would become,
+  ask whether the place is still open to them (404), and stopping it is always theirs. The stored PDF of a
+  drawing is one file for everybody, so it names what those who read the canvas may all know, not what the
+  person who asked for it sees. An item that came out of a private project says that a rule was at work on it
+  and not the rule's name, and a milestone moved in a calendar after the project closed to its owner has no
+  name in the bell. A state's delete that a review holds counts the items one does not see and names no key,
+  and another project's milestone, given by its id, is named only to those who see that project.
 - **What it costs.** With nothing private, one read of an empty index: 0.8 ms and one page, with 10 projects
   as with 2,010. Every plan of the 159 checked queries is the one it was, compared with 8.4a's on one
   database. With private projects, on the scale seed (10,000 items in ten projects, five of them private;
@@ -7876,6 +7884,9 @@ As built (8.4f, a guest of a project: the role, its gates and the list of what t
   refused as a write is, it was sent home, which is as much from another site, and round again. A campaign's
   refusal was written and never asked at submission. A project named the initiative it stands under, and the
   calendar the cycle of an item. All mended.
+- **What a write answers is what a read answers.** The body of a lost write (409) and of a create carry the item as
+  its reader is told it (`answeredDto`), so a guest reads no cycle's or goal's id there; naming a cycle in a new
+  item is refused as naming a goal is.
 - **For 8.4g:** inviting, with its limit; the people's page showing guests; the level's writer (`app_user` may insert and
   delete a `ProjectMember` and not update one); a guest's own first page and frame, and what they are offered to do;
   emails, bells and the digest; ending access; the MFA question; a move of an item between two projects, which says
@@ -8053,6 +8064,49 @@ As built (8.4g, guests are invited, have a place of their own, and are shown out
   `pm-project-guest-tables.test.ts`, `pm-guest-in-one-project.test.ts` (their Inbox, what is offered, the email of a
   comment), the matrix and the canary with the new routes and pages, and `pm-guest-area.test.tsx`,
   `pm-project-guests.test.tsx`, `members-project-guests.test.tsx` rendered.
+
+As built (8.4h, the firms people come from, and an item that waits on one), 2026-12-26:
+
+- **What it is.** [docs/pm/guests.md](../pm/guests.md), "Firms", says how it works. Here is why.
+- **A firm is a name and gives nothing.** No access, level or seat is asked of one: who sees what stays a guest's place in
+  a project (8.4f). So a mistake about somebody's firm tells nobody anything they could not read, and the one writer
+  (`usecases/pm/firms.ts`) needs no lock with the projects.
+- **It belongs to the workspace, and is managed by whoever may invite** (`pm_projects.manage_members`), since it is asked
+  for while a guest is invited. The key of the guests' switch (`pm_admin.guests`) is the Owners' alone and would have sent
+  every Admin away from their own invitation.
+- **The name is unique without being readable.** It is encrypted, so the database cannot compare it; an HMAC of it with
+  the workspace's id does (`firms/name-hash.ts`), after capitals, spaces and marks nobody sees are taken out. Two people
+  who add one firm at the same time make one, and the second is told that it exists. A guest reaches no route that says so.
+- **"Waits on a firm" is the field "Waiting on", and no second one.** The brief asked for one field and no second status.
+  A link to an item was the other way, and says something else: "Blocked by" names work that has to be done, here or in
+  another project, and the timeline plans with it. An answer from outside is nobody's work item, has no date of ours and
+  would need an item made up for it. "Waiting on" already says who must act next, ends when the item closes, is a lane, a
+  filter and a figure. A column beside the person's (`waitingOnFirmId`) keeps the foreign keys; a CHECK admits one of the
+  two; wherever a single value stands for both it is `firm:<id>`.
+- **Who sets and ends it.** Whoever may change the item, except a guest. A guest reads it. They may not end it, because it
+  is what the workspace says about the guest's own company, the time is counted from it, and it may be about somebody else
+  there. They answer in a comment, which rings the item's watchers. Closing the item ends it, whoever closes.
+- **Nobody at the firm is rung.** The item is said to wait on a company because nobody here knows on whom. An item that
+  waits on one person there names that person, who is rung as before.
+- **Its history** is the item's Activity: who named the firm, when, and when it ended, also by a close and by an opening
+  review round. The entries hold ids. A guest reads that the field changed and no firm's name there, since a past one may
+  be a firm of people they never saw.
+- **The previous release beside this one** does not know the column. A trigger ends the firm's wait when an item is closed
+  or a person is named in the field, so that release's writes pass the CHECKs; the transition record, a trigger's too,
+  carries the firm from either.
+- **Figures.** "Time waiting" gives a firm a row of its own for the time it was named. The time of its people is not added
+  up under it: they stand in their own rows, with the firm's name beside them. Only a holder of the key that sees other
+  people's rows sees a firm's. Status reports name no person, so no firm either.
+- **Outside.** API v1 reads `waitingOnFirm` and filters by it, and does not set it; webhooks and rules carry the ids. The
+  export of the project data holds the firms with who is from them, guests too by name: a wait on a firm would otherwise
+  name nothing in it. An import that names an assignee's company leaves it alone.
+- **Left out.** A firm's people added up in one figure, a page for one firm with its projects and items, firms from an
+  address's domain, and setting a wait on a firm through v1, a rule's action or an agent's tool.
+- **The owner's question 38** (the word "Firm") stands in one message for each place.
+- **Tests.** `pm-firms.test.ts` (names, people, inviting, waits, what a guest reads and is refused, two at once),
+  `pm-firm-tables.test.ts` (policies, CHECKs, the trigger, the record), `pm-analytics-waiting.test.ts` (random histories with
+  firms), the matrix, the canary and the exports with a firm in them, and `pm-firms.test.tsx`, `pm-work-item-detail.test.tsx`,
+  `pm-work-item-board.test.tsx` rendered.
 
 As built (6.3b, the delegate where people work):
 

@@ -40,6 +40,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { TextLink } from '@/components/ui/text-link';
 import { ToggleGroup } from '@/components/ui/toggle-group';
 import { useGuardedPush } from '@/lib/nav/use-guarded-push';
+import { waitingOnKeyOf } from '@/lib/pm/firms/firm';
 import { itemTextHasContent, itemTextPlainText, type ItemTextDocument } from '@/lib/pm/item-text';
 import { useCurrentUserId, useTenantHref } from '@/lib/tenant-context-provider';
 import { countedEstimate } from '@/lib/pm/work-items/estimate';
@@ -188,7 +189,7 @@ export function WorkItemDetail({ workItemId, variant, onOpenItem, onDeleted, bac
         ? {
               description: serverDescription,
               assigneeId: item.assigneeId,
-              waitingOnUserId: item.waitingOnUserId ?? null,
+              waitingOnUserId: waitingOnKeyOf(item),
               priority: item.priority,
               labelIds: item.labelIds,
               startDate: item.startDate,
@@ -250,7 +251,7 @@ export function WorkItemDetail({ workItemId, variant, onOpenItem, onDeleted, bac
             {!guest && <DelegateProperty item={item} />}
             {/* A10a: whom the open item waits on; a closed one waits on nobody. */}
             {offers('waitingOn') && (
-                <PropertyRow label={t('fields.waitingOn')} htmlFor={isClosed || reviewWaitingOn ? undefined : `pm-waiting-on-${item.id}`} required={isClosed ? undefined : requiredMark('waitingOn')}>
+                <PropertyRow label={t('fields.waitingOn')} htmlFor={isClosed || reviewWaitingOn || (guest && item.waitingOnFirm) ? undefined : `pm-waiting-on-${item.id}`} required={isClosed ? undefined : requiredMark('waitingOn')}>
                     {isClosed ? (
                         <span className="text-sm text-content-muted">{t('detail.waitingOnClosed')}</span>
                     ) : reviewWaitingOn ? (
@@ -263,8 +264,14 @@ export function WorkItemDetail({ workItemId, variant, onOpenItem, onDeleted, bac
                             </span>
                             <p className="text-xs text-content-muted">{t('review.waitingOnHint')}</p>
                         </div>
+                    ) : guest && item.waitingOnFirm ? (
+                        // 8.4h: a wait on a firm is the workspace's to set and to end.
+                        <div className="space-y-tight">
+                            <span className="text-sm">{item.waitingOnFirm.name}</span>
+                            <p className="text-xs text-content-muted">{t('detail.waitingOnFirmGuest')}</p>
+                        </div>
                     ) : (
-                        <WaitingOnPicker id={`pm-waiting-on-${item.id}`} projectId={item.projectId} value={item.waitingOnUserId ?? null} disabled={!mayEdit} onChange={(userId) => void mutations.setWaitingOn(row, userId)} />
+                        <WaitingOnPicker firms firm={item.waitingOnFirm} id={`pm-waiting-on-${item.id}`} projectId={item.projectId} value={waitingOnKeyOf(item)} disabled={!mayEdit} onChange={(key) => void mutations.setWaitingOn(row, key)} />
                     )}
                 </PropertyRow>
             )}

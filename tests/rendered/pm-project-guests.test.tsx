@@ -27,9 +27,9 @@ import type { GuestEnds, GuestSettingsData, ProjectGuestsData } from '@/lib/pm/g
 import { TenantProvider } from '@/lib/tenant-context-provider';
 
 const ROOF = { id: 'p-1', name: 'Roof' };
-const GITA = { userId: 'u-gita', name: 'Gita', email: 'gita@example.com', level: 'READ' as const, since: '2027-01-11T09:00:00.000Z', addedBy: 'Ana', isAway: false };
-const NAMELESS = { userId: 'u-none', name: null, email: 'none@example.com', level: 'CONTRIBUTE' as const, since: '2027-01-12T09:00:00.000Z', addedBy: null, isAway: true };
-const WAITS = { inviteId: 'i-1', email: 'waits@example.com', level: 'COMMENT' as const, expiresAt: '2027-02-01T09:00:00.000Z', opens: true };
+const GITA = { userId: 'u-gita', name: 'Gita', email: 'gita@example.com', level: 'READ' as const, firm: null, since: '2027-01-11T09:00:00.000Z', addedBy: 'Ana', isAway: false };
+const NAMELESS = { userId: 'u-none', name: null, email: 'none@example.com', level: 'CONTRIBUTE' as const, firm: null, since: '2027-01-12T09:00:00.000Z', addedBy: null, isAway: true };
+const WAITS = { inviteId: 'i-1', email: 'waits@example.com', level: 'COMMENT' as const, firm: null, expiresAt: '2027-02-01T09:00:00.000Z', opens: true };
 const DEAD = { ...WAITS, inviteId: 'i-2', email: 'dead@example.com', opens: false };
 const guests = (more: Partial<ProjectGuestsData> = {}): ProjectGuestsData => ({ projectId: 'p-1', on: true, guests: [GITA, NAMELESS], waiting: [WAITS, DEAD], canManage: true, levels: ['READ', 'COMMENT', 'CONTRIBUTE'], ...more });
 const SETTINGS: GuestSettingsData = { guestsOn: true, levels: ['READ', 'COMMENT'], version: 3, mayChange: true, used: 2, max: 20 };
@@ -136,7 +136,12 @@ describe('inviting', () => {
         await press('Invite');
         expect(await within(dialog).findByText('Write the address of the person you invite.')).toBeInTheDocument();
         expect(writes(calls)).toEqual([]);
-        await userEvent.type(within(dialog).getByLabelText(/Email address/), '  waits@example.com ');
+        // Half an address is said here, and not asked of the server, which calls it an invalid request.
+        await userEvent.type(within(dialog).getByLabelText(/Email address/), '  waits');
+        await press('Invite');
+        expect(await within(dialog).findByText('Write the address of the person you invite.')).toBeInTheDocument();
+        expect(writes(calls)).toEqual([]);
+        await userEvent.type(within(dialog).getByLabelText(/Email address/), '@example.com ');
         await userEvent.click(within(dialog).getByRole('radio', { name: 'Can comment' }));
         await press('Invite');
         await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
@@ -259,6 +264,16 @@ describe('the settings of guests', () => {
         await waitFor(() => expect(screen.getByRole('switch')).not.toBeChecked());
     });
 
+    // The server refuses If-Match "0" (`expectedVersionFrom`), so a workspace that never saved this names no version.
+    it('is turned on for the first time with no version to name', async () => {
+        const first = { ...SETTINGS, guestsOn: false, version: 0 };
+        const calls = installFetch({ 'GET /guests': ok(first), 'PUT /guests': ok({ ...first, guestsOn: true, version: 1 }) });
+        show(<GuestsSettings open />);
+        await userEvent.click(await screen.findByRole('switch', { name: 'Allow guests in projects' }));
+        await waitFor(() => expect(calls.find((c) => c.method === 'PUT')).toEqual({ method: 'PUT', path: '/guests', body: { guestsOn: true, levels: ['READ', 'COMMENT'] }, ifMatch: null }));
+        await waitFor(() => expect(screen.getByRole('switch')).toBeChecked());
+    });
+
     it('keeps one level at least, and is only read by whoever is no Owner', async () => {
         const calls = installFetch({ 'GET /guests': ok(SETTINGS), 'PUT /guests': ok({ ...SETTINGS, levels: ['COMMENT'], version: 4 }) });
         const { unmount } = show(<GuestsSettings open />);
@@ -297,7 +312,9 @@ describe('in Bulgarian', () => {
         expect(latin()).toBeNull();
         for (const [opens, says] of [['Покани гост', 'Поканете гост в Roof'], ['Прекрати достъпа на Gita', 'Да се прекрати ли достъпът на Gita до Roof?']] as const) {
             await press(opens);
-            await screen.findByRole('dialog', { name: says });
+            const dialog = await screen.findByRole('dialog', { name: says });
+            // A guest opens the reports that were filed, by the word a report's own page has for it: „Приключен“.
+            if (opens === 'Покани гост') expect(dialog).toHaveTextContent('приключените отчети за състоянието');
             await waitFor(() => expect(document.querySelector('[aria-busy="true"]')).toBeNull());
             expect(latin()).toBeNull();
             expect(await axe(baseElement)).toHaveNoViolations();

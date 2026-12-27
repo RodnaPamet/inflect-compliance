@@ -13,6 +13,7 @@
  * or one we do not know to be the sender's, stays: nothing here can tell it from
  * any other word.
  */
+import { withoutHidden } from '@/lib/modules/question-message';
 import type { ModuleClaim, ModuleFact, SentFact } from '@/lib/modules/question-types';
 import { FACT_VALUE_CHARS } from '@/lib/modules/question-types';
 import type { IntakeSuggestion, SuggestedPriority, SuggestionShown } from '@/lib/pm/intake/types';
@@ -63,22 +64,28 @@ export interface Choices {
 
 // ─── What is told ─────────────────────────────────────────────────────────
 
-/** Bounded as an address is, so that a long run of letters is not read once from each of them. */
-const EMAIL_ADDRESS = /[\p{L}\p{N}._%+'-]{1,64}@[\p{L}\p{N}-]{1,63}(?:\.[\p{L}\p{N}-]{1,63}){0,8}/gu;
+/** Bounded as an address is, so that a long run of letters is not read once from each of them. Its "@" may be the wide one, or a link's `%40`. */
+const EMAIL_ADDRESS = /[\p{L}\p{N}._%+'-]{1,64}(?:[@\uFF20\uFE6B]|%40)[\p{L}\p{N}-]{1,63}(?:\.[\p{L}\p{N}-]{1,63}){0,8}/gu;
 const escaped = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const standsAlone = (names: readonly string[], flags: string): RegExp => new RegExp(`(?<![\\p{L}\\p{N}])(?:${names.join('|')})(?![\\p{L}\\p{N}])`, flags);
+const capitalized = (word: string): string => word.replace(/^\P{L}*\p{L}/u, (start) => start.toUpperCase());
 
 /**
  * The text without the sender: their name, whole or by its parts, and every
- * email address. A part is matched as it is written, capital and all, because
- * "Will" and "May" are words too.
+ * email address. The whole name is found in any case and over any space or line
+ * break. A part is matched with its capital, or all in capitals, because "Will"
+ * and "May" are words too; of a name we hold all in one case, the parts are read
+ * as if each began with a capital.
  */
 export function withoutRequester(text: string, name: string | null): string {
-    const bare = text.normalize('NFC').replace(EMAIL_ADDRESS, '[address]');
-    const whole = name?.normalize('NFC').replace(EMAIL_ADDRESS, ' ').trim() ?? '';
-    const parts = whole.split(/[\s,.()"]+/).filter((p) => p.length >= 3 && /^\p{Lu}/u.test(p));
-    const names = [...new Set([whole, ...parts])].filter((n) => n !== '').sort((a, b) => b.length - a.length);
-    if (names.length === 0) return bare;
-    return bare.replace(new RegExp(`(?<![\\p{L}\\p{N}])(?:${names.map(escaped).join('|')})(?![\\p{L}\\p{N}])`, 'gu'), '[name]');
+    const bare = withoutHidden(text).replace(EMAIL_ADDRESS, '[address]');
+    const whole = withoutHidden(name ?? '').replace(EMAIL_ADDRESS, ' ').trim();
+    if (whole === '') return bare;
+    const inOneCase = whole === whole.toLowerCase() || whole === whole.toUpperCase();
+    const parts = whole.split(/[\s,.()"]+/).map((p) => (inOneCase ? capitalized(p.toLowerCase()) : p)).filter((p) => p.length >= 3 && /^\p{Lu}/u.test(p));
+    const words = whole.split(/\s+/).map(escaped);
+    const alone = [...new Set([whole, ...parts.flatMap((p) => [p, p.toUpperCase()])])].sort((a, b) => b.length - a.length).map(escaped);
+    return (words.length > 1 ? bare.replace(standsAlone([words.join('\\s+')], 'giu'), '[name]') : bare).replace(standsAlone(alone, 'gu'), '[name]');
 }
 
 /** How far a piece reaches back where a sentence had to be parted, so that no few words are read only in halves. */
