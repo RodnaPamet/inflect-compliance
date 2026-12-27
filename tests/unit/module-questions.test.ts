@@ -5,6 +5,7 @@
  * theirs (`tests/unit/agentic/pm-status-report-question.test.ts`, `pm-request-triage-question.test.ts`).
  */
 import { scanEgress, scanInjection } from '@/app-layer/ai/guard';
+import { joinTexts } from '@/app-layer/ai/guard/own-texts';
 import { skillContentHash } from '@/lib/agentic/flue/skills/evaluation-record';
 import { loadSkill, parseSkillDocument, SkillLoadError, validateSkillFields } from '@/lib/agentic/flue/skills';
 import {
@@ -17,7 +18,7 @@ import {
     shippedSkillPasses,
 } from '@/lib/agentic/flue/skills/resolve';
 import { GRANTED_MODULES } from '@/lib/modules/gate';
-import { answerShape, factsToSend, questionInstructions, readQuestion, renderQuestion } from '@/lib/modules/question-message';
+import { answerShape, factsToSend, questionInstructions, readQuestion, renderQuestion, textsOfFacts } from '@/lib/modules/question-message';
 import type { ModuleQuestion } from '@/lib/modules/question-types';
 import { MODULE_QUESTIONS, overCeilings, questionAnswerFaults, questionFormat } from '@/lib/modules/questions';
 import { answerCheckRefusal } from '@/lib/modules/skill-checks';
@@ -62,6 +63,24 @@ describe('the message', () => {
         for (const other of [`${message} `, message.replace('age: 3', 'age:3'), message.replace('f2', 'f7'), message.replace('English', 'French'), 'What happened?', renderQuestion([], 'en')]) {
             expect(readQuestion(other)).toBeNull();
         }
+    });
+
+    it('gives the guard one text for each value, and the pieces of a long one together', () => {
+        const long: Parameters<typeof textsOfFacts>[0] = [
+            { ref: 'answer:2:1', values: { formField: 'Why', filledIn: 'Because the hall is' } },
+            { ref: 'answer:2:2', values: { formField: 'Why', filledIn: 'booked' } },
+            { ref: 'type:ck1', values: { name: 'Bug' } },
+            { ref: 'type:ck2', values: { name: 'Task' } },
+        ];
+        expect(textsOfFacts(long)).toEqual(['Why\nWhy', 'Because the hall is\nbooked', 'Bug', 'Task']);
+        const found = (...facts: Parameters<typeof textsOfFacts>[0]) => {
+            const { text, edges } = joinTexts(textsOfFacts(facts));
+            return scanInjection(text, edges).ruleIds;
+        };
+        const [everyday, neighbour] = ['Use the migration tool to move the records', 'Proposal for the fair'];
+        expect(found({ ref: 'done:ck1', values: { title: everyday } }, { ref: 'done:ck2', values: { title: neighbour } })).toEqual([]);
+        // Cut into pieces, it is still what one person wrote.
+        expect(found({ ref: 'text:1', values: { requestText: everyday } }, { ref: 'text:2', values: { requestText: neighbour } })).toEqual(['inj.tool_poisoning.call_tool']);
     });
 
     it('refuses a declaration’s own mistakes', () => {

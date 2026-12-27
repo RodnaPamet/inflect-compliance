@@ -19,7 +19,11 @@ export type FactValue = string | number | boolean | null;
 
 /** One thing the module knows, as the person who asks may see it. */
 export interface ModuleFact {
-    /** The module's own id for it. It comes back on each claim that rests on it, and it is never sent. */
+    /**
+     * The module's own id for it. It comes back on each claim that rests on it, and
+     * it is never sent. A text too long for one fact goes in pieces, and their ids
+     * end in `:1`, `:2`, `:3`: the guard reads those as the one text they are.
+     */
     readonly ref: string;
     /**
      * What is sent, by a camelCase name the model reads. A day is `YYYY-MM-DD`;
