@@ -18339,7 +18339,8 @@
       "emptyRelatedAssetsDesc": "None of this policy's controls protect an asset yet.",
       "viaOne": "via {count} control",
       "viaMany": "via {count} controls",
-      "linkFailed": "The control could not be linked."
+      "linkFailed": "The control could not be linked.",
+      "unlinkFailed": "The control could not be unlinked."
     },
     "inherited": {
       "entityAsset": "this asset",
@@ -18408,6 +18409,7 @@
     },
     "attachedEvidence": {
       "removed": "Evidence removed",
+      "removeFailed": "The evidence could not be removed.",
       "undo": "Undo",
       "errorTitle": "Couldn't load evidence",
       "errorDesc": "Something went wrong fetching attached evidence. Reload the page to try again."
