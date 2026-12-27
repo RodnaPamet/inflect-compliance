@@ -16,6 +16,7 @@ import type { PageHeaderBack } from '@/components/layout/PageHeader';
 import { Button } from '@/components/ui/button';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { ProjectGuests } from '@/components/pm/projects/guests/ProjectGuests';
+import { WhoMayChange } from '@/components/pm/settings/WhoMayChange';
 import type { ProjectGuestsData } from '@/lib/pm/guests/types';
 import type { ProjectAccessData, ProjectPersonData } from '@/lib/pm/projects/access';
 import { useCurrentUserId, useTenantHref } from '@/lib/tenant-context-provider';
@@ -81,7 +82,7 @@ export function ProjectPeopleView({
             <div className="max-w-prose space-y-tight text-sm">
                 {isPrivate && <PrivateMark />}
                 <p>{t(isPrivate ? 'says.private' : 'says.open')}</p>
-                {!canManage && <p className="text-content-muted">{t(isPrivate ? 'says.whoChanges' : 'says.whoMakes')}</p>}
+                {!canManage && <WhoMayChange className="text-content-muted">{t(isPrivate ? 'says.whoChanges' : 'says.whoMakes')}</WhoMayChange>}
             </div>
             {isPrivate && (
                 <ul aria-label={t('listLabel')} className="divide-y divide-border-subtle rounded-md border border-border-subtle">
