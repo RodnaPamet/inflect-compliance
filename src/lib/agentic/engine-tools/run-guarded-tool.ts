@@ -17,6 +17,7 @@ import type { McpInvocation } from '@/lib/mcp/authorize';
 import { runReadTool } from '@/lib/mcp/tools/registry';
 import { isProposeTool, runProposeTool } from '@/lib/mcp/tools/propose-tools';
 
+import { flaggedRecords } from './flagged-records';
 import { ReviewLatch } from './review-latch';
 
 /**
@@ -104,6 +105,8 @@ export async function runGuardedTool(
     const text = result.content
         .map((block) => ('text' in block ? block.text : ''))
         .join('\n');
+    const [payload] = result.content;
+    const recordsAtFault = () => flaggedRecords(name, args, payload && 'text' in payload ? payload.text : '');
 
     // NOT on a propose result (#5548, owner decision 2026-11-13). That text is
     // built entirely by `runProposeTool` — counts, proposal ids, the kind and a
@@ -128,7 +131,7 @@ export async function runGuardedTool(
     // The slice that protects the QUEUE is the egress one above, which runs on
     // the proposed content before the funnel sees it; `createAgentProposal`
     // then guards each item again and can quarantine it on its own.
-    if (injected) review.check(injected, name, 'result', toolCallId);
+    if (injected) review.check(injected, name, 'result', toolCallId, recordsAtFault);
 
     // ── 3. The RESULT, on its way OUT to the model provider ─────────────────
     //
@@ -152,7 +155,7 @@ export async function runGuardedTool(
     const leaking = await guardEgress(ctx, text, {
         source: `${prefix}-tool-result-egress:${name}:${toolCallId}`,
     });
-    review.check(leaking, name, 'result', toolCallId);
+    review.check(leaking, name, 'result', toolCallId, recordsAtFault);
 
     return text;
 }
