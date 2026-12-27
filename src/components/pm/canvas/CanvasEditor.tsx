@@ -706,6 +706,8 @@ export interface CanvasEditorProps {
     takesImages?: boolean;
     /** What the canvas offers above it; without it the cards are drawn and nothing is offered. */
     items?: CanvasPageItems;
+    /** A `preview` that can be taken along as a picture: the only drawing there is while the module may only be read. */
+    exportable?: boolean;
     /** A compare: what the newer version did to each shape, outlined on it. */
     overlay?: ReadonlyMap<string, DiffClass>;
     onStatus: (status: CanvasBindingStatus) => void;
@@ -734,7 +736,7 @@ export default function CanvasEditor(props: CanvasEditorProps) {
     );
 }
 
-function CanvasSurface({ pageId, kind, theme, doc, provider, userId, editable, variant, takesImages = false, items, onStatus, onItemIds }: CanvasEditorProps & { onItemIds: (ids: string[]) => void }) {
+function CanvasSurface({ pageId, kind, theme, doc, provider, userId, editable, variant, takesImages = false, items, exportable = false, onStatus, onItemIds }: CanvasEditorProps & { onItemIds: (ids: string[]) => void }) {
     const t = useTranslations('modules.pm.pages');
     const toast = useToast();
     const { tenantSlug } = useTenantContext();
@@ -1064,6 +1066,11 @@ function CanvasSurface({ pageId, kind, theme, doc, provider, userId, editable, v
                         onTidyUp={(direction) => void tidyUp(direction)}
                         onExport={(format, picked) => void exportDrawing(format, picked)}
                     />
+                </div>
+            )}
+            {variant === 'preview' && exportable && (
+                <div className="p-2">
+                    <CanvasTools affordances={{ tidyUp: false, export: true }} editable={false} selected={selection.count} onTidyUp={() => undefined} onExport={(format, picked) => void exportDrawing(format, picked)} />
                 </div>
             )}
             <div className="flex min-h-0 w-full flex-1">
