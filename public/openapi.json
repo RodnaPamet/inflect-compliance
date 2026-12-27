@@ -76325,8 +76325,8 @@
       }
     },
     "/api/t/{tenantSlug}/pm/pages/{pageId}/canvas/export": {
-      "post": {
-        "summary": "POST /api/t/{tenantSlug}/pm/pages/{pageId}/canvas/export",
+      "get": {
+        "summary": "GET /api/t/{tenantSlug}/pm/pages/{pageId}/canvas/export",
         "description": "Stub entry — this route exists but its request/response schema is not yet published in the machine-readable contract. The path, method, and required path parameters are accurate; the body and success shape are not yet formally documented. See `docs/api-consumer-guide.md`. (The critical-endpoint set carries full request/response/permission/rate-limit entries.)",
         "tags": [
           "pm"

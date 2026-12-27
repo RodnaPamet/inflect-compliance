@@ -42507,6 +42507,7 @@
           "total": "Total",
           "dayTotals": "Day totals",
           "empty": "No time this week. Add time, or start a timer on a work item.",
+          "emptyToRead": "No time this week.",
           "noTime": "no time",
           "cellLabel": "{item}, {day}: {spent}",
           "cellLabelTimer": "{item}, {day}: {spent}, timer on",
