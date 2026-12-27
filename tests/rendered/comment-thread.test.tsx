@@ -37,14 +37,17 @@ const swrState: { data: unknown; error?: unknown; mutate: jest.Mock } = { data: 
 jest.mock('@/lib/hooks/use-tenant-swr', () => ({
     useTenantSWR: () => swrState,
 }));
-jest.mock('swr', () => ({ mutate: jest.fn() }));
 
 const toast = { success: jest.fn(), error: jest.fn() };
-const undoCalls: Array<{ action: () => Promise<unknown> }> = [];
+interface Undoable {
+    removedFrom?: Array<{ key: unknown; without: (answer: CommentListResponse) => CommentListResponse }>;
+    action: () => Promise<unknown>;
+}
+const undoCalls: Undoable[] = [];
 jest.mock('@/components/ui/hooks', () => ({
     ...jest.requireActual('@/components/ui/hooks'),
     useToast: () => toast,
-    useToastWithUndo: () => (input: { action: () => Promise<unknown> }) => {
+    useToastWithUndo: () => (input: Undoable) => {
         undoCalls.push(input);
         return 'toast-1';
     },
@@ -151,6 +154,12 @@ describe('CommentThread', () => {
         fireEvent.click(document.getElementById('fc-remove-t-1')!);
         expect(fetchMock).not.toHaveBeenCalled();
         expect(undoCalls).toHaveLength(1);
+        // Meanwhile it reads as removed, in this list and nowhere else, its replies kept.
+        const [removal] = undoCalls[0].removedFrom!;
+        expect(removal.key).toBe('/api/t/acme/comments?targetType=FINDING&targetId=f-1');
+        const [thread] = removal.without(list()).threads;
+        expect(thread).toMatchObject({ id: 't-1', removed: true, body: null, canEdit: false, canRemove: false });
+        expect(thread.replies[0]).toMatchObject({ id: 'r-1', removed: false, body: 'Yes, in October.' });
         await act(async () => {
             await undoCalls[0].action();
         });
