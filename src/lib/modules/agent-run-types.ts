@@ -76,7 +76,14 @@ export interface ModuleRunUse {
 export type ModuleRunStart = { started: true; runId: string } | { started: false; refusal: ModuleRunRefusal };
 
 /** Where a request's run stands. */
-export type ModuleRunState = 'STARTING' | 'WORKING' | 'WAITING_FOR_APPROVAL' | 'PAUSED' | 'ENDED';
+export type ModuleRunState =
+    | 'STARTING'
+    | 'WORKING'
+    | 'WAITING_FOR_APPROVAL'
+    /** The content guard stopped it and somebody has to look at it: no step waits for a yes. */
+    | 'HELD_BY_GUARD'
+    | 'PAUSED'
+    | 'ENDED';
 
 export interface ModuleRunStanding {
     runId: string | null;
@@ -89,7 +96,7 @@ export interface ModuleRunStanding {
  * How a run ended.
  *
  *   - ANSWERED: with a text.
- *   - WITHHELD: with a text the egress guard held back; `text` is null.
+ *   - WITHHELD: the content guard stopped it, or held back the text it ended with; `text` is null.
  *   - NO_ANSWER: it completed and said nothing.
  *   - STOPPED: a person stopped it on the runs page, or the engine's switch did.
  *   - FAILED: anything else, a run that never came to start included.
