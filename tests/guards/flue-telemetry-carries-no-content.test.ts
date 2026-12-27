@@ -373,9 +373,8 @@ describe('every engine opens its spans through the shared file, and through noth
 
     it('no other agent code reaches the tracing library at all', () => {
         // Without one of these there is no span to open or to write on. Our own
-        // `traceOperation` and `traceUsecase` are the likely mistake: they put an
-        // error's message and stack on the span, and an error out of a tool or a
-        // provider can quote content.
+        // `traceOperation` and `traceUsecase` are the likely mistake: they take
+        // any attribute, and put an event with a stack's frames on the span.
         const TRACING = /from '@opentelemetry\/|\b(?:getTracer|traceOperation|traceUsecase|recordException)\b/;
         const reaches = AGENT_CODE.filter((f) => TRACING.test(read(f)));
         expect([...reaches].sort()).toEqual([TELEMETRY, SHARED].sort());
