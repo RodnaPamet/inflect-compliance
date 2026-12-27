@@ -4,9 +4,6 @@
  * ONE IMPORT OF A CLIENT'S FILE (Infleqt Audit 6b): how far it is, why it was
  * refused and what to do about it, or what is in it. It asks again every three
  * seconds while the import runs, and stops when it has ended.
- *
- * Deleting complete data asks first (a dialog, not the undo toast): the rows
- * are cleared at once and there is nothing to put back.
  */
 import { useState } from 'react';
 import Link from 'next/link';
@@ -15,7 +12,6 @@ import { useTranslations } from 'next-intl';
 import { EntityDetailLayout } from '@/components/layout/EntityDetailLayout';
 import { Button } from '@/components/ui/button';
 import { buttonVariants } from '@/components/ui/button-variants';
-import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { useToast } from '@/components/ui/hooks';
 import { InlineNotice } from '@/components/ui/inline-notice';
 import { MetaStrip, type MetaItem } from '@/components/ui/meta-strip';
@@ -34,6 +30,7 @@ import { datasetHref, datasetPath, datasetsHref, importHref, pollWhileRunning, r
 import { CompletePanel } from './CompletePanel';
 import { DatasetFacts } from './DatasetFacts';
 import { RefusedRows } from './RefusedRows';
+import { RemoveDialog } from './RemoveDialog';
 import { RunningPanel } from './RunningPanel';
 
 export function DatasetDetailClient({ tenantSlug, datasetId }: { tenantSlug: string; datasetId: string }) {
@@ -136,16 +133,7 @@ export function DatasetDetailClient({ tenantSlug, datasetId }: { tenantSlug: str
                     )}
                     {dataset.status === 'REFUSED' && dataset.refusedRows > 0 && dataset.can.readRefusals && <RefusedRows tenantSlug={tenantSlug} dataset={dataset} />}
                     {complete ? <CompletePanel tenantSlug={tenantSlug} dataset={dataset} /> : <DatasetFacts tenantSlug={tenantSlug} dataset={dataset} />}
-                    <ConfirmDialog
-                        showModal={asking}
-                        setShowModal={setAsking}
-                        tone="danger"
-                        title={complete ? t('detail.deleteTitle') : t('detail.removeTitle')}
-                        description={complete ? t('detail.deleteDesc', { count: dataset.rowsTotal, name: dataset.label }) : t('detail.removeDesc', { name: dataset.label })}
-                        confirmLabel={complete ? t('detail.deleteConfirm') : t('detail.removeConfirm')}
-                        cancelLabel={t('detail.keep')}
-                        onConfirm={remove}
-                    />
+                    <RemoveDialog dataset={dataset} open={asking} setOpen={setAsking} onConfirm={remove} />
                 </div>
             )}
         </EntityDetailLayout>

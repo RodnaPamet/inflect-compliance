@@ -1025,6 +1025,21 @@ const MIGRATED_PAGES = [
     // Infleqt Audit 4Uc — the request form's page, for creating and editing.
     'audits/requests/new/page.tsx',
     'audits/requests/[requestId]/edit/page.tsx',
+    // Infleqt Audit 6b — client data: the list, the import and one of them.
+    // PROMOTED ON LANDING: shared shells, pickers and DataTable, semantic
+    // tokens only.
+    'audits/datasets/page.tsx',
+    'audits/datasets/DatasetsClient.tsx',
+    'audits/datasets/new/page.tsx',
+    'audits/datasets/new/ChooseFileClient.tsx',
+    'audits/datasets/new/ImportDataClient.tsx',
+    'audits/datasets/new/FileSection.tsx',
+    'audits/datasets/new/WhatSection.tsx',
+    'audits/datasets/new/ColumnsSection.tsx',
+    'audits/datasets/new/ReadingSection.tsx',
+    'audits/datasets/new/SampleSection.tsx',
+    'audits/datasets/[datasetId]/page.tsx',
+    'audits/datasets/[datasetId]/DatasetDetailClient.tsx',
     'agents/review-quality/page.tsx',
     // Asset CSV import wizard; design-system-native from birth
     // (semantic tokens + Card/Button/DataTable/StatusBadge only).

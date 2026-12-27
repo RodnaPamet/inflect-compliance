@@ -70,7 +70,7 @@ export function ChooseFileClient({ tenantSlug, initialAuditId }: { tenantSlug: s
                             {t('choose.cut', { count: sources.length })}
                         </InlineNotice>
                     )}
-                    <ul className="divide-y divide-border-subtle rounded-lg border border-border-default" id="client-data-files">
+                    <ul className="divide-y divide-border-subtle rounded-lg border border-border-subtle" id="client-data-files">
                         {sources.map((source) => (
                             <li key={source.itemId} className="flex flex-wrap items-center justify-between gap-default px-4 py-3" data-testid="client-data-file">
                                 <div className="min-w-0 flex-1 space-y-tight max-md:basis-full">

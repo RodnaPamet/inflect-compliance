@@ -53,7 +53,7 @@ export function RefusedRows({ tenantSlug, dataset }: { tenantSlug: string; datas
                     <Heading level={3} as="h2" id="client-data-wrong">
                         {t('detail.whatIsWrong')}
                     </Heading>
-                    <ul className="divide-y divide-border-subtle rounded-lg border border-border-default">
+                    <ul className="divide-y divide-border-subtle rounded-lg border border-border-subtle">
                         {first.groups.map(({ code, columnNo, header, count }) => {
                             const texts = first.texts.find((found) => found.code === code)?.values;
                             return (

@@ -98,7 +98,7 @@ export function CompletePanel({ tenantSlug, dataset: d }: { tenantSlug: string; 
                 </Heading>
                 <div className="grid grid-cols-1 gap-default sm:grid-cols-2 lg:grid-cols-4">
                     {totals.map(({ label, value }) => (
-                        <div key={label} className="min-w-0 rounded-lg border border-border-default p-4 wrap-anywhere">
+                        <div key={label} className="min-w-0 rounded-lg border border-border-subtle p-4 wrap-anywhere">
                             <KPIStat size="sm" label={label} value={value} />
                         </div>
                     ))}
