@@ -119,10 +119,10 @@ export class AuditDatasetSummaryRepository {
 
     /**
      * For this transaction only. Postgres's statistics do not know a dataset that
-     * was just imported, nor what this transaction has written, and take it for one
-     * line: it would walk an index (a minute with many different items) or join
-     * millions of lines by going through all of them for each. Its workers share
-     * memory through /dev/shm, which is 64 MB in the container.
+     * was just imported, nor what this transaction has written, and take it for a
+     * few lines: it can walk an index (a minute with many different items) or join
+     * by going through everything for each item. Its workers share memory through
+     * /dev/shm, which is 64 MB in the container.
      */
     static async prepare(db: PrismaTx): Promise<void> {
         await db.$queryRaw`

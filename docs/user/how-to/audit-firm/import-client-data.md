@@ -37,6 +37,7 @@ The next page shows how far the import is. You can leave it: the import goes on,
 - An import that is {{ui:auditDatasets.status.COMPLETE}} shows its totals, its rows with their row numbers in the file, and what the file did not have. A field the file does not have reads **{{ui:auditDatasets.detail.notInFile}}**, never zero.
 - Everybody who can see the audit can see the data. The client never does.
 - The next file with the same column names is filled in as you left this one.
+- The data is added up by item and by month once, by itself. The page says when that is ready; you can read the rows meanwhile.
 
 ## When rows are refused
 
@@ -54,6 +55,15 @@ A type of movement that appears only further down the file is refused the first 
 - To delete data that was imported, open it and click **{{ui:auditDatasets.detail.delete}}**. Only {{ui:roles.audit.OWNER}} and {{ui:roles.audit.ADMIN}} can. The rows are deleted for good and cannot be brought back; a record that they were there, and who deleted them, stays. The client's file stays too, so you can import it again.
 
 Data of a completed audit can no longer be deleted.
+
+## Remove the rows of a completed audit
+
+A large file takes up room long after its audit is over. Once the audit is completed, {{ui:roles.audit.OWNER}} and {{ui:roles.audit.ADMIN}} can remove its rows and keep the rest. Nothing is removed by itself.
+
+1. Open the data and click **{{ui:auditDatasets.detail.removeRows}}**. The button is there once the summaries are ready.
+2. Read what goes and what stays, and confirm.
+
+The rows are deleted for good, and nobody can open one from here again. The totals, the summaries by item and by month, the fingerprint and the client's file stay. The page says who removed the rows and when.
 
 ## If something goes wrong
 

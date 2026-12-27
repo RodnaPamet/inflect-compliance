@@ -21,6 +21,7 @@ Everyone in the firm who can see this client's audits. The list of refused rows,
 **When it is {{ui:auditDatasets.status.COMPLETE}}**:
 
 - **{{ui:auditDatasets.detail.totals}}**: how many rows, and their quantity and value where the file has them. A field the file does not have reads **{{ui:auditDatasets.detail.notInFile}}**. Rows left out are counted, with the reason.
+- Under the totals, whether the data is added up by item and by month. Later audit work reads these summaries instead of every row. They are made by themselves after the import, in a few minutes. If they are late or could not be made, the page says so, and the data itself can still be read.
 - **{{ui:auditDatasets.detail.firstRows}}**: every row, with its number in the file, fifty at a time.
 - **{{ui:auditDatasets.detail.columns}}**: which fields the file has, with how many cells are empty, and which it does not have.
 - **{{ui:auditDatasets.detail.about}}**: the request and the file it came from, who imported it, and a fingerprint. The same data always has the same fingerprint, so it shows that nothing was changed since.
@@ -33,5 +34,6 @@ Everyone in the firm who can see this client's audits. The list of refused rows,
 - **{{ui:auditDatasets.detail.download}}** saves the refused rows as a CSV file, up to 10,000 of them, so you can tell the client what to correct.
 - **{{ui:auditDatasets.detail.remove}}** takes an attempt that did not work off the list.
 - **{{ui:auditDatasets.detail.delete}}** deletes the imported rows for good. Only {{ui:roles.audit.OWNER}} and {{ui:roles.audit.ADMIN}} can, and not once the audit is completed. A record of the data stays in the list.
+- **{{ui:auditDatasets.detail.removeRows}}** appears once the audit is completed and the summaries are ready, for the same people. It deletes the rows for good and keeps the totals, the summaries and the fingerprint. The page then says who removed the rows and when.
 
 An attempt that is on the page because the very same data is in the audit already links to that data instead.
