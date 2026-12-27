@@ -106,6 +106,7 @@ describeFn('the module on the day after its plan lapsed', () => {
         if (route.startsWith('pages/')) all.attachmentId = ids.pageAttachmentId!;
         if (route.startsWith('checklist-records/')) all.attachmentId = ids.evidenceId!;
         if (route === 'checklist-records/[recordId]/pdf') all.recordId = ids.finishedRecordId!;
+        if (route === 'pages/[pageId]/canvas/export') all.pageId = ids.sketchId!;
         if (route.startsWith('projects/[projectId]/guests/')) all.userId = w.users.guest;
         const params = Object.fromEntries([...route.matchAll(PARAM)].map((m) => [m[1]!, all[m[1]!] ?? `nothing-named-${m[1]}`]));
         const query = method === 'GET' ? (QUERIES[route]?.(w.open, w.shared, PLAIN)[0] ?? '') : '';
@@ -259,11 +260,15 @@ describeFn('the module on the day after its plan lapsed', () => {
         const now = await readEverything();
         const closed = Object.keys(now).filter((route) => now[route] !== dayBefore[route]);
         expect(closed.filter((route) => now[route] !== 403).map((route) => `${route}: ${dayBefore[route]} -> ${now[route]}`)).toEqual([]);
-        // What asks a key that writes (the webhooks, the imports, what was deleted, hours) is closed with it: exactly that.
+        // What asks a key that writes (the webhooks, the imports, what was deleted, others' timesheets) is closed with it: exactly that.
         const asksToManage = MATRIX.filter((row) => row.method === 'GET' && !/\.view\b/.test(row.key)).map((row) => row.route);
         expect(closed.filter((route) => !asksToManage.includes(route))).toEqual([]);
         expect(asksToManage.filter((route) => now[route] !== 403)).toEqual([]);
         expect(Object.keys(now).length - closed.length).toBeGreaterThan(140);
+        // The hours a person recorded are theirs to read; the key that records them is off.
+        expect([now['time-entries'], now['timesheets/week']]).toEqual([200, 200]);
+        // Taking one's work along is a read: a page as Markdown, a canvas as a picture.
+        expect([now['pages/[pageId]/export'], now['pages/[pageId]/canvas/export']]).toEqual([200, 200]);
         expect(await modulePageRefusalTarget('PM', w.tenantId)).toBeNull();
     });
 
