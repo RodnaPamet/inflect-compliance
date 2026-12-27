@@ -28,6 +28,8 @@
  * shape end to end.
  */
 
+// No stop is in force. The switch has suites of its own: `assistant-loop-bounds`, `pm-delegate-stopped-mid-run`.
+jest.mock('@/app-layer/ai/assistant/agents-stopped', () => ({ assistantStopped: async () => false }));
 jest.mock('@/app-layer/ai/risk-assessment/feature-gate', () => ({
     enforceFeatureGate: jest.fn(),
 }));
@@ -51,6 +53,11 @@ jest.mock('@/lib/db-context', () => ({
     runInTenantContext: jest.fn(async (_c: unknown, fn: (db: unknown) => unknown) =>
         fn({ tenantSecuritySettings: { findUnique: async () => null } }),
     ),
+}));
+// The workspace's module policy is a read; this one has the compliance product.
+jest.mock('@/lib/server/module-policy-surface.server', () => ({
+    ...jest.requireActual('@/lib/server/module-policy-surface.server'),
+    readPolicyOf: async () => 'LEGACY',
 }));
 jest.mock('@/app-layer/usecases/dashboard', () => ({
     getDashboardData: jest.fn().mockResolvedValue({ stats: {}, recentActivity: [] }),
@@ -121,6 +128,8 @@ function toolSetReturning(result: string) {
         omitted: [],
         externalConnections: [],
         proposals: () => outcomes,
+        quotedPaths: () => new Set<string>(),
+        moduleReads: () => [],
     };
 }
 
@@ -326,6 +335,8 @@ async function systemPromptFor(toolNames: string[], question = 'what can you do?
         omitted: [],
         externalConnections: [],
         proposals: () => [],
+        quotedPaths: () => new Set<string>(),
+        moduleReads: () => [],
     });
     (assistantProviderFor as jest.Mock).mockReturnValue({
         complete: async (req: { system: string }) => {

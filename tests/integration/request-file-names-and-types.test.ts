@@ -94,7 +94,7 @@ const UPLOADS: Array<[string, (f: File) => Promise<string>]> = [
     }],
     ['a template on a request', async (f) => {
         const template = await addRequestTemplate(ctx.lead, await request(), f);
-        return (await prisma.auditEvidenceRequestTemplate.findUniqueOrThrow({ where: { id: template.id } })).fileRecordId;
+        return (await prisma.auditEvidenceRequestTemplate.findUniqueOrThrow({ where: { id: template.id } })).fileRecordId!;
     }],
     ['evidence', async (f) => (await uploadEvidenceFile(ctx.lead, f, {})).fileRecord.id],
     ['a replaced evidence file', async (f) => {

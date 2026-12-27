@@ -5,11 +5,11 @@
  * one named refusal. No I/O, no database.
  *
  * The CRM's importer reads its files the same way (`src/lib/crm/import-file.ts`),
- * with its own limits; this one is the module's own because a file here is up
- * to 10 MB: an incremental reader (`CsvRowReader`, fed by a streaming
- * `TextDecoder`) and a streaming encoding guess (`EncodingSniffer`), so a file
- * is never held whole. A property test holds the incremental reader equal to
- * `parseDelimited`.
+ * with its own limits. A file here is up to 10 MB, so it is never held whole:
+ * the incremental reader (`CsvRowReader`) and the streaming encoding guess
+ * (`EncodingSniffer`) are the shared ones of `src/lib/tabular/csv-text.ts`,
+ * read without limits of their own; the limits, the delimiter guess, the
+ * header's rules and the refusal codes below are this module's.
  *
  * The rules:
  *
@@ -31,6 +31,10 @@
  *
  * Each row carries the line of the file it STARTS on (the header is line 1).
  */
+
+import { CsvRowReader, detectEncoding, EncodingSniffer, parseDelimited } from '@/lib/tabular/csv-text';
+
+export { CsvRowReader, detectEncoding, EncodingSniffer, parseDelimited };
 
 export const IMPORT_CSV_LIMITS = {
     /** What Next.js hands a route of a request's body behind the middleware (`proxyClientMaxBodySize`, its default): Islestone's 100 MB needs that raised, or an upload in pieces. */
@@ -75,105 +79,6 @@ export interface ImportCsvFile {
 
 export type ImportCsvResult = { ok: true; file: ImportCsvFile } | { ok: false; reason: ImportCsvRefusal };
 
-/** The byte-order mark at the start of `bytes`, if any. */
-function bomOf(bytes: Uint8Array): { encoding: ImportCsvEncoding; bomLength: number } | null {
-    if (bytes.length >= 3 && bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf) return { encoding: 'utf-8', bomLength: 3 };
-    if (bytes.length >= 2 && bytes[0] === 0xff && bytes[1] === 0xfe) return { encoding: 'utf-16le', bomLength: 2 };
-    if (bytes.length >= 2 && bytes[0] === 0xfe && bytes[1] === 0xff) return { encoding: 'utf-16be', bomLength: 2 };
-    return null;
-}
-
-/** The single-byte code page by the source's rule: high bytes mostly in runs are Cyrillic. */
-function codePageOf(high: number, inRuns: number): ImportCsvEncoding {
-    return high > 0 && inRuns / high >= 0.5 ? 'windows-1251' : 'windows-1252';
-}
-
-/** The encoding of `bytes`, and how many leading bytes are its byte-order mark. */
-export function detectEncoding(bytes: Uint8Array): { encoding: ImportCsvEncoding; bomLength: number; certain: boolean } {
-    const bom = bomOf(bytes);
-    if (bom) return { ...bom, certain: true };
-    try {
-        new TextDecoder('utf-8', { fatal: true }).decode(bytes);
-        return { encoding: 'utf-8', bomLength: 0, certain: true };
-    } catch {
-        // Not UTF-8: a single-byte code page. In windows-1251 every Cyrillic
-        // letter is a byte of 0xC0 or more, so a Bulgarian word is a RUN of
-        // high bytes; in windows-1252 an accented letter sits alone between
-        // ASCII letters ("Café", "Müller").
-        let high = 0;
-        let inRuns = 0;
-        let run = 0;
-        for (const b of bytes) {
-            if (b >= 0xc0) {
-                high++;
-                run++;
-                continue;
-            }
-            if (run >= 2) inRuns += run;
-            run = 0;
-        }
-        if (run >= 2) inRuns += run;
-        return { encoding: codePageOf(high, inRuns), bomLength: 0, certain: false };
-    }
-}
-
-/**
- * The same guess over a file read in chunks (Islestone's addition): feed every
- * chunk in order, then ask `result()`. Equal to `detectEncoding` over the
- * whole file (`tests/unit/pm/import-csv-file.test.ts`).
- */
-export class EncodingSniffer {
-    private head: Uint8Array | null = null;
-    private readonly utf8 = new TextDecoder('utf-8', { fatal: true });
-    private validUtf8 = true;
-    private high = 0;
-    private inRuns = 0;
-    private run = 0;
-    private bytes = 0;
-
-    push(chunk: Uint8Array): void {
-        if (this.head === null) this.head = chunk.subarray(0, 3);
-        else if (this.head.length < 3) {
-            const joined = new Uint8Array(Math.min(3, this.head.length + chunk.length));
-            joined.set(this.head);
-            joined.set(chunk.subarray(0, joined.length - this.head.length), this.head.length);
-            this.head = joined;
-        }
-        this.bytes += chunk.length;
-        if (this.validUtf8) {
-            try {
-                this.utf8.decode(chunk, { stream: true });
-            } catch {
-                this.validUtf8 = false;
-            }
-        }
-        for (const b of chunk) {
-            if (b >= 0xc0) {
-                this.high++;
-                this.run++;
-                continue;
-            }
-            if (this.run >= 2) this.inRuns += this.run;
-            this.run = 0;
-        }
-    }
-
-    result(): { encoding: ImportCsvEncoding; bomLength: number; certain: boolean; bytes: number } {
-        const bom = this.head ? bomOf(this.head) : null;
-        if (bom) return { ...bom, certain: true, bytes: this.bytes };
-        if (this.validUtf8) {
-            try {
-                this.utf8.decode();
-            } catch {
-                this.validUtf8 = false;
-            }
-        }
-        if (this.validUtf8) return { encoding: 'utf-8', bomLength: 0, certain: true, bytes: this.bytes };
-        const inRuns = this.run >= 2 ? this.inRuns + this.run : this.inRuns;
-        return { encoding: codePageOf(this.high, inRuns), bomLength: 0, certain: false, bytes: this.bytes };
-    }
-}
-
 function decode(bytes: Uint8Array, encoding: ImportCsvEncoding, bomLength: number): string | null {
     try {
         return new TextDecoder(encoding, { fatal: encoding === 'utf-8' }).decode(bytes.subarray(bomLength));
@@ -185,159 +90,6 @@ function decode(bytes: Uint8Array, encoding: ImportCsvEncoding, bomLength: numbe
 function bomLengthFor(bytes: Uint8Array, encoding: ImportCsvEncoding): number {
     const detected = detectEncoding(bytes);
     return detected.encoding === encoding ? detected.bomLength : 0;
-}
-
-/** Split text into records; null when a quote is never closed. */
-export function parseDelimited(text: string, delimiter: ImportCsvDelimiter): ImportCsvRow[] | null {
-    const rows: ImportCsvRow[] = [];
-    let cells: string[] = [];
-    let cell = '';
-    let inQuotes = false;
-    let line = 1;
-    let rowLine = 1;
-    let cellStarted = false;
-    for (let i = 0; i < text.length; i++) {
-        const ch = text[i];
-        if (inQuotes) {
-            if (ch === '"') {
-                if (text[i + 1] === '"') {
-                    cell += '"';
-                    i++;
-                } else {
-                    inQuotes = false;
-                }
-            } else {
-                if (ch === '\n') line++;
-                cell += ch;
-            }
-            continue;
-        }
-        if (ch === '"' && !cellStarted) {
-            inQuotes = true;
-            cellStarted = true;
-        } else if (ch === delimiter) {
-            cells.push(cell);
-            cell = '';
-            cellStarted = false;
-        } else if (ch === '\r' || ch === '\n') {
-            if (ch === '\r' && text[i + 1] === '\n') i++;
-            cells.push(cell);
-            rows.push({ line: rowLine, cells });
-            cells = [];
-            cell = '';
-            cellStarted = false;
-            line++;
-            rowLine = line;
-        } else {
-            cell += ch;
-            cellStarted = true;
-        }
-    }
-    if (inQuotes) return null;
-    if (cellStarted || cells.length > 0 || cell.length > 0) {
-        cells.push(cell);
-        rows.push({ line: rowLine, cells });
-    }
-    // A blank line is no row.
-    return rows.filter((r) => r.cells.some((c) => c.trim().length > 0));
-}
-
-/**
- * `parseDelimited` over text that arrives in pieces (Islestone's addition).
- * `push` returns the records completed so far; `end` the last one, or null
- * when a quote is never closed. A blank line is no row, as in the source. A
- * character that could pair with the next piece (`"` inside quotes, `\r`)
- * waits for it.
- */
-export class CsvRowReader {
-    private cells: string[] = [];
-    private cell = '';
-    private inQuotes = false;
-    private line = 1;
-    private rowLine = 1;
-    private cellStarted = false;
-    private pending = '';
-
-    constructor(private readonly delimiter: ImportCsvDelimiter) {}
-
-    private emit(out: ImportCsvRow[], cells: string[], line: number): void {
-        if (cells.some((c) => c.trim().length > 0)) out.push({ line, cells });
-    }
-
-    push(piece: string): ImportCsvRow[] {
-        const text = this.pending + piece;
-        this.pending = '';
-        const out: ImportCsvRow[] = [];
-        const d = this.delimiter;
-        for (let i = 0; i < text.length; i++) {
-            const ch = text[i];
-            const last = i === text.length - 1;
-            if (this.inQuotes) {
-                if (ch === '"') {
-                    if (last) {
-                        this.pending = '"';
-                        break;
-                    }
-                    if (text[i + 1] === '"') {
-                        this.cell += '"';
-                        i++;
-                    } else {
-                        this.inQuotes = false;
-                    }
-                } else {
-                    if (ch === '\n') this.line++;
-                    this.cell += ch;
-                }
-                continue;
-            }
-            if (ch === '"' && !this.cellStarted) {
-                this.inQuotes = true;
-                this.cellStarted = true;
-            } else if (ch === d) {
-                this.cells.push(this.cell);
-                this.cell = '';
-                this.cellStarted = false;
-            } else if (ch === '\r' || ch === '\n') {
-                if (ch === '\r' && last) {
-                    this.pending = '\r';
-                    break;
-                }
-                if (ch === '\r' && text[i + 1] === '\n') i++;
-                this.cells.push(this.cell);
-                this.emit(out, this.cells, this.rowLine);
-                this.cells = [];
-                this.cell = '';
-                this.cellStarted = false;
-                this.line++;
-                this.rowLine = this.line;
-            } else {
-                this.cell += ch;
-                this.cellStarted = true;
-            }
-        }
-        return out;
-    }
-
-    end(): ImportCsvRow[] | null {
-        const out: ImportCsvRow[] = [];
-        if (this.pending === '\r') {
-            this.pending = '';
-            out.push(...this.push('\n'));
-        } else if (this.pending === '"') {
-            // A closing quote at the very end of the text.
-            this.pending = '';
-            this.inQuotes = false;
-        }
-        if (this.inQuotes) return null;
-        if (this.cellStarted || this.cells.length > 0 || this.cell.length > 0) {
-            this.cells.push(this.cell);
-            this.emit(out, this.cells, this.rowLine);
-        }
-        this.cells = [];
-        this.cell = '';
-        this.cellStarted = false;
-        return out;
-    }
 }
 
 /** The delimiter that splits the first lines most consistently. */

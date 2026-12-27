@@ -5,8 +5,10 @@ import { useTranslations } from 'next-intl';
 
 import { StatusBadge } from '@/components/ui/status-badge';
 import { cn } from '@inflect/ui/lib/cn';
+import { formatDate } from '@inflect/ui/lib/format-date';
 import { isDiffReviewable, type ProposalDiff } from '@/lib/agentic/proposal-diff-status';
-import { proposalFieldLabelKey } from '@/lib/agentic/proposal-labels';
+import { isProposalDay, proposalFieldLabelKey, proposalFieldValueKey } from '@/lib/agentic/proposal-labels';
+import { ModuleProposalPreview } from '@/components/agentic/module-proposal-previews';
 import { ProcessMapProposalPreview } from '@/components/agentic/ProcessMapProposalPreview';
 import { ShadedRow } from '@/components/ui/shaded-row';
 import { useContentText } from '@/lib/content-i18n/use-content-text';
@@ -43,8 +45,14 @@ const CATALOGUE_TEXT_FIELDS: ReadonlySet<string> = new Set([
 
 /** A field's value as the reviewer reads it. Display only: approval sends nothing from here. */
 function useFieldValue(): (field: string, value: string | null) => string | null {
+    const t = useTranslations('agents');
     const tc = useContentText();
-    return (field, value) => (CATALOGUE_TEXT_FIELDS.has(field) ? tc(value) ?? null : value);
+    return (field, value) => {
+        const key = proposalFieldValueKey(field, value);
+        if (key) return t(key);
+        if (isProposalDay(field, value)) return formatDate(value);
+        return CATALOGUE_TEXT_FIELDS.has(field) ? tc(value) ?? null : value;
+    };
 }
 
 /**
@@ -200,6 +208,13 @@ export function ProposalDiffPanel({
                         showRunLink
                     />
                 </>
+            ) : diff.status === 'CREATE' && diff.modulePreview ? (
+                // The module's own drawing (7.1a), over the same fields in plain
+                // lines, which stand in for as long as it is not there.
+                <ModuleProposalPreview
+                    preview={diff.modulePreview}
+                    fallback={<ProposedOnlyList proposalId={proposalId} diff={diff} variant="create" />}
+                />
             ) : diff.status === 'CREATE' ? (
                 <ProposedOnlyList proposalId={proposalId} diff={diff} variant="create" />
             ) : (
@@ -340,7 +355,8 @@ function BeforeAfterList({ proposalId, diff }: { proposalId: string; diff: Propo
                         {fieldLabel(f.field)}
                         {!f.changed && ` · ${t('proposals.diff.unchanged')}`}
                     </span>
-                    <div className="grid gap-tight sm:grid-cols-2">
+                    {/* One column that may shrink, so a word longer than a phone breaks instead of widening the page. */}
+                    <div className="grid grid-cols-1 gap-tight sm:grid-cols-2">
                         <div>
                             <span className="block text-xs uppercase tracking-wide text-content-subtle">
                                 {t('proposals.diff.beforeColumn')}

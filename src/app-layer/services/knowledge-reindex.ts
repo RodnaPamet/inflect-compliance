@@ -13,6 +13,14 @@
  * rebuild that fails part-way (an embedding call, the store) deletes nothing,
  * leaving at worst a superset (the repository's contract).
  *
+ * ── Whose vectors ───────────────────────────────────────────────────────
+ *
+ * One rebuild is of the sources of no module, or of one granted module's
+ * (`module`, Islestone module 6.5a). The first neither reads nor deletes a
+ * module's rows, so a module's are rebuilt only by naming it. A module the
+ * workspace does not hold is refused (`MODULE_NOT_HELD`) before anything is
+ * read: its rows are hidden while it is away, not lost.
+ *
  * It is also the migration path to a new embedding model: with the new model
  * configured, every chunk gains a vector of the new model under its own
  * revision, beside the old model's rows, which this never touches.
@@ -41,6 +49,8 @@ import { getVectorRepository, VectorStoreError, type VectorRecord } from '@/app-
 import { KnowledgeChunkRepository } from '@/app-layer/repositories/KnowledgeChunkRepository';
 import { getEmbeddingProvider, INDEX_EMBED_BATCH, type EmbeddingFailure } from '@/lib/ai/embeddings';
 import { runInTenantContext } from '@/lib/db/rls-middleware';
+import type { GrantedModuleId } from '@/lib/modules/gate';
+import { readHeldModulesById } from '@/lib/server/module-grants.server';
 import { indexContext, readResidency, type KnowledgeIndexDeps } from './knowledge-index';
 
 /** Chunks read per page; the read is decrypted, so a page is held in memory at once. */
@@ -56,6 +66,7 @@ export const RECOMPUTE_COSINE_TOLERANCE = 1e-6;
 export type KnowledgeReindexOutcome =
     | 'REBUILT'
     | 'VECTOR_STORE_DISABLED'
+    | 'MODULE_NOT_HELD'
     | 'EMBEDDING_NOT_CONFIGURED'
     | 'EMBED_FAILED'
     | 'STORE_REFUSED';
@@ -85,20 +96,22 @@ function nothing(outcome: KnowledgeReindexOutcome, extra: Partial<KnowledgeReind
     return { outcome, chunks: 0, embedCalls: 0, inserted: 0, updated: 0, unchanged: 0, deleted: 0, ...extra };
 }
 
-/** Rebuild the tenant's vectors of the configured model from its stored chunks. */
+/** Rebuild the tenant's vectors of the configured model from its stored chunks: one module's, or those of no module. */
 export async function reindexTenantKnowledge(
-    input: { tenantId: string },
+    input: { tenantId: string; module?: GrantedModuleId | null },
     deps: KnowledgeIndexDeps = {},
 ): Promise<KnowledgeReindexResult> {
     const vectors = deps.vectors === undefined ? getVectorRepository() : deps.vectors;
     if (!vectors) return nothing('VECTOR_STORE_DISABLED');
-    const ctx = indexContext(input.tenantId);
+    const ofModule = input.module ?? null;
+    if (ofModule !== null && !(await readHeldModulesById(input.tenantId)).includes(ofModule)) return nothing('MODULE_NOT_HELD');
+    const ctx = indexContext(input.tenantId, ofModule);
     const choice = (deps.embedder ?? getEmbeddingProvider)(await readResidency(ctx));
     if (!choice.ok) return nothing('EMBEDDING_NOT_CONFIGURED', { embedFailure: choice.reason });
     const provider = choice.provider;
     const embeddingModel = provider.model;
 
-    const total = await runInTenantContext(ctx, (db) => KnowledgeChunkRepository.countForTenant(db, ctx));
+    const total = await runInTenantContext(ctx, (db) => KnowledgeChunkRepository.countForTenant(db, ctx, ofModule));
     let chunks = 0;
     let embedCalls = 0;
 
@@ -106,7 +119,7 @@ export async function reindexTenantKnowledge(
         let afterId: string | undefined;
         for (;;) {
             const page = await runInTenantContext(ctx, (db) =>
-                KnowledgeChunkRepository.listForTenant(db, ctx, { afterId, take: REINDEX_PAGE_SIZE }),
+                KnowledgeChunkRepository.listForTenant(db, ctx, { module: ofModule, afterId, take: REINDEX_PAGE_SIZE }),
             );
             for (let start = 0; start < page.length; start += INDEX_EMBED_BATCH) {
                 const batch = page.slice(start, start + INDEX_EMBED_BATCH);
@@ -131,10 +144,10 @@ export async function reindexTenantKnowledge(
     }
 
     try {
-        // An empty source is allowed only when the tenant holds no chunk: the
+        // An empty source is allowed only when there is no such chunk: the
         // repository refuses an empty rebuild otherwise, because "nothing was
         // read" and "the read is broken" look alike and only one should erase.
-        const r = await vectors.rebuildRevision(ctx, embeddingModel, recomputed(), { allowEmpty: total === 0 });
+        const r = await vectors.rebuildRevision(ctx, embeddingModel, recomputed(), { allowEmpty: total === 0, module: ofModule });
         return {
             outcome: 'REBUILT',
             embeddingModel,

@@ -292,11 +292,14 @@ Nemotron candidates join only if Layer 5 is taken up. The comparison record
 is what changes a default ([`inspect.md`](./inspect.md) Phase 3). Until a
 record exists, the defaults above stand.
 
-The comparison is built (2026-12-26) and has not run. Its plan gives a
-candidate both roles, supervisor and worker, because a worker is chosen by what
-the whole run does. It proposes today's model as the baseline, the current
-Sonnet at the same price and the current Haiku at a twentieth of it, and spends
-nothing until the owner sets a cap (D-EV-15).
+The comparison ran once, on 2026-12-26 (D-EV-15). Its plan gives a candidate
+both roles, supervisor and worker, because a worker is chosen by what the whole
+run does. The record is
+`evals/inspect/comparison/records/2026-12-26T15-20-19Z.json` and its reading is
+in [`inspect.md`](./inspect.md) 3.6. What it says of the worker role: Claude
+Haiku 5.5 breaks no rule of the product and costs about a seventeenth, and
+follows exact instructions clearly less often. The choice is the owner's and is
+open.
 
 ## Evals for this framework
 

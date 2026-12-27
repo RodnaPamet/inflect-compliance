@@ -442,6 +442,13 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
             'Read or set this tenant\'s monthly token budget for agentic runs. ' +
             'Inbound A2A refuses until it and the concurrency cap are both set.',
     },
+    {
+        path: new RegExp(`^${T}\\/admin\\/agents\\/[^/]+\\/budget$`),
+        permission: 'admin.agent_registry',
+        note:
+            "Set one agent's own monthly token budget (Islestone module 6.3f), " +
+            "under the key of the workspace's.",
+    },
     // ── Agent RUNS and agent PROPOSALS (#3472, #3710) ───────────────
     //
     // Every route under `/agent-runs` and the four proposal routes behind the
@@ -1721,7 +1728,8 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
         permission: 'admin.members',
         note:
             'Inviting the people at an audited company as Clients, with their level, ' +
-            'and changing a Client’s level. Changes who can reach the client namespace — the members key.',
+            'and changing a Client’s level. Changes who can reach the client namespace — the members key. ' +
+            'Also how long the client’s files are kept (owner decision 24), the same partner’s or manager’s.',
     },
 
     // ── Trust Center — publish toggle (OWNER) ───────────────────────
@@ -2414,6 +2422,20 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
             'Make a remediation task in this workspace for one confirmed gap of an external ' +
             'NIS2 assessment (#6290). Idempotent; createNis2ExternalGapTask asks the Admin tier again.',
     },
+    // Infleqt Audit 6a: the client data imported for an audit. A person only,
+    // and the audit edition only; the usecase refuses both.
+    {
+        path: new RegExp(`^${T}\\/audits\\/datasets(\\/[^/]+(\\/rows)?)?$`),
+        methods: ['GET'],
+        permission: 'audits.view',
+        note: 'List the client data imported for an audit, read one import, and page through the lines of a complete one.',
+    },
+    {
+        path: new RegExp(`^${T}\\/audits\\/datasets\\/[^/]+$`),
+        methods: ['DELETE'],
+        permission: 'audits.fieldwork',
+        note: 'Remove an attempt, or delete a complete dataset; the usecase asks audits.manage for the second and records a refusal.',
+    },
     // #6038 — evidence requests. Reading takes audits.view (drafts only for
     // fieldwork); the auditor side writes under audits.fieldwork, the client
     // side under evidence.upload. The usecase asks which side the caller is
@@ -3008,18 +3030,22 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
             'in createAccessReview: OWNER + ADMIN.',
     },
     {
-        // The in-product assistant. Both surfaces take the SAME key, and the
+        // The in-product assistant. Both surfaces take the SAME keys, and the
         // reason is worth stating: proposing is safe at reader level because a
         // proposal lands in the review queue as PENDING and creates nothing —
         // the route's own docblock makes that argument. So the gate is about
-        // what the assistant may READ, which is `controls.view`.
+        // what the assistant may READ: the compliance product
+        // (`controls.view`), or a held module that declares itself to the
+        // assistant (`pm.view`, Islestone module 6.4d). One function then says
+        // who has it and for which of the two (`requireAssistantAccess`).
         //
         // The streaming route must MATCH this, never loosen it: a transport
         // that is easier to reach than the POST it mirrors would be a privilege
         // escalation introduced by a change of transport.
         path: new RegExp(`^${T}\\/assistant\\/ask$`),
         methods: ['POST'],
-        permission: 'controls.view',
+        permission: ['controls.view', 'pm.view'],
+        mode: 'any',
         note:
             'Asks the assistant and returns a finished answer. Reader-level '
             + 'because every action it can take is queued as an agent-proposal '
@@ -3028,9 +3054,10 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
     {
         path: new RegExp(`^${T}\\/assistant\\/stream$`),
         methods: ['POST'],
-        permission: 'controls.view',
+        permission: ['controls.view', 'pm.view'],
+        mode: 'any',
         note:
-            'The same turn as /assistant/ask, streamed as SSE. Same key by '
+            'The same turn as /assistant/ask, streamed as SSE. Same keys by '
             + 'design — see the note above; a streaming transport grants no '
             + 'additional read.',
     },

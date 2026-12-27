@@ -45,11 +45,13 @@ import {
     moduleProposeToolsFor,
     proposeToolsFor,
 } from '@/lib/mcp/tools/propose-tools';
-import { MODULE_PROPOSAL_ACTIONS, moduleProposalAction, moduleProposalActionOfTool, moduleProposalActions } from '@/lib/modules/agent-proposals';
+import { isOfferedProposal, MODULE_PROPOSAL_ACTIONS, moduleProposalAction, moduleProposalActionOfTool, moduleProposalActions } from '@/lib/modules/agent-proposals';
 import type { GrantedModuleId } from '@/lib/modules/gate';
 import { makeRequestContext } from '../helpers/make-context';
 
 const MODULES = Object.keys(MODULE_PROPOSAL_ACTIONS) as GrantedModuleId[];
+/** Those whose tool an agent is given; the rest this release only reads. */
+const OFFERED = moduleProposalActions().filter(isOfferedProposal);
 
 describe('the module proposal catalogue', () => {
     it('the leaf entries are exactly the registry’s actions', () => {
@@ -59,27 +61,31 @@ describe('the module proposal catalogue', () => {
             toolName: a.toolName,
             permissionKey: a.permissionKey,
             ...(a.alsoRequires ? { alsoRequires: a.alsoRequires } : {}),
+            ...(a.offered === false ? { offered: false } : {}),
         }));
         expect(registry.length).toBeGreaterThan(0);
         expect([...MODULE_PROPOSAL_ACTION_ENTRIES].map((e) => ({ ...e }))).toEqual(registry);
     });
 
-    it.each(MODULES)('the tool names the leaf lists for %s are the registry’s', (m) => {
-        expect([...MCP_MODULE_PROPOSE_TOOL_NAMES[m]].sort()).toEqual(MODULE_PROPOSAL_ACTIONS[m].map((a) => a.toolName).sort());
-        expect(MODULE_PROPOSE_TOOLS[m].map((t) => t.name).sort()).toEqual(MODULE_PROPOSAL_ACTIONS[m].map((a) => a.toolName).sort());
+    it.each(MODULES)('the tool names the leaf lists for %s are those the registry offers', (m) => {
+        const offered = MODULE_PROPOSAL_ACTIONS[m].filter(isOfferedProposal).map((a) => a.toolName).sort();
+        expect(offered.length).toBeGreaterThan(0);
+        expect([...MCP_MODULE_PROPOSE_TOOL_NAMES[m]].sort()).toEqual(offered);
+        expect(MODULE_PROPOSE_TOOLS[m].map((t) => t.name).sort()).toEqual(offered);
+    });
+
+    it.each(OFFERED.map((a) => [a.toolName, a] as const))('%s is a tool of its module, under its read scope', (_name, a) => {
+        expect(moduleOfMcpTool(a.toolName)).toBe(a.module);
+        expect((MCP_TOOL_NAMES as readonly string[]).includes(a.toolName)).toBe(true);
+        expect(MCP_TOOL_KEY_SCOPE[a.toolName as keyof typeof MCP_TOOL_KEY_SCOPE]).toBe(`${a.resourceScope.resource}:${a.resourceScope.action}`);
     });
 
     it.each(moduleProposalActions().map((a) => [a.toolName, a] as const))(
-        '%s belongs to its module, is named for it, and names a storable action',
+        '%s is named for its module, and names a storable action',
         (_name, a) => {
-            expect(moduleOfMcpTool(a.toolName)).toBe(a.module);
             expect(a.toolName.startsWith(`${a.module.toLowerCase()}_`)).toBe(true);
             // The CHECK `AgentProposal_module_action_format`.
             expect(a.action).toMatch(/^[a-z][a-z_]{0,39}$/);
-            expect((MCP_TOOL_NAMES as readonly string[]).includes(a.toolName)).toBe(true);
-            expect(MCP_TOOL_KEY_SCOPE[a.toolName as keyof typeof MCP_TOOL_KEY_SCOPE]).toBe(
-                `${a.resourceScope.resource}:${a.resourceScope.action}`,
-            );
             expect(moduleProposalAction(a.module, a.action)?.toolName).toBe(a.toolName);
             expect(moduleProposalActionOfTool(a.toolName)?.action).toBe(a.action);
             expect(moduleProposalActionId(a.module, a.action)).toBe(`${a.module}_${a.action}`);
@@ -97,7 +103,7 @@ describe('the module proposal catalogue', () => {
 
 describe('the module propose tools', () => {
     it('each queues kind MODULE under its action’s own keys, scope and module', () => {
-        for (const a of moduleProposalActions()) {
+        for (const a of OFFERED) {
             const tool = MODULE_PROPOSE_TOOLS[a.module].find((t) => t.name === a.toolName)!;
             expect(tool.kind).toBe('MODULE');
             expect(tool.authorize).toEqual({ keys: moduleProposalKeys(a), basis: 'principal', mirrors: a.mirrors });
@@ -107,7 +113,7 @@ describe('the module propose tools', () => {
     });
 
     it('takes a rationale unless its action withholds one', () => {
-        for (const a of moduleProposalActions()) {
+        for (const a of OFFERED) {
             const tool = MODULE_PROPOSE_TOOLS[a.module].find((t) => t.name === a.toolName)!;
             const members = Object.keys((tool.inputSchema as { properties: Record<string, unknown> }).properties);
             expect(members.includes('rationale')).toBe(!a.withholdsRationale);
@@ -123,6 +129,50 @@ describe('the module propose tools', () => {
         expect(proposeToolsFor(null)).toEqual(PROPOSE_TOOLS);
         expect(PROPOSE_TOOLS.some((t) => t.kind === 'MODULE')).toBe(false);
         expect(isProposeTool('crm_propose_task')).toBe(true);
+    });
+});
+
+/**
+ * A proposal is written by whichever container answers and read by any, so a new
+ * action's readers ship a release before its writer (Islestone module 7.1a). In
+ * between, no list that a model, a grant or a template is made from may hold it.
+ */
+describe('an action this release only reads', () => {
+    const PLAN = 'pm_propose_plan';
+    /** Every place a tool's name can come from, in the modules as they are loaded here. */
+    const everywhere = () => {
+        const definitions = jest.requireActual<typeof import('@/lib/mcp/tool-definitions')>('@/lib/mcp/tool-definitions');
+        const tools = jest.requireActual<typeof import('@/lib/mcp/tools/propose-tools')>('@/lib/mcp/tools/propose-tools');
+        return {
+            defined: definitions.allToolDefinitions().map((d) => d.name),
+            shownToTheWorkspace: definitions.toolDefinitionsFor(['PM']).map((d) => d.name),
+            queued: tools.moduleProposeToolsFor(['PM']).map((t) => t.name),
+            callable: tools.isProposeTool(PLAN) ? [PLAN] : [],
+        };
+    };
+    const holding = (found: ReturnType<typeof everywhere>, tool = PLAN) => Object.entries(found).flatMap(([place, names]) => (names.includes(tool) ? [place] : []));
+
+    it('is on no list a tool is offered from, and on every one a proposal is read by', () => {
+        const found = everywhere();
+        expect(holding(found, 'pm_propose_comment')).toEqual(['defined', 'shownToTheWorkspace', 'queued']);
+        expect(holding(found)).toEqual([]);
+        // The names a grant, a template, the builder and an API key's scope are made from.
+        expect((MCP_TOOL_NAMES as readonly string[]).includes(PLAN)).toBe(false);
+        expect(Object.keys(MCP_TOOL_KEY_SCOPE)).not.toContain(PLAN);
+        expect(moduleOfMcpTool(PLAN)).toBeNull();
+
+        expect(moduleProposalAction('PM', 'plan')).toMatchObject({ toolName: PLAN, offered: false });
+        expect(moduleProposalEntry('PM', 'plan')).toMatchObject({ toolName: PLAN });
+        expect(moduleProposalActionId('PM', 'plan')).toBe('PM_plan');
+    });
+
+    it('is offered in all of them once its mark is taken out', () => {
+        jest.isolateModules(() => {
+            const real = jest.requireActual<typeof import('@/lib/modules/pm/agent-proposals')>('@/lib/modules/pm/agent-proposals');
+            jest.doMock('@/lib/modules/pm/agent-proposals', () => ({ ...real, PM_AGENT_PROPOSALS: real.PM_AGENT_PROPOSALS.map(({ offered: _offered, ...action }) => action) }));
+            expect(holding(everywhere())).toEqual(['defined', 'shownToTheWorkspace', 'queued', 'callable']);
+        });
+        jest.dontMock('@/lib/modules/pm/agent-proposals');
     });
 });
 

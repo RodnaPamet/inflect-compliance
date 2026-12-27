@@ -35,7 +35,7 @@ follows under a lock, so two at the same moment chain instead of losing one.
 | `src/app-layer/services/stored-upload-turn.ts`, `src/app-layer/jobs/put-back.ts` | How many are finished at a time, and the way back to the queue |
 | `src/app-layer/services/stored-upload-sweep.ts` | The daily tidying, and what an erased person left |
 | `src/app-layer/services/upload-disk-room.ts` | The reserve on a local disk |
-| `prisma/migrations/20270224100000_stored_uploads` | The table, its one-way trigger and its row security |
+| `prisma/migrations/20270310110000_stored_uploads` | The table, its one-way trigger and its row security |
 
 ## Decisions
 

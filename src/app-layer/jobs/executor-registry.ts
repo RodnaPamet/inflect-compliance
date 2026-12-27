@@ -532,6 +532,7 @@ executorRegistry.register('data-lifecycle', async (payload) => {
         purgeRetiredAgentMemories,
         finishFileReleases,
         purgeTrustCenterAgentVisitsOlderThan,
+        purgeClientFilesPastPeriod,
         runRetentionSweep,
     } = await import('./data-lifecycle');
 
@@ -579,6 +580,13 @@ executorRegistry.register('data-lifecycle', async (payload) => {
 
     // Signed-agent visit counts past their year (web-bot-auth 3.3).
     const agentVisitPurge = await purgeTrustCenterAgentVisitsOlderThan({
+        tenantId: payload.tenantId,
+        dryRun: payload.dryRun,
+    });
+
+    // An audit client's files past the period its firm set. After the evidence
+    // purge above, which frees the uploads whose Evidence row it removed.
+    const clientFilePurge = await purgeClientFilesPastPeriod({
         tenantId: payload.tenantId,
         dryRun: payload.dryRun,
     });
@@ -686,6 +694,7 @@ executorRegistry.register('data-lifecycle', async (payload) => {
         + legacySnapshotPurge.reduce((s, r) => s + r.scanned, 0)
         + agentMemoryPurge.reduce((s, r) => s + r.scanned, 0)
         + agentVisitPurge.scanned
+        + clientFilePurge.reduce((s, r) => s + r.scanned, 0)
         + retentionResults.reduce((s, r) => s + r.scanned, 0)
         + tenantPurge.length;
     const totalActioned = purgeResults.reduce((s, r) => s + r.purged, 0)
@@ -695,9 +704,10 @@ executorRegistry.register('data-lifecycle', async (payload) => {
         + legacySnapshotPurge.reduce((s, r) => s + r.purged, 0)
         + agentMemoryPurge.reduce((s, r) => s + r.purged, 0)
         + agentVisitPurge.purged
+        + clientFilePurge.reduce((s, r) => s + r.purged, 0)
         + retentionResults.reduce((s, r) => s + r.expired, 0)
         + tenantPurge.reduce((s, r) => s + r.totalRows, 0);
-    const rowsFailed = purgeResults.reduce((s, r) => s + r.failed, evidencePurge.failed);
+    const rowsFailed = [...purgeResults, ...clientFilePurge].reduce((s, r) => s + r.failed, evidencePurge.failed);
 
     return makeResult(
         'data-lifecycle', startedAt, startMs,
@@ -706,7 +716,7 @@ executorRegistry.register('data-lifecycle', async (payload) => {
             webhookEventPurge,
             purgeResults, evidencePurge, identityPurge, legacySnapshotPurge, agentMemoryPurge,
             webhookRulesSealed,
-            agentVisitPurge, retentionResults, tenantPurge, managedAgentsCleanup, codeSandboxes, workIqTokensExpired, workIqToolListsExpired,
+            agentVisitPurge, clientFilePurge, retentionResults, tenantPurge, managedAgentsCleanup, codeSandboxes, workIqTokensExpired, workIqToolListsExpired,
             fileReleases,
             storedUploads,
             heldKeyRotations,
@@ -1268,6 +1278,39 @@ executorRegistry.register('pm-chat-channel-post', async (payload) => {
     const outcome = await runPmChatChannelPost(payload);
     const posted = outcome === 'posted' ? 1 : 0;
     return makeResult('pm-chat-channel-post', startedAt, startMs, 1, posted, 1 - posted, { tenantId, channelId, executionId, attempt, outcome });
+});
+
+// Islestone module 6.5b2: one workspace's changed texts, by the quarter hour and by the run before; its nightly upkeep.
+executorRegistry.register('pm-knowledge-index', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { tenantId } = payload;
+    const { runPmKnowledgeIndex } = await import('@/lib/modules/pm/jobs');
+    const r = await runPmKnowledgeIndex({ tenantId });
+    // Closed, or a workspace that lost the module, has nothing to do. An open index with no
+    // store or no embedding service, and a service that fails, do not do their part. No retry:
+    // the next quarter hour is one.
+    const failed = r.outcome === 'FAILING' || r.outcome === 'VECTOR_STORE_DISABLED' || r.outcome === 'EMBEDDING_NOT_CONFIGURED';
+    return makeResult(
+        'pm-knowledge-index',
+        startedAt,
+        startMs,
+        r.indexed + r.putOff,
+        r.indexed,
+        r.putOff,
+        { tenantId, status: r.outcome, embedded: r.embedded },
+        failed ? { status: 'ERROR', errorMessage: `knowledge index: ${r.outcome}`, noRetry: true } : { status: 'PASSED' },
+    );
+});
+
+executorRegistry.register('pm-knowledge-upkeep', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { tenantId } = payload;
+    const { runPmKnowledgeUpkeep } = await import('@/lib/modules/pm/jobs');
+    const r = (await runPmKnowledgeUpkeep({ tenantId })) ?? { added: 0, outdated: 0, orphans: 0 };
+    const done = r.added + r.outdated + r.orphans;
+    return makeResult('pm-knowledge-upkeep', startedAt, startMs, done, done, 0, { tenantId, ...r });
 });
 
 // Islestone module A24: the PM pages' purge and sort-key rebalance for one workspace.

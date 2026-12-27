@@ -8,6 +8,8 @@ import { ProjectMilestonesLink } from '@/components/pm/milestones/ProjectMilesto
 import { ProjectPagesLink } from '@/components/pm/pages/ProjectPagesLink';
 import { ProjectRecipientListsLink } from '@/components/pm/recipient-lists/ProjectRecipientListsLink';
 import { ProjectDueDate } from '@/components/pm/projects/ProjectDueDate';
+import { ProjectTokenBudget } from '@/components/pm/projects/ProjectTokenBudget';
+import { ProjectStatusLink } from '@/components/pm/status/ProjectStatusLink';
 import { ProjectTimeButton } from '@/components/pm/time/ProjectTimeButton';
 import { mayViewAnalytics } from '@/app-layer/policies/pm/analytics';
 import { mayReadChecklists } from '@/app-layer/policies/pm/checklist';
@@ -53,12 +55,16 @@ export default async function PmProjectPage({
                     <>
                         {/* Its deadline (A14c): an archived project's is read-only. */}
                         <ProjectDueDate projectId={project.id} projectName={project.name} dueDate={project.dueDate ?? null} canEdit={mayEditProject(ctx) && !project.archived} />
+                        {/* What happened in a period and what puts it at risk (7.4a). */}
+                        {forecast && <ProjectStatusLink keyPrefix={project.keyPrefix} />}
                         {mayReadMilestones(ctx) && <ProjectMilestonesLink keyPrefix={project.keyPrefix} />}
                         {mayReadPages(ctx) && <ProjectPagesLink keyPrefix={project.keyPrefix} />}
                         {mayReadChecklists(ctx) && <ProjectChecklistsLink keyPrefix={project.keyPrefix} />}
                         <ProjectRecipientListsLink keyPrefix={project.keyPrefix} />
                         {/* Its billable default and rates (A20c): only for a person who may see rates. */}
                         {mayManageRates(ctx) && <ProjectTimeButton projectId={project.id} projectName={project.name} />}
+                        {/* What agents may use on its items in a month (6.3f): an archived project's is read-only, and nothing starts there. */}
+                        {mayEditProject(ctx) && !project.archived && <ProjectTokenBudget projectId={project.id} projectName={project.name} />}
                         {/* An archived project's templates are read-only (A7c1): no manager there. */}
                         {mayManageItemTemplates(ctx) && !project.archived && <ItemTemplatesButton projectId={project.id} teamId={project.teamId} projectName={project.name} />}
                     </>

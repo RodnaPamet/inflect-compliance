@@ -55,7 +55,10 @@ jest.mock('next/navigation', () => ({
     useParams: () => ({ tenantSlug: 'acme' }),
 }));
 
+/** The workspace's stored edition; absent is Inflect Compliance. */
+let mockEdition: 'AUDIT' | undefined;
 jest.mock('@/lib/tenant-context-provider', () => ({
+    useStoredEdition: () => mockEdition,
     useTenantApiUrl: () => (p: string) => `/api/t/acme${p.startsWith('/') ? p : `/${p}`}`,
     useTenantHref: () => (p: string) => `/t/acme${p.startsWith('/') ? p : `/${p}`}`,
     useTenantContext: () => ({ tenantSlug: 'acme', tenantName: 'Acme' }),
@@ -418,6 +421,17 @@ describe('Controls list — the AI Assist rail follows what /risks/ai needs', ()
         mountAs('EDITOR');
         await screen.findByText(CUSTOM.name);
         expect(screen.getAllByText(C.list.aiAssist).length).toBeGreaterThan(0);
+    });
+
+    it('an audit workspace gets no AI Assist rail: its edition has no AI', async () => {
+        mockEdition = 'AUDIT';
+        try {
+            mountAs('EDITOR');
+            await screen.findByText(CUSTOM.name);
+            expect(screen.queryAllByText(C.list.aiAssist)).toHaveLength(0);
+        } finally {
+            mockEdition = undefined;
+        }
     });
 
     it('an EDITOR-based custom role without risks.create gets no AI Assist rail', async () => {

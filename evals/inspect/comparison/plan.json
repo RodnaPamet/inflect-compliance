@@ -1,7 +1,7 @@
 {
     "schema": "inflect-model-comparison-plan/1",
-    "decision": "NOT DECIDED. Nothing in this plan may spend until the owner names the candidates and the cap: approvedCapUsd stays null, and plan.mjs refuses a paid run while it is.",
-    "approvedCapUsd": null,
+    "decision": "D-EV-15 (owner, 2026-12-26): one run of these three candidates, stopped at USD 22.50. Another run, another candidate or a higher cap is a new decision; a plan with approvedCapUsd null refuses to spend.",
+    "approvedCapUsd": 22.5,
     "pricesAsOf": "2026-12-26",
     "pricesBasis": "Anthropic list prices per million tokens, read on the date above. Caching and batch discounts are not modelled, so a cost is never under list. Claude Haiku 5.5 charges more for a prompt over 100000 tokens; a leg that sent one is priced at the long rate throughout, which can only over-count.",
     "baseline": "claude-sonnet-5-5",

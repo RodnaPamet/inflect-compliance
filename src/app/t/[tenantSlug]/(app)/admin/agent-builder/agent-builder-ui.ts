@@ -190,6 +190,8 @@ export interface BuilderForm {
     allowedTriggers: AgentTemplateTrigger[];
     templateKey: string | null;
     classification: ClassificationForm;
+    /** Tools of the revised version that the builder offers no more: the form says so, and the new version is without them. */
+    toolsLeftOut: string[];
 }
 
 export type BuilderField = 'name' | 'instructions' | 'toolNames' | 'allowedTriggers';
@@ -223,6 +225,7 @@ export function emptyForm(): BuilderForm {
         allowedTriggers: ['ASK', 'TEST_RUN'],
         templateKey: null,
         classification: { ...NO_CLASSIFICATION },
+        toolsLeftOut: [],
     };
 }
 
@@ -239,12 +242,17 @@ export function formFromTemplate(template: BuilderTemplateWire, offered: readonl
     };
 }
 
-/** A new version starts from the version the person revises. */
-export function formFromVersion(version: BuilderVersionWire): BuilderForm {
+/**
+ * A new version starts from the version the person revises, with the tools still
+ * offered: one that is not has no box to untick, and the save would refuse it.
+ */
+export function formFromVersion(version: BuilderVersionWire, offered: readonly BuilderToolWire[]): BuilderForm {
+    const offeredNames = new Set(offered.map((t) => t.name));
     return {
         ...emptyForm(),
         instructions: version.instructions,
-        toolNames: [...version.toolNames],
+        toolNames: version.toolNames.filter((n) => offeredNames.has(n)),
+        toolsLeftOut: version.toolNames.filter((n) => !offeredNames.has(n)),
         allowedTriggers: knownTriggers(version.allowedTriggers),
     };
 }

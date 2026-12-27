@@ -465,7 +465,11 @@ const GOVERNED: Readonly<Record<string, Format>> = {
         // `docs/runbooks/calendar-vendor-verification.md` and before
         // `docs/runbooks/dsar-erasure.md` ('ca' < 'cr' < 'ds'), +3/-0,
         // recomputed with the guard's own `keyOrderSha`.
-        keyOrderSha: '1839530fe3a246f06d49cf04f587f039d333515c381ea4939b5b4a1a31772cdf',
+        // Moved again 2026-12-25 by one sorted ADDITION,
+        // docs/pm-external-agents.md (Islestone module 7.7), after
+        // `docs/plan-prisma-7-migration.md` ('pl' < 'pm'), +3/-0, recomputed
+        // with the guard's own `keyOrderSha`.
+        keyOrderSha: '55f7db6693cb7f81b2b66977dbb1e6ac71b1680865afdbdfde400050f9ffa833',
     },
     // NO keyOrderSha for the two catalogues, deliberately. They gain keys on
     // essentially every i18n PR — #3289 added eighteen while this guard was in
