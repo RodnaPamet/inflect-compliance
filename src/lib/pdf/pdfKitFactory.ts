@@ -88,7 +88,7 @@ export function createPdfDocument(
             Title: meta.reportTitle,
             Author: meta.tenantName,
             Subject: meta.reportSubtitle || meta.reportTitle,
-            Creator: 'Inflect Compliance',
+            Creator: meta.madeWith ?? 'Inflect Compliance',
             Producer: 'PDFKit',
             CreationDate: new Date(meta.generatedAt),
         },
