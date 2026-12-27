@@ -41805,6 +41805,7 @@
         "projectTemplates": {
           "title": "Project templates",
           "description": "A new project can start from one of these: its custom fields, milestones, item templates and starter work items. Save a project as a template in settings → Projects.",
+          "creatorsOnly": "Whoever may create projects in Islestone sees the project templates.",
           "col": {
             "name": "Name",
             "holds": "Holds",
