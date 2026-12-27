@@ -8114,8 +8114,9 @@ above, says what is left.
 
 - **The payment webhook asks what a subscription says it is** (issue 6852). It wrote every completed checkout onto the
   workspace's billing account and read one that named no plan as PRO, so the first subscription for a module would have
-  replaced a customer's plan. Now `planNamedBy` (`src/lib/stripe.ts`) asks the subscription's own `metadata.plan`, then
-  its price. One that names neither is acknowledged, writes nothing and leaves one line in the log with its id. Two
+  replaced a customer's plan. Now `planNamedBy` (`src/lib/stripe.ts`) asks the price that is charged, then the
+  subscription's own `metadata.plan` (in this order since issue 6854: the customer portal changes the price alone). One
+  that names neither is acknowledged, writes nothing and leaves one line in the log with its id. Two
   things are kept from before: a subscription that is already stored goes on being read, whatever it names, and keeps the
   plan stored for it; and the rules of issues 5082 and 5316.
 - **An owner starts no trial of what the organization already holds without a plan** (`HELD_WITHOUT_PLAN`, 409
