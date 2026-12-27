@@ -26170,7 +26170,8 @@
       "readOnly": "{module} can be read but not changed for now: its plan or trial has run out or is on hold. Nothing is lost. The organization's owners find its plan under Modules and plans.",
       "readOnlyGuest": "This can be read but not changed for now. Whoever invited you can tell you more.",
       "closedTitle": "Closed for now",
-      "closed": "{module} can be read but not changed for now, and this page needs more than that. It opens again once the module is back in full use."
+      "closed": "{module} can be read but not changed for now, and this page needs more than that. It opens again once the module is back in full use.",
+      "closedHome": "The page you opened belongs to a module that is not open to you here: this workspace does not hold it, or you have no seat for it. The organization's owners see to both under Modules and plans."
     },
     "crm": {
       "nav": {
