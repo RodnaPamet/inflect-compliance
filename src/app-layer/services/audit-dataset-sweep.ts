@@ -31,20 +31,21 @@ export async function askToImport({ id, tenantId, createdAt }: WaitingDataset): 
     }
 }
 
-export async function sweepDatasets(now = new Date()): Promise<{ askedAgain: number; cleared: number; notCleared: number }> {
+/** Over every workspace, or the one named. */
+export async function sweepDatasets({ tenantId, now = new Date() }: { tenantId?: string; now?: Date } = {}): Promise<{ askedAgain: number; cleared: number; notCleared: number }> {
     const result = { askedAgain: 0, cleared: 0, notCleared: 0 };
-    const [silent, uncleared] = await prisma.$transaction(async (owner) => [
-        await AuditDatasetRepository.findSilent(owner, new Date(now.getTime() - LOST_AFTER_MS), BATCH),
-        await AuditDatasetRepository.findUncleared(owner, BATCH),
+    const [silent, uncleared] = await prisma.$transaction(async (db) => [
+        await AuditDatasetRepository.findSilent(db, { tenantId }, new Date(now.getTime() - LOST_AFTER_MS), BATCH),
+        await AuditDatasetRepository.findUncleared(db, { tenantId }, BATCH),
     ]);
     for (const dataset of silent) if (await askToImport(dataset)) result.askedAgain += 1;
-    for (const { id, tenantId, datasetKind } of uncleared) {
+    for (const { id, tenantId: owner, datasetKind } of uncleared) {
         if (!isDatasetKind(datasetKind)) continue;
         try {
-            if (await clearDatasetLines(tenantId, { id, kind: datasetKind })) result.cleared += 1;
+            if (await clearDatasetLines(owner, { id, kind: datasetKind })) result.cleared += 1;
         } catch (err) {
             result.notCleared += 1;
-            logger.warn('audit dataset: its lines were not all cleared', { component: 'audit-datasets', tenantId, datasetId: id, code: failureCode(err) });
+            logger.warn('audit dataset: its lines were not all cleared', { component: 'audit-datasets', tenantId: owner, datasetId: id, code: failureCode(err) });
         }
     }
     return result;

@@ -3149,12 +3149,12 @@ executorRegistry.register('audit-dataset-import', async (payload) => {
 
 // audit-dataset-sweep (Infleqt Audit 6b): imports whose job was lost are asked
 // for again, and what ended imports left is cleared.
-executorRegistry.register('audit-dataset-sweep', async () => {
+executorRegistry.register('audit-dataset-sweep', async (payload) => {
     const startedAt = new Date().toISOString();
     const startMs = performance.now();
     const { runJob } = await import('@/lib/observability/job-runner');
     const { sweepDatasets } = await import('../services/audit-dataset-sweep');
-    const r = await runJob('audit-dataset-sweep', () => sweepDatasets());
+    const r = await runJob('audit-dataset-sweep', () => sweepDatasets({ tenantId: payload.tenantId }));
     return makeResult('audit-dataset-sweep', startedAt, startMs, r.askedAgain + r.cleared + r.notCleared, r.askedAgain + r.cleared, r.notCleared, { ...r });
 });
 

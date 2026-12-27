@@ -529,9 +529,10 @@ describe('whose turn it is', () => {
         expect(await prisma.auditDatasetRefusal.count({ where: { datasetId: id } })).toBe(0);
         const done = await imported(A, csv(SALES_HEADERS, ...SALE_LINES));
         await prisma.auditDataset.update({ where: { id: done.id }, data: { status: 'DELETED', deletedAt: new Date(), deletedByUserId: person } });
-        expect((await sweepDatasets()).cleared).toBeGreaterThanOrEqual(1);
+        expect(await sweepDatasets({ tenantId: B })).toEqual({ askedAgain: 0, cleared: 0, notCleared: 0 });
+        expect((await sweepDatasets({ tenantId: A })).cleared).toBe(1);
         expect(await prisma.auditDatasetSalesRow.count({ where: { datasetId: done.id } })).toBe(0);
-        expect((await sweepDatasets()).cleared).toBe(0);
+        expect((await sweepDatasets({ tenantId: A })).cleared).toBe(0);
     });
 });
 

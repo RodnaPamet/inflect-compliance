@@ -1249,7 +1249,7 @@ export interface JobPayloadMap {
     'nis2-external-evaluate': Nis2ExternalEvaluatePayload;
     'stored-upload-finish': StoredUploadFinishPayload;
     'audit-dataset-import': AuditDatasetImportPayload;
-    'audit-dataset-sweep': Record<string, never>;
+    'audit-dataset-sweep': AuditDatasetSweepPayload;
 }
 
 /**
@@ -1282,6 +1282,11 @@ export interface Nis2ExternalUnpackPayload {
 export interface AuditDatasetImportPayload {
     tenantId: string;
     datasetId: string;
+}
+
+/** audit-dataset-sweep: ask again for lost imports and clear what ended ones left. Absent, every workspace. */
+export interface AuditDatasetSweepPayload {
+    tenantId?: string;
 }
 
 /** stored-upload-finish: turn one file received in pieces into its record. */

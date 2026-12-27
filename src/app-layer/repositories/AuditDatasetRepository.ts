@@ -426,22 +426,24 @@ export class AuditDatasetRepository {
      * Waiting or running, with nobody at work on them, and silent since `before`:
      * their jobs are lost. One that said when it asks again is silent from then on.
      */
-    static async findSilent(owner: PrismaTx, before: Date, take: number): Promise<WaitingDataset[]> {
+    static async findSilent(owner: PrismaTx, of: Partial<Ctx>, before: Date, take: number): Promise<WaitingDataset[]> {
         return owner.$queryRaw<WaitingDataset[]>`
             SELECT d."id", d."tenantId", d."createdAt" FROM "AuditDataset" d JOIN "Tenant" t ON t."id" = d."tenantId"
              WHERE d."status" = ANY(${[...RUNNING_DATASET_STATUSES]}::text[]) AND t."deletedAt" IS NULL
                AND (d."leaseExpiresAt" IS NULL OR d."leaseExpiresAt" <= now())
                AND COALESCE(d."nextTryAt", d."updatedAt" AT TIME ZONE 'UTC') <= ${before}
+               AND d."tenantId" = COALESCE(${of.tenantId ?? null}::text, d."tenantId")
              ORDER BY d."createdAt", d."id" LIMIT ${take}`;
     }
 
     /** Over, with lines or refused lines still there. */
-    static async findUncleared(owner: PrismaTx, take: number): Promise<Array<{ id: string; tenantId: string; datasetKind: string }>> {
+    static async findUncleared(owner: PrismaTx, of: Partial<Ctx>, take: number): Promise<Array<{ id: string; tenantId: string; datasetKind: string }>> {
         return owner.$queryRaw<Array<{ id: string; tenantId: string; datasetKind: string }>>`
             SELECT d."id", d."tenantId", d."datasetKind" FROM "AuditDataset" d
              WHERE d."status" = ANY(${[...CLEARED_DATASET_STATUSES]}::text[])
                AND (d."rowsClearedAt" IS NULL
                     OR (d."status" = 'DELETED' AND EXISTS (SELECT 1 FROM "AuditDatasetRefusal" r WHERE r."tenantId" = d."tenantId" AND r."datasetId" = d."id")))
+               AND d."tenantId" = COALESCE(${of.tenantId ?? null}::text, d."tenantId")
              ORDER BY d."endedAt", d."id" LIMIT ${take}`;
     }
 
