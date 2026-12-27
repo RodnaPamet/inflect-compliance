@@ -153,18 +153,21 @@ export function AssistantLauncher() {
         return () => setAvailable(false);
     }, [setAvailable, canUse]);
 
-    const close = useCallback(() => {
-        setOpen(false);
-        // Focus returns to where it came from: the top-bar icon when that
-        // opened it (it records itself in `returnFocusRef`), otherwise this
-        // launcher. Without this a keyboard user lands back at the top of the
-        // document and has to traverse the whole page to get anywhere.
+    const close = useCallback(() => setOpen(false), [setOpen]);
+
+    // Focus returns to where it came from: the top-bar icon when that
+    // opened it (it records itself in `returnFocusRef`), otherwise this
+    // launcher. Without this a keyboard user lands back at the top of the
+    // document and has to traverse the whole page to get anywhere. As the
+    // sheet goes and not before: while it is there it keeps the focus in it.
+    const returnFocus = useCallback((event: Event) => {
+        event.preventDefault();
         const returnTo = returnFocusRef.current?.isConnected
             ? returnFocusRef.current
             : launcherRef.current;
         returnFocusRef.current = null;
         returnTo?.focus();
-    }, [setOpen, returnFocusRef]);
+    }, [returnFocusRef]);
 
     const toggle = useCallback(() => {
         if (open) {
@@ -258,7 +261,7 @@ export function AssistantLauncher() {
                 </Button>
             </div>
 
-            {sheetMounted && <AssistantSheet open={open} onClose={close} titleId={labelId} />}
+            {sheetMounted && <AssistantSheet open={open} onClose={close} onCloseAutoFocus={returnFocus} titleId={labelId} />}
         </>
     );
 }
