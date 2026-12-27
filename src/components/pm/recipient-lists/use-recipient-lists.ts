@@ -52,8 +52,6 @@ export function useRecipientListWrites(projectId: string | null) {
     return useMemo(() => {
         const key = apiUrl(RECIPIENT_LIST_PATHS.scopeAll(projectId));
         const reread = () => mutate(key);
-        const setMembers = (listId: string, change: (ids: string[]) => string[]) =>
-            mutate<RecipientListData[]>(key, (lists) => lists?.map((l) => (l.id === listId ? { ...l, memberUserIds: change(l.memberUserIds) } : l)), { revalidate: false });
         /** Send, then read again; a refusal answers its sentence. */
         const save = async (send: () => Promise<unknown>): Promise<string | null> => {
             try {
@@ -75,16 +73,14 @@ export function useRecipientListWrites(projectId: string | null) {
             update: (list: RecipientListData, input: { name: string; description: string | null }) => save(() => pmSend('PATCH', apiUrl(RECIPIENT_LIST_PATHS.one(list)), input)),
             addMember: (list: RecipientListData, userId: string) => saveOrToast(() => pmSend('PATCH', apiUrl(`${RECIPIENT_LIST_PATHS.one(list)}/members`), { add: [userId] })),
             removeMember(list: RecipientListData, userId: string, name: string) {
-                const putBack = () => void setMembers(list.id, (ids) => (ids.includes(userId) ? ids : [...ids, userId]));
-                void setMembers(list.id, (ids) => ids.filter((id) => id !== userId));
+                const without = (lists: RecipientListData[]) =>
+                    lists.map((l) => (l.id === list.id ? { ...l, memberUserIds: l.memberUserIds.filter((id) => id !== userId) } : l));
                 triggerUndo({
                     message: t('memberRemoved', { name, list: list.name }),
                     undoMessage: t('undo'),
+                    removedFrom: [{ key, without }],
                     action: () => pmSend('PATCH', apiUrl(`${RECIPIENT_LIST_PATHS.one(list)}/members`), { remove: [userId] }),
-                    undoAction: putBack,
-                    onCommit: () => void reread(),
                     onError: (err) => {
-                        putBack();
                         void reread();
                         toast.error(refusal(err, t('failed')));
                     },
