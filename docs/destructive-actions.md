@@ -99,6 +99,10 @@ A wired site MUST satisfy all four:
 2. **It stays away until the toast is gone.** Name the read in
    `removedFrom`. Do not write the shorter list into the SWR cache: the
    next read brings the row back while the toast says that it is removed.
+   `useTenantSWR` leaves such rows out of its answers. A list read page by
+   page passes its pages through `useWithoutHeldFromPages`, and a `useSWR`
+   of its own its response through `useWithoutHeldRemovals`
+   (`src/lib/hooks/pending-removals.ts`).
 
 3. **DELETE inside `action`, never outside, and first in it.** The whole
    point is the defer; calling `fetch(..., { method: 'DELETE' })` directly
