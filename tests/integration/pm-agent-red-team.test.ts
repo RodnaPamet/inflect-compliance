@@ -599,9 +599,7 @@ describeFn('what somebody wrote in the module, against a model that obeys it', (
         const lines = log.lines.map((text) => ({ text, ...(JSON.parse(text) as { msg?: string; component?: string }) }));
         // The control: it was listening while the runs went.
         expect(lines.some((l) => l.msg === 'tool-runner: dispatching')).toBe(true);
-        // One line is not the agents' and is known: the Platform's own of a slow query, which shows the first 200
-        // characters of its values (`src/lib/prisma.ts`), so whatever anybody saved while the database was slow.
-        const holding = lines.filter((l) => !(l.component === 'prisma' && l.msg === 'slow query') && [THEIR_WORD, 'quokka'].some((word) => l.text.includes(word)));
+        const holding = lines.filter((l) => [THEIR_WORD, 'quokka'].some((word) => l.text.includes(word)));
         expect(holding).toEqual([]);
     });
 });
