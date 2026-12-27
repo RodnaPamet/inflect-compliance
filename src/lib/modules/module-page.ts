@@ -9,15 +9,16 @@
  * under a layout that asks this and redirects on its answer.
  *
  * Imports nothing Next-only, so worker-reachable code under `src/lib` stays
- * clean: the layout performs the redirect. The refusal is the same as the
- * edge's for a page: back to the workspace's dashboard, naming nothing of the
- * module.
+ * clean: the layout performs the redirect. The refusal leads where the edge's
+ * for a page does, back to the workspace's dashboard, which says that the page
+ * is of a module that is not open to them (`moduleClosedHome`) and names neither
+ * the module nor what the link was to.
  *
  * The layout passes the signed-in person (P12.1c): a module the organization
  * buys by the seat opens only to a person holding a seat for it. The layout
  * reads the session, so this file stays free of Next-only imports.
  */
-import { editionHome } from '@/lib/edition/edition';
+import { moduleClosedHome } from '@/lib/edition/edition';
 import { tenantSlugMayReadModule } from '@/lib/server/module-grants.server';
 import type { GrantedModuleId } from './gate';
 
@@ -31,5 +32,5 @@ export async function modulePageRefusalTarget(
     userId?: string | null,
 ): Promise<string | null> {
     const person = userId ? { userId } : undefined;
-    return (await tenantSlugMayReadModule(tenantSlug, module, person)) ? null : editionHome(tenantSlug);
+    return (await tenantSlugMayReadModule(tenantSlug, module, person)) ? null : moduleClosedHome(tenantSlug);
 }
