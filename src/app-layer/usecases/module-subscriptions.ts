@@ -584,6 +584,11 @@ function trialRefusalError(refusal: ModuleTrialRefusal): ConflictError {
             return new ConflictError('This organization has already tried or bought a module of this plan.', {
                 reason: 'MODULE_TRIAL_ALREADY_USED',
             });
+        case 'HELD_WITHOUT_PLAN':
+            return new ConflictError(
+                'This organization already has full use of a module of this plan, with no plan and no end date. A trial would end that.',
+                { reason: 'MODULE_TRIAL_HELD_WITHOUT_PLAN' },
+            );
     }
 }
 
