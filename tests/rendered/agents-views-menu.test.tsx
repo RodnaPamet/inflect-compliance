@@ -81,6 +81,7 @@ import { explicitOfferedPages } from '@/lib/modules/policy';
 
 const EN = require('../../messages/en.json') as {
     agents: { views: Record<string, string> };
+    common: { ui: { viewsMenu: string } };
 };
 const VIEWS = EN.agents.views;
 
@@ -140,6 +141,17 @@ async function openMenu(
 
 /** The rendered menu-item rows, in DOM order. */
 const items = () => screen.queryAllByRole('menuitem');
+
+describe('the button that opens it', () => {
+    it('keeps its arrow outside the label, which cuts what does not fit', async () => {
+        const { trigger } = await openMenu();
+        const arrow = screen.getByText('\u25be');
+        expect(trigger!.contains(arrow)).toBe(true);
+        expect(arrow.closest('.truncate')).toBeNull();
+        expect(screen.getByText(EN.common.ui.viewsMenu).closest('.truncate')).not.toBeNull();
+        expect(trigger).toHaveAccessibleName(EN.common.ui.viewsMenu);
+    });
+});
 
 describe('thirteen entries in two labelled groups', () => {
     it('renders exactly those, in order', async () => {
