@@ -48,7 +48,7 @@ export const bellKeys = {
     ) => `${tenantId}:${kind}:${itemId}:${about}:${userId}`,
     /** A review due (A13c): once per window, step and person; a step's due day never moves once it opens. */
     reviewDue: (tenantId: string, window: string, itemId: string, stepId: string, userId: string) => `${tenantId}:PM_WORK_ITEM_REVIEW_DUE:${itemId}:${window}:${stepId}:${userId}`,
-    /** An agent session on an item (6.3b): once per session, event and person. `event` is the session's id, with the question's number after it for a question. */
+    /** An agent session on an item (6.3b): once per session, event and person. `event` is the session's id, with the question's number after it for a question, and the run's request for a run the content guard stopped. */
     delegate: (tenantId: string, type: 'PM_DELEGATE_STARTED' | 'PM_DELEGATE_QUESTION' | 'PM_DELEGATE_ENDED', itemId: string, event: string, userId: string) => `${tenantId}:${type}:${itemId}:${event}:${userId}`,
     intakeReceived: (tenantId: string, requestId: string, userId: string) => `${tenantId}:PM_INTAKE_REQUEST_RECEIVED:${requestId}:${userId}`,
     /** A timesheet submitted or decided: once per version of its row, since a week may be returned, submitted again and returned again. */
