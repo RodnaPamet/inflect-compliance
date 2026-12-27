@@ -242,7 +242,10 @@ describeFn('sending a filed status report, and its schedule', () => {
             expect(queued(filed.id)).toEqual([{ tenantId: w.tenantId, reportId: filed.id }]);
             expect((await audits('STATUS_REPORT_FILED', filed.id))[0]!.metadataJson).toMatchObject({ recipientListId: steering });
 
-            expect((await Promise.all([send(filed.id), send(filed.id), sweep().then((r) => r.failed)])).sort()).toEqual([0, 'SENT', 'SENT_ALREADY'].sort());
+            // Its own job twice and the quarter hour's run, all at once: whichever comes first sends it, and the run may be that one.
+            const [one, other, run] = await Promise.all([send(filed.id), send(filed.id), sweep()]);
+            expect([one, other, run.sent === 1 ? 'SENT' : 'SENT_ALREADY'].sort()).toEqual(['SENT', 'SENT_ALREADY', 'SENT_ALREADY']);
+            expect(run.failed).toBe(0);
             expect(await bells(filed.id)).toEqual(['mia', 'vic']);
             const bell = await prisma.notification.findFirstOrThrow({ where: { tenantId: w.tenantId, type: FILED, linkUrl: { endsWith: filed.id } } });
             expect(bell).toMatchObject({ title: 'New status report', message: `"${d.name}" (Platform) for 2031-03-10 to 2031-03-16 was filed.`, linkUrl: `/t/${w.tenantId}/pm/projects/PLT/status/reports/${filed.id}`, sourceModule: 'PM' });
