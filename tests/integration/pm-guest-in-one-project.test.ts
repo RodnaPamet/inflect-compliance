@@ -45,7 +45,7 @@ import { createPage } from '@/app-layer/usecases/pm/page';
 import { addPageComment } from '@/app-layer/usecases/pm/page-comment';
 import { createProject } from '@/app-layer/usecases/pm/project';
 import { getProjectAccess, makeProjectPrivate, previewProjectAccess } from '@/app-layer/usecases/pm/project-access';
-import { cleanUpAfterLostSight } from '@/app-layer/usecases/pm/project-outsiders';
+import { cleanUpAfterLostSight, SETTLED_AFTER_MS } from '@/app-layer/usecases/pm/project-outsiders';
 import { draftStatusReport, fileStatusReport, saveStatusReportTexts } from '@/app-layer/usecases/pm/status-report';
 import { createStatusReportDefinition } from '@/app-layer/usecases/pm/status-report-definition';
 import { updateTeam } from '@/app-layer/usecases/pm/team';
@@ -355,7 +355,7 @@ describeFn('a guest in one project', () => {
         expect(losing.people.map((p) => p.userId).filter((id) => GUESTS.some((g) => w.users[g] === id))).toEqual([]);
         await makeProjectPrivate(owner, project.bridge, { userIds: [w.users.member!] });
         const system = await buildTenantSystemJobContext({ tenantId: w.tenantId, tenantSlug: w.tenantId, job: 'pm-guest-test', discriminator: 'x' });
-        await cleanUpAfterLostSight(system, { projectId: project.bridge }, new Date(Date.now() + 61_000));
+        await cleanUpAfterLostSight(system, { projectId: project.bridge }, new Date(Date.now() + SETTLED_AFTER_MS));
 
         expect((await call('contributes', 'GET', 'work-items/[workItemId]', { workItemId: o.item })).status).toBe(200);
         expect(await getWorkItem(owner, o.item)).toMatchObject({ assigneeId: w.users.contributes });
