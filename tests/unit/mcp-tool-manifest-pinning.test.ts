@@ -240,6 +240,7 @@ jest.mock('@/lib/observability/logger', () => ({
 }));
 
 import { appendAuditEntry } from '@/lib/audit';
+import { toolMounted } from '@/lib/mcp/mount-gated-tools';
 import { MCP_MODULE_PROPOSE_TOOL_NAMES, MCP_MODULE_READ_TOOL_NAMES, MCP_RUN_BOUND_TOOL_NAMES, MCP_TOOL_NAMES, moduleOfMcpTool } from '@/lib/mcp/tool-catalogue';
 import { authorizeToolCall, type McpInvocation } from '@/lib/mcp/authorize';
 import { hashToolManifest, type ToolDefinition } from '@/lib/mcp/tool-manifest';
@@ -543,18 +544,20 @@ describe('an UNCHANGED tool loads', () => {
  */
 describe('every tool the boundary can refuse can be approved (#6808)', () => {
     const names = (defs: readonly ToolDefinition[]) => defs.map((d) => d.name).sort();
+    /** A proposing tool behind a skill no model has passed: no call reaches the boundary, so there is nothing to refuse or to approve. */
+    const closed: readonly string[] = Object.values(MCP_MODULE_PROPOSE_TOOL_NAMES).flat().filter((name) => !toolMounted(name));
 
     it('the build defines each tool of the catalogue once, the modules and the run-bound ones included', () => {
         // The catalogue's module lists are not empty, so the equality has them to judge.
         expect(MCP_MODULE_READ_TOOL_NAMES.PM.length + MCP_MODULE_PROPOSE_TOOL_NAMES.PM.length).toBeGreaterThan(5);
-        expect(names(allToolDefinitions())).toEqual([...MCP_TOOL_NAMES, ...MCP_RUN_BOUND_TOOL_NAMES].sort());
+        expect(names(allToolDefinitions())).toEqual([...MCP_TOOL_NAMES, ...MCP_RUN_BOUND_TOOL_NAMES].filter((name) => !closed.includes(name)).sort());
     });
 
     it('a workspace is shown the tools of the modules it holds and of no other', () => {
         const modulesIn = (held: Parameters<typeof toolDefinitionsFor>[0]) => [...new Set(toolDefinitionsFor(held).map((d) => moduleOfMcpTool(d.name)))].filter((m) => m !== null);
         expect(modulesIn(undefined)).toEqual([]);
         expect(modulesIn(['PM'])).toEqual(['PM']);
-        expect(names(toolDefinitionsFor(['PM']))).toEqual(expect.arrayContaining([...MCP_MODULE_READ_TOOL_NAMES.PM, ...MCP_MODULE_PROPOSE_TOOL_NAMES.PM]));
+        expect(names(toolDefinitionsFor(['PM']))).toEqual(expect.arrayContaining([...MCP_MODULE_READ_TOOL_NAMES.PM, ...MCP_MODULE_PROPOSE_TOOL_NAMES.PM.filter((name) => !closed.includes(name))]));
     });
 
     it.each(['pm_get_work_item', 'pm_propose_comment', 'run_code', 'recall_memory'])('%s: refused after its text changed, listed as blocked, approved, let through', async (toolName) => {
