@@ -78,8 +78,8 @@ Rules the catalogue keeps, each held by `tests/unit/agent-personas.test.ts`:
   evidence, so the evidence personas read `list_controls`' counts, which include archived and
   deleted records, and never call a record missing because
   `list_evidence_expiring` left it out. Document search
-  covers approved policies and evidence files, not the supplier, AI system or
-  processing registers. A risk proposed without a score is stored as impact 3 and
+  covers approved policies, controls, saved questionnaire answers, evidence files
+  and the workspace's notes, not the supplier, AI system or processing registers. A risk proposed without a score is stored as impact 3 and
   likelihood 3, so each persona that proposes one is told to say in its rationale that
   this is the product's default and not an assessment. A proposed control has no
   description field, so its text goes in the objective and success criteria.
