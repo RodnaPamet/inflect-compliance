@@ -20,7 +20,7 @@ import { DATASET_MAX_ROWS, DATASET_XLSX_MAX_BYTES, DATASET_XLSX_SHARED_TEXT_MAX_
 import { headersAgainst } from '@/lib/audit-datasets/header-suggestions';
 import { columnNoOf, lineReader } from '@/lib/audit-datasets/read-line';
 import { headerText, mappedOf, type DatasetDeclaration, type MappedColumn, type MappedField } from '@/lib/audit-datasets/reading';
-import type { DatasetWarning } from '@/lib/audit-datasets/refusals';
+import { placeOf, type DatasetWarning } from '@/lib/audit-datasets/refusals';
 import { isDayAbove12, isSlashed } from '@/lib/audit-datasets/sample-reading';
 import type { CanonicalLine } from '../repositories/AuditDatasetRepository';
 import type { RequestContext } from '../types';
@@ -181,7 +181,7 @@ function asOfTheSource(err: unknown): unknown {
     if (err instanceof TabularRefusal) {
         // Not the size it was recorded with.
         if (err.code === 'TABULAR_FILE_INCOMPLETE') return new SourceFailed('SOURCE_CHANGED');
-        return err.code === 'TABULAR_NO_ROWS' ? new SourceRefused('NO_ROWS') : new SourceRefused(err.code, err.detail.line);
+        return err.code === 'TABULAR_NO_ROWS' ? new SourceRefused('NO_ROWS') : new SourceRefused(err.code, placeOf(err.code, err.detail));
     }
     return isFileGone(err) ? new SourceFailed('SOURCE_FILE_GONE') : err;
 }

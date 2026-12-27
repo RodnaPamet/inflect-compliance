@@ -31,8 +31,8 @@ import { takeDatasetTurn, type DatasetTurn } from './audit-dataset-turn';
 const JOB = 'audit-dataset-import';
 
 export type DatasetRunOutcome =
-    | LoadOutcome
-    /** Another import is at work: ask again then. */
+    | Exclude<LoadOutcome, { status: 'PAUSED' }>
+    /** Another import is at work, it is one of the quiet hours, or this worker is being replaced: ask again then. */
     | { status: 'WAITING'; waitMs: number }
     /** It ended, or was cancelled, before this run came. */
     | { status: 'NOT_WAITING' };
@@ -58,14 +58,18 @@ async function runInTurn({ tenantId, datasetId }: Asked): Promise<DatasetRunOutc
     if (!turn) return { status: 'NOT_WAITING' };
     if ('waitMs' in turn) return { status: 'WAITING', waitMs: turn.waitMs };
     const system = buildSystemContext({ tenantId, job: JOB, discriminator: datasetId });
+    let goesOnAt: Date | null = null;
     try {
-        return await importOnce(system, datasetId, turn);
+        const outcome = await importOnce(system, datasetId, turn);
+        if (outcome.status !== 'PAUSED') return outcome;
+        goesOnAt = outcome.until;
+        return { status: 'WAITING', waitMs: Math.max(0, goesOnAt.getTime() - Date.now()) };
     } catch (err) {
         const stopped = await runInTenantContext(system, (db) => AuditDatasetRepository.countStop(db, system, datasetId, turn.holder));
         if (stopped && stopped.restarts >= DATASET_RESTARTS_MAX) return await end(system, datasetId, turn, 'UNEXPECTED');
         throw err;
     } finally {
-        await runInTenantContext(system, (db) => AuditDatasetRepository.releaseLease(db, system, datasetId, turn.holder));
+        await runInTenantContext(system, (db) => AuditDatasetRepository.releaseLease(db, system, datasetId, turn.holder, goesOnAt));
     }
 }
 
@@ -112,9 +116,8 @@ async function readOwn(ctx: RequestContext, datasetId: string): Promise<OwnDatas
     return { ...dataset, datasetKind: dataset.datasetKind };
 }
 
-async function end(ctx: RequestContext, datasetId: string, turn: DatasetTurn, code: DatasetFailedCode): Promise<LoadOutcome> {
-    const { auditId, datasetKind } = await readOwn(ctx, datasetId);
-    const ended = await failDataset(ctx, { id: datasetId, auditId, kind: datasetKind }, turn.holder, code);
+async function end(ctx: RequestContext, datasetId: string, turn: DatasetTurn, code: DatasetFailedCode): Promise<Exclude<LoadOutcome, { status: 'PAUSED' }>> {
+    const ended = await failDataset(ctx, await readOwn(ctx, datasetId), turn.holder, code);
     return ended ? { status: 'FAILED', code } : { status: 'STOPPED' };
 }
 

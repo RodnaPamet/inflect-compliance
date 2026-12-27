@@ -15,7 +15,8 @@ import { internal } from '@/lib/errors/types';
 import { logger } from '@/lib/observability/logger';
 import { prisma } from '@/lib/prisma';
 import { fromMillionths, isDatasetKind, toMillionths } from '@/lib/audit-datasets/kinds';
-import { DATASET_ASK_AGAIN_MS, DATASET_ASK_AGAIN_PER_WAITING_MS, DATASET_ITEM_MONTHS_MAX, DATASET_LEASE_RENEW_MS, DATASET_SUMMARY_TIMEOUT_MS } from '@/lib/audit-datasets/limits';
+import { DATASET_ITEM_MONTHS_MAX, DATASET_LEASE_RENEW_MS, DATASET_SUMMARY_TIMEOUT_MS } from '@/lib/audit-datasets/limits';
+import { recordDatasetWorkFailed } from '@/lib/observability/integration-metrics';
 import { isSummedByMonth, type SummaryFailureCode } from '@/lib/audit-datasets/summaries';
 import { buildSystemContext } from '../context-system';
 import { scheduledJobId } from '../jobs/fan-out';
@@ -23,6 +24,7 @@ import { enqueue } from '../jobs/queue';
 import { AuditDatasetRepository } from '../repositories/AuditDatasetRepository';
 import { AuditDatasetSummaryRepository, type SummaryTable } from '../repositories/AuditDatasetSummaryRepository';
 import type { RequestContext } from '../types';
+import { nextTurnAt } from './audit-dataset-turn';
 
 const JOB = 'audit-dataset-summarise';
 
@@ -60,7 +62,9 @@ class DoesNotAddUp extends Error {}
 
 export async function summariseDataset(asked: Asked): Promise<SummaryOutcome> {
     try {
-        return await runInTurn(asked);
+        const outcome = await runInTurn(asked);
+        if (outcome.status === 'FAILED') recordDatasetWorkFailed({ work: 'summary', code: outcome.code });
+        return outcome;
     } catch (err) {
         throw internal(`A dataset summary stopped (${failureCode(err)}).`);
     }
@@ -93,11 +97,11 @@ async function runInTurn({ tenantId, datasetId }: Asked): Promise<SummaryOutcome
 async function takeTurn(tenantId: string, datasetId: string, holder: string): Promise<'TAKEN' | SummaryOutcome> {
     return prisma.$transaction(async (owner) => {
         await AuditDatasetRepository.lockTurns(owner);
-        const { working, waiting } = await AuditDatasetRepository.countTurns(owner);
-        if (working > 0) {
-            const waitMs = Math.max(DATASET_ASK_AGAIN_MS, waiting * DATASET_ASK_AGAIN_PER_WAITING_MS);
-            await AuditDatasetSummaryRepository.waitUntil(owner, { tenantId }, datasetId, new Date(Date.now() + waitMs));
-            return { status: 'WAITING', waitMs };
+        // One transaction, which cannot stop half-way: it begins only when it can also end before the quiet hours.
+        const until = await nextTurnAt(owner, DATASET_SUMMARY_TIMEOUT_MS);
+        if (until) {
+            await AuditDatasetSummaryRepository.waitUntil(owner, { tenantId }, datasetId, until);
+            return { status: 'WAITING', waitMs: until.getTime() - Date.now() };
         }
         if (await AuditDatasetSummaryRepository.takeLease(owner, { tenantId }, datasetId, holder)) return 'TAKEN';
         return (await AuditDatasetSummaryRepository.endCutOff(owner, { tenantId }, datasetId)) ? { status: 'FAILED', code: 'STOPPED_REPEATEDLY' } : { status: 'NOT_WAITING' };

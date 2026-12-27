@@ -33,6 +33,7 @@ import { RefusedRows } from './RefusedRows';
 import { RemoveDialog } from './RemoveDialog';
 import { RemoveRows } from './RemoveRows';
 import { RunningPanel } from './RunningPanel';
+import { StopImport } from './StopImport';
 
 export function DatasetDetailClient({ tenantSlug, datasetId }: { tenantSlug: string; datasetId: string }) {
     const words = useDatasetWords();
@@ -77,7 +78,9 @@ export function DatasetDetailClient({ tenantSlug, datasetId }: { tenantSlug: str
                   ? t('detail.refusedTitle')
                   : dataset.status === 'FAILED'
                     ? t('detail.failedTitle')
-                    : '';
+                    : dataset.status === 'CANCELLED'
+                      ? t('detail.cancelledTitle')
+                      : '';
 
     const meta: MetaItem[] = dataset
         ? [
@@ -102,8 +105,9 @@ export function DatasetDetailClient({ tenantSlug, datasetId }: { tenantSlug: str
             title={dataset?.label ?? t('title')}
             meta={dataset && <MetaStrip items={meta} />}
             actions={
-                dataset && (dataset.can.remove || dataset.can.removeLines || offerRetry) ? (
+                dataset && (dataset.can.cancel || dataset.can.remove || dataset.can.removeLines || offerRetry) ? (
                     <div className="flex flex-wrap gap-tight">
+                        {dataset.can.cancel && <StopImport dataset={dataset} onStopped={mutate} />}
                         {dataset.can.removeLines && <RemoveRows dataset={dataset} onRemoved={mutate} />}
                         {dataset.can.remove && (
                             <Button variant="secondary" size="sm" onClick={() => setAsking(true)} id="client-data-delete">
@@ -138,7 +142,7 @@ export function DatasetDetailClient({ tenantSlug, datasetId }: { tenantSlug: str
                                       ? t('detail.sameWithoutRows')
                                       : dataset.sameAs === 'DELETED'
                                         ? t('detail.sameDeleted')
-                                        : words.problem(dataset.failureCode, { line: dataset.failureLine })}
+                                        : words.problem(dataset.failureCode, { line: dataset.failureLine, limit: dataset.failureLimit, held: dataset.rowsHeld, rows: dataset.rowsTotal, workbook: dataset.file.kind === 'xlsx' })}
                             </p>
                             {dataset.sameAsId && dataset.sameAs !== 'DELETED' && (
                                 <TextLink href={datasetHref(tenantSlug, dataset.sameAsId)} id="client-data-same">
@@ -149,7 +153,7 @@ export function DatasetDetailClient({ tenantSlug, datasetId }: { tenantSlug: str
                     )}
                     {dataset.status === 'CANCELLED' && (
                         <InlineNotice variant="info" title={t('detail.cancelledTitle')}>
-                            {t('detail.cancelledDesc')}
+                            {t('detail.cancelledBy', { name: dataset.cancelledBy?.name ?? t('someone'), date: dataset.endedAt ? formatDateTime(dataset.endedAt) : '' })}
                         </InlineNotice>
                     )}
                     {dataset.status === 'DELETED' && (

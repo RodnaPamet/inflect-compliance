@@ -10,6 +10,7 @@ import { useLocale, useTranslations } from 'next-intl';
 import type { StatusBadgeVariant } from '@/components/ui/status-badge';
 import type { DatasetStatus } from '@/lib/audit-datasets/statuses';
 import { isRunningDataset } from '@/lib/audit-datasets/statuses';
+import { DATASET_MAX_ROWS, WORKSPACE_LINES_MAX } from '@/lib/audit-datasets/limits';
 import { formatBytes } from '@/lib/format-bytes';
 import { formatDate } from '@inflect/ui/lib/format-date';
 
@@ -96,6 +97,11 @@ export function useDatasetWords() {
             decimal,
             money: (value: string, currency: string | null) => `${decimal(value, 2)}${currency ? ` ${currency}` : ''}`,
             day: (value: string) => formatDate(value),
+            /** The hour as this person's own clock shows it. */
+            clock: (value: string) => {
+                const at = new Date(value);
+                return [at.getHours(), at.getMinutes()].map((part) => String(part).padStart(2, '0')).join(':');
+            },
             kind: (kind: string) => (t.has(`kind.${kind}`) ? t(`kind.${kind}`) : kind),
             status: (status: string) => (t.has(`status.${status}`) ? t(`status.${status}`) : status),
             /** A field as its kind calls it: the amount of a sale is not a cost, and a purchase has a price paid. */
@@ -106,11 +112,17 @@ export function useDatasetWords() {
                 return t.has(`field.${key}`) ? t(`field.${key}`) : field;
             },
             /** What stopped a file, a request or an import, in one sentence. */
-            problem: (code: string | null, detail: { line?: number | null; limit?: number | null } = {}) => {
-                const key = `problem.${problemKey(code ?? '')}`;
+            problem: (code: string | null, detail: { line?: number | null; limit?: number | null; held?: number | null; rows?: number; workbook?: boolean } = {}) => {
+                const key = `problem.${problemKey(code ?? '')}${code === 'TABULAR_TOO_MANY_ROWS' && detail.workbook ? '_XLSX' : ''}`;
                 if (code === null || !t.has(key)) return t('problemElsewhere');
                 const limit = detail.limit ? (code === 'TABULAR_FILE_TOO_LARGE' ? formatBytes(detail.limit, locale) : number(detail.limit)) : '';
-                return t(key, { line: detail.line ? number(detail.line) : '', limit });
+                return t(key, {
+                    line: detail.line ? number(detail.line) : '',
+                    limit: limit || number(WORKSPACE_LINES_MAX),
+                    held: number(detail.held ?? 0),
+                    rows: number(detail.rows ?? 0),
+                    csvRows: number(DATASET_MAX_ROWS.csv),
+                });
             },
         };
     }, [t, locale]);
