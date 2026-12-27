@@ -160,7 +160,7 @@ describe('the firm of somebody who is invited', () => {
         waiting: [{ inviteId: 'i-1', email: 'waits@example.com', level: 'READ', firm: 'Globex', expiresAt: '2027-02-01T09:00:00.000Z', opens: true }],
         ...more,
     });
-    const page = () => show(<ProjectGuests project={{ id: 'p-1', name: 'Roof' }} initial={guests()} />);
+    const page = () => show(<ProjectGuests project={{ id: 'p-1', name: 'Roof' }} initial={guests()} open />);
 
     it('stands beside each guest and each invitation, and is chosen of those the workspace works with', async () => {
         const calls = installFetch({ 'GET /projects/p-1/guests': ok(guests()), 'POST /projects/p-1/guest-invites': ok({ did: 'INVITED', emailSent: true, link: null, guests: guests() }) });
