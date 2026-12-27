@@ -505,16 +505,13 @@ function FileDropzoneInner(
 
     return (
         <div className={className}>
+            {/* Named by its text, the title and the hint: a label with the
+                title alone left the hint out of the name (WCAG 2.5.3). */}
             <div
                 id={id}
                 role="button"
                 tabIndex={disabled ? -1 : 0}
                 aria-disabled={disabled || undefined}
-                aria-label={
-                    typeof title === 'string'
-                        ? title
-                        : t('dropzone')
-                }
                 data-testid={dataTestId}
                 data-drag-active={dragActive ? 'true' : 'false'}
                 onClick={onClick}
