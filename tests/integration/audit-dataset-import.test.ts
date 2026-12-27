@@ -184,6 +184,7 @@ beforeEach(() => {
 afterEach(async () => {
     jest.restoreAllMocks();
     resetMachine();
+    await prisma.notification.deleteMany({ where: { tenantId: { in: TENANTS } } });
     await clearDatasets();
     await prisma.audit.updateMany({ where: { tenantId: { in: TENANTS } }, data: { status: 'IN_PROGRESS' } });
     await prisma.tenantMembership.updateMany({ where: { tenantId: { in: TENANTS } }, data: { status: 'ACTIVE', role: Role.ADMIN } });
@@ -277,15 +278,16 @@ describe('what is refused', () => {
         jest.replaceProperty(DATASET_MAX_ROWS as { csv: number }, 'csv', 5_000);
         jest.replaceProperty(DATASET_MAX_ROWS as { xlsx: number }, 'xlsx', 2);
         const rows = (count: number) => csv(SALES_HEADERS, ...Array.from({ length: count }, () => ['A', '14.03.2025', '1', '1']));
-        const sheet = (count: number) => book(textRow(1, SALES_HEADERS) + Array.from({ length: count }, (_, i) => saleRow(i + 2, 'A', '2025-03-14', '1', '1')).join(''));
-        for (const [file, limit] of [[rows(5_001), 5_000], [sheet(3), 2]] as const) {
-            const { outcome, id, dataset } = await imported(A, file);
+        const sheet = (count: number) => book(textRow(1, ...SALES_HEADERS) + Array.from({ length: count }, (_, i) => saleRow(i + 2, 'A', '2025-03-14', '1', '1')).join(''));
+        const days: Stated = { reading: { dayFormat: null } };
+        for (const [file, limit, more] of [[rows(5_001), 5_000, {}], [sheet(3), 2, days]] as const) {
+            const { outcome, id, dataset } = await imported(A, file, SALES_HEADERS, more);
             expect(outcome).toEqual({ status: 'REFUSED', code: 'TABULAR_TOO_MANY_ROWS' });
             expect(dataset).toMatchObject({ failureCode: 'TABULAR_TOO_MANY_ROWS', failureLimit: limit, failureLine: null });
             expect(await prisma.auditDatasetSalesRow.count({ where: { datasetId: id } })).toBe(0);
         }
         expect((await imported(A, rows(5_000))).outcome).toEqual({ status: 'COMPLETE' });
-        expect((await imported(A, sheet(2))).outcome).toEqual({ status: 'COMPLETE' });
+        expect((await imported(A, sheet(2), SALES_HEADERS, days)).outcome).toEqual({ status: 'COMPLETE' });
     });
 
     it('is listed by kind of mistake and by line, a page at a time', async () => {
@@ -782,7 +784,6 @@ describe('stopping one', () => {
 
 describe('what it says when it has ended', () => {
     const bells = () => prisma.notification.findMany({ where: { tenantId: A }, orderBy: { createdAt: 'asc' } });
-    afterEach(() => prisma.notification.deleteMany({ where: { tenantId: { in: TENANTS } } }));
 
     it('is one bell to whoever started it, for each way it ends, and names nothing of the client’s', async () => {
         const done = await imported(A, csv(SALES_HEADERS, ...SALE_LINES));

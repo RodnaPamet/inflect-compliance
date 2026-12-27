@@ -19,6 +19,7 @@ jest.mock('@/lib/audit-datasets/quiet-hours', () => jest.requireActual('../helpe
 jest.mock('@/app-layer/services/upload-disk-room', () => jest.requireActual('../helpers/dataset-work').disk);
 
 import { prismaTestClient } from '../helpers/db';
+import { machine, resetMachine } from '../helpers/dataset-work';
 import { makeRequestContext } from '../helpers/make-context';
 import { deleteAuditRowsForTenants } from '../helpers/audit-cleanup';
 import { hashForLookup } from '@/lib/security/encryption';
@@ -83,6 +84,7 @@ beforeAll(async () => {
 });
 afterEach(async () => {
     jest.restoreAllMocks();
+    resetMachine();
     enqueue.mockClear();
     await clearDatasets();
     await prisma.audit.updateMany({ where: { tenantId: { in: TENANTS } }, data: { status: 'IN_PROGRESS' } });
@@ -551,6 +553,15 @@ describe('the database', () => {
 describe('whose turn it is, and trying again', () => {
     const two = () => sealed('STOCK_LIST', [{ itemCode: 'K', quantity: '1' }]);
     const asked = () => enqueue.mock.calls.map(([name, payload]) => [name, (payload as { datasetId: string }).datasetId]);
+
+    it('waits out the quiet hours like an import, and that counts as nothing', async () => {
+        const id = await two();
+        machine.quietUntil = new Date(Date.now() + 3_600_000);
+        expect(await summarise(id)).toEqual({ status: 'WAITING', waitMs: expect.any(Number) });
+        expect(await stored(id)).toMatchObject({ summaryStatus: 'PENDING', nextTryAt: machine.quietUntil, summaryTries: 0, summaryCutOffs: 0, leaseHolder: null });
+        resetMachine();
+        expect(await summarise(id)).toEqual({ status: 'READY' });
+    });
 
     it('waits while an import is at work, and an import would wait for it', async () => {
         const id = await two();
