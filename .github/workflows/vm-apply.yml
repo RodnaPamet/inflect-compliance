@@ -79,6 +79,15 @@ on:
                     - continuous-backup-off
                     - knowledge-backfill-preflight
                     - knowledge-backfill
+                    - files-copy-preflight
+                    - files-copy
+                    - files-bucket-on-preflight
+                    - files-bucket-on
+                    - files-bucket-off
+                    - files-rows-preflight
+                    - files-rows
+                    - files-remove-local-preflight
+                    - files-remove-local
 
 # One at a time: two applies to one VM at once would race on its compose
 # project. Its own group, not `vm-check`'s: VM check only reads and stages in

@@ -544,8 +544,8 @@ read from its bytes and the malware scanner has passed it.
    disk is short; never set the first above 100 MB, the most the scanner reads.
    With `STORAGE_PROVIDER=local` files are on the uploads volume, and on the
    production VM nothing copies that volume off its disk
-   ([`docs/disaster-recovery.md`](disaster-recovery.md)): decide on a second copy
-   before people rely on them.
+   ([`docs/disaster-recovery.md`](disaster-recovery.md)): move files to the bucket
+   or turn on continuous backup before people rely on them.
 4. Set `PM_FILES=1` and recreate `app`, `worker`, `a2a-grpc` and `collab`. A
    production process refuses to start with it when one of the three is missing, and
    says which.
@@ -1919,6 +1919,14 @@ owner's to make.
 | `continuous-backup-preflight` | `deploy/continuous-backup/continuous-backup.sh preflight`, through `deploy/vm-apply/remote.sh`: read-only. Whether continuous backup is on, and whether everything it needs holds: Postgres's settings, disk, memory, the bucket key, the bucket's expiry rule and the alert path |
 | `continuous-backup-on` | the same preflight, then the switch: two Postgres settings by a reload, a replication slot, and the systemd units. It succeeds only once the first changes, a whole copy of the database and every uploaded file are in the bucket and the alert metric was accepted; otherwise it turns everything off again. Run while on, it repairs. Restarts no service. **Off is the default, and it stays off until this runs** (`docs/disaster-recovery.md`, "Continuous backup") |
 | `continuous-backup-off` | stops and removes the units, the receiver, the slot, both settings (by a reload) and its files on the VM. The bucket's objects stay until they expire. Restarts no service |
+| `files-copy-preflight` | `deploy/vm-apply/remote.sh`: `node dist/files-to-bucket.mjs copy` in a container of its own (as the knowledge backfill): how many files are on the disk, how many of them the bucket holds with the same size, and how many would be copied. Writes nothing |
+| `files-copy` | refuses unless the running `app` and `worker` hold the bucket's settings, then the same report, then the copy: creates what is missing, reads each new object back and compares its SHA-256, overwrites nothing and deletes nothing. At most 15 minutes a run; run it again to go on |
+| `files-bucket-on-preflight` | whether new files could go to the bucket: the VM's compose file reads `.env.file-store`, the running app and worker hold the bucket's settings, and `dist/file-store-probe.mjs` passes. Changes nothing |
+| `files-bucket-on` | the same, then writes `STORAGE_PROVIDER=s3` into `/opt/inflect/.env.file-store` and runs `docker compose up -d --no-deps --pull never app worker a2a-grpc collab`. It succeeds only once `/api/readyz` says ready with its storage check `ok`, within 3 minutes; otherwise it writes `local` and recreates them again. A run cut off half way is finished by running it again: it asks the running containers which store they use, not only the file. **Off is the default, and it stays off until this runs** |
+| `files-bucket-off` | the reverse, at any time: `STORAGE_PROVIDER=local` in the same file and the same recreate. The `S3_*` settings stay, so files in the bucket are still read. It moves nothing back |
+| `files-rows-preflight` | how many records could point at the bucket. Refuses while new files go to the disk, from any one of the app's containers. Changes nothing |
+| `files-rows` | copies what the disk gained since `files-copy`, then points each record at the bucket where the object has the record's own size and SHA-256. When no record is left it notes the day in `.env.file-store`, once |
+| `files-remove-local-preflight` / `files-remove-local` | refused before 30 days after that day, while new files go to the disk, or while a record names a file on it; then reports, and the write deletes each file from the disk after reading both copies and finding them the same |
 
 Every action that writes runs its preflight first in the same run and writes
 only if it passed. **A run keeps the commit it was dispatched on**, also when it
@@ -1932,6 +1940,17 @@ error lines from caddy and the ops agent (whose only input is a repository
 file), and counts the rest as withheld; the remote script prints names,
 states, counts and limits. `tests/guards/vm-apply-workflow.test.ts` holds these
 properties, and runs the filters on a stream carrying secret-shaped lines.
+
+**Where files are kept is one line outside the Compose file.** The Compose file
+gives the app the bucket's name, address and region, and leaves the name empty
+until `S3_ACCESS_KEY_ID` is in `.env.prod`, so applying it changes nothing on a VM
+without the key. It never sets `STORAGE_PROVIDER`: `.env.prod` says `local`, and
+`.env.file-store`, read after it and absent until `files-bucket-on` runs, may say
+`s3`. So the switch is one approved run, not a pull request, and undoing it needs
+no merge. Once that file exists, `rollback` refuses a Compose backup that does not
+read it, because its containers would have no bucket. The order of the steps, and
+what users notice, is in `docs/runbooks/files-bucket.md`;
+`tests/guards/files-bucket-switch.test.ts` runs the actions against a fake VM.
 
 **The two DSAR actions take no request id** (owner decision 2026-11-25): an id
 input would be the free text the workflow refuses, so they act on the one due

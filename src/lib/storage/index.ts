@@ -15,7 +15,7 @@ import type { Readable } from 'stream';
 import { env } from '@/env';
 import { logger } from '@/lib/observability/logger';
 import { badRequest, tenantIsolationViolation } from '@/lib/errors/types';
-import type { HeadResult, ReadRange, StorageProvider, StorageProviderType } from './types';
+import type { HeadResult, ReadRange, StorageProvider, StorageProviderType, WriteOptions } from './types';
 import { isTenantPrefix } from './tenant-prefix';
 
 // Re-export types for consumers
@@ -89,10 +89,11 @@ export function getStorageProvider(): StorageProvider {
 }
 
 /**
- * Reset the provider singleton (for testing).
+ * Forget every provider made so far (for testing).
  */
 export function resetStorageProvider(): void {
     _provider = null;
+    _providerCache.clear();
 }
 
 // ─── Provider Cache (by name) ───
@@ -354,12 +355,37 @@ export async function findObjectByKey(pathKey: string, owner: ObjectKeyOwner): P
     return null;
 }
 
+async function deleteFrom(stores: readonly StorageProviderType[], pathKey: string): Promise<void> {
+    const settled = await Promise.allSettled(stores.map(async (name) => getProviderByName(name).delete(pathKey)));
+    const failed = settled.find((r) => r.status === 'rejected');
+    if (failed) throw failed.reason;
+}
+
 /** Delete such an object from every store in reach, or the next read would find the older copy. */
 export async function deleteObjectByKey(pathKey: string, owner: ObjectKeyOwner): Promise<void> {
     assertKeyOwner(pathKey, owner);
-    const settled = await Promise.allSettled(storageProvidersInReach().map(async (name) => getProviderByName(name).delete(pathKey)));
-    const failed = settled.find((r) => r.status === 'rejected');
-    if (failed) throw failed.reason;
+    await deleteFrom(storageProvidersInReach(), pathKey);
+}
+
+/**
+ * Write such an object anew, over the same key, and take any older copy out of
+ * the other stores in reach, for the same reason.
+ */
+export async function replaceObjectByKey(pathKey: string, owner: ObjectKeyOwner, body: Buffer, opts?: WriteOptions): Promise<void> {
+    assertKeyOwner(pathKey, owner);
+    const store = getStorageProvider();
+    await store.write(pathKey, body, opts);
+    await deleteFrom(storageProvidersInReach().filter((name) => name !== store.name), pathKey);
+}
+
+/**
+ * Delete a stored file's bytes: from the store its record names, and from every
+ * other in reach. While files are moved between stores
+ * (`scripts/files-to-bucket.ts`) one has a copy in each, and a deleted file must
+ * not leave the other behind. Throws when a store could not do it.
+ */
+export async function deleteStoredObject(pathKey: string, recordedStore: StorageProviderType): Promise<void> {
+    await deleteFrom([...new Set([recordedStore, ...storageProvidersInReach()])], pathKey);
 }
 
 /**
