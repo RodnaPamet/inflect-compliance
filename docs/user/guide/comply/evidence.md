@@ -119,7 +119,7 @@ Choose **{{ui:evidence.list.createBulkImport}}**. In **{{ui:evidence.bulkImport.
 
 An archive larger than 25 MB is first sent in the background, as [Send a large file](#send-a-large-file) describes, and the form closes. When all of it has arrived, its import begins by itself.
 
-Inflect unpacks the archive in the background, so you can close the form and the page. While an import is under way, a line above the table says so; click **{{ui:evidence.bulkImport.show}}** to open the form again. Under **{{ui:evidence.bulkImport.importsHeading}}** it lists your imports that are not over and those that ended in the last two days, with how many files are done. Open **2 files left out** under an import to read which ones they were, up to 500 of them, and why.
+Inflect unpacks the archive in the background, so you can close the form and the page. While an import is under way, a line above the table says so; click **{{ui:evidence.bulkImport.show}}** to open the form again. Under **{{ui:evidence.bulkImport.importsHeading}}** it lists all your imports that are not over and the last 20 that ended in the past two days, with how many files are done. Open **2 files left out** under an import to read which ones they were, up to 500 of them, and why.
 
 An archive may hold up to 10,000 files, and up to 1 TB once unpacked. A larger one is refused before anything is added: split it. If there is no free space for its files, the import waits up to a day for it and then stops. You can have ten unfinished imports at a time. An import that stops on its way keeps the files it has already added, and says why it stopped. If you lose your right to upload evidence while it runs, it stops.
 

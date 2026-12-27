@@ -167,6 +167,21 @@ describe('how an import stands', () => {
         }
     });
 
+    it.each([
+        ['en', 'Only the 20 imports that ended last are listed.'],
+        ['bg', 'Показани са само последните 20 завършили импорта.'],
+    ] as const)('says in %s when more have ended than it lists, and only then', async (locale, words) => {
+        mockLocale = locale;
+        has(imported(ended(1)));
+        openForm();
+        await importRow();
+        expect(screen.queryByText(words)).toBeNull();
+        cleanup();
+        answers[LIST] = { imports: [imported(ended(1))], endedCut: true };
+        openForm();
+        expect(await screen.findByText(words)).toBeInTheDocument();
+    });
+
     it('its bar counts files, and says so to a screen reader', async () => {
         has(imported({ progress: { extracted: 30, skipped: 3, errored: 1, totalEntries: 500 } }));
         openForm();

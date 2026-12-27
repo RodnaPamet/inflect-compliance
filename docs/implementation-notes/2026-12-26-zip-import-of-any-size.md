@@ -100,6 +100,8 @@ the reasons.
   lists what the person has under way, whoever started it from wherever, and the
   evidence page says that something is going on. The list carries counts only: the
   files left out can be hundreds, and are asked for when somebody opens them.
+  The unfinished ones are read apart from the ended ones: read together and cut at
+  twenty, a long import fell off the list behind twenty short ones begun after it.
 - **An archive that arrived is not "Saved" in the uploads panel.** Its files are not
   records yet, and a person who read "Saved" would look for them in the table.
 - **`useTenantSWR` asks a function `refreshInterval` after every answer.** SWR asks it

@@ -33,7 +33,7 @@ const OPTIONS = ['controlId', 'category', 'folder', 'retentionUntil'] as const;
 
 export const GET = withApiErrorHandling(async (req: NextRequest, { params }: Params) => {
     const ctx = await getTenantCtx(await params, req);
-    return jsonResponse({ imports: await listEvidenceImports(ctx) });
+    return jsonResponse(await listEvidenceImports(ctx));
 });
 
 export const POST = withApiErrorHandling(async (req: NextRequest, { params }: Params) => {

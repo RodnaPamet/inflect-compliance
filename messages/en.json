@@ -3388,6 +3388,7 @@
       "dropTitle": "Drop a .zip",
       "dropHint": "Any size: a large archive can be paused and resumed. PDF, Office, image, text, CSV and JSON files are imported; other files are left out.",
       "importsHeading": "Your imports",
+      "olderNotListed": "Only the 20 imports that ended last are listed.",
       "states": {
         "waiting": "Queued",
         "active": "Running",

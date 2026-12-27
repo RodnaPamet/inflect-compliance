@@ -750,7 +750,7 @@ describe.each(['local', 's3'] as const)('ZIP import, on the %s store', (storeNam
             const importId = result!.recordId;
             // Asked for twice under one id, which the queue holds as one job.
             expect(new Set(queued.mock.calls.map((call) => call[2].jobId))).toEqual(new Set([`evidence-import-${importId}`]));
-            expect(await listEvidenceImports(ctx)).toMatchObject([{ jobId: importId, fileName: 'big.zip', state: 'waiting' }]);
+            expect((await listEvidenceImports(ctx)).imports).toMatchObject([{ jobId: importId, fileName: 'big.zip', state: 'waiting' }]);
             expect(await run(importId)).toMatchObject({ outcome: 'DONE', imported: 2 });
             expect((await taken(f)).sort()).toEqual(['a.pdf', 'b.txt']);
             expect(await prisma.archiveImport.count({ where: { tenantId: A.id, startedByUserId: ctx.userId } })).toBe(1);
@@ -768,7 +768,7 @@ describe.each(['local', 's3'] as const)('ZIP import, on the %s store', (storeNam
             const ctx = await person();
             const id = await begin([text('a.txt')], {}, ctx);
             expect((await getEvidenceImport(editor, id)).jobId).toBe(id);
-            expect((await listEvidenceImports(editor)).map((i) => i.jobId)).not.toContain(id);
+            expect((await listEvidenceImports(editor)).imports.map((i) => i.jobId)).not.toContain(id);
             await expect(getEvidenceImport(await B.member(`x${(people += 1)}`), id)).rejects.toMatchObject({ status: 404 });
             await expect(getEvidenceImport(await person('READER'), id)).rejects.toMatchObject({ status: 403 });
         });
@@ -789,11 +789,29 @@ describe.each(['local', 's3'] as const)('ZIP import, on the %s store', (storeNam
             await run(over);
             await prisma.$executeRaw`UPDATE "ArchiveImport" SET "updatedAt" = now() - interval '3 minutes' WHERE "id" = ${quiet}`;
             queued.mockClear();
-            const listed = await listEvidenceImports(ctx);
-            expect(listed).toMatchObject([{ jobId: over, state: 'completed' }, { jobId: quiet, state: 'waiting', result: null }]);
-            expect(listed[0].result).toEqual({ details: { extracted: 1, skipped: 1, errored: 0 } });
+            const { imports: listed, endedCut } = await listEvidenceImports(ctx);
+            expect(listed).toMatchObject([{ jobId: quiet, state: 'waiting', result: null }, { jobId: over, state: 'completed' }]);
+            expect(endedCut).toBe(false);
+            expect(listed[1].result).toEqual({ details: { extracted: 1, skipped: 1, errored: 0 } });
             expect(queued.mock.calls.map((call) => call[1].importId)).toEqual([quiet]);
             expect((await getEvidenceImport(ctx, over)).result!.details.skipReasons).toEqual([{ path: 'c.exe', reason: 'extension-not-allowed' }]);
+        });
+
+        it('a long import stays on the list however many short ones follow it, and is there when it ends', async () => {
+            const ctx = await person();
+            const long = await begin([text('a.txt')], {}, ctx);
+            const short: string[] = [];
+            for (let i = 0; i < 21; i++) {
+                short.push(await begin([text('b.txt')], {}, ctx));
+                await run(short[i]);
+            }
+            const during = await listEvidenceImports(ctx);
+            // Every one is told apart, the first short one is the one left off, and the list says so.
+            expect(during.imports.map((i) => i.jobId)).toEqual([long, ...short.slice(1).reverse()]);
+            expect(during.imports[0].state).toBe('waiting');
+            expect(during.endedCut).toBe(true);
+            await run(long);
+            expect((await listEvidenceImports(ctx)).imports[0]).toMatchObject({ jobId: long, state: 'completed' });
         });
     });
 

@@ -28,12 +28,14 @@ const POLL_WAITING_FOR_ROOM_MS = 30_000;
 
 const isUnderWay = (one: EvidenceImportListed) => one.state === 'waiting' || one.state === 'active';
 
-/** The person's imports that are not over, and those that ended in the last two days. */
+/** The person's imports that are not over, and the last ones that ended in the last two days. */
+interface ListedImports { imports: EvidenceImportListed[]; endedCut?: boolean }
+
 function useEvidenceImports() {
-    return useTenantSWR<{ imports: EvidenceImportListed[] }>(CACHE_KEYS.evidence.imports(), {
+    return useTenantSWR<ListedImports>(CACHE_KEYS.evidence.imports(), {
         // The default would swallow every other poll.
         dedupingInterval: POLL_MS - 1000,
-        refreshInterval: (latest?: { imports: EvidenceImportListed[] }) => {
+        refreshInterval: (latest?: ListedImports) => {
             const underWay = (latest?.imports ?? []).filter(isUnderWay);
             if (underWay.length === 0) return 0;
             return underWay.every((one) => one.waitsForRoom) ? POLL_WAITING_FOR_ROOM_MS : POLL_MS;
@@ -122,6 +124,7 @@ export function EvidenceImportList() {
             <ul className="space-y-compact">
                 {(data?.imports ?? []).map((one) => <ImportRow key={one.jobId} one={one} />)}
             </ul>
+            {data?.endedCut ? <p className="text-sm text-content-muted">{t('olderNotListed')}</p> : null}
         </section>
     );
 }
