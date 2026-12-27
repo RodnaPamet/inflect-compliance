@@ -60,7 +60,7 @@ export function SettingsOverview({ affordances, canExport = false, back }: { aff
     const types = useWorkItemTypes();
     const labels = useLabels();
     const projects = useProjects();
-    const projectTemplates = useAllProjectTemplates();
+    const projectTemplates = useAllProjectTemplates(affordances.createProject);
 
     const counts: Record<SectionKey, number | undefined> = {
         teams: teams.data?.length,
