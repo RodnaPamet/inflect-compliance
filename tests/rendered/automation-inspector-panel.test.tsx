@@ -174,7 +174,9 @@ describe('changing the trigger of a rule with a filter (#5309 item 20)', () => {
     const ai = en.automation.autoInspector;
 
     async function chooseTrigger(label: string) {
-        fireEvent.click(screen.getByRole('combobox', { name: /Risk created/ }));
+        const trigger = screen.getByRole('combobox', { name: ai.triggerEvent });
+        expect(trigger).toHaveTextContent('Risk created');
+        fireEvent.click(trigger);
         fireEvent.click(await screen.findByRole('option', { name: new RegExp(`^${label}`) }));
     }
     const puts = () => fetchMock.mock.calls.filter(([, init]) => (init as RequestInit | undefined)?.method === 'PUT');
