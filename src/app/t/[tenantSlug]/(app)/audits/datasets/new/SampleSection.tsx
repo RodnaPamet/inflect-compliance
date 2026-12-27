@@ -8,6 +8,7 @@
 import { useMemo } from 'react';
 
 import { FormSection } from '@/components/ui/form-section';
+import { useMediaQuery } from '@/components/ui/hooks';
 import { InlineNotice } from '@/components/ui/inline-notice';
 import { DataTable, createColumns } from '@/components/ui/table';
 import type { DatasetPreview } from '@/app-layer/usecases/audit-dataset-import';
@@ -20,6 +21,8 @@ import { useDatasetWords } from '../_components/dataset-ui';
 import { useDatasetCell } from '../_components/dataset-cell';
 
 const SAMPLE_LINES = 10;
+/** On a phone each is a card, and the button stands under them. */
+const PHONE_LINES = 3;
 
 export function SampleSection({ draft, preview }: { draft: ImportDraft; preview: DatasetPreview }) {
     const words = useDatasetWords();
@@ -27,6 +30,12 @@ export function SampleSection({ draft, preview }: { draft: ImportDraft; preview:
     const cellText = useDatasetCell();
     const lines = useMemo(() => sampleLines(draft, preview, SAMPLE_LINES), [draft, preview]);
     const refused = lines.filter(({ read }) => 'refusals' in read).length;
+    const { isMobile } = useMediaQuery();
+    const shown = useMemo(() => {
+        if (!isMobile) return lines;
+        const first = [...lines.filter(({ read }) => 'refusals' in read), ...lines.filter(({ read }) => !('refusals' in read))].slice(0, PHONE_LINES);
+        return first.sort((a, b) => a.line - b.line);
+    }, [lines, isMobile]);
 
     const columns = useMemo(() => {
         const declaration = declarationOf(draft, preview);
@@ -88,7 +97,7 @@ export function SampleSection({ draft, preview }: { draft: ImportDraft; preview:
                         </InlineNotice>
                     )}
                     <DataTable
-                        data={lines}
+                        data={shown}
                         columns={columns}
                         getRowId={({ line }) => String(line)}
                         selectionEnabled={false}

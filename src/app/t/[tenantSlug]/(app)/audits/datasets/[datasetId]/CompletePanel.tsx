@@ -9,6 +9,7 @@ import { useMemo } from 'react';
 
 import { InlineNotice } from '@/components/ui/inline-notice';
 import { KPIStat } from '@/components/ui/metric';
+import { Skeleton } from '@/components/ui/skeleton';
 import { DataTable, createColumns } from '@/components/ui/table';
 import { Heading } from '@/components/ui/typography';
 import type { DatasetDetailView, DatasetLinesView } from '@/app-layer/usecases/audit-datasets';
@@ -121,25 +122,6 @@ export function CompletePanel({ tenantSlug, dataset: d }: { tenantSlug: string; 
                     </div>
                 )}
             </section>
-            <section className="space-y-default" aria-labelledby="client-data-rows-heading">
-                <div>
-                    <Heading level={3} as="h2" id="client-data-rows-heading">
-                        {t('detail.firstRows')}
-                    </Heading>
-                    <p className="text-sm text-content-muted">{t('detail.firstRowsHint')}</p>
-                </div>
-                <DataTable
-                    data={lines}
-                    columns={columns}
-                    getRowId={({ lineNo }) => String(lineNo)}
-                    selectionEnabled={false}
-                    loading={loading}
-                    error={error ? t('loadFailed') : undefined}
-                    resourceName={(plural) => (plural ? t('detail.rowsPlural') : t('detail.rowsSingular'))}
-                    data-testid="client-data-rows"
-                />
-                <MoreRows id="client-data-rows-more" hasMore={hasMore} loading={loadingMore} failed={moreFailed} onMore={() => void more()} />
-            </section>
             <section className="space-y-default" aria-labelledby="client-data-columns-heading">
                 <Heading level={3} as="h2" id="client-data-columns-heading">
                     {t('detail.columns')}
@@ -160,6 +142,30 @@ export function CompletePanel({ tenantSlug, dataset: d }: { tenantSlug: string; 
                 </dl>
             </section>
             <DatasetFacts tenantSlug={tenantSlug} dataset={d} />
+            {/* Last: on a phone each row is a card, and there are many. */}
+            <section className="space-y-default" aria-labelledby="client-data-rows-heading">
+                <div>
+                    <Heading level={3} as="h2" id="client-data-rows-heading">
+                        {t('detail.firstRows')}
+                    </Heading>
+                    <p className="text-sm text-content-muted">{t('detail.firstRowsHint')}</p>
+                </div>
+                {/* Which columns there are comes with the rows. */}
+                {loading ? (
+                    <Skeleton className="h-64" />
+                ) : (
+                    <DataTable
+                        data={lines}
+                        columns={columns}
+                        getRowId={({ lineNo }) => String(lineNo)}
+                        selectionEnabled={false}
+                        error={error ? t('loadFailed') : undefined}
+                        resourceName={(plural) => (plural ? t('detail.rowsPlural') : t('detail.rowsSingular'))}
+                        data-testid="client-data-rows"
+                    />
+                )}
+                <MoreRows id="client-data-rows-more" hasMore={hasMore} loading={loadingMore} failed={moreFailed} onMore={() => void more()} />
+            </section>
         </>
     );
 }

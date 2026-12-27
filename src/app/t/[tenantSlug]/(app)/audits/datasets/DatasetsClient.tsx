@@ -25,7 +25,7 @@ import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
 import { extractMutationError } from '@/lib/mutations';
 import { useGuardedPush } from '@/lib/nav/use-guarded-push';
 import { cn } from '@inflect/ui/lib/cn';
-import { formatDateTime } from '@inflect/ui/lib/format-date';
+import { formatDate } from '@inflect/ui/lib/format-date';
 
 import { AuditPicker, useAuditChoice } from './_components/AuditPicker';
 import { DATASETS_ENDPOINT, POLL_MS, chooseHref, datasetHref, datasetsHref, statusVariant, useDatasetWords } from './_components/dataset-ui';
@@ -105,7 +105,7 @@ export function DatasetsClient({ tenantSlug, mayImport, initialAuditId }: { tena
                     id: 'at',
                     header: t('list.at'),
                     accessorFn: (d) => d.createdAt,
-                    cell: ({ row: { original: d } }) => <span className="whitespace-nowrap text-content-muted">{formatDateTime(d.createdAt)}</span>,
+                    cell: ({ row: { original: d } }) => <span className="whitespace-nowrap text-content-muted">{formatDate(d.createdAt)}</span>,
                 },
             ]),
         [t, words, tenantSlug],

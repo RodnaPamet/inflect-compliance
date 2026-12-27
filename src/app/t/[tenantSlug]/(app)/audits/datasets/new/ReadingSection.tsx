@@ -25,9 +25,9 @@ import { useDatasetWords } from '../_components/dataset-ui';
 const DATES_KEY = { 'dd.mm.yyyy': 'dmyDots', 'yyyy-mm-dd': 'ymd', 'dd/mm/yyyy': 'dmySlash', 'mm/dd/yyyy': 'mdySlash' } as const satisfies Record<DayFormat, string>;
 const CURRENCIES: ComboboxOption[] = DATASET_CURRENCIES.map((code) => ({ value: code, label: code }));
 
-function Choice<T extends string>({ id, label, value, choices, hint, onChoose }: { id: string; label: string; value: T | null; choices: readonly { value: T; label: string }[]; hint?: string; onChoose: (value: T) => void }) {
+function Choice<T extends string>({ id, label, value, choices, hint, required = true, onChoose }: { id: string; label: string; value: T | null; choices: readonly { value: T; label: string }[]; hint?: string; required?: boolean; onChoose: (value: T) => void }) {
     return (
-        <FormField label={label} description={hint} required>
+        <FormField label={label} description={hint} required={required}>
             <RadioGroup id={id} value={value ?? ''} onValueChange={(next) => onChoose(next as T)} className="space-y-compact">
                 {choices.map((choice) => (
                     <label key={choice.value} className="flex cursor-pointer items-start gap-compact text-sm" htmlFor={`${id}-${choice.value}`}>
@@ -126,6 +126,8 @@ export function ReadingSection({ draft, preview, again, onChange }: { draft: Imp
                         id="client-data-decimals"
                         label={t('new.decimals')}
                         hint={asksDecimals(draft, preview) ? t('new.decimalsHint') : undefined}
+                        // After a refused try it may be answered, though the first rows do not ask.
+                        required={asksDecimals(draft, preview)}
                         value={draft.decimalStyle}
                         choices={(['comma', 'point'] as const).map((value) => ({ value, label: t(`new.decimalsOf.${value}`) }))}
                         onChoose={(decimalStyle) => onChange({ decimalStyle })}
