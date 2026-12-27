@@ -50,6 +50,7 @@ import type { ModuleProposalReview } from '@/lib/modules/agent-proposal-view';
 import { getPermissionsForRole, withModuleRoles } from '@/lib/permissions';
 import type { SuggestionDto } from '@/lib/pm/suggestions/types';
 import { TenantProvider, type TenantContextValue } from '@/lib/tenant-context-provider';
+import { planDiff, planOf } from '../helpers/pm-plan';
 
 const words = () => ({ en, bg })[mockLocale];
 const says = () => words().modules.pm.assistant.suggestions;
@@ -198,6 +199,24 @@ describe.each(['en', 'bg'] as const)('in %s', (language) => {
         expect(screen.queryByTestId('proposal-diff-pr-1')).toBeNull();
         // The button that had the focus is gone, so what came of it takes it.
         await waitFor(() => expect(done).toHaveFocus());
+        expect(await axe(baseElement)).toHaveNoViolations();
+    });
+
+    it('shows a whole plan as its own tree, and once it was made the way to its project (7.1a)', async () => {
+        const project = { id: 'p1', keyPrefix: 'POR', name: 'Portal' };
+        const plan = suggestion('pr-1', { moduleAction: 'plan', item: null, project, review: review({ diff: planDiff(planOf()) }) });
+        const writes = answers({ proposals: [queued('pr-1')] }, { [READ]: [read(plan)], [APPROVE]: [read(approved('pr-1', { moduleAction: 'plan', item: null, project }))] });
+        const { baseElement } = await ask();
+        const drawn = await within(await card()).findByTestId('pm-plan');
+        expect(within(drawn).getByTestId('pm-plan-item-1.2.1')).toHaveTextContent('Sign in');
+        expect(approveButton()).toHaveAccessibleName(new RegExp(words().agents.proposals.moduleAction.PM_plan, 'i'));
+        expect(await axe(baseElement)).toHaveNoViolations();
+
+        fireEvent.click(approveButton());
+        const done = await outcome();
+        expect(writes).toEqual([APPROVE]);
+        expect(within(done).getByRole('link')).toHaveAttribute('href', '/t/acme/pm/projects/POR');
+        expect(within(done).getByRole('link')).toHaveTextContent('Portal');
         expect(await axe(baseElement)).toHaveNoViolations();
     });
 

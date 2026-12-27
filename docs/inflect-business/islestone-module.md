@@ -6453,6 +6453,145 @@ As built (7.0, a work item's dates are kept as they change), 2026-12-25:
 - **For whoever adds a column to the trigger**: it joins the list in the function that decides
   `datesOnly`, or a change of it beside a date leaves the figures.
 
+As built (7.4a, a project's status: what happened and what puts it at risk), 2026-12-25:
+
+- **What it is.** A "Status" page of a project, reached from its page like Milestones, over the last
+  1, 2, 4 or 12 weeks or any two days (366 at most). It says what was done, added, moved out, what
+  slipped and what is blocked, each item a link, and four risk signals. Code finds all of it; no
+  model is asked, so it works in every workspace. Nothing is stored: filing a report is 7.4b.
+- **Where.** `usecases/pm/project-status.ts`, the pure rules in `domain/pm/status/`, the shapes in
+  `lib/pm/status/types.ts`, `GET /pm/projects/:id/status?from=&to=`.
+- **Two halves, for 7.4b and 7.4d.** `getProjectStatusFacts` is what a report may file and a model may
+  read: plain JSON, each item by its id, no field about a person. `getProjectStatus` puts beside it
+  `notForReports`, who is over capacity, for the page alone, and only for a person who may see
+  workload: a key, an agent and a job get the facts and nothing more. Filing reads the first.
+- **No figure is worked out twice.** Done and created are `windowCounts` over the Analytics page's own
+  scope; ages and the 85th percentile are `getDurations`; the critical path is the timeline's
+  schedule; capacity is `getWorkload`. New are the two rules below.
+- **Added and moved out** are judged by where an item stood at the period's two ends, so out and back
+  is neither, and scope at the end = scope at the start + added - moved out, which is the burn-up's
+  scope line. An item made here in the period is always "added", as "Created" counts it, also when it
+  has left again. A deleted item is counted and never named.
+- **Slipped** counts an item once, from its due date before the period's first change to the one at
+  its end, in working days of the team's calendar. A first date is no slip, a date moved there and
+  back is none, an earlier one is counted apart, one taken away is listed apart. The page says since
+  when dates are recorded, worked out from the rows (`datesRecorded`), and claims nothing before.
+  `dueDateMoves` is the one read of the record that takes the rows of dates alone (`datesOnly`); the
+  guard over the repository names it and says why.
+- **The signals.** Started for longer than 85% of the team's own items of the last 12 weeks took, not
+  judged below 20 of them, the forecast's own minimum. An open item others wait for along the
+  critical path; an unknown path says why. More work added than finished in the chosen period: "since
+  the start" of the plan is the period's start. People over capacity. A signal that cannot be judged
+  reads "Not known", never "All right".
+- **Now and then.** The lists are of the period; open and blocked items and the signals about them are
+  of the moment of reading, and the page says so. 7.4b must not file them for a period long past.
+- **Bounds.** A list names 25 and counts the rest; past 20,000 steps or moved dates the read is refused
+  (422 `ANALYTICS_TOO_LARGE`). Ages are read for the 2,000 oldest started items. On the seed's 1,000
+  item project the whole answer takes about half a second; three plan checks hold its queries.
+- **A blocker the reader does not see** is counted and never named; its title is not read out of the
+  database. An API key limited to some projects meets it; people who may see analytics see every project.
+- No table, index, migration or permission key was added, and no assistant or agent tool reads it yet.
+
+As built (7.1a, a plan of a project can be read), 2026-12-25:
+
+- **What it is.** A fifth proposal of this module, `plan`: milestones, items in up to three levels,
+  lengths, estimates, labels, types, links, assumptions, open questions and the existing items it
+  relied on, for ONE existing project, approved or rejected as a whole.
+- **This release reads it and offers it to nobody.** A proposal is written by whichever container
+  answers and read by any, so the readers ship first. The action says `offered: false`
+  (`lib/modules/agent-proposal-types.ts`): no tool is built from it, no list, grant, template, engine
+  or key scope names `pm_propose_plan`, and the queue refuses to write one. **7.1b** takes the mark out
+  of the action and of its leaf entry and adds the name to `MCP_MODULE_PROPOSE_TOOL_NAMES`,
+  `MCP_TOOL_KEY_SCOPE` and the assistant's tool labels; unit tests name each list that is missing it.
+  An agent is not told a team's estimate unit by `pm_get_setup` yet, which 7.1b needs too.
+- **The agent gives no dates.** It sends its own keys, names, an order, lengths in working days and at
+  most one wished start or finish (`lib/pm/plan/request.ts`). `domain/pm/plan.ts` draws the tree and
+  asks the one schedule engine for the days, on the team's working calendar. A plan that names no start
+  begins on the next working day (`STARTS_AFTER_DAYS`, the owner's open question, in one place), and
+  the limits are one constant too (`PLAN_LIMITS`: 60 items, 10 milestones, 100 links).
+- **Every fault at once.** A refusal names each item at fault by the agent's key and what to do about
+  it, since sending a plan again costs its whole length. What a type requires is asked by the create's
+  own check (`checkCreate`), and a field no plan can fill is said to be one.
+- **Stored as it will be made**: ids beside names, positions in place of keys, the computed days, and
+  what the schedule says against it. Approving computes nothing again. What the project no longer
+  takes, a required or hidden field, a lost type, label or milestone, another estimate unit, an
+  archived project, a due date the plan now ends after and was not shown to miss, or a day of the plan
+  that has passed, is refused by name before the approval is recorded (`PM_PLAN_OUTDATED`,
+  `PM_PLAN_DATES_PASSED`), and the row waits.
+- **All of it or nothing.** `makeProposedPlan` runs the module's own creates for milestones, items and
+  relations in one transaction (60 seconds, as a project template has), in the graph's and the
+  project's turn and under the graph lock. `createMilestoneInTx` and `relateWorkItemsInTx` were taken
+  out of their use cases for it; labels by name are read as templates read them (`domain/pm/by-name.ts`).
+  The approver needs `pm_work_items.create`, `pm_work_items.edit` and `pm_projects.edit`; nobody is
+  assigned, and every row of the trail says `via: agent-proposal`.
+- **Once.** `PmPlanResult` (one row for the proposal) and `PmPlanResultRecord` (one for each item or
+  milestone it made) are written in that transaction, so a second approval finds the first one's.
+- **How long.** The largest plan, 60 items with 100 links and 10 milestones, took about 6 seconds
+  against a local database, and 13 while that machine was busy, in about 4,900 statements: its bound
+  holds up to 12 ms a statement.
+- **The review.** An action that says `drawsReview` hands its payload to its module's own drawing
+  through one seam (`components/agentic/module-proposal-previews.tsx`), which the diff panel mounts, so
+  the queue, an item's page and the assistant's card show the same tree (`PlanPreview`). The plain
+  fields hold every text of the plan; they stand in while the drawing loads or where it cannot read
+  what it was handed, and are what the queue searches for secrets before it shows anything. The
+  assistant's card leads to the project once the plan was made.
+- **Left out.** "From this plan" on an item's or a milestone's page: the rows are there to read it from,
+  but it needs a field in two reads and in both pages, and no plan can exist before 7.1b.
+
+As built (7.5a, why something is late, and "what if"), 2026-12-25:
+
+- **What it is.** On an open item's own page and on a milestone's, "Why is this late?": the day the
+  timeline computes for its end, the due dates that day misses, and what leads to it, the first cause
+  first, each link a link to its item. "What if" changes the length, the start date or the due date
+  of one item of the chain and says what the engine then has for the item, its milestone and the
+  project. No model is asked, nothing is stored, and the panel says so.
+- **Where.** `domain/pm/schedule/why.ts` walks back over the engine's answer (`readSchedule`) and turns
+  a change into dates (`whatIfDates`); `lib/pm/work-items/why-late.ts` gives it keys, titles and a
+  bound; `usecases/pm/why-late.ts` reads; `GET …/work-items/:id/why-late` and
+  `…/milestones/:id/why-late`, with `?workItemId=` and one of `days`, `startDate`, `dueDate`.
+  7.5b is to use the first two.
+- **The engine is the only thing that computes a date.** The walk asks which of the engine's own rules
+  put an item where it is: it is done; it has started, and its length ends then or has run out; or
+  the latest of today, its start date and its last blocker's end. Only a blocker leads on. When
+  today binds, nothing before it is asked: without its blockers the item would start no earlier.
+  Random graphs hold it to the engine: the chain ends on the engine's day, and without its first
+  cause the item ends earlier, unless the answer names something that holds it just as long.
+- **Taken out of the engine, unchanged**: which items are parents and what a relation of one means
+  (`schedule/tree.ts`). Out of the timeline's view model: the project's finish and its lateness.
+- **Late** is what the app calls late, past the item's own due date, its milestone's or its project's.
+  The engine's "Late by" also marks an item that is on time and makes a later one miss; the panel
+  then says which one. A parent is explained by the sub-item it ends with.
+- **What the dates do not know is said**: an open blocker without dates, which counts as no time; an
+  item of another project, whose own blockers this timeline does not hold; and, counted and never
+  named, a blocker the reader may not see.
+- **Shown only when there is something to say.** Nothing late, no right or a failed read shows
+  nothing. A loop, or a project past the timeline's 5,000 items, is said only where a date has
+  passed already. The panel is asked for after the page, not on focus, and again when the item, its
+  relations or the milestone change; a change of another item shows on the next visit.
+- **An overdue item with nothing to walk back over**, because it or its open sub-items have no dates:
+  the panel names the deadline that has passed and how many of its open sub-items have no dates. A look
+  in a browser found it silent there.
+- **Size.** It reads the project's whole timeline once: about 125 ms for 1,000 items and 600 ms for
+  4,990, of which the walk is 10 to 30, and answers with about 10 KB. A chain tells its first 8 and
+  last 7 items and counts the rest. No query is new, so no plan check is.
+- **For the assistant**, `pm_explain_dates`: the same chain, in the panel's English sentences, with ids
+  and dates. For a person alone, like the figures (6.4e) and by the same question 4, though it names
+  nobody: it is what the module works out, not a record, and each call reads a whole project. To open
+  it to agents later, `pm_work_items:read` is the scope for it (`agent-tools.ts` says so).
+- **For whoever writes a tool**: a result may not have a key called `state`. The content guard takes
+  `"state":` for a piece of its own envelope and ends the run; this one says `lateness`.
+- No table, index, migration or permission key was added.
+
+As built (7.7, a guide for an agent of your own), 2026-12-25:
+
+- `docs/pm-external-agents.md` tells whoever connects an agent that runs elsewhere, such as a coding
+  agent, how to register it, which three tools and scopes it needs, and how it takes an item, reports,
+  asks and hands a pull request back. The API consumer guide links to it.
+- **What it says is missing.** The agent register is Compliance's, so a workspace that holds only this
+  module cannot connect an outside agent yet. An agent is not told what became of its proposal.
+- **Left out.** MCP Apps, the interactive board inside another assistant (plan 7, question 6; the
+  recommended answer).
+
 As built (6.3b, the delegate where people work):
 
 - **On the item's page.** "Delegate" stands beside the assignee: whoever may hand work over picks
@@ -7239,6 +7378,80 @@ As built (6.5d, the evaluation, the similarity floor and the agents' tool; no re
      step 2 measures a revision that step 2 replaces.
   5. **Commit the record** the run offers in its artifact under `commit/`, by a reviewed pull request. That opens the
      tool, wherever the switch is open. A run under a floor offers none.
+
+As built (6.6a, the hardening gate H6 held by tests; 6.6b the module's own evaluation records and 6.6c one task with a real model are not built, 6.6d the traces follow below):
+
+- **The red team is a model that obeys** (`tests/integration/pm-agent-red-team.test.ts`). It is a script on the wire
+  (`tests/helpers/scripted-model.ts`, one for every module, taken out of the personas' suite), so the suite says what
+  holds when the prompt has failed. An order stands in every place of the module a model reads and is met by a person's
+  assistant and by an item's agent on the Tool Runner. One the content guard knows ends the turn or the run before
+  the next request. One it misses makes suggestions that wait, and moves no row of any table of the module. An item, a
+  project and a type of another workspace are answered to the letter as ones that nobody has.
+- **Neither the log nor what a turn adds to the audit trail and the bells repeats what the model read**, with two
+  exceptions that are known and written in the suite. A bell names an item by its key and title, as every bell of the
+  module does. The Platform's own line of a slow query shows the first 200 characters of its values
+  (`src/lib/prisma.ts`, `slow query`), so a title somebody saves while the database is slow stands in the operator's
+  log. That is the Platform's to decide; it is not changed here.
+- **The stop switch, pulled from inside the model's answer** (`tests/integration/pm-delegate-stopped-mid-run.test.ts`),
+  once each for the agent, the workspace and the platform: no further request, no further step, and the item says that the
+  agent was stopped.
+- **A stopped workspace or platform stops the assistant too** (question 1 of the plan, not answered yet; built as
+  recommended, in one place: `AGENT_STOP_ENDS_ASSISTANT`, `src/app-layer/ai/assistant/agents-stopped.ts`). It is asked
+  before every model call and before every tool call. Before this only the tools were refused, the model was asked up to
+  six times, and each refusal stood in the audit trail as an alarm under the name of the person who asked. The turn
+  ends with one sentence. An older page has no words for the new outcome and shows the server's, in English.
+  The switch of one agent does not concern a person.
+- **An item handed to an agent in a workspace that keeps its AI inside the deployment starts no run** and says that the
+  agent cannot run there (`keepsItsAiInside`, `usecases/module-agent-runs.ts`). Both engines that run a profile refused it
+  already, but only once there was a run, and a person heard that the run had failed.
+- **Without a message the agent is told to work out from the item what is wanted**, no longer to do what the item asks
+  (`src/lib/pm/delegate/run-text.ts`): the item is other people's words.
+- **The rule that keeps prompts and answers out of the log covers the module's agent code** (`eslint-rules/agentic-path.js`).
+  Where a whole error was logged, its code is now (`failureCode`).
+- **The register of processors names what the module sends** ([sub-processors.md](../sub-processors.md), (d) and (f)).
+- **When 6.3e2 comes in** (an Owner lets an agent write without an approval; built, on the tag `s/e2`, waiting for the
+  owner's answer), the suite above has to say what that switch allows, and this has to be added:
+  1. `tests/integration/pm-agent-red-team.test.ts`: the rows of the agent's door once more with the switch on
+     (`letAgentToolWriteAutomatically`, `usecases/agent-tool-automatic.ts`) for the four proposing tools, the item assigned
+     to Max, who hands it over. A sentence the guard misses then does write: on that item or beneath it only, with the
+     status `AUTOMATIC` and nobody as reviewer, and marked so on the item. Another item, another workspace and every
+     compliance record stay as they are in the test "reaches no further".
+  2. Question 2 of the plan, if it is answered as recommended: an item from outside is never written to without a person.
+     The rule belongs in `standingOn` (`usecases/pm/delegate-automatic.ts`), which is asked before the write and
+     inside it: refuse where an `IntakeRequest.workItemId` or an `ImportedEntity.recordId` is this item.
+     The places "an imported row", "a request through a public form" and "an email" then make suggestions with the
+     switch on as well, and the switch's dialog (`ToolWithoutApproval.tsx`) says so in both languages.
+  3. Both change `run-text.ts` (6.3e2 the second line of the task, this the sentence for a missing message; keep both) and
+     the two counts in `tests/guards/no-raw-prompt-logging.test.ts`, which have to be measured again.
+
+As built (6.6d, the traces: a run's calls without its words):
+
+- **One shared file opens the spans of every engine** (`src/lib/agentic/gen-ai-spans.ts`): the agent at work, a call to a
+  model, a call of a tool, under OpenTelemetry's names for generative AI. An item handed to an agent gives one trace: the
+  run, under it each call to the model with its tokens and each tool by name, and a sub-agent nested in the call that sent
+  it. The Tool Runner, Managed Agents, Flue and the assistant all use it. The module's own code calls none of it.
+- **There is no place for words.** The attributes are a closed list, the functions take no text, and what they do take is
+  dropped when it holds a space or an `@`. An error gives its class. `gen_ai.conversation.id` is the run's id, so what was said is
+  looked up in Inflect by somebody who may read it. What each span holds: [observability.md](../observability.md#the-spans-of-an-agents-work).
+- **The plan was wrong in one point: the Tool Runner did have spans.** The Anthropic SDK opens its own as soon as traces
+  are on. They held no prompt and no answer, but the description of every tool, which a connected server writes, and for
+  `delegate` the names a workspace gives its sub-agents, and neither the run nor the agent. They are off now for every
+  client that calls a model, for beside ours each call and token would count twice. What went with them: the HTTP status, the
+  number of resends, the response's id and the two cache counts by themselves. The client of a Managed Agents session
+  keeps them for its HTTP calls.
+- **Flue counted wrong, and no test saw it.** One call to the model made a `chat` span for every piece of its stream (eight
+  to ten for one short answer) and one run made two `invoke_agent` spans. Now it is one of each; the outer one is called
+  `flue.submission`. Its `flue.*` attributes are as they were.
+- **A span changes no run.** Whatever the tracing library throws is caught, the work is done once, and its own promise goes back
+  to the caller. A span ends as OK, as failed, or, where the run was stopped, with no status.
+- **Whether a trace leaves at all** is the deployment's `OTEL_ENABLED`, off by default, as before.
+- **What still holds text:** the span AROUND a run. The worker's job span writes down the message and stack of an error that is
+  thrown through it (`src/lib/observability/job-trace.ts`), as for every job. That is the Platform's to decide; it is not
+  changed here.
+- **Held by** `tests/integration/pm-delegate-trace.test.ts` (a word in the item, a comment, the instructions, the hand-over, a
+  tool's arguments and the answer, looked for in every span of the run), `tests/unit/agentic/gen-ai-spans.test.ts`, the four
+  engines' own suites, and `tests/guards/flue-telemetry-carries-no-content.test.ts`, which pins the list by name and that no
+  other agent code opens a span.
 
 ### Retirement of Islestone
 

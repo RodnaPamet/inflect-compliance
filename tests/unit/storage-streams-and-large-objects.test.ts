@@ -9,13 +9,13 @@
  *     and stop when it leaves, on both stores and through the served response.
  */
 import crypto from 'node:crypto';
-import type { ReadStream } from 'node:fs';
+import { mkdtempSync, type ReadStream } from 'node:fs';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { Readable } from 'node:stream';
 
-const mockRoot = path.join(os.tmpdir(), `inflect-streams-${process.pid}`);
+const mockRoot = mkdtempSync(path.join(os.tmpdir(), 'inflect-streams-'));
 const mockEnv: Record<string, string> = { FILE_STORAGE_ROOT: mockRoot };
 jest.mock('@/env', () => ({ env: mockEnv }));
 
