@@ -78,6 +78,7 @@ The page follows changes by itself. When a colleague assigns an item to you or c
 | --- | --- | --- |
 | {{ui:modules.pm.workItems.myWork.sections.assigned.empty}} | No open item is assigned to you, or a filter hides it | Clear the filters. If the list stays empty, you have nothing assigned |
 | {{ui:modules.pm.workItems.list.loadFailed}} | The list could not be read | Reload the page |
+| A line above every page that the module can be read but not changed for now | The plan or trial of your organization has run out or is on hold. Nothing is lost: everybody reads what they read before, and the buttons that change something are gone, whatever your role | Tell an owner of your organization. They see the plan under **{{ui:org.modules.heading}}**. Everything can be changed again once the plan is in order |
 | Only the module's name and a sentence | Your role does not let you see work items | Ask an Owner or Admin of the workspace for a role in the module |
 
 ## Related

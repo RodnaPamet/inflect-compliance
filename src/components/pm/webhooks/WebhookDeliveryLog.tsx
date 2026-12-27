@@ -23,6 +23,7 @@ import { createColumns } from '@/components/ui/table';
 import { TableTitleButton } from '@/components/ui/table-title-cell';
 import { ToggleGroup } from '@/components/ui/toggle-group';
 import { WEBHOOK_LIMITS, type WebhookDeliveryData, type WebhookDeliveryStatusValue } from '@/lib/pm/webhooks/types';
+import { useModuleIsReadOnly } from '@/lib/tenant-context-provider';
 import { formatDateTime } from '@inflect/ui/lib/format-date';
 
 import { useDeliveryLog, useWebhook, useWebhookWrites } from './use-webhooks';
@@ -42,6 +43,8 @@ export interface WebhookDeliveryLogProps {
 
 export function WebhookDeliveryLog({ webhookId, canManage, back }: WebhookDeliveryLogProps) {
     const t = useTranslations('modules.pm.webhooks');
+    const tSettings = useTranslations('modules.pm.settings');
+    const readOnlyNow = useModuleIsReadOnly('PM');
     const router = useRouter();
     const pathname = usePathname();
     const searchParams = useSearchParams();
@@ -126,7 +129,9 @@ export function WebhookDeliveryLog({ webhookId, canManage, back }: WebhookDelive
                         <span className="break-all font-mono">{webhook.urlMasked}</span>
                         <span>{t('log.kept', { days: WEBHOOK_LIMITS.logDays })}</span>
                     </span>
-                ) : canManage ? undefined : (
+                ) : canManage ? undefined : readOnlyNow ? (
+                    tSettings('unseenWhileReadOnly')
+                ) : (
                     t('managersOnly')
                 ),
                 back,
