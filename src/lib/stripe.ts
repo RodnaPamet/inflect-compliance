@@ -2,7 +2,7 @@ import Stripe from 'stripe';
 import prisma from '@/lib/prisma';
 import { logger } from '@/lib/observability/logger';
 import { isManualCustomerId } from '@/lib/billing/manual-customer';
-import { DomainError } from '@/lib/errors/types';
+import { DomainError, conflict } from '@/lib/errors/types';
 
 // ─── Types (matching Prisma enums, duplicated so we don't depend on generated client at import time) ───
 
@@ -92,6 +92,27 @@ export async function findOrCreateCustomer(
 
 // ─── Checkout Session ───
 
+/** Statuses in which a subscription is charged, or would be once its payment or its pause is settled. */
+const RUNNING_SUBSCRIPTION_STATUSES: ReadonlySet<string> = new Set(['active', 'trialing', 'past_due', 'unpaid', 'paused']);
+
+/**
+ * Refuses a checkout for a workspace whose subscription still runs. Stripe
+ * would make a second one beside it and charge both, and the account stores
+ * one (#6854); the plan of the running one is changed in the customer portal.
+ *
+ * Stripe is asked and not the stored status: an end whose event has not come
+ * yet must not keep a workspace from buying again. One that never took its
+ * first payment (`incomplete`) ends by itself and keeps nobody back.
+ */
+export async function assertNoRunningSubscription(tenantId: string): Promise<void> {
+    const account = await prisma.billingAccount.findUnique({ where: { tenantId }, select: { stripeSubscriptionId: true } });
+    if (!account?.stripeSubscriptionId) return;
+    const sub = await retrieveLiveSubscription(account.stripeSubscriptionId);
+    if (sub !== null && RUNNING_SUBSCRIPTION_STATUSES.has(sub.status as string)) {
+        throw conflict('This workspace has a running subscription already. Change its plan under "Manage billing"; a second one would be charged as well.');
+    }
+}
+
 export async function createCheckoutSession(
     stripeCustomerId: string,
     plan: 'PRO' | 'ENTERPRISE',
@@ -178,10 +199,12 @@ function priceIdsOf(sub: Record<string, unknown>): string[] {
 /**
  * The workspace plan a subscription names, or `null` when it names none.
  *
- * The checkout this file opens has written `metadata.plan` on every
- * subscription since the first one. One made by hand in Stripe's dashboard
- * carries no metadata and names its plan by its price, if that is one of the
- * two this deployment configures. A subscription that does neither is for
+ * The price that is charged says it, where it is one of the two this
+ * deployment configures. The customer portal changes the price and nothing
+ * else, so a workspace that moved from one plan to the other there paid for
+ * the new one and kept the old (#6854). At any other price, an earlier one of
+ * the same plan for example, `metadata.plan` says it, which the checkout this
+ * file opens has always written. A subscription that does neither is for
  * something else a customer pays for (a module), or for something this build
  * does not know. It was read as PRO, so it gave a workspace a plan nobody
  * bought, or took the place of the plan it had (#6852).
@@ -190,8 +213,8 @@ function planNamedBy(sub: Record<string, unknown>): SoldPlan | null {
     const named = (sub.metadata as Record<string, unknown> | null | undefined)?.plan;
     const prices = priceIdsOf(sub);
     return (
-        SOLD_PLANS.find((plan) => plan === named) ??
         SOLD_PLANS.find((plan) => prices.some((id) => id === PLAN_PRICE_MAP[plan])) ??
+        SOLD_PLANS.find((plan) => plan === named) ??
         null
     );
 }
@@ -352,6 +375,15 @@ async function applyLiveSubscription(
     // (#5316).
     if (scope === 'SETS_SUBSCRIPTION' && plan !== null && !ended) {
         await db.billingAccount.update({ where: { stripeCustomerId: customerId }, data });
+        if (storedSubscriptionId !== null && storedSubscriptionId !== subscriptionId) {
+            // Two checkouts opened before either was paid. An operator has to
+            // look: the one replaced here may still be charged.
+            logger.warn('A completed checkout took the place of another stored subscription', {
+                component: 'billing',
+                stripeSubscriptionId: subscriptionId,
+                replacedSubscriptionId: storedSubscriptionId,
+            });
+        }
         return 'APPLIED';
     }
 
