@@ -73,7 +73,7 @@ export function RateHistory({ idPrefix, scope, rates, currency, today, label }: 
                                     rate: r.hourlyRateMinor === null || !currency ? t('noRate') : t('perHour', { amount: formatMinorAmount(r.hourlyRateMinor, currency, locale) }),
                                 })}
                             </span>
-                            {r.removable && <Button variant="ghost" size="sm" text={t('remove')} aria-label={t('removeFrom', { date: formatDate(r.effectiveFrom) })} onClick={() => writes.removeRate(r)} />}
+                            {r.removable && <Button variant="ghost" size="sm" text={t('remove')} aria-label={t('removeFrom', { date: formatDate(r.effectiveFrom) })} onClick={() => writes.removeRate(scope, r)} />}
                         </li>
                     ))}
                 </ul>
