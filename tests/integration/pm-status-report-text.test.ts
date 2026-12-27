@@ -25,7 +25,7 @@ jest.mock('@/app-layer/jobs/queue', () => ({ ...jest.requireActual('@/app-layer/
 
 import { _resetForTesting as forgetEarlierQuestions } from '@/app-layer/ai/risk-assessment/rate-limiter';
 import { buildTenantSystemJobContext } from '@/app-layer/context-system';
-import { MODULE_ANSWERS_BUDGET, moduleAnswersADay, recordModuleAnswerOutcome } from '@/app-layer/usecases/module-answers';
+import { MODULE_ANSWERS_BUDGET, moduleDrafts, recordModuleAnswerOutcome } from '@/app-layer/usecases/module-answers';
 import { createProject } from '@/app-layer/usecases/pm/project';
 import { makeProjectPrivate } from '@/app-layer/usecases/pm/project-access';
 import { createRecipientList } from '@/app-layer/usecases/pm/recipient-list';
@@ -146,14 +146,32 @@ describeFn('the text of a status report, drafted by a model', () => {
         it('is nowhere until a model has passed, or where the deployment keeps it closed', async () => {
             const r = await start();
             files.write(STATUS_REPORT_TEXT.name, { record: 'none' });
-            expect([await offer(member, r), await offer(owner, r), moduleAnswersADay(owner)]).toEqual([null, null, null]);
+            expect([await offer(member, r), await offer(owner, r), moduleDrafts(owner)]).toEqual([null, null, { closedFor: 'claude-sonnet-5-5' }]);
             await expect(ask(r)).rejects.toMatchObject(refused(409, 'AI_QUESTION_NOT_EVALUATED'));
             files.write(STATUS_REPORT_TEXT.name);
             // What the page of the AI switches says is covered.
-            expect([moduleAnswersADay(owner), moduleAnswersADay({ ...owner, heldModules: ['CRM'] })]).toEqual([MODULE_ANSWERS_BUDGET.daily, null]);
+            expect([moduleDrafts(owner), moduleDrafts({ ...owner, heldModules: ['CRM'] })]).toEqual([{ aDay: MODULE_ANSWERS_BUDGET.daily }, null]);
             process.env.AI_MODULE_QUESTIONS = '0';
-            expect([await offer(owner, r), moduleAnswersADay(owner)]).toEqual([null, null]);
+            expect([await offer(owner, r), moduleDrafts(owner)]).toEqual([null, null]);
             await expect(ask(r)).rejects.toMatchObject(refused(403, 'AI_QUESTIONS_OFF'));
+        });
+
+        it('is closed again by a deployment that names another model, before a fact is read or a cent is spent', async () => {
+            const r = await start();
+            const named = process.env.AGENT_FLUE_MODEL;
+            process.env.AGENT_FLUE_MODEL = 'claude-other-1';
+            try {
+                files.write(STATUS_REPORT_TEXT.name);
+                expect([await offer(owner, r), moduleDrafts(owner)]).toEqual([null, { closedFor: 'claude-other-1' }]);
+                await expect(ask(r)).rejects.toMatchObject(refused(409, 'AI_QUESTION_NOT_EVALUATED'));
+                expect(model.sent).toHaveLength(0);
+                files.write(STATUS_REPORT_TEXT.name, { model: 'claude-other-1' });
+                expect(await offer(owner, r)).toEqual({ ask: true });
+            } finally {
+                if (named === undefined) delete process.env.AGENT_FLUE_MODEL;
+                else process.env.AGENT_FLUE_MODEL = named;
+                files.write(STATUS_REPORT_TEXT.name);
+            }
         });
 
         it('is gone where the workspace switched the assistant off, which its owner alone is told; a stop leaves it, and says so', async () => {
