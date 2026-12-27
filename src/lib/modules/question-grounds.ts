@@ -141,7 +141,9 @@ const DAY = '(\\d{1,2})(?:st|nd|rd|th|-(?:ви|ри|ти|и|ма))?';
 const YEAR = '(\\d{4})(?!\\d)';
 const ISO = /(?<![\p{L}\p{N}])(\d{4})-(\d{1,2})(?:-(\d{1,2})(?:[T ](\d{2}:\d{2})(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?)?(?![\p{N}])/gu;
 const DAY_FIRST = /(?<![\p{L}\p{N}]|\d[.,])(\d{1,2})([./-])(\d{1,2})\2(\d{4}|\d{2})(?!\d|\.\d)/gu;
-const DAY_MONTH = new RegExp(`(?<![\\p{L}\\p{N}]|\\d[.,])(?:${DAY}\\s?(?:-|to|and|до|и)\\s?)?${DAY}\\s?(?:of\\s)?${MONTH}(?:,?\\s${YEAR})?${END}`, 'giu');
+/** "от 17 на 24 септември" says two days, as "from 17 to 24 September" does; "5 на 24 септември" says how many there were on one. */
+const MOVED_TO = '(?<=(?<![\\p{L}\\p{N}])от \\d{1,2}(?:-(?:ви|ри|ти|и|ма))? )на';
+const DAY_MONTH = new RegExp(`(?<![\\p{L}\\p{N}]|\\d[.,])(?:${DAY}\\s?(?:-|to|and|до|и|${MOVED_TO})\\s?)?${DAY}\\s?(?:of\\s)?${MONTH}(?:,?\\s${YEAR})?${END}`, 'giu');
 const MONTH_DAY = new RegExp(`${START}${MONTH}\\s${DAY}(?:\\s?(?:-|to|and)\\s?${DAY})?(?:,?\\s${YEAR})?(?![\\p{L}\\p{N}]|[.,]\\d)`, 'giu');
 const MONTH_YEAR = new RegExp(`${START}${MONTH},?\\s${YEAR}`, 'giu');
 const MONTH_ALONE = new RegExp(`${START}${MONTH}${END}`, 'giu');

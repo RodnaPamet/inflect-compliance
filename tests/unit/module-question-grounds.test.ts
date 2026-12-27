@@ -15,6 +15,7 @@ const FACTS: Record<string, Record<string, string>> = {
     figures: { done: '7', added: '12', open: '1240', percentDone: '36.5', lateDays: '-5' },
     title: { key: 'ENG-14', title: 'Договор за 5.12 с „Север“, Q3 и COVID-19', state: 'Три етапа' },
     time: { startsAt: '2026-12-05T14:30:00Z' },
+    moved: { key: 'ENG-15', dueBefore: '2027-09-17', dueAfter: '2027-09-24', added: '5' },
 };
 const sent = new Map<string, SentFact>(Object.entries(FACTS).map(([ref, values]) => [ref, { ref, values }]));
 const codes = (text: string, ...facts: string[]): GroundFaultCode[] => checkGrounds([{ part: 'SUMMARY', text, facts }], sent, LIMITS).faults.map((f) => f.code);
@@ -38,6 +39,9 @@ describe('a claim that stands in its facts passes', () => {
         ['Срокът беше 5-ти декември, а сега е 19 януари.', 'item'],
         ['Срокът беше до 5.12., в събота.', 'item'],
         ['През декември 2026 беше срокът.', 'item'],
+        ['It moved from 17 to 24 September 2027.', 'moved'],
+        ['Срокът е преместен от 17 на 24 септември 2027 г.', 'moved'],
+        ['Добавени са 5 на 24 септември.', 'moved'],
         // The figure.
         ['7 items were finished and 12 were added.', 'figures'],
         ['Seven items were finished and twelve were added.', 'figures'],
@@ -102,6 +106,9 @@ describe('a claim that says what its facts do not is found out', () => {
         ['ENG-12 е със срок 5 ноември 2026 г.', 'item', 'DATE_NOT_IN_FACTS'],
         ['ENG-12 е със срок в петък.', 'item', 'DATE_NOT_IN_FACTS'],
         ['ENG-12 беше готова вчера.', 'item', 'DATE_NOT_IN_FACTS'],
+        ['Срокът е преместен от 16 на 24 септември 2027 г.', 'moved', 'DATE_NOT_IN_FACTS'],
+        ['Срокът е преместен от 17 на 25 септември 2027 г.', 'moved', 'DATE_NOT_IN_FACTS'],
+        ['Добавени са 4 на 24 септември.', 'moved', 'NUMBER_NOT_IN_FACTS'],
         ['ENG-12 е със срок 6.12.', 'item', 'NUMBER_NOT_IN_FACTS'],
         ['It starts at 15:30.', 'time', 'DATE_NOT_IN_FACTS'],
         ['The contract is due on 5 December.', 'title', 'DATE_NOT_IN_FACTS'],
