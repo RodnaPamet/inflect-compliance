@@ -44,5 +44,5 @@ with the small page's texts. `RequireFullCatalogue`, in the layouts of `/t` and
   60 KB, so a list per page would save little.
 - **No second provider inside `/t`.** It would send the 2.5 MB again on each
   change of workspace and with each prefetched link to one.
-- **The app's own pages still get everything.** Cutting those down needs a list
-  per page, or the catalogue as a cached file of its own. That is separate work.
+- **The app's own pages still get everything**, since the same day as a cached file of
+  its own ([its note](2026-12-27-texts-in-a-chunk-of-their-own.md)).
