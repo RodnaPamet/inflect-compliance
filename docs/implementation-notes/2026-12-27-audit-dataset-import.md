@@ -1,7 +1,7 @@
-# 2026-12-27 — Importing a client's file (Infleqt Audit 6b, the engine)
+# 2026-12-27 — Importing a client's file (Infleqt Audit 6b)
 
-**Issue:** part of Phase 6 of `docs/infleqt-audit-roadmap.md`. The pages are a
-change of their own; this one holds everything they call.
+**Issue:** part of Phase 6 of `docs/infleqt-audit-roadmap.md`. The engine
+first, then its pages.
 
 ## Design
 
@@ -37,6 +37,31 @@ the SHA-256 recorded when the client sent the file.
 **The sweep** (every ten minutes) asks again for an import that is silent with
 nobody at work on it, and clears what ended ones left. It ends nothing.
 
+## The pages
+
+Three under `/audits/datasets`: the list of an audit, `new` (which file, then how it
+is read) and one import. An accepted request offers "Import data" beside each file
+its client sent, and the Audits page's Views menu leads to the list, in an audit
+firm's workspace only.
+
+- **One form, no steps.** The file, what it is, its columns, how it is written, the
+  first ten rows, one button. What is still missing is one sentence beside the
+  button. The state is a pure module (`import-draft.ts`), so every rule of the form
+  is tested without a browser.
+- **Only what the file leaves open is asked.** The day format is asked when the
+  first thousand rows fit two; the sign that marks decimals when a number reads two
+  ways; everything after a refused try, because then something was wrong.
+- **The sample is the job's own reading.** The rows come as text and `lineReader`
+  reads them in the browser, so what is shown is what will be stored.
+- **Another try starts from the last one**, with the movement types its check did
+  not know added to the list. The same data again offers a link, not a try.
+- **The server says what a person may do** (`can`, `mayImport`); no page works out
+  a permission. The pages refuse on the server through `datasets/load.ts`.
+- **A removed attempt leaves the list; deleted data stays in it.** The first never
+  was data of the audit. The second was, and a total may have been taken from it.
+- **Deleting asks in a dialog.** The rows are cleared at once, so there is nothing
+  an undo could bring back.
+
 ## Files
 
 | File | Role |
@@ -47,6 +72,8 @@ nobody at work on it, and clears what ended ones left. It ends nothing.
 | `src/app-layer/services/audit-dataset-preview.ts` | The first lines, in the web app |
 | `src/app-layer/services/audit-dataset-{turn,run,sweep}.ts`, `jobs/audit-dataset-import.ts` | Whose turn, one run, what is lost |
 | `src/app-layer/usecases/audit-dataset-import.ts`, `schemas/audit-dataset.schemas.ts` | Sources, preview, start, refusals, their export |
+| `src/lib/audit-datasets/import-draft.ts` | The import page's answers: what is filled in, what is missing, what is sent |
+| `src/app/t/[tenantSlug]/(app)/audits/datasets/` | The list, the import and one import |
 | `src/lib/tabular/{csv,csv-text}.ts` | The line of a damaged character when a shape was given |
 
 ## Decisions
@@ -74,10 +101,8 @@ nobody at work on it, and clears what ended ones left. It ends nothing.
 - **Refusing a bad file is a job that worked.** Only `FAILED` is an error of the
   job, so a client's file raises no operator alert.
 
-## What the pages and 6c take from here
+## What 6c takes from here
 
-Progress, cancelling, the bell, the pace, the quiet hours, stopping on SIGTERM
-and the disk and workspace limits are 6c. Until then a file has at most 100,000
-rows. The words for the file's own codes, the warnings and the declaration's
-problems belong to the pages; `auditDatasets.refusals` holds those of a refused
-row, which the export needs.
+Cancelling, the bell when an import ends, the pace, the quiet hours, stopping on
+SIGTERM and the disk and workspace limits. Until then a file has at most 100,000
+rows, and somebody who leaves the page looks at the list to see how it ended.

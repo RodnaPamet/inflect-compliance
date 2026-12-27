@@ -1356,6 +1356,9 @@ new tenant-membership creation path).
   waiting sets `nextTryAt` and counts nothing; `restarts` counts a lease that
   lapsed or a run that threw, and a stored batch sets it back to 0. A refusal of
   the whole file lists no rows, because the check stopped before its end.
+  Its pages (`/audits/datasets`) refuse through one loader, `datasets/load.ts`, and
+  offer what the server's `can` says. The form's rules are the pure
+  `lib/audit-datasets/import-draft.ts`.
   **What only an audit firm has** (4UH, decision 168): My Day, notes, template
   files, tags, primary people, release dates, the per-request bell, the
   restrictions and the Excel export. Each usecase asks `assertInEdition` in its
