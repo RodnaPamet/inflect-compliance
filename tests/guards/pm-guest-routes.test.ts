@@ -568,6 +568,11 @@ describe('the module’s pages', () => {
         }
     });
 
+    it('stand each under one tab of that menu, so that a page never leaves a guest without a place', () => {
+        const tabsOf = (folder: string) => PM_GUEST_MENU.filter(({ page, holds = [] }) => [page, ...holds].some((held) => folder === held || folder.startsWith(`${held}/`))).map(({ page }) => page);
+        for (const folder of Object.keys(PM_GUEST_PAGES)) expect({ folder, tabs: tabsOf(folder).length }).toEqual({ folder, tabs: 1 });
+    });
+
     it('hold the page a guest is sent to: a refusal never leads to another', () => {
         expect(pmGuestAccessTo(pmGuestHome('[slug]'), 'GET')).not.toBeNull();
     });
