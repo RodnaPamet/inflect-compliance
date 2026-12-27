@@ -532,6 +532,7 @@ executorRegistry.register('data-lifecycle', async (payload) => {
         purgeRetiredAgentMemories,
         finishFileReleases,
         purgeTrustCenterAgentVisitsOlderThan,
+        purgeClientFilesPastPeriod,
         runRetentionSweep,
     } = await import('./data-lifecycle');
 
@@ -579,6 +580,13 @@ executorRegistry.register('data-lifecycle', async (payload) => {
 
     // Signed-agent visit counts past their year (web-bot-auth 3.3).
     const agentVisitPurge = await purgeTrustCenterAgentVisitsOlderThan({
+        tenantId: payload.tenantId,
+        dryRun: payload.dryRun,
+    });
+
+    // An audit client's files past the period its firm set. After the evidence
+    // purge above, which frees the uploads whose Evidence row it removed.
+    const clientFilePurge = await purgeClientFilesPastPeriod({
         tenantId: payload.tenantId,
         dryRun: payload.dryRun,
     });
@@ -679,6 +687,7 @@ executorRegistry.register('data-lifecycle', async (payload) => {
         + legacySnapshotPurge.reduce((s, r) => s + r.scanned, 0)
         + agentMemoryPurge.reduce((s, r) => s + r.scanned, 0)
         + agentVisitPurge.scanned
+        + clientFilePurge.reduce((s, r) => s + r.scanned, 0)
         + retentionResults.reduce((s, r) => s + r.scanned, 0)
         + tenantPurge.length;
     const totalActioned = purgeResults.reduce((s, r) => s + r.purged, 0)
@@ -688,9 +697,10 @@ executorRegistry.register('data-lifecycle', async (payload) => {
         + legacySnapshotPurge.reduce((s, r) => s + r.purged, 0)
         + agentMemoryPurge.reduce((s, r) => s + r.purged, 0)
         + agentVisitPurge.purged
+        + clientFilePurge.reduce((s, r) => s + r.purged, 0)
         + retentionResults.reduce((s, r) => s + r.expired, 0)
         + tenantPurge.reduce((s, r) => s + r.totalRows, 0);
-    const rowsFailed = purgeResults.reduce((s, r) => s + r.failed, evidencePurge.failed);
+    const rowsFailed = [...purgeResults, ...clientFilePurge].reduce((s, r) => s + r.failed, evidencePurge.failed);
 
     return makeResult(
         'data-lifecycle', startedAt, startMs,
@@ -699,7 +709,7 @@ executorRegistry.register('data-lifecycle', async (payload) => {
             webhookEventPurge,
             purgeResults, evidencePurge, identityPurge, legacySnapshotPurge, agentMemoryPurge,
             webhookRulesSealed,
-            agentVisitPurge, retentionResults, tenantPurge, managedAgentsCleanup, codeSandboxes, workIqTokensExpired, workIqToolListsExpired,
+            agentVisitPurge, clientFilePurge, retentionResults, tenantPurge, managedAgentsCleanup, codeSandboxes, workIqTokensExpired, workIqToolListsExpired,
             fileReleases,
             heldKeyRotations,
         },
@@ -1260,6 +1270,39 @@ executorRegistry.register('pm-chat-channel-post', async (payload) => {
     const outcome = await runPmChatChannelPost(payload);
     const posted = outcome === 'posted' ? 1 : 0;
     return makeResult('pm-chat-channel-post', startedAt, startMs, 1, posted, 1 - posted, { tenantId, channelId, executionId, attempt, outcome });
+});
+
+// Islestone module 6.5b2: one workspace's changed texts, by the quarter hour and by the run before; its nightly upkeep.
+executorRegistry.register('pm-knowledge-index', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { tenantId } = payload;
+    const { runPmKnowledgeIndex } = await import('@/lib/modules/pm/jobs');
+    const r = await runPmKnowledgeIndex({ tenantId });
+    // Closed, or a workspace that lost the module, has nothing to do. An open index with no
+    // store or no embedding service, and a service that fails, do not do their part. No retry:
+    // the next quarter hour is one.
+    const failed = r.outcome === 'FAILING' || r.outcome === 'VECTOR_STORE_DISABLED' || r.outcome === 'EMBEDDING_NOT_CONFIGURED';
+    return makeResult(
+        'pm-knowledge-index',
+        startedAt,
+        startMs,
+        r.indexed + r.putOff,
+        r.indexed,
+        r.putOff,
+        { tenantId, status: r.outcome, embedded: r.embedded },
+        failed ? { status: 'ERROR', errorMessage: `knowledge index: ${r.outcome}`, noRetry: true } : { status: 'PASSED' },
+    );
+});
+
+executorRegistry.register('pm-knowledge-upkeep', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { tenantId } = payload;
+    const { runPmKnowledgeUpkeep } = await import('@/lib/modules/pm/jobs');
+    const r = (await runPmKnowledgeUpkeep({ tenantId })) ?? { added: 0, outdated: 0, orphans: 0 };
+    const done = r.added + r.outdated + r.orphans;
+    return makeResult('pm-knowledge-upkeep', startedAt, startMs, done, done, 0, { tenantId, ...r });
 });
 
 // Islestone module A24: the PM pages' purge and sort-key rebalance for one workspace.
@@ -3333,70 +3376,6 @@ executorRegistry.register('hris-sync', async (payload) => {
     const { runHrisSyncJob } = await import('./hris-sync');
     const r = await runHrisSyncJob({ tenantId: payload.tenantId, connectionId: payload.connectionId });
     return makeResult('hris-sync', startedAt, startMs, r.upserted, r.upserted, r.managersLinked, { executionId: r.executionId, status: r.status }, { status: r.status, errorMessage: r.errorMessage, noRetry: r.noRetry });
-});
-
-// ── av-rescan ────────────────────────────────────────────────────────
-//
-// Operator-triggered, single-tenant, bounded. NOT scheduled: it re-reads
-// every candidate object from storage and pays a clamd round trip per row,
-// so it runs when someone decides it should, not on a clock. See
-// `av-rescan.ts` for why every guard in it is load-bearing.
-executorRegistry.register('av-rescan', async (payload) => {
-    const startedAt = new Date().toISOString();
-    const startMs = performance.now();
-    const { runAvRescan } = await import('./av-rescan');
-    const r = await runAvRescan({
-        tenantId: payload.tenantId,
-        initiatedByUserId: payload.initiatedByUserId,
-        limit: payload.limit,
-        requestId: payload.requestId,
-    });
-    // The details block is SPREAD from the result, not re-typed field by
-    // field. The hand-written list it replaces was accurate the day it was
-    // written and silently wrong afterwards: `scannerThrew`, `backedOff`,
-    // `halted`, `haltReason` and `haltRemediation` were all added to
-    // `AvRescanResult` later and none of them reached the job record, so a
-    // run that STOPPED because the verdicts looked wrong and a run that
-    // finished with nothing to do produced indistinguishable records. An
-    // operator reading the run history could not tell those apart, and the
-    // absence of a field carries no information about which absence it is.
-    // Spreading makes the record follow the interface by construction --
-    // the next counter added lands here without anyone remembering to.
-    //
-    // `durationMs` is the one field deliberately dropped: the result's is
-    // the job body's own measure, the top-level one on `JobRunResult` is
-    // the executor's wall clock including the dynamic import. Two different
-    // numbers under one name in one record is a reader's trap. Dropping a
-    // NAMED field cannot silently swallow a future one.
-    const { durationMs: _jobBodyDurationMs, ...counters } = r;
-    const details: Record<string, unknown> = { ...counters };
-
-    // Deliberately NOT reported as `JobOutcome.status: 'PARTIAL'`.
-    //
-    // Two reasons, either sufficient. First, it would be invisible:
-    // `makeResult` reads `JobOutcome.status` only to decide `success`
-    // (`!== 'ERROR'`), and `errorMessage` / `noRetry` are gated on ERROR --
-    // the status string itself is never written to `JobRunResult`, so
-    // passing PARTIAL here produces a record identical to passing nothing.
-    // Second, PARTIAL already means something in this file and it is the
-    // opposite of a halt: a directory synced across several runs, each
-    // storing a cursor and stopping, resuming unattended on the next tick
-    // -- explicitly "working as designed, do not page anyone". A halted
-    // rescan stopped BECAUSE its results looked wrong and must not be
-    // re-run until a human has checked the signature database. The run's
-    // status stays a success (it is not a job failure, and BullMQ must not
-    // retry it); what says the true thing is `details.halted` +
-    // `haltReason` + `haltRemediation`, which an operator and an alert can
-    // both match on.
-    return makeResult(
-        'av-rescan',
-        startedAt,
-        startMs,
-        r.scanned,
-        r.clean + r.infected,
-        r.leftPending + r.lostClaim,
-        details,
-    );
 });
 
 // PR-4 — hris-sync-dispatch: fan out a sync per enabled HRIS connection.

@@ -4,16 +4,13 @@
  * #118 closed this for `uploadEvidenceFile`: `findBySha256` was widened to see
  * INFECTED rows, and a refusal gate in front of the dedup arm throws
  * `badRequest('FILE_INFECTED')` for bytes the scanner has already condemned.
- * The whole point of that gate is that a verdict can arrive LATER — the AV
- * webhook exists for exactly that — so a verdict has to survive the next
- * arrival of the same bytes.
+ * Uploads are no longer checked for viruses (owner decision, 2026-12-26), so an
+ * earlier verdict has to survive the next arrival of the same bytes.
  *
  * `replaceEvidenceFile` accepts bytes from the same user, over an evidence row
  * that may already be APPROVED, and had NO sha256 lookup at all. It went
  * straight to `createPending` + `markStored`, so the identical malware that
- * upload refuses walked in through replace as a fresh row carrying only
- * whatever the live scan happened to say at that instant — and under
- * `permissive` mode that row is downloadable.
+ * upload refuses walked in through replace as a fresh, downloadable row.
  *
  * These tests drive the REAL `replaceEvidenceFile` and the REAL
  * `FileRepository.findBySha256` against an in-memory FileRecord table whose
@@ -68,7 +65,6 @@ const storageWrite = jest.fn(async (..._a: unknown[]) => ({
     sizeBytes: 10,
     pathKey: PATH_KEY,
 }));
-const scanUploadOrRefuseMock = jest.fn(async (..._a: unknown[]) => undefined as unknown);
 const logEventMock = jest.fn(async (..._a: unknown[]) => undefined);
 
 const mockDb = {
@@ -140,15 +136,13 @@ jest.mock('@/lib/storage', () => ({
     FILE_MAX_SIZE_BYTES: 100_000_000,
 }));
 
+// A scanner that would condemn these bytes, so asking it would show.
+const mockScanBuffer = jest.fn(async () => ({ status: 'INFECTED', engine: 'test', durationMs: 1, threat: 'Test.Sig' }));
 jest.mock('@/lib/storage/av-scan', () => ({
     __esModule: true,
     isDownloadAllowed: () => true,
     getBlockedReason: () => null,
-}));
-
-jest.mock('@/app-layer/services/file-scan', () => ({
-    __esModule: true,
-    scanUploadOrRefuse: (...a: unknown[]) => scanUploadOrRefuseMock(...a),
+    scanBuffer: () => mockScanBuffer(),
 }));
 
 jest.mock('@/app-layer/repositories/EvidenceRepository', () => ({
@@ -161,6 +155,9 @@ jest.mock('@/app-layer/repositories/EvidenceRepository', () => ({
     },
 }));
 
+jest.mock('@/app-layer/usecases/client-file-retention', () => ({
+    replacedFileRetentionInTx: jest.fn().mockResolvedValue({}),
+}));
 jest.mock('@/app-layer/events/audit', () => ({
     __esModule: true,
     logEvent: (...a: unknown[]) => logEventMock(...a),
@@ -238,7 +235,6 @@ beforeEach(() => {
     evidenceTable = [];
     nextId = 0;
     storageWrite.mockResolvedValue({ sha256: SHA, sizeBytes: 10, pathKey: PATH_KEY });
-    scanUploadOrRefuseMock.mockResolvedValue(undefined);
 });
 
 describe('replaceEvidenceFile — known-infected bytes are refused, not re-admitted', () => {
@@ -246,8 +242,7 @@ describe('replaceEvidenceFile — known-infected bytes are refused, not re-admit
         table = [headRow(), quarantinedRow()];
         evidenceTable = [evidenceRow()];
 
-        // The same refusal shape the upload path throws — one error for the
-        // caller to handle, whether the verdict arrived just now or last week.
+        // The same refusal shape the upload path throws.
         await expect(replaceEvidenceFile(ctx, 'ev-1', file)).rejects.toMatchObject({
             message: 'FILE_INFECTED',
             status: 400,
@@ -322,6 +317,9 @@ describe('replaceEvidenceFile — the ordinary paths are unchanged', () => {
         });
         expect(table[1]).toMatchObject({ previousFileRecordId: 'fr-head', status: 'STORED' });
         expect(evidenceTable[0]).toMatchObject({ fileVersion: 2, status: 'SUBMITTED' });
+        // No scanner is asked, and the new version keeps the column's PENDING.
+        expect(mockScanBuffer).not.toHaveBeenCalled();
+        expect(table[1]).toMatchObject({ scanStatus: 'PENDING' });
     });
 
     it('still allows a replacement whose bytes are a CLEAN stored file', async () => {

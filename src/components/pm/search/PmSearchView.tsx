@@ -5,9 +5,11 @@
  * GET form, so a search is a link that can be shared and reloaded; the results
  * come from the server page, ranked. Each hit says where it matched, with a
  * line of the text for a description, a page, a comment or a file's name; each group says when more
- * match than are shown.
+ * match than are shown. What is only related in meaning comes after them, in a
+ * group of its own, once the page is there (6.5c).
  */
 import { useTranslations } from 'next-intl';
+import dynamic from 'next/dynamic';
 
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import { RecentMatchesNote } from '@/components/pm/work-items/RecentMatchesNote';
@@ -15,16 +17,16 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Input } from '@/components/ui/input';
-import { TextLink } from '@/components/ui/text-link';
 import { Heading } from '@/components/ui/typography';
 import { MAX_QUERY_LENGTH, type SearchHit, type SearchResponse } from '@/lib/pm/search/types';
 import { useTenantHref } from '@/lib/tenant-context-provider';
 
-type Kind = SearchHit['type'];
+import { SearchHitRow } from './SearchHitRow';
 
-/** A hit found in a text, not in its title or key: the row says where. */
-const TEXT_SOURCES = ['description', 'body', 'comment', 'attachment'] as const;
-const textSource = (hit: SearchHit) => TEXT_SOURCES.find((s) => s === hit.matchedIn);
+/** What is near in meaning (6.5c); loaded and asked for only where the deployment opened that search. */
+const RelatedToSearch = dynamic(() => import('./RelatedByMeaning').then((m) => m.RelatedToSearch), { ssr: false });
+
+type Kind = SearchHit['type'];
 
 interface PmSearchViewProps {
     query: string;
@@ -32,28 +34,13 @@ interface PmSearchViewProps {
     answer: SearchResponse | null;
     /** Pages (A11d); null before a search, and for a person who may not read pages. */
     pages: SearchResponse | null;
+    /** Ask what is related in meaning too (6.5c): the deployment opened it, and the query is no record's key. */
+    related?: boolean;
 }
 
-export function PmSearchView({ query, answer, pages }: PmSearchViewProps) {
+export function PmSearchView({ query, answer, pages, related = false }: PmSearchViewProps) {
     const tSearch = useTranslations('modules.pm.search');
     const tenantHref = useTenantHref();
-
-    const row = (hit: SearchHit) => (
-        <li key={hit.id} className="space-y-tight py-tight text-sm">
-            <div className="flex flex-wrap items-baseline gap-compact">
-                <TextLink href={hit.href} className="min-w-0 wrap-anywhere">
-                    {hit.title}
-                </TextLink>
-                {hit.subtitle && <span className="text-xs text-content-muted">{hit.subtitle}</span>}
-            </div>
-            {textSource(hit) && (
-                <p className="break-words text-xs text-content-muted">
-                    {tSearch(`matchedIn.${textSource(hit)!}`)}
-                    {hit.snippet ? `: ${hit.snippet}` : ''}
-                </p>
-            )}
-        </li>
-    );
 
     const group = (kind: Kind, from: SearchResponse | null) => {
         const hits = from?.hits.filter((h) => h.type === kind) ?? [];
@@ -61,7 +48,11 @@ export function PmSearchView({ query, answer, pages }: PmSearchViewProps) {
         return (
             <Card key={kind} className="space-y-compact" data-testid={`pm-search-${kind}`}>
                 <Heading level={2}>{tSearch(`group.${kind}`)}</Heading>
-                <ul className="divide-y divide-border-subtle">{hits.map(row)}</ul>
+                <ul className="divide-y divide-border-subtle">
+                    {hits.map((hit) => (
+                        <SearchHitRow key={hit.id} hit={hit} />
+                    ))}
+                </ul>
                 {from.meta.truncated && hits.length >= from.meta.perTypeLimit && <p className="text-xs text-content-muted">{tSearch('capped', { count: from.meta.perTypeLimit })}</p>}
                 {kind === 'page' && from.meta.contentMatchesBounded && (
                     <p role="note" className="text-xs text-content-muted">
@@ -95,6 +86,7 @@ export function PmSearchView({ query, answer, pages }: PmSearchViewProps) {
                     {group('page', pages)}
                 </div>
             )}
+            {answer !== null && related && <RelatedToSearch query={query} known={[...answer.hits, ...(pages?.hits ?? [])]} />}
         </DashboardLayout>
     );
 }

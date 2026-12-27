@@ -64,7 +64,7 @@ describe('1. the committed records', () => {
 
     it('accounts for every record, newest first', () => {
         expect(files.length).toBeGreaterThan(0);
-        expect(view.runs.length + view.olderRuns + view.unreadable.length).toBe(files.length);
+        expect(view.runs.length + view.olderRuns + view.moduleRuns + view.unreadable.length).toBe(files.length);
         expect(view.runs.length).toBeGreaterThan(0);
         const times = view.runs.map((r) => Date.parse(r.ranAt));
         expect(times).toEqual([...times].sort((a, b) => b - a));
@@ -256,6 +256,18 @@ describe('4. nothing is dropped in silence', () => {
             { file: 'short.json', reason: 'UNANSWERED_CASE' },
         ]);
         expect(view.runs.map((r) => r.file)).toEqual(['good.json']);
+    });
+
+    it('counts a run of a module’s own search and lets it change nothing of the others', () => {
+        const three = { 'a.json': ranOn('2026-12-01', 0.5), 'b.json': ranOn('2026-12-08', 0.6), 'c.json': ranOn('2026-12-15', 0.7) };
+        const ofModule = ranOn('2026-12-22', 0.1, (r) => ({ ...r, corpusHash: `sha256:${'a'.repeat(64)}`, retrieverRevision: { ...r.retrieverRevision, chunker: 'pm:x@1', minSimilarity: 0.5 } }));
+        const view = history({ ...three, 'd.json': ofModule });
+        expect(view.moduleRuns).toBe(1);
+        const { moduleRuns: _counted, ...figures } = view;
+        const { moduleRuns: none, ...without } = history(three);
+        expect(none).toBe(0);
+        expect(figures).toEqual(without);
+        expect(figure(view, 'faithfulness').trend).toHaveLength(3);
     });
 
     it('lists the newest runs and counts the rest', () => {

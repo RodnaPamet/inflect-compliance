@@ -171,6 +171,8 @@ const ON_DEMAND_JOBS: Readonly<Record<string, string>> = {
     'pm-comment-email-sweep': 'enqueued every quarter of an hour by module-quarter-hour-dispatch, once per live workspace holding PM, while PM_EMAIL_COMMENTS is 1',
     'pm-delegate-session-sweep': 'enqueued every quarter of an hour by module-quarter-hour-dispatch, once per live workspace holding PM',
     'pm-comment-email-purge': 'enqueued nightly by module-maintenance-dispatch, once per live workspace holding PM',
+    'pm-knowledge-index': 'enqueued every quarter of an hour by module-quarter-hour-dispatch, once per live workspace holding PM, while PM_KNOWLEDGE is 1, and by the run before it for the next workspace in line',
+    'pm-knowledge-upkeep': 'enqueued nightly by module-maintenance-dispatch, once per live workspace holding PM',
     'pm-chat-event': 'enqueued by the PM Slack receiver (receiveSlackEvent), one job per event that stops a connection',
     'pm-chat-teardown': 'enqueued when a person disconnects a workspace from Slack (disconnectChatConnection)',
     'pm-chat-preview': 'enqueued by the PM Slack receiver (receiveSlackEvent), one job per message that links to a work item of the workspace',
@@ -194,11 +196,6 @@ const ON_DEMAND_JOBS: Readonly<Record<string, string>> = {
     'health-check': 'liveness probe / on-demand diagnostic',
     'deadline-monitor': 'on-demand deadline recompute (superseded on cron by incident-notification-deadlines)',
     'evidence-expiry-monitor': 'on-demand expiry recompute (superseded on cron by daily-evidence-expiry)',
-    // Deliberately not scheduled. It re-reads every candidate object out of
-    // storage and pays a clamd round trip per row, so it is an operator tool
-    // run against one tenant at a time — a cron would turn a backlog into
-    // recurring load on both storage and the scanner.
-    'av-rescan': 'operator-triggered one-off rescan of PENDING FileRecords',
     // Vector store Phase 2.1. Deliberately NOT scheduled: the unit is one
     // source row whose text changed, so the job is queued by that row's write
     // path after it commits. A clock would re-read every source to find the

@@ -105,6 +105,7 @@ import { ceilingForRiskTier } from '@/lib/agentic/autonomy-ceiling';
 import { dataScopeWithinCard, type PolicyDataScope } from '@/lib/agentic/policy-card';
 import { withholdingReasonForTool } from '@/lib/agentic/policy-card-evaluation';
 import { allToolDefinitions } from '@/lib/mcp/tool-definitions';
+import { moduleOfMcpTool } from '@/lib/mcp/tool-catalogue';
 import {
     hashToolManifest,
     verifyToolManifest,
@@ -112,6 +113,7 @@ import {
     type ToolManifestHashes,
 } from '@/lib/mcp/tool-manifest';
 import type { PrismaTx } from '@/lib/db-context';
+import { readHeldModulesById } from '@/lib/server/module-grants.server';
 import { recentAgentCard, type RecentCardResult } from '@/lib/agentic/a2a/card-cache';
 import { compareAgentCard, pinnedCardHashesOf } from '@/lib/agentic/peer-agent-card';
 import { storedReceiptVerificationKey, verifyStoredA2aReceipt } from '@/lib/agentic/a2a/receipt';
@@ -525,7 +527,9 @@ export function _resetLiveManifestCache(): void {
  * the documented design (see `tool-manifest.ts`): a tool nobody has called yet
  * has no pin because nothing has observed it, which is a fact about traffic
  * rather than about integrity. A pin naming a tool this build no longer defines
- * is likewise inert — the boundary can never reach it — so it is a fact too.
+ * is likewise inert — the boundary can never reach it — so it is a fact too, and
+ * so is a pin of a module's tool where the workspace no longer holds the module:
+ * nobody can call that tool there, and nobody is shown it to approve it.
  */
 export async function checkToolManifestIntegrity(
     db: PrismaTx,
@@ -553,12 +557,15 @@ export async function checkToolManifestIntegrity(
     const facts: string[] = [];
     let drifted = 0;
     let orphaned = 0;
+    // Asked only where a module's tool was ever pinned.
+    const held: readonly string[] = pins.some((p) => moduleOfMcpTool(p.toolName)) ? await readHeldModulesById(tenantId) : [];
 
     for (const pin of pins) {
         const entry = live.get(pin.toolName);
-        if (!entry) {
+        const moduleId = moduleOfMcpTool(pin.toolName);
+        if (!entry || (moduleId !== null && !held.includes(moduleId))) {
             orphaned += 1;
-            facts.push(`tool=${pin.toolName} code=PIN_FOR_TOOL_NOT_IN_BUILD revision=${pin.revision}`);
+            facts.push(`tool=${pin.toolName} code=${entry ? 'PIN_FOR_MODULE_NOT_HELD' : 'PIN_FOR_TOOL_NOT_IN_BUILD'} revision=${pin.revision}`);
             continue;
         }
         const verdict = verifyToolManifest(entry.def, pin);

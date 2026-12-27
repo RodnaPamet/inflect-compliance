@@ -372,6 +372,23 @@ export class DelegateRepository {
         return rows.flatMap(({ commentId, session }) => (commentId ? [{ commentId, agentId: session.agentId, sessionId: session.id }] : []));
     }
 
+    /** The proposals these sessions' entries name, each with its session, the newest `take` of them in the order they were named (6.3e). */
+    static async proposalsNamed(db: PrismaTx, ctx: RequestContext, sessionIds: readonly string[], take: number): Promise<Array<{ sessionId: string; proposalId: string }>> {
+        if (sessionIds.length === 0) return [];
+        const rows = await db.delegateEntry.findMany({
+            where: { tenantId: ctx.tenantId, sessionId: { in: [...sessionIds] }, proposalId: { not: null } },
+            orderBy: [{ createdAt: 'desc' }, { seq: 'desc' }],
+            take,
+            select: { sessionId: true, proposalId: true },
+        });
+        return rows.reverse().flatMap(({ sessionId, proposalId }) => (proposalId ? [{ sessionId, proposalId }] : []));
+    }
+
+    /** Somebody decided what an agent proposed (6.3e): an open page reads the item's sessions again. The decision itself is the Platform's row. */
+    static proposalDecided(db: PrismaTx, ctx: RequestContext, workItemId: string): void {
+        recordNotice(db, ctx.tenantId, ...itemPartNotices('delegate', [workItemId]));
+    }
+
     /** The last `take` entries of each session, each session's in order. */
     static async entriesOf(db: PrismaTx, ctx: RequestContext, sessions: ReadonlyArray<Pick<DelegateSessionRow, 'id' | 'lastSeq'>>, take: number): Promise<Map<string, DelegateEntryRow[]>> {
         const withEntries = sessions.filter((s) => s.lastSeq > 0);

@@ -14,7 +14,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getTenantCtx } from '@/app-layer/context';
 import { downloadEvidenceFile } from '@/app-layer/usecases/evidence';
 import { withApiErrorHandling } from '@/lib/errors/api';
-import { contentDispositionHeader, sanitizeContentDispositionFilename } from '@/lib/http/content-disposition';
+import { contentDispositionHeaderWithLetters } from '@/lib/http/content-disposition';
 import { recordFileDistribution } from '@/app-layer/services/file-distribution';
 import { SIGNED_DOWNLOAD_URL_TTL_SECONDS } from '@/lib/storage/signed-url-policy';
 
@@ -24,11 +24,6 @@ export const GET = withApiErrorHandling(async (req: NextRequest, { params: param
     const purpose = req.nextUrl.searchParams.get('purpose') === 'preview' ? 'preview' : 'download';
     const result = await downloadEvidenceFile(ctx, params.fileId, { purpose });
 
-    // This route's local sanitiser was the ONLY one in the repo, and the
-    // shared helper is that same logic — extracted so the other sixteen sites
-    // stop being one copy-paste away from omitting it.
-    const safeName = sanitizeContentDispositionFilename(result.originalName);
-
     // ─── Distribution ledger ───
     //
     // Recorded HERE, at the one place both serving modes pass through, rather
@@ -36,8 +31,9 @@ export const GET = withApiErrorHandling(async (req: NextRequest, { params: param
     // the ledger says which: a redirect hands out a signed URL that keeps
     // working for SIGNED_DOWNLOAD_URL_TTL_SECONDS no matter what the row later
     // says, whereas a streamed response is already delivered in full — nothing
-    // left to expire. Both matter when a verdict flips to INFECTED later; only
-    // one of them has an end date to state.
+    // left to expire. Either way somebody may hold a copy, which is what the
+    // ledger answers if the file turns out to be harmful; only one of the two
+    // has an end date to state.
     //
     // The recorder never throws, so this cannot fail a legitimate download.
     await recordFileDistribution({
@@ -80,7 +76,7 @@ export const GET = withApiErrorHandling(async (req: NextRequest, { params: param
         status: 200,
         headers: {
             'Content-Type': result.mimeType || 'application/octet-stream',
-            'Content-Disposition': contentDispositionHeader(safeName),
+            'Content-Disposition': contentDispositionHeaderWithLetters(result.originalName),
             'Content-Length': String(result.sizeBytes),
             'X-Content-SHA256': result.sha256,
             'Cache-Control': 'private, no-cache',

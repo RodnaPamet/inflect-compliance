@@ -14,7 +14,8 @@
  *     principal), and the agent it speaks for neither killed nor inactive.
  *
  * `permits` is the permission the route asked for, for a route that asks for
- * more than membership; it is judged on a context resolved now.
+ * more than membership; it is judged on a context resolved now, and may read
+ * what a context does not carry.
  *
  * What only a sign-in or a request decides (a second factor, an identity
  * provider's rule, the address a key may call from) is asked again when the
@@ -38,7 +39,7 @@ import type { RequestContext } from './types';
 export async function streamAuthority(
     ctx: RequestContext,
     req: NextRequest,
-    permits?: (current: RequestContext) => boolean,
+    permits?: (current: RequestContext) => boolean | Promise<boolean>,
 ): Promise<() => Promise<boolean>> {
     const { tenantId, userId, apiKeyId } = ctx;
     if (apiKeyId) {
@@ -71,6 +72,6 @@ export async function streamAuthority(
         if (session.sessionVersion !== null && member.user.sessionVersion > session.sessionVersion) return false;
         if (!permits) return true;
         const current = await resolveMemberContext({ tenantId, userId, job: 'stream-authority' });
-        return current !== null && permits(current);
+        return current !== null && (await permits(current));
     };
 }

@@ -33,11 +33,13 @@ import { notFound, badRequest, forbidden, gone, internal, ConflictError } from '
 import { prisma } from '@/lib/prisma';
 import { hashForLookup } from '@/lib/security/encryption';
 import { hashInviteToken, mintInviteToken } from '@/lib/auth/invite-token';
+import { assertRedeemerExists } from '@/lib/auth/invite-redeemer';
 import { belongingToAnotherCustomer } from '@/lib/auth/membership-agreement';
 import { SCIM_ASSIGNABLE_ROLES, type ScimAssignableRole } from '@/lib/scim/roles';
 import { isTenantSystemUserId } from '@/lib/tenant-system-user';
 import {
     BUILT_IN_SCOPE_REFUSAL,
+    CONFINED_ROLES,
     builtInScopeRoleMessage,
     customRoleCarriageRefusal,
     isAssignableTenantRole,
@@ -602,6 +604,44 @@ export async function revokePendingInviteInTx(
     return count === 1;
 }
 
+/** An invitation withdrawn because the person it was for left the firm. */
+export interface WithdrawnInvite {
+    inviteId: string;
+    tenantId: string;
+    role: Role;
+}
+
+/**
+ * Revoke the pending invitations to an audit firm's clients addressed to a
+ * person who leaves the firm, or becomes its staff: one is redeemed by its
+ * link, or by signing in, and would put them back on the client. A Client's
+ * and an External auditor's stay, as their memberships do.
+ */
+export async function withdrawLeaverInvitesInTx(
+    db: PrismaTx,
+    organizationId: string,
+    userId: string,
+): Promise<WithdrawnInvite[]> {
+    const person = await db.user.findUnique({ where: { id: userId }, select: { email: true } });
+    if (!person?.email) return [];
+    const pending = await db.tenantInvite.findMany({
+        where: {
+            email: person.email.toLowerCase().trim(),
+            acceptedAt: null,
+            revokedAt: null,
+            role: { notIn: [...CONFINED_ROLES] },
+            tenant: { organizationId },
+        },
+        select: { id: true, tenantId: true, role: true },
+    });
+    const now = new Date();
+    const withdrawn: WithdrawnInvite[] = [];
+    for (const { id, tenantId, role } of pending) {
+        if (await revokePendingInviteInTx(db, tenantId, id, now)) withdrawn.push({ inviteId: id, tenantId, role });
+    }
+    return withdrawn;
+}
+
 // ─── SCIM invitations ────────────────────────────────────────────────
 
 /** What SCIM reads of an invitation it keeps as a user resource. */
@@ -963,6 +1003,7 @@ export async function redeemInvite(input: {
     userId: string;
     userEmail: string;
 }): Promise<RedeemResult> {
+    await assertRedeemerExists(input.userId);
     const tokenHash = hashInviteToken(input.token);
 
     // Step 1 runs standalone so that email-mismatch (step 3) BURNS the
@@ -1393,6 +1434,8 @@ export async function redeemPendingInvitesByEmail(input: {
         // one sign-in into an unbounded write loop.
         take: 50,
     });
+    if (pending.length === 0) return [];
+    await assertRedeemerExists(input.userId);
 
     // This user's existing memberships that carry a custom role, in the
     // tenants of the invites that could be refused for it. An invite there

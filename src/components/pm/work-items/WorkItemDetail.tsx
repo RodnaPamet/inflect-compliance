@@ -57,6 +57,7 @@ import { CustomFieldInput } from './fields/CustomFieldInput';
 import { EstimateInput } from './fields/EstimateInput';
 import { AncestryBreadcrumb } from './detail/AncestryBreadcrumb';
 import { PinnedAnswer, useMarkAnswer } from './detail/AnswerControls';
+import type { Arrival } from './detail/arrive';
 import { ActivityPanel, CommentsPanel, LinksPanel, RelationsPanel, WatchersPanel } from './detail/collab-panels';
 import { draftBasis, followDraft, type DraftBase } from './detail/draft-basis';
 import { DelegateProperty } from './detail/DelegateProperty';
@@ -69,6 +70,8 @@ import { AssigneePicker, CyclePicker, GoalPicker, LabelsPicker, MilestonePicker,
 const WorkItemChecklistRecords = dynamic(() => import('@/components/pm/checklists/record/WorkItemChecklistRecords').then((m) => m.WorkItemChecklistRecords), { ssr: false });
 /** The review section, with its dialogs, loads apart from the page (A13d). */
 const MentionedInPages = dynamic(() => import('./detail/page-panels').then((m) => m.MentionedInPages), { ssr: false });
+/** What is near the item in meaning (6.5c); asked for only where the deployment opened that search. */
+const RelatedToItem = dynamic(() => import('@/components/pm/search/RelatedByMeaning').then((m) => m.RelatedToItem), { ssr: false });
 const ImportedChanges = dynamic(() => import('./detail/imported-changes').then((m) => m.ImportedChanges), { ssr: false });
 const AttachmentsPanel = dynamic(() => import('./attachments/AttachmentsPanel').then((m) => m.AttachmentsPanel), { ssr: false });
 /** The agent's sessions on the item (6.3b); nothing where there never was one. */
@@ -118,6 +121,17 @@ export function WorkItemDetail({ workItemId, variant, onOpenItem, onDeleted, bac
     // The estimate (A19b): shown and written in the item's team's current unit only.
     const estimateUnit = config.estimateUnitOfTeam(item?.teamId) ?? null;
     const [tab, setTab] = useState<DetailTab>('overview');
+    // A comment that asked an agent and the agent's session lead to each other (6.3d).
+    const [arrival, setArrival] = useState<Arrival | null>(null);
+    const goTo = (kind: Arrival['kind'], id: string) => {
+        setTab(kind === 'session' ? 'overview' : 'comments');
+        setArrival({ kind, id });
+    };
+    const openTab = (key: DetailTab) => {
+        setTab(key);
+        setArrival(null);
+    };
+    const arriving = (kind: Arrival['kind']) => ({ arriveAt: arrival?.kind === kind ? arrival.id : null, onArrived: () => setArrival(null) });
 
     // The title follows the server only while the person has not changed it.
     const [title, setTitle] = useState('');
@@ -367,7 +381,7 @@ export function WorkItemDetail({ workItemId, variant, onOpenItem, onDeleted, bac
                             </section>
                         )}
                         <PinnedAnswer item={item} row={row} canEdit={mayEdit} />
-                        <LazyDelegatePanel item={item} />
+                        <LazyDelegatePanel item={item} {...arriving('session')} onOpenComment={(id) => goTo('comment', id)} />
                         {can.files && <AttachmentsPanel workItemId={item.id} />}
                         <LazyReviewSteps workItemId={item.id} projectId={item.projectId} viewerId={viewerId} />
                         <WorkItemChecklistRecords workItemId={item.id} project={archived ? null : (config.projectById.get(item.projectId) ?? null)} />
@@ -383,10 +397,20 @@ export function WorkItemDetail({ workItemId, variant, onOpenItem, onDeleted, bac
                         <RelationsPanel workItemId={item.id} canEdit={mayEdit} />
                         <LinksPanel workItemId={item.id} canEdit={mayEdit} />
                         <MentionedInPages workItemId={item.id} />
+                        {can.related && <RelatedToItem workItemId={item.id} />}
                     </div>
                 );
             case 'comments':
-                return <CommentsPanel workItemId={item.id} canComment={can.comment && !archived} answer={{ commentId: item.answerCommentId ?? null, onMark: markAnswer.mark }} onWriting={setWritingComment} />;
+                return (
+                    <CommentsPanel
+                        item={item}
+                        canComment={can.comment && !archived}
+                        answer={{ commentId: item.answerCommentId ?? null, onMark: markAnswer.mark }}
+                        onWriting={setWritingComment}
+                        {...arriving('comment')}
+                        onOpenSession={(id) => goTo('session', id)}
+                    />
+                );
             case 'activity':
                 return (
                     <div className="space-y-section">
@@ -442,7 +466,7 @@ export function WorkItemDetail({ workItemId, variant, onOpenItem, onDeleted, bac
                         {actions}
                     </div>
                 </div>
-                <ToggleGroup ariaLabel={t('detail.sections')} options={tabs.map((x) => ({ value: x.key, label: x.label }))} selected={tab} selectAction={(v) => setTab(v as DetailTab)} />
+                <ToggleGroup ariaLabel={t('detail.sections')} options={tabs.map((x) => ({ value: x.key, label: x.label }))} selected={tab} selectAction={(v) => openTab(v as DetailTab)} />
                 {sectionFor(tab)}
                 {markAnswer.dialog}
             </div>
@@ -460,7 +484,7 @@ export function WorkItemDetail({ workItemId, variant, onOpenItem, onDeleted, bac
             empty={notFound ? { message: t('detail.notFound') } : null}
             tabs={tabs}
             activeTab={tab}
-            onTabChange={setTab}
+            onTabChange={openTab}
             rail={properties || undefined}
         >
             {sectionFor(tab)}

@@ -162,6 +162,11 @@ jest.mock('@/app-layer/jobs/data-lifecycle', () => ({
         { model: 'AgentMemory:EXPIRED', scanned: 0, purged: 0, blocked: 0, dryRun: false },
         { model: 'AgentMemory:REPLACED', scanned: 0, purged: 0, blocked: 0, dryRun: false },
     ]),
+    // An audit client's files past the period its firm set.
+    purgeClientFilesPastPeriod: jest.fn(async () => [
+        { model: 'AuditEvidenceRequestClientItem', scanned: 0, purged: 0, blocked: 0, failed: 0, dryRun: false },
+        { model: 'AuditEvidenceRequestTemplate', scanned: 0, purged: 0, blocked: 0, failed: 0, dryRun: false },
+    ]),
     // Stored files whose bytes a request could not delete.
     finishFileReleases: jest.fn(async () => ({ deleted: 0, held: 0, failed: 0 })),
     purgeTrustCenterAgentVisitsOlderThan: jest.fn(async () => (
@@ -307,6 +312,13 @@ describe('executorRegistry — default registrations', () => {
         expect(reg.has('definitely-not-a-job')).toBe(false);
         expect(reg.getExecutor('health-check')).toBeInstanceOf(Function);
         expect(reg.getExecutor('definitely-not-a-job')).toBeUndefined();
+    });
+
+    it('a virus re-scan an earlier version left in the queue has no executor, and fails quietly', async () => {
+        // The worker skips a job `has()` denies (scripts/worker.ts), so it is
+        // completed and never retried; asking for it anyway throws nothing.
+        expect(reg.has('av-rescan')).toBe(false);
+        await expect(reg.execute('av-rescan', { tenantId: 't-1' })).resolves.toMatchObject({ success: false });
     });
 });
 

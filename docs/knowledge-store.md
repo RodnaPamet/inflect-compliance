@@ -37,6 +37,31 @@ probes for the extension (0.8.0 or later) and the table before its first
 statement, refusing `PGVECTOR_NOT_INSTALLED` when either is missing. Every
 Postgres in the deployment runs the `postgres-pgvector` image.
 
+### Whose a chunk is
+
+Both tables carry `sourceModule` and `moduleScopeId` (migration
+`20270224110000_knowledge_module_rows`). NULL in the first is a chunk of no
+module, which is every row of GRC's sources. A chunk of the PM module's names it
+there, and its project in `moduleScopeId` ("A module's sources" below).
+
+- **The database hides a module's rows** from a transaction that does not hold the
+  module (the restrictive policy `module_visibility`, as on `Task`), so a
+  workspace that loses the module stops reading them at once and gets them back
+  with it.
+- **A search says whose rows it wants** (`moduleRows` of `VectorRepository.search`).
+  Saying nothing means those of no module, which is what `search_knowledge` asks.
+  A module names itself, the scopes the caller may see now, and whether rows of
+  no scope count too. The number that decides between the exact scan and the index
+  counts only those rows.
+- **Each kind has its own HNSW graph**, `…_no_module_idx` and `…_module_idx`, because
+  pgvector filters after the approximate scan and a module's many rows would
+  use up what one scan may read. No graph holds both kinds, so a query of one's
+  own that names neither reads every vector of the workspace.
+- **The vector takes both values from its chunk** at each write; a caller of the
+  store cannot name them. A move to another scope therefore changes the chunk and
+  its vectors together, in one transaction that holds the chunk, and a write of a
+  vector holds its chunk too.
+
 ## Indexing
 
 The `knowledge-index` job indexes one source row
@@ -99,12 +124,129 @@ workspace has one such job at a time.
   about notes ([ragas.md](ai-architecture/ragas.md), "Controls, saved answers
   and notes in the evaluation").
 
+### A module's sources
+
+A granted module may offer texts of its own to the store. It declares them in
+`src/lib/modules/<module>/knowledge-sources.ts`
+(the contract is `src/lib/modules/knowledge-source-types.ts`); the registry
+`src/lib/modules/knowledge-sources.ts` names every declaration. A source has a
+name, unique among every module's and GRC's, and three functions: `read` gives the
+index a record's text and scope, `cite` gives a caller the title and link of the
+records they may see now, and `mayRead` says whether they may read the kind at
+all. `cite` decides what a search shows. What the store files is only used to
+narrow the search before it.
+
+The PM module declares four (`src/app-layer/usecases/pm/knowledge-sources.ts`):
+
+| Source | Text | Scope |
+|---|---|---|
+| `WorkItem` | title and description | its project |
+| `WorkItemComment` | the comment, of at least four words | the item's project |
+| `Page` | title and body, a canvas's shapes included | its project, or none |
+| `PageComment` | the comment, of at least four words | the page's |
+
+`src/app-layer/usecases/module-knowledge.ts` is what a module calls:
+
+- **`indexModuleSources`** indexes a list of records with the same code as every
+  other source, embedding two passages at a time so that a search waits less for
+  the service. It needs the deployment's switch for the module (`PM_KNOWLEDGE` for
+  PM), the module held by the workspace, the store and an embedding route, and
+  names the one that is missing. It stops after a number of passages, or when
+  three records in a row met a dead service, and says for each record whether the
+  index now covers it.
+- **`moveModuleSources`** takes the passages of a moved record to its new scope in
+  the move's own transaction. Changing one vector writes the HNSW graph again
+  (about 4 ms), so more than 50 passages stay, and the next run moves them
+  without embedding.
+- **`deleteModuleSources`** deletes the passages of purged records, by record or by
+  scope. No foreign key does it.
+
+The last two ask no switch: what is stored stays true while the index is closed.
+`pm."KnowledgeSource"` keeps, per record, whether the index has its text as it is
+now or is due to read it again.
+
+**What keeps the PM module's passages true:**
+
+- **Every write marks its text.** The repository method that writes a title, a
+  description, a page or a comment says so (`knowledge-marks.ts`), and one
+  statement at the end of the transaction makes all of them due in two minutes.
+  A guard holds every such method to it
+  (`tests/guards/pm-knowledge-mark-seam.test.ts`).
+- **A move takes the passages along and a purge removes them**, in its own
+  transaction (`knowledge-records.ts`). A deleted project's passages stay until
+  the project is purged; `cite` shows none of them meanwhile, and a restored
+  project has them at once.
+- **`pm-knowledge-index`** runs every quarter of an hour while the switch is on:
+  one workspace at a time in the whole deployment, 200 passages a run by day, and
+  from 22:00 to 06:00 (`NOTIFICATIONS_TZ`) until nothing is due. A text that
+  cannot be indexed is tried again after 15 minutes, then after twice as long
+  each time, at most a day.
+- **`pm-knowledge-upkeep`** runs every night. It finds the texts the index does not
+  know, which is also the first fill, the ones an older revision built, and
+  passages whose record is gone.
+
+**Search by meaning over them** (`src/app-layer/usecases/module-knowledge-search.ts`,
+`searchModuleKnowledge`) embeds a query and answers with the nearest passages, for a
+page of the module one a record:
+
+- The module says which of its scopes the caller sees now and how similar a passage
+  must be. The sources the caller may not read (`mayRead`) are left out. Both only
+  narrow the search. What is shown is decided by `cite`, for every hit, on the
+  primary database.
+- **No stored text is shown.** The store says which passage is near, by its hash. The
+  passage is then cut from the record as it is now, and dropped when the record no
+  longer says it. So text that was removed is not shown while the index waits for its
+  next run.
+- A query is at most 500 characters, is given up after 1.5 seconds, and no transaction
+  is open meanwhile. A statement of the search may run for 1.5 seconds in the database
+  (`statementTimeoutMs`).
+- Every state in which it cannot search is a named answer (`answered: false`), never an
+  empty list. The log line has the reason, never the query.
+
+The PM module joins it with its search by words (`src/app-layer/usecases/pm/related.ts`)
+behind two routes, `GET /pm/search/related?q=` and `GET /pm/work-items/<id>/related`,
+limited together to 30 requests a minute for one person. The search page shows "Related
+by meaning" below its results, and an item at the end of its Links tab. With the switch
+closed neither asks for it. With no answer the search page stays as it was, and the item
+says so. How similar is similar enough is one number, `MIN_SIMILARITY`
+(`src/lib/pm/search/related.ts`): a cautious guess until an evaluation measures it.
+
+**The same search as a tool.** `pm_find_related` gives agents and the assistant the
+passages near a question (`src/app-layer/usecases/pm/related-passages.ts`):
+
+- **It is offered only with an evaluation record**, as `search_knowledge` is
+  (`resolveModuleKnowledgeMount`, `src/app-layer/services/knowledge-search-mount.ts`):
+  the newest committed record of the module's own retriever revision holds every floor.
+  The similarity floor is a term of that revision. With no record the tool is in no
+  catalogue, and a run that was granted it says why it is withheld. With `PM_KNOWLEDGE`
+  closed it does not exist. **No record is committed, so today it is offered nowhere.**
+  How one is made: [ragas.md](ai-architecture/ragas.md), "The module's own set".
+- **The gate is asked again by the search** (`forTool`), against the floor and the model
+  it is about to search with. Another one is `NOT_EVALUATED`, never a search.
+- **It gives passages, not records.** An item's own text and a comment on it are two
+  hits, because the model answers from the text.
+- **Agents, runs and API keys get work items and their comments only.** A signed-in
+  person who asks the assistant also gets pages, where they may read them
+  (`mayReadPagesByTool`, `src/app-layer/policies/pm/page.ts`, the one place that decides
+  it). The funnel says whether the assistant asked (`McpToolCaller`), because a run that
+  no registered agent carries has the context of the person who started it.
+- **30 searches a minute for one person** over everything that acts for them: the
+  assistant, the agents' runs they started and their keys. Over it, the answer is
+  `available: false` with its reason. So is every other state in which it cannot search.
+- The passages are people's text: the tool funnel marks them as untrusted and scans them.
+
+`scripts/pm-seed-scale/measure-knowledge.ts` measures recall and time on the scale seed.
+
 ### Rebuild and backfill
 
 `scripts/knowledge-reindex.ts --tenant=<slug-or-id>` rebuilds one tenant's
 vectors from its stored chunk text (`reindexTenantKnowledge`). It is also how a
 new embedding model is introduced: configure the model, run the script per
 tenant, and the old model's rows are left as they are.
+
+It rebuilds the vectors of no module and leaves a module's alone;
+`--module=<crm|erp|pm>` rebuilds that module's alone. It refuses a module the
+workspace does not hold (`MODULE_NOT_HELD`).
 
 `scripts/knowledge-backfill.ts` offers the index the rows stored BEFORE it was
 turned on, which no write path revisits: approved versions of live policies,

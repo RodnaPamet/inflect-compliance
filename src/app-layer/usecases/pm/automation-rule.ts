@@ -239,15 +239,9 @@ async function checkAgent(db: PrismaTx, ctx: RequestContext, agentId: string): P
     if ((await agentsToHand(db, ctx, agentId)).length === 0) throw new ConflictError('The agent this rule hands work to cannot take work now. Choose another one, or save the rule once it can.', { reason: 'DELEGATE_NOT_AVAILABLE' });
 }
 
-/** This release reads, shows and runs a rule that hands work to an agent; the next one saves it, once every container knows it. */
-function refuseUnreleased({ actionType }: AutomationActionConfig): void {
-    if (actionType === 'HAND_TO_AGENT') throw badRequest('A rule cannot hand work to an agent yet.', { reason: 'ACTION_NOT_AVAILABLE_YET', actionType });
-}
-
 /** Every check a whole rule passes, a new one and a changed one alike, under the workspace's rule lock. */
 async function checkRule(db: PrismaTx, ctx: RequestContext, ruleId: string | null, rule: PlannedRule, status: string): Promise<void> {
     checkTrigger(rule);
-    refuseUnreleased(rule.action);
     const keys = [...AUTOMATION_READ_KEYS, ...saveKeysFor(rule.action), ...conditionKeysFor(rule.conditions)];
     if (keys.some((key) => !holdsPmKey(ctx, ...(key as PmKey)))) {
         await refusePm(ctx, 'PmAutomationRule', ruleId ?? '-', 'ACTION_KEY_MISSING', 'The rule would do something you are not allowed to do yourself.');

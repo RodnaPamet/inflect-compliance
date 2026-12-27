@@ -78,6 +78,7 @@ import { deferAfterCommit } from '@/lib/pm/live/collector';
 import { TIMESHEET_LIMITS } from '@/lib/pm/time/timesheets';
 
 import { commentMailInTx, type CommentMail } from './comment-mail';
+import { waitingProposalsBySession } from './delegate-proposals';
 
 // ─── Work items ───────────────────────────────────────────────────────────
 
@@ -325,6 +326,7 @@ async function writeWorkItemBells(ctx: RequestContext, events: readonly WorkItem
         const contacts = named.length + comments.size > 0 ? await PmMemberRepository.contactsOf(db, ctx, [...named, ...senders, ...mailedWatchers, ctx.userId]) : new Map();
         const by: string | null = contacts.get(ctx.userId)?.name ?? null;
         const agents = await readModuleAgents(db, ctx, events.flatMap((e) => (e.kind === 'PM_DELEGATE' ? [e.session.agentId] : [])));
+        const waiting = await waitingProposalsBySession(db, ctx, events.flatMap((e) => (e.kind === 'PM_DELEGATE' && e.type === 'PM_DELEGATE_ENDED' ? [e.session.id] : [])));
         const rules = await AutomationRuleRepository.namesByIds(db, ctx, events.flatMap((e) => (e.kind === 'PM_DELEGATE' && e.sentence === 'PM_DELEGATE_STARTED_RULE' ? (e.session.startedByRuleId ?? []) : [])));
         const bells: PmBell[] = dueBells(ctx, due, dueToday(), reachable, slug);
         const mails: PmMailNotice[] = [];
@@ -358,14 +360,19 @@ async function writeWorkItemBells(ctx: RequestContext, events: readonly WorkItem
             }
             if (e.kind === 'PM_DELEGATE') {
                 const agent = agents.get(e.session.agentId)?.name.trim();
-                const kind: PmBellKind = agent ? e.sentence : `${e.sentence}_UNNAMED`;
-                const params: Record<string, string> = { ...(agent ? { agent } : {}), ...(e.byUserId ? { who: by ?? SOMEBODY } : {}) };
-                // A rule is archived and never deleted, so it has its name.
-                if (e.sentence === 'PM_DELEGATE_STARTED_RULE') params.rule = rules.get(e.session.startedByRuleId ?? '') ?? '-';
-                // The email names the item apart, with its type, as every other does.
-                const session = { event: e.event, title: PM_BELLS[kind].title, message: fillSentence(PM_BELLS[kind].body, { ...params, label: A_WORK_ITEM }) };
+                // Ended, with proposals that wait (6.3e): its assignee decides them, so they are told of those, and
+                // not also how it ended, which the page they open says. One end, one bell.
+                const left = e.type === 'PM_DELEGATE_ENDED' ? (waiting.get(e.session.id) ?? 0) : 0;
                 for (const userId of delegatePeople(e, item)) {
                     if (!reachable.has(userId)) continue;
+                    const decides = left > 0 && userId === item.assigneeId;
+                    const sentence = decides ? ('PM_DELEGATE_ENDED_PROPOSALS' as const) : e.sentence;
+                    const kind: PmBellKind = agent ? sentence : `${sentence}_UNNAMED`;
+                    const params: Record<string, string> = { ...(agent ? { agent } : {}), ...(decides ? { count: String(left) } : e.byUserId ? { who: by ?? SOMEBODY } : {}) };
+                    // A rule is archived and never deleted, so it has its name.
+                    if (e.sentence === 'PM_DELEGATE_STARTED_RULE') params.rule = rules.get(e.session.startedByRuleId ?? '') ?? '-';
+                    // The email names the item apart, with its type, as every other does.
+                    const session = { event: e.event, title: PM_BELLS[kind].title, message: fillSentence(PM_BELLS[kind].body, { ...params, label: A_WORK_ITEM }) };
                     bells.push({ kind, userId, params: { ...params, label }, linkUrl, dedupeKey: bellKeys.delegate(ctx.tenantId, e.type, item.id, e.event, userId) });
                     mails.push({ kind: e.type, ...mailed, userId, who: null, session });
                 }

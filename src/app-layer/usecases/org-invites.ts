@@ -33,6 +33,7 @@ import { logger } from '@/lib/observability/logger';
 import { prisma } from '@/lib/prisma';
 import { hashForLookup } from '@/lib/security/encryption';
 import { hashInviteToken, mintInviteToken } from '@/lib/auth/invite-token';
+import { assertRedeemerExists } from '@/lib/auth/invite-redeemer';
 import { appendOrgAuditEntry } from '@/lib/audit/org-audit-writer';
 import { provisionOrgAdminToTenants, type ProvisionResult } from './org-provisioning';
 import type { InviteRefusal } from '@/lib/invite-refusals';
@@ -288,6 +289,31 @@ export async function revokeOrgInvite(
     }
 }
 
+/**
+ * Revoke the pending invitation to an audit firm addressed to somebody who
+ * leaves it: a person invited and then added directly still holds the link,
+ * and it would make them a member again, with every client as a manager. In
+ * the removal's transaction; the caller audits it.
+ */
+export async function withdrawLeaverOrgInvitesInTx(
+    db: Pick<Prisma.TransactionClient, 'user' | 'orgInvite'>,
+    organizationId: string,
+    userId: string,
+): Promise<Array<{ id: string; role: OrgRole }>> {
+    const person = await db.user.findUnique({ where: { id: userId }, select: { email: true } });
+    if (!person?.email) return [];
+    return db.orgInvite.updateManyAndReturn({
+        where: {
+            organizationId,
+            email: person.email.toLowerCase().trim(),
+            acceptedAt: null,
+            revokedAt: null,
+        },
+        data: { revokedAt: new Date() },
+        select: { id: true, role: true },
+    });
+}
+
 // ─── listPendingOrgInvites ──────────────────────────────────────────
 
 /**
@@ -385,6 +411,7 @@ export async function redeemOrgInvite(input: {
     userEmail: string;
     requestId?: string;
 }): Promise<RedeemOrgInviteResult> {
+    await assertRedeemerExists(input.userId);
     const tokenHash = hashInviteToken(input.token);
 
     // Step 1 — atomic claim, standalone commit.

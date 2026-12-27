@@ -23,6 +23,8 @@ import type { RuleNames } from './rule-words';
 
 /** The key, among the page's `heldKeys`, that lets its viewer read webhooks and point a rule at one. */
 export const MANAGES_WEBHOOKS = 'pm_integrations.manage';
+/** The key a rule that hands its item to an agent asks of whoever saves it, and the list of agents of whoever reads it (6.3d). */
+export const HANDS_TO_AGENTS = 'pm_work_items.delegate';
 
 /** Whether a rule posts to a Slack channel, so channels' names are worth reading. */
 const namesChannels = ({ actionType, actionConfig }: AutomationRuleData): boolean => {

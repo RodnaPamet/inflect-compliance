@@ -17,6 +17,10 @@
  *      comment, and never what they wrote (A28c).
  *   9. In the Activity, what an automation rule did names the rule, a link only
  *      for a reader of rules (A35e).
+ *  10. A comment that asked an agent and the agent's session lead to each other,
+ *      with the focus (6.3d).
+ *  11. What is near in meaning is in the Links tab where the deployment opened
+ *      that search (6.5c; the list itself is `pm-related.test.tsx`).
  */
 import * as React from 'react';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -61,6 +65,7 @@ jest.mock('@/lib/tenant-context-provider', () => ({
     ...jest.requireActual('@/lib/tenant-context-provider'),
     useTenantContext: () => ({ tenantSlug: 'acme', userId: 'u-ana' }),
     useCurrentUserId: () => 'u-ana',
+    usePermissions: () => jest.requireActual('@/lib/permissions').getPermissionsForRole('EDITOR'),
     useTenantHref: () => (path: string) => `/t/acme${path}`,
     useTenantApiUrl: () => (path: string) => `/api/t/acme${path}`,
 }));
@@ -194,6 +199,10 @@ beforeEach(() => {
     global.fetch = fetchMock as unknown as typeof fetch;
 });
 
+afterEach(() => {
+    delete mockReads['/pm/work-items/w-1/delegate'];
+});
+
 describe('the PM work-item detail', () => {
     it('shows the key, state, title, description and properties', () => {
         renderSheet();
@@ -300,6 +309,48 @@ describe('the PM work-item detail', () => {
         expect(within(items[1] as HTMLElement).queryByRole('button', { name: 'Delete' })).toBeNull();
     });
 
+    it('leads from a comment that asked an agent to its session on the Overview and back, with the focus (6.3d)', async () => {
+        const session = (id: string, commentId: string, over: Record<string, unknown> = {}) => ({
+            id, agent: { id: 'ag-1', name: 'Helper' }, status: 'ACTIVE', startedByUserId: 'u-ana', createdAt: '2026-12-18T11:00:00.000Z', pickedUpAt: null, lastSignAt: null, endedAt: null, endReason: null, endedByUserId: null,
+            entries: [{ id: `e-${id}`, seq: 1, kind: 'PROMPT', authorUserId: 'u-ana', text: `Said in ${commentId}`, proposalId: null, commentId, commentDeleted: false, createdAt: '2026-12-18T11:00:00.000Z' }],
+            earlierEntries: 0, runsHere: false, run: null, tokensUsed: null, startRefusal: null, ...over,
+        });
+        mockReads['/pm/work-items/w-1/delegate'] = {
+            delegate: { id: 'ag-1', name: 'Helper', ready: true },
+            sessions: [session('se-2', 'c-mine'), session('se-1', 'c-theirs', { status: 'COMPLETE', endReason: 'FINISHED', endedAt: '2026-12-18T10:45:00.000Z' })],
+            proposals: [],
+            affordances: { delegate: true, steer: true, decide: true },
+        };
+        renderSheet();
+        const [mine, theirs] = (mockReads['/pm/work-items/w-1/comments'] as { items: Array<Record<string, unknown>> }).items;
+        mine!.askedAgent = { id: 'ag-1', name: 'Helper', sessionId: 'se-2' };
+        theirs!.askedAgent = { id: 'ag-1', name: 'Helper', sessionId: 'se-1' };
+        const tab = (name: string) => act(async () => void fireEvent.click(screen.getByRole('radio', { name })));
+        const press = (within_: HTMLElement, name: string) => act(async () => void fireEvent.click(within(within_).getByRole('button', { name })));
+        const commentOf = (said: string) => screen.getByText(said).closest('li')!;
+
+        await tab('Comments');
+        await press(commentOf('Mine'), 'Open the agent session');
+        // The one at work is the section itself.
+        const panel = await screen.findByRole('region', { name: 'Agent session' });
+        await waitFor(() => expect(panel).toHaveFocus());
+        expect(screen.getByRole('radio', { name: 'Overview' })).toBeChecked();
+        await press(within(panel).getByText('Said in c-mine').closest('li')!, 'Open the comment');
+        await waitFor(() => expect(commentOf('Mine')).toHaveFocus());
+        // It takes the focus for this once: a click on a comment later moves nothing.
+        act(() => commentOf('Mine').blur());
+        expect(commentOf('Mine')).not.toHaveAttribute('tabindex');
+
+        // An earlier session is opened to be read.
+        await press(commentOf('Theirs'), 'Open the agent session');
+        const earlier = (await screen.findByText('Said in c-theirs')).closest('details')!;
+        await waitFor(() => expect(earlier.querySelector('summary')).toHaveFocus());
+        expect(earlier.open).toBe(true);
+        // Another tab opened by hand leads nowhere.
+        await tab('Comments');
+        expect(document.activeElement?.closest('li')).toBeNull();
+    });
+
     it('names a linked page by its title or as one the reader may not see, never by its id, and lists the pages and canvases that name the item (A26c, A30a)', async () => {
         const link = (id: string, over: Record<string, unknown>) => ({ id, type: 'PAGE', createdByUserId: 'u-ana', createdAt: '2026-12-18T10:00:00.000Z', ...over });
         mockReads['/pm/work-items/w-1/links'] = [link('l-1', { location: 'pg-1', title: 'Roadmap', access: 'read' }), link('l-2', { location: 'pg-hidden', title: null, access: 'none' })];
@@ -318,6 +369,21 @@ describe('the PM work-item detail', () => {
         const naming = within(await screen.findByRole('region', { name: 'Mentioned in pages and canvases' }));
         expect(within(naming.getByRole('list', { name: 'Pages' })).getByRole('link', { name: 'Release notes' })).toHaveAttribute('href', '/t/acme/pm/pages/pg-3');
         expect(within(naming.getByRole('list', { name: 'Canvases' })).getByRole('link', { name: 'Launch map' })).toHaveAttribute('href', '/t/acme/pm/pages/cv-1');
+    });
+
+    it('shows what is near in meaning in the Links tab only where the deployment opened that search (6.5c)', async () => {
+        const near = { type: 'workItem', id: 'w-7', title: 'The footer is off on phones', subtitle: 'WEB-7', href: '/t/acme/pm/work-items/WEB-7', score: 0.02, matchedIn: 'title', snippet: null, foundBy: 'meaning' };
+        mockReads['/pm/work-items/w-1/related'] = { hits: [near], meta: { byMeaning: true } };
+        const { unmount } = renderSheet({ ...ALL, related: true });
+        expect(screen.queryByRole('region', { name: 'Related by meaning' })).toBeNull();
+        fireEvent.click(screen.getByRole('radio', { name: 'Links' }));
+        const related = within(await screen.findByRole('region', { name: 'Related by meaning' }));
+        expect(related.getByRole('link', { name: 'The footer is off on phones' })).toHaveAttribute('href', '/t/acme/pm/work-items/WEB-7');
+        unmount();
+        renderSheet();
+        fireEvent.click(screen.getByRole('radio', { name: 'Links' }));
+        await screen.findByRole('region', { name: 'Mentioned in pages and canvases' });
+        expect(screen.queryByRole('region', { name: 'Related by meaning' })).toBeNull();
     });
 
     it('gives a reader no title editor, disabled pickers and no Delete', () => {

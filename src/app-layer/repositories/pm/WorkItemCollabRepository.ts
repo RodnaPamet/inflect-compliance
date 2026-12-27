@@ -12,6 +12,7 @@ import { recordNotice } from '@/lib/pm/live/collector';
 import { buildKeysetWhere, keysetOrderBy, type CursorPayload, type KeysetOrder } from '@/lib/pm/pagination';
 import type { RequestContext } from '@/app-layer/types';
 
+import { markKnowledge } from './knowledge-marks';
 import { itemPartNotices } from './work-item-notices';
 
 /** Watchers and links listed on an item's detail. */
@@ -47,6 +48,13 @@ export class CommentRepository {
         });
     }
 
+    /** Which of these comments of an item are not deleted (the words an agent was given in one, 6.3d). */
+    static async liveIds(db: PrismaTx, ctx: RequestContext, workItemId: string, ids: readonly string[]): Promise<ReadonlySet<string>> {
+        if (ids.length === 0) return new Set();
+        const rows = await db.pmComment.findMany({ where: { id: { in: [...ids] }, workItemId, tenantId: ctx.tenantId, deletedAt: null }, take: ids.length, select: { id: true } });
+        return new Set(rows.map((r) => r.id));
+    }
+
     /** One live comment with its text: the item's marked answer, pinned on the detail (A10c). */
     static async getWithBody(db: PrismaTx, ctx: RequestContext, workItemId: string, id: string) {
         return db.pmComment.findFirst({ where: { id, workItemId, tenantId: ctx.tenantId, deletedAt: null }, select: commentSelect });
@@ -69,6 +77,7 @@ export class CommentRepository {
             select: commentSelect,
         });
         recordNotice(db, ctx.tenantId, ...itemPartNotices('comments', [workItemId]));
+        markKnowledge(db, ctx, { sources: [{ workItemId, commentId: row.id }] });
         return row;
     }
 
@@ -77,14 +86,20 @@ export class CommentRepository {
             where: { id, workItemId, tenantId: ctx.tenantId, deletedAt: null },
             data: { body: text.body, bodyJson: text.bodyJson, editedAt: new Date() },
         });
-        if (result.count > 0) recordNotice(db, ctx.tenantId, ...itemPartNotices('comments', [workItemId]));
+        if (result.count > 0) {
+            recordNotice(db, ctx.tenantId, ...itemPartNotices('comments', [workItemId]));
+            markKnowledge(db, ctx, { sources: [{ workItemId, commentId: id }] });
+        }
         return result;
     }
 
     /** Soft: the text stays until the item's purge. */
     static async softDelete(db: PrismaTx, ctx: RequestContext, workItemId: string, id: string) {
         const result = await db.pmComment.updateMany({ where: { id, workItemId, tenantId: ctx.tenantId, deletedAt: null }, data: { deletedAt: new Date() } });
-        if (result.count > 0) recordNotice(db, ctx.tenantId, ...itemPartNotices('comments', [workItemId]));
+        if (result.count > 0) {
+            recordNotice(db, ctx.tenantId, ...itemPartNotices('comments', [workItemId]));
+            markKnowledge(db, ctx, { sources: [{ workItemId, commentId: id }] });
+        }
         return result;
     }
 }

@@ -165,7 +165,6 @@ beforeAll(async () => {
     );
     id.evidence = seeded.id;
     id.file = seeded.fileRecord.id;
-    await prisma.fileRecord.update({ where: { id: id.file }, data: { scanStatus: 'CLEAN' } });
     await prisma.evidence.update({
         where: { id: id.evidence },
         data: { taskId: id.task, retentionUntil: new Date(Date.now() + 86_400_000) },

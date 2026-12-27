@@ -126,6 +126,11 @@ model Project {
   /// A20b: new time entries on the project are billable unless the person
   /// unticks one (Islestone's decision 271). Written with `pm_time.rates`.
   timeBillableByDefault Boolean @default(false)
+  /// Module 6.3f: the most tokens the agent runs started on the project's
+  /// items may use in a calendar month (UTC). NULL is no budget of its own, 0
+  /// is no runs. Handed to the Platform with each request for a run, which
+  /// counts and refuses there.
+  agentMonthlyTokenBudget Int?
   version         Int       @default(1)
   archivedAt      DateTime?
   deletedAt       DateTime?
@@ -406,6 +411,8 @@ model WorkItem {
   pmProposalResults PmProposalResult[]
   /// 6.3a: every engagement of an agent on it.
   delegateSessions  DelegateSession[]
+  /// 6.5b1: what search by meaning has of its text and its comments'.
+  knowledgeSources  KnowledgeSource[]
 
   @@unique([tenantId, projectId, number])
   @@unique([id, tenantId])
@@ -584,6 +591,9 @@ model PmComment {
   searchVectors SearchVector[]
   /// A page comment's (A11d).
   pageSearchVectors PageSearchVector[]
+  /// 6.5b1: what search by meaning has of it, on an item or on a page.
+  knowledgeSources     KnowledgeSource[] @relation("PmKnowledgeSourceItemComment")
+  pageKnowledgeSources KnowledgeSource[] @relation("PmKnowledgeSourcePageComment")
   /// 6.2b: the approved agent proposal it was, when it was one.
   pmProposalResults PmProposalResult[]
 

@@ -443,8 +443,8 @@ export class EvidenceRepository {
                             sizeBytes: true,
                             sha256: true,
                             retentionUntil: true,
-                            // R5-P2 #1 — the UI must know the AV verdict so it can
-                            // refuse download/preview of an INFECTED/PENDING file
+                            // R5-P2 #1 — the UI must know the verdict so it can
+                            // refuse download/preview of an INFECTED file
                             // before the server has to (and never auto-<img> it).
                             scanStatus: true,
                             scannedAt: true,

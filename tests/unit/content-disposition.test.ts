@@ -134,4 +134,9 @@ describe('contentDispositionHeaderWithLetters', () => {
         expect((out.match(/"/g) ?? []).length).toBe(2);
         expect(/[\r\n]/.test(out)).toBe(false);
     });
+
+    it('leaves out a mark that turns the text around, which can hide an ending', () => {
+        const out = withLetters('договор\u202Efdp.exe\u2066');
+        expect(out.split("UTF-8''")[1]).toBe(encodeURIComponent('договорfdp.exe'));
+    });
 });

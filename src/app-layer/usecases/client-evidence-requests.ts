@@ -14,8 +14,8 @@
  *     this year's. Narrowed to some audits or statuses, the database applies
  *     them before the cap (4UH).
  *   • An item is an upload or a web link, held on the request alone
- *     (decisions 61, 62). An upload is scanned and stored as a file record of
- *     its own (`storeScannedUploadAlone`), never one reused by SHA-256 dedup.
+ *     (decisions 61, 62). An upload is stored as a file record of
+ *     its own (`storeUploadAlone`), never one reused by SHA-256 dedup.
  *   • The person who added an item removes it while the request is Open or
  *     Returned and the item is not yet in the register (decision 64). A
  *     removed upload's file record is marked DELETED and its bytes dropped,
@@ -65,7 +65,7 @@ import {
     clientEvidenceRequestWhere,
     clientViewerOf,
 } from '../policies/client-scope';
-import { storeScannedUploadAlone } from '../services/scanned-upload';
+import { storeUploadAlone } from '../services/stored-upload';
 import { claimUnheldFiles, releaseClaimedFiles } from '../services/stored-file-release';
 import { runWithWrittenFile } from '../services/written-file';
 import { fileSafetyOf, uploadLimits, type FileSafety, type UploadLimits } from '../services/file-safety';
@@ -86,6 +86,7 @@ import {
     clientTemplateViewOf,
     REQUEST_TEMPLATE_CAP,
     TEMPLATE_SELECT,
+    templateFileName,
     type ClientRequestTemplateView,
 } from './evidence-request-templates';
 
@@ -143,6 +144,7 @@ const itemSelect = {
     createdAt: true,
     promotedAt: true,
     fileRecord: { select: { originalName: true, sizeBytes: true, mimeType: true, scanStatus: true } },
+    deletedFileName: true,
 } satisfies Prisma.AuditEvidenceRequestClientItemSelect;
 
 type ItemRow = Prisma.AuditEvidenceRequestClientItemGetPayload<{ select: typeof itemSelect }>;
@@ -156,7 +158,7 @@ export interface ClientRequestItemView {
     /** FILE only. */
     fileName: string | null;
     sizeBytes: number | null;
-    /** FILE only: whether its virus check lets it be opened (3H, decision 79). */
+    /** FILE only: whether it may be opened (3H). */
     safety: FileSafety | null;
     addedBy: { id: string; name: string | null };
     addedByMe: boolean;
@@ -174,6 +176,8 @@ export interface ClientRequestItemView {
      * (4Ul, decision 149); the file then shows by name only.
      */
     canDownload: boolean;
+    /** FILE only: deleted under the period the auditors keep client files for; its name stays. */
+    fileDeleted: boolean;
 }
 
 export interface ClientRequestListRow {
@@ -384,7 +388,7 @@ export async function getClientEvidenceRequest(ctx: RequestContext, requestId: s
             take: CLIENT_ITEM_CAP,
         });
         const templates = await db.auditEvidenceRequestTemplate.findMany({
-            where: { tenantId: ctx.tenantId, requestId },
+            where: { tenantId: ctx.tenantId, requestId, fileDeletedAt: null },
             select: TEMPLATE_SELECT,
             orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
             take: REQUEST_TEMPLATE_CAP,
@@ -438,9 +442,9 @@ export async function getClientEvidenceRequest(ctx: RequestContext, requestId: s
             kind: i.kind,
             title: i.title,
             url: i.kind === 'LINK' ? i.webAddress : null,
-            fileName: i.fileRecord?.originalName ?? null,
+            fileName: i.fileRecord?.originalName ?? i.deletedFileName,
             sizeBytes: i.fileRecord?.sizeBytes ?? null,
-            safety: i.kind === 'FILE' ? fileSafetyOf(i.fileRecord?.scanStatus) : null,
+            safety: i.fileRecord ? fileSafetyOf(i.fileRecord.scanStatus) : null,
             addedBy: { id: i.addedByUserId, name: names.get(i.addedByUserId) ?? null },
             addedByMe: i.addedByUserId === ctx.userId,
             createdAt: i.createdAt.toISOString(),
@@ -454,9 +458,10 @@ export async function getClientEvidenceRequest(ctx: RequestContext, requestId: s
                 viewer !== null &&
                 clientItemRemovalRefusal(viewer, facts, { addedByUserId: i.addedByUserId, promoted: i.promotedAt !== null }) === null,
             canDownload:
-                i.kind === 'FILE' &&
+                i.fileRecord !== null &&
                 viewer !== null &&
                 clientItemDownloadRefusal(viewer, facts, { addedByUserId: i.addedByUserId }) === null,
+            fileDeleted: i.kind === 'FILE' && i.fileRecord === null,
         });
         return {
             ...listRowOf(ctx, row, new Date(), await readFirmRequestFields(ctx.tenantId)),
@@ -551,7 +556,7 @@ export async function readClientRequestsForExport(
             take: CLIENT_EXPORT_DOCUMENT_CAP + 1,
         });
         const templates = await db.auditEvidenceRequestTemplate.findMany({
-            where: { tenantId: ctx.tenantId, requestId: { in: ids } },
+            where: { tenantId: ctx.tenantId, requestId: { in: ids }, fileDeletedAt: null },
             select: { ...TEMPLATE_SELECT, requestId: true },
             orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
             take: CLIENT_EXPORT_DOCUMENT_CAP + 1,
@@ -589,7 +594,7 @@ export async function readClientRequestsForExport(
                         kind: i.kind,
                         title: i.title,
                         url: i.kind === 'LINK' ? i.webAddress : null,
-                        fileName: i.fileRecord?.originalName ?? null,
+                        fileName: i.fileRecord?.originalName ?? i.deletedFileName,
                         sizeBytes: i.fileRecord?.sizeBytes ?? null,
                         addedBy: names.get(i.addedByUserId) ?? null,
                         createdAt: i.createdAt.toISOString(),
@@ -597,8 +602,8 @@ export async function readClientRequestsForExport(
                         accepted: i.promotedAt !== null,
                     })),
                 templates: (templatesOf.get(r.id) ?? []).map((t) => ({
-                        fileName: t.fileRecord.originalName,
-                        sizeBytes: t.fileRecord.sizeBytes,
+                        fileName: templateFileName(t),
+                        sizeBytes: t.fileRecord?.sizeBytes ?? 0,
                         createdAt: t.createdAt.toISOString(),
                     })),
             };
@@ -698,9 +703,9 @@ async function logItem(
 
 /**
  * Upload one file to a request. The act is asked before the bytes are
- * scanned and stored, and again under the request's lock in the transaction
+ * stored, and again under the request's lock in the transaction
  * that records the item, so a request that moved during the upload refuses and
- * the bytes are dropped. Nothing is locked while the file is scanned.
+ * the bytes are dropped. Nothing is locked while the file is stored.
  */
 export async function uploadClientRequestFile(
     ctx: RequestContext,
@@ -715,7 +720,7 @@ export async function uploadClientRequestFile(
         assertRoomForItem(await db.auditEvidenceRequestClientItem.count({ where: { tenantId: ctx.tenantId, requestId } }));
     });
     const title = cleanItemTitle(input.title, file.name || 'File');
-    const stored = await storeScannedUploadAlone(ctx, file);
+    const stored = await storeUploadAlone(ctx, file);
     const itemId = await runWithWrittenFile(ctx, stored.write, async (db) => {
         const row = await lockVisibleRequest(db, ctx, requestId);
         await assertClientMay(ctx, requestId, factsOf(row), 'LINK');

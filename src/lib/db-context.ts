@@ -301,7 +301,7 @@ export async function runInTenantReadContext<T>(
  * function REFUSES those labels at the door rather than documenting the
  * hazard and hoping.
  *
- * Pass `source` as the JOB'S OWN NAME (`'av-rescan'`). It reaches the audit
+ * Pass `source` as the JOB'S OWN NAME (`'calendar-push'`). It reaches the audit
  * trail as `metadataJson.source`, so the row says which unattended writer
  * touched the tenant — the thing `'api'` would actively misreport.
  *

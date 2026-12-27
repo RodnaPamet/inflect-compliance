@@ -252,7 +252,7 @@ services:
     cpus: 1.0
     cpu_shares: 512
     # Pinned by digest at 1.4.7 (owner decision 826 of the Islestone module map:
-    # one ClamAV, used by the GRC product and by the PM module's file check). The
+    # one ClamAV; since 2026-12-26 only the PM module's file check uses it). The
     # signatures still update themselves (freshclam, into clamav-defs).
     image: clamav/clamav:1.4.7@sha256:918b668d446b43590ab99ed418b987b38dd8785a938a8d6e15f6836961458a83
     restart: unless-stopped

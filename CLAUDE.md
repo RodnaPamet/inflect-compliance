@@ -748,6 +748,16 @@ allowlist (tags, attributes, link schemes) is in
 `src/lib/security/sanitize.ts`; do not widen it without a security
 review.
 
+**Uploads are not checked for viruses** (owner decision 188, 2026-12-26). A
+file is blocked only when its stored `scanStatus` is `INFECTED`
+(`isDownloadAllowed`); a new file stays `PENDING`, which means nobody checked
+and is never shown. Every function that records a file through
+`FileRepository.createPending` refuses a hash found infected before
+(`refuseIfHashKnownInfected`), except the evidence-import ZIP, which nobody can
+open and whose entries each ask
+(`tests/guards/upload-paths-refuse-known-infected-files.test.ts`). The project
+module alone scans its files, with `CLAMAV_HOST`.
+
 **See `docs/epic-c-security.md`** for the unified operator
 runbook (env vars, verification commands, rollback procedures,
 failure modes) and `SECURITY.md` for the responsible-disclosure
@@ -1272,7 +1282,7 @@ new tenant-membership creation path).
   encrypted, CHECK `…_kind_shape`, frozen by trigger), held on the request ALONE
   until an acceptance promotes each into the register (`promoteClientItemsInTx`
   in the ACCEPT transaction: an Evidence row, the request link, the item
-  stamped). An upload is `storeScannedUploadAlone` (scanned, never deduplicated,
+  stamped). An upload is `storeUploadAlone` (never deduplicated,
   so a removal deletes nobody else's bytes); only its adder removes it, Open or
   Returned, not once promoted (`clientItemRemovalRefusal`). RECALL is the
   Client's own step, not the status machine's (`CLIENT_RECALL`): a requestee or
@@ -1361,8 +1371,8 @@ new tenant-membership creation path).
   a refusal (`FILE_TOO_LARGE`, `FILE_TYPE_NOT_ALLOWED`, `FILE_INFECTED`) is
   worded in place by `uploadRefusalOf` (`components/client/upload-limits.ts`).
   Every file item on both sides carries `safety` (`fileSafetyOf`, the download
-  gate's own rule): AVAILABLE, WAITING_FOR_CHECK (an unreachable scanner keeps
-  the upload, decision 79) or FLAGGED, and only AVAILABLE renders a link.
+  gate's own rule): AVAILABLE, or FLAGGED for a file found infected before, and only
+  AVAILABLE renders a link.
   `tests/integration/client-exchange-hardening.test.ts` proves decision 55 and
   the hidden draft and firm-only fields; `tests/e2e/client-exchange.spec.ts`
   runs the whole exchange with two auditors and two client users, in a client
@@ -1395,6 +1405,19 @@ new tenant-membership creation path).
   `ctx.client` matches nothing. An ACTIVE Client is an eligible requestee in
   `readEligibility` without `evidence.upload` (and, since 3d, the only one in
   an audit-edition workspace).
+  **How long its files are kept** (decision 24): `TenantSecuritySettings.clientFileRetentionYears`
+  (1 to 15 years from the upload, NULL keeps them), one writer
+  `usecases/client-file-retention.ts`: an OWNER or ADMIN in person, audit
+  edition only, naming the period read and the past-due counts shown. It dates
+  accepted uploads through the evidence retention flow, never over
+  `Evidence.retentionSetBy = 'PERSON'`, and counts from the upload of the file
+  the record holds now (`replacedFileRetentionInTx`);
+  `purgeClientFilesPastPeriod` (nightly) deletes the other uploads and the
+  firm's template files, only once the request or its audit is over, leaving
+  name and date on the row. The client is never given a date. A job that
+  deletes by a date or a period asks again in the transaction that deletes:
+  the period through `heldPeriodInTx` (after a request's own lock), and
+  a lapsed evidence row under its lock.
 - **A read that turns members into recipients names the role.** A person
   re-invited as an External auditor or a Client can still be named on older
   records, and opens none of them, so the read carries
@@ -5700,15 +5723,18 @@ that are each one careless edit from being undone:
   the reconnect read). No new session lifecycle value is written: the
   reconciliation's abandoned rule counts a session's lifecycles.
 
-**Hosting in Inflect's own Anthropic organisation is built and switched off by
-ONE source constant** (Step 6b, #4172, shape MA-C1;
-`src/lib/agentic/managed-agents/hosted-activation.ts`).
-`HOSTED_MANAGED_AGENTS_ACTIVE` is a plain `false` in a module that imports
-nothing; setting it true is Step 6c, the sub-processor activation (Anthropic
-(g)), after the notice window closes on 2026-12-24. Never an env variable, a
-template or a tenant setting, and nothing in `src/` writes it
-(`tests/guards/hosted-managed-agents-activation.test.ts`). Tests reach `true`
-only through a `jest.mock` getter on that leaf module.
+**Hosting in Inflect's own Anthropic organisation is switched on and off by
+ONE source constant** (Step 6b, #4172, built it; Step 6c switched it on; shape
+MA-C1; `src/lib/agentic/managed-agents/hosted-activation.ts`).
+`HOSTED_MANAGED_AGENTS_ACTIVE` is a plain `true` in a module that imports
+nothing: the sub-processor activation of Anthropic (g), set on 2026-12-26 in a
+commit of its own after the 6a notice (#5842, issued 2026-11-24) closed its
+window on 2026-12-24 with no sustained objection. Setting it back to `false`, in
+a commit of its own, is the rollback. Never an env variable, a template or a
+tenant setting, and nothing in `src/` writes it
+(`tests/guards/hosted-managed-agents-activation.test.ts`, which pins the
+value, so the rollback moves that expectation with it). Tests reach the other
+branch only through a `jest.mock` getter on that leaf module.
 
 **Inflect's workspace key has one reader, and it asks the constant first.**
 `inflectHostedWorkspace` (`managed-agents/workspace.ts`) returns
@@ -5766,9 +5792,11 @@ kept sessions). While the constant is false a hosted record cannot be opened:
 it stays `OPEN` (`HOSTED_NOT_ACTIVE`) and ends `ABANDONED` after 30 days.
 
 **Hosted runs sit behind the plan entitlement `hostedManagedAgents`**
-(`GatedFeature` in `src/lib/billing/entitlements.ts`), and NO plan includes it,
-ENTERPRISE and self-hosted included: which plans do is an owner decision, a
-one-line diff in `PLAN_FEATURES`. A hosted run's usage is recorded per tenant
+(`GatedFeature` in `src/lib/billing/entitlements.ts`), which ENTERPRISE
+includes and FREE, TRIAL and PRO do not (owner decision, 2026-12-26, its own
+commit in `PLAN_FEATURES`). A self-hosted workspace resolves to ENTERPRISE, so
+on a deployment without `STRIPE_SECRET_KEY` the bars left are the Owner's
+opt-in in person and the deployment's hosted workspace pair. A hosted run's usage is recorded per tenant
 through `WorkflowRun.hostedManagedAgents` with the run's `costTokens` and its
 span-derived `MODEL_CALL` steps.
 
@@ -8213,8 +8241,10 @@ See `docs/implementation-notes/2026-12-13-module-boundary-checks.md` and
   not `npx jest`. With V8's compilation cache on, a shard kept the vm context
   of almost every finished test file — shard 2/7 ended each run near 8.5 GB of
   live heap, and shard 7/7 intermittently climbed to its exit 134 the same way.
-  NODE_OPTIONS refuses the flag, so it stays on the command line;
-  `tests/guards/in-band-shard-heap-bound.test.ts` holds both. See
+  `--retain-maps-for-n-gc=0` beside it does the same for the hidden classes of
+  finished files, which held half a gigabyte each. NODE_OPTIONS refuses both
+  flags, so they stay on the command line;
+  `tests/guards/in-band-shard-heap-bound.test.ts` holds them and the ceiling. See
   `docs/implementation-notes/2026-10-30-shard-heap-runaway.md`.
 - Coverage floors live in `jest.thresholds.json` (five keys: `global` +
   `usecases/` / `policies/` / `events/` / `lib/`), with the reasoning in
@@ -8606,6 +8636,11 @@ stands for that PR only — not as a precedent.
 - **Audit trail**: Call `logEvent()` from `src/app-layer/events/audit.ts` after mutating state. Entries are hash-chained — never write directly to the `AuditLog` table.
 - **Error classes**: Use typed errors from `src/lib/errors/` rather than throwing raw `Error`.
 - **i18n**: UI strings go through `next-intl`. Message files are in `messages/`. Server components use `getTranslations()`, client components use `useTranslations()`.
+- **A table somebody uploaded is read through `src/lib/tabular`** (`openTabular`),
+  never held whole. A refusal is about the file and is thrown; an issue is about
+  one row and is listed; neither carries what a cell said. An amount or a day is
+  read with `decimalCell` / `dayCell`, which refuse what could be read two ways.
+  A damaged UTF-8 file is refused with its line, never read in another code page.
 - **Path alias**: `@/` maps to `src/`. Always use this alias — never relative paths crossing layer boundaries.
 - **Three DB connection vars**: `DATABASE_URL` points to PgBouncer (transaction-mode, used at runtime). `DIRECT_DATABASE_URL` points directly to Postgres (used for Prisma migrations). `DATABASE_READ_URL` is the optional read-replica string — when set, replica-tolerant reads route through `prismaRead` / `runInTenantReadContext`; unset means single-DB mode and `prismaRead === prisma`. See `docs/database-routing.md`.
 - **Every page renders on a 360 px phone.** Split at `md:`; header actions

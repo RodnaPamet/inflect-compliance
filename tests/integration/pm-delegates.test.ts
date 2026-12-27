@@ -41,6 +41,7 @@ import { assignWorkItem, createWorkItem, deleteWorkItem, getWorkItem, setWorkIte
 import { listWorkItemTypes } from '@/app-layer/usecases/pm/work-item-type';
 import { removeTenantMember } from '@/app-layer/usecases/tenant-admin';
 import { resolveMcpInvocation } from '@/lib/mcp/auth';
+import { MCP_MODULE_PERSON_TOOL_NAMES } from '@/lib/mcp/tool-catalogue';
 import { listReadToolDescriptors, runReadTool } from '@/lib/mcp/tools/registry';
 import { getPermissionsForRole, withModuleRoles } from '@/lib/permissions';
 import { runInPmContext, runInPmReadContext } from '@/lib/pm/db-context';
@@ -66,6 +67,7 @@ const A = `pm-dlg-a-${SUITE}`;
 const B = `pm-dlg-b-${SUITE}`;
 const TENANTS = [A, B];
 const [LIST, GET_ONE, REPORT] = DELEGATE_TOOL_NAMES;
+const PERSON_TOOL_NAMES: readonly string[] = MCP_MODULE_PERSON_TOOL_NAMES.PM;
 const SCOPES = ['mcp:read', 'mcp:propose', 'pm:read', 'pm_work_items:read'];
 const MINUTE = 60_000;
 const savedFlag = process.env.MODULE_PREVIEW_PM_TENANTS;
@@ -241,7 +243,7 @@ describeFn('an agent as a work item’s delegate', () => {
         const before = item.version;
         const given = await delegateWorkItem(max(), item.id, { agentId: agents.helper!, text: '<b>Order</b> what the drawing asks for' });
         expect(given.delegate).toEqual({ id: agents.helper, name: nameOf('helper'), ready: true });
-        expect(given.affordances).toEqual({ delegate: true, steer: true });
+        expect(given.affordances).toEqual({ delegate: true, steer: true, decide: true });
         const [session] = given.sessions;
         expect(session).toMatchObject({ status: 'PENDING', startedByUserId: users.max, pickedUpAt: null, endedAt: null, agent: { id: agents.helper, name: nameOf('helper') } });
         expect(session!.entries).toEqual([expect.objectContaining({ seq: 1, kind: 'PROMPT', authorUserId: users.max, text: 'Order what the drawing asks for' })]);
@@ -268,7 +270,7 @@ describeFn('an agent as a work item’s delegate', () => {
 
         const seen = await getWorkItemDelegate(vera(), item.id);
         expect(seen.delegate).toMatchObject({ id: agents.helper });
-        expect(seen.affordances).toEqual({ delegate: false, steer: false });
+        expect(seen.affordances).toEqual({ delegate: false, steer: false, decide: false });
         expect(seen.sessions[0]).toMatchObject({ status: 'COMPLETE', endReason: 'FINISHED', endedByUserId: null, earlierEntries: 0 });
         expect(seen.sessions[0]!.entries.at(-1)).toMatchObject({ kind: 'RESPONSE', text: 'Ordered, due on Friday.', authorUserId: null });
 
@@ -399,7 +401,11 @@ describeFn('an agent as a work item’s delegate', () => {
 
     it('an agent reaches its own sessions, as its key sees the item, and names its own proposals', async () => {
         const { item, sessionId } = await handed('Mine alone');
-        const named = (await rpc(token, 'tools/list')).result!.tools!.filter((t) => (DELEGATE_TOOL_NAMES as readonly string[]).includes(t.name));
+        const listed = (await rpc(token, 'tools/list')).result!.tools!;
+        // A session is an agent's: it brings none of what a person's assistant alone reads (6.4e).
+        expect(listed.filter((t) => PERSON_TOOL_NAMES.includes(t.name))).toEqual([]);
+        for (const name of PERSON_TOOL_NAMES) expect((await rpc(token, 'tools/call', { name, arguments: {} })).error?.message).toBe(`Unknown MCP tool: ${name}`);
+        const named = listed.filter((t) => (DELEGATE_TOOL_NAMES as readonly string[]).includes(t.name));
         expect(named.map((t) => [t.name, t.annotations!.readOnlyHint, t.annotations!.destructiveHint]).sort()).toEqual([[GET_ONE, false, false], [LIST, true, false], [REPORT, false, false]].sort());
 
         expect((await tool(token2, LIST)).items).toEqual([]);
@@ -536,6 +542,9 @@ describeFn('an agent as a work item’s delegate', () => {
         expect(names(run)).toContain('pm_get_work_item');
         expect(names(run).filter((n) => (DELEGATE_TOOL_NAMES as readonly string[]).includes(n))).toEqual([]);
         await expect(runReadTool(run, LIST, {})).rejects.toThrow(LIST);
+        // Nor those of a person's assistant (6.4e).
+        expect(names(run).filter((n) => PERSON_TOOL_NAMES.includes(n))).toEqual([]);
+        for (const name of PERSON_TOOL_NAMES) await expect(runReadTool(run, name, {})).rejects.toThrow(name);
         // The same grants, called with the agent's own key.
         expect(names({ ...run, ownRecordTools: true })).toEqual(expect.arrayContaining([...DELEGATE_TOOL_NAMES]));
     });

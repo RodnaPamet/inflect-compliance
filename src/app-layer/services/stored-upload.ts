@@ -1,0 +1,139 @@
+/**
+ * Store one uploaded file as a `FileRecord`, the way every upload is.
+ *
+ * The same sequence as `uploadEvidenceFile`, without the Evidence row: the MIME
+ * and size checks, the write, the known-infected-hash refusal
+ * (`refuseIfHashKnownInfected`), and the SHA-256 dedup that reuses a STORED
+ * record of the same bytes. Used by the external NIS2 assessment (#6286), whose
+ * files are kept apart from the evidence register but must not be any less
+ * checked.
+ *
+ * Returns the record's id and whether it was a dedup. Throws the upload path's
+ * own errors (`FILE_TYPE_NOT_ALLOWED`, `FILE_TOO_LARGE`, `FILE_INFECTED`), so a
+ * caller handling several files can report each refusal by its code.
+ *
+ * @module app-layer/services/stored-upload
+ */
+import { Readable } from 'node:stream';
+import type { RequestContext } from '../types';
+import { FileRepository } from '../repositories/FileRepository';
+import { refuseIfHashKnownInfected } from '../usecases/evidence';
+import { runWithWrittenFile } from './written-file';
+import type { PrismaTx } from '@/lib/db-context';
+import {
+    buildTenantObjectKey,
+    FILE_MAX_SIZE_BYTES,
+    getStorageProvider,
+    isAllowedMime,
+    isAllowedSize,
+} from '@/lib/storage';
+import { normaliseUploadType } from '@/lib/upload/upload-type';
+import { badRequest } from '@/lib/errors/types';
+import { env } from '@/env';
+
+export interface StoredUpload {
+    readonly fileRecordId: string;
+    /** True when a STORED record of the same bytes already existed and was reused. */
+    readonly deduplicated: boolean;
+    readonly sizeBytes: number;
+}
+
+interface UploadWrite {
+    readonly pathKey: string;
+    readonly originalName: string;
+    readonly mimeType: string;
+    readonly written: { sha256: string; sizeBytes: number };
+    readonly storage: ReturnType<typeof getStorageProvider>;
+}
+
+/** Everything before a record: type, size, the write, the known-infected hash. */
+async function checkAndWrite(ctx: RequestContext, file: File, accept?: ReadonlySet<string>): Promise<UploadWrite> {
+    const mimeType = normaliseUploadType(file.type) || 'application/octet-stream';
+    if (!isAllowedMime(mimeType) || (accept && !accept.has(mimeType))) {
+        throw badRequest('FILE_TYPE_NOT_ALLOWED', `MIME type "${mimeType}" is not allowed`);
+    }
+    if (!isAllowedSize(file.size)) {
+        throw badRequest('FILE_TOO_LARGE', `File exceeds maximum size of ${FILE_MAX_SIZE_BYTES} bytes`);
+    }
+
+    const storage = getStorageProvider();
+    const originalName = file.name || 'unnamed';
+    const pathKey = buildTenantObjectKey(ctx.tenantId, 'evidence', originalName);
+    const buffer = Buffer.from(await file.arrayBuffer());
+
+    const written = await storage.write(pathKey, Readable.from(buffer), { mimeType });
+
+    // A hash that was ever quarantined stays refused.
+    await refuseIfHashKnownInfected(
+        ctx,
+        storage,
+        { sha256: written.sha256, sizeBytes: written.sizeBytes },
+        { pathKey, originalName, via: 're-upload' },
+    );
+    return { pathKey, originalName, mimeType, written, storage };
+}
+
+export async function storeUpload(
+    ctx: RequestContext,
+    file: File,
+    /** MIME types this caller accepts, a subset of the deployment's allowlist. */
+    accept?: ReadonlySet<string>,
+): Promise<StoredUpload> {
+    const { pathKey, originalName, mimeType, written, storage } = await checkAndWrite(ctx, file, accept);
+
+    return runWithWrittenFile(ctx, { storage, pathKey }, async (db) => {
+        const existing = await FileRepository.findBySha256(db, ctx.tenantId, written.sha256);
+        if (existing && existing.status === 'STORED') {
+            // Same bytes already stored: reuse the record and drop this copy.
+            try { await storage.delete(pathKey); } catch { /* best-effort orphan cleanup, as in uploadEvidenceFile */ }
+            return { fileRecordId: existing.id, deduplicated: true, sizeBytes: written.sizeBytes };
+        }
+        const record = await FileRepository.createPending(db, ctx, {
+            pathKey,
+            originalName,
+            mimeType,
+            sizeBytes: written.sizeBytes,
+            sha256: written.sha256,
+            storageProvider: storage.name,
+            bucket: env.S3_BUCKET || null,
+            domain: 'evidence',
+        });
+        await FileRepository.markStored(db, ctx, record.id);
+        return { fileRecordId: record.id, deduplicated: false, sizeBytes: written.sizeBytes };
+    });
+}
+
+/**
+ * The same checks as `storeUpload`, and ALWAYS a record of its own: the
+ * SHA-256 dedup is skipped, so the record holds only these bytes for this
+ * caller. A Client's upload to an evidence request (Infleqt Audit 3b) uses it,
+ * because the person who added it may remove it and a removal deletes the
+ * file: a record shared with somebody's Evidence would be deleted under them.
+ * `db` is the caller's transaction, so the record and what holds it commit
+ * together. The bytes are already written, so the caller opens that transaction
+ * with `runWithWrittenFile(ctx, write, …)`, which drops them when it refuses.
+ */
+export async function storeUploadAlone(
+    ctx: RequestContext,
+    file: File,
+    accept?: ReadonlySet<string>,
+): Promise<{ write: UploadWrite; create: (db: PrismaTx) => Promise<StoredUpload> }> {
+    const write = await checkAndWrite(ctx, file, accept);
+    return {
+        write,
+        create: async (db) => {
+            const record = await FileRepository.createPending(db, ctx, {
+                pathKey: write.pathKey,
+                originalName: write.originalName,
+                mimeType: write.mimeType,
+                sizeBytes: write.written.sizeBytes,
+                sha256: write.written.sha256,
+                storageProvider: write.storage.name,
+                bucket: env.S3_BUCKET || null,
+                domain: 'evidence',
+            });
+            await FileRepository.markStored(db, ctx, record.id);
+            return { fileRecordId: record.id, deduplicated: false, sizeBytes: write.written.sizeBytes };
+        },
+    };
+}

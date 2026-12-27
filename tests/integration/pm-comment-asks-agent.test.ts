@@ -34,6 +34,7 @@ jest.mock('@/app-layer/usecases/module-agent-runs', () => ({
     },
     stopModuleAgentRuns: async () => undefined,
     readModuleAgentRuns: async () => new Map(),
+    readModuleSubjectRunTokens: async () => new Map(),
 }));
 jest.mock('@/app-layer/usecases/module-agents', () => {
     const actual = jest.requireActual('@/app-layer/usecases/module-agents');
@@ -49,6 +50,7 @@ import { prismaTestClient } from '../helpers/db';
 import { makeRequestContext } from '../helpers/make-context';
 import { DB_AVAILABLE } from './db-helper';
 import { buildTenantSystemJobContext } from '@/app-layer/context-system';
+import { AddCommentSchema } from '@/app-layer/schemas/pm/work-item.schemas';
 import type { RequestContext } from '@/app-layer/types';
 import { createApiKey } from '@/app-layer/usecases/api-keys';
 import { listAgentWorkItemComments } from '@/app-layer/usecases/pm/agent-reads';
@@ -113,8 +115,8 @@ const doc = (...content: Inline[]) => ({ type: 'doc', content: [{ type: 'paragra
 const holdsAgent = (document: unknown) => JSON.stringify(document).includes('agentMention');
 
 const newItem = (title: string, assignee: string | null = 'ana', more: Record<string, unknown> = {}) => createWorkItem(olive(), { projectId, typeId, title, ...more, assigneeId: assignee && users[assignee] } as never);
-/** A comment that may ask the agent it names. */
-const ask = (ctx: RequestContext, itemId: string, ...content: Inline[]) => addComment(ctx, itemId, { body: doc(...content) }, { asksAgents: true });
+/** A comment as its route takes it. */
+const ask = (ctx: RequestContext, itemId: string, ...content: Inline[]) => addComment(ctx, itemId, AddCommentSchema.parse({ body: doc(...content) }));
 /** A file somebody finished sending for a comment on the item, found clean: what the comment takes and audits. */
 async function sentFile(key: string, workItemId: string): Promise<string> {
     const id = randomUUID();
@@ -230,6 +232,7 @@ describeFn('an agent asked by a comment', () => {
         // By name and never by id; a member without a name is nobody's address.
         expect(session!.entries).toEqual([expect.objectContaining({ kind: 'PROMPT', authorUserId: users.max, commentId: comment.id, text: `@helper order the ${SECRET} with @ana and @someone` })]);
         expect(await prisma.delegateSession.findUniqueOrThrow({ where: { id: session!.id } })).toMatchObject({ invocation: 'MENTION', startedByRuleId: null });
+        expect(session!.entries[0]!.commentDeleted).toBe(false);
         // Nobody was assigned, so Max answers for the work.
         expect(await getWorkItem(ana(), item.id)).toMatchObject({ assigneeId: users.max, delegate: { agentId: agents.helper } });
         // The agent that works elsewhere finds it, and nothing was started here.
@@ -313,12 +316,6 @@ describeFn('an agent asked by a comment', () => {
         expect((await run(chip('helper'), words(' too'))).askedAgent).toMatchObject({ id: agents.helper });
     });
 
-    it('no route stores an agent in this release: it is refused by name', async () => {
-        const item = await newItem('Not yet');
-        await expect(addComment(max(), item.id, { body: doc(chip('helper'), words(' look')) })).rejects.toMatchObject(refused(400, 'AGENT_MENTION_NOT_OPEN'));
-        await nothingWritten(item.id);
-    });
-
     it('only a person’s own hand asks; every other comment keeps its words and leaves the agent out', async () => {
         const item = await newItem('By other hands');
         const body = [chip('helper'), words(' look at this')];
@@ -336,7 +333,7 @@ describeFn('an agent asked by a comment', () => {
         // Spelled as its token in plain text, an agent stays the words it is, whoever writes them.
         const token = `<@agent:${agents.helper}> look`;
         for (const ctx of [hands[0]![1], max()]) {
-            expect(await addComment(ctx, item.id, { body: token }, { asksAgents: true })).toMatchObject({ askedAgent: null, body: doc(words(token)) });
+            expect(await addComment(ctx, item.id, { body: token })).toMatchObject({ askedAgent: null, body: doc(words(token)) });
         }
         // The agent's name and nothing else is nothing once it is left out.
         await expect(ask(hands[0]![1], item.id, chip('helper'))).rejects.toMatchObject(refused(400, 'COMMENT_EMPTY'));
@@ -371,7 +368,8 @@ describeFn('an agent asked by a comment', () => {
         await deleteComment(max(), item.id, id);
         const sessions = await sessionsOf(item.id);
         expect(sessions).toHaveLength(1);
-        expect(sessions[0]).toMatchObject({ status: 'PENDING', entries: [{ text: '@helper order oak', commentId: id }] });
+        // The entry says that its comment is gone, so the page leads nobody to it.
+        expect(sessions[0]).toMatchObject({ status: 'PENDING', entries: [{ text: '@helper order oak', commentId: id, commentDeleted: true }] });
     });
 
     it('of two comments at once one follows the other', async () => {
@@ -398,7 +396,7 @@ describeFn('an agent asked by a comment', () => {
         for (let i = 0; i < 6; i++) {
             const uploadIds = i % 2 ? [await sentFile('max', item.id)] : [];
             const body = doc(chip('helper'), words(` word ${i}`));
-            await Promise.all([addComment(max(), item.id, { body, uploadIds }, { asksAgents: true }), reportDelegatedWork(itself, { sessionId: askedAgent!.sessionId, kind: 'QUESTION', text: `Which ${i}?` } as never)]);
+            await Promise.all([addComment(max(), item.id, { body, uploadIds }), reportDelegatedWork(itself, { sessionId: askedAgent!.sessionId, kind: 'QUESTION', text: `Which ${i}?` } as never)]);
         }
         expect((await sessionsOf(item.id))[0]!.entries).toHaveLength(13);
         expect((await commentsOf(item.id)).map((c) => c.attachments.length)).toEqual([1, 0, 1, 0, 1, 0, 0]);

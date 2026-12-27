@@ -94,6 +94,8 @@ export interface ProposalRow {
      * Absent reads as false, for a row built before the field existed.
      */
     runWaits?: boolean;
+    /** Of a proposal made with nobody deciding: the name of the person it was made as, or null once they are gone. */
+    madeForName?: string | null;
     /**
      * The agentic output guard's verdict on this proposal's content.
      *
@@ -213,6 +215,15 @@ function guardRuleText(
  * proposal now. Read from the row's data, so a reload shows what a click did.
  */
 /**
+ * Whether approving would change a record that is there. A module's proposal is
+ * stored as a CREATE whatever it does, because the queue holds no target for it,
+ * so what the module compared says it.
+ */
+function changesARecord(p: Pick<ProposalRow, 'operation' | 'diff'>): boolean {
+    return p.operation === 'UPDATE' || p.diff.status === 'UPDATE' || p.diff.status === 'NO_CHANGES';
+}
+
+/**
  * A proposal that is no longer PENDING (#5764). The queue reads PENDING only,
  * but `?proposal=<id>` reads one proposal by id in any reviewable status, so a
  * reviewer sent to an approval they are auditing gets it as it was decided.
@@ -223,10 +234,12 @@ function isDecided(p: Pick<ProposalRow, 'status'>): boolean {
 }
 
 /** The badge a decided proposal wears, by its stored status. */
-const DECIDED_BADGE: Record<string, { variant: 'success' | 'neutral'; key: string }> = {
+const DECIDED_BADGE: Record<string, { variant: 'success' | 'neutral' | 'info'; key: string }> = {
     ACCEPTED: { variant: 'success', key: 'proposals.decided.ACCEPTED' },
     EDITED: { variant: 'success', key: 'proposals.decided.EDITED' },
     REJECTED: { variant: 'neutral', key: 'proposals.decided.REJECTED' },
+    // Not a verdict, so not a verdict's tone: nobody looked at it before it was made.
+    AUTOMATIC: { variant: 'info', key: 'proposals.decided.AUTOMATIC' },
 };
 
 function decisionBadgeFor(
@@ -733,9 +746,9 @@ export function AgentProposalsClient({
                                         {kindLabel(p)}
                                     </StatusBadge>
                                     <StatusBadge
-                                        variant={p.operation === 'UPDATE' ? 'warning' : 'neutral'}
+                                        variant={changesARecord(p) ? 'warning' : 'neutral'}
                                     >
-                                        {p.operation === 'UPDATE'
+                                        {changesARecord(p)
                                             ? t('proposals.diff.operationUpdate')
                                             : t('proposals.diff.operationCreate')}
                                     </StatusBadge>
@@ -930,7 +943,11 @@ export function AgentProposalsClient({
                                             data-testid={`proposal-decided-action-${p.id}`}
                                             className="text-xs text-content-subtle"
                                         >
-                                            {t('proposals.decided.notice')}
+                                            {p.status !== 'AUTOMATIC'
+                                                ? t('proposals.decided.notice')
+                                                : p.madeForName
+                                                  ? t('proposals.decided.automaticFor', { person: p.madeForName })
+                                                  : t('proposals.decided.automatic')}
                                         </span>
                                     ) : p.windowClosed ? (
                                         <span

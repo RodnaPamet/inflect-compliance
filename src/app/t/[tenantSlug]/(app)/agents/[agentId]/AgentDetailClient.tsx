@@ -105,6 +105,8 @@ export interface AgentDetailPermissions {
      * `assertAgentGovernanceAdmin`, asked by `agentRegisterAffordances`.
      */
     canCloseBreaker: boolean;
+    /** Setting the agent's own monthly token budget: the gates closing a breaker passes. Absent reads as no. */
+    canSetBudget?: boolean;
     /**
      * `admin.agent_kill_switch` behind the edge — the kill-switch list route
      * the breaker tab's history reads. Optional; absent reads as
@@ -548,6 +550,7 @@ export function AgentDetailClient({
                         {...props}
                         onChanged={refresh}
                         canManageRegistry={perms.canManageRegistry}
+                        canSetBudget={perms.canSetBudget}
                     />
                     {/* The register key, which the link route takes for its
                         read and its confirm alike (#3807). */}

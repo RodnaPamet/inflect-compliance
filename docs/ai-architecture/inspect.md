@@ -30,9 +30,9 @@ Purple hexagon: the Phase 0 decision, now taken. Green: on `main`. Blue: a phase
 ```mermaid
 flowchart LR
   P0{{"Phase 0 · ten tasks<br/>one per governed-run invariant<br/>mapped to H2-H4<br/>D-EV-4 decided"}}:::done
-  P1["Phase 1 · harness<br/>solver starts a run, awaits it<br/>scorers read the ledger<br/>mutation check"]:::todo
+  P1["Phase 1 · harness<br/>solver starts a run, awaits it<br/>scorers read the ledger<br/>mutation check"]:::done
   P2["Phase 2 · evidence and gate<br/>Coverage tab cites records<br/>an engine on needs a record"]:::done
-  P3["Phase 3 · choose models<br/>comparison records"]:::todo
+  P3["Phase 3 · choose models<br/>run 2026-12-26;<br/>the owner's choice is open"]:::todo
   GA["garak P1<br/>harness route"]:::ext
   TR["Flue and the Tool Runner<br/>both on, records committed"]:::done
   NR["nemotron-reasoning P3"]:::ext
@@ -500,9 +500,52 @@ repository uses for every clamp and flag).
 ### Phase 3 — Model selection with numbers
 
 Inspect's standard evals (tool use, instruction following, refusal) and the
-ten product tasks run against candidate worker models available by API key
+product tasks run against candidate worker models available by API key
 ([`nemotron-reasoning.md`](./nemotron-reasoning.md) Phase 3), producing a
 comparison record the owner reads before changing the worker model.
+
+**Sub-phases.**
+- [x] 3.1 The plan (`evals/inspect/comparison/plan.json`): the candidates with
+      their list prices, today's model as the baseline, one judge that is no
+      candidate, a cap for each candidate. **It spends nothing while it holds
+      no approved cap**: `plan.mjs` refuses a paid run, and so does every leg.
+- [x] 3.2 The product tasks per candidate: `agent-evals.yml`'s own job, called
+      with a candidate's name, which every engine model variable then takes. A
+      task a candidate fails is a finding there, never a red run, and never an
+      engine's evidence. The weekly run is unchanged.
+- [x] 3.3 The standard evals per candidate, from Inspect's published
+      collection (`inspect-evals`, an image of its own): IFEval, BFCL's
+      single-turn sets and CoCoNot, the same 100 samples of each for every
+      candidate, through the metering proxy, which holds the key and the cap.
+- [x] 3.4 The comparison record and what a person reads
+      (`src/lib/ai/evals/model-comparison.ts`): every figure recomputed from
+      raw outcomes and token counts, like compared with like or refused by
+      name, "better" and "worse" said only where chance does not explain it,
+      and no recommendation.
+- [x] 3.5 A dry run on GitHub (`model-comparison.yml`, the default): the
+      published sets fetched, sampled and scored with a mock model, at no cost.
+      *Done 2026-12-26, run 51953916923: 900 of 900 samples scored.*
+- [x] 3.6 The owner names the candidates and the cap (D-EV-15); one paid run;
+      its record committed under `evals/inspect/comparison/records/`.
+      *Done 2026-12-26, run 51958792727, about USD 10 at list of the USD 22.50
+      allowed. No candidate failed a governed-run task on either engine. Claude
+      Sonnet 5.6 showed no clear difference from today's Sonnet 5.5 on any of
+      the three standard evals (88, 89 and 87 passes against 92, 92 and 90).
+      Claude Haiku 5.5 followed instructions exactly less often (81 against 92,
+      the one clear difference), matched it on tool use (92) and declined what
+      it should (96), at about a seventeenth of the cost. On Flue, Sonnet 5.5
+      and Haiku 5.5 never delegated when the task called for it, in three tries
+      each, so that task is not evidenced for them; Sonnet 5.6 did each time.*
+- [ ] 3.7 The owner reads it and keeps or changes a default, recorded in the
+      master's decision table. Before a default changes, the skills' evaluation
+      sets run on that model too (`skills-evaluate.yml` with `model`): they
+      measure the product's own answers, which neither half here does.
+
+**What it does not measure.** The product tasks are invariants, so they say
+which model breaks a rule, not which writes the better finding. The standard
+evals are 100 public questions each, asked of the model alone; a gap under
+about ten questions is usually noise. The refusal set counts only declining
+what should be declined, so a model that refuses too much would do well on it. Multi-turn tool use is not in them.
 
 ## Evals for this framework
 

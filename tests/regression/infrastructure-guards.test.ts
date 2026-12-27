@@ -4,9 +4,9 @@
  * Validates that all Epic 15 hardening guarantees hold:
  *   1. Production defaults are explicit (no silent fallback)
  *   2. Storage defaults to S3
- *   3. AV scanning defaults to strict
+ *   3. The retired virus-check settings are ignored
  *   4. Job contract types are complete
- *   5. Download gate blocks infected/pending files
+ *   5. Download gate blocks infected files, and nothing else
  *
  * These tests run WITHOUT live infrastructure (no Redis, no S3, no ClamAV).
  * They validate code-level guarantees only.
@@ -24,8 +24,7 @@ import { QUEUE_NAME, JOB_DEFAULTS, SCHEDULED_JOBS } from '../helpers/job-imports
  *
  * Two in-process routes were tried first and neither observes the schema:
  *   • `import { env } from '@/env'` resolves to `tests/mocks/env.ts` via
- *     `moduleNameMapper` — a Proxy with its own hardcoded fallbacks. It
- *     answers `AV_SCAN_MODE` with 'strict' whatever `src/env.ts` says, so a
+ *     `moduleNameMapper` — a Proxy with its own hardcoded fallbacks, so a
  *     test against it passes even if the schema default were deleted.
  *   • `require('../../src/env')` throws "Cannot use import statement outside a
  *     module" — `@t3-oss/env-nextjs` is ESM and untransformed, which is the
@@ -51,7 +50,6 @@ const VALID_ENV: Record<string, string> = {
 
 interface ResolvedEnv {
     STORAGE_PROVIDER?: string;
-    AV_SCAN_MODE?: string;
     UPLOAD_DIR?: string;
 }
 
@@ -174,13 +172,11 @@ describe('Infrastructure Regression Guards', () => {
     // ═══════════════════════════════════════════════════════════════
 
     describe('Production Defaults', () => {
-        // Both of these tests were `expect(true).toBe(true)` with a comment
-        // reading "Schema-level — validated at build time". Nothing about a
-        // Jest assertion is validated at build time, and one of them was cited
-        // in review as the protection for the strict AV default — a default
-        // whose absence makes every PENDING (i.e. never actually scanned) file
-        // downloadable. They now boot the schema and read the value back.
-        const ABSENT = { STORAGE_PROVIDER: undefined, AV_SCAN_MODE: undefined };
+        // This was `expect(true).toBe(true)` with a comment reading
+        // "Schema-level — validated at build time". Nothing about a Jest
+        // assertion is validated at build time: it now boots the schema and
+        // reads the value back.
+        const ABSENT = { STORAGE_PROVIDER: undefined };
         const SENTINEL_UPLOAD_DIR = '/tmp/env-default-probe';
         let resolved: ResolvedEnv;
 
@@ -190,7 +186,7 @@ describe('Infrastructure Regression Guards', () => {
 
         test('the probe reflects the environment it was given (not a constant)', () => {
             // Without this, a harness that silently returned `{}` would make
-            // both assertions below fail loudly rather than pass vacuously —
+            // the assertion below fail loudly rather than pass vacuously —
             // and if the defaults ever changed to match a stale hardcoding,
             // this is what says the reading is live.
             expect(resolved.UPLOAD_DIR).toBe(SENTINEL_UPLOAD_DIR);
@@ -200,17 +196,19 @@ describe('Infrastructure Regression Guards', () => {
             expect(resolved.STORAGE_PROVIDER).toBe('s3');
         });
 
-        test('AV_SCAN_MODE resolves to strict when the variable is absent', () => {
-            expect(resolved.AV_SCAN_MODE).toBe('strict');
-        });
-
         test('an explicit value still wins over the default', () => {
-            const explicit = resolveEnvSchema({
-                STORAGE_PROVIDER: 'local',
-                AV_SCAN_MODE: 'permissive',
-            });
+            const explicit = resolveEnvSchema({ STORAGE_PROVIDER: 'local' });
             expect(explicit.STORAGE_PROVIDER).toBe('local');
-            expect(explicit.AV_SCAN_MODE).toBe('permissive');
+        }, 120_000);
+
+        test('a deployment that still sets the retired virus-check variables starts', () => {
+            // Whatever they say: the schema no longer reads them.
+            const started = resolveEnvSchema({
+                STORAGE_PROVIDER: 'local',
+                AV_SCAN_MODE: 'retired',
+                AV_WEBHOOK_SECRET: 'left-over', // pragma: allowlist secret — test fixture
+            });
+            expect(started.STORAGE_PROVIDER).toBe('local');
         }, 120_000);
     });
 
@@ -284,44 +282,14 @@ describe('Infrastructure Regression Guards', () => {
     });
 
     // ═══════════════════════════════════════════════════════════════
-    // 3. AV Download Gate
+    // 3. Infected-file download gate
     // ═══════════════════════════════════════════════════════════════
 
-    describe('AV Download Gate', () => {
-        // This was `expect(true).toBe(true)` under a comment that both
-        // described the invariant WRONGLY ("returns false for INFECTED in ALL
-        // modes except disabled" — disabled is precisely the mode where that
-        // must still hold) and deferred enforcement to another file. It now
-        // calls the predicate.
-        const MODES = ['strict', 'permissive', 'disabled', undefined] as const;
-
-        test.each(MODES)('INFECTED is refused with AV_SCAN_MODE=%s', (mode) => {
-            const previous = process.env.AV_SCAN_MODE;
-            try {
-                if (mode === undefined) delete process.env.AV_SCAN_MODE;
-                else process.env.AV_SCAN_MODE = mode;
-                expect(isDownloadAllowed('INFECTED')).toBe(false);
-            } finally {
-                if (previous === undefined) delete process.env.AV_SCAN_MODE;
-                else process.env.AV_SCAN_MODE = previous;
-            }
-        });
-
-        test('strict mode refuses an unscanned (PENDING / absent) file', () => {
-            // The other half of "defaults to strict": the default only buys
-            // anything if strict actually blocks the never-scanned state, which
-            // is where every FileRecord sits until a scanner writes a verdict.
-            const previous = process.env.AV_SCAN_MODE;
-            process.env.AV_SCAN_MODE = 'strict';
-            try {
-                expect(isDownloadAllowed('PENDING')).toBe(false);
-                expect(isDownloadAllowed(undefined)).toBe(false);
-                expect(isDownloadAllowed(null)).toBe(false);
-                expect(isDownloadAllowed('CLEAN')).toBe(true);
-            } finally {
-                if (previous === undefined) delete process.env.AV_SCAN_MODE;
-                else process.env.AV_SCAN_MODE = previous;
-            }
+    describe('Infected-file download gate', () => {
+        test('only an INFECTED file is refused', () => {
+            expect(isDownloadAllowed('INFECTED')).toBe(false);
+            expect(isDownloadAllowed('PENDING')).toBe(true);
+            expect(isDownloadAllowed('CLEAN')).toBe(true);
         });
     });
 

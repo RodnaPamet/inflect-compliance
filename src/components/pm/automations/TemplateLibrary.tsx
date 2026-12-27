@@ -17,9 +17,9 @@ import { Heading } from '@inflect/ui/components/ui/typography';
 
 import { closing } from './builder/closing';
 
-export function TemplateLibrary({ channels, onClose, onChoose }: { /** The viewer may point a rule at a Slack channel; without it, no template that asks for one is offered. */ channels: boolean; onClose: () => void; onChoose: (draft: RuleDraft) => void }) {
+export function TemplateLibrary({ channels, agents, onClose, onChoose }: { /** The viewer may point a rule at a Slack channel; without it, no template that asks for one is offered. */ channels: boolean; /** The same for handing work to an agent. */ agents: boolean; onClose: () => void; onChoose: (draft: RuleDraft) => void }) {
     const t = useTranslations('modules.pm.automations.templates');
-    const offered = AUTOMATION_TEMPLATES.filter((template) => channels || !template.asksChannel);
+    const offered = AUTOMATION_TEMPLATES.filter((template) => (channels || !template.asksChannel) && (agents || !template.asksAgent));
     const categories = AUTOMATION_TEMPLATE_CATEGORIES.filter((category) => offered.some((template) => template.category === category));
     return (
         <Modal showModal setShowModal={closing(onClose)} title={t('title')} size="lg">

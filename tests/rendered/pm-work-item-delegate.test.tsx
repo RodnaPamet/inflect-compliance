@@ -53,7 +53,7 @@ const entry = (seq: number, kind: DelegateEntryDto['kind'], text: string, over: 
     kind,
     text,
     authorUserId: kind === 'PROMPT' ? 'u-bob' : null,
-    proposalId: null, commentId: null,
+    proposalId: null, commentId: null, commentDeleted: false,
     createdAt: new Date('2026-12-03T09:00:00.000Z'),
     ...over,
 });
@@ -73,6 +73,7 @@ const session = (over: Partial<DelegateSessionDto> = {}): DelegateSessionDto => 
     earlierEntries: 0,
     runsHere: false,
     run: null,
+    tokensUsed: null,
     startRefusal: null,
     ...over,
 });
@@ -82,7 +83,8 @@ const ended = (over: Partial<DelegateSessionDto> = {}) => session({ status: 'COM
 const answerOf = (sessions: DelegateSessionDto[], over: Partial<WorkItemDelegateDto> = {}): WorkItemDelegateDto => ({
     delegate: { id: 'ag-1', name: 'Helper', ready: true },
     sessions,
-    affordances: { delegate: true, steer: true },
+    proposals: [],
+    affordances: { delegate: true, steer: true, decide: true },
     ...over,
 });
 const NOBODY = answerOf([], { delegate: null });
@@ -212,7 +214,7 @@ describe('the agent among the properties', () => {
     });
 
     it('is only read by somebody who may not hand work over, and on a closed item', async () => {
-        const { calls } = routes(answerOf([session()], { affordances: { delegate: false, steer: true } }));
+        const { calls } = routes(answerOf([session()], { affordances: { delegate: false, steer: true, decide: true } }));
         const { unmount } = render(<DelegateProperty item={item()} />);
         expect(await screen.findByText('Helper')).toBeInTheDocument();
         expect(screen.getByText('Working')).toBeInTheDocument();
@@ -333,7 +335,7 @@ describe('the agent session', () => {
     });
 
     it('lets the assignee answer, stop and take the agent off, and a reader only read', async () => {
-        const { writes } = routes(answerOf([session()], { affordances: { delegate: false, steer: true } }), { [`DELETE ${BASE}`]: { body: answerOf([ended()], { delegate: null, affordances: { delegate: false, steer: true } }) } });
+        const { writes } = routes(answerOf([session()], { affordances: { delegate: false, steer: true, decide: true } }), { [`DELETE ${BASE}`]: { body: answerOf([ended()], { delegate: null, affordances: { delegate: false, steer: true, decide: true } }) } });
         const { unmount } = render(<DelegatePanel item={item()} />);
         expect(await screen.findByRole('button', { name: 'Stop the agent' })).toBeInTheDocument();
         expect(screen.getByLabelText('Message to the agent')).toBeInTheDocument();
@@ -342,7 +344,7 @@ describe('the agent session', () => {
         expect(writes()).toEqual([{ method: 'DELETE', path: BASE, body: undefined, ifMatch: '"7"' }]);
         unmount();
 
-        routes(answerOf([asks], { affordances: { delegate: false, steer: false } }));
+        routes(answerOf([asks], { affordances: { delegate: false, steer: false, decide: false } }));
         render(<DelegatePanel item={item()} />);
         expect(await screen.findByRole('list', { name: 'What Helper and people wrote' })).toBeInTheDocument();
         expect(screen.queryByRole('button')).toBeNull();
@@ -429,7 +431,9 @@ describe('the agent session', () => {
             NOT_ALLOWED: /has left the workspace or may not start agent runs/,
             NOT_RUNNABLE: /has no approved version that a work item may start/,
             TEXT_REFUSED: /safety check held back what was written to it/,
-            BUDGET: /agent budget for this month is used up/,
+            BUDGET: /workspace's agent budget for this month is used up/,
+            AGENT_BUDGET: /The agent's own token budget for this month has no room for another run/,
+            GROUP_BUDGET: /The project's token budget for agents has no room for another run this month/,
             BUSY: /As many agents were working as this workspace allows/,
             OTHER: /tell an administrator if it keeps happening/,
         };
@@ -438,6 +442,28 @@ describe('the agent session', () => {
             const line = screen.getByText(/^Ended on .*: the agent could not start\. /);
             expect(line).toHaveTextContent(REASONS[refusal]);
             expect(screen.getByRole('button', { name: 'Hand over again' })).toBeInTheDocument();
+        });
+
+        it.each([
+            ['en', 'AGENT_BUDGET', "The agent's own token budget for this month has no room for another run: it is used up, or held by runs that are still open."],
+            ['en', 'GROUP_BUDGET', "The project's token budget for agents has no room for another run this month: it is used up, or held by runs that are still open."],
+            ['bg', 'AGENT_BUDGET', 'В собствения бюджет на агента за този месец няма място за още едно изпълнение: токените са изразходвани или са запазени за изпълнения, които не са приключили.'],
+            ['bg', 'GROUP_BUDGET', 'В бюджета за агенти на проекта за този месец няма място за още едно изпълнение: токените са изразходвани или са запазени за изпълнения, които не са приключили.'],
+        ] as const)('says which budget stopped it, and what its runs used, in %s: %s (6.3f)', async (locale, refusal, words) => {
+            mockLocale = locale;
+            routes(answerOf([ended({ runsHere: true, status: 'ERROR', endReason: 'NOT_STARTED', startRefusal: refusal, tokensUsed: 84_210 })]));
+            const { container } = render(<DelegatePanel item={item()} />);
+            expect(await screen.findByText((text) => text.endsWith(words))).toBeInTheDocument();
+            expect(screen.getByText(locale === 'en' ? /^Used so far: 84,?210 tokens\.$/ : /^Използвани досега: 84\s?210 токена\.$/)).toBeInTheDocument();
+            expect(await axe(container)).toHaveNoViolations();
+        });
+
+        it('says nothing of tokens it does not know, and nothing where none were used', async () => {
+            await shown(here({ tokensUsed: null }));
+            expect(screen.queryByText(/Used so far/)).toBeNull();
+            document.body.innerHTML = '';
+            await shown(here({ tokensUsed: 0 }));
+            expect(screen.queryByText(/Used so far/)).toBeNull();
         });
 
         it.each([

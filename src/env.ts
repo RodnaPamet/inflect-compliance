@@ -262,9 +262,7 @@ export const env = createEnv({
         S3_ACCESS_KEY_ID: z.string().optional(),
         S3_SECRET_ACCESS_KEY: z.string().optional(),
 
-        // AV Scanning
-        AV_WEBHOOK_SECRET: z.string().optional(),          // HMAC secret for webhook auth
-        AV_SCAN_MODE: z.enum(["strict", "permissive", "disabled"]).default("strict"),
+        // The PM module's malware scanner; nothing else scans a file.
         CLAMAV_HOST: z.string().optional(),                  // ClamAV daemon host (e.g. clamav:3310)
 
         // Agent-action receipts (pipelock mediator). The mediator's Ed25519
@@ -528,6 +526,13 @@ export const env = createEnv({
         // operator can disable one feature without touching the others.
         AI_RISK_SUGGESTIONS_ENABLED: z.string().default('true'),
         AI_ASSISTANT_ENABLED: z.string().default('true'),
+        // Who has the assistant through a module (Islestone module 6.4d). '1'
+        // opens it in a workspace that holds the PM module and not the
+        // compliance product, and to everyone whose role in the module may
+        // write; anything else, and it is for whom it was: Editors and above
+        // of a workspace that has the compliance product. More people share
+        // the same AI_RISK_DAILY_QUOTA.
+        AI_ASSISTANT_MODULE_ACCESS: z.enum(['0', '1']).optional(),
         AI_QUESTIONNAIRE_ENABLED: z.string().default('true'),
 
         // ─── Sandbox runtime (#3995) ───────────────────────────────────────
@@ -1113,6 +1118,13 @@ export const env = createEnv({
         PM_IMPORT_JIRA: z.enum(['0', '1']).optional(),
         // Linear beside them (Islestone module A40a), on the same terms.
         PM_IMPORT_LINEAR: z.enum(['0', '1']).optional(),
+        // The PM module's texts in the knowledge store (Islestone module 6.5b1):
+        // '1' lets the index run read work items, pages and comments of a
+        // workspace that holds the module; anything else, and nothing of the
+        // module's is read for the index or embedded. It needs the store and
+        // the embedding service beside it (VECTOR_STORE_BACKEND,
+        // AI_EMBED_LOCAL_*): without them a run names what is missing.
+        PM_KNOWLEDGE: z.enum(['0', '1']).optional(),
         // The deployment's ceilings: a workspace may lower its own limits,
         // never raise them past these. Unset: 100 MB a file (clamd's own
         // stream limit, so never set it higher than that) and 10 GB a workspace.
@@ -1214,8 +1226,6 @@ export const env = createEnv({
         S3_ACCESS_KEY_ID: process.env.S3_ACCESS_KEY_ID,
         S3_SECRET_ACCESS_KEY: process.env.S3_SECRET_ACCESS_KEY,
 
-        AV_WEBHOOK_SECRET: process.env.AV_WEBHOOK_SECRET,
-        AV_SCAN_MODE: process.env.AV_SCAN_MODE,
         CLAMAV_HOST: process.env.CLAMAV_HOST,
 
         LOOKUP_HASH_KEY: process.env.LOOKUP_HASH_KEY,
@@ -1271,6 +1281,7 @@ export const env = createEnv({
         AI_RISK_PLAN_REQUIRED: process.env.AI_RISK_PLAN_REQUIRED,
         AI_RISK_SUGGESTIONS_ENABLED: process.env.AI_RISK_SUGGESTIONS_ENABLED,
         AI_ASSISTANT_ENABLED: process.env.AI_ASSISTANT_ENABLED,
+        AI_ASSISTANT_MODULE_ACCESS: process.env.AI_ASSISTANT_MODULE_ACCESS,
         A2A_HOST_CONSUMERS: process.env.A2A_HOST_CONSUMERS,
         A2A_HOST_CONSUMER_TOKEN_SECRET: process.env.A2A_HOST_CONSUMER_TOKEN_SECRET,
         A2A_GRPC_PORT: process.env.A2A_GRPC_PORT,
@@ -1346,6 +1357,7 @@ export const env = createEnv({
         PM_IMPORTS: process.env.PM_IMPORTS,
         PM_IMPORT_JIRA: process.env.PM_IMPORT_JIRA,
         PM_IMPORT_LINEAR: process.env.PM_IMPORT_LINEAR,
+        PM_KNOWLEDGE: process.env.PM_KNOWLEDGE,
         PM_FILE_MAX_BYTES: process.env.PM_FILE_MAX_BYTES,
         PM_FILE_WORKSPACE_MAX_BYTES: process.env.PM_FILE_WORKSPACE_MAX_BYTES,
         NVD_API_KEY: process.env.NVD_API_KEY,

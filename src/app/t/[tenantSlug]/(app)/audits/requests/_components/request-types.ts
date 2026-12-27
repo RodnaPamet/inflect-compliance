@@ -68,11 +68,13 @@ export interface EvidenceRequestRow {
         url: string | null;
         fileName: string | null;
         sizeBytes: number | null;
-        /** FILE only: whether its virus check lets it be opened (Infleqt Audit 3H). */
+        /** FILE only: whether it may be opened (Infleqt Audit 3H). */
         safety?: FileSafetyState | null;
         addedBy: PersonRef;
         createdAt: string;
         promotedEvidenceId: string | null;
+        /** FILE only: when it was deleted under the period the firm keeps client files for. */
+        fileDeletedAt?: string | null;
     }>;
     /** Files the firm attached for the client to download (Infleqt Audit 4Uf). */
     templates?: RequestTemplate[];

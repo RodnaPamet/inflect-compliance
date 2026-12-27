@@ -16,18 +16,27 @@
  * is introduced: configure the new model and run it per tenant; the old
  * model's rows are left as they are.
  *
+ * Without `--module` it rebuilds the vectors of no module's sources and leaves
+ * a module's alone; `--module=pm` (or crm, erp) rebuilds that module's alone.
+ * A workspace that uses both needs both runs.
+ *
  * ## Usage
- *   npx tsx scripts/knowledge-reindex.ts --tenant=<slug-or-id>
+ *   npx tsx scripts/knowledge-reindex.ts --tenant=<slug-or-id> [--module=<crm|erp|pm>]
  */
 import { prisma } from '@/lib/prisma';
+import { GRANTED_MODULE_ROOTS, type GrantedModuleRoot } from '@/lib/modules/gate';
 import { reindexTenantKnowledge, type KnowledgeReindexResult } from '@/app-layer/services/knowledge-reindex';
 
 export async function run(argv: readonly string[]): Promise<number> {
     const tenantArg = argv.find((a) => a.startsWith('--tenant='))?.slice('--tenant='.length);
-    if (!tenantArg) {
-        console.error('usage: knowledge-reindex --tenant=<slug-or-id>');
+    const moduleArg = argv.find((a) => a.startsWith('--module='))?.slice('--module='.length);
+    // A misspelt module must not fall back to the rebuild of no module's rows.
+    const unknownModule = moduleArg !== undefined && !Object.hasOwn(GRANTED_MODULE_ROOTS, moduleArg);
+    if (!tenantArg || unknownModule) {
+        console.error(`usage: knowledge-reindex --tenant=<slug-or-id> [--module=<${Object.keys(GRANTED_MODULE_ROOTS).join('|')}>]`);
         return 2;
     }
+    const ofModule = moduleArg === undefined ? null : GRANTED_MODULE_ROOTS[moduleArg as GrantedModuleRoot];
     const tenant = await prisma.tenant.findFirst({
         where: { OR: [{ id: tenantArg }, { slug: tenantArg }], deletedAt: null },
         select: { id: true, slug: true },
@@ -36,9 +45,9 @@ export async function run(argv: readonly string[]): Promise<number> {
         console.error(`[knowledge-reindex] REFUSED TENANT_NOT_FOUND: no live tenant ${tenantArg}`);
         return 1;
     }
-    const result: KnowledgeReindexResult = await reindexTenantKnowledge({ tenantId: tenant.id });
+    const result: KnowledgeReindexResult = await reindexTenantKnowledge({ tenantId: tenant.id, module: ofModule });
     // Counts and reasons only: never chunk text, never a vector.
-    console.info(JSON.stringify({ tenant: tenant.slug, ...result }));
+    console.info(JSON.stringify({ tenant: tenant.slug, module: ofModule, ...result }));
     return result.outcome === 'REBUILT' ? 0 : 1;
 }
 

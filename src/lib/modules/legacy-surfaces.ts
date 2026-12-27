@@ -69,8 +69,9 @@ export const LEGACY_TASK_SOURCE_PAGE: Readonly<Record<string, string>> = {
 };
 
 /**
- * The AI features that work on GRC, to the page each is used from: the
- * assistant answers about the GRC registers, and is not mounted without them.
+ * The AI features that work on GRC, to the page each is used from. The
+ * assistant works on a held module too, so its settings row stands also where
+ * the server says a module brings it (`assistantReach`, Islestone module 6.4d).
  */
 export const LEGACY_AI_FEATURE_PAGE: Readonly<Record<string, string>> = {
     assistant: '/dashboard',

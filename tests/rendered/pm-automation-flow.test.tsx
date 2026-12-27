@@ -306,6 +306,22 @@ describe('an arrow somebody draws', () => {
         await waitFor(() => expect(container.querySelector('.pm-flow-edge--pending')).toBeNull());
     });
 
+    it.each([
+        ['en', 'Rules as a flow', 'Then the watchers is now the Next rule of To Helper. The agent of To Helper now works with your rights.'],
+        ['bg', 'Правилата като поток', '„Then the watchers“ вече е следващото правило на „To Helper“. Агентът на „To Helper“ вече работи с вашите права.'],
+    ] as const)('says that it lends the agent of its rule the rights of whoever drew it, in %s (6.3d)', async (locale, name, said) => {
+        mockLocale = locale;
+        const hands = rule('rule-d', 'To Helper', { triggerEvent: 'WORK_ITEM_CREATED', actionType: 'HAND_TO_AGENT', actionConfig: { agentId: 'ag-1', text: 'Look' }, asksAsUserId: 'u-bob', agent: { id: 'ag-1', name: 'Helper', ready: true } });
+        const { sent } = server({ 'GET /pm/automation-rules': { rules: [SECOND, hands], truncated: false }, 'PATCH /pm/automation-rules/rule-d': { ...hands, nextRuleId: 'rule-b', asksAsUserId: 'u-ada' } });
+        show(<RulesView affordances={{ ...MANAGE, heldKeys: [...MANAGE.heldKeys, 'pm_work_items.delegate'] }} configured />);
+        const flow = await region(name);
+        await waitFor(() => expect(cards(flow)).toHaveLength(2));
+        expect(card(flow, 'rule-d')).toHaveTextContent('Helper');
+        await drop('rule-d', 'next', 'rule-b');
+        expect(await screen.findByText(said)).toBeInTheDocument();
+        expect(sent('PATCH').map((c) => c.body)).toEqual([{ nextRuleId: 'rule-b' }]);
+    });
+
     it('is refused in the browser where the save would refuse it, and nothing is sent', async () => {
         const { sent } = server();
         const { container, flow } = await drawn({ ...MANAGE, heldKeys: MANAGE.heldKeys.filter((k) => k !== 'pm_work_items.comment') });
