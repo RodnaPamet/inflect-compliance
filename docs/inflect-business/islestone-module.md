@@ -3575,8 +3575,8 @@ decisions 381, 384 and 522; A30 is complete):
   for every reader (`src/lib/pm/canvas/export.ts`): drawn in the browser by
   tldraw, on the process canvas's own background colours. A card in the picture is
   the item as that reader may see it. The file is named after the canvas.
-- **Recorded, which Islestone's is not**: `POST /pm/pages/:pageId/canvas/export`
-  (`pm_pages.view`) writes `PAGE_EXPORTED` with the format and "selection" or
+- **Recorded, which Islestone's is not**: `GET /pm/pages/:pageId/canvas/export`
+  (`pm_pages.view`; a POST until 2026-12-27, which a module that may only be read refuses) writes `PAGE_EXPORTED` with the format and "selection" or
   "canvas", never the title or a word of the drawing, before the file is made; no
   record, no file. tldraw's own ways out (its SVG and PNG exports, copy as an
   image, print) are removed from its menus and shortcuts. Copying shapes stays:
@@ -7576,8 +7576,8 @@ As built (8.1a, the offer "PM" can be read and nothing is sold), 2026-12-26:
    owner's word that there is none at first: it binds nobody until their subscription names a number of seats, and it is
    not for the first release that has 8.1c in it, whose older containers could not read the new refusal. Three things it would have owed are built (8.1b): an owner's trial is
    refused where the organization holds the module without a plan, the files can be taken away with the records, and the
-   module was walked through while it may only be read. One thing that walk found is the owner's to decide: in a
-   workspace that may only read, nobody can read hours, their own neither, because the key that reads them also writes.
+   module was walked through while it may only be read. One thing that walk found was the owner's to decide:
+   nobody could open their own week of hours then, because the key that reads it also writes. It opens since 2026-12-27.
 5. **The operator gives each organization its subscription**, in any order and at any time after that, by the route in
    step 3: `{"provider": "OPERATOR", "eventId": "<its own>", "offer": "PM", "kind": "ACTIVATED", "seats": null}`. It costs
    nothing and counts no seats. A number of seats closes the module at once to everybody without one, so people get
@@ -8152,7 +8152,7 @@ above, says what is left.
 
 | Way in | What happens | Test |
 | --- | --- | --- |
-| Pages and API: a person, a guest, an API key | Every write is refused by one sentence, "This module is read-only for this workspace." Every read answers as before, except the 36 of 195 whose key is one that writes: they close with it (settings of mail, chat, webhooks and imports, what was deleted, and the pages of hours, a person's own too) | the walk |
+| Pages and API: a person, a guest, an API key | Every write is refused by one sentence, "This module is read-only for this workspace." Every read answers as before, except the 34 whose key is one that writes: they close with it (settings of mail, chat, webhooks and imports, what was deleted, the approvers' page of timesheets). One's own week of hours was among them until 2026-12-27; whoever sees time reads theirs now | the walk |
 | A public form, and its link "Confirm my address" | Not there, as for an address nobody made. Nothing is stored; the visitor's page keeps what they typed. The link opens again when the plan is paid, inside its 7 days | the walk |
 | An email to a project's address | **Mended.** It was thrown away. Its receipt is recorded, and it is read the night after the plan is paid. The sender hears nothing until then, and the usual answer afterwards | `pm-intake-email` |
 | A comment by email | **Mended**, the same. It is posted within a quarter of an hour once the plan is paid | `pm-comment-email` |
