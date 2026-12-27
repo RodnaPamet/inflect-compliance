@@ -760,6 +760,13 @@ upload limit; everything else streams (`servedFileResponse`). The S3 client
 sends `Content-MD5` and no SDK checksum (`WHEN_REQUIRED`): the SDK's default
 signs an empty body's checksum into presigned uploads.
 
+**A stored file's size is `Float`** (`FileRecord.sizeBytes`,
+`Evidence.fileSize`), never `Int` (it stops at 2 GiB) or `BigInt`
+(`JSON.stringify` throws in the audit writer); a CHECK keeps it whole and not
+negative. Show one with `formatBytes(bytes, locale)`. In a migration use
+`SET lock_timeout` … `RESET`: `prisma migrate deploy` runs each statement in
+its own transaction, so `SET LOCAL` has no effect.
+
 **Uploads are not checked for viruses** (owner decision 188, 2026-12-26). A
 file is blocked only when its stored `scanStatus` is `INFECTED`
 (`isDownloadAllowed`); a new file stays `PENDING`, which means nobody checked

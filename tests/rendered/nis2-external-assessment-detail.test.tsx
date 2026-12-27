@@ -117,6 +117,17 @@ describe('ExternalAssessmentDetailClient', () => {
         expect(screen.getByTestId('nis2-external-reading')).toBeInTheDocument();
     });
 
+    it.each([['en', '2.8 GB'], ['bg', '2,8 GB']])('in %s a file of 3,000,000,000 bytes reads %s', (locale, said) => {
+        const spy = jest.spyOn(jest.requireMock('next-intl') as { useLocale: () => string }, 'useLocale').mockReturnValue(locale);
+        swr.mockReturnValue({
+            data: { ...detail, files: [{ ...fileRow('ready', 'READY'), sizeBytes: 3_000_000_000 }] },
+            error: undefined, isLoading: false, mutate: jest.fn(),
+        });
+        render(<ExternalAssessmentDetailClient tenantSlug="acme" assessmentId="a1" canRun />);
+        expect(screen.getByTestId('nis2-external-files-table')).toHaveTextContent(said);
+        spy.mockRestore();
+    });
+
     it('offers "Read again" only for a failed or unreadable read', () => {
         render(<ExternalAssessmentDetailClient tenantSlug="acme" assessmentId="a1" canRun />);
         expect(screen.getByTestId('nis2-external-reread-failed')).toBeInTheDocument();

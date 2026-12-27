@@ -481,8 +481,8 @@ describeFn('getEvidenceMetrics (integration)', () => {
         expect(metrics.linkedFileEvidence).toBeGreaterThanOrEqual(1);
         expect(metrics.linkedRate).toBeGreaterThan(0);
         expect(metrics.linkedRate).toBeLessThanOrEqual(100);
-        // 2048 bytes < 1 MiB → KB formatting branch.
-        expect(metrics.totalBytesFormatted).toMatch(/KB$/);
+        // A few short text files: under 1 KB, said in bytes.
+        expect(metrics.totalBytesFormatted).toBe(`${metrics.totalBytesStored} B`);
         expect(Array.isArray(metrics.topControlsByEvidence)).toBe(true);
         const top = metrics.topControlsByEvidence.find(t => t.controlId === CONTROL_ID);
         expect(top).toBeDefined();

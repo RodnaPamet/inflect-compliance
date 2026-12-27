@@ -60,6 +60,9 @@ export interface RequestExportFile {
     documentCount: number;
 }
 
+/** Room for the 16 digits a stored size may have: a number that does not fit shows as ####. */
+const SIZE_WIDTH = 18;
+
 const day = (iso: string | null | undefined): string => (iso ? iso.slice(0, 10) : '');
 const names = (people: ReadonlyArray<{ name: string | null }>): string =>
     people
@@ -234,7 +237,7 @@ export async function exportEvidenceRequestsWorkbook(
         { column: { header: c.kind, width: 18 }, cell: (d) => d.kind },
         { column: { header: c.name, width: 36, wrap: true }, cell: (d) => d.name },
         { column: { header: c.webAddress, width: 36, wrap: true }, cell: (d) => d.url ?? '' },
-        { column: { header: c.sizeBytes, width: 14 }, cell: (d) => d.sizeBytes },
+        { column: { header: c.sizeBytes, width: SIZE_WIDTH }, cell: (d) => d.sizeBytes },
         { column: { header: c.addedBy, width: 22 }, cell: (d) => d.addedBy ?? '' },
         { column: { header: c.addedAt, width: 12 }, cell: (d) => day(d.addedAt) },
         { column: { header: c.itemDescription, width: 48, wrap: true }, cell: (d) => d.description ?? '' },
@@ -361,7 +364,7 @@ export async function exportClientEvidenceRequestsWorkbook(
         { column: { header: c.kind, width: 18 }, cell: (d) => d.kind },
         { column: { header: c.name, width: 36, wrap: true }, cell: (d) => d.name },
         { column: { header: c.webAddress, width: 36, wrap: true }, cell: (d) => d.url ?? '' },
-        { column: { header: c.sizeBytes, width: 14 }, cell: (d) => d.sizeBytes },
+        { column: { header: c.sizeBytes, width: SIZE_WIDTH }, cell: (d) => d.sizeBytes },
         { column: { header: c.addedBy, width: 22 }, cell: (d) => d.addedBy ?? '' },
         { column: { header: c.addedAt, width: 12 }, cell: (d) => day(d.addedAt) },
         { column: { header: c.itemDescription, width: 48, wrap: true }, cell: (d) => d.description ?? '' },
