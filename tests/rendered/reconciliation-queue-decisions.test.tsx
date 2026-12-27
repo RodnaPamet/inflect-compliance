@@ -97,6 +97,7 @@ jest.mock('@/components/layout/PageBreadcrumbs', () => ({
     ),
 }));
 
+import { __closeUndoWindowsForTest, __pendingUndoToastCountForTest } from '@/components/ui/hooks/use-toast-with-undo';
 import { ReconciliationQueueClient as ReconciliationQueuePage } from '@/app/t/[tenantSlug]/(app)/admin/integrations/[connectionId]/reconciliation/ReconciliationQueueClient';
 
 const en = require('../../messages/en.json');
@@ -312,6 +313,33 @@ it('a row Confirm waits for the undo window before it is sent', async () => {
 
     await waitFor(() => expect(decideCalls()).toHaveLength(1), { timeout: 10_000 });
     expect((decideCalls()[0].body as { action: unknown }).action).toEqual({ kind: 'CONFIRM', employeeId: 'emp-ana' });
+});
+
+it('a Confirm that still waits is not sent after another decision on the row', async () => {
+    render(<ReconciliationQueuePage />);
+    await screen.findByText('jdoe');
+    await act(async () => {
+        fireEvent.click(within(rowOf('jdoe')).getByRole('button', { name: L.actConfirm }));
+    });
+    await act(async () => {
+        fireEvent.click(within(rowOf('jdoe')).getByRole('button', { name: L.actDefer }));
+    });
+    await waitFor(() => expect(decideCalls()).toHaveLength(1));
+    expect(__pendingUndoToastCountForTest()).toBe(0);
+    await act(async () => __closeUndoWindowsForTest());
+    expect(decideCalls().map((c) => (c.body as { action: unknown }).action)).toEqual([{ kind: 'DEFER' }]);
+});
+
+it('Confirm pressed twice is sent once', async () => {
+    render(<ReconciliationQueuePage />);
+    await screen.findByText('jdoe');
+    for (let i = 0; i < 2; i++) {
+        await act(async () => {
+            fireEvent.click(within(rowOf('jdoe')).getByRole('button', { name: L.actConfirm }));
+        });
+    }
+    await act(async () => __closeUndoWindowsForTest());
+    await waitFor(() => expect(decideCalls()).toHaveLength(1));
 });
 
 it('offers no decision to a viewer the decide routes refuse', async () => {
