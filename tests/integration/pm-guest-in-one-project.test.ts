@@ -48,7 +48,7 @@ import { getProjectAccess, makeProjectPrivate, previewProjectAccess } from '@/ap
 import { cleanUpAfterLostSight, SETTLED_AFTER_MS } from '@/app-layer/usecases/pm/project-outsiders';
 import { draftStatusReport, fileStatusReport, saveStatusReportTexts } from '@/app-layer/usecases/pm/status-report';
 import { createStatusReportDefinition } from '@/app-layer/usecases/pm/status-report-definition';
-import { updateTeam } from '@/app-layer/usecases/pm/team';
+import { createTeam, updateTeam } from '@/app-layer/usecases/pm/team';
 import { assignWorkItem, createWorkItem, getWorkItem } from '@/app-layer/usecases/pm/work-item';
 import { addComment, addWorkItemLink } from '@/app-layer/usecases/pm/work-item-collab';
 import { addWorkItemRelation } from '@/app-layer/usecases/pm/work-item-relations';
@@ -464,6 +464,32 @@ describeFn('a guest in one project', () => {
         const nowhere = await call('contributes', 'PUT', 'work-items/[workItemId]/milestone', { workItemId: o.item }, { body: { milestoneId: 'nowhere' } });
         const said = (r: { status: number; text: string }) => ({ status: r.status, named: r.text.includes('tower opens') });
         expect(asked.map(said)).toEqual([said(nowhere), said(nowhere)]);
+    });
+
+    it('another team’s status, label and cycle are as if they were not there: whoever is of the workspace is told whose they are', async () => {
+        const team = await createTeam(owner, { name: 'The vault team' });
+        const state = await prisma.workflowState.create({ data: { tenantId: w.tenantId, teamId: team.id, name: 'Vault sealed', category: 'STARTED', sortKey: 'zz' } });
+        const label = await createLabel(owner, { name: 'Vault works', teamId: team.id });
+        const cycle = await createCycle(owner, { teamId: team.id, name: 'Vault sprint', startsOn: '2031-05-05', endsOn: '2031-05-16' });
+        const o = await on('bridge', 'contributes');
+        const make = (body: Record<string, unknown>) => ['POST', 'work-items', {}, { projectId: project.bridge, typeId, title: 'Set the bearings', ...body }] as const;
+        const move = (stateId: string) => ['POST', 'work-items/[workItemId]/state', { workItemId: o.item }, { stateId }] as const;
+        const asked = [
+            { of: move(state.id), nowhere: move('nowhere') },
+            { of: make({ stateId: state.id }), nowhere: make({ stateId: 'nowhere' }) },
+            { of: make({ labelIds: [label.id] }), nowhere: make({ labelIds: ['nowhere'] }) },
+            { of: make({ cycleId: cycle.id }), nowhere: make({ cycleId: 'nowhere' }) },
+        ];
+        // What an answer says, but for the number of the request.
+        const said = async (who: string, [method, route, params, body]: ReturnType<typeof make> | ReturnType<typeof move>) => {
+            const { status, json } = await call(who, method, route, params, { body });
+            const { error } = json<{ error: { requestId?: string } }>();
+            return { status, error: { ...error, requestId: undefined } };
+        };
+        for (const { of, nowhere } of asked) {
+            expect(await said('contributes', of)).toEqual(await said('contributes', nowhere));
+            expect(JSON.stringify(await said('owner', of))).toContain('Vault');
+        }
     });
 
     it('a write that lost to another says of the item what reading it says', async () => {
