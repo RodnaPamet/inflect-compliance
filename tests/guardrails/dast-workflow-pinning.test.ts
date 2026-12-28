@@ -360,3 +360,26 @@ describe('DAST workflow scope', () => {
         expect(attackers(`${app}/_next/static/chunks/app/layout-1a2b.js`)).toEqual({ 'admin@acme.com': 0, 'pm-owner@acme.com': 0 });
     });
 });
+
+describe('.zap/rules.tsv allowlist', () => {
+    it('every entry is the ZAP-required 3 columns with a written reason', () => {
+        expect(fs.existsSync(abs(RULES_TSV))).toBe(true);
+        const dataLines = read(RULES_TSV)
+            .split('\n')
+            .filter((l) => /^\d+\t/.test(l));
+
+        // At least the three seeded Next.js false-positives.
+        expect(dataLines.length).toBeGreaterThanOrEqual(3);
+
+        // ZAP rejects the rules file unless every entry has >= 3
+        // tab-separated tokens (id, action, reason). The 3rd column IS the
+        // mandatory written reason. (A 2-column file silently breaks every
+        // scan.)
+        for (const line of dataLines) {
+            const cols = line.split('\t');
+            expect(cols.length).toBeGreaterThanOrEqual(3);
+            expect(['WARN', 'IGNORE', 'FAIL']).toContain(cols[1]);
+            expect(cols[2].trim().length).toBeGreaterThan(0);
+        }
+    });
+});
