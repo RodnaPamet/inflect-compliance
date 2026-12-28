@@ -1,13 +1,13 @@
 diff --git a/node_modules/next/dist/build/compiler.js b/node_modules/next/dist/build/compiler.js
-index b1550ca..d8eb22c 100644
+index b1550ca..0680662 100644
 --- a/node_modules/next/dist/build/compiler.js
 +++ b/node_modules/next/dist/build/compiler.js
 @@ -69,10 +69,11 @@ function runCompiler(config, { runWebpackSpan, inputFileSystem }) {
                      }
                      return reject(err);
                  } else if (!stats) throw new Error('No Stats from webpack');
-+                // Patched: `stats` holds the whole compilation (every module and source of it), and
-+                // nothing reads it. Handed back, the server's stays in memory beside the client's.
++                // Patched: not `stats` itself, which is the whole compilation. Nothing reads it, and handed
++                // back, the server's stays in memory while the client is compiled.
                  const result = webpackCloseSpan.traceChild('webpack-generate-error-stats').traceFn(()=>generateStats({
                          errors: [],
 -                        warnings: [],
@@ -16,3 +16,169 @@ index b1550ca..d8eb22c 100644
                      }, stats));
                  return resolve([
                      result,
+diff --git a/node_modules/next/dist/build/webpack/loaders/next-flight-client-entry-loader.js b/node_modules/next/dist/build/webpack/loaders/next-flight-client-entry-loader.js
+index 5196d23..fdb2d05 100644
+--- a/node_modules/next/dist/build/webpack/loaders/next-flight-client-entry-loader.js
++++ b/node_modules/next/dist/build/webpack/loaders/next-flight-client-entry-loader.js
+@@ -2,18 +2,45 @@
+ Object.defineProperty(exports, "__esModule", {
+     value: true
+ });
++0 && (module.exports = {
++    keepClientEntry: null
++});
+ Object.defineProperty(exports, "default", {
+     enumerable: true,
+     get: function() {
+         return transformSource;
+     }
+ });
++Object.defineProperty(exports, "keepClientEntry", {
++    enumerable: true,
++    get: function() {
++        return keepClientEntry;
++    }
++});
++const _crypto = require("crypto");
++const _path = require("path");
+ const _constants = require("../../../shared/lib/constants");
+ const _getmodulebuildinfo = require("./get-module-build-info");
+ const _utils = require("./utils");
++// What the entries of a build import, by a digest of it. The request of an entry
++// names the digest: webpack keeps some five copies of every request, and that of a
++// page with many client components is hundreds of kilobytes long.
++const clientEntries = new Map();
++function keepClientEntry(modules, context) {
++    const entry = (0, _crypto.createHash)('sha256').update(JSON.stringify(modules.map(({ request, ids })=>[
++            _path.isAbsolute(request) ? _path.relative(context, request) : request,
++            ids
++        ]))).digest('hex').slice(0, 32);
++    clientEntries.set(entry, modules.map((x)=>JSON.stringify(x)));
++    return entry;
++}
+ function transformSource() {
+-    let { modules, server } = this.getOptions();
++    let { modules, entry, server } = this.getOptions();
+     const isServer = server === 'true';
++    if (entry) {
++        modules = clientEntries.get(entry);
++        if (!modules) throw new Error(`No client entry ${entry} was kept in this process`);
++    }
+     if (!Array.isArray(modules)) {
+         modules = modules ? [
+             modules
+diff --git a/node_modules/next/dist/build/webpack/plugins/flight-client-entry-plugin.js b/node_modules/next/dist/build/webpack/plugins/flight-client-entry-plugin.js
+index 2bf2e8d..bff035d 100644
+--- a/node_modules/next/dist/build/webpack/plugins/flight-client-entry-plugin.js
++++ b/node_modules/next/dist/build/webpack/plugins/flight-client-entry-plugin.js
+@@ -22,6 +22,7 @@ const _buildcontext = require("../../build-context");
+ const _pagetypes = require("../../../lib/page-types");
+ const _getmodulebuildinfo = require("../loaders/get-module-build-info");
+ const _nextflightloader = require("../loaders/next-flight-loader");
++const _nextflightcliententryloader = require("../loaders/next-flight-client-entry-loader");
+ const _isapprouteroute = require("../../../lib/is-app-route-route");
+ const _ismetadataroute = require("../../../lib/metadata/is-metadata-route");
+ const _getwebpackbundler = /*#__PURE__*/ _interop_require_default(require("../../../shared/lib/get-webpack-bundler"));
+@@ -546,9 +547,14 @@ class FlightClientEntryPlugin {
+                 })) : modules).map((x)=>JSON.stringify(x)),
+             server: false
+         })}!`;
+-        const clientServerLoader = `next-flight-client-entry-loader?${(0, _querystring.stringify)({
++        // Both of its modules are built by this process, so a build names the entry by
++        // its digest. The one for the client may be built by another process.
++        const clientServerLoader = `next-flight-client-entry-loader?${(0, _querystring.stringify)(this.dev ? {
+             modules: modules.map((x)=>JSON.stringify(x)),
+             server: true
++        } : {
++            entry: (0, _nextflightcliententryloader.keepClientEntry)(modules, compiler.context),
++            server: true
+         })}!`;
+         // Add for the client compilation
+         // Inject the entry to the client compiler.
+diff --git a/node_modules/next/dist/build/webpack/plugins/minify-webpack-plugin/src/index.js b/node_modules/next/dist/build/webpack/plugins/minify-webpack-plugin/src/index.js
+index fec8339..9dcdf2b 100644
+--- a/node_modules/next/dist/build/webpack/plugins/minify-webpack-plugin/src/index.js
++++ b/node_modules/next/dist/build/webpack/plugins/minify-webpack-plugin/src/index.js
+@@ -111,13 +111,16 @@ class MinifyPlugin {
+                     }
+                 };
+             };
+-            // The limit in the SWC minifier will be handled by Node.js
+-            const limit = (0, _plimit.default)(Infinity);
++            // Node.js runs only as many minifiers at a time as its thread pool has
++            // threads. A few more wait with their code read out; the rest stay unread,
++            // and what is minified lets its unminified code go.
++            const limit = (0, _plimit.default)(16);
+             const scheduledTasks = [];
+             for (const asset of assetsForMinify){
+                 scheduledTasks.push(limit(async ()=>{
+                     const { name, inputSource, eTag } = asset;
+                     let { output } = asset;
++                    asset.inputSource = asset.eTag = asset.output = undefined;
+                     const minifySpan = MinifierSpan.traceChild('minify-js');
+                     minifySpan.setAttribute('name', name);
+                     minifySpan.setAttribute('cache', typeof output === 'undefined' ? 'MISS' : 'HIT');
+diff --git a/node_modules/next/dist/build/webpack/plugins/next-trace-entrypoints-plugin.js b/node_modules/next/dist/build/webpack/plugins/next-trace-entrypoints-plugin.js
+index 6ba5cb7..c95d82d 100644
+--- a/node_modules/next/dist/build/webpack/plugins/next-trace-entrypoints-plugin.js
++++ b/node_modules/next/dist/build/webpack/plugins/next-trace-entrypoints-plugin.js
+@@ -361,6 +361,23 @@ class TraceEntryPointsPlugin {
+                     reasons = result.reasons;
+                 });
+                 await finishModulesSpan.traceChild('collect-traced-files').traceAsyncFn(()=>{
++                    // Nearly every entry traces the same files: one path and one note
++                    // for each file, not a pair for every entry it belongs to.
++                    const paths = new Map();
++                    const pathOf = (dep)=>{
++                        let file = paths.get(dep);
++                        if (file === undefined) {
++                            file = _path.default.join(this.tracingRoot, dep);
++                            paths.set(dep, file);
++                        }
++                        return file;
++                    };
++                    const BUNDLED = {
++                        bundled: true
++                    };
++                    const NOT_BUNDLED = {
++                        bundled: false
++                    };
+                     const parentFilesMap = getFilesMapFromReasons(fileList, reasons, (file)=>{
+                         var _reasons_get;
+                         // if a file was imported and a loader handled it
+@@ -383,9 +400,7 @@ class TraceEntryPointsPlugin {
+                             bundled: true
+                         });
+                         for (const [dep, info] of ((_parentFilesMap_get = parentFilesMap.get(normalizedEntry)) == null ? void 0 : _parentFilesMap_get.entries()) || []){
+-                            finalDeps.set(_path.default.join(this.tracingRoot, dep), {
+-                                bundled: info.ignored
+-                            });
++                            finalDeps.set(pathOf(dep), info.ignored ? BUNDLED : NOT_BUNDLED);
+                         }
+                         if (curExtraEntries) {
+                             for (const extraEntry of curExtraEntries.keys()){
+@@ -395,9 +410,7 @@ class TraceEntryPointsPlugin {
+                                     bundled: false
+                                 });
+                                 for (const [dep, info] of ((_parentFilesMap_get1 = parentFilesMap.get(normalizedExtraEntry)) == null ? void 0 : _parentFilesMap_get1.entries()) || []){
+-                                    finalDeps.set(_path.default.join(this.tracingRoot, dep), {
+-                                        bundled: info.ignored
+-                                    });
++                                    finalDeps.set(pathOf(dep), info.ignored ? BUNDLED : NOT_BUNDLED);
+                                 }
+                             }
+                         }
+diff --git a/node_modules/next/dist/build/webpack/plugins/profiling-plugin.js b/node_modules/next/dist/build/webpack/plugins/profiling-plugin.js
+index 0733c1c..3e298c3 100644
+--- a/node_modules/next/dist/build/webpack/plugins/profiling-plugin.js
++++ b/node_modules/next/dist/build/webpack/plugins/profiling-plugin.js
+@@ -55,7 +55,8 @@ class ProfilingPlugin {
+     apply(compiler) {
+         this.traceTopLevelHooks(compiler);
+         this.traceCompilationHooks(compiler);
+-        this.compiler = compiler;
++        // Patched: not kept. Nothing reads it, and the plugins of the server's configuration outlive its
++        // compilation, which hangs on the compiler: 5 GB beside the client's.
+     }
+     traceHookPair(spanName, startHook, stopHook, { parentSpan, attrs, onStart, onStop } = {}) {
+         let span;

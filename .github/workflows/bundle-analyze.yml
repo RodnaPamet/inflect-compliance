@@ -16,31 +16,25 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: who, node: '--require ./scripts/trial/heapwho.cjs' }
-          - { name: not-concatenated, concat: '0' }
-          - { name: not-minified, minify: '0' }
-          - { name: strings-let-go, strings: '1' }
+          - { name: mended }
+          - { name: mended-who, node: '--require ./scripts/trial/heapwho.cjs' }
+          - { name: without-short-requests, undo: 'webpack/loaders/next-flight-client-entry-loader.js webpack/plugins/flight-client-entry-plugin.js' }
+          - { name: without-minify-limit, undo: 'webpack/plugins/minify-webpack-plugin/src/index.js' }
+          - { name: without-shared-paths, undo: 'webpack/plugins/next-trace-entrypoints-plugin.js' }
     steps:
       - uses: actions/checkout@v7
       - name: Setup Node + Prisma
         uses: ./.github/actions/setup-node-prisma
-      - name: Let the string cache go between two compilations
-        if: matrix.strings == '1'
+      - name: Take one mend out again
+        if: matrix.undo
         run: |
-          python3 - <<'E'
-          p='node_modules/next/dist/build/webpack-build/impl.js'; s=open(p).read()
-          for a in ("debug(`server compiler finished ${Date.now() - start}ms`);","debug(`edge-server compiler finished ${Date.now() - start}ms`);"):
-              assert s.count(a)==1
-              s=s.replace(a,a+" _webpacksources3.stringBufferUtils.exitStringInterningRange(); _webpacksources3.stringBufferUtils.enterStringInterningRange(); inputFileSystem == null ? void 0 : inputFileSystem.purge?.();")
-          open(p,'w').write(s)
-          E
+          V=$(node -p "require('next/package.json').version"); mkdir -p "$RUNNER_TEMP/next" && cd "$RUNNER_TEMP/next" && npm pack "next@$V" > /dev/null && tar xzf next-*.tgz
+          cd "$GITHUB_WORKSPACE"; for f in ${{ matrix.undo }}; do cmp "$RUNNER_TEMP/next/package/dist/build/$f" "node_modules/next/dist/build/$f" && exit 1; cp "$RUNNER_TEMP/next/package/dist/build/$f" "node_modules/next/dist/build/$f"; done
       - name: Build, and what the heap holds after each full collection
         env:
           SKIP_ENV_VALIDATION: '1'
           NEXT_TELEMETRY_DISABLED: '1'
           NODE_ENV: production
-          TRIAL_CONCAT: ${{ matrix.concat }}
-          TRIAL_MINIFY: ${{ matrix.minify }}
           DEBUG: next:build:webpack-build
           DATABASE_URL: postgresql://ci:ci_password@localhost:5432/ci_testdb?schema=public
           DIRECT_DATABASE_URL: postgresql://ci:ci_password@localhost:5432/ci_testdb?schema=public
