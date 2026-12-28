@@ -21,7 +21,7 @@ One schema a form (`src/lib/pm/intake/form-definition.ts`): what the browser che
 
 ## Triage
 
-**Intake** (`/pm/intake`, and `/pm/projects/<key>/intake` for one project) shows New, Snoozed, Spam and Decided beside the selected request.
+**Intake** (`/pm/intake`, and `/pm/projects/<key>/intake` for one project) shows New, Snoozed, Spam and Decided beside the selected request. A project's page links to its own, with the number of new ones (`GET /pm/intake/requests/count?projectId=`), which the partial index `IntakeRequest_waiting` answers however many decided requests are kept.
 
 - **Accept** makes the work item in a project, with a type, a status, a priority and an assignee, in the transaction that decides the request. The requester watches it.
 - **Decline** takes a reason, an explanation for the requester and a remark that only the triagers read. As spam it may also block the sender.
@@ -38,6 +38,10 @@ Closed unless `PM_INTAKE_PUBLIC_FORMS=1`. Then a form may be made `PUBLIC`, and 
 - **The checks, in order** (`src/lib/pm/intake/public/http.ts`, then `src/app-layer/usecases/pm/intake-public.ts`): 5 posts a minute and 30 an hour an address and form; no cross-site post; JSON of at most 64 KB; the form; a signed form token between 3 seconds and 24 hours old, good once; a proof of work the browser solves while the person types; a trap field, answered as a success and stored nowhere; the form's own schema; a blocked sender, answered as a taken request; then the form's daily cap (200) and the workspace's (2,000).
 - **Email to the requester** only after they confirm their address on `/pm-forms/confirm/<token>`, by a button and never by opening the link. Then they hear once whether the request was accepted, declined or merged. The emails name the form and a short reference, never the request's text.
 - The pages are in the workspace's language, are not indexed and set no cookie.
+
+### Feedback on the module itself
+
+"Send feedback" on the module's home (`src/components/pm/feedback/SendFeedback.tsx`) opens the address the deployment names in `PM_FEEDBACK_FORM_URL`, as a rule a public form of the operator's own workspace; with none named there is no button. The dialog before it says what is sent: only what the person writes, and no name, email, workspace or page. So the app adds nothing to the address and posts nothing itself, the browser is told not to name the page it came from, and an address that carries a query, a fragment or an account is refused at start-up (`src/lib/security/feedback-form-address.ts`). A public form reads no session, so a member who is signed in is anyone there.
 
 ## Intake by email
 

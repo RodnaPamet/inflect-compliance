@@ -30,7 +30,7 @@ import { z } from 'zod';
 import { ANSWER_LIMITS, AnswerRequest, AnswerStored, type AnswerProposal, type AnswerRequestItem, type AnswerShownTo } from '@/lib/pm/answer/types';
 import { planLines } from '@/lib/pm/plan/outline';
 import { PlanRequest, type PlanRequestItem } from '@/lib/pm/plan/request';
-import { PLAN_LIMITS, PlanStored, type PlanProposal } from '@/lib/pm/plan/types';
+import { PLAN_LIMITS, PlanStored, type PlanProposal, type PlanShownTo } from '@/lib/pm/plan/types';
 
 import type { ModuleProposalAction, ModuleProposalReviewField } from '../agent-proposal-types';
 
@@ -284,7 +284,7 @@ const plans = () => import('@/app-layer/usecases/pm/plan-proposal');
 /** Several lines as one value, or an empty line. */
 const lines = (list: readonly string[]): string | null => (list.length > 0 ? list.join('\n') : null);
 
-const planAction: ModuleProposalAction<PlanRequestItem, PlanProposal> = {
+const planAction: ModuleProposalAction<PlanRequestItem, PlanProposal, PlanShownTo> = {
     action: 'plan',
     toolName: 'pm_propose_plan',
     // Closed until a real model has shown that it plans well with the skill's text (`docs/agent-skill-standard.md`).
@@ -320,6 +320,7 @@ const planAction: ModuleProposalAction<PlanRequestItem, PlanProposal> = {
     storedSchema: PlanStored,
     prepare: async (ctx, item) => (await plans()).readPlanProposal(ctx, item),
     check: async (ctx, stored) => (await plans()).assertPlanStillStands(ctx, stored),
+    shownTo: async (db, ctx, stored) => (await plans()).plansShown(db, ctx, stored),
     reviewFields: (p) => {
         const flat = planLines(p);
         return [

@@ -85,7 +85,7 @@ describe('what a page adds', () => {
     });
 });
 
-it('the floor is a cosine that leaves out rather than shows, until 6.5d measured one', () => {
-    expect(MIN_SIMILARITY).toBeGreaterThanOrEqual(0.8);
-    expect(MIN_SIMILARITY).toBeLessThan(1);
+it('the floor is the one the similarity report read on 27 December 2026', () => {
+    // A person changes it after another reading, and the documents that name it with it.
+    expect(MIN_SIMILARITY).toBe(0.77);
 });

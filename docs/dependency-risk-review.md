@@ -996,6 +996,20 @@ Prisma update can bring about. Then read the two places again in the new version
 and renew the patch or drop it if Prisma has solved it: with the patch gone,
 `tests/guardrails/prisma-client-memory.test.ts` says whether it has.
 
+## `next` is patched — 2026-12-28
+
+`patches/next+16.5.0.patch` changes four files of Next's build, none of which runs
+in production: `build/compiler.js` and three webpack plugins. As
+published, a production build of this product held 8.0 GB of an 8 GB heap. The
+patch lets a finished compilation go, shares what was copied for every page, and
+minifies sixteen chunks at a time instead of reading out all of them. What is
+built is the same (`docs/implementation-notes/2026-12-28-build-memory.md`).
+
+`tests/guardrails/next-build-memory.test.ts` runs the patched code and fails
+without the patch. An update of Next stops at `npm ci` when the patch no longer
+fits. Then run that test on the new version without it: drop the parts that pass,
+and renew the others.
+
 ## Re-running this review
 
 When auditing the next batch of dependencies, copy the per-package

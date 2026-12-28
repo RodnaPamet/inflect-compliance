@@ -652,8 +652,12 @@ A new concept of the module gets a row here before its first model or label.
 | Entry | One thing written in an agent session, by the agent or the person who answers it. Written once. | `DelegateEntry`, `DelegateEntryKind` | Not shown as a noun |
 | Agent budget | The most tokens a project's agent runs may use in a calendar month. | `Project.agentMonthlyTokenBudget` | Agent budget |
 | Project status | What happened in a project in a period and what puts it at risk, worked out by code and not stored. | No model: a page | Status |
+| Private project | A project that only its people and the module's Owners see. | `Project.isPrivate` | Private |
+| Project member | A person who is in a project. It decides who sees the project while it is private, never what they may do there. | `ProjectMember` | People |
 | Status report | A report on one period of a project: a draft until it is filed, then never changed. | `StatusReportDefinition`, `StatusReport`, `StatusReportSend`, `StatusReportFrequency` | Status reports |
 | Plan | The milestones, work items and links an agent proposes for one project, approved as a whole. | A proposal of the Platform's; what it made: `PmPlanResult`, `PmPlanResultRecord` | Plan |
 | Proposal's result | What approving an agent's proposal made in the module. | `PmProposalResult` | Not shown as a noun |
 | Knowledge source | One text of the module that search by meaning may find. | `KnowledgeSource` | Not shown as a noun |
 | Automation event | An event kept until the rules that listen to it have run. | `AutomationEvent` | Not shown as a noun |
+| First steps | What a new workspace usually needs first, on My Work: a project, a work item, people, an import, a view. Each is done when the thing exists. | The end of them for one person: `FirstStepsEnd` | First steps |
+| Sample project | A small project that shows how work is kept here, made when somebody asks for it and deleted like any other. | `Project.isSample` | Sample project |

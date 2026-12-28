@@ -28,6 +28,9 @@
  *   • `…:message` and `…:delegation` are the runs a Teams or Outlook message
  *     and a module's request start. Each is admitted with its own trigger
  *     alone, and its definition declares the text it was started with.
+ *   • `…:question` is a question a person asked this agent, in the assistant or
+ *     on the Ask page. Admitted with the ASK trigger alone; its definition
+ *     declares the question, and is READ-ONLY whatever the output kind.
  *
  * Anything else is refused with a named reason, so a key naming another
  * tenant's profile is indistinguishable from one naming no profile at all.
@@ -90,6 +93,7 @@ import {
     parseProfileRunKey,
     PROFILE_DELEGATION_INPUT_KEY,
     PROFILE_MESSAGE_INPUT_KEY,
+    PROFILE_QUESTION_INPUT_KEY,
     profileRunKey,
     PROFILE_EFFORTS,
     PROFILE_MODEL_TIERS,
@@ -147,6 +151,7 @@ export type ProfileRunRefusal =
     | 'PROFILE_TEST_RUN_KEY'
     | 'PROFILE_MESSAGE_KEY'
     | 'PROFILE_DELEGATION_KEY'
+    | 'PROFILE_QUESTION_KEY'
     | 'PROFILE_TRIGGER_REQUIRED'
     | 'PROFILE_TRIGGER_NOT_ALLOWED'
     | 'PROFILE_NO_VERSION_IN_FORCE'
@@ -260,6 +265,11 @@ function compileProfileDefinition(
          */
         delegation: boolean;
         /**
+         * A question a person asked this agent, read off the key's `:question`
+         * suffix: the question is the one input, and the run is read-only.
+         */
+        question: boolean;
+        /**
          * The engine the definition asks for (Step 5d): `profileEngineRequestFor`
          * over the workspace's chosen mode at admission, or the run's recorded
          * one in the worker. Required, so no caller defaults it.
@@ -350,14 +360,19 @@ function compileProfileDefinition(
         ...(memory.mode !== 'OFF' ? { memory } : {}),
     };
 
-    const textInput = opts.message ? PROFILE_MESSAGE_INPUT_KEY : opts.delegation ? PROFILE_DELEGATION_INPUT_KEY : null;
-    const startedAs = opts.testRun ? ' (Test run)' : opts.message ? ' (message)' : opts.delegation ? ' (delegation)' : '';
+    const [textInput, startedAs] = opts.message
+        ? [PROFILE_MESSAGE_INPUT_KEY, ' (message)']
+        : opts.delegation
+          ? [PROFILE_DELEGATION_INPUT_KEY, ' (delegation)']
+          : opts.question
+            ? [PROFILE_QUESTION_INPUT_KEY, ' (question)']
+            : [null, opts.testRun ? ' (Test run)' : ''];
 
     return {
         key: workflowKey,
         name: `Agent profile, version ${row.version}${startedAs}`,
         description: PROFILE_RUN_DESCRIPTION,
-        // The message, and the task a module hands over, are text a person
+        // The message, the question and the task a module hands over are text a person
         // wrote, so they are held to the long-text bound (4,000), not the
         // identifier bound (#6341, owner decision).
         ...(textInput !== null ? { requiredInput: [textInput], longTextInput: [textInput] } : {}),
@@ -369,8 +384,9 @@ function compileProfileDefinition(
         // A Test run is read-only whatever the profile would do in force: it
         // is how a person tries a version, and a try must not queue proposals.
         // So is a flow with no propose node: what the person drew proposes
-        // nothing, so the run is offered the read surface only.
-        ...(opts.testRun || outputKind === 'ANSWER_ONLY' || flow?.readOnly ? { readOnly: true as const } : {}),
+        // nothing, so the run is offered the read surface only. And so is a
+        // question: asking is not a write (ADR 0004).
+        ...(opts.testRun || opts.question || outputKind === 'ANSWER_ONLY' || flow?.readOnly ? { readOnly: true as const } : {}),
         steps: [
             {
                 kind: 'SYNTHESIS',
@@ -460,6 +476,15 @@ export async function resolveRunDefinition(
             'A delegation run of an agent profile starts when a module hands the agent work, and only such a run uses its key.',
         );
     }
+    // A question key starts from the Ask path alone, which is where the question
+    // is cleaned, the asker counted and the kill switch asked. One way only: an
+    // ASK start on a plain key runs the profile on its instructions.
+    if (parsed.question && opts.trigger !== 'ASK') {
+        throw refuse(
+            'PROFILE_QUESTION_KEY',
+            'A question run of an agent profile starts when a person asks that agent, and only such a run uses its key.',
+        );
+    }
     // A PROFILE KEY NAMES ITS TRIGGER (#5367). `allowedTriggers` is the
     // version's own statement of what may start it, and it can only be held
     // where the start says which trigger it is. A start that names none was
@@ -528,6 +553,7 @@ export async function resolveRunDefinition(
         testRun,
         message: parsed.message,
         delegation: parsed.delegation,
+        question: parsed.question,
         engine,
     });
     if (!def) {
@@ -601,6 +627,7 @@ export async function resolvePinnedRunDefinition(
         testRun: parsed.testRun,
         message: parsed.message,
         delegation: parsed.delegation,
+        question: parsed.question,
         engine: profileEngineRequestFor(recorded),
     });
     // A flow whose steps this engine does not all perform: a run carrying one
@@ -782,6 +809,7 @@ export async function previewProfileRunMessage(
         testRun,
         message: false,
         delegation: false,
+        question: false,
         engine: 'tool-runner',
     });
     if (!def || !def.profile) return { state: 'UNRUNNABLE' };

@@ -30,7 +30,7 @@ A workspace has one vault. It is a copy: Inflect never changes your files, and a
 Inflect checks every note, but these things it cannot do for you:
 
 - **A plain password is not recognised.** Notes with something that looks like a key or a token are refused. "The Wi-Fi password is bluebird" is not. Take such notes out first.
-- **A false or outdated note is not recognised.** Passages that read like an order to an AI are left out. A calm sentence that is simply wrong is kept, and a search can find it. Whoever writes to these notes can influence what an agent reads.
+- **A false or outdated note is not recognised.** Passages that read like an order to an AI are left out. A calm sentence that is simply wrong is kept, and a search can find it. Whoever writes to these notes can influence what an agent reads. A few ordinary sentences are left out too, because they are worded like an order ("Use the ticket tool to report an incident"). Import the notes again after an update of the product: a passage that no longer counts as an order is then kept.
 - **People in the notes are not marked.** Inflect cannot tell you later which notes are about a person. If somebody asks for their data to be deleted, look through the notes yourself, take the person out, and import again.
 - **Found passages go to the AI provider**, as passages of policies do, unless the workspace keeps AI local.
 

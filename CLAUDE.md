@@ -4938,6 +4938,13 @@ edit from being undone:
     named one, so a version allowing only `TEST_RUN` ran from an automation
     rule and from the generic route. A new start path names its trigger; do not
     default one.
+  - **A question to a chosen agent is its own key,
+    `agent-profile:<id>@v<n>:question`** (`usecases/askable-agents.ts`), admitted
+    with the ASK trigger alone and read-only whatever the output kind. The
+    assistant's window offers only ACTIVE agents whose version in force allows ASK,
+    and the designated Ask agent: a second person approved that they may be asked,
+    which is why ADR 0004 now lets the asker choose. An agent's answer never goes to
+    the assistant as history (it has no seal).
   - **An automation rule follows the version in force** (langflow 5.3, owner
     decision 2026-12-11). An `INVOKE_AGENT` rule stores the version-free
     `agent-profile:<profileId>` (`src/lib/agentic/profile-rule-target.ts`);
@@ -6052,6 +6059,9 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   proposal is hidden, unreadable and unapprovable where the workspace stops
   holding it; approval refuses edits, re-parses the stored payload, and asks
   the approver for the record's own key (`MODULE_PROPOSAL_APPROVER_NEEDS_KEY`).
+  Rows about a record the module has closed to the reader (PM: a private
+  project) are left out too, runs of agents as well as proposals: a new reader
+  of either asks `usecases/module-record-visibility.ts` (Islestone 8.4c).
   `MODULE_PROPOSALS_IMPLEMENTED` in `proposal-kind-rollout.ts` is the brake,
   released since deploy 2 (P11.3c3b, its own commit): set back to false it
   refuses proposing and approving and withdraws the tools, from runs and from

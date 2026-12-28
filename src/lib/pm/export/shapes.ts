@@ -148,9 +148,12 @@ export const PROJECT = {
     initiativeId: true,
     timeBillableByDefault: true,
     agentMonthlyTokenBudget: true,
+    isSample: true,
+    isPrivate: true,
     archivedAt: true,
     createdAt: true,
     updatedAt: true,
+    people: { select: { userId: true }, orderBy: { userId: 'asc' } },
     intake: { select: { enabled: true, emailEnabled: true, recipientListId: true } },
     intakeNotifyMembers: { select: { userId: true }, orderBy: { userId: 'asc' } },
 } satisfies Prisma.ProjectSelect;

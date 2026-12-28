@@ -780,6 +780,7 @@ api	assets/bulk/assign	POST	ADMIT	ADMIT	REFUSE
 api	assets/bulk/delete	POST	ADMIT	ADMIT	REFUSE
 api	assets/bulk/import	POST	ADMIT	ADMIT	REFUSE
 api	assets/bulk/status	POST	ADMIT	ADMIT	REFUSE
+api	assistant/agents	GET	ADMIT	ADMIT	REFUSE
 api	assistant/ask	POST	ADMIT	ADMIT	REFUSE
 api	assistant/stream	POST	ADMIT	ADMIT	REFUSE
 api	audit-log	GET	ADMIT	ADMIT	ADMIT
@@ -1823,6 +1824,7 @@ api	pm/files/[attachmentId]	GET	REFUSE	REFUSE	REFUSE
 api	pm/files/[attachmentId]/allow	POST	REFUSE	REFUSE	REFUSE
 api	pm/files/[attachmentId]/content	GET	REFUSE	REFUSE	REFUSE
 api	pm/files/[attachmentId]/recheck	POST	REFUSE	REFUSE	REFUSE
+api	pm/first-steps/close	POST	REFUSE	REFUSE	REFUSE
 api	pm/goals	GET	REFUSE	REFUSE	REFUSE
 api	pm/goals	POST	REFUSE	REFUSE	REFUSE
 api	pm/goals/[goalId]	GET	REFUSE	REFUSE	REFUSE
@@ -1990,6 +1992,7 @@ api	pm/projects/[projectId]/token-budget	GET	REFUSE	REFUSE	REFUSE
 api	pm/projects/[projectId]/token-budget	PUT	REFUSE	REFUSE	REFUSE
 api	pm/projects/[projectId]/type-fields	GET	REFUSE	REFUSE	REFUSE
 api	pm/projects/[projectId]/type-fields	PUT	REFUSE	REFUSE	REFUSE
+api	pm/projects/deleted	GET	REFUSE	REFUSE	REFUSE
 api	pm/recipient-lists	GET	REFUSE	REFUSE	REFUSE
 api	pm/recipient-lists	POST	REFUSE	REFUSE	REFUSE
 api	pm/recipient-lists/[listId]	GET	REFUSE	REFUSE	REFUSE
@@ -1998,6 +2001,7 @@ api	pm/recipient-lists/[listId]/archive	POST	REFUSE	REFUSE	REFUSE
 api	pm/recipient-lists/[listId]/members	PUT	REFUSE	REFUSE	REFUSE
 api	pm/recipient-lists/[listId]/members	PATCH	REFUSE	REFUSE	REFUSE
 api	pm/roadmap	GET	REFUSE	REFUSE	REFUSE
+api	pm/sample-project	POST	REFUSE	REFUSE	REFUSE
 api	pm/search	GET	REFUSE	REFUSE	REFUSE
 api	pm/search-index/rebuild	POST	REFUSE	REFUSE	REFUSE
 api	pm/search/files	GET	REFUSE	REFUSE	REFUSE
@@ -2738,12 +2742,14 @@ public	invite/org/[token]	-	UNGATED	UNGATED	UNGATED
 public	invite/result	-	UNGATED	UNGATED	UNGATED
 public	login	-	UNGATED	UNGATED	UNGATED
 public	login/sso-complete	-	UNGATED	UNGATED	UNGATED
+public	manifest.webmanifest	GET	UNGATED	UNGATED	UNGATED
 public	no-tenant	-	UNGATED	UNGATED	UNGATED
 public	pm-forms/[publicId]	-	REFUSE	REFUSE	REFUSE
 public	pm-forms/confirm/[token]	-	REFUSE	REFUSE	REFUSE
 public	privacy	-	UNGATED	UNGATED	UNGATED
 public	reset-password	-	UNGATED	UNGATED	UNGATED
 public	tenants	-	UNGATED	UNGATED	UNGATED
+public	tenants/new-work-item	-	UNGATED	UNGATED	UNGATED
 public	trust/[slug]	-	ADMIT	ADMIT	REFUSE
 public	vendor-assessment/[assessmentId]	-	ADMIT	ADMIT	REFUSE
 door	a2a	-	ADMIT	ADMIT	REFUSE

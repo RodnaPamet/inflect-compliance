@@ -31,8 +31,21 @@ export interface ImportDryRunSummary {
     changes?: number;
     /** The bytes of the attachments the import would bring. */
     attachmentBytes?: number;
-    /** What the source holds that an import does not bring, counted (Jira's worklogs and votes, Linear's reactions and links, comments past the bound). */
+    /**
+     * What the source holds that this import does not bring, counted, whichever the
+     * source is (f4): Jira's worklogs and reporters, Linear's reactions, a file's
+     * estimates in a unit the team has not. The page words each it knows.
+     */
     notImported?: Record<string, number>;
+    /** The columns and custom fields left, with how many rows or issues hold a value there, most first (f4). */
+    leftFields?: ImportLeftField[];
+}
+
+/** A column left at "Do not import" (its place in the file, from 1), or a custom field an import does not read. */
+export interface ImportLeftField {
+    name: string | null;
+    column: number | null;
+    count: number;
 }
 
 export interface ImportOutcomeSummary {

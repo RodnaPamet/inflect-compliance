@@ -14,8 +14,8 @@
  * a `LockedWorkItemIds`, and the only producers of one are the lock methods
  * of `WorkItemRepository` (through {@link mintLockedWorkItemIds}) and
  * {@link lockedSubset}, which narrows a set already locked.
- * Islestone's guard `work-item-multi-row-lock` joins with A2's multi-item
- * writes (A2b).
+ * `tests/guards/pm-work-item-multi-row-lock.test.ts` holds what types cannot: no
+ * write without a lock, no forged proof, no single-row write in a loop.
  *
  * The order of every path that takes more than one kind of lock is fixed:
  * the workspace's graph lock (`lockWorkItemGraph`, an advisory lock), then
