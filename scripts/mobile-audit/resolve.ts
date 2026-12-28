@@ -194,6 +194,10 @@ export const RESOLVERS: Readonly<Record<string, Resolver>> = {
         ({ uncaptured: 'the seed workspace holds no ERP grant', fixture: 'ERP employment' }),
     [`${T}/erp/hr/payroll/[runId]`]: async () =>
         ({ uncaptured: 'the seed workspace holds no ERP grant', fixture: 'ERP pay run' }),
+    [`${T}/erp/hr/declarations/[declarationId]`]: async () =>
+        ({ uncaptured: 'the seed workspace holds no ERP grant', fixture: 'ERP payroll declaration' }),
+    [`${T}/erp/hr/benefits/[documentId]`]: async () =>
+        ({ uncaptured: 'the seed workspace holds no ERP grant', fixture: 'ERP sickness document' }),
     // A customer's booking link (P08.3d): its token is stored hashed, and a
     // link opens only in a workspace that holds CRM.
     ['/crm-booking/[token]']: async () =>
@@ -202,7 +206,15 @@ export const RESOLVERS: Readonly<Record<string, Resolver>> = {
     // workspace that holds PM: the seed's own (`pm` audience).
     [`${T}/pm/cycles/[cycleId]`]: inPm('cycleId', 'PM cycle', ({ db, tenantId }) => db.cycle.findFirst({ where: { tenantId }, orderBy: OLDEST, select: { id: true } })),
     [`${T}/pm/projects/[projectKey]`]: pmProject,
+    [`${T}/pm/projects/[projectKey]/people`]: pmProject,
     [`${T}/pm/projects/[projectKey]/recipient-lists`]: pmProject,
+    [`${T}/pm/projects/[projectKey]/status`]: pmProject,
+    [`${T}/pm/projects/[projectKey]/status/reports`]: pmProject,
+    [`${T}/pm/projects/[projectKey]/status/reports/[reportId]`]: async (c): Promise<ResolverResult> => {
+        const project = await pmProjectRow(c);
+        const report = project && (await c.db.statusReport.findFirst({ where: { tenantId: c.pmTenantId ?? '', projectId: project.id }, orderBy: OLDEST, select: { id: true } }));
+        return project && report ? { projectKey: project.keyPrefix, reportId: report.id } : { uncaptured: 'the database holds no PM status report', fixture: 'PM status report' };
+    },
     [`${T}/pm/projects/[projectKey]/milestones`]: pmProject,
     [`${T}/pm/projects/[projectKey]/milestones/[milestoneId]`]: async (c): Promise<ResolverResult> => {
         const project = await pmProjectRow(c);
@@ -222,6 +234,8 @@ export const RESOLVERS: Readonly<Record<string, Resolver>> = {
     // A confirmation token is stored hashed and sent by email, which the audit
     // reads none of: what a link that is used or too old shows is measured.
     ['/pm-forms/confirm/[token]']: async () => ({ token: 'mobile-audit-no-such-link' }),
+    // A project's roadmap shown to anyone with a link (8.4e): its address is said once, to the setup that made it.
+    ['/pm-share/[token]']: async (c) => minted(c, 'token', 'PM public link', c.setup?.tokens.pmPublicLink),
     [`${T}/pm/pages/[pageId]`]: pmPage,
     [`${T}/pm/analytics/dashboards/[dashboardId]`]: inPm('dashboardId', 'PM dashboard', ({ db, tenantId }) => db.dashboard.findFirst({ where: { tenantId, visibility: 'SHARED' }, orderBy: OLDEST, select: { id: true } })),
     [`${T}/pm/pages/[pageId]/print`]: pmPage,
@@ -273,6 +287,10 @@ export const RESOLVERS: Readonly<Record<string, Resolver>> = {
         one('cycleId', 'audit cycle', (await db.auditCycle.findFirst({ where: { tenantId, deletedAt: null }, select: { id: true } }))?.id),
     [`${T}/audits/cycles/[cycleId]/readiness`]: async ({ db, tenantId }) =>
         one('cycleId', 'audit cycle', (await db.auditCycle.findFirst({ where: { tenantId, deletedAt: null }, select: { id: true } }))?.id),
+    // Infleqt Audit 6b: only an audit firm's client workspace holds one, which the
+    // seed's Compliance workspace is not; the browser suite measures this page.
+    [`${T}/audits/datasets/[datasetId]`]: async ({ db, tenantId }) =>
+        one('datasetId', 'imported client data', (await db.auditDataset.findFirst({ where: { tenantId }, orderBy: { createdAt: 'desc' }, select: { id: true } }))?.id),
     [`${T}/audits/nis2-gap/external/[assessmentId]`]: async ({ db, tenantId }) =>
         one('assessmentId', 'external NIS2 assessment', (await db.nis2ExternalAssessment.findFirst({ where: { tenantId }, orderBy: { createdAt: 'desc' }, select: { id: true } }))?.id),
     [`${T}/audits/nis2-gap/respond/[assignmentId]`]: async ({ db, tenantId }) =>

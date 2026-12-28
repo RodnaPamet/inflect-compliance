@@ -17,6 +17,9 @@
 # transactions. One check, `tei-embed-timing`, also sends a small, serial,
 # synthetic load to the tei-embed service from inside its own container, to
 # time it (Retriever Phase 0.5); it changes no state and starts nothing.
+# Another, `file-store`, runs one short-lived container of the app's own image
+# to prove the files bucket works: it writes, reads and removes a few objects of
+# its own there, all under one prefix, and touches no stored file.
 # `migrate-role` reads the app container's database URL into a shell variable
 # and prints only the role name, the database name and the host's class from
 # it, never the URL or its password.
@@ -55,9 +58,12 @@ on:
                     - knowledge-index
                     - evidence-gap-prevalence
                     - evidence-chain-prevalence
+                    - workspace-purge
                     - audit-domain
+                    - firm-leavers
                     - backup-sizes
                     - continuous-backup
+                    - file-store
 
 # One at a time: two runs staging the script on the VM at once would race.
 concurrency:

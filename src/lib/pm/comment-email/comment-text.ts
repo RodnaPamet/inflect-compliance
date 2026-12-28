@@ -12,8 +12,10 @@
  * `sanitizeRichTextHtml` again.
  *
  * A mention is the person's name as text; somebody who is no active member is
- * the unknown person's word. A link keeps its target only as an absolute one
- * the module's schemes allow: a path inside the app means nothing in a mailbox.
+ * the unknown person's word. An agent the comment asked (6.3d) is its name too,
+ * and is told the comment in the same plain text (`commentAsRead`). A link keeps
+ * its target only as an absolute one the module's schemes allow: a path inside
+ * the app means nothing in a mailbox.
  */
 import { escapeHtml } from '@/lib/modules/pm/email-html';
 import type { ItemTextDocument, ItemTextMark, ItemTextNode } from '@/lib/pm/item-text';
@@ -27,40 +29,57 @@ export interface CommentEmailText {
     text: string;
 }
 
-/** A person's name as the email says it. */
-type NameOf = (userId: string) => string;
+type NameOf = (id: string) => string;
+
+/** How the text names whom it mentions, by their ids. */
+export interface CommentNames {
+    person: NameOf;
+    agent: NameOf;
+}
+
+/** An inline node that names somebody: `@` and their name, or null for any other node. */
+function mentionOf(node: ItemTextNode, names: CommentNames): string | null {
+    if (typeof node.attrs?.id !== 'string') return null;
+    if (node.type === 'personMention') return `@${names.person(node.attrs.id)}`;
+    return node.type === 'agentMention' ? `@${names.agent(node.attrs.id)}` : null;
+}
 
 const TEXTBLOCKS: ReadonlySet<string> = new Set(['paragraph', 'heading', 'codeBlock']);
 
-function inlineText(node: ItemTextNode, nameOf: NameOf): string {
+function inlineText(node: ItemTextNode, names: CommentNames): string {
     let out = '';
     for (const child of node.content ?? []) {
         if (child.type === 'text') out += child.text ?? '';
         else if (child.type === 'hardBreak') out += '\n';
-        else if (child.type === 'personMention' && typeof child.attrs?.id === 'string') out += `@${nameOf(child.attrs.id)}`;
+        else out += mentionOf(child, names) ?? '';
     }
     return out;
 }
 
-function collect(node: ItemTextNode, nameOf: NameOf, out: string[], prefix: string): void {
+function collect(node: ItemTextNode, names: CommentNames, out: string[], prefix: string): void {
     if (TEXTBLOCKS.has(node.type)) {
-        out.push(prefix + inlineText(node, nameOf));
+        out.push(prefix + inlineText(node, names));
         return;
     }
     if (node.type === 'listItem') {
         const [first, ...rest] = node.content ?? [];
-        if (first) collect(first, nameOf, out, `${prefix}- `);
-        for (const child of rest) collect(child, nameOf, out, `${prefix}  `);
+        if (first) collect(first, names, out, `${prefix}- `);
+        for (const child of rest) collect(child, names, out, `${prefix}  `);
         return;
     }
     const inside = node.type === 'blockquote' ? `${prefix}> ` : prefix;
-    for (const child of node.content ?? []) collect(child, nameOf, out, inside);
+    for (const child of node.content ?? []) collect(child, names, out, inside);
 }
 
-function plainText(doc: ItemTextDocument, nameOf: NameOf): string {
+/** The comment as plain text, as a person reads it: whom it mentions by name, a list's lines and a quote's marked. Whole. */
+export function commentAsRead(doc: ItemTextDocument, names: CommentNames): string {
     const out: string[] = [];
-    for (const node of doc.content) collect(node, nameOf, out, '');
-    const text = out.join('\n\n').trim();
+    for (const node of doc.content) collect(node, names, out, '');
+    return out.join('\n\n').trim();
+}
+
+function plainText(doc: ItemTextDocument, names: CommentNames): string {
+    const text = commentAsRead(doc, names);
     return text.length > COMMENT_EMAIL_TEXT_MAX ? `${text.slice(0, COMMENT_EMAIL_TEXT_MAX)}…` : text;
 }
 
@@ -76,8 +95,8 @@ function marked(mark: ItemTextMark, inner: string): string {
 
 const BLOCK_TAGS: Readonly<Record<string, string>> = { paragraph: 'p', blockquote: 'blockquote', bulletList: 'ul', listItem: 'li' };
 
-function html(node: ItemTextNode, nameOf: NameOf): string {
-    const inside = () => (node.content ?? []).map((child) => html(child, nameOf)).join('');
+function html(node: ItemTextNode, names: CommentNames): string {
+    const inside = () => (node.content ?? []).map((child) => html(child, names)).join('');
     const tag = BLOCK_TAGS[node.type];
     if (tag) return `<${tag}>${inside()}</${tag}>`;
     switch (node.type) {
@@ -94,7 +113,8 @@ function html(node: ItemTextNode, nameOf: NameOf): string {
         case 'hardBreak':
             return '<br>';
         case 'personMention':
-            return typeof node.attrs?.id === 'string' ? escapeHtml(`@${nameOf(node.attrs.id)}`) : '';
+        case 'agentMention':
+            return escapeHtml(mentionOf(node, names) ?? '');
         case 'text':
             return (node.marks ?? []).reduceRight((inner, mark) => marked(mark, inner), escapeHtml(node.text ?? ''));
         default:
@@ -103,6 +123,6 @@ function html(node: ItemTextNode, nameOf: NameOf): string {
 }
 
 /** The comment for an email: its HTML and its plain text. */
-export function commentEmailText(doc: ItemTextDocument, nameOf: NameOf): CommentEmailText {
-    return { html: doc.content.map((node) => html(node, nameOf)).join(''), text: plainText(doc, nameOf) };
+export function commentEmailText(doc: ItemTextDocument, names: CommentNames): CommentEmailText {
+    return { html: doc.content.map((node) => html(node, names)).join(''), text: plainText(doc, names) };
 }

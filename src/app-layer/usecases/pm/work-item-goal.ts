@@ -27,6 +27,7 @@ import type { RequestContext } from '@/app-layer/types';
 import { watchPhrase } from '@/lib/modules/pm/notification-sentences';
 import { runInPmContext } from '@/lib/pm/db-context';
 
+import { auditWords } from './audit-words';
 import { recordWorkItemEvent } from './automation-events';
 import { ringWatchers } from './bells';
 import { assertFieldWrite } from './field-set';
@@ -49,11 +50,12 @@ export async function setWorkItemGoal(ctx: RequestContext, id: string, input: { 
         const to = input.goalId ? await lockLinkableGoal(db, ctx, input.goalId) : null;
         const count = await WorkItemRepository.updateVersioned(db, ctx, v, id, expectedVersion, { goalId: to?.id ?? null });
         if (count === 0) await throwWriteConflict(db, ctx, v, id);
+        const say = await auditWords(db, ctx, item.projectId);
         await logEvent(db, ctx, {
             action: 'WORK_ITEM_GOAL_CHANGED',
             entityType: 'WorkItem',
             entityId: id,
-            details: to ? `Linked ${keyOf(item)} to goal ${to.title}` : `Took ${keyOf(item)} off its goal`,
+            details: to ? `Linked ${keyOf(item)} to goal ${say(to.title)}` : `Took ${keyOf(item)} off its goal`,
             detailsJson: { category: 'entity_lifecycle', entityName: 'WorkItem', operation: 'updated', changedFields: ['goalId'] },
             metadata: { fromGoalId: item.goalId, toGoalId: to?.id ?? null },
         });

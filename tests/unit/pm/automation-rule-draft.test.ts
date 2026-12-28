@@ -7,6 +7,7 @@
  * keys a saver lacks; and the template library's rules, in both languages.
  */
 import { CreateAutomationRuleSchema } from '@/app-layer/schemas/pm/automation.schemas';
+import { scanInjection } from '@/app-layer/ai/guard/injection-scanner';
 import { automationPageAffordances } from '@/app-layer/policies/pm/automation';
 import { getPermissionsForRole, withModuleRoles } from '@/lib/permissions';
 import { parseActionConfig } from '@/lib/pm/automation/action-config';
@@ -33,6 +34,8 @@ const rule = (over: Partial<AutomationRuleData> = {}): AutomationRuleData => ({
     nextFireAt: null,
     actionType: 'SET_FIELD',
     actionConfig: { field: 'dueDate', value: { offsetDays: 3 } },
+    asksAsUserId: null,
+    agent: null,
     nextRuleId: 'r2',
     elseRuleId: null,
     nextRuleDelayMinutes: 10,
@@ -105,6 +108,7 @@ describe('a saved rule through the form', () => {
         ['ADD_COMMENT', { body: 'Returned: {title}' }],
         ['ADD_REVIEW_STEP', { name: 'Safety', mode: 'ANY', dueInWorkingDays: 5, memberIds: ['u1'], recipientListIds: ['l1'] }],
         ['WEBHOOK', { webhookId: 'w1' }],
+        ['HAND_TO_AGENT', { agentId: 'a1', text: 'Check the drawings, then say what is missing.' }],
     ])('reads the %s it writes: %j', (actionType, actionConfig) => {
         const parsed = parseActionConfig(actionType, actionConfig);
         expect(parsed).not.toBeNull();
@@ -176,6 +180,10 @@ describe("the form's own checks", () => {
         // A webhook asks its saver for the right to manage webhooks, which the rule never acts with.
         const calls = draftFromRule(rule({ actionType: 'WEBHOOK', actionConfig: { webhookId: 'w1' }, conditions: null }));
         expect(draftKeys(calls, reads)).toEqual({ needs: [], missing: ['pm_integrations.manage'] });
+        // An agent asks for the right to hand it work, which the rule never acts with either.
+        const hands = draftFromRule(rule({ actionType: 'HAND_TO_AGENT', actionConfig: { agentId: 'a1', text: 'Check it' }, conditions: null }));
+        expect(draftKeys(hands, reads)).toEqual({ needs: [], missing: ['pm_work_items.delegate'] });
+        expect(draftKeys(hands, [...reads, 'pm_work_items.delegate']).missing).toEqual([]);
     });
 
     it('runs on an item only for a trigger about the item itself, and has an item for a comment', () => {
@@ -191,7 +199,7 @@ describe('what the pages offer', () => {
     const viewer = (role: 'OWNER' | 'ADMIN' | 'MEMBER' | 'GUEST') => automationPageAffordances({ appPermissions: withModuleRoles(getPermissionsForRole('READER'), { PM: role }) });
 
     it('lets Owners and Admins make rules with every key one may need, and Members read them', () => {
-        const every = ['pm_goals.view', 'pm_integrations.manage', 'pm_projects.view', 'pm_work_items.assign', 'pm_work_items.comment', 'pm_work_items.create', 'pm_work_items.edit', 'pm_work_items.view'];
+        const every = ['pm_goals.view', 'pm_integrations.manage', 'pm_projects.view', 'pm_work_items.assign', 'pm_work_items.comment', 'pm_work_items.create', 'pm_work_items.delegate', 'pm_work_items.edit', 'pm_work_items.view'];
         const owner = viewer('OWNER');
         expect({ manage: owner.manage, held: [...owner.heldKeys].sort() }).toEqual({ manage: true, held: every });
         expect(viewer('ADMIN').manage).toBe(true);
@@ -207,14 +215,26 @@ describe('the template library', () => {
     it.each(cases)('%s: %s makes a rule the server takes, on a trigger the engine hears', (locale, id, template) => {
         const t = pmIntlMock(() => locale).useTranslations('modules.pm.automations.templates.items');
         const text = t(`${id}.text`, TEXT_PLACEHOLDERS);
-        const made = draftFromTemplate(template, { name: t(`${id}.name`), description: t(`${id}.description`), text });
-        // The two that post to a Slack channel ask for one first; the words are the template's own already.
-        expect([draftProblems(made), made.notify.words]).toEqual(template.asksChannel ? [['chatChannel'], text] : [[], made.notify.words]);
-        const draft: RuleDraft = template.asksChannel ? { ...made, notify: { ...made.notify, chatChannelIds: ['c1'] } } : made;
+        const made = draftFromTemplate(template, { name: t(`${id}.name`), description: t(`${id}.description`), text }, ['type-q']);
+        // One for questions runs on the types it was given, and every other as it says itself.
+        expect(made.conditions).toEqual(template.forQuestions ? { typeId: ['type-q'] } : (template.conditions ?? {}));
+        // The two that post to a Slack channel ask for one first, and the two that hand the item over for their agent; the words are the template's own already.
+        const placed = template.asksAgent ? made.handToAgent.text : template.asksChannel ? made.notify.words : text;
+        expect([draftProblems(made), placed]).toEqual([template.asksChannel ? ['chatChannel'] : template.asksAgent ? ['agent'] : [], text]);
+        const draft: RuleDraft = template.asksChannel
+            ? { ...made, notify: { ...made.notify, chatChannelIds: ['c1'] } }
+            : template.asksAgent
+              ? { ...made, handToAgent: { ...made.handToAgent, agentId: 'a1' } }
+              : made;
         expect(draftProblems(draft)).toEqual([]);
         const body = draftToBody(draft, { includeProject: true });
         expect(CreateAutomationRuleSchema.safeParse(body).success).toBe(true);
         expect({ status: body.status, projectId: body.projectId }).toEqual({ status: 'DRAFT', projectId: null });
+        expect(body.scheduleConfig).toEqual(template.schedule ?? null);
+        // An agent's task takes none: an item's title is other people's words.
+        if (template.asksAgent) expect(text).not.toContain('{');
+        // And it starts a run, so it is one the guard lets through.
+        if (template.asksAgent) expect(scanInjection(text).verdict).toBe('clean');
         // The placeholders reach the engine as it reads them, never filled in by the page.
         expect(text.replace(/\{(key|title|state)\}/g, '')).not.toContain('{');
     });

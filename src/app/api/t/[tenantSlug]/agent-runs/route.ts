@@ -5,6 +5,7 @@ import { startWorkflowRun, listWorkflowRuns } from '@/app-layer/usecases/workflo
 import { withApiErrorHandling } from '@/lib/errors/api';
 import { jsonResponse } from '@/lib/api-response';
 import { assertPermission, requirePermission } from '@/lib/security/permission-middleware';
+import { assertReachesPages } from '@/lib/server/module-policy-surface.server';
 
 /**
  * GET — list workflow runs.
@@ -90,6 +91,8 @@ export const POST = withApiErrorHandling(async (
     }
     const body = (await req.json().catch(() => ({}))) as { workflowKey?: string; input?: Record<string, unknown> };
     if (!body.workflowKey) return jsonResponse({ error: 'workflowKey is required' }, { status: 400 });
+    // Every workflow this route starts works on compliance records.
+    await assertReachesPages(ctx, ['/agents']);
     const result = await startWorkflowRun(ctx, body.workflowKey, body.input ?? {});
     return jsonResponse(result, { status: 201 });
 });

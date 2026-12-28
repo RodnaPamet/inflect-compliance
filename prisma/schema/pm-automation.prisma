@@ -60,6 +60,8 @@ enum PmAutomationActionType {
   ADD_REVIEW_STEP
   /// A36b (decision 659): a delivery to a configured webhook.
   WEBHOOK
+  /// 6.3d: the event's item handed to an agent.
+  HAND_TO_AGENT
 
   @@schema("pm")
 }
@@ -131,6 +133,10 @@ model PmAutomationRule {
   actionType           PmAutomationActionType
   /// The action's configuration as JSON text, ENCRYPTED.
   actionConfigJson     String
+  /// 6.3d: the person whose rights the agent works with when the rule hands it an
+  /// item: whoever last saved the rule. An actor stamp, no FK; read again each
+  /// time. Set for HAND_TO_AGENT (CHECK), of no meaning for any other action.
+  asksAsUserId         String?
   nextRuleId           String?
   elseRuleId           String?
   /// Minutes before the Next rule runs, 0 to 10,080 (CHECK).

@@ -18,6 +18,7 @@ Open [{{ui:nav.agents}}](agents.md) under **{{ui:nav.manage}}** in the sidebar a
 | Open the other tabs | Owner, Admin, AI admin |
 | **{{ui:admin.agentDetail.amend.action}}**, activate, suspend, retire, **{{ui:admin.agentDetail.interactive.use}}**, assess its risk | Owner, Admin, AI admin |
 | Edit its policy card, grant and revoke its tools | Owner, Admin, AI admin |
+| Set its own monthly token budget | Owner, Admin, AI admin |
 | Write, approve, reject and retire versions on **{{ui:admin.agentDetail.tabBehaviour}}**, accept a new behaviour baseline | Owner, Admin, AI admin. Nobody approves or rejects a version they wrote |
 | Declare, narrow, review and withdraw its **{{ui:admin.agentDetail.spending.heading}}** | Owner, Admin, AI admin. Nobody reviews an envelope they declared, or one for an agent they own |
 | Stop it and resume it | Owner, Admin, AI admin |
@@ -40,7 +41,7 @@ When the agent, or every agent in the workspace, is stopped, a banner across the
 
 | Tab | What it holds |
 | --- | --- |
-| {{ui:admin.agentDetail.tabOverview}} | The accountable owner, declared model, supplier, EU AI Act classification, when it was registered and last scored, its live credentials and description. **{{ui:admin.agentDetail.overview.availabilityHeading}}**: activate, suspend or retire it. Below: **{{ui:admin.agentDetail.spLink.heading}}**, **{{ui:admin.agentDetail.spending.heading}}**, **{{ui:admin.agentDetail.fingerprint.heading}}** and **{{ui:admin.agentDetail.ownership.heading}}** |
+| {{ui:admin.agentDetail.tabOverview}} | The accountable owner, declared model, supplier, EU AI Act classification, when it was registered and last scored, its live credentials and description. **{{ui:admin.agentDetail.overview.tokens.heading}}**: what its runs used, what those still open may use, and its own monthly token budget. **{{ui:admin.agentDetail.overview.availabilityHeading}}**: activate, suspend or retire it. Below: **{{ui:admin.agentDetail.spLink.heading}}**, **{{ui:admin.agentDetail.spending.heading}}**, **{{ui:admin.agentDetail.fingerprint.heading}}** and **{{ui:admin.agentDetail.ownership.heading}}** |
 | {{ui:admin.agentDetail.tabRisk}} | **{{ui:admin.agentDetail.risk.standingHeading}}**: the tier in force and when it was scored, and whether the agent has changed since. **{{ui:admin.agentDetail.risk.questionnaireHeading}}**: the questions that score it |
 | {{ui:admin.agentDetail.tabPolicy}} | The agent's policy card: the tools it may use, its maximum data scope and autonomy, its action budgets per run and per day, its escalation triggers and its approval rung. Each change adds a version |
 | {{ui:admin.agentDetail.tabTools}} | **{{ui:admin.agentDetail.tools.heading}}**: every tool the agent may call; anything absent is refused. Below, the tools the agent runtime adds on its own, each with when it appears, and the approval state of each tool's definition |
@@ -67,6 +68,12 @@ On **{{ui:admin.agentDetail.tabOverview}}**, under **{{ui:admin.agentDetail.over
 - **{{ui:admin.agentDetail.overview.activateAction}}** puts an assessed agent into service.
 - **{{ui:admin.agentDetail.overview.suspendAction}}** takes it out of service until it is activated again. {{ui:admin.agentDetail.overview.suspendPrompt}}
 - **{{ui:admin.agentDetail.overview.retireAction}}** ends it for good. The confirmation lists what happens at once: its live keys are revoked, its tool grants dropped, its proposals awaiting review expire, and its policy card is frozen. {{ui:admin.agentDetail.overview.retireIrreversible}} If the request does not complete, the page says it is not known whether the agent was retired; check its status before trying again.
+
+### Give it a monthly token budget
+
+On **{{ui:admin.agentDetail.tabOverview}}**, under **{{ui:admin.agentDetail.overview.tokens.heading}}**, choose **{{ui:agents.register.budget.useSet}}**, enter how many tokens its runs may use in a calendar month (UTC), and click **{{ui:admin.agentDetail.overview.tokens.save}}**. **{{ui:agents.register.budget.useNone}}** removes it. {{ui:admin.agentDetail.overview.tokens.zero}} The budget holds for every run of the agent, whoever or whatever starts it, beside the workspace's own budget on the [{{ui:agents.register.title}}](agents.md).
+
+A run sets its own token limit aside until it ends, so a budget is 0 or at least that limit. A new budget decides whether the next run starts, and a run at work goes on. So a run can be refused before the budget is spent, while other runs are still open. {{ui:admin.agentDetail.overview.tokens.elsewhere}} A retired agent's budget no longer changes.
 
 ### Stop it at once
 
@@ -115,7 +122,7 @@ An agent with no behaviour yet can start from one of eight starting points Infle
    - **{{ui:agents.behaviour.field.compaction}}**: **{{ui:agents.behaviour.compaction.default}}**, **{{ui:agents.behaviour.compaction.off}}** or **{{ui:agents.behaviour.compaction.lower}}**. When a run's next request would pass the threshold, the model summarises the earlier turns and carries on from the summary. A version can turn this off or lower the threshold, never raise it.
    - **{{ui:agents.behaviour.field.deferral}}**: the propose tools whose calls stop the run until a person approves or rejects the proposal it queued on [{{ui:agents.proposals.title}}](agent-proposals.md). The run then carries on with the decision. With none ticked, every call queues its proposal and the run goes on.
    - **{{ui:agents.behaviour.field.memory}}**: **{{ui:agents.behaviour.memory.mode.OFF}}**, **{{ui:agents.behaviour.memory.mode.RECALL}}** or **{{ui:agents.behaviour.memory.mode.RECALL_AND_REMEMBER}}**, then, for a version that remembers, **{{ui:agents.behaviour.editor.memoryRetentionLabel}}**, and the **{{ui:agents.behaviour.editor.memoryCategoriesLabel}}**. A version that uses memory must also tick `recall_memory` under **{{ui:agents.behaviour.field.tools}}**, which the agent has to be granted. With memory off, leave it unticked. A version's memory takes effect only while an owner has turned on **{{ui:admin.agentOversight.setting.agentMemoryEnabled.name}}** under [AI features](../admin/ai-features.md); until then the tab says so beside the version. [{{ui:agents.memory.title}}](agent-memory.md) explains what an agent keeps, and is where you read and delete it.
-   - **{{ui:agents.behaviour.field.outputKind}}** and **{{ui:agents.behaviour.field.triggers}}**.
+   - **{{ui:agents.behaviour.field.outputKind}}** and **{{ui:agents.behaviour.field.triggers}}**. In a workspace that holds {{ui:modules.names.PM}}, the triggers include **{{ui:agents.behaviour.trigger.DELEGATION}}**: a person can then hand the agent a work item, and a run of the version in force starts on it at once, with what that person is allowed to do. Choose `pm_get_work_item` under **{{ui:agents.behaviour.field.tools}}** too: the agent reads the item with it, and is not offered for work items without it.
    - **{{ui:agents.behaviour.subagents.heading}}**: click **{{ui:agents.behaviour.subagents.add}}** to add one, up to four. Each has a name, its own instructions, a turn limit no higher than the version's, and tools and skills chosen from the version's own. A sub-agent cannot delegate further, and cannot use a tool that waits for a person.
 2. Click **{{ui:agents.behaviour.editor.save}}**. Saving creates a draft; it replaces any version still open for review. Nothing changes for the agent yet.
 3. Click **{{ui:agents.behaviour.open.submit}}**.

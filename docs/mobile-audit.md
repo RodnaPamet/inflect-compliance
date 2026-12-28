@@ -38,7 +38,7 @@ the defect fixed, and measures both.
 ## The mobile E2E project
 
 `playwright.config.ts` defines a `mobile` project with the iPhone 14 profile
-(touch, so `pointer: coarse` matches) on Chromium. It runs these specs, among others for single features (`mobile-bulk-apply`, `mobile-safe-area`, `mobile-template-install`):
+(touch, so `pointer: coarse` matches) on Chromium. It runs these specs, among others for single features (`mobile-bulk-apply`, `mobile-keyboard`, `mobile-safe-area`, `mobile-template-install`):
 
 - `mobile-layout.spec.ts` loads the routes in `SEED_ROUTES` (in
   `tests/e2e/mobile-ratchet.ts`) against the shared seeded tenant, read-only.
@@ -166,8 +166,10 @@ DATABASE_URL=… npm run mobile:audit -- --base-url http://localhost:3006 --crea
   workspace its records only while `MODULE_PREVIEW_PM_TENANTS` names it, and
   the app opens it on the same condition: set it for both. The setup makes what
   the seed does not: a form for members with one request sent through it, a form
-  anyone with its link opens (the app needs `PM_INTAKE_PUBLIC_FORMS=1`), a
-  checklist record, a webhook that is off, and an import (`PM_IMPORTS=1`). A
+  anyone with its link opens (the app needs `PM_INTAKE_PUBLIC_FORMS=1`), a link
+  that shows the project's dates to anyone (`PM_PUBLIC_LINKS=1`), a checklist
+  record, a webhook that is off, an import (`PM_IMPORTS=1`) and the draft of a
+  status report. A
   page of the module that answers 404 or sends the reader elsewhere is listed as
   not captured.
 - **Configurations** (`configs.ts`): 390 px dark Bulgarian, 390 px light

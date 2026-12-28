@@ -26,7 +26,7 @@ import { prismaTestClient } from '../helpers/db';
 import { expectedEntryGaps, expectedOfferGaps } from '../helpers/crm-evidence-chain-oracle';
 import { ageEvidenceRecord, EVIDENCE_RECORD_KINDS, makeEvidenceRecord, type EvidenceRecordKind } from '../helpers/crm-evidence-chain-records';
 import { openCrmFinanceWorkspace, type CrmFinanceWorkspace } from '../helpers/crm-finance-workspace';
-import { observeQueries } from '@/lib/prisma';
+import { countStatements } from '../helpers/count-statements';
 import { getCrmInvoiceEvidenceChain, type CrmEvidenceChainView } from '@/app-layer/usecases/crm/invoice-evidence-chain';
 
 const prisma: PrismaClient = prismaTestClient();
@@ -69,13 +69,12 @@ function assessed(v: CrmEvidenceChainView): Assessed {
 const entryKey = (g: { intentId: string | null; code: string; since: string }) => `${g.code}|${g.intentId}|${g.since}`;
 
 async function measured(read: () => Promise<CrmEvidenceChainView>) {
-    let statements = 0;
-    const stop = observeQueries(() => void (statements += 1));
+    const statements = countStatements();
     const started = performance.now();
     try {
-        return { view: assessed(await read()), statements, ms: Math.round(performance.now() - started) };
+        return { view: assessed(await read()), statements: statements.count(), ms: Math.round(performance.now() - started) };
     } finally {
-        stop();
+        statements.stop();
     }
 }
 

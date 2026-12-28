@@ -10,6 +10,8 @@
 import type { WorkflowStateCategory, WorkItemPriority } from '@prisma/client';
 
 import type { ReviewOutcomeValue, ReviewRoundStatusValue, ReviewStepModeValue, ReviewSummary } from '@/app-layer/domain/pm/review-steps';
+import type { DraftedAnswer } from '@/lib/pm/answer/types';
+import type { AskedAgent, DelegateGlance, WritingAgent } from '@/lib/pm/delegate/types';
 import type { AttachmentData } from '@/lib/pm/files/attachments';
 import type { ViewGoal, ViewInitiative } from '@/lib/pm/goals/types';
 import type { ItemTextDocument } from '@/lib/pm/item-text';
@@ -22,6 +24,9 @@ export type { ReviewOutcomeValue, ReviewRoundStatusValue, ReviewStepModeValue, R
 
 /** The categories in their life-cycle order (ADR 0002 §3 of Islestone). */
 export const WORKFLOW_STATE_CATEGORIES: readonly WorkflowStateCategory[] = ['BACKLOG', 'UNSTARTED', 'STARTED', 'DONE', 'CANCELLED'];
+
+/** The most pressing first, as the views list them. */
+export const PRIORITY_ORDER: readonly WorkItemPriority[] = ['URGENT', 'HIGH', 'MEDIUM', 'LOW', 'NONE'];
 
 /** One work item as the list, the board and the sub-items table read it. */
 export interface WorkItemRow {
@@ -63,6 +68,8 @@ export interface WorkItemRow {
     estimateMinutes?: number | null;
     /** Where the item's review stands (A13d, `reviewSummaryOf`): the list's column and the card's mark; absent on a row built before A13d. */
     review?: ReviewSummary | null;
+    /** The agent the item is handed to and where its live session stands (6.3b), or none; absent where the read carries none (a write's refusal, the sub-items). */
+    delegate?: DelegateGlance | null;
     sortKey: string;
     startDate: string | null;
     dueDate: string | null;
@@ -97,7 +104,7 @@ export interface WorkItemDetailData extends WorkItemRow {
     labels: Array<{ id: string; name: string; color: string | null }>;
     counts: { subItems: number; comments: number; watchers: number };
     /** The marked answer's comment (A10c), pinned on the detail; absent on an item read before A10c. */
-    answer?: { id: string; authorUserId: string; body: ItemTextDocument | null; mentions?: string[]; editedAt: string | null; createdAt: string } | null;
+    answer?: { id: string; authorUserId: string; body: ItemTextDocument | null; mentions?: string[]; askedAgent?: AskedAgent | null; byAgent?: WritingAgent | null; drafted?: DraftedAnswer | null; editedAt: string | null; createdAt: string } | null;
 }
 
 /** `GET /pm/work-items/by-key/<key>`: the item sits under `item`, beside the key it has now. */
@@ -116,6 +123,10 @@ export interface ViewProject {
     archived: boolean;
     /** The project's deadline, `YYYY-MM-DD` (A14b). */
     dueDate?: string | null;
+    /** It was made as the workspace's sample (8.2); absent on every other project. */
+    sample?: true;
+    /** Only its people and the Owners see it (8.4d); absent on a project everybody sees. */
+    isPrivate?: true;
 }
 
 export interface ViewState {
@@ -203,6 +214,8 @@ export interface WorkItemAffordances {
     time?: { view: boolean; track: boolean };
     /** The deployment opened attachments (`PM_FILES`, A31c). Absent: no view asks for a file or shows where one would be. */
     files?: boolean;
+    /** The deployment opened search by meaning (`PM_KNOWLEDGE`, 6.5c). Absent: no view asks what is related to an item. */
+    related?: boolean;
 }
 
 /** A cycle's status, derived from its dates and the rollover (A6a). */
@@ -348,7 +361,7 @@ export interface SavedViewData {
     name: string;
     visibility: 'PERSONAL' | 'SHARED';
     projectId: string | null;
-    project: { keyPrefix: string; name: string } | null;
+    project: { keyPrefix: string; name: string; isPrivate?: boolean } | null;
     layout: 'LIST' | 'BOARD' | 'TIMELINE' | 'CALENDAR';
     config: PmSavedViewConfig;
     createdByUserId: string;
@@ -366,6 +379,12 @@ export interface CommentRow {
     body: ItemTextDocument | null;
     /** Whom it mentions (A12d): only they are shown as people. */
     mentions?: string[];
+    /** The agent it asked (6.3d): only it is shown as one. */
+    askedAgent?: AskedAgent | null;
+    /** The agent that wrote it by itself, as its author (6.3e). */
+    byAgent?: WritingAgent | null;
+    /** Set on an answer an agent drafted and its author approved (7.8a). */
+    drafted?: DraftedAnswer | null;
     /** Its files (A31b); empty while files are closed. */
     attachments?: AttachmentData[];
     editedAt: string | null;
@@ -420,10 +439,10 @@ export interface ActivityAutomation {
     linkable: boolean;
 }
 
-/** One entry of an item's Activity: a recorded change, or a comment. `automation`: a rule wrote it. */
-export type ActivityEntry = { automation?: ActivityAutomation } & (
+/** One entry of an item's Activity: a recorded change, or a comment. `automation`: a rule wrote it; `byAgent`: an agent did, by itself, as the entry's actor (6.3e). */
+export type ActivityEntry = { automation?: ActivityAutomation; byAgent?: WritingAgent } & (
     | { kind: 'change'; id: string; createdAt: string; actorUserId: string | null; action: string; detailsJson: unknown }
-    | { kind: 'comment'; id: string; createdAt: string; actorUserId: string; comment: { id: string; body: ItemTextDocument | null; editedAt: string | null } }
+    | { kind: 'comment'; id: string; createdAt: string; actorUserId: string; comment: { id: string; body: ItemTextDocument | null; askedAgent?: AskedAgent | null; editedAt: string | null } }
 );
 
 export interface ActivityPage {

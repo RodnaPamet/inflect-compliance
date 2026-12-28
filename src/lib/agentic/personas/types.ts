@@ -51,7 +51,7 @@ export type PersonaToolName =
     | (typeof MCP_PROPOSE_TOOL_NAMES)[number]
     | typeof RECALL_MEMORY_TOOL;
 
-/** The triggers a persona may start with. Agent 365's MESSAGE needs set-up a persona does not do. */
+/** The triggers a persona may start with. Agent 365's MESSAGE needs set-up a persona does not do, and DELEGATION a module's tool, which a persona never names. */
 export type PersonaTrigger = 'ASK' | 'AUTOMATION' | 'TEST_RUN';
 
 export interface AgentPersona {

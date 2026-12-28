@@ -48,6 +48,7 @@ let _anthropicWorkspaceValidation: Counter | null = null;
 let _microsoftAgent365Validation: Counter | null = null;
 let _agent365TelemetryExport: Counter | null = null;
 let _agent365MessageReply: Counter | null = null;
+let _moduleAgentRunResult: Counter | null = null;
 let _thirdPartyAppScan: Counter | null = null;
 let _agentRuleScan: Counter | null = null;
 let _probeRun: Counter | null = null;
@@ -473,6 +474,24 @@ export function recordAgent365MessageReply(attrs: { outcome: string; kind: strin
         });
     }
     _agent365MessageReply.add(1, { outcome: attrs.outcome, kind: attrs.kind, reason: attrs.reason });
+}
+
+/**
+ * One result of an agent's run handed to the module that asked for it
+ * (Islestone module 6.3c), by what became of the handing over (`DELIVERED`,
+ * `RETRYING`, `MODULE_GONE`, `GAVE_UP`), the module, and how the run ended
+ * (`ANSWERED`, `WITHHELD`, `NO_ANSWER`, `STOPPED`, `FAILED`, or `NONE` when that
+ * was never worked out). `GAVE_UP` is the one to alert on: the module never
+ * heard, and its record still waits. No tenant, agent, run or record label.
+ */
+export function recordModuleAgentRunResult(attrs: { delivery: string; module: string; outcome: string }): void {
+    if (!_moduleAgentRunResult) {
+        _moduleAgentRunResult = getMeter().createCounter('module.agent_run.result.outcome', {
+            description: 'Results of module-started agent runs by what became of the handing over',
+            unit: '1',
+        });
+    }
+    _moduleAgentRunResult.add(1, { delivery: attrs.delivery, module: attrs.module, outcome: attrs.outcome });
 }
 
 /**
@@ -1054,7 +1073,7 @@ export function recordDeviceReport(): void {
  * visibility). `feature` is a low-cardinality label; token counts feed a
  * histogram when the provider reports usage.
  */
-export function recordAiGeneration(attrs: { feature: 'questionnaire' | 'assistant'; tokens?: number }): void {
+export function recordAiGeneration(attrs: { feature: 'questionnaire' | 'assistant' | 'module-answer'; tokens?: number }): void {
     if (!_aiGeneration) _aiGeneration = getMeter().createCounter('ai.generation.count', { description: 'AI generations by feature', unit: '1' });
     _aiGeneration.add(1, { feature: attrs.feature });
     if (typeof attrs.tokens === 'number' && attrs.tokens > 0) {
@@ -2480,7 +2499,7 @@ export function recordNis2ExternalUnpack(attrs: {
         unit: '1',
     });
     _nis2ExternalUnpackDuration ??= meter.createHistogram('nis2_external.unpack.duration', {
-        description: 'Time to unpack one external NIS2 assessment archive',
+        description: 'Time from queueing one external NIS2 assessment archive to its end, waits included',
         unit: 'ms',
     });
     const labels = { outcome: attrs.outcome.toLowerCase(), reason: attrs.reason ?? 'none' };

@@ -76,6 +76,7 @@ import {
     recordMicrosoftAgent365Validation,
     recordAgent365TelemetryExport,
     recordAgent365MessageReply,
+    recordModuleAgentRunResult,
     recordThirdPartyAppScanOutcome,
     recordAgentRuleScanOutcome,
     recordProbeRunOutcome,
@@ -331,6 +332,8 @@ describe('agent workspaces, Agent 365 and the review captures', () => {
         recordAgent365TelemetryExport({ outcome: 'held', reason: 'not_active' });
         recordAgent365MessageReply({ outcome: 'HELD', kind: 'answer', reason: 'REPLIES_NOT_ACTIVE' });
         recordAgent365MessageReply({ outcome: 'SENT', kind: 'refusal', reason: 'none' });
+        recordModuleAgentRunResult({ delivery: 'DELIVERED', module: 'PM', outcome: 'ANSWERED' });
+        recordModuleAgentRunResult({ delivery: 'GAVE_UP', module: 'PM', outcome: 'NONE' });
 
         expect(addsTo('agent_workspace.validation.outcome').map((e) => e.attrs)).toEqual([
             { outcome: 'valid' },
@@ -347,6 +350,10 @@ describe('agent workspaces, Agent 365 and the review captures', () => {
         expect(addsTo('agent365.message.reply.outcome').map((e) => e.attrs)).toEqual([
             { outcome: 'HELD', kind: 'answer', reason: 'REPLIES_NOT_ACTIVE' },
             { outcome: 'SENT', kind: 'refusal', reason: 'none' },
+        ]);
+        expect(addsTo('module.agent_run.result.outcome').map((e) => e.attrs)).toEqual([
+            { delivery: 'DELIVERED', module: 'PM', outcome: 'ANSWERED' },
+            { delivery: 'GAVE_UP', module: 'PM', outcome: 'NONE' },
         ]);
     });
 

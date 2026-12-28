@@ -148,7 +148,9 @@ import { assertRatchetSlack, ratchetSlackFailure } from '../helpers/ratchet-slac
 //   `nav-bar.tsx` became two bounded reads (`functionBodyOf` /
 //   `declarationOf`) when the hamburger's class moved into the shared
 //   `NAV_BAR_ICON_BUTTON_CLASS`. Measured.
-const UNBOUNDED_INTERIOR_SPAN_BASELINE = 138;
+// 138 -> 136 (2026-12-26). The ZIP import's source scans went with the code they
+//   read; what they held is asserted by running it. Measured.
+const UNBOUNDED_INTERIOR_SPAN_BASELINE = 136;
 
 /**
  * Interior spans of ANY boundedness, including `[\s\S]{0,200}`.
@@ -229,7 +231,10 @@ const UNBOUNDED_INTERIOR_SPAN_BASELINE = 138;
 //   does not move.
 // 290 -> 289 (2026-12-22): `evidence-review-authz`'s re-review check reads each
 //   usecase through `functionBodyOf`, and its bounded span went. Measured.
-const INTERIOR_SPAN_BASELINE = 289;
+// 289 -> 288 (2026-12-26): a bounded span in a test of the virus check went with
+//   the check. Measured.
+// The ZIP import's source scans, as above. Measured on 2026-12-26.
+const INTERIOR_SPAN_BASELINE = 286;
 
 /**
  * `toMatch` arguments whose pattern this detector could not recover.

@@ -26,6 +26,11 @@
  * a source the manifest does not hold for this tenant is refused
  * (FOREIGN_SOURCE) — it would be another tenant's row.
  *
+ * For a set about the texts of projects the search is the PM module's, not
+ * `searchKnowledge`'s (`searchMeasuredBy`). It reads every passage the caller may
+ * see and has no index, so its first list is the product's exact answer, held
+ * against this stage's own; everything else here is the same.
+ *
  * The output carries what a record's retrieval half needs and nothing a record
  * must not hold: the set's hash, the retriever revision (`search-seam.ts`: the
  * one place this stage meets the search it measures; the revision is the one
@@ -52,10 +57,9 @@ import { runInTenantContext, runWithoutRls } from '@/lib/db/rls-middleware';
 import type { PrismaTx } from '@/lib/db-context';
 import { buildSearchQuery } from '@/app-layer/repositories/vector/pgvector-store';
 import type { VectorMatch, VectorSearchQuery } from '@/app-layer/repositories/VectorRepository';
-import { knowledgeRetrievalDepth } from '@/app-layer/services/knowledge-search-revision';
-import { KNOWLEDGE_SOURCE_MODELS, type KnowledgeSourceModel } from '@/app-layer/services/knowledge-sources';
-import { indexContext, readResidency, type KnowledgeIndexDeps } from '@/app-layer/services/knowledge-index';
-import { deploymentRerankModel, getEmbeddingProvider, type EmbeddingProvider } from '@/lib/ai/embeddings';
+import { KNOWLEDGE_SOURCE_MODELS } from '@/app-layer/services/knowledge-sources';
+import { readResidency, type KnowledgeIndexDeps } from '@/app-layer/services/knowledge-index';
+import { getEmbeddingProvider, type EmbeddingProvider } from '@/lib/ai/embeddings';
 import {
     checkRagEvaluationSet,
     RECALL_AT,
@@ -68,7 +72,7 @@ import {
 
 import type { CorpusManifest, CorpusTenant } from './corpus';
 import { SET_FILE } from './rerun';
-import { annQuery, productQuery, retrieverRevision, searchSettings, type SearchSettings } from './search-seam';
+import { annQuery, searchMeasuredBy, searchSettings, type SearchSettings } from './search-seam';
 import { assertLoopbackDatabase, embedderDeps, parseArgs, vectorsOf, type EmbedderMode } from './shared';
 
 type RetrieverRevision = RagEvaluationRecord['retrieverRevision'];
@@ -86,20 +90,21 @@ export interface ProbeOutput {
     readonly retrieverRevision: RetrieverRevision;
     readonly probeCorpus: RagProbeCorpus;
     /** The index sources the run's corpus held (`corpusSourcesOf`): the record's `corpusSources`. */
-    readonly corpusSources: readonly KnowledgeSourceModel[];
+    readonly corpusSources: readonly string[];
     /** Questions whose ANN statement was planned on an HNSW index, and the rest (a B-tree and a sort: exact). */
     readonly annPlans: { readonly hnsw: number; readonly other: number };
     readonly cases: ReadonlyArray<{ readonly caseId: string; readonly retrievalProbe: RetrievalProbe }>;
 }
 
 /**
- * The index sources the run's corpus held, in index order: the answers' tenant
- * (where the evidence PDF is) and the probes'. What the corpus did not hold
- * the run did not measure, whatever its searches would have admitted.
+ * The index sources the run's corpus held, in the order of `sources` (the
+ * measured search's): the answers' tenant (where the evidence PDF is) and the
+ * probes'. What the corpus did not hold the run did not measure, whatever its
+ * searches would have admitted.
  */
-export function corpusSourcesOf(manifest: Pick<CorpusManifest, 'answerTenant' | 'probeTenant'>): KnowledgeSourceModel[] {
+export function corpusSourcesOf(manifest: Pick<CorpusManifest, 'answerTenant' | 'probeTenant'>, sources: readonly string[] = KNOWLEDGE_SOURCE_MODELS): string[] {
     const held = new Set<string>([...manifest.answerTenant.sources, ...manifest.probeTenant.sources].map((s) => s.sourceModel));
-    return KNOWLEDGE_SOURCE_MODELS.filter((m) => held.has(m));
+    return sources.filter((m) => held.has(m));
 }
 
 export class ProbeRefusal extends Error {
@@ -189,7 +194,7 @@ async function annPlanOf(
     hnsw: ReadonlyArray<{ indexname: string; indexdef: string }>,
 ): Promise<{ hnswIndex: { indexname: string; indexdef: string } | null; maxScanTuples: string | null }> {
     const settings = searchSettings(ann.k);
-    const query = buildSearchQuery(ctx, ann, dims, 'index');
+    const query = buildSearchQuery(ctx, ann, dims, ann.strategy === 'index' ? 'index' : 'exact');
     const { names, maxScanTuples } = await runInTenantContext(ctx, async (tx) => {
         await tx.$queryRaw(Prisma.sql`
             SELECT set_config('hnsw.iterative_scan', ${settings.iterativeScan}, true),
@@ -362,7 +367,7 @@ export async function measureRetrieval(opts: ProbeOptions): Promise<{
         throw new ProbeRefusal('VECTOR_STORE_OFF', 'the probe measures the pgvector store; VECTOR_STORE_BACKEND is not pgvector');
     }
     const tenant = opts.manifest.probeTenant;
-    const ctx = indexContext(tenant.id);
+    const { ctx, query } = await searchMeasuredBy(opts.set).open(tenant);
     const choice = (deps.embedder ?? getEmbeddingProvider)(await readResidency(ctx));
     if (!choice.ok) throw new ProbeRefusal('EMBEDDING_NOT_CONFIGURED', choice.reason);
     const cases = opts.set.cases;
@@ -376,9 +381,8 @@ export async function measureRetrieval(opts: ProbeOptions): Promise<{
     const hnsw = await hnswIndexes();
     const hnswNames = new Set(hnsw.map((i) => i.indexname));
     // The product's own call, per question: the depth and source filter
-    // `searchKnowledge` sends, pinned to the index path.
-    const rerankModel = deploymentRerankModel();
-    const annQueries = queryVectors.map((v) => annQuery(productQuery(ctx, model, v, rerankModel)));
+    // `searchKnowledge` sends, pinned to the index path, or the module's search.
+    const annQueries = queryVectors.map((v) => annQuery(query(model, v)));
     // Untimed: the first search on a fresh pool pays for the connection.
     await vectors.search(ctx, annQueries[0]);
 
@@ -387,7 +391,7 @@ export async function measureRetrieval(opts: ProbeOptions): Promise<{
     for (let i = 0; i < cases.length; i++) {
         plans.push(await annPlanOf(ctx, annQueries[i], dims, hnsw));
         // The latency sample is the whole call at the revision's depth (20, or
-        // the rerank pool's 50); recall reads its first 10.
+        // the rerank pool's or a module's 50); recall reads its first 10.
         const started = performance.now();
         const ann = await vectors.search(ctx, annQueries[i]);
         const latencyMs = performance.now() - started;
@@ -408,9 +412,9 @@ export async function measureRetrieval(opts: ProbeOptions): Promise<{
 
 export async function runRetrievalProbe(opts: ProbeOptions): Promise<ProbeOutput> {
     const { model, dims, probeCorpus, plans, cases: out } = await measureRetrieval(opts);
-    const rerankModel = deploymentRerankModel();
-    const observed = indexParamsFromPlans(plans, searchSettings(knowledgeRetrievalDepth(rerankModel)));
-    const revision = retrieverRevision({ model, dimensions: dims }, rerankModel);
+    const search = searchMeasuredBy(opts.set);
+    const observed = indexParamsFromPlans(plans, searchSettings(search.depth));
+    const revision = search.revision({ model, dimensions: dims });
     assertPlansMatchRevision(revision.indexParams, observed, plans);
     return {
         kind: PROBE_OUTPUT_KIND,
@@ -418,7 +422,7 @@ export async function runRetrievalProbe(opts: ProbeOptions): Promise<ProbeOutput
         ranAt: (opts.now ?? (() => new Date()))().toISOString(),
         retrieverRevision: revision,
         probeCorpus,
-        corpusSources: corpusSourcesOf(opts.manifest),
+        corpusSources: corpusSourcesOf(opts.manifest, search.sources),
         annPlans: { hnsw: plans.filter((p) => p.hnswIndex).length, other: plans.filter((p) => !p.hnswIndex).length },
         cases: out,
     };

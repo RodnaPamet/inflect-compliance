@@ -1,15 +1,18 @@
 import { redirect } from 'next/navigation';
 import { auth } from '@/auth';
-import { getTranslations } from 'next-intl/server';
+import { getLocale, getTranslations } from 'next-intl/server';
 import { AppShell } from '@/components/layout/AppShell';
 import { ClientProviders } from '@/components/layout/ClientProviders';
 import { NavigationTracker } from '@/components/nav/NavigationTracker';
+import { UploadsHost } from '@/components/upload-panel/UploadsHost';
 import { isAiFeatureEnabled, isAIRiskEnabled } from '@/app-layer/ai/risk-assessment/feature-gate';
+import { env } from '@/env';
+import { flueEnvEnabled } from '@/lib/agentic/agent-driver';
 import { AssistantLauncher } from '@/components/assistant/AssistantLauncher';
 import { AssistantTopBarButton } from '@/components/assistant/AssistantTopBarButton';
 import { CommandPaletteTopBarButton } from '@/components/command-palette';
 import { AssistantPageContextProvider } from '@/components/assistant/assistant-page-context';
-import { appFrameRefusalHome } from '@/lib/server/external-auditor-frame.server';
+import { appFrameRefusalHome, refusedPageHome } from '@/lib/server/external-auditor-frame.server';
 import { headers } from 'next/headers';
 import { PATHNAME_HEADER } from '@/lib/auth/guard';
 import { editionAdmitsPage, editionHome } from '@/lib/edition/edition';
@@ -18,7 +21,7 @@ import { frameHelpHref } from '@/lib/edition/help-links';
 import { readTenantEdition } from '@/lib/edition/tenant-edition';
 import { moduleRefusalFor } from '@/lib/modules/tenant-modules';
 import { explicitPolicyHome } from '@/lib/modules/policy';
-import { explicitPolicyRefusesPage, readTenantModulePolicy } from '@/lib/server/module-grants.server';
+import { explicitPolicyRefusesPage } from '@/lib/server/module-grants.server';
 
 /**
  * Tenant app layout — Server Component.
@@ -52,10 +55,11 @@ export default async function AppLayout({
     // (#6041, Infleqt Audit 2a); this one is never theirs, MFA pages aside.
     // Before anything renders, so no shell component calls an API it is refused.
     const { tenantSlug } = await params;
-    const confinedHome = session.user.id
-        ? await appFrameRefusalHome({ userId: session.user.id, tenantSlug, memberships: session.user.memberships })
-        : null;
+    // A project's guest is let in to the module's listed pages (module map, 8.4f).
+    const viewer = session.user.id ? { userId: session.user.id, tenantSlug, memberships: session.user.memberships } : null;
+    const confinedHome = viewer ? await appFrameRefusalHome(viewer) : null;
     if (confinedHome) redirect(confinedHome);
+    const goElsewhere = async (home: string) => redirect(viewer ? await refusedPageHome(viewer, home) : home);
 
     // The workspace's product edition (Infleqt Audit 0b): a page outside it is
     // not rendered, whatever the session's claim said at the edge.
@@ -65,18 +69,18 @@ export default async function AppLayout({
     // is not re-rendered on a client navigation inside it, so each module's
     // own layout asks the same gate without needing the path.
     if (pathname && moduleRefusalFor(pathname)) {
-        redirect(editionHome(tenantSlug));
+        await goElsewhere(editionHome(tenantSlug));
     }
     // An organization in EXPLICIT module mode (P02.1b) reaches the Platform
     // pages and its modules, nothing of GRC or Audit, also before the edition.
     // The mode is read only for a page that mode would refuse.
     if (await explicitPolicyRefusesPage(tenantSlug, pathname)) {
-        redirect(explicitPolicyHome(tenantSlug));
+        await goElsewhere(explicitPolicyHome(tenantSlug));
     }
     // One read of the edition serves the page gate and the assistant below.
     const edition = await readTenantEdition({ tenantSlug });
     if (!editionAdmitsPage(edition, pathname)) {
-        redirect(editionHome(tenantSlug));
+        await goElsewhere(editionHome(tenantSlug));
     }
 
     // Resolve translations server-side — passed as plain string to AppShell
@@ -141,13 +145,14 @@ export default async function AppLayout({
     //
     // Infleqt Audit has no AI features: no launcher for an audit-edition
     // workspace, whose assistant routes the edition gate refuses anyway.
-    // Nor for an EXPLICIT module workspace, whose assistant routes that mode
-    // refuses; its mode is read only when the launcher would otherwise mount.
+    //
+    // Who has it, in a workspace of this kind and with this role, is not asked
+    // here: the tenant layout asked the one function that knows, and the
+    // launcher reads its answer (`TenantContextValue.assistant`, 6.4d).
     const assistantEnabled =
         edition !== 'AUDIT' &&
         isAiFeatureEnabled('assistant') &&
-        isAIRiskEnabled() &&
-        (await readTenantModulePolicy({ tenantSlug })) === 'LEGACY';
+        isAIRiskEnabled();
 
     return (
         <AssistantPageContextProvider>
@@ -173,8 +178,9 @@ export default async function AppLayout({
                     : undefined
             }
             // The account menu's Help row: Infleqt Audit's guides for the
-            // firm's people (5b). Inflect Compliance has none.
-            helpHref={frameHelpHref(edition)}
+            // firm's people (5b), in the language the page is rendered in.
+            // Inflect Compliance has none.
+            helpHref={frameHelpHref(edition, await getLocale())}
             // Phone-only entry points in the top bar (#5813, #5821). Both
             // render `md:hidden`; the assistant's also renders nothing unless
             // the launcher below registered it — the same gate, read once.
@@ -186,10 +192,16 @@ export default async function AppLayout({
             }
         >
             <NavigationTracker />
+            <UploadsHost
+                uploadsPaths={[
+                    `/api/t/${tenantSlug}/uploads`,
+                    ...(edition === 'AUDIT' ? [`/api/t/${tenantSlug}/audits/evidence-requests/template-uploads`] : []),
+                ]}
+            />
             {children}
         </AppShell>
         </ClientProviders>
-        {assistantEnabled ? <AssistantLauncher /> : null}
+        {assistantEnabled ? <AssistantLauncher agents={flueEnvEnabled(env.AGENT_INTERACTIVE_RUNS)} /> : null}
         </AssistantPageContextProvider>
     );
 }

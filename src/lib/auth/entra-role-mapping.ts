@@ -76,6 +76,8 @@ const ROLE_SENIORITY: Record<Role, number> = {
     EXTERNAL_AUDITOR: -1,
     // Infleqt Audit 2a — never mappable (`NEVER_GROUP_MAPPED_ROLES`), so never consulted.
     CLIENT: -1,
+    // Module map, 8.4f — never mappable, as the two above.
+    PROJECT_GUEST: -1,
 };
 
 /**
@@ -119,8 +121,11 @@ const TIE_DECIDABLE_AGAINST: Partial<Record<Role, readonly Role[]>> = {
  *
  * CLIENT (Infleqt Audit 2a): a person at the audited company is let in only by
  * the audit firm's invitation (2c), never by the client workspace's directory.
+ *
+ * PROJECT_GUEST (module map, 8.4f): a person of another company comes in by a
+ * project's own invitation (8.4g), never by the workspace's directory.
  */
-export const NEVER_GROUP_MAPPED_ROLES: readonly Role[] = ['OWNER', 'EXTERNAL_AUDITOR', 'CLIENT'];
+export const NEVER_GROUP_MAPPED_ROLES: readonly Role[] = ['OWNER', 'EXTERNAL_AUDITOR', 'CLIENT', 'PROJECT_GUEST'];
 
 /**
  * Resolve the IC role a user earns from their AAD security-group membership.
@@ -186,4 +191,31 @@ export function resolveRoleFromGroups(
     )[0];
 
     return { role: winner.role, matchedGroupIds, clampedGroupIds, ambiguousGroupIds: [] };
+}
+
+/** A mapping's say about a role-layered module (Islestone, part 8.3b); `moduleRole` null: none. */
+export interface GroupModuleRoleMapping {
+    aadGroupId: string;
+    moduleRole: string | null;
+    priority: number;
+}
+
+/**
+ * Resolve the role a person's groups give them in a module, on its own and
+ * not beside the workspace role: the matched mapping of the highest `priority`
+ * that names one, and at the same priority the role that comes first in
+ * `groupRoles` (most senior first; each holds every key of the next, so the
+ * tie takes nothing away). A mapping that names a role not in the list says
+ * nothing. `role` null: no group gives one.
+ */
+export function resolveModuleRoleFromGroups(
+    aadGroups: readonly string[],
+    mappings: readonly GroupModuleRoleMapping[],
+    groupRoles: readonly string[],
+): { role: string | null; matchedGroupIds: string[] } {
+    const groups = new Set(aadGroups);
+    const rank = (m: GroupModuleRoleMapping) => (m.moduleRole === null ? -1 : groupRoles.indexOf(m.moduleRole));
+    const matched = mappings.filter((m) => groups.has(m.aadGroupId) && rank(m) >= 0);
+    const [winner] = [...matched].sort((a, b) => b.priority - a.priority || rank(a) - rank(b));
+    return { role: winner?.moduleRole ?? null, matchedGroupIds: matched.map((m) => m.aadGroupId) };
 }

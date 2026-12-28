@@ -29,6 +29,7 @@ import {
     API_MUTATION_LIMIT,
     API_KEY_CREATE_LIMIT,
     EMAIL_DISPATCH_LIMIT,
+    UPLOAD_PARTS_LIMIT,
     API_READ_LIMIT,
     INVITE_REDEEM_LIMIT,
     NIS2_EXTERNAL_UPLOAD_LIMIT,
@@ -67,6 +68,7 @@ import {
     PM_API_KEY_WRITE_LIMIT,
     PM_API_KEY_WORKSPACE_LIMIT,
     PM_UPLOAD_START_LIMIT,
+    PM_RELATED_SEARCH_LIMIT,
     PM_INTAKE_EMAIL_WEBHOOK_LIMIT,
     PM_SLACK_RECEIVER_LIMIT,
 } from '@/lib/security/rate-limit';
@@ -542,6 +544,9 @@ describe('Preset policy sanity', () => {
         // #6287 — a folder dump into an external NIS2 assessment is hundreds of
         // one-file requests; its own scope, so it spends no other budget.
         ['NIS2_EXTERNAL_UPLOAD_LIMIT', NIS2_EXTERNAL_UPLOAD_LIMIT, 300, 60 * 1000, undefined],
+        // A large file is thousands of one-part requests; at 60 a minute a fast line
+        // would stop after half a gigabyte.
+        ['UPLOAD_PARTS_LIMIT', UPLOAD_PARTS_LIMIT, 600, 60 * 1000, undefined],
         ['MFA_VERIFY_LIMIT', MFA_VERIFY_LIMIT, 5, 15 * 60 * 1000, 5 * 60 * 1000],
         ['MFA_ENROLL_VERIFY_LIMIT', MFA_ENROLL_VERIFY_LIMIT, 10, 15 * 60 * 1000, undefined],
         // WRONG codes only, per person across every workspace.
@@ -586,6 +591,8 @@ describe('Preset policy sanity', () => {
         // Uploads (A31a, Islestone's decision 453): 60 starts an hour, 600 chunks a minute, per person.
         ['PM_UPLOAD_START_LIMIT', PM_UPLOAD_START_LIMIT, 60, 60 * 60 * 1000, undefined],
         ['PM_UPLOAD_CHUNK_LIMIT', PM_UPLOAD_CHUNK_LIMIT, 600, 60 * 1000, undefined],
+        // Search by meaning (6.5c): each request embeds a text on the deployment's one CPU for it.
+        ['PM_RELATED_SEARCH_LIMIT', PM_RELATED_SEARCH_LIMIT, 30, 60 * 1000, undefined],
         ['PM_API_KEY_READ_LIMIT', PM_API_KEY_READ_LIMIT, 120, 60 * 1000, undefined],
         ['PM_API_KEY_WRITE_LIMIT', PM_API_KEY_WRITE_LIMIT, 60, 60 * 1000, undefined],
         ['PM_API_KEY_WORKSPACE_LIMIT', PM_API_KEY_WORKSPACE_LIMIT, 1_200, 60 * 1000, undefined],

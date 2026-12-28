@@ -45,7 +45,9 @@ CONTINUOUS_MINUTES_AGO=15
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # Not `inflect-…`: the container health reporter watches that prefix.
 DRILL_CONTAINER=restore-drill-pg
-MAX_DUMP_AGE_HOURS=30
+# Whole hours, so a dump is refused from 26. They land at about 02:19 UTC: with 30,
+# a drill before about 09:20 passed on the night before last's.
+MAX_DUMP_AGE_HOURS=25
 MIN_MEM_AVAILABLE_MB=2048
 RESTORE_TIMEOUT_S=1800
 
@@ -224,6 +226,32 @@ restore_backup() {
         die "the backup does not restore: pg_restore stopped${entry:+ at ${entry}}"
     fi
     pass "restored the database in $(($(date +%s) - began)) seconds"
+    check_dumped_data
+}
+
+# Every ordinary table of the copy has its data in the dump. A table dumped by
+# definition only restores without an error and is simply empty. An empty table
+# that WAS dumped has an entry, so this reads no rows. Extension tables are the
+# extension's own. Before `bring_forward`, which adds tables no dump holds.
+check_dumped_data() {
+    local missing
+    restored <<'SQL' | sort -u >"$WORK/tables" || die "could not list the restored copy's tables"
+SELECT n.nspname || '.' || c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+ WHERE c.relkind = 'r' AND n.nspname NOT IN ('pg_catalog', 'information_schema')
+   AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.classid = 'pg_class'::regclass AND d.objid = c.oid AND d.deptype = 'e')
+SQL
+    docker exec -i "$DRILL_CONTAINER" pg_restore -l <"$WORK/db.dump" 2>/dev/null \
+        | awk '$4 == "TABLE" && $5 == "DATA" { print $6 "." $7 }' | sort -u >"$WORK/dumped" \
+        || die "could not read the backup's list of contents"
+    missing="$(comm -23 "$WORK/tables" "$WORK/dumped" | wc -l)"
+    if [ ! -s "$WORK/tables" ]; then
+        fail "table data: the restored copy has no table"
+    elif [ "$missing" -eq 0 ]; then
+        pass "table data: the backup holds the data of all $(wc -l <"$WORK/tables") tables"
+    else
+        fail "table data: the backup holds no data for ${missing} of its tables"
+        comm -23 "$WORK/tables" "$WORK/dumped" | head -n 5 | sed 's/^/      /'
+    fi
 }
 
 # ── the checks on the restored copy ───────────────────────────────────────────
@@ -305,6 +333,7 @@ check_schema() {
     fi
     same_on_both extensions "SELECT extname FROM pg_extension"
     same_on_both tables "$TABLES_SQL"
+    info "$(grep -c '^pm\.' "$WORK/restored" || true) of the copy's tables are the project module's"
     same_on_both "row security policies" "$POLICIES_SQL"
     same_on_both "tables with forced row security" "$FORCED_SQL"
     same_on_both "grants to app_user" "$GRANTS_SQL"
@@ -354,6 +383,30 @@ check_data() {
         pass "audit log: every row from before the backup is in the copy"
     else
         fail "audit log: rows from before the backup are missing from the copy"
+    fi
+}
+
+# The project module's records are in the backup too. Its tables are compared by
+# name with all the others; here each of them that says when a row was made, and
+# in the live database holds one from before the backup, must hold one in the
+# copy. Not counted, because an import gives comments the dates they had
+# elsewhere, so the live table can hold more old rows than the backup did.
+check_module() {
+    local cutoff lost sql
+    cutoff="$(date -u -d "@$((DUMP_EPOCH - 600))" '+%Y-%m-%d %H:%M:%S')"
+    sql="SELECT c.relname || CASE WHEN (xpath('//held/text()', query_to_xml(format(
+   'SELECT EXISTS (SELECT 1 FROM pm.%I WHERE \"createdAt\" < %L) AS held', c.relname, '${cutoff}'), false, false, '')))[1]::text = 'true' THEN ' held' ELSE ' empty' END
+ FROM pg_class c JOIN pg_attribute a ON a.attrelid = c.oid AND a.attname = 'createdAt' WHERE c.relnamespace = to_regnamespace('pm') AND c.relkind = 'r'"
+    live <<< "$sql" | sort >"$WORK/live" || die "could not read the live project module"
+    restored <<< "$sql" | sort >"$WORK/restored" || { fail "project module: could not read the copy's records"; return 0; }
+    lost="$(comm -12 <(sed -n 's/ held$//p' "$WORK/live") <(sed -n 's/ empty$//p' "$WORK/restored"))"
+    if [ -n "$lost" ]; then
+        fail "project module: $(wc -l <<< "$lost") of its tables hold rows from before the backup, and none in the copy"
+        head -n 5 <<< "$lost" | sed 's/^/      pm./'
+    elif grep -q ' held$' "$WORK/live"; then
+        pass "project module: the $(grep -c ' held$' "$WORK/live") of its tables that held rows before the backup hold rows in the copy"
+    else
+        info "project module: no table of it holds a row from before the backup, so its records were not compared"
     fi
 }
 
@@ -423,6 +476,7 @@ drill() {
     restore_backup
     check_isolation
     check_data
+    check_module
     check_encryption
     check_schema
     cleanup
@@ -431,22 +485,23 @@ drill() {
     echo "RESTORE DRILL PASSED"
 }
 
-# Every uploaded file the restored database lists must be in the bucket too. The
-# names are customers', so both lists stay in the work directory.
+# Every uploaded file the restored database lists must be in the bucket too, at
+# the size the database records. The names are customers', so both lists stay in
+# the work directory.
 check_files() {
     local missing
-    restored <<'SQL' | sort >"$WORK/wanted" || { fail "uploaded files: could not read the list from the copy"; return 0; }
-SELECT "pathKey" FROM "FileRecord" WHERE "storageProvider" = 'local' AND status = 'STORED' AND "deletedAt" IS NULL
+    restored <<'SQL' | sort -u >"$WORK/wanted" || { fail "uploaded files: could not read the list from the copy"; return 0; }
+SELECT "pathKey" || chr(9) || "sizeBytes"::bigint FROM "FileRecord" WHERE "storageProvider" = 'local' AND status = 'STORED' AND "deletedAt" IS NULL
 SQL
-    gcloud storage objects list "gs://${BUCKET}/continuous/$(restored_id)/files/**" --format='value(name)' 2>/dev/null \
+    gcloud storage objects list "gs://${BUCKET}/continuous/$(restored_id)/files/**" --format='value(name,size)' 2>/dev/null \
         | sed -nE 's#^continuous/[0-9]+/files/[0-9]+/##p' | sort -u >"$WORK/held" || { fail "uploaded files: could not list the bucket"; return 0; }
     missing="$(comm -23 "$WORK/wanted" "$WORK/held" | wc -l)"
     if [ ! -s "$WORK/wanted" ]; then
         info "uploaded files: the restored copy lists none, so there is nothing to compare"
     elif [ "$missing" -eq 0 ]; then
-        pass "uploaded files: every one the restored copy lists is in the bucket"
+        pass "uploaded files: every one the restored copy lists is in the bucket, at its full size"
     else
-        fail "uploaded files: ${missing} that the restored copy lists are not in the bucket"
+        fail "uploaded files: ${missing} that the restored copy lists are not in the bucket, or not at their full size"
     fi
 }
 restored_id() { restored <<< 'SELECT system_identifier FROM pg_control_system()'; }
@@ -468,6 +523,7 @@ continuous() {
         <<< "ALTER DATABASE \"${LIVE_DB}\" RENAME TO restored" || die "the restored cluster does not hold the live database"
     check_isolation
     check_data
+    check_module
     check_encryption
     check_files
     check_schema

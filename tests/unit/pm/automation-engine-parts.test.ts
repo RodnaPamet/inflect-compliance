@@ -17,9 +17,10 @@ import { permissionsHolding } from '@/app-layer/usecases/pm/automation-context';
 import { enqueueAutomationEvents, enqueueChainedRule } from '@/app-layer/usecases/pm/automation-enqueue';
 import { ConflictError, forbidden, NotFoundError, ValidationError } from '@/lib/errors/types';
 import { getPermissionsForRole, withModuleRoles } from '@/lib/permissions';
-import { parseActionConfig } from '@/lib/pm/automation/action-config';
-import { actionKeysFor, AUTOMATION_READ_KEYS, conditionKeysFor } from '@/lib/pm/automation/action-keys';
+import { AGENT_TEXT_MAX, parseActionConfig } from '@/lib/pm/automation/action-config';
+import { actionKeysFor, AUTOMATION_READ_KEYS, conditionKeysFor, saveKeysFor } from '@/lib/pm/automation/action-keys';
 import { fieldsOfFilter, matchesFilter, type FilterGroup } from '@/lib/pm/automation/filters';
+import { DELEGATE_LIMITS } from '@/lib/pm/delegate/types';
 
 import { makeRequestContext } from '../../helpers/make-context';
 
@@ -70,6 +71,7 @@ describe("the actions' configurations", () => {
         ['NOTIFY', { words: '{key} is ready', roles: ['WATCHERS'] }],
         ['NOTIFY', { words: 'x', userIds: ['u'], recipientListIds: ['l'] }],
         ['NOTIFY', { words: 'x', chatChannelIds: ['c1', 'c2', 'c3', 'c4', 'c5'] }],
+        ['HAND_TO_AGENT', { agentId: 'a', text: 'x'.repeat(AGENT_TEXT_MAX) }],
     ];
     const refuses: Array<[string, unknown]> = [
         // A person's judgement and a person's act are no rule's to set.
@@ -87,11 +89,20 @@ describe("the actions' configurations", () => {
         ['NOTIFY', { words: 'x', userIds: ['u'], chatChannelIds: ['c1', 'c2', 'c3', 'c4', 'c5', 'c6'] }],
         ['NOTIFY', { words: 'x', chatChannelIds: ['c', 'c'] }],
         ['CREATE_TASK', { title: 'x' }],
+        ['HAND_TO_AGENT', { agentId: 'a', text: '  ' }],
+        ['HAND_TO_AGENT', { agentId: '', text: 'x' }],
+        ['HAND_TO_AGENT', { agentId: 'a', text: 'x'.repeat(AGENT_TEXT_MAX + 1) }],
+        // Whose rights the agent has is never the rule's setting: it is whoever saved it.
+        ['HAND_TO_AGENT', { agentId: 'a', text: 'x', asUserId: 'u' }],
     ];
     it('take what they say and refuse the rest', () => {
         expect(parses.filter(([type, raw]) => parseActionConfig(type, raw)?.actionType !== type)).toEqual([]);
         expect(refuses.filter(([type, raw]) => parseActionConfig(type, raw) !== null)).toEqual([]);
         expect(parses.filter(([type, raw]) => !needsItem(parseActionConfig(type, raw)!)).map(([type]) => type)).toEqual(['CREATE_WORK_ITEM', 'CREATE_WORK_ITEM', 'NOTIFY', 'NOTIFY', 'NOTIFY']);
+    });
+
+    it('ask an agent for no more than one run of it takes', () => {
+        expect(AGENT_TEXT_MAX).toBeLessThanOrEqual(DELEGATE_LIMITS.runPrompt);
     });
 });
 
@@ -107,6 +118,13 @@ describe('the keys a rule holds', () => {
         expect(keys('CREATE_WORK_ITEM', { projectId: 'p', templateId: 't' })).toEqual(['pm_work_items.create', 'pm_projects.view']);
         expect([conditionKeysFor(null), conditionKeysFor({ assigneeId: ['u'], goalId: [] })]).toEqual([[], []]);
         expect([conditionKeysFor({ goalId: ['g'] }), conditionKeysFor({ initiativeId: ['i'] })]).toEqual([[['pm_goals', 'view']], [['pm_goals', 'view']]]);
+    });
+
+    it("never the one an agent or a webhook asks of the rule's saver", () => {
+        const action = parseActionConfig('HAND_TO_AGENT', { agentId: 'a', text: 'x' })!;
+        expect([actionKeysFor(action), saveKeysFor(action)]).toEqual([[], [['pm_work_items', 'delegate']]]);
+        expect(saveKeysFor(parseActionConfig('WEBHOOK', { webhookId: 'w' })!)).toEqual([['pm_integrations', 'manage']]);
+        expect(saveKeysFor(parseActionConfig('ADD_COMMENT', { body: 'x' })!)).toEqual([['pm_work_items', 'comment']]);
     });
 
     it('and no other: the whole set an owner holds is put down to them', () => {

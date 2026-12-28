@@ -32,6 +32,10 @@ export interface ModuleProposalActionEntry {
     readonly permissionKey: PermissionKey;
     /** Further keys the usecase asks beside it, of both. */
     readonly alsoRequires?: readonly PermissionKey[];
+    /** `false`: this release reads and decides such proposals and offers nobody the tool (`ModuleProposalAction.offered`). */
+    readonly offered?: false;
+    /** The module's skill whose evaluation record opens the tool (`ModuleProposalAction.behindSkill`). */
+    readonly behindSkill?: string;
 }
 
 export const MODULE_PROPOSAL_ACTION_ENTRIES = [
@@ -47,6 +51,16 @@ export const MODULE_PROPOSAL_ACTION_ENTRIES = [
     { module: 'PM', action: 'work_item_change', toolName: 'pm_propose_work_item_change', permissionKey: 'pm_work_items.edit' },
     { module: 'PM', action: 'assignment', toolName: 'pm_propose_assignment', permissionKey: 'pm_work_items.assign' },
     { module: 'PM', action: 'comment', toolName: 'pm_propose_comment', permissionKey: 'pm_work_items.comment' },
+    {
+        module: 'PM',
+        action: 'plan',
+        toolName: 'pm_propose_plan',
+        permissionKey: 'pm_work_items.create',
+        alsoRequires: ['pm_work_items.edit', 'pm_projects.edit'],
+        behindSkill: 'pm-project-planning',
+    },
+    { module: 'PM', action: 'answer', toolName: 'pm_propose_answer', permissionKey: 'pm_work_items.comment', behindSkill: 'pm-question-answering' },
+    { module: 'PM', action: 'schedule_change', toolName: 'pm_propose_schedule_change', permissionKey: 'pm_work_items.edit', offered: false },
 ] as const satisfies readonly ModuleProposalActionEntry[];
 
 /** `CRM_task`: the action's label and refusal key suffix. */

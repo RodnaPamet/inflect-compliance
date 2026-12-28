@@ -20,7 +20,8 @@
  *   list that REFUSES (built-in scope, never group-mapped).
  *
  *   BEHAVIOUR — every membership-role writer refuses it, and a membership that
- *   holds it is never moved into a firm role (members page, campaign).
+ *   holds it is never moved into a firm role (members page, campaign, Entra group
+ *   mapping).
  */
 import { strictMock } from '../helpers/strict-mock';
 
@@ -32,7 +33,13 @@ jest.mock('@/lib/audit', () =>
         appendAuditEntryOrQueue: jest.fn().mockResolvedValue({ recorded: 'chain', auditId: 'a' }),
     }),
 );
+jest.mock('@/lib/edition/tenant-edition', () => ({
+    ...jest.requireActual('@/lib/edition/tenant-edition'),
+    tenantEditionAdmitsRole: async () => true,
+}));
 const prismaMock = {
+    // The redeemer's own account, asked for before any claim.
+    user: { findUnique: jest.fn(async () => ({ id: 'u-1' })) },
     tenantInvite: { updateMany: jest.fn(), findUnique: jest.fn(), findMany: jest.fn() },
     $transaction: jest.fn(),
 };
@@ -62,6 +69,7 @@ import { getPermissionsForRole } from '@/lib/permissions';
 import { SCIM_ASSIGNABLE_ROLES, SCIM_GROUP_ASSIGNABLE_ROLES, isScimStatusProtectedRole } from '@/lib/scim/roles';
 import { resolveScimRole } from '@/app-layer/usecases/scim-users';
 import { ENTRA_MAPPABLE_ROLES, EntraGroupMappingCreateSchema } from '@/app-layer/schemas/entra-group-mapping.schemas';
+import { syncEntraMembershipRole } from '@/lib/auth/entra-group-sync';
 import { NEVER_GROUP_MAPPED_ROLES, resolveRoleFromGroups } from '@/lib/auth/entra-role-mapping';
 import { TRANSFER_RECIPIENT_MEMBERSHIP_ROLES } from '@/lib/agentic/ownership-transfer';
 import { UpsertSsoConfigInput } from '@/app-layer/schemas/sso-config.schemas';
@@ -80,8 +88,10 @@ const NAMING_FILES: Readonly<Record<string, string>> = {
     'src/lib/tenant-context.ts': 'ROLE_ORDER: rung 0',
     'src/lib/auth.ts': 'ROLE_HIERARCHY: rung 0',
     'src/lib/agentic/agent-authority.ts': 'ROLE_RANK: rung 0, a label only',
+    'src/lib/agentic/gen-ai-spans.ts': 'SpanKind.CLIENT, a kind of trace span (6.6d): no role at all',
     'src/lib/auth/entra-role-mapping.ts': 'ROLE_SENIORITY, and NEVER_GROUP_MAPPED_ROLES',
     'src/lib/auth/guard.ts': 'clientRefusalSlug: the edge gate (middleware step 5a-client) reads the role from the claim',
+    'src/app-layer/context-system.ts': 'resolveClientContext: a job that finishes what a Client sent acts only for a membership that still holds it',
     'src/app-layer/context.ts': 'getTenantCtx and getLegacyCtx refuse it; getClientCtx admits only it',
     'src/lib/server/external-auditor-frame.server.ts': 'the (app) frame refuses it, home to its namespace',
     'src/lib/auth/sign-in-destinations.ts': 'workspaceHome: its front door is its namespace',
@@ -91,17 +101,13 @@ const NAMING_FILES: Readonly<Record<string, string>> = {
     'src/app-layer/usecases/erp/cash-boxes.ts': 'a cash box custodian is never one: assertCustodian refuses it (P21); reads only',
     'src/app-layer/usecases/access-review.ts': 'a campaign never MODIFIES it (submission and close)',
     'src/app-layer/notifications/evidence-request.ts': 'mayHearOfEvidenceRequest: a Client hears of a request it was asked, and of no other; reads only',
-    'src/app-layer/usecases/evidence-request-bells.ts': 'refuses a Client its own request bell (4Uk); reads only',
     'src/app-layer/notifications/digest-dispatcher.ts': 'resolveRecipients: the firm’s digests are never sent to a Client (4UH); reads only',
     'src/app-layer/notifications/client-links.ts': 'readClientUserIds: which bell recipients are Clients, to link them to the client page (3e); reads only',
-    'src/app-layer/usecases/policy.ts': 'whom a new policy version asks to acknowledge it: a Client is left out; reads only',
     'src/app-layer/usecases/comments.ts': 'a comment bell reaches the Clients a request is asked of (3e); reads only',
     'src/app-layer/usecases/audit-evidence-requests.ts': 'emailOpenedRequests sends a Client to its own request list, emailReturnedRequest emails the Clients asked (3e); reads only',
     'src/app-layer/usecases/client-weekly-summary.ts': 'a Client\u2019s own Monday summary switch reads its own CLIENT membership (3e part 2); reads only',
     'src/app-layer/jobs/client-request-digest.ts': 'the Monday summary goes to ACTIVE Clients only (3e part 2); reads only',
     'src/app-layer/jobs/evidence-request-due-notification.ts': 'the due email goes to the Clients asked (3e part 2); reads only',
-    'src/app-layer/usecases/agent-365-messages.ts': 'a Teams or Outlook message from it starts no run (ROLES_THAT_RUN_NO_AGENT); reads only',
-    'src/app-layer/usecases/erp/close/runs.ts': 'a Client is never given a close’s tasks (P18.2); reads only',
     'src/app/t/[tenantSlug]/(app)/admin/rbac/page.tsx': 'an all-false column in the permission matrix (audit edition only)',
     'src/app/t/[tenantSlug]/(app)/admin/members/page.tsx': 'a badge tone; no role editor on its row',
     'src/app-layer/usecases/client-people.ts': 'the Client people section: lists Clients and changes a level, never the role (2c)',
@@ -109,8 +115,6 @@ const NAMING_FILES: Readonly<Record<string, string>> = {
     'src/app/api/t/[tenantSlug]/admin/_lib/create-invite-handler.ts': 'the email’s English role label',
     'src/lib/email/invite-email.ts': 'the role the invitation email words',
     'src/lib/auth/workspace-mfa.ts': 'effectiveMfaPolicy: a Client always owes an MFA code (2d); reads only',
-    'src/app-layer/usecases/scim-users.ts': 'findOrganizationTie: a Client membership elsewhere in the organization ties nobody to this workspace; reads only',
-    'src/lib/server/module-grants.server.ts': 'seatHolderMembership: a Client’s membership keeps no module seat (P12.1c); reads only',
 };
 
 /**
@@ -334,6 +338,22 @@ describe('BEHAVIOUR — every writer refuses it', () => {
             ] as never,
         );
         expect(JSON.stringify(r)).not.toContain('"CLIENT"');
+    });
+
+    it('Entra: a mapping never moves a membership that holds it into a product role', async () => {
+        const update = jest.fn();
+        const result = await syncEntraMembershipRole(
+            { userId: 'u1', tenantId: 't1', aadGroups: ['g-r'] },
+            {
+                db: {
+                    tenantIdentityProvider: { findFirst: async () => null },
+                    tenantEntraGroupMapping: { findMany: async () => [{ aadGroupId: 'g-r', role: 'READER', priority: 0 }] },
+                    tenantMembership: { findFirst: async () => ({ id: 'm1', role: 'CLIENT' }), update },
+                },
+            },
+        );
+        expect(result).toEqual({ effectiveRole: 'CLIENT', changed: false, gateDenied: false });
+        expect(update).not.toHaveBeenCalled();
     });
 
     it('SSO JIT: the default role cannot be it', () => {

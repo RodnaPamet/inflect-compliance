@@ -89,8 +89,10 @@ export function RecoverInvoiceModal({
             book: i.connectionLabel,
         }),
     }));
-    // The only invoice is the one this is about; its entry is still the person's to choose.
-    const invoice = lost.invoices.find((i) => lostInvoiceKey(i) === invoiceKey) ?? (lost.invoices.length === 1 ? lost.invoices[0] : null);
+    // The only invoice is the one this is about, until the person chooses: a chosen one that a
+    // re-read takes away leaves nothing chosen, never the invoice that is left.
+    const only = invoiceKey === null && lost.invoices.length === 1 ? lost.invoices[0] : null;
+    const invoice = only ?? lost.invoices.find((i) => lostInvoiceKey(i) === invoiceKey) ?? null;
     const candidates = useMemo(() => recoverableCandidates(invoice), [invoice]);
     const blocked = (invoice?.candidates ?? []).filter((c) => c.blocked !== null);
     const candidate = candidates.find((c) => c.intentId === intentId) ?? null;

@@ -350,6 +350,8 @@ const WriteDate = DateOnly.describe('A date, YYYY-MM-DD.');
  * Item text in a request (Islestone's decisions 370 and 372): an item-text
  * document, or a plain string converted by its lines (never Markdown). A
  * string's `<@memberId>` tokens mention people: the key writes as its person.
+ * An agent is asked by a person's own hand alone (6.3d): a key's document loses
+ * an `agentMention` node, and an agent's token in its string stays text.
  */
 function itemTextInput(maxString: number) {
     return z.union([z.string().max(maxString), ItemTextDocument]);

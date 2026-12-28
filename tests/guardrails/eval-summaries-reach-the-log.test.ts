@@ -36,6 +36,7 @@ type Workflow = { jobs: Record<string, { steps: Step[] }> };
 const EVAL_WORKFLOWS: Readonly<Record<string, boolean>> = {
     'retriever-benchmark.yml': true,
     'agent-evals.yml': true,
+    'model-comparison.yml': true,
     'garak.yml': true,
     'skills-evaluate.yml': false,
 };

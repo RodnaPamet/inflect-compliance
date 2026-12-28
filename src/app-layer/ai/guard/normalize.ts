@@ -240,7 +240,8 @@ export function normalizeForScan(input: string): string {
     // that made the rules robust is kept, and the one structural feature they
     // are written against is kept too.
     out = out.replace(/[^\S\n]+/g, ' ').replace(/ ?\n[\s]*/g, '\n').trim();
-    // (6) case fold.
-    out = out.toLowerCase();
+    // (6) case fold, and the look-alikes once more: the table holds small
+    // letters, so a capital Cyrillic О ("Отговори", "IGNОRE") stayed itself.
+    out = foldHomoglyphs(out.toLowerCase());
     return out;
 }

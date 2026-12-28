@@ -1,7 +1,7 @@
 # In-product assistant
 
-The assistant answers questions about a tenant's compliance records in a sheet
-any workspace page can open (`src/components/assistant/AssistantLauncher.tsx`,
+The assistant answers questions about a tenant's compliance records, and about
+the records of a module it holds, in a sheet any workspace page can open (`src/components/assistant/AssistantLauncher.tsx`,
 `AssistantSheet.tsx`). It reads through the same tools agents use, and it never
 changes anything itself: an action it is asked for becomes a pending proposal in
 the agent-proposal queue, which a person approves. The orchestration is
@@ -14,19 +14,71 @@ the agent-proposal queue, which a person approves. The orchestration is
 |---|---|
 | `POST /api/t/:slug/assistant/ask` | One answer as JSON |
 | `POST /api/t/:slug/assistant/stream` | The same turn as a server-sent event stream |
+| `GET /api/t/:slug/assistant/agents` | The agents a question may go to instead, by name (below) |
 
-Both routes take `controls.view`, and a turn then passes, in order:
+Both answering routes take `controls.view` or `pm.view`, and a turn then passes, in order:
 
 1. **The feature gate** (`enforceFeatureGate(ctx, 'assistant')`): the global
-   `AI_RISK_ENABLED` switch, `AI_ASSISTANT_ENABLED`, the write tier (Editor,
-   Admin or Owner), the tenant's own AI toggles, and the plan named by
+   `AI_RISK_ENABLED` switch, `AI_ASSISTANT_ENABLED`, a role that has the
+   assistant (below), the tenant's own AI toggles, and the plan named by
    `AI_RISK_PLAN_REQUIRED` when one is set. The launcher is not rendered when
    either deployment switch is off.
-2. **The rate limit** (`checkRateLimit`): a per-user burst limit
+2. **Who has it, and what for** (`requireAssistantAccess`, below).
+3. **The rate limit** (`checkRateLimit`): a per-user burst limit
    (`AI_RISK_USER_RPM`, 5 a minute by default) and a daily quota per tenant
    (`AI_RISK_DAILY_QUOTA`, 50 by default), shared with the other AI features. `spend-ceiling.ts` derives the worst-case token cost this admits
    from the live constants; it is a statement of the bound, not a limiter.
-3. **The input guard** over the question and every earlier turn (below).
+4. **The input guard** over the question and every earlier turn (below).
+
+### A question to an agent instead
+
+Where the deployment lets people ask agents (`AGENT_INTERACTIVE_RUNS`), the window has
+a list of who answers: the assistant, or an agent of the register. The list
+(`src/app-layer/usecases/askable-agents.ts`) holds the ACTIVE agents whose approved
+version allows the `ASK` trigger, and the workspace's Ask agent. A second person
+approved that version, so a person chooses only among agents somebody decided may be
+asked.
+
+Such a question is not a turn of the assistant. It is a run, started by
+`POST /agents/questions` with the agent's id under the key `agent-profile:…:question`:
+the asker's own context with the agent bound, read-only whatever the version may
+propose, with its own limit of 20 an hour. The window asks for the run until it
+settles, also while it is closed. It gets no page context and no earlier turns, and its
+answer is never sent to the assistant: it carries no seal, and would be scanned as the
+person's own words.
+
+### Who has it
+
+One function answers it, `assistantAccess` in `src/lib/modules/assistant-access.ts`.
+The feature gate, both routes, an open stream while it runs, and the shell that
+offers the button, the shortcut and the palette's row all ask it, so nobody is
+offered what they are refused. A module's question to a model
+([module-questions.md](module-questions.md)) goes to the same people, by the same
+switch. There are two grounds:
+
+| Ground | Who | What about |
+|---|---|---|
+| The compliance product | A role that may write (Editor, Admin, Owner) with `controls.view`, in a workspace that has it | The compliance records, and the held modules this person may open |
+| A module | A person who may open a held module that declares itself, and may write in Inflect or in the module (`writes` in its declaration) | Those modules alone |
+
+The second is closed until the deployment sets `AI_ASSISTANT_MODULE_ACCESS=1`
+(`docs/deployment.md`). It is the only ground in a workspace whose organization is
+in the EXPLICIT module policy, where the compliance product is not. Two constants in
+the same file answer what the owner has not decided yet: whether such a workspace
+has the assistant at all, and whether the module's own write counts.
+
+For a person on the second ground alone (`access.compliance` is false) the prompt,
+the page context, the pages an answer may name and the tools are the module's. The
+tools are narrowed by whose they are and not by their keys, since a Reader holds the
+keys of most compliance tools. Where no model answers, they are told so: the keyword
+router counts compliance records. They are offered the module's proposing tools only
+with inflect's write, which the review queue asks of whoever approves.
+
+A stream asks again before it delivers. It goes on only while the person still has
+all the turn began with (`coversAccess`), so a turn that began as an Editor's is cut
+when they become a Reader, or when the organization leaves the compliance product.
+
+An API key gains nothing by the second ground.
 
 A stream also takes a slot: at most 4 open streams per tenant and 32 in all, per
 Node process (`stream-capacity.ts`), because a stream holds a connection in the
@@ -39,7 +91,8 @@ tool calls, 60 seconds and 24,000 bytes of tool results (`DEFAULT_LOOP_BOUNDS`),
 and a halted turn says which bound stopped it. The model is chosen by the
 tenant's residency posture (`resolveFlueModel`): a `LOCAL_ONLY` tenant, or a
 deployment with no tool-use model configured, gets the deterministic keyword
-router and no model call. `turn-provider.ts` re-checks the provider before it
+router and no model call (a person who has the assistant through a module alone is
+told that no model is available). `turn-provider.ts` re-checks the provider before it
 opens a socket and refuses a specifier addressed elsewhere. The system prompt
 carries a scope rule: answer about the tenant's records, general compliance and
 regulatory questions and the product, and decline anything else briefly
@@ -51,7 +104,9 @@ whether an answer recited them.
 **Tools are the asker's own.** `tools.ts` adapts the MCP read and propose
 surfaces through `flueToolsFor`, filtered by the acting context's permission
 keys, so the assistant is offered exactly the tools its asker could call and
-cannot out-read them. It inherits the review latch: once a tool result needs
+cannot out-read them. That holds for proposing too: a person is offered only the
+propose tools whose key they hold, while an agent or an API key is refused at the
+call, where the refusal is a signal worth its audit row. It inherits the review latch: once a tool result needs
 review, every later tool on either surface does. The propose tools put a
 finding, a risk or a process map ([`PROCESS_MAP`](./processes-canvas.md#proposed-maps))
 into the proposal queue as PENDING; nothing is created until a person approves.
@@ -72,6 +127,84 @@ module, the row says so (`AiDecisionLog.readPersonalData`), and the log shows
 that summary only to whoever asked; everybody else sees the row with its summary
 withheld. What the assistant sends to Anthropic is
 recorded in `docs/sub-processors.md`.
+
+## Modules
+
+A module the workspace holds adds itself to the assistant by declaring data
+(`src/lib/modules/<module>/assistant.ts`, listed in `src/lib/modules/assistant.ts`;
+the project-management module does today). `module-scope.ts` turns the
+declarations into what one person's turn carries: the module's subject in the
+scope rule, its own fixed rules, its rail among the pages an answer may name, and
+the record a page of it shows, as a key or an id. A person without the module's
+opening key gets none of it, and a workspace without a module gets the prompt it
+always had. No text of the workspace enters the prompt this way: what people
+wrote reaches the model only as the result of a guarded read.
+
+An answer that names a page which does not exist is replaced (`guidance.ts`). A
+path that stands in the person's own words, or in what a tool returned this turn,
+is a quotation and stays; it never becomes a link.
+
+A record becomes a link only when a tool returned it in the same turn. The
+declaration says which fields of the module's own read results carry an id with
+its key (`recordsIn`); `module-reads.ts` notes them after the funnel has let a
+result through, so a refused, failed or flagged call leaves nothing. Of those,
+`records.ts` keeps the ones the answer names, at most 20 and in its order, and the
+stream sends them after the answer as one `records` event (the JSON answer has
+the same field): kind, id and key, never a title. The sheet links these keys and
+no others, and the module draws a card of each below the answer
+(`module-records.tsx`, a chunk of its own), which reads the record as the person,
+then. The event also carries the page of the last list the turn read, when that
+page can show exactly that list (`list.page`); "Open this list" is absent
+otherwise. A sentence the server composed itself, such as the outcome of a
+proposal, names no records.
+
+A module may give a signed-in person's assistant read tools that agents do not
+have (`MCP_MODULE_PERSON_TOOL_NAMES`; today PM's seven: the figures of its
+Analytics page, the progress of a cycle, a forecast, the search and the text of
+written pages, why a work item or a milestone is late, and a list of work items
+shown to the person). They are ordinary read tools, with the same funnel, the same
+permission keys as the pages and the same guards. One function,
+`mayUsePersonTools` in `src/lib/modules/person-tools.ts`, says whose they are: the
+assistant's own call, for a person. An API key, a registered agent, a run, a
+schedule and `/api/mcp` are neither offered them nor can call them, and no scope
+opens one. The module's rules name each only to a person who holds its key. What
+an answer was read from is linked with it: a page whose text was read, named or
+not, and the pages where its figures are shown (`viewsIn`; `views` in the
+`records` event).
+
+A person may ask for a list in their own words. A module whose list page can
+show it declares the tool that puts it together (`list.shows`; PM's
+`pm_show_list`). The `records` event then carries `shown`: the page's address
+with the filters, what was asked for that no filter says, and codes for what a
+filter does otherwise than was asked. The module's card (`MODULE_LISTS`) reads
+the address as the person and says what it is filtered by. What was left out is
+the model's wording, so it passes the outbound guard with the answer. A later
+request that was not clear takes an earlier list of the turn away.
+
+## A proposal, where it was asked for
+
+The answer carries every proposal of its turn (`proposals`: id, kind, the
+module's name and whether it was queued or withheld). A row the assistant queues
+in a person's own session keeps who asked (`AgentProposal.askedByUserId`, set by
+nothing else and never changed). A module that shows its own proposals gives the
+sheet a card for them (`module-records.tsx`, `MODULE_SUGGESTIONS`; today PM's):
+it reads what each would change as the person who asked, with the control to
+approve under it, and says afterwards how it was decided. The decision is the
+review queue's own use case, with everything that asks. Every other proposal
+keeps the note about the queue, and so does a module's where its card cannot be
+had. The note links to the queue for a person who may open it
+(`useMayOpenProposalQueue`: an administrator, or a reader of the agent register) and
+tells anybody else that an administrator decides.
+
+## The words around an answer
+
+The model answers in the language it was asked in. What the server composes
+itself carries a code beside its English text (`sentences.ts`): the outcome of a
+proposal, a refusal, a turn that stopped early, an answer given without a model.
+The sheet words the code from its
+own catalogue (`use-assistant-words.ts`), and shows the text for a code it does
+not know. The English text is the record: it is sealed, logged and sent back as
+history.
 
 ## Input: the question and its history
 

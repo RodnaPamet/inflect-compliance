@@ -437,6 +437,28 @@ What bounds it is in the code and not in the environment: 200 requests a day for
 a form and 2,000 for a workspace, a proof of work in the browser, and one email a
 day to an address for each form. No other company is asked anything.
 
+### Public links (`PM_PUBLIC_LINKS`)
+
+Open, a project's dates and milestones, or one page, can be shown to anyone who has
+its address, with no sign-in, until a day somebody chose. Closed, every address answers "not
+found", no link can be made, and the pages do not speak of them.
+
+1. **Every container first.** Wait until the release that brings this section, or a
+   later one, runs as `app`: an earlier one does not end a link when its project is
+   archived.
+2. Set `PM_PUBLIC_LINKS=1` and recreate `app` and `worker`.
+3. In the workspace: Settings, Public links, turned on by an Owner of the module. Then
+   "Share with a link" on a project or a page, and open the address in a private window.
+
+What a link shows is served by this deployment and by nobody else, its pictures
+included. It is never cached, indexed or given a referrer, and one address of the
+internet asks 120 times a minute at most. Every link made and ended is in the audit
+trail by its id; the address is written nowhere.
+
+Closed again, nothing opens from the moment `app` runs without it. The links are kept,
+and open again if the switch is set before their last day; to end them for good, turn
+public links off in the workspace first.
+
 ### Intake by email (`PM_INTAKE_EMAIL`)
 
 Open, a project can have an address, and an email to it becomes a request.
@@ -542,10 +564,10 @@ read from its bytes and the malware scanner has passed it.
 3. **The room.** A file may be 100 MB and a workspace may hold 10 GB. Lower either
    with `PM_FILE_MAX_BYTES` and `PM_FILE_WORKSPACE_MAX_BYTES`, in bytes, if the
    disk is short; never set the first above 100 MB, the most the scanner reads.
-   With `STORAGE_PROVIDER=local` files are on the uploads volume, and on the
-   production VM nothing copies that volume off its disk
-   ([`docs/disaster-recovery.md`](disaster-recovery.md)): decide on a second copy
-   before people rely on them.
+   With `STORAGE_PROVIDER=local` files are on the uploads volume, and only
+   continuous backup copies that volume off the disk
+   ([`docs/disaster-recovery.md`](disaster-recovery.md)): check that it is on, or
+   move files to the bucket, before people rely on them.
 4. Set `PM_FILES=1` and recreate `app`, `worker`, `a2a-grpc` and `collab`. A
    production process refuses to start with it when one of the three is missing, and
    says which.
@@ -566,6 +588,127 @@ try it without writing, run it, and undo it for 30 days.
 
 Closed again, an import that is running waits where it is until the switch is
 opened.
+
+### The PM module's texts in the knowledge store (`PM_KNOWLEDGE`)
+
+Open, the knowledge store may hold the module's work items, pages and comments as
+passages ([`docs/knowledge-store.md`](knowledge-store.md), "A module's sources").
+The search page then shows what is related in meaning below what it found by words,
+and a work item shows the same at the end of its Links tab. An intake request that somebody
+opens to triage is searched for in the same way; its text is stored in no index. How
+similar a text must be was read with the real model (`MIN_SIMILARITY` in
+`src/lib/pm/search/related.ts`), so the switch may be opened from the release that brings
+this sentence.
+
+Opening it does not give the search to agents or to the assistant. Their tool,
+`pm_find_related`, also needs a committed evaluation record
+([`docs/ai-architecture/ragas.md`](ai-architecture/ragas.md), "The module's own set"),
+and no setting stands in for one.
+
+It also needs the store and the embedding service: `VECTOR_STORE_BACKEND=pgvector`
+and the `AI_EMBED_LOCAL_*` values. Without them a run indexes nothing and says which
+is missing, and a search answers with what its words find. The texts and what people
+search for are embedded inside the deployment and sent to nobody. A search waits at most
+1.5 seconds for its query's vector; `module_knowledge.search_unanswered` in the log of
+`app` says why one was not answered, without the query.
+
+To open it, set `PM_KNOWLEDGE=1` and recreate `app`, `worker`, `a2a-grpc` and `collab`,
+since each of them writes the module's texts. The next night finds everything written
+before (`pm-knowledge-upkeep`), and `pm-knowledge-index` then embeds it, the newest
+first: 200 passages a quarter of an hour by day, and from 22:00 to 06:00
+(`NOTIFICATIONS_TZ`) one run after another. The job's result says how a workspace
+stands: `COVERED` (nothing is due), `MORE_DUE`, `IN_LINE` (another workspace's run has
+the turn), or what is missing or failing, which is also an error in the job's log.
+
+Closed again, nothing more of the module's is read for the index or embedded. What it
+holds stays, is still moved and deleted with its records, and goes with the workspace.
+A text the index knows is still marked when it changes, so an index that is opened again
+brings itself up to date. An image from before this release does not mark: after running
+one with the index open, set every row due again once the newer image is back:
+`UPDATE pm."KnowledgeSource" SET "dueAt" = now(), "changes" = "changes" + 1`.
+
+### Sending status reports (`PM_STATUS_REPORT_SENDING`)
+
+Open, a project's status report that names a recipient list is sent to that list when a
+person files it: a notification and an email with a link, never the report's text or its
+PDF. And the draft of each period starts by itself, where the report asks for it, on the
+morning after the period ended; the person named to write it is told. Nothing is ever
+filed but by a person. One switch opens both.
+
+1. **Every container first.** Wait until the release that brings this section, or a later
+   one, runs as `app`, `worker`, `a2a-grpc` and `collab`. Open, it stores two
+   notification types (`PM_STATUS_REPORT_DRAFTED`, `PM_STATUS_REPORT_FILED`) that an
+   earlier release cannot read: a person who has one could not open their notifications
+   in a container that still runs it.
+2. Email must work, and `APP_URL` must be set: without it an email has no link.
+3. Set `PM_STATUS_REPORT_SENDING=1` and recreate `app` and `worker`.
+4. In a project: Status, Status reports, edit a report, choose who it is sent to and
+   whether each period's draft starts by itself.
+
+Closed again, nothing is drafted or sent, an email still in the queue does not leave, and
+the pages say so. A report filed while it is closed is not sent later. One that was filed
+while it was open and not sent yet goes out if the switch is opened again within a week.
+
+**To go back to a release before this one** after it was open: close it, recreate `app`
+and `worker`, and delete the rows of the two types before the older image starts:
+
+```sql
+DELETE FROM "Notification" WHERE "type" IN ('PM_STATUS_REPORT_DRAFTED', 'PM_STATUS_REPORT_FILED');
+DELETE FROM "NotificationOutbox" WHERE "type" IN ('PM_STATUS_REPORT_DRAFTED', 'PM_STATUS_REPORT_FILED');
+DELETE FROM pm."PmNotificationPreference" WHERE "type" IN ('PM_STATUS_REPORT_DRAFTED', 'PM_STATUS_REPORT_FILED');
+UPDATE "TenantNotificationSettings"
+   SET "mutedInAppTypes" = array_remove(array_remove("mutedInAppTypes", 'PM_STATUS_REPORT_DRAFTED'), 'PM_STATUS_REPORT_FILED')
+ WHERE "mutedInAppTypes" && ARRAY['PM_STATUS_REPORT_DRAFTED', 'PM_STATUS_REPORT_FILED']::"NotificationType"[];
+```
+
+### Taking a workspace's project data away (`PM_WORKSPACE_EXPORT`)
+
+Open, two doors give a workspace's project data in one piece. "Export everything" in the
+module's settings (`admin/pm/export`) is for the module's Owners: once a day, a job makes
+zip files of JSON lines, which are fetched through the app and deleted after seven days.
+And the workspace owner's records page (`admin/modules`) reads the same pages in the
+browser, also after the workspace switched the module off. Both hold what is in every
+project; neither holds what was deleted, a person's own drafts and views, or a secret.
+Every request, every file fetched and every deletion is in the audit trail.
+
+1. **Every container first.** Wait until the release that brings this section, or a later
+   one, runs as `app` and `worker`. Open, the app queues a job (`pm-workspace-export`)
+   that an earlier worker does not know and fails.
+2. The files go to the store the deployment already uses (`STORAGE_PROVIDER`), under the
+   workspace's own prefix. `PM_FILES` does not have to be open.
+3. Set `PM_WORKSPACE_EXPORT=1` and recreate `app` and `worker`.
+
+A worker makes one export at a time and holds one part of it in memory: 32 MB of text
+and its zip. The module may be sold only once this is open: a workspace whose plan ended
+takes its records away through it.
+
+Closed again, nothing is asked for, made or fetched, and the pages say so. The nightly
+job (`pm-attachment-purge`) still deletes the files made before, seven days after each.
+
+**To go back to a release before this one** after it was open: close it, recreate `app`
+and `worker`, and wait until this gives no row, so that no copy of a workspace's data is
+left that nothing deletes. To wait less, set `finishedAt` of the `READY` rows eight days
+back and let the nightly job run once.
+
+```sql
+SELECT "tenantId", "status" FROM pm."WorkspaceExport" WHERE "removedAt" IS NULL;
+```
+
+### Send feedback (`PM_FEEDBACK_FORM_URL`)
+
+Named, "Send feedback" stands on the module's home for every workspace that has the
+module, and opens this address in a new tab. It is a link: the app sends nothing itself
+and adds nothing to the address. With none named there is no button.
+
+1. In the workspace that is to receive the feedback, make a public form ("Public intake
+   forms" above) with one text field. Do not make a name or an email required: the button
+   promises that only what the person writes is sent.
+2. Set `PM_FEEDBACK_FORM_URL` to the form's address and recreate `app`. It must be https
+   and hold no account, `?` or `#`; the app does not start with one that does.
+3. Open it once from the button and look for the request in Intake.
+
+A form somewhere else works too. Whoever keeps it then receives what people write, from
+their browsers and not through this deployment.
 
 ### Imports from Jira Cloud (`PM_IMPORT_JIRA`)
 
@@ -640,6 +783,61 @@ fails.
 
 ---
 
+### Asking an agent (`AGENT_INTERACTIVE_RUNS`)
+
+On (`1` or `true`), a person may put a question to an agent of their workspace, on
+the Ask page and in the assistant's window. Any other value is off. The production
+Compose file sets it for `app`, the one service that reads it. The question runs with
+the person's own rights and can change nothing (`docs/adr/0004-interactive-agent-runs.md`).
+
+A workspace still decides who answers. The window offers its active agents whose
+approved behavior allows the Ask page to start them, and the one agent marked for the
+Ask page. Each person may ask 20 questions an hour, and each run counts towards the
+agent's monthly budget. Switched off, the window offers the assistant alone and the Ask
+page refuses by name; runs already started finish.
+
+### The assistant through the PM module (`AI_ASSISTANT_MODULE_ACCESS`)
+
+Closed, the assistant is for Editors, Admins and Owners of a workspace that has the
+compliance product. Open, it is also for a workspace that holds the PM module and
+not the compliance product, and for everyone whose role in the module may write
+(Member and above), whatever their role in Inflect. Those people ask about projects
+alone: they are offered the module's tools and nothing of the compliance product
+([`docs/assistant.md`](assistant.md)).
+
+1. **The cost.** More people ask, and what they ask goes to the same model on the
+   same key. The bound is unchanged: `AI_RISK_DAILY_QUOTA` requests a day (50 by
+   default) for each workspace, shared by all its AI features, and
+   `AI_RISK_USER_RPM` a minute for each person. A workspace with many project
+   members reaches its day's number sooner, and then its Editors have none left
+   either. Raise the first if the budget allows it; it is one number for every
+   workspace.
+2. Set `AI_ASSISTANT_MODULE_ACCESS=1` and recreate `app`. No other service reads it.
+3. A workspace's Owner turns the assistant off, or on again, under Admin, AI
+   features, which also says who has it there.
+
+Closed again, the next question of a person who had it this way is refused, and they
+are no longer offered it. Nothing they asked for before is undone.
+
+### Drafts a module asks a model for (`AI_MODULE_QUESTIONS`)
+
+Closed, no module can ask a model a question. Open, a person who has the assistant may
+have a module draft a text from its own records, on a click
+([`docs/module-questions.md`](module-questions.md)). In this release no module has such a
+question, so opening it changes nothing.
+
+1. **Each question has passed its evaluation.** One without a passing record in the code
+   stays closed, whatever this switch says.
+2. **What it sends is named** in [`docs/sub-processors.md`](sub-processors.md), entry (i).
+3. **The cost.** At most 100 answers a day for each workspace (`ANSWERS_A_DAY` in
+   `src/app-layer/usecases/module-answers.ts`), counted apart from `AI_RISK_DAILY_QUOTA`,
+   and `AI_RISK_USER_RPM` a minute for each person. One answer is one call of at most
+   16,000 tokens written and about 60,000 characters read.
+4. Set `AI_MODULE_QUESTIONS=1` and recreate `app`. No other service reads it. A person who
+   has only the PM module needs `AI_ASSISTANT_MODULE_ACCESS=1` as well.
+
+Closed again, the next question is refused. Texts that people filed stay.
+
 ## The production VM's Compose file is repo-canonical
 
 `deploy/docker-compose.prod.yml` is the source of truth for the structure of
@@ -661,24 +859,35 @@ a file that had never run.
 | `deploy/apply.sh` | Pushes the canonical set to the VM. Preflights first and stops; `CONFIRM=1` applies. `DRY_RUN=1` validates the repo file locally and contacts no VM at all (usable in CI). `HOST_CONFIG_ONLY=1 CONFIRM=1` pushes only the host config set and reloads its service — it recreates no container, so it needs no service window. `ROLLBACK=1` names the newest compose backup whose content differs from the live file (an apply that changes nothing still backs it up) and validates it; with `CONFIRM=1` it restores it, runs `up -d` and health-verifies. `APPLY_PUBLIC_LOG=1` is for a run whose output is a public log (the `VM apply` workflow): what a tool on the VM prints is reduced to shape. |
 | `deploy/check-drift.sh` | Compares repo against VM by sha256. Exit 0 in sync, 1 drift in a file `apply.sh` can push, 2 the VM was unreachable (UNKNOWN — never read as "no drift"), 3 only an `UNRECONCILED` file differs: a list that is empty today, so a Caddyfile that differs is ordinary drift, exit 1. |
 
-Run `check-drift.sh` on a weekly cadence so a hand-edit on the VM surfaces in
-days rather than during an incident. It runs from an operator's machine or a
-cron box, **not** from GitHub Actions: no workflow in this repo authenticates
-to GCP (the only secrets any of them reference are `GITHUB_TOKEN` and
-`RELEASE_APP_PRIVATE_KEY`), so a scheduled job would fail to reach the VM and
-report exit 2 — UNKNOWN — every week. A check that cannot run is worse than
-none, because every aggregate scores it green. Scheduling it in CI needs a GCP
-service-account or workload-identity secret first.
+Run `check-drift.sh` weekly, from an operator's machine or a cron box signed in
+to `gcloud`, so a hand-edit on the VM surfaces in days rather than during an
+incident. It is not a scheduled workflow. Workflows do reach the VM, through
+Workload Identity Federation ([below](#read-only-checks-without-a-key)), but
+each of their runs waits for the reviewer's approval, so an unattended weekly
+one would wait rather than report.
+
+Without a key, two of them answer the same questions. `VM apply` with
+`preflight` prints, for every file of the canonical and host config sets and
+the Caddyfile, `unchanged` or `WOULD CHANGE` with both hashes. `VM capacity`
+with `mode: snapshot` prints the memory and CPU limit each running container
+has, which is how to see that a changed limit is live.
 
 `apply.sh` recreates containers, so run it in a service window: expect a short
 502 on `app` and a Redis restart (AOF-persisted, so queued BullMQ jobs
 survive). It health-verifies `/api/readyz` on **every** public origin —
 `app.inflect.bg`, `audit.infleqt.io` (Infleqt Audit, 5a) and the sslip.io
 host — because Caddy serves each as its own vhost and checking one would
-report another's outage as a clean deploy. A Caddy-only apply asks every
-hostname the new file serves, each up to six times ten seconds apart so a
-hostname the push adds can get its certificate, and restores the old file if
-one does not answer. It uses
+report another's outage as a clean deploy. One that
+[waits for its DNS record](#a-hostname-that-waits-for-its-dns-record) is named
+and not asked. It then asks Docker about `worker`, `a2a-grpc` and `collab`,
+which no origin answers for, for up to five minutes: each is healthy, still
+starting (not known at that point, look again with `VM check` `containers`), or
+fails the run by name with its restart count. The last lines name every part
+that failed (`docker compose up -d` itself, containers and origins, host config,
+Caddyfile) and every host or container it could not judge, before the one exit.
+A rollback is advised only when `up -d` failed or a container or an origin is
+unwell. A connection to the VM that stays dropped stops the run at once instead.
+It uses
 `/api/readyz` rather than `/api/livez` deliberately: `livez` is
 dependency-free and stays green straight through a Redis or database outage,
 which is exactly the failure a deploy causes.
@@ -721,13 +930,19 @@ deploy/images/inflect-prune-unnamed.sh
                                 → /usr/local/lib/inflect-images/inflect-prune-unnamed.sh
 deploy/images/inflect-prune-unnamed.{service,timer}
                                 → /etc/systemd/system/inflect-prune-unnamed.{service,timer}
+deploy/backup-watch/inflect-db-backup-watch.sh
+                                → /usr/local/lib/inflect-backup-watch/inflect-db-backup-watch.sh
+deploy/backup-watch/inflect-db-backup-watch.{service,timer}
+                                → /etc/systemd/system/inflect-db-backup-watch.{service,timer}
 ```
 
-The set has four owners, decided by each file's remote path
+The set has five owners, decided by each file's remote path
 (`host_config_owner` in `apply.sh`): the ops agent, the capacity recorder
 (see "The capacity recorder" below), the parser window (see "`docling`:
-the nightly document parser") and the unnamed-image prune (see "The
-unnamed-image prune" below). A path with no owner is refused in
+the nightly document parser"), the unnamed-image prune (see "The
+unnamed-image prune" below) and the dump watch, which reports a missed nightly
+database dump (see
+[Disaster recovery](disaster-recovery.md#who-hears-about-a-missed-dump)). A path with no owner is refused in
 preflight. Each owner brings its own validation and activation, and every
 owner is activated on every host-config apply, whichever file changed.
 
@@ -744,8 +959,8 @@ array rather than a fourth row of the first:
 | | compose set | host config set |
 | --- | --- | --- |
 | remote path | basename under `/opt/inflect` | absolute, outside it |
-| activation | `docker compose up -d` | `systemctl restart <unit>` (ops agent); `daemon-reload`, `enable --now` the timer and one pass (recorder); the live compose file checked for the profiled service, its image pulled, both timers enabled and, outside the window, one stop (parser window) |
-| validation | `docker compose config -q` | the service's own engine parses it (ops agent); `bash -n`, `systemd-analyze verify` and one trial pass into a throwaway directory (recorder); `bash -n` and `systemd-analyze verify` (parser window) |
+| activation | `docker compose up -d` | `systemctl restart <unit>` (ops agent); `daemon-reload`, `enable --now` the timer and one pass (recorder); the live compose file checked for the profiled service, its image pulled, both timers enabled and, outside the window, one stop (parser window); `daemon-reload` and `enable --now` the timer (image prune, and the dump watch, which then runs one pass that must be able to report) |
+| validation | `docker compose config -q` | the service's own engine parses it (ops agent); `bash -n`, `systemd-analyze verify` and one trial pass into a throwaway directory (recorder); `bash -n` and `systemd-analyze verify` (parser window, image prune, dump watch) |
 | service window | yes — a 502 on `app` | **none**; no container is touched |
 
 The last row is why `HOST_CONFIG_ONLY=1 CONFIRM=1 deploy/apply.sh` exists. Were
@@ -905,8 +1120,34 @@ The preflight validates the file with the running container's own `caddy`, and
 compares the hostnames it serves with those served now. The push keeps a backup,
 places the file and runs `caddy reload`, which recreates no container and keeps
 the listeners and the certificates, so the Caddyfile alone needs no service
-window. It then fetches every hostname over public HTTPS. A reload that fails,
-or a hostname that stops answering, puts the backup back and reloads again.
+window. It then fetches every hostname over public HTTPS, each up to six times
+ten seconds apart, so that a hostname the push adds can get its certificate. A
+file that did not land whole, a reload that fails, a hostname that does not
+answer, or a list of hostnames that cannot be read puts the backup back and
+reloads again, and the log says `restored` or `RESTORE FAILED`. Nothing is pushed
+when the backup is not a copy of the live file.
+
+#### A hostname that waits for its DNS record
+
+The preflight looks up every hostname the push adds, from the VM, and refuses
+before any write one that has no address record, names another machine, or cannot
+be looked up. So a record comes first and its site block second.
+
+`DNS_PENDING` in `deploy/apply.sh` is the exception: a short reviewed list of
+hostnames in the Caddyfile whose record does not exist, each with the date and
+the reason. **`audit.infleqt.io` is on it** (2026-12-27). While the VM's resolver
+answers that a listed host has no address record at all, the preflight says the
+host is left unchecked, and the apply goes through without asking it. The entry
+excuses nothing else. Once the host has an address it is checked like any other,
+the preflight refuses a record that names another machine, and a lookup that
+fails for another reason does not count as "no record".
+
+When the record exists, run `caddy-preflight` and then `caddy-apply`. No pull
+request is needed first: the reload makes Caddy ask for the certificate again,
+and the host is then checked. If the certificate does not arrive within a minute
+that run ends red with the same file back in place; run it again. The VM's
+resolver can go on answering "no record" for a while after the record is made.
+Take the line out of `DNS_PENDING` in the next pull request.
 
 ### The pipelock overlay
 
@@ -1216,6 +1457,14 @@ chain (`tests/guards/parser-window.test.ts` reads `schedules.ts` for it).
 `internal: true` and shared with the worker alone: no route out (the models are
 in the image, which the Parse fidelity workflow proves by booting and parsing
 with no network), and `app` cannot reach it. No published port, no Caddy vhost.
+
+**What sizes its memory** is the number of pages in one request, not the size of
+the document. The client asks for a PDF five pages at a time
+(`DOCLING_PAGES_PER_REQUEST`), which peaked under 2,650 MiB on scanned pages;
+sent whole, a PDF of 120 pages is out-of-memory killed within seconds. A lower
+`mem_limit` needs fewer pages in a request first. About 9 s a printed page and
+25 to 30 s a scanned one, on its one core, is what a night can hold: some 400
+printed pages, or 130 scanned, from 00:30 to 01:45 UTC.
 
 **What it holds: nothing.** A read-only root filesystem, its scratch store and
 `/tmp` on tmpfs, no volume, single-use results dropped 10 s after they are
@@ -1593,7 +1842,7 @@ No approval sits between steps 1 and 3. See
 
 - **Backup and restore** are a nightly dump of the database to a bucket. It does
   not hold the evidence uploads or the env file. A continuous backup of the
-  database and the uploads is built and off. The recovery point, retention,
+  database and the uploads runs beside it since 2026-12-28. The recovery point, retention,
   restore steps and what the dump does not protect against are
   in [`docs/disaster-recovery.md`](disaster-recovery.md).
 - **Scaling** is vertical: one VM and one container of each service (`collab` must
@@ -1609,8 +1858,8 @@ runs in the `production` GitHub environment, whose reviewer approves every run.
 | --- | --- |
 | `Scanner VM` (`scanner-vm.yml`) | Configures, checks and starts the harness scanner (`deploy/harness-scanner/README.md`). |
 | `Restore drill` (`restore-drill.yml`) | `mode: preflight` checks that a recent database backup exists and that there is room to restore it; `mode: drill` restores it into a throwaway container on the VM, checks the copy and removes it (`deploy/restore-drill/`). `mode: continuous` restores the database as it was 15 minutes ago from continuous backup, with the same checks, and fails saying so while that is off. It also starts itself on the 1st of each month, in `drill` mode, and waits for the same approval. |
-| `VM capacity` (`vm-capacity.yml`) | `mode: snapshot` prints memory, CPU and disk per container now; `mode: history` prints what the capacity recorder wrote over the last `hours` (`deploy/capacity/`). |
-| `VM check` (`vm-check.yml`) | Runs one check from a fixed read-only list (`deploy/vm-check/remote.sh`): `containers` (names, images and states, plus the image digest and version of the connection pooler, to compare with the release its Compose line names), `library-sync`, `log-errors`, `access-review-dates`, `bcrypt`, `automation-rules`, `posture-provider-names`, `tei-embed-timing`, `migrate-role`, `calendar-observations` (counts of the calendar push's vendor answers, #5957; see `docs/runbooks/calendar-vendor-verification.md`), `managed-agents-workspace-header` (the Managed Agents engine's workspace-header tally lines summed per endpoint, #5962; see `docs/claude-managed-agents-design.md`), `audit-job-writes` (whether a scheduled job's audit row is landing, #2851), `parser-window`, `disk` (space and inodes per filesystem, what `/tmp` is mounted as, and the sizes of the directories that grow; added when a `VM apply` failed writing to `/tmp`, #6124), `images` (every Docker image's repository, tag, short digest, size and age, the containers that use it, running or stopped, and Docker's own disk-use summary; what a prune would take, #6178. It reads `docker images --all`, marks each row the default listing hides, and prints the default count, the `--all` count and Docker's total, so an image neither listing names shows as a gap), `watchtower-cleanup` (what Watchtower's `--cleanup` did since its container started: updates found, image removals tried, and its error lines per day sorted into fixed kinds; counts only, #6178), `image-prune` (the unnamed-image prune's timer and its last 8 days of `image-prune:` lines, #6178; see "The unnamed-image prune"), `knowledge-index` (the evidence PDFs the knowledge index should hold, per size band: indexed, indexed with a page on every passage, and not indexed; plus passages against vectors; counts only, see `docs/ai-architecture/ragflow.md`), `evidence-gap-prevalence` (how often the evidence-gap panel would have something to say: one row counting the tenants and controls that hold current evidence, the ones that lose their last in 30 days or rest on evidence due for review by then, and the tenants with the panel on; see `docs/reasoning/ROADMAP.md`), `evidence-chain-prevalence` (how often CRM's invoice evidence chain would have something to say: per gap code, the finance entries or accepted quotes that could have the gap and how many do, with "NOT ASSESSED" where there are none and "NOT COUNTED" for the one code SQL cannot work out; then, per read of the chain and for two reads of the evidence-gap panel, how many workspaces would be past half its limit and past it, whether or not the panel is on or CRM is released to them), `backup-sizes` (the database's size, how much change log it writes a day, and the uploaded files' number and size: what continuous backup has to copy), `continuous-backup` (whether continuous backup is on; if it is, how old the newest change, whole copy and file copy in the bucket are, and it fails on a fault; if it is off, whether anything of it is left behind), `audit-domain` (Infleqt Audit 5a: the A records `audit.infleqt.io` resolves to from the VM and whether they are its address, what HTTPS `/api/readyz` answers on it, the app's settings for the domain and for client files reduced to shapes (the audit hosts, the senders' domains, the virus-scan mode, whether a scanner host is set, the upload limit, how many file types are allowed), and the scanner container's health). |
+| `VM capacity` (`vm-capacity.yml`) | `mode: snapshot` prints memory, CPU and disk per container now, and the memory and CPU limit each one runs with; `mode: history` prints what the capacity recorder wrote over the last `hours` (`deploy/capacity/`). |
+| `VM check` (`vm-check.yml`) | Runs one check from a fixed list that changes nothing on the VM (`deploy/vm-check/remote.sh`): `containers` (names, images and states, plus the image digest and version of the connection pooler, to compare with the release its Compose line names), `library-sync`, `log-errors`, `access-review-dates`, `bcrypt`, `automation-rules`, `posture-provider-names`, `tei-embed-timing`, `migrate-role`, `calendar-observations` (counts of the calendar push's vendor answers, #5957; see `docs/runbooks/calendar-vendor-verification.md`), `managed-agents-workspace-header` (the Managed Agents engine's workspace-header tally lines summed per endpoint, #5962; see `docs/claude-managed-agents-design.md`), `audit-job-writes` (whether a scheduled job's audit row is landing, #2851), `parser-window`, `disk` (space and inodes per filesystem, what `/tmp` is mounted as, and the sizes of the directories that grow; added when a `VM apply` failed writing to `/tmp`, #6124; and the type of each disk the VM has, which decides how large an import of client data it can take), `images` (every Docker image's repository, tag, short digest, size and age, the containers that use it, running or stopped, and Docker's own disk-use summary; what a prune would take, #6178. It reads `docker images --all`, marks each row the default listing hides, and prints the default count, the `--all` count and Docker's total, so an image neither listing names shows as a gap), `watchtower-cleanup` (what Watchtower's `--cleanup` did since its container started: updates found, image removals tried, and its error lines per day sorted into fixed kinds; counts only, #6178), `image-prune` (the unnamed-image prune's timer and its last 8 days of `image-prune:` lines, #6178; see "The unnamed-image prune"), `knowledge-index` (the evidence PDFs the knowledge index should hold, per size band: indexed, indexed with a page on every passage, and not indexed; plus passages against vectors; counts only, see `docs/ai-architecture/ragflow.md`), `evidence-gap-prevalence` (how often the evidence-gap panel would have something to say: one row counting the tenants and controls that hold current evidence, the ones that lose their last in 30 days or rest on evidence due for review by then, and the tenants with the panel on; see `docs/reasoning/ROADMAP.md`), `evidence-chain-prevalence` (how often CRM's invoice evidence chain would have something to say: per gap code, the finance entries or accepted quotes that could have the gap and how many do, with "NOT ASSESSED" where there are none and "NOT COUNTED" for the one code SQL cannot work out; then, per read of the chain and for two reads of the evidence-gap panel, how many workspaces would be past half its limit and past it, whether or not the panel is on or CRM is released to them), `workspace-purge` (whether the nightly purge empties deleted workspaces: how many are within their 90 days and how many past them; it fails if a table of the project module still holds rows of one past them, and names it; see `docs/data-retention.md`, "Proof of a purge"), `backup-sizes` (the database's size, how much change log it writes a day, and the uploaded files' number and size: what continuous backup has to copy), `continuous-backup` (whether continuous backup is on; if it is, how old the newest change, whole copy and file copy in the bucket are, and it fails on a fault; if it is off, whether anything of it is left behind), `audit-domain` (Infleqt Audit 5a: the A records `audit.infleqt.io` resolves to from the VM and whether they are its address, what HTTPS `/api/readyz` answers on it, the app's settings for the domain and for client files reduced to shapes (the audit hosts, the senders' domains, whether the project module's scanner host is set, the upload limit, how many file types are allowed), and the scanner container's health; see `docs/runbooks/infleqt-audit-first-firm.md`), `firm-leavers` (Infleqt Audit 5H: who still opens a client of an audit firm after leaving the firm, a leftover from before 26 December 2026, plus staff on a client outside the Team panel, API keys and audit pack links whose maker left, and SCIM tokens; one row of counts; what the counts mean and what removes a leftover are in `docs/security/infleqt-audit-security-review.md`), `file-store` (whether the files bucket works from the app's image, step by step; it says so and passes while the bucket is not set up; see `docs/runbooks/files-bucket.md`). |
 
 `VM check` is how a Claude Code session looks at production without holding a
 credential: the session dispatches it, the reviewer approves, and the session
@@ -1619,6 +1868,13 @@ a choice rather than a command, and a new check is a pull request. The
 repository is public, and so are the runs' logs: every check prints names,
 states, versions and counts, never a log line, a database row or a credential.
 `tests/guards/vm-check-workflow.test.ts` holds these properties.
+
+`file-store` is the one check that starts a container and the one that writes
+anywhere. The container is a one-off of the `worker` service on the image already
+on the VM, removed when it ends, so a key just added to `.env.prod` is seen with
+nothing restarted. It writes a few objects of its own under one prefix of the
+files bucket and removes them. A run that is killed half way leaves its objects
+there, and the next run removes them.
 
 `tei-embed-timing` is the one check that sends a load, and it is how Retriever
 Phase 0.5 measures the embedder on this VM. It `docker exec`s the image's own
@@ -1774,9 +2030,20 @@ owner's to make.
 | `continuous-backup-preflight` | `deploy/continuous-backup/continuous-backup.sh preflight`, through `deploy/vm-apply/remote.sh`: read-only. Whether continuous backup is on, and whether everything it needs holds: Postgres's settings, disk, memory, the bucket key, the bucket's expiry rule and the alert path |
 | `continuous-backup-on` | the same preflight, then the switch: two Postgres settings by a reload, a replication slot, and the systemd units. It succeeds only once the first changes, a whole copy of the database and every uploaded file are in the bucket and the alert metric was accepted; otherwise it turns everything off again. Run while on, it repairs. Restarts no service. **Off is the default, and it stays off until this runs** (`docs/disaster-recovery.md`, "Continuous backup") |
 | `continuous-backup-off` | stops and removes the units, the receiver, the slot, both settings (by a reload) and its files on the VM. The bucket's objects stay until they expire. Restarts no service |
+| `files-copy-preflight` | `deploy/vm-apply/remote.sh`: `node dist/files-to-bucket.mjs copy` in a container of its own (as the knowledge backfill): how many files are on the disk, how many of them the bucket holds with the same size, and how many would be copied. Writes nothing |
+| `files-copy` | refuses unless the running `app` and `worker` hold the bucket's settings, then the same report, then the copy: creates what is missing, reads each new object back and compares its SHA-256, overwrites nothing and deletes nothing. At most 15 minutes a run; run it again to go on |
+| `files-bucket-on-preflight` | whether new files could go to the bucket: the VM's compose file reads `.env.file-store`, the running app and worker hold the bucket's settings, and `dist/file-store-probe.mjs` passes. Changes nothing |
+| `files-bucket-on` | the same, then writes `STORAGE_PROVIDER=s3` into `/opt/inflect/.env.file-store` and runs `docker compose up -d --no-deps --pull never app worker a2a-grpc collab`. It succeeds only once `/api/readyz` says ready with its storage check `ok`, within 3 minutes; otherwise it writes `local` and recreates them again. A run cut off half way is finished by running it again: it asks the running containers which store they use, not only the file. **Off is the default, and it stays off until this runs** |
+| `files-bucket-off` | the reverse, at any time: `STORAGE_PROVIDER=local` in the same file and the same recreate. The `S3_*` settings stay, so files in the bucket are still read. It moves nothing back |
+| `files-rows-preflight` | how many records could point at the bucket. Refuses while new files go to the disk, from any one of the app's containers. Changes nothing |
+| `files-rows` | copies what the disk gained since `files-copy`, then points each record at the bucket where the object has the record's own size and SHA-256. When no record is left it notes the day in `.env.file-store`, once |
+| `files-remove-local-preflight` / `files-remove-local` | refused before 30 days after that day, while new files go to the disk, or while a record names a file on it; then reports, and the write deletes each file from the disk after reading both copies and finding them the same |
 
 Every action that writes runs its preflight first in the same run and writes
-only if it passed. The input is a choice, never a command, a path, a host or a
+only if it passed. **A run keeps the commit it was dispatched on**, also when it
+is approved days later, so before a write `deploy/vm-apply/assert-current.sh`
+compares `deploy/` and `prisma.config.ts` with `main` as it is then, and refuses
+when they differ, naming both commits: dispatch a fresh run. The input is a choice, never a command, a path, a host or a
 compose argument, so a new action is a pull request. The logs are public:
 `apply.sh` runs with `APPLY_PUBLIC_LOG=1`, which lets through only the
 resource lines `docker compose` prints, the name of a missing variable, and
@@ -1784,6 +2051,17 @@ error lines from caddy and the ops agent (whose only input is a repository
 file), and counts the rest as withheld; the remote script prints names,
 states, counts and limits. `tests/guards/vm-apply-workflow.test.ts` holds these
 properties, and runs the filters on a stream carrying secret-shaped lines.
+
+**Where files are kept is one line outside the Compose file.** The Compose file
+gives the app the bucket's name, address and region, and leaves the name empty
+until `S3_ACCESS_KEY_ID` is in `.env.prod`, so applying it changes nothing on a VM
+without the key. It never sets `STORAGE_PROVIDER`: `.env.prod` says `local`, and
+`.env.file-store`, read after it and absent until `files-bucket-on` runs, may say
+`s3`. So the switch is one approved run, not a pull request, and undoing it needs
+no merge. Once that file exists, `rollback` refuses a Compose backup that does not
+read it, because its containers would have no bucket. The order of the steps, and
+what users notice, is in `docs/runbooks/files-bucket.md`;
+`tests/guards/files-bucket-switch.test.ts` runs the actions against a fake VM.
 
 **The two DSAR actions take no request id** (owner decision 2026-11-25): an id
 input would be the free text the workflow refuses, so they act on the one due

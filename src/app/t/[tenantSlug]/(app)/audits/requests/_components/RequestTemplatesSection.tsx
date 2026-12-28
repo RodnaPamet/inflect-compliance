@@ -8,7 +8,8 @@
  * server's answer to whether this viewer may change it now.
  *
  * Removing waits out the undo window before the DELETE is sent; Undo puts the
- * template back. A refused upload is worded in place by its code.
+ * template back. A refused upload is worded in place by its code. A large file
+ * goes in pieces, its progress in the uploads panel, and is listed once saved.
  */
 import { useState } from 'react';
 import { useTranslations } from 'next-intl';
@@ -20,6 +21,8 @@ import { FormField } from '@/components/ui/form-field';
 import { InlineNotice } from '@/components/ui/inline-notice';
 import { Heading } from '@/components/ui/typography';
 import { useToast, useToastWithUndo } from '@/components/ui/hooks';
+import { goesInPieces, sendInPieces } from '@/lib/upload/any-size';
+import { useUploadSaved } from '@/lib/upload/use-upload-saved';
 import { useTenantApiUrl } from '@/lib/tenant-context-provider';
 import { uploadRefusalOf, type UploadRefusal } from '@/components/client/upload-limits';
 import { RequestTemplateList, type RequestTemplate } from '@/components/evidence-requests/RequestTemplateList';
@@ -28,6 +31,9 @@ import { EVIDENCE_REQUESTS_ENDPOINT, refusalMessage, type EvidenceRequestRow } f
 
 /** At most this many templates on one request; the server holds the same. */
 export const REQUEST_TEMPLATE_CAP = 10;
+
+/** Where a template file too large for one request is sent. The staff frame's `UploadsHost` names it too. */
+export const TEMPLATE_UPLOADS_ENDPOINT = `${EVIDENCE_REQUESTS_ENDPOINT}/template-uploads`;
 
 export function RequestTemplatesSection({
     tenantSlug,
@@ -54,11 +60,21 @@ export function RequestTemplatesSection({
     const editable = request.actions.edit;
     const full = templates.length >= REQUEST_TEMPLATE_CAP;
 
+    useUploadSaved((upload) => {
+        if (upload.purpose === 'REQUEST_TEMPLATE_FILE' && upload.targetId === request.id) void onReload();
+    });
+
     const attach = async () => {
         if (!file) return;
         setBusy(true);
         setRefusal(null);
         try {
+            if (goesInPieces(file)) {
+                await sendInPieces(apiUrl(TEMPLATE_UPLOADS_ENDPOINT), file, { purpose: 'REQUEST_TEMPLATE_FILE', targetId: request.id });
+                setFile(null);
+                setPickerKey((k) => k + 1);
+                return;
+            }
             const form = new FormData();
             form.set('file', file);
             const res = await fetch(apiUrl(base), { method: 'POST', body: form });
@@ -72,8 +88,8 @@ export function RequestTemplatesSection({
             setFile(null);
             setPickerKey((k) => k + 1);
             await onReload();
-        } catch {
-            toast.error(t('attachFailed'));
+        } catch (err) {
+            toast.error((goesInPieces(file) && err instanceof Error && err.message) || t('attachFailed'));
         } finally {
             setBusy(false);
         }
@@ -134,7 +150,7 @@ export function RequestTemplatesSection({
                         }}
                         id="evidence-request-template-attach"
                     >
-                        <FormField label={t('fileLabel')}>
+                        <FormField label={t('fileLabel')} description={t('fileHint')}>
                             <FilePicker
                                 key={pickerKey}
                                 inputId="evidence-request-template-file"

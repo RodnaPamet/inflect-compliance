@@ -26,12 +26,14 @@ import type { WorkflowStateCategory } from '@prisma/client';
 
 import { logEvent } from '@/app-layer/events/audit';
 import type { RequestContext } from '@/app-layer/types';
+import { moveModuleProposals } from '@/app-layer/usecases/module-agent-proposals';
 import { formatKey } from '@/app-layer/domain/pm/work-item-key';
 import { checkWorkflowStateTransition, formatStateTransitionError, isClosedCategory, stateTransitionEffects } from '@/app-layer/domain/pm/workflow-state';
-import { visibleProjects } from '@/app-layer/policies/pm/project-visibility';
+import { seesProject, visibleProjects } from '@/app-layer/policies/pm/project-visibility';
 import { assertCanCreateWorkItem, assertCanEditWorkItems } from '@/app-layer/policies/pm/work-item';
 import { CustomFieldRepository } from '@/app-layer/repositories/pm/CustomFieldRepository';
 import { LabelRepository } from '@/app-layer/repositories/pm/LabelRepository';
+import { ProjectHoldingsRepository } from '@/app-layer/repositories/pm/ProjectHoldingsRepository';
 import { ProjectRepository } from '@/app-layer/repositories/pm/ProjectRepository';
 import { TeamRepository } from '@/app-layer/repositories/pm/TeamRepository';
 import { WorkItemRepository } from '@/app-layer/repositories/pm/WorkItemRepository';
@@ -43,6 +45,9 @@ import { runInPmContext, runInPmReadContext } from '@/lib/pm/db-context';
 import { recordWorkItemEvent } from './automation-events';
 import { ringWatchers } from './bells';
 import { syncCalendars } from './calendar-sync-enqueue';
+import { moveKnowledgeOf } from './knowledge-records';
+import { askWhoSees, holdBothEnds, settleArrival } from './project-crossing';
+import { takeOutsidersOffItems } from './project-outsiders';
 import { inProjectSequenceQueue } from './project-sequence-queue';
 import { applyStateAudit, assertParentAllowed, getWorkItem, sortKeyForPosition } from './work-item';
 import { lockWorkItemGraph } from './work-item-graph-lock';
@@ -180,7 +185,7 @@ export async function reparentWorkItem(ctx: RequestContext, id: string, input: {
     return getWorkItem(ctx, id);
 }
 
-export async function moveWorkItemToProject(ctx: RequestContext, id: string, input: { projectId: string; position?: Position }) {
+export async function moveWorkItemToProject(ctx: RequestContext, id: string, input: { projectId: string; position?: Position; confirmWhoSees?: boolean }) {
     await assertCanEditWorkItems(ctx, id);
     // The destination receives new items: its create gate applies too.
     await assertCanCreateWorkItem(ctx);
@@ -198,6 +203,11 @@ export async function moveWorkItemToProject(ctx: RequestContext, id: string, inp
             if (!dest) throw notFound('Project not found');
             assertProjectWritable(dest);
             await ProjectRepository.lockSequences(db, ctx, [item.projectId, dest.id]);
+            // 8.4d: who sees either project stands still until this commits, and the mover still sees both.
+            const crossing = { from: item.projectId, to: dest.id };
+            const sees = await holdBothEnds(db, ctx, crossing);
+            if (!seesProject(sees, item.projectId)) throw notFound('Work item not found');
+            if (!seesProject(sees, dest.id)) throw notFound('Project not found');
 
             const subtree = await WorkItemRepository.liveSubtree(db, ctx, [id]);
             const depthOf = new Map(subtree.map((r) => [r.id, r.depth]));
@@ -207,6 +217,8 @@ export async function moveWorkItemToProject(ctx: RequestContext, id: string, inp
             const rows = (await WorkItemRepository.listByIds(db, ctx, v, locked)).sort(
                 (a, b) => (depthOf.get(a.id) ?? 0) - (depthOf.get(b.id) ?? 0) || (a.sortKey < b.sortKey ? -1 : a.sortKey > b.sortKey ? 1 : 0),
             );
+            // The people in its custom fields are not said: the move empties those fields of everybody (below).
+            await askWhoSees(db, ctx, crossing, input.confirmWhoSees, async () => (await ProjectHoldingsRepository.heldOn(db, ctx, locked)).filter((h) => h.as !== 'PERSON_FIELD'));
 
             const crossTeam = dest.teamId !== item.teamId;
             const stateFor = new Map<WorkflowStateCategory, { id: string; category: WorkflowStateCategory }>();
@@ -249,7 +261,11 @@ export async function moveWorkItemToProject(ctx: RequestContext, id: string, inp
                 n += 1;
             }
             await WorkItemRepository.createAliases(db, ctx, aliases);
+            await moveKnowledgeOf(db, ctx, { workItemIds: rows.map((r) => r.id) }, dest.id);
+            await moveModuleProposals(db, ctx, 'PM', rows.map((r) => r.id), dest.id);
             if (crossTeam) await LabelRepository.detachTeamLabels(db, ctx, rows.map((r) => r.id), item.teamId);
+            await takeOutsidersOffItems(db, ctx, dest.id, locked);
+            await settleArrival(db, ctx, dest.id);
 
             const fromKey = keyOf(item);
             const toKey = formatKey(dest.keyPrefix, first);

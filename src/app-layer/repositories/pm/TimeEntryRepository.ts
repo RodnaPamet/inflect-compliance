@@ -171,6 +171,15 @@ export class TimeEntryRepository {
         return new Map(rows.map((r) => [r.workItemId, Number(r.minutes ?? 0)]));
     }
 
+    /** Of `workItemIds`, those somebody recorded time on, a running timer included (an import's undo keeps them, f4). */
+    static async itemsWithTime(db: PrismaTx, ctx: Ctx, workItemIds: readonly string[]): Promise<string[]> {
+        if (workItemIds.length === 0) return [];
+        const rows = await db.$queryRaw<Array<{ id: string }>>(Prisma.sql`
+            SELECT i."id" FROM unnest(${[...new Set(workItemIds)]}::text[]) AS i("id")
+             WHERE EXISTS (SELECT 1 FROM pm."TimeEntry" t WHERE t."tenantId" = ${ctx.tenantId} AND t."workItemId" = i."id")`);
+        return rows.map((r) => r.id);
+    }
+
     /**
      * One page of the item's finished entries, newest first: `limit + 1`
      * rows after the cursor, each with its person's name. `onlyUserId` narrows
@@ -318,6 +327,11 @@ export class TimeEntryRepository {
             take,
             select: { userId: true, projectId: true, workItemId: true, workDate: true, minutes: true, billable: true, description: true, frozenRateMinor: true, frozenRateLevel: true },
         });
+    }
+
+    /** A page of the workspace's export (8.3a), in the order of `id`, with the columns it writes. */
+    static async exportRows<S extends Prisma.TimeEntrySelect>(db: PrismaTx, ctx: Ctx, where: Prisma.TimeEntryWhereInput, select: S, take: number) {
+        return db.timeEntry.findMany({ where: { AND: [{ tenantId: ctx.tenantId }, where] }, select, orderBy: { id: 'asc' }, take });
     }
 
     /** Who of `userIds` recorded finished time dated in `[from, to]` (the Monday reminder, A20d): one probe of the person's index each. */

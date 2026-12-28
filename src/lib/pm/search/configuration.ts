@@ -22,7 +22,7 @@ export const SEARCH_VECTOR_REVISION = 1;
  */
 export const MAX_VECTORISED_LENGTH = 100_000;
 
-/** A mention token (`<@userId>`, `src/lib/pm/mention-token.ts`): names a person, never searchable text. */
+/** A mention token (`<@userId>`, or `<@agent:agentId>` in a comment; `src/lib/pm/mention-token.ts`): names a person or an agent, never searchable text. */
 const MENTION_TOKEN = /<@[^<>\s]{1,80}>/g;
 
 /**

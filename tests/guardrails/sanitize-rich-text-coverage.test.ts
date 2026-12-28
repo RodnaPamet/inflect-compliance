@@ -281,8 +281,8 @@ const RICH_TEXT_COVERAGE: Readonly<
     Timesheet: { usecases: ['src/app-layer/usecases/pm/timesheet.ts'], sanitizer: 'sanitizePlainText' },
     // A13a — a review response's text.
     WorkItemReviewer: { usecases: ['src/app-layer/usecases/pm/work-item-review.ts'], sanitizer: 'sanitizePlainText' },
-    // 6.3a — an entry of an agent session: a person's message, or the agent's own words.
-    DelegateEntry: { usecases: ['src/app-layer/usecases/pm/delegate.ts', 'src/app-layer/usecases/pm/delegated-work.ts'], sanitizer: 'sanitizePlainText' },
+    // 6.3a — an entry of an agent session: a person's message, or the agent's own words, from its tool or from its run here (6.3c).
+    DelegateEntry: { usecases: ['src/app-layer/usecases/pm/delegate-ask.ts', 'src/app-layer/usecases/pm/delegated-work.ts', 'src/app-layer/usecases/pm/delegate-runs.ts'], sanitizer: 'sanitizePlainText' },
     // A33a — a checklist version's description and a check's guidance.
     ChecklistVersion: { usecases: ['src/app-layer/usecases/pm/checklist.ts'], sanitizer: 'sanitizePlainText' },
     ChecklistCheck: { usecases: ['src/app-layer/usecases/pm/checklist.ts'], sanitizer: 'sanitizePlainText' },
@@ -291,6 +291,8 @@ const RICH_TEXT_COVERAGE: Readonly<
     // A33b — a result's remark and a cancellation's reason.
     CheckResult: { usecases: ['src/app-layer/usecases/pm/checklist-record.ts'], sanitizer: 'sanitizePlainText' },
     ChecklistRecord: { usecases: ['src/app-layer/usecases/pm/checklist-record.ts'], sanitizer: 'sanitizePlainText' },
+    // 7.4b — what a person wrote in a status report's sections.
+    StatusReport: { usecases: ['src/app-layer/usecases/pm/status-report.ts'], sanitizer: 'sanitizePlainText' },
     // Islestone module A16 — a goal's and an initiative's description, on create and on change.
     Goal: { usecases: ['src/app-layer/usecases/pm/goal.ts'], sanitizer: 'sanitizePlainText' },
     Initiative: { usecases: ['src/app-layer/usecases/pm/initiative.ts'], sanitizer: 'sanitizePlainText' },
@@ -358,6 +360,12 @@ const RICH_TEXT_COVERAGE: Readonly<
     // notes on a run.
     ErpPayComponent: { usecases: ['src/app-layer/usecases/erp/hr/payroll/components.ts'], sanitizer: 'sanitizePlainText' },
     ErpPayRun: { usecases: ['src/app-layer/usecases/erp/hr/payroll/runs.ts'], sanitizer: 'sanitizePlainText' },
+    // P24 — what a payroll specialist typed: a name as the register spells it,
+    // what a reviewer found about a month in doubt, and a benefit's address and
+    // a sick note's particulars, both through `requireText` in benefits/gate.ts.
+    ErpInsuredPersonDetail: { usecases: ['src/app-layer/usecases/erp/hr/declarations/details.ts', 'src/app-layer/usecases/erp/hr/benefits/gate.ts'], sanitizer: 'sanitizePlainText' },
+    ErpDeclarationDispute: { usecases: ['src/app-layer/usecases/erp/hr/declarations/disputes.ts'], sanitizer: 'sanitizePlainText' },
+    ErpSickDocument: { usecases: ['src/app-layer/usecases/erp/hr/benefits/gate.ts'], sanitizer: 'sanitizePlainText' },
     // P21 — who is paid, what for and what a drawer's keeper wrote: each value a
     // person typed goes through sanitizePlainText in its one writer, before it is
     // checked. An account number is reduced to capitals and digits after that.
@@ -400,6 +408,12 @@ const RICH_TEXT_COVERAGE: Readonly<
  * text — sanitisation does not apply. Each carries a written reason.
  */
 const NON_RICH_TEXT_MODELS: Readonly<Record<string, string>> = {
+    StoredUpload:
+        'uploadDetails is JSON kept only until the file arrives: what a person wrote beside a file sent in pieces. No page renders it; the evidence ' +
+        'it becomes is sanitised by recordEvidenceFileInTx, as every upload is.',
+    ArchiveImport:
+        'importOptions is the same JSON beside a ZIP (its folder, category, control and retention date). No page renders it; each evidence made from the ' +
+        'archive is sanitised by recordEvidenceFileInTx.',
     WorkImport:
         "scopeEncrypted and mappingEncrypted are JSON an import works from (Islestone module A39a): a file's name, header and first rows, which its page shows as " +
         'text, and the ids each column and value was mapped to. What the import writes is sanitised by the writers it calls.',
@@ -460,6 +474,17 @@ const NON_RICH_TEXT_MODELS: Readonly<Record<string, string>> = {
     ErpSalaryInstruction:
         'instructionPayee and instructionIban are copied from the ErpEmployeeStatutoryRecord, sanitised when it was ' +
         'saved, and instructionAmount is the engine\'s own figure (Inflect Business P23).',
+    ErpDeclarationRecord:
+        'recordPayload is one declaration 1 record as the engine worked it out (Inflect Business P24): codes, dates, ' +
+        'days and amounts, with the name and identifier sanitised when they were saved. A change here would break the keyed hash an approver named.',
+    ErpDeclarationColumn:
+        'columnPayload is one declaration 6 column\'s amounts, worked out by the engine (Inflect Business P24). No text.',
+    ErpDeclarationProtocol:
+        'protocolBase64 is the exact bytes an authority returned (Inflect Business P24), kept with their SHA-256; a ' +
+        'sanitiser would destroy the evidence. It is served only as a file download, never as markup.',
+    ErpNoiCertificate:
+        'certificatePayload is built from the saved details, document and payroll records, each sanitised when it was ' +
+        'recorded (Inflect Business P24). A change here would break the keyed hash an approver named.',
     CrmImportRow:
         'stagedCells is a CSV row exactly as received (Inflect Business P03.3), a JSON array of strings ' +
         'kept so the row can be planned again and sent back in the reject list. Sanitising it would change ' +

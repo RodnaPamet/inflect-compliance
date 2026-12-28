@@ -3,7 +3,8 @@
  *
  * It writes what a report needs and nothing else: several sheets, a bold
  * header row that stays in view, column widths, wrapped text, numbers and
- * text. No formulas, no shared strings, no styles beyond those three.
+ * text. No formulas, no shared strings, no styles beyond those and a whole
+ * number shown with all its digits.
  *
  * Every text cell is an INLINE STRING (`t="inlineStr"`). A spreadsheet reads
  * an inline string as text, never as a formula, so a value beginning with
@@ -83,6 +84,8 @@ export function safeSheetName(name: string, taken: Set<string>): string {
 const STYLE_DEFAULT = 0;
 const STYLE_HEADER = 1;
 const STYLE_WRAP = 2;
+/** Format "0": the general format shows a number of 12 digits or more with an exponent. */
+const STYLE_WHOLE = 3;
 
 function cellXml(ref: string, value: XlsxCell, style: number): string {
     const s = style === STYLE_DEFAULT ? '' : ` s="${style}"`;
@@ -92,6 +95,11 @@ function cellXml(ref: string, value: XlsxCell, style: number): string {
     }
     const text = xmlText(value.length > XLSX_MAX_CELL_CHARS ? value.slice(0, XLSX_MAX_CELL_CHARS) : value);
     return `<c r="${ref}"${s} t="inlineStr"><is><t xml:space="preserve">${text}</t></is></c>`;
+}
+
+function bodyStyle(column: XlsxColumn, value: XlsxCell): number {
+    if (column.wrap) return STYLE_WRAP;
+    return Number.isInteger(value) ? STYLE_WHOLE : STYLE_DEFAULT;
 }
 
 function sheetXml(sheet: XlsxSheet): string {
@@ -105,7 +113,7 @@ function sheetXml(sheet: XlsxSheet): string {
         .map((row, r) => {
             const n = r + 2;
             const cells = sheet.columns
-                .map((c, i) => cellXml(`${columnLetter(i)}${n}`, row[i], c.wrap ? STYLE_WRAP : STYLE_DEFAULT))
+                .map((c, i) => cellXml(`${columnLetter(i)}${n}`, row[i], bodyStyle(c, row[i])))
                 .join('');
             return `<row r="${n}">${cells}</row>`;
         })
@@ -130,11 +138,12 @@ const STYLES_XML =
     '<fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills>' +
     '<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>' +
     '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>' +
-    '<cellXfs count="3">' +
+    '<cellXfs count="4">' +
     '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>' +
     '<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/>' +
     '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1">' +
     '<alignment vertical="top" wrapText="1"/></xf>' +
+    '<xf numFmtId="1" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>' +
     '</cellXfs>' +
     '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>' +
     '</styleSheet>';

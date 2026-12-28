@@ -375,10 +375,15 @@ describe('search_knowledge is offered only with a passing record for the current
         expect(refusal(resolve({ 'r.json': r }, synthetic))).toBe('SET_NOT_AUTHORED');
     });
 
-    it.each([null, 'cross-encoder/mmarco-mMiniLMv2-L12-H384-v1'])('the committed records still open policies and evidence files, and no newer source (reranker %s)', (rerankModel) => {
+    it.each<[string | null, string[]]>([
+        // Measured over the policies alone.
+        [null, ['PolicyVersion', 'FileRecord']],
+        // Production's revision, measured on 2026-12-27 with the three newer sources.
+        ['cross-encoder/mmarco-mMiniLMv2-L12-H384-v1', ['PolicyVersion', 'FileRecord', 'Control', 'QuestionnaireAnswerLibrary', 'KnowledgeNote']],
+    ])('the committed records open exactly these sources (reranker %s)', (rerankModel, sources) => {
         // Found by the revision this build computes, so a source added since moved no revision.
         const m = resolveKnowledgeSearchMount({ storeEnabled: true, route: ROUTE, root: REPO, parserRevision: 'docling-serve@1.38.2+stitch@1', rerankModel });
-        expect(m.state === 'MOUNTED' && m.sources).toEqual(['PolicyVersion', 'FileRecord']);
+        expect(m.state === 'MOUNTED' && m.sources).toEqual(sources);
     });
 
     it('the repository as committed is readable by the gate: its records, sets and cost meter all parse', () => {

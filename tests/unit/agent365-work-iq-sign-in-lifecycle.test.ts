@@ -321,6 +321,7 @@ describe('runMayClaimWorkIq', () => {
         expect(runMayClaimWorkIq({ agentId: 'agent-1', actorType: 'JOB' }, {})).toBe(false);
         expect(runMayClaimWorkIq({ agentId: 'agent-1' }, { parentExecutionId: 'exec-1' })).toBe(false);
         expect(runMayClaimWorkIq({ agentId: 'agent-1' }, { profileTrigger: 'AUTOMATION' })).toBe(false);
+        expect(runMayClaimWorkIq({ agentId: 'agent-1' }, { profileTrigger: 'DELEGATION' })).toBe(false);
     });
 });
 

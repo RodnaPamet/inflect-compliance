@@ -10,12 +10,15 @@ import { TenantProvider } from '@/lib/tenant-context-provider';
 import { OfferedPagesProvider } from '@/lib/modules/use-offered-pages';
 import { PaletteScopeBridge } from '@/components/command-palette/PaletteScopeBridge';
 import { getTenantPlan } from '@/lib/entitlements-server';
+import { installableMetadata } from '@/lib/app-manifest';
 
 /**
  * This layout depends on auth cookies and database queries — it can never be statically generated.
  * Without this, Next.js attempts static path generation and crashes during compilation.
  */
 export const dynamic = 'force-dynamic';
+
+export const generateMetadata = installableMetadata;
 
 /**
  * Tenant-scoped layout.
@@ -86,6 +89,7 @@ export default async function TenantLayout({
             appPermissions: serverCtx.appPermissions,
             modules: serverCtx.modules,
             edition: serverCtx.edition,
+            assistant: serverCtx.assistant,
         }}>
             <OfferedPagesProvider pages={serverCtx.offeredPages}>
                 <PaletteScopeBridge />

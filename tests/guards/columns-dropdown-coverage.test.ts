@@ -104,6 +104,10 @@ const EXEMPTIONS: Record<string, string> = {
         '(a) sub-component — the posted lines of one ERP account (Inflect Business P15.3b), fixed columns in ledger order with the running balance; EntityDetailLayout owns chrome.',
     'erp/hr/attendance/MonthLinesTable.tsx':
         "(a) sub-component — the lines of one month's payroll preview (Inflect Business P22.3), read whole before approval, fixed columns; EntityListPage owns the page's chrome.",
+    'erp/hr/declarations/[declarationId]/RecordsPanel.tsx':
+        '(a) sub-component — the records of one declaration (Inflect Business P24), fixed columns; EntityDetailLayout owns chrome.',
+    'erp/hr/declarations/month/MonthPeople.tsx':
+        '(a) sub-component — the people of one declared month (Inflect Business P24), fixed columns under the month totals.',
     'erp/assets/BatchSheet.tsx':
         '(a) sub-component — the lines of one depreciation batch (Inflect Business P18), fixed columns; the sheet owns chrome.',
     'erp/assets/[assetId]/AssetSchedule.tsx':
@@ -185,6 +189,12 @@ const EXEMPTIONS: Record<string, string> = {
         '(b) control-template catalogue — small fixed catalogue browsed by section.',
     'audits/requests/import/ImportRequestsClient.tsx':
         '(b) evidence request import (#6039) — the preview shows a file\'s first rows before importing.',
+    'audits/datasets/new/SampleSection.tsx':
+        '(b) import of a client file (Infleqt Audit 6b) — its first ten rows as they will be read; the columns are the ones the form maps.',
+    'audits/datasets/[datasetId]/RefusedRows.tsx':
+        '(b) one refused import (Infleqt Audit 6b) — four fixed columns under the kinds of mistake.',
+    'audits/datasets/[datasetId]/CompletePanel.tsx':
+        '(b) one import (Infleqt Audit 6b) — the rows as evidence of what was read, under its totals; the columns are the file’s own.',
     'risks/import/page.tsx':
         '(b) risk import wizard — staged workflow, each step has its own controls.',
     'assets/import/page.tsx':

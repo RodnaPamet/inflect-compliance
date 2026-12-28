@@ -16,10 +16,20 @@
 /**
  * The triggers a builder agent may name. A profile's `MESSAGE` trigger is
  * Agent 365's, reached through a Microsoft identity the builder does not set
- * up, so it is not offered here.
+ * up, so it is not offered here. `DELEGATION`, a work item handed to the agent
+ * (Islestone module 6.3c), is: an agent whose tools are all a module's is set
+ * up here. The form shows it where the workspace holds that module
+ * (`src/lib/agentic/delegation-trigger.ts`).
  */
-export const AGENT_TEMPLATE_TRIGGERS = ['ASK', 'AUTOMATION', 'TEST_RUN'] as const;
+export const AGENT_TEMPLATE_TRIGGERS = ['ASK', 'AUTOMATION', 'TEST_RUN', 'DELEGATION'] as const;
 export type AgentTemplateTrigger = (typeof AGENT_TEMPLATE_TRIGGERS)[number];
+
+/** The settings a version written in the agent builder takes and the person does not choose. */
+export const BUILDER_VERSION_DEFAULTS = {
+    modelTier: 'balanced',
+    effort: 'medium',
+    maxTurns: 12,
+} as const;
 
 export interface ModuleAgentTemplate {
     /**
@@ -38,4 +48,6 @@ export interface ModuleAgentTemplate {
     readonly toolNames: readonly string[];
     /** The triggers it starts with, at least one. */
     readonly allowedTriggers: readonly AgentTemplateTrigger[];
+    /** The module's own skills it is taught with (`src/lib/modules/agent-skills.ts`). The builder shows the template only while each may be mounted. */
+    readonly skillNames?: readonly string[];
 }

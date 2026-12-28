@@ -25,8 +25,11 @@ import { useEffect, useState } from "react";
  *   visualViewport.offsetTop  → how far the page has been scrolled up to keep
  *                               the focused input in view
  *
- * The inset is what is left over: the keyboard, plus any browser chrome that
- * appeared with it.
+ * The inset is what is left over: the part of the keyboard that still covers
+ * the layout viewport. iOS scrolls the page up to show the focused field, often
+ * by the keyboard's whole height; the inset is then ZERO with the keyboard open.
+ * So the inset says how far to lift an overlay, and never whether the keyboard
+ * is open: `isOpen` is read from the height alone.
  *
  * ─── This is not a rounding error ────────────────────────────────────
  *
@@ -34,8 +37,10 @@ import { useEffect, useState } from "react";
  * roughly 340px — nearly half the sheet.
  */
 export interface KeyboardInset {
-    /** Pixels of the layout viewport currently hidden by the keyboard. 0 when closed. */
+    /** How far a surface at the bottom of the layout viewport must rise to clear the keyboard. Can be 0 while it is open. */
     inset: number;
+    /** How far the page has been scrolled up under the visible area. */
+    offsetTop: number;
     /** The height the user can actually see. Use this instead of `vh`. */
     visibleHeight: number;
     /** True when the keyboard is (probably) open. */
@@ -58,6 +63,7 @@ export function useKeyboardInset(): KeyboardInset {
     // that was never going to have a keyboard open at first paint anyway.
     const [state, setState] = useState<KeyboardInset>({
         inset: 0,
+        offsetTop: 0,
         visibleHeight: 0,
         isOpen: false,
     });
@@ -78,6 +84,7 @@ export function useKeyboardInset(): KeyboardInset {
         const degrade = () =>
             setState({
                 inset: 0,
+                offsetTop: 0,
                 visibleHeight: window?.innerHeight ?? 0,
                 isOpen: false,
             });
@@ -97,10 +104,14 @@ export function useKeyboardInset(): KeyboardInset {
                 window.innerHeight - vv.height - vv.offsetTop,
             );
 
+            // A pinch-zoomed page has a small visual viewport and no keyboard.
+            const shrunkBy = window.innerHeight - vv.height * (vv.scale || 1);
+
             setState({
                 inset: hidden,
+                offsetTop: Math.max(0, vv.offsetTop),
                 visibleHeight: vv.height,
-                isOpen: hidden > KEYBOARD_THRESHOLD_PX,
+                isOpen: shrunkBy > KEYBOARD_THRESHOLD_PX,
             });
         };
 
@@ -123,22 +134,55 @@ export function useKeyboardInset(): KeyboardInset {
 }
 
 /**
- * The style an overlay should apply so it stays above the keyboard.
+ * The style that keeps a bottom sheet between the top of what is visible and
+ * the keyboard. Nothing while the keyboard is closed, so the component's own
+ * CSS (`max-h-[92vh]`) governs.
  *
- * Returns nothing when the keyboard is closed, so the component's own CSS
- * (`max-h-[92vh]`) governs — we do not want to override the design in the 95%
- * of cases where there is no keyboard at all.
+ * It moves the sheet's EDGE. Padding would count towards the height as well,
+ * and leave an empty band the size of the keyboard inside the sheet.
+ *
+ * The drawer has to be told to leave this alone (`repositionInputs={false}`):
+ * vaul lifts by the keyboard's height without asking how far iOS has already
+ * scrolled, so with both the sheet left the top of the screen.
  */
-export function keyboardAvoidanceStyle(kb: KeyboardInset): React.CSSProperties {
+export function keyboardAvoidanceStyle(kb: KeyboardInset, margin = 0): React.CSSProperties {
     if (!kb.isOpen) return {};
 
     return {
-        // Cap to what is VISIBLE, not to the layout viewport. This is the whole
-        // fix.
-        maxHeight: `${kb.visibleHeight}px`,
-        // …and lift the surface clear of the keyboard. A bottom-anchored sheet
-        // whose height is capped but whose bottom edge is still at 0 simply gets
-        // shorter while remaining underneath.
-        paddingBottom: `${kb.inset}px`,
+        bottom: `${kb.inset + margin}px`,
+        maxHeight: `${kb.visibleHeight - margin - SHEET_TOP_GAP_PX}px`,
+        // The home indicator is under the keyboard, so nothing has to clear it.
+        paddingBottom: 0,
     };
+}
+
+/** The sheet's rounded top stays visible below the status bar. */
+const SHEET_TOP_GAP_PX = 8;
+
+/** The same for a panel at the side of the screen, which is held at both ends. */
+export function keyboardAvoidanceSideStyle(kb: KeyboardInset, margin: number): React.CSSProperties {
+    if (!kb.isOpen) return {};
+    return { top: `${kb.offsetTop + margin}px`, bottom: `${kb.inset + margin}px` };
+}
+
+const FIELD = "input, textarea, [contenteditable='true']";
+
+/**
+ * Render inside an open sheet: once the keyboard has made it shorter, the field
+ * being typed in is scrolled back into the part that is left.
+ */
+export function KeepFieldInView({ keyboard }: { keyboard: KeyboardInset }) {
+    const { isOpen, visibleHeight } = keyboard;
+    useEffect(() => {
+        if (!isOpen) return;
+        // After the sheet has its new height.
+        const frame = requestAnimationFrame(() => {
+            const field = document.activeElement;
+            if (field instanceof HTMLElement && field.matches(FIELD)) {
+                field.scrollIntoView?.({ block: "nearest" });
+            }
+        });
+        return () => cancelAnimationFrame(frame);
+    }, [isOpen, visibleHeight]);
+    return null;
 }

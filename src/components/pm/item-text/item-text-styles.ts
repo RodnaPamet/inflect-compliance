@@ -14,5 +14,5 @@ export const ITEM_TEXT_CLASS = [
     '[&_hr]:my-2 [&_hr]:border-border-subtle [&_a]:text-content-info [&_a]:underline',
 ].join(' ');
 
-/** A person a text mentions. */
+/** A person a text mentions, or the agent a comment asked. */
 export const PERSON_CHIP_CLASS = 'rounded bg-bg-muted px-1 text-content-info';

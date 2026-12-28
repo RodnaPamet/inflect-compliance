@@ -164,6 +164,10 @@ const EXEMPTIONS: Record<string, string> = {
         "Attendance month sub-table (Inflect Business P22.3) — fixed scope (the lines of one month's payroll preview, read whole before approval); not a faceted-filter surface.",
     "src/app/t/[tenantSlug]/(app)/erp/hr/payroll/[runId]/PeoplePanel.tsx":
         "Detail-page sub-table (Inflect Business P23) — fixed scope (the people of one pay run, whose totals above cover all of them); not a faceted-filter surface.",
+    "src/app/t/[tenantSlug]/(app)/erp/hr/declarations/[declarationId]/RecordsPanel.tsx":
+        "Detail-page sub-table (Inflect Business P24) — fixed scope (the records of one declaration, whose totals cover all of them); not a faceted-filter surface.",
+    "src/app/t/[tenantSlug]/(app)/erp/hr/declarations/month/MonthPeople.tsx":
+        "Month sub-table (Inflect Business P24) — fixed scope (the people of one month, compared whole with payroll above); not a faceted-filter surface.",
     // B4 (2026-06-07): the controls DETAIL page no longer has a DataTable —
     // the legacy 'Control tasks' sub-table was removed when the Tasks tab
     // was aligned to Asset/Risk (a single LinkedTasksPanel). It's no longer
@@ -236,6 +240,12 @@ const EXEMPTIONS: Record<string, string> = {
     // ── Wizards / multi-step flows ──
     "src/app/t/[tenantSlug]/(app)/audits/requests/import/ImportRequestsClient.tsx":
         "Evidence request import (#6039) — choose audit, choose file, preview, import; the preview is the file's first rows, not a browse surface.",
+    "src/app/t/[tenantSlug]/(app)/audits/datasets/new/SampleSection.tsx":
+        "Import of a client file (Infleqt Audit 6b) — its first ten rows as they will be read; not a browse surface.",
+    "src/app/t/[tenantSlug]/(app)/audits/datasets/[datasetId]/RefusedRows.tsx":
+        "One refused import (Infleqt Audit 6b) — the kinds of mistake above it are the way in, and the whole list is a download.",
+    "src/app/t/[tenantSlug]/(app)/audits/datasets/[datasetId]/CompletePanel.tsx":
+        "One import (Infleqt Audit 6b) — its rows in the file's order, a page at a time, to check them against the file.",
     "src/app/t/[tenantSlug]/(app)/risks/import/page.tsx":
         "Risk import wizard — staged workflow, each step has its own controls; not an ongoing browse surface.",
     "src/app/t/[tenantSlug]/(app)/assets/import/page.tsx":

@@ -33,11 +33,14 @@ import type { BetaRunnableTool, BetaToolRunContext } from '@anthropic-ai/sdk/lib
 import { recordStep } from '@/lib/agentic/drivers/step-recorder';
 import { asToolArgs } from '@/lib/agentic/engine-tools';
 import { skillContentHash } from '@/lib/agentic/flue/skills/evaluation-record';
-import type { MountedSkillPin } from '@/lib/agentic/flue/skills/mount-gate';
+import { activatedSkillText, type MountedSkillPin } from '@/lib/agentic/flue/skills/skill-pins';
 import type { ResolvedSkillDocument } from '@/lib/agentic/flue/skills/resolve';
+import { inSpan, startToolCallSpan } from '@/lib/agentic/gen-ai-spans';
 
 import { ACTIVATE_SKILL_TOOL_NAME } from './supplied-tools';
 import { refuseOverTurnCap, stoppedMessage, subagentOf, type SerialQueue, type ToolRunBinding } from './tools';
+
+export { activatedSkillText };
 
 /** What a run mounted, as the resolver returned it, with the pins its row recorded. */
 export interface RunSkills {
@@ -117,15 +120,6 @@ export function skillCatalogueText(documents: readonly ResolvedSkillDocument[]):
     ].join('\n');
 }
 
-/** What an activation returns: the skill's instructions, fenced and labelled with its pin. */
-export function activatedSkillText(document: ResolvedSkillDocument, pin: MountedSkillPin): string {
-    return [
-        `<skill name="${pin.name}" version="${pin.version}" content_hash="${pin.contentHash}">`,
-        document.instructions,
-        '</skill>',
-    ].join('\n');
-}
-
 /** One activation, charged, answered and recorded. */
 async function activate(binding: ToolRunBinding, skills: RunSkills, args: Record<string, unknown>): Promise<string> {
     const before = binding.stopped();
@@ -198,6 +192,12 @@ export function activateSkillTool(
         },
         parse: (content: unknown) => asToolArgs(content),
         run: (args: Record<string, unknown>, context?: BetaToolRunContext) =>
-            queue.run(() => activate(binding, skills, args), context?.toolUse.id),
+            queue.run(
+                () =>
+                    inSpan(startToolCallSpan({ runId: binding.runId, tool: ACTIVATE_SKILL_TOOL_NAME }), () =>
+                        activate(binding, skills, args),
+                    ),
+                context?.toolUse.id,
+            ),
     };
 }

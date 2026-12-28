@@ -20,7 +20,8 @@
  *   scope, never group-mapped).
  *
  *   BEHAVIOUR — every membership-role writer refuses it, and a membership that
- *   holds it is never moved into a product role (members page, campaign).
+ *   holds it is never moved into a product role (members page, campaign, Entra
+ *   group mapping).
  */
 import { strictMock } from '../helpers/strict-mock';
 
@@ -32,7 +33,13 @@ jest.mock('@/lib/audit', () =>
         appendAuditEntryOrQueue: jest.fn().mockResolvedValue({ recorded: 'chain', auditId: 'a' }),
     }),
 );
+jest.mock('@/lib/edition/tenant-edition', () => ({
+    ...jest.requireActual('@/lib/edition/tenant-edition'),
+    tenantEditionAdmitsRole: async () => true,
+}));
 const prismaMock = {
+    // The redeemer's own account, asked for before any claim.
+    user: { findUnique: jest.fn(async () => ({ id: 'u-1' })) },
     tenantInvite: { updateMany: jest.fn(), findUnique: jest.fn(), findMany: jest.fn() },
     $transaction: jest.fn(),
 };
@@ -62,6 +69,7 @@ import { getPermissionsForRole } from '@/lib/permissions';
 import { SCIM_ASSIGNABLE_ROLES, SCIM_GROUP_ASSIGNABLE_ROLES, isScimStatusProtectedRole } from '@/lib/scim/roles';
 import { resolveScimRole } from '@/app-layer/usecases/scim-users';
 import { ENTRA_MAPPABLE_ROLES, EntraGroupMappingCreateSchema } from '@/app-layer/schemas/entra-group-mapping.schemas';
+import { syncEntraMembershipRole } from '@/lib/auth/entra-group-sync';
 import { NEVER_GROUP_MAPPED_ROLES, resolveRoleFromGroups } from '@/lib/auth/entra-role-mapping';
 import { TRANSFER_RECIPIENT_MEMBERSHIP_ROLES } from '@/lib/agentic/ownership-transfer';
 import { UpsertSsoConfigInput } from '@/app-layer/schemas/sso-config.schemas';
@@ -77,7 +85,6 @@ const NAMING_FILES: Readonly<Record<string, string>> = {
     'src/app-layer/notifications/evidence-request.ts': 'mayHearOfEvidenceRequest: an External auditor hears of no request; reads only',
     'src/app-layer/jobs/evidence-request-due-notification.ts': 'no due reminder reaches it; reads only',
     'src/app-layer/usecases/audit-evidence-requests.ts': 'emailOpenedRequests writes to no External auditor; reads only',
-    'src/app-layer/usecases/evidence-request-bells.ts': 'refuses an External auditor a request bell (4Uk); reads only',
     'src/lib/roles.ts': 'TENANT_ROLES (readers), BUILT_IN_SCOPE_ROLES, CONFINED_ROLES (what senders, grants and actor pickers leave out), and its unassignable wording',
     'src/lib/permissions.ts': 'getPermissionsForRole: noPermissions()',
     'src/lib/modules/layered-admin-section.ts': 'LAYERED_ADMIN_SECTION_REFUSED_ROLES: an External auditor is refused a layered module\'s admin section (decision 822); writes no membership',
@@ -97,17 +104,12 @@ const NAMING_FILES: Readonly<Record<string, string>> = {
     'src/app/api/t/[tenantSlug]/admin/_lib/create-invite-handler.ts': 'the invite email’s role label',
     'src/lib/email/invite-email.ts': 'the invite email’s worded roles',
     'src/app-layer/usecases/access-review.ts': 'a campaign never MODIFIES it (submission and close)',
-    'src/app-layer/usecases/policy.ts': 'whom a new policy version asks to acknowledge it: an External auditor is left out; reads only',
-    'src/app-layer/usecases/agent-365-messages.ts': 'a Teams or Outlook message from it starts no run (ROLES_THAT_RUN_NO_AGENT); reads only',
-    'src/app-layer/usecases/erp/close/runs.ts': 'an External auditor is never given a close’s tasks (P18.2); reads only',
     'src/app/t/[tenantSlug]/(app)/admin/rbac/page.tsx': 'an all-false column in the permission matrix',
     'src/app/t/[tenantSlug]/(app)/admin/members/page.tsx': 'a badge tone; no role editor on its row',
     // Not the role: a task's finding-source value (a plain string, "an
     // external auditor found it"), which happens to share the spelling.
     'src/app/t/[tenantSlug]/(app)/tasks/[taskId]/page.tsx': 'finding source label, not a role',
     'src/app/t/[tenantSlug]/(app)/tasks/_form/NewTaskFields.tsx': 'finding source option, not a role',
-    'src/app-layer/usecases/scim-users.ts': 'findOrganizationTie: an External auditor membership elsewhere in the organization ties nobody to this workspace; reads only',
-    'src/lib/server/module-grants.server.ts': 'seatHolderMembership: an External auditor’s membership keeps no module seat (P12.1c); reads only',
 };
 
 /** Files that WRITE EXTERNAL_AUDITOR to an invitation or a membership. */
@@ -288,6 +290,22 @@ describe('BEHAVIOUR — every writer refuses it', () => {
             ] as never,
         );
         expect(JSON.stringify(r)).not.toContain('"EXTERNAL_AUDITOR"');
+    });
+
+    it('Entra: a mapping never moves a membership that holds it into a product role', async () => {
+        const update = jest.fn();
+        const result = await syncEntraMembershipRole(
+            { userId: 'u1', tenantId: 't1', aadGroups: ['g-r'] },
+            {
+                db: {
+                    tenantIdentityProvider: { findFirst: async () => null },
+                    tenantEntraGroupMapping: { findMany: async () => [{ aadGroupId: 'g-r', role: 'READER', priority: 0 }] },
+                    tenantMembership: { findFirst: async () => ({ id: 'm1', role: 'EXTERNAL_AUDITOR' }), update },
+                },
+            },
+        );
+        expect(result).toEqual({ effectiveRole: 'EXTERNAL_AUDITOR', changed: false, gateDenied: false });
+        expect(update).not.toHaveBeenCalled();
     });
 
     it('SSO JIT: the default role cannot be it', () => {

@@ -7,6 +7,8 @@
 # on the VM, and its database queries run in read-only transactions.
 # tei-embed-timing sends tei-embed a bounded, serial, synthetic load to time it;
 # that changes no state, and it starts, stops and recreates nothing.
+# file-store starts one container of its own, removed when it ends, which writes
+# and removes objects under one prefix of the files bucket.
 #
 #   remote.sh <check>
 #
@@ -55,7 +57,8 @@
 #                        directories that grow (Docker's layers, logs and
 #                        volumes, the journal, /tmp, the deploy directory):
 #                        sizes and counts only (#6124, a VM apply that failed
-#                        writing to /tmp)
+#                        writing to /tmp). Also the type of each disk the VM
+#                        has (Infleqt Audit 6a, how large an import it can take)
 #   images               every image on the VM: repository, tag, short digest,
 #                        size, age, and the containers (running or stopped) that
 #                        use it; plus Docker's own disk-use summary. Names and
@@ -75,10 +78,11 @@
 #                        they are this VM's address, what HTTPS /api/readyz
 #                        answers on it, and the app's settings for it and for
 #                        client files, each reduced to a shape: the audit
-#                        hosts, the senders' DOMAINS only, the virus-scan mode,
-#                        whether a scanner host is set, the upload size limit
-#                        and how many file types are allowed; plus the
-#                        scanner container's health
+#                        hosts, the senders' DOMAINS only, whether a
+#                        scanner host is set (the project module's), the
+#                        size a file inside an evidence ZIP may have
+#                        (uploads have no limit) and how many file types
+#                        are allowed; plus the scanner container's health
 #   knowledge-index      the evidence PDFs the knowledge index should hold,
 #                        per size band: how many are indexed, how many of
 #                        those name a page on every passage, and how many are
@@ -98,6 +102,21 @@
 #                        and per read of the chain, and for two reads of the
 #                        evidence-gap panel, how many workspaces are past half
 #                        its limit and past it. Counts only (ROADMAP.md, F5)
+#   workspace-purge      whether the nightly purge empties deleted workspaces:
+#                        how many are within their 90 days and how many past
+#                        them, and each of the project module's tables that
+#                        still holds rows of one past them; fails if any does.
+#                        Table names and counts only (docs/data-retention.md,
+#                        "Proof of a purge")
+#   firm-leavers         audit firms (Infleqt Audit 5H, #6249): who still
+#                        opens a client's workspace after leaving the firm, a
+#                        leftover from before #6833; staff who hold a client
+#                        some other way than the Team panel; and what works
+#                        there without a sign-in: API keys and audit pack links
+#                        made by somebody who no longer opens that client, and
+#                        every SCIM token. One row of counts, no firm, client or
+#                        person
+#                        (docs/security/infleqt-audit-security-review.md)
 #   backup-sizes         what continuous backup would have to copy: the
 #                        database's size, the uploaded files' size and number,
 #                        and how much of its change log the database writes in
@@ -107,6 +126,13 @@
 #                        the last copy of the uploaded files, what waits to be
 #                        sent, and the watch's verdict; fails on a fault. If it
 #                        is off, whether anything of it is left behind
+#   file-store           whether the files bucket works from the app's image
+#                        (docs/runbooks/files-bucket.md): write, read, part of
+#                        a file, list, an upload in two parts, an abandoned
+#                        one, a signed upload address and the length it
+#                        refuses, delete, and what a browser on each of our
+#                        sites is told. Steps, codes and counts only. Says so,
+#                        and passes, while the bucket is not configured
 #
 # THE WORKFLOW'S LOGS ARE PUBLIC, because the repository is. So this prints
 # names, states, versions and counts, and never a log line, a row, an
@@ -127,6 +153,27 @@ need() {
     id="$(container "$1")"
     [ -n "$id" ] || { echo "no running '$1' container" >&2; exit 1; }
     printf '%s' "$id"
+}
+
+# The files bucket. None of these is a secret; the key that opens it is, and is
+# read by the container alone, out of .env.prod. Given here, so the bucket can be
+# checked before the compose file names it to the running app.
+FILES_BUCKET=inflect-files-hazel
+FILES_ENDPOINT=https://storage.googleapis.com
+FILES_REGION=auto
+
+# The bucket check's own lines, and nothing else: every line it means to print
+# starts `[file-store-probe] ` (scripts/file-store-probe.ts). No verdict is a
+# failure, whatever the exit code: an image without the program prints only
+# node's error, which is withheld.
+probe_lines() {
+    awk '
+        /^\[file-store-probe\] / { print substr($0, 20); if ($2 == "RESULT:" || $2 == "NOT") seen = 1; next }
+        { n++ }
+        END {
+            if (0 < n) printf "[%d line(s) withheld: this log is public]\n", n
+            if (!seen) { print "no verdict: the check failed to run, or the app image is older than it"; exit 1 }
+        }'
 }
 
 # ── tei-embed-timing ──────────────────────────────────────────────────────────
@@ -635,9 +682,8 @@ END {
 # audit-domain's reading of the app's settings, run with `node -e` in the app
 # container. Each named variable is reduced to a shape before it is printed:
 # a host list only when every entry is a plain host name, a sender only as its
-# domain, the scan mode only when it is one of the three it may be, the size
-# only when it is digits, the allowed types only as a count, the scanner host
-# only as set or unset. Nothing else of the environment is read.
+# domain, the size only when it is digits, the allowed types only as a count,
+# the scanner host only as set or unset. Nothing else of the environment is read.
 AUDIT_DOMAIN_SHAPES='
 const e = process.env;
 const host = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/;
@@ -657,10 +703,6 @@ function origin(v) {
   try { const u = new URL(v); return host.test(u.hostname) ? u.protocol + "//" + u.hostname : "set, unreadable"; }
   catch (err) { return "set, unreadable"; }
 }
-function mode(v) {
-  if (!v) return "unset (the default, strict)";
-  return ["strict", "permissive", "disabled"].includes(v) ? v : "set, unrecognised";
-}
 function size(v) {
   if (!v) return "unset (the default applies)";
   return /^[0-9]+$/.test(v) ? v + " bytes" : "set, unreadable";
@@ -675,7 +717,6 @@ const rows = [
   ["SMTP_FROM", sender(e.SMTP_FROM)],
   ["APP_URL", origin(e.APP_URL)],
   ["NEXTAUTH_URL", origin(e.NEXTAUTH_URL)],
-  ["AV_SCAN_MODE", mode(e.AV_SCAN_MODE)],
   ["CLAMAV_HOST", e.CLAMAV_HOST ? "set" : "unset"],
   ["FILE_MAX_SIZE_BYTES", size(e.FILE_MAX_SIZE_BYTES)],
   ["FILE_ALLOWED_MIME", types(e.FILE_ALLOWED_MIME)],
@@ -1076,6 +1117,12 @@ disk)
         df -h --output=target,fstype,size,used,avail,pcent "$mount" | awk -v m="$mount" 'NR == 2 { printf "| %s (on %s) | %s | %s | %s | %s | %s |\n", m, $1, $2, $3, $4, $5, $6 }'
     done
     echo
+    # A large import of client data is only safe on a disk that is not the
+    # slowest kind (Infleqt Audit 6a). The VM's metadata service names each
+    # disk's type; anything that is not one word in capitals reads "unknown".
+    disk_types="$(curl -s --max-time 5 -H 'Metadata-Flavor: Google' 'http://metadata.google.internal/computeMetadata/v1/instance/disks/?recursive=true&alt=json' | grep -oE '"type": ?"[A-Z0-9_-]{1,40}"' | cut -d'"' -f4 | sort | uniq -c | awk '{ printf "%s%s x%s", sep, $2, $1; sep = ", " }' || true)"
+    echo "Disk types of the VM, as its metadata service names them: ${disk_types:-unknown}"
+    echo
     echo "## Filesystems (inodes)"
     echo
     echo "| Mount | Inodes | Used | Free | Use% |"
@@ -1215,12 +1262,12 @@ knowledge-index)
     # gave up leaves nothing behind but a log line, so this counts what is
     # missing from the tables themselves. "Should hold" is the reader's own rule
     # (readFileRecord in src/app-layer/services/knowledge-sources.ts): stored,
-    # scanned clean, not deleted, not replaced by a newer version, and held by
+    # not found infected, not deleted, not replaced by a newer version, and held by
     # live evidence. Counts per size band only: a file's name, id, tenant and
     # exact size are the tenant's, and this log is public.
     echo "## Evidence PDFs in the knowledge index"
     echo
-    echo "A file the index should hold is stored, scanned clean, current, and held by live evidence."
+    echo "A file the index should hold is stored, not found infected, current, and held by live evidence."
     echo
     docker exec -i -e PGOPTIONS='-c default_transaction_read_only=on' "$(need postgres)" \
         sh -c 'psql -X -q -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -P footer=off' <<'SQL'
@@ -1238,7 +1285,7 @@ FROM (
     (SELECT count(c.page) FROM "KnowledgeChunk" c
       WHERE c."tenantId" = f."tenantId" AND c."sourceModel" = 'FileRecord' AND c."sourceId" = f.id) AS chunks_with_page
   FROM "FileRecord" f
-  WHERE f."mimeType" = 'application/pdf' AND f.status = 'STORED' AND f."deletedAt" IS NULL AND f."scanStatus" = 'CLEAN'
+  WHERE f."mimeType" = 'application/pdf' AND f.status = 'STORED' AND f."deletedAt" IS NULL AND f."scanStatus" != 'INFECTED'
     AND NOT EXISTS (SELECT 1 FROM "FileRecord" n WHERE n."tenantId" = f."tenantId" AND n."previousFileRecordId" = f.id)
     AND EXISTS (SELECT 1 FROM "Evidence" e WHERE e."tenantId" = f."tenantId" AND e."fileRecordId" = f.id
       AND e."deletedAt" IS NULL AND e."isArchived" = false)
@@ -1428,9 +1475,69 @@ SQL
     echo "Looked at: for the chain, every workspace whose organization holds CRM and that did not switch it off, released to it or not; for the panel, every workspace, with the panel on or off. Here NOT ASSESSED means there was no such workspace. The panel's other reads can be cut too and are not counted."
     ;;
 
+firm-leavers)
+    # Infleqt Audit 5H (#6249). Until #6833 (26 December 2026) somebody who left
+    # an audit firm, or moved down to its staff, could keep a client's workspace:
+    # leaving took only the memberships that still looked the way the firm had
+    # made them. A leftover is an ACTIVE membership of a live client, in a role
+    # that is the firm's (not a Client's or an External auditor's), held by
+    # somebody the firm's organization does not hold, that was there when they
+    # left: it carries the firm's tag, or it is older than their removal in the
+    # firm's own trail. One made after that came from an invitation on the
+    # client's own Members page or from SCIM, so it is counted apart.
+    #
+    # An API key, a pack's share link and a SCIM token are the workspace's, so
+    # they go on working when their maker leaves. A key and a link name their
+    # maker; a SCIM token does not (only the audit row of its creation does), so
+    # every live one is counted.
+    echo "## People who left an audit firm and still open one of its clients"
+    echo
+    echo "still_there_after_leaving should be 0. The rest is for the firm to look at, and may be right."
+    echo
+    docker exec -i -e PGOPTIONS='-c default_transaction_read_only=on' "$(need postgres)" \
+        sh -c 'psql -X -q -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -P footer=off' <<'SQL'
+SELECT (SELECT count(*) FROM "Organization" WHERE "productEdition" = 'AUDIT') AS audit_firms,
+  count(DISTINCT m."tenantId") AS clients_with_people,
+  count(*) AS memberships,
+  count(*) FILTER (WHERE m.firm_role IS NULL AND m.from_before_leaving) AS still_there_after_leaving,
+  count(*) FILTER (WHERE m.firm_role IS NULL AND NOT m.from_before_leaving) AS others_outside_the_firm,
+  count(*) FILTER (WHERE m.firm_role = 'ORG_READER' AND (m.role = 'OWNER' OR NOT m.tagged)) AS staff_outside_the_team_panel,
+  (SELECT count(*) FROM "TenantApiKey" k
+    JOIN "Tenant" t ON t.id = k."tenantId" AND t."deletedAt" IS NULL
+    JOIN "Organization" o ON o.id = t."organizationId" AND o."productEdition" = 'AUDIT'
+    WHERE k."revokedAt" IS NULL AND (k."expiresAt" IS NULL OR now() AT TIME ZONE 'UTC' < k."expiresAt")
+      AND NOT EXISTS (SELECT 1 FROM "TenantMembership" a
+        WHERE a."tenantId" = k."tenantId" AND a."userId" = k."createdById" AND a.status = 'ACTIVE')) AS keys_of_people_who_left,
+  (SELECT count(*) FROM "AuditPackShare" s
+    JOIN "AuditPack" p ON p.id = s."auditPackId" AND p."deletedAt" IS NULL
+    JOIN "Tenant" t ON t.id = s."tenantId" AND t."deletedAt" IS NULL
+    JOIN "Organization" o ON o.id = t."organizationId" AND o."productEdition" = 'AUDIT'
+    WHERE s."revokedAt" IS NULL AND now() AT TIME ZONE 'UTC' < s."expiresAt"
+      AND NOT EXISTS (SELECT 1 FROM "TenantMembership" a
+        WHERE a."tenantId" = s."tenantId" AND a."userId" = s."createdByUserId" AND a.status = 'ACTIVE')) AS pack_links_of_people_who_left,
+  (SELECT count(*) FROM "TenantScimToken" c
+    JOIN "Tenant" t ON t.id = c."tenantId" AND t."deletedAt" IS NULL
+    JOIN "Organization" o ON o.id = t."organizationId" AND o."productEdition" = 'AUDIT'
+    WHERE c."revokedAt" IS NULL) AS scim_tokens
+FROM (
+  SELECT tm."tenantId", tm.role, om.role AS firm_role, tm."provisionedByOrgId" IS NOT DISTINCT FROM o.id AS tagged,
+    tm."provisionedByOrgId" IS NOT DISTINCT FROM o.id OR EXISTS (SELECT 1 FROM "OrgAuditLog" l
+      WHERE l."organizationId" = o.id AND l."targetUserId" = tm."userId" AND l.action = 'ORG_MEMBER_REMOVED'
+        AND tm."createdAt" < l."occurredAt") AS from_before_leaving
+  FROM "TenantMembership" tm
+  JOIN "Tenant" t ON t.id = tm."tenantId" AND t."deletedAt" IS NULL
+  JOIN "Organization" o ON o.id = t."organizationId" AND o."productEdition" = 'AUDIT'
+  LEFT JOIN "OrgMembership" om ON om."organizationId" = o.id AND om."userId" = tm."userId"
+  WHERE tm.status = 'ACTIVE' AND tm.role NOT IN ('EXTERNAL_AUDITOR', 'CLIENT')
+) m;
+SQL
+    echo
+    echo "What removes a leftover: on the firm's own Members page a Partner clicks Add member, adds the person as an Auditor, then Remove. That ends every client they hold. Keys, links and tokens are revoked in the client's workspace: on its API keys page, on the audit pack, on its SCIM page. This check changes nothing."
+    ;;
+
 audit-domain)
     # Infleqt Audit 5a (#6246): is the domain served, and are client files
-    # scanned and limited. Prints addresses, status codes and shapes; never a
+    # limited. Prints addresses, status codes and shapes; never a
     # value that could be a secret (a sender is reduced to its domain, a
     # scanner host to set or unset).
     domain="audit.infleqt.io"
@@ -1460,11 +1567,53 @@ audit-domain)
     echo "| --- | --- |"
     docker exec "$(need app)" node -e "$AUDIT_DOMAIN_SHAPES"
     echo
-    echo "## The virus scanner"
+    echo "## The virus scanner (the project module's files only)"
     echo
     id="$(container clamav)"
     if [ -z "$id" ]; then echo "no running clamav container"
     else echo "clamav health: $(docker inspect -f '{{.State.Health.Status}}' "$id")"
+    fi
+    ;;
+
+workspace-purge)
+    # Does a deleted workspace's data really go (Islestone module H8)? The
+    # nightly data-lifecycle job empties a workspace 90 days after its deletion
+    # (src/app-layer/usecases/tenant-purge.ts). Of the project module it keeps no
+    # table, so there the answer is a plain one: a day after those 90, for the
+    # job to have come round, none of its tables may hold a row of that workspace.
+    found="$(docker exec -i -e PGOPTIONS='-c default_transaction_read_only=on' "$(need postgres)" \
+        sh -c 'psql -X -q -At -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' <<'SQL'
+SELECT count(*) FILTER (WHERE at.due <= "deletedAt") AS waiting, count(*) FILTER (WHERE "deletedAt" < at.due) AS due
+FROM public."Tenant", (SELECT now() AT TIME ZONE 'UTC' - interval '91 days' AS due) at WHERE "deletedAt" IS NOT NULL;
+SELECT module_table, rows_left
+FROM (
+  SELECT c.relname AS module_table, (xpath('//n/text()', query_to_xml(format(
+    'SELECT count(*) AS n FROM pm.%I r JOIN public."Tenant" t ON t.id = r."tenantId" WHERE t."deletedAt" < now() AT TIME ZONE ''UTC'' - interval ''91 days''',
+    c.relname), false, false, '')))[1]::text::bigint AS rows_left
+  FROM pg_class c JOIN pg_attribute a ON a.attrelid = c.oid AND a.attname = 'tenantId'
+  WHERE c.relnamespace = 'pm'::regnamespace AND c.relkind = 'r'
+) held WHERE 0 < rows_left ORDER BY module_table;
+SQL
+)"
+    IFS='|' read -r waiting due <<< "$found"
+    left="$(sed 1d <<< "$found")"
+    echo "## Deleted workspaces"
+    echo
+    echo "| Within their 90 days | Past them |"
+    echo "| --- | --- |"
+    echo "| $waiting | $due |"
+    echo
+    if [ -n "$left" ]; then
+        echo "LEFT BEHIND in the project module, of workspaces past their 90 days:"
+        echo
+        echo "| Table | Rows |"
+        echo "| --- | --- |"
+        sed 's/^/| /; s/|\([0-9]*\)$/ | \1 |/' <<< "$left"
+        exit 1
+    elif [ "$due" -eq 0 ]; then
+        echo "No workspace is past its 90 days, so there was nothing to purge and this proves nothing yet."
+    else
+        echo "EMPTY: no table of the project module holds a row of a workspace past its 90 days."
     fi
     ;;
 
@@ -1539,6 +1688,17 @@ SQL
         echo "NOT WELL."
         exit 1
     fi
+    ;;
+
+file-store)
+    # A container of its own from the worker service (its image, environment and
+    # networks), removed when it ends: it reads .env.prod as it is now, so a key
+    # the owner has just added is seen with nothing restarted. `--pull never`
+    # keeps to the image already on the VM; the label keeps Watchtower off it.
+    echo "## The files bucket"
+    echo
+    cd /opt/inflect
+    docker compose --env-file .env --env-file .env.prod -f docker-compose.prod.yml run --rm --no-deps --pull never -T --interactive=false --label com.centurylinklabs.watchtower.enable=false -e S3_BUCKET="$FILES_BUCKET" -e S3_ENDPOINT="$FILES_ENDPOINT" -e S3_REGION="$FILES_REGION" --entrypoint node worker dist/file-store-probe.mjs 2>&1 | probe_lines
     ;;
 
 *)

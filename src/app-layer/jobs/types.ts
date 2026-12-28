@@ -66,6 +66,11 @@ export interface JobRunResult {
      */
     pausedFor?: { module: GrantedModuleId; reason: Exclude<ModuleJobRefusal, 'NEWER_POLICY'> };
     /**
+     * Set when the job did nothing because its turn has not come: the worker
+     * puts it back for this long (`put-back.ts`), and no attempt is spent.
+     */
+    putBackMs?: number;
+    /**
      * Set when a failure must NOT be retried by the queue.
      *
      * The queue defaults to `attempts: 3` with 5s exponential backoff, which is
@@ -647,47 +652,13 @@ export interface AutomationEventDispatchPayload {
 }
 
 /**
- * Bulk-import evidence from a tenant-scoped staged ZIP archive.
- *
- * The HTTP layer stages the upload to storage (domain
- * `evidence-import-staging`) and enqueues this job; the worker
- * extracts, validates each entry against the safety bounds, and
- * funnels accepted entries through the canonical
- * `uploadEvidenceFile` usecase so business rules (MIME allowlist,
- * size cap, dedup, audit trail) stay identical to the single-file
- * upload path.
- *
- * Payload is JSON-serialisable per the JobPayloadMap rule — no Date
- * objects, no Buffers, no functions. The actual ZIP bytes live in
- * storage at `stagingPathKey`; the worker streams them back.
+ * evidence-import: unpack one ZIP into evidence, a file at a time. The payload
+ * names the import and nothing else: the job reads the archive, who started it
+ * and what every file is given from the import's row when it runs.
  */
 export interface EvidenceImportPayload {
-    /** Tenant whose evidence will be enriched. Required for isolation. */
     tenantId: string;
-    /** User who uploaded the bundle — used for actor attribution + perm gate. */
-    initiatedByUserId: string;
-    /**
-     * The API key the upload request was made with, when it was made with one
-     * (#4369). The worker re-reads the key and runs with its authority AND the
-     * initiator's, refusing when the key is revoked, expired, gone or another
-     * tenant's. Absent for a session request, and on every payload queued
-     * before this member existed: both run with the initiator's authority.
-     */
-    apiKeyId?: string;
-    /** Storage key of the staged ZIP (under `evidence-import-staging`). */
-    stagingPathKey: string;
-    /** Storage `FileRecord.id` of the staging upload, deleted on success. */
-    stagingFileRecordId: string;
-    /** Optional control to attach every extracted evidence to. */
-    controlId?: string | null;
-    /** Optional retention date applied to every extracted evidence. */
-    retentionUntilIso?: string | null;
-    /** Optional category tag applied to every extracted evidence. */
-    category?: string | null;
-    /** Optional folder label applied to every extracted evidence. */
-    folder?: string | null;
-    /** Optional log-correlation id from the upstream HTTP request. */
-    requestId?: string;
+    importId: string;
 }
 
 /**
@@ -846,25 +817,6 @@ export interface CompliancePostureDispatchPayload {
 }
 
 /**
- * `av-rescan` — bounded, operator-triggered catch-up scan of FileRecords
- * stuck at `scanStatus: 'PENDING'`.
- *
- * Single-tenant on purpose: each row costs a full object read plus a clamd
- * round trip, so this is never a cross-tenant sweep and never a cron. The
- * job clamps `limit` to its own hard ceiling — the payload cannot widen the
- * blast radius past what the job allows.
- */
-export interface AvRescanPayload {
-    /** REQUIRED — the sweep is deliberately scoped to one tenant. */
-    tenantId: string;
-    /** Operator who triggered the run; the actor on every audit row. */
-    initiatedByUserId: string;
-    /** Rows to examine this run. Clamped by the job to its hard cap. */
-    limit?: number;
-    requestId?: string;
-}
-
-/**
  * `agent-run-reaper` — settle agentic workflow runs left `RUNNING` by an
  * executor that died (a pod eviction, an OOM kill, a rolling deploy).
  *
@@ -899,6 +851,17 @@ export interface A2aPushDeliveryPayload {
  * narrows it for an operator re-run.
  */
 export interface Agent365TelemetryExportPayload {
+    /** Narrow the sweep to one tenant. Absent ⇒ every tenant. */
+    tenantId?: string;
+    requestId?: string;
+}
+
+/**
+ * `module-agent-run-results` — tell the modules how the agents' runs they asked
+ * for ended (Islestone module 6.3c). Cross-tenant; `tenantId` narrows it for an
+ * operator re-run.
+ */
+export interface ModuleAgentRunResultsPayload {
     /** Narrow the sweep to one tenant. Absent ⇒ every tenant. */
     tenantId?: string;
     requestId?: string;
@@ -1069,8 +1032,14 @@ export interface JobPayloadMap {
     'pm-comment-email-sweep': { tenantId: string };
     /** Islestone module 6.3a: end a workspace's agent sessions whose agent fell silent, is stopped or no longer active. */
     'pm-delegate-session-sweep': { tenantId: string };
+    /** Islestone module 8.4d: take the people who no longer see a project off its records: the project an act named, or each of a workspace whose clean-up is due. */
+    'pm-access-cleanup': { tenantId: string; projectId?: string };
     /** Islestone module A38a: delete a workspace's emailed replies past 30 days, and its expired reply addresses. */
     'pm-comment-email-purge': { tenantId: string };
+    /** Islestone module 6.5b2: bring the knowledge index up to date with a workspace's changed texts, one run at a time in the deployment. */
+    'pm-knowledge-index': { tenantId: string };
+    /** Islestone module 6.5b2: find a workspace's texts the knowledge index does not know, and passages of no record. */
+    'pm-knowledge-upkeep': { tenantId: string };
     /** Islestone module A38b: Slack stopped a workspace's connection, as of a moment. */
     'pm-chat-event': { tenantId: string; connectionId: string; kind: 'app_uninstalled' | 'tokens_revoked'; at: string };
     /** Islestone module A38b: take the app out of a disconnected Slack workspace, then its token, links and row. */
@@ -1109,6 +1078,12 @@ export interface JobPayloadMap {
     'pm-checklist-record-pdf': { tenantId: string; recordId: string; rerender?: boolean };
     /** Islestone module A33e: tell a completed checklist record's people, once; with no record named, of every one nobody was told of. */
     'pm-checklist-record-send': { tenantId: string; recordId?: string };
+    /** Islestone module 7.4c: start the draft of every status report of a workspace whose period has ended, for its named writer. */
+    'pm-status-report-draft': { tenantId: string };
+    /** Islestone module 7.4c: send a filed status report to its recipient list, once; with no report named, every one whose sending is owed. */
+    'pm-status-report-send': { tenantId: string; reportId?: string };
+    /** Islestone module 8.3a: make an export of all of a workspace's project data; with no export named, ask again for those whose job was lost. */
+    'pm-workspace-export': { tenantId: string; exportId?: string };
     /** Islestone module A34j: draw an electrical design's documentation pack and file it on its canvas, as the person who asked. */
     'pm-electrical-pack-pdf': { tenantId: string; pageId: string; requestedByUserId: string };
     /** Islestone module A31a: queue a workspace's due file checks, end its abandoned uploads and delete its removed files' bytes. */
@@ -1180,6 +1155,9 @@ export interface JobPayloadMap {
     'a2a-push-delivery': A2aPushDeliveryPayload;
     'agent-365-telemetry-export': Agent365TelemetryExportPayload;
     'agent-365-message-reply': Agent365MessageReplyPayload;
+    'module-agent-run-results': ModuleAgentRunResultsPayload;
+    /** Islestone module 9.1: the PM module's last whole week over the deployment, as numbers. */
+    'module-weekly-numbers': Record<string, never>;
     'rule-chain-dispatch': RuleChainDispatchPayload;
     'subflow-dispatch': SubflowDispatchPayload;
     'agent-invoke-dispatch': AgentInvokeDispatchPayload;
@@ -1226,7 +1204,6 @@ export interface JobPayloadMap {
     'calendar-push-tenant': CalendarPushTenantPayload;
     'hris-sync': HrisSyncPayload;
     'hris-sync-dispatch': HrisSyncDispatchPayload;
-    'av-rescan': AvRescanPayload;
     'agent-kill-switch-drill': AgentKillSwitchDrillPayload;
     'agent-proposal-expiry': AgentProposalExpiryPayload;
     'external-write-dispatch': ExternalWriteDispatchPayload;
@@ -1246,6 +1223,9 @@ export interface JobPayloadMap {
     'nis2-external-extract': Nis2ExternalExtractPayload;
     'nis2-external-unpack': Nis2ExternalUnpackPayload;
     'nis2-external-evaluate': Nis2ExternalEvaluatePayload;
+    'stored-upload-finish': StoredUploadFinishPayload;
+    'audit-dataset-import': AuditDatasetImportPayload;
+    'audit-dataset-sweep': AuditDatasetSweepPayload;
 }
 
 /**
@@ -1271,7 +1251,23 @@ export interface Nis2ExternalEvaluatePayload {
 export interface Nis2ExternalUnpackPayload {
     tenantId: string;
     archiveId: string;
-    requestId?: string;
+}
+
+/** audit-dataset-import: import one client file into an audit. Ids only: what it reads is on the dataset's row. */
+export interface AuditDatasetImportPayload {
+    tenantId: string;
+    datasetId: string;
+}
+
+/** audit-dataset-sweep: ask again for lost imports and clear what ended ones left. Absent, every workspace. */
+export interface AuditDatasetSweepPayload {
+    tenantId?: string;
+}
+
+/** stored-upload-finish: turn one file received in pieces into its record. */
+export interface StoredUploadFinishPayload {
+    tenantId: string;
+    uploadId: string;
 }
 
 /**
@@ -1875,6 +1871,35 @@ export const JOB_DEFAULTS: Record<JobName, {
         removeOnComplete: 100,
         removeOnFail: 500,
     },
+    'audit-dataset-import': {
+        // Safe to run again after any stop. A fault is counted on the dataset,
+        // which ends it by name at the tenth; after these tries the sweep asks
+        // again. Nothing is kept once it ends, because the job's id is the
+        // dataset's and a kept one would block that ask.
+        attempts: 8,
+        backoff: { type: 'exponential', delay: 10_000 },
+        removeOnComplete: true,
+        removeOnFail: true,
+    },
+    'audit-dataset-sweep': {
+        // The next run, ten minutes later, is the retry.
+        attempts: 1,
+        backoff: { type: 'fixed', delay: 1000 },
+        removeOnComplete: 100,
+        removeOnFail: 100,
+    },
+    'stored-upload-finish': {
+        // Every step can be repeated, and what a retry cannot change is
+        // recorded on the upload rather than thrown. Eight tries over about
+        // twenty minutes ride out a store or a database that is away; after
+        // them the upload is asked for again when its page looks at it, or by
+        // the daily sweep. Nothing is kept once it ends, because the job's id
+        // is the upload's and a kept one would block that next ask.
+        attempts: 8,
+        backoff: { type: 'exponential', delay: 10_000 },
+        removeOnComplete: true,
+        removeOnFail: true,
+    },
     'nis2-external-evaluate': {
         // ONE attempt. The run claims itself QUEUED → RUNNING and every ending
         // is written on it with its reason; a retry would find it RUNNING and
@@ -1896,14 +1921,11 @@ export const JOB_DEFAULTS: Record<JobName, {
         removeOnFail: 500,
     },
     'nis2-external-unpack': {
-        // ONE attempt. Every way an unpacking can end is written on the
-        // archive's row with its reason, and an entry already taken would be
-        // found again as a duplicate by a retry, reporting the archive wrongly.
-        // Uploading the archive again is the person's decision.
-        attempts: 1,
-        backoff: { type: 'fixed', delay: 1000 },
-        removeOnComplete: 100,
-        removeOnFail: 500,
+        // The same engine as `evidence-import`, and the same reasons.
+        attempts: 8,
+        backoff: { type: 'exponential', delay: 10_000 },
+        removeOnComplete: true,
+        removeOnFail: true,
     },
     'knowledge-index': {
         // RETRIED, because a retry can only finish what an attempt started:
@@ -2021,18 +2043,6 @@ export const JOB_DEFAULTS: Record<JobName, {
         removeOnComplete: 20,
         removeOnFail: 50,
     },
-    'av-rescan': {
-        // No auto-retry. The job is idempotent — a row that got a verdict is
-        // no longer PENDING and is no longer selected — so a retry is safe
-        // but pointless: the interesting failures here (scanner down, storage
-        // unreadable) are exactly the ones a 5-second backoff will not have
-        // fixed, and every attempt re-reads every object. The operator reads
-        // the counters and re-enqueues.
-        attempts: 1,
-        backoff: { type: 'fixed', delay: 0 },
-        removeOnComplete: 50,
-        removeOnFail: 100,
-    },
     'automation-runner': {
         attempts: 3,
         backoff: { type: 'exponential', delay: 5000 },
@@ -2075,6 +2085,22 @@ export const JOB_DEFAULTS: Record<JobName, {
     // One attempt, as the telemetry export: each reply keeps its own attempt
     // count and back-off in its row, and the next sweep is the retry.
     'agent-365-message-reply': {
+        attempts: 1,
+        backoff: { type: 'fixed', delay: 0 },
+        removeOnComplete: 100,
+        removeOnFail: 500,
+    },
+    // Tried again: a count writes nothing but the metrics, and a second one of
+    // the same week sets the same numbers. The next would be a week away.
+    'module-weekly-numbers': {
+        attempts: 3,
+        backoff: { type: 'exponential', delay: 60_000 },
+        removeOnComplete: 10,
+        removeOnFail: 50,
+    },
+    // One attempt, as the replies above: each request keeps its own attempt
+    // count and back-off in its row, and the next sweep is the retry.
+    'module-agent-run-results': {
         attempts: 1,
         backoff: { type: 'fixed', delay: 0 },
         removeOnComplete: 100,
@@ -2457,8 +2483,30 @@ export const JOB_DEFAULTS: Record<JobName, {
         removeOnComplete: 100,
         removeOnFail: 500,
     },
+    'pm-access-cleanup': {
+        // Retried: it takes off whoever is still named, a page a transaction, and finds nobody the second time.
+        attempts: 3,
+        backoff: { type: 'exponential', delay: 60_000 },
+        removeOnComplete: 100,
+        removeOnFail: 500,
+    },
     'pm-comment-email-purge': {
         // Retried: a page a transaction, deleting only what is past its days.
+        attempts: 3,
+        backoff: { type: 'exponential', delay: 60_000 },
+        removeOnComplete: 100,
+        removeOnFail: 500,
+    },
+    'pm-knowledge-index': {
+        // ONE attempt: what it did is settled source by source, and the next quarter hour
+        // queues it again.
+        attempts: 1,
+        backoff: { type: 'exponential', delay: 60_000 },
+        removeOnComplete: 100,
+        removeOnFail: 500,
+    },
+    'pm-knowledge-upkeep': {
+        // Retried: each step takes only what is still missing, outdated or without a record.
         attempts: 3,
         backoff: { type: 'exponential', delay: 60_000 },
         removeOnComplete: 100,
@@ -2591,6 +2639,31 @@ export const JOB_DEFAULTS: Record<JobName, {
     'pm-checklist-record-send': {
         // Retried: one transaction a record, whose audit entry is the memory of
         // it, so a retry tells nobody twice. The quarter hour asks again.
+        attempts: 3,
+        backoff: { type: 'exponential', delay: 60_000 },
+        removeOnComplete: 100,
+        removeOnFail: 500,
+    },
+    'pm-status-report-draft': {
+        // Retried: one draft a definition and period, asked again under the
+        // definition's lock, so a retry starts none twice. The quarter hour asks again.
+        attempts: 3,
+        backoff: { type: 'exponential', delay: 60_000 },
+        removeOnComplete: 100,
+        removeOnFail: 500,
+    },
+    'pm-status-report-send': {
+        // Retried: one transaction a report, whose row says it was sent, so a retry
+        // tells nobody twice. The quarter hour asks again.
+        attempts: 3,
+        backoff: { type: 'exponential', delay: 60_000 },
+        removeOnComplete: 100,
+        removeOnFail: 500,
+    },
+    'pm-workspace-export': {
+        // Retried: a store or a database that did not answer. A retry goes on from the
+        // last part stored; after that the quarter hour asks again, and an export whose
+        // runs store nothing ends as failed.
         attempts: 3,
         backoff: { type: 'exponential', delay: 60_000 },
         removeOnComplete: 100,
@@ -2906,16 +2979,13 @@ export const JOB_DEFAULTS: Record<JobName, {
         removeOnFail: 500,
     },
     'evidence-import': {
-        // No auto-retry: an import that hits a safety-bound (zip-bomb,
-        // path-traversal, oversize) is a hard reject — auto-retrying
-        // would just hammer the same archive against the same checks.
-        // Transient failures (storage flakes) leave the staged ZIP
-        // intact for the operator to re-enqueue manually after
-        // investigating.
-        attempts: 1,
-        backoff: { type: 'fixed', delay: 0 },
-        removeOnComplete: 200,
-        removeOnFail: 1000,
+        // As `stored-upload-finish`: every step can be repeated, what a retry
+        // cannot change is recorded on the import, and a kept job would block
+        // the next ask, because its id is the import's.
+        attempts: 8,
+        backoff: { type: 'exponential', delay: 10_000 },
+        removeOnComplete: true,
+        removeOnFail: true,
     },
     'control-test-scheduler': {
         // Tick is a pure read-then-claim — DB optimistic-lock guards

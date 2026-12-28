@@ -59,12 +59,10 @@ jest.mock('@/app-layer/services/stored-file-release', () => ({
 
 let _shouldThrowOnDelete = false;
 jest.mock('@/lib/storage', () => ({
-    getProviderByName: jest.fn(() => ({
-        delete: jest.fn(async (pathKey: string) => {
-            providerDeleteCalls.push(pathKey);
-            if (_shouldThrowOnDelete) throw new Error('storage offline');
-        }),
-    })),
+    deleteStoredObject: jest.fn(async (pathKey: string) => {
+        providerDeleteCalls.push(pathKey);
+        if (_shouldThrowOnDelete) throw new Error('storage offline');
+    }),
 }));
 
 import {

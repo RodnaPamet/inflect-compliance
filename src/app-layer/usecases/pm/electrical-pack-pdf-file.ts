@@ -3,7 +3,11 @@
  * A34j; Islestone's `usecases/electrical-pack-pdf-render.ts`, sub-phase 4.6g, same
  * licensor; its owner decisions 408, 417 and 593), run by the
  * `pm-electrical-pack-pdf` job as the person who asked, re-resolved: never as the
- * workspace's system user, so it names only the work items that person may read.
+ * workspace's system user. It is one file for everybody who reads the canvas, so it names
+ * the work items of the canvas's own project and of those everybody sees, and one of a
+ * private project (8.4b) as the drawing names it to whoever may not read it. The items
+ * it names are kept beside it, and it is given to nobody once one of them is closed to
+ * somebody who reads the canvas (`pdfMayBeRead`).
  *
  *   1. in one read transaction, whether that person may still ask is asked again,
  *      then the stored drawing, the work items it names, the canvas's files and its
@@ -21,7 +25,6 @@ import { createHash } from 'node:crypto';
 import { formatKey } from '@/app-layer/domain/pm/work-item-key';
 import { logEvent } from '@/app-layer/events/audit';
 import { mayEditPages } from '@/app-layer/policies/pm/page';
-import { visibleProjects } from '@/app-layer/policies/pm/project-visibility';
 import { ChecklistRecordRepository } from '@/app-layer/repositories/pm/ChecklistRecordRepository';
 import { FileRepository, onPage, type PackFileRow } from '@/app-layer/repositories/pm/FileRepository';
 import { PageContentRepository } from '@/app-layer/repositories/pm/PageContentRepository';
@@ -42,7 +45,7 @@ import { configuredFileStore, providerOf } from '@/lib/pm/files/storage';
 import { line } from '@/lib/pm/pdf-draw';
 
 import { readPackFiles, underlayFileOf } from './electrical-pack';
-import { packPage, savedAtOf, type PackRefusal } from './electrical-pack-pdf';
+import { packPage, readersSight, savedAtOf, type PackRefusal } from './electrical-pack-pdf';
 import { MAX_INPUT_PIXELS } from './file-thumbnail';
 import { fileGeneratedPdf } from './generated-file';
 
@@ -74,7 +77,7 @@ async function readForPdf(db: PrismaTx, ctx: RequestContext, pageId: string) {
     if (found.archived) return 'ARCHIVED' as const;
     const contentJson = (await PageContentRepository.readProjection(db, ctx, pageId))?.contentJson ?? null;
     const records = contentJson === null ? [] : [...(canvasContentRecords(contentJson)?.values() ?? [])];
-    const items = await WorkItemRepository.refsByIds(db, ctx, await visibleProjects(ctx, db), drawingItemIds(records));
+    const items = await WorkItemRepository.refsByIds(db, ctx, await readersSight(db, ctx, found.page.projectId), drawingItemIds(records));
     const { datasheets, underlayRows } = await readPackFiles(db, ctx, pageId, records);
     return {
         page: found.page,
@@ -188,7 +191,7 @@ export async function fileElectricalPackPdf(ctx: RequestContext, pageId: string,
         words,
     });
 
-    const source: PackPdfSource = { savedAt: savedAtOf(page), ...packUnderlayRecord(underlays.lines, files) };
+    const source: PackPdfSource = { savedAt: savedAtOf(page), ...packUnderlayRecord(underlays.lines, files), items: [...read.items.keys()] };
     const filed = await fileGeneratedPdf(ctx, store, body, async (db, file): Promise<ElectricalPackPdfOutcome> => {
         // Asked again where it is filed: the canvas may have gone, or been archived, while it was drawn.
         const found = await packPage(db, ctx, pageId);

@@ -56,6 +56,6 @@ export function assertPeopleBound(count: number): void {
  * not ACTIVE or a Guest in the module is a 400.
  */
 export async function lockActivePerson(db: PrismaTx, ctx: RequestContext, userId: string): Promise<void> {
-    const active = await PmMemberRepository.lockActiveUserIds(db, ctx, [userId]);
+    const active = await PmMemberRepository.lockActiveUserIds(db, ctx, null, [userId]);
     if (!active.has(userId)) throw badRequest('That person is not an active member of this workspace.', { reason: 'NOT_A_MEMBER' });
 }

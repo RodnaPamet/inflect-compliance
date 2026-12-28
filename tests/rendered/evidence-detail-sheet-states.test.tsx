@@ -35,6 +35,7 @@ jest.mock('next/navigation', () => ({
 jest.mock('next-intl', () => {
     const en = require('../../messages/en.json');
     return {
+        useLocale: () => 'en',
         useTranslations: (ns?: string) => (key: string) => {
             const dotted = ns ? `${ns}.${key}` : key;
             let cur: unknown = en;
@@ -212,6 +213,29 @@ describe('download and preview follow the route\'s record gates', () => {
         renderSheet();
         expect(screen.getByTestId('evidence-file-version-1')).toBeInTheDocument();
         expect(document.getElementById('evidence-version-download-1')).toBeNull();
+    });
+});
+
+describe('only an infected file is held back (owner decision, 2026-12-26)', () => {
+    const withScan = (scanStatus: string) => {
+        const row = fileEvidence({ evidenceControlLinks: LINKED });
+        return { ...row, fileRecord: { ...row.fileRecord, scanStatus } };
+    };
+
+    it('a PENDING file previews and downloads, and nothing is said of a check', () => {
+        swr.detail = { data: withScan('PENDING'), isLoading: false, error: undefined };
+        renderSheet();
+        expect(screen.getByTestId('evidence-sheet-preview-image')).toBeInTheDocument();
+        expect(document.getElementById('evidence-sheet-download-btn')).not.toBeNull();
+        expect(document.body.textContent).not.toMatch(/virus|scan|pending/i);
+    });
+
+    it('an INFECTED file does neither, and says why', () => {
+        swr.detail = { data: withScan('INFECTED'), isLoading: false, error: undefined };
+        renderSheet();
+        expect(screen.queryByTestId('evidence-sheet-preview-image')).toBeNull();
+        expect(document.getElementById('evidence-sheet-download-btn')).toBeNull();
+        expect(screen.getByRole('alert')).toHaveTextContent(EN.evidence.scan.infectedPreview);
     });
 });
 

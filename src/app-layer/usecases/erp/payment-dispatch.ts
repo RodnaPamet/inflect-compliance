@@ -40,9 +40,10 @@ import {
 } from '@/lib/erp/payments';
 import { lockErpBook } from './bank-accounts';
 import { assertReleasableInTx } from './payment-approvals';
-import { contentHashOfBatchInTx, payeesOfLinesInTx, readErpPaymentBatch, readPaymentBatchInTx, type ErpPaymentBatchLineRow } from './payment-batches';
+import { batchesPayingTaxInTx, contentHashOfBatchInTx, payeesOfLinesInTx, readErpPaymentBatch, readPaymentBatchInTx, type ErpPaymentBatchLineRow } from './payment-batches';
 import { paymentAudit, refuseOwnPayment, rethrowPaymentGuard } from './payment-guards';
 import { ERP_PAYMENT_TX_TIMEOUT_MS, applyNoticesInTx, assertPaymentKindReadable, retriesOfInTx } from './payment-notices';
+import { lockForPaymentInTx } from './payment-obligations';
 import { assertErpTreasuryPerson, erpStaleVersion, isErpRecordId } from './policy';
 
 /** The state code of a payment in a batch its provider refused whole. */
@@ -138,11 +139,11 @@ export async function releaseErpPaymentBatch(ctx: RequestContext, batchId: strin
     }
 
     const sent = await runInTenantContext(ctx, async (db) => {
-        await lockErpBook(db, before.bookId);
+        await lockForPaymentInTx(db, ctx, before.bookId, before.batchKind);
         const head = await readHead(db, ctx, batchId);
         if (leftAlready(head, input.channel, provider)) return null;
         if (head.version !== input.expectedVersion) throw erpStaleVersion('payment batch', { id: head.id, version: head.version, status: head.batchStatus });
-        if (!releaseChannelsOf(head.batchKind as ErpBatchKind).includes(input.channel)) {
+        if (!releaseChannelsOf(head.batchKind as ErpBatchKind, (await batchesPayingTaxInTx(db, ctx, [head])).has(head.id)).includes(input.channel)) {
             throw new ConflictError('How a tax payment is written in a bank file is not confirmed. Pay it another way.', { reason: 'ERP_PAYMENT_FILE_TAX_UNCONFIRMED' });
         }
         const now = new Date();

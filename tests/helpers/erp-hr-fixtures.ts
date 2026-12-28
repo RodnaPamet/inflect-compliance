@@ -28,7 +28,7 @@ export function workingDayFrom(day: string, step: 1 | -1 = 1): string {
     return at;
 }
 
-type RestrictedKey = 'erp.payroll_view' | 'erp.bank_view' | 'erp.medical_view';
+type RestrictedKey = 'erp.payroll_view' | 'erp.bank_view' | 'erp.medical_view' | 'erp.treasury_view';
 
 export interface HrWorkspace {
     readonly tenantId: string;
@@ -40,7 +40,7 @@ export interface HrWorkspace {
     /** The member's context as a request resolves it. */
     ctxOf(userId: string): Promise<RequestContext>;
     /** A live НАП authority for the employment register. */
-    addAuthority(): Promise<string>;
+    addAuthority(service?: 'EMPLOYMENT_REGISTER' | 'SOCIAL_INSURANCE_DECLARATION'): Promise<string>;
     /** An employment at work since `startOn`, registered and in the employee's hands. */
     employ(input: EmployInput): Promise<{ id: string; employmentNumber: string; contractVersionId: string }>;
     cleanup(): Promise<void>;
@@ -84,10 +84,10 @@ export async function openHrWorkspace(prisma: PrismaClient, label: string, opts:
     let seq = 0;
     let authority: string | null = null;
 
-    const addAuthority = async () => {
+    const addAuthority = async (service: 'EMPLOYMENT_REGISTER' | 'SOCIAL_INSURANCE_DECLARATION' = 'EMPLOYMENT_REGISTER') => {
         const a = await prisma.erpNapAuthority.create({
             data: {
-                tenantId, taxpayerId: HR_TAXPAYER, representativeRef: 'MANDATE-HR/1', services: ['EMPLOYMENT_REGISTER'],
+                tenantId, taxpayerId: HR_TAXPAYER, representativeRef: 'MANDATE-HR/1', services: [service],
                 secretRef: 'vault://hsm-1/nap/hr', delegationEvidenceRef: 'DOC-HR-1',
                 validFrom: asDate(todayPlus(-2)), validTo: asDate(todayPlus(300)),
                 activationCodeHash: 'a'.repeat(64), activationCodeExpiresAt: new Date(Date.now() + 86_400_000), requestedByUserId: system,

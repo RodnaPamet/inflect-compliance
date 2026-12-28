@@ -40,6 +40,8 @@ import { Worker, Job, Queue, UnrecoverableError } from 'bullmq';
 import Redis from 'ioredis';
 
 import { beat } from '../src/app-layer/jobs/worker-heartbeat';
+import { putJobBack } from '../src/app-layer/jobs/put-back';
+import { announceWorkerStopping } from '../src/app-layer/jobs/worker-stopping';
 import { createProcessLogger } from '../src/lib/observability/process-logger';
 import { jobPayloadLogFields } from '../src/lib/observability/job-payload-log';
 import {
@@ -270,8 +272,10 @@ async function bootstrap(): Promise<void> {
     // Register the DAU/MAU observable gauges (business KPIs). The
     // callbacks read the cached snapshot the `dau-mau-aggregator` job
     // refreshes every 5 min — cheap at scrape time. Idempotent.
-    const { startActiveUserGauges } = await import('../src/lib/observability/business-metrics');
+    // The PM module's weekly numbers (Islestone module 9.1) are reported from here too.
+    const { startActiveUserGauges, startPmWeeklyGauges } = await import('../src/lib/observability/business-metrics');
     startActiveUserGauges();
+    startPmWeeklyGauges();
 
     connection = createWorkerConnection();
 
@@ -302,7 +306,7 @@ async function bootstrap(): Promise<void> {
 
     worker = new Worker(
         QUEUE_NAME,
-        async (job: Job) => {
+        async (job: Job, token?: string) => {
             const jobName = job.name as JobName;
 
             // Lazy-import the executor registry on first job
@@ -317,7 +321,7 @@ async function bootstrap(): Promise<void> {
             // time and run the job inside a span that is a child of the
             // originating HTTP-handler span. The carrier is stripped before
             // the payload reaches the executor (and before it is logged).
-            return runJobInTraceContext(
+            const outcome = await runJobInTraceContext(
                 readTraceCarrier(job.data),
                 `execute ${jobName}`,
                 {
@@ -348,6 +352,7 @@ async function bootstrap(): Promise<void> {
                     // without depending on bullmq from the executor side.
                     const result = await executorRegistry.execute(jobName, payload, {
                         updateProgress: (p) => job.updateProgress(p as object | number),
+                        neverRanBefore: job.attemptsStarted <= 1 && job.stalledCounter === 0,
                     });
                     const durationMs = Math.round(performance.now() - startTime);
 
@@ -381,11 +386,14 @@ async function bootstrap(): Promise<void> {
                         durationMs,
                         itemsScanned: result.itemsScanned,
                         itemsActioned: result.itemsActioned,
-                    }, 'job processed successfully');
+                    }, result.putBackMs === undefined ? 'job processed successfully' : 'job waits for its turn');
 
                     return result;
                 },
             );
+            // Outside the span: waiting for a turn is no error.
+            if (outcome.putBackMs !== undefined) await putJobBack(job, token, outcome.putBackMs);
+            return outcome;
         },
         {
             connection,
@@ -472,6 +480,10 @@ async function shutdown(signal: string) {
         await pauseInFlightRuns(SHUTDOWN_PAUSE_RUNS_MS).catch((err) => {
             log.warn({ err }, 'shutdown: pausing in-flight agentic runs threw');
         });
+        // Jobs that work for hours stop where they can go on from and go back to
+        // the queue. `close` waits for them, and BullMQ drops a job on its second
+        // kill.
+        announceWorkerStopping();
         await worker?.close();
         // Stop the queue-depth reads before the connection they use goes:
         // shutdownTelemetry() below flushes metrics once more, and that

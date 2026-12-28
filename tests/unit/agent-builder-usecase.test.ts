@@ -12,7 +12,9 @@
  *   - it shows, and acts on, only agents whose whole authority is module
  *     tools; any other agent is a 404 and no register act is called;
  *   - a second agent with the same name is refused under the lock;
- *   - every module template is a version the profile save would accept.
+ *   - every module template is a version the profile save would accept;
+ *   - a skill is offered while a run may mount it, asked before anything is
+ *     written and saved with the version (Islestone module 7.1b).
  *
  * The register acts themselves (four-eyes approval, activation, the grant's
  * checks) are the integration test's, in a CRM-only workspace.
@@ -62,6 +64,7 @@ jest.mock('@/app-layer/usecases/agent-profiles', () => ({
     rejectAgentProfileVersion: jest.fn(),
     startAgentProfileTestRun: jest.fn(),
     getAgentProfile: jest.fn(),
+    checkAgentProfileSkills: jest.fn(),
 }));
 
 import {
@@ -75,10 +78,11 @@ import {
     isBuilderAgent,
     saveBuilderBehaviour,
     setBuilderAgentStatus,
-    BUILDER_VERSION_DEFAULTS,
 } from '@/app-layer/usecases/agent-builder';
+import { BUILDER_VERSION_DEFAULTS } from '@/lib/modules/agent-template-types';
 import {
     approveAgentProfileVersion,
+    checkAgentProfileSkills,
     checkAgentProfileVersionInput,
     createAgentProfile,
     createAgentProfileVersion,
@@ -88,9 +92,14 @@ import { activateRegisteredAgent, registerAgentInTx } from '@/app-layer/usecases
 import { grantAgentTool } from '@/app-layer/usecases/agent-tool-exposure';
 import { runInTenantContext } from '@/lib/db-context';
 import { scanSkillText } from '@/lib/agentic/flue/skills/text-scan';
+import * as mountGatedTools from '@/lib/mcp/mount-gated-tools';
 import { MCP_MODULE_PROPOSE_TOOL_NAMES, MCP_MODULE_READ_TOOL_NAMES, MCP_OWN_RECORD_TOOL_NAMES } from '@/lib/mcp/tool-catalogue';
+import { loadSkill } from '@/lib/agentic/flue/skills';
+import { moduleOfSkill } from '@/lib/modules/agent-skills';
 import { moduleAgentTemplates, agentTemplatesFor, agentTemplateFor } from '@/lib/modules/agent-templates';
 import { makeRequestContext } from '../helpers/make-context';
+import { moduleSkillDirectory } from '../helpers/module-skill-fixture';
+import { moduleTextDirectory } from '../helpers/module-text-fixture';
 
 const mockRunInTx = runInTenantContext as jest.MockedFunction<any>;
 
@@ -170,7 +179,16 @@ describe('what the builder offers', () => {
         expect(builderToolsFor(['CRM']).every((t) => t.capability === 'read')).toBe(true);
         expect(builderToolsFor(['ERP']).map((t) => t.name)).toEqual([...MCP_MODULE_READ_TOOL_NAMES.ERP]);
         // But for the tools an agent works its own record with: nobody gives those to an agent built here.
-        expect(builderToolsFor(['PM']).map((t) => t.name)).toEqual(MCP_MODULE_READ_TOOL_NAMES.PM.filter((name) => !MCP_OWN_RECORD_TOOL_NAMES.includes(name)));
+        const pm = MCP_MODULE_READ_TOOL_NAMES.PM.filter((name) => !MCP_OWN_RECORD_TOOL_NAMES.includes(name));
+        expect(pm).toContain('pm_find_related');
+        // The search by meaning waits for its evaluation record, as in every engine's catalogue.
+        expect(builderToolsFor(['PM']).map((t) => t.name)).toEqual(pm.filter((name) => name !== 'pm_find_related'));
+        const open = jest.spyOn(mountGatedTools, 'toolMounted').mockReturnValue(true);
+        try {
+            expect(builderToolsFor(['PM']).map((t) => t.name)).toEqual(pm);
+        } finally {
+            open.mockRestore();
+        }
     });
 
     it("offers a module's propose tools only once the MODULE proposal brake is released", () => {
@@ -207,6 +225,8 @@ describe('every module template is a version the profile save accepts', () => {
         expect(t.toolNames.length).toBeGreaterThan(0);
         expect(t.toolNames.filter((n) => !own.includes(n))).toEqual([]);
         expect(t.allowedTriggers.length).toBeGreaterThan(0);
+        // A skill it names is one its own module ships.
+        for (const name of t.skillNames ?? []) expect({ name: loadSkill(name).name, module: moduleOfSkill(name) }).toEqual({ name, module: t.module });
         const scan = scanSkillText({ description: '', instructions: t.instructions, declaredTools: [...t.toolNames] });
         expect([...scan.rules]).toEqual([]);
         expect(() =>
@@ -365,6 +385,18 @@ describe('buildAgent', () => {
         expect(out).toMatchObject({ agentId: 'agent-1', behaviour: { version: 1, status: 'SUBMITTED' } });
     });
 
+    it('asks about the skills before it writes, and saves them with the version', async () => {
+        withDb({});
+        const skillRefs = [{ origin: 'repository' as const, name: 'crm-made-up' }];
+        const input = { name: 'Taught', classification: CLASSIFICATION, behaviour: { ...behaviour(), skillRefs } };
+        (checkAgentProfileSkills as jest.Mock).mockRejectedValueOnce(new Error('SKILL_UNKNOWN'));
+        await expect(buildAgent(crmCtx, input)).rejects.toThrow('SKILL_UNKNOWN');
+        expect(registerAgentInTx).not.toHaveBeenCalled();
+        await buildAgent(crmCtx, input);
+        expect(checkAgentProfileSkills).toHaveBeenLastCalledWith(crmCtx, skillRefs);
+        expect(createAgentProfile).toHaveBeenCalledWith(crmCtx, 'agent-1', expect.objectContaining({ skillRefs }));
+    });
+
     it('refuses an agent role without the register key', async () => {
         withDb({});
         const reader = makeRequestContext('READER', { tenantId: 'tenant-1', heldModules: ['CRM'] });
@@ -429,5 +461,23 @@ describe('getAgentBuilder', () => {
         expect((await getAgentBuilder(erpCtx)).templates).toEqual([]);
         mockModuleProposals = true;
         expect((await getAgentBuilder(erpCtx)).templates.map((t) => t.key)).toEqual(['ERP:bankMatching']);
+    });
+
+    it('leaves out a template whose tool waits for a skill no model has passed, and offers no such skill', async () => {
+        mockModuleProposals = true;
+        withDb({ agents: [] });
+        // A directory without the skill's record, as a workspace meets it until a model has passed; `pm-plan-tool.test.ts` opens it.
+        const pm = moduleSkillDirectory('PM');
+        const texts = moduleTextDirectory();
+        const builder = () => getAgentBuilder(makeRequestContext('ADMIN', { tenantId: 'tenant-1', userId: 'user-1', heldModules: ['PM'] }));
+        // The template's own text is passed, so the skill alone keeps it out.
+        texts.record('pm-agent-planner');
+        const passed = agentTemplatesFor(['PM']);
+        const page = await builder().finally(pm.restore).finally(texts.restore);
+        expect(passed.find((t) => t.key === 'PM:planner')).toMatchObject({ toolNames: expect.arrayContaining(['pm_propose_plan']), skillNames: ['pm-project-planning'] });
+        expect(page.templates.map((t) => t.key)).toEqual(passed.filter((t) => t.skillNames === undefined).map((t) => t.key));
+        expect(page.tools.map((t) => t.name)).toContain('pm_propose_work_item');
+        expect(page.tools.map((t) => t.name)).not.toContain('pm_propose_plan');
+        expect(page.skills).toEqual([]);
     });
 });

@@ -36,7 +36,7 @@ export function ReleaseBatchModal({
     return (
         <StepDialog
             title={t('erp.payments.step.release')}
-            description={t('erp.payments.step.releaseDesc', { total: bankAmountText(batch.total, batch.currency, locale), day: formatDate(batch.executionDay) })}
+            description={t('erp.payments.step.releaseDesc', { total: batch.total === null ? t('erp.paymentMaster.amounts.withheld') : bankAmountText(batch.total, batch.currency, locale), day: formatDate(batch.executionDay) })}
             confirm={t('erp.payments.step.release')}
             confirmId="erp-payment-release-confirm"
             step={step}

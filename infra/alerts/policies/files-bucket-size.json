@@ -1,0 +1,29 @@
+{
+  "displayName": "inflect files bucket is over 200 GB",
+  "combiner": "OR",
+  "conditions": [
+    {
+      "displayName": "files bucket above 200 GiB, deleted files still kept included",
+      "conditionThreshold": {
+        "filter": "resource.type=\"gcs_bucket\" AND resource.labels.bucket_name=\"inflect-files-hazel\" AND metric.type=\"storage.googleapis.com/storage/v2/total_bytes\"",
+        "comparison": "COMPARISON_GT",
+        "thresholdValue": 214748364800,
+        "duration": "0s",
+        "trigger": { "count": 1 },
+        "aggregations": [
+          {
+            "alignmentPeriod": "86400s",
+            "perSeriesAligner": "ALIGN_MAX",
+            "crossSeriesReducer": "REDUCE_SUM"
+          }
+        ]
+      }
+    }
+  ],
+  "documentation": {
+    "mimeType": "text/markdown",
+    "content": "The bucket that holds uploaded files is over 200 GiB. Uploads have no size limit (owner decision, 2026-12-26), so growth is expected; this asks a person to look, it is not a fault.\n\nGoogle measures a bucket once a day, so this can be a day late. It counts files deleted in the last 30 days, which the bucket still keeps.\n\nWHAT TO DO. Look at who is storing what: `FileRecord` rows by workspace, summed by `sizeBytes`. If the growth is real use, raise the threshold in infra/alerts/policies/files-bucket-size.json and in Cloud Monitoring. Setting up: docs/runbooks/files-bucket.md.\n"
+  },
+  "notificationChannels": ["projects/hazel-design-419410/notificationChannels/11199896282881593035"],
+  "enabled": true
+}

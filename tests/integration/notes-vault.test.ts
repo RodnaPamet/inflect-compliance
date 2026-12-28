@@ -2,8 +2,8 @@
  * The notes vault's usecase over a real database, with RLS, the guards and the
  * store real. Only the index queue is a stub.
  *
- *   - Closed: the committed evaluation records do not cover notes, so no import
- *     starts. Deleting still works.
+ *   - An import starts only where the committed evaluation record for the search
+ *     in use covers notes. Deleting always works.
  *   - Only a person holding `admin.manage` does anything, and a refusal is audited.
  *   - An import removes nothing until it finishes, and a broken, incomplete or
  *     fully refused one never does.
@@ -19,8 +19,6 @@ jest.mock('@/app-layer/jobs/knowledge-index-enqueue', () => ({
 import { PrismaClient } from '@prisma/client';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { randomUUID } from 'crypto';
-import * as fs from 'node:fs';
-import * as path from 'node:path';
 
 import { DB_URL, DB_AVAILABLE } from './db-helper';
 import { makeRequestContext } from '../helpers/make-context';
@@ -38,7 +36,6 @@ import * as guard from '@/app-layer/ai/guard';
 import { enqueueNotesIndex } from '@/app-layer/jobs/knowledge-index-enqueue';
 import { NotesVaultRepository } from '@/app-layer/repositories/NotesVaultRepository';
 import {
-    RAG_RECORDS_DIR,
     resolveKnowledgeSearchMount,
     type KnowledgeSearchMount,
 } from '@/app-layer/services/knowledge-search-mount';
@@ -159,26 +156,22 @@ describeFn('the notes vault', () => {
     });
 
     describe('closed until a search record covers notes', () => {
-        it('the committed records open search for no notes, for any revision they were measured under', async () => {
-            const dir = path.join(process.cwd(), RAG_RECORDS_DIR);
-            const mounts = fs.readdirSync(dir).filter((f) => f.endsWith('.json')).map((file) => {
-                const { retrieverRevision: r } = JSON.parse(fs.readFileSync(path.join(dir, file), 'utf8'));
-                return resolveKnowledgeSearchMount({
+        it('the committed records open the vault for the revision that was measured with notes, and for no other', async () => {
+            const mountFor = (rerankModel: string | null) =>
+                resolveKnowledgeSearchMount({
                     storeEnabled: true,
-                    route: { model: r.embeddingModel, dimensions: r.dimensions },
-                    parserRevision: /docling-serve@.*$/.exec(r.chunker)?.[0] ?? null,
-                    rerankModel: r.rerankModel,
+                    route: { model: 'intfloat/multilingual-e5-small', dimensions: 384 },
+                    parserRevision: 'docling-serve@1.38.2+stitch@1',
+                    rerankModel,
                 });
-            });
-            // Document search is open, so what refuses the start is that notes were not measured.
-            expect(mounts.length).toBeGreaterThan(0);
-            expect(mounts.map((m) => m.state)).toEqual(mounts.map(() => 'MOUNTED'));
-            for (const mount of mounts) {
-                expect(await refusal(startNotesImport(A, { folders: [''], expectedNotes: 1 }, { mount }))).toEqual({
-                    status: 409, reason: 'NOTES_NOT_SEARCHABLE', why: 'NOTES_NOT_MEASURED',
-                });
-            }
+            const start = (mount: KnowledgeSearchMount) => startNotesImport(A, { folders: [''], expectedNotes: 1 }, { mount });
+            // Measured over the policies alone: search is open there, and holds no notes.
+            const older = mountFor(null);
+            expect(older.state).toBe('MOUNTED');
+            expect(await refusal(start(older))).toEqual({ status: 409, reason: 'NOTES_NOT_SEARCHABLE', why: 'NOTES_NOT_MEASURED' });
             expect(await vaultRow(TA)).toBeNull();
+            // Production's revision.
+            expect(await start(mountFor('cross-encoder/mmarco-mMiniLMv2-L12-H384-v1'))).toMatchObject({ importId: expect.any(String) });
         });
 
         it.each([
@@ -194,7 +187,7 @@ describeFn('the notes vault', () => {
             expect(await deleteNotesVault(A)).toEqual({ deleted: 1 });
         });
 
-        it('with no option, as production calls it, the process decides, and it decides no', async () => {
+        it('with no option the process decides, and with no search set up it decides no', async () => {
             expect(await refusal(startNotesImport(A, { folders: [''], expectedNotes: 1 }))).toMatchObject({ reason: 'NOTES_NOT_SEARCHABLE' });
         });
     });

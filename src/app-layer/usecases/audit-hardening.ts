@@ -15,7 +15,7 @@ import { logEvent } from '../events/audit';
 import { runInTenantContext } from '@/lib/db-context';
 import { notFound, badRequest, forbidden } from '@/lib/errors/types';
 import type { AuditPackRefusal } from '@/lib/audit-pack-refusals';
-import { getStorageProvider, buildTenantObjectKey, assertTenantKey } from '@/lib/storage';
+import { getStorageProvider, getProviderByName, buildTenantObjectKey, assertTenantKey, type StorageProviderType } from '@/lib/storage';
 import crypto from 'crypto';
 
 // ─── Evidence Integrity ───
@@ -64,7 +64,7 @@ export async function readStoredFileIntegrity(
                 tenantId: ctx.tenantId,
                 OR: [{ id: fileName }, { pathKey: fileName }],
             },
-            select: { pathKey: true },
+            select: { pathKey: true, storageProvider: true },
         }),
     );
     if (!record) throw notFound('File not found');
@@ -74,19 +74,17 @@ export async function readStoredFileIntegrity(
     // storage so a corrupt/legacy row can never point the reader elsewhere.
     assertTenantKey(record.pathKey, ctx.tenantId);
 
-    const storage = getStorageProvider();
-    const stream = storage.readStream(record.pathKey);
+    const stream = getProviderByName(record.storageProvider as StorageProviderType).readStream(record.pathKey);
 
-    // Hash incrementally from stream
+    // Hashed as it is read and never kept, so a file of any size is checked.
     const hash = crypto.createHash('sha256');
-    const chunks: Buffer[] = [];
+    let totalSize = 0;
     for await (const chunk of stream) {
         const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
         hash.update(buf);
-        chunks.push(buf);
+        totalSize += buf.length;
     }
     const computedHash = hash.digest('hex');
-    const totalSize = chunks.reduce((s, c) => s + c.length, 0);
 
     return {
         fileName,

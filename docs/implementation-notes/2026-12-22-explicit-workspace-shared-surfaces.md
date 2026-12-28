@@ -55,6 +55,7 @@ wording.
 | 15 | Admin hub, API keys, roles, security, privacy, AI features, integrations, notifications | 2 | Links, scope groups, permission rows and cards of GRC | Hidden |
 | 16 | Shell assistant | 2 | The assistant's requests are refused | Not mounted |
 | 17 | Sidebar and command palette | 2 | Both filtered their pages by edition only, so GRC pages were offered | Hidden, by the one hook both already ask (`useEditionAdmits`) |
+| 18 | The review queue of agents' proposals, and agent runs (#6796, added 2026-12-25) | 2 | `/agent-proposals` and `/agent-runs` were admitted and send their reader on to `/agents/proposals` and `/agents/runs`, under a root that is refused, so nobody in such a workspace could open the queue | Admitted by their first two segments (`EXPLICIT_PAGE_FAMILIES`); the register's own pages stay refused and are left out of the pages' menu, trail and back link; the workflows a person can start there, which all work on GRC records, are not offered and a start is refused |
 
 ### Checked, nothing to do
 

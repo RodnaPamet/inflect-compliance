@@ -1,5 +1,5 @@
 /**
- * A rule's configuration in words (Islestone modules A35e, A36b, A36c and A38e; Islestone's
+ * A rule's configuration in words (Islestone modules A35e, A36b, A36c, A38e and 6.3d; Islestone's
  * `rule-words.ts`, sub-phases 5.1b, 5.1d and 5.4b, same licensor): the trigger, its filter, the
  * conditions and the action, as a person reads them. Pure: the translator (of
  * `modules.pm.automations`) and the names come in, so a unit test reads every
@@ -14,7 +14,7 @@ import type { AutomationRuleData } from '@/lib/pm/automation/types';
 export type Translate = (key: string, values?: Record<string, string | number>) => string;
 
 /** What a rule may name by id. */
-export type NamedRecord = 'project' | 'team' | 'state' | 'label' | 'type' | 'cycle' | 'milestone' | 'goal' | 'person' | 'list' | 'rule' | 'webhook' | 'chatChannel';
+export type NamedRecord = 'project' | 'team' | 'state' | 'label' | 'type' | 'cycle' | 'milestone' | 'goal' | 'person' | 'list' | 'rule' | 'webhook' | 'chatChannel' | 'agent';
 /** Names by id, for whatever the rule names; an unknown id has none. */
 export type RuleNames = Readonly<Record<NamedRecord, (id: string) => string | undefined>>;
 
@@ -159,6 +159,10 @@ export function actionWords(t: Translate, rule: Pick<AutomationRuleData, 'action
             // Its name is for those who manage webhooks; to the rest it is "a webhook", which is not to say it is gone.
             const name = names.webhook(action.config.webhookId);
             return name ? t('words.callWebhook', { name }) : t('words.callAWebhook');
+        }
+        case 'HAND_TO_AGENT': {
+            const agent = names.agent(action.config.agentId);
+            return agent ? t('words.handToAgent', { agent }) : t('words.handToAnAgent');
         }
     }
 }

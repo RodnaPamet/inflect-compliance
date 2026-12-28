@@ -108,6 +108,9 @@ const AI_GUARD_COVERAGE: Readonly<Record<string, readonly GuardFn[]>> = {
     // whatever it generates — so a `guardEgress` here would scan the peer's
     // own bytes a second time and still not cover the answer.
     'src/app-layer/usecases/a2a-reply-delivery.ts': ['guardUntrustedInput'],
+    // The modules' one door to a model (Islestone module 7.9): the facts' own
+    // texts as input, then the whole message and the answer as egress.
+    'src/app-layer/usecases/module-answers.ts': ['guardUntrustedInput', 'guardEgress'],
 };
 
 /**
@@ -158,9 +161,24 @@ const AI_GUARD_ENFORCEMENT: Readonly<Record<string, { symbol: string; why: strin
             + 'INPUT verdict resolves to under the default mode. The refusal is a '
             + 'REFUSED ledger row carrying GUARD_REFUSED.',
     },
+    'src/app-layer/usecases/module-answers.ts': {
+        symbol: 'assertNoReviewRequired',
+        why:
+            'A one-shot draft: nobody reviews the texts before the model reads '
+            + 'them, so a flag refuses the call as a block does. The door catches '
+            + 'the throw to say in its own words, with a code of its own, which '
+            + 'of the module\'s records to look at.',
+    },
 };
 
 const AI_GUARD_EXEMPT: Readonly<Record<string, string>> = {
+    'src/app-layer/usecases/module-agent-proposals.ts':
+        "Imports `ai/guard`'s egress scanner to withhold a proposal that " +
+        "seems to carry a secret from the readers of a module's page " +
+        '(Islestone module 6.3e). It assembles no prompt and calls no model: ' +
+        'the text it reads was guarded when the agent proposed it, and it is ' +
+        'shown to a person or to nobody. `pm-delegate-proposals.test.ts` ' +
+        'asserts the withholding on real rows.',
     'src/app-layer/usecases/nis2-external-evaluation.ts':
         'Imports `ai/nis2-external-evaluation` only to ask whether a model is ' +
         'configured before a run is queued (#6288), and imports the feature gate ' +

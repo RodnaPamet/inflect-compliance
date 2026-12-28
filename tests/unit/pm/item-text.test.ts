@@ -9,8 +9,10 @@
  *     under that schema (a property over random trees, valid and not), and
  *     its projection is the document's text as ProseMirror reads it.
  *   - What it refuses, by path: unknown nodes, marks, keys and attributes, a
- *     `javascript:` link, an agent mention, too deep, too many nodes, too
- *     many people, too long.
+ *     `javascript:` link, too deep, too many nodes, too many people, too long.
+ *   - An agent (6.3d) is kept only where the caller admits it; every other text
+ *     keeps its words and drops the node. A plain string's token names it on the
+ *     same terms.
  *   - A request's plain text loses the space it does not need, in one pass
  *     however long its lines are.
  *
@@ -22,15 +24,17 @@ import fc from 'fast-check';
 import { getSchema } from '@tiptap/react';
 import type { Node as PMNode, Schema } from '@tiptap/pm/model';
 
-import { normaliseItemPlainText } from '@/lib/pm/convert-plain-text';
+import { normaliseItemPlainText, plainTextToItemText } from '@/lib/pm/convert-plain-text';
 import { itemTextSchemaExtensions } from '@/lib/pm/item-text-schema';
 import { ITEM_TEXT_MARKS, ITEM_TEXT_MARK_ATTRS, ITEM_TEXT_MAX_DEPTH, ITEM_TEXT_MAX_MENTIONS, ITEM_TEXT_NODES, itemTextHasContent, itemTextPlainText } from '@/lib/pm/item-text';
-import { sanitizeItemTextDocument } from '@/lib/pm/item-text-sanitize';
+import { DEFAULT_ITEM_TEXT_LIMITS, sanitizeItemTextDocument, type AgentAllowance } from '@/lib/pm/item-text-sanitize';
+import { agentIdsOf, agentMentionTarget, agentMentionToken, mentionIdsOf, mentionTarget } from '@/lib/pm/mention-token';
+import { searchableText } from '@/lib/pm/search/configuration';
 
 const schema: Schema = getSchema(itemTextSchemaExtensions());
 
-function accepted(raw: unknown) {
-    const r = sanitizeItemTextDocument(raw);
+function accepted(raw: unknown, agents?: AgentAllowance) {
+    const r = sanitizeItemTextDocument(raw, DEFAULT_ITEM_TEXT_LIMITS, agents);
     if (!r.ok) throw new Error(`refused at ${r.refusal.path}: ${r.refusal.problem}`);
     return r;
 }
@@ -55,6 +59,7 @@ function pmPlainText(node: PMNode): string {
             if (c.isText) line += c.text;
             else if (c.type.name === 'hardBreak') line += '\n';
             else if (c.type.name === 'personMention') line += `<@${c.attrs.id}>`;
+            else if (c.type.name === 'agentMention') line += `<@agent:${c.attrs.id}>`;
         });
         blocks.push(line);
         return false;
@@ -134,9 +139,12 @@ describe('sanitizeItemTextDocument', () => {
         expect(refusedAt(doc({ type: 'paragraph', extra: 1 }))).toBe('content[0]');
         expect(refusedAt(doc(p(text('x', [{ type: 'link', attrs: { href: 'javascript:alert(1)' } }]))))).toBe('content[0].content[0].marks[0].attrs.href');
         expect(refusedAt(doc(p(text('x', [{ type: 'link', attrs: { href: 'data:text/html,<b>' } }]))))).toBe('content[0].content[0].marks[0].attrs.href');
-        // An agent mention (6.3) is not a person.
+        // An agent mention (6.3) is not a person, and names its agent by id and by nothing else.
         expect(refusedAt(doc(p({ type: 'personMention', attrs: { id: 'agent:a1' } })))).toBe('content[0].content[0].attrs.id');
-        expect(refusedAt(doc(p({ type: 'agentMention', attrs: { id: 'a1' } })))).toBe('content[0].content[0]');
+        expect(refusedAt(doc(p({ type: 'agentMention', attrs: { id: 'agent:a1' } })))).toBe('content[0].content[0].attrs.id');
+        expect(refusedAt(doc(p({ type: 'agentMention' })))).toBe('content[0].content[0].attrs.id');
+        expect(refusedAt(doc(p({ type: 'agentMention', attrs: { id: 'a1', name: 'Helper' } })))).toBe('content[0].content[0].attrs.name');
+        expect(refusedAt(doc({ type: 'agentMention', attrs: { id: 'a1' } }))).toBe('content');
         expect(refusedAt(doc({ type: 'heading', attrs: { level: 4 } }))).toBe('content[0].attrs.level');
         expect(refusedAt(doc(p(text('x', [{ type: 'code' }, { type: 'bold' }]))))).toBe('content[0].content[0].marks');
         expect(refusedAt(doc({ type: 'codeBlock', content: [text('x', [{ type: 'bold' }])] }))).toBe('content[0].content[0].marks');
@@ -145,6 +153,25 @@ describe('sanitizeItemTextDocument', () => {
         expect(refusedAt(doc())).toBe('content');
         expect(refusedAt({ type: 'paragraph', content: [] })).toBe('type');
         expect(refusedAt('not a document')).toBe('(document)');
+    });
+
+    it('keeps an agent only where the caller admits it, and drops the node and nothing else anywhere else', () => {
+        const chip = (id: string) => ({ type: 'agentMention', attrs: { id } });
+        const raw = doc(p(chip('a1'), text(' order '), chip('a2'), { type: 'personMention', attrs: { id: 'u1' } }), p(chip('a1')));
+        const nowhere = accepted(raw);
+        expect(nowhere.document.content).toEqual([p(text(' order '), { type: 'personMention', attrs: { id: 'u1' } }), { type: 'paragraph' }]);
+        expect(nowhere).toMatchObject({ agentIds: [], mentionIds: ['u1'], plainText: ' order <@u1>\n\n' });
+        const asked = accepted(raw, (id) => id === 'a1');
+        expect(asked).toMatchObject({ agentIds: ['a1'], mentionIds: ['u1'], plainText: '<@agent:a1> order <@u1>\n\n<@agent:a1>' });
+        expect([agentIdsOf(asked.document), mentionIdsOf(asked.document)]).toEqual([['a1'], ['u1']]);
+        const node = schema.nodeFromJSON(asked.document);
+        node.check();
+        expect(pmPlainText(node)).toBe(asked.plainText);
+        // A comment that says nothing but the agent's name says something; without the agent it says nothing.
+        expect([accepted(doc(p(chip('a1'))), () => true), accepted(doc(p(chip('a1'))))].map((r) => itemTextHasContent(r.document))).toEqual([true, false]);
+        // Neither kind of token is ever a word somebody searches for, nor one kind the other.
+        expect(searchableText(`Ask ${agentMentionToken('x'.repeat(64))} now`)).toBe('Ask   now');
+        expect([mentionTarget('agent:a1'), agentMentionTarget('agent:a1'), agentMentionTarget('u1'), agentMentionTarget('agent:'), agentMentionTarget('agent:a:b')]).toEqual([null, 'a1', null, null, null]);
     });
 
     it('caps depth, nodes, people and size', () => {
@@ -170,6 +197,7 @@ const leafArb = fc.oneof(
     fc.record({ type: fc.constant('text'), text: fc.string({ maxLength: 8 }), marks: fc.option(fc.array(markArb, { maxLength: 3 }), { nil: undefined }) }, { requiredKeys: ['type', 'text'] }),
     fc.constant({ type: 'hardBreak' }),
     fc.constantFrom('u1', 'u2', 'agent:x', '').map((id) => ({ type: 'personMention', attrs: { id } })),
+    fc.constantFrom('a1', 'a2', '').map((id) => ({ type: 'agentMention', attrs: { id } })),
     fc.constant({ type: 'horizontalRule' }),
 );
 const { tree } = fc.letrec((tie) => ({
@@ -188,15 +216,18 @@ describe('every accepted document is a valid ProseMirror document', () => {
     it('holds over random trees', () => {
         let accepts = 0;
         fc.assert(
-            fc.property(fc.array(tree, { minLength: 1, maxLength: 4 }), (content) => {
-                const r = sanitizeItemTextDocument({ type: 'doc', content });
+            fc.property(fc.array(tree, { minLength: 1, maxLength: 4 }), fc.boolean(), (content, asks) => {
+                const agents: AgentAllowance = (id) => asks && id === 'a1';
+                const r = sanitizeItemTextDocument({ type: 'doc', content }, DEFAULT_ITEM_TEXT_LIMITS, agents);
                 if (!r.ok) return;
                 accepts += 1;
+                expect(agentIdsOf(r.document)).toEqual(r.agentIds);
+                expect(r.agentIds.every(agents)).toBe(true);
                 const node = schema.nodeFromJSON(r.document);
                 node.check();
                 expect(pmPlainText(node)).toBe(itemTextPlainText(r.document));
                 // Canonical: validating the stored form again changes nothing.
-                const again = sanitizeItemTextDocument(r.document);
+                const again = sanitizeItemTextDocument(r.document, DEFAULT_ITEM_TEXT_LIMITS, agents);
                 expect(again.ok && again.document).toEqual(r.document);
             }),
             { numRuns: 1500 },
@@ -220,6 +251,13 @@ describe('a document from another realm', () => {
 describe("a request's plain text", () => {
     it('loses the space at the end of its lines, and its blank lines at both ends and in a row', () => {
         expect(normaliseItemPlainText('\r\n \n  one \t\u00a0\rtwo\n\n \n\nthree\n\n')).toBe('  one\ntwo\n\nthree');
+    });
+
+    it('names an agent by its token only where the caller admits it: the edit of a comment that asked it, read as text', () => {
+        const said = '<@agent:a1> and <@agent:a2>, <@u1>';
+        const [line] = plainTextToItemText(said, () => true, (id) => id === 'a1')!.content;
+        expect(line!.content).toEqual([{ type: 'agentMention', attrs: { id: 'a1' } }, text(' and <@agent:a2>, '), { type: 'personMention', attrs: { id: 'u1' } }]);
+        expect(plainTextToItemText(said, () => true)!.content[0]!.content).toEqual([text('<@agent:a1> and <@agent:a2>, '), { type: 'personMention', attrs: { id: 'u1' } }]);
     });
 
     it('is read in one pass when a line is nearly all space (the longest description a request may send)', () => {

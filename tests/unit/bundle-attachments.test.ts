@@ -89,9 +89,11 @@ function makeStorage(overrides: Partial<StorageProvider> = {}): StorageProvider 
 describe('Attachment export: happy path', () => {
     test('exports a single file with correct manifest', async () => {
         const storage = makeStorage();
-        const records = [makeFileRecord()];
+        const storeNamed = jest.fn(() => storage);
+        const records = [makeFileRecord({ storageProvider: 's3' })];
 
-        const result = await exportAttachments(records, storage);
+        const result = await exportAttachments(records, storeNamed);
+        expect(storeNamed).toHaveBeenCalledWith('s3');
 
         expect(result.manifest.count).toBe(1);
         expect(result.manifest.totalSizeBytes).toBe(FILE_CONTENT.length);
@@ -103,7 +105,7 @@ describe('Attachment export: happy path', () => {
     test('manifest entry contains all required fields', async () => {
         const storage = makeStorage();
         const record = makeFileRecord({ id: 'fr-42', originalName: 'audit.pdf' });
-        const result = await exportAttachments([record], storage);
+        const result = await exportAttachments([record], () => storage);
 
         const entry = result.manifest.entries[0];
         expect(entry.fileRecordId).toBe('fr-42');
@@ -122,7 +124,7 @@ describe('Attachment export: happy path', () => {
             makeFileRecord({ id: 'fr-2', originalName: 'second.pdf' }),
         ];
 
-        const result = await exportAttachments(records, storage);
+        const result = await exportAttachments(records, () => storage);
         expect(result.manifest.count).toBe(2);
         expect(result.contents).toHaveLength(2);
         expect(result.manifest.totalSizeBytes).toBe(FILE_CONTENT.length * 2);
@@ -138,7 +140,7 @@ describe('Attachment export: integrity', () => {
         const storage = makeStorage();
         const record = makeFileRecord({ sha256: 'wrong-hash-value' });
 
-        const result = await exportAttachments([record], storage);
+        const result = await exportAttachments([record], () => storage);
 
         expect(result.manifest.count).toBe(0);
         expect(result.contents).toHaveLength(0);
@@ -156,7 +158,7 @@ describe('Attachment export: size guards', () => {
         const storage = makeStorage();
         const record = makeFileRecord({ sizeBytes: MAX_ATTACHMENT_SIZE_BYTES + 1 });
 
-        const result = await exportAttachments([record], storage);
+        const result = await exportAttachments([record], () => storage);
 
         expect(result.manifest.count).toBe(0);
         expect(result.warnings).toHaveLength(1);
@@ -164,23 +166,21 @@ describe('Attachment export: size guards', () => {
     });
 
     test('skips file when total bundle size exceeded', async () => {
-        // Strategy: use files that individually pass the per-file limit (100MB)
-        // but collectively exceed the bundle limit (1GB).
-        // 11 files × 99MB each = 1089MB > 1GB
+        // Files that each pass the per-file limit and together exceed the bundle's.
         const tinyContent = Buffer.from('x');
         const tinyHash = computeSha256(tinyContent);
         const storage = makeStorage({
             readStream: jest.fn().mockImplementation(() => Readable.from(tinyContent)),
         });
 
-        const fileSize = MAX_ATTACHMENT_SIZE_BYTES - (1024 * 1024); // 99MB — under per-file limit
-        const records = Array.from({ length: 11 }, (_, i) =>
+        const fileSize = MAX_ATTACHMENT_SIZE_BYTES - (1024 * 1024); // under the per-file limit
+        const records = Array.from({ length: Math.floor(MAX_BUNDLE_ATTACHMENT_SIZE_BYTES / fileSize) + 1 }, (_, i) =>
             makeFileRecord({ id: `fr-${i}`, sizeBytes: fileSize, sha256: tinyHash }),
         );
 
-        const result = await exportAttachments(records, storage);
+        const result = await exportAttachments(records, () => storage);
 
-        // First 10 fit (10 × 99MB = 990MB < 1GB), 11th exceeds
+        // All but the last fit.
         const maxThatFit = Math.floor(MAX_BUNDLE_ATTACHMENT_SIZE_BYTES / fileSize);
         expect(result.manifest.count).toBe(maxThatFit);
         expect(result.warnings.length).toBeGreaterThan(0);
@@ -201,7 +201,7 @@ describe('Attachment export: error handling', () => {
         });
         const records = [makeFileRecord()];
 
-        const result = await exportAttachments(records, storage);
+        const result = await exportAttachments(records, () => storage);
 
         expect(result.manifest.count).toBe(0);
         expect(result.warnings).toHaveLength(1);
@@ -211,7 +211,7 @@ describe('Attachment export: error handling', () => {
 
     test('empty records list produces empty manifest', async () => {
         const storage = makeStorage();
-        const result = await exportAttachments([], storage);
+        const result = await exportAttachments([], () => storage);
 
         expect(result.manifest.count).toBe(0);
         expect(result.manifest.totalSizeBytes).toBe(0);
@@ -398,7 +398,7 @@ describe('Attachment roundtrip', () => {
         const records = [makeFileRecord()];
 
         // Export
-        const exportResult = await exportAttachments(records, sourceStorage);
+        const exportResult = await exportAttachments(records, () => sourceStorage);
         expect(exportResult.manifest.count).toBe(1);
 
         // Build contents map from export
@@ -442,7 +442,7 @@ describe('Attachment roundtrip', () => {
             makeFileRecord({ id: 'fr-2', originalName: 'second.csv', sizeBytes: content2.length, sha256: hash2 }),
         ];
 
-        const exportResult = await exportAttachments(records, sourceStorage);
+        const exportResult = await exportAttachments(records, () => sourceStorage);
         expect(exportResult.manifest.count).toBe(2);
 
         const contentMap = new Map<string, Buffer>();

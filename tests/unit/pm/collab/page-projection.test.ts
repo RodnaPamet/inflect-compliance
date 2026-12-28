@@ -105,6 +105,8 @@ describe('projections', () => {
                         { type: 'pageLink', attrs: { id: 'p-1', title: 'Payroll' } },
                         { type: 'personMention', attrs: { id: 'bad id!' } },
                         { type: 'pageLink' },
+                        // Only a work item's comment asks an agent (6.3d): no page holds one.
+                        { type: 'agentMention', attrs: { id: 'a-1' } },
                     ],
                 },
                 { type: 'workItemEmbed', attrs: { id: 'wi-2' } },
@@ -114,8 +116,8 @@ describe('projections', () => {
         expect(out.ok).toBe(true);
         if (!out.ok) return;
         const json = JSON.stringify(out.contentJson);
-        expect(json).not.toMatch(/Secret title|Payroll|Ada|bad id|javascript/);
-        expect(out.drops).toMatchObject({ nodes: 3 });
+        expect(json).not.toMatch(/Secret title|Payroll|Ada|bad id|javascript|agentMention|a-1/);
+        expect(out.drops).toMatchObject({ nodes: 4 });
         expect(pageReferences(out.contentJson)).toEqual({ people: ['u-1'], workItems: ['wi-1', 'wi-2'], pages: ['p-1'] });
         // What it names has no text of its own in the projection.
         expect(out.plainText).not.toMatch(/wi-1|u-1|p-1/);

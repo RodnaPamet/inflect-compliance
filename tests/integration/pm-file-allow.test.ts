@@ -67,6 +67,7 @@ import type { PageUploadTarget } from '@/lib/pm/files/attachments';
 import { stagedUploadPath } from '@/lib/pm/files/config';
 import { resetScannerHealthForTests, type ScanVerdict } from '@/lib/pm/files/scanner';
 import { encryptField, hashForLookup } from '@/lib/security/encryption';
+import { LocalStorageProvider } from '@/lib/storage/local-provider';
 
 import { deleteAuditRowsForTenants, deleteAuditRowsForUsers, deleteOrgAuditRowsForOrganizations } from '../helpers/audit-cleanup';
 import { prismaTestClient } from '../helpers/db';
@@ -451,6 +452,31 @@ describeFn("allowing and re-checking the PM module's held files", () => {
             // The deployment's scanner, over its socket: the file holds nothing it knows.
             expect([await job('vic'), (await fileBy(id)).check]).toEqual(['CLEAN', 'CLEAN']);
         });
+    });
+
+    it.each<[string, (id: string) => Promise<string>, string]>([
+        ['an allowance', (id) => reasonOf(allowHeldFile(ctx('owner'), id, { reason: REASON }, filesOfPage(ids.page!))), 'FILE_NOT_HELD'],
+        ['a clean re-check', (id) => recheck(id, CLEAN), 'LOST'],
+    ])('%s of a file whose record moves to the bucket meanwhile changes nothing, and can be asked again', async (_what, act, answer) => {
+        const id = await attached('moving.pdf', {}, FOUND);
+        const held = await fileBy(id);
+        const real = LocalStorageProvider.prototype.copy;
+        const copy = jest.spyOn(LocalStorageProvider.prototype, 'copy').mockImplementation(async function (this: LocalStorageProvider, from, to) {
+            await real.call(this, from, to);
+            // What files-rows writes, between the copy and the row.
+            await prisma.$executeRaw`UPDATE pm."StoredFile" SET "provider" = 'S3' WHERE "id" = ${held.id}`;
+        });
+        try {
+            expect(await act(id)).toBe(answer);
+        } finally {
+            copy.mockRestore();
+        }
+        // The row still names the key both stores hold, and the copy nobody names is gone.
+        expect(await fileBy(id)).toMatchObject({ provider: 'S3', check: 'QUARANTINED', allowedAt: null, storageKey: held.storageKey });
+        expect([fs.existsSync(objectAt(held.storageKey!)), fs.existsSync(objectAt(held.storageKey!.replace('/pm-held/', '/pm-files/')))]).toEqual([true, false]);
+        await prisma.attachment.deleteMany({ where: { id } });
+        await prisma.fileUpload.deleteMany({ where: { storedFileId: held.id } });
+        await prisma.storedFile.deleteMany({ where: { id: held.id } });
     });
 
     it('the database admits those changes alone', async () => {

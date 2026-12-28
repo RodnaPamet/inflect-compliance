@@ -7,6 +7,8 @@
  *   • the form refuses what the save refuses, by field, with the server's own
  *     limits, and a revision never asks for a name;
  *   • a template fills the form with only the tools the workspace is offered;
+ *   • a version keeps the skills it is taught with when it is revised, and names
+ *     those no run may mount any more;
  *   • a Test run is offered as the start path decides it: a waiting or
  *     approved version, the Test-run trigger, the workspace's state, the
  *     version in force on Managed Agents, a runnable flow, a read tool;
@@ -57,9 +59,10 @@ function version(over: Partial<BuilderVersionWire> = {}): BuilderVersionWire {
         skillRefs: [],
         modelTier: 'balanced',
         effort: 'medium',
-        maxTurns: 10,
+        maxTurns: 12,
         compactionThresholdTokens: null,
         deferredToolNames: [],
+        memory: { mode: 'OFF', retentionDays: null, categories: [] },
         outputKind: 'ANSWER_ONLY',
         allowedTriggers: ['ASK', 'TEST_RUN'],
         author: { label: 'Avery', isViewer: false },
@@ -234,10 +237,56 @@ describe('the form', () => {
     });
 
     it('starts a revision from the version, keeping only triggers it knows', () => {
-        const form = formFromVersion(version({ allowedTriggers: ['TEST_RUN', 'SOMETHING_ELSE'] }));
+        const form = formFromVersion(version({ allowedTriggers: ['DELEGATION', 'TEST_RUN', 'SOMETHING_ELSE'] }), []);
         expect(form.instructions).toBe('Review the open deals every Monday.');
-        expect(form.allowedTriggers).toEqual(['TEST_RUN']);
+        expect(form.allowedTriggers).toEqual(['TEST_RUN', 'DELEGATION']);
         expect(form.name).toBe('');
+    });
+
+    it('names every setting of a version from the full register that a new version would be without', () => {
+        expect(formFromVersion(version(), []).settingsLeftOut).toEqual([]);
+        const full = version({
+            flow: { nodes: [], edges: [] } as unknown as BuilderVersionWire['flow'],
+            subagents: [{ name: 'reader' }] as unknown as BuilderVersionWire['subagents'],
+            modelTier: 'deep',
+            effort: 'high',
+            maxTurns: 40,
+            compactionThresholdTokens: 0,
+            deferredToolNames: ['crm_propose_task'],
+            memory: { mode: 'RECALL', retentionDays: 30, categories: [] } as unknown as BuilderVersionWire['memory'],
+            allowedTriggers: ['ASK', 'MESSAGE', 'SOMETHING_ELSE'],
+        });
+        const form = formFromVersion(full, []);
+        expect(form.settingsLeftOut).toEqual(['flow', 'subagents', 'modelTier', 'effort', 'maxTurns', 'compaction', 'deferral', 'memory', 'trigger.MESSAGE']);
+        expect(behaviourBody(form)).not.toHaveProperty('settingsLeftOut');
+    });
+
+    it('starts a revision without the tools that are offered no more, and names them', () => {
+        const offered = [{ name: 'crm_list_deals', module: 'CRM', capability: 'read' }] as const;
+        const form = formFromVersion(version({ toolNames: ['crm_gone', 'crm_list_deals'] }), offered);
+        expect(form).toMatchObject({ toolNames: ['crm_list_deals'], toolsLeftOut: ['crm_gone'] });
+        expect(behaviourBody(form)).toMatchObject({ toolNames: ['crm_list_deals'] });
+        expect(behaviourBody(form)).not.toHaveProperty('toolsLeftOut');
+        expect(formFromVersion(version({ toolNames: ['crm_list_deals'] }), offered).toolsLeftOut).toEqual([]);
+    });
+
+    it('takes the skills a template names, and sends them only where there are some', () => {
+        const [plan, other] = [{ origin: 'repository' as const, name: 'crm-plan' }, { origin: 'repository' as const, name: 'crm-other' }];
+        const form = formFromTemplate({ ...TEMPLATE, skillNames: ['crm-plan'] }, [], 'Weekly', [plan, other]);
+        expect(form).toMatchObject({ skillRefs: [plan], skillChoices: [plan, other], skillsLeftOut: [] });
+        expect(behaviourBody(form)).toMatchObject({ skillRefs: [plan] });
+        expect(behaviourBody(form)).not.toHaveProperty('skillChoices');
+        expect(behaviourBody({ ...form, skillRefs: [] })).not.toHaveProperty('skillRefs');
+        expect(formFromTemplate(TEMPLATE, [], 'Weekly', [plan]).skillRefs).toEqual([]);
+    });
+
+    it('keeps the skills of the version a revision starts from, and names those that are gone', () => {
+        const [plan, own, gone] = [{ origin: 'repository' as const, name: 'crm-plan' }, { origin: 'tenant' as const, name: 'our-words' }, { origin: 'repository' as const, name: 'crm-gone' }];
+        // The workspace's own skill is not the builder's to offer, and stays one of this version's.
+        const form = formFromVersion(version({ skillRefs: [plan, own, gone] } as Partial<BuilderVersionWire>), [], { offered: [plan], mountable: [plan, own] as BuilderProfileWire['options']['skills'] });
+        expect(form).toMatchObject({ skillRefs: [plan, own], skillsLeftOut: ['crm-gone'] });
+        expect(form.skillChoices).toEqual(expect.arrayContaining([plan, own]));
+        expect(behaviourBody(form)).toMatchObject({ skillRefs: expect.arrayContaining([plan, own]) });
     });
 
     it('refuses by field what the save refuses', () => {

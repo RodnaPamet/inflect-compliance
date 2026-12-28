@@ -244,6 +244,18 @@ export interface McpReadTool<TArgs = unknown> {
      * Execute the tool. MUST call exactly one existing read usecase with `ctx`;
      * the usecase owns RLS + permission enforcement. Returns the structured
      * result the agent reasons over (serialised to a JSON text block).
+     * `caller` is what `ctx` cannot say, for a tool that answers a person's own
+     * question with more than an agent's run gets. The funnel always gives it;
+     * without it the caller is not the assistant.
      */
-    run: (ctx: RequestContext, args: TArgs) => Promise<unknown>;
+    run: (ctx: RequestContext, args: TArgs, caller?: McpToolCaller) => Promise<unknown>;
+}
+
+/**
+ * Who called, beyond the context. A run that a person starts from their session,
+ * and that no registered agent carries, has that person's context to the last
+ * field; `askedInAssistant` (`McpInvocation`) is what tells the two apart.
+ */
+export interface McpToolCaller {
+    readonly askedInAssistant?: true;
 }

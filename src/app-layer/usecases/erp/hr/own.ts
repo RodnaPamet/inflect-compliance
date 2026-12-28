@@ -56,12 +56,16 @@ const LEADS_TO: Readonly<Record<OwnSubject, { entity: string; where: (id: string
     submission: { entity: 'ErpEmploymentSubmission', where: (id) => ({ submissions: { some: { id } } }) },
     shift: { entity: 'ErpShift', where: (id) => ({ shifts: { some: { id } } }) },
     absence: { entity: 'ErpAbsence', where: (id) => ({ absences: { some: { id } } }) },
+    sickDocument: { entity: 'ErpSickDocument', where: (id) => ({ sickDocuments: { some: { id } } }) },
+    certificate: { entity: 'ErpNoiCertificate', where: (id) => ({ noiCertificates: { some: { id } } }) },
 };
-export type OwnSubject = 'employment' | 'event' | 'submission' | 'shift' | 'absence';
+export type OwnSubject = 'employment' | 'event' | 'submission' | 'shift' | 'absence' | 'sickDocument' | 'certificate';
+/** Their refusal's row would say who is away, or ill. */
+const UNNAMED: ReadonlySet<OwnSubject> = new Set<OwnSubject>(['absence', 'sickDocument', 'certificate']);
 
-/** Refuse with the one sentence every refusal here uses. An absence is not named: its row would say whose it is. */
+/** Refuse with the one sentence every refusal here uses. */
 export async function refuseOwnRecord(ctx: RequestContext, subject: OwnSubject, id: string): Promise<never> {
-    return refuseHr(ctx, LEADS_TO[subject].entity, subject === 'absence' ? '-' : id, 'ERP_HR_OWN_RECORD');
+    return refuseHr(ctx, LEADS_TO[subject].entity, UNNAMED.has(subject) ? '-' : id, 'ERP_HR_OWN_RECORD');
 }
 
 /**

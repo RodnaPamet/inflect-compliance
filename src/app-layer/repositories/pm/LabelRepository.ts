@@ -39,6 +39,17 @@ export class LabelRepository {
         });
     }
 
+    /** The labels on the live items of these projects (8.4f: what a guest is told of the workspace's labels). */
+    static async idsInUse(db: PrismaTx, ctx: RequestContext, projectIds: readonly string[]): Promise<ReadonlySet<string>> {
+        if (projectIds.length === 0) return new Set();
+        const rows = await db.label.findMany({
+            where: { tenantId: ctx.tenantId, workItems: { some: { workItem: { projectId: { in: [...projectIds] }, deletedAt: null } } } },
+            take: LABEL_LIST_TAKE,
+            select: { id: true },
+        });
+        return new Set(rows.map((r) => r.id));
+    }
+
     static async getById(db: PrismaTx, ctx: RequestContext, id: string) {
         return db.label.findFirst({ where: { id, tenantId: ctx.tenantId }, select: labelSelect });
     }

@@ -124,7 +124,7 @@ export const ACTIVITY_DOMAIN_ENTITIES = {
         'TestPlan', 'TestRun',
     ],
     'evidence.view': [
-        'Evidence', 'EvidenceAssetLink', 'EvidenceControlLink', 'EvidenceReview',
+        'Evidence', 'EvidenceAssetLink', 'EvidenceControlLink', 'EvidenceReview', 'StoredUpload', 'ArchiveImport',
         'EvidenceRiskLink', 'EvidenceTag', 'FileRecord',
         // The entity of a file download recorded by storage key. Nothing writes it
         // any more, and the trail keeps the rows that did.
@@ -155,6 +155,10 @@ export const ACTIVITY_DOMAIN_ENTITIES = {
         'AuditEvidenceRequestEvidence', 'AuditEvidenceRequestSequence', 'AuditEvidenceRequestClientItem',
         'AuditEvidenceRequestNote', 'AuditEvidenceRequestTemplate', 'AuditEvidenceRequestTag',
         'AuditEvidenceRequestBell', 'AuditEvidenceRequestRelation',
+        // Client data imported for an audit (Infleqt Audit 6a). Its lines and
+        // saved mappings are never audited; a dataset's rows carry counts.
+        'AuditDataset', 'AuditDatasetStockRow', 'AuditDatasetMovementRow', 'AuditDatasetSalesRow',
+        'AuditDatasetCostRow', 'AuditDatasetPriceRow', 'AuditDatasetRefusal', 'AuditDatasetMapping',
         // The firm's own request fields and their values (4Ug). They are the
         // organization's rows and are audited in the org trail, so a tenant
         // row naming one is not expected; were one written, it is the audit
@@ -245,6 +249,9 @@ export const ACTIVITY_DOMAIN_ENTITIES = {
         // A Teams or Outlook message to an agent identity, and its reply
         // (#6341, Step 6): rows about the agent's conversations, the same rule.
         'Agent365Message', 'Agent365MessageReply',
+        // A module's request for an agent's run (Islestone module 6.3c): ids and
+        // times beside the run, the same rule.
+        'ModuleAgentRun',
         // The third-party application scans: read on the Integrations tab of
         // `/agents/reports`, under the same inventory rule as the harness scans.
         'ThirdPartyAppScan', 'DiscoveredThirdPartyApp', 'ThirdPartyAppScanItem',
@@ -364,7 +371,7 @@ export const UNLISTED_ACTIVITY_KEY = 'admin.view' satisfies PermissionKey;
  */
 const MODULE_ENTITY_PREFIXES = ['crm', 'erp'] as const;
 export const MODULE_ACTIVITY_ENTITIES: readonly string[] = [
-    'Team', 'WorkflowState', 'Project', 'ProjectKeyPrefix', 'ProjectKeySequence', 'WorkItemType',
+    'Team', 'WorkflowState', 'Project', 'ProjectMember', 'ProjectKeyPrefix', 'ProjectKeySequence', 'WorkItemType',
     'WorkItem', 'WorkItemKeyAlias', 'WorkItemRelation', 'Label', 'WorkItemLabel', 'PmComment',
     'WorkItemWatcher', 'WorkItemLink', 'CycleSchedule', 'Cycle', 'WorkItemTransition', 'CustomField',
     'CustomFieldOption', 'CustomFieldValue', 'SavedView', 'Milestone', 'WorkItemTemplate',
@@ -372,6 +379,7 @@ export const MODULE_ACTIVITY_ENTITIES: readonly string[] = [
     'IntakeNotifyMember', 'IntakeForm', 'IntakeRequest', 'WorkingCalendar', 'WorkingCalendarHoliday',
     'Dashboard', 'DashboardWidget', 'DelegateSession', 'DelegateEntry', 'ApiKeyProjectLimit', 'ApiIdempotentRequest', 'PmAutomationRule',
     'AutomationEvent', 'PmAutomationExecution', 'AutomationCreatedWorkItem', 'AutomationReviewStepAddition', 'PmProposalResult',
+    'PmPlanResult', 'PmPlanResultRecord', 'StatusReportDefinition', 'StatusReport', 'StatusReportSend', 'WorkspaceExport',
     'TenantAutomationSettings', 'TenantAutomationUsage', 'TenantCalendarSettings', 'CalendarConnection',
     'CalendarSyncedEvent', 'ChatConnection', 'ChatIdentity', 'ChatChannel', 'Checklist', 'ChecklistVersion',
     'ChecklistSection', 'ChecklistCheck', 'ChecklistRecord', 'CheckResult', 'ChecklistSignOff',
@@ -381,11 +389,11 @@ export const MODULE_ACTIVITY_ENTITIES: readonly string[] = [
     'ImportStagedEntity', 'ImportedEntity', 'ImportPersonMatch', 'ImportedChange', 'IntakeFollowUp',
     'IntakeBlockedSender', 'IntakeInboundEmail', 'PmNotificationPreference', 'RecipientList',
     'RecipientListMember', 'Page', 'PageContent', 'PageVersion', 'PageWatcher', 'PageItemMention',
-    'PageSearchVector', 'WorkItemReviewRound', 'WorkItemReviewStep', 'WorkItemReviewStepList',
+    'PageSearchVector', 'KnowledgeSource', 'WorkItemReviewRound', 'WorkItemReviewStep', 'WorkItemReviewStepList',
     'WorkItemReviewer', 'WorkItemTypeReviewStep', 'WorkItemTypeReviewStepReviewer', 'TimeEntry',
     'Timesheet', 'TenantTimeSettings', 'BillableRate', 'Webhook', 'WebhookDelivery',
     'WebhookDeliveryAttempt', 'Mention', 'SearchVector', 'TenantWorkloadSettings', 'MemberCapacity',
-    'TimeOff',
+    'TimeOff', 'FirstStepsEnd', 'PublicLink', 'TenantPublicLinkSettings',
     // ERP's fixed asset register, the one part of ERP not named for it.
     'FixedAsset', 'FixedAssetComponent', 'FixedAssetSchedule', 'FixedAssetAllocation', 'FixedAssetEvent',
     // Platform rows that carry a module's event, or what a rule matched, whole.

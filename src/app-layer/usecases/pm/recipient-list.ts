@@ -39,6 +39,7 @@ import { runInPmContext, runInPmReadContext } from '@/lib/pm/db-context';
 import { RECIPIENT_LIST_DESCRIPTION_MAX, RECIPIENT_LIST_MEMBERS_MAX, RECIPIENT_LIST_NAME_MAX, type RecipientListData, type RecipientListWatchersResult } from '@/lib/pm/recipient-lists/types';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 
+import { auditWords } from './audit-words';
 import { assertProjectWritable, keyOf, loadVisibleItem } from './work-item-shared';
 
 // ─── Shapes and checks ────────────────────────────────────────────────────
@@ -81,10 +82,12 @@ function assertListOpen(list: RecipientListRow): void {
     if (list.archivedAt) throw new ConflictError('The recipient list is archived; restore it to change it.', { reason: 'RECIPIENT_LIST_ARCHIVED' });
 }
 
-/** Their memberships are read FOR KEY SHARE, so a removal in flight is waited for and seen. */
-async function assertActiveMembers(db: PrismaTx, ctx: RequestContext, userIds: readonly string[]): Promise<void> {
-    const active = await PmMemberRepository.lockActiveUserIds(db, ctx, userIds);
-    if (userIds.some((id) => !active.has(id))) throw badRequest('Only active members who use Islestone can be on a recipient list.');
+/** Active members who see the list's project, if it has one. Their memberships are read FOR KEY SHARE, so a removal in flight is waited for and seen. */
+async function assertActiveMembers(db: PrismaTx, ctx: RequestContext, projectId: string | null, userIds: readonly string[]): Promise<void> {
+    const active = await PmMemberRepository.lockActiveUserIds(db, ctx, projectId, userIds);
+    if (userIds.every((id) => active.has(id))) return;
+    if (projectId !== null) throw badRequest('Only active members who can see this project can be on its recipient list.');
+    throw badRequest('Only active members who use Islestone can be on a recipient list.');
 }
 
 function assertSize(count: number): void {
@@ -166,14 +169,15 @@ export async function createRecipientList(ctx: RequestContext, projectId: string
     return runInPmContext(ctx, async (db) => {
         const project = await openScope(db, ctx, projectId);
         await assertNameFree(db, ctx, projectId, name);
-        await assertActiveMembers(db, ctx, userIds);
+        await assertActiveMembers(db, ctx, projectId, userIds);
         const list = await RecipientListRepository.create(db, ctx, { projectId, name, description });
         await RecipientListRepository.addMembers(db, ctx, list.id, userIds);
+        const say = await auditWords(db, ctx, projectId);
         await logEvent(db, ctx, {
             action: 'RECIPIENT_LIST_CREATED',
             entityType: 'RecipientList',
             entityId: list.id,
-            details: `Created recipient list ${name} in ${scopeLabel(project)}`,
+            details: `Created recipient list ${say(name)} in ${scopeLabel(project)}`,
             detailsJson: { category: 'entity_lifecycle', entityName: 'RecipientList', operation: 'created', summary: 'RECIPIENT_LIST_CREATED' },
             metadata: { projectId, memberUserIds: userIds },
         });
@@ -195,11 +199,12 @@ export async function updateRecipientList(ctx: RequestContext, projectId: string
         if (changedFields.length === 0) return (await withMembers(db, ctx, [list]))[0]!;
         if (name !== list.name) await assertNameFree(db, ctx, projectId, name, list.id);
         const after = await RecipientListRepository.update(db, ctx, list.id, data);
+        const say = await auditWords(db, ctx, projectId);
         await logEvent(db, ctx, {
             action: 'RECIPIENT_LIST_UPDATED',
             entityType: 'RecipientList',
             entityId: list.id,
-            details: `Changed recipient list ${after.name} in ${scopeLabel(project)}`,
+            details: `Changed recipient list ${say(after.name)} in ${scopeLabel(project)}`,
             detailsJson: { category: 'entity_lifecycle', entityName: 'RecipientList', operation: 'updated', changedFields, summary: 'RECIPIENT_LIST_UPDATED' },
             metadata: { projectId, changedFields },
         });
@@ -224,15 +229,16 @@ async function changeMembers(
         const added = [...new Set(add)].filter((id) => !current.has(id));
         const removed = [...new Set(remove)].filter((id) => current.has(id));
         assertSize(current.size + added.length - removed.length);
-        await assertActiveMembers(db, ctx, added);
+        await assertActiveMembers(db, ctx, projectId, added);
         await RecipientListRepository.addMembers(db, ctx, list.id, added);
         await RecipientListRepository.removeMembers(db, ctx, list.id, removed);
         if (added.length + removed.length > 0) {
+            const say = await auditWords(db, ctx, projectId);
             await logEvent(db, ctx, {
                 action: 'RECIPIENT_LIST_MEMBERS_CHANGED',
                 entityType: 'RecipientList',
                 entityId: list.id,
-                details: `Changed the people on recipient list ${list.name} in ${scopeLabel(project)}`,
+                details: `Changed the people on recipient list ${say(list.name)} in ${scopeLabel(project)}`,
                 detailsJson: { category: 'entity_lifecycle', entityName: 'RecipientListMember', operation: 'updated', changedFields: ['members'], summary: 'RECIPIENT_LIST_MEMBERS_CHANGED' },
                 metadata: { projectId, addedUserIds: added, removedUserIds: removed },
             });
@@ -263,11 +269,12 @@ export async function setRecipientListArchived(ctx: RequestContext, projectId: s
         if ((list.archivedAt !== null) === archived) return (await withMembers(db, ctx, [list]))[0]!;
         const after = await RecipientListRepository.update(db, ctx, list.id, { archivedAt: archived ? new Date() : null });
         const action = archived ? 'RECIPIENT_LIST_ARCHIVED' : 'RECIPIENT_LIST_RESTORED';
+        const say = await auditWords(db, ctx, projectId);
         await logEvent(db, ctx, {
             action,
             entityType: 'RecipientList',
             entityId: list.id,
-            details: `${archived ? 'Archived' : 'Restored'} recipient list ${list.name} in ${scopeLabel(project)}`,
+            details: `${archived ? 'Archived' : 'Restored'} recipient list ${say(list.name)} in ${scopeLabel(project)}`,
             detailsJson: { category: 'entity_lifecycle', entityName: 'RecipientList', operation: 'updated', changedFields: ['archivedAt'], summary: action },
             metadata: { projectId },
         });
@@ -291,16 +298,17 @@ export async function addRecipientListAsWatchers(ctx: RequestContext, workItemId
         if (list.projectId !== null && list.projectId !== item.projectId) throw badRequest('This recipient list belongs to another project.');
         if (list.archivedAt) throw new ConflictError('The recipient list is archived.', { reason: 'RECIPIENT_LIST_ARCHIVED' });
         const resolved = await resolveListRecipients(db, ctx, { listIds: [list.id], projectId: item.projectId, may: (p) => p.pm_work_items.view });
-        const still = await PmMemberRepository.lockActiveUserIds(db, ctx, resolved.userIds);
+        const still = await PmMemberRepository.lockActiveUserIds(db, ctx, item.projectId, resolved.userIds);
         const userIds = resolved.userIds.filter((id) => still.has(id));
         const skipped = resolved.named.length - userIds.length;
         const added = await WorkItemWatcherRepository.addMany(db, ctx, item.id, userIds);
         if (added.length > 0) {
+            const say = await auditWords(db, ctx, item.projectId);
             await logEvent(db, ctx, {
                 action: 'WORK_ITEM_WATCHERS_ADDED_FROM_LIST',
                 entityType: 'WorkItem',
                 entityId: item.id,
-                details: `Added ${added.length} watcher(s) to ${keyOf(item)} from recipient list ${list.name}`,
+                details: `Added ${added.length} watcher(s) to ${keyOf(item)} from recipient list ${say(list.name)}`,
                 detailsJson: { category: 'relationship', operation: 'linked', sourceEntity: 'WorkItem', sourceId: item.id, targetEntity: 'RecipientList', targetId: list.id, relation: 'watcher' },
                 metadata: { listId: list.id, watcherUserIds: added, skipped },
             });

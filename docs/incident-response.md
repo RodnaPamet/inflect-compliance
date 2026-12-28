@@ -22,7 +22,7 @@ The services and their containers:
 | `pgbouncer` | `inflect-pgbouncer-1` | connection pool in front of Postgres |
 | `postgres` | `inflect-postgres-1` | the database (`inflect_compliance`) |
 | `redis` | `inflect-redis-1` | job queue, rate limits, cache; `--maxmemory 256mb`, `noeviction` |
-| `clamav` | `inflect-clamav-1` | virus scan of uploads |
+| `clamav` | `inflect-clamav-1` | malware check of the project module's files |
 | `watchtower` | `inflect-watchtower-1` | moves `app` and `worker` onto each new `:latest` image |
 
 If the VM, its disk or its zone is lost, go to
@@ -83,6 +83,7 @@ Each alert email is titled with the policy's display name.
 | `inflect production is not ready (#2745)` — `/api/readyz` failing from more than one probe region for 5 minutes | [App Down](#1-app-down). The `failed` array in the readyz response names the component. |
 | `inflect container unhealthy, or health reporting stopped (#2745)` | `worker`: [Queue Backlog](#4-queue-backlog). `postgres` or `pgbouncer`: [Database](#2-database-unavailable--slow). `redis`: [Redis](#3-redis-oom--degraded-queueing). Any other: [App Down](#1-app-down). If no container is named, the reporter itself stopped: see the alert text. |
 | `inflect disk filling — act before postgres cannot write` | [Disk Full](#8-disk-full) |
+| `inflect files bucket is over 200 GB` | Not a fault and not urgent: uploads have no size limit. Look at who is storing what, and raise the threshold if it is real use, as the alert text says. |
 | `inflect scheduled work is overdue — a job is not doing its job (#3558)` | [Queue Backlog](#4-queue-backlog) |
 | `inflect work was ABANDONED — something gave up and nobody was told (#3558)` | [Queue Backlog](#4-queue-backlog), "Abandoned work" |
 | `inflect identity writes unsettled — an account is in unknown state (#2842)` | Not a platform fault. Follow the alert text, then the `identity-chain-diagnostic` skill. |
@@ -289,11 +290,12 @@ sudo docker stats --no-stream
 There is no replica. Run the `VM check` check `continuous-backup` first: it says
 whether continuous backup is on.
 
-- **Off** (the default). If Postgres cannot be brought back on the VM, the only
+- **Off.** If Postgres cannot be brought back on the VM, the only
   recovery is the newest nightly dump, which loses every write since it was
   taken (up to 24 hours).
-- **On.** The database can be restored to a chosen minute, up to about 2 minutes
-  before the failure.
+- **On** (since 2026-12-28). The database can be restored to a chosen minute, up to
+  about 2 minutes before the failure. No drill has restored from it yet, so keep
+  the nightly dump as the way back if it refuses.
 
 Follow [`docs/disaster-recovery.md`](disaster-recovery.md), which has a runbook
 for each. The dump holds the database alone: the uploads and env files stay as

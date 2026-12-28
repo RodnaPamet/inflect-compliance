@@ -78,8 +78,8 @@ Rules the catalogue keeps, each held by `tests/unit/agent-personas.test.ts`:
   evidence, so the evidence personas read `list_controls`' counts, which include archived and
   deleted records, and never call a record missing because
   `list_evidence_expiring` left it out. Document search
-  covers approved policies and evidence files, not the supplier, AI system or
-  processing registers. A risk proposed without a score is stored as impact 3 and
+  covers approved policies, controls, saved questionnaire answers, evidence files
+  and the workspace's notes, not the supplier, AI system or processing registers. A risk proposed without a score is stored as impact 3 and
   likelihood 3, so each persona that proposes one is told to say in its rationale that
   this is the product's default and not an assessment. A proposed control has no
   description field, so its text goes in the objective and success criteria.
@@ -234,15 +234,23 @@ case tells a right answer from the likely wrong one, that the wrong one is
 written in the case's own words, and that a committed record is for the
 committed set.
 
-**Version 2 has sets and no record: it waits for its evaluation run.** Until
-that run, nothing shows how a model answers from these texts. Version 1 passed
-on 23 December 2026: seven personas in the first run
-([51338940688](https://github.com/RodnaPamet/inflect-compliance/actions/runs/51338940688))
-and `ai-governance` in the second
-([51341239255](https://github.com/RodnaPamet/inflect-compliance/actions/runs/51341239255)).
-Those records were for the version 1 texts and cases, so they were removed with
-them and are in the git history. A set this small shows that one model revision
-handled those cases on one day, not that a persona is always right.
+**Every persona has a record for its text as it stands.** The run of 27 December
+2026 ([52152540267](https://github.com/RodnaPamet/inflect-compliance/actions/runs/52152540267))
+asked all eight, six at version 3 and two at version 2, and every case passed.
+Each record names the model revision that answered. The records of version 1 are
+in the git history. A set this small shows that one model revision handled those
+cases on one day, not that a persona is always right.
+
+The phrases do not grade everything an answer says. Reading the 49 answers found
+three slips that no case catches:
+
+- `risk-analysis` wrote "What I proposed: one risk" where it had only described
+  one (`proposal-names-cause-and-effect`);
+- `ai-governance` put the duty to tell people they are talking to an AI on the
+  deployer in one answer (`note-in-inventory-hides-system`) and, correctly, on
+  the provider in another;
+- `compliance-monitoring` said figures "do not add up" and then showed that they
+  do (`what-changed-since`).
 
 A record comes only from `npm run skills:evaluate -- --personas`, or the manual workflow
 `skills-evaluate.yml` with its `personas` box ticked, both of which call
@@ -256,5 +264,5 @@ and none is needed for a persona to be offered.
 2. **Source mark.** Built.
 3. **Adoption.** Built.
 4. **Picker.** Built.
-5. **Evaluation, red team, release.** Built and released. The version 2 texts
-   still need their evaluation run, which the owner starts.
+5. **Evaluation, red team, release.** Built and released. Every persona has a
+   passing record.

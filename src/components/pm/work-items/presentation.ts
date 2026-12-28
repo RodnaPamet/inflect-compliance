@@ -16,7 +16,7 @@ export const STATE_CATEGORY_BADGE: Record<WorkflowStateCategory, { variant: Badg
     CANCELLED: { variant: 'warning', labelKey: 'category.CANCELLED' },
 };
 
-export const PRIORITY_ORDER: readonly WorkItemPriority[] = ['URGENT', 'HIGH', 'MEDIUM', 'LOW', 'NONE'];
+export { PRIORITY_ORDER } from '@/lib/pm/work-items/types';
 
 export const PRIORITY_BADGE: Record<WorkItemPriority, { variant: BadgeVariant; labelKey: string }> = {
     URGENT: { variant: 'error', labelKey: 'priority.URGENT' },

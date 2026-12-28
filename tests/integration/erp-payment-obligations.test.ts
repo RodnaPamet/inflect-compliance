@@ -192,7 +192,8 @@ test('a salary is redacted, unwritten and undecided without the payroll key', as
         redacted: true, label: null, payee: null, sourceKey: null, amount: null, inPayments: null, paid: null, remaining: null, dueDay: null, paidOutside: null, can: { decide: false, withdraw: false },
     });
     const listed = JSON.stringify(await listErpPaymentObligations(blind, b.bookId));
-    expect(listed).not.toMatch(/Ivan|SAL\/|2100/);
+    // An amount starts a word; a random id can hold the same digits inside one.
+    expect(listed).not.toMatch(/Ivan|SAL\/|\b2100/);
     expect(listed).not.toContain(payee.employee);
     expect(listed).toContain('VAT January 2026');
     expect(await reasonOf(decideErpPaymentObligation(blind, made.id, { expectedVersion: 1, decision: 'APPROVE' }))).toBe('ERP_PAYROLL_VIEW_REQUIRED');
@@ -205,7 +206,7 @@ test('a salary is redacted, unwritten and undecided without the payroll key', as
     // The trail tells nobody who is paid what.
     const audit = JSON.stringify(await prisma.auditLog.findMany({ where: { tenantId: w.T1, action: 'ERP_PAYMENT_OBLIGATION_CREATED', entityId: made.id } }));
     expect(audit).toContain('PAYROLL');
-    expect(audit).not.toMatch(/Ivan|2100|SAL\//);
+    expect(audit).not.toMatch(/Ivan|\b2100|SAL\//);
     expect(audit).not.toContain(payee.employee);
     const [stored] = await prisma.$queryRawUnsafe<{ obligationLabel: string }[]>('SELECT "obligationLabel" FROM "ErpPaymentObligation" WHERE "id" = $1', made.id);
     expect(stored.obligationLabel).not.toContain('Ivan');

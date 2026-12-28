@@ -40,7 +40,7 @@
  * column was there to prevent.
  *
  * So: a single-tenant job wants a tenant context and a source of its OWN name
- * (`'av-rescan'`, `'automation'`, …). Only genuinely cross-tenant work —
+ * (`'calendar-push'`, `'automation'`, …). Only genuinely cross-tenant work —
  * seeds, all-tenant sweeps, infrastructure — belongs on this list. Adding a
  * fourth entry is an architectural decision, not a routine change.
  */

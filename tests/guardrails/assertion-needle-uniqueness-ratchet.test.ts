@@ -700,7 +700,13 @@ const HIGH_MULTIPLICITY = 5;
 // `/process\.exit\(1\)/` its fifth match there. The two tests that say the
 // process exits when REDIS_URL is unset now read that check's own block; with
 // the exit removed from it, both failed, which neither did before.
-const AMBIGUOUS_NEEDLE_BASELINE = 1085;
+// 1085 -> 1084 on 2026-12-26. The upload tests that read the virus check in the
+// evidence usecase went with the check. Measured.
+// 1085 -> 1083 on 2026-12-26. Two source files name a storage call once now that
+// their reads go through one helper, so its needle has one match. Measured.
+// 1083 -> 1081 on 2026-12-26. The ZIP import's source scans went with the code they
+// read; what they held is asserted by running it. Measured.
+const AMBIGUOUS_NEEDLE_BASELINE = 1081;
 
 // 1303 (2026-09-21, #2246 batch 7 merge): +1, and a RISE here is a finding, so
 // here is the finding. It is the measured COST of fixing a prose-satisfied
@@ -846,7 +852,8 @@ const AMBIGUOUS_NEEDLE_BASELINE = 1085;
 // parse a notification with a schema. Measured.
 // 143 -> 142 on 2026-12-22: the `bulk-asset` needle above had seven satisfying
 // positions. Measured.
-const HIGHLY_AMBIGUOUS_NEEDLE_BASELINE = 142;
+// 142 -> 141 on 2026-12-26. One of the ZIP import's source scans, as above. Measured.
+const HIGHLY_AMBIGUOUS_NEEDLE_BASELINE = 141;
 
 /**
  * RAISED 1444 -> 1449 on 2026-09-06, and the reason is recorded because a rise
@@ -1362,7 +1369,8 @@ const HIGHLY_AMBIGUOUS_NEEDLE_BASELINE = 142;
 // 1364 -> 1357 on 2026-12-22. Four un-analysable whole-file reads went with the
 // route that served a file by its storage key, and three in
 // `evidence-review-authz` became `functionBodyOf` reads. Measured.
-const UNANALYSABLE_READ_BASELINE = 1357;
+// The ZIP import's source scans, as above. Measured on 2026-12-26.
+const UNANALYSABLE_READ_BASELINE = 1355;
 
 /**
  * Floor on the share of whole-file reads whose needle is recovered.

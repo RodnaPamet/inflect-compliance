@@ -9,7 +9,8 @@
 
 ## Current state (true today)
 
-**The edition setting exists, and no organization has the audit edition.**
+**The first release is built, and no audit firm uses it.** What waits for the
+owner is in [Before the first firm](#before-the-first-firm).
 
 - **The setting** (0b, #6271). An organization has a product edition,
   `COMPLIANCE` by default. Only the platform operator changes it, with the
@@ -43,13 +44,15 @@
   assistant to such a workspace, and the AI feature gate refuses it
   (`AI_NOT_IN_EDITION`) whatever its own AI switches say.
 - **The domain on the VM** (5a, #6246, decision 180). The repo Caddyfile
-  serves `audit.infleqt.io` with the same site body as `app.inflect.bg`;
-  `apply.sh` health-checks it with the other origins, and a Caddy-only apply
-  asks a hostname it adds again while the certificate is issued. The `VM check`
-  action `audit-domain` says whether the name points at the VM and answers,
-  and shows the app's settings for the domain and for client files (the
-  senders' domains, the virus-scan mode, the scanner and the upload limit) as
-  shapes, with the scanner's health.
+  has a site block for `audit.infleqt.io` with the same body as
+  `app.inflect.bg`. Its DNS record does not exist (2026-12-27), so nobody can
+  reach it, and `DNS_PENDING` in `deploy/apply.sh` lists it: an apply names it
+  as unchecked and goes through. Once the record exists it is checked with the
+  other origins, and `caddy-apply` gets its certificate
+  ([`docs/deployment.md`](deployment.md#a-hostname-that-waits-for-its-dns-record)).
+  The `VM check` action `audit-domain` says whether the name points at the VM
+  and answers, and shows the app's settings for the domain (the senders' domains
+  among them) as shapes.
 - **Side doors** (0H). The surfaces that reach a workspace without a tenant
   context — MCP and its token exchange, A2A, device-agent reports, the public
   trust center and its download links, public vendor questionnaires,
@@ -132,13 +135,14 @@
 - **The Client role** (2a, deploy 1 of 2; 2c, deploy 2). `Role` has a
   `CLIENT` value, last in the enum, for a person at the audited company. It
   holds no permission and sits on rung 0, as the External auditor does. It
-  reaches only `/t/<slug>/client` and GET `/api/t/<slug>/client/**` (plus the
-  MFA challenge and enrolment), held three times: the edge
+  reaches only `/t/<slug>/client`, GET `/api/t/<slug>/client/**` and the writes
+  its pages make (`CLIENT_WRITE_TEMPLATES`), plus the MFA challenge and
+  enrolment, held three times: the edge
   (`checkClientAccess`), `getTenantCtx` / `getLegacyCtx` (`CLIENT_SCOPE`), and
   the `(app)` layout, which sends it to its own namespace. The namespace has its
   own context builder, `getClientCtx`, which admits only a Client of an audit
   edition workspace (`NOT_CLIENT`, `NOT_IN_EDITION`) and refuses an API key,
-  and its own frame: the workspace's name, a sign-out, and nothing shared yet.
+  and its own frame (3a).
   It is in both built-in-scope CHECKs (so never a custom role), never group
   mapped, picked by no job actor picker, and never moved into a firm role on
   the members page or by a campaign (`CLIENT_MEMBERSHIP_STAYS_CLIENT`). No
@@ -174,7 +178,7 @@
   colleagues to a request while the company is answering, and adding never
   takes anyone off. A request a Client does not see reads as missing. An
   active Client is a person a request can be sent to, without holding the
-  evidence permissions. The Client's pages and actions come in Phase 3.
+  evidence permissions.
 - **The Client role is hardened** (2H). The census of who writes the role
   reads `prisma/` and `scripts/` as well as `src/`, so the only writer outside
   the invitation is the dev and CI seed, never built into the image. A test
@@ -206,9 +210,9 @@
   request the auditors have not decided yet: it goes back to Open and the
   auditors are told. The request's discussion is the one the auditors write
   in. The auditor's request page lists the company's items, with download,
-  as "Provided by the client". An upload is scanned and stored like every
-  other, as a file of its own, and is read only by somebody who sees the
-  request, on either side. A link's address is encrypted at rest.
+  as "Provided by the client". An upload is stored as a file of its
+  own, and is read only by somebody who sees the request, on either side. A
+  link's address is encrypted at rest.
 - **Colleagues and the auditor's bell** (3c). A client manager adds
   colleagues to a request from its page: a picker of the company's active
   client users not on it yet. It only adds, and at most five people answer a
@@ -235,14 +239,15 @@
   requests waiting is emailed a summary of them, overdue first; somebody with
   nothing waiting gets nothing. The summary is the one client email they can
   switch off, under Email settings on their requests page.
-- **Proved end to end** (3H). The upload says its limits (largest size and
-  accepted kinds) before a file is chosen; a file they refuse is never sent,
-  and a refusal from the server, a file the virus scan flagged included, is
-  said in place in plain words. A file the scan flags at upload is not kept,
-  and only the person uploading is told; one a later check flags stays listed
-  as flagged and cannot be opened. While the virus scanner cannot be reached an
-  upload is kept and reads "waiting for its safety check" on both sides; in
-  strict mode it cannot be opened until a check clears it. A browser test
+- **Proved end to end** (3H). The upload says which kinds of file it takes
+  before one is chosen; a file they refuse is never sent, and a refusal from
+  the server is said in place in plain words. A file may be of any size
+  (decision 189): one above 25 MB is sent in the background, in pieces, and an
+  upload that was cut off goes on where it stopped. No upload is
+  checked for viruses (decision 188): it can be opened on both sides at once. A
+  file an earlier check found infected stays listed as flagged and cannot be
+  opened, and the same file uploaded again is not kept, which only the person
+  uploading is told. A browser test
   runs the whole exchange on every pull request, with two auditors and two
   client users, and finds the client frame reaching no draft and none of the
   firm's pages or APIs. A file a client user uploads is readable only through
@@ -304,19 +309,40 @@
   to somebody not asked, with nothing changed, and every answer a client gets
   is held to an exact list of fields. The exchange between a firm and its
   client runs whole in a browser.
+- **How long client files are kept** (decision 24). On a client workspace's
+  Members page a partner or manager sets a period of 1 to 15 years, counted
+  from the upload. Files on finished requests and the firm's templates are
+  deleted when it passes; accepted files follow the evidence retention flow.
+  Without a period they are kept. The client is not shown the period.
 - **Help guides** (5b, #6247). The product's help site has an Infleqt Audit
-  section with step-by-step guides in English, one set for the audit firm's
+  section with step-by-step guides in English and Bulgarian, one set for the audit firm's
   people and one for the client's. An audit firm's account menu, in a client
   workspace and in the organization console, carries a Help row that opens the
   firm's guides in a new tab, and the client frame's header a Help link to the
   client's (`src/lib/edition/help-links.ts`). An Inflect Compliance frame has
-  no Help row. The Bulgarian guides are a follow-up.
+  no Help row. The links open the guides in the reader's language.
+- **Setting up a firm by hand** (5c, #6248). The runbook
+  [Setting up an audit firm by hand](runbooks/infleqt-audit-first-firm.md)
+  takes the operator from the domain and the sender address, through the
+  organization, its edition and its partner, to a client's first submitted
+  answer, with a checklist and how to undo each step.
+- **Reviewed for security** (5H, #6249). What was examined, found, fixed and
+  accepted is in
+  [the security review](security/infleqt-audit-security-review.md). `VM check`
+  with `firm-leavers` counts the people who left an audit firm before 26 December
+  2026 and still open one of its clients.
+- **Backed up** (5H). The nightly database backup holds every table of the
+  exchange. The clients' files are copied by continuous backup, on since 28
+  December 2026, whose restore has not been tried
+  ([what is covered](disaster-recovery.md#what-the-backups-hold-of-the-client-exchange)).
 - **Unchanged for everyone else.** A workspace under a `COMPLIANCE`
   organization, or with no organization, is Inflect Compliance as before. The
   request list, page and form are shared; what 4Ud to 4Up add to them is an
   audit firm's only (decision 168).
 
-Everything else in the roadmap below is unbuilt. What it stands on exists in
+Everything else in the roadmap below is unbuilt, except the first two parts of
+Phase 6: the data sets of an audit (6a) and importing a client's file into one
+(6b). What it stands on exists in
 Inflect Compliance and is described in `docs/auditor-workspace-design.md`:
 audits and their subpages, fieldwork by the Auditor role, findings review,
 comments, and evidence requests with their screens, notifications and due
@@ -411,8 +437,8 @@ only the requests asked of their company and a dashboard of them.
 | 75 | (3e) A client user gets a summary of what waits for them every Monday morning, only when something does. |
 | 76 | (3e) The summary is the one client email its reader can switch off; the request emails always go. |
 | 77 | (3H) The upload states its limits, the largest size and the accepted kinds, before a file is chosen, and again when a file is refused. |
-| 78 | (3H) When the virus scan flags an upload, only the client user uploading is told, plainly, that the file was not kept. Auditors are not notified; the audit log records it as before. |
-| 79 | (3H) When the virus scanner cannot be reached, the upload is kept and shown to the client and the auditors as waiting for its safety check; in strict mode nobody can open it until a check clears it. |
+| 78 | (3H, superseded by decision 188) When the virus scan flags an upload, only the client user uploading is told, plainly, that the file was not kept. Auditors are not notified; the audit log records it as before. |
+| 79 | (3H, superseded by decision 188) When the virus scanner cannot be reached, the upload is kept and shown to the client and the auditors as waiting for its safety check; in strict mode nobody can open it until a check clears it. |
 | 80 | (3H) The browser test of the whole exchange runs on every pull request, in the normal E2E suite. |
 | 81 | (4a) In an audit firm's client workspace the workspace dashboard is the audit dashboard; Inflect Compliance keeps its dashboard. |
 | 82 | (4a) The dashboard shows one audit: the newest planned or in progress by default, any other from a picker kept in the address. |
@@ -513,6 +539,16 @@ only the requests asked of their company and a dashboard of them.
 | 185 | (5b) The guides are written in English first; the Bulgarian guides follow as their own pull request. |
 | 186 | (5b) The guides are step-by-step how-tos: for the firm, setting up a client, inviting its people, sending and reviewing requests and following them; for the client, accepting the invitation, answering a request, adding colleagues and choosing emails. No page-by-page reference. |
 | 187 | (5b) The product links to them: a Help row in the audit firm's account menu and a Help link in the client frame's header. |
+| 188 | No virus check on uploads in either product (26 Dec 2026). |
+| 189 | No limit on a file's size; large files go to a storage bucket in the EU (26 Dec 2026). |
+| 190 | Somebody moved from partner or manager to Auditor hands their clients to whoever moved them, as when leaving. |
+| 191 | (6) One refused row stops the whole import: nothing of the file is stored. The auditor gets the list of refused rows, each with its line, its column and the reason, and can download it. |
+| 192 | (6) An import takes at most 3,000,000 rows from a CSV file and 200,000 from an Excel file, and a workspace holds at most 10,000,000. The old .xls format is refused by name. |
+| 193 | (6) An imported dataset lives as long as its audit, also after the client's file it came from is deleted. |
+| 194 | (6) Imported rows are stored without field encryption, under the workspace's row security, because the analyses add them up in the database. They never go into a log or the audit trail. |
+| 195 | (6) The background worker gets 1 GB of memory instead of 768 MB, so a large import fits beside its other jobs. It ships as its own pull request. |
+| 196 | (6) The production VM's disk is a balanced or SSD disk, so the large import (6c) is built for that. |
+| 197 | (6d) A partner or a manager may remove the rows of a completed audit's datasets by hand. Its summaries stay. Nothing is removed by itself. |
 
 ## Rules every step obeys
 
@@ -521,7 +557,7 @@ only the requests asked of their company and a dashboard of them.
 2. Hidden means refused by the server: at the edge, in the page layout and in the API. Never only a missing menu item.
 3. Inflect Compliance behaves exactly as before for every organization and workspace without the audit edition, including a workspace with no organization. Every phase's hardening proves it. The one exception is the evidence-request list, which both products share in its Phase 4U form (decision 104).
 4. A new role or enum value lands in two deploys: every reader first, the writer second.
-5. Client data is untrusted input: size-capped, validated, virus-scanned, rendered as text, never logged row by row.
+5. Client data is untrusted input: validated, rendered as text, never logged row by row. An uploaded file is not checked for viruses (decision 188), and it may be of any size (decision 189, `docs/cloud-storage.md`).
 6. An import or analysis that is partial, truncated or empty is recorded as such with a named reason. It is never reported as complete, and zero rows is never a clean result.
 7. Every new screen ships in English and Bulgarian and works on a 360 px phone.
 8. If a step would have to deviate from this document, stop and ask.
@@ -629,7 +665,7 @@ Decisions 97 to 99. The screens first, then the features, then the hardening.
 
 | Sub | What |
 | --- | --- |
-| 5a | The Infleqt Audit domain on the existing deployment: DNS, a certificate and a host entry in the web server, the email sender for that domain, and the virus scanner and upload limits checked for client files. |
+| 5a | The Infleqt Audit domain on the existing deployment: DNS, a certificate and a host entry in the web server, and the email sender for that domain. (Client files are not checked for viruses and have no size limit: decisions 188 and 189.) |
 | 5b | Help pages for auditors and for clients, in both languages. |
 | 5c | Setting up the first firm by hand: a written runbook. |
 | 5H | Hardening: a security review of the edition and the Client role, a Client added to the security scans, a check that the existing backups cover the new data, memory and CPU measured on the shared VM with the exchange in use, and two recorded walkthroughs on the live product (an auditor's and a client's). |
@@ -637,12 +673,48 @@ Decisions 97 to 99. The screens first, then the features, then the hardening.
 **Prompt:**
 > Build Phase 5 of `docs/infleqt-audit-roadmap.md`. Serve Infleqt Audit from the existing deployment on its own domain: add the host to the repo-canonical web server configuration and apply it through the `VM apply` workflow, and set the email sender for that domain. Write the help guides for auditors and clients and the runbook for setting up a firm. Finish with 5H: a security review, the scans with a Client role, the capacity measurement on the shared VM, and both walkthroughs recorded on the tracking issue.
 
+**Where Phase 5 stands** (28 December 2026):
+
+| Sub | Done | Open |
+| --- | --- | --- |
+| 5a | The code, the web server entry and the apply that waits for the DNS record | 1 to 3 below |
+| 5b | The guides, in both languages | Nothing |
+| 5c | The runbook | Nothing |
+| 5H | The security review and its fixes, the Client in the nightly scan, the check of the backups | 4 to 7 below, and the decision after them |
+
+#### Before the first firm
+
+Only the owner can do these. The how is in
+[the runbook](runbooks/infleqt-audit-first-firm.md).
+
+1. **DNS:** the record for `audit.infleqt.io`, then `VM apply` with
+   `caddy-preflight` and `caddy-apply` for its certificate.
+2. **Sign-in addresses:** the audit host's callback address in the Google and in
+   the Microsoft app registration (decision 181).
+3. **Mail sender:** `infleqt.io` verified at the mail relay, then
+   `AUDIT_EDITION_SMTP_FROM` set (decision 182).
+4. **Continuous backup:** `VM apply` with `continuous-backup-on` once more, for the
+   newest scripts, then `Restore drill` with `mode: continuous`. It is on, and
+   until that drill passes nothing shows it can be restored from.
+5. **The files bucket:** [its runbook](runbooks/files-bucket.md). Until then files
+   are on the server's disk, and one that would leave less than 10 GB free is
+   refused.
+6. **The measurement:** `VM capacity` with `mode: history` over a day on which
+   client users upload and auditors review.
+7. **Two walkthroughs on the live product**, an auditor's and a client's, recorded
+   on #6249.
+
+One decision waits too, for both products: whether the API keys, SCIM tokens and
+audit pack links a person made stop working when they leave. They do not today, so a
+firm revokes them by hand
+([the security review](security/infleqt-audit-security-review.md#what-is-open)).
+
 ### Phase 6: client data intake
 
 | Sub | What |
 | --- | --- |
-| 6a | The dataset model: a dated, hashed snapshot per audit of a known kind (stock list, stock movements, sales lines, purchase costs, price list). |
-| 6b | Import from a file linked to a request: CSV and Excel, a column-mapping screen with saved mappings per client, validation with a row-by-row refusal report. |
+| 6a | The dataset model: a dated, hashed snapshot per audit of a known kind (stock list, stock movements, sales lines, purchase costs, price list). Built: the tables, the loader that takes canonical rows, and the routes that list, open, read and delete a dataset. No screen and no file reading yet (`docs/implementation-notes/2026-12-26-audit-datasets.md`). |
+| 6b | Import from a file linked to a request: CSV and Excel, a column-mapping screen with saved mappings per client, validation with a row-by-row refusal report. Built, up to 100,000 rows: the engine, its routes and its three pages (`docs/implementation-notes/2026-12-27-audit-dataset-import.md`). |
 | 6c | Background import for millions of rows, with progress, a hard row limit and a clean refusal above it. |
 | 6d | Summary tables per snapshot, filled by a job, that the later analyses read. |
 | 6H | Hardening: malformed, huge, duplicate and hostile files; an interrupted import leaves no partial snapshot; a re-import gives the same hash; import time, memory and the effect on Inflect Compliance's response times measured at three million rows inside the worker's existing limits on the shared VM. If it does not fit, stop and put the options to the owner. |

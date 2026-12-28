@@ -159,6 +159,11 @@ export function requirementOf(set: ResolvedFieldSet, key: FieldKey): FieldRequir
     return set.builtIn[key as BuiltInField];
 }
 
+/** Does the type take an item that fills nothing: no field of its set is required? */
+export function requiresNoField(set: ResolvedFieldSet): boolean {
+    return ![...Object.values(set.builtIn), ...Object.values(set.customFields)].includes('REQUIRED');
+}
+
 function emptyValue(value: unknown): boolean {
     if (value === undefined || value === null || value === false) return true;
     if (typeof value === 'string') return value.trim() === '';

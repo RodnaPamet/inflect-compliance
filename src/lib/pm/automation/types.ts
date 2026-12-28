@@ -1,5 +1,5 @@
 /**
- * What the automation routes answer (Islestone modules A35d and A36a; Islestone's
+ * What the automation routes answer (Islestone modules A35d, A36a and 6.3d; Islestone's
  * `lib/automation/types.ts`, sub-phase 5.1b, same licensor), and the paths they
  * answer at. Client-safe: the usecases' answers are these types, so a page and
  * the routes cannot drift apart.
@@ -35,6 +35,10 @@ export interface AutomationRuleData {
     actionType: AutomationActionTypeName;
     /** `null` when what is stored no longer parses as its action's settings. */
     actionConfig: unknown;
+    /** Whose rights the agent has that this rule hands work to: whoever saved it last. `null` on every other rule. */
+    asksAsUserId: string | null;
+    /** That agent as the workspace's register knows it now: without a name once it was removed, and whether it is active and not stopped. `null` on every other rule. */
+    agent: { id: string; name: string | null; ready: boolean } | null;
     nextRuleId: string | null;
     elseRuleId: string | null;
     nextRuleDelayMinutes: number;

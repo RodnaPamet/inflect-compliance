@@ -7,7 +7,7 @@
  */
 import { conditionCount, actionWords, fieldKind, filterWords, keyWords, scheduleWords, statusKey, triggerWords, type RuleNames } from '@/components/pm/automations/rule-words';
 import { AUTOMATION_ACTION_TYPES } from '@/lib/pm/automation/action-config';
-import { AUTOMATION_ACTION_KEYS, AUTOMATION_READ_KEYS, conditionKeysFor, INTEGRATIONS_SAVE_KEY } from '@/lib/pm/automation/action-keys';
+import { AUTOMATION_ACTION_KEYS, AUTOMATION_READ_KEYS, conditionKeysFor, DELEGATE_SAVE_KEY, INTEGRATIONS_SAVE_KEY } from '@/lib/pm/automation/action-keys';
 import { AUTOMATION_EVENT_FIELDS } from '@/lib/pm/automation/event-fields';
 import { AUTOMATION_EVENT_NAMES } from '@/lib/pm/automation/events';
 import { FILTER_OPERATORS } from '@/lib/pm/automation/filters';
@@ -20,9 +20,9 @@ import en from '../../../messages/en.json';
 const words = (locale: 'en' | 'bg') => pmIntlMock(() => locale).useTranslations('modules.pm.automations');
 const t = words('en');
 
-const KNOWN: Record<string, string> = { p1: 'Bridge', s1: 'Done', u1: 'Ana', l1: 'Site team', la: 'urgent', lb: 'later', g1: 'Launch', m1: 'Handover', c1: 'Week 3', tm: 'Civil', ty: 'Task', r2: 'Next one', w1: 'Site log' };
+const KNOWN: Record<string, string> = { p1: 'Bridge', s1: 'Done', u1: 'Ana', l1: 'Site team', la: 'urgent', lb: 'later', g1: 'Launch', m1: 'Handover', c1: 'Week 3', tm: 'Civil', ty: 'Task', r2: 'Next one', w1: 'Site log', a1: 'Helper' };
 const nameOf = (id: string): string | undefined => KNOWN[id];
-const NAMES: RuleNames = { project: nameOf, team: nameOf, type: nameOf, state: nameOf, label: nameOf, cycle: nameOf, milestone: nameOf, goal: nameOf, person: nameOf, list: nameOf, rule: nameOf, webhook: nameOf, chatChannel: (id) => (id === 'c1' ? '#site' : undefined) };
+const NAMES: RuleNames = { project: nameOf, team: nameOf, type: nameOf, state: nameOf, label: nameOf, cycle: nameOf, milestone: nameOf, goal: nameOf, person: nameOf, list: nameOf, rule: nameOf, webhook: nameOf, chatChannel: (id) => (id === 'c1' ? '#site' : undefined), agent: nameOf };
 
 describe('the trigger and its filter', () => {
     it('names the event, and an unknown one as it is', () => {
@@ -90,6 +90,8 @@ describe('the action', () => {
         [{ actionType: 'ADD_REVIEW_STEP', actionConfig: { name: 'Safety', mode: 'ALL', dueInWorkingDays: 1, memberIds: ['u1'], recipientListIds: ['l1'] } }, 'Add the review step "Safety" for Ana, Site team, due in 1 working day'],
         [{ actionType: 'WEBHOOK', actionConfig: { webhookId: 'w1' } }, 'Call the webhook Site log'],
         [{ actionType: 'WEBHOOK', actionConfig: { webhookId: 'unread' } }, 'Call a webhook'],
+        [{ actionType: 'HAND_TO_AGENT', actionConfig: { agentId: 'a1', text: 'Check it' } }, 'Hand the item to the agent Helper'],
+        [{ actionType: 'HAND_TO_AGENT', actionConfig: { agentId: 'gone', text: 'Check it' } }, 'Hand the item to an agent that is no longer registered'],
         [{ actionType: 'ASSIGN', actionConfig: { nonsense: true } }, 'An action that cannot be read'],
     ])('%j reads "%s"', (rule, sentence) => {
         expect(actionWords(t, rule, NAMES)).toBe(sentence);
@@ -117,7 +119,7 @@ describe('the copy is whole', () => {
         const kind = fieldKind(f);
         return Array.isArray(kind) ? (kind as readonly string[]) : [];
     });
-    const keys = [...AUTOMATION_READ_KEYS, ...Object.values(AUTOMATION_ACTION_KEYS).flat(), INTEGRATIONS_SAVE_KEY, ...conditionKeysFor({ goalId: ['any'] })].map((k) => keyName(k).replace('.', '_'));
+    const keys = [...AUTOMATION_READ_KEYS, ...Object.values(AUTOMATION_ACTION_KEYS).flat(), INTEGRATIONS_SAVE_KEY, DELEGATE_SAVE_KEY, ...conditionKeysFor({ goalId: ['any'] })].map((k) => keyName(k).replace('.', '_'));
 
     it.each([['en', en.modules.pm.automations] as const, ['bg', bg.modules.pm.automations] as const])('%s has words for every event, field, value, operator, action, field to set and key', (_locale, tree) => {
         expect(missing(tree.events, AUTOMATION_EVENT_NAMES)).toEqual([]);
@@ -128,6 +130,11 @@ describe('the copy is whole', () => {
         expect(missing(tree.setFields, SET_FIELD_NAMES)).toEqual([]);
         expect(missing(tree.keyWords, keys)).toEqual([]);
         expect(values.length).toBeGreaterThan(0);
+    });
+
+    it.each([['en', en.modules.pm.automations.reason] as const, ['bg', bg.modules.pm.automations.reason] as const])('%s says why an item was not handed to an agent', (_locale, reasons) => {
+        const codes = ['DELEGATE_ASKER_GONE', 'DELEGATE_ITEM_NOT_SEEN', 'DELEGATE_AT_WORK', 'DELEGATE_NEEDS_ASSIGNEE', 'DELEGATE_ITEM_CLOSED', 'DELEGATE_NOT_AVAILABLE', 'DELEGATE_NOT_STARTED'];
+        expect(missing(reasons, codes)).toEqual([]);
     });
 
     it('has words for no field an event no longer carries', () => {

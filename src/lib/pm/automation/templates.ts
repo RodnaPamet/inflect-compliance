@@ -1,22 +1,23 @@
 /**
- * The template library (Islestone modules A35e and A38e; Islestone's
+ * The template library (Islestone modules A35e, A38e and 6.3d; Islestone's
  * `lib/automation/templates.ts`, sub-phases 5.1b and 5.4b, same licensor): rules a
  * person starts from. A template fills the builder; the person completes it and
  * saves it as a draft or on, so choosing one creates nothing. Each names only an
  * emitted trigger and recipients by role, so it needs no id a workspace may lack,
- * but for the two that post to a Slack channel, whose draft asks for one; a unit
- * test parses every template's action, in both languages, against the server's
- * schemas (those two's once a channel is chosen).
+ * but for the two that post to a Slack channel and the two that hand the item to
+ * an agent, whose drafts ask for it; a unit test parses every template's action, in
+ * both languages, against the server's schemas (those four's once it is chosen).
  */
 import type { AutomationActionConfig, NotifyRole } from './action-config';
 import type { AutomationEventName } from './events';
 import type { FilterCondition } from './filters';
 import { draftFromRule, type RuleDraft } from './rule-draft';
+import type { ScheduleConfig } from './schedule';
 
-export const AUTOMATION_TEMPLATE_CATEGORIES = ['notices', 'channels', 'assignment', 'reviews', 'checklists'] as const;
+export const AUTOMATION_TEMPLATE_CATEGORIES = ['notices', 'channels', 'assignment', 'agents', 'reviews', 'checklists'] as const;
 export type AutomationTemplateCategory = (typeof AUTOMATION_TEMPLATE_CATEGORIES)[number];
 
-export type AutomationTemplateId = 'commentToAssignee' | 'cancelledToWatchers' | 'urgentToAssignee' | 'newItemsToChannel' | 'doneToChannel' | 'unassignedToCreator' | 'reviewReturnedComment' | 'failedCheckComment';
+export type AutomationTemplateId = 'commentToAssignee' | 'cancelledToWatchers' | 'urgentToAssignee' | 'newItemsToChannel' | 'doneToChannel' | 'unassignedToCreator' | 'dueToAgent' | 'questionToAgent' | 'reviewReturnedComment' | 'failedCheckComment';
 
 export interface AutomationTemplate {
     id: AutomationTemplateId;
@@ -24,10 +25,20 @@ export interface AutomationTemplate {
     triggerEvent: AutomationEventName;
     filter: readonly FilterCondition[];
     conditions: Readonly<Record<string, readonly string[]>> | null;
+    /** When a trigger of the rule's own schedule fires. */
+    schedule?: ScheduleConfig;
     /** The action, its words or comment being the template's own message, already in the reader's language. */
     action: (text: string) => AutomationActionConfig;
     /** It posts to a Slack channel, which the person chooses: until then its action is not one the server takes. */
     asksChannel?: true;
+    /** It hands the item to an agent, which the person chooses the same way (6.3d). */
+    asksAgent?: true;
+    /**
+     * It runs on questions alone (7.8b): on the types whose field set shows the
+     * answer, which are the workspace's own, so whoever draws the library names them,
+     * and offers it to a workspace that has one.
+     */
+    forQuestions?: true;
 }
 
 const tell = (roles: NotifyRole[]) => (words: string): AutomationActionConfig => ({ actionType: 'NOTIFY', config: { words, userIds: [], recipientListIds: [], roles, chatChannelIds: [] } });
@@ -69,6 +80,26 @@ export const AUTOMATION_TEMPLATES: readonly AutomationTemplate[] = [
         conditions: { assigneeId: ['none'] },
         action: () => ({ actionType: 'ASSIGN', config: { assignee: { kind: 'creator' } } }),
     },
+    {
+        id: 'dueToAgent',
+        category: 'agents',
+        triggerEvent: 'WORK_ITEM_DUE',
+        filter: [],
+        conditions: null,
+        schedule: { kind: 'DATE', offsetDays: -2 },
+        action: (text) => ({ actionType: 'HAND_TO_AGENT', config: { agentId: '', text } }),
+        asksAgent: true,
+    },
+    {
+        id: 'questionToAgent',
+        category: 'agents',
+        triggerEvent: 'WORK_ITEM_CREATED',
+        filter: [],
+        conditions: null,
+        action: (text) => ({ actionType: 'HAND_TO_AGENT', config: { agentId: '', text } }),
+        asksAgent: true,
+        forQuestions: true,
+    },
     { id: 'reviewReturnedComment', category: 'reviews', triggerEvent: 'REVIEW_ROUND_RETURNED', filter: [], conditions: null, action: say },
     {
         id: 'failedCheckComment',
@@ -80,8 +111,8 @@ export const AUTOMATION_TEMPLATES: readonly AutomationTemplate[] = [
     },
 ];
 
-/** The builder's draft a template starts: a draft, the workspace's, with the template's words. */
-export function draftFromTemplate(template: AutomationTemplate, texts: { name: string; description: string; text: string }): RuleDraft {
+/** The builder's draft a template starts: a draft, the workspace's, with the template's words, on `questionTypeIds` where it is for questions. */
+export function draftFromTemplate(template: AutomationTemplate, texts: { name: string; description: string; text: string }, questionTypeIds: readonly string[] = []): RuleDraft {
     const { actionType, config } = template.action(texts.text);
     const at = new Date(0).toISOString();
     const draft = draftFromRule({
@@ -93,11 +124,13 @@ export function draftFromTemplate(template: AutomationTemplate, texts: { name: s
         held: null,
         triggerEvent: template.triggerEvent,
         triggerFilter: template.filter.length > 0 ? { logic: 'AND', conditions: template.filter } : null,
-        conditions: template.conditions,
-        scheduleConfig: null,
+        conditions: template.forQuestions ? { typeId: questionTypeIds } : template.conditions,
+        scheduleConfig: template.schedule ?? null,
         nextFireAt: null,
         actionType,
         actionConfig: config,
+        asksAsUserId: null,
+        agent: null,
         nextRuleId: null,
         elseRuleId: null,
         nextRuleDelayMinutes: 0,
@@ -111,6 +144,7 @@ export function draftFromTemplate(template: AutomationTemplate, texts: { name: s
         createdAt: at,
         updatedAt: at,
     });
-    // Not an action the form reads back before a channel is chosen, so its words are placed here.
+    // Not an action the form reads back before the agent or the channel is chosen, so its words are placed here.
+    if (template.asksAgent) return { ...draft, handToAgent: { agentId: '', text: texts.text } };
     return template.asksChannel ? { ...draft, notify: { ...draft.notify, words: texts.text }, channelWanted: true } : draft;
 }

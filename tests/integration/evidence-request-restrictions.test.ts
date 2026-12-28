@@ -98,12 +98,9 @@ async function member(key: string, tenantId: string, role: Role, clientLevel?: C
 
 const file = (name: string, text: string) => new File([text], name, { type: 'text/plain' });
 
-/** A client's upload, its virus check passed, so only the restriction stands between it and a download. */
+/** A client's upload: only the restriction stands between it and a download. */
 async function upload(who: string, requestId: string, name: string) {
-    const item = await uploadClientRequestFile(ctx[who], requestId, file(name, who), {});
-    const row = await prisma.auditEvidenceRequestClientItem.findFirstOrThrow({ where: { id: item.id }, select: { fileRecordId: true } });
-    await prisma.fileRecord.update({ where: { id: row.fileRecordId! }, data: { scanStatus: 'CLEAN', scannedAt: new Date() } });
-    return item;
+    return uploadClientRequestFile(ctx[who], requestId, file(name, who), {});
 }
 
 /** An open request asked of `asked`, `colleague` and `askedManager`, with each client's upload on it. */

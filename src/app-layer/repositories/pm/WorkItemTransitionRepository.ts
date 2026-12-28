@@ -17,11 +17,23 @@
  * `WorkItemTransition_creations` is, each with `"importId" IS NULL`: an insert
  * row an import wrote (A39a) is the item's arrival, never a creation, a
  * completion or an entry into Started, in every read here.
+ *
+ * A row written because an item's dates alone changed (7.0, `datesOnly`) is no
+ * part of any figure: every read here leaves it out (`NOT x."datesOnly"`), so
+ * it sees exactly the rows it saw before the dates were kept. It repeats the
+ * item's picture, but where it stands among the rows counts: as the first row
+ * of an item from before the record, or the first after an import's arrival,
+ * it would be an entry into Started, a first day of history, an item in the
+ * flow. A completion and a creation need no such predicate: their own (another
+ * category before, or none) no such row meets. The one read that takes them is
+ * `dueDateMoves` (7.4a): it asks what the dates did. The rule is held for every
+ * read by `tests/unit/pm/transition-reads-leave-date-rows-out.test.ts`.
  */
 import { Prisma, type WorkflowStateCategory } from '@prisma/client';
 
 import type { FlowBucket, FlowDelta } from '@/app-layer/domain/pm/analytics/flow';
 import type { WaitSegment } from '@/app-layer/domain/pm/analytics/waiting';
+import type { Place, PlaceChange } from '@/app-layer/domain/pm/status/changes';
 import type { EpochDay } from '@/app-layer/domain/pm/schedule/calendar';
 import type { ProjectVisibility } from '@/app-layer/policies/pm/project-visibility';
 import type { PrismaTx } from '@/lib/db-context';
@@ -132,11 +144,11 @@ function completionsCte(ctx: Ctx, s: RecordScope, from: Date, to: Date, asOf: Da
                 WHERE l."tenantId" = ${t} AND l."workItemId" = c."workItemId"
                   AND l."at" >= c."at" AND l."at" <= ${ts(asOf)}
                   AND (l."at" > c."at" OR l."id" > c."id")
-                  AND l."stateCategory" <> 'DONE'
+                  AND l."stateCategory" <> 'DONE' AND NOT l."datesOnly"
                 LIMIT 1) IS NULL
            AND NOT COALESCE((
                SELECT z."deleted" FROM "pm"."WorkItemTransition" z
-                WHERE z."tenantId" = ${t} AND z."workItemId" = c."workItemId" AND z."at" <= ${ts(asOf)}
+                WHERE z."tenantId" = ${t} AND z."workItemId" = c."workItemId" AND z."at" <= ${ts(asOf)} AND NOT z."datesOnly"
                 ORDER BY z."at" DESC, z."id" DESC LIMIT 1), true)`;
 }
 
@@ -147,6 +159,16 @@ export interface CompletionDurationRow {
     startedAt: Date | null;
     /** The first recorded row; null when it is an import's arrival (A39a). */
     createdAt: Date | null;
+}
+
+/** One change of an item's due date as the record holds it (7.4a). */
+export interface DueDateMoveRow {
+    workItemId: string;
+    at: Date;
+    /** The date before the change; null: none. */
+    from: Date | null;
+    /** The date the item had at the end of the window. */
+    after: Date | null;
 }
 
 export interface AgeRow {
@@ -181,7 +203,12 @@ export interface HistoryProjects {
 export class WorkItemTransitionRepository {
     // ── The cycle burn-up (A6b) ───────────────────────────────────────
 
-    /** The items ever recorded in a cycle, by id, one past the cap. */
+    /**
+     * The items ever recorded in a cycle, by id, one past the cap. The one read
+     * that does not name `datesOnly`: an item is in a cycle by a row that put it
+     * there, so a date row adds no id, and asking for the column would take the
+     * read off the index alone.
+     */
     static async itemIdsEverInCycle(db: PrismaTx, ctx: Ctx, cycleId: string): Promise<string[]> {
         const rows = await db.workItemTransition.findMany({
             where: { tenantId: ctx.tenantId, cycleId },
@@ -197,7 +224,7 @@ export class WorkItemTransitionRepository {
     static async transitionsOf(db: PrismaTx, ctx: Ctx, workItemIds: readonly string[], until: Date): Promise<TransitionRow[]> {
         if (workItemIds.length === 0) return [];
         return db.workItemTransition.findMany({
-            where: { tenantId: ctx.tenantId, workItemId: { in: [...workItemIds] }, at: { lte: until } },
+            where: { tenantId: ctx.tenantId, workItemId: { in: [...workItemIds] }, at: { lte: until }, datesOnly: false },
             orderBy: [{ at: 'asc' }, { id: 'asc' }],
             take: BURN_UP_TRANSITION_CAP,
             select: { id: true, workItemId: true, projectId: true, cycleId: true, stateCategory: true, deleted: true, at: true, estimatePoints: true, estimateMinutes: true },
@@ -231,9 +258,9 @@ export class WorkItemTransitionRepository {
             WITH done AS (${completionsCte(ctx, s, window.from, window.to, window.asOf)})
             SELECT d."workItemId", d."teamId", d."at" AS "completedAt",
                    (SELECT min(st."at") FROM "pm"."WorkItemTransition" st
-                     WHERE st."tenantId" = ${t} AND st."workItemId" = d."workItemId" AND st."stateCategory" = 'STARTED' AND st."importId" IS NULL AND st."at" <= d."at") AS "startedAt",
+                     WHERE st."tenantId" = ${t} AND st."workItemId" = d."workItemId" AND st."stateCategory" = 'STARTED' AND st."importId" IS NULL AND NOT st."datesOnly" AND st."at" <= d."at") AS "startedAt",
                    (SELECT CASE WHEN f."importId" IS NULL THEN f."at" END FROM "pm"."WorkItemTransition" f
-                     WHERE f."tenantId" = ${t} AND f."workItemId" = d."workItemId"
+                     WHERE f."tenantId" = ${t} AND f."workItemId" = d."workItemId" AND NOT f."datesOnly"
                      ORDER BY f."at", f."id" LIMIT 1) AS "createdAt"
               FROM done d
              ORDER BY d."at" DESC, d."id" DESC
@@ -257,7 +284,7 @@ export class WorkItemTransitionRepository {
                        ${itemSql('c', s)}
                        AND NOT COALESCE((
                            SELECT z."deleted" FROM "pm"."WorkItemTransition" z
-                            WHERE z."tenantId" = ${t} AND z."workItemId" = c."workItemId" AND z."at" <= ${ts(window.asOf)}
+                            WHERE z."tenantId" = ${t} AND z."workItemId" = c."workItemId" AND z."at" <= ${ts(window.asOf)} AND NOT z."datesOnly"
                             ORDER BY z."at" DESC, z."id" DESC LIMIT 1), true))::int AS "created"`);
         return { done: Number(row?.done ?? 0), created: Number(row?.created ?? 0) };
     }
@@ -270,7 +297,7 @@ export class WorkItemTransitionRepository {
         const rows = await db.$queryRaw<Array<{ workItemId: string }>>(Prisma.sql`
             SELECT DISTINCT t."workItemId"
               FROM "pm"."WorkItemTransition" t
-             WHERE t."tenantId" = ${ctx.tenantId} AND t."at" <= ${ts(until)}
+             WHERE t."tenantId" = ${ctx.tenantId} AND t."at" <= ${ts(until)} AND NOT t."datesOnly"
                AND ${scopeSql(ctx, 't', s)}
                ${itemSql('t', s)}
              LIMIT ${take}`);
@@ -322,7 +349,7 @@ export class WorkItemTransitionRepository {
                        ${weight} AS "w"
                   FROM "pm"."WorkItemTransition" t
                  WHERE t."tenantId" = ${t} AND t."workItemId" = ANY(ARRAY(SELECT u."id" FROM unnest(${[...itemIds]}::text[]) AS u("id")))
-                   AND t."at" <= ${ts(window.asOf)} AND t."at" < ${ts(window.end)}
+                   AND t."at" <= ${ts(window.asOf)} AND t."at" < ${ts(window.end)} AND NOT t."datesOnly"
                 WINDOW w AS (PARTITION BY t."workItemId" ORDER BY t."at", t."id" ROWS UNBOUNDED PRECEDING)
             ), b AS (
                 SELECT r."workItemId", r."id", r."at", r."bucket", CASE WHEN r."bucket" = 'OUT' THEN NULL ELSE r."w" END AS "w"
@@ -399,7 +426,7 @@ export class WorkItemTransitionRepository {
             WITH items AS (
                 SELECT DISTINCT t."workItemId"
                   FROM "pm"."WorkItemTransition" t
-                 WHERE t."tenantId" = ${t} AND t."at" <= ${R}
+                 WHERE t."tenantId" = ${t} AND t."at" <= ${R} AND NOT t."datesOnly"
                    AND ${scopeSql(ctx, 't', s)}
                    ${itemSql('t', s)}
                  LIMIT ${window.itemLimit + 1}
@@ -411,7 +438,7 @@ export class WorkItemTransitionRepository {
                        row_number() OVER w AS "ord",
                        LEAD(t."at") OVER w AS "nextAt"
                   FROM "pm"."WorkItemTransition" t
-                 WHERE t."tenantId" = ${t} AND t."at" <= ${R}
+                 WHERE t."tenantId" = ${t} AND t."at" <= ${R} AND NOT t."datesOnly"
                    AND t."workItemId" = ANY(ARRAY(SELECT i."workItemId" FROM items i))
                    AND (SELECT c."n" FROM counted c) <= ${window.itemLimit}
                 WINDOW w AS (PARTITION BY t."workItemId" ORDER BY t."at", t."id")
@@ -486,7 +513,7 @@ export class WorkItemTransitionRepository {
               FROM (
                 SELECT w."id", w."teamId", w."number", w."title", p."keyPrefix",
                        (SELECT min(st."at") FROM "pm"."WorkItemTransition" st
-                         WHERE st."tenantId" = ${t} AND st."workItemId" = w."id" AND st."stateCategory" = 'STARTED' AND st."importId" IS NULL) AS "startedAt"
+                         WHERE st."tenantId" = ${t} AND st."workItemId" = w."id" AND st."stateCategory" = 'STARTED' AND st."importId" IS NULL AND NOT st."datesOnly") AS "startedAt"
                   FROM "pm"."WorkItem" w
                   JOIN "pm"."Project" p ON p."id" = w."projectId" AND p."tenantId" = ${t} AND p."deletedAt" IS NULL
                        AND (${s.includeArchived}::boolean OR p."archivedAt" IS NULL)
@@ -520,7 +547,7 @@ export class WorkItemTransitionRepository {
               FROM "pm"."Project" p
               CROSS JOIN LATERAL (
                   SELECT f."at" FROM "pm"."WorkItemTransition" f
-                   WHERE f."tenantId" = ${t} AND f."projectId" = p."id"
+                   WHERE f."tenantId" = ${t} AND f."projectId" = p."id" AND NOT f."datesOnly"
                    ORDER BY f."at" LIMIT 1) m
              WHERE p."tenantId" = ${t} AND p."deletedAt" IS NULL
                AND (${all}::boolean OR p."id" = ANY(${granted}::text[]))
@@ -560,9 +587,128 @@ export class WorkItemTransitionRepository {
               CROSS JOIN LATERAL (
                     SELECT x.*
                       FROM "pm"."WorkItemTransition" x
-                     WHERE x."tenantId" = ${t} AND x."workItemId" = c."workItemId" AND x."at" >= c."firstAt" AND x."at" <= ${ts(window.asOf)}
+                     WHERE x."tenantId" = ${t} AND x."workItemId" = c."workItemId" AND x."at" >= c."firstAt" AND x."at" <= ${ts(window.asOf)} AND NOT x."datesOnly"
                     OFFSET 0) r
              ORDER BY r."workItemId", r."at", r."id"`);
         return rows.map((r) => ({ ...r, seq: Number(r.seq) }));
+    }
+
+    // ── A project's status (7.4a) ─────────────────────────────────────
+
+    /**
+     * Each step in the window by which an item came into the project's work or
+     * left it, or was made there, in the record's order: `scopeChangesOf`
+     * (`domain/pm/status/changes.ts`) judges them. The items are those ever
+     * recorded in the project; one with no row in the window is not read
+     * further. At most `take`.
+     *
+     * An item's first row says that it is its first, unless the item is older
+     * than the record: then it was where that row finds it, and cancelled when
+     * its state before was.
+     */
+    static async projectPlaceChanges(db: PrismaTx, ctx: Ctx, projectId: string, window: { from: Date; to: Date; asOf: Date }, take: number): Promise<PlaceChange[]> {
+        const t = ctx.tenantId;
+        const from = ts(window.from);
+        const upTo = (a: string) => Prisma.sql`${Prisma.raw(`${a}."at"`)} < ${ts(window.to)} AND ${Prisma.raw(`${a}."at"`)} <= ${ts(window.asOf)}`;
+        const picture = (a: string) => {
+            const col = (name: string) => Prisma.raw(`${a}."${name}"`);
+            return Prisma.sql`${col('id')}, ${col('at')},
+                       CASE WHEN ${col('deleted')} THEN 'DELETED' WHEN ${col('projectId')} <> ${projectId} THEN 'ELSEWHERE'
+                            WHEN ${col('stateCategory')} = 'CANCELLED' THEN 'CANCELLED' ELSE 'IN' END AS "place",
+                       CASE WHEN ${col('fromStateCategory')} IS NOT NULL THEN NULL WHEN ${col('importId')} IS NULL THEN 'CREATED' ELSE 'IMPORTED' END AS "first",
+                       CASE WHEN ${col('projectId')} <> ${projectId} THEN 'ELSEWHERE' WHEN ${col('fromStateCategory')} = 'CANCELLED' THEN 'CANCELLED' ELSE 'IN' END AS "older"`;
+        };
+        return db.$queryRaw<Array<{ workItemId: string; at: Date; from: Place | null; to: Place; first: 'CREATED' | 'IMPORTED' | null }>>(Prisma.sql`
+            WITH ever AS (
+                SELECT DISTINCT e."workItemId"
+                  FROM "pm"."WorkItemTransition" e
+                 WHERE e."tenantId" = ${t} AND e."projectId" = ${projectId} AND ${upTo('e')} AND NOT e."datesOnly"
+            ), active AS (
+                SELECT ever."workItemId" FROM ever
+                 WHERE (SELECT 1 FROM "pm"."WorkItemTransition" m
+                         WHERE m."tenantId" = ${t} AND m."workItemId" = ever."workItemId" AND m."at" >= ${from} AND ${upTo('m')} AND NOT m."datesOnly"
+                         LIMIT 1) IS NOT NULL
+            ), r AS (
+                SELECT a."workItemId", x.*
+                  FROM active a
+                  CROSS JOIN LATERAL (
+                       (SELECT ${picture('b')} FROM "pm"."WorkItemTransition" b
+                         WHERE b."tenantId" = ${t} AND b."workItemId" = a."workItemId" AND b."at" < ${from} AND NOT b."datesOnly"
+                         ORDER BY b."at" DESC, b."id" DESC LIMIT 1)
+                       UNION ALL
+                       (SELECT ${picture('d')} FROM "pm"."WorkItemTransition" d
+                         WHERE d."tenantId" = ${t} AND d."workItemId" = a."workItemId" AND d."at" >= ${from} AND ${upTo('d')} AND NOT d."datesOnly")) x
+            ), steps AS (
+                SELECT r."workItemId", r."id", r."at", r."place", r."first",
+                       COALESCE(LAG(r."place") OVER w, CASE WHEN r."first" IS NULL THEN r."older" END) AS "was"
+                  FROM r
+                WINDOW w AS (PARTITION BY r."workItemId" ORDER BY r."at", r."id")
+            )
+            SELECT s."workItemId", s."at", s."was" AS "from", s."place" AS "to", s."first"
+              FROM steps s
+             WHERE s."at" >= ${from} AND s."place" IS DISTINCT FROM s."was"
+             ORDER BY s."at", s."id"
+             LIMIT ${take}`);
+    }
+
+    /**
+     * THE read of the rows a change of dates alone wrote (`datesOnly`, 7.0),
+     * beside those where a date moved with something else: each change of a due
+     * date in the window, recorded in the project, of an item in the project's
+     * work at the window's end, in the record's order, at most `take`.
+     * `dueDateOutcome` (`domain/pm/status/slips.ts`) counts each item once. The
+     * date an item came with is not a change of it, and a row from before the
+     * dates were kept shows none (both sides are NULL). The line that says so is
+     * the partial index `WorkItemTransition_due_date_moves`'s own, word for word:
+     * written another way, Postgres reads every row of the period instead (f6).
+     */
+    static async dueDateMoves(db: PrismaTx, ctx: Ctx, projectId: string, window: { from: Date; to: Date; asOf: Date }, take: number): Promise<DueDateMoveRow[]> {
+        const t = ctx.tenantId;
+        return db.$queryRaw<DueDateMoveRow[]>(Prisma.sql`
+            SELECT m."workItemId", m."at", m."fromDueDate" AS "from", z."dueDate" AS "after"
+              FROM "pm"."WorkItemTransition" m
+              CROSS JOIN LATERAL (
+                   SELECT l."dueDate", l."deleted", l."projectId", l."stateCategory" FROM "pm"."WorkItemTransition" l
+                    WHERE l."tenantId" = ${t} AND l."workItemId" = m."workItemId" AND l."at" < ${ts(window.to)} AND l."at" <= ${ts(window.asOf)}
+                    ORDER BY l."at" DESC, l."id" DESC LIMIT 1) z
+             WHERE m."tenantId" = ${t} AND m."projectId" = ${projectId}
+               AND m."at" >= ${ts(window.from)} AND m."at" < ${ts(window.to)} AND m."at" <= ${ts(window.asOf)}
+               AND m."fromStateCategory" IS NOT NULL AND m."dueDate" IS DISTINCT FROM m."fromDueDate"
+               AND NOT z."deleted" AND z."projectId" = ${projectId} AND z."stateCategory" <> 'CANCELLED'
+             ORDER BY m."at", m."id"
+             LIMIT ${take}`);
+    }
+
+    /**
+     * Since when due dates are recorded, as the rows themselves show it (7.0:
+     * every row says whether its dates were written down, and once one was, all
+     * later ones are). `always`: the project's first row is the making of an
+     * item with its dates written down, so nothing of it is missing. Else
+     * `before`: some row of a project the reader sees was already before the
+     * window; `since`: the first such row in the window. One or two index probes
+     * a project. The rows of dates alone are left to `dueDateMoves`: what it
+     * finds before `since` moves that day back.
+     */
+    static async dueDatesRecorded(db: PrismaTx, ctx: Ctx, v: ProjectVisibility, projectId: string, window: { from: Date; asOf: Date }): Promise<{ always: boolean; before: boolean; since: Date | null }> {
+        const t = ctx.tenantId;
+        const all = v.kind === 'ALL';
+        const granted = v.kind === 'GRANTED' ? [...v.projectIds] : [];
+        const [row] = await db.$queryRaw<Array<{ always: boolean | null; before: boolean | null; since: Date | null }>>(Prisma.sql`
+            SELECT (SELECT o."datesRecorded" AND o."fromStateCategory" IS NULL FROM "pm"."WorkItemTransition" o
+                     WHERE o."tenantId" = ${t} AND o."projectId" = ${projectId} AND NOT o."datesOnly"
+                     ORDER BY o."at" LIMIT 1) AS "always",
+                   bool_or(b."datesRecorded") AS "before", min(k."at") AS "since"
+              FROM "pm"."Project" p
+              LEFT JOIN LATERAL (
+                   SELECT q."datesRecorded" FROM "pm"."WorkItemTransition" q
+                    WHERE q."tenantId" = ${t} AND q."projectId" = p."id" AND q."at" < ${ts(window.from)} AND NOT q."datesOnly"
+                    ORDER BY q."at" DESC LIMIT 1) b ON true
+              LEFT JOIN LATERAL (
+                   SELECT f."at" FROM "pm"."WorkItemTransition" f
+                    WHERE f."tenantId" = ${t} AND f."projectId" = p."id" AND f."at" >= ${ts(window.from)} AND f."at" <= ${ts(window.asOf)} AND f."datesRecorded" AND NOT f."datesOnly"
+                    ORDER BY f."at" LIMIT 1) k ON true
+             WHERE p."tenantId" = ${t} AND p."deletedAt" IS NULL AND (${all}::boolean OR p."id" = ANY(${granted}::text[]))`);
+        // A project with no row at all has nothing that could be missing.
+        return { always: row?.always ?? true, before: row?.before === true, since: row?.since ?? null };
     }
 }

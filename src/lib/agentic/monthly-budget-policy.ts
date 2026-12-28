@@ -168,7 +168,7 @@ export async function assertWithinMonthlyBudget(
             budgetTokens: verdict.budgetTokens,
             runTokenCap: verdict.runTokenCap,
         });
-        throw forbidden(monthlyBudgetRefusalMessage(verdict));
+        throw forbidden(monthlyBudgetRefusalMessage(verdict), { reason: 'MONTHLY_TOKEN_BUDGET_EXCEEDED' });
     }
     return verdict;
 }

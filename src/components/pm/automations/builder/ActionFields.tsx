@@ -1,7 +1,7 @@
 'use client';
 
 /**
- * The builder's "Then" (Islestone modules A35e, A36b and A38e; Islestone's
+ * The builder's "Then" (Islestone modules A35e, A36b, A38e and 6.3d; Islestone's
  * `builder/ActionFields.tsx`, sub-phases 5.1b, 5.1d and 5.4b, same licensor): one
  * action and its form. An action that needs a key the saver lacks is still shown, so they see
  * what it would need; the builder names the key and does not save, and the
@@ -15,6 +15,7 @@ import { useChatChannels } from '@/components/pm/chat/use-chat';
 import { useAllUsableRecipientLists } from '@/components/pm/recipient-lists/use-recipient-lists';
 import { useWebhooks } from '@/components/pm/webhooks/use-webhooks';
 import { useProjectCustomFields } from '@/components/pm/work-items/data/use-custom-fields';
+import { useDelegateOptions } from '@/components/pm/work-items/data/use-delegate';
 import { useItemTemplates } from '@/components/pm/work-items/data/use-item-templates';
 import { CustomFieldInput } from '@/components/pm/work-items/fields/CustomFieldInput';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -24,6 +25,7 @@ import { FormField } from '@/components/ui/form-field';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import {
+    AGENT_TEXT_MAX,
     AUTOMATION_ACTION_TYPES,
     COMMENT_BODY_MAX,
     CREATED_TITLE_MAX,
@@ -35,6 +37,7 @@ import {
     type NotifyRole,
 } from '@/lib/pm/automation/action-config';
 import { SET_FIELD_NAMES, TEXT_PLACEHOLDERS, type DateDraft, type Priority, type RuleDraft, type SetFieldName } from '@/lib/pm/automation/rule-draft';
+import type { AutomationRuleData } from '@/lib/pm/automation/types';
 import type { CustomFieldValueData } from '@/lib/pm/work-items/custom-fields';
 import { Heading } from '@inflect/ui/components/ui/typography';
 
@@ -46,7 +49,19 @@ interface Props {
     opts: BuilderOptions;
 }
 
-export function ActionFields({ itemTrigger, webhooks, chatChannels, ...props }: Props & { itemTrigger: boolean; /** The viewer manages webhooks, so may read them and point a rule at one. */ webhooks: boolean; /** The same for Slack channels, where the deployment opened Slack. */ chatChannels: boolean }) {
+interface ActionFieldsProps extends Props {
+    itemTrigger: boolean;
+    /** The viewer manages webhooks, so may read them and point a rule at one. */
+    webhooks: boolean;
+    /** The same for Slack channels, where the deployment opened Slack. */
+    chatChannels: boolean;
+    /** The viewer may hand work to agents, so may read which can take it. */
+    agents: boolean;
+    /** The agent the saved rule names, which may be none of those any more. */
+    savedAgent: AutomationRuleData['agent'];
+}
+
+export function ActionFields({ itemTrigger, webhooks, chatChannels, agents, savedAgent, ...props }: ActionFieldsProps) {
     const t = useTranslations('modules.pm.automations');
     const { draft, setDraft } = props;
     const actions = useMemo<Option[]>(() => AUTOMATION_ACTION_TYPES.map((a) => ({ value: a, label: t(`actions.${a}`) })), [t]);
@@ -65,6 +80,7 @@ export function ActionFields({ itemTrigger, webhooks, chatChannels, ...props }: 
             {draft.actionType === 'ADD_COMMENT' && <CommentForm {...props} />}
             {draft.actionType === 'ADD_REVIEW_STEP' && <ReviewStepForm {...props} />}
             {draft.actionType === 'WEBHOOK' && (webhooks ? <WebhookForm {...props} /> : <p className="text-sm text-content-muted">{t('builder.webhookNeedsKey')}</p>)}
+            {draft.actionType === 'HAND_TO_AGENT' && (agents ? <HandToAgentForm {...props} saved={savedAgent} /> : <p className="text-sm text-content-muted">{t('builder.agentNeedsKey')}</p>)}
         </section>
     );
 }
@@ -336,5 +352,35 @@ function WebhookForm({ draft, setDraft }: Props) {
         <FormField label={t('builder.webhook')} required description={t('builder.webhookHint')}>
             <Choose id="pm-automation-webhook" value={draft.webhook.webhookId} options={options} placeholder={t('builder.pickWebhook')} onChange={(v) => setDraft({ ...draft, webhook: { webhookId: v } })} />
         </FormField>
+    );
+}
+
+/**
+ * The agent the item is handed to and what it is asked (6.3d). The words are sent
+ * as they stand: an item's title is what other people wrote, and filled in here it
+ * would reach the agent as part of its task. The agents are those that can take
+ * work now, and the one the saved rule names, which says so when it no longer can.
+ */
+function HandToAgentForm({ draft, setDraft, saved }: Props & { saved: AutomationRuleData['agent'] }) {
+    const t = useTranslations('modules.pm.automations');
+    const ready = useDelegateOptions(true);
+    const options = useMemo<Option[]>(() => {
+        const able = ready.map((a) => ({ value: a.id, label: a.name }));
+        if (!saved || ready.some((a) => a.id === saved.id)) return able;
+        return [{ value: saved.id, label: saved.name === null ? t('builder.agentGone') : saved.ready ? saved.name : t('builder.agentStopped', { name: saved.name }) }, ...able];
+    }, [ready, saved, t]);
+    const h = draft.handToAgent;
+    const set = (next: Partial<RuleDraft['handToAgent']>) => setDraft({ ...draft, handToAgent: { ...h, ...next } });
+    return (
+        <div className="space-y-default">
+            <FormField label={t('builder.agent')} required description={t('builder.agentHint')}>
+                <Choose id="pm-automation-agent" value={h.agentId} options={options} placeholder={t('builder.pickAgent')} onChange={(v) => set({ agentId: v })} />
+            </FormField>
+            <FormField label={t('builder.agentText')} required description={t('builder.agentTextHint', { max: AGENT_TEXT_MAX })}>
+                <Textarea id="pm-automation-agent-text" value={h.text} maxLength={AGENT_TEXT_MAX} rows={4} onChange={(e) => set({ text: e.target.value })} />
+            </FormField>
+            <p className="text-sm">{t('builder.agentRights')}</p>
+            <p className="text-sm text-content-muted">{t('builder.agentSkips')}</p>
+        </div>
     );
 }

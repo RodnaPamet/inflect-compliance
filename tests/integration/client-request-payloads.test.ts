@@ -46,6 +46,7 @@ import {
 import {
     addClientRequestColleagues,
     addClientRequestLink,
+    CLIENT_UPLOADS,
     describeClientRequestItem,
     downloadClientRequestFile,
     downloadClientRequestTemplate,
@@ -70,6 +71,13 @@ import { addRequestNote, listRequestNotes } from '@/app-layer/usecases/evidence-
 import { linkRelatedRequest, listRelatedRequests } from '@/app-layer/usecases/evidence-request-relations';
 import { addRequestTemplate } from '@/app-layer/usecases/evidence-request-templates';
 import { addFirmRequestFieldValue, nameFirmRequestField } from '@/app-layer/usecases/firm-request-fields';
+import {
+    addressUploadParts,
+    cancelStoredUpload,
+    getStoredUpload,
+    listStoredUploads,
+    startStoredUpload,
+} from '@/app-layer/usecases/stored-uploads';
 import { listAssignableUsers } from '@/app-layer/usecases/tenant-admin';
 import { processClientRequestDigest } from '@/app-layer/jobs/client-request-digest';
 import { processEvidenceRequestReleases } from '@/app-layer/jobs/evidence-request-release';
@@ -170,6 +178,8 @@ const ITEM_KEYS = [
     'canRemove',
     'createdAt',
     'description',
+    // That the firm no longer keeps the file, never when it was deleted.
+    'fileDeleted',
     'fileName',
     'id',
     'kind',
@@ -192,7 +202,6 @@ const PAGE_KEYS = [
     'returnReason',
     'submittedAt',
     'uploadLimits.acceptedTypes[]',
-    'uploadLimits.maxBytes',
 ].sort();
 const COMMENT_KEYS = [
     'author.id',
@@ -317,10 +326,6 @@ async function member(key: string, tenantId: string, role: Role, clientLevel?: C
     });
 }
 
-/** The client's files as their virus check leaves them. */
-const passVirusCheck = () =>
-    prisma.fileRecord.updateMany({ where: { tenantId: { in: [A, B] } }, data: { scanStatus: 'CLEAN', scannedAt: new Date() } });
-
 beforeAll(async () => {
     process.env.STORAGE_PROVIDER = 'local';
     process.env.UPLOAD_DIR = process.env.UPLOAD_DIR || '/tmp/inflect-test-uploads';
@@ -424,7 +429,6 @@ beforeAll(async () => {
     });
     await openEvidenceRequests(ctx.lead, { requestIds: [ids.full], notifyByEmail: false });
     await addComment(ctx.lead, { targetType: 'EVIDENCE_REQUEST', targetId: ids.full, body: 'One file per account, please.' });
-    await passVirusCheck();
 
     // ── What the company does with it, each answer kept. ──
     const acts = async (who: 'mona' | 'cora') => {
@@ -441,7 +445,6 @@ beforeAll(async () => {
         item[who] = file.id;
         answers.describe = await describeClientRequestItem(me, ids.full, file.id, { description: 'The March statement' });
         answers.comment = await addClientRequestComment(me, ids.full, { body: `A question from ${who}` });
-        await passVirusCheck();
     };
     await acts('mona');
     await acts('cora');
@@ -733,6 +736,40 @@ describe('files and descriptions', () => {
     });
 });
 
+// ─── A file sent in pieces ─────────────────────────────────────────
+
+describe('a large file on its way, key by key', () => {
+    const UPLOAD_KEYS = [
+        'expiresAt', 'failure', 'fileModifiedAt', 'fileName', 'id', 'mimeType', 'partCount', 'partSizeBytes', 'purpose', 'result',
+        'sizeBytes', 'status', 'targetId',
+    ];
+
+    it('the client is sent the file’s own figures, and nothing of where it is kept', async () => {
+        const begun = await startStoredUpload(ctx.cora, CLIENT_UPLOADS, {
+            purpose: 'CLIENT_REQUEST_FILE', targetId: ids.today, fileName: 'ledger.csv', mimeType: 'text/csv', sizeBytes: 30 * 1024 * 1024, details: {},
+        });
+        const stored = await prisma.storedUpload.findUniqueOrThrow({ where: { id: begun.id } });
+        const parts = await addressUploadParts(ctx.cora, CLIENT_UPLOADS, begun.id, [1]);
+        const answers = {
+            begun,
+            looked: await getStoredUpload(ctx.cora, CLIENT_UPLOADS, begun.id),
+            listed: await listStoredUploads(ctx.cora, CLIENT_UPLOADS),
+            parts,
+        };
+        expect(keysOf(answers.begun)).toEqual(UPLOAD_KEYS);
+        expect(keysOf(answers.looked)).toEqual([...UPLOAD_KEYS, 'sentParts[]'].sort());
+        expect(keysOf(answers.listed)).toEqual(under('[]', UPLOAD_KEYS));
+        expect(keysOf(parts)).toEqual(under('[]', ['method', 'partNumber', 'sizeBytes', 'url']));
+        // The address is one of the Client namespace's own.
+        expect(parts[0].url).toBe(`/api/t/${ctx.cora.tenantSlug}/client/uploads/${begun.id}/parts/1`);
+        expect(stored.pathKey).toBeTruthy();
+        for (const secret of [stored.pathKey, stored.storeUploadRef!, people.cora]) expect(JSON.stringify(answers)).not.toContain(secret);
+        // A colleague, a manager included, is sent nothing of it.
+        expect(await listStoredUploads(ctx.mona, CLIENT_UPLOADS)).toEqual([]);
+        await cancelStoredUpload(ctx.cora, CLIENT_UPLOADS, begun.id);
+    });
+});
+
 // ─── SCOPE: a request kept to the people asked ─────────────────────
 
 describe('a request kept to the people asked, for a manager who was not', () => {
@@ -840,7 +877,6 @@ describe('every act on a request kept to the people asked', () => {
             await addClientRequestLink(ctx.cora, ids.locked, { url: 'https://files.example.com/letters', title: 'Letters', description: 'Two' })
         ).id;
         item.lockedFile = (await uploadClientRequestFile(ctx.cora, ids.locked, upload('letters.txt'), { description: null })).id;
-        await passVirusCheck();
         await submitClientEvidenceRequest(ctx.cora, ids.locked, { responseNote: null });
     });
 

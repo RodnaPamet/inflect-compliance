@@ -1,5 +1,5 @@
 /**
- * A byte count as a reader says it: "500 B", "1.5 KB", "25.0 MB", "10.0 GB".
+ * A byte count as a reader says it: "500 B", "1.5 KB", "25.0 MB", "10.0 GB", "5.0 TB".
  *
  * Its own module, importing nothing, so a shared component can show a file's
  * size without importing a product module. The drop zone used to reach it
@@ -30,5 +30,6 @@ export function formatBytes(
             : n.toFixed(1);
     if (bytes < 1048576) return `${tenths(bytes / 1024)} KB`;
     if (bytes < 1073741824) return `${tenths(bytes / 1048576)} MB`;
-    return `${tenths(bytes / 1073741824)} GB`;
+    if (bytes < 1099511627776) return `${tenths(bytes / 1073741824)} GB`;
+    return `${tenths(bytes / 1099511627776)} TB`;
 }

@@ -30,10 +30,11 @@ import { Prisma } from '@prisma/client';
 
 import { logEvent } from '@/app-layer/events/audit';
 import type { RequestContext } from '@/app-layer/types';
+import { labelsByName } from '@/app-layer/domain/pm/by-name';
 import { addDays, daysBetween } from '@/app-layer/domain/pm/cycle';
 import { keyBetween } from '@/app-layer/domain/pm/fractional-index';
 import { templateToCreateInput } from '@/app-layer/domain/pm/work-item-template';
-import { visibleProjects } from '@/app-layer/policies/pm/project-visibility';
+import { isOpenProject, visibleProjects } from '@/app-layer/policies/pm/project-visibility';
 import { assertCanManageProjectTemplates, assertCanUseProjectTemplates, mayManageProjectTemplates } from '@/app-layer/policies/pm/template';
 import { CustomFieldRepository } from '@/app-layer/repositories/pm/CustomFieldRepository';
 import { FieldSetRepository } from '@/app-layer/repositories/pm/FieldSetRepository';
@@ -53,6 +54,7 @@ import { runInPmContext, runInPmReadContext } from '@/lib/pm/db-context';
 import { countedEstimate, estimateColumnOf, type EstimateColumns } from '@/lib/pm/work-items/estimate';
 import { PROJECT_TEMPLATE_CONTENT_VERSION, TEMPLATE_LIMITS, type ProjectTemplateSummary } from '@/lib/pm/work-items/templates';
 import { sanitizePlainText } from '@/lib/security/sanitize';
+import { auditWords } from './audit-words';
 import { applyTemplateChecklistsInTx, captureProjectChecklists, sanitizedTemplateChecklist } from './checklist';
 import { cycleToday } from './cycle';
 import { loadFieldSets } from './field-set';
@@ -254,13 +256,17 @@ async function captureProject(
 
 export async function saveProjectAsTemplate(
     ctx: RequestContext,
-    input: { fromProjectId: string; name: string; includeItems?: boolean },
+    input: { fromProjectId: string; name: string; includeItems?: boolean; confirmPrivate?: boolean },
 ): Promise<ProjectTemplateSummary> {
     await assertCanManageProjectTemplates(ctx);
     const name = cleanName(input.name);
     return runInPmContext(ctx, async (db) => {
         const project = await ProjectRepository.getVisible(db, ctx, await visibleProjects(ctx, db), input.fromProjectId);
         if (!project) throw notFound('Project not found');
+        // 8.4d: a template is the workspace's, and so is what it carries out of a private project: its structure, and its items' titles and texts when they are asked for. Whoever saves it says so once more.
+        if (!input.confirmPrivate && !(await isOpenProject(db, ctx.tenantId, project.id))) {
+            throw new ConflictError('This project is private. Everybody who can make a project will see what the template holds. Confirm it to go on.', { reason: 'TEMPLATE_OF_PRIVATE_PROJECT' });
+        }
         // Saves and renames take turns (the name and the order).
         await ProjectTemplateRepository.lockSaves(db, ctx);
         if (await ProjectTemplateRepository.nameTaken(db, ctx, name)) nameTaken(name);
@@ -366,6 +372,7 @@ export async function applyProjectTemplateInTx(
     const content = parseContent(template.contentJson);
     const on = cycleToday();
     const skipped: string[] = [];
+    const say = await auditWords(db, ctx, project.id);
     const audit = (action: string, entityType: string, entityId: string, details: string) =>
         logEvent(db, ctx, {
             action,
@@ -386,10 +393,7 @@ export async function applyProjectTemplateInTx(
     // skipped and named.
     const estimateUnit = teamUnit ?? null;
     const typeByName = new Map(types.map((t) => [t.name, t.id]));
-    // A team's own label wins over a workspace label of the same name.
-    const labelByName = new Map<string, string>();
-    for (const l of labels) if (l.teamId === null) labelByName.set(l.name, l.id);
-    for (const l of labels) if (l.teamId !== null) labelByName.set(l.name, l.id);
+    const labelByName = labelsByName(labels);
     const fallbackTypeId = types[0]?.id;
     if (!fallbackTypeId) throw new ConflictError('The workspace has no live work item type.', { reason: 'NO_WORK_ITEM_TYPE' });
     const typeOf = (name: string | null): string => {
@@ -400,8 +404,8 @@ export async function applyProjectTemplateInTx(
     const labelsOf = (names: readonly string[]): string[] => {
         const out: string[] = [];
         for (const n of names) {
-            const id = labelByName.get(n);
-            if (id) out.push(id);
+            const label = labelByName.get(n);
+            if (label) out.push(label.id);
             else skipped.push(`label:${n}`);
         }
         return [...new Set(out)];
@@ -428,7 +432,7 @@ export async function applyProjectTemplateInTx(
         // guardrail-allow: n+1 — a template's fields, at most TEMPLATE_LIMITS.fields (50).
         const field = await CustomFieldRepository.createField(db, ctx, { projectId: project.id, name: f.name, type: f.type, sortKey: fieldKey, options });
         fieldIdByName.set(f.name, field.id);
-        await audit('CUSTOM_FIELD_CREATED', 'CustomField', field.id, `Created field ${f.name} in ${project.keyPrefix} from a template`);
+        await audit('CUSTOM_FIELD_CREATED', 'CustomField', field.id, `Created field ${say(f.name)} in ${project.keyPrefix} from a template`);
         counts.customFields++;
     }
 
@@ -475,7 +479,7 @@ export async function applyProjectTemplateInTx(
         const dueDate = m.dueInDays !== null ? addDays(on, m.dueInDays) : null;
         // guardrail-allow: n+1 — a template's milestones, at most TEMPLATE_LIMITS.milestones (50).
         const row = await MilestoneRepository.create(db, ctx, { projectId: project.id, name: m.name, dueDate, sortKey: milestoneKey });
-        await audit('MILESTONE_CREATED', 'Milestone', row.id, `Created milestone ${m.name} in ${project.keyPrefix} from a template`);
+        await audit('MILESTONE_CREATED', 'Milestone', row.id, `Created milestone ${say(m.name)} in ${project.keyPrefix} from a template`);
         milestoneByName.set(m.name, row.id);
         milestoneIds.push(row.id);
         counts.milestones++;
@@ -515,7 +519,7 @@ export async function applyProjectTemplateInTx(
             sortKey: templateKey,
             labelIds: labelsOf(t.labelNames),
         });
-        await audit('ITEM_TEMPLATE_CREATED', 'WorkItemTemplate', row.id, `Created item template ${t.name} in ${project.keyPrefix} from a template`);
+        await audit('ITEM_TEMPLATE_CREATED', 'WorkItemTemplate', row.id, `Created item template ${say(t.name)} in ${project.keyPrefix} from a template`);
         counts.itemTemplates++;
     }
 
@@ -523,7 +527,7 @@ export async function applyProjectTemplateInTx(
     // type's field set is read once (the rules above included).
     const starterTypes = [...new Set(content.items.map((i) => (i.typeName ? (typeByName.get(i.typeName) ?? fallbackTypeId) : fallbackTypeId)))];
     const fieldSets = await loadFieldSets(db, ctx, starterTypes, project.id, estimateUnit);
-    const use = { today: on, usableLabelIds: new Set(labelByName.values()), activeMemberIds: new Set<string>(), liveFields: new Map(), estimateUnit };
+    const use = { today: on, usableLabelIds: new Set([...labelByName.values()].map((l) => l.id)), activeMemberIds: new Set<string>(), liveFields: new Map(), estimateUnit };
     for (const item of content.items) {
         const typeId = typeOf(item.typeName);
         const projected = templateToCreateInput(

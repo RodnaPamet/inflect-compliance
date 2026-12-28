@@ -55,10 +55,13 @@ jest.mock('@/lib/tenant-context-provider', () => ({
 }));
 
 const mockTenantReads: Array<string | null> = [];
+/** 6.3b: the agents items name; one has left the register. */
+const mockAgentsInUse = { items: [{ id: 'ag-1', name: 'Nightly' }, { id: 'ag-2', name: null }] };
 jest.mock('@/lib/hooks/use-tenant-swr', () => ({
     useTenantSWR: (path: string | null) => {
         mockTenantReads.push(path);
         if (path === '/pm/members') return { data: [{ id: 'u-ana', name: 'Ana Petrova', email: 'ana@example.test', image: null }], error: undefined, isLoading: false, mutate: jest.fn() };
+        if (path === '/pm/delegates/in-use') return { data: mockAgentsInUse, error: undefined, isLoading: false, mutate: jest.fn() };
         return { data: undefined, error: undefined, isLoading: false, mutate: jest.fn() };
     },
 }));
@@ -280,6 +283,45 @@ describe('the PM work-item list', () => {
         await table().findByText('Fix the footer');
         expect(table().getByRole('columnheader', { name: /Waiting on/ })).toBeInTheDocument();
         expect(table().getByText('Ana Petrova')).toBeInTheDocument();
+        window.localStorage.clear();
+    });
+
+    it("reads the delegate filter from the address as the list's delegate, and offers the agents in use (6.3b)", async () => {
+        renderList({ search: 'delegate=ag-1' });
+        await table().findByText('Fix the footer');
+        expect(mockApiGet.mock.calls[0]![0]).toBe('/api/t/acme/pm/work-items?delegate=ag-1&order=manual&limit=50');
+        // The chip names the agent, never its id.
+        const chip = await screen.findByRole('button', { name: /Nightly/ });
+        await userEvent.click(chip);
+        expect((await screen.findAllByRole('option')).map((o) => o.textContent)).toEqual(expect.arrayContaining(['Any agent', 'No agent', 'Nightly', 'Removed agent']));
+        await userEvent.click(screen.getByRole('option', { name: 'No agent' }));
+        await waitFor(() => expect(mockApiGet.mock.calls.at(-1)![0]).toBe('/api/t/acme/pm/work-items?delegate=ag-1%2Cnone&order=manual&limit=50'));
+    });
+
+    it('shows the Delegate column the person turned on: the agent, and its state in words while a session is live (6.3b)', async () => {
+        window.localStorage.clear();
+        const { unmount } = renderList();
+        await table().findByText('Fix the footer');
+        expect(table().queryByRole('columnheader', { name: /Delegate/ })).toBeNull();
+        unmount();
+        window.localStorage.setItem('inflect:pm:col-vis:work-items:test', JSON.stringify(['key', 'title', 'delegate']));
+        const handed = (n: number, delegate: WorkItemRow['delegate']) => item({ id: `w-${n}`, key: `WEB-${n}`, title: `Item ${n}`, sortKey: `a${n}`, delegate });
+        mockApiGet.mockResolvedValue({
+            items: [
+                handed(1, { agentId: 'ag-1', name: 'Nightly', status: 'PENDING' }),
+                handed(2, { agentId: 'ag-1', name: 'Nightly', status: 'ACTIVE' }),
+                handed(3, { agentId: 'ag-1', name: 'Nightly', status: 'AWAITING_INPUT' }),
+                handed(4, { agentId: 'ag-2', name: null, status: null }),
+                handed(5, null),
+            ],
+            pageInfo: { hasNextPage: false },
+        });
+        renderList();
+        await table().findByText('Item 1');
+        expect(table().getByRole('columnheader', { name: /Delegate/ })).toBeInTheDocument();
+        const at = table().getAllByRole('columnheader').findIndex((h) => h.textContent === 'Delegate');
+        const cell = (n: number) => within(table().getByText(`Item ${n}`).closest('tr')!).getAllByRole('cell')[at]!.textContent;
+        expect([1, 2, 3, 4, 5].map(cell)).toEqual(['NightlyWaiting to start', 'NightlyWorking', 'NightlyHas a question', 'Removed agent', '']);
         window.localStorage.clear();
     });
 

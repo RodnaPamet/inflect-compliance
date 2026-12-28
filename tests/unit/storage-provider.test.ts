@@ -4,13 +4,14 @@
  * Tests the provider factory, local provider contract,
  * and path generation utilities.
  */
+import { mkdtempSync } from 'fs';
 import fs from 'fs/promises';
 import path from 'path';
 import os from 'os';
 import { Readable } from 'stream';
 
 // ─── Mock env before importing storage ───
-const TEST_STORAGE_ROOT = path.join(os.tmpdir(), 'inflect-storage-test-' + Date.now());
+const TEST_STORAGE_ROOT = mkdtempSync(path.join(os.tmpdir(), 'inflect-storage-test-'));
 
 jest.mock('@/env', () => ({
     env: {
@@ -21,7 +22,7 @@ jest.mock('@/env', () => ({
 }));
 
 import { LocalStorageProvider } from '@/lib/storage/local-provider';
-import { generatePathKey, sanitizeFileName, isAllowedMime, isAllowedSize } from '@/lib/storage/index';
+import { buildTenantObjectKey, generatePathKey, sanitizeFileName, isAllowedMime, isAllowedSize } from '@/lib/storage/index';
 import type { StorageProvider } from '@/lib/storage/types';
 
 // ─── Setup / Teardown ───
@@ -218,6 +219,36 @@ describe('sanitizeFileName', () => {
     it('limits length to 200', () => {
         const long = 'x'.repeat(300) + '.pdf';
         expect(sanitizeFileName(long).length).toBeLessThanOrEqual(200);
+    });
+});
+
+// ─── The name part of a key, counted in bytes ───
+
+describe('a long file name in an object key', () => {
+    const namePart = (original: string) => buildTenantObjectKey('t-long', 'evidence', original).split('/').pop()!.slice(37);
+
+    it.each([
+        ['ninety Cyrillic letters', `${'Д'.repeat(90)}.pdf`, '.pdf'],
+        ['four-byte characters', `a${'😀'.repeat(80)}.docx`, '.docx'],
+        ['a long English name', `${'x'.repeat(300)}.pdf`, '.pdf'],
+        ['no extension', 'Д'.repeat(200), 'Д'],
+        ['a last part too long to be an extension', `a.${'b'.repeat(250)}`, 'b'],
+    ])('%s: fits one file on disk, cut between characters, its ending kept', async (_what, original, ending) => {
+        const key = buildTenantObjectKey('t-long', 'evidence', original);
+        const name = namePart(original);
+        expect(Buffer.byteLength(name)).toBeLessThanOrEqual(150);
+        expect(Buffer.byteLength(name)).toBeGreaterThan(140);
+        expect(name.isWellFormed()).toBe(true);
+        expect(original.startsWith(name.slice(0, -ending.length))).toBe(true);
+        expect(name.endsWith(ending)).toBe(true);
+
+        const provider = new LocalStorageProvider();
+        await expect(provider.write(key, Buffer.from('x'))).resolves.toMatchObject({ sizeBytes: 1 });
+        await expect(provider.head(key)).resolves.toMatchObject({ sizeBytes: 1 });
+    });
+
+    it('leaves a name that fits as it is', () => {
+        expect(namePart('Договор за наем.pdf')).toBe('Договор за наем.pdf');
     });
 });
 

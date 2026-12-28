@@ -23,7 +23,7 @@ import { logger } from '@/lib/observability/logger';
 import { runInPmContext, runInPmReadContext } from '@/lib/pm/db-context';
 import { assertPmFileKey } from '@/lib/pm/files/keys';
 import { release } from '@/lib/pm/files/limits';
-import { configuredFileStore, providerOf } from '@/lib/pm/files/storage';
+import { configuredFileStore, deleteFileObject } from '@/lib/pm/files/storage';
 
 import { queueDueRecordPdfs } from './checklist-record-pdf-queue';
 import { usageAfterRemoval } from './file-check';
@@ -100,7 +100,7 @@ export async function deleteQueuedObjects(tenantId: string, rows: readonly Remov
         try {
             assertPmFileKey(row.storageKey, tenantId);
             // guardrail-allow: n+1 — one object store call per queued object, at most a page of 200.
-            await providerOf(row.provider).delete(row.storageKey);
+            await deleteFileObject(row.provider, row.storageKey);
             done.push(row.id);
         } catch (err) {
             logger.warn('a removed file was not deleted from the store; kept for the next run', { component: 'pm-files', removalId: String(row.id), error: err instanceof Error ? err.name : 'unknown' });

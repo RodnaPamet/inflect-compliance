@@ -67,7 +67,7 @@ Tick each step under **{{ui:tasks.checklist.heading}}** as you complete it.
 
 ### Attach evidence
 
-On **{{ui:tasks.detail.tabEvidence}}**, upload a file or give a link. Removing evidence takes it off the task, with a few seconds to click **{{ui:tasks.detail.undo}}**.
+On **{{ui:tasks.detail.tabEvidence}}**, upload a file or give a link. A file may be of any size; a large one is sent [in the background](evidence.md#send-a-large-file). Removing evidence takes it off the task, with a few seconds to click **{{ui:tasks.detail.undo}}**.
 
 ### Link it to other records
 

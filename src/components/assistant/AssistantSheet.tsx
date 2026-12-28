@@ -40,11 +40,16 @@ import { useTranslations } from 'next-intl';
 import { ArrowRight, TriangleWarning } from '@inflect/ui/components/ui/icons/glyphs';
 
 import { Button } from '@/components/ui/button';
+import { Combobox } from '@/components/ui/combobox';
 import { Sheet } from '@/components/ui/sheet';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Textarea } from '@/components/ui/textarea';
 import { useEnterSubmit } from '@/components/ui/hooks';
-import { useTenantApiUrl, useTenantHref } from '@/lib/tenant-context-provider';
+import { useQuestionRefusalText } from '@/components/agentic/question-run';
+import { useMayOpenProposalQueue } from '@/components/agentic/use-proposal-queue-href';
+import { AD_HOC_QUESTION_MAX_CHARS } from '@/lib/agentic/workflows/ad-hoc-question';
+import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
+import { useTenantApiUrl, useTenantContext, useTenantHref } from '@/lib/tenant-context-provider';
 
 import { isKnownAssistantRoute } from '@/app-layer/ai/assistant/nav-routes';
 import { pathTokensIn } from '@/app-layer/ai/assistant/guidance';
@@ -52,46 +57,96 @@ import { pathTokensIn } from '@/app-layer/ai/assistant/guidance';
 // shows is the number the server schema enforces, with no server code shipped.
 import { ASSISTANT_QUESTION_MAX_CHARS, selectHistoryWindow } from '@/app-layer/ai/assistant/limits';
 
+import { AnswerPageLink, AnswerText, linkedRecords } from './answer-links';
+import { AssistantStarters } from './AssistantStarters';
+import { useAssistantOpen, type AssistantDraft } from './assistant-open-context';
 import { useAssistantPageContext } from './assistant-page-context';
+import { MODULE_LISTS, MODULE_RECORDS, MODULE_SUGGESTIONS } from './module-records';
 import {
     historyTurnOf,
     isHistoryEligible,
     useAssistantStream,
+    type AskableAgent,
     type AssistantTurn,
+    type AssistantTurnState,
 } from './use-assistant-stream';
+import { useAssistantWords } from './use-assistant-words';
 
 interface AssistantSheetProps {
+    /** Does this deployment let a person ask an agent of the register? */
+    agents: boolean;
     open: boolean;
     onClose: () => void;
     titleId: string;
 }
 
-/** The counter appears from here on, so a long paste is seen approaching the limit. */
-const COUNTER_FROM = Math.floor(ASSISTANT_QUESTION_MAX_CHARS * 0.8);
+/** The counter appears from this part of the limit on, so a long paste is seen approaching the limit. */
+const COUNTER_FROM = 0.8;
 
 /** The input grows with its text up to this height (`max-h-48`), then scrolls. */
 const INPUT_MAX_HEIGHT_PX = 192;
 
-export function AssistantSheet({ open, onClose, titleId }: AssistantSheetProps) {
+export function AssistantSheet({ agents, open, onClose, titleId }: AssistantSheetProps) {
     const t = useTranslations('assistant');
     const apiUrl = useTenantApiUrl();
     const tenantHref = useTenantHref();
+    // What the assistant is for this person (Islestone module 6.4d): it says no
+    // more of itself than it will do, and offers no page it may not name.
+    const { assistant } = useTenantContext();
+    const description = t(assistant?.proposes ? 'description' : 'descriptionAnswersOnly');
     const pageContext = useAssistantPageContext();
-    const { turns, busy, ask, cancel, reset } = useAssistantStream(apiUrl('assistant/stream'));
+    const { turns, busy, ask, askAgent, cancel, reset } = useAssistantStream(
+        apiUrl('assistant/stream'),
+        apiUrl('agents/questions'),
+    );
+    // Whom the next question goes to. Read once the window opens, and only
+    // where there may be somebody: asking takes `controls.view`, as the
+    // compliance assistant does.
+    const { data: askable } = useTenantSWR<{ agents: readonly AskableAgent[]; truncated: boolean }>(
+        agents && open && assistant?.compliance ? 'assistant/agents' : null,
+        { revalidateOnFocus: false },
+    );
+    const [chosen, setChosen] = useState<AskableAgent | null>(null);
+    const agent = askable?.agents.find((a) => a.id === chosen?.id) ?? null;
     const [question, setQuestion] = useState('');
     const formRef = useRef<HTMLFormElement>(null);
     const inputRef = useRef<HTMLTextAreaElement | null>(null);
-    const liveTurnRef = useRef<HTMLLIElement>(null);
+    // Set when the cursor should go to a box that is not drawn yet.
+    const focusInputRef = useRef(false);
+    const repliesRef = useRef<HTMLOListElement>(null);
     const inputId = useId();
     const hintId = useId();
+
+    // ── A QUESTION BROUGHT TO THE BOX (Islestone module 6.4a) ──
+    //
+    // From the palette, or a starter below. It takes the place of an earlier
+    // one, and never of what the person typed, which it follows on a new line.
+    const { draft } = useAssistantOpen();
+    const [taken, setTaken] = useState<AssistantDraft | null>(null);
+    const [brought, setBrought] = useState<string | null>(null);
+    const bring = (text: string): void => {
+        setQuestion(question.trim() === '' || question === brought ? text : `${question.trimEnd()}\n${text}`);
+        setBrought(text);
+    };
+    // During render, the documented way to derive state from a changed prop.
+    if (draft !== null && draft !== taken) {
+        setTaken(draft);
+        bring(draft.text);
+    }
+    useEffect(() => {
+        if (taken === null) return;
+        if (inputRef.current) inputRef.current.focus();
+        else focusInputRef.current = true;
+    }, [taken]);
 
     // What is sent is the TRIMMED text, so that is what is counted. Nothing is
     // ever cut: over the limit, the text stays in the box and Send is refused
     // with a sentence (#5054). That is also why the textarea has no
     // `maxLength`, which would silently truncate a paste.
     const length = question.trim().length;
-    const tooLong = length > ASSISTANT_QUESTION_MAX_CHARS;
-    const nearLimit = length >= COUNTER_FROM;
+    const maxChars = agent ? AD_HOC_QUESTION_MAX_CHARS : ASSISTANT_QUESTION_MAX_CHARS;
+    const tooLong = length > maxChars;
+    const nearLimit = length >= Math.floor(maxChars * COUNTER_FROM);
 
     // A touch keyboard has no Shift+Enter, so there Enter must stay a new line
     // and the Ask button sends. Read after mount (SSR has no pointer), and kept
@@ -122,12 +177,13 @@ export function AssistantSheet({ open, onClose, titleId }: AssistantSheetProps) 
             e.preventDefault();
             const q = question.trim();
             if (q === '' || tooLong || busy) return;
-            void ask({ question: q, pageContext, history: historyWindow.turns });
+            if (agent) void askAgent(q, agent);
+            else void ask({ question: q, pageContext, history: historyWindow.turns });
             // The question now lives in the transcript, so the box is cleared
             // for the follow-up.
             setQuestion('');
         },
-        [ask, question, pageContext, historyWindow, tooLong, busy],
+        [ask, askAgent, agent, question, pageContext, historyWindow, tooLong, busy],
     );
 
     // Grow with the text, then scroll. Measured on every change of the text,
@@ -137,6 +193,10 @@ export function AssistantSheet({ open, onClose, titleId }: AssistantSheetProps) 
     const setInputRef = useCallback((el: HTMLTextAreaElement | null) => {
         inputRef.current = el;
         fitToContent(el);
+        if (el !== null && focusInputRef.current) {
+            focusInputRef.current = false;
+            el.focus();
+        }
     }, []);
     useLayoutEffect(() => {
         fitToContent(inputRef.current);
@@ -147,10 +207,8 @@ export function AssistantSheet({ open, onClose, titleId }: AssistantSheetProps) 
         return () => window.removeEventListener('resize', onResize);
     }, []);
 
-    // Keep the newest turn in view as the conversation grows.
-    useEffect(() => {
-        liveTurnRef.current?.scrollIntoView?.({ block: 'end' });
-    }, [turns.length]);
+    // Keep the newest reply in view as it grows, until the person scrolls.
+    useEffect(() => followNewestReply(repliesRef.current), [turns.length]);
 
     // When a turn ends, the input is usable again: put the cursor back in it,
     // but only if focus was LOST (the disabled box or the unmounted Stop button
@@ -169,45 +227,59 @@ export function AssistantSheet({ open, onClose, titleId }: AssistantSheetProps) 
         inputRef.current?.focus();
     }, [reset]);
 
+    const close = useCallback(() => {
+        // Closing mid-turn stops the stream. Leaving it running would keep
+        // spending tokens on an answer nobody will see. The conversation
+        // itself is kept for when it reopens. An agent's run goes on at the
+        // server either way, so its answer is still waited for.
+        if (turns.at(-1)?.agent == null) cancel();
+        onClose();
+    }, [turns, cancel, onClose]);
+
     return (
         <Sheet
             open={open}
             onOpenChange={(next) => {
-                if (!next) {
-                    // Closing mid-turn stops the stream. Leaving it running
-                    // would keep spending tokens on an answer nobody will see.
-                    // The conversation itself is kept for when it reopens.
-                    cancel();
-                    onClose();
-                }
+                if (!next) close();
             }}
             // Escape and click-outside are Vaul's, which is one of the reasons
             // not to hand-roll this (#3839).
             title={t('title')}
-            description={t('description')}
+            description={description}
             data-testid="assistant-sheet"
         >
             <Sheet.Header>
                 <Sheet.Title id={titleId}>{t('title')}</Sheet.Title>
-                <Sheet.Description>{t('description')}</Sheet.Description>
+                <Sheet.Description>{description}</Sheet.Description>
             </Sheet.Header>
 
             <Sheet.Body>
                 {turns.length === 0 ? (
                     <EmptyState
                         title={t('emptyTitle')}
-                        description={t('emptyDescription')}
+                        description={t(
+                            assistant?.compliance
+                                ? 'emptyDescription'
+                                : assistant?.proposes
+                                  ? 'emptyDescriptionModule'
+                                  : 'emptyDescriptionAnswersOnly',
+                        )}
                         data-testid="assistant-empty"
-                    />
+                    >
+                        <AssistantStarters
+                            route={pageContext.route}
+                            beside={pageContext.selectedIds?.length === 1 ? (pageContext.entity ?? null) : null}
+                            onPick={(text) => {
+                                bring(text);
+                                inputRef.current?.focus();
+                            }}
+                        />
+                    </EmptyState>
                 ) : (
-                    <ol aria-label={t('conversationLabel')} className="flex flex-col gap-section">
-                        {turns.map((turn, i) => (
-                            <li
-                                key={turn.id}
-                                ref={i === turns.length - 1 ? liveTurnRef : undefined}
-                                data-testid="assistant-turn"
-                            >
-                                <AssistantTurnView turn={turn} tenantHref={tenantHref} />
+                    <ol ref={repliesRef} aria-label={t('conversationLabel')} className="flex flex-col gap-section">
+                        {turns.map((turn) => (
+                            <li key={turn.id} data-testid="assistant-turn">
+                                <AssistantTurnView turn={turn} tenantHref={tenantHref} onFollow={close} />
                             </li>
                         ))}
                     </ol>
@@ -216,6 +288,9 @@ export function AssistantSheet({ open, onClose, titleId }: AssistantSheetProps) 
 
             <Sheet.Footer>
                 <form ref={formRef} className="flex w-full flex-col gap-tight" onSubmit={submit}>
+                    {askable && askable.agents.length > 0 ? (
+                        <AgentPicker {...askable} agent={agent} onChoose={setChosen} disabled={busy} />
+                    ) : null}
                     {/* Epic 55's Textarea, labelled for screen readers only, as
                         the single-line input was. Its `error` slot is a live
                         role="alert", so the over-limit sentence is announced,
@@ -232,22 +307,22 @@ export function AssistantSheet({ open, onClose, titleId }: AssistantSheetProps) 
                         value={question}
                         onChange={(e) => setQuestion(e.target.value)}
                         onKeyDown={handleKeyDown}
-                        placeholder={t('questionPlaceholder')}
+                        placeholder={agent ? t('agent.placeholder', { name: agent.name }) : t('questionPlaceholder')}
                         enterKeyHint={coarsePointer ? 'enter' : 'send'}
                         rows={2}
                         disabled={busy}
                         className="max-h-48 resize-none overflow-y-auto"
-                        error={tooLong ? t('questionTooLong', { max: ASSISTANT_QUESTION_MAX_CHARS }) : undefined}
+                        error={tooLong ? t('questionTooLong', { max: maxChars }) : undefined}
                     />
                     <p id={hintId} className="text-xs text-content-muted" data-testid="assistant-input-hint">
                         {nearLimit
-                            ? t('questionCounter', { count: length, max: ASSISTANT_QUESTION_MAX_CHARS })
+                            ? t('questionCounter', { count: length, max: maxChars })
                             : coarsePointer
                               ? t('questionHintTouch')
                               : t('questionHint')}
                     </p>
                     <div className="flex items-center justify-end gap-tight">
-                        {historyWindow.dropped > 0 ? (
+                        {historyWindow.dropped > 0 && !agent ? (
                             <p
                                 className="mr-auto text-xs text-content-muted"
                                 data-testid="assistant-history-trimmed"
@@ -276,6 +351,63 @@ export function AssistantSheet({ open, onClose, titleId }: AssistantSheetProps) 
     );
 }
 
+/** The assistant's own entry in the list. No agent's id is empty. */
+const ASSISTANT_OPTION = '';
+
+/** Who answers the next question: the assistant, or an agent of the register that takes questions. */
+function AgentPicker({
+    agents,
+    truncated,
+    agent,
+    onChoose,
+    disabled,
+}: {
+    agents: readonly AskableAgent[];
+    /** The workspace has more agents that take questions than the list holds. */
+    truncated: boolean;
+    agent: AskableAgent | null;
+    onChoose: (agent: AskableAgent | null) => void;
+    disabled: boolean;
+}) {
+    const t = useTranslations('assistant');
+    const labelId = useId();
+    const noteId = useId();
+    const options = useMemo(
+        () => [
+            { value: ASSISTANT_OPTION, label: t('title'), first: true, separatorAfter: true },
+            ...agents.map((a) => ({ value: a.id, label: a.name })),
+        ],
+        [agents, t],
+    );
+    return (
+        <div className="flex flex-col gap-1" data-testid="assistant-agent-picker">
+            <div className="flex items-center gap-tight">
+                <span id={labelId} className="shrink-0 text-sm text-content-muted">
+                    {t('agent.label')}
+                </span>
+                <Combobox
+                    id="assistant-agent"
+                    options={options}
+                    selected={options.find((o) => o.value === (agent?.id ?? ASSISTANT_OPTION)) ?? null}
+                    setSelected={(o) => onChoose(agents.find((a) => a.id === o?.value) ?? null)}
+                    buttonProps={{ 'aria-label': `${t('agent.label')} ${agent?.name ?? t('title')}`, className: 'min-w-0 flex-1' }}
+                    searchPlaceholder={t('agent.search')}
+                    disabled={disabled}
+                    aria-describedby={agent ? noteId : undefined}
+                    matchTriggerWidth
+                    caret
+                />
+            </div>
+            {agent ? (
+                <p id={noteId} className="text-xs text-content-muted">
+                    {t('agent.note')}
+                </p>
+            ) : null}
+            {truncated ? <p className="text-xs text-content-muted">{t('agent.truncated', { count: agents.length })}</p> : null}
+        </div>
+    );
+}
+
 /**
  * Size the box to its text, up to {@link INPUT_MAX_HEIGHT_PX}, then scroll.
  * Measured from `auto` so it also shrinks when text is deleted. A zero
@@ -291,6 +423,48 @@ function fitToContent(el: HTMLTextAreaElement | null): void {
     }
     const borders = el.offsetHeight - el.clientHeight;
     el.style.height = `${Math.min(el.scrollHeight + borders, INPUT_MAX_HEIGHT_PX)}px`;
+}
+
+/**
+ * Keep what came back for the newest question in view while it grows: the
+ * answer arrives whole and after a pause, and a module's cards after that, so
+ * the one scroll that showed the question left them all below the edge.
+ *
+ * What follows the question is brought to the TOP, and the browser goes no
+ * further than the end. So a reply that fits is seen to its end, with the
+ * question above it where there is room, and a longer one is seen from its
+ * first line.
+ *
+ * A person who has scrolled since is left where they are, and so is one whose
+ * press made the turn shorter (a suggestion that was decided). A shorter turn or
+ * a taller view can leave nothing to show below, and the browser then moves back
+ * to the end by itself: that is nobody's scroll, so the reply is still followed.
+ */
+function followNewestReply(turns: HTMLOListElement | null): (() => void) | undefined {
+    const turn = turns?.lastElementChild;
+    const question = turn?.querySelector('[data-testid="assistant-question"]');
+    const view = turns?.closest('[data-sheet-body]');
+    if (!turn || !question || !view) return undefined;
+    let placed = 0;
+    let height = 0;
+    const place = () => {
+        (question.nextElementSibling ?? question).scrollIntoView?.({ block: 'start' });
+        placed = view.scrollTop;
+        height = turn.scrollHeight;
+    };
+    place();
+    const follow = new ResizeObserver(() => {
+        if (view.scrollTop < placed && view.scrollTop + view.clientHeight >= view.scrollHeight - 1) {
+            placed = view.scrollTop;
+            height = turn.scrollHeight;
+        }
+        // A browser rounds the place it scrolled to.
+        if (Math.abs(view.scrollTop - placed) > 1) follow.disconnect();
+        else if (turn.scrollHeight > height) place();
+    });
+    follow.observe(turn);
+    follow.observe(view);
+    return () => follow.disconnect();
 }
 
 /**
@@ -322,17 +496,78 @@ function useCoarsePointer(): boolean {
     );
 }
 
+/** Which note, and which module's card, a turn's proposals get: a module's own card shows its queued ones, by id. */
+function proposalsOnScreen(proposals: AssistantTurnState['proposals']) {
+    const queued = proposals.filter((p) => p.status === 'PENDING');
+    const modules = [...new Set(queued.flatMap((p) => p.module ?? []))];
+    const cards = modules.flatMap((module) => {
+        // Absent for a module this build does not know, from a newer server.
+        const Card = MODULE_SUGGESTIONS[module];
+        return Card ? [{ module, Card, ids: queued.flatMap((p) => (p.module === module ? [p.id] : [])) }] : [];
+    });
+    return {
+        cards,
+        queued: queued.some((p) => !cards.some((c) => c.module === p.module)),
+        withheld: queued.length < proposals.length,
+    };
+}
+
+/**
+ * That something waits in the review queue, and the way there for a person
+ * whom its page admits. Anybody else was sent to a page that refused them, and
+ * is told who decides instead (Islestone module 6.4d).
+ */
+function QueuedProposal() {
+    const t = useTranslations('assistant');
+    const tenantHref = useTenantHref();
+    const mayOpen = useMayOpenProposalQueue();
+    return (
+        <div
+            className="flex flex-col gap-1 rounded-md border border-border-subtle bg-bg-subtle p-3"
+            data-testid="assistant-proposal-queued"
+        >
+            <p className="text-sm font-medium text-content-emphasis">{t('proposalQueued')}</p>
+            <p className="text-xs text-content-muted">{t(mayOpen ? 'proposalQueuedDescription' : 'proposalQueuedElsewhere')}</p>
+            {/* A PRODUCT-authored link, not one derived from model text, so it
+                does not go through the nav route table, which exists to
+                constrain what the MODEL may name. `/agents/proposals` is the
+                real queue; `/agent-proposals` is a redirect shim. */}
+            {mayOpen ? (
+                <a
+                    href={tenantHref('/agents/proposals')}
+                    className="inline-flex items-center gap-1 text-xs text-content-default underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-focus"
+                >
+                    {t('openReviewQueue')}
+                    <ArrowRight className="h-3 w-3" aria-hidden="true" />
+                </a>
+            ) : null}
+        </div>
+    );
+}
+
 /** One question and everything that came back for it. */
 function AssistantTurnView({
     turn,
     tenantHref,
+    onFollow,
 }: {
     turn: AssistantTurn;
     tenantHref: (path: string) => string;
+    /** A link to a record was followed, to the page under the sheet. */
+    onFollow: () => void;
 }) {
     const t = useTranslations('assistant');
+    const words = useAssistantWords();
+    const sayRefusal = useQuestionRefusalText();
+    const { assistant } = useTenantContext();
     const state = turn.state;
+    // Empty for a turn that stopped before it said anything: the line below
+    // says why.
+    const answerText = words.answer(state);
     const live = state.phase !== 'idle' && state.phase !== 'done';
+    // The same lists while the turn is unchanged: the module's card reads by them.
+    const linked = useMemo(() => state.records.map((r) => ({ module: r.module, records: linkedRecords(r, tenantHref) })), [state.records, tenantHref]);
+    const proposed = useMemo(() => proposalsOnScreen(state.proposals), [state.proposals]);
 
     return (
         <div className="flex flex-col gap-default">
@@ -343,7 +578,11 @@ function AssistantTurnView({
                 className="rounded-md border border-border-subtle bg-bg-subtle p-3"
                 data-testid="assistant-question"
             >
-                <p className="sr-only">{t('youAsked')}</p>
+                {turn.agent ? (
+                    <p className="text-xs text-content-muted">{t('agent.asked', { name: turn.agent.name })}</p>
+                ) : (
+                    <p className="sr-only">{t('youAsked')}</p>
+                )}
                 <p className="whitespace-pre-wrap break-words text-sm text-content-emphasis">
                     {turn.question}
                 </p>
@@ -356,10 +595,12 @@ function AssistantTurnView({
             {live ? (
                 <p className="text-sm text-content-muted" aria-live="polite" data-testid="assistant-phase">
                     {state.callingTool !== null
-                        ? t('phaseCalling', { tool: state.callingTool })
+                        ? words.calling(state.callingTool)
                         : state.phase === 'answering'
                           ? t('phaseAnswering')
-                          : t('phaseThinking')}
+                          : turn.agent
+                            ? t('agent.working', { name: turn.agent.name })
+                            : t('phaseThinking')}
                 </p>
             ) : null}
 
@@ -369,10 +610,10 @@ function AssistantTurnView({
                         <li key={`${call.name}-${i}`} className="flex items-center gap-1.5">
                             <span>
                                 {!call.ok
-                                    ? t('toolFailed', { tool: call.name })
+                                    ? t('toolFailed', { tool: words.tool(call.name) })
                                     : call.truncated
-                                      ? t('toolTruncated', { tool: call.name })
-                                      : call.name}
+                                      ? t('toolTruncated', { tool: words.tool(call.name) })
+                                      : words.tool(call.name)}
                             </span>
                         </li>
                     ))}
@@ -392,15 +633,15 @@ function AssistantTurnView({
                         <TriangleWarning className="h-4 w-4" aria-hidden="true" />
                         {t('refusalTitle')}
                     </p>
-                    <p className="text-sm text-content-default">{state.refusal}</p>
+                    <p className="text-sm text-content-default">{words.refusal(state, state.refusal)}</p>
                 </div>
             ) : null}
 
             {state.answer !== null ? (
                 <div className="flex flex-col gap-compact" data-testid="assistant-answer">
-                    <p className="whitespace-pre-wrap break-words text-sm text-content-default">
-                        {state.answer}
-                    </p>
+                    {answerText !== '' ? (
+                        <AnswerText text={answerText} records={linked.flatMap((l) => l.records)} onFollow={onFollow} />
+                    ) : null}
 
                     {/* ── TRUNCATION IS LABELLED (#3850) ──
                         Beside the answer, not only in the call list: a total
@@ -417,71 +658,91 @@ function AssistantTurnView({
 
                     {/* ── A QUARANTINED PROPOSAL IS NEVER "QUEUED" (#3847) ──
                         The server's prose already says this, and the UI must
-                        not undo it. Keyed on the STATUS rather than on the
-                        presence of a proposal: "we have a proposal" and "it
+                        not undo it. Keyed on each one's STATUS rather than on
+                        the presence of a proposal: "we have a proposal" and "it
                         reached the queue" are different facts. Anything that is
                         not explicitly QUARANTINED still has to EARN the queued
-                        label, so the check is for the pending state by name
-                        and not a negation. An earlier turn keeps its label as
-                        the conversation scrolls. */}
-                    {state.proposal !== null ? (
-                        state.proposal.status === 'PENDING' ? (
-                            <div
-                                className="flex flex-col gap-1 rounded-md border border-border-subtle bg-bg-subtle p-3"
-                                data-testid="assistant-proposal-queued"
-                            >
-                                <p className="text-sm font-medium text-content-emphasis">{t('proposalQueued')}</p>
-                                <p className="text-xs text-content-muted">{t('proposalQueuedDescription')}</p>
-                                {/* A PRODUCT-authored link, not one derived from
-                                    model text — so it does not go through the
-                                    nav route table, which exists to constrain
-                                    what the MODEL may name. `/agents/proposals`
-                                    is the real queue; `/agent-proposals` is a
-                                    redirect shim. */}
-                                <a
-                                    href={tenantHref('/agents/proposals')}
-                                    className="inline-flex items-center gap-1 text-xs text-content-default underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-focus"
-                                >
-                                    {t('openReviewQueue')}
-                                    <ArrowRight className="h-3 w-3" aria-hidden="true" />
-                                </a>
-                            </div>
-                        ) : (
-                            <div
-                                className="flex flex-col gap-1 rounded-md border border-border-subtle bg-bg-muted p-3"
-                                data-testid="assistant-proposal-quarantined"
-                            >
-                                <p className="text-sm font-medium text-content-emphasis">
-                                    {t('proposalQuarantined')}
-                                </p>
-                                <p className="text-xs text-content-muted">{t('proposalQuarantinedDescription')}</p>
-                                {/* No link to the review queue. It is not
-                                    there, and offering the link would imply it
-                                    is. */}
-                            </div>
-                        )
+                        label, so `proposalsOnScreen` checks for the pending
+                        state by name and not by a negation. An earlier turn
+                        keeps its label as the conversation scrolls.
+
+                        ── A MODULE'S OWN IS DECIDED HERE (Islestone module 6.4c) ──
+                        By its card, which reads what each would change as the
+                        person who asked. Everything else is decided in the
+                        review queue, and so is a module's where its card cannot
+                        be had: the same note stands in its place. */}
+                    {proposed.cards.map(({ module, ids, Card }) => (
+                        <Card key={module} ids={ids} onFollow={onFollow} fallback={<QueuedProposal />} />
+                    ))}
+                    {proposed.queued ? <QueuedProposal /> : null}
+                    {proposed.withheld ? (
+                        <div
+                            className="flex flex-col gap-1 rounded-md border border-border-subtle bg-bg-muted p-3"
+                            data-testid="assistant-proposal-quarantined"
+                        >
+                            <p className="text-sm font-medium text-content-emphasis">
+                                {t('proposalQuarantined')}
+                            </p>
+                            <p className="text-xs text-content-muted">{t('proposalQuarantinedDescription')}</p>
+                            {/* No link to the review queue. It is not
+                                there, and offering the link would imply it
+                                is. */}
+                        </div>
                     ) : null}
+
+                    {/* ── THE LIST THAT WAS ASKED FOR (Islestone module 7.3) ──
+                        By the module's card, with the link to it. A list that
+                        was only read keeps its plain link below. */}
+                    {state.records.map(({ module, shown }) => {
+                        const List = MODULE_LISTS[module];
+                        return List && shown ? (
+                            <List key={module} shown={shown} tenantHref={tenantHref} fallback={<AnswerPageLink href={tenantHref(shown.path)}>{t('openList')}</AnswerPageLink>} />
+                        ) : null;
+                    })}
+
+                    {/* ── WHAT IT NAMES, DRAWN BY THE MODULE (Islestone module 6.4b) ──
+                        Read again as the person, so a card is the record as it
+                        is now, whatever the sentence above says of it. */}
+                    {linked.map(({ module, records }) => {
+                        const Records = MODULE_RECORDS[module];
+                        return Records && records.length > 0 ? <Records key={module} records={records} onFollow={onFollow} /> : null;
+                    })}
 
                     {/* ── DEEP LINKS, NOT NAVIGATION (#3844, #3846) ──
                         An anchor the user activates. Built with `tenantHref`
                         so the slug is never hand-assembled. */}
                     <AssistantDeepLinks
-                        answer={state.answer}
+                        answer={assistant?.compliance ? state.answer : null}
+                        pages={state.pages}
+                        lists={state.records.flatMap((r) => (r.shown && MODULE_LISTS[r.module] ? [] : (r.list ?? [])))}
+                        views={state.records.flatMap((r) =>
+                            (r.views ?? []).flatMap(({ key, path }) => {
+                                const text = words.view(r.module, key);
+                                return text === null ? [] : [{ path, text }];
+                            }),
+                        )}
                         tenantHref={tenantHref}
                         label={(page) => t('openPage', { page })}
+                        listLabel={t('openList')}
                     />
                 </div>
             ) : null}
 
             {state.halt !== null ? (
                 <p className="text-xs text-content-muted" data-testid="assistant-halt">
-                    {t('haltTitle')} — {state.halt}
+                    {t('haltTitle')} — {words.halt(state)}
                 </p>
             ) : null}
 
             {state.stopped ? (
                 <p className="text-xs text-content-muted" data-testid="assistant-stopped">
-                    {t('stopped')}
+                    {t(turn.agent ? 'agent.stopped' : 'stopped')}
+                </p>
+            ) : null}
+
+            {state.agentEnd !== null ? (
+                <p className="text-sm text-content-default" data-testid="assistant-agent-end">
+                    {t(`agent.end.${state.agentEnd}`)}
                 </p>
             ) : null}
 
@@ -494,8 +755,10 @@ function AssistantTurnView({
                     className="flex flex-col gap-1 rounded-md border border-border-danger bg-bg-muted p-3"
                     data-testid="assistant-error"
                 >
-                    <p className="text-sm font-medium text-content-emphasis">{t('errorTitle')}</p>
-                    <p className="text-sm text-content-default">{state.error}</p>
+                    <p className="text-sm font-medium text-content-emphasis">{t(turn.agent ? 'agent.refused' : 'errorTitle')}</p>
+                    <p className="text-sm text-content-default">
+                        {turn.agent ? sayRefusal(state.error) : words.refusal(state, state.error)}
+                    </p>
                 </div>
             ) : null}
 
@@ -519,31 +782,50 @@ function AssistantTurnView({
  * the nav cannot vouch for is replaced with a refusal before it is streamed
  * (`checkGuidanceRoutes`). This re-derives the links from the text rather
  * than trusting a separate list, so a link can only ever point at something
- * the sentence beside it actually mentions.
+ * the sentence beside it actually mentions. The held modules' pages come with
+ * the answer instead, picked from the same text by the server: which pages a
+ * module has is in its manifest, which this chunk does not carry. `answer` is
+ * `null` for a person whose assistant is about a module alone (6.4d): a path of
+ * the product in it is then a quotation, and never a link.
+ *
+ * `lists` are pages of a held module with the filters of the list the answer
+ * was read from. Plain addresses like the others, and for one more reason: a
+ * list reads its filters from the address when its page loads, so a person who
+ * is on that list already would see no change from anything less. `views` are
+ * the pages the answer's figures are on (6.4e), each in the module's words; one
+ * the answer also names by its address stands once.
  */
 function AssistantDeepLinks({
     answer,
+    pages,
+    lists,
+    views,
     tenantHref,
     label,
+    listLabel,
 }: {
-    answer: string;
+    answer: string | null;
+    pages: readonly string[];
+    lists: readonly string[];
+    views: readonly { path: string; text: string }[];
     tenantHref: (path: string) => string;
     label: (page: string) => string;
+    listLabel: string;
 }) {
-    const routes = extractLinkableRoutes(answer);
-    if (routes.length === 0) return null;
+    const links = [
+        ...lists.map((path) => ({ path, text: listLabel })),
+        ...views,
+        ...[...(answer === null ? [] : extractLinkableRoutes(answer)), ...pages]
+            .filter((path) => !views.some((view) => view.path === path))
+            .map((path) => ({ path, text: label(path) })),
+    ];
+    if (links.length === 0) return null;
 
     return (
         <ul className="flex flex-wrap gap-tight" data-testid="assistant-links">
-            {routes.map((route) => (
-                <li key={route}>
-                    <a
-                        href={tenantHref(route)}
-                        className="inline-flex items-center gap-1 rounded-md border border-border-subtle px-2 py-1 text-xs text-content-default hover:bg-bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-focus"
-                    >
-                        {label(route)}
-                        <ArrowRight className="h-3 w-3" aria-hidden="true" />
-                    </a>
+            {links.map(({ path, text }) => (
+                <li key={`${text} ${path}`}>
+                    <AnswerPageLink href={tenantHref(path)}>{text}</AnswerPageLink>
                 </li>
             ))}
         </ul>

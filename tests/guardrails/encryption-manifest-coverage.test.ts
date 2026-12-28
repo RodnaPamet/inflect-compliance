@@ -112,6 +112,11 @@ const NOT_SENSITIVE: Readonly<Record<string, string>> = {
         'compared by the database at all.',
     'AgentProfileVersion.personaContentHash':
         "SHA-256 of a persona in Inflect's own catalogue (agent personas, Step 2): the persona text is shipped source, so the hash reveals nothing a tenant wrote.",
+    'AuditDataset.contentHash':
+        "A SHA-256 over the lines of a client's imported file (Infleqt Audit 6a), compared by the database to complete a " +
+        'dataset once and recomputed to prove its lines are unchanged. A digest over the whole file discloses none of it.',
+    'AuditDataset.summaryStatus': 'One of four codes held by a CHECK (Infleqt Audit 6a): whether the figures of a dataset are added up.',
+    'AuditDataset.summaryFailure': 'A closed code of why the figures of a dataset could not be added up (Infleqt Audit 6a), never text of the file.',
     'CalendarConnection.revokedReason':
         'One of two codes (ACCESS_WITHDRAWN, GRANT_INVALID), held to them by the CHECK of Islestone module A18a; ' +
         "never the provider's text.",
@@ -127,6 +132,9 @@ const NOT_SENSITIVE: Readonly<Record<string, string>> = {
     'ChecklistRecord.contentHash':
         "A SHA-256 over a completed checklist record (Islestone module A33b), what a signed PDF and a later reader check it against. It covers each remark by " +
         "the remark's own digest over the whole text, so it discloses none of them; the remarks stay encrypted.",
+    'StatusReport.contentHash':
+        'A SHA-256 over a filed status report (Islestone module 7.4b), what its page and its PDF are checked against. It covers the report as a whole, ' +
+        'with who filed it and when, so it discloses none of its text; the text and the figures stay encrypted.',
     'StoredFile.contentType':
         "The media type the file check read from a file's first bytes (Islestone module A31a), such as image/png: one of the detector's own names, never " +
         "the browser's or the person's.",
@@ -208,6 +216,21 @@ const NOT_SENSITIVE: Readonly<Record<string, string>> = {
         'position class, never a person or a salary. Frozen at insert, and recomputed by equality, so it must be ' +
         'plaintext.',
     'ErpPayRun.timeContentHash': 'SHA-256 of the approved hours the run read, copied from their approval row; a digest, no wage or name.',
+    'ErpInsuredPersonDetail.detailKind':
+        'A closed code, DECLARATION or BENEFIT (Inflect Business P24): which of two kinds of detail the row holds. The ' +
+        'details themselves are `insuredDetails`, encrypted.',
+    'ErpInsuredPersonDetail.detailHash':
+        'A KEYED digest (HMAC) of one person\'s declaration or benefit details (Inflect Business P24), never the ' +
+        'details: compared by equality to tell whether anything changed since a certificate was prepared, so it must be plaintext.',
+    'ErpDeclaration.contentHash':
+        'A KEYED digest (HMAC) of a declaration\'s records and columns (Inflect Business P24): keyed because pay is ' +
+        'guessable from a plain hash. Recomputed and compared by equality at approval and by every attempt, so it must be plaintext.',
+    'ErpDeclarationAttempt.contentHash':
+        'The approved declaration\'s or certificate\'s own keyed digest, copied (Inflect Business P24): which approved ' +
+        'content this attempt files, compared by equality.',
+    'ErpNoiCertificate.contentHash':
+        'A KEYED digest (HMAC) of a certificate\'s fields (Inflect Business P24), never the fields: an approver names it, ' +
+        'and every later step compares it by equality, so it must be plaintext.',
     'CrmQuoteRevision.contentHash':
         'The hex SHA-256 of a quote revision\'s canonical content (Inflect Business P06.1), never the ' +
         'content: an identifier, frozen by the revision trigger. It must be plaintext because every read ' +
@@ -434,6 +457,7 @@ const NOT_SENSITIVE: Readonly<Record<string, string>> = {
         "PM A13a, why a review step was skipped (PERSON_SKIPPED, NO_REVIEWERS_LEFT): a CHECKed code, never a person's words",
     'WorkItemReviewer.withdrawnReason':
         "PM A13a, why a reviewer is no longer asked (MEMBER_REMOVED, STEP_ENDED and three more): a CHECKed code, never a person's words; what they wrote is responseText, encrypted",
+    'DelegateEntry.commentId': "PM 6.3d, the id of the comment a message to an agent was written in, never its text; the message is DelegateEntry.entryText, encrypted",
     'DelegateSession.endReason':
         "PM 6.3a, why an agent session on a work item ended (FINISHED, ENDED_BY_PERSON, SILENT and more): a CHECKed code, never anybody's words; those are DelegateEntry.entryText, encrypted",
     'WorkItem.answerCommentId':
@@ -450,6 +474,8 @@ const NOT_SENSITIVE: Readonly<Record<string, string>> = {
         'FK — the PmComment a search vector was built from, NULL for the item\'s description (Islestone module A11a), not content: the vector itself is `lexemes`, recorded in PLAINTEXT_DERIVATIVES (heuristic matched "comment").',
     'Mention.commentId':
         'FK — the PmComment a mention stands in, NULL for the item\'s description (Islestone module A12d), not content: the comment\'s own text is encrypted by the manifest (heuristic matched "comment").',
+    'KnowledgeSource.commentId':
+        'FK — the PmComment a row says the knowledge index has, NULL for the item\'s or the page\'s own text (Islestone module 6.5b1), not content: the passage itself is `KnowledgeChunk.text`, encrypted by the manifest (heuristic matched "comment").',
     'PmProposalResult.commentId':
         'FK — the PmComment an approved agent proposal became, NULL where it made an item (Islestone module 6.2b), not content: the comment\'s own text is encrypted by the manifest (heuristic matched "comment").',
     'TreatmentMilestone.treatmentPlanId':

@@ -88,6 +88,8 @@ describe('railGroups', () => {
         expect(hrefs(['erp_hr.view', 'erp_hr.team_view'])).toEqual([...books, 'erp/hr', 'erp/hr/attendance', ...leaveAndPayslips]);
         // Payroll is a key held by a person (U20): no employment key opens it.
         expect(hrefs(['erp.payroll_view'])).toEqual([...books, 'erp/hr/payroll']);
+        // So is an illness: the sick notes open with the medical key alone.
+        expect(hrefs(['erp.medical_view'])).toEqual([...books, 'erp/hr/benefits']);
     });
 });
 

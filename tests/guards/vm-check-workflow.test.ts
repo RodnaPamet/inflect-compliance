@@ -54,6 +54,14 @@ const code = (rel: string) =>
 
 const SCRIPTS = ['deploy/vm-check/remote.sh', 'deploy/vm-check/vm.sh'];
 
+/**
+ * The files bucket check's one call: a container of its own, removed when it
+ * ends, on the image already there. No other compose verb, and no variable but
+ * the bucket's three public settings.
+ */
+const PROBE_RUN =
+    'docker compose --env-file .env --env-file .env.prod -f docker-compose.prod.yml run --rm --no-deps --pull never -T --interactive=false --label com.centurylinklabs.watchtower.enable=false -e S3_BUCKET="$FILES_BUCKET" -e S3_ENDPOINT="$FILES_ENDPOINT" -e S3_REGION="$FILES_REGION" --entrypoint node worker dist/file-store-probe.mjs 2>&1 | probe_lines';
+
 describe('the VM check workflow', () => {
     it('runs only when a person dispatches it', () => {
         expect(Object.keys(wf.on)).toEqual(['workflow_dispatch']);
@@ -133,7 +141,7 @@ describe('the scripts it runs', () => {
         const calls = remote.flatMap((l) => l.match(/\bdocker\s+[a-z]+/g) ?? []);
         // `images` and `system` (#6178, the images check): `docker images` and
         // `docker system df`, each with a --format naming its fields.
-        expect([...new Set(calls.map((c) => c.split(/\s+/)[1]))].sort()).toEqual(['exec', 'images', 'inspect', 'logs', 'ps', 'system']);
+        expect([...new Set(calls.map((c) => c.split(/\s+/)[1]))].sort()).toEqual(['compose', 'exec', 'images', 'inspect', 'logs', 'ps', 'system']);
         // The images check reads `--all` beside the default listing (#6178), each with its fields named.
         expect(
             remote.filter(
@@ -171,7 +179,9 @@ describe('the scripts it runs', () => {
         // +backup-sizes and +continuous-backup: sizes, and the slot's state.
         // +evidence-gap-prevalence: one row of counts over the evidence dates.
         // +evidence-chain-prevalence: counts per gap code and per read.
-        expect(psql).toHaveLength(10);
+        // +workspace-purge: what deleted workspaces still hold.
+        // +firm-leavers (Infleqt Audit 5H): one row of counts over memberships.
+        expect(psql).toHaveLength(12);
         expect(psql.filter((l) => !l.includes("PGOPTIONS='-c default_transaction_read_only=on'"))).toEqual([]);
         // bcrypt's probe, and posture-provider-names' digest step — the second
         // reads the query's rows on stdin and runs no query of its own.
@@ -245,7 +255,8 @@ describe('the scripts it runs', () => {
         });
 
         it('never starts, stops, restarts or recreates a container', () => {
-            expect(remote.filter((l) => /\bdocker\s+(run|start|stop|restart|kill|rm|create|compose|update|network|cp)\b/.test(l))).toEqual([]);
+            // The one exception is the files bucket's own container, held below.
+            expect(remote.filter((l) => /\bdocker\s+(run|start|stop|restart|kill|rm|create|compose|update|network|cp)\b/.test(l) && l.trim() !== PROBE_RUN)).toEqual([]);
         });
     });
 
@@ -266,7 +277,9 @@ describe('the scripts it runs', () => {
         // +audit-job-writes (#2851). +knowledge-index (one heredoc, two statements).
         // +backup-sizes, +continuous-backup, +evidence-gap-prevalence.
         // +evidence-chain-prevalence (one heredoc, two statements).
-        expect(queries).toHaveLength(10);
+        // +workspace-purge (one heredoc, two statements).
+        // +firm-leavers.
+        expect(queries).toHaveLength(12);
         expect(queries.filter((q) => !/^\s*SELECT\b/.test(q))).toEqual([]);
         expect(queries.filter((q) => /\b(INSERT|UPDATE|DELETE|ALTER|DROP|CREATE|TRUNCATE|GRANT|COPY|SET)\b/i.test(q))).toEqual([]);
     });
@@ -344,6 +357,28 @@ describe('the scripts it runs', () => {
         expect(chain[0]).not.toMatch(/"(name|title|slug|accountName|quoteNumber|externalReference|externalIssuer|buyerJson)"/);
     });
 
+    it('the firm-leavers query returns one row of counts, and names no firm, client, person or key', () => {
+        const leavers = queries.filter((q) => q.includes('still_there_after_leaving'));
+        expect(leavers).toHaveLength(1);
+        const statements = leavers[0].split(/;\s*$/m).map((q) => q.trim()).filter(Boolean);
+        expect(statements).toHaveLength(1);
+        const outer = statements[0].split(/^FROM\b/m)[0].replace(/^SELECT /, '').split(/,\n {2}/);
+        expect(outer.map((c) => c.trim().split(/\s+/).pop())).toEqual([
+            'audit_firms',
+            'clients_with_people',
+            'memberships',
+            'still_there_after_leaving',
+            'others_outside_the_firm',
+            'staff_outside_the_team_panel',
+            'keys_of_people_who_left',
+            'pack_links_of_people_who_left',
+            'scim_tokens',
+        ]);
+        expect(outer.filter((c) => !/^\(?(SELECT )?count\(/.test(c.trim()))).toEqual([]);
+        expect(statements[0]).toMatch(/\n\) m$/);
+        expect(statements[0]).not.toMatch(/"(name|slug|email|keyPrefix|keyHash|tokenHash|label|detailsJson)"/);
+    });
+
     it('remote.sh writes no file on the VM', () => {
         // Redirects to stderr and /dev/null only; the report goes to stdout.
         const writes = remote.flatMap((l) =>
@@ -356,6 +391,55 @@ describe('the scripts it runs', () => {
         const calls = code('deploy/vm-check/vm.sh').filter((l) => /^\s*ssh_vm\s/.test(l));
         expect(calls.length).toBeGreaterThan(0);
         expect(calls.filter((l) => !l.includes('vm-check-stage'))).toEqual([]);
+    });
+});
+
+/**
+ * file-store: the one check that starts a container and writes anywhere. What it
+ * writes is the program's (`tests/unit/file-store-probe.test.ts`); held here is
+ * that this is all that runs, and what of its output reaches the public log.
+ */
+describe('file-store', () => {
+    const FILE = path.join(REPO_ROOT, 'deploy/vm-check/remote.sh');
+    /** The check, on a fake VM whose `docker` prints what the test says. */
+    function check(said: string, exit = 0) {
+        const root = fs.mkdtempSync(path.join(os.tmpdir(), 'vm-check-files-'));
+        try {
+            fs.writeFileSync(path.join(root, 'said'), said);
+            fs.writeFileSync(path.join(root, 'docker'), `#!/usr/bin/env bash\ncat "${root}/said"\necho "KEY=GOOG1SECRET in a compose warning" >&2\nexit ${exit}\n`, { mode: 0o755 });
+            const script = fs.readFileSync(FILE, 'utf8').replace(/^ {4}cd \/opt\/inflect$/m, `    cd "${root}"`);
+            const r = spawnSync('bash', ['-c', script, 'remote.sh', 'file-store'], { env: { NODE_ENV: 'test', PATH: `${root}:/usr/bin:/bin` }, encoding: 'utf8' });
+            return { status: r.status, out: r.stdout + r.stderr };
+        } finally {
+            fs.rmSync(root, { recursive: true, force: true });
+        }
+    }
+
+    it('runs exactly one container, and no other compose command', () => {
+        const compose = code('deploy/vm-check/remote.sh').filter((l) => /\bdocker\s+compose\b/.test(l)).map((l) => l.trim());
+        expect(compose).toEqual([PROBE_RUN]);
+    });
+
+    it('the build ships the program it runs', () => {
+        expect(codeOf(read('scripts/build-worker.mjs'))).toMatch(/entryPoints: \['scripts\/file-store-probe-main\.ts'\],\s*outfile: 'dist\/file-store-probe\.mjs'/);
+    });
+
+    it('prints the program’s own lines, and withholds every other', () => {
+        const r = check('[file-store-probe] PASS write\n{"level":30,"msg":"s3://x"}\n[file-store-probe] RESULT: the bucket works (16 of 16 steps)\n');
+        expect(r.status).toBe(0);
+        expect(r.out.split('\n').filter(Boolean)).toEqual(['## The files bucket', 'PASS write', 'RESULT: the bucket works (16 of 16 steps)', '[2 line(s) withheld: this log is public]']);
+    });
+
+    it('fails when a step failed, and passes when the bucket is not configured yet', () => {
+        expect(check('[file-store-probe] FAIL list: AccessDenied (403)\n[file-store-probe] RESULT: 1 of 16 steps FAILED\n', 1).status).toBe(1);
+        expect(check('[file-store-probe] NOT CONFIGURED: S3_ACCESS_KEY_ID not set.\n').status).toBe(0);
+    });
+
+    it('an image without the program is a failure that says so, never a silence', () => {
+        const r = check('Error: Cannot find module /app/dist/file-store-probe.mjs\n', 1);
+        expect(r.status).not.toBe(0);
+        expect(r.out).toContain('the app image is older than it');
+        expect(r.out).not.toContain('Cannot find module');
     });
 });
 
@@ -382,6 +466,8 @@ describe('disk', () => {
         expect(branch.filter((l) => /\bfind\b/.test(l) && !/\| wc -l/.test(l))).toEqual([]);
         expect(branch.filter((l) => /\bdu\b/.test(l) && !/\| awk '\{ print \$1 \}'/.test(l))).toEqual([]);
         expect(branch.filter((l) => /\bdf\b/.test(l) && !/--output=/.test(l))).toEqual([]);
+        // The metadata service names projects and accounts too: only a disk's type, one word, may be kept of its answer.
+        expect(branch.filter((l) => /\bcurl\b/.test(l) && !/instance\/disks\/.*\| grep -oE '"type": \?"\[A-Z0-9_-\]\{1,40\}"'/.test(l))).toEqual([]);
     });
 });
 
@@ -945,6 +1031,53 @@ esac
 });
 
 /**
+ * workspace-purge (Islestone module H8): its verdict, with a database that
+ * answers what it is told to. What its two statements find is tested on a real
+ * one, in tests/integration/pm-workspace-purge.test.ts.
+ */
+describe('workspace-purge', () => {
+    const FAKE_DOCKER = `#!/usr/bin/env bash
+case "$1" in
+ps) echo id-postgres ;;
+exec) cat >/dev/null; [ -n "$FAKE_ANSWER" ] || { echo 'ERROR: SENTINELVALUE' >&2; exit 3; }; printf '%s\n' "$FAKE_ANSWER" ;;
+*) echo "fake docker: $1" >&2; exit 2 ;;
+esac
+`;
+    function run(answer: string) {
+        const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'vm-check-purge-'));
+        fs.writeFileSync(path.join(bin, 'docker'), FAKE_DOCKER, { mode: 0o755 });
+        const p = spawnSync('bash', [path.join(REPO_ROOT, 'deploy/vm-check/remote.sh'), 'workspace-purge'], {
+            env: { NODE_ENV: 'test', PATH: `${bin}:/usr/bin:/bin`, FAKE_ANSWER: answer },
+            encoding: 'utf8',
+        });
+        fs.rmSync(bin, { recursive: true, force: true });
+        return p;
+    }
+
+    it('fails and names each table that still holds rows of a workspace past its time', () => {
+        const p = run('2|1\nPmComment|12\nWorkItem|340');
+        expect(p.status).toBe(1);
+        expect(p.stdout.split('\n').filter((l) => /^\| \w+ \| \d+ \|$/.test(l))).toEqual(['| 2 | 1 |', '| PmComment | 12 |', '| WorkItem | 340 |']);
+        expect(p.stdout).toContain('LEFT BEHIND');
+        expect(p.stdout).not.toContain('EMPTY');
+    });
+
+    it('says EMPTY only when a workspace was due', () => {
+        expect(run('0|3')).toMatchObject({ status: 0, stdout: expect.stringContaining('EMPTY') });
+        const none = run('4|0');
+        expect(none.status).toBe(0);
+        expect(none.stdout).toContain('proves nothing yet');
+        expect(none.stdout).not.toContain('EMPTY');
+    });
+
+    it('fails without a verdict when the database does not answer', () => {
+        const p = run('');
+        expect(p.status).not.toBe(0);
+        expect(p.stdout).not.toMatch(/EMPTY|proves nothing|LEFT BEHIND/);
+    });
+});
+
+/**
  * managed-agents-workspace-header (#5962): the sums of the Managed Agents
  * engine's `managed-agents: workspace-header tally` lines, so the owner reads
  * which endpoints answered with the workspace header from a table and nobody
@@ -1361,7 +1494,7 @@ ps) case "$*" in *service=app*) echo app1 ;; *service=clamav*) [ -n "$NO_CLAMAV"
 inspect) echo healthy ;;
 exec) shift; shift; env -i PATH="$PATH" \\
     AUDIT_EDITION_SMTP_FROM='Infleqt Audit <noreply@infleqt.io>' SMTP_FROM='noreply@inflect.bg' \\
-    APP_URL='https://app.inflect.bg' NEXTAUTH_URL='https://app.inflect.bg' AV_SCAN_MODE='strict' \\
+    APP_URL='https://app.inflect.bg' NEXTAUTH_URL='https://app.inflect.bg' \\
     CLAMAV_HOST='clamav:3310' FILE_MAX_SIZE_BYTES='26214400' REDIS_PASSWORD='not-printed' "$@" ;; # pragma: allowlist secret
 *) echo "fake docker: $*" >&2; exit 2 ;;
 esac`);
@@ -1396,7 +1529,6 @@ esac`);
         expect(out).toContain('| HTTPS https://audit.infleqt.io/api/readyz | 200 |');
         expect(out).toContain('| AUDIT_EDITION_SMTP_FROM | set, domain infleqt.io |');
         expect(out).toContain('| AUDIT_EDITION_HOSTS | unset (the default, audit.infleqt.io) |');
-        expect(out).toContain('| AV_SCAN_MODE | strict |');
         expect(out).toContain('| CLAMAV_HOST | set |');
         expect(out).toContain('| FILE_MAX_SIZE_BYTES | 26214400 bytes |');
         expect(out).toContain('clamav health: healthy');

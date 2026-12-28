@@ -55,7 +55,7 @@ const item = (over: Record<string, unknown> = {}): Record<string, unknown> => ({
 const stored = (...items: unknown[]): string => JSON.stringify(items);
 
 describe('1. a profile run is named by its version', () => {
-    it('names a plain run, a Test run and a message run apart, with the version', () => {
+    it('names a plain run, a Test run, a message run, a delegation and a question apart, with the version', () => {
         expect(profileRunLabel(profileRunKey('p1', 3))).toEqual({ key: 'runs.profileRun.run', values: { version: 3 } });
         expect(profileRunLabel(profileRunKey('p1', 3, { testRun: true }))).toEqual({
             key: 'runs.profileRun.testRun',
@@ -64,6 +64,14 @@ describe('1. a profile run is named by its version', () => {
         expect(profileRunLabel(profileRunKey('p1', 12, { message: true }))).toEqual({
             key: 'runs.profileRun.message',
             values: { version: 12 },
+        });
+        expect(profileRunLabel(profileRunKey('p1', 4, { delegation: true }))).toEqual({
+            key: 'runs.profileRun.delegation',
+            values: { version: 4 },
+        });
+        expect(profileRunLabel(profileRunKey('p1', 5, { question: true }))).toEqual({
+            key: 'runs.profileRun.question',
+            values: { version: 5 },
         });
     });
 
@@ -77,7 +85,7 @@ describe('1. a profile run is named by its version', () => {
 
     it('refuses to make a key that is both a Test run and a message run', () => {
         expect(() => profileRunKey('p1', 3, { testRun: true, message: true })).toThrow(
-            'A profile run is a Test run or a message run, never both.',
+            'A profile run is a Test run, a message run, a delegation run or a question run, only ever one of them.',
         );
     });
 });

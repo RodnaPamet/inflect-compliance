@@ -72,8 +72,10 @@ flowchart LR
   revision) and `KnowledgeChunkEmbedding` (the composite chunk reference
   `(chunkId, tenantId)` with `ON DELETE CASCADE`, the embedding model, the
   dimension count held to `vector_dims` by a CHECK, the content hash and an
-  untyped `vector`, never text). One partial HNSW expression index exists, for
-  `intfloat/multilingual-e5-small` at 384 dimensions (D-L4-3).
+  untyped `vector`, never text). Partial HNSW expression indexes exist for
+  `intfloat/multilingual-e5-small` at 384 dimensions (D-L4-3), over the rows
+  of no module, which this search reads. A granted module's rows have none
+  ([knowledge store](../knowledge-store.md#whose-a-chunk-is)).
   `src/app-layer/repositories/VectorRepository.ts` is the only way in, held by
   ESLint `local/vector-store-single-seam` (no other file under `src/` loads a
   backend, names `KnowledgeChunkEmbedding` in a literal or touches the
@@ -533,7 +535,7 @@ whole index can be rebuilt from `KnowledgeChunk` rows.
       classification table's "Business (derivative)" row and the section
       under it.
 - [x] 2.5 First sources, in this order: `PolicyVersion.contentText` (approved
-      versions only), evidence file text (post-ClamAV, via the parser seam),
+      versions only), evidence file text (via the parser seam),
       control descriptions, the questionnaire answer library. *2026-11-16:*
       `PolicyVersion` is indexed (`services/knowledge-sources.ts`; HTML
       flattened to text, Markdown kept). *2026-12-04:* evidence files, through
@@ -543,15 +545,15 @@ whole index can be rebuilt from `KnowledgeChunk` rows.
       the workspace's own, live and applicable) and the answer library (the
       newest answer to each question, with its question). Both are indexed when
       they are written and re-offered by `scripts/knowledge-backfill.ts`, and
-      NEITHER IS SEARCHED YET: `search_knowledge` reads only the sources the
-      record that opened its gate measured (`measuredSources`), and the
-      committed record's set asks about policies alone. Growing the set to ask
-      about both is [`ragas.md`](./ragas.md) 0.5. *2026-12-24:* the notes of the
+      were searched only once a record had measured them: `search_knowledge` reads
+      only the sources the record that opened its gate measured
+      (`measuredSources`), and the set grew to ask about both in
+      [`ragas.md`](./ragas.md) 0.5. *2026-12-24:* the notes of the
       workspace's vault (`KnowledgeNote`), a fifth source, indexed by their own
       `notes-index` job with the same `paragraph@1`, so the retriever revision
-      did not move. They are not searched either, for the same reason, and an
-      import is refused until a record measured them
-      ([knowledge-store.md](../knowledge-store.md), "Vault notes").
+      did not move ([knowledge-store.md](../knowledge-store.md), "Vault notes").
+      *2026-12-27:* the weekly run measured all three, and its record opens
+      them.
 
 **Decisions.**
 

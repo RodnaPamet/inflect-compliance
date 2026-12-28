@@ -39,6 +39,8 @@ import { ringMentioned } from './bells';
 
 export interface MentionSource {
     workItemId: string;
+    /** The item's project: only who sees it is mentioned. */
+    projectId: string;
     /** The item's key, for the audit sentence. */
     key: string;
     /** The comment, or `null` for the item's description. */
@@ -51,10 +53,11 @@ export interface MentionSource {
  * person's, audited with the key's id (A37b; Islestone's ADR 0020, rule 7).
  * Never an agent (nor a key bound to one, which holds nothing here), a job or
  * the workspace's system user, and not a person who approves an agent's
- * proposal: the write is theirs, its words are the agent's (6.2b).
+ * proposal: the write is theirs, its words are the agent's (6.2b). The less so
+ * where nobody approved it (6.3e).
  */
 export function writesAsPerson(ctx: RequestContext): boolean {
-    if (ctx.pmVia?.via === 'agent-proposal') return false;
+    if (ctx.pmVia?.via === 'agent-proposal' || ctx.pmVia?.via === 'agent-automatic') return false;
     const ownKey = ctx.apiKeyModuleLimits?.PM !== undefined && ctx.agentId === undefined;
     return (isPersonContext(ctx) || ownKey) && !isTenantSystemUserId(ctx.userId);
 }
@@ -90,7 +93,7 @@ export async function recordMentionsInTx(db: PrismaTx, ctx: RequestContext, sour
     // a member's removal in flight is waited for and its person dropped. The
     // caller already holds the item, the removal's first lock.
     const candidates = named.filter((id) => !recorded.has(id));
-    const allowed = candidates.length > 0 ? await PmMemberRepository.lockActiveUserIds(db, ctx, candidates) : new Set<string>();
+    const allowed = candidates.length > 0 ? await PmMemberRepository.lockActiveUserIds(db, ctx, source.projectId, candidates) : new Set<string>();
     const change = planMentionChange(recorded, named, allowed);
     const where = source.commentId ? 'a comment' : 'the description';
     const summary = source.commentId ? 'comment' : 'description';

@@ -83,6 +83,9 @@ export const IntakeListQuerySchema = z
     })
     .strict();
 
+/** The new requests: of every project the caller sees, or of one. */
+export const IntakeCountQuerySchema = z.object({ projectId: Id.optional() }).strict();
+
 export const EditIntakeRequestSchema = z
     .object({
         title: z.string().min(1).max(INTAKE_LIMITS.title).optional(),
@@ -129,4 +132,5 @@ export const MergeIntakeRequestSchema = z.union([z.object({ workItemId: Id }).st
 
 export const SnoozeIntakeRequestSchema = z.object({ until: DateOnly }).strict();
 
-export const MoveIntakeRequestSchema = z.object({ projectId: Id }).strict();
+/** `confirmWhoSees`: the mover was told that the move changes who sees the request (409 `MOVE_CHANGES_WHO_SEES`), and wants it (8.4d). */
+export const MoveIntakeRequestSchema = z.object({ projectId: Id, confirmWhoSees: z.boolean().optional() }).strict();

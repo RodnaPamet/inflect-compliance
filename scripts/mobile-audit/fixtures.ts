@@ -25,6 +25,7 @@
 import { generateKeyPairSync } from 'node:crypto';
 import type { APIRequestContext } from '@playwright/test';
 import { LIBRARY_V1_PROCEDURE_IDS } from '@/lib/agentic/audit-procedure-library';
+import { STATUS_REPORT_SECTIONS } from '@/lib/pm/status/report-types';
 import type { ResolveContext } from './resolve';
 import { CLIENT_TENANT_SLUG, PM_TENANT_SLUG } from './routes';
 import { CLIENT_FIRM_USER, PM_OWNER_USER } from './users';
@@ -35,6 +36,7 @@ export interface MintedTokens {
     tenantInvite?: string;
     orgInvite?: string;
     vendorAssessment?: { assessmentId: string; token: string };
+    pmPublicLink?: string;
 }
 
 export interface SetupOutcome {
@@ -729,6 +731,35 @@ export const FIXTURES: readonly Fixture[] = [
         run: async ({ sessions }) => {
             const rows = ['What to do,What we want to show,Where it stands,Needed by', 'Photograph the new shop,Six pictures,Todo,2027-02-01', 'Write the opening hours,,Done,2027-02-08'];
             await (await pmOwner(sessions)).postText(`${PM_API}/imports/csv?name=site-ideas.csv`, `${rows.join('\n')}\n`);
+        },
+    },
+    {
+        // Its page came with 7.4b: a route nothing serves counts as one that stopped rendering.
+        what: 'PM status report',
+        audience: 'tenant',
+        exists: async ({ db, pmTenantId }) => !!pmTenantId && (await db.statusReport.findFirst({ where: { tenantId: pmTenantId }, select: { id: true } })) !== null,
+        run: async ({ c, sessions }) => {
+            const project = await pmProject(c);
+            const owner = await pmOwner(sessions);
+            const daysAgo = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString().slice(0, 10);
+            const { id } = await owner.post<{ id: string }>(`${PM_API}/projects/${project.id}/status-report-definitions`, {
+                name: 'Weekly status for the client', frequency: 'WEEKLY', sections: [...STATUS_REPORT_SECTIONS], ownerUserId: null,
+            });
+            await owner.post(`${PM_API}/projects/${project.id}/status-reports`, { definitionId: id, from: daysAgo(8), to: daysAgo(2) });
+        },
+    },
+    {
+        // One link a project: each run's takes the place of the last one's, so no row is added.
+        what: 'PM public link',
+        audience: 'tenant',
+        run: async ({ c, sessions, tokens }) => {
+            const project = await pmProject(c);
+            const owner = await pmOwner(sessions);
+            await owner.put(`${PM_API}/public-links`, { linksOn: true });
+            const nextWeek = new Date(Date.now() + 7 * 86_400_000).toISOString().slice(0, 10);
+            const { address } = await owner.post<{ address: string }>(`${PM_API}/projects/${project.id}/public-link`, { lastDay: nextWeek });
+            // The whole address where the app knows its own, else the path.
+            tokens.pmPublicLink = tokenFromUrl(new URL(address, 'http://audit.invalid').pathname, '/pm-share/');
         },
     },
 ];

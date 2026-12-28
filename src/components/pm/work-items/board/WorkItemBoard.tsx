@@ -29,9 +29,10 @@ import { InitialsAvatar } from '@/components/ui/initials-avatar';
 import { VirtualizedList, type VirtualizedListHandle } from '@/components/ui/virtualized-list';
 import { formatDate } from '@inflect/ui/lib/format-date';
 import { countedEstimate } from '@/lib/pm/work-items/estimate';
-import type { WorkItemRow } from '@/lib/pm/work-items/types';
+import type { ViewProject, WorkItemRow } from '@/lib/pm/work-items/types';
 
-import { PriorityBadge, ReviewBadge } from '../badges';
+import { useProjectLabel } from '../../projects/access/PrivateMark';
+import { DelegateCardBadge, PriorityBadge, ReviewBadge } from '../badges';
 import type { WorkItemListFilters } from '../data/list-filters';
 import { memberLabel, useMembers, useWorkConfig } from '../data/use-work-config';
 import { useWorkItemList, type WorkItemListResult } from '../data/use-work-item-list';
@@ -157,6 +158,7 @@ function BoardCard(props: CardProps) {
             <div className="mt-1 flex flex-wrap items-center gap-tight">
                 <PriorityBadge priority={row.priority} />
                 <ReviewBadge review={row.review} compact />
+                <DelegateCardBadge delegate={row.delegate} />
                 {row.dueDate && <span className="whitespace-nowrap text-xs text-content-muted">{tCard('board.due', { date: formatDate(row.dueDate) })}</span>}
                 {estimate !== null && (
                     <span className="whitespace-nowrap rounded border border-border-subtle px-1 text-xs text-content-muted">
@@ -312,6 +314,9 @@ export function WorkItemBoard({ scope, columns, laneBy, onOpen, onCreate, canEdi
         }
     }, [laneBy, members, config, laneField]);
     const lanes = useMemo(() => lanesOf(allRows, laneBy, laneCtx, laneOrder), [allRows, laneBy, laneCtx, laneOrder]);
+    const labelOf = useProjectLabel();
+    /** A lane's name is plain text, so a private project's says so in words. */
+    const laneProject = (p: ViewProject | undefined) => (p?.isPrivate ? labelOf(p) : p?.name);
     const lanesMovable = laneField ? isMovableFieldLane(laneField.type) && canEdit : laneMovableInScope(laneBy, scope) && (laneBy !== 'assignee' || canAssign);
 
     const laneLabel = (key: string): string => {
@@ -333,7 +338,7 @@ export function WorkItemBoard({ scope, columns, laneBy, onOpen, onCreate, canEdi
             case 'label':
                 return key ? (config.labelById.get(key)?.name ?? tBoard('board.noValue')) : tBoard('board.noLabel');
             case 'project':
-                return config.projectById.get(key)?.name ?? tBoard('board.noValue');
+                return laneProject(config.projectById.get(key)) ?? tBoard('board.noValue');
             case 'cycle': {
                 if (!key) return tBoard('board.noCycle');
                 const cycle = config.cycleById.get(key);

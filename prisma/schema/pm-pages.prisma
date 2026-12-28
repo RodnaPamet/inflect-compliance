@@ -95,8 +95,12 @@ model Page {
   versions     PageVersion[]
   /// A11d.
   searchVectors PageSearchVector[]
+  /// 6.5b1: what search by meaning has of its text and its comments'.
+  knowledgeSources KnowledgeSource[]
   /// A32a: its own files and its comments'.
   attachments  Attachment[]
+  /// 8.4e: the address that shows it to anyone; at most one.
+  publicLinks  PublicLink[]
 
   @@unique([id, tenantId])
   /// Target for the comments and mentions that must match a page's tree (A26).
