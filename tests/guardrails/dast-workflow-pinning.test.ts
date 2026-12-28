@@ -333,7 +333,8 @@ describe('DAST workflow scope', () => {
         expect({ told: told >= 0, before: told < scan }).toEqual({ told: true, before: true });
 
         const users = job?.strategy?.matrix?.user ?? [];
-        const load = `import json, sys, importlib.util as u; s = u.spec_from_file_location('hook', sys.argv[1]); m = u.module_from_spec(s); s.loader.exec_module(m); print(json.dumps([m.left_out(x) for x in sys.argv[2:]]))`;
+        // As ZAP's `load_custom_hooks` does it: the module knows no `__file__`.
+        const load = `import json, sys, types, importlib.machinery as i; m = types.ModuleType('hook'); i.SourceFileLoader('hook', sys.argv[1]).exec_module(m); print(json.dumps([m.left_out(x) for x in sys.argv[2:]]))`;
         const leftOut = JSON.parse(execFileSync('python3', ['-B', '-c', load, abs(hook), ...users.map((user) => String(user.attacks))], { encoding: 'utf8' })) as string[][];
         const app = 'http://localhost:3006';
         const attackers = (url: string) => {

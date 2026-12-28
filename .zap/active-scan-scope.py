@@ -12,7 +12,8 @@ names is the part of `the rest`, so a page is never left out by all three.
 """
 from pathlib import Path
 
-ATTACKS = Path(__file__).with_name("attacks")
+# Where the scan's action mounts the repository. ZAP loads this file without a `__file__`.
+ATTACKS = Path("/zap/wrk/.zap/attacks")
 BUILT_SCRIPTS = r"^https?://[^/]+/_next/static/chunks/.+$"
 PARTS = {
     "administration": "admin",
