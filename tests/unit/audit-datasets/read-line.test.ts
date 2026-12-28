@@ -36,6 +36,13 @@ describe('a line of sales', () => {
         expect(reads(SALES, ['0012', '14.03.2025', '1 200,5', '12.345.678,90'])).toEqual([{ itemCode: '0012', onDate: '2025-03-14', quantity: '1200.5', amount: '12345678.9' }]);
     });
 
+    it('is read past marks nobody sees, in every cell', () => {
+        expect(reads(SALES, ['\u200eA\u200b1\ufe0f', '\u200e14.03.2025', '\u200e1', '\u200f1\u2009200,5\u200b'])).toEqual([{ itemCode: 'A1', onDate: '2025-03-14', quantity: '1', amount: '1200.5' }]);
+        expect(codes(SALES, row(['A', '\u200b', '\u200b', '1']))).toEqual([[2, 'onDate', 'VALUE_MISSING'], [3, 'quantity', 'VALUE_MISSING']]);
+        const own = declare('SALES_LINES', SALES.mapping, { reading: { dayFormat: null } });
+        expect(codes(own, row(['A', '\u200b', '1', '1']))).toEqual([[2, 'onDate', 'VALUE_MISSING']]);
+    });
+
     it('names everything that is wrong, with its column in the file', () => {
         expect(codes(SALES, row(['', '31.02.2025', '1,234', 'n/a']))).toEqual([
             [2, 'onDate', 'NO_SUCH_DATE'],
@@ -117,9 +124,9 @@ describe('the currency column', () => {
 
     it('stops a line in another currency, or in none', () => {
         const sale = ['A', '14.03.2025', '1', '1'];
-        expect(reads(mixed, [...sale, 'евро'], [...sale, 'EUR'], [...sale, '€'])).toEqual(Array(3).fill({ itemCode: 'A', onDate: '2025-03-14', quantity: '1', amount: '1' }));
+        expect(reads(mixed, [...sale, 'евро'], [...sale, 'EUR'], [...sale, '€'], [...sale, '\u200eEUR\u200b'])).toEqual(Array(4).fill({ itemCode: 'A', onDate: '2025-03-14', quantity: '1', amount: '1' }));
         expect(codes(mixed, row([...sale, 'лв.']))).toEqual([[5, 'currency', 'CURRENCY_DIFFERS']]);
-        expect(codes(mixed, row([...sale, ' ']))).toEqual([[5, 'currency', 'VALUE_MISSING']]);
+        for (const blank of [' ', '\u200b']) expect(codes(mixed, row([...sale, blank]))).toEqual([[5, 'currency', 'VALUE_MISSING']]);
     });
 });
 

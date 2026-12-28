@@ -8,7 +8,7 @@
 import type { TabularRow } from '@/lib/tabular/types';
 import { DAY_FORMATS, shownText, type DayFormat } from '@/lib/tabular/values';
 import { carryOver, headersAgainst, moneyHints } from './header-suggestions';
-import { DATASET_KIND_SPECS, type DatasetKind } from './kinds';
+import { DATASET_KIND_SPECS, canonicalText, type DatasetKind } from './kinds';
 import { lineReader, type LineRead } from './read-line';
 import {
     addsUp,
@@ -376,7 +376,7 @@ export function asksTotals(draft: ImportDraft, file: LookedAtFile): boolean {
     if (draft.kind === null || !addsUp(draft.kind)) return false;
     const starts = (field: 'itemCode' | 'itemName') => {
         const at = draft.mapping[field]?.column;
-        return at !== undefined && file.rows.some((row) => looksLikeATotal(shownText(row, at - 1).trim(), field));
+        return at !== undefined && file.rows.some((row) => looksLikeATotal(canonicalText(shownText(row, at - 1)), field));
     };
     return draft.totalsAreItems || draft.foundLater.totals || starts('itemCode') || starts('itemName');
 }

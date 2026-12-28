@@ -247,8 +247,9 @@ healthy firm, on leftovers made as the old release left them, and on the way out
    audit firm.
 3. **Nothing was tried on the audit host**, because it has no DNS record: its
    certificate, its sign-in callbacks and its emails are proved by tests alone.
-4. **Restoring uploaded files from the backup has not been tried on production.**
-   See [`docs/disaster-recovery.md`](../disaster-recovery.md#what-the-backups-hold-of-the-client-exchange).
+4. **Putting uploaded files back from the backup has not been tried.** The drill
+   of 2026-12-28 showed that every file the restored database lists is in the
+   backup at its full size. See [`docs/disaster-recovery.md`](../disaster-recovery.md#what-the-backups-hold-of-the-client-exchange).
 
 What the owner has to do before the first firm is in one list in the roadmap,
 ["Before the first firm"](../infleqt-audit-roadmap.md#before-the-first-firm).
