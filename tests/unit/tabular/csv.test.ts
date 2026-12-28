@@ -1,5 +1,5 @@
 /** The shared CSV reader: encoding, delimiter, records and what it reports, over streams. */
-import { openTabular } from '@/lib/tabular';
+import { openTabular, type TabularRefusal } from '@/lib/tabular';
 import { CSV_DELIMITERS, CsvRowReader, detectDelimiter, EncodingSniffer, parseDelimited } from '@/lib/tabular/csv-text';
 
 import { readDelimitedPlainly } from '../../helpers/delimited-oracle';
@@ -74,6 +74,31 @@ describe('damage in a UTF-8 file', () => {
         // Named, or marked, it is the same file.
         expect(await refusalOf(bytes, { encoding: 'utf-8' })).toEqual(['TABULAR_ENCODING_MISMATCH', { line }]);
         expect(await refusalOf(Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), bytes]))).toEqual(['TABULAR_ENCODING_MISMATCH', { line }]);
+    });
+
+    it('says the line when the shape was given and nothing inspected the file', async () => {
+        const refused = async (bytes: Uint8Array, pieces?: number) => {
+            const csvShape = { encoding: 'utf-8' as const, encodingCertain: true, bomLength: 0, delimiter: ';' as const, delimiterCertain: true, separatorLine: false, bytes: bytes.length };
+            let opened = 0;
+            const file = await openTabular(() => (opened++, streamOf(bytes, pieces)()), { csvShape });
+            try {
+                for await (const _ of file.rows());
+            } catch (err) {
+                return { code: (err as TabularRefusal).code, line: (err as TabularRefusal).detail.line, opened };
+            }
+            return null;
+        };
+        // Once to tell what it is, once for its rows.
+        const at = (line: number) => ({ code: 'TABULAR_ENCODING_MISMATCH', line, opened: 2 });
+        // However the pieces fall: a character may start in one and break in the next.
+        for (const pieces of [1, 2, 3, 7, 64, undefined]) {
+            expect(await refused(damaged(3, [0xff]), pieces)).toEqual(at(5));
+            expect(await refused(damaged(3, []), pieces)).toEqual(at(5));
+            expect(await refused(Buffer.concat([whole, Buffer.from([0xd0])]), pieces)).toEqual(at(32));
+        }
+        // Far into a large file, past many pieces.
+        const long = Buffer.concat([Buffer.from('Код;Име\r\n'), Buffer.from('А1;Гайка\r\n'.repeat(40_000)), Buffer.from([0x41, 0xc3, 0x3b, 0x0d, 0x0a]), Buffer.from('А1;Гайка\r\n'.repeat(9_000))]);
+        expect(await refused(long)).toEqual(at(40_002));
     });
 
     it('counts the lines of an old Mac file too', async () => {
@@ -193,7 +218,7 @@ describe('records', () => {
     });
 
     it('reports a short and a long row by line, and not the padding of empty cells', async () => {
-        const { rows, stats } = await readRows(utf8('a;b;c;;\n1;2\n1;2;3;4\n1;2;3;; ;\n1;2;3\n'));
+        const { rows, stats } = await readRows(utf8('a;b;c;;\n1;2\n1;2;3;4\n1;2;3;; \n1;2;3\n'));
         expect(rows).toEqual([
             { line: 1, cells: ['a', 'b', 'c'] },
             { line: 2, cells: ['1', '2'], issues: [{ code: 'ROW_TOO_SHORT', column: 2 }] },
@@ -202,6 +227,22 @@ describe('records', () => {
             { line: 5, cells: ['1', '2', '3'] },
         ]);
         expect(stats).toEqual({ rows: 4, hiddenRows: 0, rowsWithIssues: 2 });
+    });
+
+    it('reports a row a separator inside a name made longer, also when its last cell is empty', async () => {
+        // `Тръба 1/2; 3` is one name: without this, 10 pieces became 3.
+        const moved = await readRows(utf8('код;име;к-во;цена;бележка\nA;Винт;5;1,00;\nB;Тръба 1/2; 3;10;2,00;\n'));
+        expect(moved.rows.map((r) => r.issues)).toEqual([undefined, undefined, [{ code: 'ROW_TOO_LONG', column: 6 }]]);
+        // The header's own spare separators do not make room for one.
+        const spare = await readRows(utf8('a;b;c;;\n1;2;3\n1;x;y;3\n1;x;y;;\n'));
+        expect(spare.rows.map((r) => r.issues?.[0]?.code)).toEqual([undefined, undefined, 'ROW_TOO_LONG', 'ROW_TOO_LONG']);
+    });
+
+    it('takes a separator at the end of every row, and not of some', async () => {
+        const every = await readRows(utf8('a;b\n1;2;\n3;4;\n'));
+        expect(every.rows).toEqual([{ line: 1, cells: ['a', 'b'] }, { line: 2, cells: ['1', '2'] }, { line: 3, cells: ['3', '4'] }]);
+        const some = await readRows(utf8('a;b\n1;2;\n3;4\n5;6;;\n'));
+        expect(some.rows.map((r) => r.issues?.[0]?.code)).toEqual([undefined, undefined, 'ROW_TOO_SHORT', 'ROW_TOO_LONG']);
     });
 
     it('names a quote that never closes, and the line it is on, in a file larger than a cell may be', async () => {

@@ -123,7 +123,7 @@ function sourceOf(lines: readonly (CanonicalLine | RefusedLine)[], options: { st
 }
 
 async function hold(tenantId: string, id: string, holder: string) {
-    await expect(runInTenantContext(ctxOf(tenantId), (db) => AuditDatasetRepository.takeLease(db, { tenantId }, id, holder))).resolves.toBe(true);
+    await expect(runInTenantContext(ctxOf(tenantId), (db) => AuditDatasetRepository.takeLease(db, { tenantId }, id, holder))).resolves.toEqual({ restarts: expect.any(Number) });
 }
 
 async function run(tenantId: string, id: string, source: DatasetSource, holder: string = randomUUID()): Promise<LoadOutcome> {
@@ -351,7 +351,8 @@ describe('the loader', () => {
             valueDerivedRows: 0,
             costDerivedRows: 1,
             blankCells: { itemCode: 0, unitPrice: 10, itemName: 1 },
-            warnings: ['AMOUNTS_WORKED_OUT'],
+            // Something is sold, for less than nothing.
+            warnings: ['AMOUNTS_WORKED_OUT', 'AMOUNT_SIGN_DIFFERS:10'],
             createdBy: { name: 'The Importer' },
         });
         const page = await listAuditDatasetLines(ctxOf(A), id, { after: 0 });
@@ -370,7 +371,7 @@ describe('the loader', () => {
         expect(await stored(id)).toMatchObject({ status: 'LOADING', rowsStored: DATASET_BATCH_ROWS * 3 });
         expect(await salesRows(id)).toBe(DATASET_BATCH_ROWS * 3);
         // Another run may not go on while the first still holds it.
-        await expect(runInTenantContext(ctxOf(A), (db) => AuditDatasetRepository.takeLease(db, { tenantId: A }, id, 'second'))).resolves.toBe(false);
+        await expect(runInTenantContext(ctxOf(A), (db) => AuditDatasetRepository.takeLease(db, { tenantId: A }, id, 'second'))).resolves.toBeNull();
         await prisma.$executeRaw`UPDATE "AuditDataset" SET "leaseExpiresAt" = now() - interval '1 second' WHERE "id" = ${id}`;
         expect(await run(A, id, sourceOf(lines), 'second')).toEqual({ status: 'COMPLETE' });
 

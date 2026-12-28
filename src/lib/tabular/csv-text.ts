@@ -151,6 +151,25 @@ export class EncodingSniffer {
     }
 }
 
+/**
+ * How many line ends come before the first damaged character of `piece`, a
+ * piece from the middle of a UTF-8 file. `before` is the end of the piece in
+ * front of it, because a character may start there. Null when none is found.
+ */
+export function linesBeforeDamage(before: Uint8Array, piece: Uint8Array): number | null {
+    const joined = new Uint8Array(before.length + piece.length);
+    joined.set(before);
+    joined.set(piece, before.length);
+    // `before` was read already, so what it starts with is the rest of a good character.
+    let from = 0;
+    while (from < before.length && (joined[from]! & 0xc0) === 0x80) from++;
+    const check = new Utf8Check();
+    check.push(joined.subarray(from));
+    check.end();
+    const lineEnd = joined.includes(LF) ? LF : CR;
+    return check.broken === 0 ? null : check.brokenLine - 1 - before.filter((byte) => byte === lineEnd).length;
+}
+
 /** The encoding of `bytes` held whole, and how many leading bytes are its byte-order mark. */
 export function detectEncoding(bytes: Uint8Array): { encoding: CsvEncoding; bomLength: number; certain: boolean } {
     const sniffer = new EncodingSniffer();
@@ -218,6 +237,11 @@ export class CsvRowReader {
         this.maxColumns = limits.maxColumns ?? Infinity;
         this.maxRowChars = limits.maxRowChars ?? Infinity;
         this.reportTextAfterQuote = limits.reportTextAfterQuote ?? false;
+    }
+
+    /** The line the text read so far has reached. */
+    get currentLine(): number {
+        return this.line;
     }
 
     /** The line the last opened quote is on: where to look when `end` answers null. */

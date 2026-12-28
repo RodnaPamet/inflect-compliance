@@ -1258,6 +1258,8 @@ export interface JobPayloadMap {
     'nis2-external-unpack': Nis2ExternalUnpackPayload;
     'nis2-external-evaluate': Nis2ExternalEvaluatePayload;
     'stored-upload-finish': StoredUploadFinishPayload;
+    'audit-dataset-import': AuditDatasetImportPayload;
+    'audit-dataset-sweep': AuditDatasetSweepPayload;
 }
 
 /**
@@ -1284,6 +1286,17 @@ export interface Nis2ExternalUnpackPayload {
     tenantId: string;
     archiveId: string;
     requestId?: string;
+}
+
+/** audit-dataset-import: import one client file into an audit. Ids only: what it reads is on the dataset's row. */
+export interface AuditDatasetImportPayload {
+    tenantId: string;
+    datasetId: string;
+}
+
+/** audit-dataset-sweep: ask again for lost imports and clear what ended ones left. Absent, every workspace. */
+export interface AuditDatasetSweepPayload {
+    tenantId?: string;
 }
 
 /** stored-upload-finish: turn one file received in pieces into its record. */
@@ -1892,6 +1905,23 @@ export const JOB_DEFAULTS: Record<JobName, {
         backoff: { type: 'fixed', delay: 1000 },
         removeOnComplete: 100,
         removeOnFail: 500,
+    },
+    'audit-dataset-import': {
+        // Safe to run again after any stop. A fault is counted on the dataset,
+        // which ends it by name at the tenth; after these tries the sweep asks
+        // again. Nothing is kept once it ends, because the job's id is the
+        // dataset's and a kept one would block that ask.
+        attempts: 8,
+        backoff: { type: 'exponential', delay: 10_000 },
+        removeOnComplete: true,
+        removeOnFail: true,
+    },
+    'audit-dataset-sweep': {
+        // The next run, ten minutes later, is the retry.
+        attempts: 1,
+        backoff: { type: 'fixed', delay: 1000 },
+        removeOnComplete: 100,
+        removeOnFail: 100,
     },
     'stored-upload-finish': {
         // Every step can be repeated, and what a retry cannot change is

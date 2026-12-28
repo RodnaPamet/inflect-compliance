@@ -400,6 +400,9 @@ export const SUBPAGES: readonly string[] = [
     '/audits/requests/import', // #6039 — import evidence requests from a CSV
     '/audits/requests/new', // Infleqt Audit 4Uc — a new evidence request, on its own page
     '/audits/requests/[requestId]/edit', // Infleqt Audit 4Uc — editing one, on the same page
+    '/audits/datasets', // Infleqt Audit 6b — client data imported for an audit
+    '/audits/datasets/new', // 6b — importing one of the client's files
+    '/audits/datasets/[datasetId]', // 6b — one import
 
     // Auth (in-app)
     '/auth/mfa',

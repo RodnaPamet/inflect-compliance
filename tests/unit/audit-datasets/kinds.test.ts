@@ -4,11 +4,13 @@
  * gives a price instead of an amount. `tests/integration/audit-datasets.test.ts`
  * holds the values equal to Postgres's.
  */
-import { DATASET_KINDS, DATASET_KIND_SPECS, canonicalText, columnsFitKind, fromMillionths, isGivenRight, lineProblem, lineValue, toMillionths, type DatasetKind } from '@/lib/audit-datasets/kinds';
+import { DATASET_KINDS, DATASET_KIND_SPECS, canonicalText, columnsFitKind, fromMillionths, isGivenRight, lineProblems, lineValue, toMillionths, type DatasetKind } from '@/lib/audit-datasets/kinds';
 import { datasetHashHeader, hashedLine } from '@/lib/audit-datasets/hash-header';
 import { arrayLiteral } from '@/app-layer/repositories/AuditDatasetRepository';
 
 const line = (kind: DatasetKind, cells: Record<string, string>) => DATASET_KIND_SPECS[kind].columns.map((c) => cells[c] ?? null);
+const YEAR = { start: '2025-01-01', end: '2025-12-31' };
+const problems = (kind: DatasetKind, values: (string | null)[]) => lineProblems(kind, values, YEAR);
 const SALE = { itemCode: 'A-1', onDate: '2025-03-14', quantity: '2', amount: '10' };
 
 describe('the columns of a kind', () => {
@@ -32,8 +34,8 @@ describe('the columns of a kind', () => {
 
 describe('a canonical line', () => {
     it('is accepted when every cell is canonical', () => {
-        expect(lineProblem('SALES_LINES', line('SALES_LINES', SALE))).toBeNull();
-        expect(lineProblem('SALES_LINES', line('SALES_LINES', { ...SALE, quantity: '-0.000001', amount: '-999999999999999.999999' }))).toBeNull();
+        expect(problems('SALES_LINES', line('SALES_LINES', SALE))).toEqual([]);
+        expect(problems('SALES_LINES', line('SALES_LINES', { ...SALE, quantity: '-0.000001', amount: '-999999999999999.999999' }))).toEqual([]);
     });
 
     it.each([
@@ -55,17 +57,39 @@ describe('a canonical line', () => {
         const cells: Record<string, string> = { ...SALE };
         if (value === undefined) delete cells[column];
         else cells[column] = value;
-        expect(lineProblem('SALES_LINES', line('SALES_LINES', cells))).toEqual({ column, code });
+        expect(problems('SALES_LINES', line('SALES_LINES', cells))).toEqual([{ column, code }]);
     });
 
     it('asks for an amount or a price, a known flow, and a value that fits', () => {
         const { amount: _amount, ...bare } = SALE;
-        expect(lineProblem('SALES_LINES', line('SALES_LINES', bare))).toEqual({ column: 'amount', code: 'VALUE_MISSING' });
+        expect(problems('SALES_LINES', line('SALES_LINES', bare))).toEqual([{ column: 'amount', code: 'VALUE_MISSING' }]);
         // A barcode read as a quantity.
-        expect(lineProblem('SALES_LINES', line('SALES_LINES', { ...bare, quantity: '3800123456789', unitPrice: '12345' }))).toEqual({ column: 'unitPrice', code: 'NUMBER_TOO_LARGE' });
+        expect(problems('SALES_LINES', line('SALES_LINES', { ...bare, quantity: '3800123456789', unitPrice: '12345' }))).toEqual([{ column: 'unitPrice', code: 'NUMBER_TOO_LARGE' }]);
         const move = { itemCode: 'A', onDate: '2025-01-01', quantity: '1' };
-        expect(lineProblem('STOCK_MOVEMENTS', line('STOCK_MOVEMENTS', { ...move, flow: 'RECEIPT' }))).toEqual({ column: 'flow', code: 'MOVEMENT_TYPE_UNKNOWN' });
-        expect(lineProblem('STOCK_MOVEMENTS', line('STOCK_MOVEMENTS', { ...move, flow: 'OPENING' }))).toBeNull();
+        expect(problems('STOCK_MOVEMENTS', line('STOCK_MOVEMENTS', { ...move, flow: 'RECEIPT' }))).toEqual([{ column: 'flow', code: 'MOVEMENT_TYPE_UNKNOWN' }]);
+        expect(problems('STOCK_MOVEMENTS', line('STOCK_MOVEMENTS', { ...move, flow: 'OPENING' }))).toEqual([]);
+    });
+});
+
+describe('a line of another period', () => {
+    const move = (onDate: string, flow: string) => problems('STOCK_MOVEMENTS', line('STOCK_MOVEMENTS', { itemCode: 'A', onDate, quantity: '1', flow }));
+
+    it('is refused, except an opening balance of the day before the first', () => {
+        expect(problems('SALES_LINES', line('SALES_LINES', { ...SALE, onDate: '2024-12-31' }))).toEqual([{ column: 'onDate', code: 'DATE_OUTSIDE_PERIOD' }]);
+        expect(move('2024-12-31', 'OPENING')).toEqual([]);
+        expect(move('2024-12-30', 'OPENING')).toEqual([{ column: 'onDate', code: 'DATE_OUTSIDE_PERIOD' }]);
+        expect(move('2024-12-31', 'IN')).toEqual([{ column: 'onDate', code: 'DATE_OUTSIDE_PERIOD' }]);
+        expect(move('2026-01-01', 'OUT')).toEqual([{ column: 'onDate', code: 'DATE_OUTSIDE_PERIOD' }]);
+    });
+
+    it('is not asked of a price list or a stock list, which name one day', () => {
+        const older = line('PRICE_LIST', { itemCode: 'A', unitPrice: '1', validFrom: '2019-01-01' });
+        expect(lineProblems('PRICE_LIST', older, { start: null, end: '2025-12-31' })).toEqual([]);
+    });
+
+    it('names everything wrong at once', () => {
+        const found = problems('SALES_LINES', line('SALES_LINES', { onDate: '14.03.2025', quantity: 'x', amount: '1' }));
+        expect(found.map(({ column }) => column)).toEqual(['itemCode', 'onDate', 'quantity']);
     });
 });
 

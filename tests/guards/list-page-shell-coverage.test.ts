@@ -282,6 +282,16 @@ const EXEMPTIONS: Record<string, string> = {
     'audits/requests/import/ImportRequestsClient.tsx':
         'import wizard flow',
 
+    // Infleqt Audit 6b — client data. The import page is a long form with ten
+    // sample rows in it; the page of one import is a detail page with a table
+    // of its rows or of its refused rows among other sections.
+    'audits/datasets/new/SampleSection.tsx':
+        'import form, a section of it',
+    'audits/datasets/[datasetId]/RefusedRows.tsx':
+        'detail-page section',
+    'audits/datasets/[datasetId]/CompletePanel.tsx':
+        'detail-page section',
+
     // Epic 66 — frameworks client island that owns the table/cards
     // view toggle. Cards mode is a responsive grid (no clamping
     // needed); table mode delegates fillBody to the inner
