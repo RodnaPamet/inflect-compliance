@@ -19,6 +19,10 @@ import { NOTICE_BATCH_MAX } from './publish';
 export const pmAccessChangeHook: AccessChangeHook = {
     async accessChanged(tenantId, userIds) {
         await publishAccessNotices(tenantId, userIds);
+        // 8.4d: an Owner who is one no more is named in private projects they no longer see.
+        const { buildTenantSystemJobContext } = await import('@/app-layer/context-system');
+        const { askCleanupAfterRoleChange } = await import('@/app-layer/usecases/pm/project-outsiders');
+        await askCleanupAfterRoleChange(await buildTenantSystemJobContext({ tenantId, job: 'pm-access-cleanup' }), userIds);
     },
     async sessionsRevoked(userIds) {
         // Without Redis there is no channel, so nothing to read the workspaces for.
@@ -36,5 +40,12 @@ export const pmAccessChangeHook: AccessChangeHook = {
     async signedOutEverywhere(userIds, onlyIn) {
         const { endChatLinks } = await import('@/app-layer/usecases/pm/chat-identity');
         await endChatLinks(userIds, onlyIn);
+    },
+    // 8.4e: the public links of a workspace that lost the module. Their addresses answer nothing already.
+    async moduleLost(tenantIds) {
+        const { endPublicLinksOfLostWorkspace } = await import('@/app-layer/usecases/pm/public-link-end');
+        const holding = await prisma.publicLink.findMany({ where: { tenantId: { in: [...tenantIds] } }, distinct: ['tenantId'], select: { tenantId: true }, take: tenantIds.length });
+        // guardrail-allow: n+1 — one short transaction for each workspace that had a public link, on an operator's or an organization admin's rare act.
+        for (const { tenantId } of holding) await endPublicLinksOfLostWorkspace(tenantId);
     },
 };

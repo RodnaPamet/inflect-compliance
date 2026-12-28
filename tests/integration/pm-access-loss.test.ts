@@ -33,8 +33,10 @@ import { openChangeNoticeStream } from '@/app-layer/usecases/pm/change-notice-st
 import { createPage, deletePage, movePage } from '@/app-layer/usecases/pm/page';
 import { mintCollaborationToken } from '@/app-layer/usecases/pm/page-collaboration';
 import { createProject, deleteProject, setProjectArchived } from '@/app-layer/usecases/pm/project';
+import { makeProjectPrivate, takeOutOfProject } from '@/app-layer/usecases/pm/project-access';
 import { createTeam } from '@/app-layer/usecases/pm/team';
 import { createWorkItem, deleteWorkItem } from '@/app-layer/usecases/pm/work-item';
+import { moveWorkItemToProject } from '@/app-layer/usecases/pm/work-item-moves';
 import { mintPresenceToken } from '@/app-layer/usecases/pm/work-item-presence';
 import { listWorkItemTypes } from '@/app-layer/usecases/pm/work-item-type';
 import { revokeAllTenantSessions, revokeUserSessions } from '@/app-layer/usecases/session-security';
@@ -291,6 +293,37 @@ describeFn('losing access closes what a person has open in the PM module', () =>
         expect(a.closed()).toBeNull();
         await setProjectArchived(olive.ctx, doomed, false);
         await deleteProject(olive.ctx, doomed);
+        await closed('the page and the room', a, b);
+    });
+
+    it('a project made private, and then one of its people taken out: each time whoever loses it, and nobody else (8.4d)', async () => {
+        const closing = (await createProject(olive.ctx, { teamId, name: 'Closing', keyPrefix: 'CLO' })).id;
+        const [text, id] = [await page('Closing', { projectId: closing }), await item('Closing', closing)];
+        const [outside, inside] = [await person(), await person()];
+        const all = async (p: Person) => ({ page: open(p, text), room: room(p, id), live: await listen(p) });
+        const [theirs, mine] = [await all(outside), await all(inside)];
+        await synced(theirs.page, theirs.room, mine.page, mine.room);
+
+        await makeProjectPrivate(olive.ctx, closing, { userIds: [inside.ctx.userId] });
+        await closed('the page and the room', theirs.page, theirs.room);
+        await ended(theirs.live);
+        await settle();
+        // Whoever stays in goes on writing.
+        expect([mine.page.closed(), mine.room.closed(), mine.page.scope()]).toEqual([null, null, 'read-write']);
+
+        await takeOutOfProject(olive.ctx, closing, inside.ctx.userId);
+        await closed('the page and the room', mine.page, mine.room);
+        await waitFor(() => mine.live.ended !== null, 'the live connection ended', BY_NOTICE_MS);
+    });
+
+    it('an item and a page moved into a private project close for whoever cannot follow them there (8.4d)', async () => {
+        const shut = (await createProject(olive.ctx, { teamId, name: 'Shut', keyPrefix: 'SHU', isPrivate: true })).id;
+        const [text, id] = [await page('Moves in'), await item('Moves in')];
+        const p = await person();
+        const [a, b] = [open(p, text), room(p, id)];
+        await synced(a, b);
+        await moveWorkItemToProject(olive.ctx, id, { projectId: shut, confirmWhoSees: true });
+        await movePage(olive.ctx, text, { projectId: shut, parentId: null, confirmWhoSees: true });
         await closed('the page and the room', a, b);
     });
 

@@ -120,6 +120,16 @@ export async function countAnsweredModuleProposals(
     return { approved, refused };
 }
 
+/**
+ * How many proposals of `module` still wait that name nothing of the module's own scope,
+ * because they were made before a proposal was kept with it. Whoever sees only part of
+ * the module is not shown them (Islestone module 8.4c), and the act that first closes a
+ * part says how many (8.4d).
+ */
+export async function countModuleProposalsOfNoScope(db: PrismaTx, ctx: Pick<RequestContext, 'tenantId'>, module: GrantedModuleId, now: Date): Promise<number> {
+    return db.agentProposal.count({ where: { tenantId: ctx.tenantId, sourceModule: module, moduleScopeId: null, status: 'PENDING', OR: [{ expiresAt: null }, { expiresAt: { gt: now } }] } });
+}
+
 type ProposalRow = Prisma.AgentProposalGetPayload<{ select: typeof rowSelect }>;
 
 /** These rows as the module's page shows them, in their order. */

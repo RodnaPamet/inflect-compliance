@@ -11,7 +11,8 @@
  * OWNER's (an admin reads the plans and may not start one), and it is refused,
  * in this order, where it would not help or could not hold:
  *
- *   - NOT_OFFERED   an audit-edition organization is offered no module;
+ *   - NOT_OFFERED   an audit-edition organization is offered no module, and
+ *                   an offer not sold yet (`SOLD_OFFERS`) is offered to nobody;
  *   - SELF_HOSTED   a self-hosted deployment holds every granted module in
  *                   full with no subscription, and a trial would end that;
  *   - NOT_GRANTED   the platform operator has not granted every module of the
@@ -28,7 +29,7 @@
  */
 import type { GrantedModuleId } from '@/lib/modules/gate';
 import type { BillingMode } from './billing-mode';
-import { OFFER_MODULES, type ModuleOfferId } from './module-plans';
+import { OFFER_MODULES, isKnownOffer, isSoldOffer, type ModuleOfferId } from './module-plans';
 
 export const MODULE_TRIAL_REFUSALS = ['NOT_OFFERED', 'SELF_HOSTED', 'NOT_GRANTED', 'ALREADY_SUBSCRIBED'] as const;
 export type ModuleTrialRefusal = (typeof MODULE_TRIAL_REFUSALS)[number];
@@ -40,15 +41,18 @@ export interface ModuleTrialFacts {
     readonly billingMode: BillingMode;
     /** The modules granted to the organization now (revoked grants left out). */
     readonly granted: readonly GrantedModuleId[];
-    /** The offers the organization has a subscription row for, in any status. */
-    readonly subscribedOffers: readonly ModuleOfferId[];
+    /** The offers the organization has a subscription row for, in any status, as stored. */
+    readonly subscribedOffers: readonly string[];
 }
 
 export function moduleTrialRefusal(f: ModuleTrialFacts): ModuleTrialRefusal | null {
-    if (f.edition === 'AUDIT') return 'NOT_OFFERED';
+    if (f.edition === 'AUDIT' || !isSoldOffer(f.offer)) return 'NOT_OFFERED';
     if (f.billingMode === 'SELFHOSTED') return 'SELF_HOSTED';
     if (!OFFER_MODULES[f.offer].every((m) => f.granted.includes(m))) return 'NOT_GRANTED';
     const modules = OFFER_MODULES[f.offer];
-    if (f.subscribedOffers.some((o) => OFFER_MODULES[o].some((m) => modules.includes(m)))) return 'ALREADY_SUBSCRIBED';
+    // An offer this build does not know may cover any module, this one's too.
+    if (f.subscribedOffers.some((o) => !isKnownOffer(o) || OFFER_MODULES[o].some((m) => modules.includes(m)))) {
+        return 'ALREADY_SUBSCRIBED';
+    }
     return null;
 }

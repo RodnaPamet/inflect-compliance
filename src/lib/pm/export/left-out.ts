@@ -19,6 +19,8 @@ export const MODELS_LEFT_OUT: Readonly<Record<string, string>> = {
     ChatChannel: 'A channel of that connection, which names nothing outside it.',
     ChatIdentity: "A person's own account in the chat workspace.",
     EmailCommentAddress: "A person's own reply address, kept as a hash.",
+    PublicLink: 'An address on this installation that shows a roadmap or a page to anyone, kept as a hash. What it shows is in the export.',
+    TenantPublicLinkSettings: 'Whether such addresses may be made here.',
     ImportSource: 'A connected source with its credential. What was imported from it is in `imports` and `imported-records`.',
 
     // One person's own, which nobody else reads in the module either.
@@ -123,7 +125,7 @@ export const COLUMNS_LEFT_OUT: Readonly<Record<string, Readonly<Record<string, s
     PageVersion: { yjsState: 'The state the editors merge their changes in. `contentJson` is the same content.' },
     PmAutomationRule: { nextFireAt: 'Worked out from the schedule.', consecutiveFailures: 'Holds a rule that keeps failing.', version: SAVES, deletedAt: 'A deleted rule is not in the export.' },
     PmComment: { deletedAt: 'A deleted comment is not in the export.' },
-    Project: { version: SAVES, deletedAt: 'A deleted project is not in the export.', deletedByUserId: 'A deleted project is not in the export.', purgedAt: 'A deleted project is not in the export.' },
+    Project: { version: SAVES, accessCleanupAskedAt: 'That a job still has to take off the work whoever lost the project.', deletedAt: 'A deleted project is not in the export.', deletedByUserId: 'A deleted project is not in the export.', purgedAt: 'A deleted project is not in the export.' },
     ProjectIntake: {
         id: ORDER,
         projectId: PARENT,

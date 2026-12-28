@@ -123,8 +123,10 @@ describe('underlays: which are drawn and what the PDF records (decision 593)', (
         const record = packUnderlayRecord(lines, files);
         // An allowed file is downloaded only and never gets a preview copy: it is not waited for; nor is one past the limit.
         expect(record).toEqual({ drawn: ['att_a1'], waiting: ['att_a2', 'att_a3', 'att_a5'] });
-        const source = { savedAt: null, ...record };
+        const source = { savedAt: null, ...record, items: ['wi_1'] };
         expect(parsePackPdfSource(JSON.parse(JSON.stringify(source)))).toEqual(source);
+        // One from before the items were kept, and one whose list is no list, do not say what they name.
+        expect([{ savedAt: null, ...record }, { ...source, items: 'wi_1' }].map((kept) => parsePackPdfSource(kept)?.items)).toEqual([null, null]);
         expect([parsePackPdfSource({ savedAt: null, drawn: [1], waiting: [] }), parsePackPdfSource(record)]).toEqual([null, null]);
         expect(packUnderlaysChanged(record, files)).toBe(false);
         // The file being checked becomes available with its preview copy.
