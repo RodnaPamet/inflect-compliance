@@ -20,8 +20,10 @@
  *      skipped the lock.
  *   4. Every lock method orders by `"id"` and locks `FOR UPDATE` in one
  *      statement.
- *   5. The writes for a leaving member, which take no brand, are called by the
- *      member's removal alone, after its lock.
+ *   5. The writes for a leaving member, which find their rows by the person, are
+ *      called by the member's removal alone, after its lock, and by the clean-up
+ *      after lost sight of a project (8.4d), which hands them items it has locked:
+ *      there they take the brand.
  *
  * Out of reach, said so: the key rotations' sweeps rewrite ciphertext with a
  * raw UPDATE on an interpolated table name, one row per statement in id
@@ -56,10 +58,13 @@ const SINGLE_ROW_METHODS = ['updateVersioned', 'setSortKey'];
 const MEMBER_REPOSITORY = 'src/app-layer/repositories/pm/WorkItemMemberRepository.ts';
 const MEMBER_REMOVAL = 'src/app-layer/usecases/pm/member-removal.ts';
 
+/** Takes people who no longer see a project off its items (8.4d), in the items its caller locked. */
+const LOST_SIGHT = 'src/app-layer/usecases/pm/project-outsiders.ts';
+
 /**
  * A leaving member's writes: their predicate, not the locked ids, decides the rows
- * (the file says why), so they take no brand. `lockItemsNamingMember` locks first,
- * and rule 5 holds that nobody else calls them.
+ * (the file says why), so the brand is theirs to leave out. `lockItemsNamingMember`
+ * locks first, and rule 5 holds who else calls them, and that they hand the brand.
  */
 const MEMBER_WRITERS = ['unassignAll', 'clearWaitingOnAll', 'clearPersonValues'];
 
@@ -251,7 +256,12 @@ describe('multi-item work-item writes lock in id order (Islestone decision 173)'
         const repository = REPO.get(MEMBER_REPOSITORY)!;
         expect(braceBlockAfter(repository, 'static async lockItemsNamingMember')).toMatch(/ORDER BY w\."id"\s+FOR UPDATE OF w/);
         const callers = [...REPO].filter(([, text]) => MEMBER_WRITERS.some((m) => text.includes(`WorkItemMemberRepository.${m}(`))).map(([rel]) => rel);
-        expect(callers).toEqual([MEMBER_REMOVAL]);
+        expect(callers.sort()).toEqual([MEMBER_REMOVAL, LOST_SIGHT]);
+        // The clean-up names the items each time, from the ones it was handed locked.
+        const cleanUp = braceBlockAfter(REPO.get(LOST_SIGHT)!, 'export async function takeOutsidersOffItems');
+        expect(REPO.get(LOST_SIGHT)).toMatch(/takeOutsidersOffItems\([^)]*itemIds: LockedWorkItemIds/);
+        expect(cleanUp).toContain('const itemsAs = (as: HeldAs) => lockedSubset(itemIds,');
+        for (const m of MEMBER_WRITERS) expect(cleanUp).toMatch(new RegExp(`\\(items\\) => WorkItemMemberRepository\\.${m}\\(db, ctx\\.tenantId, who, items\\)`));
         const removal = REPO.get(MEMBER_REMOVAL)!;
         const lock = removal.indexOf('WorkItemMemberRepository.lockItemsNamingMember(');
         expect(lock).toBeGreaterThan(0);

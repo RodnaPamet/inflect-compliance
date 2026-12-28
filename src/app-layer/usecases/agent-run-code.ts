@@ -29,6 +29,7 @@ import {
 } from '@/lib/agentic/code-execution/proposed-evidence';
 import type { PrismaTx } from '@/lib/db-context';
 import { runsWithheldFrom } from '@/app-layer/services/personal-run-text';
+import { hiddenRunsAmong, isRunHidden, RUN_ABOUT } from '@/app-layer/usecases/module-record-visibility';
 import { createAgentProposal, type ProposalResult } from '@/app-layer/usecases/agent-proposals';
 import {
     assertEvidenceControlsExist,
@@ -60,6 +61,8 @@ function assertMayReadRunCode(ctx: RequestContext): void {
 }
 
 async function assertRunFilesShownTo(db: PrismaTx, ctx: RequestContext, runId: string): Promise<void> {
+    // The file of a run that is hidden from them is as absent as the run.
+    if ((await hiddenRunsAmong(db, ctx, [runId])).size > 0) throw notFound('File not found');
     if ((await runsWithheldFrom(db, ctx, [runId])).has(runId)) {
         throw forbidden('This run’s files may repeat a person’s own records, so only the person it ran for can see them.', {
             reason: 'RUN_TEXT_WITHHELD',
@@ -71,8 +74,8 @@ async function assertRunFilesShownTo(db: PrismaTx, ctx: RequestContext, runId: s
 export async function listRunCodeFiles(ctx: RequestContext, runId: string): Promise<RunCodeFileSummary[]> {
     assertMayReadRunCode(ctx);
     return runInTenantContext(ctx, async (db) => {
-        const run = await db.workflowRun.findFirst({ where: { id: runId, tenantId: ctx.tenantId }, select: { id: true } });
-        if (!run) throw notFound('Run not found');
+        const run = await db.workflowRun.findFirst({ where: { id: runId, tenantId: ctx.tenantId }, select: { id: true, ...RUN_ABOUT } });
+        if (!run || (await isRunHidden(db, ctx, run))) throw notFound('Run not found');
         await assertRunFilesShownTo(db, ctx, runId);
         const rows = await db.agentRunCodeArtefact.findMany({
             where: { tenantId: ctx.tenantId, runId },

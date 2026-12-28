@@ -113,6 +113,9 @@ const AGENTIC_PATH_GLOBS_LIVE = [
     // handles what people wrote in work items, comments and pages.
     'src/app-layer/usecases/module-agent*.ts',
     'src/app-layer/usecases/module-knowledge*.ts',
+    // The modules' one door to a model (7.9): the facts, the prompt and the
+    // answer all pass through it, whether or not a module has a question yet.
+    'src/app-layer/usecases/module-answers.ts',
     'src/app-layer/jobs/module-agent-*.ts',
     'src/lib/modules/**/*.ts',
     'src/lib/pm/delegate/**/*.ts',

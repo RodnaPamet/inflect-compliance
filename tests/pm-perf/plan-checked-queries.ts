@@ -131,6 +131,8 @@ export const PM_PLAN_CHECKED_QUERIES: readonly PlanCheckedQuery[] = [
     // A10a: the "Waiting on" filter naming a person, Islestone's budgets for the same read
     // (its "my work: waiting on me", whose `me` section arrives with its area).
     { name: 'list: workspace, waiting on a person', methods: ['WorkItemRepository.list'], indexes: ['WorkItem_tenantId_waitingOnUserId_stateCategory_dueDate_idx'], maxBuffers: 200, maxBuffers100k: 550 },
+    // 8.4h: the same filter naming a firm, held to the person's budgets.
+    { name: 'list: workspace, waiting on a firm', methods: ['WorkItemRepository.list'], indexes: ['WorkItem_tenantId_waitingOnFirmId_stateCategory_dueDate_idx'], maxBuffers: 200, maxBuffers100k: 550 },
     // 6.3b: the "Delegate" filter naming an agent, and its options, which read an entry for each item handed over.
     // Measured at 10k: 216, 94 and, below, 341. The 100k budgets are estimates.
     { name: "list: workspace, an agent's items", methods: ['WorkItemRepository.list'], indexes: ['WorkItem_delegated'], maxBuffers: 450, maxBuffers100k: 550 },
@@ -152,6 +154,9 @@ export const PM_PLAN_CHECKED_QUERIES: readonly PlanCheckedQuery[] = [
     // The item's probe by id may take `WorkItem_search_live_ids` (A11a), the partial index of live items: the same probe
     // by key on a smaller index (Islestone's owner decision 548). Measured at 10k: 16 buffers.
     { name: 'timeline: what an item pushes', methods: ['WorkItemRelationRepository.liveBlocksReach'], indexes: ['WorkItemRelation_tenantId_fromId_type_toId_key', 'WorkItem_pkey|WorkItem_id_tenantId_key|WorkItem_id_projectId_tenantId_key|WorkItem_search_live_ids'], maxBuffers: 1000, maxBuffers100k: 1000 },
+    // 7.5b: whether the items a proposed schedule change rests on still have the versions they had, probed by id on a key or on
+    // the partial index of live items. Measured at 10k (2026-12-26): 284 buffers. By key it costs the same at 100k, not measured.
+    { name: 'schedule change: the versions it rests on (100 ids)', methods: ['WorkItemRepository.versionsOf'], indexes: ['WorkItem_pkey|WorkItem_id_tenantId_key|WorkItem_id_projectId_tenantId_key|WorkItem_tenantId_id_covering|WorkItem_search_live_ids'], maxBuffers: 450, maxBuffers100k: 450 },
     // ── The calendar (A17): a month grid's 42 days, its count and the undated items; Islestone's entries of its
     // 3.3a and their budgets ──
     { name: 'calendar: workspace, a month grid', methods: ['WorkItemRepository.listForCalendar', 'WorkItemRepository.countForCalendar', 'WorkItemRepository.countWithoutDueDate'], indexes: ['WorkItem_tenantId_dueDate_id_idx|WorkItem_tenantId_projectId_dueDate_id_idx'], maxBuffers: 5200, maxBuffers100k: 40000 },
@@ -173,8 +178,10 @@ export const PM_PLAN_CHECKED_QUERIES: readonly PlanCheckedQuery[] = [
     { name: 'analytics: waits over a project', methods: ['WorkItemTransitionRepository.waitSpans'], indexes: ['WorkItemTransition_tenantId_projectId_at_idx', 'WorkItemTransition_tenantId_workItemId_at_idx'], maxBuffers: 27000, maxBuffers100k: 540000 },
     // 7.4a: a project's status over twelve weeks: what came in and left, the due dates that moved and since when they are
     // recorded, and the blocked items with their blockers. Measured at 10k (2026-12-25): 8,806, 871 and 2,810 buffers.
+    // The moved due dates read 871 or 3,005 by the plan Postgres happened to pick until they had an index of their own
+    // (f6, 2026-12-26): 892 with it at 10k; at 100k, on a seed of the items and their record alone, 5,806 (14,590 without).
     { name: "status: a project's items in and out", methods: ['WorkItemTransitionRepository.projectPlaceChanges'], indexes: ['WorkItemTransition_tenantId_projectId_at_idx', 'WorkItemTransition_tenantId_workItemId_at_idx'], maxBuffers: 16000, maxBuffers100k: 320000 },
-    { name: "status: a project's moved due dates", methods: ['WorkItemTransitionRepository.dueDateMoves', 'WorkItemTransitionRepository.dueDatesRecorded'], indexes: ['WorkItemTransition_tenantId_projectId_at_idx'], maxBuffers: 1800, maxBuffers100k: 36000 },
+    { name: "status: a project's moved due dates", methods: ['WorkItemTransitionRepository.dueDateMoves', 'WorkItemTransitionRepository.dueDatesRecorded'], indexes: ['WorkItemTransition_due_date_moves', 'WorkItemTransition_tenantId_projectId_at_idx'], maxBuffers: 1800, maxBuffers100k: 12000 },
     { name: "status: a project's blocked items", methods: ['WorkItemRelationRepository.blockedItems', 'WorkItemRelationRepository.openBlockersOf'], indexes: ['WorkItemRelation_tenantId_toId_type_idx'], maxBuffers: 5600, maxBuffers100k: 112000 },
     // A23a, Islestone's three entries and budgets: the first recorded row a project of the workspace, the open items of
     // the largest project (its decision 557's probe) and that project's completions over 64 weeks (52 and the window).
@@ -641,6 +648,36 @@ export const PM_PLAN_CHECKED_QUERIES: readonly PlanCheckedQuery[] = [
         maxBuffers: 3000,
         maxBuffers100k: 13000,
     },
+    // What the dialog of a project says it ends (8.4d): everybody its items name, in the largest project, and the workspace's
+    // numbers beside it. It goes through the project's items once. Measured at 10k (2026-12-26): 6,764 for a project of 1,000
+    // items, and 6 for the workspace. The 100k figure is worked out for that seed's project of 20,000, not measured.
+    {
+        name: 'private projects: what a change of who sees one ends',
+        methods: ['ProjectHoldingsRepository.heldIn', 'ProjectHoldingsRepository.around'],
+        indexes: ['WorkItem_progress_project_path|WorkItem_tenantId_projectId_sortKey_id_idx|WorkItem_tenantId_projectId_number_key', 'WebhookDelivery_due', 'WebhookDelivery_sending'],
+        maxBuffers: 9000,
+        maxBuffers100k: 170_000,
+    },
+    // The clean-up, for everybody of the workspace: two reads go through the project's items (who is named, and the first
+    // 1,000 items that name them), the rest keep to one page of 25. Measured at 10k (2026-12-26): 6,751 and 11,945, then 820
+    // and 780 a page. The 100k figure is worked out as above, not measured.
+    {
+        name: 'job: the clean-up of a project people lost',
+        methods: ['ProjectHoldingsRepository.namedOnItemsOf', 'ProjectHoldingsRepository.itemsHeldBy', 'ProjectHoldingsRepository.heldOn', 'ProjectHoldingsRepository.heldBesideItems'],
+        indexes: ['WorkItem_progress_project_path|WorkItem_tenantId_projectId_sortKey_id_idx|WorkItem_tenantId_projectId_number_key', 'WorkItem_pkey|WorkItem_id_projectId_tenantId_key'],
+        maxBuffers: 26_000,
+        maxBuffers100k: 470_000,
+    },
+    // The people's list of a guest (8.4f): whom anything of the largest project names. It goes through the project's items
+    // and their comments once. Measured at 10k (2026-12-26): 4,717 for a project of 1,000 items. The 100k figure is worked
+    // out for that seed's project of 20,000, not measured.
+    {
+        name: 'a guest: whom their project names',
+        methods: ['PmMemberRepository.namedIn'],
+        indexes: ['WorkItem_progress_project_path|WorkItem_tenantId_projectId_sortKey_id_idx|WorkItem_tenantId_projectId_number_key'],
+        maxBuffers: 6000,
+        maxBuffers100k: 120_000,
+    },
     { name: "job: the digest's unread notices", methods: ['PmInboxRepository.unreadSince'], indexes: ['Notification_tenantId_userId_archivedAt_idx|Notification_tenantId_userId_idx'], maxBuffers: 1400, maxBuffers100k: 6000 },
     { name: 'job: the notice purge page', methods: ['PmInboxRepository.purgeExpired'], indexes: ['Notification_tenantId_userId_archivedAt_idx|Notification_tenantId_userId_idx|Notification_pkey'], maxBuffers: 9600, maxBuffers100k: 10000, deletes: true },
     // ── What the knowledge index has (6.5b2) ─────────────────────────────
@@ -718,6 +755,7 @@ export const PM_PLAN_CHECK_EXEMPT: Readonly<Record<string, string>> = {
     'CommentEmailRepository.findInbound': "Not a list read: one received reply by its unique svix-id or email id (the webhook's repeat check, A38a).",
     'CommentEmailRepository.getInbound': 'Not a list read: one received reply by primary key (the fetch job, A38a).',
     'CommentEmailRepository.processedByDedupeHash': "Not a list read: one received reply by the unique (tenantId, sourceDedupeHash), so one message makes one comment (A38a).",
+    'WorkItemRepository.countOfThoseSeen': "Not a list read: how many of the items one drawing's PDF names are in a project the reader sees, by primary key (A34j).",
     'WorkItemRepository.anythingLeftInProject':
         "Not a list read: one row, whether the project an import made still holds anything once its undo has deleted the import's (A39a, f4).",
     'PageContentRepository.canvasKindOf': "Not a list read: one page by primary key, for its canvas's kind (A34d).",
@@ -732,6 +770,7 @@ export const PM_PLAN_CHECK_EXEMPT: Readonly<Record<string, string>> = {
     'CalendarSyncRepository.connectedOfAssignees':
         "Not a list read: the items one change named, by primary key (at most 500), joined to their assignees' calendar connections (A18a).",
     'FileRepository.attachment': 'Not a list read: one attachment by primary key (a read, a download or a removal re-reads it, A31b).',
+    'FileRepository.exportedFile': "Not a list read: one attachment by primary key, with what it hangs on (the owner's export hands one file out, 8.1b).",
     'FileRepository.lockAttachment': 'Not a list read: one attachment by primary key, locked FOR UPDATE (a removal, A31b).',
     'ChecklistRecordRepository.recordOfResult': "Not a list read: one check result's record by primary key (an evidence file's read and its re-check, A32d).",
     'ChecklistRecordRepository.recordAndProjectOfResult': "Not a list read: one check result's record by primary key, with its project (the bell about its evidence file, 8.4a).",
@@ -786,6 +825,7 @@ export const PM_PLAN_CHECK_EXEMPT: Readonly<Record<string, string>> = {
     'WorkItemRepository.findDeletedForRestore': 'Not a list read: one item by primary key, before a restore (A2b).',
     'WorkItemRepository.findByNumber': 'Not a list read: one item by the unique (tenantId, projectId, number), a key lookup (A2b).',
     'WorkItemRepository.lockParentForKeyShare': 'Not a list read: one row by primary key, read FOR KEY SHARE before a create under it (A2b).',
+    'WorkItemRepository.projectIdHeld': 'Not a list read: one row by primary key, read FOR SHARE while a proposal about it is written (8.4c).',
     'WorkItemRepository.sortKeysOf': 'Not a list read: the given ids by primary key, at most the ids a placement names (A2b).',
     'WorkItemRepository.deletedOutside': "Not a list read: the given ids by primary key, a restore's check of its group's parents (A2b).",
     'CommentRepository.get': "Not a list read: one comment by primary key, scoped to its item, before an edit or a delete (A2c).",

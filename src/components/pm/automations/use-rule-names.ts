@@ -46,6 +46,7 @@ export function useRuleNames(rules: readonly AutomationRuleData[], { webhooks, c
         const ruleById = new Map(rules.map((r) => [r.id, r.name]));
         const agentById = new Map(rules.flatMap(({ agent }) => (agent?.name ? [[agent.id, agent.name] as const] : [])));
         const goalById = new Map((config.goals ?? []).map((g) => [g.id, g.title]));
+        const firmById = new Map((config.firms ?? []).map((f) => [f.id, f.name]));
         const teamById = new Map(config.teams.map((team) => [team.id, team.name]));
         return {
             project: (id) => config.projectById.get(id)?.name,
@@ -64,6 +65,7 @@ export function useRuleNames(rules: readonly AutomationRuleData[], { webhooks, c
             milestone: (id) => config.milestoneById.get(id)?.name,
             goal: (id) => goalById.get(id),
             person: (id) => memberLabel(members.get(id)) ?? undefined,
+            firm: (id) => firmById.get(id),
             list: (id) => listById.get(id),
             rule: (id) => ruleById.get(id),
             webhook: (id) => hookById.get(id),

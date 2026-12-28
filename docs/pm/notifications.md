@@ -14,7 +14,7 @@ Who hears of what in the module, how, and what each person may switch off. The r
 
 | What happened | Who hears |
 |---|---|
-| Assigned; named as "waiting on" | the person named |
+| Assigned; named as "waiting on" | the person named. A [firm](guests.md#firms) named there rings nobody |
 | Mentioned in a comment, a description or a page | the person mentioned |
 | A watched item: a state, assignee, date, parent, project, cycle, milestone, estimate or answer changed; a comment | the item's other watchers. A change of the title or the description rings nobody |
 | A comment on a watched item, as a choice of its own (decision 714) | whoever turned it on; it replaces the bell above |
@@ -30,6 +30,7 @@ Who hears of what in the module, how, and what each person may switch off. The r
 | A checklist section to sign off; a record completed | [checklists.md](checklists.md) |
 | A status report drafted, filed | its writer; its recipient list. Only while `PM_STATUS_REPORT_SENDING` is open |
 | A rule's notice; a rule held, a limit reached, a rule's author who left | whom the rule names; whoever manages rules ([automation-events.md](automation-events.md)) |
+| 80 percent of a month's AI is used, on the day a plan has an amount (none has one today) | the module's Owners and Admins, once a month, in the bell alone. A Platform notice (`GENERAL`), so not among the types below |
 | A webhook on hold; a Slack connection or channel that stopped; an import that ended | whoever manages it, in the bell alone |
 
 ## Preferences (decision 132)

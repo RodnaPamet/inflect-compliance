@@ -234,7 +234,7 @@ describeFn('the PM calendar', () => {
         await expect(getWorkItemCalendar(as('boris', 'GUEST'), WINDOW)).rejects.toMatchObject({ status: 403 });
         await expect(getWorkItemCalendar(as('boris', null), WINDOW)).rejects.toMatchObject({ status: 403 });
         expect(await prisma.auditLog.count({ where: { tenantId: A, action: 'AUTHZ_DENIED', userId: users.boris } })).toBeGreaterThanOrEqual(2);
-        // A guest once they hold the read keys (Islestone's 8.4): a grant of no project, so no item, milestone or project.
+        // A guest's context that no listed request made (8.4f) sees no project whatever keys it holds, so no item, milestone or project.
         const guest = { ...as('boris', 'GUEST'), appPermissions: as('boris', 'VIEWER').appPermissions };
         expect(await getWorkItemCalendar(guest, { projectId, ...WINDOW })).toMatchObject({ items: [], noDueDate: 0, milestones: [], projects: [], cycles: [] });
         expect(await getWorkItemCalendar(guest, { milestoneId, ...WINDOW })).toMatchObject({ items: [], milestones: [], projects: [], cycles: [] });

@@ -359,10 +359,11 @@ function buildFormatters(locale: DateLocale, parts: CalendarParts): DateFormatte
             const sameDay = sameMonth && a.getUTCDate() === b.getUTCDate();
 
             if (sameDay) return parts.date(a);
-            // "16 – 30 Apr 2026"
-            if (sameMonth) return `${a.getUTCDate()} – ${parts.date(b)}`;
+            // "16 – 30 Apr 2026". Two digits on the left too, as `parts.date`
+            // writes the right one: "01 – 02 Apr 2026", never "1 – 02".
+            if (sameMonth) return `${pad2(a.getUTCDate())} – ${parts.date(b)}`;
             // "16 Apr – 30 Jun 2026": drop the year on the left endpoint.
-            if (sameYear) return `${a.getUTCDate()} ${parts.monthShort(a)} – ${parts.date(b)}`;
+            if (sameYear) return `${pad2(a.getUTCDate())} ${parts.monthShort(a)} – ${parts.date(b)}`;
             // Different years — both endpoints carry their year.
             return `${parts.date(a)} – ${parts.date(b)}`;
         },

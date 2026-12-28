@@ -348,8 +348,8 @@ const moduleRule = require('../../eslint-rules/module-boundaries') as {
     moduleOfPath(rel: string): GrantedModuleId | null;
 };
 
-/** A module usecase asking the workspace it acts in whether it holds the module. */
-const MODULE_HOLD_CHECK = /\b(readHeldModules|readHeldModulesById|assertTenantHoldsModule|tenantHoldsModule)\(/;
+/** A module usecase asking the workspace it acts in whether it holds the module, or may still read it after a plan has ended (8.1b). */
+const MODULE_HOLD_CHECK = /\b(readHeldModules|readHeldModulesById|assertTenantHoldsModule|tenantHoldsModule|readModuleAccess|readModuleAccessById|tenantMayReadModule)\(/;
 
 /**
  * The module a flat route or a public page answers for, when it is module
@@ -688,6 +688,7 @@ export const EDITION_READERS: Readonly<Record<string, { kind: EditionReaderKind;
     'src/app/invite/[token]/page.tsx': reader('BEHAVIOUR', 'Role label'),
     'src/app/invite/org/[token]/page.tsx': reader('BEHAVIOUR', 'Role label'),
     'src/app/login/page.tsx': reader('BEHAVIOUR', 'Sign-in branding'),
+    'src/app/manifest.webmanifest/route.ts': reader('BEHAVIOUR', 'The app\'s name on a home screen, and no shortcut into a module in the audit edition'),
     'src/app/org/[orgSlug]/(app)/audit/AuditLogTable.tsx': reader('BEHAVIOUR', 'Labels'),
     'src/app/org/[orgSlug]/(app)/members/MembersTable.tsx': reader('BEHAVIOUR', 'Role label'),
     'src/app/org/[orgSlug]/(app)/settings/FirmDetailsCard.tsx': reader('BEHAVIOUR', 'Brand name'),
