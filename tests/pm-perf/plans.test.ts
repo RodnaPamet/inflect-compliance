@@ -394,6 +394,7 @@ const RUNNERS: Record<string, Runner> = {
         return WorkItemRepository.timelineContextRows(db, c, v, rows.slice(0, TIMELINE_CONTEXT_LIMIT).map((r) => r.id), TIMELINE_CONTEXT_LIMIT);
     },
     'timeline: what an item pushes': (db, c) => WorkItemRelationRepository.liveBlocksReach(db, c, w.blockingId, w.blockedIds),
+    'schedule change: the versions it rests on (100 ids)': (db, c) => WorkItemRepository.versionsOf(db, c, w.namedItemIds),
     // A17: a month grid around today (42 days), as the calendar view first reads it.
     'calendar: workspace, a month grid': async (db, c) => {
         const v = await visibleProjects(c, db);
@@ -699,6 +700,9 @@ const RUNNERS: Record<string, Runner> = {
         const held = await ProjectHoldingsRepository.heldIn(db, c, w.bigProjectId);
         if (held.length === 0) throw new Error('pm-perf: nobody is named in the big project');
         await ProjectHoldingsRepository.around(db, c, w.bigProjectId, new Date());
+    },
+    'a guest: whom their project names': async (db, c) => {
+        if ((await PmMemberRepository.namedIn(db, c, [w.bigProjectId])).length === 0) throw new Error('pm-perf: nobody is named in the big project');
     },
     'job: the clean-up of a project people lost': async (db, c) => {
         const named = await ProjectHoldingsRepository.namedOnItemsOf(db, c, w.bigProjectId);
