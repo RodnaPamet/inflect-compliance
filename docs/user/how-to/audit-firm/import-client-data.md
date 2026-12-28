@@ -34,7 +34,7 @@ The next page shows how far the import is. It has two steps: first every row is 
 
 Two things can make it wait. Files are imported one at a time, so yours may stand behind another. And nothing is imported at night, from 02:00 to 07:30 Bulgarian time (03:00 to 08:30 in summer). The page says when it goes on, and what was already stored is kept.
 
-To stop an import, open it and click **{{ui:auditDatasets.detail.stop}}**. Anybody doing fieldwork can. The rows stored so far are removed; the client's file stays.
+To stop an import, open it and click **{{ui:auditDatasets.detail.stop}}**. Anybody doing fieldwork can; if you stop a colleague's import, they get a notification. The rows stored so far are removed; the client's file stays.
 
 ## What happens next
 

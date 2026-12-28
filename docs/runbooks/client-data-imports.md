@@ -11,16 +11,23 @@ and the page says how. Two are not, and raise the alert `AuditDatasetWorkBlocked
 
 In both cases no data is lost: the client's file is still on its request, and the
 auditor starts the import again with everything already filled in. Production
-sends its metrics nowhere yet, so look for them in the logs: `VM check`,
-`log-errors`, component `audit-datasets`.
+sends its metrics nowhere yet, so look for them in the logs:
+
+- `VM check`, `log-errors` counts them, each under a component of its own:
+  `audit-datasets.disk` for `NO_DISK_ROOM`, `audit-datasets.stopped` for
+  `STOPPED_REPEATEDLY`. It prints nothing else of a line, and its count begins
+  again when a release replaces the worker.
+- Cloud Logging keeps the whole lines, also from before a release. Search for the
+  component. The line has the dataset's id, and for the disk the bytes.
 
 ## `NO_DISK_ROOM`
 
 An import takes about 1,500 bytes of disk a row for good: the row, its
 summaries, the nightly copy and the restore drill's copy. Three million rows are
-about 4.5 GB. The log line gives the free, the reserved and the needed bytes.
+about 4.5 GB. The line in Cloud Logging gives the free, the reserved and the needed
+bytes (`freeBytes`, `reserveBytes`, `neededBytes`).
 
-1. Run `VM check`, `disk`. It says what fills the disk.
+1. Run `VM check`, `disk`. It says how much is free and what fills the disk.
 2. If it is images: `VM check`, `images`, then `VM apply`, `prune-images`.
 3. If it is the uploaded files: [move them to the bucket](files-bucket.md).
 4. If it is the database: ask the firms' partners to delete client data nobody
@@ -56,5 +63,9 @@ These are not faults:
   and the checks after it run then. The page says when the import goes on.
 - **One import or summary runs at a time for all firms.** A full-size one takes
   6 to 10 minutes, and the others wait.
-- **After a killed worker** the import goes on within about five minutes, when
-  the sweep asks for it again.
+- **After a killed worker** the import usually goes on in about two minutes. The
+  queue drops a job that was cut off a second time, and then the sweep asks for it
+  again: within about a quarter of an hour. If another import has the turn by then,
+  it also waits for that one.
+- **A file store that stops answering** ends the run after a minute without a byte.
+  The run is counted as one that was cut off, and is tried again.

@@ -26,7 +26,7 @@ of Postgres loses both or neither, and the resume goes on from what is there.
 
 **Pausing is one function,** `pausedUntil`: from 00:00 to 05:30 UTC, or while this
 worker is being replaced. The turn asks it, and so does the loader after every
-2,500 rows. The run gives its lease back with the time it goes on (`nextTryAt`), so
+2,500 rows it reads, those left out too. The run gives its lease back with the time it goes on (`nextTryAt`), so
 nothing is counted and the sweep does not ask early. A summary is one transaction
 and cannot stop, so it does not begin unless its ten-minute limit ends before
 midnight.
@@ -36,12 +36,19 @@ count includes lines of ended imports until they are cleared. The disk must keep
 the reserve a large upload keeps (`diskReserveBytes`), after 1,500 bytes a line.
 
 **Cancelling** moves the row to `CANCELLED` and leaves the lease to the run that
-holds it. That run finds out at its next write, or within five seconds while it
-only reads, and only then does another import get the turn. What was stored is
+holds it. That run finds out at its next write, or within about five seconds while
+it only reads, and only then does another import get the turn. What was stored is
 cleared by the request, and by the sweep if there is more than ten seconds' worth.
 
-**The end** rings one bell for whoever started it, in the transaction that ends it.
-The sentence is stock and names no file, client or number.
+**The end** rings one bell for whoever started it, in the transaction that ends it,
+if they may still open the page. The sentence is stock and names no file, client or
+number.
+
+**A file store that falls silent** is given up on after a minute without a byte
+(`DATASET_STORE_SILENT_MS`). The S3 client has no limit of its own, and every sign of
+life here comes with a line, so without one the run would keep its place in the worker
+until the next release: its lease lapses, but the queue ignores a second job with the
+same id. Only the wait for the store is timed. The run counts as one that was cut off.
 
 ## The memory gate
 
@@ -127,7 +134,14 @@ nothing stored.
   leave the number out. For Excel it also says that CSV may have more.
 - **Progress every five seconds, not every thirty.** The lease is renewed as often. It
   is one small update, and it is what a cancelled check finds out by.
-- **A cancelled import rings no bell.** Whoever pressed the button saw it.
+- **A cancelled import rings a bell only when a colleague stopped it.** Anybody doing
+  fieldwork may, and whoever started it was told that they may leave the page.
+- **These pages show the reader's own time.** The rest of the product writes UTC. Here
+  the page says at what hour an import goes on, and beside it when it began.
+- **No second try for a CSV that is too long.** The limit counts every row of the file,
+  so no choice helps, and the check takes minutes. The page leads to the request.
+- **A deleted workspace's import ends** at its start or before its seal, as if whoever
+  started it had left, and nobody is told.
 - **A summary is not cut short by a deploy.** Its ten cut-offs from 6d cover that.
   Cancelling its statement through PgBouncer could reach another client's.
 - **The page's estimate is the pace,** not a measurement: loading 3,000,000 rows took
