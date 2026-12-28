@@ -127,6 +127,7 @@ model AuditDataset {
   summaryItemMonths  AuditDatasetItemMonth[]
   summaryGroupMonths AuditDatasetGroupMonth[]
   ledgerBalanceLists AuditInventoryLedgerBalanceList[]
+  inventoryCounts    AuditInventoryCount[]
 
   /// The lines' key, tenant first, so deleting a dataset finds them by index.
   @@unique([tenantId, id])
