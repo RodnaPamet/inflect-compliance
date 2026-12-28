@@ -64,6 +64,7 @@
       "batchActions": "Batch actions",
       "sortByColumn": "Sort by column",
       "tableContents": "Table contents (scrollable)",
+      "tableContentsOf": "Table contents: {item} (scrollable)",
       "collapseRow": "Collapse row",
       "expandRow": "Expand row",
       "emptyFallback": "No {items} found.",
@@ -2485,6 +2486,8 @@
       "noneApplied": "No changes applied. None of the selected controls could be changed."
     },
     "list": {
+      "resourceSingular": "control",
+      "resourcePlural": "controls",
       "closeQuickView": "Close the control quick view",
       "sidePanel": {
         "toggle": "Side panel",
@@ -43353,6 +43356,7 @@
           "countMore": "{count}+",
           "countHint": "Items loaded",
           "loadMoreIn": "Load more in {section}",
+          "tableOf": "Work items: {section} (scrollable)",
           "closedHidden": "Done and cancelled items are hidden; choose a category in the filters to show them.",
           "sections": {
             "agentAsks": {
@@ -46375,7 +46379,7 @@
           "contents": "On this page",
           "picture": "Picture",
           "missingPicture": "A picture that cannot be shown here",
-          "table": "Table"
+          "table": "Table {number}"
         },
         "share": {
           "open": "Share with a link",
@@ -47242,6 +47246,7 @@
           "progressHint": "Items of its projects, archived projects included, cancelled items left out.",
           "projects": "Projects",
           "projectsEmpty": "No projects are linked to this initiative yet",
+          "projectsTable": "Projects in the initiative (scrollable)",
           "addProject": "Add project",
           "createProject": "Project",
           "linkTitle": "Add a project to {name}",
