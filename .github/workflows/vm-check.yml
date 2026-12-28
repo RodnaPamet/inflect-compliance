@@ -57,6 +57,7 @@ on:
                     - image-prune
                     - knowledge-index
                     - evidence-gap-prevalence
+                    - evidence-chain-prevalence
                     - workspace-purge
                     - audit-domain
                     - firm-leavers
