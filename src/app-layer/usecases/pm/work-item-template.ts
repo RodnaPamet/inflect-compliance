@@ -115,7 +115,8 @@ export async function templateUseContextInTx(
         CustomFieldRepository.listFields(db, ctx, project.id),
         TeamRepository.estimateUnitOf(db, ctx, project.teamId),
     ]);
-    // Read unlocked: a create locks each person it names after its own rows (a removal's order).
+    // Read unlocked: a create locks each person it names after its own rows (a removal's order),
+    // and one who leaves in between is left out all the same (`againWithoutWhoLeft`).
     const active = await PmMemberRepository.activeUserIds(db, ctx, project.id, peopleNamed);
     return {
         today: cycleToday(),

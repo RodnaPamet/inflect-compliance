@@ -1549,13 +1549,15 @@ export class WorkItemRepository {
     // ── Row locks for multi-item writes (Islestone's decision 173; `work-item-locks.ts`) ──
 
     /**
-     * Read a new item's parent `FOR KEY SHARE` before the create names any
-     * person: the insert's own key check would take the same lock later,
-     * after the people's memberships, and a member's removal holding the
-     * parent while it waits on one of those memberships would be a deadlock.
+     * Read the items something is written under `FOR KEY SHARE`, in id order,
+     * before the write names any person (a new item's parent, a comment's
+     * item): the insert's own key check would take the same lock later, after
+     * the people's memberships, and a member's removal holding the item while
+     * it waits on one of those memberships would be a deadlock.
      */
-    static async lockParentForKeyShare(db: PrismaTx, ctx: RequestContext, id: string): Promise<void> {
-        await db.$queryRaw`SELECT "id" FROM pm."WorkItem" WHERE "tenantId" = ${ctx.tenantId} AND "id" = ${id} FOR KEY SHARE`;
+    static async lockForKeyShare(db: PrismaTx, ctx: RequestContext, ids: readonly string[]): Promise<void> {
+        if (ids.length === 0) return;
+        await db.$queryRaw`SELECT "id" FROM pm."WorkItem" WHERE "tenantId" = ${ctx.tenantId} AND "id" = ANY(${[...new Set(ids)]}::text[]) ORDER BY "id" FOR KEY SHARE`;
     }
 
     /** Lock the given items in id order, deleted ones included; the ids answered are the rows that exist. */
