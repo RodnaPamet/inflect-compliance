@@ -13,12 +13,17 @@
  * their own frame at `src/app/t/[tenantSlug]/client/`: `appFrameRefusalHome`
  * names the home each confined role is sent to.
  *
+ * A project's guest (module map, 8.4f) has no frame of their own yet: this one is
+ * theirs for the module's listed pages (`projectGuestPageAccess`), and for nothing
+ * else.
+ *
  * A BACKSTOP. The edge refuses the role first, on every request, client
  * navigations included (a layout does not re-run on one); this catches a claim
  * the edge could not read (capped at sign-in) on a full page load.
  */
 import type { Role } from '@prisma/client';
-import { clientHome, externalAuditHome, extractTenantSlugFromPath, isMfaAllowedPath, PATHNAME_HEADER } from '@/lib/auth/guard';
+import { clientHome, externalAuditHome, extractTenantSlugFromPath, isMfaAllowedPath, PATHNAME_HEADER, projectGuestHome, PROJECT_GUEST_WITHOUT_MODULE } from '@/lib/auth/guard';
+import { projectGuestPageAccess } from '@/lib/auth/project-guest';
 import { resolveTenantContext } from '@/lib/tenant-context';
 
 export interface AppFrameViewer {
@@ -47,16 +52,17 @@ export function isOwnMfaPage(pathname: string | null | undefined, tenantSlug: st
     return extractTenantSlugFromPath(pathname) === tenantSlug;
 }
 
-/** The home of each role the `(app)` frame is never for. */
+/** The home of each role the `(app)` frame is not for, a guest's listed pages aside. */
 const CONFINED_ROLE_HOME: Readonly<Record<string, (tenantSlug: string) => string>> = {
     EXTERNAL_AUDITOR: externalAuditHome,
     CLIENT: clientHome,
+    PROJECT_GUEST: projectGuestHome,
 };
 
 /**
  * Where the `(app)` frame must send this viewer, or `null` when it is theirs:
  * the confined role's own home, unless the page is one of this tenant's MFA
- * pages.
+ * pages, or a guest's and one the module lists for guests.
  */
 export async function appFrameRefusalHome(viewer: AppFrameViewer): Promise<string | null> {
     const role = await membershipRoleIn(viewer);
@@ -66,7 +72,18 @@ export async function appFrameRefusalHome(viewer: AppFrameViewer): Promise<strin
     // the worker can reach (`tests/guards/worker-safe-imports.test.ts`).
     const { headers } = await import('next/headers');
     const pathname = (await headers()).get(PATHNAME_HEADER);
-    return isOwnMfaPage(pathname, viewer.tenantSlug) ? null : home(viewer.tenantSlug);
+    if (isOwnMfaPage(pathname, viewer.tenantSlug)) return null;
+    if (role === 'PROJECT_GUEST' && projectGuestPageAccess(pathname) && extractTenantSlugFromPath(pathname!) === viewer.tenantSlug) return null;
+    return home(viewer.tenantSlug);
+}
+
+/**
+ * Where a page of the module goes that the workspace does not show: `home` for
+ * everybody, but for a guest, whom every other page of the workspace sends back
+ * here (`PROJECT_GUEST_WITHOUT_MODULE`).
+ */
+export async function refusedPageHome(viewer: AppFrameViewer, home: string): Promise<string> {
+    return (await membershipRoleIn(viewer)) === 'PROJECT_GUEST' ? PROJECT_GUEST_WITHOUT_MODULE : home;
 }
 
 /** True when the `(app)` frame must send this viewer to the external-audit home. */
