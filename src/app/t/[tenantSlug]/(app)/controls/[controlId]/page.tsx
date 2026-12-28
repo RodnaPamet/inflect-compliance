@@ -31,6 +31,8 @@ import { useTenantMutation } from '@/lib/hooks/use-tenant-mutation';
 import { CACHE_KEYS } from '@/lib/swr-keys';
 import { useEntityListIds } from '@/lib/hooks/use-entity-list-ids';
 import { extractMutationError } from '@/lib/mutations';
+import { goesInPieces, sendInPieces } from '@/lib/upload/any-size';
+import { useUploadSaved } from '@/lib/upload/use-upload-saved';
 import { apiErrorMessage } from '@/lib/api-error';
 import { useToastWithUndo, useToast } from '@/components/ui/hooks';
 import { takeBackRemoval } from '@/components/ui/hooks/use-toast-with-undo';
@@ -668,6 +670,12 @@ export default function ControlDetailPage() {
         setShowEvidenceForm(false);
     };
 
+    // A large file is sent in pieces and arrives later (the uploads panel).
+    useUploadSaved(() => {
+        void evidenceSWR.mutate();
+        void refetch();
+    });
+
     // Unified "+ Evidence" submit. The single form supports BOTH a file
     // upload (browse + title) and a URL link (address + title). A chosen
     // file takes precedence: it uploads via /evidence/uploads (FileRecord +
@@ -689,6 +697,15 @@ export default function ControlDetailPage() {
         if (fileToUpload) {
             setFileUploading(true);
             try {
+                if (goesInPieces(fileToUpload)) {
+                    await sendInPieces(apiUrl('/uploads'), fileToUpload, {
+                        purpose: 'CONTROL_EVIDENCE',
+                        targetId: controlId,
+                        details: { title: fileUploadTitle.trim() || undefined },
+                    });
+                    resetEvidenceForm();
+                    return;
+                }
                 const formData = new FormData();
                 formData.append('file', fileToUpload);
                 if (fileUploadTitle) formData.append('title', fileUploadTitle);
@@ -701,7 +718,7 @@ export default function ControlDetailPage() {
                 resetEvidenceForm();
                 await Promise.all([evidenceSWR.mutate(), refetch()]);
             } catch (err: unknown) {
-                setFileUploadError(err instanceof Error ? err.message : tx('detailPage.errors.uploadFailed'));
+                setFileUploadError((err instanceof Error && err.message) || tx('detailPage.errors.uploadFailed'));
             } finally {
                 setFileUploading(false);
             }

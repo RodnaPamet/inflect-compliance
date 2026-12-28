@@ -12,6 +12,8 @@
  *     and stored as a record of its own (`storeUploadAlone`). A record
  *     is shared only with the templates a copy-forward made from it
  *     (`copyTemplatesInTx`), so removing the last holder deletes the bytes.
+ *     A file too large for one request comes in pieces through a door of its
+ *     own (`REQUEST_TEMPLATE_UPLOADS`), held at every step to the same rules.
  *   - A download is recorded nowhere but the file-egress ledger the route
  *     writes (decision 123): no audit row, and nobody is shown who downloaded.
  *   - The client reads templates through its own scope
@@ -25,6 +27,7 @@ import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
 import { badRequest, ConflictError, forbidden, notFound } from '@/lib/errors/types';
 import { NOT_IN_EDITION } from '@/lib/edition/edition';
 import { readTenantEdition } from '@/lib/edition/tenant-edition';
+import { isAllowedMime } from '@/lib/storage';
 import { isAuditReadOnly } from '@/lib/audit-lifecycle';
 import {
     evidenceRequestLabel,
@@ -36,7 +39,8 @@ import {
     assertCanEditEvidenceRequest,
     assertCanReadEvidenceRequests,
 } from '../policies/audit-evidence-request.policies';
-import { storeUploadAlone } from '../services/stored-upload';
+import { recordStoredFileAloneInTx, storeUploadAlone } from '../services/stored-upload';
+import { targetOf, type UploadDoor } from '../services/stored-upload-rules';
 import { claimUnheldFiles, releaseClaimedFiles } from '../services/stored-file-release';
 import { runWithWrittenFile } from '../services/written-file';
 import { fileSafetyOf, type FileSafety } from '../services/file-safety';
@@ -236,6 +240,38 @@ export async function downloadRequestTemplate(ctx: RequestContext, requestId: st
 
 // ─── Adding ─────────────────────────────────────────────────────────
 
+/** What is asked before a file is taken, and again when it is recorded: the edit right and the room. */
+async function assertMayAttach(db: PrismaTx, ctx: RequestContext, requestId: string): Promise<RequestFactsRow> {
+    const row = await readEditableRequest(db, ctx, requestId);
+    await assertRoom(db, ctx, requestId);
+    return row;
+}
+
+/**
+ * Record a stored file as a template of the request, in the caller's
+ * transaction and under the request's lock: a request submitted while the file
+ * was on its way refuses, and two files at once cannot both take the last place.
+ */
+async function recordTemplateInTx(
+    db: PrismaTx,
+    ctx: RequestContext,
+    requestId: string,
+    createRecord: () => Promise<{ fileRecordId: string }>,
+): Promise<TemplateRow> {
+    await db.$queryRaw`
+        SELECT "id" FROM "AuditEvidenceRequest"
+        WHERE "id" = ${requestId} AND "tenantId" = ${ctx.tenantId}
+        FOR UPDATE`;
+    const row = await assertMayAttach(db, ctx, requestId);
+    const { fileRecordId } = await createRecord();
+    const template = await db.auditEvidenceRequestTemplate.create({
+        data: { tenantId: ctx.tenantId, requestId, fileRecordId, addedByUserId: ctx.userId },
+        select: TEMPLATE_SELECT,
+    });
+    await logTemplate(db, ctx, row, 'EVIDENCE_REQUEST_TEMPLATE_ADDED', template.id);
+    return template;
+}
+
 /**
  * Attach one file. The edit right and the room are asked before the bytes are
  * stored, and again in the transaction that records the template,
@@ -248,28 +284,41 @@ export async function addRequestTemplate(
 ): Promise<RequestTemplateView> {
     assertCanReadEvidenceRequests(ctx);
     await assertInEdition(ctx);
-    await runInTenantContext(ctx, async (db) => {
-        await readEditableRequest(db, ctx, requestId);
-        await assertRoom(db, ctx, requestId);
-    });
+    await runInTenantContext(ctx, (db) => assertMayAttach(db, ctx, requestId));
     const stored = await storeUploadAlone(ctx, file);
     return runWithWrittenFile(ctx, stored.write, async (db) => {
-        const row = await readEditableRequest(db, ctx, requestId);
-        await assertRoom(db, ctx, requestId);
-        const record = await stored.create(db);
-        const template = await db.auditEvidenceRequestTemplate.create({
-            data: {
-                tenantId: ctx.tenantId,
-                requestId,
-                fileRecordId: record.fileRecordId,
-                addedByUserId: ctx.userId,
-            },
-            select: TEMPLATE_SELECT,
-        });
-        await logTemplate(db, ctx, row, 'EVIDENCE_REQUEST_TEMPLATE_ADDED', template.id);
+        const template = await recordTemplateInTx(db, ctx, requestId, () => stored.create(db));
         return templateViewOf(template, await namesOf(db, [ctx.userId]));
     });
 }
+
+/** The template door's floor: somebody who sees requests, in an audit firm's workspace. */
+async function assertMayEnterTemplateDoor(ctx: RequestContext): Promise<void> {
+    assertCanReadEvidenceRequests(ctx);
+    await assertInEdition(ctx);
+}
+
+/** The firm's door for a template file sent in pieces: the ordinary upload's rules, and no other purpose. */
+export const REQUEST_TEMPLATE_UPLOADS = {
+    purposes: {
+        REQUEST_TEMPLATE_FILE: {
+            accepts: (file) => isAllowedMime(file.type),
+            authorize: async (ctx, subject) => {
+                // The finishing job comes through no door, so it is asked here too.
+                await assertMayEnterTemplateDoor(ctx);
+                await runInTenantContext(ctx, (db) => assertMayAttach(db, ctx, targetOf(subject)));
+            },
+            record: async (db, ctx, subject, stored) => {
+                const { id } = await recordTemplateInTx(db, ctx, targetOf(subject), () => recordStoredFileAloneInTx(db, ctx, stored));
+                return { recordId: id, kind: 'CREATED', bytesRedundant: false };
+            },
+            after: async () => {},
+        },
+    },
+    assertMayEnter: assertMayEnterTemplateDoor,
+    partPath: (ctx, uploadId, partNumber) =>
+        `/api/t/${ctx.tenantSlug}/audits/evidence-requests/template-uploads/${uploadId}/parts/${partNumber}`,
+} satisfies UploadDoor;
 
 // ─── Removing ───────────────────────────────────────────────────────
 

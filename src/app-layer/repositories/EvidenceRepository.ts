@@ -227,7 +227,8 @@ const evidenceListSelect = {
     evidenceControlLinks: {
         select: { control: { select: { id: true, name: true, annexId: true, code: true } } },
     },
-    fileRecord: { select: { id: true, mimeType: true, scanStatus: true } },
+    // The size says whether the gallery may load the picture by itself.
+    fileRecord: { select: { id: true, mimeType: true, scanStatus: true, sizeBytes: true } },
     // #6038 — evidence given in answer to an evidence request downloads on
     // the same terms as evidence linked to a control; the row needs the count.
     _count: { select: { evidenceRequestLinks: true } },

@@ -9,7 +9,9 @@ import { Readable } from 'node:stream';
 import type { PrismaClient, Role } from '@prisma/client';
 
 import type { RequestContext } from '@/app-layer/types';
-import { addressUploadParts, receiveUploadPart, STAFF_UPLOADS, startStoredUpload, type StoredUploadView } from '@/app-layer/usecases/stored-uploads';
+import { STAFF_UPLOADS } from '@/app-layer/services/stored-upload-purposes';
+import type { UploadDoor } from '@/app-layer/services/stored-upload-rules';
+import { addressUploadParts, receiveUploadPart, startStoredUpload, type StoredUploadView } from '@/app-layer/usecases/stored-uploads';
 import { hashForLookup } from '@/lib/security/encryption';
 import { getStorageProvider, resetStorageProvider } from '@/lib/storage';
 import { partBytes } from '@/lib/storage/part-size';
@@ -62,23 +64,23 @@ export function freshBytes(size: number): Buffer {
 }
 export const sha256 = (bytes: Buffer) => crypto.createHash('sha256').update(bytes).digest('hex');
 
-export function start(ctx: RequestContext, bytes: Buffer, over: { purpose?: StoredUploadPurpose; targetId?: string; details?: unknown; fileName?: string; mimeType?: string } = {}): Promise<StoredUploadView> {
-    return startStoredUpload(ctx, STAFF_UPLOADS, { purpose: 'EVIDENCE_FILE', fileName: 'report.pdf', mimeType: 'application/pdf', sizeBytes: bytes.length, ...over });
+export function start(ctx: RequestContext, bytes: Buffer, over: { purpose?: StoredUploadPurpose; targetId?: string; details?: unknown; fileName?: string; mimeType?: string } = {}, door: UploadDoor = STAFF_UPLOADS): Promise<StoredUploadView> {
+    return startStoredUpload(ctx, door, { purpose: 'EVIDENCE_FILE', fileName: 'report.pdf', mimeType: 'application/pdf', sizeBytes: bytes.length, ...over });
 }
 
 /** Send some parts the way a browser does: to the address given for each. */
-export async function sendParts(ctx: RequestContext, upload: StoredUploadView, bytes: Buffer, numbers?: number[]): Promise<void> {
+export async function sendParts(ctx: RequestContext, upload: StoredUploadView, bytes: Buffer, numbers?: number[], door: UploadDoor = STAFF_UPLOADS): Promise<void> {
     const wanted = numbers ?? Array.from({ length: upload.partCount }, (_, i) => i + 1);
-    for (const address of await addressUploadParts(ctx, STAFF_UPLOADS, upload.id, wanted)) {
+    for (const address of await addressUploadParts(ctx, door, upload.id, wanted)) {
         const from = (address.partNumber - 1) * upload.partSizeBytes;
         const body = bytes.subarray(from, from + partBytes(upload.sizeBytes, upload.partSizeBytes, address.partNumber));
-        await sendTo(ctx, upload.id, address, body);
+        await sendTo(ctx, upload.id, address, body, door);
     }
 }
 
-export async function sendTo(ctx: RequestContext, uploadId: string, address: { url: string; partNumber: number }, body: Buffer): Promise<void> {
+export async function sendTo(ctx: RequestContext, uploadId: string, address: { url: string; partNumber: number }, body: Buffer, door: UploadDoor = STAFF_UPLOADS): Promise<void> {
     if (address.url.startsWith('/')) {
-        await receiveUploadPart(ctx, STAFF_UPLOADS, uploadId, address.partNumber, Readable.from([body]));
+        await receiveUploadPart(ctx, door, uploadId, address.partNumber, Readable.from([body]));
         return;
     }
     const res = await fetch(address.url, { method: 'PUT', body: new Uint8Array(body) });

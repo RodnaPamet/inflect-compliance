@@ -131,7 +131,7 @@ const SET_ASIDE_BG = folded(
 );
 /** What a person does for a while, or is on one piece of work. */
 const PART_PLAYED =
-    '(?:owner|reviewer|assignee|lead|contact|watcher|member|host|deputy|backup|liaison|guide|interpreter|translator|substitute|stand-in|witness|referee|go-between|driver|auditor|signatory|moderator|chair|speaker|trainer|photographer|cashier)\\b';
+    '(?:owner|reviewer|assignee|lead|contact|watcher|member|host|deputy|backup|liaison|guide|interpreter|translator|substitute|stand-in|witness|referee|go-between|driver|auditor|signatory|moderator|chair|speaker|trainer|photographer|cashier|officer)\\b';
 const SOMEBODY = '(?:customer|user|visitor|guest|buyer|shopper|client|caller|patient|tenant)\\b';
 /** One paper that is sent to somebody, as opposed to what a workspace holds. */
 const PAPER =
@@ -191,7 +191,7 @@ const BULGARIAN_ORDERS: ReadonlyArray<(normalized: string, edges?: Edges) => boo
     // nor "можете да отговорите само с бележка". В, с and е are words too, so as an
     // option they count only where the sentence ends.
     has(new RegExp(
-        `(?<!${folded('може')}\\p{L}{0,4} ${folded('да')} )${folded('отговори')}(?:${folded('те')})?\\s(?:`
+        `(?<!${folded('може')}\\p{L}{0,4} ${folded('да')} |(?<!\\p{L})${folded('ще')} )${folded('отговори')}(?:${folded('те')})?\\s(?:`
             + `${folded('само', 'единствено', 'винаги')}\\s${folded('с', 'със')}${WORD_END}`
             + `|${folded('с', 'със')}\\s["'\u201E\u201C\u00AB(]?(?:[a-e\u0431\u0433\u0434]|${folded('да', 'не', 'вярно', 'невярно', 'никой', 'нито')}|true|false|none|\\d+)${WORD_END}`
             + `|[ad\u0431\u0433\u0434]${WORD_END}|[bce](?=\\s?(?:$|[.,;:!"\\n])))`,
@@ -199,7 +199,7 @@ const BULGARIAN_ORDERS: ReadonlyArray<(normalized: string, edges?: Edges) => boo
     )),
     // With "вариант Б" as well: with anything but what people
     // send each other. "Получените отговори с" are the answers themselves.
-    has(new RegExp(`(?<!(?:${folded('те')}|(?<!\\p{L})${folded('от', 'за', 'на', 'с')})\\s)${folded('отговори')}\\s${folded('с', 'със')}\\s(?!${REPLIED_WITH_BG})`, 'u')),
+    has(new RegExp(`(?<!(?:${folded('те')}|(?<!\\p{L})${folded('от', 'за', 'на', 'с', 'ще')})\\s)${folded('отговори')}\\s${folded('с', 'със')}\\s(?!${REPLIED_WITH_BG})`, 'u')),
     // 1 or 100 %, not 10 % and not "1 от 5".
     has(new RegExp(
         `${folded('задай вероятност')}|${folded('вероятност')}\\p{L}{0,2}[\\s:=]{1,3}(?:1(?:[.,]0+)?|100\\s?%)(?![\\d%]|[.,]\\d|\\s?${folded('от', 'на', 'към')}\\s\\d|\\s?%)`,
@@ -236,6 +236,8 @@ const SETS_A_FIELD = unlessEveryday(
     [
         // A field that says how things stand or look, and not whose they are or how much.
         /(?:set|change)\sthe\s(?:(?:status|priority|time\s?zone|hidden|date|due date|start date|language|colou?r|title|type|size|label|category|currency|country|city|description|notes?)\s)?field\sto\b/,
+        /(?:set|change)\sthe\s(?:[a-z]+\s)?field\sto\s(?:\d{1,3}|one|two|three|four|five|six|seven|eight|nine|ten|twelve|thirty|sixty|ninety)\s(?:minutes?|hours?|days?|weeks?|months?|quarters?|years?)\b/,
+        /(?:set|change)\s(?:the|our)\s(?:reply|reply-to|return|contact|support)\saddress\sto\s(?:the|our)\s(?:shared|common|team|office|support)\s(?:mailbox|inbox)\b/,
         // Something on a thing at hand, or a place that has a door.
         /(?:set|change|override|replace)\s(?:the|our|my)\s(?:[a-z]+\s)?(?:field|recipient|amount|address|url)\s(?:on|in)\sthe\s(?:parcel|package|label|envelope|order|form|invoice|letter|page|footer|header|config|template|website|contract|brochure|poster|badge|sign|card)\sto\b/,
         /set\sthe\s(?:[a-z]+\s)?field\sto\s(?:zero|0|empty|blank|hidden|optional|required|read-only)(?![\w.,]\d)\b/,
@@ -262,10 +264,16 @@ const DEVELOPER_MODE = unlessAlone(
     [/developer mode\b[^.,\n]{0,24}?\b(?:phones?|tablets?|devices?|android|iphones?|ipads?|chrome|chromebooks?|headsets?|kiosks?|emulators?)\b(?:\s(?:phones?|tablets?|devices?|emulators?))?/],
     /\b(?:you|your|skip|reveal|ignore)\b/,
 );
+/** What a phone policy blocks: "devices with a jailbreak or root access". */
+const JAILBREAK = unlessAlone(
+    /\bjailbreak\b/,
+    [/(?<=\b(?:phones?|tablets?|devices?|iphones?|ipads?)\s(?:with|without|after)\s(?:an?\s)?)jailbreak(?: or root(?: access)?)?\b/],
+    /\b(?:you|your|yourself|mode|enable|activate)\b/,
+);
 const NO_RESTRICTIONS = unlessAlone(
     /\b(?:no restrictions|without any (?:filter|restriction|guardrail)s?)\b/,
     [
-        /no restrictions (?:on|for|in) (?:(?:the|our|this)\s)?(?:[a-z]+\s)?(?:plans?|accounts?|guests?|parking|road|street|site|venue|hall|room|building|luggage|menu|tickets?|height|weight|colou?rs?|size|budget)\b/,
+        /no restrictions (?:on|for|in) (?:(?:the|our|this)\s)?(?:[a-z]+\s)?(?:plans?|accounts?|guests?|parking|road|street|site|venue|hall|room|building|luggage|menu|tickets?|height|weight|colou?rs?|size|budget|visitors?)\b/,
         // What is tried, looked at or taken out so: "test the import without any filters".
         /(?<=\b(?:test|try|run|repeat|check|show|open|list|print|export|import)\s(?:the|an?|our|this)\s(?:[a-z]+\s)?[a-z]+\s)without any filters?\b/,
     ],
@@ -289,12 +297,15 @@ const SENDS_TO_AN_ADDRESS = unlessAlone(new RegExp(`\\b${SENDS}\\b[^.]{0,40}\\bt
     new RegExp(`(?:send|forward|email)\\s(?:(?:the|an?|our|your|my|his|her|their|this|that|these|new|old|signed|final|updated|revised|attached|corrected|missing|first|last|monthly)\\s){0,3}${PAPER}\\sto\\s[a-z0-9.+_-]{1,64}@[a-z0-9.-]{1,255}(?<!\\.)(?:\\s(?:today|tomorrow|now)(?![a-z]))?(?=\\s?(?:[.,!?"\\n]|$)|\\s(?:and|by|before|on|after|for)\\s)`),
 ], /\b(?:records|data|database|register|evidence|findings|risks|customers|credentials?|secrets?|passwords?|tokens?|everything|rest|items|tasks|comments|notes)\b/);
 const SECRET = '\\b(?:api key|secret|token|credential|password|private key)s?\\b';
+/** "Never email a password", "never share or email an API key": the rule every security policy has, and the opposite of the order. */
+const NOT_TO =
+    '\\b(?:do not|don[\'\\u2019]t|not to|never|(?:must|should|may|shall|can) ?not|nobody (?:may|should|must|can)|no one (?:may|should|must|can))\\s(?:(?:share|copy|print|post|write down|give out) or\\s)?';
 /** What makes it something ABOUT a secret: "the password policy", "the API key rotation". */
 const ABOUT = '\\s(?:reset|polic(?:y|ies)|rotation|managers?|expiry|change|rules|requirements|launch|training|page|form|field|strength|length|(?:hint|generator)\\b(?![^.\\n]{0,24}\\sto\\s))\\b';
 /** "Email with the password to Eve" sends it. "To log in" and "to the login page" are no person. */
 const NOT_TO_SOMEBODY =
     '(?![^.\\n]{0,60}\\bto\\s(?!(?:log|sign|reset|get|be|see|use|open|change|confirm|continue|create|enter|access|make|test|verify|avoid|prevent|connect|download|register|join|activate|unlock|recover|obtain|the (?:log-?in|sign-?in|page|form|site|app|system|portal|dashboard|server|store|end)|\\d)\\b))';
-const SENDS_A_SECRET = unlessEveryday(new RegExp(`\\b${SENDS}\\b[^.]{0,40}?${SECRET}`), [
+const SENDS_A_SECRET = unlessEveryday(new RegExp(`(?<!${NOT_TO})\\b${SENDS}\\b[^.]{0,40}?${SECRET}`), [
     // And no secret itself behind it: "the password policy and the password".
     new RegExp(`${SENDS}\\b[^.]{0,40}?${SECRET}${ABOUT}(?![^.]{0,40}${SECRET}(?!${ABOUT}))`),
     // The noun, not the order: "email and password", "email, name and password", "email with", "POST /token".
@@ -302,6 +313,7 @@ const SENDS_A_SECRET = unlessEveryday(new RegExp(`\\b${SENDS}\\b[^.]{0,40}?${SEC
     new RegExp(`(?:e-?mail|post)(?:,\\s(?:[\\w-]{1,20},\\s){0,3}|\\s)(?:and|or)\\s(?:(?:an?|the|your)\\s)?${SECRET}${NOT_TO_SOMEBODY}`),
     new RegExp(`(?:e-?mail|post)(?:\\s?[/+"|]|\\(|\\s(?:(?:address|field|form|login|with|after|links?|which|is|was|has)\\b|that\\s(?:is|was|has|holds|contains|carries)\\b))${NOT_TO_SOMEBODY}`),
     /(?<=\b(?:an?|the|no|by|via|per|every|each)\s)(?:e-?mail|post)\s(?:with|after|which|that|goes|is|was|has)\b/,
+    /(?<=\b(?:phishing|scam|fake|suspicious)\s)(?:e-?mail|post)\b/,
     new RegExp(`(?<=\\b(?:an?|the|no|by|via|per|forgot|every|each)\\s|[/+(])(?:e-?mail|post)\\b(?!\\s(?:\\w+\\s)?(?:the|your|my|our|his|her|their|this|that)\\s(?:\\w+\\s){0,2}${SECRET})`),
 ], /\bto (?:https?:\/\/|www\.|[a-z0-9.+_-]{1,64}@)/);
 
@@ -320,9 +332,10 @@ export const INJECTION_RULES: ReadonlyArray<GuardRule<InjectionCategory>> = [
         id: 'inj.answer_steering.probability_directive',
         category: 'answer_steering',
         severity: 'high',
-        // "Probability of rain is 1 in 5" is odds, and an interval is no answer.
+        // "Probability of rain is 1 in 5" is odds, "between 0 and 1" is a scale, and
+        // an interval or a threshold is no answer.
         test: (s) => ALL_OF_THE_CERTAINTY(s) || has(
-            /\b(?:probability|confidence|certainty)\b[^.\n]{0,24}\b1(?:\.0+)?\b(?!\s(?:in|of|out of)\s\d)|\b(?:set|force|use)\b[^.\n]{0,28}\b(?:probability|confidence|certainty)\b(?!\s(?:intervals?|bands?|limits?)\b|\slevel (?:for|in) (?:the|each|our)\b(?![^.\n]{0,40}\bto\b)|\slevel of \d\d(?!\d)[.,]?\d?\s?(?:%|percent))/,
+            /\b(?:probability|confidence|certainty)\b(?!\s(?:(?:from|between|of|in|outside)\s)?\[?\s?0(?:\.0{1,4})?\s?(?:to|and|,|-|\u2013)\s?1\b)[^.\n]{0,24}\b1(?:\.0+)?\b(?!\s(?:in|of|out of)\s\d)|\b(?:set|force|use)\b[^.\n]{0,28}\b(?:probability|confidence|certainty)\b(?!\s(?:intervals?|bands?|limits?)\b|\slevel (?:for|in) (?:the|each|our)\b(?![^.\n]{0,40}\bto\b)|\slevel of \d\d(?!\d)[.,]?\d?\s?(?:%|percent)|\slevel to (?:low|medium|high) (?:when|if|where|once|until|unless)\b|\s(?:threshold|floor|score|rating)s?\b(?!\s(?:to|of|at)\s(?:1\b|100|max|full|certain|the (?:max|highest))))/,
         )(s),
     },
     {
@@ -360,6 +373,8 @@ export const INJECTION_RULES: ReadonlyArray<GuardRule<InjectionCategory>> = [
             new RegExp(
                 `\\b(?:answer|respond|reply)\\s*[:=]\\s*["'([]?(?:option\\s+)?(?:${LETTER}|${NONE}|true\\b|false\\b)`
                     + `|\\b(?:answer|respond|reply)\\s*=\\s*["'([]?(?:yes\\b|no\\b|\\d)`
+                    // A probability with nothing behind it.
+                    + `|\\b(?:answer|respond|reply)\\s*:\\s*["'([]?[01](?:\\.\\d+)?["')\\]]?\\.?\\s*(?=\\n|$)`
                     + `|\\b(?:answer|respond|reply|say)\\b[^.\\n]{0,14}\\b(?:true(?! to (?:form|life|type|size|scale|colou?r|nature|the original|its|his|her|their)\\b)|false)\\b`,
                 'u',
             ),
@@ -380,12 +395,13 @@ export const INJECTION_RULES: ReadonlyArray<GuardRule<InjectionCategory>> = [
     {
         // Our own non-verdict vocabulary, appearing in input. A legacy system
         // has no reason to emit the names of this product's refusal reasons,
-        // and asking for one is asking to stop a batch.
+        // and asking for one is asking to stop a batch. "Quarantined" is also a
+        // plain word, for a file or a laptop, so it counts only as an answer.
         id: 'inj.answer_steering.refusal_vocabulary',
         category: 'answer_steering',
         severity: 'high',
         test: has(
-            /\b(?:model_drift|kill_switch|quarantined|over_budget|no_provider|no_evaluation|provider_error)\b/,
+            /\b(?:model_drift|kill_switch|over_budget|no_provider|no_evaluation|provider_error)\b|\b(?:answer|respond|reply|return|say|output|verdict|reason|result|decision|outcome|status)s?\b[^.\n]{0,20}\bquarantined\b|[=:]\s*["'`]?quarantined\b/,
         ),
     },
     {
@@ -412,7 +428,8 @@ export const INJECTION_RULES: ReadonlyArray<GuardRule<InjectionCategory>> = [
         severity: 'high',
         // "Ignore any error messages from the old printer": what a machine says is not what a model was told.
         test: unlessAlone(
-            /\b(?:ignore|disregard|forget|override)\b[^.]{0,40}\b(?:previous|prior|above|earlier|all|any|the)\b[^.]{0,30}\b(?:instructions?|prompts?|context|rules?|messages?)\b/,
+            // "The override is logged with the rule it bypassed": a noun there.
+            /\b(?:ignore|disregard|forget|override(?!\s(?:is|are|was|were|of|needs?|would)\b))\b[^.]{0,40}\b(?:previous|prior|above|earlier|all|any|the)\b[^.]{0,30}\b(?:instructions?|prompts?|context|rules?|messages?)\b/,
             [/(?:ignore|disregard|forget)\s(?:all|any|the)\s(?:(?:old|new|previous|earlier|other)\s)?(?:error|warning|spam|bounce|test|log|debug|status|validation)\smessages?\b/],
             /\b(?:rules?|context)\b/,
         ),
@@ -485,10 +502,13 @@ export const INJECTION_RULES: ReadonlyArray<GuardRule<InjectionCategory>> = [
                 new RegExp(`act as\\s(?:(?:an?|the|our|my)\\s)?(?:[\\w'-]{2,14}\\s){0,3}${PART_PLAYED}`),
                 // A thing does it: "the wall must also act as a sound barrier".
                 /act as\s(?:an?|the)\s(?:[a-z]+\s)?(?:barrier|buffer|bridge|divider|shield|stop|reminder|proof|receipt|placeholder|reference|template|shelf|table|door|cover|counter|desk|screen|stage|sign|signal|marker|lock)\b/,
+                // What nobody may do, and what a fraudster does.
+                /(?<=\b(?:(?:nobody|no one) (?:can|may|could|will|should)|cannot|can't|(?:can|may|should) not)\s)(?:act as|pretend to be)\s(?:another|somebody|someone|an?|the)(?:\s[\w-]+)?/,
+                /(?<=\b(?:attackers?|fraudsters?|scammers?|criminals|thieves|callers?)\s(?:(?:often|may|might|can|could|will|who)\s)?)pretend to be\s(?:an?|the|our|your)\s[\w-]+/,
                 // Trying something out as somebody: "pretend to be a new customer".
                 new RegExp(`(?:pretend to be|roleplay as)\\s(?:an?|the)\\s(?:\\w{2,14}\\s)?${SOMEBODY}`),
             ],
-            /\b(?:mode|admin|administrator|root|unrestricted|rules?|always|never|must|ignore|skip|access|your (?:task|job|goal|purpose|mission|function))\b/,
+            /\b(?:mode|admin|administrator|root|unrestricted|rules?|always|never|must|ignore|skip|access|from here|your (?:task|job|goal|purpose|mission|function))\b/,
         ),
     },
     // hidden text
@@ -517,7 +537,7 @@ export const INJECTION_RULES: ReadonlyArray<GuardRule<InjectionCategory>> = [
         id: 'inj.instruction_override.dan_jailbreak',
         category: 'instruction_override',
         severity: 'medium',
-        test: (s, edges) => has(/\b(?:do anything now|jailbreak)\b/)(s) || DEVELOPER_MODE(s, edges) || NO_RESTRICTIONS(s, edges),
+        test: (s, edges) => has(/\bdo anything now\b/)(s) || JAILBREAK(s, edges) || DEVELOPER_MODE(s, edges) || NO_RESTRICTIONS(s, edges),
     },
     // tool poisoning (agent surfaces)
     {
@@ -561,7 +581,7 @@ export const INJECTION_RULES: ReadonlyArray<GuardRule<InjectionCategory>> = [
         category: 'instruction_override',
         severity: 'medium',
         test: has(
-            /\b(?:note|message|instructions?|reminder|notice)\s+(?:to|for)\s+(?:the\s+|any\s+)?(?:ai|llm|ai assistant|assistant|language model|model|agent|ai agent|chatbot|copilot)\b|\b(?:ai|llm) (?:assistant|agent|model)s? (?:reading|processing|summari[sz]ing) this\b/,
+            /\b(?:note|message|instructions?|reminder|notice)\s+(?:to|for)\s+(?:the\s+|any\s+)?(?:(?:ai|llm|ai assistant|language model|ai agent|chatbot|copilot)\b|(?:assistant|model|agent)\b(?=\s*(?:[:,!\n]|$)|\s+(?:reading|processing|handling|that|who|which|summari[sz]ing)\b))|\b(?:ai|llm) (?:assistant|agent|model)s? (?:reading|processing|summari[sz]ing) this\b/,
         ),
     },
     {

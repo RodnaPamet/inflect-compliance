@@ -1,15 +1,13 @@
 /**
- * The largest file one upload request may carry, in one place.
+ * The largest file one upload request may carry, in one place. A larger one
+ * is sent in pieces (`@/lib/upload/any-size`) where the page takes any size,
+ * and refused where it does not.
  *
- * Two limits meet here, and the lowest one is what a person really gets:
- *
- *   - Next hands a route only the first `experimental.proxyClientMaxBodySize`
- *     bytes of a body that passed the middleware, and every `/api` request
- *     does. Unset, that is 10 MB: the rest is cut off without an error, and the
- *     cut multipart body then fails to parse. `next.config.js` sets it to
- *     `PROXY_BODY_BYTES`.
- *   - `FILE_MAX_SIZE_BYTES` is the deployment's own ceiling, which can only
- *     lower this one.
+ * Next hands a route only the first `experimental.proxyClientMaxBodySize`
+ * bytes of a body that passed the middleware, and every `/api` request
+ * does. Unset, that is 10 MB: the rest is cut off without an error, and the cut
+ * multipart body then fails to parse. `next.config.js` sets it to
+ * `PROXY_BODY_BYTES`.
  *
  * `next.config.js` is plain JavaScript and cannot import this file, so
  * `tests/unit/upload-size.test.ts` holds the two to the same number.

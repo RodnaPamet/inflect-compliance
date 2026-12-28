@@ -543,7 +543,7 @@ only the requests asked of their company and a dashboard of them.
 2. Hidden means refused by the server: at the edge, in the page layout and in the API. Never only a missing menu item.
 3. Inflect Compliance behaves exactly as before for every organization and workspace without the audit edition, including a workspace with no organization. Every phase's hardening proves it. The one exception is the evidence-request list, which both products share in its Phase 4U form (decision 104).
 4. A new role or enum value lands in two deploys: every reader first, the writer second.
-5. Client data is untrusted input: validated, rendered as text, never logged row by row. An uploaded file is not checked for viruses (decision 188), and its size is capped at 25 MB until decision 189 is built.
+5. Client data is untrusted input: validated, rendered as text, never logged row by row. An uploaded file is not checked for viruses (decision 188), and it may be of any size (decision 189, `docs/cloud-storage.md`).
 6. An import or analysis that is partial, truncated or empty is recorded as such with a named reason. It is never reported as complete, and zero rows is never a clean result.
 7. Every new screen ships in English and Bulgarian and works on a 360 px phone.
 8. If a step would have to deviate from this document, stop and ask.

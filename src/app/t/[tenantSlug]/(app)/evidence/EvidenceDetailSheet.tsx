@@ -45,6 +45,7 @@ import { textLinkVariants } from '@/components/ui/typography';
 import { normaliseHref } from '@/lib/security/safe-url';
 import { useTenantHref, useTenantApiUrl } from '@/lib/tenant-context-provider';
 import { ownerLabel } from '@/lib/evidence-owner-label';
+import { mayPreview } from '@/lib/upload/any-size';
 import { formatBytes } from '@/lib/evidence-upload-limits';
 import { mayDownloadEvidenceFile } from '@/lib/evidence-download-access';
 import { apiErrorMessage } from '@/lib/api-error';
@@ -968,13 +969,14 @@ function EvidenceFilePreview({
     const match = resolveFileTypeIcon(fileName, mime, evidence.type);
     const isImage = match.label === 'Image';
     const isPdf = match.label === 'PDF';
+    const shown = mayPreview(evidence.fileRecord?.sizeBytes);
 
     return (
         <div
             className="overflow-hidden rounded-lg border border-border-default bg-bg-muted"
             data-testid="evidence-sheet-preview"
         >
-            {isImage ? (
+            {isImage && shown ? (
                 // eslint-disable-next-line @next/next/no-img-element -- runtime tenant-scoped /api download URL with auth cookies; next/image needs a remote-pattern allowlist + known dimensions, neither of which fits a per-tenant evidence thumbnail.
                 <img
                     src={fileUrl}
@@ -984,7 +986,7 @@ function EvidenceFilePreview({
                     className="max-h-80 w-full object-contain"
                     data-testid="evidence-sheet-preview-image"
                 />
-            ) : isPdf ? (
+            ) : isPdf && shown ? (
                 <object
                     data={fileUrl}
                     type="application/pdf"
@@ -1010,7 +1012,7 @@ function EvidenceFilePreview({
                         domainKind={evidence.type}
                         size={48}
                     />
-                    {t('detail.previewUnavailable')}
+                    {t(shown ? 'detail.previewUnavailable' : 'detail.previewTooLarge')}
                 </div>
             )}
         </div>

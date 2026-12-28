@@ -35,6 +35,10 @@ jest.mock('@/components/ui/hooks', () => ({
     useToastWithUndo: () => undo,
 }));
 
+const mockBegin = jest.fn(async (..._args: unknown[]) => undefined);
+jest.mock('@/lib/upload/upload-queue', () => ({ beginUpload: (...args: unknown[]) => mockBegin(...args) }));
+
+import { announceSaved } from '@/lib/upload/any-size';
 import { RequestTemplatesSection } from '@/app/t/[tenantSlug]/(app)/audits/requests/_components/RequestTemplatesSection';
 import {
     RequestFormTemplates,
@@ -46,6 +50,14 @@ import type { EvidenceRequestRow } from '@/app/t/[tenantSlug]/(app)/audits/reque
 import en from '../../messages/en.json';
 
 const m = en.requestTemplates;
+const DOOR = '/api/t/acme/audits/evidence-requests/template-uploads';
+
+/** A file one request cannot carry. */
+function large(name: string): File {
+    const file = new File(['x'], name);
+    Object.defineProperty(file, 'size', { value: 26 * 1024 * 1024 });
+    return file;
+}
 
 const TEMPLATES: RequestTemplate[] = [
     {
@@ -151,6 +163,35 @@ describe('RequestTemplatesSection (the firm)', () => {
         await waitFor(() => expect(onReload).toHaveBeenCalled());
     });
 
+    it('sends a file too large for one request in pieces, and reads the request again once it is saved', async () => {
+        const onReload = jest.fn();
+        render(<RequestTemplatesSection tenantSlug="acme" request={row(true)} onReload={onReload} />);
+        expect(screen.getByText(m.fileHint)).toBeInTheDocument();
+        const workbook = large('workbook.xlsx');
+        fireEvent.change(document.getElementById('evidence-request-template-file')!, { target: { files: [workbook] } });
+        await act(async () => {
+            fireEvent.click(document.getElementById('evidence-request-template-attach-submit')!);
+        });
+        expect(mockBegin).toHaveBeenCalledWith(DOOR, workbook, { purpose: 'REQUEST_TEMPLATE_FILE', targetId: 'r-1' });
+        expect(global.fetch).not.toHaveBeenCalled();
+        expect(document.getElementById('evidence-request-template-attach-submit')).toBeDisabled();
+        announceSaved({ purpose: 'REQUEST_TEMPLATE_FILE', targetId: 'r-2', recordId: 't', kind: 'CREATED' });
+        expect(onReload).not.toHaveBeenCalled();
+        announceSaved({ purpose: 'REQUEST_TEMPLATE_FILE', targetId: 'r-1', recordId: 't', kind: 'CREATED' });
+        expect(onReload).toHaveBeenCalledTimes(1);
+    });
+
+    it('says why the server refused a large file, and keeps it chosen', async () => {
+        mockBegin.mockRejectedValueOnce(new Error('You already have three unfinished uploads.'));
+        render(<RequestTemplatesSection tenantSlug="acme" request={row(true)} onReload={jest.fn()} />);
+        fireEvent.change(document.getElementById('evidence-request-template-file')!, { target: { files: [large('workbook.xlsx')] } });
+        await act(async () => {
+            fireEvent.click(document.getElementById('evidence-request-template-attach-submit')!);
+        });
+        expect(toast.error).toHaveBeenCalledWith('You already have three unfinished uploads.');
+        expect(document.getElementById('evidence-request-template-attach-submit')).toBeEnabled();
+    });
+
     it('words a refused upload in place by its code', async () => {
         global.fetch = jest.fn(async () => {
             const res = { ok: false, status: 400, json: async () => ({ error: { message: 'FILE_TYPE_NOT_ALLOWED' } }), clone: () => res };
@@ -227,7 +268,7 @@ describe('the form’s Files section', () => {
                 && ((init.body as FormData).get('file') as File).name === 'broken.xlsx';
             return { ok: !bad, status: bad ? 400 : 201 };
         }) as unknown as typeof fetch;
-        const failed = await applyTemplateChanges(
+        const outcome = await applyTemplateChanges(
             (p) => `/api/t/acme${p}`,
             'r-1',
             { pending: [new File(['x'], 'good.xlsx'), new File(['y'], 'broken.xlsx')], removing: ['t-1'] },
@@ -238,6 +279,17 @@ describe('the form’s Files section', () => {
             'POST /api/t/acme/audits/evidence-requests/r-1/templates',
             'POST /api/t/acme/audits/evidence-requests/r-1/templates',
         ]);
-        expect(failed).toEqual(['broken.xlsx']);
+        expect(outcome).toEqual({ failed: ['broken.xlsx'], sending: false });
+    });
+
+    it('begins a large file and says it is still being sent; one the server refuses is named', async () => {
+        const [workbook, refused] = [large('workbook.xlsx'), large('refused.xlsx')];
+        mockBegin.mockImplementation(async (_door, file) => {
+            if (file === refused) throw new Error('no');
+        });
+        const outcome = await applyTemplateChanges((p) => `/api/t/acme${p}`, 'r-1', { pending: [workbook, refused], removing: [] }, []);
+        expect(outcome).toEqual({ failed: ['refused.xlsx'], sending: true });
+        expect(mockBegin).toHaveBeenCalledWith(DOOR, workbook, { purpose: 'REQUEST_TEMPLATE_FILE', targetId: 'r-1' });
+        expect(global.fetch).not.toHaveBeenCalled();
     });
 });

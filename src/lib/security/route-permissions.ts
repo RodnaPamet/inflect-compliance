@@ -2539,6 +2539,21 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
         permission: 'audits.fieldwork',
         note: 'Attach or remove a template file; whoever may edit the request, while it is draft, open or returned.',
     },
+    // Infleqt Audit 5 — a template file of any size, sent in pieces. Looking at
+    // one's own unfinished files and stopping one take what seeing requests
+    // takes; sending takes fieldwork, and the usecase asks the edit right.
+    {
+        path: new RegExp(`^${T}\\/audits\\/evidence-requests\\/template-uploads(\\/[^/]+)?$`),
+        methods: ['GET', 'DELETE'],
+        permission: 'audits.view',
+        note: "The caller's own template files still being sent: list them, see one, or stop one.",
+    },
+    {
+        path: new RegExp(`^${T}\\/audits\\/evidence-requests\\/template-uploads(\\/[^/]+\\/(complete|parts(\\/[^/]+)?))?$`),
+        methods: ['POST', 'PUT'],
+        permission: 'audits.fieldwork',
+        note: 'Send a template file in pieces to a request the caller may edit, while it is draft, open or returned.',
+    },
     // Infleqt Audit 4Uh (#6451) — the firm's tags on a request: put on and
     // taken off by fieldwork at any status; the usecase asks again. The
     // workspace's tags (`evidence-requests/tags`) are read with the list.

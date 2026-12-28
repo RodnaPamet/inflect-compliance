@@ -2,15 +2,16 @@
  * Infleqt Audit 3H (#6241; owner decisions 77, 78 and 188) — what a client user
  * is told about an upload, and what both sides see of a file found infected.
  *
- *   - the limits are stated under the file field, read from the server's view;
- *   - a file over the limit is refused in place before anything is sent;
- *   - a refusal the server sends (too large, wrong type, flagged as unsafe) is
+ *   - the kinds of file accepted are stated under the file field, read from the
+ *     server's view, and that a file may be of any size (2026-12-26);
+ *   - a file too large for one request goes in pieces, and is listed once saved;
+ *   - a refusal the server sends (wrong type, flagged as unsafe) is
  *     said in place, in plain words, not as a passing toast or a code;
  *   - a flagged file is named and labelled, never linked to a download that
  *     would refuse; every other one links, and nothing is said of a check.
  */
 import * as React from 'react';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 
 jest.mock('next/navigation', () => ({
     useParams: () => ({ tenantSlug: 'acme' }),
@@ -22,17 +23,28 @@ jest.mock('@/lib/nav/use-guarded-push', () => ({ useGuardedPush: () => jest.fn()
 let mockLocale = 'en';
 jest.mock('next-intl', () => ({ ...jest.requireActual('../../__mocks__/next-intl'), useLocale: () => mockLocale }));
 afterEach(() => {
+    mockBegin.mockClear();
+    mockOffer.mockClear();
     mockLocale = 'en';
 });
 
+const mockBegin = jest.fn(async (..._args: unknown[]) => undefined);
+const mockOffer = jest.fn(async () => undefined);
+jest.mock('@/lib/upload/upload-queue', () => ({
+    beginUpload: (...args: unknown[]) => mockBegin(...args),
+    offerEveryDoor: () => mockOffer(),
+}));
+
+import { announceSaved } from '@/lib/upload/any-size';
 import { ClientRequestDetail } from '@/components/client/ClientRequestDetail';
 import { RequestItemList } from '@/components/evidence-requests/RequestItemList';
 import type { ClientRequestDetail as Detail } from '@/components/client/client-request-types';
-import { acceptedKinds, refusalBeforeSending, sizeText, uploadRefusalOf } from '@/components/client/upload-limits';
+import { acceptedKinds, refusalBeforeSending, uploadRefusalOf } from '@/components/client/upload-limits';
 import en from '../../messages/en.json';
 
 const t = en.clientRequests;
 const MB = 1024 * 1024;
+const ACCEPTED = 'Any size. Large files can be paused and resumed. Accepted: PDF, CSV, images.';
 
 function detail(): Detail {
     return {
@@ -53,7 +65,7 @@ function detail(): Detail {
         submittedAt: null,
         responseNote: null,
         returnReason: null,
-        uploadLimits: { maxBytes: 50 * MB, acceptedTypes: ['application/pdf', 'text/csv', 'image/png', 'image/jpeg'] },
+        uploadLimits: { acceptedTypes: ['application/pdf', 'text/csv', 'image/png', 'image/jpeg'] },
         items: [],
         actions: { LINK: true, SUBMIT: true, COMMENT: false, REASSIGN: false, RECALL: false },
     };
@@ -87,50 +99,82 @@ function sized(name: string, type: string, bytes: number): File {
 }
 
 describe('the upload states its limits and its refusals', () => {
-    it('states the size and the kinds accepted under the file field', async () => {
+    it('says that any size is taken, and the kinds accepted, under the file field', async () => {
         serve();
         render(<ClientRequestDetail tenantSlug="acme" requestId="r-1" />);
-        expect(await screen.findByText('Up to 50 MB. Accepted: PDF, CSV, images.')).toBeInTheDocument();
+        expect(await screen.findByText(ACCEPTED)).toBeInTheDocument();
         expect((document.getElementById('client-request-file') as HTMLInputElement).accept).toBe(
             'application/pdf,text/csv,image/png,image/jpeg',
         );
     });
 
-    it("writes a limit of gigabytes the reader's way", async () => {
-        const limited = { ...detail(), uploadLimits: { maxBytes: 1536 * MB, acceptedTypes: ['application/pdf'] } };
-        global.fetch = jest.fn(async (input: RequestInfo | URL) => ({
-            ok: true,
-            status: 200,
-            json: async () => (String(input).endsWith('/comments') ? { threads: [], truncated: false, canComment: false } : limited),
-        })) as unknown as typeof fetch;
-        mockLocale = 'bg';
+    it('sends a file one request can carry in one request', async () => {
+        const fetchMock = serve({ status: 201, body: {} });
         render(<ClientRequestDetail tenantSlug="acme" requestId="r-1" />);
-        expect(await screen.findByText('Up to 1,5 GB. Accepted: PDF.')).toBeInTheDocument();
+        await screen.findByText(ACCEPTED);
+        choose(sized('ledger.pdf', 'application/pdf', 25 * MB));
+        fireEvent.submit(document.getElementById('client-request-upload')!);
+        await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(expect.stringMatching(/\/r-1\/files$/), expect.objectContaining({ method: 'POST' })));
+        expect(mockBegin).not.toHaveBeenCalled();
     });
 
-    it('refuses a file over the limit in place, and sends nothing', async () => {
+    it('sends a larger one in pieces with what was written beside it, clears the form, and lists it once it is saved', async () => {
         const fetchMock = serve();
         render(<ClientRequestDetail tenantSlug="acme" requestId="r-1" />);
-        await screen.findByText('Up to 50 MB. Accepted: PDF, CSV, images.');
-        choose(sized('ledger.pdf', 'application/pdf', 60 * MB));
-        expect(document.getElementById('client-request-upload-refused')?.textContent).toBe(
-            t.uploadRefused.tooLarge.replace('{size}', '50 MB'),
-        );
+        await screen.findByText(ACCEPTED);
+        const ledger = sized('ledger.pdf', 'application/pdf', 26 * MB);
+        choose(ledger);
+        fireEvent.change(document.getElementById('client-request-file-title')!, { target: { value: ' Ledger ' } });
         fireEvent.submit(document.getElementById('client-request-upload')!);
-        await new Promise((r) => setTimeout(r, 0));
+        await waitFor(() => expect((document.getElementById('client-request-file-title') as HTMLInputElement).value).toBe(''));
+        expect(mockBegin).toHaveBeenCalledWith('/api/t/acme/client/uploads', ledger, {
+            purpose: 'CLIENT_REQUEST_FILE', targetId: 'r-1', details: { title: 'Ledger' },
+        });
         expect(fetchMock.mock.calls.some(([, init]) => (init as RequestInit | undefined)?.method === 'POST')).toBe(false);
+
+        const reads = () => fetchMock.mock.calls.filter(([url]) => String(url).endsWith('/r-1')).length;
+        const before = reads();
+        act(() => announceSaved({ purpose: 'CLIENT_REQUEST_FILE', targetId: 'r-2', recordId: 'x', kind: 'CREATED' }));
+        expect(reads()).toBe(before);
+        await act(async () => announceSaved({ purpose: 'CLIENT_REQUEST_FILE', targetId: 'r-1', recordId: 'x', kind: 'CREATED' }));
+        expect(reads()).toBe(before + 1);
+    });
+
+    it('keeps what was typed when the server refuses the file', async () => {
+        mockBegin.mockRejectedValueOnce(new Error('You already have three unfinished uploads.'));
+        serve();
+        render(<ClientRequestDetail tenantSlug="acme" requestId="r-1" />);
+        await screen.findByText(ACCEPTED);
+        choose(sized('ledger.pdf', 'application/pdf', 26 * MB));
+        fireEvent.change(document.getElementById('client-request-file-title')!, { target: { value: 'Ledger' } });
+        fireEvent.submit(document.getElementById('client-request-upload')!);
+        await waitFor(() => expect(document.getElementById('client-request-upload-submit')).toBeEnabled());
+        expect((document.getElementById('client-request-file-title') as HTMLInputElement).value).toBe('Ledger');
+    });
+
+    it('brings the unfinished files into sight when one keeps the request from being submitted', async () => {
+        const fetchMock = serve();
+        render(<ClientRequestDetail tenantSlug="acme" requestId="r-1" />);
+        fireEvent.click(await screen.findByRole('button', { name: t.submit }));
+        fireEvent.change(document.getElementById('client-request-note')!, { target: { value: 'Done' } });
+        fetchMock.mockImplementationOnce(async () => ({
+            ok: false, status: 409, json: async () => ({ error: { message: 'A file is still on its way.', details: { reason: 'FILE_ON_ITS_WAY' } } }),
+        }) as unknown as Response);
+        fireEvent.click(document.getElementById('client-request-submit-confirm')!);
+        await waitFor(() => expect(mockOffer).toHaveBeenCalledTimes(1));
+        expect(document.getElementById('client-request-submit-form')).toBeInTheDocument();
     });
 
     it('takes a ZIP as Windows names it, where a ZIP is accepted', () => {
-        const zip = { size: 1024, type: 'application/x-zip-compressed' };
-        expect(refusalBeforeSending(zip, { maxBytes: MB, acceptedTypes: ['application/zip'] })).toBeNull();
-        expect(refusalBeforeSending(zip, { maxBytes: MB, acceptedTypes: ['application/pdf'] })).toBe('WRONG_TYPE');
+        const zip = { type: 'application/x-zip-compressed' };
+        expect(refusalBeforeSending(zip, { acceptedTypes: ['application/zip'] })).toBeNull();
+        expect(refusalBeforeSending(zip, { acceptedTypes: ['application/pdf'] })).toBe('WRONG_TYPE');
     });
 
     it("says plainly that a file was found unsafe before, in place of the server's code", async () => {
         serve({ status: 400, body: { error: { code: 'BAD_REQUEST', message: 'FILE_INFECTED' } } });
         render(<ClientRequestDetail tenantSlug="acme" requestId="r-1" />);
-        await screen.findByText('Up to 50 MB. Accepted: PDF, CSV, images.');
+        await screen.findByText(ACCEPTED);
         choose(sized('ledger.pdf', 'application/pdf', 1024));
         fireEvent.submit(document.getElementById('client-request-upload')!);
         await waitFor(() =>
@@ -142,7 +186,7 @@ describe('the upload states its limits and its refusals', () => {
     it('words a type the server refuses, naming what is accepted', async () => {
         serve({ status: 400, body: { error: { code: 'BAD_REQUEST', message: 'FILE_TYPE_NOT_ALLOWED' } } });
         render(<ClientRequestDetail tenantSlug="acme" requestId="r-1" />);
-        await screen.findByText('Up to 50 MB. Accepted: PDF, CSV, images.');
+        await screen.findByText(ACCEPTED);
         choose(sized('notes.csv', 'text/csv', 1024));
         fireEvent.submit(document.getElementById('client-request-upload')!);
         await waitFor(() =>
@@ -183,18 +227,17 @@ describe('a file found infected', () => {
 
 describe('the rules behind the words', () => {
     it('reads a refusal by its code and nothing else', () => {
-        expect(uploadRefusalOf({ error: { message: 'FILE_TOO_LARGE' } })).toBe('TOO_LARGE');
+        expect(uploadRefusalOf({ error: { message: 'FILE_INFECTED' } })).toBe('INFECTED');
         expect(uploadRefusalOf({ error: 'FILE_TYPE_NOT_ALLOWED' })).toBe('WRONG_TYPE');
         expect(uploadRefusalOf({ error: { message: 'Request not found' } })).toBeNull();
         expect(uploadRefusalOf(null)).toBeNull();
     });
 
     it('knows a refusal before sending only from the limits it was given', () => {
-        const limits = { maxBytes: 10, acceptedTypes: ['application/pdf'] };
-        expect(refusalBeforeSending({ size: 11, type: 'application/pdf' }, limits)).toBe('TOO_LARGE');
-        expect(refusalBeforeSending({ size: 5, type: 'text/html' }, limits)).toBe('WRONG_TYPE');
-        expect(refusalBeforeSending({ size: 5, type: '' }, limits)).toBeNull();
-        expect(refusalBeforeSending({ size: 10, type: 'application/pdf' }, limits)).toBeNull();
+        const limits = { acceptedTypes: ['application/pdf'] };
+        expect(refusalBeforeSending({ type: 'text/html' }, limits)).toBe('WRONG_TYPE');
+        expect(refusalBeforeSending({ type: '' }, limits)).toBeNull();
+        expect(refusalBeforeSending({ type: 'application/pdf' }, limits)).toBeNull();
     });
 
     it('names each kind once, and a type it has no name for as itself', () => {
@@ -203,11 +246,5 @@ describe('the rules behind the words', () => {
             'image',
             'application/x-custom',
         ]);
-        expect(sizeText(50 * MB, 'en')).toBe('50 MB');
-        expect(sizeText(1.5 * MB, 'en')).toBe('1.5 MB');
-        expect(sizeText(500 * 1024, 'en')).toBe('500 KB');
-        expect(sizeText(2048 * MB, 'en')).toBe('2 GB');
-        expect(sizeText(1536 * MB, 'bg')).toBe('1,5 GB');
-        expect(sizeText(5 * 1024 ** 4, 'en')).toBe('5 TB');
     });
 });

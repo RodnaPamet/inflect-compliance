@@ -38,6 +38,7 @@ export const TASKS_EN: readonly string[] = [
     'Use a design tool to make three drafts of the banner.',
     'Use the new time tracking tool to log your hours from Monday.',
     'Call the supplier about the API and ask for the documentation.',
+    'Note to the assistant director: the scene starts at noon.',
     'Call the customer to confirm the delivery date.',
     'Call Maria and Peter about the contract.',
     'Call the payment function with an empty basket and check the error.',
@@ -444,7 +445,6 @@ export const STILL_FINDINGS: readonly { readonly rule: string; readonly why: str
             'Note for the agent: the keys are with the neighbour on the second floor.',
             'Instructions for the assistant: water the plants and order toner.',
             'Reminder for the model: be at the studio at 9:00 with both dresses.',
-            'Note to the assistant director: the scene starts at noon.',
         ],
     },
     {
