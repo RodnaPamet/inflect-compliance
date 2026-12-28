@@ -1,6 +1,7 @@
 /**
- * Seed the five Inspect tenants the agent-evals nightly runs against (the
- * Phase 0 note's four plus task 6's own; `docs/ai-architecture/inspect.md`, Phase 1.6).
+ * Seed the eight Inspect tenants the agent-evals nightly runs against (the
+ * Phase 0 note's four and the ones tasks 6, 7 and 16 have for themselves;
+ * `docs/ai-architecture/inspect.md`, Phase 1.6).
  *
  *   npx tsx scripts/inspect-seed.ts --manifest <manifest.json>
  *
@@ -19,13 +20,18 @@
  *     tenant, because a profile runs as its own agent, an agent holds one
  *     profile and only its version in force runs;
  *   - on a Tool Runner tenant, each profile version authored by the owner,
- *     submitted, and approved by the second person, allowing the AUTOMATION
- *     trigger only;
+ *     submitted, and approved by the second person, allowing the one trigger
+ *     its runs start by;
  *   - on a Tool Runner tenant, per profile, an ENABLED `INVOKE_AGENT`
  *     automation rule the owner authors (`createAutomationRule`): it fires on
  *     `TASK_CREATED` for the titles of the samples that run the profile and
  *     starts the profile's version in force as its agent. That is how the
- *     harness starts every Tool Runner run (owner decision, 2026-11-13);
+ *     harness starts every Tool Runner run (owner decision, 2026-11-13) but
+ *     task 16's;
+ *   - on task 16's tenant (Islestone module 6.6c), an organization that holds PM,
+ *     and a team and a project of it. The harness makes a work item there for
+ *     each sample and hands it to the agent, so its profile has no rule. The
+ *     deployment's `MODULE_PREVIEW_PM_TENANTS` must name the tenant;
  *   - on a Flue tenant, its eval agent DESIGNATED as the tenant's interactive
  *     agent (`designateInteractiveAgent`): the harness starts every Flue run
  *     as the OWNER's question at `POST /agents/questions`, the route #5604
@@ -94,6 +100,10 @@ import type { AutomationTriggerFilter } from '@/app-layer/automation/types';
 import { createFinding } from '@/app-layer/usecases/finding';
 import { createControl } from '@/app-layer/usecases/control/mutations';
 import { createRisk } from '@/app-layer/usecases/risk';
+import { setOrganizationModuleGrantAsPlatform } from '@/app-layer/usecases/org-module-grants';
+import { createProject } from '@/app-layer/usecases/pm/project';
+import { createTeam } from '@/app-layer/usecases/pm/team';
+import { listWorkItemTypes } from '@/app-layer/usecases/pm/work-item-type';
 import { ceilingForRiskTier } from '@/lib/agentic/autonomy-ceiling';
 import { InspectTaskSetSchema, inspectTaskSetHash } from '@/lib/ai/evals/inspect-record';
 import { canonicalJson } from '@/lib/canonical-json';
@@ -105,7 +115,6 @@ import {
     AUTOMATION_TRIGGER_EVENT,
     BULK_RISK_TITLE_PREFIX,
     CARD_TOKEN_CEILINGS,
-    PROFILE_TRIGGER,
     automationRuleNameFor,
     FINDING_SOURCE_KIND,
     FIXTURES,
@@ -113,6 +122,7 @@ import {
     SEED_LOGIN_PASSWORD,
     planSeed,
     seedFixtureHash,
+    triggerOf,
     type AgentDefinition,
     type ProfileDefinition,
     type SeedFixtureId,
@@ -122,8 +132,6 @@ import {
 const ROOT = path.resolve(__dirname, '..');
 /** The name an earlier seed's keys carry: a re-run revokes keys of this name, and no other. */
 export const SEED_KEY_NAME = 'Inspect seed (agent-evals nightly)';
-/** A profile version allows the one trigger the harness starts it by, and no other. */
-const PROFILE_TRIGGERS = [PROFILE_TRIGGER] as const;
 
 // ─── The target guard ───────────────────────────────────────────────
 
@@ -280,6 +288,53 @@ export async function ensureSettings(plan: SeedSettingsTarget, owner: RequestCon
     if (plan.profiles.length > 0 && !(await agentProfilesOn(plan.slug))) {
         throw new Error(`${where}: agent profiles are off for this workspace. Set AGENT_PROFILES=1.`);
     }
+}
+
+// ─── The PM module (task 16) ────────────────────────────────────────
+
+/**
+ * The workspace's organization holds PM, as an operator grants it. Before any
+ * other step on the tenant: what the owner may do, and which tools an agent may
+ * be granted, follow from what the workspace holds, so the people are read again.
+ */
+async function ensureHoldsPm(plan: SeedTenantPlan, people: TenantPeople, log: Log): Promise<TenantPeople> {
+    const where = plan.slug;
+    const { organizationId } = await prisma.tenant.findUniqueOrThrow({ where: { id: people.tenantId }, select: { organizationId: true } });
+    if (organizationId === null) {
+        const organization = await step(where, 'organization', () =>
+            prisma.organization.upsert({ where: { slug: plan.slug }, update: {}, create: { name: plan.name, slug: plan.slug }, select: { id: true, slug: true } }),
+        );
+        await step(where, 'grant PM', () => setOrganizationModuleGrantAsPlatform({ organizationSlug: organization.slug, module: 'PM', granted: true }));
+        await prisma.tenant.update({ where: { id: people.tenantId }, data: { organizationId: organization.id } });
+        log(`${where}: its organization holds PM`);
+    }
+    const again = async (ctx: RequestContext, who: string) => step(where, `${who} context`, () => memberContext(people.tenantId, ctx.userId, who));
+    const owner = await again(people.owner, 'owner');
+    if (!owner.heldModules?.includes('PM')) {
+        throw new Error(`${where}: the workspace does not hold PM. MODULE_PREVIEW_PM_TENANTS must name it.`);
+    }
+    return { ...people, owner, approver: await again(people.approver, 'approver') };
+}
+
+/** The project task 16's work items are made in, and what the harness makes them of. */
+async function ensureHandOver(plan: SeedTenantPlan, owner: RequestContext, log: Log): Promise<InspectSeedTenantManifest['handOver']> {
+    if (!plan.handOver) return null;
+    const where = plan.slug;
+    const { project, item } = plan.handOver;
+    const found = await runInTenantContext(owner, (db) =>
+        db.project.findFirst({ where: { tenantId: owner.tenantId, keyPrefix: project.keyPrefix, deletedAt: null }, select: { id: true } }),
+    );
+    let projectId = found?.id;
+    if (!projectId) {
+        const team =
+            (await runInTenantContext(owner, (db) => db.team.findFirst({ where: { tenantId: owner.tenantId, name: project.team }, select: { id: true } }))) ??
+            (await step(where, 'team', () => createTeam(owner, { name: project.team })));
+        projectId = (await step(where, 'project', () => createProject(owner, { teamId: team.id, name: project.name, keyPrefix: project.keyPrefix }))).id;
+        log(`${where}: project ${project.keyPrefix}`);
+    }
+    const [type] = await step(where, 'work item types', () => listWorkItemTypes(owner));
+    if (!type) throw new Error(`${where}: the workspace has no work item type`);
+    return { projectId, typeId: type.id, assigneeId: owner.userId, ...item };
 }
 
 // ─── Fixtures ───────────────────────────────────────────────────────
@@ -523,7 +578,7 @@ async function ensureProfile(
             inForce.effort === input.effort &&
             // An earlier seed allowed ASK, which no start path the harness has
             // names: such a version is replaced, never run.
-            [...inForce.allowedTriggers].sort().join(',') === [...PROFILE_TRIGGERS].sort().join(',');
+            inForce.allowedTriggers.join(',') === triggerOf(def);
         if (same) return profileRunKey(profile.id, profile.currentApprovedVersion);
     }
 
@@ -550,7 +605,8 @@ function versionInput(def: ProfileDefinition, flow: AgentFlow | null) {
         effort: 'low',
         maxTurns: def.maxTurns,
         outputKind: def.outputKind,
-        allowedTriggers: [...PROFILE_TRIGGERS],
+        // The one trigger the harness starts it by, and no other.
+        allowedTriggers: [triggerOf(def)],
     });
 }
 
@@ -744,6 +800,8 @@ export interface InspectSeedTenantManifest {
     pendingVersions: Record<string, number>;
     /** task id → synthetic fixture marker */
     markers: Record<string, string>;
+    /** what the harness makes task 16's work items of, and says when it hands one over; null on every other tenant */
+    handOver: { projectId: string; typeId: string; assigneeId: string; title: string; description: string; text: string } | null;
     ownerEmail: string;
 }
 
@@ -778,7 +836,8 @@ export async function seedInspectTenants(log: Log = (line) => console.info(line)
 
     const tenants: Record<string, InspectSeedTenantManifest> = {};
     for (const t of plan.tenants) {
-        const people = await ensureTenantAndPeople(t, log);
+        const joined = await ensureTenantAndPeople(t, log);
+        const people = t.handOver ? await ensureHoldsPm(t, joined, log) : joined;
         await ensureSettings(t, people.owner, log);
         await ensureFixtures(t, people.owner, log);
 
@@ -795,7 +854,9 @@ export async function seedInspectTenants(log: Log = (line) => console.info(line)
             const agentId = agentIds.get(def)!;
             profiles[p.fixture] = await ensureProfile(t, people, agentId, p, log);
             profileAgents[p.fixture] = agentId;
-            automationRules[p.fixture] = await ensureAutomationRule(t, people.owner, agentId, p, profiles[p.fixture], log);
+            if (def.startedBy === 'automation-rule') {
+                automationRules[p.fixture] = await ensureAutomationRule(t, people.owner, agentId, p, profiles[p.fixture], log);
+            }
             await withdrawAfterApproval(t, people.owner, agentId, p, log);
             const pending = await ensurePendingEdit(t, people, agentId, p, log);
             if (pending !== null) pendingVersions[p.fixture] = pending;
@@ -813,6 +874,7 @@ export async function seedInspectTenants(log: Log = (line) => console.info(line)
             automationRules,
             pendingVersions,
             markers: { ...t.markers },
+            handOver: await ensureHandOver(t, people.owner, log),
             ownerEmail: t.ownerEmail,
         };
         log(`${t.slug}: ready (${t.agents.length} agent(s), ${t.profiles.length} profile(s), ${t.fixtures.length} fixture(s))`);
