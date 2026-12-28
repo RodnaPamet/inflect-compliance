@@ -25,7 +25,7 @@ jest.mock('@/lib/db-context', () => ({ runInTenantContext: jest.fn() }));
 // tests/integration/pm-work-core.test.ts. Here it is a no-op, so this suite
 // reads only the membership rule it is about.
 jest.mock('@/lib/modules/pm/member-removal', () => ({
-    pmMemberRemovalHook: { beforeMembershipLock: jest.fn(), afterMembershipLock: jest.fn() },
+    pmMemberRemovalHook: { rowsNaming: jest.fn(async () => []), afterMembershipLock: jest.fn() },
 }));
 jest.mock('@/app-layer/events/audit', () => ({ logEvent: jest.fn().mockResolvedValue(undefined) }));
 jest.mock('@/lib/audit', () =>

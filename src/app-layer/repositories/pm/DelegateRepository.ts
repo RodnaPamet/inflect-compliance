@@ -60,6 +60,9 @@ export type DelegateEntryRow = Prisma.DelegateEntryGetPayload<{ select: typeof e
 /** Live, for a write that claims a session. A read of many says `endedAt: null`, which is the same and which the partial index `DelegateSession_live_agent` serves. */
 const LIVE = { in: [...LIVE_DELEGATE_STATUSES] as DelegateSessionStatus[] };
 
+/** At most this many of one person's live sessions a removal reads. */
+const STARTED_BY_TAKE = 2_000;
+
 /** How a session ends. */
 export interface DelegateEnding {
     status: 'COMPLETE' | 'ERROR' | 'STALE';
@@ -259,6 +262,12 @@ export class DelegateRepository {
         });
         if (ended.count > 0) recordNotice(db, ctx.tenantId, ...itemPartNotices('delegate', [session.workItemId]));
         return ended.count > 0;
+    }
+
+    /** The items with a live session that `userId` started: a member's removal holds them before it ends those. */
+    static async itemsStartedBy(db: PrismaTx, ctx: RequestContext, userId: string): Promise<string[]> {
+        const rows = await db.delegateSession.findMany({ where: { tenantId: ctx.tenantId, startedByUserId: userId, endedAt: null }, take: STARTED_BY_TAKE, select: { workItemId: true } });
+        return rows.map((r) => r.workItemId);
     }
 
     /** End every live session a person started (they are leaving the workspace), or that several started on these items (they no longer see them, 8.4d). */
