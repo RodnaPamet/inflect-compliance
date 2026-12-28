@@ -69,6 +69,10 @@ export function readQuantity(typed: string): QuantityResult {
     return { ok: true, value: fromMillionths(millionths), isSum: /[*+]/.test(text), couldBeThousands };
 }
 
+/** Whether two units are one, as the lists compare them (`UNIT_KEY`): `Бр.` and `бр`. */
+const unitKey = (unit: string | null) => (unit ?? '').toLowerCase().replace(/[. \u00a0]/g, '');
+export const isSameUnit = (one: string | null, other: string | null) => unitKey(one) === unitKey(other);
+
 // ─── The parts of a line ───
 
 export const ENTRY_KINDS = ['COUNTED', 'CHECKED_OTHERWISE', 'NOT_COUNTED', 'ASKED_AGAIN', 'WITHDRAWN'] as const;
@@ -114,7 +118,9 @@ export interface LineStanding<T extends CountEntry> {
     state: LineState;
     /** The round open now; 1 before anything was recorded. */
     round: number;
-    /** The parts that make its quantity: of the last round, without those a correction replaced. */
+    /** Of the last round, without what a correction replaced. */
+    live: T[];
+    /** Those of them that make its quantity. */
     parts: T[];
     /** Somebody asked for another count and it has none yet. */
     askedAgain: boolean;
@@ -128,7 +134,7 @@ export function standingOf<T extends CountEntry>(entries: readonly T[]): LineSta
     const parts = live.filter(({ kind }) => hasQuantity(kind));
     const has = (kind: EntryKind) => live.some((entry) => entry.kind === kind);
     const state = has('WITHDRAWN') ? 'WITHDRAWN' : parts.length > 0 ? 'COUNTED' : has('NOT_COUNTED') ? 'NOT_COUNTED' : 'TO_COUNT';
-    return { state, round, parts, askedAgain: state === 'TO_COUNT' && has('ASKED_AGAIN') };
+    return { state, round, live, parts, askedAgain: state === 'TO_COUNT' && has('ASKED_AGAIN') };
 }
 
 // ─── A place ───
@@ -139,8 +145,8 @@ export type CountMoment = (typeof COUNT_MOMENTS)[number];
 export const PLACE_TEXT_MAX = 100;
 export const PLACE_NAMES_MAX = 300;
 export const PLACE_NOTE_MAX = 1_000;
-/** Records of one place, its corrections included. */
-export const RECORDS_PER_PLACE = 200;
+/** Records of the places of one count, their corrections included. */
+export const PLACE_RECORDS_PER_COUNT = 1_000;
 
 /** The day and the moment a number stands for: a later record of its place corrects those before it. */
 export function dayOf(

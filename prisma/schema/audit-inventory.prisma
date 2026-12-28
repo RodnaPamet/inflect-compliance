@@ -238,7 +238,7 @@ model AuditInventoryCountEntry {
   /// The part this one corrects.
   replacesEntryId  String?
   countedOn        DateTime  @db.Date
-  /// The phone's clock when it was typed. `recordedAt` is the database's.
+  /// The phone's clock when it was typed. `recordedAt` is the server's.
   countedAt        DateTime? @db.Timestamptz(3)
   /// What moved that day on the wrong side of the count.
   cameIn           Decimal   @default(0) @db.Decimal(21, 6)

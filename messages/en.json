@@ -24753,6 +24753,35 @@
       }
     },
     "reports": {
+      "inventoryCount": {
+        "title": "Count sheet",
+        "number": "Test count {number}: {label}",
+        "place": "Place: {place}",
+        "noPlace": "no place given",
+        "day": "Counted on: {day}",
+        "START_OF_DAY": "at the start of the day",
+        "END_OF_DAY": "at the end of the day",
+        "sheet": "Sheet {number} of {total}",
+        "page": "Page {page} of {total}",
+        "printed": "Printed: {date}",
+        "draws": "{count, plural, one {# draw exists} other {# draws exist}} from this stock list.",
+        "howTo": "Write only what was counted. An empty row is not a count: write 0 when there is nothing.",
+        "columns": {
+          "code": "Code",
+          "name": "Name",
+          "unit": "Unit",
+          "quantity": "Counted",
+          "notClients": "Not the client’s",
+          "damaged": "Damaged or expired",
+          "note": "Note"
+        },
+        "lastReceipt": "Last receipt document: {number}",
+        "lastIssue": "Last issue document: {number}",
+        "countedBy": "Counted by: {names}",
+        "auditor": "Auditor",
+        "holder": "The client’s materially responsible person",
+        "signature": "Name, signature, date"
+      },
       "layout": {
         "tenantFallback": "Tenant",
         "confidential": "CONFIDENTIAL",

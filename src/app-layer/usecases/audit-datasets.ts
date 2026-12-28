@@ -30,6 +30,7 @@ import { splitPlace } from '@/lib/audit-datasets/refusals';
 import { isTriedAgain } from '@/lib/audit-datasets/summaries';
 import { assertCanCancelDatasets, assertCanReadDatasets, assertCanRemoveDatasets, assertCanRemoveLines, assertCanRemoveThisDataset, mayCancelDataset, mayImportDatasets, mayRemoveDataset, mayRemoveLines, maySummariseAgain } from '../policies/audit-dataset.policies';
 import { AuditDatasetRepository, type ViewedDataset } from '../repositories/AuditDatasetRepository';
+import { AuditInventoryCountRepository } from '../repositories/AuditInventoryCountRepository';
 import { AuditRepository } from '../repositories/AuditRepository';
 import { clearDatasetLines } from '../services/audit-dataset-cleanup';
 import { measureEnd, tellImporter } from '../services/audit-dataset-end';
@@ -305,12 +306,20 @@ export async function cancelAuditDataset(ctx: RequestContext, datasetId: string)
     return { cancelled: true, linesCleared: await clearNow(ctx, dataset) };
 }
 
+/** Work that stands on a dataset. */
+export interface DatasetUse {
+    kind: 'COUNT';
+    id: string;
+    number: number;
+}
+
 /**
- * What still refers to a dataset. The inventory and the profitability work
- * (Phases 7 and 8) name themselves here; until then nothing does.
+ * What stands on a dataset and was not set aside. The rest of the inventory work
+ * and the profitability work (Phases 7 and 8) name themselves here as they come.
  */
-export async function readDatasetUses(_db: PrismaTx, _ctx: RequestContext, _datasetId: string): Promise<string[]> {
-    return [];
+export async function readDatasetUses(db: PrismaTx, ctx: RequestContext, datasetId: string): Promise<DatasetUse[]> {
+    const counts = await AuditInventoryCountRepository.standingOn(db, ctx, datasetId);
+    return counts.map(({ id, number }) => ({ kind: 'COUNT', id, number }));
 }
 
 /**
@@ -327,8 +336,9 @@ export async function deleteAuditDataset(ctx: RequestContext, datasetId: string)
         const audit = await AuditRepository.lockStatus(db, ctx, found.auditId);
         if (!audit) throw notFound('Client data not found');
         await assertCanRemoveThisDataset(ctx, found, audit.status);
-        if ((await readDatasetUses(db, ctx, datasetId)).length > 0) {
-            throw new ConflictError('This client data is used in the audit’s work, so it cannot be deleted.', { reason: 'DATASET_IN_USE' });
+        const uses = await readDatasetUses(db, ctx, datasetId);
+        if (uses.length > 0) {
+            throw new ConflictError('This client data is used in the audit’s work, so it cannot be deleted.', { reason: 'DATASET_IN_USE', uses });
         }
         if (!(await AuditDatasetRepository.markDeleted(db, ctx, datasetId, found.status))) {
             throw new ConflictError('This client data has just changed. Reload the page.', { reason: 'DATASET_CHANGED' });

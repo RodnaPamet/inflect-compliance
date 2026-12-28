@@ -18,9 +18,8 @@ import { ConflictError, forbidden, notFound } from '@/lib/errors/types';
 import { failureCode } from '@/lib/errors/failure-code';
 import { NOT_IN_EDITION } from '@/lib/edition/edition';
 import { readTenantEdition } from '@/lib/edition/tenant-edition';
-import { DATASET_KIND_SPECS, isDatasetKind, type DatasetColumn } from '@/lib/audit-datasets/kinds';
-import { isTriedAgain } from '@/lib/audit-datasets/summaries';
-import { filledColumns, inventoryReadiness, whyNoItems, type DatasetFacts, type NotEnough, type Readiness, type StockListFacts } from '@/lib/audit-datasets/column-uses';
+import { DATASET_KIND_SPECS, type DatasetColumn } from '@/lib/audit-datasets/kinds';
+import { inventoryReadiness, whyNoItems, type NotEnough, type Readiness, type StockListFacts } from '@/lib/audit-datasets/column-uses';
 import {
     REGISTER_BY_VALUE_MAX,
     REGISTER_GROUPS_SHOWN,
@@ -40,6 +39,7 @@ import { mayImportDatasets } from '../policies/audit-dataset.policies';
 import { assertCanReadInventory, mayRecordInventory } from '../policies/audit-inventory.policies';
 import { AuditInventoryReadRepository, type DatasetForInventory, type ItemElsewhere } from '../repositories/AuditInventoryReadRepository';
 import type { InventoryItemsQuery } from '../schemas/audit-inventory.schemas';
+import { factsOf } from '../services/audit-inventory-facts';
 import type { RequestContext } from '../types';
 
 async function assertInEdition(ctx: RequestContext): Promise<void> {
@@ -52,24 +52,6 @@ async function assertInEdition(ctx: RequestContext): Promise<void> {
 export async function assertInventoryAccess(ctx: RequestContext): Promise<void> {
     assertCanReadInventory(ctx);
     await assertInEdition(ctx);
-}
-
-const isoDay = (day: Date | null) => day && day.toISOString().slice(0, 10);
-
-/** Null: not a kind this release knows, so nothing is judged by it. */
-function factsOf(dataset: DatasetForInventory): DatasetFacts | null {
-    if (!isDatasetKind(dataset.datasetKind)) return null;
-    return {
-        id: dataset.id,
-        kind: dataset.datasetKind,
-        status: dataset.status,
-        summaryStatus: dataset.summaryStatus,
-        summaryGivenUp: dataset.summaryStatus === 'FAILED' && !isTriedAgain(dataset),
-        linesRemoved: dataset.linesRemovedAt !== null,
-        filledColumns: filledColumns(dataset.presentColumns, dataset.blankCells, dataset.rowsTotal),
-        periodStart: isoDay(dataset.periodStart),
-        periodEnd: isoDay(dataset.periodEnd)!,
-    };
 }
 
 /** One of the audit's stock lists. */

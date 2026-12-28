@@ -43,6 +43,8 @@ export interface TableRenderOptions {
     startY?: number;
     /** Headings wrap within their column, and the header row grows to hold them; otherwise each is one line. */
     wrapHeader?: boolean;
+    /** Lines between the columns too, for a table somebody writes in. */
+    columnLines?: boolean;
 }
 
 export interface TotalsRow {
