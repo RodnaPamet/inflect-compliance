@@ -127,8 +127,8 @@ list (`deploy/vm-apply/vm.sh`: `apply.sh`'s preflight / apply, the
 Caddy-only and host-config-only modes, the OrangeHRM lab's vhost and
 container retirement, the proving server's recreation and removal, a rollback to
 the newest compose backup that differs from the live file, and continuous
-backup's preflight / on / off, which is OFF until the owner runs it, see
-`docs/disaster-recovery.md`), the owner
+backup's preflight / on / off, which is ON since 2026-12-28, its restore not
+tried so far, see `docs/disaster-recovery.md`), the owner
 approves the run in `production`, and the job uses the same identity.
 The in-file `main`-only `if` and the action list bind only an
 unmodified branch: a dispatch runs the files of the ref it names, so
