@@ -131,6 +131,10 @@ page	audits/datasets	-	REFUSE	REFUSE	ADMIT
 page	audits/datasets/[datasetId]	-	REFUSE	REFUSE	ADMIT
 page	audits/datasets/new	-	REFUSE	REFUSE	ADMIT
 page	audits/inventory	-	REFUSE	REFUSE	ADMIT
+page	audits/inventory/counts	-	REFUSE	REFUSE	ADMIT
+page	audits/inventory/counts/[countId]	-	REFUSE	REFUSE	ADMIT
+page	audits/inventory/counts/[countId]/enter	-	REFUSE	REFUSE	ADMIT
+page	audits/inventory/counts/new	-	REFUSE	REFUSE	ADMIT
 page	audits/new	-	ADMIT	ADMIT	ADMIT
 page	audits/nis2-gap	-	ADMIT	ADMIT	REFUSE
 page	audits/nis2-gap/external	-	ADMIT	ADMIT	REFUSE

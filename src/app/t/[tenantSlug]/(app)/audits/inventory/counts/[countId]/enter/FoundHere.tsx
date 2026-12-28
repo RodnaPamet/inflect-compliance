@@ -100,7 +100,7 @@ export function FoundHere({ countId, byPlace, places, place: startPlace, code: s
                 </InlineNotice>
             )}
             <div className="flex flex-wrap gap-tight">
-                <Button type="submit" variant="primary" loading={saving} disabled={saving} id="count-found-save">
+                <Button type="submit" variant="secondary" loading={saving} disabled={saving} id="count-found-save">
                     {t('enter.save')}
                 </Button>
                 <Button variant="ghost" onClick={onClose} disabled={saving}>

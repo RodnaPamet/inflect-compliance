@@ -165,6 +165,10 @@ describe('what the baseline says about the legacy profiles', () => {
                     'api:audits/inventory/ledger GET',
                     'api:audits/inventory/ledger POST',
                     // 7b: the test counts.
+                    'page:audits/inventory/counts',
+                    'page:audits/inventory/counts/new',
+                    'page:audits/inventory/counts/[countId]',
+                    'page:audits/inventory/counts/[countId]/enter',
                     'api:audits/inventory/counts GET',
                     'api:audits/inventory/counts POST',
                     'api:audits/inventory/counts/[countId] GET',

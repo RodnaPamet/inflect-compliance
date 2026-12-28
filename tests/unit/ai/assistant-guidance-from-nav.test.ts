@@ -91,13 +91,14 @@ describe('the assistant route table is a projection of the real nav', () => {
 
         expect(assignments.length).toBeGreaterThanOrEqual(15);
 
-        // Two shapes in this file are not route DEFINITIONS and must not be
+        // Three shapes in this file are not route DEFINITIONS and must not be
         // read as ones. They are pinned by exact text rather than skipped by
-        // a loose pattern, so a THIRD shape -- which is how a computed href
+        // a loose pattern, so a FOURTH shape -- which is how a computed href
         // would arrive -- lands in `unparseable` and fails loudly.
         const notDefinitions = [
             'href: string;', // the `NavItemDef` field declaration
             'href={item.href', // the render site, forwarding an already-built href
+            'href === active', // the same site, asking whether it is the page shown
         ];
 
         const unparseable = assignments.filter(

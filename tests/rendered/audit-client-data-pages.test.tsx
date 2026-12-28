@@ -523,7 +523,7 @@ describe('one import', () => {
         draw();
         await press(byId('client-data-delete'));
         await press(screen.getByRole('button', { name: words.detail.deleteConfirm }));
-        const notice = await waitFor(() => byId('client-data-in-use') ?? Promise.reject(new Error('no notice')));
+        const notice = byId('client-data-in-use')!;
         expect(notice.textContent).toContain(words.problem.DATASET_IN_USE);
         expect(notice.querySelector('a')!.getAttribute('href')).toBe('/t/acme/audits/inventory/counts/c-7');
         expect(notice.textContent).toContain('7');
