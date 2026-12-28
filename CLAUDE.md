@@ -1343,6 +1343,28 @@ new tenant-membership creation path).
   error's own message. Saved mappings are in `EXCLUDED_MODELS`, because the trail
   would record the client's headers. Audit edition only, and a person's only, also
   to read (`tests/guards/audit-dataset-single-write-seam.test.ts`).
+  **A client's file is imported by a job that trusts nothing of its start** (6b;
+  `docs/implementation-notes/2026-12-27-audit-dataset-import.md`): only a file a
+  client sent on an ACCEPTED request, by a person doing fieldwork who holds
+  `evidence.download` (`mayImportDatasets`), and person, edition, audit, request
+  and the file's SHA-256 are asked again when it runs. A dataset names the client's
+  item, never the `FileRecord`, so the firm's retention period can still delete the
+  file. How a file is read is its declaration (`lib/audit-datasets/reading.ts`),
+  applied by the pure `read-line.ts` alone, which the page's sample uses too. A
+  column that was not mapped is absent (`presentColumns`), which is never a zero.
+  One import runs at a time in the whole deployment (`audit-dataset-turn.ts`):
+  waiting sets `nextTryAt` and counts nothing; `restarts` counts a lease that
+  lapsed or a run that threw, and a stored batch sets it back to 0. A refusal of
+  the whole file lists no rows, because the check stopped before its end.
+  Its pages (`/audits/datasets`) refuse through one loader, `datasets/load.ts`, and
+  offer what the server's `can` says. The form's rules are the pure
+  `lib/audit-datasets/import-draft.ts`.
+  A guess is never an answer: the currency, VAT and signs follow the headers and
+  the sample until the person says otherwise (`said`), the decimal sign is asked
+  of each column that leaves it open (never taken from another), and a totals row
+  or days Excel may have swapped refuse the file until somebody says otherwise.
+  The seal asks once more whether the request is accepted and the person may
+  import, holding the request's row (`noLongerAllowed`).
   **What only an audit firm has** (4UH, decision 168): My Day, notes, template
   files, tags, primary people, release dates, the per-request bell, the
   restrictions and the Excel export. Each usecase asks `assertInEdition` in its

@@ -95,11 +95,12 @@ page opened later asks for them, and a page with none asks nothing.
 
 What takes a file of any size: evidence and its new versions, a control's, a
 task's, a risk's and an asset's evidence, a document of an external NIS2
-assessment, a client's file on an evidence request and the audit firm's template
-file on one. A ZIP import, a ZIP for that assessment, a photo and the CRM, ERP
-and project modules keep their own limits. `FILE_MAX_SIZE_BYTES` caps no upload from a page: it is read
-for the entries of an evidence ZIP, a SharePoint import, and a file an agent's
-code wrote that is proposed as evidence.
+assessment, a client's file on an evidence request, the audit firm's template
+file on one, and a ZIP of evidence or of an assessment's documents
+([below](#zip-archives)). A photo and the CRM, ERP and project modules keep their
+own limits. `FILE_MAX_SIZE_BYTES` caps no upload from a page: it is read for a
+SharePoint import and for a file an agent's code wrote that is proposed as
+evidence.
 
 When a person is erased, the uploads they had not finished are ended and their
 bytes removed. The row stays, without a sender, only while the store has not let
@@ -123,7 +124,7 @@ of three counts a person's files at every door.
 
 | Door | Routes | Who | Purposes |
 | --- | --- | --- | --- |
-| `STAFF_UPLOADS` | `/uploads` | a member | evidence, a new version, a control's evidence, a NIS2 document |
+| `STAFF_UPLOADS` | `/uploads` | a member | evidence, a new version, a control's evidence, a ZIP of evidence, a NIS2 document, a ZIP of them |
 | `CLIENT_UPLOADS` | `/client/uploads` (`getClientCtx`; each write an entry in `CLIENT_WRITE_TEMPLATES`) | an audit firm's Client | a file on an evidence request |
 | `REQUEST_TEMPLATE_UPLOADS` | `/audits/evidence-requests/template-uploads` | the firm, in an audit-edition workspace | a template file on an evidence request |
 
@@ -153,9 +154,89 @@ it asks for its turn. One that cannot be saved is marked at every retry too, so 
 stops counting an hour after the job first failed (`failingSince`), and any file a
 day after it arrived: nobody can cancel a file that has arrived.
 
+### ZIP archives
+
+A ZIP is imported without ever being held in memory or written out whole. The
+reader (`src/lib/archive/zip-reader.ts`) reads the archive's list of files from
+its end, ZIP64 included, and then one file at a time as a stream, with ranged
+reads that both stores answer. Each file goes to the store as it is unpacked and
+is hashed on the way.
+
+Some tools, the macOS Finder among them, write an archive past 4 GiB with no
+64-bit numbers: each size and place has lost whole times 4 GiB. The reader finds
+the true place of each file by its own header, and its packed size by where the
+next file begins. The unpacked size of a packed file it cannot know, so when one
+passes the size it states, the import holds the next size it can be to the same
+rules (100:1, 1 TiB, room on the disk) and goes on.
+
+| Way in | Archive | Becomes |
+|---|---|---|
+| `POST /evidence/imports` | up to 25 MB, in the request | evidence |
+| `POST /uploads`, purpose `EVIDENCE_ARCHIVE` | any size, in pieces | evidence |
+| `POST /audits/nis2-gap/external/:id/files` | up to 25 MB, in the request | documents of the assessment |
+| `POST /uploads`, purpose `NIS2_EXTERNAL_ARCHIVE` | any size, in pieces | documents of the assessment |
+
+All four make one row of `ArchiveImport`, and one job unpacks it
+(`services/archive-import.ts`). An upload in pieces makes the row in the
+transaction that ends the upload, so its archive is imported once. What each kind
+of import may hold and what a file of it becomes are in
+`services/archive-import-rules.ts` and `services/nis2-external-unpack.ts`.
+
+**On screen** an import is the server's, not the form's. The evidence page asks for
+the person's own imports (`GET /evidence/imports`), every three seconds while one
+is under way: the import form lists them, a line above the table says one is
+running or has ended, and the files left out are asked for only when their list is
+opened (`GET /evidence/imports/:id`). An assessment's page shows the same of its
+archives. The uploads panel calls an archive that has arrived just that, because
+its files are not records yet.
+
+**Refused before anything is unpacked**, with a reason
+(`ARCHIVE_IMPORT_FAILURES`): a file that is no ZIP, an archive with no files, one
+of more than 10,000 files (1,000 for an assessment), one that says it unpacks to
+more than 1 TiB, one whose files share the same packed bytes, and one that a local
+disk with nothing else on it could not hold.
+
+**Room on a local disk** follows the rule of uploads. An archive sent in pieces is
+refused before its first piece unless twice its size fits, because it stays until
+all of it is unpacked. When the import begins, and again before every file, it asks
+for what comes next. While there is no room the import waits, its archive kept, and
+looks every five minutes; the import page's `waitsForRoom` says so. After a day it
+ends as `NO_SPACE`.
+
+**Left out one by one**, each with a reason (`ENTRY_SKIPS`, `ENTRY_ERRORS`): an
+unsafe path, a link, a file with a password, an archive inside the archive, a type
+that is not taken, one packed more than 100:1, an empty one, an earlier file of the
+same path, and one whose bytes do not match the archive's own checksum. A file
+that turns out larger than the archive said stops the import: what came before it
+is kept.
+
+**Two archives are unpacked at a time in the whole deployment, one large one at
+most** (past 25 MB, or 500 MB unpacked), so a small one goes past an archive of
+many gigabytes. Each works for five minutes, and then goes behind the others of its
+kind that wait. A person has at most ten unfinished imports, and at most ten
+archives of assessments that wait.
+
+The row says which file is next, and moves on in the transaction that records a
+file. The key a file is unpacked to is written on the row before its first byte. So
+a job that died goes on with the file it was at: none is lost, none is added twice,
+and no bytes are left without a name. Each run writes its own lease on the row
+before it reads it, and only the run whose lease it is may write there, so a run
+that lost its turn while it worked records nothing. A worker that is told to stop
+(`jobs/worker-stopping.ts`) puts its import back in the queue at once. The
+starter's membership, permission and target are asked before the archive is opened,
+before a file once a minute has passed, and inside every recording.
+
+An evidence archive is deleted when its import ends, however it ends. An
+assessment keeps its archives. A look at an import, or at an assessment, asks again
+for a job that has said nothing for two minutes. The daily `data-lifecycle` job asks again for an
+import whose job was lost, ends one that did not finish in a week, and deletes
+rows 30 days after they ended.
+
 **A new purpose** is a name in `STORED_UPLOAD_PURPOSES` and in the CHECK
 `StoredUpload_purpose_known`, and its rules in a door (whether the type is
-accepted, who may, how it is recorded, what follows).
+accepted, who may, how it is recorded, what follows). The migration that widens
+the CHECK names the whole list again, because the last one to write it decides it:
+`tests/integration/stored-upload-purposes-check.test.ts` holds the two equal.
 
 ### Google Cloud Storage
 

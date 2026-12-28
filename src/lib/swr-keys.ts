@@ -136,6 +136,9 @@ export const CACHE_KEYS = {
         /** File-version lineage for one evidence row (newest first). */
         fileVersions: (id: string) => `/evidence/${id}/file-versions` as const,
         retention: () => '/evidence/retention' as const,
+        /** The person's own ZIP imports, and one of them with the files it left out. */
+        imports: () => '/evidence/imports' as const,
+        import: (id: string) => `/evidence/imports/${id}` as const,
     },
     policies: {
         ...makeResource('policies'),

@@ -27,7 +27,9 @@ const mockCreateSignedUploadUrl = jest.fn();
 const mockHead = jest.fn();
 const mockCopy = jest.fn();
 
-const inParts = {
+/** Used by uploads in pieces and ZIP imports, not here. */
+const mockUnused = {
+    dropUnfinishedWrite: jest.fn(),
     startParts: jest.fn(),
     signPart: jest.fn(),
     writePart: jest.fn(),
@@ -38,6 +40,7 @@ const inParts = {
 };
 
 const mockLocalProvider = {
+    ...mockUnused,
     name: 'local' as const,
     write: mockWrite,
     readStream: mockReadStream,
@@ -47,10 +50,10 @@ const mockLocalProvider = {
     head: mockHead,
     copy: mockCopy,
     deletePrefix: jest.fn(),
-    ...inParts,
 };
 
 const mockS3Provider = {
+    ...mockUnused,
     name: 's3' as const,
     write: mockWrite,
     readStream: mockReadStream,
@@ -60,7 +63,6 @@ const mockS3Provider = {
     head: mockHead,
     copy: mockCopy,
     deletePrefix: jest.fn(),
-    ...inParts,
 };
 
 jest.mock('@/lib/storage', () => ({

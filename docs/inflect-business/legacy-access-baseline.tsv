@@ -127,6 +127,9 @@ page	audits/business-continuity/[id]	-	ADMIT	ADMIT	ADMIT
 page	audits/cycles	-	ADMIT	ADMIT	ADMIT
 page	audits/cycles/[cycleId]	-	ADMIT	ADMIT	ADMIT
 page	audits/cycles/[cycleId]/readiness	-	ADMIT	ADMIT	ADMIT
+page	audits/datasets	-	REFUSE	REFUSE	ADMIT
+page	audits/datasets/[datasetId]	-	REFUSE	REFUSE	ADMIT
+page	audits/datasets/new	-	REFUSE	REFUSE	ADMIT
 page	audits/new	-	ADMIT	ADMIT	ADMIT
 page	audits/nis2-gap	-	ADMIT	ADMIT	REFUSE
 page	audits/nis2-gap/external	-	ADMIT	ADMIT	REFUSE
@@ -800,9 +803,14 @@ api	audits/cycles/[cycleId]	PATCH	ADMIT	ADMIT	ADMIT
 api	audits/cycles/[cycleId]/readiness	GET	ADMIT	ADMIT	ADMIT
 api	audits/cycles/[cycleId]/reliance-pack	POST	ADMIT	ADMIT	ADMIT
 api	audits/datasets	GET	REFUSE	REFUSE	ADMIT
+api	audits/datasets	POST	REFUSE	REFUSE	ADMIT
 api	audits/datasets/[datasetId]	GET	REFUSE	REFUSE	ADMIT
 api	audits/datasets/[datasetId]	DELETE	REFUSE	REFUSE	ADMIT
+api	audits/datasets/[datasetId]/refusals	GET	REFUSE	REFUSE	ADMIT
+api	audits/datasets/[datasetId]/refusals/export	GET	REFUSE	REFUSE	ADMIT
 api	audits/datasets/[datasetId]/rows	GET	REFUSE	REFUSE	ADMIT
+api	audits/datasets/preview	POST	REFUSE	REFUSE	ADMIT
+api	audits/datasets/sources	GET	REFUSE	REFUSE	ADMIT
 api	audits/evidence-requests	GET	ADMIT	ADMIT	ADMIT
 api	audits/evidence-requests	POST	ADMIT	ADMIT	ADMIT
 api	audits/evidence-requests/[requestId]	GET	ADMIT	ADMIT	ADMIT
@@ -1631,6 +1639,7 @@ api	evidence/bulk/approve	POST	ADMIT	ADMIT	ADMIT
 api	evidence/bulk/assign	POST	ADMIT	ADMIT	ADMIT
 api	evidence/bulk/delete	POST	ADMIT	ADMIT	ADMIT
 api	evidence/files/[fileId]/download	GET	ADMIT	ADMIT	ADMIT
+api	evidence/imports	GET	ADMIT	ADMIT	ADMIT
 api	evidence/imports	POST	ADMIT	ADMIT	ADMIT
 api	evidence/imports/[jobId]	GET	ADMIT	ADMIT	ADMIT
 api	evidence/metrics	GET	ADMIT	ADMIT	ADMIT

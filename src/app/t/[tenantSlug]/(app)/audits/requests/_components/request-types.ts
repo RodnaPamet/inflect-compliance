@@ -84,6 +84,7 @@ export interface EvidenceRequestRow {
     tags?: RequestTagView[];
     /** Whether the caller may put tags on and take them off (4Uh). */
     tagsEditable?: boolean;
+    auditClosed?: boolean;
     createdByUserId: string;
     createdAt: string;
     /** When it last changed; an edit sends it back so a stale form is refused (4UH). */

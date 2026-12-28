@@ -1776,6 +1776,9 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
     Nis2ExternalAssessmentChunk:
         "The embedding pass (#6288) pages one file's or one assessment's passages by id, take 200; " +
         'the [tenantId, fileId] index leads every read, and an assessment holds at most 500 files.',
+    ArchiveImport:
+        "listEvidenceImports reads one person's imports by [tenantId, startedByUserId, createdAt], the unfinished and the last 20 ended; that index leads " +
+        'the read. The daily sweep reads by status or endedAt, each its own index. Rows are deleted a month after they end.',
     StoredUpload:
         "The one list read is listStoredUploads: one person's uploads by [tenantId, uploadedByUserId], take 50, ordered by " +
         'createdAt; the [tenantId, uploadedByUserId, status] index leads the read, and rows are deleted a month after they end.',
@@ -2406,6 +2409,12 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
     AuditEvidenceRequestRelation:
         'read by one request through @@unique([tenantId, firstRequestId, secondRequestId]) for the first side and ' +
         '@@index([tenantId, secondRequestId]) for the second; at most 20 a request (Infleqt Audit 4Uo).',
+    AuditDatasetRefusal:
+        'AuditDatasetRepository.refusalsAfter pages one dataset\'s refused lines: equality on tenantId and datasetId, ordinal ' +
+        'after the cursor, ORDER BY ordinal, which is the primary key [tenantId, datasetId, ordinal]; at most 10,000 a dataset.',
+    AuditDatasetMapping:
+        'AuditDatasetRepository.listMappings reads a workspace\'s saved mappings, of which saveMapping keeps 50: equality on ' +
+        'tenantId, served by the unique [tenantId, datasetKind, headerKey]; the sort is of at most 51 rows.',
     AuditDataset:
         'listed by one audit, newest first, through @@index([tenantId, auditId, createdAt]), 50 a page; an audit has a ' +
         'few tens. Its lines are read by raw SQL along the primary key (tenantId, datasetId, lineNo) (Infleqt Audit 6a).',

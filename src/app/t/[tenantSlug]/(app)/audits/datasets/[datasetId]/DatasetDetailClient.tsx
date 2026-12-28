@@ -1,0 +1,161 @@
+'use client';
+
+/**
+ * ONE IMPORT OF A CLIENT'S FILE (Infleqt Audit 6b): how far it is, why it was
+ * refused and what to do about it, or what is in it. It asks again every three
+ * seconds while the import runs, and stops when it has ended.
+ */
+import { useState } from 'react';
+import Link from 'next/link';
+import { useTranslations } from 'next-intl';
+
+import { EntityDetailLayout } from '@/components/layout/EntityDetailLayout';
+import { Button } from '@/components/ui/button';
+import { buttonVariants } from '@/components/ui/button-variants';
+import { useToast } from '@/components/ui/hooks';
+import { InlineNotice } from '@/components/ui/inline-notice';
+import { MetaStrip, type MetaItem } from '@/components/ui/meta-strip';
+import { TextLink } from '@/components/ui/text-link';
+import type { DatasetDetailView } from '@/app-layer/usecases/audit-datasets';
+import { apiDelete } from '@/lib/api-client';
+import { isRunningDataset } from '@/lib/audit-datasets/statuses';
+import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
+import { extractMutationError } from '@/lib/mutations';
+import { useGuardedPush } from '@/lib/nav/use-guarded-push';
+import { useTenantApiUrl } from '@/lib/tenant-context-provider';
+import { cn } from '@inflect/ui/lib/cn';
+import { formatDateTime } from '@inflect/ui/lib/format-date';
+
+import { datasetHref, datasetPath, datasetsHref, importHref, pollWhileRunning, refusedBecause, statusVariant, useDatasetWords } from '../_components/dataset-ui';
+import { CompletePanel } from './CompletePanel';
+import { DatasetFacts } from './DatasetFacts';
+import { RefusedRows } from './RefusedRows';
+import { RemoveDialog } from './RemoveDialog';
+import { RunningPanel } from './RunningPanel';
+
+export function DatasetDetailClient({ tenantSlug, datasetId }: { tenantSlug: string; datasetId: string }) {
+    const words = useDatasetWords();
+    const { t } = words;
+    const ta = useTranslations('audits');
+    const apiUrl = useTenantApiUrl();
+    const push = useGuardedPush();
+    const toast = useToast();
+    const [asking, setAsking] = useState(false);
+    const { data: dataset, error, isLoading, mutate } = useTenantSWR<DatasetDetailView>(datasetPath(datasetId), { refreshInterval: (latest) => pollWhileRunning(latest ? [latest] : []), dedupingInterval: 0 });
+
+    const complete = dataset?.status === 'COMPLETE';
+    const retry = dataset?.can.import && ['REFUSED', 'FAILED', 'CANCELLED'].includes(dataset.status);
+    // The same data again would be refused again.
+    const offerRetry = retry && dataset.failureCode !== 'SAME_AS_EXISTING';
+
+    async function remove() {
+        try {
+            await apiDelete(apiUrl(datasetPath(datasetId)));
+        } catch (err) {
+            const because = refusedBecause(err);
+            toast.error(because ? words.problem(because.reason, because) : extractMutationError(err, t('problemElsewhere')));
+            // Kept open: what is said is about this very question.
+            throw err;
+        }
+        toast.success(complete ? t('detail.deleted') : t('detail.removed'));
+        if (complete) await mutate();
+        else push(datasetsHref(tenantSlug, dataset?.auditId));
+    }
+
+    const announcement = !dataset
+        ? ''
+        : dataset.status === 'QUEUED'
+          ? t('detail.waitingTitle')
+          : dataset.status === 'CHECKING'
+            ? t('detail.checkingTitle')
+            : dataset.status === 'LOADING'
+              ? t('detail.loadingTitle')
+              : complete
+                ? t('detail.endedComplete', { count: dataset.rowsTotal })
+                : dataset.status === 'REFUSED'
+                  ? t('detail.refusedTitle')
+                  : dataset.status === 'FAILED'
+                    ? t('detail.failedTitle')
+                    : '';
+
+    const meta: MetaItem[] = dataset
+        ? [
+              { kind: 'status', label: t('list.status'), value: words.status(dataset.status), variant: statusVariant(dataset.status), id: 'client-data-status' },
+              { label: t('list.kind'), value: words.kind(dataset.datasetKind) },
+              {
+                  label: dataset.periodStart ? t('detail.period') : t('detail.day'),
+                  value: dataset.periodStart ? `${words.day(dataset.periodStart)} – ${words.day(dataset.periodEnd)}` : words.day(dataset.periodEnd),
+              },
+          ]
+        : [];
+
+    return (
+        <EntityDetailLayout
+            back={{ smart: true }}
+            breadcrumbs={[
+                { label: ta('crumb.dashboard'), href: `/t/${tenantSlug}/dashboard` },
+                { label: ta('crumb.audits'), href: `/t/${tenantSlug}/audits` },
+                { label: t('title'), href: datasetsHref(tenantSlug, dataset?.auditId) },
+                { label: dataset?.label ?? t('title') },
+            ]}
+            title={dataset?.label ?? t('title')}
+            meta={dataset && <MetaStrip items={meta} />}
+            actions={
+                dataset && (dataset.can.remove || offerRetry) ? (
+                    <div className="flex flex-wrap gap-tight">
+                        {dataset.can.remove && (
+                            <Button variant="secondary" size="sm" onClick={() => setAsking(true)} id="client-data-delete">
+                                {complete ? t('detail.delete') : t('detail.remove')}
+                            </Button>
+                        )}
+                        {offerRetry && (
+                            <Link href={importHref(tenantSlug, dataset.sourceItemId, dataset.id)} className={cn(buttonVariants({ variant: 'primary', size: 'sm' }))} id="client-data-again">
+                                {dataset.status === 'REFUSED' ? t('detail.changeAndRetry') : t('detail.tryAgain')}
+                            </Link>
+                        )}
+                    </div>
+                ) : undefined
+            }
+            loading={isLoading || (!dataset && !error)}
+            error={error && !dataset ? { message: extractMutationError(error, t('loadFailed')), onRetry: () => void mutate() } : null}
+            id="client-data-detail"
+        >
+            {dataset && (
+                <div className="space-y-section">
+                    {/* It outlives the panel of the running import, so the end is read out too. */}
+                    <p className="sr-only" role="status" id="client-data-announcement">
+                        {announcement}
+                    </p>
+                    {isRunningDataset(dataset.status) && <RunningPanel dataset={dataset} />}
+                    {(dataset.status === 'REFUSED' || dataset.status === 'FAILED') && (
+                        <InlineNotice variant="error" title={dataset.status === 'REFUSED' ? t('detail.refusedTitle') : t('detail.failedTitle')} id="client-data-why">
+                            <p>
+                                {dataset.failureCode === 'HAS_REFUSED_ROWS'
+                                    ? t('detail.refusedRows', { count: dataset.refusedRows })
+                                    : words.problem(dataset.failureCode, { line: dataset.failureLine })}
+                            </p>
+                            {dataset.sameAsId && (
+                                <TextLink href={datasetHref(tenantSlug, dataset.sameAsId)} id="client-data-same">
+                                    {t('detail.existing')}
+                                </TextLink>
+                            )}
+                        </InlineNotice>
+                    )}
+                    {dataset.status === 'CANCELLED' && (
+                        <InlineNotice variant="info" title={t('detail.cancelledTitle')}>
+                            {t('detail.cancelledDesc')}
+                        </InlineNotice>
+                    )}
+                    {dataset.status === 'DELETED' && (
+                        <InlineNotice variant="info" title={t('detail.deletedTitle')} id="client-data-deleted">
+                            {t('detail.deletedBy', { name: dataset.deletedBy?.name ?? t('someone'), date: dataset.deletedAt ? formatDateTime(dataset.deletedAt) : '' })}
+                        </InlineNotice>
+                    )}
+                    {dataset.status === 'REFUSED' && dataset.refusedRows > 0 && dataset.can.readRefusals && <RefusedRows tenantSlug={tenantSlug} dataset={dataset} />}
+                    {complete ? <CompletePanel tenantSlug={tenantSlug} dataset={dataset} /> : <DatasetFacts tenantSlug={tenantSlug} dataset={dataset} />}
+                    <RemoveDialog dataset={dataset} open={asking} setOpen={setAsking} onConfirm={remove} />
+                </div>
+            )}
+        </EntityDetailLayout>
+    );
+}

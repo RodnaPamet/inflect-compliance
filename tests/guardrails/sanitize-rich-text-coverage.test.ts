@@ -413,6 +413,9 @@ const NON_RICH_TEXT_MODELS: Readonly<Record<string, string>> = {
     StoredUpload:
         'uploadDetails is JSON kept only until the file arrives: what a person wrote beside a file sent in pieces. No page renders it; the evidence ' +
         'it becomes is sanitised by recordEvidenceFileInTx, as every upload is.',
+    ArchiveImport:
+        'importOptions is the same JSON beside a ZIP (its folder, category, control and retention date). No page renders it; each evidence made from the ' +
+        'archive is sanitised by recordEvidenceFileInTx.',
     WorkImport:
         "scopeEncrypted and mappingEncrypted are JSON an import works from (Islestone module A39a): a file's name, header and first rows, which its page shows as " +
         'text, and the ids each column and value was mapped to. What the import writes is sanitised by the writers it calls.',

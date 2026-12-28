@@ -120,9 +120,14 @@ export function isDayFormat(id: number, code: string | undefined): boolean {
     return shown.includes('m') && !/[hs]/.test(shown);
 }
 
-/** By style number, whether its cells are days. */
-async function readDayStyles(zip: ZipFile, entry: ZipEntry | undefined): Promise<boolean[]> {
-    const styles: boolean[] = [];
+/** `00000`: the digits a whole number is shown with, or 0. */
+function zerosOf(code: string | undefined): number {
+    return code !== undefined && /^0{2,30}(?:;.*)?$/.test(code) ? code.split(';')[0]!.length : 0;
+}
+
+/** By style number, whether its cells are days, and how many digits it fills a number up to. */
+async function readCellStyles(zip: ZipFile, entry: ZipEntry | undefined): Promise<{ day: boolean; zeros: number }[]> {
+    const styles: { day: boolean; zeros: number }[] = [];
     if (!entry) return styles;
     const formats = new Map<number, string>();
     let inCellFormats = false;
@@ -135,7 +140,7 @@ async function readDayStyles(zip: ZipFile, entry: ZipEntry | undefined): Promise
             else if (name === 'xf' && inCellFormats) {
                 if (styles.length >= MAX_SMALL_ITEMS) throw damaged();
                 const id = Number(attribute(tag, 'numFmtId') ?? '0');
-                styles.push(isDayFormat(id, formats.get(id)));
+                styles.push({ day: isDayFormat(id, formats.get(id)), zeros: zerosOf(formats.get(id)) });
             }
         },
         close(name) {
@@ -370,7 +375,7 @@ function columnOf(ref: string): number {
 
 interface SheetContext {
     strings: SharedStrings;
-    dayStyles: boolean[];
+    styles: { day: boolean; zeros: number }[];
     date1904: boolean;
     /** The file says its stored formula results are to be worked out again when it is opened. */
     formulasStale: boolean;
@@ -507,7 +512,11 @@ class SheetReader implements XmlHandler {
             case 'n': {
                 const number = plainDecimal(raw.trim());
                 if (number === null) return this.put(row, raw, 'text', 'CELL_NOT_A_NUMBER');
-                if (!this.context.dayStyles[this.style]) return this.put(row, number, 'number');
+                const style = this.context.styles[this.style];
+                if (!style?.day) {
+                    if (style && style.zeros > 0) (row.zeroFilled ??= {})[this.column - 1] = style.zeros;
+                    return this.put(row, number, 'number');
+                }
                 const day = daySerialToIso(number, this.context.date1904);
                 return day === null ? this.put(row, number, 'number', 'DATE_OUT_OF_RANGE') : this.put(row, day, 'day');
             }
@@ -633,8 +642,8 @@ export class XlsxWorkbook {
 
     /** What every sheet shares; read once, when the first rows are asked for. */
     private async load(): Promise<SheetContext> {
-        const dayStyles = await readDayStyles(this.zip, this.stylesPart);
+        const styles = await readCellStyles(this.zip, this.stylesPart);
         const strings = await readSharedStrings(this.zip, this.stringsPart, this.limits);
-        return { strings, dayStyles, date1904: this.date1904, formulasStale: this.formulasStale, limits: this.limits };
+        return { strings, styles, date1904: this.date1904, formulasStale: this.formulasStale, limits: this.limits };
     }
 }

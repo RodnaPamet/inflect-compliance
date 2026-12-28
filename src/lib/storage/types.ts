@@ -179,6 +179,12 @@ export interface StorageProvider {
     delete(pathKey: string): Promise<void>;
 
     /**
+     * Remove what a `write` that was cut off left of this object. A bucket's own
+     * rule ends an upload nobody finishes, so there it does nothing.
+     */
+    dropUnfinishedWrite(pathKey: string): Promise<void>;
+
+    /**
      * Delete every object of one tenant. `prefix` comes from
      * `tenantObjectPrefix` and nothing else is accepted: it ends in the
      * separator, so a tenant id that begins another's never matches it.
