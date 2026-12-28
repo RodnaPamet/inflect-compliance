@@ -17,6 +17,8 @@ jest.mock('@/auth', () => ({ auth: jest.fn() }));
 jest.mock('@/lib/server/tenant-context.server', () => ({ getTenantServerContext: jest.fn() }));
 jest.mock('@/lib/entitlements-server', () => ({ getTenantPlan: jest.fn().mockResolvedValue(null) }));
 jest.mock('next/cache', () => ({ unstable_noStore: jest.fn() }));
+// The layout's metadata (`@/lib/app-manifest`) reads the locale; next-intl ships ES modules only.
+jest.mock('next-intl/server', () => ({ getLocale: jest.fn().mockResolvedValue('en') }));
 jest.mock('next/headers', () => ({ headers: async () => new Headers() }));
 jest.mock('next/navigation', () => ({
     notFound: () => {

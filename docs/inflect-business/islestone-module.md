@@ -6105,7 +6105,7 @@ reads the address and compares ranges (`webhook-safety.ts`, for every caller).
   the number, which the name holds.
 - **Platform's, not touched:** a table's row on a phone is a button that holds a checkbox
   (`DataTable`'s cards: a cycle's items); the account menu's name without its initials; no
-  "skip to content" link. The links such a card held are mended (HP, below).
+  "skip to content" link (there since 8.5). The links such a card held are mended (HP, below).
 - **Packages':** the opacity slider without a name (tldraw). The chart's rows (SVAR) are
   mended by a patch: `aria-expanded` stood outside a tree grid and the numbers began at 0.
   The schedule table beside each chart is still the better way for a screen reader.
@@ -6239,7 +6239,7 @@ from the day they merged (#6295).
   `aria-hidden` now, so a screen reader does not meet it either), and a chart's figures in a
   box only a screen reader reaches, counted as a wide table.
 - **Left:** targets between 24 and 44 px on about 20 pages (tab strips, date fields), an
-  advisory count, as on the Platform's pages; only a rise of it fails a night.
+  advisory count, as on the Platform's pages; only a rise of it fails a night. 8.5 mends most of them.
 
 Decision 816 keeps this order. The internal preview can start
 after A4 (work core, views, settings); each later area widens it.
@@ -6264,7 +6264,7 @@ What this repository already holds for each, from the research:
 | 8.2 Onboarding | Low | Module work. |
 | 8.3 SSO, SCIM, Entra, organizations | High | Already here; nothing to build for the module beyond module roles in group mappings, if wanted. |
 | 8.4 Sharing and guests | Low | The module GUEST and a confined inflect role (decision 820), public read-only roadmap links. |
-| 8.5 Reach | Low | Module work; Bulgarian is already here. |
+| 8.5 Reach | Low | Module work; Bulgarian is already here. **Built (8.5, on a phone; below).** |
 | 8.6 Documentation | High | This repository's help and developer sites; the module's guides under `docs/user/guide/…` and its manifests. **Built (8.6a, the guides, the decision records and `PROVENANCE.md` in the repository; 8.6b, a guide for each page of the module; 8.6c, the guides for moving here; below).** |
 | 9 Launch | — | The module's general availability: the release flag removed (a reviewed change to `tenant-modules.ts`, D14) |
 
@@ -7412,6 +7412,126 @@ As built (f5, a project is deleted and brought back on a page, and its page lead
 - **Tests.** `tests/integration/pm-deleted-projects.test.ts`, `tests/rendered/pm-deleted-projects.test.tsx`
   (English and Bulgarian, with axe), `pm-project-tombstone.test.ts`, `pm-intake.test.ts` (the index and the
   count), the canary, and the plan check of the queue and the counts.
+
+As built (f6, the Status page's moved due dates have an index of their own), 2026-12-26:
+
+- **What was wrong.** The nightly plan check read 3,005 buffers for "status: a project's moved due dates" where
+  7.4a had measured 871, with a budget of 1,800. No code had made it slower. The read had no index for its
+  question: it took every row the project recorded in the period and threw nine in ten away. On the
+  10,000-item seed that is 2,344 rows for 231 moves. What this costs depends on which of two plans Postgres
+  picks, and they are nearly equal in its estimate: an index scan reads one page a row, a bitmap scan one page
+  a page. Its choice hangs on how far the table's rows lie in the order of their workspaces (`pg_stats`,
+  `correlation` of `tenantId`): from 0.9 up the first, at 0.8 and under the second, tried on one database. That
+  one seeding run leaves the rows in another order than the next is what follows from it; the nightly's own
+  database was not looked at.
+- **What mends it.** A partial index, `"WorkItemTransition_due_date_moves"` on `(tenantId, projectId, at)`, of
+  the rows in which a due date moved and which are not an item's making. The read finds the moves and nothing
+  else, whichever plan is picked. The query is the one it was: its line is the index's, word for word.
+- **The numbers,** in buffers (3,007 and 892 by the plan check, the others by `EXPLAIN`). "Without, bitmap" is
+  the plan Postgres may also pick:
+
+  | | rows of the period | moves | without | without, bitmap | with |
+  | --- | --- | --- | --- | --- | --- |
+  | 10,000 items, one project of ten | 2,344 | 231 | 3,007 | 896 | 892 |
+  | 100,000 items, a project of 4,211 | 9,636 | 960 | 14,590 | 5,985 | 5,806 |
+  | 100,000 items, the largest, 20,000 | 43,180 | 4,750 | 58,801 | 19,639 | 19,858 |
+
+  What is left is the second half of the question, the item as it is now, at five pages an item. It grows with
+  what moved, not with what happened.
+- **The budget** stays 1,800 at 10,000 items. At 100,000 it goes down from a guess, 36,000, to 12,000, so the
+  old plan would fail there too. That size was measured on a seed of the items and their record alone.
+- **What it costs.** 11 MB beside the 113 MB of the index it stands next to, at a million rows. A write that
+  moves no due date adds nothing. No other checked query's plan uses it.
+- **The migration** reads the table once and holds off item writes for that long. It waits for its lock without
+  a limit: a migration that gives up is recorded as failed, and the application then does not start until
+  somebody repairs it by hand. Prisma 7 sends a migration statement by statement, each in a transaction of its
+  own, so `SET LOCAL` in a file has no effect and a file that fails half way leaves its first half behind.
+
+As built (8.5, on a phone), 2026-12-26:
+
+- **The product can stand on a phone's home screen** (`src/lib/app-manifest.ts`,
+  `src/app/manifest.webmanifest/route.ts`). The manifest is the whole product's: its name, its ground and its icon
+  in two sizes, with one drawn for a launcher that cuts its own shape and one for iOS. Before it the Platform had
+  an SVG icon, a favicon of one pixel and a CSP that already let a manifest through.
+- **Who links it.** The signed-in layouts and the sign-in page, by name. A page that somebody opens by a link of
+  its own (a trust centre, a shared audit pack, a questionnaire, a request form) does not: saved to a home
+  screen with this manifest it would open the sign-in page.
+- **Its language stands in its address** (`?lang=bg`), because a browser asks for it without cookies. `id` keeps
+  it one app in both. On a host of the audit edition it bears that edition's name.
+- **"New work item"** is its one shortcut, there only where the deployment opens the module to some workspace. It
+  leads to `/tenants/new-work-item`, which finds the person's workspaces that hold the module in full: one opens
+  My Work with the dialog up (`?create=1`, the Platform's `useCreateQueryParam`), several ask which, none leads to
+  the front door without a word about a module. My Work opens the dialog only for somebody who may create and
+  where a project is live. A path and not a query, because sign-in and the second factor bring a person back to
+  the path alone. A second factor that one workspace asks for by itself still drops `?create=1`: the person
+  then stands on My Work.
+- **No service worker.** Nothing of a workspace is kept on the device.
+- **"Skip to content"** is the first thing Tab reaches in the workspace's and the organization's shell, seen only
+  while it has the focus. `AppShellFrame` holds the link and takes its words from the host, like all its text. It
+  moves the focus to `<main>` itself, so no `#…` is left in the address.
+- **Touch targets of 44 px**, on a touch screen only: the four tab strips of the module, which are one component
+  now (`SectionTabs`); the links from a project to its other pages (`PROJECT_LINK_CLASS`, one class for five
+  copies); a page's title and its Up and Down in the tree; the copy button of a form's link; the line that opens
+  a description (`ItemTextPrompt`); and the Platform's own tabs of a record (`EntityDetailLayout`), of a panel
+  (`PanelTabs`) and its date field.
+- **Left at less than 44 px, on purpose:** the arrow at the end of a tab strip that scrolls (24 px, what WCAG 2.2
+  AA asks; wider, it would take the taps of the tab beneath it) and the seven day cells of a time-off form
+  (40 px at 360).
+
+As built (8.4c, what the Platform shows of a private project), 2026-12-26:
+
+- **One question, asked by the Platform of the module.** `src/lib/modules/pm/record-scopes.ts` is PM's
+  declared hook (registry `record-scopes.ts`, contract `record-scope-types.ts`, a reviewed seam):
+  `hiddenFrom` answers the projects a reader may not see, `placeOf` where a proposal belongs. Its one reader
+  is `usecases/module-record-visibility.ts`, and `tests/guards/module-record-visibility-readers.test.ts` holds
+  that every server file that reads runs, proposals or the decision log asks it, or is named with a reason.
+- **With nothing private nothing changes:** one read of an empty index, of the private projects in a workspace with
+  the module and of the runs of modules (`WorkflowRun_of_a_module`) in one without, and every query and answer is
+  the one it was. The columns ship filled by nobody's action.
+- **The queue of proposals.** `AgentProposal.moduleRecordId` and `moduleScopeId` are written with the proposal,
+  from its payload, while the item is held `FOR SHARE`, and move with the item (`moveModuleProposals`). So a
+  proposal is where its item is NOW. An item that would stand beneath another goes where that one is, whose
+  title it quotes. A row without the project (every one written before this release) is shown, once a project is
+  private, to those who see every project. Nobody can approve, reject or audit what they do not see: 404.
+- **`reliedOn`.** A plan is read again for each reader (`plansShown`, the action's `shownTo`): an item they may
+  not see is a line that says so. A drafted answer did that since 7.8a. The quarantine page prints a payload
+  whole, so there both are what the review would show of them, once something is closed to the reader.
+- **Runs.** `WorkflowRun.sourceModule` and `moduleScopeId` say what a run was started about. The trigger that
+  names the module's run writes them, so a run started by an older container has them too, and the migration
+  fills in the runs whose request is still there. They never change: a run stays with the people of the project
+  it read, wherever its item goes. **A run about a private project is hidden whole**: the list, its page, steps,
+  stream, checkpoint, decisions and files, the decision log, and everything it proposed, a risk for the
+  workspace's register as well. Nobody outside resumes or stops it; the kill switch and an agent's suspension
+  still stop it. Hiding parts would have needed to find a project's words in a model's text.
+- **What an agent reads in a run** (`RequestContext.agentRun`, set by `executeFrom` for every segment): every open
+  project, and of the private ones the one the run is about, for whomever it works, an Owner and the workspace
+  itself as well. So nothing of a private project is in a run its people are not the readers of. The assistant
+  is no run: it reads as whoever asks, keeps no conversation, and its one row a turn shows its text to them alone.
+- **After the run** nothing of it goes into the agent's memory, nor its text to Microsoft Agent 365.
+- **The audit log.** New entries about a private project name keys and ids, and `[private]` where a name stood
+  (`usecases/pm/audit-words.ts`, some 100 places in 23 files). `tests/guards/pm-audit-words.test.ts` reads every
+  `logEvent` of the module and every write the Platform keeps the values of. The log's page, export and stream are
+  as they were. An entry about an item of a private project also leaves out the state, goal, cycle or type it
+  names, because they say what the work is; an entry about the team's or the workspace's own record keeps them.
+  A failed approval's error is its code.
+- **Purge.** A private project that a run or a proposal still names leaves a tombstone, as one with hours does:
+  without the row nobody could say any more that it was private.
+- **Not hidden, on purpose.** Numbers that name no record: an agent's month, the governance reports, runs in
+  flight, the review-quality figures. The quarantine bell names the agent alone, and goes to whom it went.
+- **A workspace that gave the module up** shows its runs about private projects to nobody, nor what they proposed
+  for another register.
+- **Known limits.** A receipt that a customer's own proxy submitted holds what the proxy wrote. A key whose list
+  names a private project may quote it in the words of what it proposes elsewhere, as a person may.
+- **8.4d must know.** Its writes (private on and off, people in and out) say names through `auditWords`. Its
+  dialog says: "Entries the audit log already holds keep the names they were written with. From now on, new
+  entries about this project name only keys and ids." When a workspace's first project becomes private, proposals
+  older than this release leave the queue of everybody but those who see every project. What an agent or the
+  assistant answered while the project was open stays with whoever asked. The user guides of the queue and of the
+  runs say nothing of private projects yet, as nobody can make one.
+- **Tests.** The canary asks the Platform's pages too (the queue, a proposal, the second look, runs, a run, its
+  steps, stream, checkpoint, files and decisions, the bell, the audit log), as an Admin, a Member and a key
+  outside, and the insider and the Owner, who must see all of it; its marked project is private before its first
+  record, so the audit log is read whole. `tests/integration/module-record-visibility.test.ts` holds the rest.
 
 As built (6.3b, the delegate where people work):
 
