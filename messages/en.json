@@ -10507,6 +10507,18 @@
         "chooseLabel": "What to export",
         "download": "Download",
         "searchKinds": "Search kinds of record",
+        "filesShow": "Show the files",
+        "filesHide": "Hide the files",
+        "filesIntro": "The records name the files and do not hold them. Download each file you want to keep here.",
+        "filesLabel": "Files of {module}",
+        "filesReading": "Reading the list of files.",
+        "filesNone": "There are no files to download.",
+        "filesMore": "Show more files",
+        "filesDownloadNamed": "Download {name}",
+        "filesChecking": "still being checked for malware, cannot be downloaded yet",
+        "filesHeld": "held after the malware check, cannot be downloaded",
+        "filesFailedHeading": "The files could not be listed",
+        "filesFailed": "Try again.",
         "module": {
           "CRM": "CRM",
           "ERP": "ERP",
@@ -18905,7 +18917,7 @@
       "INVITE_EMAIL_MISMATCH": "This invitation was sent to a different email address from the account you signed in with, so it can no longer be used. Ask your admin to send a new invite to the address you sign in with.",
       "INVITE_NOT_COMPLETED": "This invitation was claimed, but joining the workspace did not finish. Ask your admin to send a new invite.",
       "INVITE_SSO_SESSION": "You are signed in through a workspace’s single sign-on, which reaches only that workspace. Sign out, sign in with your password or a Google or Microsoft account, and open this invitation again.",
-      "PROJECT_GUEST_INVITE_OPENS_NOTHING": "This invitation opens no project any more: the project is closed, or whoever invited you may no longer invite guests to it. Ask them for a new invitation.",
+      "PROJECT_GUEST_INVITE_OPENS_NOTHING": "This invitation opens no project now: the project is closed, the workspace's projects can only be read for the moment, or whoever invited you may no longer invite guests to it. Ask them.",
       "PROJECT_GUEST_INVITE_ACTIVE_MEMBER": "You belong to this workspace already, so you cannot be a guest of it. Ask whoever invited you to add you to the project instead.",
       "PROJECT_GUEST_WAS_DEACTIVATED": "Your access to this workspace was turned off, so this invitation cannot be used. Ask whoever invited you for a new one."
     },
@@ -19829,7 +19841,8 @@
           "NOT_OFFERED": "This plan is not offered to this organization.",
           "SELF_HOSTED": "No trial is needed: the modules are open in full here.",
           "NOT_GRANTED": "The organization does not hold every module of this plan. The platform operator grants them.",
-          "ALREADY_SUBSCRIBED": "A plan covering these modules has already started."
+          "ALREADY_SUBSCRIBED": "A plan covering these modules has already started.",
+          "HELD_WITHOUT_PLAN": "No trial is needed: the organization already has this module in full, with no end date. A trial would end that."
         }
       },
       "terms": {
@@ -22098,7 +22111,8 @@
       "CLIENT_DATA_IMPORTED": "Client data imported",
       "CLIENT_DATA_REFUSED": "Client data refused",
       "CLIENT_DATA_NOT_FINISHED": "Client data import not finished",
-      "CLIENT_DATA_STOPPED": "Client data import stopped"
+      "CLIENT_DATA_STOPPED": "Client data import stopped",
+      "MODULE_AI_NEAR_LIMIT": "Most of the AI for {module} is used"
     }
   },
   "auditCodes": {
@@ -22790,6 +22804,7 @@
       "MEMBER_RESTRICTED_ACCESS_CHANGED": "Member payroll and bank access changed",
       "MEMBER_MODULE_ROLE_CHANGED": "Member module role changed",
       "MODULE_RECORDS_EXPORTED": "Module records exported",
+      "MODULE_FILE_EXPORTED": "File of a module exported",
       "CRM_ACCOUNT_CREATED": "CRM account created",
       "CRM_ACCOUNT_UPDATED": "CRM account updated",
       "CRM_CONSENT_WITHDRAWN": "CRM consent withdrawn",
@@ -25413,7 +25428,8 @@
       "CLIENT_DATA_IMPORTED": "An import you started is complete. Open it to see its rows and totals.",
       "CLIENT_DATA_REFUSED": "An import you started was refused and nothing of the file was imported. Open it to see why.",
       "CLIENT_DATA_NOT_FINISHED": "An import you started could not be finished and nothing of the file was imported. Open it to see why.",
-      "CLIENT_DATA_STOPPED": "An import you started was stopped by a colleague and nothing of the file was imported. Open it to see who stopped it."
+      "CLIENT_DATA_STOPPED": "An import you started was stopped by a colleague and nothing of the file was imported. Open it to see who stopped it.",
+      "MODULE_AI_NEAR_LIMIT": "{module} has used 80 percent or more of the AI that the plan includes this month. Once it is used up, no new agent run, draft or suggestion starts until {date}. Everything else goes on."
     }
   },
   "agentMetrics": {
@@ -42716,6 +42732,7 @@
             "BUDGET": "The workspace's agent budget for this month is used up.",
             "AGENT_BUDGET": "The agent's own token budget for this month has no room for another run: it is used up, or held by runs that are still open.",
             "GROUP_BUDGET": "The project's token budget for agents has no room for another run this month: it is used up, or held by runs that are still open.",
+            "MODULE_ALLOWANCE": "The AI that the plan includes is used up for this month. Hand the item over again from the first day of next month (UTC).",
             "BUSY": "As many agents were working as this workspace allows.",
             "OTHER": "Something went wrong on our side. Hand the item over again, and tell an administrator if it keeps happening."
           },
@@ -43752,6 +43769,11 @@
             "body": "The storage used, the limits for one file and for the workspace, and whether files can be attached.",
             "open": "Manage files"
           },
+          "aiUse": {
+            "title": "AI use",
+            "body": "How much AI the module used here each month, by kind and by project, and whether there is a limit.",
+            "open": "Open AI use"
+          },
           "publicLinks": {
             "title": "Public links",
             "body": "Whether a project's roadmap or a page may be shown to anyone who has its address, and what is public now.",
@@ -43943,6 +43965,7 @@
           "timeTracking": "Time tracking",
           "workload": "Workload",
           "files": "Files",
+          "aiUse": "AI use",
           "publicLinks": "Public links",
           "guests": "Guests",
           "firms": "Firms",
@@ -45038,6 +45061,7 @@
         "readOnly": "This workspace can only be read for now, so the AI model is not asked.",
         "notEvaluated": "This is not open: the AI model used here has not passed its evaluation.",
         "stopped": "AI is stopped here for now. Try again later.",
+        "monthUsedUp": "The AI that the plan includes is used up for this month. You can ask again from the first day of next month (UTC).",
         "usedUp": "The workspace has used up its AI answers for today. Try again tomorrow.",
         "tooFast": "You have asked several times in a minute. Wait a moment and try again.",
         "unsure": "It could not be checked whether AI may be used here. Try again in a moment.",
@@ -47691,7 +47715,8 @@
             "sync_off": "Calendar sync was turned off for this workspace before the connection finished.",
             "not_authorised": "Microsoft 365 is no longer authorised for this workspace.",
             "no_refresh_token": "The provider did not grant lasting access. Connect again and allow access.",
-            "refused": "The provider refused the connection. Try again."
+            "refused": "The provider refused the connection. Try again.",
+            "read_only": "The calendar was not connected: this module can be read but not changed for now."
           }
         },
         "settings": {
@@ -48881,6 +48906,7 @@
             "projectGone": "This project or type is no longer available to you.",
             "invalid": "Islestone could not accept this. Check the type, the title and the description.",
             "notConnected": "This Slack workspace is not connected to Islestone.",
+            "readOnly": "Islestone is read-only in this workspace for now, so nothing was done.",
             "help": "\"/islestone new\" and a title opens the form to create a work item. \"/islestone link\" links your Islestone account. \"/islestone channel add\" and \"/islestone channel remove\", in a channel, let automation rules post there or stop them. \"Create work item\" on a message's menu creates one from that message.",
             "channelAdded": "Islestone may now post to this channel. An Owner or Admin chooses it in an automation rule's Notify action.",
             "channelAlreadyAdded": "This channel is already added to Islestone.",
@@ -49007,7 +49033,8 @@
             "refused": "Slack could not confirm your sign-in. Try again.",
             "in_use": "That Slack account is linked to another member.",
             "already_linked": "You have already linked another Slack account in that Slack workspace. Unlink it first.",
-            "not_connected": "You signed in to a Slack workspace that is not connected to this workspace."
+            "not_connected": "You signed in to a Slack workspace that is not connected to this workspace.",
+            "read_only": "Your Slack account was not linked: this module can be read but not changed for now."
           }
         },
         "web": {
@@ -50429,6 +50456,37 @@
           "offTitle": "Turn guests off?",
           "offBody": "Every guest stops seeing every project at once, and no invitation can be accepted. Nobody is removed: turned on again, each is where they were.",
           "turnOff": "Turn guests off"
+        }
+      },
+      "aiUse": {
+        "title": "AI use",
+        "description": "How much AI was used here each month for work items, reports and requests. It is measured in tokens, which are pieces of words.",
+        "loadFailed": "The AI use could not be loaded.",
+        "limit": {
+          "title": "Monthly limit",
+          "unlimited": "There is no monthly limit.",
+          "used": "{used, number} of {allowance, number} tokens are used this month, by all workspaces of the organization together.",
+          "near": "Most of it is used. Once it is used up, no new agent run, draft or suggestion starts until {date}. Everything else goes on.",
+          "usedUp": "It is used up. New agent runs, drafts and suggestions start again on {date}. What was already running goes on, and so does everything else.",
+          "budgets": "You can give a project a budget for its agents on the project's own page. An administrator can also set one for an agent, and one for all agents of the workspace."
+        },
+        "month": {
+          "soFar": "{month}, so far",
+          "total": "{tokens, plural, one {# token} other {# tokens}}",
+          "unused": "No AI was used.",
+          "runs": "Agents' runs on work items",
+          "runsAmount": "{tokens, plural, one {# token} other {# tokens}}, {count, plural, one {# run} other {# runs}}",
+          "answers": "Drafted texts and suggestions",
+          "answersAmount": "{tokens, plural, one {# token} other {# tokens}}, {count, plural, one {# question} other {# questions}}",
+          "byProject": "Agents' runs by project",
+          "otherProjects": "Other projects",
+          "otherProjectsHint": "Projects that you do not see, deleted ones, and any after the first {most, number}."
+        },
+        "leftOut": {
+          "title": "What is not counted here",
+          "assistant": "The assistant. It has a daily limit of its own, for the whole workspace.",
+          "otherRuns": "Agents that somebody started on the agents' own pages, that run on a schedule, or that work from outside with a key.",
+          "earlier": "Anything before {month}. What a run was for is kept for 90 days, so an earlier month could not be shown in full."
         }
       },
       "firms": {
