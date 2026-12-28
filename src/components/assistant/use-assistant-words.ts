@@ -23,8 +23,8 @@ import { useTenantContext } from '@/lib/tenant-context-provider';
 import { plainAnswer } from './plain-answer';
 import type { AssistantTurnState } from './use-assistant-stream';
 
-/** The assistant's own three are in no catalogue: `ai/assistant/answer-attachments.ts` and `memory-tool.ts` make them. */
-const PRODUCT_TOOLS: readonly string[] = [...MCP_READ_TOOL_NAMES, ...MCP_PROPOSE_TOOL_NAMES, 'show_chart', 'offer_file', 'save_memory'];
+/** The assistant's own are in no catalogue: `answer-attachments.ts`, `memory-tool.ts` and `chats-tool.ts` in `ai/assistant/` make them. */
+const PRODUCT_TOOLS: readonly string[] = [...MCP_READ_TOOL_NAMES, ...MCP_PROPOSE_TOOL_NAMES, 'show_chart', 'offer_file', 'save_memory', 'search_my_chats'];
 
 /**
  * Every way a turn stops early, with its text and whether that names a number:

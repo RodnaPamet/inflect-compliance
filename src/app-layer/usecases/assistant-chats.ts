@@ -25,20 +25,24 @@
  * turn they stopped are not saved.
  */
 import { sealAssistantAnswer } from '@/app-layer/ai/assistant/answer-seal';
+import type { EarlierQuestions } from '@/app-layer/ai/assistant/chats-tool';
 import {
     chatTitleOf,
     excerptAround,
+    joinedCover,
     mayOpenChat,
     replayedEvents,
     savedTurnOf,
     toolsCalledIn,
     type ChatCover,
 } from '@/app-layer/ai/assistant/saved-turn';
+import type { AnswerAttachment } from '@/app-layer/ai/assistant/attachment-types';
 import type { AssistantStreamEvent } from '@/app-layer/ai/assistant/stream-events';
 import { everyKeyHeldBy, holdsNow, keysBehind } from '@/app-layer/ai/assistant/tool-keys';
 import {
     AssistantChatRepository,
     ASSISTANT_CHATS_PAGE,
+    ASSISTANT_EXPORT_PAGE,
     ASSISTANT_SEARCH_BATCH,
     type AssistantChatRow,
     type ChatPlace,
@@ -100,13 +104,16 @@ export async function saveAssistantTurn(
         readonly access: AssistantAccess;
         /** Earlier turns went with the question, so the answer may repeat them. */
         readonly withHistory?: boolean;
+        /** What the earlier chats it was given may repeat. */
+        readonly recalled?: ChatCover;
     },
 ): Promise<SaveOutcome> {
     const turn = savedTurnOf(input.events);
     if (turn === null) return null;
-    const cover: ChatCover = { compliance: input.access.compliance, keys: keysBehind(ctx, toolsCalledIn(input.events)) };
+    const called: ChatCover = { compliance: input.access.compliance, keys: keysBehind(ctx, toolsCalledIn(input.events)) };
+    const cover = input.recalled === undefined ? called : joinedCover(called, input.recalled);
     // A chat carries the cover of its own earlier turns. Of turns that are in no such chat nothing is known.
-    const unknown: ChatCover = { ...cover, keys: [...new Set([...cover.keys, ...everyKeyHeldBy(ctx)])] };
+    const unknown = joinedCover(cover, { compliance: false, keys: everyKeyHeldBy(ctx) });
     const repeats = input.withHistory === true;
     return save(ctx, input.chat, { question: input.question, ...turn, agent: null }, repeats && input.chat.hasUnsaved ? unknown : cover, repeats ? unknown : cover);
 }
@@ -177,23 +184,44 @@ function placeFrom(text: string): ChatPlace {
     return { at, id };
 }
 
+function turnPlaceFrom(text: string): { readonly chatId: string; readonly position: number } {
+    const at = /^(\d{1,6})\.(\w{1,64})$/.exec(text);
+    if (at === null) throw badRequest('That place in the list is not one of ours.');
+    return { position: Number(at[1]), chatId: at[2] };
+}
+
 /** How many turns a search opens in all, and how many chats it returns. */
 export const SEARCH_TURNS_MAX = 2_000;
 const SEARCH_CHATS_MAX = 30;
 
+/** One of the person's own turns that a search found, and its chat. */
+interface FoundTurn {
+    readonly chat: AssistantChatRow;
+    readonly askedAt: Date;
+    readonly question: string;
+    /** `null` too where the chat may no longer be opened: only the person's own question is looked at there. */
+    readonly answer: string | null;
+}
+
 /**
  * The words are encrypted, so the database cannot be asked for them: the
  * person's own turns are opened in batches, newest first, and the answer says
- * when it stopped before the end. In a chat they may no longer open, only their
- * own questions are looked at.
+ * when it stopped before the end. The newest turn with any of `queries` in it,
+ * of each chat.
  */
-async function search(ctx: RequestContext, query: string, now: Now): Promise<ChatList> {
+async function findTurns(
+    ctx: RequestContext,
+    queries: readonly string[],
+    now: Now,
+    options: { readonly max: number; readonly except?: string | null },
+): Promise<{ readonly found: readonly FoundTurn[]; readonly complete: boolean }> {
     const chats = new Map<string, AssistantChatRow>();
-    const found = new Map<string, string>();
+    const found = new Map<string, FoundTurn>();
+    const has = (text: string | null) => text !== null && queries.some((query) => excerptAround(text, query) !== null);
     let before: ChatPlace | null = null;
     let read = 0;
     let complete = false;
-    while (!complete && read < SEARCH_TURNS_MAX && found.size <= SEARCH_CHATS_MAX) {
+    while (!complete && read < SEARCH_TURNS_MAX && found.size <= options.max) {
         const from: ChatPlace | null = before;
         // guardrail-allow: n+1 — batches of one bounded read, each short, so a long search holds no transaction open.
         const { turns, rows } = await runInTenantContext(ctx, async (db) => {
@@ -204,22 +232,55 @@ async function search(ctx: RequestContext, query: string, now: Now): Promise<Cha
         for (const row of rows) chats.set(row.id, row);
         for (const turn of turns) {
             const chat = chats.get(turn.chatId);
-            if (chat === undefined || found.has(chat.id)) continue;
-            const excerpt =
-                excerptAround(turn.chatQuestion, query) ??
-                (turn.chatAnswer !== null && opens(now, chat) ? excerptAround(turn.chatAnswer, query) : null);
-            if (excerpt !== null) found.set(chat.id, excerpt);
+            if (chat === undefined || found.has(chat.id) || chat.id === options.except) continue;
+            const answer = opens(now, chat) ? turn.chatAnswer : null;
+            if (has(turn.chatQuestion) || has(answer)) found.set(chat.id, { chat, askedAt: turn.createdAt, question: turn.chatQuestion, answer });
         }
         read += turns.length;
         complete = turns.length < ASSISTANT_SEARCH_BATCH;
         const last = turns.at(-1);
         if (last !== undefined) before = { at: last.createdAt, id: last.id };
     }
-    const items = [...found].slice(0, SEARCH_CHATS_MAX).flatMap(([id, excerpt]) => {
-        const row = chats.get(id);
-        return row === undefined ? [] : [{ ...itemOf(row, now), excerpt }];
-    });
-    return { chats: items, complete: complete && found.size <= SEARCH_CHATS_MAX };
+    return { found: [...found.values()].slice(0, options.max), complete: complete && found.size <= options.max };
+}
+
+/** How many earlier questions the assistant is given at a time, and how much of each: in Cyrillic too, less than one tool result holds. */
+const RECALLED_MAX = 8;
+const RECALLED_QUESTION_CHARS = 300;
+const RECALLED_ANSWER_CHARS = 1_000;
+
+/** The words around the first of `queries` that `text` has, or its beginning. */
+function partOf(text: string, queries: readonly string[], chars: number): string {
+    for (const query of queries) {
+        const part = excerptAround(text, query, chars);
+        if (part !== null) return part;
+    }
+    return text.length <= chars ? text : `${text.slice(0, chars).replace(/[\uD800-\uDBFF]$/, '')}…`;
+}
+
+/**
+ * What the assistant looks up among the asker's own chats, for the question they
+ * have just asked. `cover` is what the answers it was given may repeat, which the
+ * chat this turn is saved in may then repeat too.
+ */
+export async function findInMyChats(
+    ctx: RequestContext,
+    access: AssistantAccess,
+    words: readonly string[],
+    current: string | null,
+): Promise<EarlierQuestions & { readonly cover: ChatCover }> {
+    assertCanRead(ctx);
+    assertActingAsPerson(ctx, 'Searching your own saved chats');
+    const { found, complete } = await findTurns(ctx, words, { access, holds: holdsNow(ctx) }, { max: RECALLED_MAX, except: current });
+    return {
+        found: found.map((f) => ({
+            askedAt: f.askedAt,
+            question: partOf(f.question, words, RECALLED_QUESTION_CHARS),
+            answer: f.answer === null ? null : partOf(f.answer, words, RECALLED_ANSWER_CHARS),
+        })),
+        complete,
+        cover: found.flatMap((f) => (f.answer === null ? [] : [coverOf(f.chat)])).reduce(joinedCover, { compliance: false, keys: [] }),
+    };
 }
 
 /** The caller's saved chats, newest first, or those with `query` in them. */
@@ -228,7 +289,13 @@ export async function listMyChats(ctx: RequestContext, input: { readonly query?:
     assertActingAsPerson(ctx, 'Reading your own saved chats');
     const now = await nowOf(ctx);
     const query = input.query?.trim() ?? '';
-    if (query !== '') return search(ctx, query, now);
+    if (query !== '') {
+        const { found, complete } = await findTurns(ctx, [query], now, { max: SEARCH_CHATS_MAX });
+        return {
+            chats: found.map((f) => ({ ...itemOf(f.chat, now), excerpt: excerptAround(f.question, query) ?? excerptAround(f.answer ?? '', query) ?? '' })),
+            complete,
+        };
+    }
     const after = input.after === undefined ? null : placeFrom(input.after);
     const rows = await runInTenantContext(ctx, (db) => AssistantChatRepository.list(db, ctx, after));
     const page = rows.slice(0, ASSISTANT_CHATS_PAGE);
@@ -292,6 +359,48 @@ export async function openMyChat(ctx: RequestContext, chatId: string): Promise<O
                         ? null
                         : { id: t.agentId, name: names.get(t.agentId) ?? null, runId: t.agentRunId },
             })),
+        };
+    });
+}
+
+export interface ExportedTurn {
+    readonly chatId: string;
+    readonly chatTitle: string;
+    readonly askedAt: Date;
+    readonly question: string;
+    readonly answer: string | null;
+    readonly attachments: readonly AnswerAttachment[];
+    /** `true`: the answer is left out, because the chat used something this person can no longer open. */
+    readonly closed: boolean;
+    /** An agent answered it, and its run holds the answer. */
+    readonly byAgent: boolean;
+}
+
+/** The caller's chats whole, a few turns at a time, chat by chat, for their own copy. */
+export async function exportMyChats(ctx: RequestContext, after?: string): Promise<{ readonly turns: readonly ExportedTurn[]; readonly next?: string }> {
+    assertCanRead(ctx);
+    assertActingAsPerson(ctx, 'Downloading your own saved chats');
+    const now = await nowOf(ctx);
+    const from = after === undefined ? null : turnPlaceFrom(after);
+    return runInTenantContext(ctx, async (db) => {
+        const rows = await AssistantChatRepository.turnsAfter(db, ctx, from);
+        const page = rows.slice(0, ASSISTANT_EXPORT_PAGE);
+        const last = page.at(-1);
+        return {
+            turns: page.map((t) => {
+                const closed = !opens(now, t.chat);
+                return {
+                    chatId: t.chatId,
+                    chatTitle: t.chat.chatTitle,
+                    askedAt: t.createdAt,
+                    question: t.chatQuestion,
+                    answer: closed ? null : t.chatAnswer,
+                    attachments: closed || t.chatAnswer === null ? [] : replayedEvents(t.chatAnswer, '', t.chatReplay).flatMap((e) => (e.type === 'attachments' ? e.attachments : [])),
+                    closed,
+                    byAgent: t.agentId !== null,
+                };
+            }),
+            ...(rows.length > page.length && last !== undefined ? { next: `${last.position}.${last.chatId}` } : {}),
         };
     });
 }

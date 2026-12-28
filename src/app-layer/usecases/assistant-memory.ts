@@ -128,8 +128,8 @@ export async function addMyMemories(ctx: RequestContext, lines: readonly string[
 
 /**
  * Keep what the person has just said. The caller has asked whether memory is on for them.
- * The window of a `stopped` question shows nothing more, so no fact is kept that it could
- * not say it kept: a stop while this one is being written takes it back.
+ * The window of a `stopped` question shows nothing more, so a stop that arrives before this
+ * fact is written keeps it out. One that arrives later leaves it on the person's page.
  */
 export async function rememberFromQuestion(
     ctx: RequestContext,
