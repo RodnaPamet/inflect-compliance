@@ -25,6 +25,8 @@
  */
 import type { Role } from '@prisma/client';
 
+import type { PmModuleRole } from '@/lib/modules/pm/contract/roles';
+
 /**
  * The complete set of roles SCIM may assign, in no significant order.
  *
@@ -63,6 +65,14 @@ export const SCIM_GROUP_ASSIGNABLE_ROLES = [
     ...SCIM_ASSIGNABLE_ROLES,
     'AI_ADMIN',
 ] as const satisfies readonly Role[];
+
+/**
+ * The roles in the PM module (Islestone, part 8.3b) a SCIM Groups push may
+ * give. The module's ADMIN is absent for the reason ADMIN is absent above: a
+ * holder of the token can push a group of any id. Such a mapping applies at the
+ * person's next Microsoft sign-in, which the directory itself vouches for.
+ */
+export const SCIM_GROUP_PM_ROLES = ['MEMBER', 'VIEWER'] as const satisfies readonly PmModuleRole[];
 
 /** What SCIM provisions a brand-new membership with. */
 export const SCIM_DEFAULT_ROLE: ScimAssignableRole = 'READER';

@@ -840,6 +840,9 @@ person's rows in that transaction (`usecases/membership-standing.ts`), and the
 act's audit row names them. A person who returns has the default from their
 inflect role (decision 817) until somebody gives them a role again.
 
+A directory group can give a role too, never the module's OWNER or a GUEST, and
+never over one a person gave (`setModuleRoleFromGroupInTx`; "As built (8.3b …)").
+
 As built (P5):
 - The body is `{ module, role, version }`. `role: null` removes the row, so the
   member takes the default again (decision 817). `version` is the row's version
@@ -6261,7 +6264,7 @@ What this repository already holds for each, from the research:
 | 8.3 SSO, SCIM, Entra, organizations | High | Already here; nothing to build for the module beyond module roles in group mappings, if wanted. |
 | 8.4 Sharing and guests | Low | The module GUEST and a confined inflect role (decision 820), public read-only roadmap links. |
 | 8.5 Reach | Low | Module work; Bulgarian is already here. |
-| 8.6 Documentation | High | This repository's help and developer sites; the module's guides under `docs/user/guide/…` and its manifests. **Built (8.6a, the guides, the decision records and `PROVENANCE.md` in the repository; below).** |
+| 8.6 Documentation | High | This repository's help and developer sites; the module's guides under `docs/user/guide/…` and its manifests. **Built (8.6a, the guides, the decision records and `PROVENANCE.md` in the repository; 8.6b, a guide for each page of the module; 8.6c, the guides for moving here; below).** |
 | 9 Launch | — | The module's general availability: the release flag removed (a reviewed change to `tenant-modules.ts`, D14) |
 
 As built (6.2a, the read tools; Islestone's ADR 0003 section 4: an agent's authority only
@@ -7138,6 +7141,163 @@ As built (8.4a, what somebody sees is asked about the person), 2026-12-26:
   agents' runs, the bell, the audit log) and the search by meaning, whose index the test does not build.
 - **No migration, permission key or refusal text.** A stream and a scheduled report draft open one more
   short read transaction each, in which 8.4b's query will run.
+
+As built (8.6b and 8.6c, the module's guides for people), 2026-12-26:
+
+- **What came.** 79 guides for the help site. 8.6c: three step-by-step guides for moving here, from Jira,
+  from Linear, and from Asana or any CSV file (`docs/user/how-to/projects/`). Each says what does not come
+  over and where the person reads the count of what was left out. 8.6b: one guide for each page of the
+  module, `docs/user/guide/projects/` for the pages of the work and `docs/user/guide/projects-settings/` for
+  the settings, each folder a section of the manual (`site/users/manifest.json`).
+- **Pages that have a guide: all 76.** The 49 under `/pm`: home, the inbox with its notification preferences
+  and linked accounts, my time, timesheets, time totals, work items, one item, projects, one project with its
+  status, status reports, one report, milestones, one milestone, pages, checklists (the list, a new one, the
+  records), intake and recipient lists, the Roadmap, goals, one goal, initiatives, one initiative, analytics,
+  one dashboard, workload, pages, one page with its versions and its print, checklists, one checklist, a new
+  one, the records, one record, automations with their log and analytics, cycles, one cycle, views, intake,
+  forms, one form, search. The 25 under `/admin/pm`: the overview and every page it leads to. The two that
+  people outside see: a public form and the page that confirms an address.
+- **Pages that have no guide: none.** A page added later needs one, in the folder of its section and with a
+  `route:` of its own. Nothing fails without it.
+- **Where the words come from.** A label is quoted by its key in `messages/en.json`, so a renamed button
+  renames itself in the guide, and a key that goes stops the site's build. Limits, roles and what follows an
+  act were read from the code. Roles are the module's (Owner, Admin, Member, Viewer), said once in the guide
+  of the home page.
+- **What stands behind a switch says so**: imports and each of their two trackers, files, calendar sync,
+  Slack, public forms, requests by email, search by meaning, the export. The guide names no setting: it sends
+  the reader to whoever runs the installation.
+- **The docs accuracy test** reads prose for words of unshipped work, "roadmap" among them. It now leaves out
+  the key of a label and the address in `route:`, as it did link targets and code; a page of the module is
+  called Roadmap.
+- **English only**, like the rest of the help site; the labels are the English ones.
+- **Not published before the launch.** The help site is public and the module is not launched, so its guides
+  stand in `heldSections` of the site's manifest: the build checks every label, route and link in them and
+  writes none. Publishing them is a line of 9.2's list (`docs/docs-site.md`, "Held pages"). Whether they go
+  out earlier is the owner's question 47.
+- **What the next parts owe the guides.** 8.2 adds first steps to the home page, 8.3b a role from a directory
+  group, 9.1 a feedback button, 8.4 private projects. Each changes a page that has a guide now.
+- **No code of the product changed**, no migration, route, permission key or text of the interface.
+
+As built (8.2, the first steps, a sample project and the time to the first item), 2026-12-26:
+
+- **What a person gets.** On My Work, above everything, five first steps: a project, a work item, people, an
+  import, a view. Each is ticked off once the thing exists, whoever made it, and leads to where it is made
+  until then. Under them, for whoever may, a button makes a sample project.
+- **Who sees which step** (`policies/pm/first-steps.ts`): only somebody who may do it, asked with the act's
+  own predicate. People asks the Platform's `admin.members`, because inviting is the Platform's act; the
+  import also asks the deployment's switch. Whoever creates no work item, a Viewer or a Guest, sees no card.
+- **Gone for good.** The card ends for one person when all of their steps are done or they close it: a row in
+  `pm."FirstStepsEnd"`, written once and deleted with the membership. That row is read first, by its key. Only
+  without it is the workspace asked, in one statement of `EXISTS` questions, which has a plan check. A read
+  that fails is logged and the page shows its lists without the card.
+- **One way of showing first steps.** The Platform had a card for it, `ChecklistCard`, which nothing used. It
+  now renders a step's `href` as a link and takes its words from the caller, so it can be translated.
+- **The sample project** (`usecases/pm/sample-project.ts`, the plan and its words in `src/lib/pm/sample/`):
+  nine work items with three sub-items, a cycle that is the current one, four dependencies, a milestone, a
+  checklist and a page that explains the rest, in English or Bulgarian by the language the person reads. It
+  is made in one transaction through the functions a person's own acts go through. Its dates are counted from
+  the day it is made, so none is over, and none falls on a weekend.
+- **Whom it is for.** The module's Owners and Admins, in person: it asks the keys to manage, to create a
+  project and to archive one, so nobody makes a sample they could not delete. One at a time; a second is a 409.
+- **Making it tells nobody.** No bell, no email, no rule and no webhook (`sayNothing` in
+  `automation-events.ts`). The one item with somebody's name is the asker's own and has no date, so no
+  reminder comes from it. What somebody does in the sample afterwards is ordinary work, and so are its
+  dates to a rule of the whole workspace that waits for one.
+- **It says what it is** in its name, its first item, its page and a notice above its items
+  (`SampleProjectNotice`). A project has no description here. The notice holds "Delete the sample project",
+  the only button that deletes a project: for every other one, deleting stays the API's.
+- **It leaves nothing behind.** It has a team of its own, because a cycle belongs to a team and may overlap no
+  other of its cycles. The purge after 30 days takes the team too, unless another project was put into it.
+  `Project.isSample` is written when the project is made and never changed; a trigger holds that, because the
+  purge trusts it. Its items count neither as first steps nor as the first item, and a new work item starts in
+  a real project before the sample.
+- **The page's body** is written by hand as the editor would store it, because a route may not load the editor.
+  `tests/unit/pm-sample-project-page.test.ts` holds it to the collaboration server's own projection, and
+  `tests/guards/pm-page-content-write-seam.test.ts` says that no other page starts with a body.
+- **The metric** `business.pm.first_item` counts a workspace once, by the time from the grant (or from the day
+  the workspace was made, where that is later) in four ranges, and by whether the item was made here or came
+  with an import. It names nobody (`docs/observability/06-business-kpis.md`).
+- **One migration** (`20270302110000_pm_first_steps`): a column with a constant default, a table and a
+  trigger. The previous release runs beside it.
+- **Not in it.** After a person closes the card, nothing offers them the sample project again, and an end
+  cannot be taken back. Nobody but the person sees that they closed it.
+
+As built (8.3b, a role in the module from a directory group), 2026-12-26:
+
+- **What it is.** A group mapping on the Microsoft Entra page names, beside the workspace role, a role in
+  Islestone: Admin, Member, Viewer or none. The page shows it where the workspace holds the module, in the
+  add row and as a picker on each mapping, with the rule in words above the list.
+- **The rule** (`usecases/module-roles-from-groups.ts`). Of a person's groups that name a role, the highest
+  priority decides, and at the same priority the role that may do more. It is decided apart from the
+  workspace role: a group that names none says nothing about it. Somebody whose groups name none any more
+  has the default of their workspace role again (decision 817). A role given by hand stands; set back to
+  "Default" on the members page, the groups decide again.
+- **Otherwise than the workspace role,** which the last matching group leaves behind when somebody leaves it,
+  and which a mapping sets over a choice made by hand. Here what a group gave goes with the group, because the
+  default is always there to fall back on, and an exception an Owner made for one person is not undone at
+  the next sign-in.
+- **Never the module's OWNER or a GUEST**: the schema, the writer and a CHECK on each of the two tables. The
+  workspace's OWNER and the confined roles are not asked about.
+- **Who gave a role** is `TenantModuleRole.groupVersion`, the `version` a group's write made. The role is a
+  group's while the two are equal. This is the second column the plan did not have: without it nobody could
+  tell a role to take back from one to leave alone.
+- **When.** At a Microsoft sign-in from the workspace's own directory and allowed domains, once every group
+  was read; where nothing is mapped it costs one read. And at a SCIM push, at once, under two limits: a push
+  knows only the groups the provider pushes, so it decides nothing while another mapped group exists that
+  it does not push; and it never gives the module's ADMIN (`SCIM_GROUP_PM_ROLES`), nor touches a workspace
+  admin, because whoever holds the SCIM token can push a group of any id.
+- **Who maps.** `admin.manage` for the page, and for whatever changes what such a mapping gives the members
+  page's rule (decision 818): `admin.members` and a person. To name a role the workspace must hold the module.
+- **One writer still.** `module-roles.ts` writes both kinds through one conditional write; the census test
+  names the callers of each. Every change is `MEMBER_MODULE_ROLE_CHANGED`, with the groups that decided it.
+- **One release, not two** (migration `20270302120000_module_role_from_directory_group`, two nullable
+  columns and two CHECKs). An older container beside this one reads neither column: it gives no role from a
+  group, which the next sign-in on a new one mends, and a role it writes by hand raises `version` and leaves
+  `groupVersion` behind, so it counts as a person's. A test writes what that container writes.
+- **Limits.** A mapping always gives a workspace role as well, so a group made only for Islestone needs a low
+  priority. Making the workspace role optional would be a value the older release cannot read. Nothing
+  changes between sign-ins without SCIM. The members page does not say which roles a group gave; the audit
+  log does.
+- **Tests.** `tests/integration/module-role-from-groups.test.ts`, `tests/unit/entra-module-role-sync.test.ts`,
+  `entra-role-mapping.test.ts` and `module-role-layer.test.ts`,
+  `tests/rendered/entra-group-mappings-module-role.test.tsx`.
+
+As built (9.1, "Send feedback" and the weekly numbers), 2026-12-26:
+
+- **"Send feedback" is a link, not a post.** A button on the module's home opens a short dialog that says
+  what is sent, and from it the form at `PM_FEEDBACK_FORM_URL` in a new tab. The plan has the app post to
+  the form. A public form takes a post only from its own page, with its signed token, three seconds and a
+  proof of work, and refuses one from another site: posting from here would mean a way around our own
+  protection. And on the form's page the person sees everything that goes out.
+- **Nothing is added.** The address is used to the letter, `referrerPolicy` is `no-referrer`, and the
+  environment refuses an address with a query, a fragment or an account, since each could carry something
+  the dialog does not say. With none named the server passes no address and there is no button.
+- **The weekly numbers** (`usecases/pm/weekly-numbers.ts`): items created and done, active people,
+  proposals approved and refused, and how far forecasts were off, of the last whole week in UTC, over every
+  workspace that holds the module. Definitions: `docs/observability/06-business-kpis.md`.
+- **How far forecasts were off** is not what people asked, because no forecast is stored. It
+  is the replay the product shows as a forecast's own record: each team's next ten items, forecast as of
+  every Monday of the last year, those whose tenth item was done in the week, against the day as likely as
+  not. The median over the deployment, and how many there were.
+- **One job of the Platform's, `module-weekly-numbers`,** not the plan's `pm-weekly-numbers`: a `pm-` job
+  runs for one workspace, and people are counted once over all of them. Each workspace is read as its
+  system user in its own tenant context; one that cannot be read is left out and counted as failed.
+- **Gauges, reported for one day after the count.** A counter that grows once a week in a process replaced
+  more often than that reads as no growth. After a day they stop, so two weeks never stand side by side;
+  the panels read six days back. Five names in `business-metrics.ts`, four panels in the KPI dashboard.
+- **Numbers only.** The metrics, their log line and the job's result name no workspace, team or person; ids
+  of people are held while they are counted. A workspace that could not be read is named by its id in a
+  warning, as other jobs do, and none of its numbers with it. Nothing is stored, so there is no
+  migration, no table and no row to delete, and nothing leaves the deployment.
+- **Proposals are counted by the Platform's door** (`countAnsweredModuleProposals` in
+  `usecases/module-agent-proposals.ts`), since a module does not touch the engine's tables.
+- **Limits.** The week is UTC's for everybody. People who only read are not counted, as in DAU. At most 200
+  teams of a workspace are replayed. Nobody is told the numbers: they are on the dashboard and in the log.
+- **Releases side by side.** An older worker does not know the job and fails it; the queue tries three
+  times, and at worst one week has no mark.
+- **Tests.** `tests/integration/pm-weekly-numbers.test.ts`, `tests/unit/pm/weekly-numbers.test.ts`,
+  `tests/unit/security/feedback-form-address.test.ts`, `tests/unit/observability/pm-weekly-gauges.test.ts`,
+  `tests/rendered/pm-send-feedback.test.tsx`.
 
 As built (6.3b, the delegate where people work):
 

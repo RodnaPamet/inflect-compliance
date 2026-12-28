@@ -27,6 +27,10 @@
  * Every change writes one `MEMBER_MODULE_ROLE_CHANGED` row naming the member
  * by id. A call that changes nothing writes nothing.
  *
+ * A DIRECTORY GROUP can give one too (Islestone, part 8.3b): `setModuleRoleFromGroupInTx`
+ * writes what `usecases/module-roles-from-groups.ts` decided, never the owner or
+ * a guest, and never over a role a person gave (`groupVersion`).
+ *
  * A module role ends with the membership. Deleting a membership takes its rows
  * by the foreign key; where the membership stays (a deactivation), or comes
  * back, `membership-standing.ts` calls `clearModuleRolesInTx`, which can only
@@ -36,13 +40,11 @@
  * `tests/guards/module-role-single-writer.test.ts` holds this file as the only
  * writer of the table.
  */
-import { Prisma } from '@prisma/client';
-
 import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
 import { badRequest, ConflictError, forbidden, notFound } from '@/lib/errors/types';
 import { announceAccessChange } from '@/lib/modules/access-changes';
 import { GRANTED_MODULES, type GrantedModuleId } from '@/lib/modules/gate';
-import { MODULE_ROLE_LAYERS } from '@/lib/modules/role-layers';
+import { MODULE_ROLE_LAYERS, type ModuleRoleLayer } from '@/lib/modules/role-layers';
 import { isConfinedRole } from '@/lib/roles';
 import { tenantHoldsModule } from '@/lib/server/module-grants.server';
 import { logEvent } from '../events/audit';
@@ -62,7 +64,8 @@ function isGrantedModule(value: string): value is GrantedModuleId {
     return (GRANTED_MODULES as readonly string[]).includes(value);
 }
 
-function assertCanSetModuleRole(ctx: RequestContext): void {
+/** Who sets a member's module role, and who says which one a directory group gives. */
+export function assertCanSetModuleRole(ctx: RequestContext): void {
     if (ctx.appPermissions?.admin?.members !== true) {
         throw forbidden('Only a holder of the members key can set a module role.');
     }
@@ -100,6 +103,133 @@ export async function clearModuleRolesInTx(
 ): Promise<void> {
     if (userIds.length === 0) return;
     await db.tenantModuleRole.deleteMany({ where: { tenantId, userId: { in: [...userIds] } } });
+}
+
+/** Whether the workspace holds the module in full; an unknown workspace holds nothing. */
+export async function workspaceHoldsModuleInTx(
+    db: Pick<PrismaTx, 'tenant'>,
+    tenantId: string,
+    module: GrantedModuleId,
+): Promise<boolean> {
+    const tenant = await db.tenant.findUnique({
+        where: { id: tenantId },
+        select: { id: true, slug: true, organizationId: true },
+    });
+    return tenant !== null && (await tenantHoldsModule(tenant, module));
+}
+
+/** Refuses to give a role in a module the workspace does not hold. */
+export async function assertWorkspaceHoldsModuleInTx(
+    db: Pick<PrismaTx, 'tenant'>,
+    tenantId: string,
+    module: GrantedModuleId,
+): Promise<void> {
+    if (!(await workspaceHoldsModuleInTx(db, tenantId, module))) {
+        throw new ConflictError(`A ${module} module role is given only in a workspace that holds the module.`, {
+            reason: MODULE_ROLE_MODULE_NOT_HELD,
+        });
+    }
+}
+
+/**
+ * The one write: set, change or remove the row, conditional on the version the
+ * caller read (`null`: no row). Answers the row's new version, `null` when none
+ * remains, or `CHANGED_MEANWHILE` when somebody else wrote first. A row a
+ * group's write made says so in `groupVersion`; a person's write clears it.
+ */
+async function writeRoleInTx(
+    db: Pick<PrismaTx, 'tenantModuleRole'>,
+    key: { tenantId: string; userId: string; module: GrantedModuleId },
+    version: number | null,
+    role: string | null,
+    by: 'PERSON' | 'GROUP',
+): Promise<number | null | typeof MODULE_ROLE_CHANGED_MEANWHILE> {
+    const next = (version ?? 0) + 1;
+    const groupVersion = by === 'GROUP' ? next : null;
+    let written: { count: number };
+    if (role === null) {
+        written = await db.tenantModuleRole.deleteMany({ where: { ...key, version: version ?? 0 } });
+    } else if (version === null) {
+        written = await db.tenantModuleRole.createMany({ data: [{ ...key, role, groupVersion }], skipDuplicates: true });
+    } else {
+        written = await db.tenantModuleRole.updateMany({
+            where: { ...key, version },
+            data: { role, version: next, groupVersion },
+        });
+    }
+    if (written.count === 0) return MODULE_ROLE_CHANGED_MEANWHILE;
+    return role === null ? null : next;
+}
+
+/** The audit row of a change, naming the member by id. */
+async function auditRoleChange(
+    db: PrismaTx,
+    ctx: RequestContext,
+    change: { membershipId: string; userId: string; module: string; from: string | null; to: string | null },
+    extra: Record<string, unknown>,
+): Promise<void> {
+    const { module, from, to } = change;
+    await logEvent(db, ctx, {
+        action: 'MEMBER_MODULE_ROLE_CHANGED',
+        entityType: 'TenantMembership',
+        entityId: change.membershipId,
+        details: `${module} module role changed: ${from ?? 'default'} to ${to ?? 'default'}`,
+        detailsJson: {
+            category: 'entity_lifecycle',
+            entityName: 'TenantModuleRole',
+            operation: to === null ? 'deleted' : from === null ? 'created' : 'updated',
+            changedFields: ['role'],
+            before: { module, role: from },
+            after: { module, role: to },
+            targetUserId: change.userId,
+            ...extra,
+        },
+    });
+}
+
+/** What a group's say came to for one member. */
+export type GroupModuleRoleOutcome = 'SET' | 'REMOVED' | 'UNCHANGED' | 'GIVEN_BY_HAND' | typeof MODULE_ROLE_CHANGED_MEANWHILE;
+
+/**
+ * Write what the directory groups of one member give them in a module (part
+ * 8.3b); `role` null: none of them gives one. The caller decided that they may
+ * say so (`usecases/module-roles-from-groups.ts`, the only one) and read the
+ * member's row in this transaction.
+ *
+ *   - A role a PERSON gave stands. `null` on the members page removes it, and
+ *     the groups decide again.
+ *   - A role a GROUP gave follows the groups, and goes when none gives one.
+ *   - No group gives the module's owner or a guest, whatever a mapping says.
+ */
+export async function setModuleRoleFromGroupInTx(
+    db: PrismaTx,
+    ctx: RequestContext,
+    member: {
+        membershipId: string;
+        userId: string;
+        row: { role: string; version: number; groupVersion: number | null } | null;
+    },
+    layer: ModuleRoleLayer,
+    role: string | null,
+    matchedGroupIds: readonly string[],
+): Promise<GroupModuleRoleOutcome> {
+    const { row } = member;
+    if (row && row.groupVersion !== row.version) return 'GIVEN_BY_HAND';
+    const from = row?.role ?? null;
+    if (from === role) return 'UNCHANGED';
+    if (role !== null && !layer.groupRoles.includes(role)) {
+        throw forbidden('A directory group cannot give this module role.');
+    }
+    const key = { tenantId: ctx.tenantId, userId: member.userId, module: layer.module };
+    const version = await writeRoleInTx(db, key, row?.version ?? null, role, 'GROUP');
+    if (version === MODULE_ROLE_CHANGED_MEANWHILE) return version;
+    await auditRoleChange(
+        db,
+        ctx,
+        { membershipId: member.membershipId, userId: member.userId, module: layer.module, from, to: role },
+        { source: 'entra_group_sync', matchedGroupIds: [...matchedGroupIds] },
+    );
+    return role === null ? 'REMOVED' : 'SET';
 }
 
 export async function setMembershipModuleRole(
@@ -174,56 +304,19 @@ export async function setMembershipModuleRole(
                     reason: MODULE_ROLE_MEMBER_NOT_ACTIVE,
                 });
             }
-            const tenant = await db.tenant.findUnique({
-                where: { id: ctx.tenantId },
-                select: { id: true, slug: true, organizationId: true },
-            });
-            if (!tenant || !(await tenantHoldsModule(tenant, moduleId))) {
-                throw new ConflictError(`A ${module} module role is given only in a workspace that holds the module.`, {
-                    reason: MODULE_ROLE_MODULE_NOT_HELD,
-                });
-            }
+            await assertWorkspaceHoldsModuleInTx(db, ctx.tenantId, moduleId);
         }
 
         const key = { tenantId: ctx.tenantId, userId: membership.userId, module: moduleId };
-        let nextVersion: number | null;
-        if (role === null) {
-            const removed = await db.tenantModuleRole.deleteMany({ where: { ...key, version: version ?? 0 } });
-            if (removed.count === 0) throw changedMeanwhile();
-            nextVersion = null;
-        } else if (version === null) {
-            try {
-                await db.tenantModuleRole.create({ data: { ...key, role } });
-            } catch (err) {
-                if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') throw changedMeanwhile();
-                throw err;
-            }
-            nextVersion = 1;
-        } else {
-            const written = await db.tenantModuleRole.updateMany({
-                where: { ...key, version },
-                data: { role, version: { increment: 1 } },
-            });
-            if (written.count === 0) throw changedMeanwhile();
-            nextVersion = version + 1;
-        }
+        const nextVersion = await writeRoleInTx(db, key, version, role, 'PERSON');
+        if (nextVersion === MODULE_ROLE_CHANGED_MEANWHILE) throw changedMeanwhile();
 
-        await logEvent(db, ctx, {
-            action: 'MEMBER_MODULE_ROLE_CHANGED',
-            entityType: 'TenantMembership',
-            entityId: membership.id,
-            details: `${module} module role changed: ${previousRole ?? 'default'} to ${role ?? 'default'}`,
-            detailsJson: {
-                category: 'entity_lifecycle',
-                entityName: 'TenantModuleRole',
-                operation: role === null ? 'deleted' : previousRole === null ? 'created' : 'updated',
-                changedFields: ['role'],
-                before: { module, role: previousRole },
-                after: { module, role },
-                ownMembership: membership.userId === ctx.userId,
-                targetUserId: membership.userId,
-            },
-        });
+        await auditRoleChange(
+            db,
+            ctx,
+            { membershipId: membership.id, userId: membership.userId, module, from: previousRole, to: role },
+            { ownMembership: membership.userId === ctx.userId },
+        );
 
         return { ...unchanged, role, version: nextVersion, changed: true };
     });

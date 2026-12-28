@@ -38,6 +38,7 @@ import type { RecurrenceRunResult } from '@/app-layer/usecases/pm/recurrence-run
 import type { SearchIndexRebuildRun } from '@/app-layer/usecases/pm/search-index';
 import type { PurgeOutcome, RebalanceOutcome } from '@/app-layer/usecases/pm/work-item-purge';
 import type { AttemptOutcome, WebhookUpkeepResult } from '@/app-layer/usecases/pm/webhook-delivery';
+import type { WeeklyNumbersOutcome } from '@/app-layer/usecases/pm/weekly-numbers';
 import type { ExportRunOutcome } from '@/app-layer/usecases/pm/workspace-export-run';
 import type { CalendarSyncOutcome } from '@/lib/pm/calendar-sync/metrics';
 
@@ -537,4 +538,14 @@ export async function runPmKnowledgeUpkeep(payload: { tenantId: string }): Promi
     const { keepKnowledgeIndex } = await import('@/app-layer/usecases/pm/knowledge-upkeep');
     const ctx = await buildTenantSystemJobContext({ tenantId: payload.tenantId, job: 'pm-knowledge-upkeep' });
     return keepKnowledgeIndex(ctx);
+}
+
+/**
+ * Count the module's last whole week over these workspaces, as numbers on the Platform's
+ * metrics (9.1). The one entry here that is no `pm-…` job: `module-weekly-numbers` is
+ * Platform's, reads which workspaces hold the module and hands them over.
+ */
+export async function runPmWeeklyNumbers(input: { tenantIds: readonly string[] }): Promise<WeeklyNumbersOutcome> {
+    const { countModuleWeek } = await import('@/app-layer/usecases/pm/weekly-numbers');
+    return countModuleWeek(input);
 }

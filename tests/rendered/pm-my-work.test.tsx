@@ -8,9 +8,12 @@
  *   4. The create trigger comes from the server's affordances.
  *   5. The person's load in one line (A21c), only where the server says they may see workload.
  *   6. "An agent asks you" (6.3b) stands above the sections, only while an agent does.
+ *   7. The first steps (8.2) stand above everything while the server hands them over; an item begun
+ *      there, or anywhere on the page, starts in a real project and not in the sample.
+ *   8. "Send feedback" (9.1) stands in the header only where the deployment names a form.
  */
 import * as React from 'react';
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { SWRConfig } from 'swr';
 
@@ -79,7 +82,8 @@ jest.mock('@/components/ui/tooltip', () => ({
 
 import { MyWorkView } from '@/components/pm/work-items/MyWorkView';
 import { WorkConfigProvider } from '@/components/pm/work-items/data/use-work-config';
-import type { WorkItemAffordances, WorkItemRow, WorkItemViewConfig } from '@/lib/pm/work-items/types';
+import type { FirstStepsData } from '@/lib/pm/first-steps/types';
+import type { ViewProject, WorkItemAffordances, WorkItemRow, WorkItemViewConfig } from '@/lib/pm/work-items/types';
 
 const CONFIG: WorkItemViewConfig = {
     projects: [{ id: 'p-web', teamId: 't-core', name: 'Website', keyPrefix: 'WEB', archived: false }],
@@ -119,13 +123,13 @@ const MINE: WorkItemRow = {
     updatedAt: '2026-12-18T10:00:00.000Z',
 };
 
-function renderMyWork(opts: { affordances?: WorkItemAffordances; search?: string; settingsHref?: string; showWorkload?: boolean } = {}) {
+function renderMyWork(opts: { affordances?: WorkItemAffordances; search?: string; settingsHref?: string; feedbackHref?: string; showWorkload?: boolean; firstSteps?: FirstStepsData; projects?: ViewProject[] } = {}) {
     mockSearch = opts.search ?? '';
     window.history.replaceState({}, '', `/t/acme/pm${mockSearch ? `?${mockSearch}` : ''}`);
     return render(
         <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
-            <WorkConfigProvider config={CONFIG} affordances={opts.affordances ?? ALL}>
-                <MyWorkView userId="u-ana" title="Islestone" description="Your work items" serverFilters={Object.fromEntries(new URLSearchParams(mockSearch))} settingsHref={opts.settingsHref} showWorkload={opts.showWorkload} />
+            <WorkConfigProvider config={opts.projects ? { ...CONFIG, projects: opts.projects } : CONFIG} affordances={opts.affordances ?? ALL}>
+                <MyWorkView userId="u-ana" title="Islestone" description="Your work items" serverFilters={Object.fromEntries(new URLSearchParams(mockSearch))} settingsHref={opts.settingsHref} feedbackHref={opts.feedbackHref} showWorkload={opts.showWorkload} firstSteps={opts.firstSteps} />
             </WorkConfigProvider>
         </SWRConfig>,
     );
@@ -281,6 +285,15 @@ describe('My Work', () => {
         expect(screen.queryByRole('link', { name: 'Settings' })).toBeNull();
     });
 
+    it('offers "Send feedback" only where the deployment names a form (9.1)', async () => {
+        const { unmount } = renderMyWork();
+        await screen.findByTestId('pm-my-work');
+        expect(screen.queryByRole('button', { name: 'Send feedback' })).toBeNull();
+        unmount();
+        renderMyWork({ feedbackHref: 'https://feedback.example.com/pm-forms/abc123' });
+        expect(await screen.findByRole('button', { name: 'Send feedback' })).toBeInTheDocument();
+    });
+
     it("says the person's load in one line, and reads none for a person who may not see workload (A21c)", async () => {
         const { unmount } = renderMyWork();
         await within(screen.getByTestId('pm-my-work-assigned')).findByText('Fix the footer');
@@ -289,5 +302,26 @@ describe('My Work', () => {
         renderMyWork({ showWorkload: true });
         expect(await screen.findByTestId('pm-my-workload-line')).toHaveTextContent('This week 10h of 40h · next week 0h of 40h');
         expect(new Set(mockWorkloadReads)).toEqual(new Set(['/pm/workload?weeks=2&userId=me']));
+    });
+
+    it('shows the first steps above everything while there are any, and begins an item in a real project (8.2)', async () => {
+        const first: FirstStepsData = { steps: [{ id: 'project', done: true }, { id: 'item', done: false }], offerSample: true, sampleKeyPrefix: 'SAMPLE' };
+        const sample: ViewProject = { id: 'p-sample', teamId: 't-core', name: 'A sample project', keyPrefix: 'SAMPLE', archived: false, sample: true };
+        const { unmount } = renderMyWork({ firstSteps: first, projects: [sample, ...CONFIG.projects] });
+        const card = await screen.findByTestId('pm-first-steps');
+        expect(screen.getAllByRole('heading', { level: 2 })[0]).toHaveTextContent('First steps');
+        await userEvent.click(within(card).getByRole('button', { name: 'New work item' }));
+        const dialog = within(await screen.findByRole('dialog'));
+        await waitFor(() => expect(dialog.getAllByRole('combobox').map((c) => c.textContent)).toContain('Website (WEB)'));
+        unmount();
+
+        // With the sample alone there is no real project yet: the item comes second.
+        const only = renderMyWork({ firstSteps: first, projects: [sample] });
+        expect(await screen.findByText('It goes into a project, so create one first.')).toBeInTheDocument();
+        only.unmount();
+
+        renderMyWork();
+        await within(screen.getByTestId('pm-my-work-assigned')).findByText('Fix the footer');
+        expect(screen.queryByTestId('pm-first-steps')).toBeNull();
     });
 });
