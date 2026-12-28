@@ -24,8 +24,12 @@ export const MATRIX_PEOPLE = {
     admin: { role: 'ADMIN', module: null, holds: 'ADMIN' },
     member: { role: 'EDITOR', module: null, holds: 'MEMBER' },
     viewer: { role: 'READER', module: null, holds: 'VIEWER' },
-    /** A Guest holds nothing until Islestone's 8.4 gives guests their projects (decisions 204 and 820). */
-    guest: { role: 'EDITOR', module: 'GUEST', holds: 'nothing' },
+    /**
+     * A guest of a project (8.4f): a role of Platform of their own, which is a guest
+     * in the module and nothing else. They hold what `GUEST_MAY` names, by the route
+     * and not by a key, whatever level their projects give them.
+     */
+    guest: { role: 'PROJECT_GUEST', module: null, holds: 'what GUEST_MAY names' },
     /** A role of Platform that has none in the module. */
     outsider: { role: 'AI_ADMIN', module: null, holds: 'nothing' },
     /** The module's role decides, not Platform's: one narrowed, one widened. */
@@ -47,6 +51,7 @@ export const HOLDERS: Readonly<Record<string, readonly string[]>> = {
     'pm.view': EVERYONE,
     'pm_admin.allow_files': OWNERS,
     'pm_admin.manage': ADMINS,
+    'pm_admin.guests': OWNERS,
     'pm_admin.public_links': OWNERS,
     'pm_admin.view': ADMINS,
     'pm_analytics.view': EVERYONE,
@@ -116,12 +121,22 @@ const ROUTES_BY_KEY: Readonly<Record<string, readonly string[]>> = {
         'POST files/[attachmentId]/allow',
         'POST pages/[pageId]/files/[attachmentId]/allow',
     ],
+    'pm_admin.guests': [
+        'PUT guests',
+    ],
     'pm_admin.public_links': [
         'PUT public-links',
     ],
     'pm_projects.manage_members': [
+        'POST firms',
+        'PATCH firms/[firmId]',
+        'PUT DELETE firms/[firmId]/people/[userId]',
         'POST DELETE pages/[pageId]/public-link',
         'POST DELETE projects/[projectId]/public-link',
+        'POST projects/[projectId]/guest-invites',
+        'DELETE projects/[projectId]/guest-invites/[inviteId]',
+        'PATCH DELETE projects/[projectId]/guests/[userId]',
+        'GET projects/[projectId]/guests/[userId]/ends',
     ],
     'pm_admin.manage': [
         'PUT electrical-design-settings',
@@ -175,6 +190,8 @@ const ROUTES_BY_KEY: Readonly<Record<string, readonly string[]>> = {
     'pm_admin.view': [
         'GET electrical-design-settings',
         'GET file-settings',
+        'GET firms',
+        'GET guests',
         'GET public-links',
         'GET file-usage',
     ],
@@ -296,6 +313,8 @@ const ROUTES_BY_KEY: Readonly<Record<string, readonly string[]>> = {
         'POST intake/requests/[requestId]/reopen',
         'GET intake/requests/[requestId]/similar',
         'POST intake/requests/[requestId]/snooze',
+        'POST intake/requests/[requestId]/suggestion',
+        'POST intake/requests/[requestId]/suggestion/dismiss',
     ],
     'pm_intake.view': [
         'GET intake/forms',
@@ -401,6 +420,7 @@ const ROUTES_BY_KEY: Readonly<Record<string, readonly string[]>> = {
         'POST projects/[projectId]/status-reports',
         'PUT DELETE status-reports/[reportId]',
         'POST status-reports/[reportId]/correct',
+        'GET POST DELETE status-reports/[reportId]/draft-text',
         'POST status-reports/[reportId]/figures',
         'POST status-reports/[reportId]/file',
         'GET PUT projects/[projectId]/token-budget',
@@ -413,6 +433,7 @@ const ROUTES_BY_KEY: Readonly<Record<string, readonly string[]>> = {
         'GET projects',
         'GET projects/[projectId]',
         'GET projects/[projectId]/access',
+        'GET projects/[projectId]/guests',
         'POST projects/[projectId]/access/preview',
         'GET projects/[projectId]/custom-fields',
         'GET projects/[projectId]/item-templates',
@@ -647,5 +668,98 @@ export const MATRIX: readonly MatrixRow[] = Object.entries(ROUTES_BY_KEY).flatMa
 export const isPublicApiRow = (row: MatrixRow): boolean => row.route.startsWith('v1/');
 /** Asked by the usecase, not by the route's door. */
 export const isUsecaseKeyed = (row: MatrixRow): boolean => row.key === 'pm.view (asked by the usecase)';
-/** Whether this person's role in the module holds the row's key. */
-export const mayPass = (person: MatrixPerson, row: MatrixRow): boolean => HOLDERS[row.key]!.includes(MATRIX_PEOPLE[person].holds);
+/**
+ * What a guest of a project may call, under the level each asks of a project
+ * (8.4f). By hand too, and beside the module's own list
+ * (`src/lib/modules/pm/contract/guest-routes.ts`), which the gates read: a line
+ * added there and not here fails the matrix, and the other way round.
+ */
+export const GUEST_MAY: Readonly<Record<'READ' | 'COMMENT' | 'CONTRIBUTE', readonly string[]>> = {
+    READ: [
+        'GET access',
+        'GET change-notices',
+        'GET checklist-records',
+        'GET checklist-records/[recordId]',
+        'GET checklist-records/[recordId]/files/[attachmentId]',
+        'GET checklist-records/[recordId]/files/[attachmentId]/content',
+        'GET checklist-records/[recordId]/results/[checkId]/attachments',
+        'GET files/[attachmentId]',
+        'GET files/[attachmentId]/content',
+        'GET inbox',
+        'PATCH inbox/[notificationId]',
+        'POST inbox/mark-all-read',
+        'GET inbox/unread-count',
+        'GET members',
+        'GET PUT notification-preferences',
+        'GET pages',
+        'GET pages/[pageId]',
+        'GET pages/[pageId]/attachments',
+        'GET pages/[pageId]/comments',
+        'GET pages/[pageId]/content',
+        'GET pages/[pageId]/files/[attachmentId]',
+        'GET pages/[pageId]/files/[attachmentId]/content',
+        'GET pages/[pageId]/mentions',
+        'GET pages/refs',
+        'GET projects',
+        'GET projects/[projectId]',
+        'GET projects/[projectId]/custom-fields',
+        'GET projects/[projectId]/milestones',
+        'GET projects/[projectId]/milestones/[milestoneId]',
+        'GET projects/[projectId]/status-reports',
+        'GET projects/[projectId]/type-fields',
+        'GET status-reports/[reportId]',
+        'GET work-items',
+        'GET work-items/[workItemId]',
+        'GET work-items/[workItemId]/activity',
+        'GET work-items/[workItemId]/ancestry',
+        'GET work-items/[workItemId]/attachments',
+        'GET work-items/[workItemId]/checklist-records',
+        'GET work-items/[workItemId]/comments',
+        'GET work-items/[workItemId]/links',
+        'GET work-items/[workItemId]/pages',
+        'GET work-items/[workItemId]/relations',
+        'GET work-items/[workItemId]/sub-items',
+        'GET work-items/by-key/[key]',
+        'GET work-items/calendar',
+        'GET work-items/refs',
+        'GET work-items/rows',
+        'GET work-items/timeline',
+    ],
+    COMMENT: [
+        'POST pages/[pageId]/comments',
+        'PATCH DELETE pages/[pageId]/comments/[commentId]',
+        'POST work-items/[workItemId]/comments',
+        'PATCH DELETE work-items/[workItemId]/comments/[commentId]',
+    ],
+    CONTRIBUTE: [
+        'PATCH DELETE uploads/[uploadId]',
+        'POST uploads',
+        'POST work-items',
+        'PATCH work-items/[workItemId]',
+        'POST work-items/[workItemId]/assign',
+        'DELETE work-items/[workItemId]/attachments/[attachmentId]',
+        'PUT work-items/[workItemId]/custom-fields/[fieldId]',
+        'PUT work-items/[workItemId]/estimate',
+        'POST work-items/[workItemId]/links',
+        'DELETE work-items/[workItemId]/links/[linkId]',
+        'PUT work-items/[workItemId]/milestone',
+        'POST work-items/[workItemId]/relations',
+        'DELETE work-items/[workItemId]/relations/[relationId]',
+        'POST work-items/[workItemId]/state',
+        'PUT work-items/[workItemId]/waiting-on',
+    ],
+};
+const guestCalls = new Set(
+    Object.values(GUEST_MAY)
+        .flat()
+        .flatMap((line) => {
+            const words = line.split(' ');
+            return words.slice(0, -1).map((method) => `${method} ${words.at(-1)}`);
+        }),
+);
+/** Whether a guest may make this call at all, whatever their level. */
+export const isGuestCall = (row: Pick<MatrixRow, 'method' | 'route'>): boolean => guestCalls.has(`${row.method} ${row.route}`);
+
+/** Whether this person's role in the module holds the row's key; for a guest, whether the row is on their list. */
+export const mayPass = (person: MatrixPerson, row: MatrixRow): boolean =>
+    person === 'guest' ? isGuestCall(row) : HOLDERS[row.key]!.includes(MATRIX_PEOPLE[person].holds);

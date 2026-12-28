@@ -143,32 +143,37 @@ key in a chat, an issue or a workflow input: workflow logs are public.
 In the `audit-domain` output, the `FILE_ALLOWED_MIME` row is unset for the
 standard list: PDF, Word, Excel, CSV, text, JSON, ZIP and pictures.
 
-A file can be up to 25 MB. The request page states the limit the running app
-applies, above the file chooser, and step 2.11 reads it there.
+A file of any size is accepted. One above 25 MB is sent in the background, in
+pieces, and the page shows how far it is. A ZIP for the bulk import can be up to
+25 MB. The files bucket is not set up, so files are on the server's disk, and one
+that would leave less than 10 GB free there is refused, with a sentence that says
+so. `VM check` with `disk` shows the room. The bucket is
+[its own runbook](files-bucket.md); do it before a firm sends files of many
+gigabytes.
 
 Files are **not** checked for viruses (owner decision, 26 December 2026). Tell
 the firm: its people open client files on computers with their own protection.
 
 ### 1.8 Continuous backup (owner)
 
-The nightly backup holds the database only. Uploaded files have no copy until
-continuous backup is on. **It is turned on with the first customer, before the
-client uploads anything.**
+The nightly backup holds the database only. Continuous backup is what copies the
+uploaded files. It was turned on on 28 December 2026, and no restore from it has
+been tried. **Do both steps before the client uploads anything.**
 
-1. `VM apply`, `continuous-backup-preflight`. It only reads.
-2. `VM apply`, `continuous-backup-on`. If any step fails, it turns everything
-   off again.
+1. `VM apply`, `continuous-backup-on`. It is safe while it is on, and brings the
+   newest scripts to the server. If continuous backup is off, this turns it on; if
+   a step then fails, it turns everything off again.
+2. Wait 20 minutes. Run the `Restore drill` workflow with `mode: continuous`.
 3. `VM check`, `continuous-backup`.
-4. Wait 20 minutes. Run the `Restore drill` workflow with `mode: continuous`.
 
-**It worked when** the check says it is on and shows recent times for the newest
-change, the whole copy and the file copy, **and** the drill passes. Until the
+**It worked when** the drill passes **and** the check says it is on and shows
+recent times for the newest change, the whole copy and the file copy. Until the
 drill passes, it is on and not proved. To turn it off, run
 `continuous-backup-off`.
 
 No backup holds `DATA_ENCRYPTION_KEY`. Confirm that a second copy of it is kept
 outside the VM: without it, a restored database cannot be read. The details are
-in [disaster-recovery.md](../disaster-recovery.md#continuous-backup-off-by-default).
+in [disaster-recovery.md](../disaster-recovery.md#continuous-backup).
 
 ---
 
@@ -358,8 +363,8 @@ describes. Their page is `/t/<client>/client`.
 2. **Partner or staff:** [send a request](../user/how-to/audit-firm/send-evidence-requests.md)
    to the client user. Choose to email them.
 3. **Client user:** [answers it](../user/how-to/audit-client/answer-a-request.md).
-   Before they choose a file, ask them to read you the size limit above the file
-   chooser. See 1.7 if it is not 25 MB.
+   Have one of the files be larger than 25 MB, so the background upload is seen to
+   work too. See 1.7.
 4. **Client user:** submits it.
 5. **Partner or staff:** [reviews it](../user/how-to/audit-firm/review-client-answers.md).
 

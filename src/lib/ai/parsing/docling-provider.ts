@@ -88,6 +88,29 @@ export const DOCLING_REQUEST_TIMEOUT_MS = 10 * 60_000;
 export const DOCLING_DOCUMENT_TIMEOUT_S = 570;
 
 /**
+ * How many pages of a PDF one request asks for (2026-12-28). A conversion's
+ * memory and time grow with its pages: measured on the production image under
+ * the production limits (3,072 MiB, one CPU), 60 plain pages peaked at
+ * 2,912 MiB in 455 s, and a 120-page file was OOM-killed within 10 s of a fresh
+ * start, which the job reads as `UNREACHABLE` on every attempt of every night.
+ * So a PDF is asked for in ranges and put back together here. Five, not ten:
+ * ten SCANNED pages peaked at 2,849 MiB, too near the limit; five stayed under
+ * 2,650 over consecutive requests. The memory is the parser's to size, so this
+ * and the container's `mem_limit` move together.
+ */
+export const DOCLING_PAGES_PER_REQUEST = 5;
+
+/**
+ * The most pages of one PDF, past which it is refused whole. About 9 s a page
+ * on one CPU makes 400 pages an hour, the length of the nightly window; and it
+ * bounds the requests a service that never reports an end could draw.
+ */
+export const DOCLING_MAX_PAGES = 400;
+
+/** An inclusive range of 1-based pages. */
+type PageRange = readonly [first: number, last: number];
+
+/**
  * Media type → the extension Docling detects the format from. A type not here
  * is `UNSUPPORTED_MEDIA` before anything is sent. `text/plain` is absent on
  * purpose: Docling has no plain-text reader, and the stub reads it.
@@ -121,14 +144,17 @@ export const DOCLING_MIME_EXTENSIONS: Readonly<Record<string, string>> = {
  * under the request deadline: a document too slow to convert ends INSIDE the
  * parser (a `partial_success`, refused as `PARTIAL_PARSE`) rather than
  * running on after this client has given up, which docling-serve cannot stop.
+ *
+ * `page_range` is sent for a PDF only: the other formats have no pages to cut by.
  */
-export function buildConvertRequest(bytes: Uint8Array, ext: string): string {
+export function buildConvertRequest(bytes: Uint8Array, ext: string, pages?: PageRange): string {
     return JSON.stringify({
         options: {
             to_formats: ['json'],
             do_ocr: true,
             image_export_mode: 'placeholder',
             document_timeout: DOCLING_DOCUMENT_TIMEOUT_S,
+            ...(pages ? { page_range: pages } : {}),
         },
         sources: [
             { kind: 'file', base64_string: Buffer.from(bytes).toString('base64'), filename: `document.${ext}` },
@@ -172,9 +198,39 @@ const ConvertResponseSchema = z.object({
     document: z.object({
         json_content: DoclingDocumentSchema.nullable().optional(),
     }),
+    // Read for one sentence only (`isPastTheEnd`), and never logged.
+    errors: z.array(z.object({ error_message: z.string() })).optional().catch(undefined),
 });
 
 type DoclingDocument = z.infer<typeof DoclingDocumentSchema>;
+type ConvertResponse = z.infer<typeof ConvertResponseSchema>;
+
+/**
+ * Is this failure the service saying the PDF ended on the page before `first`?
+ * A PDF whose length is a multiple of the range is asked for one range too
+ * many, and docling-serve answers `failure` with this sentence. It counts only
+ * when it names exactly the pages already read: any other failure is a range
+ * that did not convert, and taking that for the end would index a document with
+ * its last part missing. The words are the pinned release's; the Parse fidelity
+ * workflow parses such a PDF nightly (`scripts/parse-fidelity/page-ranges.ts`).
+ */
+function isPastTheEnd(answer: ConvertResponse, first: number): boolean {
+    return (answer.errors ?? []).some(
+        (e) => e.error_message === `Document has ${first - 1} pages, fewer than the requested page_range start ${first}.`,
+    );
+}
+
+/**
+ * How many of the pages asked for the answer holds, or null when it does not
+ * account for them: they must be the range's own, from its first, with no gap.
+ */
+function pagesAnswered(doc: DoclingDocument, [first, last]: PageRange): number | null {
+    const pages = Object.keys(doc.pages ?? {})
+        .map(Number)
+        .sort((a, b) => a - b);
+    if (pages.length === 0 || pages.length > last - first + 1) return null;
+    return pages.every((page, i) => page === first + i) ? pages.length : null;
+}
 
 /** Labels that are page furniture or decoration rather than the document's text. */
 const FURNITURE_LABELS: ReadonlySet<string> = new Set(['page_header', 'page_footer', 'picture']);
@@ -311,7 +367,8 @@ const DIAL_REFUSAL: Record<Exclude<InDeploymentFailure, 'HTTP_STATUS'>, ParseRef
  * A wait is bounded: by `DOCLING_QUEUE_WAIT_MS`, and by the caller's deadline
  * when it is sooner. A wait that runs out is a `TIMEOUT`, an outage the index
  * job retries later, and sends nothing. The request's own deadline starts when
- * its turn comes, so waiting never shortens a parse.
+ * its turn comes, so waiting never shortens a parse. A PDF takes its turn once
+ * per range of pages, so a long one never holds the others for its whole length.
  */
 export const DOCLING_QUEUE_WAIT_MS = 15 * 60_000;
 
@@ -362,6 +419,97 @@ export function createDoclingParser(config: DoclingParserConfig): DocumentParser
         return refuse('docling', reason);
     };
 
+    const headers: Record<string, string> = {
+        'content-type': 'application/json',
+        accept: 'application/json',
+    };
+    if (config.apiKey) headers['x-api-key'] = config.apiKey;
+
+    type Refused = { readonly ok: false; readonly refusal: ParseResult };
+    const refused = (reason: ParseRefusalReason, fields: Record<string, unknown> = {}): Refused => ({
+        ok: false,
+        refusal: record(reason, fields),
+    });
+
+    /** One request in its turn: the answer in the contract's shape, or the refusal it amounts to. */
+    async function convert(
+        bytes: Uint8Array,
+        ext: string,
+        opts: ParseOptions,
+        maxResponseBytes: number,
+        range?: PageRange,
+    ): Promise<{ readonly ok: true; readonly response: ConvertResponse; readonly status: number; readonly bytes: number } | Refused> {
+        const at = range ? { firstPage: range[0] } : {};
+        const maxWaitMs =
+            opts.deadlineAt === undefined ? DOCLING_QUEUE_WAIT_MS : Math.min(DOCLING_QUEUE_WAIT_MS, opts.deadlineAt - Date.now());
+        const turn = await inTurn(maxWaitMs, () => {
+            // The caller's deadline can only shorten the per-request ceiling,
+            // read when this request's turn comes.
+            const deadlineMs =
+                opts.deadlineAt === undefined ? limits.timeoutMs : Math.min(limits.timeoutMs, opts.deadlineAt - Date.now());
+            return inDeploymentRequest(
+                'doc-parser',
+                url,
+                { method: 'POST', headers, body: buildConvertRequest(bytes, ext, range) },
+                { deadlineMs, maxResponseBytes },
+            );
+        });
+        if (!turn.ran) return refused('TIMEOUT', { queuedMs: turn.waitedMs, ...at });
+        const res = turn.value;
+        if (!res.ok) {
+            if (res.reason === 'HTTP_STATUS') return refused(reasonForStatus(res.status ?? 0), { status: res.status, ...at });
+            return refused(DIAL_REFUSAL[res.reason], { ...(res.refusal ? { rule: res.refusal } : {}), ...at });
+        }
+        const status = res.status;
+        if (!(res.contentType ?? '').toLowerCase().includes('application/json')) {
+            // A zip answer, an HTML error page from a proxy — not this contract.
+            return refused('CONTRACT_VIOLATION', { status, ...at });
+        }
+        const responseBytes = Buffer.byteLength(res.text);
+        let json: unknown;
+        try {
+            json = JSON.parse(res.text);
+        } catch {
+            return refused('CONTRACT_VIOLATION', { status, responseBytes, ...at });
+        }
+        const parsed = ConvertResponseSchema.safeParse(json);
+        if (!parsed.success) return refused('CONTRACT_VIOLATION', { status, ...at });
+        return { ok: true, response: parsed.data, status, bytes: responseBytes };
+    }
+
+    /**
+     * The document of a whole conversion. Fail closed on anything short of one:
+     * a partial parse reported as complete is an account of a document with
+     * pages missing.
+     */
+    function documentOf(
+        answer: ConvertResponse,
+        at: Record<string, unknown>,
+    ): { readonly ok: true; readonly doc: DoclingDocument } | Refused {
+        if (answer.status === 'partial_success') return refused('PARTIAL_PARSE', at);
+        if (answer.status !== 'success') return refused('PARSE_FAILED', at);
+        const doc = answer.document.json_content;
+        return doc ? { ok: true, doc } : refused('CONTRACT_VIOLATION', at);
+    }
+
+    function finish(doc: DoclingDocument): ParseResult {
+        const mapped = mapDoclingDocument(doc, limits);
+        if (!mapped.ok) return record(mapped.reason);
+        const text = sectionsToText(mapped.sections);
+        if (text.length > limits.maxTextChars) return record('RESPONSE_OVER_LIMITS');
+        return {
+            ok: true,
+            document: {
+                trust: 'UNTRUSTED',
+                backend: 'docling',
+                sections: mapped.sections,
+                tables: mapped.tables,
+                text,
+                pages: mapped.pages,
+            },
+        };
+    }
+
     return {
         backend: 'docling',
         async parse(input: ParseInput, opts: ParseOptions = {}): Promise<ParseResult> {
@@ -371,75 +519,38 @@ export function createDoclingParser(config: DoclingParserConfig): DocumentParser
                 return record('INPUT_TOO_LARGE', { inputBytes: input.bytes.byteLength });
             }
 
-            const headers: Record<string, string> = {
-                'content-type': 'application/json',
-                accept: 'application/json',
-            };
-            if (config.apiKey) headers['x-api-key'] = config.apiKey;
-
-            const maxWaitMs =
-                opts.deadlineAt === undefined ? DOCLING_QUEUE_WAIT_MS : Math.min(DOCLING_QUEUE_WAIT_MS, opts.deadlineAt - Date.now());
-            const turn = await inTurn(maxWaitMs, () => {
-                // The caller's deadline can only shorten the per-request ceiling,
-                // read when this parse's turn comes.
-                const deadlineMs =
-                    opts.deadlineAt === undefined
-                        ? limits.timeoutMs
-                        : Math.min(limits.timeoutMs, opts.deadlineAt - Date.now());
-                return inDeploymentRequest(
-                    'doc-parser',
-                    url,
-                    { method: 'POST', headers, body: buildConvertRequest(input.bytes, ext) },
-                    { deadlineMs, maxResponseBytes: limits.maxResponseBytes },
-                );
-            });
-            if (!turn.ran) return record('TIMEOUT', { queuedMs: turn.waitedMs });
-            const res = turn.value;
-            if (!res.ok) {
-                if (res.reason === 'HTTP_STATUS') {
-                    return record(reasonForStatus(res.status ?? 0), { status: res.status });
-                }
-                return record(DIAL_REFUSAL[res.reason], res.refusal ? { rule: res.refusal } : {});
+            if (ext !== 'pdf') {
+                const answer = await convert(input.bytes, ext, opts, limits.maxResponseBytes);
+                if (!answer.ok) return answer.refusal;
+                const whole = documentOf(answer.response, { status: answer.status });
+                return whole.ok ? finish(whole.doc) : whole.refusal;
             }
-            const status = res.status;
-            if (!(res.contentType ?? '').toLowerCase().includes('application/json')) {
-                // A zip answer, an HTML error page from a proxy — not this contract.
-                return record('CONTRACT_VIOLATION', { status });
+
+            // A PDF, a range at a time. The gate is taken per range, so a long
+            // document lets others through between its ranges. One range that
+            // does not convert refuses the whole document: never the pages
+            // that did.
+            const texts: DoclingDocument['texts'] = [];
+            const tables: NonNullable<DoclingDocument['tables']> = [];
+            const pages: Record<string, unknown> = {};
+            let bytesLeft = limits.maxResponseBytes;
+            for (let first = 1; ; first += DOCLING_PAGES_PER_REQUEST) {
+                const range: PageRange = [first, first + DOCLING_PAGES_PER_REQUEST - 1];
+                const answer = await convert(input.bytes, ext, opts, bytesLeft, range);
+                if (!answer.ok) return answer.refusal;
+                bytesLeft -= answer.bytes;
+                if (first > 1 && answer.response.status === 'failure' && isPastTheEnd(answer.response, first)) break;
+                if (first > DOCLING_MAX_PAGES) return record('RESPONSE_OVER_LIMITS', { firstPage: first });
+                const part = documentOf(answer.response, { status: answer.status, firstPage: first });
+                if (!part.ok) return part.refusal;
+                const count = pagesAnswered(part.doc, range);
+                if (count === null) return record('CONTRACT_VIOLATION', { status: answer.status, firstPage: first });
+                for (const item of part.doc.texts) texts.push(item);
+                for (const table of part.doc.tables ?? []) tables.push(table);
+                Object.assign(pages, part.doc.pages);
+                if (count < DOCLING_PAGES_PER_REQUEST) break;
             }
-            const raw = res.text;
-
-            let json: unknown;
-            try {
-                json = JSON.parse(raw);
-            } catch {
-                return record('CONTRACT_VIOLATION', { status, responseBytes: raw.length });
-            }
-            const parsed = ConvertResponseSchema.safeParse(json);
-            if (!parsed.success) return record('CONTRACT_VIOLATION', { status });
-
-            // Fail closed on anything short of a whole conversion: a partial parse
-            // reported as complete is an account of a document with pages missing.
-            if (parsed.data.status === 'partial_success') return record('PARTIAL_PARSE');
-            if (parsed.data.status !== 'success') return record('PARSE_FAILED');
-            const doc = parsed.data.document.json_content;
-            if (!doc) return record('CONTRACT_VIOLATION', { status });
-
-            const mapped = mapDoclingDocument(doc, limits);
-            if (!mapped.ok) return record(mapped.reason);
-            const text = sectionsToText(mapped.sections);
-            if (text.length > limits.maxTextChars) return record('RESPONSE_OVER_LIMITS');
-
-            return {
-                ok: true,
-                document: {
-                    trust: 'UNTRUSTED',
-                    backend: 'docling',
-                    sections: mapped.sections,
-                    tables: mapped.tables,
-                    text,
-                    pages: mapped.pages,
-                },
-            };
+            return finish({ texts, tables, pages });
         },
     };
 }

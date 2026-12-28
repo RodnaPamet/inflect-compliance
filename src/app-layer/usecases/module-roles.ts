@@ -295,7 +295,7 @@ export async function setMembershipModuleRole(
                 });
             }
             if (isConfinedRole(membership.role)) {
-                throw new ConflictError('An external auditor or a client holds no module role.', {
+                throw new ConflictError('An external auditor, a client or a project guest is given no module role.', {
                     reason: MODULE_ROLE_CONFINED_ROLE,
                 });
             }

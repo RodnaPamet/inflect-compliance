@@ -283,6 +283,8 @@ describe('owners', () => {
             'jobs.pm-workspace-export',
             'modelOverrides.Employee',
             'modelOverrides.Vendor',
+            // The guest of a project: confined to the module's own pages (8.4f).
+            'roles.PROJECT_GUEST',
             'routes.api:admin/crm',
             'routes.api:admin/erp',
             'routes.api:crm',
@@ -341,6 +343,7 @@ describe('owners', () => {
             'schemaFiles.pm-fields.prisma',
             'schemaFiles.pm-files.prisma',
             'schemaFiles.pm-goals.prisma',
+            'schemaFiles.pm-guests.prisma',
             'schemaFiles.pm-imports.prisma',
             'schemaFiles.pm-intake.prisma',
             'schemaFiles.pm-knowledge.prisma',

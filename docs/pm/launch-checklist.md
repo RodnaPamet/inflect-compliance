@@ -17,7 +17,7 @@ into "Today", in the same pull request as the work or in one of its own.
 What still stands between today and the launch:
 
 1. What the owner has still to decide in part 2: the price and the monthly limit first.
-2. Guests and selling, which are not built (part 3).
+2. Selling, which is not built (part 3).
 3. Five checks that need a person: a restore, a screen reader, a walk in a browser,
    an outside penetration test, and one real run of each connection (parts 1 and 5).
 4. A second copy of uploaded files, and of the key that opens encrypted text.
@@ -33,7 +33,7 @@ What still stands between today and the launch:
 | `app`, `worker`, `a2a-grpc` and `collab` run one release, the newest | Operator | `VM check`: `containers` | Not checked |
 | Pages can be edited live: the Compose file is applied, then the Caddyfile | Operator | `VM apply`: `apply`, then `caddy-apply`. Write in a page ([deployment.md](../deployment.md), "The collaboration server (`collab`)") | Not checked |
 | The database can be restored, the module's tables and records with it | Owner approves the run | `Restore drill`, mode `drill`: `PASS` on "tables" and on "project module" | It passed once, on 24 December 2026, without comparing tables or the module's records. It runs by itself on the 1st of each month |
-| Uploaded files have a second copy | Owner decides, operator turns it on | `VM check`: `continuous-backup` says ON | Built, and off. Files are on one disk only ([disaster-recovery.md](../disaster-recovery.md)) |
+| Uploaded files have a second copy | Owner approves the run | `VM check`: `continuous-backup` says ON. `Restore drill`, mode `continuous`, passes | On since 28 December 2026. Bringing files back from it has not been tried ([disaster-recovery.md](../disaster-recovery.md)) |
 | The key that opens encrypted text is kept in a second place. Without it a restored database cannot be read | Owner | A dated note in [disaster-recovery.md](../disaster-recovery.md): that there is one, never where or what | No second copy is recorded |
 | Somebody hears of it when the app is down | Operator | The probe and the container alerts, `infra/alerts/` | Recorded as running for the whole app. One person, no rotation. None is the module's own |
 | Our own workspaces use the module every day for some weeks | Owner | The weekly numbers in the business dashboard; "Send feedback" in the module | Not checked |
@@ -52,11 +52,11 @@ recommended. What each of them leaves open:
 | The runs that test what an agent writes are paid for, once and then every week (851) | Nothing | The scores of H7 |
 | A module may ask a model one question, through one shared door of the Platform (852) | What is kept of a meeting's transcript | Drafted status reports, a hint for similar requests |
 
-Not decided yet. Guests and selling cannot be finished without the first.
+Not decided yet. Selling cannot be finished without the first.
 
 | Decision | Recommended | What waits for it |
 |---|---|---|
-| Does a guest from another company cost a seat? | No, up to five for each paid seat | Guests, selling |
+| Does a guest from another company cost a seat? | No, up to five for each paid seat | Selling. Guests are built on this answer, which stands in one file |
 | May somebody outside start a workspace with it alone? | By invitation until after the first customers | The sign-up page |
 | May a workspace have it beside CRM or ERP? | Not before the launch | Nothing. It is refused today |
 | May a roadmap or a page be shown to anyone with a link? | Yes, off until a workspace's Owner allows it, always with an end date | The switch of that part |
@@ -69,7 +69,7 @@ Not decided yet. Guests and selling cannot be finished without the first.
 |---|---|---|
 | A project can be private to the people in it | `tests/integration/pm-project-canary.test.ts` | Built (8.4c, 8.4d). A project can be made private once every container runs the release before that one |
 | A roadmap or a page can be shown by a link that ends | `tests/integration/pm-public-links.test.ts` | Built (8.4e), and closed until the operator opens it (part 6) |
-| Guests from outside, in the projects they are named in and nowhere else | The permission table, `tests/integration/pm-permission-matrix.test.ts`, with guests in it | Not built |
+| Guests from outside, in the projects they are named in and nowhere else | The permission table, `tests/integration/pm-permission-matrix.test.ts`, with guests in it | Built (8.4f, 8.4g, [guests.md](guests.md)), and closed until the operator opens it (part 6). Their firms, and an item that waits on one, too (8.4h) |
 | A customer can read the offer, buy, pay, lose a seat and get money back | The offer's page; the Platform's billing tests with this module in them | The offer can be read (8.1a). Buying is not built |
 | One calendar connection for the whole product, not one of the module's own | [deployment.md](../deployment.md), "Calendar sync" | Not built |
 | A guide for every page | `tests/guards/pm-pages-have-guides.test.ts` | Yes. The organization's page "Modules and plans" has none |
@@ -90,7 +90,7 @@ and "(H8, …)".
 | H4 | Live editing, uploads | Proved by tests |
 | H5 | Calls to other servers, imports, automation, the public API | Proved by tests. 50,000 rows were imported once by hand |
 | H6 | Agents: hostile text, the stop switch, budgets, nothing private in logs | Proved by tests. One exception is the Platform's: the log line of a slow query shows the start of its values |
-| H7 | A quality score for each thing an agent writes; limits on cost; what an agent wrote is marked | The scores: a model passed the questions of the plan and answer skills on 27 December 2026, so both are open. The paid runs were agreed to (851). The limits and the marks are built, and nobody has gone through them as a gate |
+| H7 | A quality score for each thing an agent writes; limits on cost; what an agent wrote is marked | The scores: a model passed the questions of the plan and answer skills on 27 December 2026, so both are open. The same day it passed those of the skill for new dates, of the module's two questions (`pm-status-report`, `pm-request-triage`) and of its six other texts, the agent templates among them. What is left is the weekly run that was agreed to (851). The limits and the marks are built, and nobody has gone through them as a gate |
 | H8: load | Scripts and levels, [slos.md](../slos.md), SLO 8 | Ten people at once, every night. How many customers the server must carry at once: nobody has said, so not measured |
 | H8: deletion for good | `tests/integration/pm-workspace-purge.test.ts`; in production `VM check`: `workspace-purge` | Proved by the test, and on 10,000 items by hand. The check: not run in production yet |
 | H8: the rest | The restore (part 1), billing (part 3), the outside test (part 5), a first SOC 2 pass over our own controls | None of them is done; of the SOC 2 pass there is no record |
@@ -125,12 +125,16 @@ says how. What the server has set today: not checked.
 | `PM_SLACK` | Slack | The Slack app, its data agreement, one real run |
 | `PM_STATUS_REPORT_SENDING` | Status reports by email, drafts that start by themselves | One release in every container |
 | `PM_PUBLIC_LINKS` | A roadmap or a page shown to anyone with a link | One release in every container. Each workspace's Owner turns it on for their own |
+| `PM_PROJECT_GUESTS` | People of other companies in single projects | One release in every container, and outgoing email works. Each workspace's Owner turns it on for their own |
 | `PM_KNOWLEDGE` | Search by meaning | One release in every container. The measuring run is made and its number is in the code (`MIN_SIMILARITY`). The agents' tool stays closed until a judged run has passed (at most USD 10) |
 | `AI_ASSISTANT_MODULE_ACCESS` | The assistant for people who hold only this module | The daily limit of AI requests looked at |
+| `AI_MODULE_QUESTIONS` | Drafts a model writes from the module's own records, on a click: the text of a status report, and how a request in Intake could be accepted. A model has passed the evaluation of both | One release in every container; what it sends named in the register of processors, which is done |
 
-Two more are not switches of the server. The skills that propose a plan and draft an
-answer open with their score (H7). Asking an agent in a comment or from a rule opens
-with a release, once every container runs the one before it.
+Some more are not switches of the server. The skills that propose a plan, draft an answer
+and suggest new dates are open because they have their score (H7), and so are the agent
+templates of the first two.
+Asking an agent in a comment or from a rule opens with a release, once every container
+runs the one before it.
 
 ### 7. The day of the launch, in this order
 

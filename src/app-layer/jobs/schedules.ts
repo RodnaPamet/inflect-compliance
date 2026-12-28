@@ -673,7 +673,7 @@ export const SCHEDULED_JOBS: ScheduleDefinition[] = [
     {
         name: 'task-due-notification',
         // Daily at 08:00 in the configured local zone (NOTIFICATIONS_TZ,
-        // default Europe/London) — the start of the working day, and
+        // default Europe/Sofia) — the start of the working day, and
         // the same zone the windows are classified in so a task due
         // near local midnight is bucketed by the local calendar day.
         // Creates one in-app TASK_DUE notification per task at each of
