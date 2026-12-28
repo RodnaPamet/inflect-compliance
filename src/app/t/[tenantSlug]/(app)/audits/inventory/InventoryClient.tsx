@@ -160,7 +160,7 @@ function Register({ tenantSlug, initialItem, initialOrder, choice, view, list, f
     const itemsFailed = items.error ? (refusedBecause(items.error)?.reason === 'SEARCH_TOO_SLOW' ? t('refused.SEARCH_TOO_SLOW') : extractMutationError(items.error, tData('loadFailed'))) : undefined;
 
     const emptyState = noAudits ? (
-        <EmptyState icon={Database} title={tData('list.noAuditsTitle')} description={t('empty.noAudits')} primaryAction={{ label: tData('list.toAudits'), href: `/t/${tenantSlug}/audits` }} />
+        <EmptyState icon={Database} title={tData('list.noAuditsTitle')} description={t('empty.withoutAudits')} primaryAction={{ label: tData('list.toAudits'), href: `/t/${tenantSlug}/audits` }} />
     ) : missing === 'DATASET_NOT_COMPLETE' ? (
         <EmptyState icon={Boxes} title={t('empty.importingTitle')} description={t('empty.importing')} secondaryAction={{ label: t('empty.toData'), href: datasetsHref(tenantSlug, auditId) }} />
     ) : missing === 'DATASET_NOT_SUMMARISED' ? (
@@ -169,7 +169,7 @@ function Register({ tenantSlug, initialItem, initialOrder, choice, view, list, f
         <EmptyState
             icon={Boxes}
             title={t('empty.noListTitle')}
-            description={view?.can.import ? t('empty.noList') : t('empty.noListRead')}
+            description={view?.can.import ? t('empty.withoutList') : t('empty.withoutListRead')}
             primaryAction={view?.can.import ? { label: tData('importAction'), href: chooseHref(tenantSlug, view.audit.id) } : undefined}
             secondaryAction={view?.can.request ? { label: t('askAction.STOCK_LIST'), href: askHref(tenantSlug, view.audit.id, 'STOCK_LIST') } : undefined}
         />

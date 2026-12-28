@@ -88,8 +88,8 @@ export function BalanceModal({ auditId, list, lists, last, onClose, onRecorded }
             <Modal.Body>
                 <div className="space-y-default">
                     {choices.length > 1 ? (
-                        <fieldset className="space-y-tight" id="inventory-balance-lists">
-                            <legend className="text-sm font-medium text-content-emphasis">{t('ledger.whichLists', { day: day(list.day) })}</legend>
+                        <div role="group" aria-labelledby="inventory-balance-lists-label" className="space-y-tight" id="inventory-balance-lists">
+                            <p id="inventory-balance-lists-label" className="text-sm font-medium text-content-emphasis">{t('ledger.whichLists', { day: day(list.day) })}</p>
                             {choices.map((one) => (
                                 <div key={one.id} className="flex items-start gap-tight">
                                     <Checkbox
@@ -114,7 +114,7 @@ export function BalanceModal({ auditId, list, lists, last, onClose, onRecorded }
                                     {t('ledger.need.lists')}
                                 </p>
                             )}
-                        </fieldset>
+                        </div>
                     ) : (
                         <p className="text-sm text-content-muted wrap-anywhere" id="inventory-balance-lists">
                             {t('ledger.oneList', { name: list.label, day: day(list.day), total: money(list.total!, currency) })}

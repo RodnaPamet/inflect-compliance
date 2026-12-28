@@ -52,6 +52,6 @@ A partner or a manager can remove the rows of a completed audit to make room. Th
 | What you see | What it means | What to do |
 | --- | --- | --- |
 | {{ui:auditInventory.empty.addingUpTitle}} | The list was imported a moment ago | Wait a few minutes. The items appear by themselves |
-| {{ui:auditInventory.ledger.noTotal}} | The client's file has no costs | Ask the client for a list with costs |
+| {{ui:auditInventory.ledger.withoutTotal}} | The client's file has no costs | Ask the client for a list with costs |
 | {{ui:auditInventory.refused.SEARCH_TOO_SLOW}} | The list is very long and the search looked through all of it | Do what the message says |
 | An item you know is there is not found | Its code is written differently, or only the codes were searched | Search the beginning of the code as the client writes it, or click **{{ui:auditInventory.search.names}}** |

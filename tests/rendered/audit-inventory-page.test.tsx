@@ -251,7 +251,7 @@ describe('what the page does', () => {
         for (const id of ['inventory-record-balance', 'inventory-import', 'inventory-ask-VALUATION', 'inventory-import-again', 'inventory-ask-again']) expect([id, byId(id)]).toEqual([id, null]);
     });
 
-    it('has one primary button at a time', () => {
+    it('has one primary button at most: the one act that a missing list or an open window waits for', () => {
         const NONE = INVENTORY_PROCEDURES.map((procedure) => ({ procedure, why: 'NO_STOCK_LIST' as const, without: [] }));
         const seen = (over: Partial<InventoryReadinessView>, balances: LedgerBalanceView[] = []) => {
             answers[READINESS] = view(over);
@@ -261,11 +261,15 @@ describe('what the page does', () => {
             cleanup();
             return found;
         };
-        expect(seen({})).toEqual(['inventory-record-balance']);
+        expect(seen({})).toEqual([]);
         expect(seen({}, [balance()])).toEqual([]);
         expect(seen({ lists: [], withoutList: NONE })).toEqual([en.auditDatasets.importAction]);
-        expect(seen({ lists: [list({ why: 'DATASET_NOT_SUMMARISED' })] })).toEqual(['inventory-record-balance']);
-        expect(seen({ lists: [list({ rowsRemoved: { at: '2027-01-01T00:00:00.000Z', file: { itemId: 'i' }, againId: null } })] })).toEqual(['inventory-record-balance']);
+        expect(seen({ lists: [list({ why: 'DATASET_NOT_SUMMARISED' })] })).toEqual([]);
+        expect(seen({ lists: [list({ rowsRemoved: { at: '2027-01-01T00:00:00.000Z', file: { itemId: 'i' }, againId: null } })] })).toEqual([]);
+        answers[READINESS] = view();
+        show();
+        fireEvent.click(byId('inventory-record-balance')!);
+        expect(primaries()).toEqual(['inventory-balance-save']);
     });
 });
 

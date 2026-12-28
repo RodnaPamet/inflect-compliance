@@ -30,7 +30,7 @@ export function AgreementPanel({ list, balances, failed, mayRecord, onRecord }: 
     if (list.total === null || list.currency === null) {
         return (
             <p className="text-sm text-content-muted" id="inventory-no-total">
-                {t('ledger.noTotal')}
+                {t('ledger.withoutTotal')}
             </p>
         );
     }
@@ -82,7 +82,7 @@ export function AgreementPanel({ list, balances, failed, mayRecord, onRecord }: 
                 </div>
             )}
             {balances && mayRecord && (
-                <Button variant={record ? 'secondary' : 'primary'} size="sm" icon={<Scale />} onClick={onRecord} id="inventory-record-balance">
+                <Button variant="secondary" size="sm" icon={<Scale />} onClick={onRecord} id="inventory-record-balance">
                     {record ? t('ledger.correct') : t('ledger.record')}
                 </Button>
             )}

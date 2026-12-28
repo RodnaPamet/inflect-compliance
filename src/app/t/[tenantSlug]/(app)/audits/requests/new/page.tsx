@@ -26,12 +26,11 @@ export default async function NewEvidenceRequestPage({
 }) {
     const [{ tenantSlug }, sp] = await Promise.all([params, searchParams]);
     const ctx = await getTenantCtx({ tenantSlug });
+    const t = await getTranslations('audits');
     if (!ctx.appPermissions.audits.view || !mayDoAuditFieldwork(ctx)) {
-        const t = await getTranslations('audits');
         return <ForbiddenPage title={t('evidenceRequests.accessTitle')} message={t('evidenceRequests.accessMessage')} />;
     }
     const one = (v: string | string[] | undefined) => (typeof v === 'string' && v ? v : undefined);
-    const t = await getTranslations('audits');
     const title = t('evidenceRequests.form.newTitle');
     const tAsk = await getTranslations('auditInventory.asked');
     const initialText = isInventoryAsk(sp.ask) ? { title: tAsk(`${sp.ask}.title`), description: tAsk(`${sp.ask}.description`) } : undefined;

@@ -47,7 +47,7 @@ export function ReadinessPanel({ tenantSlug, auditId, readiness, mayRequest }: {
                                     {ask && (
                                         <TextLink href={askHref(tenantSlug, auditId, ask)} id={`inventory-ask-${procedure}`} className="inline-flex items-center gap-1 text-sm">
                                             {t(`askAction.${ask}`)}
-                                            <ArrowUpRight className="size-3" aria-hidden="true" />
+                                            <ArrowUpRight className="size-3.5" aria-hidden="true" />
                                         </TextLink>
                                     )}
                                 </ShadedRow>
