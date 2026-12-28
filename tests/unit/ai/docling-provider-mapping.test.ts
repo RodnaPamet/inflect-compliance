@@ -28,8 +28,9 @@ function answer(body: unknown, over: Record<string, unknown> = {}) {
     return { ok: true, status: 200, contentType: 'application/json', text: JSON.stringify(body), ...over };
 }
 
+/** A whole conversion of a one-page PDF; docling-serve lists the pages it converted in every one. */
 function success(doc: Doc | null) {
-    return answer({ status: 'success', document: { json_content: doc } });
+    return answer({ status: 'success', document: { json_content: doc && { pages: { '1': {} }, ...doc } } });
 }
 
 let warn: jest.SpyInstance;
