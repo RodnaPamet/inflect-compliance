@@ -794,6 +794,8 @@ export interface CreateInTxOptions {
     import?: ImportCreateOptions;
     /** The input is the caller's own request (A12d): a description it names mentions people. A template's, a repeat's and a requester's text names nobody. */
     ownRequest?: boolean;
+    /** Its words came from outside (6.3e2): a request's, or those of an item of that kind a repeat copies. An import's always do. */
+    fromOutside?: boolean;
 }
 
 export interface ImportCreateOptions {
@@ -956,6 +958,7 @@ export async function createWorkItemInTx(db: PrismaTx, ctx: RequestContext, inpu
     // A new item is created INTO its state: the timestamps a move from the backlog into it writes.
     const times = createdTimes(opts.import, state.category, stateTransitionEffects('BACKLOG', state.category, {}, now));
 
+    const fromOutside = Boolean(opts.import) || opts.fromOutside === true;
     const row = await WorkItemRepository.create(db, ctx, {
         projectId: project.id,
         teamId: project.teamId,
@@ -982,6 +985,7 @@ export async function createWorkItemInTx(db: PrismaTx, ctx: RequestContext, inpu
         ...(estimate !== null && estimateUnit ? { [estimateColumnOf(estimateUnit)]: estimate } : {}),
         recurrenceId: opts.recurrence?.recurrenceId ?? null,
         occurrenceOn: parseDateOnly(opts.recurrence?.occurrenceOn ?? null),
+        fromOutside,
     });
     // The description's search vector, in this transaction (A11a).
     if (descriptionText) await SearchVectorRepository.replaceForSource(db, ctx, { workItemId: row.id, commentId: null }, descriptionText.plainText);
@@ -1038,7 +1042,7 @@ export async function createWorkItemInTx(db: PrismaTx, ctx: RequestContext, inpu
     const subSkipped = new Set<string>();
     for (const sub of subItems) {
         // guardrail-allow: n+1 — a template's sub-items, at most TEMPLATE_LIMITS.subItems (50), each claiming its number in order.
-        const made = await insertTemplateItemInTx(db, ctx, project, { parentId: row.id, typeId: type.id, title: sub.title, milestoneId: row.milestoneId, templateId: input.templateId ?? null }, fieldSet);
+        const made = await insertTemplateItemInTx(db, ctx, project, { parentId: row.id, typeId: type.id, title: sub.title, milestoneId: row.milestoneId, templateId: input.templateId ?? null, fromOutside }, fieldSet);
         for (const s of made.skipped) subSkipped.add(s);
     }
     const withLabels = labelIds.length > 0 ? { ...row, labels: labelIds.map((labelId) => ({ labelId })) } : row;
@@ -1078,6 +1082,8 @@ export async function insertTemplateItemInTx(
         estimatePoints?: number | null;
         estimateMinutes?: number | null;
         templateId: string | null;
+        /** A repeat's copy of the sub-items of an item from outside (6.3e2). */
+        fromOutside?: boolean;
         projectTemplateId?: string;
     },
     /** The type's field set in the project, when the caller has read it. */
@@ -1143,6 +1149,7 @@ export async function insertTemplateItemInTx(
         milestoneId: sub.milestoneId,
         estimatePoints: sub.estimatePoints ?? null,
         estimateMinutes: sub.estimateMinutes ?? null,
+        fromOutside: sub.fromOutside ?? false,
     });
     // The description's search vector, in this transaction (A11a).
     if (descriptionText) await SearchVectorRepository.replaceForSource(db, ctx, { workItemId: row.id, commentId: null }, descriptionText.plainText);
