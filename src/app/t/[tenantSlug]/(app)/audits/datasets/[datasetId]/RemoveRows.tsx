@@ -46,6 +46,7 @@ export function RemoveRows({ dataset, onRemoved }: { dataset: DatasetDetailView;
                 showModal={asking}
                 setShowModal={setAsking}
                 tone="danger"
+                confirmLabel={t('detail.removeRowsConfirm')}
                 title={t('detail.removeRowsTitle')}
                 description={
                     <Sentences
@@ -59,7 +60,6 @@ export function RemoveRows({ dataset, onRemoved }: { dataset: DatasetDetailView;
                         ]}
                     />
                 }
-                confirmLabel={t('detail.removeRowsConfirm')}
                 cancelLabel={t('detail.keep')}
                 onConfirm={remove}
             />
