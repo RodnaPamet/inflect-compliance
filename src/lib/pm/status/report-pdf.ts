@@ -4,6 +4,9 @@
  * (`src/lib/pm/checklists/record-pdf.ts`): its cover, header, footer and font
  * (Noto Sans, Cyrillic included), in the language of the person who asks.
  *
+ * Its times are of the zone its days are of, which the report froze with its figures,
+ * the cover's and the header's among them, and it names that zone.
+ *
  * After the cover: what the report is of, when its figures were read, who filed it
  * and its content hash in full, then the sections as the page shows them
  * (`report-document.ts`). One link leaves the document: the report's own page. Every
@@ -18,7 +21,7 @@ import { BRAND, createPdfDocument, MARGINS } from '@/lib/pdf/pdfKitFactory';
 import { addKeyValueBlock, addSectionTitle, addSpacer, addSummaryMetrics } from '@/lib/pdf/sections';
 import type { ReportMeta } from '@/lib/pdf/types';
 import { reportDates, type ReportWording } from '@/lib/pdf/wording';
-import { line, pdfBytesOf, pdfText, room, say } from '@/lib/pm/pdf-draw';
+import { line, PDF_MADE_WITH, pdfBytesOf, pdfText, room, say } from '@/lib/pm/pdf-draw';
 import { dateFormattersFor } from '@inflect/ui/lib/format-date';
 
 import { draftedText, reportDocument, type ReportBlock } from './report-document';
@@ -70,17 +73,19 @@ function drawBlock(doc: PDFKit.PDFDocument, block: ReportBlock): void {
 export function renderStatusReportPdf({ report, workspaceName, link, generatedAt, wording, words }: StatusReportPdfInput): Promise<Buffer> {
     const t = (key: string, values?: Record<string, string | number>) => words(`statusReports.${key}`, values);
     const { formatDate, formatDateRange } = dateFormattersFor(wording.locale);
-    const when = (iso: string | null) => (iso ? reportDates(wording).dateTime(iso) : '');
     const { project, period } = report.facts;
+    const when = (iso: string | null) => (iso ? reportDates(wording, period.timeZone).dateTime(iso) : '');
     const dates = formatDateRange(report.period.from, report.period.to);
     const name = line(report.name);
 
     const meta: ReportMeta = {
         wording,
+        madeWith: PDF_MADE_WITH,
         tenantName: line(workspaceName),
         reportTitle: t('report.kind'),
         reportSubtitle: short(`${line(project.name)}: ${name}, ${dates}`),
         generatedAt: generatedAt.toISOString(),
+        timeZone: period.timeZone,
         ...(report.contentHash ? { contentHash: report.contentHash } : {}),
     };
     const doc = createPdfDocument(meta);
@@ -100,7 +105,7 @@ export function renderStatusReportPdf({ report, workspaceName, link, generatedAt
     if (drafted) pairs.push([t('report.aiText'), drafted]);
     if (report.corrects) pairs.push([t('report.revision'), t('report.correctsRevision', { revision: report.revision, corrected: report.corrects.revision })]);
     pairs.push([t('report.contentHash'), report.contentHash ?? '']);
-    pairs.push([t('report.times'), t('report.timesUtc')]);
+    pairs.push([t('report.times'), t('report.timesIn', { zone: period.timeZone })]);
     addKeyValueBlock(doc, pairs);
     if (report.state === 'REPLACED') say(doc, t('report.replacedPdf'), { bold: true, colour: BRAND.red });
     if (period.asOf < period.to) say(doc, t('report.partial', { date: formatDate(period.asOf) }), { colour: BRAND.slate });

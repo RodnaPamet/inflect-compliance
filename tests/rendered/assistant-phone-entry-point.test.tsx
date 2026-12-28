@@ -22,9 +22,16 @@ import { render, screen, fireEvent, act } from '@testing-library/react';
 // The sheet is a marker with a close button: this suite is about who opens
 // it and how many there are, and the sheet's own behaviour has its suite.
 jest.mock('@/components/assistant/AssistantSheet', () => ({
-    AssistantSheet: ({ open, onClose }: { open: boolean; onClose: () => void }) => (
+    AssistantSheet: ({ open, onClose, onCloseAutoFocus }: { open: boolean; onClose: () => void; onCloseAutoFocus: (event: Event) => void }) => (
         <div data-testid="assistant-sheet-stub" data-open={String(open)}>
-            <button type="button" data-testid="assistant-sheet-stub-close" onClick={onClose}>
+            <button
+                type="button"
+                data-testid="assistant-sheet-stub-close"
+                onClick={() => {
+                    onClose();
+                    onCloseAutoFocus(new Event('focusScope.autoFocusOnUnmount', { cancelable: true }));
+                }}
+            >
                 close
             </button>
         </div>

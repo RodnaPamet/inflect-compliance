@@ -2545,8 +2545,8 @@ Islestone's 2.8c, its decisions 149 and 159):
   (`/admin/pm/work-item-types/[typeId]/review-steps`, behind `pm_admin.view`):
   the steps every new item of the type starts with, in order, with whom each
   names, and "Review must finish before Done". Each write replaces the whole
-  set; a removal waits for the undo window. The writes are offered on
-  `manageWorkConfig`, asked on the server. The types list links to it and says
+  set; a removal waits for the undo window, and until then the page offers no
+  other write. The writes are offered on `manageWorkConfig`, asked on the server. The types list links to it and says
   which types hold Done; a type's fields page links to it too.
 - **The working calendars' sentences** now say that review steps count on them.
   The timeline says nothing of reviews, as in Islestone.
@@ -3575,8 +3575,8 @@ decisions 381, 384 and 522; A30 is complete):
   for every reader (`src/lib/pm/canvas/export.ts`): drawn in the browser by
   tldraw, on the process canvas's own background colours. A card in the picture is
   the item as that reader may see it. The file is named after the canvas.
-- **Recorded, which Islestone's is not**: `POST /pm/pages/:pageId/canvas/export`
-  (`pm_pages.view`) writes `PAGE_EXPORTED` with the format and "selection" or
+- **Recorded, which Islestone's is not**: `GET /pm/pages/:pageId/canvas/export`
+  (`pm_pages.view`; a POST until 2026-12-27, which a module that may only be read refuses) writes `PAGE_EXPORTED` with the format and "selection" or
   "canvas", never the title or a word of the drawing, before the file is made; no
   record, no file. tldraw's own ways out (its SVG and PNG exports, copy as an
   image, print) are removed from its menus and shortcuts. Copying shapes stays:
@@ -6103,9 +6103,10 @@ reads the address and compares ranges (`webhook-safety.ts`, for every caller).
 - A calendar day is named "8 December 2026: 3 items due". The chips inside are controls of
   their own, so axe's name rule, off by default, still lists the day; its visible label is
   the number, which the name holds.
-- **Platform's, not touched:** a table's row on a phone is a button that holds a checkbox
-  (`DataTable`'s cards: a cycle's items); the account menu's name without its initials; no
-  "skip to content" link (there since 8.5). The links such a card held are mended (HP, below).
+- **Platform's, mended since:** a table's row on a phone was a button that held a checkbox
+  (`DataTable`'s cards: a cycle's items); it holds the button that opens it beside the others
+  now (#6732). There was no "skip to content" link (there since 8.5). The links such a card
+  held are mended (HP, below), and the account menu's name begins with its initials (#6690).
 - **Packages':** the opacity slider without a name (tldraw). The chart's rows (SVAR) are
   mended by a patch: `aria-expanded` stood outside a tree grid and the numbers began at 0.
   The schedule table beside each chart is still the better way for a screen reader.
@@ -6195,10 +6196,8 @@ As built (HN, the module in the browser suite):
   comment, find it in the list; each step read back after a reload or from the server.
 - **`a11y.spec.ts`** has six more surfaces, over `acme-projects`: My Work, a project's list,
   board and timeline, a page, a dashboard.
-- **One element is left out of the module's axe scans**, the chrome's account button. It
-  shows a person's initials and is named without them (WCAG 2.5.3), for every person and on
-  every page. The suite did not see it: axe takes the seeded admin's initials, "AA", for a
-  text-size symbol. It is the Platform's to settle (above, "Platform's, not touched").
+- **Nothing is left out of the module's axe scans.** The chrome's account button was, until
+  its name began with the initials it shows (WCAG 2.5.3, #6690).
 - **The suite's time**: about three minutes more of one worker (a board test 20 to 35 s, the
   core flow 19 s, a surface 5 to 6 s, here), so about one and a half with CI's two.
 - **What ran**: all of it, on 23 December 2026, on a production build of this branch behind
@@ -7088,8 +7087,7 @@ As built (8.3a, taking a workspace's project data away), 2026-12-26; closed unti
   closing exports still deletes the files made.
 - **Limits.** While a workspace does not hold the module its nightly jobs wait, the deletion too; nobody can
   fetch the files then. An OWNER whose workspace switched the module off reads the list of files and not
-  their bytes, since the files' own routes are the module's: 8.1 needs a door for them before it sells the
-  module. The browser door stops at the Platform's 100 000 rows of one kind.
+  their bytes, since the files' own routes are the module's (8.1b opened a door for them). The browser door stops at the Platform's 100 000 rows of one kind.
 - **Tests.** `tests/integration/pm-owner-export.test.ts`, `pm-workspace-export.test.ts` and
   `module-owner-export.test.ts`; `tests/rendered/pm-workspace-export.test.tsx` and
   `admin-module-records.test.tsx`; `tests/unit/pm/workspace-export.test.ts`.
@@ -7559,10 +7557,11 @@ As built (8.1a, the offer "PM" can be read and nothing is sold), 2026-12-26:
   offer in both languages) and the units in `tests/unit/billing/`. `withModuleOnSale` (`tests/helpers/module-on-sale.ts`)
   runs the real readers as on the day of the switch.
 
-**How the module goes on sale.** Nothing below is decided or built. The order matters.
+**How the module goes on sale.** What is decided or built since is said at its step. The order matters.
 
-1. **The owner decides**: by the seat or included, the price, whether AI use is charged (question 41 of the list for
-   the owner), whether guests cost a seat (39), who may start a workspace alone (42), and whether the module may stand
+1. **The owner decides**: the price of a seat, and how much AI a seat's month includes. By the seat, with the use of AI
+   up to a monthly limit, is decided (853); the use is counted and the limit is one constant with no amount in it (8.1c).
+   Also whether guests cost a seat (39), who may start a workspace alone (42), and whether the module may stand
    beside CRM or ERP (decision 836, question 43). U07 is the same question for CRM and ERP.
 2. **This release runs in every container** (`VM check`, `containers`). From the first `PM` row on, nothing may be
    rolled back past it.
@@ -7572,28 +7571,26 @@ As built (8.1a, the offer "PM" can be read and nothing is sold), 2026-12-26:
    that has no subscription for them.
 4. **One release puts the module on sale**, without a migration: `PM` moves into `SOLD_OFFERS` and onto
    `COMMERCIALLY_GOVERNED_MODULES` in one change (a test holds the two together), and stays in
-   `MODULES_HELD_BEFORE_SALE`. The plans page then lists it, and seats can be given. What the same change owes:
-   - an owner's trial must be refused where the organization already holds the module without a plan. The rule of today
-     would let the owner start one and so turn full use without an end into 30 days and 7 of grace;
-   - the bytes of attachments need a door for an organization whose plan has ended: their routes are the module's own
-     (see 8.3a), so in the exit window an owner could take the records and not the files;
-   - the module must be walked through once while it may only be read: its public forms, its mail, Slack and page editing;
-   - its guides, and `tests/guards/module-sale.test.ts`.
+   `MODULES_HELD_BEFORE_SALE`. The plans page then lists it, and seats can be given. What the same change owes is its
+   guides, `tests/guards/module-sale.test.ts`, and the amount of AI for a seat and a month (`AI_TOKENS_A_SEAT`), or the
+   owner's word that there is none at first: it binds nobody until their subscription names a number of seats, and it is
+   not for the first release that has 8.1c in it, whose older containers could not read the new refusal. Three things it would have owed are built (8.1b): an owner's trial is
+   refused where the organization holds the module without a plan, the files can be taken away with the records, and the
+   module was walked through while it may only be read. One thing that walk found was the owner's to decide:
+   nobody could open their own week of hours then, because the key that reads it also writes. It opens since 2026-12-27.
 5. **The operator gives each organization its subscription**, in any order and at any time after that, by the route in
    step 3: `{"provider": "OPERATOR", "eventId": "<its own>", "offer": "PM", "kind": "ACTIVATED", "seats": null}`. It costs
    nothing and counts no seats. A number of seats closes the module at once to everybody without one, so people get
    their seats first, while there is no limit.
-6. **Who is left** is a count for a new read-only `VM check`: live `PM` rows in `OrganizationModuleGrant` whose
-   organization has no `PM` row in `OrganizationModuleSubscription`.
+6. **Who is left**: `VM check`, `pm-without-subscription` (8.1b). It counts the organizations
+   with a live `PM` grant, those of them without a `PM` subscription, and those of these that still have a workspace.
 7. **If a grant without a plan should then open nothing**, as for CRM: when the count is 0, and once the grant writes a
    subscription in its own transaction, `PM` leaves `MODULES_HELD_BEFORE_SALE`. Not needed for selling.
 8. **Payment in the product** is a project of its own for CRM, ERP and this module together. There is no Stripe product,
    price or mapping for any of them. It needs, in this order:
    - a Stripe customer for the organization: today's belong to a workspace (`BillingAccount.tenantId`);
-   - **the webhook must tell a module's subscription from a workspace's plan first.** Today `src/lib/stripe.ts` writes
-     any completed checkout onto the workspace's account, in place of the plan stored there, and reads a subscription
-     without a known `metadata.plan` as PRO. So no checkout and no payment link for a module may be made for one of the
-     existing customers before that;
+   - the webhook tells a workspace's plan from anything else (issue 6852): **built in 8.1b.** What names no plan of a
+     workspace is acknowledged and writes nothing. A module's own events still need their reader, two points on;
    - one product for each offer with a monthly price for a seat, whose id is set in the environment like
      `STRIPE_PRICE_ID_PRO` and never written in the source; the seats are the quantity;
    - the webhook hands each event to `recordModuleBillingEvent` as provider `STRIPE`, with Stripe's own event id and time;
@@ -7937,7 +7934,9 @@ As built (7.4d, the text of a status report, drafted by a model and filed by a p
 - **The mark is a field of the section** in `contentJson`, so there is no column and no migration: `drafted`, with the
   model, the answer, whether a person changed the text, and which figures it was drafted from. It is under the
   report's hash, a correction begins with it, and a release that does not know it keeps it. The model's name comes
-  from the decision log and never from the browser. An answer this person was not given is refused.
+  from the decision log and never from the browser. Which answer, for which report, over which figures, and whether
+  the person changed the text, come from a seal the server sends with the draft (`lib/pm/status/draft-seal.ts`) and
+  gets back with the save. An answer this person was not given, or was given for another report, is refused.
 - **The page, the PDF and the email to the readers say it**, the email with the sections alone.
 - **Outcomes.** ACCEPTED: filed as it was drafted. EDITED: changed, or filed in part. REJECTED: written over, thrown
   away with the draft, or taken back. A page that is left without a word stays PENDING, for nobody decided.
@@ -8147,6 +8146,113 @@ As built (8.4h, the firms people come from, and an item that waits on one), 2026
   firms), the matrix, the canary and the exports with a firm in them, and `pm-firms.test.tsx`, `pm-work-item-detail.test.tsx`,
   `pm-work-item-board.test.tsx` rendered.
 
+As built (8.1b, what its sale needs first), 2026-12-27:
+
+Nothing is on sale: the three lists of `src/lib/billing/module-plans.ts` are as they were. "How the module goes on sale",
+above, says what is left.
+
+- **The payment webhook asks what a subscription says it is** (issue 6852). It wrote every completed checkout onto the
+  workspace's billing account and read one that named no plan as PRO, so the first subscription for a module would have
+  replaced a customer's plan. Now `planNamedBy` (`src/lib/stripe.ts`) asks the price that is charged, then the
+  subscription's own `metadata.plan` (in this order since issue 6854: the customer portal changes the price alone). One
+  that names neither is acknowledged, writes nothing and leaves one line in the log with its id. Two
+  things are kept from before: a subscription that is already stored goes on being read, whatever it names, and keeps the
+  plan stored for it; and the rules of issues 5082 and 5316.
+- **An owner starts no trial of what the organization already holds without a plan** (`HELD_WITHOUT_PLAN`, 409
+  `MODULE_TRIAL_HELD_WITHOUT_PLAN`; the page offers none). It would have turned use without an end into 30 days. Only a
+  module of `MODULES_HELD_BEFORE_SALE` can be held so, which means that nobody with a grant starts a trial of this one.
+  The operator's own event still can.
+- **An owner takes the files away with the records**, through the Platform's door and not the module's:
+  `GET …/admin/module-exports/PM?file=<id>` hands out one file at a time, in the exit window too. It asks what the
+  records' export asks, and gives only a file that export names. One that is being checked is refused as such, a held one
+  is never given, and each is in the audit trail (`MODULE_FILE_EXPORTED`).
+- **`VM check`, `pm-without-subscription`**, prints counts and nothing else.
+
+**While the module may only be read.** The day after a plan lapsed, every way in was asked with the real readers
+(`tests/integration/pm-read-only.test.ts`, "the walk" below). It also compares every table of the module before and after:
+
+| Way in | What happens | Test |
+| --- | --- | --- |
+| Pages and API: a person, a guest, an API key | Every write is refused by one sentence, "This module is read-only for this workspace." Every read answers as before, except the 34 whose key is one that writes: they close with it (settings of mail, chat, webhooks and imports, what was deleted, the approvers' page of timesheets). One's own week of hours was among them until 2026-12-27; whoever sees time reads theirs now | the walk |
+| A public form, and its link "Confirm my address" | Not there, as for an address nobody made. Nothing is stored; the visitor's page keeps what they typed. The link opens again when the plan is paid, inside its 7 days | the walk |
+| An email to a project's address | **Mended.** It was thrown away. Its receipt is recorded, and it is read the night after the plan is paid. The sender hears nothing until then, and the usual answer afterwards | `pm-intake-email` |
+| A comment by email | **Mended**, the same. It is posted within a quarter of an hour once the plan is paid | `pm-comment-email` |
+| Slack: commands, "Create work item", its form | **Mended.** It answered that Slack is not connected. It says that the module is read-only for now, and the form stays open with what was typed. A link pasted there gets no preview | `pm-chat-acts` |
+| Coming back from Google, Microsoft or Slack to finish connecting a calendar or linking an account | **Mended.** Those addresses are outside the module's path, so its door did not see them. Who began the day before was connected. Now the provider is asked nothing, nothing is stored, and the page says that the module can only be read for now | the walk; it names every route of the module outside its path |
+| Signing out everywhere | **Mended.** The person's Slack links end at once, as they do in a workspace in full use | `pm-chat` |
+| A page or a canvas | **Mended** (2026-12-27). No live document is handed out and no store writes over it. The screens said that the page can no longer be opened. They ask for none now (`moduleReadOnly` in `use-page-collaboration.ts`): a page is shown as it was last stored, a canvas as its text, with the drawing under Versions. One that was open stays in view and closes for writing. An item's "Here now" asks for no token either | the walk; `pm-page-body`, `pm-canvas-body`, `pm-here-now` |
+| Rules, webhooks out, reports that are sent, imports, calendars, bells, digests: every job of the module | None is queued for the workspace. One that was queued pauses, and the sweeps take the work up again | the walk; `module-job-admission` |
+| An agent with a key | **Mended.** It reads. It could report on a work item handed to it, and only reading one could end it. Its reports are refused, and reading picks nothing up and ends nothing | the walk |
+| An agent's run that was under way | **Mended.** Its result was closed unheard. It waits, and is told when the plan is paid | `module-agent-runs`, `pm-delegate-runs` |
+| An agent's suggestion | None can be made. One that waits can be read and rejected, not approved | the walk |
+| A guest's invitation | Opens nothing for now, says so, and is not used up | the walk |
+| A public link to a project | Shows nothing until the plan is paid | the walk |
+| A member who is removed | Leaves the module's lists too, as before | the walk |
+
+- **A receipt is not a letter.** For an email that waits, only the provider's id is kept. The provider keeps the message
+  itself for about 30 days as far as we know, so an email that waited longer cannot be read any more.
+- **What is not taken up again.** What somebody typed into a page in the last seconds before the plan lapsed, until their
+  editor asks for its access anew (at most 45 seconds). A rule's delayed step whose time came meanwhile. A report that
+  should have been sent more than 7 days earlier, which its page says. A file whose upload had just ended and was never
+  checked, when it lasted longer than a day. An email of the module that stood in the outbox is not sent. Slack's word that
+  the app was removed there: the connection reads as connected until something is posted next.
+- **No new job.** The emails that wait are asked for by the nightly one that wakes snoozed requests.
+- **A page says so.** Above every page of the module and of its settings stands one line: it can be read and not changed
+  for now, why, that nothing is lost, and that the organization's owners find it under Modules and plans
+  (`ModuleReadOnlyNotice`; a guest is told neither the module's name nor the plan). Until 2026-12-27 the buttons were gone
+  without a word, and the settings told an Owner that changing them needs the admin role. The lines that name a role are
+  left out then (`WhoMayChange`), and a page that shows nothing without the key says that what is on it is kept. A
+  settings page whose key is off for that reason alone says "Closed for now" (`admin-page-gate.tsx`, for every module):
+  only to somebody whose role, custom role and role in the module open the page once the module is back in full use.
+
+As built (8.1c, how much AI the module used in a month, and a limit nobody has yet), 2026-12-27:
+
+- **What was there.** A run records its tokens (`WorkflowRun.costTokens`), and the module's request for it says which
+  project it was for (`ModuleAgentRun.groupId`). A question through the shared door records its tokens in the decision
+  log, under a name that begins with the module's (`module-answer:pm-…`). Three budgets stand on such rows already: the
+  workspace's for all its agents, an agent's and a project's. So the count is one read of those rows
+  (`src/lib/agentic/module-ai-use.ts`), and nothing new is written. It reads numbers, times and ids; the texts are in
+  other columns.
+- **What counts.** A run that the module asked for, live ones with what they used so far, wholly in the UTC month it
+  started in, as the budgets count it. A question to a model, also one whose answer could not be used, since it was paid
+  for. The provider says what an answer came to at its end. One that was cut off before that (its time was over, the
+  connection broke, it was too long) counts what had come of it, thinking included, at two characters a token
+  (`ai/structured-call`), which errs upwards. A run's call that is cut off brings no part of its reply, so nothing can be
+  said of it. Drafted reports and suggestions for requests are the two questions there are.
+- **What does not.** The assistant: its turns are the workspace's, and which of them read this module nobody records. A
+  run started on the agents' own pages or by a schedule, also one that then reads the module's work. An agent that works
+  from outside spends its owner's tokens. Search by meaning and the hint of similar requests run on our own server and
+  ask no provider. The page says the first three to its reader.
+- **The months shown** are those whose rows are all still there. What a run was for is kept 90 days, so that is this
+  month, the one before and mostly one more. A sum kept for longer would be a second meter beside the rows.
+- **By project** for runs alone. A question's row names no project, and the log is only ever added to, so a column for it
+  would be a change to the Platform's record of every AI decision. What agents used on a private project that the reader
+  does not see, on a deleted one and past the first twenty stands in one line with no name.
+- **The limit is one constant**, `AI_TOKENS_A_SEAT` in `src/lib/billing/module-ai-allowance.ts`: tokens for a seat and a
+  month, `null` for every module. The amount is that times the organization's seats, over all its workspaces, since seats
+  are the organization's. There is none on a server its operator runs, none without a subscription that names a number of
+  seats, and none for an organization that holds the module from before it was sold. While there is none, asking costs no
+  query (`tests/unit/billing/module-ai-allowance.test.ts`, `tests/integration/module-ai-use.test.ts`).
+- **Whoever may hand work over is told first** (2026-12-27): once the amount is used up, the list of agents, the
+  hand-over, the note under a comment and the box that answers an agent say on which day an agent can start
+  again. Without an amount nothing is read.
+- **The day it says a number**, two doors ask: the start of a run for an item (`MODULE_ALLOWANCE` among a request's
+  refusals) and a question to a model (409, reason `AI_MONTH_USED_UP`). Both say the day it goes on. A run at work is never
+  cut and what is asked at the same moment is not held back by a lock, so a month may end a little above its amount. An
+  automation's hand-over fails with its reason and the rule goes on. Nothing else asks.
+- **From 80 percent** the Owners and Admins of the module are told, once a month each, in the workspace that uses it: a
+  bell of the type `GENERAL` with its own words, since a type of its own would need a release before it
+  (decision 842).
+- **The assistant is not touched by it.** It has a daily number of questions, the Platform's own.
+- **The previous release beside this one** cannot meet the new refusal: it is written only once there is an amount.
+  Migration `20270307120000_pm_module_allowance_refusal` admits the value in the CHECK of `DelegateSession`. The first
+  release with an amount therefore comes after one in which every container runs this.
+- **Left out.** An amount for a trial or for seats without a number, a price for more, a sum by person (it would measure
+  people), and one kept for years.
+- **Tests.** `module-ai-use.test.ts` (the count on real rows, two workspaces, the edge of a month, several workspaces of
+  one organization), `pm-ai-use.test.ts` (who reads what, the news once a month, the limit by a stand-in amount),
+  `agent-run-budgets.test.ts` and `module-answers.test.ts` (the two doors), `pm-ai-use.test.tsx` rendered.
+
 As built (6.3b, the delegate where people work):
 
 - **On the item's page.** "Delegate" stands beside the assignee: whoever may hand work over picks
@@ -8243,6 +8349,16 @@ As built (6.3c2, agents that run here, on the pages):
   sentence why one did not start or how it ended. The page reads the session again every ten
   seconds while the run works and every minute while it waits, since the engine tells the module
   nothing of a pause or an approval. Lists and boards go on showing the session's status alone.
+- **Stopped by the content guard** (2026-12-27). Such a run waits, in the engine, as one that waits for
+  an approval does, and the page said so. It is told apart by what it waits on (`HELD_BY_GUARD`, no
+  column of its own) and says that the check stopped it and what a person can do. A run the guard
+  refused outright ends as `WITHHELD`, and rings as one that failed does. What to do is said to
+  whoever may do it: only a person who can stop the agent and hand the item over reads that, and a
+  message to it says that nobody reads it for now. **A bell says it too**: whoever handed the item
+  over and its assignee, once a run, by the job that looks every fifteen minutes. It is of the kind
+  an agent's question is (`PM_DELEGATE_QUESTION`, no new value), so one switch turns both off, and
+  it says never what the check found. The job knows the news by the run's last change being later
+  than the session's last sign, which it writes in the same transaction.
 - **Not here yet**: no mention, rule or schedule asks an agent (6.3d).
 
 Plan (6.3d, an agent asked by a mention or by a rule), written 2026-12-25:
@@ -8948,7 +9064,7 @@ As built (6.5e, the first measurement with the real model, 27 December 2026; `PM
   handed over 11 of 35 passages that answer a question; with 0.77 it is 33, all among its first 20. The number is loose: about 30
   unrelated records pass it too, for every question. So the order says more than the number, and a model that asks gets passages
   that do not answer. How well it tells them apart is what the judged run measures.
-- **`search_knowledge` had the same weakness** above 2,000 passages. Since 28 December it reads up to 50,000 exactly (#6883).
+- **`search_knowledge` keeps its index and has the same weakness** above 2,000 passages: #6883.
 - **What is left** is step 4 of the list above, the judged run (at most USD 10.00), which waits for the owner's word.
 
 As built (6.6a, the hardening gate H6 held by tests; 6.6b the module's own evaluation records stand after 8.4e, 6.6c one task with a real model is not built, 6.6d the traces follow below):
@@ -8959,11 +9075,9 @@ As built (6.6a, the hardening gate H6 held by tests; 6.6b the module's own evalu
   assistant and by an item's agent on the Tool Runner. One the content guard knows ends the turn or the run before
   the next request. One it misses makes suggestions that wait, and moves no row of any table of the module. An item, a
   project and a type of another workspace are answered to the letter as ones that nobody has.
-- **Neither the log nor what a turn adds to the audit trail and the bells repeats what the model read**, with two
-  exceptions that are known and written in the suite. A bell names an item by its key and title, as every bell of the
-  module does. The Platform's own line of a slow query shows the first 200 characters of its values
-  (`src/lib/prisma.ts`, `slow query`), so a title somebody saves while the database is slow stands in the operator's
-  log. That is the Platform's to decide; it is not changed here.
+- **Neither the log nor what a turn adds to the audit trail and the bells repeats what the model read**, with one
+  exception that is known and written in the suite: a bell names an item by its key and title, as every bell of the
+  module does. The Platform's line of a slow query showed the start of its values until #6842; it shows none now.
 - **The stop switch, pulled from inside the model's answer** (`tests/integration/pm-delegate-stopped-mid-run.test.ts`),
   once each for the agent, the workspace and the platform: no further request, no further step, and the item says that the
   agent was stopped.
@@ -9019,7 +9133,8 @@ As built (6.6d, the traces: a run's calls without its words):
 - **Whether a trace leaves at all** is the deployment's `OTEL_ENABLED`, off by default, as before.
 - **What still holds text:** the span AROUND a run. The worker's job span writes down the message and stack of an error that is
   thrown through it (`src/lib/observability/job-trace.ts`), as for every job. That is the Platform's to decide; it is not
-  changed here.
+  changed here. (It has been since: a trace keeps an error's class, code and frames and no message, see
+  [observability.md](../observability.md#what-a-span-says-of-an-error).)
 - **Held by** `tests/integration/pm-delegate-trace.test.ts` (a word in the item, a comment, the instructions, the hand-over, a
   tool's arguments and the answer, looked for in every span of the run), `tests/unit/agentic/gen-ai-spans.test.ts`, the four
   engines' own suites, and `tests/guards/flue-telemetry-carries-no-content.test.ts`, which pins the list by name and that no

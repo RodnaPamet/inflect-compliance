@@ -77,8 +77,8 @@ The module never sees a provider, a model's key, a prompt or an answer that fail
 5. **Get a record.** It costs money and is started by a person, never by a job or by CI:
    Actions, "Skill evaluation records", with `skill` set to the question's name. The
    passing record is committed as `evaluation-record.json` in a pull request. Until then,
-   and again after any change to the text, the set or the Platform's rules, the question is
-   closed.
+   and again after any change to the text, the set, the Platform's rules or the deployment's
+   model, the question is closed.
 6. **Name what it sends** in [sub-processors.md](sub-processors.md), entry (i): which
    records and fields, and whether they can name people, in the same pull request. The
    processor is one the product already has; whether customers are told of the new kind of
@@ -88,7 +88,9 @@ The module never sees a provider, a model's key, a prompt or an answer that fail
    list, a page view, a job or a public request. The route needs room for two minutes. Where
    the person could never ask, show no button. In the PM module `questionOffer`
    (`usecases/pm/question-offer.ts`) says whether a page shows it, and
-   `components/pm/questions/refusal.ts` has the sentence for each refusal.
+   `components/pm/questions/refusal.ts` has the sentence for each refusal. That module asks
+   with `askOfModel` (`usecases/pm/ask-of-model.ts`): the door, and then a look at how much
+   of the month's amount is used.
 8. **File it.** Show the claims as a draft the person can change, never over words of their
    own, and say that a model wrote it (`answer.model`). When they decide, call
    `recordModuleAnswerOutcome(ctx, answer.answerId, 'ACCEPTED' | 'EDITED' | 'REJECTED')`.
@@ -106,15 +108,16 @@ Before the call nothing is counted or paid for, and down to the limits no fact i
 | `AI_QUESTIONS_OFF` | `AI_MODULE_QUESTIONS` is not `1` in this deployment |
 | `AI_PERSON_ONLY` | A key, a job or an agent asks |
 | `AI_FACTS_NOT_YOURS` | One of the question's keys is missing |
-| `AI_QUESTION_NOT_EVALUATED` | No passing record for this exact text |
+| `AI_QUESTION_NOT_EVALUATED` | No passing record for this exact text, of the model this deployment names (`AGENT_FLUE_MODEL`) |
 | The assistant's own (`AI_TURNED_OFF_FOR_WORKSPACE`, `AI_ROLE_REQUIRED`, …) | This person has no assistant here: a question goes to the same people, by the same switch |
 | `AI_STOPPED` | A stop is in force, for the workspace or the product |
 | `LOCAL_ONLY_RESIDENCY` | The workspace keeps AI inside the deployment |
 | `MODEL_NOT_CONFIGURED` | The deployment has no key for a model |
+| `AI_MONTH_USED_UP` | What the module's plan includes for the month is used up (`src/lib/billing/module-ai-allowance.ts`). There is no such limit today, for anybody |
 | `AI_DAILY_LIMIT_REACHED`, `AI_TOO_MANY_REQUESTS` | The workspace's day (`ANSWERS_A_DAY`) or the person's minute is used up |
 | `AI_NO_FACTS`, `AI_TOO_MANY_FACTS` | Nothing to rest on, or more than one draft takes in |
 | `AI_FACT_READS_AS_ORDER` | A text reads like an instruction. `details.facts` lists your `ref`s of the ones the patterns found |
-| `AI_FACT_HOLDS_SECRET` | A text looks like a key or a password |
+| `AI_FACT_HOLDS_SECRET` | A text looks like a key or a password. `details.facts` lists your `ref`s of the ones that do |
 
 After the call, which is counted and has a row in the decision log whatever comes of it:
 

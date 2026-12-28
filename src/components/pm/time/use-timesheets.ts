@@ -21,6 +21,7 @@ import { useCallback, useMemo, useState } from 'react';
 import { useSWRConfig } from 'swr';
 
 import { useToast, useToastWithUndo } from '@/components/ui/hooks';
+import { takeBackRemoval } from '@/components/ui/hooks/use-toast-with-undo';
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
 import { apiGet } from '@/lib/api-client';
 import { pmSend } from '@/lib/pm/data/api-client';
@@ -134,23 +135,22 @@ export function useTimesheetWrites() {
             reopen: (sheet: Week, explanation: string) => send('POST', TIMESHEET_PATHS.act(sheet.id, 'reopen'), { explanation }, sheet.version),
             saveSettings: (input: { approvalRequired?: boolean; approvalRecipientListId?: string | null; currency?: string }, version: number) =>
                 send('PUT', TIMESHEET_PATHS.settings, input, version > 0 ? version : undefined),
-            setRate: (scope: RateScope, input: { effectiveFrom: string; hourlyRateMinor: number | null }) => send('PUT', TIMESHEET_PATHS.ratesOf(scope), input),
+            setRate(scope: RateScope, input: { effectiveFrom: string; hourlyRateMinor: number | null }) {
+                // One rate a scope and day: this write is of the row that waits to be removed.
+                takeBackRemoval(`${TIMESHEET_PATHS.ratesOf(scope)}/${input.effectiveFrom}`);
+                return send('PUT', TIMESHEET_PATHS.ratesOf(scope), input);
+            },
             /** Remove a rate not yet in force, held behind the undo toast. */
-            removeRate: (rate: Pick<BillableRateData, 'id'>) => {
-                void mutate(
-                    (key) => typeof key === 'string' && key.endsWith(TIMESHEET_PATHS.rates),
-                    (book: BillableRatesData | undefined) => (book ? { ...book, rates: book.rates.filter((r) => r.id !== rate.id) } : book),
-                    { revalidate: false },
-                );
+            removeRate: (scope: RateScope, rate: Pick<BillableRateData, 'id' | 'effectiveFrom'>) => {
+                const book = apiUrl(TIMESHEET_PATHS.rates);
                 triggerUndo({
                     message: t('rates.removed'),
+                    subject: `${TIMESHEET_PATHS.ratesOf(scope)}/${rate.effectiveFrom}`,
                     undoMessage: t('writes.undo'),
+                    removedFrom: [{ key: book, without: (b: BillableRatesData) => ({ ...b, rates: b.rates.filter((r) => r.id !== rate.id) }) }],
                     action: () => pmSend('DELETE', apiUrl(TIMESHEET_PATHS.rate(rate.id))),
-                    undoAction: () => {
-                        void revalidate();
-                    },
                     onCommit: () => {
-                        void revalidate();
+                        void mutate((key) => key !== book && (isTimeKey(key) || isTimesheetKey(key)));
                     },
                     onError: (err) => {
                         void revalidate();

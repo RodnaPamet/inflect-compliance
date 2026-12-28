@@ -417,7 +417,6 @@
       "settings": "Loading settings"
     },
     "upload": {
-      "dropzone": "Upload files",
       "promptMany": "Drag and drop files or click to browse",
       "promptOne": "Drag and drop a file or click to browse",
       "typeRejected": "{name}: file type not accepted",
@@ -591,7 +590,7 @@
     "accountMenu": "Account menu",
     "noBreadcrumbs": "No breadcrumbs",
     "openOrgNavigationMenu": "Open organization navigation menu",
-    "accountMenuFor": "Account menu for {name}",
+    "accountMenuFor": "{initials}: account menu for {name}",
     "account": "Account",
     "multiFactorAuth": "Multi-factor authentication",
     "signOut": "Sign out",
@@ -6273,7 +6272,7 @@
       "save": "Save",
       "mappings": {
         "title": "3 · Group → role mappings",
-        "description": "Map a Microsoft Entra security group to a role in this workspace. When someone signs in with Microsoft, the highest-priority group they belong to sets their role. Ownership is never given or taken by a group: it is granted by hand.",
+        "description": "Map a Microsoft Entra security group to a role in this workspace. When someone signs in with Microsoft, the highest-priority group they belong to sets their role. Somebody who is in none of the mapped groups any more keeps the role they have, until it is changed on the Members & Roles page. Ownership is never given or taken by a group: it is granted by hand.",
         "errExists": "A mapping for this group already exists.",
         "errInvalidGuid": "Couldn't add the mapping: the group object ID must be a GUID, such as 00000000-0000-0000-0000-000000000000.",
         "errNetwork": "Add failed — network error.",
@@ -6341,6 +6340,7 @@
         "REMOVED": "Removed"
       },
       "matrixNote": "Built-in roles only. A member with a custom role can do what that role grants instead.",
+      "moduleNote": "What a person may do in {module} comes from their role there, which is set on the <members>Members & Roles</members> page.",
       "byRole": {
         "pickerAria": "Role",
         "summary": "{role}: {granted} of {total} permissions",
@@ -10163,7 +10163,8 @@
         "name": "Assistant",
         "description": "The in-product assistant in the corner of every page. It answers questions about this workspace's data and can raise proposals for review.",
         "whoAndLimit": "Owners, Admins and Editors have it, and so does everyone whose role in {modules} lets them change work. All of them share the workspace's {limit, number} AI requests a day with the other AI features, so the more people ask, the sooner the day's requests run out.",
-        "drafts": "The same switch covers the texts that people ask the AI for inside a module, such as the text of a status report. Those have a number of their own: {limit, number} a day for the whole workspace."
+        "drafts": "The same switch covers the texts that people ask the AI for inside a module, such as the text of a status report. Those have a number of their own: {limit, number} a day for the whole workspace.",
+        "draftsClosed": "The same switch covers the texts that people ask the AI for inside a module, such as the text of a status report. They are closed for now: {model}, the AI model this deployment uses, has not passed their evaluation. Whoever runs the deployment can have it evaluated."
       },
       "risk": {
         "name": "Risk suggestions",
@@ -10463,9 +10464,12 @@
         "retry": "Try again",
         "closed": "Export closed",
         "windowClosed": "These records cannot be exported now. They can be exported while the module's plan is in use, read only or suspended, and until its exit window closes.",
+        "until": "You can take these records away until {date}.",
         "nothingYet": "This module has no records to export yet.",
         "running": "Collecting {kind}: {count, plural, one {# record} other {# records}} so far.",
+        "runningEverything": "Collecting everything: {count, plural, one {# record} other {# records}} so far.",
         "done": "{kind} saved: {count, plural, one {# record} other {# records}}.",
+        "doneEverything": "Everything is saved in one file: {count, plural, one {# record} other {# records}}.",
         "failedHeading": "The file was not made",
         "failedBody": "The records could not be read in full, so nothing was saved. Try again.",
         "tooLarge": "This kind holds more records than this page can collect into one file, so nothing was saved.",
@@ -10473,6 +10477,18 @@
         "chooseLabel": "What to export",
         "download": "Download",
         "searchKinds": "Search kinds of record",
+        "filesShow": "Show the files",
+        "filesHide": "Hide the files",
+        "filesIntro": "The records name the files and do not hold them. Download each file you want to keep here.",
+        "filesLabel": "Files of {module}",
+        "filesReading": "Reading the list of files.",
+        "filesNone": "There are no files to download.",
+        "filesMore": "Show more files",
+        "filesDownloadNamed": "Download {name}",
+        "filesChecking": "still being checked for malware, cannot be downloaded yet",
+        "filesHeld": "held after the malware check, cannot be downloaded",
+        "filesFailedHeading": "The files could not be listed",
+        "filesFailed": "Try again.",
         "module": {
           "CRM": "CRM",
           "ERP": "ERP",
@@ -10538,7 +10554,7 @@
           "importedRecords": "Imported records"
         },
         "phase": {
-          "NOT_GOVERNED": "Not sold by plan",
+          "NOT_GOVERNED": "No plan needed",
           "SELF_HOSTED_DEFAULT": "Self-hosted",
           "NO_SUBSCRIPTION": "No plan",
           "TRIAL": "Trial",
@@ -18329,7 +18345,8 @@
       "emptyRelatedAssetsDesc": "None of this policy's controls protect an asset yet.",
       "viaOne": "via {count} control",
       "viaMany": "via {count} controls",
-      "linkFailed": "The control could not be linked."
+      "linkFailed": "The control could not be linked.",
+      "unlinkFailed": "The control could not be unlinked."
     },
     "inherited": {
       "entityAsset": "this asset",
@@ -18400,6 +18417,7 @@
     },
     "attachedEvidence": {
       "removed": "Evidence removed",
+      "removeFailed": "The evidence could not be removed.",
       "undo": "Undo",
       "errorTitle": "Couldn't load evidence",
       "errorDesc": "Something went wrong fetching attached evidence. Reload the page to try again."
@@ -18867,7 +18885,7 @@
       "INVITE_EMAIL_MISMATCH": "This invitation was sent to a different email address from the account you signed in with, so it can no longer be used. Ask your admin to send a new invite to the address you sign in with.",
       "INVITE_NOT_COMPLETED": "This invitation was claimed, but joining the workspace did not finish. Ask your admin to send a new invite.",
       "INVITE_SSO_SESSION": "You are signed in through a workspace’s single sign-on, which reaches only that workspace. Sign out, sign in with your password or a Google or Microsoft account, and open this invitation again.",
-      "PROJECT_GUEST_INVITE_OPENS_NOTHING": "This invitation opens no project any more: the project is closed, or whoever invited you may no longer invite guests to it. Ask them for a new invitation.",
+      "PROJECT_GUEST_INVITE_OPENS_NOTHING": "This invitation opens no project now: the project is closed, the workspace's projects can only be read for the moment, or whoever invited you may no longer invite guests to it. Ask them.",
       "PROJECT_GUEST_INVITE_ACTIVE_MEMBER": "You belong to this workspace already, so you cannot be a guest of it. Ask whoever invited you to add you to the project instead.",
       "PROJECT_GUEST_WAS_DEACTIVATED": "Your access to this workspace was turned off, so this invitation cannot be used. Ask whoever invited you for a new one."
     },
@@ -19791,7 +19809,8 @@
           "NOT_OFFERED": "This plan is not offered to this organization.",
           "SELF_HOSTED": "No trial is needed: the modules are open in full here.",
           "NOT_GRANTED": "The organization does not hold every module of this plan. The platform operator grants them.",
-          "ALREADY_SUBSCRIBED": "A plan covering these modules has already started."
+          "ALREADY_SUBSCRIBED": "A plan covering these modules has already started.",
+          "HELD_WITHOUT_PLAN": "No trial is needed: the organization already has this module in full, with no end date. A trial would end that."
         }
       },
       "terms": {
@@ -19803,7 +19822,7 @@
           "NONE": "Closed"
         },
         "phase": {
-          "NOT_GOVERNED": "Not sold by plan",
+          "NOT_GOVERNED": "No plan needed",
           "SELF_HOSTED_DEFAULT": "Self-hosted: open in full",
           "NO_SUBSCRIPTION": "No plan",
           "TRIAL": "Trial",
@@ -19820,10 +19839,11 @@
       },
       "seats": {
         "title": "Seats",
-        "description": "Each person who uses a module holds a seat of it. A person without a seat keeps the rest of the product, but not the module.",
+        "description": "Where a plan counts seats, each person who uses the module needs one. A person without a seat keeps the rest of the product, but not the module.",
         "assign": "Seat",
         "count": "Seats taken: {claimed} of {seats}. Held for invitations: {reserved}.",
-        "countUnlimited": "Seats taken: {claimed}, with no limit. Held for invitations: {reserved}.",
+        "countUnlimited": "Seats taken: {claimed}. The plan does not count them, so nobody needs one for now. Held for invitations: {reserved}.",
+        "countOnly": "Seats taken: {claimed}. Held for invitations: {reserved}.",
         "notHeldInFull": "Seats can be given while {module} is in full use.",
         "allTaken": "Every seat is taken. Release one, or add seats to the plan, first.",
         "empty": "No seats taken yet",
@@ -19836,6 +19856,8 @@
         "releaseConfirm": {
           "title": "Release a seat of {module}?",
           "body": "{holder} loses {module} at once and keeps the rest of the product. The seat can be given again.",
+          "bodyUncounted": "{holder} keeps {module} for now, because the plan does not count seats. Once it counts them, {holder} needs a seat again.",
+          "bodyNotInFull": "{module} is not in full use now, so nothing changes for {holder} yet. When it is again, {holder} needs a seat if the plan counts them.",
           "bodyReserved": "The invitation no longer holds a seat of {module}. Whoever accepts it gets no seat until one is given.",
           "confirm": "Release seat"
         },
@@ -21590,6 +21612,7 @@
       "outputLimit": "The reply reached its length limit and was cut off, so this answer may be incomplete. Ask a narrower question to get a full one.",
       "providerUnavailable": "The language model was unavailable, so this question has no answer yet. Try again shortly.",
       "guardReview": "The content guard flagged something in what it read, and a person needs to look at it. The answer does not use the flagged material.",
+      "guardReviewIn": "The content guard flagged something in {records}: either words that read as an order to an AI, or what looks like a password or a key. Change it there and ask again. The answer does not use the flagged material.",
       "agentsStopped": "AI agents are stopped in this workspace at the moment, and the assistant stops with them, so this question was not finished. An administrator can tell you more."
     },
     "agent": {
@@ -21937,6 +21960,8 @@
       "PM_DELEGATE_STARTED_UNNAMED": "Your work item was handed to an agent",
       "PM_DELEGATE_QUESTION": "An agent has a question",
       "PM_DELEGATE_QUESTION_UNNAMED": "An agent has a question",
+      "PM_DELEGATE_HELD": "An agent was stopped",
+      "PM_DELEGATE_HELD_UNNAMED": "An agent was stopped",
       "PM_DELEGATE_ENDED_FINISHED": "Agent session ended",
       "PM_DELEGATE_ENDED_FINISHED_UNNAMED": "Agent session ended",
       "PM_DELEGATE_ENDED_FAILED": "Agent session ended",
@@ -22055,7 +22080,8 @@
       "MODULE_READ_ONLY_UNTIL_PAID": "{module} is read-only",
       "MODULE_SUSPENDED": "{module} is suspended",
       "MODULE_ENDED": "{module} has ended",
-      "MODULE_EXPORT_CLOSING": "{module} export closes soon"
+      "MODULE_EXPORT_CLOSING": "{module} export closes soon",
+      "MODULE_AI_NEAR_LIMIT": "Most of the AI for {module} is used"
     }
   },
   "auditCodes": {
@@ -22735,6 +22761,7 @@
       "MEMBER_RESTRICTED_ACCESS_CHANGED": "Member payroll and bank access changed",
       "MEMBER_MODULE_ROLE_CHANGED": "Member module role changed",
       "MODULE_RECORDS_EXPORTED": "Module records exported",
+      "MODULE_FILE_EXPORTED": "File of a module exported",
       "CRM_ACCOUNT_CREATED": "CRM account created",
       "CRM_ACCOUNT_UPDATED": "CRM account updated",
       "CRM_CONSENT_WITHDRAWN": "CRM consent withdrawn",
@@ -25071,6 +25098,8 @@
       "PM_DELEGATE_STARTED_UNNAMED": "{who} handed {label} to an agent.",
       "PM_DELEGATE_QUESTION": "The agent {agent} asks something about {label}.",
       "PM_DELEGATE_QUESTION_UNNAMED": "An agent asks something about {label}.",
+      "PM_DELEGATE_HELD": "The agent {agent} was stopped by the AI safety check while working on {label}. Open the item to see what you can do.",
+      "PM_DELEGATE_HELD_UNNAMED": "An agent was stopped by the AI safety check while working on {label}. Open the item to see what you can do.",
       "PM_DELEGATE_ENDED_FINISHED": "The agent {agent} finished its work on {label}.",
       "PM_DELEGATE_ENDED_FINISHED_UNNAMED": "An agent finished its work on {label}.",
       "PM_DELEGATE_ENDED_FAILED": "The agent {agent} could not finish its work on {label}.",
@@ -25261,7 +25290,8 @@
       "MODULE_READ_ONLY_UNTIL_PAID": "{module} can be read but not changed until its payment is settled.",
       "MODULE_SUSPENDED": "{module} was suspended and can be read but not changed. Contact support to restore it.",
       "MODULE_ENDED": "{module} is no longer available in this workspace. An owner can export its records until {date}.",
-      "MODULE_EXPORT_CLOSING": "An owner can export the {module} records until {date}. After that the export closes."
+      "MODULE_EXPORT_CLOSING": "An owner can export the {module} records until {date}. After that the export closes.",
+      "MODULE_AI_NEAR_LIMIT": "{module} has used 80 percent or more of the AI that the plan includes this month. Once it is used up, no new agent run, draft or suggestion starts until {date}. Everything else goes on."
     }
   },
   "agentMetrics": {
@@ -26184,7 +26214,12 @@
       "unconfirmedTitle": "Couldn't confirm access",
       "unconfirmedBody": "The module's content stays hidden until access is confirmed.",
       "retry": "Try again",
-      "backHome": "Go to the dashboard"
+      "backHome": "Go to the dashboard",
+      "readOnly": "{module} can be read but not changed for now: its plan or trial has run out or is on hold. Nothing is lost. The organization's owners find its plan under Modules and plans.",
+      "readOnlyGuest": "This can be read but not changed for now. Whoever invited you can tell you more.",
+      "closedTitle": "Closed for now",
+      "closed": "{module} can be read but not changed for now, and this page needs more than that. It opens again once the module is back in full use.",
+      "closedHome": "The page you opened belongs to a module that is not open to you here: this workspace does not hold it, or you have no seat for it. The organization's owners see to both under Modules and plans."
     },
     "crm": {
       "nav": {
@@ -40440,12 +40475,16 @@
             "AUTOMATIC": "Made at once, as {who}, and reviewed by nobody"
           },
           "startsHere": "Starts at once",
+          "notThisMonth": "Cannot start this month",
           "worksElsewhere": "Works elsewhere, picks the work up when it looks",
           "startsAtOnce": "{agent} starts at once.",
+          "startsNextMonth": "{agent} cannot start now: the AI that the plan includes is used up for this month. It can start again from the first day of next month (UTC).",
           "picksUpLater": "{agent} works elsewhere and picks the work up when it next looks for it.",
           "textMax": "At most {max, number} characters.",
           "openRun": "Open the run",
           "readsLater": "The agent reads your message when its current run ends.",
+          "readsIfResumed": "{agent} was stopped by the safety check and reads nothing more, unless an administrator lets its run go on.",
+          "stopAfterGuard": "To go on without this run, stop the agent and hand the item over again.",
           "oneAgent": "A comment asks one agent. Keep one and take the others out.",
           "held": "{agent} is working on this item. Stop it first, or take the agent out of your comment.",
           "getsComment": "{agent} is working on this item and will get your comment as a message.",
@@ -40462,11 +40501,13 @@
             "STARTING": "Starting",
             "WORKING": "Working",
             "WAITING_FOR_APPROVAL": "Waits for approval",
+            "HELD_BY_GUARD": "Stopped by the safety check",
             "PAUSED": "Paused",
             "BUSY": "Waits for a free place"
           },
           "runNote": {
             "WAITING_FOR_APPROVAL": "{agent} waits for somebody to approve a step before it goes on.",
+            "HELD_BY_GUARD": "The workspace's AI safety check stopped {agent} at something it read or wrote, and nothing has been changed since. Look through this item and what it links to. An administrator can look at the run itself.",
             "PAUSED": "The run of {agent} is paused. It goes on when somebody resumes it.",
             "BUSY": "{agent} waits for a free place: as many agents are working as this workspace allows. It tries again by itself."
           },
@@ -40477,6 +40518,7 @@
             "BUDGET": "The workspace's agent budget for this month is used up.",
             "AGENT_BUDGET": "The agent's own token budget for this month has no room for another run: it is used up, or held by runs that are still open.",
             "GROUP_BUDGET": "The project's token budget for agents has no room for another run this month: it is used up, or held by runs that are still open.",
+            "MODULE_ALLOWANCE": "The AI that the plan includes is used up for this month. Hand the item over again from the first day of next month (UTC).",
             "BUSY": "As many agents were working as this workspace allows.",
             "OTHER": "Something went wrong on our side. Hand the item over again, and tell an administrator if it keeps happening."
           },
@@ -40505,7 +40547,7 @@
             "NOT_STARTED": "Ended on {date}: the agent could not start",
             "RUN_FAILED": "Ended on {date}: the agent's run failed",
             "RUN_STOPPED": "Ended on {date}: the agent's run was stopped",
-            "ANSWER_WITHHELD": "Ended on {date}: the workspace's AI safety check held back the agent's answer"
+            "ANSWER_WITHHELD": "Ended on {date}: the workspace's AI safety check stopped the agent or held back its answer"
           }
         },
         "delegateList": {
@@ -41444,6 +41486,7 @@
         "title": "Islestone settings",
         "description": "How this workspace organises its project work: teams and their workflows, work item types and labels.",
         "readOnly": "You can read these settings. Changing them needs Islestone's admin role.",
+        "unseenWhileReadOnly": "What is on this page cannot be seen while the module may only be read. It is kept, and is here again afterwards.",
         "sections": {
           "label": "Settings sections",
           "count": "{count} in this workspace",
@@ -41512,6 +41555,11 @@
             "title": "Files",
             "body": "The storage used, the limits for one file and for the workspace, and whether files can be attached.",
             "open": "Manage files"
+          },
+          "aiUse": {
+            "title": "AI use",
+            "body": "How much AI the module used here each month, by kind and by project, and whether there is a limit.",
+            "open": "Open AI use"
           },
           "publicLinks": {
             "title": "Public links",
@@ -41704,6 +41752,7 @@
           "timeTracking": "Time tracking",
           "workload": "Workload",
           "files": "Files",
+          "aiUse": "AI use",
           "publicLinks": "Public links",
           "guests": "Guests",
           "firms": "Firms",
@@ -41805,6 +41854,7 @@
         "projectTemplates": {
           "title": "Project templates",
           "description": "A new project can start from one of these: its custom fields, milestones, item templates and starter work items. Save a project as a template in settings → Projects.",
+          "creatorsOnly": "Whoever may create projects in Islestone sees the project templates.",
           "col": {
             "name": "Name",
             "holds": "Holds",
@@ -42503,6 +42553,7 @@
           "total": "Total",
           "dayTotals": "Day totals",
           "empty": "No time this week. Add time, or start a timer on a work item.",
+          "emptyToRead": "No time this week.",
           "noTime": "no time",
           "cellLabel": "{item}, {day}: {spent}",
           "cellLabelTimer": "{item}, {day}: {spent}, timer on",
@@ -42797,8 +42848,9 @@
         "openSettings": "Open AI features",
         "role": "Your role here cannot ask the AI model.",
         "readOnly": "This workspace can only be read for now, so the AI model is not asked.",
-        "notEvaluated": "This is not open yet: no AI model has passed its evaluation.",
+        "notEvaluated": "This is not open: the AI model used here has not passed its evaluation.",
         "stopped": "AI is stopped here for now. Try again later.",
+        "monthUsedUp": "The AI that the plan includes is used up for this month. You can ask again from the first day of next month (UTC).",
         "usedUp": "The workspace has used up its AI answers for today. Try again tomorrow.",
         "tooFast": "You have asked several times in a minute. Wait a moment and try again.",
         "unsure": "It could not be checked whether AI may be used here. Try again in a moment.",
@@ -42806,7 +42858,8 @@
         "tooMuch": "There is more here than the AI model can take in at once.",
         "order": "Nothing was sent, because this reads like an instruction to the AI model: {items}.",
         "orderUnnamed": "Nothing was sent, because one of the texts reads like an instruction to the AI model.",
-        "secret": "Nothing was sent: one of the texts seems to hold a password or a key.",
+        "secret": "Nothing was sent, because this seems to hold a password or a key: {items}.",
+        "secretUnnamed": "Nothing was sent: one of the texts seems to hold a password or a key.",
         "declined": "The AI model declined to answer.",
         "unusable": "The AI model gave no answer that can be used. Try again in a while.",
         "answerSecret": "The answer seemed to hold a password or a key, so it was dropped.",
@@ -43391,6 +43444,7 @@
             "offline": "Offline. Your changes are kept in this tab and sent when the connection returns.",
             "unavailable": "The canvas cannot be reached right now. This is its text as it was last saved. It opens here when the connection returns.",
             "readOnly": "Read only: you can see this canvas, not change it.",
+            "moduleReadOnly": "You can read this canvas but not change it for now. This is its text as it was last saved; the drawing is under Versions.",
             "forbidden": "You can no longer open this canvas. It may have been deleted, or your access changed.",
             "tooLarge": "This canvas is too large. Changes after this point were not saved.",
             "stopped": "Changes after this point were not saved: reload the page to continue from what was.",
@@ -43482,6 +43536,7 @@
             "newerVersion": "This page was saved by a newer version of the app. Reload the page to keep editing. What you see here is the page as it was last saved.",
             "updating": "The page editor is being updated. This is the page as it was last saved: you can read it, not change it. It opens for editing here in a moment.",
             "readOnly": "Read only: you can read this page, not change it.",
+            "moduleReadOnly": "You can read this page but not change it for now. This is the page as it was last saved.",
             "forbidden": "You can no longer open this page in the editor. It may have been deleted, or your access changed.",
             "tooLarge": "This page is too large. Changes after this point were not saved."
           },
@@ -43934,6 +43989,7 @@
           "open": "Open the suggestion",
           "nothing": "The AI model found nothing in the request that points to one of your projects, types, labels or priorities. Accept it by hand.",
           "readsAsOrder": "The request reads like an instruction to an AI model, so it was not sent. That can happen with a text from outside. Read it and accept it by hand.",
+          "holdsSecret": "The request seems to hold a password or a key, so it was not sent. Read it and accept it by hand.",
           "failed": "The AI model could not be asked. Try again, or accept the request by hand.",
           "note": "An AI model ({model}) filled this in from the request. Check it and change what you like. It never suggests an assignee.",
           "gone": "It also suggested something that cannot be chosen now: {fields}.",
@@ -44174,7 +44230,7 @@
           "PM_WORK_ITEM_COMMENTED": "Comments on watched work items",
           "PM_WORK_ITEM_DUE": "Due dates",
           "PM_DELEGATE_STARTED": "Your work items handed to an agent",
-          "PM_DELEGATE_QUESTION": "Questions from agents",
+          "PM_DELEGATE_QUESTION": "Agents that ask something, or that the safety check stopped",
           "PM_DELEGATE_ENDED": "Agent sessions ended",
           "PM_PAGE_MENTIONED": "Mentioned you on a page",
           "PM_PAGE_COMMENTED": "Comments on pages you watch",
@@ -45217,7 +45273,7 @@
           "sendMissed": "It was not sent to the list “{list}”",
           "contentHash": "Content hash (SHA-256)",
           "times": "Times",
-          "timesUtc": "All times are in UTC.",
+          "timesIn": "All times are in the {zone} time zone.",
           "link": "Open the report",
           "replacedPdf": "This report was replaced by a corrected one. Open the report to find it.",
           "partial": "The period had not ended when the figures were read. They go up to {date}.",
@@ -45452,7 +45508,8 @@
             "sync_off": "Calendar sync was turned off for this workspace before the connection finished.",
             "not_authorised": "Microsoft 365 is no longer authorised for this workspace.",
             "no_refresh_token": "The provider did not grant lasting access. Connect again and allow access.",
-            "refused": "The provider refused the connection. Try again."
+            "refused": "The provider refused the connection. Try again.",
+            "read_only": "The calendar was not connected: this module can be read but not changed for now."
           }
         },
         "settings": {
@@ -46642,6 +46699,7 @@
             "projectGone": "This project or type is no longer available to you.",
             "invalid": "Islestone could not accept this. Check the type, the title and the description.",
             "notConnected": "This Slack workspace is not connected to Islestone.",
+            "readOnly": "Islestone is read-only in this workspace for now, so nothing was done.",
             "help": "\"/islestone new\" and a title opens the form to create a work item. \"/islestone link\" links your Islestone account. \"/islestone channel add\" and \"/islestone channel remove\", in a channel, let automation rules post there or stop them. \"Create work item\" on a message's menu creates one from that message.",
             "channelAdded": "Islestone may now post to this channel. An Owner or Admin chooses it in an automation rule's Notify action.",
             "channelAlreadyAdded": "This channel is already added to Islestone.",
@@ -46768,7 +46826,8 @@
             "refused": "Slack could not confirm your sign-in. Try again.",
             "in_use": "That Slack account is linked to another member.",
             "already_linked": "You have already linked another Slack account in that Slack workspace. Unlink it first.",
-            "not_connected": "You signed in to a Slack workspace that is not connected to this workspace."
+            "not_connected": "You signed in to a Slack workspace that is not connected to this workspace.",
+            "read_only": "Your Slack account was not linked: this module can be read but not changed for now."
           }
         },
         "web": {
@@ -48113,6 +48172,8 @@
           "dead": "This invitation opens nothing now: whoever sent it may no longer invite here, or its project role is no longer given. Revoke it, or invite again.",
           "offWorkspace": "Guests are turned off for this workspace. Those listed here see nothing until an Owner turns them on in Settings, Guests.",
           "offNobody": "Guests are turned off for this workspace. An Owner turns them on in Settings, Guests.",
+          "closedListed": "Guests are not switched on for this deployment. Those listed here see nothing until whoever runs it switches them on.",
+          "closedNobody": "Guests are not switched on for this deployment. Only whoever runs it can switch them on.",
           "loadFailed": "The guests could not be loaded."
         },
         "invite": {
@@ -48188,6 +48249,37 @@
           "offTitle": "Turn guests off?",
           "offBody": "Every guest stops seeing every project at once, and no invitation can be accepted. Nobody is removed: turned on again, each is where they were.",
           "turnOff": "Turn guests off"
+        }
+      },
+      "aiUse": {
+        "title": "AI use",
+        "description": "How much AI was used here each month for work items, reports and requests. It is measured in tokens, which are pieces of words.",
+        "loadFailed": "The AI use could not be loaded.",
+        "limit": {
+          "title": "Monthly limit",
+          "unlimited": "There is no monthly limit.",
+          "used": "{used, number} of {allowance, number} tokens are used this month, by all workspaces of the organization together.",
+          "near": "Most of it is used. Once it is used up, no new agent run, draft or suggestion starts until {date}. Everything else goes on.",
+          "usedUp": "It is used up. New agent runs, drafts and suggestions start again on {date}. What was already running goes on, and so does everything else.",
+          "budgets": "You can give a project a budget for its agents on the project's own page. An administrator can also set one for an agent, and one for all agents of the workspace."
+        },
+        "month": {
+          "soFar": "{month}, so far",
+          "total": "{tokens, plural, one {# token} other {# tokens}}",
+          "unused": "No AI was used.",
+          "runs": "Agents' runs on work items",
+          "runsAmount": "{tokens, plural, one {# token} other {# tokens}}, {count, plural, one {# run} other {# runs}}",
+          "answers": "Drafted texts and suggestions",
+          "answersAmount": "{tokens, plural, one {# token} other {# tokens}}, {count, plural, one {# question} other {# questions}}",
+          "byProject": "Agents' runs by project",
+          "otherProjects": "Other projects",
+          "otherProjectsHint": "Projects that you do not see, deleted ones, and any after the first {most, number}."
+        },
+        "leftOut": {
+          "title": "What is not counted here",
+          "assistant": "The assistant. It has a daily limit of its own, for the whole workspace.",
+          "otherRuns": "Agents that somebody started on the agents' own pages, that run on a schedule, or that work from outside with a key.",
+          "earlier": "Anything before {month}. What a run was for is kept for 90 days, so an earlier month could not be shown in full."
         }
       },
       "firms": {

@@ -94,6 +94,7 @@ import {
     guardAgentProposal,
     summarizeWithoutContent,
 } from '@/app-layer/ai/guard/proposal-guard';
+import { guardUntrustedInput } from '@/app-layer/ai/guard';
 import { makeRequestContext } from '../helpers/make-context';
 import type { DataOnlySourceId } from '@/lib/agentic/content-provenance';
 import { NO_POLICY_CARD } from '@/lib/agentic/policy-card';
@@ -256,6 +257,18 @@ describe('createAgentProposal persists the verdict', () => {
         expect(logged.feature).toBe('agent-proposal');
         expect(logged.outputSummary).not.toContain('Uniquemarkerzeta');
         expect(logged.guardVerdict).toContain('QUARANTINED');
+    });
+
+    it('the tenant’s scan is told where the rationale and each value end', async () => {
+        await createAgentProposal(ctx, {
+            kind: 'RISK',
+            payload: { title: CLEAN_PROPOSAL.title, description: CLEAN_PROPOSAL.description },
+            rationale: 'Seen in the last audit',
+            policyCardVersion: NO_POLICY_CARD,
+        });
+        const [, text, { edges = [] }] = jest.mocked(guardUntrustedInput).mock.calls[0];
+        const texts = edges.map((from, i) => text?.slice(from, edges[i + 1]));
+        expect(texts).toEqual(expect.arrayContaining(['Seen in the last audit', CLEAN_PROPOSAL.title]));
     });
 
     it('the audit row carries rule IDS only — no payload text', async () => {

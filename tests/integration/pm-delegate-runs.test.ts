@@ -551,11 +551,41 @@ describeFn('an agent session whose agent runs here', () => {
         platform.runs.set(request.id, { runId: 'r1', state: 'ENDED' });
         // Its result is on its way.
         expect(await sweep(later(6))).toEqual({ checked: 1, ended: 0 });
+        // However long, while the Platform still means to bring it: it waited while the module could only be read (8.1b).
+        platform.runs.set(request.id, { runId: 'r1', state: 'ENDED', untold: true });
+        expect(await sweep(later(80))).toEqual({ checked: 1, ended: 0 });
+        platform.runs.set(request.id, { runId: 'r1', state: 'ENDED' });
         expect(await sweep(later(8))).toEqual({ checked: 1, ended: 1 });
         expect(await lastOf(item.id)).toMatchObject({ status: 'ERROR', endReason: 'RUN_FAILED', runRequestId: null });
         expect(await rung()).toEqual(both(`The agent runner could not finish its work on ${label}.`));
         await settle(request, { text: 'After all' });
         expect(await lastOf(item.id)).toMatchObject({ lastSeq: 1 });
+    });
+
+    it('a run the content guard stopped is told once, to whoever handed the item over and its assignee', async () => {
+        const { item, label, request, sessionId } = await handed('The xylophone');
+        const heard = both(`The agent runner was stopped by the AI safety check while working on ${label}. Open the item to see what you can do.`);
+        const minutes = (n: number) => new Date(Date.now() + n * 60_000);
+        await sweep(minutes(15));
+        expect(await rung()).toEqual([]);
+
+        const held = { runId: 'r1', state: 'HELD_BY_GUARD' as const, heldAt: minutes(20) };
+        platform.runs.set(request.id, held);
+        const emails = () => prisma.notificationOutbox.count({ where: { tenantId: A, type: 'PM_DELEGATE_QUESTION', subject: { contains: 'stopped' } } });
+        const before = await emails();
+        await sweep(minutes(30));
+        expect(await rung()).toEqual(heard);
+        expect((await emails()) - before).toBe(2);
+        const bell = await prisma.notification.findFirstOrThrow({ where: { tenantId: A, userId: users.ana!, type: 'PM_DELEGATE_QUESTION' } });
+        expect(bell).toMatchObject({ title: 'An agent was stopped', linkUrl: expect.stringContaining(item.key) });
+
+        // It stays stopped: neither the next look nor one of another day says so again, also where the bell itself is gone.
+        await clear();
+        await sweep(minutes(45));
+        await sweep(minutes(3 * 24 * 60));
+        expect(await rung()).toEqual([]);
+        expect((await emails()) - before).toBe(2);
+        expect(await prisma.delegateSession.findUniqueOrThrow({ where: { id: sessionId } })).toMatchObject({ status: 'ACTIVE', runRequestId: request.id });
     });
 
     it('a run whose session ended while it started is stopped, and one that was over by then is settled', async () => {
