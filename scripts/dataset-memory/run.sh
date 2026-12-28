@@ -3,14 +3,15 @@
 # the BUILT worker, held to a container's memory and one CPU, imports a generated
 # file while other jobs run beside it.
 #
-#   run.sh <name> <mix|wait> <csv|xlsx> <rows>
+#   run.sh <name> <mix|wait> <csv|xlsx> <rows>      then: node sum.mjs $GATE_DIR/<name>
 #
+# `wait` runs the import alone. Not from 23:45 to 05:30 UTC: imports pause then.
 # Needs root (it makes a cgroup v1 group and removes it), `node scripts/build-worker.mjs`,
 # a Postgres and a Redis of its own: DATABASE_URL, DATABASE_URL_TEST, DIRECT_DATABASE_URL, REDIS_URL.
 #   GATE_DIR       where results and stored files go (about 5 GB while it runs)
 #   GATE_LIMIT_MB  1024, production's mem_limit
 #   GATE_NODE      the node to run; with GATE_ROOT, a path inside that directory
-#   GATE_ROOT      an unpacked image (node:24.23-alpine) to run it in, for musl
+#   GATE_ROOT      production's base image unpacked (node:24.23-alpine), to run it with musl
 #   GATE_MOUNT     another directory it needs there, as when node_modules is of links
 set -euo pipefail
 NAME=$1 MODE=$2 KIND=$3 ROWS=$4

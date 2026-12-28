@@ -8,10 +8,16 @@ import http from 'node:http';
 const PARSE_MS = 4_000;
 const TEXTS = 3_000;
 const text = (i) => `Абзац ${i}. ${'Складовата наличност се проверява в края на периода и се сравнява с отчета. '.repeat(6)}`;
-const parsed = JSON.stringify({
-    status: 'success',
-    document: { json_content: { texts: Array.from({ length: TEXTS }, (_, i) => ({ label: i % 20 ? 'text' : 'section_header', text: i % 20 ? text(i) : `Раздел ${i / 20}`, level: 1, prov: [{ page_no: 1 + Math.floor(i / 10) }] })), tables: [], pages: {} } },
-});
+/** An item as docling-serve writes one: the text twice, and where it stands on the page. */
+const item = (i) => {
+    const said = i % 20 ? text(i) : `Раздел ${i / 20}`;
+    return {
+        self_ref: `#/texts/${i}`, parent: { $ref: '#/body' }, children: [], content_layer: 'body', label: i % 20 ? 'text' : 'section_header', level: 1,
+        prov: [{ page_no: 1 + Math.floor(i / 10), bbox: { l: 72.024, t: 700.1 - i, r: 523.4160156, b: 680.2 - i, coord_origin: 'BOTTOMLEFT' }, charspan: [0, said.length] }],
+        orig: said, text: said,
+    };
+};
+const parsed = JSON.stringify({ status: 'success', document: { json_content: { texts: Array.from({ length: TEXTS }, (_, i) => item(i)), tables: [], pages: {} } } });
 
 http.createServer((req, res) => {
     let bytes = 0;

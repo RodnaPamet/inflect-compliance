@@ -40,7 +40,8 @@ and goes on afterwards. Neither do the quiet hours or waiting for a turn.
 1. Run `VM check`, `containers`. A worker that started many times in a short
    while is being killed.
 2. Look for exit code 137 (killed for memory) or 134 (the heap was full), as in
-   [the table of symptoms](../sizing.md).
+   [the table of symptoms](../sizing.md). A `memory.peak` near 1,024 MiB is no
+   sign of it: that figure counts cached files, which a large import leaves.
 3. For memory: the limits of a file are in `src/lib/audit-datasets/limits.ts`
    (`DATASET_MAX_ROWS`), and stand on a measurement of the worker at 1,024 MB. To
    take the large limit back, set both numbers to 100,000 there and deploy.

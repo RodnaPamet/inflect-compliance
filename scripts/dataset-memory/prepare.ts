@@ -68,7 +68,7 @@ async function xlsx(file: string) {
         styles: '<cellXfs count="2"><xf numFmtId="0"/><xf numFmtId="14" applyNumberFormat="1"/></cellXfs>',
     });
     const out = createWriteStream(file);
-    out.end(buildZip(parts.map((part) => ({ name: part.name, body: (part as { text: string }).text }))));
+    out.end(buildZip(parts.map((part) => ({ name: String(part.name), body: part.text! }))));
     await once(out, 'finish');
 }
 

@@ -45,29 +45,75 @@ The sentence is stock and names no file, client or number.
 
 ## The memory gate
 
-The built worker on Node 24.23.0 in a cgroup of 1,024 MB and one CPU, with the heap
-at 576 MB, importing 3,000,000 sales lines of 11 columns (358 MB). Beside it, again
-and again until it ended: two uploads of 400 MB to finish, a 19 MB document read
-(the reader takes 20 MB at most), and an archive of 41 files and 96 MB.
+`scripts/dataset-memory/run.sh` repeats it. The built worker runs on the Node of
+production's own image (`node:24.23-alpine`, 24.23.0, so with its memory allocator,
+musl), in a cgroup of 1,024 MB and one CPU, with the heap at 576 MB and five jobs at
+once. It imports 3,000,000 sales lines of 11 columns (358 MB) through the queue. Four
+kinds of work stay beside it, each begun again as soon as it ends: two uploads of
+400 MB to finish, in two workspaces because one of a workspace is finished at a time;
+a 20 MB document to index for search, the largest the index reads; and a ZIP of
+37 files and 99 MB. The worker's own scheduled jobs run too.
 
-| Run | Import | Peak, not reclaimable | Peak, `docker stats` | Killed |
-| --- | --- | --- | --- | --- |
-| As production starts it | 6 min 50 s | 764 MB | 964 MB | no |
-| The same, replaced once and killed once on the way | 10 min 29 s | 774 MB | 945 MB | only by us |
-| With `--max-semi-space-size=8` | 6 min 43 s | 755 MB | 992 MB | no |
+| Run | Start to loaded | Peak of the process | Not reclaimable | `docker stats` | Killed |
+| --- | --- | --- | --- | --- | --- |
+| The mix | 8 min 16 s | 882 MB | 828 MB | 967 MB | no |
+| The mix again | 8 min 12 s | 890 MB | 823 MB | 968 MB | no |
+| **The mix, allowed only 940 MB** | 8 min 34 s | 887 MB | 821 MB | 924 MB | **no** |
+| The mix, allowed only 900 MB | 7 min 57 s | 868 MB | 850 MB | 899 MB | no |
+| The mix, files in a bucket | 11 min 44 s | 904 MB | 834 MB | 835 MB | no |
+| The import alone | 6 min 43 s | 625 MB | 571 MB | 571 MB | no |
+| 200,000 lines from Excel, alone | 30 s | 618 MB | 560 MB | 566 MB | no |
 
-**The gate was 940 MB, and it passed: 774.** The second column is what the kernel
-cannot take back (the process's own memory and the kernel's). `docker stats` also
-counts files that were read twice and stay cached. That part is given back when
-memory is short, and it was: nothing was killed, and the limit was never the reason
-for a failed allocation. A smaller young generation gained nothing, so the worker's
-options stay as they are.
+Adding the lines up afterwards took 19 to 23 seconds more, and 4 for the workbook. In
+the last of these runs that was put off until 05:30 UTC, because midnight was near.
+Its table held 3,000,000 different lines, and their amounts came to what the generator
+wrote.
 
-In the second run the worker was told to stop at 1,000,000 rows and was gone within
-a second; the import went on after its 30 seconds with nothing counted. At 2,000,000
-it was killed outright: the lease lapsed after two minutes, 2,005,000 rows were
-compared again, and it finished. All 3,000,000 rows were there once, and their hash
-was that of the check.
+**The gate was no kill and at most 940 MB, and it passed.** The peak of the process is
+the counter the 940 was set by (the prototype's 909 was that one). `docker stats` goes
+over 940, because it also counts files that were read twice and stay cached; the kernel
+gives those back when memory is short. The runs that were allowed only 940 and 900 MB
+settle it without choosing a counter: the same work fitted. For the same reason
+`memory.peak` in `VM check` and `VM capacity` will read about 1,024 MiB after a large
+import; judge the worker by its anonymous memory and its kills.
+
+What is large at the peak is not the import: alone it held 21 MB of buffers, and the mix
+142 to 203. Most of those are the document, which is in memory as bytes, as text and as
+the request made of it. The heap reached 400 of its 576.
+
+| | The mix | Import alone |
+| --- | --- | --- |
+| Longest the event loop stood still, once started | 0.9 to 1.3 s | 209 ms |
+| The same, 99 of 100 | 97 to 115 ms | 28 ms |
+| How long an empty job waited: median, 95 of 100, longest | 12 to 64 ms, 5 to 15 s, 29 s | 3 ms, 19 ms, 3.6 s |
+| Disk: lines and summaries, for good | about 1.2 GB | about 1 GB |
+
+The half-second stops come with each document, not with the import, and the long waits
+are the five places all being taken: an import takes one of them for its whole time.
+The design wants at most 50 ms and 500 ms of the event loop (6H). The import keeps to
+that, the mix does not.
+
+**Stand-ins.** The document parser and the embedding service answered from a small
+program, a document of 1,500 passages each time: 1.5 MB of answer, and 3.5 MB, with
+the places on the page that docling adds, in the bucket run and the 900 MB one. This
+machine's pgvector is 0.6 and was declared 0.8, which storing does not notice; for the
+first 16 documents of the first run it was not, so those ended before their vectors.
+The bucket was the tests' S3 server, over plain HTTP. Postgres was on the same machine,
+without PgBouncer or production's limits. From the second run on the files were on a
+volume of their own, because the first try of that run was refused: the disk had 15.1 GB
+free where the import wants 15.2. No client's file was used.
+
+The 20 MB and not the 25 of the design is the index's own limit; a larger document is
+refused before it is read. The one reader that takes 25 MB runs in the web app.
+
+An earlier round on the ordinary Node 24.23.0 (glibc) showed two more things, and lower
+figures, because its uploads never ran two at once: 774 MB not reclaimable at most.
+`--max-semi-space-size=8` gained nothing, so the worker's options stay as they are. And
+a worker that was told to stop at 1,000,000 rows was gone within a second; the import
+went on after its 30 seconds with nothing counted. At 2,000,000 it was killed outright:
+the lease lapsed after two minutes, 2,005,000 rows were compared again, and it finished
+after 10 min 29 s. All 3,000,000 rows were there once, and their hash was that of the
+check.
 
 A file of 3,000,001 rows was refused after 90 seconds, naming the limit, with
 nothing stored.
@@ -101,4 +147,5 @@ nothing stored.
 | `…/usecases/audit-datasets.ts` | `cancelAuditDataset`, and what a page needs of a waiting one |
 | `…/datasets/[datasetId]/RunningPanel.tsx`, `StopImport.tsx` | The two steps, the wait, and stopping it |
 | `prisma/migrations/20270314100000_audit_dataset_cancel` | A cancelled row keeps its lease until the run lets go |
+| `scripts/dataset-memory/` | The memory gate, to run again before a limit is raised |
 | `docs/runbooks/client-data-imports.md` | `NO_DISK_ROOM` and `STOPPED_REPEATEDLY` |
