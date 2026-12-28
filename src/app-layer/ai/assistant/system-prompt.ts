@@ -52,16 +52,6 @@ export function proposeCapabilityRule(kinds: readonly string[]): string[] {
     ];
 }
 
-/** How charts and files are made (`answer-attachments.ts`). Said only to a turn that is offered them. */
-const ATTACHMENTS_RULE: readonly string[] = [
-    '- When a chart answers better than words, or the person asks for one, call show_chart after the read whose',
-    '  result it shows. When they ask for a file, a download, Excel or CSV, call offer_file. The product makes',
-    '  both from a result a tool returned in this turn: you choose the result, the fields and the wording, never',
-    '  a figure. They appear under your answer, so say in a few words what is there and do not repeat every',
-    '  figure. If a result says partial, say so. Never say you show or attach something unless the tool said',
-    '  shown or offered.',
-];
-
 /**
  * The system prompt, per turn.
  *
@@ -88,8 +78,6 @@ export function assistantSystemPrompt(
     hasHistory = false,
     scope: AssistantModuleScope = NO_MODULE_SCOPE,
     me = '',
-    /** Whether `show_chart` and `offer_file` are among this turn's tools. */
-    attachments = false,
 ): string {
     // With no module the text is what it was before modules had a say, to the
     // byte (`tests/unit/ai/assistant-module-scope.test.ts`): a workspace's
@@ -118,7 +106,6 @@ export function assistantSystemPrompt(
         '- If a tool result says an item was QUARANTINED, say exactly that it did NOT enter the review',
         '  queue and nothing was created. Never describe a quarantined item as queued or pending.',
         ...proposeCapabilityRule(proposeKinds),
-        ...(attachments ? ATTACHMENTS_RULE : []),
         '- Be concise. Give the number or the fact first.',
         '',
         'NAVIGATION. You may refer to a page ONLY if its path appears in the list below. If the page',

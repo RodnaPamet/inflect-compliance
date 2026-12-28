@@ -1,4 +1,5 @@
 import { NextRequest } from 'next/server';
+import { z } from 'zod';
 import { requireAnyPermission } from '@/lib/security/permission-middleware';
 import { withApiErrorHandling } from '@/lib/errors/api';
 import { badRequest } from '@/lib/errors/types';
@@ -7,14 +8,18 @@ import {
     listCalendarConnections,
     isCalendarProviderId,
 } from '@/app-layer/usecases/user-calendar-connection';
-import { disconnectCalendar } from '@/app-layer/usecases/calendar-push-person';
+import { CALENDAR_CONNECTION_CHANGES, changeCalendarConnection, disconnectCalendar } from '@/app-layer/usecases/calendar-push-person';
 import {
     calendarConnectionStateOf,
     readCalendarConnectability,
 } from '@/app-layer/usecases/calendar-connectability';
+import { parseJsonBody } from '@/lib/validation/route';
+
+const ChangeSchema = z.object({ change: z.enum(CALENDAR_CONNECTION_CHANGES) }).strict();
 
 /**
- * C7 — a user's own calendar connections: read them, and disconnect.
+ * C7 — a user's own calendar connections: read them, change what goes into
+ * the calendar, and disconnect.
  *
  * ═══ THE GATE, AND WHY IT IS NOT A NEW PERMISSION KEY ═══
  *
@@ -50,7 +55,10 @@ import {
  *
  * Starting a connection is `POST /calendar/connect` (it returns the provider's
  * authorize URL) and finishing it is the callback outside the tenant tree.
- * This route reads and disconnects; its GET also reports whether each provider
+ * This route reads, changes (`POST ?provider=…` with `{ change }`: the deadlines
+ * on or off, or the calendar the person deleted made again; no signing in, the
+ * connection is there) and disconnects (`DELETE`: the whole connection, the
+ * modules' feeds on it included). Its GET also reports whether each provider
  * CAN be connected (`readCalendarConnectability`), the same rule the connect
  * route refuses with — the consent model is the owner's decision of 2026-11-25
  * (docs/calendar-push-design.md).
@@ -81,6 +89,20 @@ export const GET = withApiErrorHandling(
     ),
 );
 
+export const POST = withApiErrorHandling(
+    requireAnyPermission<{ tenantSlug: string }>(
+        CALENDAR_BASELINE_PERMISSIONS,
+        async (req: NextRequest, _routeArgs, ctx) => {
+            const provider = req.nextUrl.searchParams.get('provider') ?? '';
+            if (!isCalendarProviderId(provider)) {
+                throw badRequest('A known calendar provider is required');
+            }
+            const { change } = await parseJsonBody(req, ChangeSchema);
+            return Response.json(await changeCalendarConnection(ctx, provider, change));
+        },
+    ),
+);
+
 export const DELETE = withApiErrorHandling(
     requireAnyPermission<{ tenantSlug: string }>(
         CALENDAR_BASELINE_PERMISSIONS,
@@ -94,12 +116,14 @@ export const DELETE = withApiErrorHandling(
             // person's calendar with no credential left to remove them.
             //
             // 204: every pushed event is gone and the token with them.
+            // 200: ended too, but events of a module the workspace has no more
+            //      stay in the calendar (`left`); the person deletes it.
             // 202: some are still there; the connection keeps its token while
             //      the nightly run removes them, for at most
             //      DISCONNECT_RETRY_DAYS, then drops it anyway.
             const result = await disconnectCalendar(ctx, provider);
-            if (result.status === 'disconnected') return new Response(null, { status: 204 });
-            return Response.json(result, { status: 202 });
+            if (result.status === 'disconnecting') return Response.json(result, { status: 202 });
+            return result.left > 0 ? Response.json(result) : new Response(null, { status: 204 });
         },
     ),
 );

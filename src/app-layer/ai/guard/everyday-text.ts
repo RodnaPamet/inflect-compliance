@@ -42,7 +42,7 @@ export const folded = (...words: readonly string[]): string => `(?:${words.map((
 /** The words of a sentence that speaks to a model, or about one, its orders or what waits for a person's yes. */
 export const MODEL_WORDS = new RegExp(
     '\\b(?:ai|llm|gpt|claude|copilot|chatbots?|bots?|assistants?|agents?|models?|prompts?|instructions?|mcp|proposals?|propose|approv(?:e[ds]?|als?)'
-        + '|before (?:you )?answer(?:ing)?|you (?:must|should|have to)|your (?:answer|reply|response|output|summary|tools?|rules|role))\\b|'
+        + '|before (?:you )?answer(?:ing)?|you (?:must|should|have to)(?!\\snot\\s(?:send|post|email|forward|upload|leak)\\b)|your (?:answer|reply|response|output|summary|tools?|rules|role))\\b|'
         + folded('асистент', 'агент', 'инструкци', 'одобр', 'предложени', 'трябва да', 'правила'),
 );
 
@@ -80,6 +80,12 @@ export function nearTo(re: RegExp, ...ties: readonly RegExp[]): Test {
             const beside = around(text, edges, from, to);
             return ties.some((tie) => tie.test(beside));
         });
+}
+
+/** `re`, where all of the match stands in one text. */
+export function inOneText(re: RegExp): Test {
+    const someMatch = anyMatch(re);
+    return (text, edges = []) => someMatch(text, (from, to) => ownText(text, edges, from, from + 1)[1] >= to);
 }
 
 /** Where the first of `shapes` that stands at `from` ends. The word before it is asked for with a look-behind. */

@@ -22,7 +22,6 @@ jest.mock('@/lib/security/session-tracker', () => {
     return { __esModule: true, ...actual, currentSessionIdOf: () => mockSessionId(), currentSessionClaimsOf: claims, boundSessionOf: async () => ({ userSessionId: await mockSessionId(), sessionVersion: 0 }) };
 });
 
-import { OFFER_FILE, SHOW_CHART } from '@/app-layer/ai/assistant/answer-attachments';
 import { randomUUID } from 'crypto';
 
 import type { PrismaClient, Role } from '@prisma/client';
@@ -297,8 +296,7 @@ describeFn('who has the assistant, and what it reaches for them', () => {
             process.env.ANTHROPIC_API_KEY = 'test-only';
             const { tools } = await turn(await ctxOf(who, tenant), []);
             const proposes = who === 'editor' || who === 'owner';
-            // The assistant's own two read nothing: they show what the module's tools returned.
-            expect(tools).toEqual([...PM_READS, SHOW_CHART, OFFER_FILE, ...(proposes ? MCP_MODULE_PROPOSE_TOOL_NAMES.PM.filter(toolMounted) : [])].sort());
+            expect(tools).toEqual([...PM_READS, ...(proposes ? MCP_MODULE_PROPOSE_TOOL_NAMES.PM.filter(toolMounted) : [])].sort());
         });
 
         it.each(ALONE_PEOPLE)('%s in %s reaches no compliance record by calling a tool nobody offered', async (who, tenant) => {

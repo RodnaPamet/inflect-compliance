@@ -2,7 +2,7 @@
 
 /**
  * The Connect control's panel (#5937 step 4): what gets copied to a person's
- * calendar, and each provider's state with the one action it allows.
+ * calendar, and each provider's state with the actions it allows.
  *
  * Loaded on demand by `CalendarConnectAction` (`next/dynamic`), so none of it
  * — the modal, the confirm, the fetch — is in the calendar's First Load JS.
@@ -21,9 +21,16 @@
  *
  * `docs/destructive-actions.md` puts an action whose effect is outside
  * Inflect out of the undo-toast pattern: a disconnect deletes events from the
- * person's Google or Outlook calendar and, for Google, revokes the grant at
- * Google. An Undo could not put either back, so the action sits behind a
- * `ConfirmDialog` that says what it deletes.
+ * person's Google or Outlook calendar, and the calendar Inflect made there. An
+ * Undo could not put either back, so the action sits behind a `ConfirmDialog`
+ * that says what it deletes.
+ *
+ * ═══ ONE CONNECTION, MORE THAN DEADLINES IN IT ═══
+ *
+ * The same connection carries a module's items (owner decision 825), so the
+ * row says when it does. "Remove my deadlines" then takes out only what this
+ * page is about, and disconnecting takes out everything. Without a module's
+ * items the two would be the same act, and only Disconnect is offered.
  */
 import * as React from 'react';
 import { useTranslations } from 'next-intl';
@@ -45,6 +52,7 @@ import {
     STATE_LABEL_KEY,
     isConnectRefusal,
     type CalendarConnectRefusal,
+    type CalendarConnectionChange,
     type CalendarConnectionView,
     type CalendarConnectionsResponse,
     type CalendarProviderId,
@@ -85,6 +93,7 @@ export function CalendarConnectPanel({ open, setOpen }: CalendarConnectPanelProp
     const [starting, setStarting] = React.useState<CalendarProviderId | null>(null);
     const [startError, setStartError] = React.useState<{ provider: CalendarProviderId; refusal: CalendarConnectRefusal | null } | null>(null);
     const [confirmFor, setConfirmFor] = React.useState<CalendarProviderId | null>(null);
+    const [changing, setChanging] = React.useState<CalendarProviderId | null>(null);
 
     const name = React.useCallback((p: CalendarProviderId) => t(PROVIDER_NAME_KEY[p]), [t]);
 
@@ -123,6 +132,10 @@ export function CalendarConnectPanel({ open, setOpen }: CalendarConnectPanelProp
         }
         if (res.status === 204) {
             toast.success(t('disconnected', { provider: name(provider) }));
+        } else if (res.status === 200) {
+            // Ended, but a module the workspace has no more could not take its events out.
+            const body = (await res.json().catch(() => ({}))) as { left?: unknown };
+            toast.info(t('disconnectedLeft', { provider: name(provider), left: typeof body.left === 'number' ? body.left : 0 }));
         } else if (res.status === 202) {
             const body = (await res.json().catch(() => ({}))) as { remaining?: unknown };
             const remaining = typeof body.remaining === 'number' ? body.remaining : 0;
@@ -135,9 +148,33 @@ export function CalendarConnectPanel({ open, setOpen }: CalendarConnectPanelProp
         await query.mutate();
     };
 
+    const change = async (provider: CalendarProviderId, what: CalendarConnectionChange) => {
+        setChanging(provider);
+        try {
+            const res = await fetch(apiUrl(`${CONNECTIONS_PATH}?provider=${provider}`), {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ change: what }),
+            });
+            if (!res.ok) throw new Error('change failed');
+            const body = (await res.json().catch(() => ({}))) as { remaining?: unknown };
+            const remaining = typeof body.remaining === 'number' ? body.remaining : 0;
+            if (what === 'deadlines_on') toast.success(t('deadlinesAdded', { provider: name(provider) }));
+            else if (what === 'recreate') toast.success(t('recreated'));
+            else if (remaining > 0) toast.info(t('deadlinesRemoving', { provider: name(provider), remaining }));
+            else toast.success(t('deadlinesRemoved', { provider: name(provider) }));
+        } catch {
+            toast.error(t('changeError'));
+        }
+        // After a refusal too: what the panel shows is then out of date.
+        await query.mutate();
+        setChanging(null);
+    };
+
     const data = query.data;
     const providers: CalendarProviderView[] = Array.isArray(data?.providers) ? data.providers : [];
     const connections: CalendarConnectionView[] = Array.isArray(data?.connections) ? data.connections : [];
+    const confirming = connections.find((c) => c.provider === confirmFor);
 
     return (
         <>
@@ -148,6 +185,7 @@ export function CalendarConnectPanel({ open, setOpen }: CalendarConnectPanelProp
                         <p>{t('intro')}</p>
                         <ul className="list-disc space-y-tight pl-5 text-content-muted">
                             <li>{t('pointOwn')}</li>
+                            <li>{t('pointCalendar')}</li>
                             <li>{t('pointPrivate')}</li>
                             <li>{t('pointLanguage')}</li>
                             <li>{t('pointDisconnect')}</li>
@@ -179,9 +217,11 @@ export function CalendarConnectPanel({ open, setOpen }: CalendarConnectPanelProp
                                         connection={connections.find((c) => c.provider === provider) ?? null}
                                         starting={starting === provider}
                                         anyStarting={starting !== null}
+                                        changing={changing === provider}
                                         startError={startError?.provider === provider ? startError : null}
                                         onConnect={() => void connect(provider)}
                                         onDisconnect={() => setConfirmFor(provider)}
+                                        onChange={(what) => void change(provider, what)}
                                     />
                                 );
                             })}
@@ -198,7 +238,13 @@ export function CalendarConnectPanel({ open, setOpen }: CalendarConnectPanelProp
                 }}
                 tone="danger"
                 title={confirmFor ? t('confirmTitle', { provider: name(confirmFor) }) : ''}
-                description={confirmFor ? t('confirmDescription', { provider: name(confirmFor) }) : undefined}
+                description={
+                    confirmFor
+                        ? t(confirming && carriesModuleItems(confirming) ? 'confirmDescriptionAll' : 'confirmDescription', {
+                              provider: name(confirmFor),
+                          })
+                        : undefined
+                }
                 confirmLabel={t('confirmLabel')}
                 onConfirm={async () => {
                     if (confirmFor) await disconnect(confirmFor);
@@ -208,6 +254,10 @@ export function CalendarConnectPanel({ open, setOpen }: CalendarConnectPanelProp
     );
 }
 
+function carriesModuleItems(connection: CalendarConnectionView): boolean {
+    return connection.moduleFeeds.length > 0;
+}
+
 interface ProviderRowProps {
     t: Translate;
     providerName: string;
@@ -215,9 +265,11 @@ interface ProviderRowProps {
     connection: CalendarConnectionView | null;
     starting: boolean;
     anyStarting: boolean;
+    changing: boolean;
     startError: { refusal: CalendarConnectRefusal | null } | null;
     onConnect: () => void;
     onDisconnect: () => void;
+    onChange: (what: CalendarConnectionChange) => void;
 }
 
 function ProviderRow({
@@ -227,14 +279,17 @@ function ProviderRow({
     connection,
     starting,
     anyStarting,
+    changing,
     startError,
     onConnect,
     onDisconnect,
+    onChange,
 }: ProviderRowProps) {
     const state = connection?.state ?? null;
-    const live = state === 'CONNECTED' || state === 'DISCONNECTING';
-    const badgeVariant =
-        state === 'CONNECTED' ? 'success' : state === 'DISCONNECTING' || state === 'STOPPED' ? 'warning' : 'neutral';
+    // A connection the person can act on without signing in again.
+    const held = state === 'CONNECTED' || state === 'CALENDAR_REMOVED';
+    const live = held || state === 'DISCONNECTING';
+    const badgeVariant = state === 'CONNECTED' ? 'success' : state === null || state === 'DISCONNECTED' ? 'neutral' : 'warning';
     const consentNote =
         view.provider === 'outlook-calendar' ? t('consentOutlook') : t('consentGoogle');
     const leftBehind =
@@ -260,11 +315,16 @@ function ProviderRow({
             {connection && live && (
                 <div className="space-y-tight text-content-muted">
                     <p>{t('connectedSince', { date: formatDate(connection.connectedAt) })}</p>
-                    <p>
-                        {connection.lastPushedAt
-                            ? t('lastPushed', { date: formatDate(connection.lastPushedAt) })
-                            : t('notPushedYet')}
-                    </p>
+                    {connection.deadlinesEnabled ? (
+                        <p>
+                            {connection.lastPushedAt
+                                ? t('lastPushed', { date: formatDate(connection.lastPushedAt) })
+                                : t('notPushedYet')}
+                        </p>
+                    ) : (
+                        held && <p>{t('deadlinesNotIn')}</p>
+                    )}
+                    {held && connection.deadlinesEnabled && carriesModuleItems(connection) && <p>{t('workItemsToo')}</p>}
                 </div>
             )}
 
@@ -272,6 +332,10 @@ function ProviderRow({
                 <p className="text-content-warning">
                     {t('disconnectingDetail', { count: connection.undeletedEventCount })}
                 </p>
+            )}
+
+            {state === 'CALENDAR_REMOVED' && (
+                <p className="text-content-warning">{t('calendarRemovedDetail', { provider: providerName })}</p>
             )}
 
             {state === 'CONNECTED' &&
@@ -282,14 +346,30 @@ function ProviderRow({
 
             {state === 'STOPPED' && <p className="text-content-warning">{t('stoppedDetail', { provider: providerName })}</p>}
 
+            {state === 'MOVED' && <p className="text-content-warning">{t('movedDetail')}</p>}
+
             {leftBehind > 0 && <p className="text-content-muted">{t('leftBehind', { count: leftBehind })}</p>}
 
-            {state === 'CONNECTED' ? (
+            {held && connection ? (
                 <div className="flex flex-wrap justify-end gap-tight">
+                    {state === 'CALENDAR_REMOVED' ? (
+                        <Button type="button" variant="secondary" size="sm" loading={changing} onClick={() => onChange('recreate')} aria-label={t('recreateAria', { provider: providerName })}>
+                            {t('recreate')}
+                        </Button>
+                    ) : !connection.deadlinesEnabled ? (
+                        <Button type="button" variant="secondary" size="sm" loading={changing} onClick={() => onChange('deadlines_on')} aria-label={t('addDeadlinesAria', { provider: providerName })}>
+                            {t('addDeadlines')}
+                        </Button>
+                    ) : carriesModuleItems(connection) ? (
+                        <Button type="button" variant="secondary" size="sm" loading={changing} onClick={() => onChange('deadlines_off')} aria-label={t('removeDeadlinesAria', { provider: providerName })}>
+                            {t('removeDeadlines')}
+                        </Button>
+                    ) : null}
                     <Button
                         type="button"
                         variant="secondary"
                         size="sm"
+                        disabled={changing}
                         onClick={onDisconnect}
                         aria-label={t('disconnectAria', { provider: providerName })}
                     >

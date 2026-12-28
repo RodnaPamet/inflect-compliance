@@ -26,8 +26,7 @@ const mockSession = jest.fn();
 jest.mock('@/lib/auth', () => ({ __esModule: true, ...jest.requireActual('@/lib/auth'), getSessionOrThrow: (...a: unknown[]) => mockSession(...a) }));
 const mockSessionId = jest.fn(async (): Promise<string | null> => null);
 jest.mock('@/lib/security/session-tracker', () => ({ __esModule: true, ...jest.requireActual('@/lib/security/session-tracker'), currentSessionIdOf: () => mockSessionId(), boundSessionOf: async () => ({ userSessionId: await mockSessionId(), sessionVersion: 0 }) }));
-// Each claims a state's one use in Redis, which their own unit tests ask.
-jest.mock('@/lib/pm/calendar-sync/oauth-state', () => ({ __esModule: true, ...jest.requireActual('@/lib/pm/calendar-sync/oauth-state'), claimStateNonce: async () => true }));
+// It claims a state's one use in Redis, which its own unit test asks.
 jest.mock('@/lib/pm/chat/oauth-state', () => ({ __esModule: true, ...jest.requireActual('@/lib/pm/chat/oauth-state'), claimChatStateNonce: async () => true }));
 const mockEnqueue = jest.fn(async (..._a: unknown[]) => ({ id: 'job' }));
 jest.mock('@/app-layer/jobs/queue', () => ({ ...jest.requireActual('@/app-layer/jobs/queue'), enqueue: (...a: unknown[]) => mockEnqueue(...a) }));
@@ -37,12 +36,13 @@ import { readdir } from 'node:fs/promises';
 import path from 'node:path';
 
 import type { PrismaClient } from '@prisma/client';
-import { NextRequest } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
 import * as Y from 'yjs';
 
 import { executorRegistry } from '@/app-layer/jobs/executor-registry';
 import { runModuleMaintenanceDispatch } from '@/app-layer/jobs/module-maintenance-dispatch';
 import { runModuleQuarterHourDispatch } from '@/app-layer/jobs/module-quarter-hour-dispatch';
+import { prepareCalendarOAuthFlow } from '@/app-layer/integrations/providers/calendar/oauth-flow';
 import type { RequestContext } from '@/app-layer/types';
 import { approveAgentProposal, getAgentProposal, listAgentProposals, rejectAgentProposal } from '@/app-layer/usecases/agent-proposals';
 import { createIntakeForm } from '@/app-layer/usecases/pm/intake-form';
@@ -61,8 +61,7 @@ import { PM_AGENT_TOOLS, PM_PERSON_TOOLS } from '@/lib/modules/pm/agent-tools';
 import { pmGuestInviteHook } from '@/lib/modules/pm/guest-invites';
 import { PM_MANIFEST } from '@/lib/modules/pm/manifest';
 import { modulePageRefusalTarget } from '@/lib/modules/module-page';
-import { CONNECT_STATE_COOKIE, newStateNonce, sealCalendarState } from '@/lib/pm/calendar-sync/oauth-state';
-import { CHAT_CONNECT_STATE_COOKIE, CHAT_LINK_STATE_COOKIE, sealChatState } from '@/lib/pm/chat/oauth-state';
+import { CHAT_CONNECT_STATE_COOKIE, CHAT_LINK_STATE_COOKIE, newChatNonces, sealChatState } from '@/lib/pm/chat/oauth-state';
 import { solveProofOfWork } from '@/lib/pm/intake/pow';
 import { resolveTenantContext } from '@/lib/tenant-context';
 
@@ -82,7 +81,9 @@ const REFUSED = { status: 403, reason: 'MODULE_READ_ONLY', message: 'This module
 type Handler = (req: NextRequest, args: { params: Promise<Record<string, string>> }) => Promise<Response>;
 const PARAM = /\[(\w+)\]/g;
 /** The module's routes outside its own path, where no door of the module's stands. A new one belongs in one of the two lists. */
-const RETURN_ADDRESSES = ['pm-calendar/callback', 'pm-chat/slack/callback', 'pm-chat/slack/identity-callback'];
+const RETURN_ADDRESSES = ['pm-chat/slack/callback', 'pm-chat/slack/identity-callback'];
+/** Platform's, which a member comes back to when they connected a calendar for the module (owner decision 825). */
+const CALENDAR_RETURN = 'integrations/calendar/callback';
 /** Asked by the test OUTSIDE below, or by the suites that the head of this file names. */
 const ASKED_OF_THEIR_USECASES = ['pm-chat/slack/commands', 'pm-chat/slack/events', 'pm-chat/slack/interactions', 'pm-chat/slack/options', 'pm-email/resend', 'pm-intake/confirm', 'pm-intake/forms/[publicId]', 'pm-share/[token]/pictures/[ref]'];
 const digest = async (s: string) => new Uint8Array(createHash('sha256').update(s).digest());
@@ -118,6 +119,7 @@ describeFn('the module on the day after its plan lapsed', () => {
         if (route.startsWith('pages/')) all.attachmentId = ids.pageAttachmentId!;
         if (route.startsWith('checklist-records/')) all.attachmentId = ids.evidenceId!;
         if (route === 'checklist-records/[recordId]/pdf') all.recordId = ids.finishedRecordId!;
+        if (route === 'pages/[pageId]/canvas/export') all.pageId = ids.sketchId!;
         if (route.startsWith('projects/[projectId]/guests/')) all.userId = w.users.guest;
         const params = Object.fromEntries([...route.matchAll(PARAM)].map((m) => [m[1]!, all[m[1]!] ?? `nothing-named-${m[1]}`]));
         const query = method === 'GET' ? (QUERIES[route]?.(w.open, w.shared, PLAIN)[0] ?? '') : '';
@@ -271,11 +273,15 @@ describeFn('the module on the day after its plan lapsed', () => {
         const now = await readEverything();
         const closed = Object.keys(now).filter((route) => now[route] !== dayBefore[route]);
         expect(closed.filter((route) => now[route] !== 403).map((route) => `${route}: ${dayBefore[route]} -> ${now[route]}`)).toEqual([]);
-        // What asks a key that writes (the webhooks, the imports, what was deleted, hours) is closed with it: exactly that.
+        // What asks a key that writes (the webhooks, the imports, what was deleted, others' timesheets) is closed with it: exactly that.
         const asksToManage = MATRIX.filter((row) => row.method === 'GET' && !/\.view\b/.test(row.key)).map((row) => row.route);
         expect(closed.filter((route) => !asksToManage.includes(route))).toEqual([]);
         expect(asksToManage.filter((route) => now[route] !== 403)).toEqual([]);
         expect(Object.keys(now).length - closed.length).toBeGreaterThan(140);
+        // The hours a person recorded are theirs to read; the key that records them is off.
+        expect([now['time-entries'], now['timesheets/week']]).toEqual([200, 200]);
+        // Taking one's work along is a read: a page as Markdown, a canvas as a picture.
+        expect([now['pages/[pageId]/export'], now['pages/[pageId]/canvas/export']]).toEqual([200, 200]);
         expect(await modulePageRefusalTarget('PM', w.tenantId)).toBeNull();
     });
 
@@ -345,25 +351,29 @@ describeFn('the module on the day after its plan lapsed', () => {
         const network = jest.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('a provider was asked'));
         Object.assign(process.env, set);
         try {
-            const mine = { nonce: newStateNonce(), tenantSlug: w.tenantId, userId: w.users.owner };
+            const { nonce, oidcNonce } = newChatNonces();
+            const mine = { nonce, tenantSlug: w.tenantId, userId: w.users.owner };
+            const calendar = prepareCalendarOAuthFlow({ tenantSlug: w.tenantId, provider: 'google-calendar', userId: w.users.owner, feed: 'PM_WORK_ITEMS' });
+            const flow = new NextResponse();
+            calendar.bind(flow);
             const cookies = [
-                `${CONNECT_STATE_COOKIE}=${sealCalendarState({ ...mine, provider: 'GOOGLE', verifier: 'v'.repeat(43) })}`,
+                flow.headers.get('set-cookie')!.split(';')[0],
                 `${CHAT_CONNECT_STATE_COOKIE}=${sealChatState({ ...mine, purpose: 'connect' })}`,
-                `${CHAT_LINK_STATE_COOKIE}=${sealChatState({ ...mine, purpose: 'link', oidcNonce: newStateNonce() })}`,
+                `${CHAT_LINK_STATE_COOKIE}=${sealChatState({ ...mine, purpose: 'link', oidcNonce })}`,
             ];
             const said: Record<string, string> = {};
-            for (const route of RETURN_ADDRESSES) {
+            for (const route of [...RETURN_ADDRESSES, CALENDAR_RETURN]) {
                 signIn('owner');
                 const { GET } = (await import(path.join(api, route, 'route.ts'))) as { GET: Handler };
-                const res = await GET(new NextRequest(`http://localhost/api/${route}?state=${mine.nonce}&code=c`, { headers: { cookie: cookies.join('; ') } }), {} as never);
+                const res = await GET(new NextRequest(`http://localhost/api/${route}?state=${route === CALENDAR_RETURN ? calendar.state : nonce}&code=c`, { headers: { cookie: cookies.join('; ') } }), {} as never);
                 const to = new URL(res.headers.get('location')!);
                 said[route] = to.pathname.replace(w.tenantId, 'T') + to.search;
             }
             expect(said).toEqual({
-                'pm-calendar/callback': '/t/T/pm/inbox/notification-preferences?calendar=read_only',
                 // Connecting a whole Slack workspace asks a key that is off then.
                 'pm-chat/slack/callback': '/tenants?slack=failed',
                 'pm-chat/slack/identity-callback': '/t/T/pm/inbox/linked-accounts?slack=read_only',
+                [CALENDAR_RETURN]: '/t/T/pm/inbox/notification-preferences?calendar=feed_refused',
             });
             expect(network).not.toHaveBeenCalled();
         } finally {

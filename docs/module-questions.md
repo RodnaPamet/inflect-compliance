@@ -52,7 +52,9 @@ The module never sees a provider, a model's key, a prompt or an answer that fail
    `QUESTION_CEILINGS`.
 2. **Build the facts** with the module's own use cases and the `ctx` it is given, so that
    what this person may not see is never a fact. A fact is `{ ref, values }`:
-   - `ref` is your id for it. It is not sent, and it comes back on each claim.
+   - `ref` is your id for it. It is not sent, and it comes back on each claim. Where a text is
+     too long for one fact, end the ids of its pieces in `:1`, `:2`, `:3`: the guard reads
+     those as one text, and every other value as a text of its own.
    - `values` is what is sent, by camelCase names the model reads. Only the fields the
      answer needs: no email address, no internal id, no text that nobody asked about.
    - A day is `YYYY-MM-DD`. A figure is written as the text should give it (`45`, not
@@ -117,7 +119,7 @@ Before the call nothing is counted or paid for, and down to the limits no fact i
 | `AI_DAILY_LIMIT_REACHED`, `AI_TOO_MANY_REQUESTS` | The workspace's day (`ANSWERS_A_DAY`) or the person's minute is used up |
 | `AI_NO_FACTS`, `AI_TOO_MANY_FACTS` | Nothing to rest on, or more than one draft takes in |
 | `AI_FACT_READS_AS_ORDER` | A text reads like an instruction. `details.facts` lists your `ref`s of the ones the patterns found |
-| `AI_FACT_HOLDS_SECRET` | A text looks like a key or a password |
+| `AI_FACT_HOLDS_SECRET` | A text looks like a key or a password. `details.facts` lists your `ref`s of the ones that do |
 
 After the call, which is counted and has a row in the decision log whatever comes of it:
 

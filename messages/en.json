@@ -6370,6 +6370,7 @@
         "REMOVED": "Removed"
       },
       "matrixNote": "Built-in roles only. A member with a custom role can do what that role grants instead.",
+      "moduleNote": "What a person may do in {module} comes from their role there, which is set on the <members>Members & Roles</members> page.",
       "byRole": {
         "pickerAria": "Role",
         "summary": "{role}: {granted} of {total} permissions",
@@ -17509,11 +17510,12 @@
   "calendarConnect": {
     "open": "Sync to my calendar",
     "panelTitle": "Your calendar",
-    "intro": "Inflect can copy your own open deadlines — the ones you own or are assigned — into your Google or Outlook calendar, and keeps them up to date every night.",
+    "intro": "Inflect can copy your own open deadlines — the ones you own or are assigned — into your Google or Outlook account, and keeps them up to date every night.",
     "pointOwn": "Only your own deadlines are copied, and finished ones are removed.",
+    "pointCalendar": "Inflect makes a calendar of its own there, called Inflect, and writes only in that one. Google lets it see no other calendar of yours.",
     "pointPrivate": "Each event is private and shown as free, so it does not block your time.",
     "pointLanguage": "Events are written in your workspace's language.",
-    "pointDisconnect": "Disconnecting removes the events Inflect added.",
+    "pointDisconnect": "Disconnecting removes the events Inflect added, and the calendar if nothing else is in it.",
     "consentGoogle": "Google asks you to agree for yourself when you connect.",
     "consentOutlook": "For Outlook, an administrator authorises Inflect once for your organisation; after that you only sign in.",
     "provider": {
@@ -17524,13 +17526,19 @@
       "notConnected": "Not connected",
       "connected": "Connected",
       "disconnecting": "Disconnecting",
-      "stopped": "Stopped"
+      "stopped": "Stopped",
+      "calendarRemoved": "Calendar deleted",
+      "moved": "Connect again"
     },
     "connectedSince": "Connected on {date}",
     "lastPushed": "Last updated on {date}",
     "notPushedYet": "Not updated yet: your deadlines are added at the next nightly update.",
-    "disconnectingDetail": "Removing the events Inflect added: {count, plural, one {# is} other {# are}} still in your calendar. Inflect tries again every night, for up to seven days.",
+    "disconnectingDetail": "{count, plural, =0 {Inflect is still removing what it added to your calendar. It tries again for up to seven days.} one {# event that Inflect added is still in your calendar. Inflect tries again every night, for up to seven days.} other {# events that Inflect added are still in your calendar. Inflect tries again every night, for up to seven days.}}",
     "stoppedDetail": "{provider} stopped accepting Inflect's updates. Reconnect to resume.",
+    "workItemsToo": "Your work items from Islestone are in this calendar too.",
+    "deadlinesNotIn": "This calendar is connected for your work items from Islestone. Your deadlines are not in it.",
+    "calendarRemovedDetail": "You deleted the calendar Inflect in {provider}, so nothing is added there. Inflect can make it again.",
+    "movedDetail": "Inflect now keeps its events in a calendar of its own and asks for access to that one only. Connect again to have your deadlines there.",
     "leftBehind": "{count, plural, one {# event Inflect added is still in your calendar. Reconnect to keep it up to date, or delete it there.} other {# events Inflect added are still in your calendar. Reconnect to keep them up to date, or delete them there.}}",
     "consentGoneWhileConnected": "Your administrator withdrew Outlook access for your organisation, so Outlook is not updated until they authorise it again.",
     "refusal": {
@@ -17542,15 +17550,28 @@
     "reconnect": "Reconnect {provider}",
     "disconnect": "Disconnect",
     "disconnectAria": "Disconnect {provider}",
+    "addDeadlines": "Add my deadlines",
+    "removeDeadlines": "Remove my deadlines",
+    "recreate": "Make the calendar again",
+    "addDeadlinesAria": "Add my deadlines to {provider}",
+    "removeDeadlinesAria": "Remove my deadlines from {provider}",
+    "recreateAria": "Make the calendar again in {provider}",
     "loadError": "Could not read your calendar connections.",
     "retry": "Try again",
     "connectError": "Could not start connecting {provider}. Try again.",
     "confirmTitle": "Disconnect {provider}?",
-    "confirmDescription": "Inflect removes the deadlines it added to {provider}, then stops updating it. Events you created yourself are not touched.",
+    "confirmDescription": "Inflect removes the events it added to {provider}, then stops updating it. Events you created yourself are not touched.",
+    "confirmDescriptionAll": "Inflect removes everything it added to {provider}, your deadlines and your work items from Islestone, then stops updating it. Events you created yourself are not touched.",
     "confirmLabel": "Remove calendar connection",
     "disconnected": "{provider} is disconnected. The events Inflect added were removed.",
-    "disconnectingToast": "{provider} is disconnecting: {remaining, plural, one {# event is} other {# events are}} still being removed, and Inflect tries again tonight.",
+    "disconnectedLeft": "{provider} is disconnected. {left, plural, one {# event of your work items is} other {# events of your work items are}} still in the calendar Inflect, because Islestone is not available in this workspace now. Delete that calendar in {provider} to remove them.",
+    "disconnectingToast": "{remaining, plural, =0 {{provider} is disconnecting: Inflect is still removing its calendar there.} one {{provider} is disconnecting: # event is still being removed, and Inflect keeps trying.} other {{provider} is disconnecting: # events are still being removed, and Inflect keeps trying.}}",
     "disconnectError": "Could not disconnect {provider}. Try again.",
+    "deadlinesAdded": "Your deadlines are added to {provider} at the next nightly update.",
+    "deadlinesRemoved": "Your deadlines were removed from {provider}.",
+    "deadlinesRemoving": "Your deadlines are being removed from {provider}: {remaining, plural, one {# is} other {# are}} still there, and Inflect tries again tonight.",
+    "recreated": "Inflect makes the calendar again at the next update.",
+    "changeError": "That did not work. Try again.",
     "outcome": {
       "connected": "Your calendar is connected. Your deadlines are added at the next nightly update.",
       "connect_declined": "You declined access, so nothing was connected.",
@@ -17559,7 +17580,8 @@
       "no_refresh_token": "The provider did not give Inflect lasting access, so nothing was connected. Connect again and allow every permission it asks for.",
       "flow_invalid": "The sign-in expired or was started in another browser or by another person, so nothing was connected. Start again from this page.",
       "connect_failed": "The connection could not be completed. Try again.",
-      "consent_required": "Your organisation has not authorised Outlook for Inflect yet, so nothing was connected. Ask your administrator to authorise it on Admin → Integrations."
+      "consent_required": "Your organisation has not authorised Outlook for Inflect yet, so nothing was connected. Ask your administrator to authorise it on Admin → Integrations.",
+      "feed_refused": "Your workspace no longer allows what you connected for, so nothing was connected."
     }
   },
   "coverage": {
@@ -18382,7 +18404,8 @@
       "emptyRelatedAssetsDesc": "None of this policy's controls protect an asset yet.",
       "viaOne": "via {count} control",
       "viaMany": "via {count} controls",
-      "linkFailed": "The control could not be linked."
+      "linkFailed": "The control could not be linked.",
+      "unlinkFailed": "The control could not be unlinked."
     },
     "inherited": {
       "entityAsset": "this asset",
@@ -18453,6 +18476,7 @@
     },
     "attachedEvidence": {
       "removed": "Evidence removed",
+      "removeFailed": "The evidence could not be removed.",
       "undo": "Undo",
       "errorTitle": "Couldn't load evidence",
       "errorDesc": "Something went wrong fetching attached evidence. Reload the page to try again."
@@ -21410,11 +21434,11 @@
         "google": {
           "heading": "Google and Microsoft accounts",
           "p1": "Signing in: if you sign in with Google or Microsoft, we receive your name, email address and profile picture, and use them only to identify you and show your name in Inflect.",
-          "p2": "Calendar: you can connect your own Google Calendar or Outlook calendar so that the compliance deadlines you are responsible for appear in it. Connecting is optional and is done by you, from the Schedule page.",
-          "p3": "For Google, Inflect asks for permission to manage events in your calendar (the calendar.events scope). For Microsoft, your organisation's administrator authorises Inflect once, and you sign in. Inflect uses this access only to create, update and delete the events it adds. It does not read your other events, your contacts or your calendar settings.",
-          "p4": "Inflect writes one all-day event for each open deadline you own or are assigned in the next 90 days: its title, its date, a short description and a link to the item in Inflect. Each event is private and shown as free.",
-          "p5": "Inflect stores the access and refresh tokens Google or Microsoft gives it, encrypted with your workspace's own key; the permissions you granted; when you connected and when your calendar was last updated; and, for each event it added, the event's identifier, a fingerprint of its content and the result of the last update. It stores no content from your calendar.",
-          "p6": "When you disconnect, Inflect deletes the events it added and then destroys the tokens; for Google it also revokes its access. If some events cannot be removed, it keeps trying every night for up to seven days, then destroys the tokens. If Google or Microsoft stops accepting the access, the tokens are destroyed at once.",
+          "p2": "Calendar: you can connect your own Google Calendar or Outlook calendar so that your dates in Inflect appear in it: the compliance deadlines you are responsible for and, if your workspace uses Islestone and allows it, your open work items and your projects' milestones. Connecting is optional and is done by you, from the Schedule page or from your notification settings in Islestone.",
+          "p3": "Inflect makes a calendar of its own in your account, called Inflect, and writes only in that one. For Google, it asks for permission to make such calendars and to manage the events in them (the calendar.app.created scope), which gives it no access to your other calendars. For Microsoft, your organisation's administrator authorises Inflect once, and you sign in; Microsoft has no permission for one calendar alone, so Inflect keeps to its own. It does not read the events in your other calendars, your contacts or your calendar settings. If you put events of your own into the calendar Inflect, it sees that they are there and does not read what they say.",
+          "p4": "Inflect writes one all-day event for each open deadline you own or are assigned in the next 90 days (its title, its date, a short description and a link to the item in Inflect) and, for Islestone, for each open work item assigned to you and each milestone of those items' projects that is due between 30 days ago and a year from now (its title, its date and a link). Each event is private and shown as free. If you move a work item's event to another day, Inflect reads the new day and changes the due date of that item, where you may change it.",
+          "p5": "Inflect stores the access and refresh tokens Google or Microsoft gives it, encrypted with your workspace's own key; the permissions you granted; the identifier of the calendar it made; when you connected and when your calendar was last updated; and, for each event it added, the event's identifier, a fingerprint of its content, the date it was given, its version at the provider, whether you deleted it and the result of the last update; and, for Google, a marker of how far the calendar was last read. It stores nothing else from your calendar.",
+          "p6": "When you disconnect, Inflect deletes the events it added and the calendar it made, unless you have put events of your own in it, and then destroys the tokens. If some events cannot be removed, it keeps trying for up to seven days, then destroys the tokens. If Google or Microsoft stops accepting the access, the tokens are destroyed at once. If your workspace no longer has Islestone by then, the events of your work items stay in the calendar Inflect, and Inflect tells you so; delete that calendar to remove them. You can also take Inflect's access away in your Google account at any time; for Outlook, your organisation's Microsoft administrator can.",
           "p7": "Calendar data is used only to provide this feature. We do not sell it, use it for advertising or use it to train AI models, and no one at Inflect reads it except to investigate a problem you report, or where the law requires.",
           "p8": "Inflect's use and transfer to any other app of information received from Google APIs will adhere to the <policy>Google API Services User Data Policy</policy>, including the Limited Use requirements."
         },
@@ -21608,9 +21632,7 @@
       "propose_controls": "Proposing controls",
       "draft_policy": "Drafting a policy",
       "propose_finding": "Proposing a finding",
-      "propose_process_map": "Proposing a process map",
-      "show_chart": "Drawing a chart",
-      "offer_file": "Preparing a file"
+      "propose_process_map": "Proposing a process map"
     },
     "itemNoun": "Item",
     "untitled": "Untitled",
@@ -21671,22 +21693,7 @@
       },
       "truncated": "The list shows the first {count} agents."
     },
-    "topBarLabel": "Ask",
-    "attachment": {
-      "counted": "Counted from {count, plural, one {# record} other {# records}}.",
-      "summed": "Added up from {count, plural, one {# record} other {# records}}.",
-      "rows": "{count, plural, one {# row} other {# rows}}.",
-      "source": "Source: “{tool}”.",
-      "filtered": "Only the records that match the assistant’s filter.",
-      "without": "{count, plural, one {# record has no value to show and is left out.} other {# records have no value to show and are left out.}}",
-      "partial": "There may be more records than the assistant read, so treat this as incomplete.",
-      "notSet": "Not set",
-      "rest": "{count, plural, one {# other} other {# others}}",
-      "values": "Show the values",
-      "excel": "Download Excel",
-      "csv": "Download CSV",
-      "failed": "The file could not be made. Try again."
-    }
+    "topBarLabel": "Ask"
   },
   "agentCanvas": {
     "openOnCanvas": "Open on canvas",
@@ -22013,6 +22020,8 @@
       "PM_DELEGATE_STARTED_UNNAMED": "Your work item was handed to an agent",
       "PM_DELEGATE_QUESTION": "An agent has a question",
       "PM_DELEGATE_QUESTION_UNNAMED": "An agent has a question",
+      "PM_DELEGATE_HELD": "An agent was stopped",
+      "PM_DELEGATE_HELD_UNNAMED": "An agent was stopped",
       "PM_DELEGATE_ENDED_FINISHED": "Agent session ended",
       "PM_DELEGATE_ENDED_FINISHED_UNNAMED": "Agent session ended",
       "PM_DELEGATE_ENDED_FAILED": "Agent session ended",
@@ -22352,6 +22361,7 @@
       "CALENDAR_CONNECT_FAILED": "Personal calendar connection failed",
       "CALENDAR_CONNECTED": "Personal calendar connected",
       "CALENDAR_DISCONNECTED": "Personal calendar disconnected",
+      "CALENDAR_CONNECTION_CHANGED": "Personal calendar connection changed",
       "CHAT_CONNECTED": "Slack connected",
       "CHAT_DISCONNECTED": "Slack disconnected",
       "CHAT_TORN_DOWN": "Slack connection removed",
@@ -23137,9 +23147,8 @@
       "TIME_OFF_REMOVED": "Time off removed",
       "CALENDAR_SYNC_SETTINGS_SET": "Calendar sync setting changed",
       "CALENDAR_CONNECTION_REVOKED": "Calendar connection refused by the provider",
-      "CALENDAR_REMOVED_AT_PROVIDER": "Islestone calendar deleted at the provider",
+      "CALENDAR_REMOVED_AT_PROVIDER": "Inflect's calendar deleted at the provider",
       "CALENDAR_RESYNCED": "Calendar resync asked for",
-      "CALENDAR_RECREATED": "Deleted calendar asked for again",
       "CALENDAR_CONNECTIONS_TORN_DOWN_ON_MEMBER_REMOVAL": "Calendars disconnected on member removal",
       "FILE_UPLOAD_STARTED": "File upload started",
       "FILE_UPLOAD_CANCELLED": "File upload stopped",
@@ -25261,6 +25270,8 @@
       "PM_DELEGATE_STARTED_UNNAMED": "{who} handed {label} to an agent.",
       "PM_DELEGATE_QUESTION": "The agent {agent} asks something about {label}.",
       "PM_DELEGATE_QUESTION_UNNAMED": "An agent asks something about {label}.",
+      "PM_DELEGATE_HELD": "The agent {agent} was stopped by the AI safety check while working on {label}. Open the item to see what you can do.",
+      "PM_DELEGATE_HELD_UNNAMED": "An agent was stopped by the AI safety check while working on {label}. Open the item to see what you can do.",
       "PM_DELEGATE_ENDED_FINISHED": "The agent {agent} finished its work on {label}.",
       "PM_DELEGATE_ENDED_FINISHED_UNNAMED": "An agent finished its work on {label}.",
       "PM_DELEGATE_ENDED_FAILED": "The agent {agent} could not finish its work on {label}.",
@@ -27144,7 +27155,10 @@
       "retry": "Try again",
       "backHome": "Go to the dashboard",
       "readOnly": "{module} can be read but not changed for now: its plan or trial has run out or is on hold. Nothing is lost. The organization's owners find its plan under Modules and plans.",
-      "readOnlyGuest": "This can be read but not changed for now. Whoever invited you can tell you more."
+      "readOnlyGuest": "This can be read but not changed for now. Whoever invited you can tell you more.",
+      "closedTitle": "Closed for now",
+      "closed": "{module} can be read but not changed for now, and this page needs more than that. It opens again once the module is back in full use.",
+      "closedHome": "The page you opened belongs to a module that is not open to you here: this workspace does not hold it, or you have no seat for it. The organization's owners see to both under Modules and plans."
     },
     "crm": {
       "nav": {
@@ -42966,12 +42980,16 @@
             "AUTOMATIC": "Made at once, as {who}, and reviewed by nobody"
           },
           "startsHere": "Starts at once",
+          "notThisMonth": "Cannot start this month",
           "worksElsewhere": "Works elsewhere, picks the work up when it looks",
           "startsAtOnce": "{agent} starts at once.",
+          "startsNextMonth": "{agent} cannot start now: the AI that the plan includes is used up for this month. It can start again from the first day of next month (UTC).",
           "picksUpLater": "{agent} works elsewhere and picks the work up when it next looks for it.",
           "textMax": "At most {max, number} characters.",
           "openRun": "Open the run",
           "readsLater": "The agent reads your message when its current run ends.",
+          "readsIfResumed": "{agent} was stopped by the safety check and reads nothing more, unless an administrator lets its run go on.",
+          "stopAfterGuard": "To go on without this run, stop the agent and hand the item over again.",
           "oneAgent": "A comment asks one agent. Keep one and take the others out.",
           "held": "{agent} is working on this item. Stop it first, or take the agent out of your comment.",
           "getsComment": "{agent} is working on this item and will get your comment as a message.",
@@ -42988,11 +43006,13 @@
             "STARTING": "Starting",
             "WORKING": "Working",
             "WAITING_FOR_APPROVAL": "Waits for approval",
+            "HELD_BY_GUARD": "Stopped by the safety check",
             "PAUSED": "Paused",
             "BUSY": "Waits for a free place"
           },
           "runNote": {
             "WAITING_FOR_APPROVAL": "{agent} waits for somebody to approve a step before it goes on.",
+            "HELD_BY_GUARD": "The workspace's AI safety check stopped {agent} at something it read or wrote, and nothing has been changed since. Look through this item and what it links to. An administrator can look at the run itself.",
             "PAUSED": "The run of {agent} is paused. It goes on when somebody resumes it.",
             "BUSY": "{agent} waits for a free place: as many agents are working as this workspace allows. It tries again by itself."
           },
@@ -43032,7 +43052,7 @@
             "NOT_STARTED": "Ended on {date}: the agent could not start",
             "RUN_FAILED": "Ended on {date}: the agent's run failed",
             "RUN_STOPPED": "Ended on {date}: the agent's run was stopped",
-            "ANSWER_WITHHELD": "Ended on {date}: the workspace's AI safety check held back the agent's answer"
+            "ANSWER_WITHHELD": "Ended on {date}: the workspace's AI safety check stopped the agent or held back its answer"
           }
         },
         "delegateList": {
@@ -45038,6 +45058,7 @@
           "total": "Total",
           "dayTotals": "Day totals",
           "empty": "No time this week. Add time, or start a timer on a work item.",
+          "emptyToRead": "No time this week.",
           "noTime": "no time",
           "cellLabel": "{item}, {day}: {spent}",
           "cellLabelTimer": "{item}, {day}: {spent}, timer on",
@@ -45342,7 +45363,8 @@
         "tooMuch": "There is more here than the AI model can take in at once.",
         "order": "Nothing was sent, because this reads like an instruction to the AI model: {items}.",
         "orderUnnamed": "Nothing was sent, because one of the texts reads like an instruction to the AI model.",
-        "secret": "Nothing was sent: one of the texts seems to hold a password or a key.",
+        "secret": "Nothing was sent, because this seems to hold a password or a key: {items}.",
+        "secretUnnamed": "Nothing was sent: one of the texts seems to hold a password or a key.",
         "declined": "The AI model declined to answer.",
         "unusable": "The AI model gave no answer that can be used. Try again in a while.",
         "answerSecret": "The answer seemed to hold a password or a key, so it was dropped.",
@@ -46472,6 +46494,7 @@
           "open": "Open the suggestion",
           "nothing": "The AI model found nothing in the request that points to one of your projects, types, labels or priorities. Accept it by hand.",
           "readsAsOrder": "The request reads like an instruction to an AI model, so it was not sent. That can happen with a text from outside. Read it and accept it by hand.",
+          "holdsSecret": "The request seems to hold a password or a key, so it was not sent. Read it and accept it by hand.",
           "failed": "The AI model could not be asked. Try again, or accept the request by hand.",
           "note": "An AI model ({model}) filled this in from the request. Check it and change what you like. It never suggests an assignee.",
           "gone": "It also suggested something that cannot be chosen now: {fields}.",
@@ -46712,7 +46735,7 @@
           "PM_WORK_ITEM_COMMENTED": "Comments on watched work items",
           "PM_WORK_ITEM_DUE": "Due dates",
           "PM_DELEGATE_STARTED": "Your work items handed to an agent",
-          "PM_DELEGATE_QUESTION": "Questions from agents",
+          "PM_DELEGATE_QUESTION": "Agents that ask something, or that the safety check stopped",
           "PM_DELEGATE_ENDED": "Agent sessions ended",
           "PM_PAGE_MENTIONED": "Mentioned you on a page",
           "PM_PAGE_COMMENTED": "Comments on pages you watch",
@@ -47949,49 +47972,62 @@
       "calendarSync": {
         "member": {
           "heading": "Calendar sync",
-          "whatLeaves": "Your open items' titles, due dates and links, and your projects' milestones, in a calendar called Islestone. Nothing else of the workspace leaves: no descriptions, comments or people. The events are private and shown as free time.",
+          "whatLeaves": "Your open items' titles, due dates and links, and your projects' milestones, in a calendar called Inflect. Nothing else of the workspace leaves: no descriptions, comments or people. The events are private and shown as free time.",
           "google": "Google Calendar",
           "microsoft": "Outlook Calendar",
           "connect": "Connect {provider}",
+          "add": "Add my items to {provider}",
+          "added": "Your items are being added to your calendar: they appear within a few minutes.",
+          "account": {
+            "CONNECTED": "Inflect already has a calendar here, for your deadlines. Your items can be added to it without signing in again.",
+            "ENDING": "Inflect is still removing its events here. You can connect it again when they are gone."
+          },
           "reconnect": "Reconnect {provider}",
-          "disconnect": "Disconnect {provider}",
-          "disconnectToast": "Disconnecting: your events will be removed from the Islestone calendar",
-          "disconnectFailed": "The calendar could not be disconnected. Try again.",
+          "disconnect": "Remove my items from {provider}",
+          "disconnectToast": "Your items are being removed from the calendar",
+          "forget": "Take {provider} off this list",
+          "forgetToast": "Taken off the list. The events stay in your calendar until you delete them.",
+          "disconnectFailed": "Your items could not be removed. Try again.",
           "connectFailed": "The calendar could not be connected. Try again.",
           "undo": "Undo",
           "loadFailed": "Calendar sync could not be loaded. Try again.",
           "syncOff": "Calendar sync is off for this workspace. An Owner or Admin turns it on in Settings.",
           "readOnly": "You cannot edit work items here, so nothing is read back from your calendar: an event you move returns to Islestone's date at the next sync.",
           "readBack": "Moving one of your items to another day in the calendar changes its due date here, as your own edit, while its due date has not changed in Islestone since the last sync. Milestones and anything else you change in the calendar are put back.",
-          "revokedHelp": "Reconnect to resume, or remove the Islestone calendar yourself.",
-          "googleRemoval": "Disconnecting removes Islestone's events and deletes the token kept here; it does not remove this app from your Google account. To do that, remove it in your Google account's third-party access, which also affects signing in with Google.",
+          "revokedHelp": "Reconnect to resume, or remove the calendar Inflect yourself.",
+          "revokedNoReconnect": "It cannot be connected again now. The events stay until you delete the calendar Inflect yourself.",
+          "googleRemoval": "Removing your items deletes their events. When Inflect has nothing else in the calendar, it deletes the calendar and the token kept here too; it does not remove this app from your Google account. To do that, remove it in your Google account's third-party access, which also affects signing in with Google.",
           "capped": "{limit, number} of {count, number} items are in your calendar: the nearest ones.",
           "resync": "Resync {provider}",
-          "recreate": "Recreate the Islestone calendar in {provider}",
+          "recreate": "Make the calendar again in {provider}",
           "resyncQueued": "Resyncing: the events you deleted come back within a few minutes.",
-          "recreateQueued": "A new Islestone calendar is being created: your items appear within a few minutes.",
+          "recreateQueued": "A new calendar is being made: your items appear within a few minutes.",
           "actFailed": "That did not work. Try again.",
-          "calendarRemovedHelp": "Nothing is synced until you recreate it. You can also disconnect.",
+          "calendarRemovedHelp": "Nothing is synced until you have it made again. You can also remove your items.",
           "removedInCalendar": "{count, plural, one {# event you deleted in your calendar is not put back until its due date changes} other {# events you deleted in your calendar are not put back until their due dates change}}. Resync to put them back.",
           "state": {
-            "CONNECTED": "Connected: your items are in the Islestone calendar.",
+            "CONNECTED": "Connected: your items are in the calendar Inflect.",
             "REVOKED": "Access was withdrawn at the provider.",
             "DISCONNECTING": "Removing your events…",
-            "CALENDAR_REMOVED": "The Islestone calendar was deleted from your account."
+            "CALENDAR_REMOVED": "The calendar Inflect was deleted from your account."
           },
           "unavailable": {
             "NOT_CONFIGURED": "Not available on this deployment.",
             "MICROSOFT_NOT_AUTHORISED": "Your organisation's Microsoft administrator has not authorised calendar access yet. Ask an Owner or Admin."
           },
+          "held": {
+            "NOT_CONFIGURED": "This deployment no longer has this calendar set up, so nothing is updated there.",
+            "MICROSOFT_NOT_AUTHORISED": "Your organisation's Microsoft authorisation is not in force, so this calendar is not updated until an administrator gives it again."
+          },
           "outcome": {
             "connected": "Your calendar is connected. Your items appear within a few minutes.",
             "declined": "The calendar was not connected: access was declined at the provider.",
             "failed": "The calendar could not be connected. Try again.",
-            "sync_off": "Calendar sync was turned off for this workspace before the connection finished.",
             "not_authorised": "Microsoft 365 is no longer authorised for this workspace.",
             "no_refresh_token": "The provider did not grant lasting access. Connect again and allow access.",
             "refused": "The provider refused the connection. Try again.",
-            "read_only": "The calendar was not connected: this module can be read but not changed for now."
+            "flow_invalid": "The sign-in expired, or was started in another browser or by another person. Start again from this page.",
+            "feed_refused": "The calendar was not connected: your items may not be synced here now. Calendar sync may have been turned off, or this module can only be read for now."
           }
         },
         "settings": {
@@ -48009,7 +48045,7 @@
           "microsoftHeading": "Microsoft 365",
           "microsoftGranted": "Microsoft 365 is authorised for your organisation's directory.",
           "microsoftNotGranted": "Microsoft 365 is not authorised yet: members cannot connect Outlook calendars.",
-          "microsoftHelp": "An administrator of your Microsoft directory authorises calendar access once for everyone, under Admin → Integrations. Withdrawing it there removes every Outlook connection and its events.",
+          "microsoftHelp": "An administrator of your Microsoft directory authorises calendar access once for everyone, under Admin → Integrations. When it is withdrawn there, Outlook calendars are not updated until it is given again.",
           "openIntegrations": "Open Integrations",
           "turnedOn": "Calendar sync turned on",
           "turnedOff": "Calendar sync turned off: members' events are being removed",

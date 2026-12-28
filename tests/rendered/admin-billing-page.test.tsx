@@ -128,6 +128,16 @@ describe('upgrade buttons', () => {
     });
 });
 
+describe('a subscription in its trial', () => {
+    it('is managed, not bought a second time: that checkout is refused (#6854)', async () => {
+        reads.account = { plan: 'PRO', status: 'TRIALING', trialEndsAt: new Date(Date.now() + 5 * 86_400_000), stripeSubscriptionId: 'sub_1' };
+        await renderPage();
+        expect(document.getElementById('trial-banner')).toBeInTheDocument();
+        expect(document.getElementById('billing-upgrade-pro-btn')).toBeNull();
+        expect(document.getElementById('billing-portal-btn')).toBeInTheDocument();
+    });
+});
+
 describe('the event log', () => {
     it('labels known events and names unknown ones', async () => {
         reads.events = [

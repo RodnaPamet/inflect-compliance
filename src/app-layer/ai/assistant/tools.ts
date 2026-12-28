@@ -49,7 +49,6 @@ import { pathTokensInResult } from './guidance';
 import { moduleReadLog } from './module-reads';
 import type { ModuleReads } from './records';
 import type { LoopTool } from './tool-loop';
-import { turnResults, type TurnResult } from './tool-result-data';
 
 /**
  * What one propose CALL did, recovered as data (#3882).
@@ -145,8 +144,6 @@ export interface AssistantToolSet {
     quotedPaths(): ReadonlySet<string>;
     /** What the held modules' read tools returned this turn, by the same rule: what an answer may link (6.4b). */
     moduleReads(): readonly ModuleReads[];
-    /** What this turn's read tools returned, as data: what a chart or a file may be made of (`answer-attachments.ts`). */
-    results(): readonly TurnResult[];
 }
 
 /**
@@ -238,8 +235,7 @@ export function assistantTools(
     // One lookup table from the SAME functions the adapter filtered through, so
     // a tool offered without a schema is impossible rather than merely unlikely.
     const schemas = new Map<string, unknown>();
-    const readTools = new Map(loadableReadTools(inv).map((t) => [t.name, t]));
-    for (const t of readTools.values()) schemas.set(t.name, t.inputSchema);
+    for (const t of loadableReadTools(inv)) schemas.set(t.name, t.inputSchema);
     for (const t of loadableProposeTools(inv)) schemas.set(t.name, t.inputSchema);
 
     // Which of the offered names are PROPOSE tools, taken from the same
@@ -266,7 +262,6 @@ export function assistantTools(
     const outcomes: ProposalOutcome[] = [];
     const quoted = new Set<string>();
     const reads = moduleReadLog();
-    const results = turnResults();
 
     const out: LoopTool[] = [];
     for (const def of set.tools) {
@@ -278,7 +273,6 @@ export function assistantTools(
         // refused call that looks like a model error.
         if (inputSchema === undefined) continue;
         const isPropose = proposeNames.has(def.name);
-        const readTool = readTools.get(def.name);
         out.push({
             name: def.name,
             description: def.description,
@@ -296,7 +290,6 @@ export function assistantTools(
                 if (isPropose) outcomes.push(parseProposalOutcome(def.name, raw, titlesOf(args)));
                 for (const path of pathTokensInResult(raw)) quoted.add(path);
                 reads.note(def.name, args, raw);
-                if (readTool !== undefined) results.note(readTool, args, raw);
                 return raw;
             },
         });
@@ -313,6 +306,5 @@ export function assistantTools(
         proposals: () => outcomes,
         quotedPaths: () => quoted,
         moduleReads: reads.reads,
-        results: results.all,
     };
 }

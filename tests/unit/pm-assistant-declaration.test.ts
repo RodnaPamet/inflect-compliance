@@ -5,7 +5,6 @@
  * longer exists would show a person a message key, or tell the model of a
  * filter its tool does not take.
  */
-import { OFFER_FILE, SHOW_CHART } from '@/app-layer/ai/assistant/answer-attachments';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -294,7 +293,7 @@ describe.each(['en', 'bg'] as const)('its words in %s', (language) => {
     it('names every tool a person\'s assistant can be offered', () => {
         const offered = [...MCP_MODULE_READ_TOOL_NAMES.PM, ...MCP_MODULE_PERSON_TOOL_NAMES.PM, ...MCP_MODULE_PROPOSE_TOOL_NAMES.PM].filter((n) => !MCP_OWN_RECORD_TOOL_NAMES.includes(n));
         expect(Object.keys(texts(language, `${PM_ASSISTANT.texts}.tools`)).sort()).toEqual(offered.sort());
-        expect(Object.keys(texts(language, 'assistant.tools')).sort()).toEqual([...MCP_READ_TOOL_NAMES, ...MCP_PROPOSE_TOOL_NAMES, SHOW_CHART, OFFER_FILE].sort());
+        expect(Object.keys(texts(language, 'assistant.tools')).sort()).toEqual([...MCP_READ_TOOL_NAMES, ...MCP_PROPOSE_TOOL_NAMES].sort());
     });
 
     it('words every sentence the server can send', () => {

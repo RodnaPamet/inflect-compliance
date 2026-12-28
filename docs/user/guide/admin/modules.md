@@ -6,7 +6,7 @@ route: /t/[tenantSlug]/admin/modules
 
 On the {{ui:admin.modules.heading}} page an Owner turns the process canvas on or off for this workspace, and takes away the records of the modules the workspace uses.
 
-The other modules, {{ui:modules.names.CRM}}, {{ui:modules.names.ERP}} and {{ui:modules.names.PM}}, are not switched on here. Whoever runs your Inflect installation gives them to your organization and its workspaces. An organization Owner or Admin can switch one off for a workspace, on the organization's **{{ui:org.nav.modules}}** page.
+The other modules, {{ui:modules.names.CRM}}, {{ui:modules.names.ERP}} and {{ui:modules.names.PM}}, are not switched on here. Whoever runs your Inflect installation gives them to your organization and its workspaces. An organization Owner or Admin can switch one off for a workspace, on the organization's [{{ui:org.nav.modules}}](../organization/modules.md) page.
 
 ## Where to find it
 
@@ -58,3 +58,4 @@ If the change fails, **{{ui:admin.modules.saveFailedHeading}}** appears with the
 - [{{ui:admin.nav.aiFeatures}}](ai-features.md), the other switches for what the workspace has.
 - [{{ui:nav.processes}}](../manage/processes.md), the pages the process canvas shows and hides.
 - [{{ui:admin.members.title}}](members.md), where each person's role in {{ui:modules.names.PM}} is set.
+- [{{ui:org.modules.heading}}](../organization/modules.md), where the organization gives seats and decides which workspace uses which module.

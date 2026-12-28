@@ -12,7 +12,6 @@
  *   · `tool_result` — the lookup returned, and whether it was TRUNCATED;
  *   · `answer` — the text, in one or more chunks;
  *   · `records` — what the sheet may link in that text, and draw below it;
- *   · `attachments` — the charts and files the answer came with;
  *   · `refusal` — a guard said no, WITH its reason. An empty stream that ends
  *     is indistinguishable from a crash, so the user retries, which spends
  *     again and teaches them the feature is unreliable;
@@ -29,7 +28,6 @@
  */
 import type { GrantedModuleId } from '@/lib/modules/gate';
 
-import type { AnswerAttachment } from './attachment-types';
 import type { AnswerRecords } from './records';
 import type { AssistantSentence } from './sentences';
 import type { LoopOutcome } from './tool-loop';
@@ -86,8 +84,6 @@ export type AssistantStreamEvent =
      * (Islestone module 6.4b): keys, ids and a filtered page, never a title.
      */
     | { readonly type: 'records'; readonly records: readonly AnswerRecords[] }
-    /** After the `answer` it came with, and only when the turn made a chart or a file. */
-    | { readonly type: 'attachments'; readonly attachments: readonly AnswerAttachment[] }
     | { readonly type: 'refusal'; readonly reason: string; readonly sentence?: AssistantSentence }
     /** `limit` is the number `notice` names, where it names one, and `flagged` the keys of the records (#6809). */
     | { readonly type: 'halt'; readonly outcome: LoopOutcome; readonly notice: string; readonly limit?: number; readonly flagged?: readonly string[] }
