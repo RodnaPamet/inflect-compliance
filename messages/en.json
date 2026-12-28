@@ -50078,6 +50078,7 @@
           "inString": "{string}: {count, plural, one {# module} other {# modules}}",
           "inNoString": "In no string: {count, plural, one {# module} other {# modules}}",
           "applyFacing": "Apply tilt and azimuth to its strings",
+          "libraryHint": "Copies a PV module's manufacturer, model, width and height onto this array layout. What the entry does not give is left empty.",
           "applyFacingHint": "The checks read a string's own tilt and azimuth; this copies the array layout's onto the strings its modules are in.",
           "appliedNone": "No string changed.",
           "applied": "{count, plural, one {# string changed.} other {# strings changed.}}",
