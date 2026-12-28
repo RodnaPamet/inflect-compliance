@@ -14,7 +14,7 @@ export const countView = (over: Partial<CountView> = {}): CountView => ({
     audit: { id: 'a-1', title: 'FY2025', status: 'IN_PROGRESS' }, closed: false,
     draw: {
         file: { name: 'stock.csv', sha256: 'feed01' }, byPlace: true, methodVersion: 1, tolerable: '30000', certainty: 95, factor: '3.00', asked: null, sizeReason: null, populationUnits: 1_200, populationValue: '2500000',
-        leftOut: [{ reason: 'NO_VALUE', units: 3, value: null }], rounds: [{ total: '2500000', interval: '10000', taken: 1, takenValue: '15540' }], interval: '10000', startAt: '4000.5', seed: null, redrawReason: 'The hall was closed',
+        leftOut: [{ reason: 'NO_VALUE', units: 3, value: null }], rounds: [{ total: '2500000', asked: null, interval: '10000', taken: 1, takenValue: '15540' }], interval: '10000', startAt: '4000.5', seed: null, redrawReason: 'The hall was closed',
     },
     draws: [
         { id: 'c-0', number: 1, label: 'First try', method: 'VALUE', drawnAt: '2025-12-29T08:00:00.000Z', drawnBy: { id: 'u-1', name: 'Ana' }, setAside: true },
