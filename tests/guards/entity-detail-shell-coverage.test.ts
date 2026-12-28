@@ -73,6 +73,8 @@ const ADOPTED_PAGES: ReadonlyArray<Adopter> = [
   { page: "src/app/t/[tenantSlug]/(app)/audits/requests/[requestId]/RequestDetailClient.tsx", entity: "Evidence request" },
   // One import of a client's file (Infleqt Audit 6b). Server page delegates to the client.
   { page: "src/app/t/[tenantSlug]/(app)/audits/datasets/[datasetId]/DatasetDetailClient.tsx", entity: "Client data" },
+  // One test count (Infleqt Audit 7b). Server page delegates to the client.
+  { page: "src/app/t/[tenantSlug]/(app)/audits/inventory/counts/[countId]/CountDetailClient.tsx", entity: "Test count" },
   // Islestone module A3b — a PM work item, on EntityDetailLayout through WorkItemDetail.
   { page: "src/components/pm/work-items/WorkItemDetail.tsx", entity: "PM work item" },
   // Islestone module A24 — a PM page, on EntityDetailLayout through PageView.
@@ -358,6 +360,9 @@ describe("EntityDetailLayout adoption — PR-4", () => {
       // Islestone module A39b: one PM import's route file, which renders
       // ImportView, listed as adopted above.
       "src/app/t/[tenantSlug]/(app)/admin/pm/import/[importId]/page.tsx",
+      // Infleqt Audit 7b: counting in the store, one test count's lines as cards
+      // to type into. The count's own page, listed as adopted above, is beside it.
+      "src/app/t/[tenantSlug]/(app)/audits/inventory/counts/[countId]/enter/page.tsx",
     ]);
 
     function walk(dir: string, out: string[] = []): string[] {

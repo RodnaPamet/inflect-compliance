@@ -138,7 +138,7 @@ describe.each(['en', 'bg'] as const)('in %s', (locale) => {
         expect(cards()).toEqual(['l-1', 'l-2', 'l-3']);
         expect(card('l-1').getAllByText(words().enter.waiting).length).toBeGreaterThan(0);
         expect(document.activeElement).toBe(field('l-2'));
-        expect(byId('count-waiting')!.textContent).toContain(words().waiting.noAnswer);
+        expect(byId('count-waiting')!.textContent).toContain(words().waiting.offlineText);
         const stored = JSON.stringify(window.localStorage);
         for (const name of ['Copper', 'K-100', 'Main hall', 'Yard', 'pcs']) expect(stored).not.toContain(name);
         noKeys();

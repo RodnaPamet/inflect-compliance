@@ -193,7 +193,7 @@ export function NewCountClient({ tenantSlug, initialAuditId, initialListId }: { 
         <div className="space-y-section" id="count-new-page">
             <PageHeader back={{ smart: true }} breadcrumbs={[...crumbs, { label: t('form.crumb') }]} title={t('form.title')} description={t('form.description')} />
             {audits?.length === 0 ? (
-                <EmptyState title={tData('list.noAuditsTitle')} description={t('form.noOpenAudit')} primaryAction={{ label: tData('list.toAudits'), href: `/t/${tenantSlug}/audits` }} />
+                <EmptyState title={tData('list.noAuditsTitle')} description={t('form.needsOpenAudit')} primaryAction={{ label: tData('list.toAudits'), href: `/t/${tenantSlug}/audits` }} />
             ) : (
                 <AuditPicker audits={audits} auditId={auditId} onChoose={choose} />
             )}
@@ -415,7 +415,7 @@ export function NewCountClient({ tenantSlug, initialAuditId, initialListId }: { 
                     )}
                     <div className="flex flex-wrap items-center justify-between gap-default border-t border-border-subtle pt-default">
                         <p className="min-w-0 flex-1 text-sm text-content-muted max-md:basis-full" role="status" id="count-new-status">
-                            {saving && list ? t('form.drawing') : missing.size > 0 ? t('form.stillNeeded') : t(list ? 'form.cannotChange' : 'form.noDraw')}
+                            {saving && list ? t('form.drawing') : missing.size > 0 ? t('form.stillNeeded') : t(list ? 'form.cannotChange' : 'form.ownLinesText')}
                         </p>
                         <Button type="submit" variant="primary" size="sm" loading={saving} disabled={saving} id="count-start">
                             {t(fromList ? 'form.draw' : 'form.begin')}

@@ -14,7 +14,7 @@ export function WaitingNotice({ waiting, toCards }: { waiting: Waiting; /** Wher
     if (kept.length === 0) return null;
     const stopped = kept.filter(({ number, words }) => number.refused !== null || words === null).length;
     const waits = kept.length - stopped;
-    const why = outcome === 'SIGNED_OUT' ? 'waiting.signedOut' : outcome === 'ANOTHER_PERSON' ? 'waiting.anotherPerson' : outcome === 'NO_ANSWER' ? 'waiting.noAnswer' : null;
+    const why = outcome === 'SIGNED_OUT' ? 'waiting.signedOut' : outcome === 'ANOTHER_PERSON' ? 'waiting.anotherPerson' : outcome === 'NO_ANSWER' ? 'waiting.offlineText' : null;
     return (
         <InlineNotice variant={stopped > 0 || onlyInPage ? 'warning' : 'info'} title={t('waiting.title', { count: kept.length })} id="count-waiting">
             <div className="space-y-tight">

@@ -355,7 +355,7 @@ export function CountEnterClient({ tenantSlug, countId, fromPaper }: { tenantSlu
                         <EmptyState
                             size="sm"
                             title={t(lines.length === 0 ? 'enter.noLinesTitle' : typed !== '' ? 'enter.notFoundTitle' : show === 'TO_COUNT' ? 'enter.allDoneTitle' : 'enter.nothingYetTitle')}
-                            description={t(lines.length === 0 ? 'enter.noLines' : typed !== '' ? 'enter.notFound' : show === 'TO_COUNT' ? 'enter.allDone' : 'enter.nothingYet')}
+                            description={t(lines.length === 0 ? 'enter.emptyText' : typed !== '' ? 'enter.notFound' : show === 'TO_COUNT' ? 'enter.allDone' : 'enter.nothingYet')}
                         />
                     ) : (
                         <ul className="space-y-compact" id="count-lines">
