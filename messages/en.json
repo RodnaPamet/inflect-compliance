@@ -43459,7 +43459,8 @@
             "PROJECT_ARCHIVED": "On hold: the project is archived.",
             "ENDED": "Ended: the last copy has been made.",
             "HELD_BY_MEMBER": "On hold. Resume it to make copies again.",
-            "FIELD_SET_UNMET": "On hold: a copy would break its type's field set (a required field it cannot fill). Change the item or the type's fields, then resume it."
+            "FIELD_SET_UNMET": "On hold: a copy would break its type's field set (a required field it cannot fill). Change the item or the type's fields, then resume it.",
+            "SOURCE_TYPE_ARCHIVED": "On hold: the type of this work item is archived. Choose another type or unarchive this one, then resume the repeat."
           },
           "dialogTitle": "Repeat",
           "dialogDescription": "Copies of this work item are made on a schedule, counted from its due date, as you.",
