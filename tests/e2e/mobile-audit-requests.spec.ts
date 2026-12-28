@@ -19,14 +19,14 @@
  * No dialog is confirmed, so each step starts from the same records. The
  * records are named in Bulgarian, so an English string found on a page is the
  * product's. The firm is shared with other specs, so its request fields are
- * read and never named here. The workspace is removed at the end, as
+ * read and never named here. The workspace is removed after the run, as
  * `client-exchange.spec.ts` removes its own.
  */
 import type { APIResponse, Browser, BrowserContext, Page, TestInfo } from '@playwright/test';
 import { test, expect } from './fixtures';
 import { fillPattern } from '../../scripts/mobile-audit/routes';
 import type { MetricCounts } from '../../scripts/mobile-audit/measure';
-import { safeGoto } from './e2e-utils';
+import { safeGoto, trackTenantForTeardown } from './e2e-utils';
 import { FIRM_SLUG, PARTNER, SAME_ORIGIN, addClient, signInClient, signedInContext } from './audit-firm-session';
 import { created, expectThumbSized, holdScreen, tenantApi } from './mobile-journey-support';
 import { AUDIT_REQUESTS_BASELINE, AUDIT_REQUEST_ROUTES, MOBILE_E2E_CONFIGS, fixedRouteKey, type MobileE2eConfig } from './mobile-ratchet';
@@ -92,6 +92,9 @@ for (const config of MOBILE_E2E_CONFIGS) {
                     failOnStatusCode: false,
                 });
                 tenantId = (await created<{ tenant: { id: string } }>(res, 'the client workspace')).tenant.id;
+                // Removed when the whole run has ended, never here: removing a workspace signs its
+                // people out everywhere, and the partner is signed in to other specs running now.
+                trackTenantForTeardown({ tenantId, tenantSlug: slug });
             } finally {
                 await ctx.close();
             }
@@ -289,19 +292,6 @@ for (const config of MOBILE_E2E_CONFIGS) {
             });
         } finally {
             for (const ctx of contexts) await ctx.close().catch(() => undefined);
-            if (tenantId) {
-                // The firm's own removal; the workspace is not in the isolated-tenant
-                // tracker, whose teardown would also delete its owner, the seed's partner.
-                const { ctx, page } = await signedInContext(browser, testInfo, PARTNER);
-                try {
-                    await page.request.delete(`/api/org/${FIRM_SLUG}/tenants/${tenantId}`, {
-                        headers: SAME_ORIGIN,
-                        failOnStatusCode: false,
-                    });
-                } finally {
-                    await ctx.close();
-                }
-            }
         }
     });
 }

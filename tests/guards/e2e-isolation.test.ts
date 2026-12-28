@@ -454,3 +454,30 @@ describe('E2E test isolation — shared-seed specs are allowlisted (fullyParalle
         }
     });
 });
+
+/**
+ * A workspace that several people sign in to is removed when the run has ended.
+ *
+ * Removing a workspace from its organization ends every session of its people, by
+ * design. The specs of the seed's audit firm all sign in as one partner and run at
+ * the same time, so a spec that removed its own workspace at its end signed the
+ * partner out in the middle of another: that one's page then showed an empty list
+ * until it timed out, and passed on the second attempt (#6928).
+ */
+describe('E2E test isolation: no spec removes an organization’s workspace while others run', () => {
+    /** Calls of `….delete(` on an organization's workspace. */
+    function removalsOf(src: string): string[] {
+        return [...src.matchAll(/\.delete\(\s*[`'"]\/api\/org\/[^`'"\n]*\/tenants\/[^`'"\n]*[`'"]/g)].map((m) => m[0]);
+    }
+
+    it('leaves the removal to the teardown (`trackTenantForTeardown`)', () => {
+        const removing = specFiles().filter((f) => removalsOf(codeOf(fs.readFileSync(path.join(E2E_DIR, f), 'utf8'))).length > 0);
+        expect(removing).toEqual([]);
+    });
+
+    it('sees a removal when there is one', () => {
+        expect(removalsOf('await page.request.delete(`/api/org/${FIRM_SLUG}/tenants/${tenantId}`, { headers })')).toHaveLength(1);
+        expect(removalsOf("await page.request.delete(\n    '/api/org/acme-audit/tenants/t1',\n)")).toHaveLength(1);
+        expect(removalsOf('await page.request.delete(`/api/t/${slug}/audits/${id}`)')).toEqual([]);
+    });
+});
