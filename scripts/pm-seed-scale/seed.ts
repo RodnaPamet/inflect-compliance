@@ -29,10 +29,12 @@ import { randomUUID } from 'node:crypto';
 
 import type { Role } from '@prisma/client';
 
+import { closeQueue } from '@/app-layer/jobs/queue';
 import { createTenantWithOwner } from '@/app-layer/usecases/tenant-lifecycle';
 import { setOrganizationModuleGrantAsPlatform } from '@/app-layer/usecases/org-module-grants';
 import { runWithAuditContext } from '@/lib/audit-context';
 import { prisma } from '@/lib/prisma';
+import { disconnectRedis } from '@/lib/redis';
 import { hashForLookup } from '@/lib/security/encryption';
 
 import { ensureAttachments, ensureEvidence, verifyAttachments } from './attachments';
@@ -182,5 +184,12 @@ if (require.main === module) {
             console.error(err);
             process.exitCode = 1;
         })
-        .finally(() => void prisma.$disconnect());
+        .finally(async () => {
+            // As `prisma/seed.ts`: the records go through usecases that queue follow-ups
+            // and publish change notices. With REDIS_URL set, as the nightly latency run
+            // has it, an open connection keeps this process alive after its last line.
+            await closeQueue();
+            await disconnectRedis();
+            await prisma.$disconnect();
+        });
 }

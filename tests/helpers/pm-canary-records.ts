@@ -133,6 +133,7 @@ export const OF_NO_PROJECT: Readonly<Record<string, string>> = {
     TimeOff: "A person's.",
     MemberCapacity: "A person's.",
     PmNotificationPreference: "A person's.",
+    FirstStepsEnd: "A person's.",
     CalendarConnection: "A person's.",
     ChatConnection: "The workspace's.",
     ChatChannel: "The workspace's.",
