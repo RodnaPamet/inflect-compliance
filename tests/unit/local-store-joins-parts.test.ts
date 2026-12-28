@@ -76,9 +76,13 @@ it('never puts an empty file in the place of a finished one', async () => {
     const cleaned = new Promise<void>((resolve) => { letGo = resolve; });
     let done = () => {};
     const placed = new Promise<void>((resolve) => { done = resolve; });
-    jest.spyOn(fs, 'open').mockImplementationOnce(async (...args) => { await placed; return open(...args); });
+    let looked = () => {};
+    const waits = new Promise<void>((resolve) => { looked = resolve; });
+    jest.spyOn(fs, 'open').mockImplementationOnce(async (...args) => { looked(); await placed; return open(...args); });
     jest.spyOn(fs, 'rm').mockImplementationOnce(async (...args) => { done(); await cleaned; return rm(...args); });
     const late = store.joinParts(object, layout);
+    // Started together, either may be the first to open: then the wrong one waits, for ever.
+    await waits;
     const first = store.joinParts(object, layout);
     await late;
     letGo();
