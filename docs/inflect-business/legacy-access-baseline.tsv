@@ -865,12 +865,12 @@ api	audits/inventory/counts/[countId]/lines	POST	REFUSE	REFUSE	ADMIT
 api	audits/inventory/counts/[countId]/places	POST	REFUSE	REFUSE	ADMIT
 api	audits/inventory/counts/[countId]/print	GET	REFUSE	REFUSE	ADMIT
 api	audits/inventory/counts/[countId]/sheet	GET	REFUSE	REFUSE	ADMIT
-api	audits/inventory/places	GET	REFUSE	REFUSE	ADMIT
 api	audits/inventory/facets	GET	REFUSE	REFUSE	ADMIT
 api	audits/inventory/item	GET	REFUSE	REFUSE	ADMIT
 api	audits/inventory/items	GET	REFUSE	REFUSE	ADMIT
 api	audits/inventory/ledger	GET	REFUSE	REFUSE	ADMIT
 api	audits/inventory/ledger	POST	REFUSE	REFUSE	ADMIT
+api	audits/inventory/places	GET	REFUSE	REFUSE	ADMIT
 api	audits/inventory/readiness	GET	REFUSE	REFUSE	ADMIT
 api	audits/nis2-gap	GET	ADMIT	ADMIT	REFUSE
 api	audits/nis2-gap/external	GET	ADMIT	ADMIT	REFUSE

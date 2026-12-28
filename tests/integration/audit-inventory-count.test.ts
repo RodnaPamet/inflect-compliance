@@ -427,13 +427,13 @@ describe('a place', () => {
 
 it('the audit trail names no item, place, quantity, amount or person', async () => {
     const view = await drawn();
-    await count(ann(), view.id, lineOf(view, 'K-3'), '8642', { note: 'Beside the Kettle' });
+    await count(ann(), view.id, lineOf(view, 'K-3'), '864213', { note: 'Beside the Kettle' });
     await add(ann(), view.id, { code: 'ZEBRA', name: 'Zebra', place: 'Main' });
     await place(ann(), view.id, { place: 'Main', countedByNames: 'Мария Кирова', lastReceiptNo: 'PR-0441' });
     await printInventoryCount(ann(), view.id, {}, await reportWording('en'));
     const trail = await prisma.auditLog.findMany({ where: { tenantId: A, OR: [{ entity: { startsWith: 'AuditInventoryCount' } }, { action: { startsWith: 'INVENTORY_' } }] } });
     expect([...new Set(trail.map(({ action }) => action))].filter((action) => !action.startsWith('INVENTORY_'))).toEqual([]);
-    expect(JSON.stringify(trail)).not.toMatch(/K-3|K-20|ZEBRA|Zebra|Kettle|Main|8642|7413|143589|Мария|PR-0441|Year end/);
+    expect(JSON.stringify(trail)).not.toMatch(/K-3|K-20|ZEBRA|Zebra|Kettle|Main|864213|(?<![0-9a-z-])7413(?![0-9a-z-])|143589|Мария|PR-0441|Year end/);
     const entry = trail.find(({ action, detailsJson }) => action === 'INVENTORY_COUNT_ENTRY_RECORDED' && (detailsJson as { countId: string }).countId === view.id)!;
     expect(entry.detailsJson).toEqual({ category: 'custom', event: 'inventory_count_entry_recorded', countId: view.id, lineId: lineOf(view, 'K-3'), round: 1, kind: 'COUNTED', corrects: null });
 });
