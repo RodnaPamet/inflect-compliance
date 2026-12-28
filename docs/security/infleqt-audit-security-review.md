@@ -236,10 +236,10 @@ healthy firm, on leftovers made as the old release left them, and on the way out
    changes what its scopes name. **A SCIM token adds and removes members**, so whoever
    still holds one can let somebody in, themselves included. A link shows one frozen
    pack and takes messages about it. Only a Partner or Manager of the client makes any
-   of them. **Until this is decided, revoke them when a Partner or Manager leaves:** in every
-   client they worked on, on the API keys page, on the SCIM page and on each shared
-   audit pack. The check above counts all three. Ending them with the person is a
-   product decision for both products, and is the owner's.
+   of them. **Until this is decided, revoke them when a Partner or Manager leaves:**
+   in every client they worked on, on the API keys page, on the SCIM page and on each
+   shared audit pack. The check above counts all three. Ending them with the person is
+   a product decision for both products, and is the owner's.
 2. **The nightly scan reads the Client's pages and attacks nothing.** No finished
    scan has yet read a request page: the seeded request is new with this document,
    and the first report that lists its address is the proof. The weekly attacking
