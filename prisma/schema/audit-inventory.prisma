@@ -1,0 +1,62 @@
+// The inventory work of an audit (Infleqt Audit, Phase 7). What the client's
+// data says is read from `audit-datasets.prisma` and never copied into it; here
+// is only what the auditor adds.
+//
+// Records are only added to: `app_user` holds no UPDATE and no DELETE, and the
+// trigger `audit_inventory_added_only` refuses a change for every role, but for
+// the re-wrap a key rotation makes. A correction is a new record.
+//
+// No column here may share a name with an encrypted column of another model: it
+// would be sealed by name.
+
+/// The balance of the inventory accounts in the client's trial balance, as the
+/// auditor read it, beside the total of the stock lists it covers (7a).
+model AuditInventoryLedgerBalance {
+  id                   String   @id @default(cuid())
+  tenantId             String
+  auditId              String
+  /// 1, 2, 3 in the audit. The newest one that names a list counts for it.
+  ordinal              Int
+  /// The day of the balance and of every list it covers.
+  balanceOn            DateTime @db.Date
+  currency             String   @db.Char(3)
+  balance              Decimal  @db.Decimal(30, 6)
+  /// As the auditor writes them: "302, 303, 304".
+  accounts             String   @db.VarChar(200)
+  /// Which trial balance.
+  readFrom             String   @db.VarChar(200)
+  /// Why the two differ. Encrypted.
+  ledgerDifferenceNote String?
+  /// The same request sent twice records once.
+  commandKey           String   @db.VarChar(64)
+  recordedByUserId     String
+  recordedAt           DateTime @default(now())
+
+  tenant Tenant                            @relation(fields: [tenantId], references: [id])
+  audit  Audit                             @relation(fields: [auditId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  lists  AuditInventoryLedgerBalanceList[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, auditId, ordinal])
+  @@unique([tenantId, commandKey])
+  @@schema("public")
+}
+
+/// One stock list a balance covers, with its total as it was then. A client may
+/// give one list per warehouse.
+model AuditInventoryLedgerBalanceList {
+  tenantId          String
+  balanceId         String
+  datasetId         String
+  /// The list's content hash. The same file imported again has the same one.
+  datasetHash       String
+  listTotal         Decimal @db.Decimal(30, 6)
+  linesWithoutValue Int
+
+  ledgerBalance AuditInventoryLedgerBalance @relation(fields: [tenantId, balanceId], references: [tenantId, id], onDelete: Cascade)
+  dataset       AuditDataset                @relation(fields: [tenantId, datasetId], references: [tenantId, id], onDelete: NoAction)
+
+  @@id([tenantId, balanceId, datasetId])
+  @@index([tenantId, datasetId])
+  @@schema("public")
+}

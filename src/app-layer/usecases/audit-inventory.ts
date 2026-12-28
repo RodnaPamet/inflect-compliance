@@ -1,0 +1,289 @@
+/**
+ * THE INVENTORY REGISTER OF AN AUDIT (Infleqt Audit 7a): the items of one of the
+ * client's stock lists, and what the audit's data is enough for. Reads only.
+ * What the auditor records beside it is `usecases/audit-inventory-ledger.ts`'s.
+ *
+ *   - One stock list at a time; the auditor picks it. Nothing about an item is
+ *     stored: it is what the client's file says, as Phase 6 added it up.
+ *   - The number of items and of what each filter finds are asked for apart:
+ *     they read the whole list, a page does not.
+ *   - A list too long to be searched by name while a person types says so
+ *     (`namesLeftOut`), and is searched when they ask.
+ *
+ * Audit edition only (roadmap rule 3).
+ */
+import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
+import { isAuditReadOnly } from '@/lib/audit-lifecycle';
+import { ConflictError, forbidden, notFound } from '@/lib/errors/types';
+import { failureCode } from '@/lib/errors/failure-code';
+import { NOT_IN_EDITION } from '@/lib/edition/edition';
+import { readTenantEdition } from '@/lib/edition/tenant-edition';
+import { DATASET_KIND_SPECS, isDatasetKind, type DatasetColumn } from '@/lib/audit-datasets/kinds';
+import { inventoryReadiness, whyNoItems, type DatasetFacts, type NotEnough, type Readiness, type StockListFacts } from '@/lib/audit-datasets/column-uses';
+import {
+    REGISTER_BY_VALUE_MAX,
+    REGISTER_GROUPS_SHOWN,
+    REGISTER_ITEM_LINES,
+    REGISTER_NAMES_WHILE_TYPING_MAX,
+    REGISTER_PAGE,
+    REGISTER_READ_TIMEOUT_MS,
+    readGroupChoice,
+    readSearch,
+    toRegisterItem,
+    type RegisterItem,
+    type RegisterLook,
+} from '@/lib/audit-inventory/register';
+import { mayImportDatasets } from '../policies/audit-dataset.policies';
+import { assertCanReadInventory, mayRecordInventory } from '../policies/audit-inventory.policies';
+import { AuditInventoryReadRepository, type DatasetForInventory, type ItemElsewhere } from '../repositories/AuditInventoryReadRepository';
+import type { InventoryItemsQuery } from '../schemas/audit-inventory.schemas';
+import type { RequestContext } from '../types';
+
+async function assertInEdition(ctx: RequestContext): Promise<void> {
+    if ((await readTenantEdition({ tenantId: ctx.tenantId })) !== 'AUDIT') {
+        throw forbidden(NOT_IN_EDITION, { reason: NOT_IN_EDITION });
+    }
+}
+
+const isoDay = (day: Date | null) => day && day.toISOString().slice(0, 10);
+
+/** Null: not a kind this release knows, so nothing is judged by it. */
+function factsOf(dataset: DatasetForInventory): DatasetFacts | null {
+    if (!isDatasetKind(dataset.datasetKind)) return null;
+    return {
+        id: dataset.id,
+        kind: dataset.datasetKind,
+        status: dataset.status,
+        summaryStatus: dataset.summaryStatus,
+        linesRemoved: dataset.linesRemovedAt !== null,
+        presentColumns: dataset.presentColumns,
+        periodStart: isoDay(dataset.periodStart),
+        periodEnd: isoDay(dataset.periodEnd)!,
+    };
+}
+
+/** One of the audit's stock lists. */
+export interface StockListView {
+    id: string;
+    label: string;
+    /** The day it shows. */
+    day: string;
+    currency: string | null;
+    /** The value of the whole list, decimal text. Null: no line has a value. */
+    total: string | null;
+    lines: number;
+    linesWithoutValue: number;
+    /** Null: its items can be read. */
+    why: NotEnough | null;
+    /** The same data imported again has the same one. */
+    contentHash: string | null;
+    importedAt: string;
+    /** Its rows were removed after the audit was completed. */
+    rowsRemoved: null | {
+        at: string;
+        /** The client's file, to import again; null once it is no longer stored. */
+        file: { itemId: string } | null;
+        /** The dataset that holds the same rows now. */
+        againId: string | null;
+    };
+    readiness: Readiness[];
+}
+
+export interface InventoryReadinessView {
+    audit: { id: string; title: string; status: string };
+    /** Newest first. */
+    lists: StockListView[];
+    /** With no list to work from. */
+    withoutList: Readiness[];
+    can: {
+        /** Record the balance in the accounts. */
+        record: boolean;
+        /** Import a client's file into this audit. */
+        import: boolean;
+        /** Ask the client for a file. */
+        request: boolean;
+    };
+}
+
+export async function getInventoryReadiness(ctx: RequestContext, query: { auditId: string }): Promise<InventoryReadinessView> {
+    assertCanReadInventory(ctx);
+    await assertInEdition(ctx);
+    return runInTenantContext(ctx, async (db) => {
+        const audit = await db.audit.findFirst({ where: { id: query.auditId, tenantId: ctx.tenantId, deletedAt: null }, select: { id: true, title: true, status: true } });
+        if (!audit) throw notFound('Audit not found');
+        const datasets = await AuditInventoryReadRepository.listForAudit(db, ctx, audit.id);
+        const facts = datasets.flatMap((dataset) => factsOf(dataset) ?? []);
+        const lists = datasets.filter(({ datasetKind, status }) => datasetKind === 'STOCK_LIST' && status === 'COMPLETE');
+        const valued = await AuditInventoryReadRepository.listsWithValue(db, ctx, lists.map(({ id }) => id));
+        const open = !isAuditReadOnly(audit.status);
+        return {
+            audit,
+            lists: lists.map((list) => {
+                const its: StockListFacts = { ...factsOf(list)!, hasValue: valued.has(list.id) };
+                return {
+                    id: list.id,
+                    label: list.label,
+                    day: its.periodEnd,
+                    currency: list.currency,
+                    total: list.valueTotal && list.valueTotal.toFixed(),
+                    lines: list.rowsTotal,
+                    linesWithoutValue: list.valueMissingRows,
+                    why: whyNoItems(its),
+                    contentHash: list.contentHash,
+                    importedAt: list.createdAt.toISOString(),
+                    rowsRemoved: list.linesRemovedAt && {
+                        at: list.linesRemovedAt.toISOString(),
+                        file: list.sourceItem.fileRecordId === null ? null : { itemId: list.sourceItemId },
+                        againId: lists.find((other) => other.linesRemovedAt === null && other.contentHash === list.contentHash)?.id ?? null,
+                    },
+                    readiness: inventoryReadiness(its, facts),
+                };
+            }),
+            withoutList: inventoryReadiness(null, facts),
+            can: { record: open && mayRecordInventory(ctx), import: open && mayImportDatasets(ctx), request: open && mayRecordInventory(ctx) },
+        };
+    });
+}
+
+const UNREAD: Partial<Record<NotEnough, string>> = {
+    NOT_A_STOCK_LIST: 'This is not a stock list, so it has no items to show.',
+    DATASET_NOT_COMPLETE: 'This stock list was not imported completely, so its items cannot be read.',
+    DATASET_NOT_SUMMARISED: 'This stock list is still being added up. Its items can be read when that is done.',
+};
+
+/** A stock list whose items may be read now, or a refusal that names why not. */
+async function readableList(db: PrismaTx, ctx: RequestContext, datasetId: string): Promise<DatasetForInventory> {
+    const dataset = await AuditInventoryReadRepository.get(db, ctx, datasetId);
+    const facts = dataset && factsOf(dataset);
+    if (!dataset || !facts || dataset.status === 'DELETED') throw notFound('Stock list not found');
+    const why = whyNoItems(facts);
+    if (why !== null) throw new ConflictError(UNREAD[why]!, { reason: why });
+    return dataset;
+}
+
+/** The database stopped a statement that took too long. */
+const STOPPED = '57014';
+
+/** Read the register, within a time that a page can wait for. */
+async function readRegister<T>(ctx: RequestContext, inIndexOrder: boolean, read: (db: PrismaTx) => Promise<T>): Promise<T> {
+    try {
+        return await runInTenantContext(
+            ctx,
+            async (db) => {
+                await AuditInventoryReadRepository.prepare(db, REGISTER_READ_TIMEOUT_MS, inIndexOrder);
+                return read(db);
+            },
+            { timeout: REGISTER_READ_TIMEOUT_MS * 2 },
+        );
+    } catch (err) {
+        if (failureCode(err) !== STOPPED) throw err;
+        throw new ConflictError('This took too long. Search for the beginning of a code, or choose a product group.', { reason: 'SEARCH_TOO_SLOW' });
+    }
+}
+
+export interface InventoryItemsView {
+    items: RegisterItem[];
+    /** What `after` is for the next page; null at the end. */
+    nextAfter: string | null;
+    /** By value: there are more, and they are not read by counting from the top. */
+    narrow: boolean;
+    /** The names of this list were not searched, because it is long. */
+    namesLeftOut: boolean;
+}
+
+export async function listInventoryItems(ctx: RequestContext, query: InventoryItemsQuery): Promise<InventoryItemsView> {
+    assertCanReadInventory(ctx);
+    await assertInEdition(ctx);
+    const typed = readSearch(query.q);
+    // With nothing to look for but what the indexes hold in order, a page is read without sorting.
+    return readRegister(ctx, typed === null && query.group === undefined && query.look === undefined, async (db) => {
+        const list = await readableList(db, ctx, query.datasetId);
+        const namesLeftOut = typed !== null && typed.name !== null && query.names === undefined && list.rowsTotal > REGISTER_NAMES_WHILE_TYPING_MAX;
+        const byCode = query.order === 'code';
+        const skip = byCode ? 0 : Number(query.after ?? 0);
+        const take = byCode ? REGISTER_PAGE : Math.min(REGISTER_PAGE, Math.max(0, REGISTER_BY_VALUE_MAX - skip));
+        const found = await AuditInventoryReadRepository.items(db, ctx, {
+            datasetId: list.id,
+            search: typed && namesLeftOut ? { ...typed, name: null } : typed,
+            group: query.group === undefined ? undefined : readGroupChoice(query.group),
+            look: query.look,
+            order: query.order,
+            afterCode: byCode ? (query.after ?? null) : null,
+            skip,
+            take: take + 1,
+        });
+        const page = found.slice(0, take);
+        const more = found.length > page.length;
+        const narrow = more && !byCode && skip + page.length >= REGISTER_BY_VALUE_MAX;
+        return {
+            items: page.map(toRegisterItem),
+            nextAfter: !more || narrow ? null : byCode ? page[page.length - 1]!.itemCode : String(skip + page.length),
+            narrow,
+            namesLeftOut,
+        };
+    });
+}
+
+export interface InventoryFacetsView {
+    items: number;
+    looks: Record<RegisterLook, number>;
+    /** The largest first. Null is what has no group. */
+    groups: Array<{ name: string | null; items: number }>;
+    /** There are more groups than these. */
+    cut: boolean;
+}
+
+/** How many items there are and what each filter finds: a pass over the whole list, so a page asks for it apart. */
+export async function getInventoryFacets(ctx: RequestContext, query: { datasetId: string }): Promise<InventoryFacetsView> {
+    assertCanReadInventory(ctx);
+    await assertInEdition(ctx);
+    return readRegister(ctx, false, async (db) => {
+        const list = await readableList(db, ctx, query.datasetId);
+        return AuditInventoryReadRepository.facets(db, ctx, list.id, REGISTER_GROUPS_SHOWN);
+    });
+}
+
+export interface InventoryItemView {
+    item: RegisterItem & {
+        /** By the list itself, where its file has that column, and whether every line of the item gives one. */
+        lastMovementOn: { day: string; whole: boolean } | null;
+        severalNames: boolean;
+        severalGroups: boolean;
+    };
+    currency: string | null;
+    /** The item's rows in the client's file; `removed` when they are no longer kept. */
+    rows: { columns: DatasetColumn[]; lines: Array<{ lineNo: number; values: (string | null)[] }>; more: boolean; removed: boolean };
+    /** What the audit's other data says of this code. */
+    elsewhere: ItemElsewhere[];
+}
+
+export async function getInventoryItem(ctx: RequestContext, query: { datasetId: string; code: string }): Promise<InventoryItemView> {
+    assertCanReadInventory(ctx);
+    await assertInEdition(ctx);
+    return runInTenantContext(ctx, async (db) => {
+        const list = await readableList(db, ctx, query.datasetId);
+        const stored = await AuditInventoryReadRepository.item(db, ctx, list.id, query.code);
+        if (!stored) throw notFound('Item not found');
+        const removed = list.linesRemovedAt !== null;
+        const lines = removed ? [] : await AuditInventoryReadRepository.itemLines(db, ctx, list.id, query.code, REGISTER_ITEM_LINES + 1);
+        // A column the file did not have is left out, so its blanks are not taken for empty cells.
+        const columns = DATASET_KIND_SPECS.STOCK_LIST.columns;
+        const shown = columns.flatMap((column, i) => (list.presentColumns.includes(column) ? [i] : []));
+        return {
+            item: {
+                ...toRegisterItem(stored),
+                lastMovementOn: stored.lastMovementOn === null ? null : { day: stored.lastMovementOn, whole: stored.lastMovementRows === stored.rowCount },
+                severalNames: stored.nameVariants > 1,
+                severalGroups: stored.groupVariants > 1,
+            },
+            currency: list.currency,
+            rows: {
+                columns: shown.map((i) => columns[i]!),
+                lines: lines.slice(0, REGISTER_ITEM_LINES).map(({ lineNo, values }) => ({ lineNo, values: shown.map((i) => values[i] ?? null) })),
+                more: lines.length > REGISTER_ITEM_LINES,
+                removed,
+            },
+            elsewhere: await AuditInventoryReadRepository.itemElsewhere(db, ctx, list.auditId, list.id, query.code),
+        };
+    });
+}
