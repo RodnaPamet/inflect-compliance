@@ -387,7 +387,7 @@ export async function runPmElectricalPackPdf(payload: { tenantId: string; pageId
     return filed;
 }
 
-/** Every quarter of an hour, queue one workspace's due checks and checklist PDFs, end its abandoned uploads and delete its removed files' bytes (`pm-file-sweep`, A31a, A32f). */
+/** Every quarter of an hour, queue one workspace's due checks and checklist PDFs, end its abandoned uploads, delete its removed files' bytes and what a stopped process left on the staging volume (`pm-file-sweep`, A31a, A32f, #6906). */
 export async function runPmFileSweep(payload: { tenantId: string }): Promise<FileSweepOutcome> {
     const { buildTenantSystemJobContext } = await import('@/app-layer/context-system');
     const { sweepWorkspaceFiles } = await import('@/app-layer/usecases/pm/file-sweep');
@@ -511,12 +511,14 @@ export async function runPmImportUndo(payload: { tenantId: string; importId: str
     return processImportUndo(payload);
 }
 
-/** Every quarter of an hour, start one workspace's stuck import again (`pm-import-watchdog`, A39a). */
-export async function runPmImportWatchdog(payload: { tenantId: string }): Promise<{ restarted: number }> {
+/** Every quarter of an hour, start one workspace's stuck import again, and delete what a stopped import left on the staging volume (`pm-import-watchdog`, A39a, #6906: the files' sweep does not run where only imports are open). */
+export async function runPmImportWatchdog(payload: { tenantId: string }): Promise<{ restarted: number; leftovers: number }> {
     const { buildTenantSystemJobContext } = await import('@/app-layer/context-system');
     const { restartStuckImports } = await import('@/app-layer/usecases/pm/import-run');
+    const { removeLeftovers } = await import('@/app-layer/usecases/pm/file-sweep');
     const ctx = await buildTenantSystemJobContext({ tenantId: payload.tenantId, job: 'pm-import-watchdog' });
-    return restartStuckImports(ctx);
+    const { restarted } = await restartStuckImports(ctx);
+    return { restarted, leftovers: await removeLeftovers() };
 }
 
 /** Delete one workspace's staged copies past their 30 days (`pm-import-staged-purge`, A39a). */
