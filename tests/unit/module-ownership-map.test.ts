@@ -293,7 +293,6 @@ describe('owners', () => {
             'routes.flat:crm-booking',
             'routes.flat:crm-intake',
             'routes.flat:crm-quote-document',
-            'routes.flat:pm-calendar',
             'routes.flat:pm-chat',
             'routes.flat:pm-email',
             'routes.flat:pm-intake',

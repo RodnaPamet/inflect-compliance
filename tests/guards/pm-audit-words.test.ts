@@ -112,7 +112,7 @@ const KEEPS_VALUES: Readonly<Record<string, string>> = {
     'repositories/pm/CalendarSyncRepository.ts#lockSettings: tenantCalendarSettings.upsert': 'a switch of the workspace',
     'repositories/pm/CalendarSyncRepository.ts#recordUnconfirmed: calendarSyncedEvent.update': 'the state of one event in a calendar',
     'repositories/pm/CalendarSyncRepository.ts#setSyncEnabled: tenantCalendarSettings.update': 'a switch of the workspace',
-    'repositories/pm/CalendarSyncRepository.ts#upsertConnected: calendarConnection.upsert': "a person's own calendar",
+    'repositories/pm/CalendarSyncRepository.ts#turnOn: calendarConnection.upsert': "a person's own calendar",
     'repositories/pm/CycleRepository.ts#upsertSchedule: cycleSchedule.upsert': "how long a team's cycles are",
     'repositories/pm/FileRepository.ts#setUsage: tenantFileUsage.update': 'how much room files take',
     'repositories/pm/FirmRepository.ts#putIn: firmMember.upsert': 'which firm somebody is from, by id',

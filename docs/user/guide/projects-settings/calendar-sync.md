@@ -36,7 +36,7 @@ Some people live in their calendar. With this switch on, each member can choose 
 
 ## What happens next
 
-Each member connects their own calendar under [{{ui:modules.pm.inbox.preferences.title}}](../projects/notification-preferences.md). Only titles, dates and links of their open items and their projects' milestones leave Inflect. If you turn the switch off, those events are removed from everybody's calendar.
+Each member connects their own calendar under [{{ui:modules.pm.inbox.preferences.title}}](../projects/notification-preferences.md). Only titles, dates and links of their open items and their projects' milestones leave Inflect. If you turn the switch off, those events are removed from everybody's calendar; the compliance deadlines a member has there stay.
 
 ## Empty and error states
 

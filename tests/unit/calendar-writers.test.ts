@@ -12,8 +12,7 @@
  */
 import { createGoogleCalendarWriter, GOOGLE_MARKER_PROPERTY } from '@/app-layer/integrations/providers/calendar/google-writer';
 import { createGraphCalendarWriter, GRAPH_MARKER_PROPERTY_ID } from '@/app-layer/integrations/providers/calendar/graph-writer';
-import { recreatedClientEventId, CalendarWriteError } from '@/app-layer/integrations/providers/calendar/calendar-http';
-import { revokeGoogleCalendarToken } from '@/app-layer/integrations/providers/calendar/token';
+import { CalendarGoneError, CalendarWriteError, clientEventIdIn, recreatedClientEventId } from '@/app-layer/integrations/providers/calendar/calendar-http';
 import { IntegrationAuthError, IntegrationRateLimitedError } from '@/app-layer/integrations/http-resilience';
 import type { PushableEvent } from '@/app-layer/usecases/calendar-event-reconcile';
 
@@ -26,6 +25,9 @@ const EVENT: PushableEvent = {
     description: 'Open in Inflect: https://app.example.test/t/acme/tasks/task-1',
 };
 const CLIENT_ID = 'a'.repeat(40);
+/** The calendar Inflect made, with characters a path has to escape. */
+const OWN = 'inflect-cal@group.calendar.google.com';
+const OWN_IN_PATH = 'inflect-cal%40group.calendar.google.com';
 
 interface Call { method: string; url: string; body: unknown; auth: string | null; prefer: string | null }
 
@@ -63,11 +65,11 @@ function tokens() {
 describe('Google Calendar writer', () => {
     it('inserts an all-day, private, free event under OUR id, marked as Inflect\'s', async () => {
         const t = scripted([json(200, { id: CLIENT_ID })]);
-        const writer = createGoogleCalendarWriter({ tokens: tokens(), deps: t.deps });
+        const writer = createGoogleCalendarWriter({ tokens: tokens(), calendarId: OWN, deps: t.deps });
         await expect(writer.insert({ clientEventId: CLIENT_ID, event: EVENT })).resolves.toEqual({ remoteEventId: CLIENT_ID });
         const call = t.calls[0];
         expect(call.method).toBe('POST');
-        expect(call.url).toBe('https://www.googleapis.com/calendar/v3/calendars/primary/events');
+        expect(call.url).toBe(`https://www.googleapis.com/calendar/v3/calendars/${OWN_IN_PATH}/events`);
         expect(call.auth).toBe('Bearer token-current');
         expect(call.body).toEqual({
             id: CLIENT_ID,
@@ -90,7 +92,7 @@ describe('Google Calendar writer', () => {
             json(409, { error: { code: 409, message: 'The requested identifier already exists.' } }),
             json(200, { id: CLIENT_ID }),
         ]);
-        const writer = createGoogleCalendarWriter({ tokens: tokens(), deps: t.deps });
+        const writer = createGoogleCalendarWriter({ tokens: tokens(), calendarId: OWN, deps: t.deps });
         await expect(writer.insert({ clientEventId: CLIENT_ID, event: EVENT })).resolves.toEqual({ remoteEventId: CLIENT_ID });
         expect(t.calls.map((c) => c.method)).toEqual(['POST', 'PATCH']);
         expect(t.calls[1].url).toMatch(new RegExp(`/events/${CLIENT_ID}$`));
@@ -106,7 +108,7 @@ describe('Google Calendar writer', () => {
             json(410, { error: { code: 410 } }),
             json(200, { id: recreatedClientEventId(CLIENT_ID) }),
         ]);
-        const writer = createGoogleCalendarWriter({ tokens: tokens(), deps: t.deps });
+        const writer = createGoogleCalendarWriter({ tokens: tokens(), calendarId: OWN, deps: t.deps });
         await expect(writer.insert({ clientEventId: CLIENT_ID, event: EVENT })).resolves.toEqual({
             remoteEventId: recreatedClientEventId(CLIENT_ID),
         });
@@ -119,7 +121,7 @@ describe('Google Calendar writer', () => {
             answers.push(() => json(409, { error: { code: 409 } }), () => json(410, { error: { code: 410 } }));
         }
         const t = scripted(answers);
-        const writer = createGoogleCalendarWriter({ tokens: tokens(), deps: t.deps });
+        const writer = createGoogleCalendarWriter({ tokens: tokens(), calendarId: OWN, deps: t.deps });
         await expect(writer.insert({ clientEventId: CLIENT_ID, event: EVENT })).rejects.toBeInstanceOf(CalendarWriteError);
         // The first id plus three derived ones, each a POST and a PATCH.
         expect(t.calls).toHaveLength(8);
@@ -127,7 +129,7 @@ describe('Google Calendar writer', () => {
 
     it('a patch un-cancels the event, so one deleted by hand comes back when its deadline changes', async () => {
         const t = scripted([json(200, { id: 'evt-1' })]);
-        const writer = createGoogleCalendarWriter({ tokens: tokens(), deps: t.deps });
+        const writer = createGoogleCalendarWriter({ tokens: tokens(), calendarId: OWN, deps: t.deps });
         await expect(writer.patch({ remoteEventId: 'evt-1', event: EVENT })).resolves.toEqual({ remoteEventId: 'evt-1' });
         expect(t.calls[0].method).toBe('PATCH');
         expect(t.calls[0].url).toMatch(/\/events\/evt-1$/);
@@ -136,7 +138,7 @@ describe('Google Calendar writer', () => {
 
     it.each([404, 410])('a patch of an event that is gone (%i) creates it again and answers the NEW id', async (status) => {
         const t = scripted([json(status, { error: { code: status } }), json(200, { id: recreatedClientEventId('evt-1') })]);
-        const writer = createGoogleCalendarWriter({ tokens: tokens(), deps: t.deps });
+        const writer = createGoogleCalendarWriter({ tokens: tokens(), calendarId: OWN, deps: t.deps });
         const out = await writer.patch({ remoteEventId: 'evt-1', event: EVENT });
         expect(out).toEqual({ remoteEventId: recreatedClientEventId('evt-1') });
         expect(t.calls[1].method).toBe('POST');
@@ -146,7 +148,7 @@ describe('Google Calendar writer', () => {
 
     it.each([204, 404, 410])('a delete answered %i is done', async (status) => {
         const t = scripted([status === 204 ? empty(204) : json(status, { error: { code: status } })]);
-        const writer = createGoogleCalendarWriter({ tokens: tokens(), deps: t.deps });
+        const writer = createGoogleCalendarWriter({ tokens: tokens(), calendarId: OWN, deps: t.deps });
         await expect(writer.remove({ remoteEventId: 'evt-1' })).resolves.toBeUndefined();
         expect(t.calls[0].method).toBe('DELETE');
     });
@@ -154,7 +156,7 @@ describe('Google Calendar writer', () => {
     it('a 401 is retried ONCE with a freshly refreshed token, then is the provider\'s real answer', async () => {
         const tk = tokens();
         const t = scripted([empty(401), empty(401)]);
-        const writer = createGoogleCalendarWriter({ tokens: tk, deps: t.deps });
+        const writer = createGoogleCalendarWriter({ tokens: tk, calendarId: OWN, deps: t.deps });
         const err = await writer.insert({ clientEventId: CLIENT_ID, event: EVENT }).catch((e) => e);
         expect(err).toBeInstanceOf(IntegrationAuthError);
         expect(tk.refresh).toHaveBeenCalledTimes(1);
@@ -163,13 +165,13 @@ describe('Google Calendar writer', () => {
 
     it('a 401 that a refresh cures is not an error', async () => {
         const t = scripted([empty(401), json(200, { id: CLIENT_ID })]);
-        const writer = createGoogleCalendarWriter({ tokens: tokens(), deps: t.deps });
+        const writer = createGoogleCalendarWriter({ tokens: tokens(), calendarId: OWN, deps: t.deps });
         await expect(writer.insert({ clientEventId: CLIENT_ID, event: EVENT })).resolves.toEqual({ remoteEventId: CLIENT_ID });
     });
 
     it('a 429 that outlasts the budget is IntegrationRateLimitedError — the connection-level throttle', async () => {
         const t = scripted([empty(429, { 'retry-after': '1' }), empty(429, { 'retry-after': '1' })]);
-        const writer = createGoogleCalendarWriter({ tokens: tokens(), deps: t.deps });
+        const writer = createGoogleCalendarWriter({ tokens: tokens(), calendarId: OWN, deps: t.deps });
         await expect(writer.insert({ clientEventId: CLIENT_ID, event: EVENT })).rejects.toBeInstanceOf(IntegrationRateLimitedError);
     });
 
@@ -177,7 +179,7 @@ describe('Google Calendar writer', () => {
         // Treated as auth, a busy morning would revoke the busiest people.
         const quota = () => json(403, { error: { code: 403, errors: [{ domain: 'usageLimits', reason: 'rateLimitExceeded' }] } });
         const t = scripted([quota, quota]);
-        const writer = createGoogleCalendarWriter({ tokens: tokens(), deps: t.deps });
+        const writer = createGoogleCalendarWriter({ tokens: tokens(), calendarId: OWN, deps: t.deps });
         const err = await writer.insert({ clientEventId: CLIENT_ID, event: EVENT }).catch((e) => e);
         expect(err).toBeInstanceOf(IntegrationRateLimitedError);
         expect(err).not.toBeInstanceOf(IntegrationAuthError);
@@ -185,13 +187,13 @@ describe('Google Calendar writer', () => {
 
     it('any other 403 is the credential\'s problem', async () => {
         const t = scripted([json(403, { error: { code: 403, errors: [{ reason: 'forbidden' }] } })]);
-        const writer = createGoogleCalendarWriter({ tokens: tokens(), deps: t.deps });
+        const writer = createGoogleCalendarWriter({ tokens: tokens(), calendarId: OWN, deps: t.deps });
         await expect(writer.remove({ remoteEventId: 'evt-1' })).rejects.toBeInstanceOf(IntegrationAuthError);
     });
 
     it('a 400 is THIS event\'s failure, and its message carries no title', async () => {
         const t = scripted([json(400, { error: { message: `bad: ${EVENT.title}` } })]);
-        const writer = createGoogleCalendarWriter({ tokens: tokens(), deps: t.deps });
+        const writer = createGoogleCalendarWriter({ tokens: tokens(), calendarId: OWN, deps: t.deps });
         const err = await writer.insert({ clientEventId: CLIENT_ID, event: EVENT }).catch((e) => e);
         expect(err).toBeInstanceOf(CalendarWriteError);
         expect(String(err.message)).not.toContain('Rotate keys');
@@ -199,12 +201,27 @@ describe('Google Calendar writer', () => {
 });
 
 describe('Microsoft Graph writer', () => {
+    /** The id Graph is sent: of this event in this calendar. */
+    const SENT_ID = clientEventIdIn(OWN, CLIENT_ID);
+
+    it('sends another id for the same event in another calendar, which Graph has not seen', async () => {
+        const sent: string[] = [];
+        for (const calendarId of [null, OWN, 'another-calendar']) {
+            const t = scripted([json(201, { id: 'AAMk-immutable' })]);
+            await createGraphCalendarWriter({ tokens: tokens(), calendarId, deps: t.deps }).insert({ clientEventId: CLIENT_ID, event: EVENT });
+            sent.push((t.calls[0].body as { transactionId: string }).transactionId);
+        }
+        expect(sent[0]).toBe(CLIENT_ID);
+        expect(new Set(sent).size).toBe(3);
+        expect(sent.filter((id) => !/^[0-9a-f]{40}$/.test(id))).toEqual([]);
+    });
+
     it('inserts with transactionId, the immutable-id header and the Inflect marker', async () => {
         const t = scripted([json(201, { id: 'AAMk-immutable' })]);
-        const writer = createGraphCalendarWriter({ tokens: tokens(), deps: t.deps });
+        const writer = createGraphCalendarWriter({ tokens: tokens(), calendarId: OWN, deps: t.deps });
         await expect(writer.insert({ clientEventId: CLIENT_ID, event: EVENT })).resolves.toEqual({ remoteEventId: 'AAMk-immutable' });
         const call = t.calls[0];
-        expect(call.url).toBe('https://graph.microsoft.com/v1.0/me/events');
+        expect(call.url).toBe(`https://graph.microsoft.com/v1.0/me/calendars/${OWN_IN_PATH}/events`);
         expect(call.prefer).toBe('IdType="ImmutableId"');
         expect(call.body).toEqual({
             subject: EVENT.title,
@@ -214,14 +231,14 @@ describe('Microsoft Graph writer', () => {
             isAllDay: true,
             showAs: 'free',
             sensitivity: 'private',
-            transactionId: CLIENT_ID,
-            singleValueExtendedProperties: [{ id: GRAPH_MARKER_PROPERTY_ID, value: CLIENT_ID }],
+            transactionId: SENT_ID,
+            singleValueExtendedProperties: [{ id: GRAPH_MARKER_PROPERTY_ID, value: SENT_ID }],
         });
     });
 
     it('a duplicate answered 2xx with an id is taken as the event (unverified shape)', async () => {
         const t = scripted([json(200, { id: 'AAMk-original' })]);
-        const writer = createGraphCalendarWriter({ tokens: tokens(), deps: t.deps });
+        const writer = createGraphCalendarWriter({ tokens: tokens(), calendarId: OWN, deps: t.deps });
         await expect(writer.insert({ clientEventId: CLIENT_ID, event: EVENT })).resolves.toEqual({ remoteEventId: 'AAMk-original' });
     });
 
@@ -230,12 +247,12 @@ describe('Microsoft Graph writer', () => {
         ['400 naming a duplicate', () => json(400, { error: { code: 'ErrorDuplicateTransactionId' } })],
     ])('a duplicate answered %s is FOUND by our marker, not created twice (unverified shape)', async (_label, dup) => {
         const t = scripted([dup, json(200, { value: [{ id: 'AAMk-original' }] })]);
-        const writer = createGraphCalendarWriter({ tokens: tokens(), deps: t.deps });
+        const writer = createGraphCalendarWriter({ tokens: tokens(), calendarId: OWN, deps: t.deps });
         await expect(writer.insert({ clientEventId: CLIENT_ID, event: EVENT })).resolves.toEqual({ remoteEventId: 'AAMk-original' });
         expect(t.calls).toHaveLength(2);
         expect(t.calls[1].method).toBe('GET');
         const filter = decodeURIComponent(new URL(t.calls[1].url).searchParams.get('$filter') ?? '');
-        expect(filter).toContain(`ep/value eq '${CLIENT_ID}'`);
+        expect(filter).toContain(`ep/value eq '${SENT_ID}'`);
         expect(filter).toContain(GRAPH_MARKER_PROPERTY_ID);
     });
 
@@ -245,13 +262,13 @@ describe('Microsoft Graph writer', () => {
             json(200, { value: [] }),
             json(201, { id: 'AAMk-again' }),
         ]);
-        const writer = createGraphCalendarWriter({ tokens: tokens(), deps: t.deps });
+        const writer = createGraphCalendarWriter({ tokens: tokens(), calendarId: OWN, deps: t.deps });
         await expect(writer.insert({ clientEventId: CLIENT_ID, event: EVENT })).resolves.toEqual({ remoteEventId: 'AAMk-again' });
         const posts = t.calls.filter((c) => c.method === 'POST').map((c) => c.body as { transactionId: string; singleValueExtendedProperties: Array<{ value: string }> });
-        expect(posts.map((b) => b.transactionId)).toEqual([CLIENT_ID, recreatedClientEventId(CLIENT_ID)]);
+        expect(posts.map((b) => b.transactionId)).toEqual([SENT_ID, recreatedClientEventId(SENT_ID)]);
         // The marker names the id the event was created under, so a later
         // duplicate of IT is found by the same lookup.
-        expect(posts[1].singleValueExtendedProperties[0].value).toBe(recreatedClientEventId(CLIENT_ID));
+        expect(posts[1].singleValueExtendedProperties[0].value).toBe(recreatedClientEventId(SENT_ID));
     });
 
     it('a chain of remembered ids gives up after a bounded number of tries, retried next run', async () => {
@@ -260,7 +277,7 @@ describe('Microsoft Graph writer', () => {
             answers.push(() => json(409, { error: { code: 'Conflict' } }), () => json(200, { value: [] }));
         }
         const t = scripted(answers);
-        const writer = createGraphCalendarWriter({ tokens: tokens(), deps: t.deps });
+        const writer = createGraphCalendarWriter({ tokens: tokens(), calendarId: OWN, deps: t.deps });
         await expect(writer.insert({ clientEventId: CLIENT_ID, event: EVENT })).rejects.toBeInstanceOf(CalendarWriteError);
         // The first id plus three derived ones, each a POST and a lookup.
         expect(t.calls.filter((c) => c.method === 'POST')).toHaveLength(4);
@@ -268,42 +285,42 @@ describe('Microsoft Graph writer', () => {
 
     it('a 400 that does not name a duplicate is a plain per-event failure', async () => {
         const t = scripted([json(400, { error: { code: 'ErrorInvalidRequest' } })]);
-        const writer = createGraphCalendarWriter({ tokens: tokens(), deps: t.deps });
+        const writer = createGraphCalendarWriter({ tokens: tokens(), calendarId: OWN, deps: t.deps });
         await expect(writer.insert({ clientEventId: CLIENT_ID, event: EVENT })).rejects.toBeInstanceOf(CalendarWriteError);
         expect(t.calls).toHaveLength(1);
     });
 
     it('a patch of a deleted event (404) creates it again and answers the new id', async () => {
         const t = scripted([json(404, { error: { code: 'ErrorItemNotFound' } }), json(201, { id: 'AAMk-new' })]);
-        const writer = createGraphCalendarWriter({ tokens: tokens(), deps: t.deps });
+        const writer = createGraphCalendarWriter({ tokens: tokens(), calendarId: OWN, deps: t.deps });
         await expect(writer.patch({ remoteEventId: 'AAMk-old', event: EVENT })).resolves.toEqual({ remoteEventId: 'AAMk-new' });
         expect((t.calls[1].body as { transactionId: string }).transactionId).toBe(recreatedClientEventId('AAMk-old'));
     });
 
     it('a patch that succeeds keeps the id', async () => {
         const t = scripted([json(200, { id: 'AAMk-old' })]);
-        const writer = createGraphCalendarWriter({ tokens: tokens(), deps: t.deps });
+        const writer = createGraphCalendarWriter({ tokens: tokens(), calendarId: OWN, deps: t.deps });
         await expect(writer.patch({ remoteEventId: 'AAMk-old', event: EVENT })).resolves.toEqual({ remoteEventId: 'AAMk-old' });
         expect(t.calls[0].body).not.toHaveProperty('transactionId');
     });
 
     it.each([204, 404, 410])('a delete answered %i is done', async (status) => {
         const t = scripted([status === 204 ? empty(204) : json(status, { error: { code: 'ErrorItemNotFound' } })]);
-        const writer = createGraphCalendarWriter({ tokens: tokens(), deps: t.deps });
+        const writer = createGraphCalendarWriter({ tokens: tokens(), calendarId: OWN, deps: t.deps });
         await expect(writer.remove({ remoteEventId: 'AAMk-old' })).resolves.toBeUndefined();
     });
 
     it('401 → refresh once → 401 is IntegrationAuthError', async () => {
         const tk = tokens();
         const t = scripted([empty(401), empty(401)]);
-        const writer = createGraphCalendarWriter({ tokens: tk, deps: t.deps });
+        const writer = createGraphCalendarWriter({ tokens: tk, calendarId: OWN, deps: t.deps });
         await expect(writer.remove({ remoteEventId: 'x' })).rejects.toBeInstanceOf(IntegrationAuthError);
         expect(tk.refresh).toHaveBeenCalledTimes(1);
     });
 
     it('a 429 with a long Retry-After is not waited out', async () => {
         const t = scripted([empty(429, { 'retry-after': '120' })]);
-        const writer = createGraphCalendarWriter({ tokens: tokens(), deps: t.deps });
+        const writer = createGraphCalendarWriter({ tokens: tokens(), calendarId: OWN, deps: t.deps });
         await expect(writer.patch({ remoteEventId: 'x', event: EVENT })).rejects.toBeInstanceOf(IntegrationRateLimitedError);
         expect(t.calls).toHaveLength(1);
     });
@@ -314,35 +331,41 @@ describe('Microsoft Graph writer', () => {
             seen.push(new Headers(init?.headers));
             return empty(204);
         }) as typeof fetch;
-        const writer = createGraphCalendarWriter({ tokens: tokens(), deps: { fetchImpl, sleepImpl: async () => undefined } });
+        const writer = createGraphCalendarWriter({ tokens: tokens(), calendarId: OWN, deps: { fetchImpl, sleepImpl: async () => undefined } });
         await writer.remove({ remoteEventId: 'x' });
         expect(seen[0].get('accept-language')).toBe('en-US');
         expect(seen[0].get('authorization')).toBe('Bearer token-current');
     });
 });
 
-describe('Google revocation on disconnect', () => {
-    const answering = (res: Response) => (async () => res) as unknown as typeof fetch;
+describe('which calendar is written to', () => {
+    const NOT_FOUND = () => json(404, { error: { code: 404, message: 'Not Found' } });
 
-    it('revokes the REFRESH token, form-encoded, at oauth2.googleapis.com/revoke', async () => {
-        const calls: Array<{ url: string; body: string }> = [];
-        const fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit) => {
-            calls.push({ url: String(input), body: String(init?.body) });
-            return empty(200);
-        }) as typeof fetch;
-        await expect(revokeGoogleCalendarToken('fixture-refresh', { fetchImpl })).resolves.toBe('revoked');
-        expect(calls).toEqual([{ url: 'https://oauth2.googleapis.com/revoke', body: 'token=fixture-refresh' }]);
+    it.each([
+        ['Google', createGoogleCalendarWriter],
+        ['Microsoft', createGraphCalendarWriter],
+    ])('%s: an insert answered 404 says that the calendar is gone, not that one event failed', async (_name, make) => {
+        const t = scripted([NOT_FOUND]);
+        await expect(make({ tokens: tokens(), calendarId: OWN, deps: t.deps }).insert({ clientEventId: CLIENT_ID, event: EVENT })).rejects.toBeInstanceOf(CalendarGoneError);
+        expect(t.calls).toHaveLength(1);
     });
 
-    it('a token Google no longer knows is revoked too', async () => {
-        await expect(
-            revokeGoogleCalendarToken('rt', { fetchImpl: answering(json(400, { error: 'invalid_token' })) }),
-        ).resolves.toBe('revoked');
+    it.each([
+        ['Google', createGoogleCalendarWriter],
+        ['Microsoft', createGraphCalendarWriter],
+    ])('%s: a patch of an event whose calendar is gone says so too, from the insert that follows', async (_name, make) => {
+        const t = scripted([NOT_FOUND, NOT_FOUND]);
+        await expect(make({ tokens: tokens(), calendarId: OWN, deps: t.deps }).patch({ remoteEventId: 'evt-1', event: EVENT })).rejects.toBeInstanceOf(CalendarGoneError);
+        expect(t.calls.map((c) => c.method)).toEqual(['PATCH', 'POST']);
     });
 
-    it('never throws: an outage is reported, and the disconnect goes on', async () => {
-        await expect(revokeGoogleCalendarToken('rt', { fetchImpl: answering(empty(503)) })).resolves.toBe('not-confirmed');
-        const failing = (async () => { throw new Error('socket hang up'); }) as unknown as typeof fetch;
-        await expect(revokeGoogleCalendarToken('rt', { fetchImpl: failing })).resolves.toBe('not-confirmed');
+    it("with no calendar named it is the person's first one, from which old events are taken out", async () => {
+        const google = scripted([empty(204)]);
+        await createGoogleCalendarWriter({ tokens: tokens(), calendarId: null, deps: google.deps }).remove({ remoteEventId: 'evt-1' });
+        expect(google.calls[0]).toMatchObject({ method: 'DELETE', url: 'https://www.googleapis.com/calendar/v3/calendars/primary/events/evt-1' });
+
+        const graph = scripted([empty(204)]);
+        await createGraphCalendarWriter({ tokens: tokens(), calendarId: null, deps: graph.deps }).remove({ remoteEventId: 'evt-1' });
+        expect(graph.calls[0]).toMatchObject({ method: 'DELETE', url: 'https://graph.microsoft.com/v1.0/me/events/evt-1' });
     });
 });

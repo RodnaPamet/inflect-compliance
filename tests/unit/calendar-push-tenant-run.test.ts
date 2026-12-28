@@ -70,7 +70,7 @@ describe('one person failing does not stop the batch', () => {
 
         expect(updateMany).toHaveBeenCalledTimes(1);
         const [{ where, data }] = updateMany.mock.calls[0] as unknown as [{ where: Record<string, unknown>; data: Record<string, unknown> }];
-        expect(where).toEqual({ tenantId: 't1', userId: 'revoked', provider: 'outlook-calendar' });
+        expect(where).toEqual({ tenantId: 't1', userId: 'revoked', provider: 'outlook-calendar', revokedAt: null });
         expect(data).toMatchObject({ tokenEncrypted: '', revokedReason: expect.stringMatching(/withdrawn/) });
     });
 
