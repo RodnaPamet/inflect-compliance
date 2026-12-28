@@ -9289,3 +9289,13 @@ and by decision 831 the module calls no provider.
 - C. An address of the module's own, and a status page hosted outside.
 - *Decided, as recommended: A.* Open: the address, and the provider. Nothing is
   bought.
+
+**857. What the signed-in security scans may pass over (H8).** The nightly and the
+weekly scan had never been signed in. Signed in, each of them names four things every
+time that are no faults: which answer sets a session's cookies, a page where a word of
+the address also stands in an attribute, pages compared with and without each cookie, and
+a redirect with a long body.
+- A. Accept these four, each as a rule with its reason in `.zap/rules.tsv`. Every other
+  finding still turns a scan red.
+- B. Accept none: every scan is red.
+- *Decided on 28 December 2026, as recommended: A.*
