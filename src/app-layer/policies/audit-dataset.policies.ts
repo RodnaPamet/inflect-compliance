@@ -6,7 +6,7 @@
  * A PERSON ONLY, also to read: a key with `audits:read` holds `audits.view`, and
  * would otherwise read a client's lines.
  *
- * A refusal to REMOVE is recorded where the person's role is what refuses it: off
+ * A refusal to REMOVE or to cancel is recorded where the person's role is what refuses it: off
  * the fieldwork floor, or a complete dataset and not a manager. The rest write
  * nothing here: no view of audits, not a person, or a state that forbids it.
  */
@@ -112,6 +112,20 @@ export async function assertCanSummariseAgain(ctx: RequestContext, dataset: Summ
     if (!isLeftFailed(dataset)) {
         throw new ConflictError('The summaries of this client data are ready, or are still being made.', { reason: 'SUMMARY_NOT_FAILED' });
     }
+}
+
+/** Stopping an import is fieldwork, whoever started it: it takes nothing away that was there before. */
+export async function assertCanCancelDatasets(ctx: RequestContext, datasetId: string): Promise<void> {
+    assertCanReadDatasets(ctx);
+    if (!mayDoAuditFieldwork(ctx)) {
+        await recordDenial(ctx, datasetId, 'NOT_FIELDWORK');
+        throw forbidden('Only someone doing fieldwork on audits can cancel an import of client data.', { reason: 'NOT_FIELDWORK' });
+    }
+}
+
+/** Whether this person may stop this import now, for a page to offer. */
+export function mayCancelDataset(ctx: RequestContext, dataset: { status: string }): boolean {
+    return mayDoAuditFieldwork(ctx) && isRunningDataset(dataset.status);
 }
 
 /** Removing an attempt is fieldwork. */

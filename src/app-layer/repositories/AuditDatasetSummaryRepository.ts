@@ -79,14 +79,16 @@ export class AuditDatasetSummaryRepository {
     /**
      * Hold a dataset to summarise it, and count the try: one that is killed is
      * counted too. A run that finds the last one cut off moves that try to the
-     * cut-offs, which are allowed more: a deploy says nothing about the data.
+     * cut-offs, which are allowed more: a deploy says nothing about the data. Of a
+     * deleted workspace nothing is added up.
      */
     static async takeLease(owner: PrismaTx, ctx: Ctx, id: string, holder: string): Promise<boolean> {
         const taken = await owner.$executeRaw`
             UPDATE "AuditDataset"
                SET "summaryTries" = "summaryTries" + 1 - ${raw(CUT_OFF)}, "summaryCutOffs" = "summaryCutOffs" + ${raw(CUT_OFF)}, "summaryStatus" = 'PENDING', "summaryFailure" = NULL,
                    "leaseHolder" = ${holder}, "leaseExpiresAt" = now() + ${DATASET_LEASE_MS} * interval '1 millisecond', "nextTryAt" = NULL, "updatedAt" = ${NOW}
-             WHERE "id" = ${id} AND "tenantId" = ${ctx.tenantId} AND ${WAITS} AND ${NOBODY_AT_WORK}`;
+             WHERE "id" = ${id} AND "tenantId" = ${ctx.tenantId} AND ${WAITS} AND ${NOBODY_AT_WORK}
+               AND EXISTS (SELECT 1 FROM "Tenant" WHERE "id" = ${ctx.tenantId} AND "deletedAt" IS NULL)`;
         return taken === 1;
     }
 

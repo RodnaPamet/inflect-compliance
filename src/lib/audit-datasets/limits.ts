@@ -19,6 +19,20 @@ export const DATASET_CLEAR_STEP = 10_000;
 /** How long a run holds its dataset without a sign of life, and how often a check gives one. */
 export const DATASET_LEASE_MS = 120_000;
 export const DATASET_LEASE_RENEW_MS = 30_000;
+/** How often a run that only reads says how far it is. It finds then that it was cancelled, too. */
+export const DATASET_PROGRESS_MS = 5_000;
+/** How long a file store may say nothing while it is asked for a file's next bytes. Less than a lease. */
+export const DATASET_STORE_SILENT_MS = 60_000;
+
+/**
+ * THE PACE: a batch starts no sooner than this after the one before it started,
+ * so 10,000 lines a second. Faster, other people's writes waited for a second
+ * and more (measured). Nothing is made up for: after a slow batch the next one
+ * waits as long as after a quick one.
+ */
+export const DATASET_BATCH_EVERY_MS = 250;
+/** About how long storing these lines takes at that pace, for a page to say. */
+export const minutesToStore = (lines: number) => Math.max(1, Math.ceil(((lines / DATASET_BATCH_ROWS) * DATASET_BATCH_EVERY_MS) / 60_000));
 
 /** A summary is one transaction over every line: about a minute at three million. The limit is each statement's too. */
 export const DATASET_SUMMARY_TIMEOUT_MS = 10 * 60_000;
@@ -35,8 +49,16 @@ export const DATASET_SEAL_TIMEOUT_MS = 60_000;
 export const DATASET_LINES_PAGE = 50;
 export const DATASET_LIST_PAGE = 50;
 
-/** Data lines in a file, those left out included. */
-export const DATASET_MAX_ROWS = { csv: 100_000, xlsx: 100_000 } as const;
+/**
+ * Data lines in a file, those left out included. The large limit stands on a
+ * measurement of the worker's memory (the note of 6c). To take it back, write
+ * 100_000 here twice: nothing else holds the numbers.
+ */
+export const DATASET_MAX_ROWS = { csv: 3_000_000, xlsx: 200_000 } as const;
+/** Lines stored in one workspace, those of ended or removed data included until they are gone. */
+export const WORKSPACE_LINES_MAX = 10_000_000;
+/** The disk one line takes for good: itself, its summaries, the nightly copy, and the restore drill's. */
+export const DATASET_DISK_BYTES_PER_LINE = 1_500;
 /** A workbook is copied to disk and its shared text held in memory while it is read. */
 export const DATASET_XLSX_MAX_BYTES = 50 * 1024 ** 2;
 export const DATASET_XLSX_SHARED_TEXT_MAX_BYTES = 48 * 1024 ** 2;

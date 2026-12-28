@@ -15,8 +15,11 @@ import { Role, type Prisma, type PrismaClient } from '@prisma/client';
 
 const enqueue = jest.fn(async (..._args: unknown[]) => ({ id: 'j' }));
 jest.mock('@/app-layer/jobs/queue', () => ({ enqueue: (...args: unknown[]) => enqueue(...args) }));
+jest.mock('@/lib/audit-datasets/quiet-hours', () => jest.requireActual('../helpers/dataset-work').hours);
+jest.mock('@/app-layer/services/upload-disk-room', () => jest.requireActual('../helpers/dataset-work').disk);
 
 import { prismaTestClient } from '../helpers/db';
+import { machine, resetMachine } from '../helpers/dataset-work';
 import { makeRequestContext } from '../helpers/make-context';
 import { deleteAuditRowsForTenants } from '../helpers/audit-cleanup';
 import { hashForLookup } from '@/lib/security/encryption';
@@ -56,6 +59,7 @@ async function clear() {
         await prisma.audit.deleteMany({ where: { tenantId } });
         await prisma.fileRecord.deleteMany({ where: { tenantId } });
     }
+    await prisma.notification.deleteMany({ where: { tenantId: { in: TENANTS } } });
     await deleteAuditRowsForTenants(prisma, TENANTS);
     await prisma.tenant.deleteMany({ where: { id: { in: TENANTS } } });
     await prisma.organization.deleteMany({ where: { id: { in: [FIRM, COMPANY] } } });
@@ -80,6 +84,7 @@ beforeAll(async () => {
 });
 afterEach(async () => {
     jest.restoreAllMocks();
+    resetMachine();
     enqueue.mockClear();
     await clearDatasets();
     await prisma.audit.updateMany({ where: { tenantId: { in: TENANTS } }, data: { status: 'IN_PROGRESS' } });
@@ -549,6 +554,32 @@ describe('whose turn it is, and trying again', () => {
     const two = () => sealed('STOCK_LIST', [{ itemCode: 'K', quantity: '1' }]);
     const asked = () => enqueue.mock.calls.map(([name, payload]) => [name, (payload as { datasetId: string }).datasetId]);
 
+    it('waits out the quiet hours like an import, and that counts as nothing', async () => {
+        const id = await two();
+        machine.quietUntil = new Date(Date.now() + 3_600_000);
+        expect(await summarise(id)).toEqual({ status: 'WAITING', waitMs: expect.any(Number) });
+        expect(await stored(id)).toMatchObject({ summaryStatus: 'PENDING', nextTryAt: machine.quietUntil, summaryTries: 0, summaryCutOffs: 0, leaseHolder: null });
+        // An hour that is not the end of the quiet hours is a turn it waits for, which its page does not promise.
+        expect((await getAuditDataset(ctxOf(A), id)).summary).toMatchObject({ status: 'PENDING', waitsUntil: null });
+        machine.quietUntil = new Date(Math.ceil(Date.now() / 86_400_000) * 86_400_000 + 5.5 * 3_600_000);
+        await summarise(id);
+        expect((await getAuditDataset(ctxOf(A), id)).summary).toMatchObject({ status: 'PENDING', waitsUntil: machine.quietUntil.toISOString() });
+        resetMachine();
+        expect(await summarise(id)).toEqual({ status: 'READY' });
+        expect((await getAuditDataset(ctxOf(A), id)).summary).toMatchObject({ status: 'READY', waitsUntil: null });
+    });
+
+    it('is not taken in a deleted workspace', async () => {
+        const id = await two();
+        await prisma.tenant.update({ where: { id: A }, data: { deletedAt: new Date() } });
+        try {
+            expect(await summarise(id)).toEqual({ status: 'NOT_WAITING' });
+        } finally {
+            await prisma.tenant.update({ where: { id: A }, data: { deletedAt: null } });
+        }
+        expect(await summarise(id)).toEqual({ status: 'READY' });
+    });
+
     it('waits while an import is at work, and an import would wait for it', async () => {
         const id = await two();
         const running = await prisma.auditDataset.create({ data: { ...(await copyOf(id)) } });
@@ -582,7 +613,7 @@ describe('whose turn it is, and trying again', () => {
             expect(asked()).toEqual([['audit-dataset-summarise', id]]);
             expect(await summarise(id)).toEqual({ status: 'FAILED', code: 'UNEXPECTED' });
             expect((await stored(id)).summaryTries).toBe(run);
-            expect((await getAuditDataset(ctxOf(A), id)).summary).toEqual({ status: 'FAILED', failureCode: 'UNEXPECTED', at: null, triedAgain: run < 3 });
+            expect((await getAuditDataset(ctxOf(A), id)).summary).toEqual({ status: 'FAILED', failureCode: 'UNEXPECTED', at: null, triedAgain: run < 3, waitsUntil: null });
         }
         await long();
         expect(await sweepDatasets({ tenantId: A })).toMatchObject({ askedAgain: 0 });

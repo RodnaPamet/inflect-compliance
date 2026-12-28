@@ -807,6 +807,7 @@ api	audits/datasets	GET	REFUSE	REFUSE	ADMIT
 api	audits/datasets	POST	REFUSE	REFUSE	ADMIT
 api	audits/datasets/[datasetId]	GET	REFUSE	REFUSE	ADMIT
 api	audits/datasets/[datasetId]	DELETE	REFUSE	REFUSE	ADMIT
+api	audits/datasets/[datasetId]/cancel	POST	REFUSE	REFUSE	ADMIT
 api	audits/datasets/[datasetId]/refusals	GET	REFUSE	REFUSE	ADMIT
 api	audits/datasets/[datasetId]/refusals/export	GET	REFUSE	REFUSE	ADMIT
 api	audits/datasets/[datasetId]/remove-lines	POST	REFUSE	REFUSE	ADMIT

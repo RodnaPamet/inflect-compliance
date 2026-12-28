@@ -344,6 +344,37 @@ groups:
           summary: 'COMPLIANCE: audit-stream delivery failures rising'
           description: Audit-stream batch deliveries to tenant SIEMs have been failing for 10 minutes ({{ with $values.A }}{{ .Value | humanize }}{{ end }} failures/s). Audit events may not be reaching customer SIEMs — treat as a compliance incident, not a routine ops alert.
 
+      # --- Infleqt Audit 6c: importing client data needs an operator. An
+      # --- auditor sees the reason and can change nothing about it.
+      - uid: audit-dataset-work-blocked
+        title: AuditDatasetWorkBlocked
+        condition: C
+        data:
+        - refId: A
+          relativeTimeRange:
+            from: 600
+            to: 0
+          datasourceUid: prometheus
+          model:
+            refId: A
+            expr: sum by (work, code) (increase(audit_dataset_failed_total{code=~"NO_DISK_ROOM|STOPPED_REPEATEDLY"}[24h])) > 0
+            instant: true
+            range: false
+        - refId: C
+          datasourceUid: __expr__
+          model:
+            refId: C
+            type: math
+            expression: $A * 0 + 1
+        noDataState: OK
+        execErrState: Error
+        for: 0s
+        labels:
+          severity: warning
+        annotations:
+          summary: 'Client data work ended {{ $labels.code }} ({{ $labels.work }})'
+          description: 'NO_DISK_ROOM: storing a client''s file would have left the server''s disk under its reserve. STOPPED_REPEATEDLY: ten runs in a row were cut off, as when the worker is killed for memory. What to look at and do: docs/runbooks/client-data-imports.md.'
+
   # ===========================================================================
   # SECURITY CONTROLS — a control stopped applying, or could not be verified.
   # These fire when a control LAPSES. A control acting (a guard block, a kill)
