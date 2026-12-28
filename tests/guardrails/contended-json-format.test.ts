@@ -488,6 +488,8 @@ const GOVERNED: Readonly<Record<string, Format>> = {
         //
         // Moved 2026-12-26 by one sorted ADDITION, docs/pm/guests.md
         // (Islestone module 8.4f), after `docs/pm/goals.md` ('go' < 'gu'):
+        // +3/-0, recomputed with the guard's own `keyOrderSha`.
+        //
         // Moved again 2026-12-27 by one sorted ADDITION,
         // docs/runbooks/client-data-imports.md (Infleqt Audit 6c), after
         // `docs/runbooks/calendar-vendor-verification.md` ('ca' < 'cl' < 'cr'),
