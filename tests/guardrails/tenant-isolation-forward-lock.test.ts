@@ -214,6 +214,9 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     AuditDatasetPriceRow: 'tests/integration/audit-datasets.test.ts',
     AuditDatasetRefusal: 'tests/integration/audit-datasets.test.ts',
     AuditDatasetMapping: 'tests/integration/audit-datasets.test.ts',
+    AuditDatasetItem: 'tests/integration/audit-dataset-summaries.test.ts',
+    AuditDatasetItemMonth: 'tests/integration/audit-dataset-summaries.test.ts',
+    AuditDatasetGroupMonth: 'tests/integration/audit-dataset-summaries.test.ts',
     AuditEvidenceRequestSequence: 'tests/integration/audit-evidence-requests.test.ts',
     ExternalAuditorGrant: 'tests/integration/external-auditor-grants.test.ts',
     ExternalAuditorGrantArea: 'tests/integration/external-auditor-grants.test.ts',
@@ -631,6 +634,10 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     WorkspaceExport: 'tests/integration/pm-workspace-export.test.ts',
     PublicLink: 'tests/integration/pm-public-link-tables.test.ts',
     TenantPublicLinkSettings: 'tests/integration/pm-public-link-tables.test.ts',
+    TenantGuestSettings: 'tests/integration/pm-project-guest-tables.test.ts',
+    ProjectGuestInvite: 'tests/integration/pm-project-guest-tables.test.ts',
+    Firm: 'tests/integration/pm-firm-tables.test.ts',
+    FirmMember: 'tests/integration/pm-firm-tables.test.ts',
     // PM 6.5b1 — what the knowledge index has of each text.
     KnowledgeSource: 'tests/integration/pm-knowledge-source-rows.test.ts',
     // PM A21a — capacity and time off.

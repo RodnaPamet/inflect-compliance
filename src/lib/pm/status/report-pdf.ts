@@ -21,7 +21,7 @@ import { reportDates, type ReportWording } from '@/lib/pdf/wording';
 import { line, pdfBytesOf, pdfText, room, say } from '@/lib/pm/pdf-draw';
 import { dateFormattersFor } from '@inflect/ui/lib/format-date';
 
-import { reportDocument, type ReportBlock } from './report-document';
+import { draftedText, reportDocument, type ReportBlock } from './report-document';
 import type { StatusReportData } from './report-types';
 import type { StatusItem } from './types';
 
@@ -96,6 +96,8 @@ export function renderStatusReportPdf({ report, workspaceName, link, generatedAt
         [t('report.figuresRead'), when(report.factsReadAt)],
         [t('report.filed'), t('report.byOn', { name: line(report.filedBy) || t('formerMember'), when: when(report.filedAt) })],
     ];
+    const drafted = draftedText(report.sections, t);
+    if (drafted) pairs.push([t('report.aiText'), drafted]);
     if (report.corrects) pairs.push([t('report.revision'), t('report.correctsRevision', { revision: report.revision, corrected: report.corrects.revision })]);
     pairs.push([t('report.contentHash'), report.contentHash ?? '']);
     pairs.push([t('report.times'), t('report.timesUtc')]);
@@ -110,6 +112,7 @@ export function renderStatusReportPdf({ report, workspaceName, link, generatedAt
         addSectionTitle(doc, section.count === undefined ? section.title : `${section.title} (${section.count})`);
         if (section.text) {
             say(doc, pdfText(section.text), { size: 10 });
+            if (section.drafted) say(doc, section.drafted, { size: 8, colour: BRAND.slate });
             addSpacer(doc, 6);
         } else if (section.blocks.length === 0) {
             say(doc, t('report.nothingWritten'), { colour: BRAND.slate });

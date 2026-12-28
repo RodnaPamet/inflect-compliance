@@ -12,6 +12,7 @@ import type { WorkflowStateCategory, WorkItemPriority } from '@prisma/client';
 import type { ReviewOutcomeValue, ReviewRoundStatusValue, ReviewStepModeValue, ReviewSummary } from '@/app-layer/domain/pm/review-steps';
 import type { DraftedAnswer } from '@/lib/pm/answer/types';
 import type { AskedAgent, DelegateGlance, WritingAgent } from '@/lib/pm/delegate/types';
+import type { FirmChoice } from '@/lib/pm/firms/firm';
 import type { AttachmentData } from '@/lib/pm/files/attachments';
 import type { ViewGoal, ViewInitiative } from '@/lib/pm/goals/types';
 import type { ItemTextDocument } from '@/lib/pm/item-text';
@@ -51,6 +52,8 @@ export interface WorkItemRow {
     goalId?: string | null;
     /** The member an open item waits on (A10a), or nobody; absent on a row built before A10a. */
     waitingOnUserId?: string | null;
+    /** The firm it waits on in a person's place (8.4h), with its name; absent on a row built before 8.4h. */
+    waitingOnFirm?: { id: string; name: string } | null;
     /** The comment marked as the item's answer (A10c), or none; absent on a row built before A10c. */
     answerCommentId?: string | null;
     /** The repeat this item is an occurrence of (A7d), or none; absent on a row built before A7d. */
@@ -127,6 +130,8 @@ export interface ViewProject {
     sample?: true;
     /** Only its people and the Owners see it (8.4d); absent on a project everybody sees. */
     isPrivate?: true;
+    /** What a guest may do in it, by their level there (8.4g); absent for everybody else, whose keys are the same in every project. */
+    offers?: WorkItemAffordances;
 }
 
 export interface ViewState {
@@ -187,6 +192,8 @@ export interface WorkItemViewConfig {
     /** Live, unarchived goals and initiatives (A16c): the Goal picker and the two filters; absent or empty without `pm_goals.view`. */
     goals?: ViewGoal[];
     initiatives?: ViewInitiative[];
+    /** The workspace's firms by name, the retired ones last (8.4h): offered in "Waiting on", its filter and its lanes. Absent for a guest, who is told of none but those they meet. */
+    firms?: FirmChoice[];
     /** Every type's built-in field rules, and the page's project's custom-field rules (A10b, `field-sets.ts`). */
     fieldSetEntries: FieldSetEntry[];
 }
@@ -197,6 +204,8 @@ export interface Member {
     name: string | null;
     email: string;
     image: string | null;
+    /** The name of the firm they are from (8.4h); absent for whoever is from none. */
+    firm?: string;
 }
 
 /** What the page offers, asked on the server (`workItemAffordances`); never a role in a component. */
@@ -439,8 +448,15 @@ export interface ActivityAutomation {
     linkable: boolean;
 }
 
-/** One entry of an item's Activity: a recorded change, or a comment. `automation`: a rule wrote it; `byAgent`: an agent did, by itself, as the entry's actor (6.3e). */
-export type ActivityEntry = { automation?: ActivityAutomation; byAgent?: WritingAgent } & (
+/** The firms by name between which a change moved an item's wait (8.4h); `toPerson`: it waits on somebody instead. */
+export interface ActivityFirmWait {
+    from: string | null;
+    to: string | null;
+    toPerson: boolean;
+}
+
+/** One entry of an item's Activity: a recorded change, or a comment. `automation`: a rule wrote it; `byAgent`: an agent did, by itself, as the entry's actor (6.3e); `firmWait`: it began or ended a wait on a firm. */
+export type ActivityEntry = { automation?: ActivityAutomation; byAgent?: WritingAgent; firmWait?: ActivityFirmWait } & (
     | { kind: 'change'; id: string; createdAt: string; actorUserId: string | null; action: string; detailsJson: unknown }
     | { kind: 'comment'; id: string; createdAt: string; actorUserId: string; comment: { id: string; body: ItemTextDocument | null; askedAgent?: AskedAgent | null; editedAt: string | null } }
 );
