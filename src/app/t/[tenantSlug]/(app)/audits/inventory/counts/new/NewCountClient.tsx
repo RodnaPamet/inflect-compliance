@@ -6,7 +6,7 @@
  * drawn. The same request goes out with the same key until something in it changes,
  * so sending it again after a lost answer draws nothing twice.
  */
-import { useMemo, useRef, useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Button } from '@/components/ui/button';
@@ -28,6 +28,7 @@ import type { InventoryReadinessView } from '@/app-layer/usecases/audit-inventor
 import type { CountView, CountsView, ListPlacesView } from '@/app-layer/usecases/audit-inventory-counts';
 import { apiPost } from '@/lib/api-client';
 import { COUNT_MOMENTS, REASON_MAX, type CountMoment } from '@/lib/audit-inventory/count';
+import { toMillionths } from '@/lib/audit-datasets/kinds';
 import { CERTAINTIES, COUNT_LINES_MAX, COUNT_PLACES_CHOSEN_MAX, SAMPLE_ASKED_MAX, aboutHowMany, intervalFromMisstatement, isTooFewFor, type Certainty } from '@/lib/audit-inventory/draw';
 import { readBalance, sumOf } from '@/lib/audit-inventory/ledger';
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
@@ -111,10 +112,7 @@ export function NewCountClient({ tenantSlug, initialAuditId, initialListId }: { 
 
     const places = useTenantSWR<ListPlacesView>(list && byPlace ? placesPath(list.id) : null, { keepPreviousData: false, revalidateOnFocus: false, revalidateIfStale: false });
     const currency = list?.currency ?? null;
-    const options = useMemo<ComboboxOption[] | undefined>(
-        () => places.data?.places.map((one) => ({ value: `=${one.place}`, label: `${words.place(one.place)}, ${one.value === null ? t('form.rows', { count: one.lines }) : money(one.value, currency)}` })),
-        [places.data, words, t, money, currency],
-    );
+    const options: ComboboxOption[] | undefined = places.data?.places.map((one) => ({ value: `=${one.place}`, label: `${words.place(one.place)}, ${one.value === null ? t('form.rows', { count: one.lines }) : money(one.value, currency)}` }));
     const inChosen = places.data?.places.filter(({ place }) => chosen.includes(place)) ?? [];
     const total = !list ? null : inChosen.length > 0 ? sumOf(inChosen.flatMap(({ value }) => value ?? [])) : list.total;
     const drawnBefore = list ? (before.data?.counts.filter((count) => count.list?.contentHash === list.contentHash) ?? []) : [];
@@ -133,7 +131,7 @@ export function NewCountClient({ tenantSlug, initialAuditId, initialListId }: { 
         }
         const interval = intervalFromMisstatement(limit, certainty);
         const about = aboutHowMany(total, interval);
-        if (about <= 1 && Number(total) < Number(interval)) return { text: t('form.listTooSmall', { total: money(total, currency) }), warns: true };
+        if (about <= 1 && toMillionths(total) < toMillionths(interval)) return { text: t('form.listTooSmall', { total: money(total, currency) }), warns: true };
         const text = t('form.about', { count: about, lines: number(about), interval: money(interval, currency) });
         return about > COUNT_LINES_MAX ? { text: `${text} ${t('form.aboutTooMany', { max: number(COUNT_LINES_MAX) })}`, warns: true } : { text, warns: false };
     }

@@ -5,7 +5,7 @@
  * whatever else there is to say of it. The number may be a small sum; what was
  * understood is shown, and nothing is rounded or guessed.
  */
-import { useRef, useState, type Ref } from 'react';
+import { useCallback, useRef, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { FormField } from '@/components/ui/form-field';
@@ -19,9 +19,16 @@ import { TYPED_KINDS, type DraftProblem, type EntryDraft, type FigureField } fro
 import { useCountWords } from '../../_components/count-ui';
 
 /** A number with `*` and `+`, which the keyboard of a phone does not have on its digits. */
-export function QuantityField({ id, value, onChange, label, error, inputRef, large = false, required = false }: { id: string; value: string; onChange: (value: string) => void; label: string; error?: string; inputRef?: Ref<HTMLInputElement>; large?: boolean; required?: boolean }) {
+export function QuantityField({ id, value, onChange, label, error, inputRef, large = false, required = false }: { id: string; value: string; onChange: (value: string) => void; label: string; error?: string; inputRef?: (field: HTMLInputElement | null) => void; large?: boolean; required?: boolean }) {
     const { t, decimal } = useCountWords();
     const field = useRef<HTMLInputElement | null>(null);
+    const hold = useCallback(
+        (input: HTMLInputElement | null) => {
+            field.current = input;
+            inputRef?.(input);
+        },
+        [inputRef],
+    );
     const read = readQuantity(value);
     const understood = read.ok && (read.isSum || read.couldBeThousands) ? t('enter.understood', { quantity: decimal(read.value) }) : undefined;
 
@@ -37,11 +44,7 @@ export function QuantityField({ id, value, onChange, label, error, inputRef, lar
             <FormField label={label} description={understood} error={error} required={required}>
                 <Input
                     id={id}
-                    ref={(input) => {
-                        field.current = input;
-                        if (typeof inputRef === 'function') inputRef(input);
-                        else if (inputRef) inputRef.current = input;
-                    }}
+                    ref={hold}
                     inputMode="decimal"
                     enterKeyHint="done"
                     autoComplete="off"
@@ -67,7 +70,7 @@ export function QuantityField({ id, value, onChange, label, error, inputRef, lar
 
 const DETAILS: readonly FigureField[] = ['notClients', 'damaged', 'cameIn', 'wentOut'];
 
-export function EntryForm({ lineId, unit, draft, onChange, onSave, onCancel, problem, inputRef }: { lineId: string; unit: string | null; draft: EntryDraft; onChange: (draft: EntryDraft) => void; onSave: () => void; onCancel?: () => void; problem: DraftProblem | null; inputRef?: Ref<HTMLInputElement> }) {
+export function EntryForm({ lineId, unit, draft, onChange, onSave, onCancel, problem, inputRef }: { lineId: string; unit: string | null; draft: EntryDraft; onChange: (draft: EntryDraft) => void; onSave: () => void; onCancel?: () => void; problem: DraftProblem | null; inputRef?: (field: HTMLInputElement | null) => void }) {
     const { t } = useCountWords();
     const correcting = draft.corrects !== null;
     const quantity = hasQuantity(draft.kind);

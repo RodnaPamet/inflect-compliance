@@ -26295,6 +26295,7 @@
       "refusedRows": "{count, plural, one {# row could not be read as chosen.} other {# rows could not be read as chosen.}} Correct the choices or ask the client for a corrected file.",
       "failureRow": "On row {line} of the file.",
       "existing": "Open the data that is already here",
+      "usedByCount": "Test count {number}. If it is not needed, set it aside first.",
       "sameWithoutRows": "This audit already had this data. Its rows have been removed since, so the file can be imported again.",
       "sameDeleted": "This audit had exactly the same data at the time. It has since been deleted, so the file can be imported again.",
       "failedTitle": "The import did not finish",
@@ -26465,6 +26466,7 @@
     }
   },
   "auditInventory": {
+    "testCounts": "Test counts",
     "title": "Inventory",
     "description": "The items of the client’s stock list, and whether the list agrees with the accounts.",
     "accessTitle": "You cannot open the inventory pages",
@@ -26525,6 +26527,7 @@
       "nothingFoundSearch": "A code is found by how it begins, and a name by three letters or more of it. Check whether the letters are Cyrillic or Latin."
     },
     "item": {
+      "countSetAside": "set aside",
       "value": "Value",
       "unitCost": "Average cost per unit",
       "unitCostHint": "Value divided by quantity",
@@ -26635,7 +26638,8 @@
       "title": "The data is enough for {enough} of {all} procedures",
       "enough": "Data is enough",
       "notEnough": "Data is missing",
-      "later": "The pages for this work come later. This shows what to collect now."
+      "later": "“Count” can be done here now. The other three come later, and this shows what to collect for them.",
+      "toCounts": "Open the test counts"
     },
     "why": {
       "NO_STOCK_LIST": "There is no stock list in this audit.",

@@ -8,6 +8,7 @@ import { useMemo } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
 
 import type { StatusBadgeVariant } from '@/components/ui/status-badge';
+import type { DatasetUse } from '@/app-layer/usecases/audit-datasets';
 import type { DatasetStatus } from '@/lib/audit-datasets/statuses';
 import { isRunningDataset } from '@/lib/audit-datasets/statuses';
 import { DATASET_MAX_ROWS, WORKSPACE_LINES_MAX } from '@/lib/audit-datasets/limits';
@@ -62,6 +63,8 @@ export interface RefusedBecause {
     limit?: number | null;
     /** The request the file is on, for a file only the client can put right. */
     request?: { id: string; number: number };
+    /** The work that is done with the data, which keeps it from being deleted. */
+    uses?: DatasetUse[];
 }
 
 /** Whether the same question may be answered otherwise a moment later. What a file is does not change. */
