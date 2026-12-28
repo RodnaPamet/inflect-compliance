@@ -449,12 +449,26 @@ export class ImportedEntityRepository {
         return row?.recordId ?? null;
     }
 
-    /** The source an item came from and its key there (its "Imported from Jira" line, A39d). */
     /** Whether a row of this workspace was made by an import. */
     static async isImported(db: PrismaTx, ctx: Ctx, entityKind: ImportEntityKind, recordId: string): Promise<boolean> {
         return (await db.importedEntity.findFirst({ where: { tenantId: ctx.tenantId, recordId, entityKind }, select: { id: true } })) !== null;
     }
 
+    /**
+     * Whether an import names this item: as what it made, or in the history it brought (#6904). The two part when an
+     * undone item is restored after another import made it anew: the record is then the new one's, the history stays.
+     * One statement for the item's detail, which every open item reads; each half is one probe of an index.
+     */
+    static async namesItem(db: PrismaTx, ctx: Ctx, workItemId: string): Promise<boolean> {
+        const [row] = await db.$queryRaw<Array<{ named: boolean }>>`
+            SELECT EXISTS (SELECT 1 FROM "pm"."ImportedEntity" e
+                            WHERE e."tenantId" = ${ctx.tenantId} AND e."recordId" = ${workItemId} AND e."entityKind" = 'WORK_ITEM')
+                OR EXISTS (SELECT 1 FROM "pm"."ImportedChange" c
+                            WHERE c."tenantId" = ${ctx.tenantId} AND c."workItemId" = ${workItemId}) AS "named"`;
+        return row!.named;
+    }
+
+    /** The source an item came from and its key there (its "Imported from Jira" line, A39d). */
     static async sourceOfItem(db: PrismaTx, ctx: Ctx, workItemId: string): Promise<{ sourceKind: ImportSourceKind; sourceKey: string | null } | null> {
         return db.importedEntity.findFirst({
             where: { tenantId: ctx.tenantId, recordId: workItemId, entityKind: 'WORK_ITEM' },

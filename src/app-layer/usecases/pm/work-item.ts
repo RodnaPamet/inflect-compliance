@@ -39,6 +39,7 @@ import {
 } from '@/app-layer/policies/pm/work-item';
 import { GoalRepository } from '@/app-layer/repositories/pm/GoalRepository';
 import { InitiativeRepository } from '@/app-layer/repositories/pm/InitiativeRepository';
+import { ImportedEntityRepository } from '@/app-layer/repositories/pm/ImportRepository';
 import { LabelRepository } from '@/app-layer/repositories/pm/LabelRepository';
 import { MentionRepository } from '@/app-layer/repositories/pm/MentionRepository';
 import { PmMemberRepository } from '@/app-layer/repositories/pm/PmMemberRepository';
@@ -542,6 +543,8 @@ export async function readWorkItem(db: PrismaTx, ctx: RequestContext, v: Project
         labels: item.labels.map((l) => l.label),
         counts: { subItems: item._count.subItems, comments: item._count.comments, watchers: item._count.watchers },
         customFields: customFieldsOf(item.customFieldValues),
+        // Whether there are imported changes to ask for (#6904): on the detail alone, never on a list's row.
+        imported: await ImportedEntityRepository.namesItem(db, ctx, item.id),
         answer: answer
             ? {
                   id: answer.id,
