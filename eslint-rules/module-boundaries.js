@@ -223,6 +223,11 @@ const SEAMS = [
         reason: "Islestone 8.4c: what an agent proposed about a module's record, and the run a module asked for, are read on the Platform's own pages. Whether a reader may see the record is the module's to say (PM: a project can be private), so those readers ask its declared hook, by ids alone, and never its tables. The dependency points from the platform to the module, never back.",
     },
     {
+        importer: 'src/lib/modules/guest-invites',
+        target: 'src/lib/modules/{m}/guest-invites',
+        reason: "Islestone 8.4g: a guest's invitation is Platform's, and what it opens is the module's: a project, at a level, offered by somebody who may still let people in. Platform's redemption asks the module's declared hook in its own transaction. The dependency points from the redemption to the module, never back.",
+    },
+    {
         importer: 'src/lib/modules/exports',
         target: 'src/lib/modules/{m}/exports',
         reason: "P12.2a: a workspace owner exports a module's records after the organization's right lapses or ends, through the Platform owner export, which reads them only through the module's declared exporter (its own usecase, loaded per page). The registry imports each module's exporter; the dependency points from the platform to the module, never back.",
@@ -296,6 +301,10 @@ const FOREIGN_APP_LAYER = {
         {
             path: 'src/app-layer/usecases/module-agent-runs',
             reason: "6.3c: a work item handed to an agent that runs here starts that agent's run, through the engine's own admission (grants, budget, caps, guard). The module keeps the request's id and touches no table of the engine.",
+        },
+        {
+            path: 'src/app-layer/usecases/module-guests',
+            reason: "8.4g: a guest of a project is invited by Platform's invitation and leaves by Platform's removal of a member. This hands the module the writer of that one kind of invitation, its withdrawal, the end of a guest's membership with their last project, and how many guests there are; no other invitation and no other member.",
         },
         {
             path: 'src/app-layer/usecases/module-knowledge',

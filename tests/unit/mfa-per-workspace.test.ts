@@ -194,40 +194,43 @@ describe('the session says when its membership claim was cut short', () => {
     });
 });
 
-describe('a Client always owes a code (Infleqt Audit 2d)', () => {
-    const asClient = (tenantId: string) =>
-        BOTH_WORKSPACES.map((m) => (m.tenantId === tenantId ? { ...m, role: 'CLIENT' } : m));
+describe.each([
+    ['Client', 'CLIENT', 'Infleqt Audit 2d'],
+    ['project guest', 'PROJECT_GUEST', 'Islestone module 8.4g'],
+])('a %s always owes a code', (_name, role) => {
+    const asOutsider = (tenantId: string) =>
+        BOTH_WORKSPACES.map((m) => (m.tenantId === tenantId ? { ...m, role } : m));
 
-    it('a Client primary workspace is pending though its policy is DISABLED', async () => {
+    it('their primary workspace is pending though its policy is DISABLED', async () => {
         db.policies = { 't-alpha': 'DISABLED', 't-beta': 'DISABLED' };
-        db.memberships = asClient('t-alpha');
+        db.memberships = asOutsider('t-alpha');
         const token = await signIn();
         expect(token.mfaPending).toBe(true);
         expect(token.mfaPendingTenantIds).toEqual([]);
     });
 
-    it('an OPTIONAL policy with no authenticator still holds a Client', async () => {
+    it('an OPTIONAL policy with no authenticator still holds them', async () => {
         db.policies = { 't-alpha': 'OPTIONAL', 't-beta': 'DISABLED' };
-        db.memberships = asClient('t-alpha');
+        db.memberships = asOutsider('t-alpha');
         expect((await signIn()).mfaPending).toBe(true);
     });
 
-    it('a Client workspace joined later is pending, and the firm workspace is not', async () => {
+    it('their workspace joined later is pending, and the one they work in is not', async () => {
         db.policies = { 't-alpha': 'DISABLED', 't-beta': 'DISABLED' };
-        db.memberships = asClient('t-beta');
+        db.memberships = asOutsider('t-beta');
         const token = await signIn();
         expect(token.mfaPending).toBe(false);
         expect(token.mfaPendingTenantIds).toEqual(['t-beta']);
     });
 
-    it('a policy read that fails cannot let a Client through, primary or not', async () => {
+    it('a policy read that fails cannot let them through, primary or not', async () => {
         const prisma = jest.requireMock('@/lib/prisma').prisma;
-        db.memberships = asClient('t-alpha');
+        db.memberships = asOutsider('t-alpha');
         prisma.tenantSecuritySettings.findUnique.mockRejectedValueOnce(new Error('db down')); // flag read
         prisma.tenantSecuritySettings.findUnique.mockRejectedValueOnce(new Error('db down')); // policy read
         expect((await signIn()).mfaPending).toBe(true);
 
-        db.memberships = asClient('t-beta');
+        db.memberships = asOutsider('t-beta');
         prisma.tenantSecuritySettings.findMany.mockRejectedValueOnce(new Error('db down'));
         expect((await signIn()).mfaPendingTenantIds).toEqual(['t-beta']);
     });
@@ -240,7 +243,7 @@ describe('a Client always owes a code (Infleqt Audit 2d)', () => {
             const signedIn: any = await signIn();
             expect(signedIn.mfaPendingTenantIds).toEqual([]);
 
-            db.memberships = asClient('t-beta');
+            db.memberships = asOutsider('t-beta');
             const after = await refresh(signedIn);
             expect(after.mfaPendingTenantIds).toEqual(['t-beta']);
             expect(after.mfaPending).toBe(false);
@@ -253,7 +256,7 @@ describe('a Client always owes a code (Infleqt Audit 2d)', () => {
 
         it('asks when it is the primary workspace', async () => {
             const signedIn: any = await signIn();
-            db.memberships = asClient('t-alpha');
+            db.memberships = asOutsider('t-alpha');
             const after = await refresh(signedIn);
             expect(after).toMatchObject({ tenantId: 't-alpha', mfaPending: true, mfaPendingTenantIds: [] });
         });
@@ -262,7 +265,7 @@ describe('a Client always owes a code (Infleqt Audit 2d)', () => {
             const prisma = jest.requireMock('@/lib/prisma').prisma;
             db.memberships = [BOTH_WORKSPACES[0]];
             const signedIn: any = await signIn();
-            db.memberships = asClient('t-beta');
+            db.memberships = asOutsider('t-beta');
             prisma.tenantSecuritySettings.findMany.mockRejectedValueOnce(new Error('db down'));
             expect((await refresh(signedIn)).mfaPendingTenantIds).toEqual(['t-beta']);
 
@@ -281,13 +284,13 @@ describe('a Client always owes a code (Infleqt Audit 2d)', () => {
 
         it("does not ask again once this session gave that workspace's code", async () => {
             const signedIn: any = await signIn();
-            db.memberships = asClient('t-beta');
+            db.memberships = asOutsider('t-beta');
             db.sessionPasses['sess-this'] = ['t-beta'];
             expect(await refresh(signedIn)).toMatchObject({ mfaPending: false, mfaPendingTenantIds: [] });
         });
     });
 
-    it('a non-Client under DISABLED is still asked nothing', async () => {
+    it('anybody else under DISABLED is still asked nothing', async () => {
         db.policies = { 't-alpha': 'DISABLED', 't-beta': 'DISABLED' };
         const token = await signIn();
         expect(token.mfaPending).toBe(false);

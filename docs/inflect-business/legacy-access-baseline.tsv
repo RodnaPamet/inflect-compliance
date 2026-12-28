@@ -59,6 +59,8 @@ page	admin/pm/electrical-design	-	REFUSE	REFUSE	REFUSE
 page	admin/pm/electrical-equipment	-	REFUSE	REFUSE	REFUSE
 page	admin/pm/export	-	REFUSE	REFUSE	REFUSE
 page	admin/pm/files	-	REFUSE	REFUSE	REFUSE
+page	admin/pm/firms	-	REFUSE	REFUSE	REFUSE
+page	admin/pm/guests	-	REFUSE	REFUSE	REFUSE
 page	admin/pm/import	-	REFUSE	REFUSE	REFUSE
 page	admin/pm/import/[importId]	-	REFUSE	REFUSE	REFUSE
 page	admin/pm/intake	-	REFUSE	REFUSE	REFUSE
@@ -1834,6 +1836,11 @@ api	pm/files/[attachmentId]	GET	REFUSE	REFUSE	REFUSE
 api	pm/files/[attachmentId]/allow	POST	REFUSE	REFUSE	REFUSE
 api	pm/files/[attachmentId]/content	GET	REFUSE	REFUSE	REFUSE
 api	pm/files/[attachmentId]/recheck	POST	REFUSE	REFUSE	REFUSE
+api	pm/firms	GET	REFUSE	REFUSE	REFUSE
+api	pm/firms	POST	REFUSE	REFUSE	REFUSE
+api	pm/firms/[firmId]	PATCH	REFUSE	REFUSE	REFUSE
+api	pm/firms/[firmId]/people/[userId]	PUT	REFUSE	REFUSE	REFUSE
+api	pm/firms/[firmId]/people/[userId]	DELETE	REFUSE	REFUSE	REFUSE
 api	pm/first-steps/close	POST	REFUSE	REFUSE	REFUSE
 api	pm/goals	GET	REFUSE	REFUSE	REFUSE
 api	pm/goals	POST	REFUSE	REFUSE	REFUSE
@@ -1843,6 +1850,8 @@ api	pm/goals/[goalId]	DELETE	REFUSE	REFUSE	REFUSE
 api	pm/goals/[goalId]/archive	POST	REFUSE	REFUSE	REFUSE
 api	pm/goals/[goalId]/health	PUT	REFUSE	REFUSE	REFUSE
 api	pm/goals/[goalId]/restore	POST	REFUSE	REFUSE	REFUSE
+api	pm/guests	GET	REFUSE	REFUSE	REFUSE
+api	pm/guests	PUT	REFUSE	REFUSE	REFUSE
 api	pm/import-sources	GET	REFUSE	REFUSE	REFUSE
 api	pm/import-sources	POST	REFUSE	REFUSE	REFUSE
 api	pm/import-sources/[sourceId]	DELETE	REFUSE	REFUSE	REFUSE
@@ -1895,6 +1904,8 @@ api	pm/intake/requests/[requestId]/move	POST	REFUSE	REFUSE	REFUSE
 api	pm/intake/requests/[requestId]/reopen	POST	REFUSE	REFUSE	REFUSE
 api	pm/intake/requests/[requestId]/similar	GET	REFUSE	REFUSE	REFUSE
 api	pm/intake/requests/[requestId]/snooze	POST	REFUSE	REFUSE	REFUSE
+api	pm/intake/requests/[requestId]/suggestion	POST	REFUSE	REFUSE	REFUSE
+api	pm/intake/requests/[requestId]/suggestion/dismiss	POST	REFUSE	REFUSE	REFUSE
 api	pm/intake/requests/count	GET	REFUSE	REFUSE	REFUSE
 api	pm/labels	GET	REFUSE	REFUSE	REFUSE
 api	pm/labels	POST	REFUSE	REFUSE	REFUSE
@@ -1975,6 +1986,12 @@ api	pm/projects/[projectId]/custom-fields/[fieldId]	PATCH	REFUSE	REFUSE	REFUSE
 api	pm/projects/[projectId]/custom-fields/[fieldId]/options	POST	REFUSE	REFUSE	REFUSE
 api	pm/projects/[projectId]/custom-fields/[fieldId]/options/[optionId]	PATCH	REFUSE	REFUSE	REFUSE
 api	pm/projects/[projectId]/custom-fields/[fieldId]/options/[optionId]	DELETE	REFUSE	REFUSE	REFUSE
+api	pm/projects/[projectId]/guest-invites	POST	REFUSE	REFUSE	REFUSE
+api	pm/projects/[projectId]/guest-invites/[inviteId]	DELETE	REFUSE	REFUSE	REFUSE
+api	pm/projects/[projectId]/guests	GET	REFUSE	REFUSE	REFUSE
+api	pm/projects/[projectId]/guests/[userId]	PATCH	REFUSE	REFUSE	REFUSE
+api	pm/projects/[projectId]/guests/[userId]	DELETE	REFUSE	REFUSE	REFUSE
+api	pm/projects/[projectId]/guests/[userId]/ends	GET	REFUSE	REFUSE	REFUSE
 api	pm/projects/[projectId]/initiative	PUT	REFUSE	REFUSE	REFUSE
 api	pm/projects/[projectId]/intake	PUT	REFUSE	REFUSE	REFUSE
 api	pm/projects/[projectId]/intake/email-address	POST	REFUSE	REFUSE	REFUSE
@@ -2033,6 +2050,9 @@ api	pm/status-reports/[reportId]	GET	REFUSE	REFUSE	REFUSE
 api	pm/status-reports/[reportId]	PUT	REFUSE	REFUSE	REFUSE
 api	pm/status-reports/[reportId]	DELETE	REFUSE	REFUSE	REFUSE
 api	pm/status-reports/[reportId]/correct	POST	REFUSE	REFUSE	REFUSE
+api	pm/status-reports/[reportId]/draft-text	GET	REFUSE	REFUSE	REFUSE
+api	pm/status-reports/[reportId]/draft-text	POST	REFUSE	REFUSE	REFUSE
+api	pm/status-reports/[reportId]/draft-text	DELETE	REFUSE	REFUSE	REFUSE
 api	pm/status-reports/[reportId]/figures	POST	REFUSE	REFUSE	REFUSE
 api	pm/status-reports/[reportId]/file	POST	REFUSE	REFUSE	REFUSE
 api	pm/status-reports/[reportId]/pdf	GET	REFUSE	REFUSE	REFUSE

@@ -3,7 +3,7 @@
 /**
  * What stands over a status report's sections (Islestone module 7.4b): which
  * revision it is and what replaced it, its period, when its figures were read,
- * who filed it, whom it was sent to (7.4c) and its hash. And whom filing it
+ * who filed it, which texts a model drafted (7.4d), whom it was sent to (7.4c) and its hash. And whom filing it
  * would tell, in the sentence a person reads before they do.
  */
 import { useTranslations } from 'next-intl';
@@ -11,6 +11,7 @@ import type { ReactNode } from 'react';
 
 import { InlineNotice } from '@/components/ui/inline-notice';
 import { TextLink } from '@/components/ui/text-link';
+import { draftedText } from '@/lib/pm/status/report-document';
 import { statusReportPath, type StatusReportData, type StatusReportSent, type StatusReportWillSend } from '@/lib/pm/status/report-types';
 import { useTenantHref } from '@/lib/tenant-context-provider';
 import { formatDate, formatDateRange, formatDateTime } from '@inflect/ui/lib/format-date';
@@ -36,6 +37,7 @@ export function useWillSendText(will: StatusReportWillSend | null): string {
 export function ReportAbout({ report: r, canWrite, children }: { report: StatusReportData; canWrite: boolean; children?: ReactNode }) {
     const t = useTranslations('modules.pm.statusReports');
     const tenantHref = useTenantHref();
+    const drafted = draftedText(r.sections, (key, values) => t(key, values));
     const { period } = r.facts;
     const toRevision = (id: string) => tenantHref(statusReportPath(r.projectKey, id));
     const byOn = (name: string | null, at: string) => t('report.byOn', { name: name ?? t('formerMember'), when: formatDateTime(at) });
@@ -63,6 +65,14 @@ export function ReportAbout({ report: r, canWrite, children }: { report: StatusR
                 <dd>{formatDateTime(r.factsReadAt)}</dd>
                 <dt className="text-content-muted">{t(r.filedAt ? 'report.filed' : 'report.drafted')}</dt>
                 <dd className="wrap-anywhere">{r.filedAt ? byOn(r.filedBy, r.filedAt) : r.startedByItself ? t('report.startedByItself', { when: formatDateTime(r.createdAt) }) : byOn(r.createdBy, r.createdAt)}</dd>
+                {drafted && (
+                    <>
+                        <dt className="text-content-muted">{t('report.aiText')}</dt>
+                        <dd className="wrap-anywhere" data-testid="pm-status-report-ai-text">
+                            {drafted}
+                        </dd>
+                    </>
+                )}
                 {r.sent && (
                     <>
                         <dt className="text-content-muted">{t('report.sent')}</dt>
