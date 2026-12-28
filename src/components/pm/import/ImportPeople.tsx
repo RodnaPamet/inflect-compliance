@@ -10,7 +10,7 @@ import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 
 import { refusalText } from '@/components/pm/settings/settings-data';
-import { memberLabel, useMembers } from '@/components/pm/work-items/data/use-work-config';
+import { memberLabel, useMembersOf } from '@/components/pm/work-items/data/use-work-config';
 import { Button } from '@/components/ui/button';
 import { Combobox, type ComboboxOption } from '@/components/ui/combobox';
 import { useToast } from '@/components/ui/hooks';
@@ -32,7 +32,9 @@ export function ImportPeople({ imp }: { imp: WorkImportDto }) {
     const [busy, setBusy] = useState(false);
     const list = data?.people ?? [];
     // Also once the choice is over: a finished import still names whom each person became.
-    const { members } = useMembers(imp.viewer.setPeople || list.some((p) => p.matchedUserId !== null));
+    // While somebody is still chosen, of a private project's people alone (8.4d); afterwards the list only gives names.
+    const target = imp.viewer.setPeople && imp.mapping?.target.kind === 'existing' ? imp.mapping.target.projectId : null;
+    const { members } = useMembersOf(target, imp.viewer.setPeople || list.some((p) => p.matchedUserId !== null));
     if (list.length === 0) return null;
 
     const options: ComboboxOption[] = [{ value: NOBODY, label: t('nobody') }, ...members.map((m) => ({ value: m.id, label: memberLabel(m) ?? m.id }))];

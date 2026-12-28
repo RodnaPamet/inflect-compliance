@@ -74,12 +74,19 @@ jest.mock('@/components/LinkedTasksPanel', () => ({ __esModule: true, default: (
 
 // The undo toast commits at once, so a test does not wait out its window.
 const toastError = jest.fn();
+interface Undoable {
+    removedFrom?: Array<{ key: unknown; without: (answer: unknown) => unknown }>;
+    action: () => Promise<unknown>;
+    onError?: (e: unknown) => void;
+}
+const undone: Undoable[] = [];
 jest.mock('@/components/ui/hooks', () => {
     const actual = jest.requireActual('@/components/ui/hooks');
     return {
         ...actual,
         useToast: () => ({ error: toastError, success: jest.fn(), info: jest.fn() }),
-        useToastWithUndo: () => (input: { action: () => Promise<unknown>; onError?: (e: unknown) => void }) => {
+        useToastWithUndo: () => (input: Undoable) => {
+            undone.push(input);
             void input.action().catch((e) => input.onError?.(e));
             return 'toast';
         },
@@ -240,7 +247,7 @@ describe('only an infected file is held back (owner decision, 2026-12-26)', () =
 });
 
 describe('a failed unlink is reported', () => {
-    it('restores the control and shows the server reason', async () => {
+    it('shows the server reason, and writes nothing into the record', async () => {
         swr.detail = { data: fileEvidence({ evidenceControlLinks: LINKED }), isLoading: false, error: undefined };
         global.fetch = jest.fn(async () => ({
             ok: false,
@@ -254,11 +261,12 @@ describe('a failed unlink is reported', () => {
         await waitFor(() =>
             expect(toastError).toHaveBeenCalledWith('You do not have permission to edit evidence.'),
         );
-        // The optimistic removal is rolled back to the record as it was.
-        const restores = mutateDetail.mock.calls.filter(
-            ([v]) => v && typeof v === 'object' && (v as { evidenceControlLinks?: unknown[] }).evidenceControlLinks?.length === 1,
-        );
-        expect(restores.length).toBeGreaterThan(0);
+        // The control is only left out while the toast stands (`removedFrom`),
+        // so a refusal has nothing to put back.
+        expect(mutateDetail).not.toHaveBeenCalled();
+        const [removal] = undone.at(-1)!.removedFrom!;
+        expect(removal.key).toMatch(/\/evidence\/ev_1$/);
+        expect(removal.without({ title: 'kept', evidenceControlLinks: LINKED })).toEqual({ title: 'kept', evidenceControlLinks: [] });
     });
 });
 

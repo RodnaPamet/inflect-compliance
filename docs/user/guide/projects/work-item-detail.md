@@ -31,16 +31,16 @@ Use it to agree on a piece of work, to follow it, and to find out later why some
 
 ## What you see
 
-**At the top:** the goal or initiative the item serves, if it has one, then its key, state, priority, type and project. **{{ui:modules.pm.hereNow.label}}** names the colleagues who have the same item open.
+**At the top:** the goal or initiative the item serves, if it has one, then its key, state, priority, type and project. A private project says **{{ui:modules.pm.projectAccess.private}}** beside its name, and **{{ui:modules.pm.projectAccess.whoCanSee}}** opens [the list of its people](project-people.md). **{{ui:modules.pm.hereNow.label}}** names the colleagues who have the same item open.
 
 **{{ui:modules.pm.workItems.detail.properties}}:**
 
 | Property | What it is |
 | --- | --- |
 | {{ui:modules.pm.workItems.fields.state}} | Where the work stands, in the team's own workflow |
-| {{ui:modules.pm.workItems.fields.assignee}} | The one person who answers for it |
+| {{ui:modules.pm.workItems.fields.assignee}} | The one person who answers for it. You choose from the people who see the project |
 | {{ui:modules.pm.workItems.fields.delegate}} | An agent that works on it for the assignee, where your workspace has agents |
-| {{ui:modules.pm.workItems.fields.waitingOn}} | The person whose answer the work needs. While a review is open, its reviewers stand here |
+| {{ui:modules.pm.workItems.fields.waitingOn}} | The person or the [firm](../projects-settings/firms.md) whose answer the work needs. While a review is open, its reviewers stand here |
 | {{ui:modules.pm.workItems.fields.priority}}, {{ui:modules.pm.workItems.fields.type}}, {{ui:modules.pm.workItems.fields.labels}} | How urgent it is, what kind it is, and any labels |
 | {{ui:modules.pm.workItems.fields.cycle}}, {{ui:modules.pm.workItems.fields.milestone}}, {{ui:modules.pm.workItems.fields.goal}} | What it is planned for. Each is shown once your team, project or workspace has one |
 | {{ui:modules.pm.workItems.fields.estimate}} | Points or hours, where the team estimates |
@@ -71,6 +71,8 @@ A project's own fields follow. A field the item's type requires is marked **{{ui
 
 **Say what it depends on.** In the {{ui:modules.pm.workItems.detail.tabs.links}} tab, choose a relation, such as {{ui:modules.pm.workItems.relation.blockedBy}}, pick the other item and click **{{ui:modules.pm.workItems.detail.addRelation}}**. The timeline plans with these. An item marked as a duplicate of another is cancelled.
 
+**Say that it waits on a firm.** In **{{ui:modules.pm.workItems.fields.waitingOn}}**, choose the firm when it does not matter who there answers. The item keeps its state. Nobody at the firm is told, so write to them yourself. When they have answered, choose {{ui:modules.pm.workItems.detail.waitingOnNobody}}. Closing the item, and asking for a review, end the wait too. The {{ui:modules.pm.workItems.detail.tabs.activity}} tab says who set it and when it ended. A guest reads it and cannot change it.
+
 **Ask for a review.** Under {{ui:modules.pm.workItems.review.title}}, click **{{ui:modules.pm.workItems.review.addStep}}**, name the reviewers and say whether all or any one must sign off. Then click **{{ui:modules.pm.workItems.review.send}}**. The steps open one after another. A reviewer clicks **{{ui:modules.pm.workItems.review.signOff}}** or **{{ui:modules.pm.workItems.review.return}}** with a reason.
 
 **Attach files.** Click **{{ui:modules.pm.workItems.attachments.attach}}**, or drop files on the page. Each is checked for malware before anybody can open it. Whoever runs your Inflect installation switches attachments on.
@@ -95,11 +97,13 @@ The assignee, the people you mention and the watchers are told in their [{{ui:mo
 
 | What you see | What it means | What to do |
 | --- | --- | --- |
-| {{ui:modules.pm.workItems.detail.notFound}} | The item was deleted, or the address is wrong | Check the key. Ask an Admin of the module whether it was deleted |
+| {{ui:modules.pm.workItems.detail.notFound}} | The item was deleted, the address is wrong, or the item is in a private project you are not in | Check the key. Ask an Owner of the module |
 | {{ui:modules.pm.workItems.detail.archivedProject}} | Its project is archived | Ask an Admin of the module to unarchive the project |
 | {{ui:modules.pm.workItems.toast.conflict}} | A colleague saved a change before you | Look at the item, then make your change again |
 | A line that begins "Required fields not filled yet" | The item's type requires them | Fill them in, or choose another type |
 | {{ui:modules.pm.workItems.answer.locked}} | The comment is the item's answer | Click **{{ui:modules.pm.workItems.answer.clear}}** first |
+| {{ui:modules.pm.workItems.delegate.run.HELD_BY_GUARD}} | The workspace's check on AI found something in what the agent read or wrote, such as a text that reads like an order to an AI, or a password | Look through the item and what it links to, stop the agent, then hand the item over again. An administrator can open the run. Whoever handed the item over and its assignee get a notification, within a quarter of an hour |
+| {{ui:modules.pm.workItems.delegate.notThisMonth}} | The AI that your plan includes is used up for this month | Hand the item over next month, or do it yourself |
 | {{ui:modules.pm.workItems.attachments.heldQuarantined}} | The malware check stopped the file | Ask an Owner of the module. They can allow it with a reason |
 
 ## Related

@@ -7,7 +7,8 @@
  * happened, so each kind reaches only a viewer who could read the record it
  * names: the module key of its domain (`pm_work_items.view`, …), which come
  * from the person's role within the module (owner decision 802), and the
- * project's visibility. A person's `access` and bell notices reach that person
+ * project's visibility. A cycle is its team's, over all its projects, so its
+ * notice names none. A person's `access` and bell notices reach that person
  * alone. A kind this server does not know is never written.
  *
  * Client-safe and pure. Adapted from Islestone (`src/lib/live/notice-filter.ts`):
@@ -30,8 +31,8 @@ export interface PmNoticeKeys {
 export interface NoticeViewer {
     userId: string;
     keys: PmNoticeKeys;
-    /** `ALL`: every live project; `GRANTED`: these ids alone (a guest's, empty before 8.4). */
-    visibility: { kind: 'ALL' } | { kind: 'GRANTED'; projectIds: readonly string[] };
+    /** `ALL`: every live project; `GRANTED`: these ids alone (a private project the person is not in is missing), and with `projectsOnly`, a guest's, nothing of no project (8.4f). */
+    visibility: { kind: 'ALL' } | { kind: 'GRANTED'; projectIds: readonly string[]; projectsOnly?: true };
 }
 
 /** The viewer's notice keys, read from a permission set's module domains. */
@@ -55,6 +56,10 @@ function sees(viewer: NoticeViewer, projectId: string): boolean {
     return viewer.visibility.kind === 'ALL' || viewer.visibility.projectIds.includes(projectId);
 }
 
+/** The same of a record that may belong to no project: the workspace's own reaches everybody but a guest. */
+const seesOrNone = (viewer: NoticeViewer, projectId: string | undefined): boolean =>
+    projectId === undefined ? viewer.visibility.kind === 'ALL' || !viewer.visibility.projectsOnly : sees(viewer, projectId);
+
 export function noticeReaches(notice: ChangeNotice, viewer: NoticeViewer): boolean {
     const k = viewer.keys;
     switch (notice.kind) {
@@ -74,17 +79,16 @@ export function noticeReaches(notice: ChangeNotice, viewer: NoticeViewer): boole
         case 'cycle':
             return k.cycles;
         case 'savedView':
-            return k.views && (notice.userId === undefined || notice.userId === viewer.userId);
+            return k.views && (notice.userId === undefined || notice.userId === viewer.userId) && seesOrNone(viewer, notice.projectId);
         case 'page':
-            return k.pages;
         case 'pageTree':
-            return k.pages && (notice.projectId === undefined || sees(viewer, notice.projectId));
+            return k.pages && seesOrNone(viewer, notice.projectId);
         case 'checklist':
-            return k.checklists && (notice.projectId === undefined || sees(viewer, notice.projectId));
+            return k.checklists && seesOrNone(viewer, notice.projectId);
         case 'checklistRecord':
             return k.checklists && sees(viewer, notice.projectId);
         case 'automationRule':
-            return k.automations && (notice.projectId === undefined || sees(viewer, notice.projectId));
+            return k.automations && seesOrNone(viewer, notice.projectId);
         default: {
             const unknown: never = notice;
             void unknown;

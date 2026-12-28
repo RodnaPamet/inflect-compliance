@@ -4,7 +4,8 @@
  * The PM Intake page's triage dialogs (Islestone module A8; Islestone's
  * `IntakeDialogs.tsx`, same licensor): accept (the item's project, type, state, priority and
  * assignee, read from the server's view configuration, and what the chosen
- * type requires beyond them, A10b), decline (a reason, an explanation
+ * type requires beyond them, A10b; filled in by an AI model where the person
+ * asked for that, with why beside each field, 7.2b), decline (a reason, an explanation
  * and an internal remark; as spam, "Block this sender" for a person who may
  * manage intake, when the request has an address, A9c), merge (into a work item by its key, or into
  * another open request), snooze (until a date after today) and move. Each
@@ -19,8 +20,12 @@ import { Combobox } from '@/components/ui/combobox';
 import { DatePicker } from '@/components/ui/date-picker/date-picker';
 import { parseYMD, toYMD } from '@/components/ui/date-picker/date-utils';
 import { FormField } from '@/components/ui/form-field';
+import { InlineNotice } from '@/components/ui/inline-notice';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
+import { sightOfRefusedMove } from '@/components/pm/projects/access/access-data';
+import { MoveSightNotice } from '@/components/pm/projects/access/AccessEnds';
+import { useProjectLabel } from '@/components/pm/projects/access/PrivateMark';
 import { SettingsFormModal } from '@/components/pm/settings/SettingsFormModal';
 import { useProjectCustomFields } from '@/components/pm/work-items/data/use-custom-fields';
 import { useFieldSet, useRefusalText } from '@/components/pm/work-items/data/use-field-sets';
@@ -28,7 +33,9 @@ import { useWorkConfig } from '@/components/pm/work-items/data/use-work-config';
 import { EstimateInput } from '@/components/pm/work-items/fields/EstimateInput';
 import { AssigneePicker, CyclePicker, GoalPicker, LabelsPicker, MilestonePicker, PriorityPicker, StatePicker, TypePicker, WaitingOnPicker } from '@/components/pm/work-items/pickers';
 import { apiGet } from '@/lib/api-client';
-import { INTAKE_DECLINE_REASONS, type IntakeDeclineReason, type IntakeRequestDetail, type IntakeRequestRow, type SimilarToRequest } from '@/lib/pm/intake/types';
+import { shownInDialog } from '@/lib/pm/intake/suggestion';
+import { INTAKE_DECLINE_REASONS, type IntakeDeclineReason, type IntakeRequestDetail, type IntakeRequestRow, type IntakeSuggestion, type SimilarToRequest } from '@/lib/pm/intake/types';
+import type { MoveChangesSight } from '@/lib/pm/projects/access';
 import { estimateColumnOf } from '@/lib/pm/work-items/estimate';
 import { requirementOf, type FieldKey } from '@/lib/pm/work-items/field-sets';
 import type { WorkItemPriority } from '@/lib/pm/work-items/types';
@@ -45,24 +52,33 @@ interface DialogProps {
     onDone: (next: IntakeRequestDetail) => void;
 }
 
-function AcceptDialog({ request, open, onOpenChange, onDone }: DialogProps) {
+interface AcceptProps {
+    /** What an AI model would accept it with (7.2b): the fields open with it, and the person has the last word on each. */
+    suggestion?: IntakeSuggestion | null;
+}
+
+function AcceptDialog({ request, open, onOpenChange, onDone, suggestion }: DialogProps & AcceptProps) {
     const tAccept = useTranslations('modules.pm.intake.accept');
+    const tSuggest = useTranslations('modules.pm.intake.suggest');
     const config = useWorkConfig();
     const { send } = useIntakeApi();
     const liveProjects = useMemo(() => config.projects.filter((p) => !p.archived), [config]);
-    const [projectId, setProjectId] = useState(request.projectId);
+    // As the dialog opens: what the page's lists still hold of it.
+    const [suggested] = useState(() => (suggestion ? shownInDialog(suggestion, request.projectId, config) : null));
+    const shown = suggested?.shown;
+    const [projectId, setProjectId] = useState(shown?.projectId ?? request.projectId);
     const teamId = config.projectById.get(projectId)?.teamId ?? '';
     const openStates = config.statesOfTeam(teamId).filter((s) => s.category === 'BACKLOG' || s.category === 'UNSTARTED');
-    const [typeId, setTypeId] = useState(config.types[0]?.id ?? '');
+    const [typeId, setTypeId] = useState(shown?.typeId ?? config.types[0]?.id ?? '');
     const [stateId, setStateId] = useState('');
-    const [priority, setPriority] = useState<WorkItemPriority>('NONE');
+    const [priority, setPriority] = useState<WorkItemPriority>(shown?.priority ?? 'NONE');
     const [assigneeId, setAssigneeId] = useState<string | null>(null);
     // The type's field set (A10b): a hidden field is not offered, a required
     // one is marked, and the fields a type may require beyond these are
     // offered when it does. A custom field the answers leave empty is named
     // by the server's refusal.
     const [waitingOnUserId, setWaitingOnUserId] = useState<string | null>(null);
-    const [labelIds, setLabelIds] = useState<string[]>([]);
+    const [labelIds, setLabelIds] = useState<string[]>(shown?.labelIds ?? []);
     const [cycleId, setCycleId] = useState<string | null>(null);
     const [milestoneId, setMilestoneId] = useState<string | null>(null);
     const [goalId, setGoalId] = useState<string | null>(null);
@@ -76,6 +92,9 @@ function AcceptDialog({ request, open, onOpenChange, onDone }: DialogProps) {
     const fieldSet = useFieldSet(typeId || undefined, projectId, projectFields.filter((f) => !f.archived).map((f) => f.id));
     const offered = (key: FieldKey) => requirementOf(fieldSet, key) !== 'HIDDEN';
     const isRequired = (key: FieldKey) => requirementOf(fieldSet, key) === 'REQUIRED';
+    const withLabels = isRequired('labels') || (offered('labels') && (shown?.labelIds.length ?? 0) > 0);
+    /** Why a field holds what it does, for as long as it does. */
+    const why = (kept: boolean, sentence: string | undefined) => (kept && sentence ? tSuggest('why', { why: sentence }) : undefined);
     const changeProject = (next: string) => {
         setProjectId(next);
         // An estimate is in the team's unit.
@@ -85,7 +104,15 @@ function AcceptDialog({ request, open, onOpenChange, onDone }: DialogProps) {
         setCycleId(null);
         setMilestoneId(null);
     };
-    const projectOptions = liveProjects.map((p) => ({ value: p.id, label: `${p.name} (${p.keyPrefix})` }));
+    const whyLabels = (suggestion?.labels ?? [])
+        .filter((l) => labelIds.includes(l.id))
+        .map((l) => (
+            <span key={l.id} className="block">
+                {tSuggest('whyLabel', { label: config.labelById.get(l.id)?.name ?? '', why: l.why })}
+            </span>
+        ));
+    const labelOf = useProjectLabel();
+    const projectOptions = liveProjects.map((p) => ({ value: p.id, label: labelOf(p) }));
     const stateValue = openStates.some((s) => s.id === stateId) ? stateId : ((openStates.find((s) => s.isDefault) ?? openStates[0])?.id ?? '');
 
     return (
@@ -108,13 +135,15 @@ function AcceptDialog({ request, open, onOpenChange, onDone }: DialogProps) {
                             ...(stateValue ? { stateId: stateValue } : {}),
                             ...(assigneeId && offered('assignee') ? { assigneeId } : {}),
                             ...(waitingOnUserId && isRequired('waitingOn') ? { waitingOnUserId } : {}),
-                            ...(labelIds.length > 0 && isRequired('labels') ? { labelIds } : {}),
+                            // An empty list says that the suggested ones were taken off.
+                            ...(withLabels && (labelIds.length > 0 || shown) ? { labelIds } : {}),
                             ...(cycleId && isRequired('cycle') ? { cycleId } : {}),
                             ...(milestoneId && isRequired('milestone') ? { milestoneId } : {}),
                             ...(goalId && isRequired('goal') ? { goalId } : {}),
                             ...(dueDate && isRequired('dueDate') ? { dueDate } : {}),
                             ...(startDate && isRequired('startDate') ? { startDate } : {}),
                             ...(estimate !== null && estimateUnit && isRequired('estimate') ? { [estimateColumnOf(estimateUnit)]: estimate } : {}),
+                            ...(suggestion && shown ? { suggestion: { answerId: suggestion.answerId, ...shown } } : {}),
                         },
                         request.version,
                     );
@@ -125,7 +154,13 @@ function AcceptDialog({ request, open, onOpenChange, onDone }: DialogProps) {
                 }
             }}
         >
-            <FormField label={tAccept('project')}>
+            {suggestion && suggested && (
+                <InlineNotice variant="info">
+                    <p>{tSuggest('note', { model: suggestion.model })}</p>
+                    {suggested.gone.length > 0 && <p>{tSuggest('gone', { fields: suggested.gone.map((field) => tAccept(field)).join(', ') })}</p>}
+                </InlineNotice>
+            )}
+            <FormField label={tAccept('project')} description={why(projectId === shown?.projectId, suggestion?.project?.why)}>
                 <Combobox
                     id="pm-intake-accept-project"
                     selected={projectOptions.find((o) => o.value === projectId) ?? null}
@@ -135,30 +170,30 @@ function AcceptDialog({ request, open, onOpenChange, onDone }: DialogProps) {
                     buttonProps={{ 'aria-label': tAccept('project') }}
                 />
             </FormField>
-            <FormField label={tAccept('type')}>
+            <FormField label={tAccept('type')} description={why(typeId === shown?.typeId, suggestion?.type?.why)}>
                 <TypePicker id="pm-intake-accept-type" label={tAccept('type')} value={typeId} onChange={setTypeId} />
             </FormField>
             <FormField label={tAccept('state')} description={tAccept('stateHint')}>
                 <StatePicker id="pm-intake-accept-state" label={tAccept('state')} teamId={teamId} value={stateValue} onChange={setStateId} />
             </FormField>
             {offered('priority') && (
-                <FormField label={tAccept('priority')} required={isRequired('priority')}>
+                <FormField label={tAccept('priority')} required={isRequired('priority')} description={why(priority === shown?.priority, suggestion?.priority?.why)}>
                     <PriorityPicker id="pm-intake-accept-priority" label={tAccept('priority')} value={priority} onChange={setPriority} />
                 </FormField>
             )}
             {offered('assignee') && (
                 <FormField label={tAccept('assignee')} required={isRequired('assignee')}>
-                    <AssigneePicker id="pm-intake-accept-assignee" label={tAccept('assignee')} value={assigneeId} onChange={setAssigneeId} />
+                    <AssigneePicker id="pm-intake-accept-assignee" projectId={projectId} label={tAccept('assignee')} value={assigneeId} onChange={setAssigneeId} />
                 </FormField>
             )}
             {isRequired('waitingOn') && (
                 <FormField label={tAccept('waitingOn')} required>
-                    <WaitingOnPicker id="pm-intake-accept-waiting-on" value={waitingOnUserId} onChange={setWaitingOnUserId} />
+                    <WaitingOnPicker id="pm-intake-accept-waiting-on" projectId={projectId} value={waitingOnUserId} onChange={setWaitingOnUserId} />
                 </FormField>
             )}
-            {isRequired('labels') && (
-                <FormField label={tAccept('labels')} required>
-                    <LabelsPicker id="pm-intake-accept-labels" teamId={teamId} value={labelIds} onChange={setLabelIds} />
+            {withLabels && (
+                <FormField label={tAccept('labels')} required={isRequired('labels')} description={whyLabels.length > 0 ? whyLabels : undefined}>
+                    <LabelsPicker id="pm-intake-accept-labels" label={tAccept('labels')} teamId={teamId} value={labelIds} onChange={setLabelIds} />
                 </FormField>
             )}
             {isRequired('cycle') && (
@@ -367,23 +402,28 @@ function MoveDialog({ request, open, onOpenChange, onDone }: DialogProps) {
     const tMove = useTranslations('modules.pm.intake.move');
     const config = useWorkConfig();
     const { send } = useIntakeApi();
-    const options = config.projects.filter((p) => !p.archived && p.id !== request.projectId).map((p) => ({ value: p.id, label: `${p.name} (${p.keyPrefix})` }));
+    const labelOf = useProjectLabel();
+    const options = config.projects.filter((p) => !p.archived && p.id !== request.projectId).map((p) => ({ value: p.id, label: labelOf(p) }));
     const [projectId, setProjectId] = useState<string | null>(null);
+    /** The server's question: the move changes who sees the request (8.4d). Another project asks anew. */
+    const [sight, setSight] = useState<MoveChangesSight | null>(null);
     return (
         <SettingsFormModal
             open={open}
             onOpenChange={onOpenChange}
             title={tMove('title')}
             description={tMove('description', { title: request.title })}
-            submitLabel={tMove('submit')}
+            submitLabel={sight ? tMove('submitAnyway') : tMove('submit')}
             submitDisabled={!projectId}
             onSubmit={async () => {
                 try {
-                    const next = await send<IntakeRequestDetail>('POST', `${INTAKE_PATHS.request(request.id)}/move`, { projectId }, request.version);
+                    const next = await send<IntakeRequestDetail>('POST', `${INTAKE_PATHS.request(request.id)}/move`, { projectId, ...(sight ? { confirmWhoSees: true } : {}) }, request.version);
                     onDone(next);
                     return null;
                 } catch (err) {
-                    return intakeRefusal(err, tMove('failed'));
+                    const asked = sightOfRefusedMove(err);
+                    if (asked) setSight(asked);
+                    return asked ? '' : intakeRefusal(err, tMove('failed'));
                 }
             }}
         >
@@ -391,12 +431,16 @@ function MoveDialog({ request, open, onOpenChange, onDone }: DialogProps) {
                 <Combobox
                     id="pm-intake-move-project"
                     selected={options.find((o) => o.value === projectId) ?? null}
-                    setSelected={(o) => setProjectId(o?.value ?? null)}
+                    setSelected={(o) => {
+                        setProjectId(o?.value ?? null);
+                        setSight(null);
+                    }}
                     options={options}
                     caret
                     buttonProps={{ 'aria-label': tMove('project') }}
                 />
             </FormField>
+            {sight && <MoveSightNotice sight={sight} />}
         </SettingsFormModal>
     );
 }
@@ -406,11 +450,12 @@ export function IntakeDialog({
     openRequests,
     mergeInto,
     mayBlockSender,
+    suggestion,
     ...props
-}: DialogProps & MergeProps & { kind: IntakeDialogKind; mayBlockSender: boolean }) {
+}: DialogProps & MergeProps & AcceptProps & { kind: IntakeDialogKind; mayBlockSender: boolean }) {
     switch (kind) {
         case 'accept':
-            return <AcceptDialog {...props} />;
+            return <AcceptDialog {...props} suggestion={suggestion} />;
         case 'decline':
             return <DeclineDialog {...props} mayBlockSender={mayBlockSender} />;
         case 'merge':

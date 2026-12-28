@@ -31,7 +31,6 @@ import type { Row, TableInstance, TableRowData } from "./types";
 
 import { cn } from "@inflect/ui/lib/cn";
 import { cardVariants } from "@/components/ui/card";
-import { buttonLikeKeys } from "@/components/ui/button-like-keys";
 import { Popover } from "@/components/ui/popover";
 import { TableTitleSurfaceProvider } from "@/components/ui/table-title-cell";
 import { ChevronRight } from "@inflect/ui/components/ui/icons/glyphs/chevron-right";
@@ -49,46 +48,34 @@ export interface DataTableCardsProps<T extends TableRowData> {
     selectable?: boolean;
 }
 
+/** What acts by itself: a press on it is its own, not the card's. */
+const CONTROL =
+    "a[href],button,input,select,textarea,label,summary,[role='button'],[role='link'],[role='checkbox'],[role='radio'],[role='switch'],[role='combobox']";
+
+/** Marks the button that opens the card, the one control in it that does. */
+const OPENS_CARD = "data-card-open";
+
 /**
- * Pointer + keyboard activation props for a clickable card.
+ * Whether a click that reached a clickable card is one on the card.
  *
- * A clickable card used to be a bare `<div>` with `onClick`: no role, no
- * tabIndex, no key handler. A keyboard user could not reach the row and a
- * screen-reader user was never told it was actionable — the whole mobile list
- * was unusable for them, silently.
+ * A clickable card is a plain list item that holds, side by side, the button
+ * that opens it, the row's checkbox, its "⋯" menu and whatever its cells hold.
+ * It used to BE the button (`role="button"` round all of them), and assistive
+ * technology reads the inside of a button as text: a screen reader could pass
+ * over the checkbox and the menu (axe `nested-interactive`, #6732).
  *
- * The keyboard half comes from `buttonLikeKeys` rather than a local keydown,
- * because Space is the key people forget and `preventDefault()` on it is what
- * stops the page scrolling under a user who meant to open the row. Binding the
- * helper to the event that arrived is what lets `onRowClick` keep receiving an
- * event, which its signature requires and the helper's argument-free
- * `onActivate` does not carry.
- *
- * A real `<button>` is not available here: these cards render the row's own
- * interactive cells (a kebab menu, a checkbox), and nesting those inside a
- * button is invalid HTML.
+ * The button lies behind the card's content, over its whole area. It is the
+ * card's stop for a keyboard and a screen reader, and its Enter and Space
+ * arrive here as its click. A finger lands on the text above it, so the card
+ * takes the click itself, unless it was on a control, or came through React's
+ * tree from a menu or a dialog that a cell opened elsewhere on the page.
  */
-function cardActivation<T extends TableRowData>(
-    row: Row<T>,
-    onRowClick: (row: Row<T>, e: React.MouseEvent) => void,
-) {
-    /** The helper, bound to the event that triggered this activation. */
-    const bound = (
-        e: React.MouseEvent<HTMLElement> | React.KeyboardEvent<HTMLElement>,
-    ) => buttonLikeKeys(() => onRowClick(row, e as React.MouseEvent));
-    // `role` and `tabIndex` do not depend on the event, so they are read off a
-    // binding whose `onActivate` is never called.
-    const { role, tabIndex } = buttonLikeKeys(() => {});
-    return {
-        role,
-        tabIndex,
-        onClick: (e: React.MouseEvent<HTMLElement>) => bound(e).onClick?.(),
-        // `KeyboardEvent<HTMLElement>`, not the bare `KeyboardEvent` whose
-        // element parameter defaults to `Element` — `buttonLikeKeys` takes the
-        // HTML-element form, and the bare alias does not satisfy it.
-        onKeyDown: (e: React.KeyboardEvent<HTMLElement>) =>
-            bound(e).onKeyDown(e),
-    };
+function isOnCard(e: React.MouseEvent<HTMLElement>): boolean {
+    const card = e.currentTarget;
+    const target = e.target as Element;
+    if (!card.contains(target)) return false;
+    const control = target.closest(CONTROL);
+    return !control || !card.contains(control) || control.hasAttribute(OPENS_CARD);
 }
 
 /**
@@ -151,12 +138,15 @@ function CardField({
     omitWhenEmpty,
     wrapTitle = false,
     testId,
+    valueId,
 }: {
     label: string | null;
     children: React.ReactNode;
     omitWhenEmpty: boolean;
     wrapTitle?: boolean;
     testId?: string;
+    /** Set on a value that names the card's button. */
+    valueId?: string;
 }) {
     const fieldRef = React.useRef<HTMLDivElement>(null);
     const valueRef = React.useRef<HTMLDivElement>(null);
@@ -191,6 +181,7 @@ function CardField({
             )}
             <div
                 ref={valueRef}
+                id={valueId}
                 data-card-value=""
                 className={cn(
                     "min-w-0 max-w-full break-words text-content-default",
@@ -246,9 +237,6 @@ function CardActionsMenu({
             "button,a[href],[aria-label],[role='button']",
         );
     });
-    // React events bubble through the portal to the card, whose click opens
-    // the row. Nothing inside the menu, nor the trigger, may do that.
-    const stop = (e: React.SyntheticEvent) => e.stopPropagation();
     return (
         <div ref={wrapRef} data-testid="data-table-card-actions" className="shrink-0">
             {!open && (
@@ -267,14 +255,12 @@ function CardActionsMenu({
                         aria-label={label}
                         data-testid="data-table-card-actions-menu"
                         onClick={(e) => {
-                            e.stopPropagation();
                             // Any action taken closes the menu; a dialog
                             // the action opens takes over from here.
                             if ((e.target as HTMLElement).closest("button,a")) {
                                 setOpen(false);
                             }
                         }}
-                        onKeyDown={stop}
                         className={cn(
                             "flex w-full min-w-48 flex-col gap-tight p-1 text-sm",
                             // Every control becomes a full-width, 44px row…
@@ -293,8 +279,6 @@ function CardActionsMenu({
                     type="button"
                     aria-label={triggerLabel}
                     data-testid="data-table-card-actions-trigger"
-                    onClick={stop}
-                    onKeyDown={stop}
                     className="-my-1 flex size-11 shrink-0 items-center justify-center rounded-md text-content-muted transition-colors hover:bg-bg-muted hover:text-content-emphasis focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-default)]"
                 >
                     <MoreHorizontal aria-hidden="true" className="size-5" />
@@ -311,6 +295,7 @@ export function DataTableCards<T extends TableRowData>({
     selectable = true,
 }: DataTableCardsProps<T>) {
     const t = useTranslations("ui.dataTableCards");
+    const listId = React.useId();
     const rows = table.getRowModel().rows;
 
     return (
@@ -319,8 +304,12 @@ export function DataTableCards<T extends TableRowData>({
             role="list"
             data-testid="data-table-cards"
         >
-            {rows.map((row) => {
+            {rows.map((row, index) => {
                 const clickable = !!onRowClick;
+                // The button that opens the card is called by the row's first
+                // two values: many lists lead with a key ("WEB-1") and have
+                // the title second.
+                const valueId = (n: number) => `${listId}${index}-${n}`;
                 const cells = row
                     .getVisibleCells()
                     .filter((cell) => cell.column.id !== DESKTOP_CHEVRON_COLUMN_ID);
@@ -344,9 +333,9 @@ export function DataTableCards<T extends TableRowData>({
                 const render = (cell: (typeof cells)[number]) =>
                     flexRender(cell.column.columnDef.cell, cell.getContext());
                 // A field's `<TableTitleCell>` / `<TableTitleButton>` reads
-                // this: on a card that is a button it renders as text (one
-                // target, not a control nested in a control); on any other
-                // card it wears the 44px touch hit area. Every field, not
+                // this: on a card that opens it renders as text (one target,
+                // not two that go to the same place); on any other card it
+                // wears the 44px touch hit area. Every field, not
                 // only the first: a page whose identifying link is its
                 // second column (the org drill-downs lead with the
                 // workspace) has it in a field below the title.
@@ -357,33 +346,46 @@ export function DataTableCards<T extends TableRowData>({
                     </TableTitleSurfaceProvider>
                 );
 
-                const card = (
+                return (
                     <div
                         key={row.id}
                         data-row-id={row.id}
-                        // A clickable card IS a button; a read-only one is a
-                        // list item. A button is NOT an allowed child of a
-                        // `list`, so the clickable case gets a `listitem`
-                        // wrapper below rather than a different role here —
-                        // the role AT announces for an actionable card is the
-                        // part that must not change.
-                        {...(clickable
-                            ? cardActivation(row, onRowClick!)
-                            : { role: "listitem" as const })}
+                        role="listitem"
+                        onClick={
+                            onRowClick
+                                ? (e) => {
+                                      if (isOnCard(e)) onRowClick(row, e);
+                                  }
+                                : undefined
+                        }
                         className={cn(
                             cardVariants({ density: "compact" }),
                             "flex flex-col gap-tight",
                             // 44px floor. Below that a tap lands between rows
                             // as often as on one, and the miss scrolls the
                             // list — the opposite of what was wanted.
-                            clickable && "relative min-h-11 pr-9",
-                            // The focus ring is SOLID: at /40 it measured
-                            // under the 3:1 a focus indicator owes (WCAG
-                            // 1.4.11) on both themes' cards.
+                            // `isolate`: the button below lies behind the
+                            // content and in front of the card's own ground.
+                            clickable && "relative isolate min-h-11 pr-9",
                             clickable &&
-                                "cursor-pointer transition-colors duration-75 hover:bg-bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-default)]",
+                                "cursor-pointer transition-colors duration-75 hover:bg-bg-muted/50",
                         )}
                     >
+                        {clickable && (
+                            // No handler: its click is the card's, above. The
+                            // focus ring is SOLID: at /40 it measured under
+                            // the 3:1 a focus indicator owes (WCAG 1.4.11) on
+                            // both themes' cards.
+                            <button
+                                type="button"
+                                {...{ [OPENS_CARD]: "" }}
+                                aria-labelledby={fieldCells
+                                    .slice(0, 2)
+                                    .map((_, n) => valueId(n))
+                                    .join(" ")}
+                                className="absolute inset-0 -z-10 cursor-pointer rounded-[inherit] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-default)]"
+                            />
+                        )}
                         {clickable && (
                             // The affordance. Without it a card looks like a
                             // read-only summary and the user never discovers
@@ -409,11 +411,7 @@ export function DataTableCards<T extends TableRowData>({
                                         data-testid="data-table-card-select"
                                         // A 44px hit area around the 20px
                                         // circle, pulled into the padding so
-                                        // the row does not grow by it. The
-                                        // keydown stops here: Space on the
-                                        // checkbox must tick the row, not
-                                        // also open it.
-                                        onKeyDown={(e) => e.stopPropagation()}
+                                        // the row does not grow by it.
                                         className={cn(
                                             "-my-2 -ml-2 size-11 shrink-0",
                                             // Faint-proof: `border-border-strong`
@@ -433,6 +431,7 @@ export function DataTableCards<T extends TableRowData>({
                                             omitWhenEmpty={false}
                                             wrapTitle
                                             testId="data-table-card-title"
+                                            valueId={clickable ? valueId(0) : undefined}
                                         >
                                             {renderField(titleCell)}
                                         </CardField>
@@ -450,31 +449,17 @@ export function DataTableCards<T extends TableRowData>({
                                 )}
                             </div>
                         )}
-                        {restCells.map((cell) => (
+                        {restCells.map((cell, n) => (
                             <CardField
                                 key={cell.id}
                                 label={labelOf(cell.column.columnDef.header)}
                                 omitWhenEmpty
+                                valueId={clickable && n === 0 ? valueId(1) : undefined}
                             >
                                 {renderField(cell)}
                             </CardField>
                         ))}
                     </div>
-                );
-                // `role="list"` requires its children to be `listitem`
-                // (axe `aria-required-children`, impact CRITICAL — #3129,
-                // measured on two real phone-width pages). A read-only card
-                // already is one. A clickable card is a `role="button"`, so it
-                // is wrapped in one instead of being re-roled: the wrapper
-                // carries no classes and no handlers, so the card keeps every
-                // class, the whole hit area, the hover affordance, the focus
-                // ring and the `buttonLikeKeys` keyboard contract it had.
-                return clickable ? (
-                    <div key={row.id} role="listitem">
-                        {card}
-                    </div>
-                ) : (
-                    card
                 );
             })}
         </div>

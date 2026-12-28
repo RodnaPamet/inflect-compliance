@@ -33,7 +33,7 @@ A tree. A page can have subpages, up to ten levels deep, and the pages of a leve
 - **Draw a new canvas.** Click **{{ui:modules.pm.pages.newCanvas}}**. Choose **{{ui:modules.pm.pages.form.canvasKinds.whiteboard.label}}**: {{ui:modules.pm.pages.form.canvasKinds.whiteboard.hint}} Where your workspace makes electrical designs, you can also choose **{{ui:modules.pm.pages.form.canvasKinds.electricalDesign.label}}** or **{{ui:modules.pm.pages.form.canvasKinds.solar.label}}**. The kind cannot be changed later.
 - **Make a subpage.** Click **{{ui:modules.pm.pages.tree.newSubpage}}** in the page's row.
 - **Order pages.** Use **{{ui:modules.pm.pages.tree.moveUp}}** and **{{ui:modules.pm.pages.tree.moveDown}}**.
-- **Move a page.** Click **{{ui:modules.pm.pages.tree.move}}** and choose another place, or another project's pages. The pages below it go with it, and links to it still work.
+- **Move a page.** Click **{{ui:modules.pm.pages.tree.move}}** and choose another place, or another project's pages. The pages below it go with it, and links to it still work. If the move changes who sees the page, because one of the places is a private project, you are told who loses it and confirm once more.
 - **Delete a page.** Click **{{ui:modules.pm.pages.tree.delete}}**. The pages below it are deleted with it. You can undo this for a few seconds.
 - **Bring one back.** Open **{{ui:modules.pm.pages.deleted.show}}** and click **{{ui:modules.pm.pages.deleted.restore}}**. Deleted pages are kept for 30 days.
 

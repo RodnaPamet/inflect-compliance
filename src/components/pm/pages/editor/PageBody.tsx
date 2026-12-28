@@ -15,7 +15,8 @@
  * (`StoredPageText.tsx`; the module's own, for a deployment where the
  * collaboration server does not run). The live editor takes its place when the
  * connection is made. The open connection is handed up (`onProvider`), so the
- * page's view can show who else is here (A28c).
+ * page's view can show who else is here (A28c). While the workspace may only read
+ * the module there is no live document, and the page is read as it was last stored.
  */
 import type { HocuspocusProvider } from '@hocuspocus/provider';
 import dynamic from 'next/dynamic';
@@ -37,11 +38,12 @@ function noteOf({ status, access, ready, otherSchema }: PageCollaboration & Pick
     if (otherSchema && status !== 'forbidden') return { key: otherSchema === 'newer' ? 'newerVersion' : 'updating', strong: true };
     if (status === 'forbidden' || status === 'tooLarge' || status === 'unavailable') return { key: status, strong: true };
     if (status === 'offline') return { key: 'offline', strong: true };
+    if (status === 'moduleReadOnly') return { key: status, strong: false };
     if (status === 'connecting') return { key: ready ? 'reconnecting' : 'connecting', strong: false };
     return access === 'read' ? { key: 'readOnly', strong: false } : null;
 }
 
-export function PageBody({ pageId, comments, files, onProvider }: { pageId: string; comments: CommentBridgeSlot; files?: boolean; onProvider?: (provider: HocuspocusProvider | null) => void }) {
+export function PageBody({ pageId, projectId, comments, files, onProvider }: { pageId: string; projectId: string | null; comments: CommentBridgeSlot; files?: boolean; onProvider?: (provider: HocuspocusProvider | null) => void }) {
     const t = useTranslations('modules.pm.pages.editor');
     const live = useTextPage(usePageCollaboration(pageId));
     const { doc, provider, status, access, ready } = live;
@@ -58,8 +60,8 @@ export function PageBody({ pageId, comments, files, onProvider }: { pageId: stri
                     </p>
                 ))}
             {status === 'forbidden' ? null : ready && doc && provider ? (
-                <PageEditor pageId={pageId} comments={comments} files={files} doc={doc} provider={provider} editable={access === 'write' && (status === 'connected' || status === 'offline')} />
-            ) : status === 'unavailable' ? (
+                <PageEditor pageId={pageId} projectId={projectId} comments={comments} files={files} doc={doc} provider={provider} editable={access === 'write' && (status === 'connected' || status === 'offline')} />
+            ) : status === 'unavailable' || status === 'moduleReadOnly' ? (
                 <StoredPageText pageId={pageId} />
             ) : (
                 loading()

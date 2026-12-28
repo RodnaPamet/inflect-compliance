@@ -30,9 +30,9 @@ import { AUTOMATION_EVENT_NAMES, RESERVED_AUTOMATION_EVENTS } from '@/lib/pm/aut
 
 import { repoFiles, repoRelative } from '../helpers/repo-files';
 
-/** The recorders, and the two functions that write an entry and its event for their callers. */
+/** The recorders, and the functions that write an entry and its event for their callers. */
 const RECORDER = /^record(?:Automation|WorkItem|Page|Checklist|Rule)Event$|^recordPageEdited$/;
-const RECORDING_HELPERS = new Set(['applyStateAudit', 'auditLabels', 'auditTriage']);
+const RECORDING_HELPERS = new Set(['applyStateAudit', 'auditLabels', 'auditTriage', 'recordWaitingOn']);
 
 /** Which event an audited change is. */
 const EVENT_OF: Readonly<Record<string, readonly string[]>> = {
@@ -91,6 +91,7 @@ const NOT_AN_EVENT: Readonly<Record<string, string>> = {
     WORK_ITEM_WATCHER_ADDED: NOT_OFFERED,
     WORK_ITEM_WATCHER_REMOVED: NOT_OFFERED,
     WORK_ITEM_WATCHERS_ADDED_FROM_LIST: NOT_OFFERED,
+    WORK_ITEM_PEOPLE_TAKEN_OFF: 'People who lost sight of the project (8.4d): nobody decided anything about the work, as when a member is removed.',
     WORK_ITEM_REVIEWERS_CHANGED: 'A step inside a round; the round sent, completed and returned are the events.',
     WORK_ITEM_REVIEWER_WITHDRAWN: 'As above.',
     WORK_ITEM_REVIEW_STEPS_CHANGED: 'As above.',
@@ -138,15 +139,14 @@ const SILENT_WRITERS: Readonly<Record<string, string>> = {
     'label.ts deleteLabel': "A label's removal from the workspace is the label's change, with one entry of its own; no event, as in Islestone.",
     'member-removal.ts clearPmRowsNamingMember':
         "A member's removal, in Platform's transaction: their items lose them with a counted entry each. No event, as in Islestone.",
+    'project-outsiders.ts takeOutsidersOffItems': 'People who lost sight of the project (8.4d), with an entry an item. No event, as for a removed member.',
     'delegate-ask.ts askAgentInTx': 'The agent beside the assignee: not in the catalogue (WORK_ITEM_DELEGATED). An assignee it sets is recorded where every assignment is.',
     'delegate.ts removeDelegate': 'As above (WORK_ITEM_DELEGATE_STOPPED).',
     'work-item.ts softDeleteImportedItemsInTx': 'An import undone: no rule runs on what an import wrote or took back, as in Islestone (its decision 734).',
-    'work-item.ts restoreImportedItemsInTx': 'An import again: no rule runs on what an import wrote or brought back, as in Islestone (its decision 734).',
 };
 
 /** Audited changes that are an event anywhere else, `file.ts name ACTION`, each with why they record none here. */
 const AUDITED_WITHOUT_EVENT: Readonly<Record<string, string>> = {
-    'import-run.ts writeRows WORK_ITEM_RESTORED': 'An import again: no rule runs on what an import wrote or brought back, as in Islestone (its decision 734).',
     'work-item-collab.ts addImportedCommentInTx COMMENT_ADDED': "A comment an import brought: no rule runs on it, as in Islestone (its decision 734).",
     'work-item-relations.ts addImportedRelationInTx WORK_ITEM_RELATION_ADDED': 'A relation an import brought: no rule runs on it, as in Islestone (its decision 734).',
 };

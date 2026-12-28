@@ -377,6 +377,7 @@ const WEBHOOK_REFUSED: Readonly<Record<Exclude<WebhookRefusal, 'WEBHOOK_NOT_FOUN
     WEBHOOK_OFF: 'The webhook this rule calls is off.',
     WEBHOOK_HELD: 'The webhook this rule calls is on hold.',
     WEBHOOK_OUT_OF_SCOPE: 'The webhook this rule calls belongs to another project.',
+    WEBHOOK_OF_WORKSPACE: 'The project is private, and the webhook this rule calls is the whole workspace\'s. Call a webhook of the project.',
 };
 
 async function callWebhook(ctx: RequestContext, run: ActionRun, { webhookId }: WebhookActionConfig, item: ItemSnapshot | null): Promise<ActionResult> {
@@ -400,6 +401,7 @@ const RUN_REFUSED: Readonly<Record<Exclude<ModuleRunRefusal, 'BUSY'>, string>> =
     BUDGET: "The workspace's agent budget for this month is used up.",
     AGENT_BUDGET: "The agent's own token budget for this month has no room for another run: it is used up, or held by runs that are still open.",
     GROUP_BUDGET: "The project's token budget for agents has no room for another run this month: it is used up, or held by runs that are still open.",
+    MODULE_ALLOWANCE: 'The AI that the plan includes is used up for this month. Runs start again on the first day of next month (UTC).',
     OTHER: 'Something went wrong while the run was started.',
 };
 

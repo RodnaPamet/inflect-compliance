@@ -26,6 +26,8 @@ Click **{{ui:nav.admin}}**, the gear icon at the bottom of the sidebar. The {{ui
 | Reset another member's MFA | Owner, Admin |
 | Reset an Owner's or an AI admin's MFA | Owner |
 | Set a member's line of defence | Owner, on every row except their own |
+| Set a member's role in {{ui:modules.names.PM}} | Owner, Admin |
+| Make a member {{ui:admin.members.moduleRole.roles.OWNER}} of {{ui:modules.names.PM}}, or change the role of one who is | Owner |
 
 Editors, Readers, Auditors and AI admins see **{{ui:admin.forbidden.title}}** instead of the page. An Admin whose membership carries a custom role can do only what that custom role allows, which may not include this page.
 
@@ -55,8 +57,9 @@ Use the page to decide who can reach this workspace and what each person can do 
 | --- | --- |
 | {{ui:admin.members.colMember}} | The member's picture or initials, and their name. A dash means their account has no name |
 | {{ui:admin.members.colEmail}} | The address they sign in with |
-| {{ui:admin.members.colRole}} | Their built-in role. A role you can change shows a small arrow, and its hint reads {{ui:admin.members.clickToChangeRole}}. A role you cannot change has no arrow, and its hint says only an Owner can change it. A custom role shows as a tag beside the role |
+| {{ui:admin.members.colRole}} | Their built-in role. A role you can change shows a small arrow, and its hint reads {{ui:admin.members.clickToChangeRole}}. A role you cannot change has no arrow, and its hint says why. Beside {{ui:roles.PROJECT_GUEST}}, a person of another company, stands how many projects they are in: they are invited, and given another project role, [on a project's own page](../projects/project-people.md). Below somebody's name stands the [firm](../projects-settings/firms.md) they are from, if it was said. A custom role shows as a tag beside the role |
 | {{ui:admin.members.colLineOfDefence}} | {{ui:admin.members.lineOfDefence.UNDECLARED}}, {{ui:admin.members.lineOfDefence.FIRST}}, {{ui:admin.members.lineOfDefence.SECOND}} or {{ui:admin.members.lineOfDefence.THIRD}}. For an Owner it is a list on every row except their own |
+| {{ui:modules.names.PM}} role | Only in a workspace that has {{ui:modules.names.PM}}: what the member may do in it, {{ui:admin.members.moduleRole.roles.OWNER}}, {{ui:admin.members.moduleRole.roles.ADMIN}}, {{ui:admin.members.moduleRole.roles.MEMBER}} or {{ui:admin.members.moduleRole.roles.VIEWER}}. **Default** before a role means that nobody set one, and it follows from the member's role in the workspace |
 | {{ui:admin.members.colStatus}} | **ACTIVE** or **DEACTIVATED** |
 | {{ui:admin.members.colSessions}} | How many live sessions the member has: devices where they are signed in and the session has neither expired nor been revoked. Click the number to see them |
 | {{ui:admin.members.colJoined}} | The date their membership began |
@@ -111,6 +114,22 @@ Inflect's auditor-agent features read this value. The person who owns an auditor
 
 You cannot set your own line; another Owner sets it. If the member owns an auditor agent and the change leaves that agent without an independent owner, the change still goes through, and the confirmation says how many findings were raised. Deactivating or removing a member who owns an auditor agent raises the same finding.
 
+### Set a member's role in {{ui:modules.names.PM}}
+
+{{ui:modules.names.PM}} has roles of its own, apart from the workspace's. In the **{{ui:modules.names.PM}} role** column, choose what an active member may do in it. The change saves at once, and a message confirms it.
+
+Until somebody chooses, the role follows from the one in the workspace:
+
+| Role in the workspace | Role in {{ui:modules.names.PM}} |
+| --- | --- |
+| {{ui:roles.OWNER}} | {{ui:admin.members.moduleRole.roles.OWNER}} |
+| {{ui:roles.ADMIN}} | {{ui:admin.members.moduleRole.roles.ADMIN}} |
+| {{ui:roles.EDITOR}} | {{ui:admin.members.moduleRole.roles.MEMBER}} |
+| {{ui:roles.READER}}, {{ui:roles.AUDITOR}} | {{ui:admin.members.moduleRole.roles.VIEWER}} |
+| {{ui:roles.AI_ADMIN}} | {{ui:admin.members.moduleRole.none}} |
+
+An Owner of the workspace is always {{ui:admin.members.moduleRole.roles.OWNER}} of {{ui:modules.names.PM}}, so their row offers no choice. Only an Owner can make somebody else {{ui:admin.members.moduleRole.roles.OWNER}} of it. To go back to the role that follows from the workspace, choose the first entry, which begins with **Default**. A group of your company directory can [give the role](entra.md) too.
+
 ### Sign a member out of a device
 
 Click the number in the member's {{ui:admin.members.colSessions}} column, or **{{ui:admin.members.viewSessions}}** in the row's menu. Click **{{ui:admin.members.revoke}}** beside the device. The **{{ui:admin.members.revokeSessionConfirmTitle}}** dialog opens: click **{{ui:admin.members.revokeSessionConfirmLabel}}**. The device is signed out on its next request, and the entry leaves the list.
@@ -127,7 +146,7 @@ When a member has lost their authenticator app or passkey and has no other secon
 
 Choose **{{ui:admin.members.deactivate}}** or **{{ui:admin.members.remove}}** in the row's menu. A dialog names the member and says what the action does: click **{{ui:admin.members.deactivate}}** or **{{ui:admin.members.remove}}** in it to go ahead, or **{{ui:common.cancel}}** to leave the member as they are. For several members, tick their rows, choose the action from **{{ui:common.table.chooseAction}}**, click **{{ui:common.table.apply}}**, then confirm. Members that cannot be changed are listed in the red message with the reason, and the others go ahead.
 
-Deactivating keeps the member's row, marked **DEACTIVATED**. Removing takes the row off the page. An Admin is not offered either action on an Owner's or an AI admin's row, and nobody is offered them on their own row. When you deactivate several members at once, the confirmation says they lose access and keep their records.
+Deactivating keeps the member's row, marked **DEACTIVATED**. Removing takes the row off the page. An Admin is not offered either action on an Owner's or an AI admin's row, and nobody is offered them on their own row. Removing a {{ui:roles.PROJECT_GUEST}} ends their access to every project they are in, and the dialog says so. When you deactivate several members at once, the confirmation says they lose access and keep their records.
 
 ## What happens next
 
@@ -154,6 +173,7 @@ Deactivating keeps the member's row, marked **DEACTIVATED**. Removing takes the 
 | A message starting **Too many requests** after an invite | You tried to send more than 20 invites for this workspace from your network within an hour | Wait for the time the message gives |
 | **{{ui:admin.members.roleChangeFailed}}**, **{{ui:admin.members.deactivationFailed}}**, **{{ui:admin.members.removalFailed}}** or **{{ui:admin.members.inviteFailed}}** | The change did not go through | Reload the page and try again |
 | **{{ui:admin.members.lineOfDefenceFailed}}** | The line of defence was not saved | Reload the page and try again |
+| A message that the {{ui:modules.names.PM}} role could not be changed, or that it changed meanwhile | The role was not saved, or somebody else set it at the same moment | Reload the page and try again |
 | **{{ui:admin.members.noActiveSessionsTitle}}** in the sessions dialog | The member is not signed in on any device | Nothing to revoke |
 | **{{ui:admin.members.failedLoadSessions}}** | The sessions dialog could not load | Close it and open it again |
 

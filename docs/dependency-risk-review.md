@@ -996,6 +996,37 @@ Prisma update can bring about. Then read the two places again in the new version
 and renew the patch or drop it if Prisma has solved it: with the patch gone,
 `tests/guardrails/prisma-client-memory.test.ts` says whether it has.
 
+## `next` is patched — 2026-12-28
+
+`patches/next+16.5.0.patch` changes four files of Next's build, none of which runs
+in production: `build/compiler.js` and three webpack plugins. As
+published, a production build of this product held 8.0 GB of an 8 GB heap. The
+patch lets a finished compilation go, shares what was copied for every page, and
+minifies sixteen chunks at a time instead of reading out all of them. What is
+built is the same (`docs/implementation-notes/2026-12-28-build-memory.md`).
+
+`tests/guardrails/next-build-memory.test.ts` runs the patched code and fails
+without the patch. An update of Next stops at `npm ci` when the patch no longer
+fits. Then run that test on the new version without it: drop the parts that pass,
+and renew the others.
+
+## `@visx/text` is patched — 2026-12-28
+
+`patches/@visx+text+4.0.0.patch` changes one line of `hooks/useText.js`, in both
+builds of the package: where the first line of a chart label starts. The package
+wrote a CSS `calc()` over two lengths and had `reduce-css-calc` 1.3 work it out,
+which brings `math-expression-evaluator`, 25 KB in every page with a chart. That
+calculator has a method called `eval`, so the signed-in nightly security scan
+names the script (rule 10110, "Dangerous JS Functions"). It is no JavaScript
+`eval`, but accepting the rule would hide a real one. The patch does the sum
+itself; two lengths in different units stay a `calc()`. For 162 combinations of
+anchor, line count, line height and capital height it answers what the
+calculator answered, and `tests/rendered/chart-text-first-line.test.tsx` holds
+the ones the charts use.
+
+4.0.0 is the newest release and still asks for the calculator. When a newer one
+no longer does, drop the patch.
+
 ## Re-running this review
 
 When auditing the next batch of dependencies, copy the per-package

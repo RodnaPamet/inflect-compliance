@@ -9,13 +9,14 @@
  * `pageId`; the caller has already read the page as readable. Every write
  * records a content-free `page` notice of op `comments` (its decision 487).
  */
-import { projectRowVisibilityWhere, type ProjectVisibility } from '@/app-layer/policies/pm/project-visibility';
+import { ofTheWorkspace, projectRowVisibilityWhere, type ProjectVisibility } from '@/app-layer/policies/pm/project-visibility';
 import type { PrismaTx } from '@/lib/db-context';
 import { recordNotice } from '@/lib/pm/live/collector';
 import { SEARCH_ROW_CAP } from '@/lib/pm/search/query';
 import type { RequestContext } from '@/app-layer/types';
 
 import { markKnowledge } from './knowledge-marks';
+import { pageNotices } from './page-notices';
 
 type Ctx = Pick<RequestContext, 'tenantId'>;
 
@@ -98,7 +99,7 @@ export class PageCommentRepository {
             },
             select: SELECT,
         });
-        recordNotice(db, ctx.tenantId, { kind: 'page', op: 'comments', pageId: input.pageId });
+        recordNotice(db, ctx.tenantId, ...pageNotices('comments', [input.pageId]));
         markKnowledge(db, ctx, { sources: [{ pageId: input.pageId, commentId: row.id }] });
         return row;
     }
@@ -110,7 +111,7 @@ export class PageCommentRepository {
             data: { body: text.body, bodyJson: text.bodyJson, editedAt: new Date() },
         });
         if (count > 0) {
-            recordNotice(db, ctx.tenantId, { kind: 'page', op: 'comments', pageId });
+            recordNotice(db, ctx.tenantId, ...pageNotices('comments', [pageId]));
             markKnowledge(db, ctx, { sources: [{ pageId, commentId: id }] });
         }
         return count;
@@ -132,7 +133,7 @@ export class PageCommentRepository {
         if (ids.length === 0) return 0;
         const { count } = await db.pmComment.updateMany({ where: { tenantId: ctx.tenantId, pageId, id: { in: [...ids] }, deletedAt: null }, data: { deletedAt: new Date() } });
         if (count > 0) {
-            recordNotice(db, ctx.tenantId, { kind: 'page', op: 'comments', pageId });
+            recordNotice(db, ctx.tenantId, ...pageNotices('comments', [pageId]));
             markKnowledge(db, ctx, { sources: ids.map((commentId) => ({ pageId, commentId })) });
         }
         return count;
@@ -144,7 +145,7 @@ export class PageCommentRepository {
             where: { tenantId: ctx.tenantId, pageId, id, parentCommentId: null, deletedAt: null, resolvedAt: resolved ? null : { not: null } },
             data: resolved ? { resolvedAt: new Date(), resolvedByUserId: ctx.userId } : { resolvedAt: null, resolvedByUserId: null },
         });
-        if (count > 0) recordNotice(db, ctx.tenantId, { kind: 'page', op: 'comments', pageId });
+        if (count > 0) recordNotice(db, ctx.tenantId, ...pageNotices('comments', [pageId]));
         return count > 0;
     }
 
@@ -159,7 +160,7 @@ export class PageCommentRepository {
                 tenantId: ctx.tenantId,
                 id: { in: [...ids] },
                 deletedAt: null,
-                page: { deletedAt: null, OR: [{ projectId: null }, { project: projectRowVisibilityWhere(v) }] },
+                page: { deletedAt: null, OR: [...ofTheWorkspace(v), { project: projectRowVisibilityWhere(v) }] },
             },
             take: SEARCH_ROW_CAP,
             select: { id: true, body: true },

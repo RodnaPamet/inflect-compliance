@@ -13,9 +13,9 @@
 import type { StatusBadgeVariant } from '@/components/ui/status-badge';
 import type { BuilderAgentSummary, BuilderNextStep, BuilderTool } from '@/app-layer/usecases/agent-builder';
 import type { AgentProfileVersionView, AgentProfileView } from '@/app-layer/usecases/agent-profiles';
-import { PROFILE_INSTRUCTIONS_MAX_CHARS, PROFILE_MAX_TOOLS, profileNamesNoReadTool, type ProfileSkillRef } from '@/lib/agentic/agent-profile';
+import { PROFILE_INSTRUCTIONS_MAX_CHARS, PROFILE_MAX_TOOLS, WRITABLE_PROFILE_TRIGGERS, profileNamesNoReadTool, type ProfileSkillRef } from '@/lib/agentic/agent-profile';
 import { apiErrorMessage } from '@/lib/api-error';
-import { AGENT_TEMPLATE_TRIGGERS, type AgentTemplateTrigger } from '@/lib/modules/agent-template-types';
+import { AGENT_TEMPLATE_TRIGGERS, BUILDER_VERSION_DEFAULTS, type AgentTemplateTrigger } from '@/lib/modules/agent-template-types';
 
 // ─── Wire shapes ────────────────────────────────────────────────────
 
@@ -201,7 +201,15 @@ export interface BuilderForm {
     skillChoices: ProfileSkillRef[];
     /** Skills of the revised version that no run may mount any more, as `toolsLeftOut`. */
     skillsLeftOut: string[];
+    /** What else the revised version has and this form does not show (#6823), as `toolsLeftOut`. */
+    settingsLeftOut: BuilderSettingLeftOut[];
 }
+
+/**
+ * A setting of a version written in the full register that the builder's save does
+ * not carry over: it writes every version afresh, with its own defaults.
+ */
+export type BuilderSettingLeftOut = 'flow' | 'subagents' | 'modelTier' | 'effort' | 'maxTurns' | 'compaction' | 'deferral' | 'memory' | `trigger.${string}`;
 
 export type BuilderField = 'name' | 'instructions' | 'toolNames' | 'allowedTriggers';
 export type BuilderFieldError = 'NAME_LENGTH' | 'INSTRUCTIONS_REQUIRED' | 'INSTRUCTIONS_TOO_LONG' | 'TOOLS_REQUIRED' | 'TOOLS_TOO_MANY' | 'TRIGGERS_REQUIRED';
@@ -240,6 +248,7 @@ export function emptyForm(skills: readonly ProfileSkillRef[] = []): BuilderForm 
         skillRefs: [],
         skillChoices: [...skills],
         skillsLeftOut: [],
+        settingsLeftOut: [],
     };
 }
 
@@ -280,7 +289,24 @@ export function formFromVersion(
         toolNames: version.toolNames.filter((n) => offeredNames.has(n)),
         toolsLeftOut: version.toolNames.filter((n) => !offeredNames.has(n)),
         allowedTriggers: knownTriggers(version.allowedTriggers),
+        settingsLeftOut: settingsLeftOut(version),
     };
+}
+
+/** What the version has that a version written here is without, in the order the agent's page shows it. */
+function settingsLeftOut(v: BuilderVersionWire): BuilderSettingLeftOut[] {
+    const has: ReadonlyArray<readonly [BuilderSettingLeftOut, boolean]> = [
+        ['flow', v.flow !== null],
+        ['subagents', v.subagents.length > 0],
+        ['modelTier', v.modelTier !== BUILDER_VERSION_DEFAULTS.modelTier],
+        ['effort', v.effort !== BUILDER_VERSION_DEFAULTS.effort],
+        ['maxTurns', v.maxTurns !== BUILDER_VERSION_DEFAULTS.maxTurns],
+        ['compaction', v.compactionThresholdTokens !== null],
+        ['deferral', v.deferredToolNames.length > 0],
+        ['memory', v.memory.mode !== 'OFF'],
+    ];
+    const triggers = WRITABLE_PROFILE_TRIGGERS.filter((t) => v.allowedTriggers.includes(t) && !BUILDER_TRIGGERS.some((b) => b === t));
+    return [...has.filter(([, there]) => there).map(([setting]) => setting), ...triggers.map((t) => `trigger.${t}` as const)];
 }
 
 /**

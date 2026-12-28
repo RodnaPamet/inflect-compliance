@@ -1,6 +1,7 @@
 import { getTranslations } from 'next-intl/server';
 
 import { ChecklistsView } from '@/components/pm/checklists/ChecklistsView';
+import { ProjectName } from '@/components/pm/projects/access/PrivateMark';
 import { projectChecklistsPageContext } from '@/lib/pm/server/checklist-pages.server';
 
 export const dynamic = 'force-dynamic';
@@ -21,7 +22,7 @@ export default async function PmProjectChecklistsPage({ params }: { params: Prom
             scope={{ kind: 'project', projectId: project.id }}
             tabsBase={base}
             title={t('projectTitle', { project: project.name })}
-            description={t('projectDescription')}
+            description={<ProjectName isPrivate={project.isPrivate}>{t('projectDescription')}</ProjectName>}
             newHref={canManage ? `${base}/new` : undefined}
             readOnlyNote={project.archived ? t('projectArchived') : undefined}
             back={{ smart: true }}

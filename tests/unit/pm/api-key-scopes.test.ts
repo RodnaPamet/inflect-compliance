@@ -60,8 +60,9 @@ describe("the module's API key scopes", () => {
 });
 
 describe('the projects a key is limited to', () => {
-    // No project is private here, so nothing is read (`ProjectAccessRepository.accessOf`); project-visibility.test.ts has the private ones.
-    const sees = (extra: Partial<RequestContext>) => visibleProjects({ tenantId: 't1', userId: 'u1', moduleRoles: { PM: 'MEMBER' }, ...extra } as RequestContext, {} as PrismaTx);
+    // No project is private here: the one read answers none (`ProjectAccessRepository.accessOf`); project-visibility.test.ts has the private ones.
+    const NONE_PRIVATE = { $queryRaw: async () => [] } as unknown as PrismaTx;
+    const sees = (extra: Partial<RequestContext>) => visibleProjects({ tenantId: 't1', userId: 'u1', moduleRoles: { PM: 'MEMBER' }, ...extra } as RequestContext, NONE_PRIVATE);
 
     it('narrow what its creator sees, and only narrow', async () => {
         expect(await sees({})).toEqual({ kind: 'ALL' });
@@ -71,7 +72,7 @@ describe('the projects a key is limited to', () => {
         expect(projectVisibilityWhere(limited)).toEqual({ project: { deletedAt: null, archivedAt: null }, projectId: { in: ['p1'] } });
         expect(projectRowVisibilityWhere(limited)).toEqual({ deletedAt: null, archivedAt: null, id: { in: ['p1'] } });
         const guest = await sees({ moduleRoles: { PM: 'GUEST' }, apiKeyId: 'k', apiKeyModuleLimits: { PM: { projectIds: ['p1'] } } });
-        expect(guest).toEqual({ kind: 'GRANTED', projectIds: [] });
+        expect(guest).toEqual({ kind: 'GRANTED', projectIds: [], projectsOnly: true });
     });
 
     it('fail closed: a key whose limit was never read, or whose projects are gone, sees none', async () => {

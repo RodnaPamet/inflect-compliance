@@ -12,11 +12,15 @@ import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
+import { useIsGuest } from '@/components/guest/guest-view';
+import { ProjectName } from '@/components/pm/projects/access/PrivateMark';
+import { WhoMayChange } from '@/components/pm/settings/WhoMayChange';
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/components/ui/hooks';
 import { InlineEmptyState } from '@/components/ui/inline-empty-state';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { TextLink } from '@/components/ui/text-link';
+import type { ReportClock } from '@/lib/pm/status/report-clock';
 import { statusReportPath, type StatusReportDefinitionData, type StatusReportListRow, type StatusReportState } from '@/lib/pm/status/report-types';
 import { useTenantHref } from '@/lib/tenant-context-provider';
 import { Heading } from '@inflect/ui/components/ui/typography';
@@ -30,6 +34,8 @@ export interface StatusReportsProject {
     id: string;
     key: string;
     name: string;
+    /** Only its people and the Owners see it (8.4d). */
+    isPrivate?: boolean;
     archived: boolean;
 }
 
@@ -91,10 +97,11 @@ function DefinitionCard({ definition: d, canWrite, sending, onStart, onEdit, onA
     );
 }
 
-function ReportRow({ projectKey, report: r }: { projectKey: string; report: StatusReportListRow }) {
+function ReportRow({ projectKey, report: r, clock }: { projectKey: string; report: StatusReportListRow; clock: ReportClock }) {
     const t = useTranslations('modules.pm.statusReports');
     const tenantHref = useTenantHref();
     const name = r.by ?? t('formerMember');
+    const day = (at: string) => formatDate(clock.at(at));
     return (
         <li className="flex flex-col gap-x-default gap-y-1 border-t border-border-subtle py-3 first:border-t-0 sm:flex-row sm:items-center sm:justify-between" data-testid="pm-status-report-row">
             <div className="min-w-0 space-y-1">
@@ -103,7 +110,7 @@ function ReportRow({ projectKey, report: r }: { projectKey: string; report: Stat
                 </TextLink>
                 <p className="text-xs text-content-muted">
                     {r.revision > 1 && <>{t('list.revision', { revision: r.revision })} · </>}
-                    {r.filedAt ? t('list.filedBy', { name, date: formatDate(r.filedAt) }) : r.startedByItself ? t('list.startedByItself', { date: formatDate(r.createdAt) }) : t('list.draftedBy', { name, date: formatDate(r.createdAt) })}
+                    {r.filedAt ? t('list.filedBy', { name, date: day(r.filedAt) }) : r.startedByItself ? t('list.startedByItself', { date: day(r.createdAt) }) : t('list.draftedBy', { name, date: day(r.createdAt) })}
                 </p>
             </div>
             <span className="shrink-0">
@@ -116,6 +123,8 @@ function ReportRow({ projectKey, report: r }: { projectKey: string; report: Stat
 export function StatusReportsView({ project, viewerId, canWrite, back }: { project: StatusReportsProject; viewerId: string; /** Asked on the server; false in an archived project. */ canWrite: boolean; back?: { smart: true } }) {
     const t = useTranslations('modules.pm.statusReports');
     const toast = useToast();
+    // A guest reads the reports that were filed, and nothing of how they come to be (8.4g).
+    const guest = useIsGuest();
     const { data, error, isLoading } = useStatusReportDefinitions(project.id);
     const list = useStatusReportList(project.id);
     const writes = useDefinitionWrites(project.id);
@@ -151,10 +160,10 @@ export function StatusReportsView({ project, viewerId, canWrite, back }: { proje
 
     return (
         <DashboardLayout
-            header={{ title: t('title'), description: t('description', { project: project.name }), ...(back ? { back } : {}), ...(canWrite ? { actions: create } : {}) }}
+            header={{ title: t('title'), description: <ProjectName isPrivate={project.isPrivate}>{t('description', { project: project.name })}</ProjectName>, ...(back ? { back } : {}), ...(canWrite ? { actions: create } : {}) }}
             data-testid="pm-status-reports-page"
         >
-            {!canWrite && <p className="text-sm text-content-muted">{project.archived ? t('archivedProject') : t('readOnly')}</p>}
+            {!canWrite && !guest && (project.archived ? <p className="text-sm text-content-muted">{t('archivedProject')}</p> : <WhoMayChange>{t('readOnly')}</WhoMayChange>)}
             {(error || list.error) && (
                 <p role="alert" className="text-sm text-content-error">
                     {t('loadFailed')}
@@ -179,17 +188,17 @@ export function StatusReportsView({ project, viewerId, canWrite, back }: { proje
                     )}
                 </section>
             )}
-            {!list.isLoading && !list.error && (list.reports.length > 0 || live.length > 0) && (
+            {!list.isLoading && !list.error && (list.reports.length > 0 || live.length > 0 || guest) && (
                 <section aria-labelledby="pm-status-report-list" className="space-y-tight">
                     <Heading level={2} id="pm-status-report-list">
                         {t('list.heading')}
                     </Heading>
                     {list.reports.length === 0 ? (
-                        <p className="text-sm text-content-muted">{t('list.empty')}</p>
+                        <p className="text-sm text-content-muted">{t(guest ? 'list.noneFiled' : 'list.empty')}</p>
                     ) : (
                         <ul>
                             {list.reports.map((r) => (
-                                <ReportRow key={r.id} projectKey={project.key} report={r} />
+                                <ReportRow key={r.id} projectKey={project.key} report={r} clock={list.clock} />
                             ))}
                         </ul>
                     )}

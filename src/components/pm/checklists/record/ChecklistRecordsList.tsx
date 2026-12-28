@@ -9,13 +9,15 @@
  */
 import { useTranslations } from 'next-intl';
 import dynamic from 'next/dynamic';
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 
+import { ProjectName } from '@/components/pm/projects/access/PrivateMark';
 import { Button } from '@/components/ui/button';
 import { Plus } from 'lucide-react';
 import { formatDateTime } from '@inflect/ui/lib/format-date';
 import { EntityListPage } from '@/components/layout/EntityListPage';
 import { useToast } from '@/components/ui/hooks';
+import { useIsGuest } from '@/components/guest/guest-view';
 import { createColumns } from '@/components/ui/table';
 import { TableTitleCell } from '@/components/ui/table-title-cell';
 import { ToggleGroup } from '@/components/ui/toggle-group';
@@ -30,13 +32,13 @@ const StartChecklistRecordDialog = dynamic(() => import('./StartChecklistRecordD
 
 export interface ChecklistRecordsListProps {
     title: string;
-    description: string;
+    description: ReactNode;
     /** The tabs' base path: `/pm/checklists`, or a project's checklists page. */
     tabsBase: string;
     /** One project's records; absent for every visible project's. */
     projectId?: string;
     /** The visible projects (the project column, and where one may start). */
-    projects: ReadonlyArray<{ id: string; name: string; keyPrefix: string; archived: boolean }>;
+    projects: ReadonlyArray<{ id: string; name: string; keyPrefix: string; archived: boolean; isPrivate?: boolean }>;
     /** `pm_checklists.record`, asked on the server. */
     canStart: boolean;
     /** The page's back affordance (a project's records go back to it). */
@@ -46,6 +48,7 @@ export interface ChecklistRecordsListProps {
 export function ChecklistRecordsList({ title, description, tabsBase, projectId, projects, canStart, back }: ChecklistRecordsListProps) {
     const t = useTranslations('modules.pm.checklists.records');
     const tStatus = useTranslations('modules.pm.checklists.record');
+    const guest = useIsGuest();
     const tenantHref = useTenantHref();
     const apiUrl = useTenantApiUrl();
     const toast = useToast();
@@ -85,7 +88,7 @@ export function ChecklistRecordsList({ title, description, tabsBase, projectId, 
                         </TableTitleCell>
                     ),
                 },
-                ...(projectId ? [] : [{ id: 'project', header: t('col.project'), cell: ({ row }: { row: { original: ChecklistRecordSummary } }) => projectById.get(row.original.projectId)?.name ?? '' }]),
+                ...(projectId ? [] : [{ id: 'project', header: t('col.project'), cell: ({ row }: { row: { original: ChecklistRecordSummary } }) => <ProjectName isPrivate={projectById.get(row.original.projectId)?.isPrivate}>{projectById.get(row.original.projectId)?.name ?? ''}</ProjectName> }]),
                 { id: 'status', header: t('col.status'), cell: ({ row }) => tStatus(`status.${row.original.status}`) },
                 { id: 'progress', header: t('col.progress'), cell: ({ row }) => t('progress', { recorded: row.original.counts.recorded, checks: row.original.counts.checks, failed: row.original.counts.failed }) },
                 { id: 'startedBy', header: t('col.startedBy'), cell: ({ row }) => row.original.startedByName ?? t('formerMember') },
@@ -115,7 +118,8 @@ export function ChecklistRecordsList({ title, description, tabsBase, projectId, 
             }}
             kpis={
             <div className="flex flex-wrap items-center justify-between gap-tight">
-                <ChecklistsTabs base={tabsBase} />
+                {/* The other tab is the checklists themselves, which are no guest's (8.4g). */}
+                {!guest && <ChecklistsTabs base={tabsBase} />}
                 <ToggleGroup
                     ariaLabel={t('statusFilter')}
                     size="sm"

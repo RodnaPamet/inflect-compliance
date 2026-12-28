@@ -25,7 +25,7 @@ An Owner or Admin (`pm_integrations.manage`, a signed-in person, never an API ke
 
 ## Linking your Slack account
 
-A member links their own Slack account under Linked accounts (`/pm/inbox/linked-accounts`, which their notification preferences and Slack's prompts lead to; `pm_work_items.view`, a signed-in person). "Link" (`POST /pm/chat/accounts/link`) goes to Sign in with Slack; the return (`/api/pm-chat/slack/identity-callback`) verifies the ID token with the Platform's own check on Slack's fixed issuer and key set, and its Slack team must be a connection of this workspace. Only the Slack user's id is kept (`src/app-layer/usecases/pm/chat-identity.ts`).
+A member links their own Slack account under Linked accounts (`/pm/inbox/linked-accounts`, which their notification preferences and Slack's prompts lead to; `pm_work_items.view`, a signed-in person). "Link" (`POST /pm/chat/accounts/link`) goes to Sign in with Slack; the return (`/api/pm-chat/slack/identity-callback`) verifies the ID token with the Platform's own check on Slack's fixed issuer and key set, and its Slack team must be a connection of this workspace. While the module may only be read (its plan lapsed), the return asks Slack nothing and says so. Only the Slack user's id is kept (`src/app-layer/usecases/pm/chat-identity.ts`).
 
 - One member per Slack user, one link per member and connection. Nothing in Slack links an account by itself.
 - A link ends (decision 705) by "Unlink", by an admin's "Remove" in Settings → Chat, with the membership, with the connection, and when somebody is signed out of everything, by themselves or by an administrator. "Sign out other sessions" and a changed password keep it. It never expires.
@@ -44,7 +44,7 @@ Every act runs as the member the Slack user linked, resolved again on each act w
 
 **`/islestone`**: `new <title>`, `link`, `channel add`, `channel remove`, `help`.
 
-**Item previews** (decisions 708, 709, 712 and 786). At most five links of a posted message, to `/t/<slug>/pm/work-items/<key>` on `APP_URL` in the connection's own workspace, are shown as the poster sees them (`pm-chat-preview`): key, title, state, assignee, due date and project, never a description, comment, field value or label. None in a direct message, nor where Slack does not say that the channel is the organization's own. A poster with no link is asked, privately, to link.
+**Item previews** (decisions 708, 709, 712 and 786). At most five links of a posted message, to `/t/<slug>/pm/work-items/<key>` on `APP_URL` in the connection's own workspace, are shown as the poster sees them (`pm-chat-preview`): key, title, state, assignee, due date and project, never a description, comment, field value or label. None of an item in a [private project](work-items.md#private-projects), whoever posts it, none in a direct message, nor where Slack does not say that the channel is the organization's own. A poster with no link is asked, privately, to link.
 
 ## Chat channels
 

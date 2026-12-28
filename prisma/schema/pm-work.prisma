@@ -136,6 +136,17 @@ model Project {
   /// work: the first steps and the first-item metric leave them out, and the
   /// purge takes its own team with it.
   isSample        Boolean   @default(false)
+  /// 8.4b: only its people (`ProjectMember`) and the module's Owners see it.
+  /// Read in one place, `ProjectAccessRepository.accessOf`, by the partial
+  /// index `Project_private`, and written there alone, by whoever may
+  /// (`usecases/pm/project-access.ts`, 8.4d). A release before 8.4b does not know
+  /// the column and shows every project.
+  isPrivate       Boolean   @default(false)
+  /// 8.4d: when somebody last lost sight of the project, until the job
+  /// `pm-access-cleanup` has taken every person who cannot see it off its
+  /// records. NULL is "nothing to do"; the partial index
+  /// `Project_access_cleanup` holds the others alone.
+  accessCleanupAskedAt DateTime?
   version         Int       @default(1)
   archivedAt      DateTime?
   deletedAt       DateTime?
@@ -188,6 +199,12 @@ model Project {
   /// 7.4b: the project's status reports.
   statusReportDefinitions StatusReportDefinition[]
   statusReports       StatusReport[]
+  /// 8.4b: who is in it, which decides only while it is private.
+  people              ProjectMember[]
+  /// 8.4e: the address that shows its roadmap to anyone; at most one.
+  publicLinks         PublicLink[]
+  /// 8.4g: the waiting invitations that open it to a guest.
+  guestInvites        ProjectGuestInvite[]
   initiative          Initiative?   @relation(fields: [initiativeId, tenantId], references: [id, tenantId], onDelete: SetNull, onUpdate: NoAction)
 
   @@unique([id, tenantId])
@@ -199,6 +216,39 @@ model Project {
   @@index([tenantId, initiativeId])
   /// The purge sweep across every workspace (Islestone's ADR 0002 §13's one exception).
   @@index([deletedAt])
+  @@schema("pm")
+}
+
+/// 8.4b: one person who is in a project (the plan's 4.2). While the project is
+/// private they and the module's Owners are the only ones who see it; what they may
+/// do there is their role in the module. It leaves with the membership
+/// (`member-removal.ts`) and with the project. Opening a project takes its people out
+/// (8.4d), so that who sees it is chosen anew if it is made private again.
+///
+/// 8.4f: or one GUEST of a project, private or not (`TenantMembership.role`
+/// PROJECT_GUEST). Then the row carries a level, READ, COMMENT or CONTRIBUTE, and it
+/// is all the guest has: no row, no project. A trigger holds the two together: a
+/// guest's row has a level and nobody else's has. Text with a CHECK and no enum, so
+/// that a level added later (question 37) is a change of the CHECK. Written since 8.4g
+/// (`ProjectAccessRepository.putGuestIn`); a level that changes is the row deleted and
+/// written again, since nobody may update one.
+model ProjectMember {
+  tenantId  String
+  projectId String
+  userId    String
+  /// An actor stamp: a plain column, no FK.
+  addedById String
+  createdAt DateTime @default(now())
+  /// A guest's level in this project; null for a person of the workspace.
+  guestLevel String?
+
+  tenant  Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  project Project          @relation(fields: [projectId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  member  TenantMembership @relation("PmProjectMembership", fields: [tenantId, userId], references: [tenantId, userId], onDelete: Cascade)
+
+  @@id([projectId, userId])
+  @@index([tenantId, userId])
+  @@index([tenantId, projectId])
   @@schema("pm")
 }
 
@@ -339,6 +389,10 @@ model WorkItem {
   /// clears it first. NULL on a closed item (a CHECK; every move into DONE or
   /// CANCELLED clears it through `stateTransitionEffects`).
   waitingOnUserId String?
+  /// 8.4h: the firm it waits on in a person's place: never both (a CHECK). NULL on a closed
+  /// item (a CHECK). The trigger `work_item_firm_wait_ends` clears it on every way into DONE
+  /// or CANCELLED and where a person is named, also for code that does not know the column.
+  waitingOnFirmId String?
   /// A10c: the item's marked answer (Islestone's ADR 0002 §15), one live
   /// comment of this item, by the composite FK to
   /// `PmComment(id, workItemId, tenantId)`, NO ACTION, so the purge's cascade
@@ -378,6 +432,7 @@ model WorkItem {
   type      WorkItemType      @relation(fields: [typeId, tenantId], references: [id, tenantId], onDelete: Restrict)
   assignee  TenantMembership? @relation("PmWorkItemAssignee", fields: [tenantId, assigneeId], references: [tenantId, userId], onDelete: Restrict)
   waitingOn TenantMembership? @relation("PmWorkItemWaitingOn", fields: [tenantId, waitingOnUserId], references: [tenantId, userId], onDelete: Restrict)
+  waitingOnFirm Firm?         @relation("PmWorkItemWaitingOnFirm", fields: [waitingOnFirmId, tenantId], references: [id, tenantId], onDelete: NoAction, onUpdate: NoAction)
   createdBy User              @relation("PmWorkItemCreator", fields: [createdByUserId], references: [id])
   cycle     Cycle?            @relation(fields: [cycleId, teamId, tenantId], references: [id, teamId, tenantId], onDelete: Restrict, onUpdate: NoAction)
   answer    PmComment?        @relation("PmWorkItemAnswer", fields: [answerCommentId, id, tenantId], references: [id, workItemId, tenantId], onDelete: NoAction, onUpdate: NoAction)
@@ -437,6 +492,8 @@ model WorkItem {
   @@index([tenantId, assigneeId, stateCategory, dueDate])
   /// A10a: the filter "Waiting on" and a member's removal.
   @@index([tenantId, waitingOnUserId, stateCategory, dueDate])
+  /// 8.4h: the same filter naming a firm.
+  @@index([tenantId, waitingOnFirmId, stateCategory, dueDate])
   /// A10c: the item a comment answers (the trigger's lookup, the FK).
   @@index([tenantId, answerCommentId])
   @@index([tenantId, parentId, sortKey])

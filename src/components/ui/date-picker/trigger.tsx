@@ -27,12 +27,26 @@
  *     `border-error` / `ring-error` tokens, with aria-invalid so
  *     form validators pick it up.
  *   - Disabled: muted surface, no pointer events.
+ *
+ * What it says to a screen reader: `role="combobox"`, the role of a field
+ * whose value comes from something it opens (WAI-ARIA 1.2 names a dialog as
+ * one of those), as on `<Combobox>`'s trigger. A plain button was wrong in
+ * three ways, and the role mends them by itself:
+ *   - `aria-required` means nothing on a button, so only the asterisk said
+ *     that the field is required (#6851);
+ *   - a button is named by its label OR by its text. Under a `<label>` or an
+ *     `aria-label` the chosen day was read to nobody. The text of a combobox
+ *     is its value, read beside the name;
+ *   - and for the same reason the name need not contain the shown day
+ *     (WCAG 2.5.3, #6690).
+ * The price: the text no longer names the field, so every picker needs a
+ * label (`tests/guards/date-picker-names.test.ts`).
  */
 
 import { cn } from '@inflect/ui/lib/cn';
 import { cva, type VariantProps } from 'class-variance-authority';
 import { Calendar as CalendarIcon, ChevronDown } from 'lucide-react';
-import { forwardRef, type ComponentProps } from 'react';
+import { forwardRef, type ComponentProps, type KeyboardEvent } from 'react';
 
 // R20-PR-B — date-picker trigger migrated to the R20 control-parity
 // edge tokens. The rest/hover/focus channels now ride
@@ -46,7 +60,8 @@ import { forwardRef, type ComponentProps } from 'react';
 const triggerStyles = cva(
     [
         // R22-PR-A — radius mirror of button-variants.ts (12→10px).
-        'group peer flex h-10 appearance-none items-center gap-x-2 truncate rounded-[8px] px-3 text-sm outline-none',
+        // `pointer-coarse:min-h-11`: 44px on a touch screen, as the text input beside it.
+        'group peer flex h-10 pointer-coarse:min-h-11 appearance-none items-center gap-x-2 truncate rounded-[8px] px-3 text-sm outline-none',
         'transition-[color,border-color,box-shadow] duration-150 ease-out motion-reduce:transition-none',
         'border border-[var(--ctrl-edge-rest)] bg-bg-default text-content-emphasis',
         'hover:border-[var(--ctrl-edge-hover)]',
@@ -70,8 +85,15 @@ export interface TriggerProps
         VariantProps<typeof triggerStyles> {
     /** Shown in the value slot when no `children` are supplied. */
     placeholder?: string;
-    /** Accessible label when there is no visible value. */
+    /** The field's name, where no `<label htmlFor>` gives it one. */
     'aria-label'?: string;
+}
+
+/** The arrow opens a combobox, as a click, Enter and Space do. */
+function openOnArrowDown(event: KeyboardEvent<HTMLButtonElement>) {
+    if (event.defaultPrevented || event.key !== 'ArrowDown') return;
+    event.preventDefault();
+    if (event.currentTarget.getAttribute('aria-expanded') !== 'true') event.currentTarget.click();
 }
 
 const Trigger = forwardRef<HTMLButtonElement, TriggerProps>(
@@ -84,12 +106,15 @@ const Trigger = forwardRef<HTMLButtonElement, TriggerProps>(
             disabled,
             type,
             'aria-invalid': ariaInvalid,
+            // Both come from the popover around it, which clones this button.
+            'aria-expanded': ariaExpanded = false,
+            'aria-controls': ariaControls,
+            onKeyDown,
             ...props
         },
         forwardedRef,
     ) => {
         return (
-            // eslint-disable-next-line jsx-a11y/role-supports-aria-props -- aria-invalid IS valid on <button> per WAI-ARIA 1.1 (global state); the lint rule's role-spec table is overly strict here. The form-trigger UX requires the invalid state to be announced.
             <button
                 ref={forwardedRef}
                 // Default to `type="button"` so the trigger never
@@ -98,8 +123,15 @@ const Trigger = forwardRef<HTMLButtonElement, TriggerProps>(
                 className={cn(triggerStyles({ hasError }), className)}
                 disabled={disabled}
                 data-date-picker-trigger
+                role="combobox"
+                aria-expanded={ariaExpanded}
+                aria-controls={ariaControls}
                 aria-invalid={hasError ? true : ariaInvalid}
                 aria-haspopup="dialog"
+                onKeyDown={(event) => {
+                    onKeyDown?.(event);
+                    openOnArrowDown(event);
+                }}
                 {...props}
             >
                 <CalendarIcon
