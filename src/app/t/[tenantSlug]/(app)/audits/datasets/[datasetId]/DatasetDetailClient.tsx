@@ -18,13 +18,13 @@ import { MetaStrip, type MetaItem } from '@/components/ui/meta-strip';
 import { TextLink } from '@/components/ui/text-link';
 import type { DatasetDetailView } from '@/app-layer/usecases/audit-datasets';
 import { apiDelete } from '@/lib/api-client';
+import { DATASET_MAX_ROWS } from '@/lib/audit-datasets/limits';
 import { isRunningDataset } from '@/lib/audit-datasets/statuses';
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
 import { extractMutationError } from '@/lib/mutations';
 import { useGuardedPush } from '@/lib/nav/use-guarded-push';
 import { useTenantApiUrl } from '@/lib/tenant-context-provider';
 import { cn } from '@inflect/ui/lib/cn';
-import { formatDateTime } from '@inflect/ui/lib/format-date';
 
 import { datasetHref, datasetPath, datasetsHref, importHref, pollWhileRunning, pollWhileSummarised, refusedBecause, statusVariant, useDatasetWords } from '../_components/dataset-ui';
 import { CompletePanel } from './CompletePanel';
@@ -33,6 +33,7 @@ import { RefusedRows } from './RefusedRows';
 import { RemoveDialog } from './RemoveDialog';
 import { RemoveRows } from './RemoveRows';
 import { RunningPanel } from './RunningPanel';
+import { StopImport } from './StopImport';
 
 export function DatasetDetailClient({ tenantSlug, datasetId }: { tenantSlug: string; datasetId: string }) {
     const words = useDatasetWords();
@@ -47,7 +48,10 @@ export function DatasetDetailClient({ tenantSlug, datasetId }: { tenantSlug: str
     const complete = dataset?.status === 'COMPLETE';
     const retry = dataset?.can.import && ['REFUSED', 'FAILED', 'CANCELLED'].includes(dataset.status);
     // The same data again would be refused again, while the other is there.
-    const offerRetry = retry && (dataset.failureCode !== 'SAME_AS_EXISTING' || dataset.sameAs === 'DELETED');
+    const mayHelp = retry && (dataset.failureCode !== 'SAME_AS_EXISTING' || dataset.sameAs === 'DELETED');
+    // Every line of the file counts, left out or not, so no choice helps; only the client's next file does. Of a workbook another sheet may.
+    const tooLong = retry && dataset.failureCode === 'TABULAR_TOO_MANY_ROWS' && (dataset.failureLimit ?? 0) >= DATASET_MAX_ROWS[dataset.file.kind === 'xlsx' ? 'xlsx' : 'csv'];
+    const offerRetry = mayHelp && (!tooLong || dataset.file.kind === 'xlsx');
 
     async function remove() {
         try {
@@ -77,7 +81,9 @@ export function DatasetDetailClient({ tenantSlug, datasetId }: { tenantSlug: str
                   ? t('detail.refusedTitle')
                   : dataset.status === 'FAILED'
                     ? t('detail.failedTitle')
-                    : '';
+                    : dataset.status === 'CANCELLED'
+                      ? t('detail.cancelledTitle')
+                      : '';
 
     const meta: MetaItem[] = dataset
         ? [
@@ -102,8 +108,9 @@ export function DatasetDetailClient({ tenantSlug, datasetId }: { tenantSlug: str
             title={dataset?.label ?? t('title')}
             meta={dataset && <MetaStrip items={meta} />}
             actions={
-                dataset && (dataset.can.remove || dataset.can.removeLines || offerRetry) ? (
+                dataset && (dataset.can.cancel || dataset.can.remove || dataset.can.removeLines || mayHelp) ? (
                     <div className="flex flex-wrap gap-tight">
+                        {dataset.can.cancel && <StopImport dataset={dataset} onStopped={mutate} />}
                         {dataset.can.removeLines && <RemoveRows dataset={dataset} onRemoved={mutate} />}
                         {dataset.can.remove && (
                             <Button variant="secondary" size="sm" onClick={() => setAsking(true)} id="client-data-delete">
@@ -111,8 +118,13 @@ export function DatasetDetailClient({ tenantSlug, datasetId }: { tenantSlug: str
                             </Button>
                         )}
                         {offerRetry && (
-                            <Link href={importHref(tenantSlug, dataset.sourceItemId, dataset.id)} className={cn(buttonVariants({ variant: 'primary', size: 'sm' }))} id="client-data-again">
+                            <Link href={importHref(tenantSlug, dataset.sourceItemId, dataset.id)} className={cn(buttonVariants({ variant: tooLong ? 'secondary' : 'primary', size: 'sm' }))} id="client-data-again">
                                 {dataset.status === 'REFUSED' ? t('detail.changeAndRetry') : t('detail.tryAgain')}
+                            </Link>
+                        )}
+                        {tooLong && (
+                            <Link href={`/t/${tenantSlug}/audits/requests/${encodeURIComponent(dataset.request.id)}`} className={cn(buttonVariants({ variant: 'primary', size: 'sm' }))} id="client-data-request">
+                                {t('detail.openRequest')}
                             </Link>
                         )}
                     </div>
@@ -138,7 +150,7 @@ export function DatasetDetailClient({ tenantSlug, datasetId }: { tenantSlug: str
                                       ? t('detail.sameWithoutRows')
                                       : dataset.sameAs === 'DELETED'
                                         ? t('detail.sameDeleted')
-                                        : words.problem(dataset.failureCode, { line: dataset.failureLine })}
+                                        : words.problem(dataset.failureCode, { line: dataset.failureLine, limit: dataset.failureLimit, held: dataset.rowsHeld, rows: dataset.rowsTotal, workbook: dataset.file.kind === 'xlsx' })}
                             </p>
                             {dataset.sameAsId && dataset.sameAs !== 'DELETED' && (
                                 <TextLink href={datasetHref(tenantSlug, dataset.sameAsId)} id="client-data-same">
@@ -149,12 +161,12 @@ export function DatasetDetailClient({ tenantSlug, datasetId }: { tenantSlug: str
                     )}
                     {dataset.status === 'CANCELLED' && (
                         <InlineNotice variant="info" title={t('detail.cancelledTitle')}>
-                            {t('detail.cancelledDesc')}
+                            {t('detail.cancelledBy', { name: dataset.cancelledBy?.name ?? t('someone'), date: dataset.endedAt ? words.moment(dataset.endedAt) : '' })}
                         </InlineNotice>
                     )}
                     {dataset.status === 'DELETED' && (
                         <InlineNotice variant="info" title={t('detail.deletedTitle')} id="client-data-deleted">
-                            {t('detail.deletedBy', { name: dataset.deletedBy?.name ?? t('someone'), date: dataset.deletedAt ? formatDateTime(dataset.deletedAt) : '' })}
+                            {t('detail.deletedBy', { name: dataset.deletedBy?.name ?? t('someone'), date: dataset.deletedAt ? words.moment(dataset.deletedAt) : '' })}
                         </InlineNotice>
                     )}
                     {dataset.status === 'REFUSED' && dataset.refusedRows > 0 && dataset.can.readRefusals && <RefusedRows tenantSlug={tenantSlug} dataset={dataset} />}

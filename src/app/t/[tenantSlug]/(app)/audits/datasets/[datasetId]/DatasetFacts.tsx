@@ -9,12 +9,11 @@ import { TextLink } from '@/components/ui/text-link';
 import { Heading } from '@/components/ui/typography';
 import type { DatasetDetailView } from '@/app-layer/usecases/audit-datasets';
 import { formatBytes } from '@/lib/format-bytes';
-import { formatDateTime } from '@inflect/ui/lib/format-date';
 
 import { useDatasetWords } from '../_components/dataset-ui';
 
 export function DatasetFacts({ tenantSlug, dataset: d }: { tenantSlug: string; dataset: DatasetDetailView }) {
-    const { t, locale, day } = useDatasetWords();
+    const { t, locale, day, moment } = useDatasetWords();
     const complete = d.status === 'COMPLETE';
     const facts: [string, ReactNode][] = [
         [t('list.audit'), d.audit.title],
@@ -29,7 +28,7 @@ export function DatasetFacts({ tenantSlug, dataset: d }: { tenantSlug: string; d
         ...(complete && d.firstOn && d.lastOn ? [[t('detail.daysFound'), `${day(d.firstOn)} – ${day(d.lastOn)}`] as [string, ReactNode]] : []),
         ...(d.currency ? [[t('detail.currency'), d.currency] as [string, ReactNode]] : []),
         ...(d.vatBasis ? [[t('detail.vat'), t(`new.vatOf.${d.vatBasis}`)] as [string, ReactNode]] : []),
-        [complete ? t('detail.by') : t('detail.started'), t('detail.byValue', { name: d.createdBy.name ?? t('someone'), date: formatDateTime(d.sealedAt ?? d.createdAt) })],
+        [complete ? t('detail.by') : t('detail.started'), t('detail.byValue', { name: d.createdBy.name ?? t('someone'), date: moment(d.sealedAt ?? d.createdAt) })],
     ];
     return (
         <section className="space-y-default" aria-labelledby="client-data-about">
