@@ -312,7 +312,7 @@ describe('DAST workflow scope', () => {
                 return users.map((user) => String(scan?.with?.issue_title ?? '').replace(/\$\{\{ matrix\.user\.(\w+) \}\}/g, (_, key: string) => user[key] ?? ''));
             }),
         );
-        expect(titles).toHaveLength(13);
+        expect(titles).toHaveLength(12);
         expect(titles.filter((title) => title === '' || /\)\S/.test(title))).toEqual([]);
         expect(new Set(titles).size).toBe(titles.length);
     });

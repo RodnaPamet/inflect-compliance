@@ -233,15 +233,14 @@ one. `.zap/active-scan-scope.py` leaves those scripts out of the attack.
 They are still crawled and read by the passive rules, and the folders
 above them and the styles are still attacked.
 
-Without the scripts that one rule still needed over an hour and a half for the
-owner's pages. It presses the buttons, fields and boxes of a page one after the
-other and looks all of them up again after each, so its time grows with the
-square of how many a page has: a round over the statement of applicability, 93
-rows with 616 of them, takes six times as long as one over a page with 201. It
-makes three rounds for an address and six for one with a parameter. Five jobs
+Without the scripts that one rule still needs about 80 minutes for the owner's
+pages. It presses the buttons, fields and boxes of a page one after the other
+and looks all of them up again after each, so its time grows with the square of
+how many a page has: a round over the statement of applicability, 93 rows with
+616 of them, takes six times as long as one over a page with 201. Four jobs
 share the pages (`attacks` in the matrix): the administration, the registers,
-the reports, the statement of applicability with a framework in its address,
-and the rest. Each finds every page and attacks its own part, and
+the reports, and the rest, each with about 20 minutes of that rule. Each finds
+every page and attacks its own part, and
 `tests/guardrails/dast-workflow-pinning.test.ts` checks that every page is
 attacked by exactly one. The PM module's scan is one job, `everything`.
 

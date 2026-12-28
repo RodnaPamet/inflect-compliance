@@ -6,31 +6,27 @@ was attacked with every rule, one of which opens the address in a browser. They 
 read by the passive rules. The folders above them and the styles stay in the attack, so the part of the
 server that hands out files is attacked too.
 
-Without them that one rule still needed over an hour and a half for the owner's pages, so five jobs share them.
+Without them that one rule still needs about 80 minutes for the owner's pages, so four jobs share them.
 Each finds all of them and attacks its own part, which the job writes into `.zap/attacks`. What no part
-names is the part of `the rest`, so a page is never left out by all five. The rule presses the buttons,
+names is the part of `the rest`, so a page is never left out by all four. The rule presses the buttons,
 fields and boxes of a page one after the other and looks all of them up again after each, so its time grows
-with the square of how many a page has. It does so three times for an address, and six times for one with a
-parameter. The statement of applicability is one page of 93 rows, so its address with a framework is a part
-of its own.
+with the square of how many a page has.
 """
 from pathlib import Path
 
 # Where the scan's action mounts the repository. ZAP loads this file without a `__file__`.
 ATTACKS = Path("/zap/wrk/.zap/attacks")
 BUILT_SCRIPTS = r"^https?://[^/]+/_next/static/chunks/.+$"
-BELOW = r"(?:[/?].*)?"
 PARTS = {
-    "administration": f"admin{BELOW}",
-    "registers": f"(?:assets|controls|evidence|findings|policies|tasks|vendors){BELOW}",
-    "reports": rf"reports(?!/soa\?){BELOW}",
-    "statement": r"reports/soa\?.*",
+    "administration": "admin",
+    "registers": "(?:assets|controls|evidence|findings|policies|tasks|vendors)",
+    "reports": "reports",
 }
 
 
 def left_out(attacks):
     """The addresses that this job does not attack, as regular expressions."""
-    pages = {name: rf"https?://[^/]+/t/[^/]+/{path}" for name, path in PARTS.items()}
+    pages = {name: rf"https?://[^/]+/t/[^/]+/{path}(?:[/?].*)?" for name, path in PARTS.items()}
     if attacks == "everything":
         return [BUILT_SCRIPTS]
     if attacks == "the rest":
