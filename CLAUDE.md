@@ -552,7 +552,8 @@ Postgres + Redis and runs an OWASP **ZAP Baseline** (passive) scan,
 publishing SARIF to the Security tab (one analysis per role,
 `category: zap-baseline-<role>`) + an HTML artifact + an auto-issue.
 The scan is **authenticated and multi-role** — a matrix logs in as each
-seeded role (owner / editor / reader / auditor) through the real
+seeded role (owner / editor / reader / auditor / client, and the PM module's
+owner and reader) through the real
 NextAuth credentials flow and scans that role's reachable surface. Note
 that is per-role PASSIVE surface coverage, NOT broken-access-control
 detection; BAC is enforced and tested at the app layer.

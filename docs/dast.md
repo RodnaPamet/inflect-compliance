@@ -61,7 +61,14 @@ Postgres, no real data, no SMTP, rate-limiting off) — never a real env.
   authenticator and passes the challenge through the app's own MFA APIs
   and returns the refreshed session cookie. The step then fails unless
   `/t/acme-client/client` answers 200, so a Client scan that could see
-  only the MFA pages never goes green. No distinct ADMIN-role seed user exists, so OWNER covers
+  only the MFA pages never goes green. The seed gives that workspace one
+  open request asked of the Client, so the crawl has the home, its two views
+  and a request page to read. Until 2026-12-28 it had no request, and the
+  green Client scans before then read no request page. The weekly active
+  scan signs in as OWNER only, so nothing attacks the Client's pages; what
+  a Client can reach is proved by the tests in
+  [`docs/security/infleqt-audit-security-review.md`](security/infleqt-audit-security-review.md).
+  No distinct ADMIN-role seed user exists, so OWNER covers
   the admin tier. **This is per-role PASSIVE surface coverage, NOT
   automated broken-access-control detection** — a READER session here
   scans what a READER can reach, but ZAP baseline does not assert "a
@@ -235,8 +242,8 @@ blocking scan.
 
 1. ✅ **Authenticated-OWNER baseline** — NextAuth CSRF login → session
    cookie via `ZAP_AUTH_HEADER*` (header injection; no context file).
-2. ✅ **Multi-role scan** — OWNER/EDITOR/READER/AUDITOR matrix (per-role
-   surface coverage; BAC itself is enforced + tested at the app layer).
+2. ✅ **Multi-role scan** — OWNER/EDITOR/READER/AUDITOR/CLIENT matrix, and the
+   PM module's two roles (per-role surface coverage; BAC itself is enforced + tested at the app layer).
 3. ✅ **Weekly Full (active) scan** — `.github/workflows/dast-full.yml`.
 4. ✅ **Baseline blocking** — flipped 2026-08-29 on evidence of a
    stable allowlist (0 un-allowlisted alerts, 0 HIGH+ across all four
