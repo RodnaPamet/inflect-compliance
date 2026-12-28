@@ -250,7 +250,7 @@ it('sends the draw as it was read, with one key for the same draw', async () => 
     const start = [...document.querySelectorAll<HTMLButtonElement>('button[type="submit"]')].at(-1)!;
     fireEvent.click(start);
     // Said at each answer, and nothing goes.
-    for (const key of ['label', 'tolerable', 'redrawReason'] as const) expect(said()).toContain(en.auditInventoryCount.form.need[key]);
+    for (const key of ['name', 'tolerable', 'redrawReason'] as const) expect(said()).toContain(en.auditInventoryCount.form.need[key]);
     expect(sent).toEqual([]);
     type('count-label', ' Year end ');
     type('count-tolerable', '30,000.50');

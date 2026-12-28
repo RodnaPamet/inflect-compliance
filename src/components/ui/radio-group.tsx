@@ -49,7 +49,7 @@ const RadioGroup = React.forwardRef<
     React.ElementRef<typeof RadioGroupPrimitive.Root>,
     // `<FormField>` hands `invalid` to whatever it holds. The group is marked by
     // the `aria-invalid` that comes with it; the DOM has no such attribute.
-    React.ComponentPropsWithoutRef<typeof RadioGroupPrimitive.Root> & { invalid?: boolean }
+    React.ComponentPropsWithoutRef<typeof RadioGroupPrimitive.Root> & Pick<RadioGroupItemProps, 'invalid'>
 >(({ className, invalid: _invalid, ...props }, ref) => (
     <RadioGroupPrimitive.Root
         ref={ref}
