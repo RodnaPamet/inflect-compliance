@@ -54,6 +54,8 @@ import {
 } from '@/lib/agentic/external-residency-gate';
 import { resolveMcpInvocation } from '@/lib/mcp/auth';
 import { hasReadPersonalData } from '@/lib/mcp/personal-reads';
+import { attachmentTools } from '@/app-layer/ai/assistant/answer-attachments';
+import type { AnswerAttachment } from '@/app-layer/ai/assistant/attachment-types';
 import { assistantTools, offeredProposeKinds, type ProposalOutcome } from '@/app-layer/ai/assistant/tools';
 import { assistantProviderFor } from '@/app-layer/ai/assistant/turn-provider';
 import { assistantStopped } from '@/app-layer/ai/assistant/agents-stopped';
@@ -296,6 +298,8 @@ export interface AssistantAnswer {
      * reads returned, and no word of the records themselves. See `records.ts`.
      */
     records?: AnswerRecords[];
+    /** The charts and files this turn made from what its tools returned. See `answer-attachments.ts`. */
+    attachments?: AnswerAttachment[];
 }
 
 
@@ -578,7 +582,11 @@ async function runGoverned(
     // Guard the outbound message before it leaves the boundary.
     // With it what a list left out (roadmap 7.3): the model's words too, shown below the answer as they are.
     const leftOut = by.moduleReads.flatMap((read) => read.shown?.leftOut ?? []);
-    const outbound = await guardEgress(ctx, { message: answer.message, ...(leftOut.length > 0 ? { leftOut } : {}) }, { source: 'assistant:outbound' });
+    // And the charts and files: their titles are the model's words, and their rows the workspace's.
+    const attached = answer.attachments;
+    const outbound = await guardEgress(ctx, { message: answer.message, ...(leftOut.length > 0 ? { leftOut } : {}), ...(attached === undefined ? {} : { attachments: attached }) }, {
+        source: 'assistant:outbound',
+    });
     if (outbound.blocked) await record(ANSWER_WITHHELD);
     assertGuardAllowed(outbound);
 
@@ -953,6 +961,9 @@ async function answerFromToolLoop(
     // whose assistant is about a module, who is offered that module's tools.
     const set = assistantTools(inv, { readOnly: !access.proposes, ...(access.compliance ? {} : { onlyModules: access.modules }) });
 
+    const attached = attachmentTools(set.results);
+    const tools = set.tools.length === 0 ? set.tools : [...set.tools, ...attached.tools];
+
     // ── ROUTING AN ERP'S ROWS OUTSIDE THE DEPLOYMENT IS A TRANSFER (#3872) ──
     //
     // Asked here for the reasons both run engines ask it where they do (#5364;
@@ -1010,6 +1021,7 @@ async function answerFromToolLoop(
             history.length > 0,
             assistantModuleScope(ctx, access, set.tools),
             ctx.userId,
+            tools.length > set.tools.length,
         ),
         // The guard scanned the original text; the model gets it with any forged
         // turn boundary made plain, because a tenant in `audit` mode lets a
@@ -1023,7 +1035,7 @@ async function answerFromToolLoop(
             question: defangTurnMarkers(t.question),
             answer: defangTurnMarkers(t.answer),
         })),
-        tools: set.tools,
+        tools,
         guardTripped: set.reviewRequired,
         stopped: () => assistantStopped(ctx),
         signal: observe.signal,
@@ -1108,7 +1120,11 @@ async function answerFromToolLoop(
     };
     if (result.text.trim() === '') return { answer: null, by: { ...by, moduleReads: [] } };
     // Stopped before the first call: the record of the turn names no model, since none was asked.
-    return { answer: { kind: 'answer', message: result.text }, by: result.iterations === 0 ? DETERMINISTIC : by };
+    const attachments = NO_ACCOUNT.has(result.outcome) ? [] : [...attached.attachments()];
+    return {
+        answer: { kind: 'answer', message: result.text, ...(attachments.length === 0 ? {} : { attachments }) },
+        by: result.iterations === 0 ? DETERMINISTIC : by,
+    };
 }
 
 /**
@@ -1209,6 +1225,7 @@ export async function streamAssistant(
             ...(answer.proposals === undefined ? {} : { proposals: answer.proposals }),
         });
         if (answer.records !== undefined) opts.emit({ type: 'records', records: answer.records });
+        if (answer.attachments !== undefined) opts.emit({ type: 'attachments', attachments: answer.attachments });
         opts.emit({ type: 'done', truncatedAny: false });
     } catch (err) {
         // A GUARD refusal reaches here as a thrown `forbidden(...)`, and it must

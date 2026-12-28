@@ -15,6 +15,16 @@ The page is not in the sidebar. Open it from the [agent runs](../manage/agent-ru
 
 Above the text box, **{{ui:assistant.agent.label}}** lists who can answer: the assistant, and the workspace's agents that take questions. Choose one, type your question, and the answer appears in the same window. You can close the window while an agent works; the answer is there when you open it again. The list is not shown when the workspace has no such agent.
 
+### Charts and files in the assistant's window
+
+Ask the assistant for a chart or a file in your own words, for example "Show our risks by status as a chart" or "Give me the overdue tasks in Excel".
+
+- **A chart** appears under the answer. Inflect counts it from the records the assistant has just read; the AI only chooses what to show. The line under it says how many records were counted.
+- **A file** appears with two buttons, **{{ui:assistant.attachment.excel}}** and **{{ui:assistant.attachment.csv}}**. It holds at most 1,000 rows.
+- If you see **{{ui:assistant.attachment.partial}}**, the assistant read only part of a long list. Ask for something narrower, or use the export on the list's own page.
+
+Charts and files are not kept: they are gone when you reload the page, so download what you need. Only the assistant makes them, not an agent you choose from the list.
+
 ## Who can use it
 
 | Action | Roles |

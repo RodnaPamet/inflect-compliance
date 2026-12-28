@@ -33,6 +33,7 @@
  */
 
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import dynamic from 'next/dynamic';
 import { useTranslations } from 'next-intl';
 // The tool-row icons are gone: the rows already
 // SAY "unavailable" and "partial result" — an icon beside that text was
@@ -79,6 +80,9 @@ interface AssistantSheetProps {
     onClose: () => void;
     titleId: string;
 }
+
+/** Charts are heavy and most answers have none, so what draws them loads with the first one. */
+const AnswerAttachments = dynamic(() => import('./AnswerAttachments').then((m) => m.AnswerAttachments), { ssr: false, loading: () => null });
 
 /** The counter appears from this part of the limit on, so a long paste is seen approaching the limit. */
 const COUNTER_FROM = 0.8;
@@ -655,6 +659,8 @@ function AssistantTurnView({
                             {t('truncatedNotice')}
                         </p>
                     ) : null}
+
+                    {state.attachments.length > 0 ? <AnswerAttachments attachments={state.attachments} /> : null}
 
                     {/* ── A QUARANTINED PROPOSAL IS NEVER "QUEUED" (#3847) ──
                         The server's prose already says this, and the UI must
