@@ -1059,7 +1059,8 @@ export function electricalFieldSchema(name: ElectricalFieldName): z.ZodType<numb
     return zodOf(ELECTRICAL_FIELDS[name]);
 }
 
-const equipmentIdSchema = z.string().regex(EQUIPMENT_ID_PATTERN);
+/** The library entry a shape's values were copied from: a symbol's, and an array layout's (`array-layout-spec.ts`). */
+export const equipmentIdSchema = z.string().regex(EQUIPMENT_ID_PATTERN);
 const linkedWorkItemIdSchema = z.string().regex(LINKED_WORK_ITEM_ID_PATTERN);
 
 const symbolSchemas = ELECTRICAL_SYMBOL_IDS.map((symbol) =>
@@ -1196,6 +1197,9 @@ const isPoint = (v: unknown) => {
 };
 export const isDesignation = (v: unknown) => typeof v === 'string' && v.length <= ELECTRICAL_TEXT_MAX;
 
+/** `equipmentId` as tldraw validates it, on a symbol and on an array layout. */
+export const EQUIPMENT_ID_PROP: ElectricalPropValidator<unknown> = check('an equipment library id', optional((v) => typeof v === 'string' && EQUIPMENT_ID_PATTERN.test(v)));
+
 /**
  * The electrical shape's props as tldraw validates them: the symbol and the
  * designation, and every field of every symbol, each optional and bounded
@@ -1205,7 +1209,7 @@ export const isDesignation = (v: unknown) => typeof v === 'string' && v.length <
 export const ELECTRICAL_SHAPE_PROPS: Record<string, ElectricalPropValidator<unknown>> = {
     symbol: check('an electrical symbol', isElectricalSymbolId),
     designation: check('a designation', isDesignation),
-    equipmentId: check('an equipment library id', optional((v) => typeof v === 'string' && EQUIPMENT_ID_PATTERN.test(v))),
+    equipmentId: EQUIPMENT_ID_PROP,
     workItemId: check('a work item id', optional((v) => typeof v === 'string' && LINKED_WORK_ITEM_ID_PATTERN.test(v))),
     ...Object.fromEntries(Object.entries(ELECTRICAL_FIELDS).map(([name, spec]) => [name, check(`a valid ${name}`, optional(fieldCheck(spec)))])),
 };
