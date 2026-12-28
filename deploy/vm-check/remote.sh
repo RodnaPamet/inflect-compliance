@@ -1334,7 +1334,7 @@ firm-leavers)
     # an audit firm, or moved down to its staff, could keep a client's workspace:
     # leaving took only the memberships that still looked the way the firm had
     # made them. A leftover is an ACTIVE membership of a live client, in a role
-    # that is the firm's (not a Client's or an External auditor's), held by
+    # that is the firm's (not a Client's, an External auditor's or a project guest's), held by
     # somebody the firm's organization does not hold, that was there when they
     # left: it carries the firm's tag, or it is older than their removal in the
     # firm's own trail. One made after that came from an invitation on the
@@ -1382,7 +1382,7 @@ FROM (
   JOIN "Tenant" t ON t.id = tm."tenantId" AND t."deletedAt" IS NULL
   JOIN "Organization" o ON o.id = t."organizationId" AND o."productEdition" = 'AUDIT'
   LEFT JOIN "OrgMembership" om ON om."organizationId" = o.id AND om."userId" = tm."userId"
-  WHERE tm.status = 'ACTIVE' AND tm.role NOT IN ('EXTERNAL_AUDITOR', 'CLIENT')
+  WHERE tm.status = 'ACTIVE' AND tm.role NOT IN ('EXTERNAL_AUDITOR', 'CLIENT', 'PROJECT_GUEST')
 ) m;
 SQL
     echo

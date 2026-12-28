@@ -168,7 +168,7 @@ afterAll(async () => {
 });
 
 describeFn('the firm-leavers VM check', () => {
-    it('leaves out exactly the two roles that are not the firm’s', () => {
+    it('leaves out exactly the roles that are not the firm’s', () => {
         const listed = /tm\.role NOT IN \(([^)]*)\)/.exec(QUERY)![1].match(/[A-Z_]+/g);
         expect(listed?.sort()).toEqual([...CONFINED_ROLES].sort());
     });
