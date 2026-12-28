@@ -190,20 +190,19 @@ export function GatedDocumentsAdmin({ tenantSlug }: { tenantSlug: string }) {
     // Removing a document deletes its requests and their links with it, so the
     // DELETE waits out the undo window (Epic 67); the row leaves the list now.
     const removeDocument = (d: GatedDocument) => {
-        const snapshot = docs.data;
-        if (!snapshot) return;
-        void docs.mutate({ documents: snapshot.documents.filter((x) => x.id !== d.id) }, { revalidate: false });
         triggerUndoToast({
             message: t('removed', { label: d.label }),
             undoMessage: t('undo'),
+            removedFrom: [{
+                key: apiUrl('/admin/trust-center/documents'),
+                without: (a: { documents: GatedDocument[] }) => ({ ...a, documents: a.documents.filter((x) => x.id !== d.id) }),
+            }],
             action: async () => {
                 const res = await fetch(apiUrl(`/admin/trust-center/documents/${d.id}`), { method: 'DELETE' });
                 if (!res.ok) throw new Error(await refusalOf(res, t('removeFailed')));
-                await Promise.all([docs.mutate(), reqs.mutate()]);
+                await reqs.mutate();
             },
-            undoAction: () => { void docs.mutate(snapshot, { revalidate: false }); },
             onError: (e) => {
-                void docs.mutate(snapshot, { revalidate: false });
                 toast.error(e instanceof Error && e.message ? e.message : t('removeFailed'));
             },
         });

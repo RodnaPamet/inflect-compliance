@@ -6103,9 +6103,10 @@ reads the address and compares ranges (`webhook-safety.ts`, for every caller).
 - A calendar day is named "8 December 2026: 3 items due". The chips inside are controls of
   their own, so axe's name rule, off by default, still lists the day; its visible label is
   the number, which the name holds.
-- **Platform's, not touched:** a table's row on a phone is a button that holds a checkbox
-  (`DataTable`'s cards: a cycle's items); the account menu's name without its initials; no
-  "skip to content" link (there since 8.5). The links such a card held are mended (HP, below).
+- **Platform's, mended since:** a table's row on a phone was a button that held a checkbox
+  (`DataTable`'s cards: a cycle's items); it holds the button that opens it beside the others
+  now (#6732). There was no "skip to content" link (there since 8.5). The links such a card
+  held are mended (HP, below), and the account menu's name begins with its initials (#6690).
 - **Packages':** the opacity slider without a name (tldraw). The chart's rows (SVAR) are
   mended by a patch: `aria-expanded` stood outside a tree grid and the numbers began at 0.
   The schedule table beside each chart is still the better way for a screen reader.
@@ -6195,10 +6196,8 @@ As built (HN, the module in the browser suite):
   comment, find it in the list; each step read back after a reload or from the server.
 - **`a11y.spec.ts`** has six more surfaces, over `acme-projects`: My Work, a project's list,
   board and timeline, a page, a dashboard.
-- **One element is left out of the module's axe scans**, the chrome's account button. It
-  shows a person's initials and is named without them (WCAG 2.5.3), for every person and on
-  every page. The suite did not see it: axe takes the seeded admin's initials, "AA", for a
-  text-size symbol. It is the Platform's to settle (above, "Platform's, not touched").
+- **Nothing is left out of the module's axe scans.** The chrome's account button was, until
+  its name began with the initials it shows (WCAG 2.5.3, #6690).
 - **The suite's time**: about three minutes more of one worker (a board test 20 to 35 s, the
   core flow 19 s, a surface 5 to 6 s, here), so about one and a half with CI's two.
 - **What ran**: all of it, on 23 December 2026, on a production build of this branch behind
@@ -8180,7 +8179,7 @@ above, says what is left.
 | Slack: commands, "Create work item", its form | **Mended.** It answered that Slack is not connected. It says that the module is read-only for now, and the form stays open with what was typed. A link pasted there gets no preview | `pm-chat-acts` |
 | Coming back from Google, Microsoft or Slack to finish connecting a calendar or linking an account | **Mended.** Those addresses are outside the module's path, so its door did not see them. Who began the day before was connected. Now the provider is asked nothing, nothing is stored, and the page says that the module can only be read for now | the walk; it names every route of the module outside its path |
 | Signing out everywhere | **Mended.** The person's Slack links end at once, as they do in a workspace in full use | `pm-chat` |
-| A page being edited (`collab`) | Opens for reading. No editor is let in, and no store writes over the page | the walk |
+| A page or a canvas | **Mended** (2026-12-27). No live document is handed out and no store writes over it. The screens said that the page can no longer be opened. They ask for none now (`moduleReadOnly` in `use-page-collaboration.ts`): a page is shown as it was last stored, a canvas as its text, with the drawing under Versions. One that was open stays in view and closes for writing. An item's "Here now" asks for no token either | the walk; `pm-page-body`, `pm-canvas-body`, `pm-here-now` |
 | Rules, webhooks out, reports that are sent, imports, calendars, bells, digests: every job of the module | None is queued for the workspace. One that was queued pauses, and the sweeps take the work up again | the walk; `module-job-admission` |
 | An agent with a key | **Mended.** It reads. It could report on a work item handed to it, and only reading one could end it. Its reports are refused, and reading picks nothing up and ends nothing | the walk |
 | An agent's run that was under way | **Mended.** Its result was closed unheard. It waits, and is told when the plan is paid | `module-agent-runs`, `pm-delegate-runs` |
@@ -8197,6 +8196,11 @@ above, says what is left.
   checked, when it lasted longer than a day. An email of the module that stood in the outbox is not sent. Slack's word that
   the app was removed there: the connection reads as connected until something is posted next.
 - **No new job.** The emails that wait are asked for by the nightly one that wakes snoozed requests.
+- **A page says so.** Above every page of the module and of its settings stands one line: it can be read and not changed
+  for now, why, that nothing is lost, and that the organization's owners find it under Modules and plans
+  (`ModuleReadOnlyNotice`; a guest is told neither the module's name nor the plan). Until 2026-12-27 the buttons were gone
+  without a word, and the settings told an Owner that changing them needs the admin role. The lines that name a role are
+  left out then (`WhoMayChange`), and a page that shows nothing without the key says that what is on it is kept.
 
 As built (8.1c, how much AI the module used in a month, and a limit nobody has yet), 2026-12-27:
 
@@ -9115,7 +9119,8 @@ As built (6.6d, the traces: a run's calls without its words):
 - **Whether a trace leaves at all** is the deployment's `OTEL_ENABLED`, off by default, as before.
 - **What still holds text:** the span AROUND a run. The worker's job span writes down the message and stack of an error that is
   thrown through it (`src/lib/observability/job-trace.ts`), as for every job. That is the Platform's to decide; it is not
-  changed here.
+  changed here. (It has been since: a trace keeps an error's class, code and frames and no message, see
+  [observability.md](../observability.md#what-a-span-says-of-an-error).)
 - **Held by** `tests/integration/pm-delegate-trace.test.ts` (a word in the item, a comment, the instructions, the hand-over, a
   tool's arguments and the answer, looked for in every span of the run), `tests/unit/agentic/gen-ai-spans.test.ts`, the four
   engines' own suites, and `tests/guards/flue-telemetry-carries-no-content.test.ts`, which pins the list by name and that no

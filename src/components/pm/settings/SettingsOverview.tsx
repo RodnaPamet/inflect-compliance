@@ -23,6 +23,7 @@ import { PUBLIC_LINKS_OFFERED } from '@/lib/pm/public-links/config';
 import { useTenantHref } from '@/lib/tenant-context-provider';
 
 import { PM_SETTINGS_PAGES, type PmSettingsAffordances, useAllProjectTemplates, useLabels, useProjects, useTeams, useWorkItemTypes } from './settings-data';
+import { WhoMayChange } from './WhoMayChange';
 
 const SECTIONS = ['teams', 'workItemTypes', 'labels', 'projects', 'projectTemplates', 'intake', 'recipientLists', 'workingCalendars', 'calendarSync', 'chat', 'timeTracking', 'workload', 'files', 'aiUse', 'publicLinks', 'guests', 'firms', 'webhooks', 'import', 'export', 'electricalDesign', 'electricalEquipment'] as const;
 type SectionKey = (typeof SECTIONS)[number];
@@ -59,7 +60,7 @@ export function SettingsOverview({ affordances, canExport = false, back }: { aff
     const types = useWorkItemTypes();
     const labels = useLabels();
     const projects = useProjects();
-    const projectTemplates = useAllProjectTemplates();
+    const projectTemplates = useAllProjectTemplates(affordances.createProject);
 
     const counts: Record<SectionKey, number | undefined> = {
         teams: teams.data?.length,
@@ -106,7 +107,7 @@ export function SettingsOverview({ affordances, canExport = false, back }: { aff
     return (
         <div className="space-y-section" data-testid="pm-settings-overview">
             <PageHeader title={t('title')} description={t('description')} back={back} />
-            {readOnly && <p className="text-sm text-content-muted">{t('readOnly')}</p>}
+            {readOnly && <WhoMayChange>{t('readOnly')}</WhoMayChange>}
             <nav aria-label={t('sections.label')}>
                 <ul className="grid grid-cols-1 gap-default md:grid-cols-2">
                     {SECTIONS.filter((key) => (key !== 'export' || canExport) && (key !== 'publicLinks' || PUBLIC_LINKS_OFFERED)).map((key) => (

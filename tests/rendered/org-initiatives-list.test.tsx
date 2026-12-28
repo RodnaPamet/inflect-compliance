@@ -91,6 +91,6 @@ it('the dialog loads when New initiative is clicked, with every field', async ()
     await user.click(screen.getByRole('button', { name: EN.newInitiative }));
     const form = await screen.findByTestId('org-initiative-create-form');
     expect(within(form).getByLabelText(new RegExp(EN.titleLabel))).toBeInTheDocument();
-    expect(within(form).getByRole('button', { name: EN.targetLabel })).toBeInTheDocument();
+    expect(within(form).getByRole('combobox', { name: EN.targetLabel })).toBeInTheDocument();
     expect(within(form).getByRole('combobox', { name: EN.noOwner })).toBeInTheDocument();
 });
