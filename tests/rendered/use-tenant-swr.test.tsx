@@ -304,3 +304,28 @@ describe('useTenantSWR — deduping', () => {
         expect(urls).toEqual(['/api/t/acme/controls', '/api/t/acme/risks']);
     });
 });
+
+describe('useTenantSWR — a function refreshInterval', () => {
+    // SWR by itself asks the function once, before the first answer.
+    it('begins when an answer says something is going on, and stops when one says it is over', async () => {
+        jest.useFakeTimers();
+        try {
+            let going = true;
+            fetchMock.mockImplementation(async () => ({ ok: true, json: async () => ({ going, at: fetchMock.mock.calls.length }) }));
+            renderHook(
+                () => useTenantSWR<{ going: boolean }>('/imports', { dedupingInterval: 500, refreshInterval: (latest) => (latest?.going ? 1000 : 0) }),
+                { wrapper: makeWrapper() },
+            );
+            const seconds = async (n: number) => { for (; n > 0; n--) await act(async () => { await jest.advanceTimersByTimeAsync(1000); }); };
+            await seconds(5);
+            expect(fetchMock.mock.calls.length).toBeGreaterThanOrEqual(4);
+            going = false;
+            await seconds(2);
+            const asked = fetchMock.mock.calls.length;
+            await seconds(5);
+            expect(fetchMock).toHaveBeenCalledTimes(asked);
+        } finally {
+            jest.useRealTimers();
+        }
+    });
+});

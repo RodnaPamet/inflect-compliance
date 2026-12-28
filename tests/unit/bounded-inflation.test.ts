@@ -1,5 +1,5 @@
 /**
- * A ZIP intake inflates each entry through `inflateEntryBounded`,
+ * The SharePoint import reads a Word file's parts through `inflateEntryBounded`,
  * which counts bytes as they arrive and stops past a limit. The limit is the
  * entry's declared size, so an archive that understates an entry's size is
  * caught while inflating, not after the whole entry is in memory. JSZip reads
@@ -56,5 +56,44 @@ describe('inflateEntryBounded', () => {
         await expect(inflateEntryBounded(obj, 1064, 'big.pdf')).rejects.toBeInstanceOf(ArchiveSizeClaimError);
         await new Promise((r) => setTimeout(r, 200));
         expect(emitted).toBeLessThan(REAL_SIZE / 2);
+    });
+});
+
+describe('inflateEntryBounded stream events after it has settled', () => {
+    type Handlers = { data?: (c: Buffer) => void; error?: (e: Error) => void; end?: () => void };
+    function fakeEntry(): { obj: JSZip.JSZipObject; h: Handlers; paused: () => boolean } {
+        const h: Handlers = {};
+        let paused = false;
+        const stream: JSZipEntryStream = {
+            on(event: string, fn: (arg?: never) => void) {
+                (h as Record<string, unknown>)[event] = fn;
+                return stream;
+            },
+            pause() { paused = true; return stream; },
+            resume() { return stream; },
+        } as JSZipEntryStream;
+        const obj = { internalStream: () => stream } as unknown as JSZip.JSZipObject;
+        return { obj, h, paused: () => paused };
+    }
+
+    it('ignores data and errors that arrive after the limit refused the entry', async () => {
+        const { obj, h, paused } = fakeEntry();
+        const p = inflateEntryBounded(obj, 4, 'x.pdf');
+        h.data!(Buffer.from('12345'));
+        h.data!(Buffer.from('more'));
+        h.error!(new Error('late'));
+        h.end!();
+        await expect(p).rejects.toBeInstanceOf(ArchiveSizeClaimError);
+        expect(paused()).toBe(true);
+    });
+
+    it('rejects with the stream error, ignoring a later end', async () => {
+        const { obj, h } = fakeEntry();
+        const p = inflateEntryBounded(obj, 100, 'x.pdf');
+        h.data!(Buffer.from('ab'));
+        const boom = new Error('inflate failed');
+        h.error!(boom);
+        h.end!();
+        await expect(p).rejects.toBe(boom);
     });
 });

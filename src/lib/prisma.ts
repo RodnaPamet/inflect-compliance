@@ -76,6 +76,8 @@ const EXCLUDED_MODELS = new Set([
     // A file being sent in pieces: working state, touched by every request for part addresses. The record the file becomes
     // has the entries every upload has.
     'StoredUpload',
+    // A ZIP being unpacked, written at every file of it. The records it makes have the entries every upload has.
+    'ArchiveImport',
     // How a client's file was mapped (Infleqt Audit 6a): an update would record the client's own headers and movement
     // types, and the trail goes on to the customer's SIEM. `AUDIT_DATASET_SEALED` says what was imported.
     'AuditDatasetMapping',

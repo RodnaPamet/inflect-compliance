@@ -325,6 +325,7 @@ export const NOT_PERSON_COLUMNS: Readonly<Record<string, string>> = {
     'FileUpload.fileName': 'An uploaded file name (Islestone module A31a); encrypted at rest.',
     'FileRecord.originalName': 'An uploaded file name.',
     'StoredUpload.originalName': 'An uploaded file name.',
+    'ArchiveImport.archiveName': 'An uploaded archive name.',
     'AuditEvidenceRequestClientItem.deletedFileName': 'The name of an uploaded file deleted since.',
     'AuditEvidenceRequestTemplate.deletedFileName': 'The name of an uploaded file deleted since.',
     'Nis2ExternalAssessmentFile.originalName': 'An uploaded file name (#6287).',

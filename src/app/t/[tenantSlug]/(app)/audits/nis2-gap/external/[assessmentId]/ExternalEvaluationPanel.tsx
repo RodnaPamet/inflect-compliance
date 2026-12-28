@@ -215,6 +215,8 @@ export function ExternalEvaluationPanel({
     const locale = useLocale();
     const path = CACHE_KEYS.audits.nis2ExternalEvaluation(assessmentId);
     const { data, mutate } = useTenantSWR<EvaluationView>(path, {
+        // The default would swallow every other ask.
+        dedupingInterval: RUNNING_POLL_MS - 1000,
         refreshInterval: (latest?: EvaluationView) => (isRunLive(latest?.run) ? RUNNING_POLL_MS : 0),
     });
     const items = useMemo(() => data?.items ?? [], [data]);

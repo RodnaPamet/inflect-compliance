@@ -2499,7 +2499,7 @@ export function recordNis2ExternalUnpack(attrs: {
         unit: '1',
     });
     _nis2ExternalUnpackDuration ??= meter.createHistogram('nis2_external.unpack.duration', {
-        description: 'Time to unpack one external NIS2 assessment archive',
+        description: 'Time from queueing one external NIS2 assessment archive to its end, waits included',
         unit: 'ms',
     });
     const labels = { outcome: attrs.outcome.toLowerCase(), reason: attrs.reason ?? 'none' };

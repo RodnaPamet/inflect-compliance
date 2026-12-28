@@ -189,12 +189,15 @@ export async function startStoredUpload(ctx: RequestContext, door: UploadDoor, i
     if (!rules.accepts({ name: input.fileName, type: mimeType })) {
         throw badRequest('FILE_TYPE_NOT_ALLOWED', `MIME type "${mimeType}" is not allowed`);
     }
+    await rules.mayStart?.(ctx);
 
     const store = getStorageProvider();
     const partSizeBytes = multipartPartSize(input.sizeBytes);
     const pathKey = buildTenantObjectKey(ctx.tenantId, 'evidence', input.fileName);
     const expiresAt = new Date(Date.now() + UPLOAD_IDLE_MS);
-    if (!(await hasRoomForUpload(store, ctx.userId, input.sizeBytes))) throw noSpace();
+    // An archive that could never be unpacked is refused now, not after hours of sending.
+    const takesBytes = rules.isUnpacked ? input.sizeBytes * 2 : input.sizeBytes;
+    if (!(await hasRoomForUpload(store, ctx.userId, takesBytes))) throw noSpace();
 
     const row = await runInTenantContext(ctx, async (db) => {
         // Counted and added in one turn, so two starts at once cannot both be the last allowed.

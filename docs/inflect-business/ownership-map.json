@@ -653,6 +653,7 @@
     "ExternalAuditorGrantArea": {"owner": "GRC", "shared": ["AUDIT"], "note": "External auditor grants exist in both editions."},
     "ExternalAuditorGrantCycle": {"owner": "GRC", "shared": ["AUDIT"], "note": "External auditor grants exist in both editions."},
     "ExternalAuditorGrantTemplate": {"owner": "GRC", "shared": ["AUDIT"], "note": "External auditor grants exist in both editions."},
+    "ArchiveImport": {"owner": "PLATFORM", "note": "A ZIP being unpacked; the records it makes belong to their module."},
     "StoredUpload": {"owner": "PLATFORM", "note": "A file being sent in pieces; the record it becomes belongs to its module."},
     "FileRecord": {"owner": "PLATFORM", "note": "Stored file; the record pointing at it belongs to its module."},
     "IdentityDepartmentGroupRule": {"owner": "GRC"},
