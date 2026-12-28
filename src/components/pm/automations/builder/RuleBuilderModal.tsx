@@ -56,9 +56,10 @@ export function RuleBuilderModal({ target, rules, heldKeys, chatChannels, onClos
     const tTop = useTranslations('modules.pm.automations');
     const toast = useToast();
     const writes = useAutomationWrites();
-    const opts = useBuilderOptions();
     const editing = target.mode === 'edit' ? target.rule : null;
     const [draft, setDraft] = useState<RuleDraft>(() => (target.mode === 'edit' ? draftFromRule(target.rule) : (target.draft ?? emptyDraft())));
+    // Whom it names must see the project it is for, and the one it makes items in.
+    const opts = useBuilderOptions([draft.projectId, draft.actionType === 'CREATE_WORK_ITEM' ? draft.createItem.projectId : null].filter((id) => id !== null));
     const [refusal, setRefusal] = useState<string | null>(null);
     const [saving, setSaving] = useState(false);
     const itemTrigger = triggerHasItem(draft.triggerEvent);

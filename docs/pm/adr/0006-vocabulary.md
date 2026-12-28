@@ -653,6 +653,7 @@ A new concept of the module gets a row here before its first model or label.
 | Agent budget | The most tokens a project's agent runs may use in a calendar month. | `Project.agentMonthlyTokenBudget` | Agent budget |
 | Project status | What happened in a project in a period and what puts it at risk, worked out by code and not stored. | No model: a page | Status |
 | Private project | A project that only its people and the module's Owners see. | `Project.isPrivate` | Private |
+| Public link | An address that shows a project's roadmap, or one page, to anyone who has it, until a day somebody chose. | `PublicLink`, `TenantPublicLinkSettings` | Public link |
 | Project member | A person who is in a project. It decides who sees the project while it is private, never what they may do there. | `ProjectMember` | People |
 | Status report | A report on one period of a project: a draft until it is filed, then never changed. | `StatusReportDefinition`, `StatusReport`, `StatusReportSend`, `StatusReportFrequency` | Status reports |
 | Plan | The milestones, work items and links an agent proposes for one project, approved as a whole. | A proposal of the Platform's; what it made: `PmPlanResult`, `PmPlanResultRecord` | Plan |

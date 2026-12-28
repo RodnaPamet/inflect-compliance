@@ -11,6 +11,7 @@
 import { useTranslations } from 'next-intl';
 import { useMemo, useState } from 'react';
 
+import { useProjectLabel } from '@/components/pm/projects/access/PrivateMark';
 import { SettingsFormModal } from '@/components/pm/settings/SettingsFormModal';
 import { useProjectCustomFields } from '@/components/pm/work-items/data/use-custom-fields';
 import { useFieldSet, useRefusalText } from '@/components/pm/work-items/data/use-field-sets';
@@ -180,7 +181,8 @@ export function CreateWorkItemsDialog({
         }
     };
 
-    const projectOptions = liveProjects.map((p) => ({ value: p.id, label: `${p.name} (${p.keyPrefix})` }));
+    const labelOf = useProjectLabel();
+    const projectOptions = liveProjects.map((p) => ({ value: p.id, label: labelOf(p) }));
     return (
         <SettingsFormModal
             open
@@ -215,12 +217,12 @@ export function CreateWorkItemsDialog({
                 )}
                 {required('assignee') && (
                     <FormField label={t('workItems.fields.assignee')} required>
-                        <AssigneePicker id="pm-canvas-create-assignee" value={form.assigneeId} onChange={(v) => set('assigneeId', v)} />
+                        <AssigneePicker id="pm-canvas-create-assignee" projectId={form.projectId} value={form.assigneeId} onChange={(v) => set('assigneeId', v)} />
                     </FormField>
                 )}
                 {required('waitingOn') && (
                     <FormField label={t('workItems.fields.waitingOn')} required>
-                        <WaitingOnPicker id="pm-canvas-create-waiting-on" value={form.waitingOnUserId} onChange={(v) => set('waitingOnUserId', v)} />
+                        <WaitingOnPicker id="pm-canvas-create-waiting-on" projectId={form.projectId} value={form.waitingOnUserId} onChange={(v) => set('waitingOnUserId', v)} />
                     </FormField>
                 )}
                 {required('labels') && (
