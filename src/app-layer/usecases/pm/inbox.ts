@@ -19,7 +19,8 @@
  * A page can therefore be shorter than its limit; the cursor goes on from the
  * last row read, not the last one shown.
  *
- * The key is `pm.view`, which every role in the module but Guest holds. An API
+ * The key is `pm.view`, which every role in the module holds, a guest's listed request
+ * too (8.4g): their rows are those of the projects they are in. An API
  * key and an agent are refused (`NOT_A_PERSON`): the user a key names is the
  * one who created it, not the one asking.
  */

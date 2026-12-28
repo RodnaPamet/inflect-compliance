@@ -97,6 +97,12 @@ const MIGRATED_PAGES = [
     'admin/pm/time-tracking/page.tsx',
     // A31c: the storage used, the limits and the switch.
     'admin/pm/files/page.tsx',
+    // 8.4e: public links, their switch and the list of them.
+    'admin/pm/public-links/page.tsx',
+    // 8.4h: the firms people come from.
+    'admin/pm/firms/page.tsx',
+    // 8.4g: whether the workspace has guests, and what they may be given.
+    'admin/pm/guests/page.tsx',
     // A37d: the webhooks and one webhook's delivery log.
     'admin/pm/webhooks/page.tsx',
     'admin/pm/webhooks/[webhookId]/page.tsx',
@@ -185,6 +191,8 @@ const MIGRATED_PAGES = [
     // Islestone module A12g2 — a project's recipient lists.
     'pm/projects/[projectKey]/recipient-lists/page.tsx',
     'pm/projects/[projectKey]/recipient-lists/loading.tsx',
+    // Islestone module 8.4d: who can see a project.
+    'pm/projects/[projectKey]/people/page.tsx',
     // Islestone module 7.4a: a project's status.
     'pm/projects/[projectKey]/status/page.tsx',
     'pm/projects/[projectKey]/status/loading.tsx',

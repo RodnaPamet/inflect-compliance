@@ -7,6 +7,7 @@ import type { ActorType } from '@/lib/audit/types';
 import type { GrantedModuleId } from '@/lib/modules/gate';
 import type { ModuleKeyLimit } from '@/lib/modules/api-key-limit-types';
 import type { ModuleRoles } from '@/lib/modules/role-layers';
+import type { PmGuestLevel } from '@/lib/modules/pm/contract/guest-routes';
 
 /** What an execution of a PM automation rule carries (`RequestContext.pmAutomation`). */
 export interface PmAutomationMark {
@@ -168,6 +169,29 @@ export interface RequestContext {
      * grants nothing; it only ever narrows.
      */
     a2aInbound?: A2aInboundOrigin;
+
+    /**
+     * Set on the context of every segment of every RUN of the engine, by
+     * `executeFrom` alone (Islestone module 8.4c), from the run's own columns: the
+     * module that asked for the run and the group of its records the run is about
+     * (`WorkflowRun.sourceModule` and `moduleScopeId`), or two nulls for a run nobody
+     * in a module asked for. A module that can close a group of its records to some
+     * people reads it: whoever the run works for, it reads what is open to everybody
+     * and, of what is closed, the one group it is about (PM's `visibleProjects`), so
+     * that what it says of closed records is said where those people read it. It
+     * grants nothing; it only ever narrows.
+     */
+    agentRun?: { readonly sourceModule: GrantedModuleId | null; readonly moduleScopeId: string | null };
+
+    /**
+     * Set on the context of a listed request of a project's guest
+     * (`Role.PROJECT_GUEST`; module map, 8.4f): the level that request asks of a
+     * project. `getTenantCtx` sets it, from the module's list of what a guest may
+     * open, together with the keys of that level, and the module's visibility then
+     * answers with the projects where the guest has at least that level. A guest's
+     * context without it sees no project.
+     */
+    projectGuest?: { readonly needs: PmGuestLevel };
 
     /**
      * Set on the context a READ-ONLY run's tools execute on (#5365): a run whose

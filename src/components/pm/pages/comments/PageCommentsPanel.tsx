@@ -23,6 +23,7 @@ import dynamic from 'next/dynamic';
 import { useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 
+import { useIsGuest } from '@/components/guest/guest-view';
 import { ItemRichText } from '@/components/pm/item-text/ItemRichText';
 import { ItemTextBox } from '@/components/pm/item-text/ItemTextBox';
 import { memberLabel, useMembers } from '@/components/pm/work-items/data/use-work-config';
@@ -48,6 +49,7 @@ type Writing = { kind: 'new'; anchor: CommentAnchor | null; quote: string | null
 
 /** The text box with its button and Cancel. The text stays when the server refuses it. A comment being written on a page that takes files (`filesOf`) waits for them. */
 function Composer({
+    projectId,
     label,
     submitText,
     initial = null,
@@ -55,6 +57,8 @@ function Composer({
     onSubmit,
     onCancel,
 }: {
+    /** The page's project, whose people a comment may name; null: the workspace's page. */
+    projectId: string | null;
     label: string;
     submitText: string;
     initial?: ItemTextDocument | null;
@@ -72,7 +76,7 @@ function Composer({
         setBusy(true);
         if (!(await onSubmit(doc, files.uploadIds))) setBusy(false);
     };
-    const box = <ItemTextBox initial={initial} onChange={setDoc} onSubmit={() => void submit()} label={label} placeholder={tComposer('placeholder')} autoFocus />;
+    const box = <ItemTextBox projectId={projectId} initial={initial} onChange={setDoc} onSubmit={() => void submit()} label={label} placeholder={tComposer('placeholder')} autoFocus />;
     return (
         <div className="space-y-tight">
             {filesOf === null ? (
@@ -107,10 +111,13 @@ function AnchorLine({ anchor, bridge, onReveal }: { anchor: CommentAnchor | null
 
 export default function PageCommentsPanel({
     pageId,
+    projectId,
     bridge: slot,
     files = false,
 }: {
     pageId: string;
+    /** The page's project, whose people a comment may name; null: the workspace's page. */
+    projectId: string | null;
     /** `null` on a canvas (A29b): its comments are on the whole of it, so none names a piece of text. */
     bridge: CommentBridgeSlot | null;
     /** The deployment opened attachments (A32c). */
@@ -174,7 +181,9 @@ export default function PageCommentsPanel({
         el?.focus({ preventScroll: true });
     }, [asked]);
 
-    const filesOf = files ? pageId : null;
+    // No guest sends a file to a page (8.4g).
+    const guest = useIsGuest();
+    const filesOf = files && !guest ? pageId : null;
     const withFiles = (uploadIds: string[]) => (uploadIds.length > 0 ? { uploadIds } : {});
     const stop = () => setWriting(null);
     /** Close the box once the server took the text. */
@@ -198,7 +207,7 @@ export default function PageCommentsPanel({
                     <span className="font-medium text-content-default">{name}</span> · {formatDateTime(c.createdAt)}
                     {c.editedAt && <> · {t('edited')}</>}
                 </p>
-                {editing ? <Composer label={t('editLabel')} submitText={t('save')} initial={c.body} onCancel={stop} onSubmit={(doc) => closing(writes.edit(c.id, doc))} /> : <ItemRichText document={c.body} mentions={c.mentions} />}
+                {editing ? <Composer projectId={projectId} label={t('editLabel')} submitText={t('save')} initial={c.body} onCancel={stop} onSubmit={(doc) => closing(writes.edit(c.id, doc))} /> : <ItemRichText document={c.body} mentions={c.mentions} />}
                 {c.attachments.length > 0 && <PageCommentFiles pageId={pageId} files={c.attachments} author={name} onRemove={(file) => writes.removeFile(c.id, file)} onChanged={writes.reread} />}
                 {!editing && (c.affordances.edit || c.affordances.deleteBasis) && (
                     <div className="flex gap-tight">
@@ -229,7 +238,7 @@ export default function PageCommentsPanel({
                 {slot && <AnchorLine anchor={root.anchor} bridge={bridge} onReveal={() => root.anchor && bridge.editor()?.reveal(root.anchor)} />}
                 <ul className="space-y-default">{[root, ...replies].map(commentView)}</ul>
                 {writing?.kind === 'reply' && writing.rootId === root.id ? (
-                    <Composer label={t('replyLabel')} submitText={t('reply')} filesOf={filesOf} onCancel={stop} onSubmit={(body, uploadIds) => closing(writes.add({ body, parentCommentId: root.id, ...withFiles(uploadIds) }))} />
+                    <Composer projectId={projectId} label={t('replyLabel')} submitText={t('reply')} filesOf={filesOf} onCancel={stop} onSubmit={(body, uploadIds) => closing(writes.add({ body, parentCommentId: root.id, ...withFiles(uploadIds) }))} />
                 ) : (
                     data?.mayComment && (
                         <div className="flex flex-wrap gap-tight">
@@ -257,7 +266,7 @@ export default function PageCommentsPanel({
                     <div className="space-y-tight">
                         {slot && <p className="text-xs text-content-muted">{writing.anchor ? t('commentingOn') : t('wholePage')}</p>}
                         {writing.quote && <blockquote className={QUOTE_CLASS}>{writing.quote}</blockquote>}
-                        <Composer label={t('newLabel')} submitText={t('comment')} filesOf={filesOf} onCancel={stop} onSubmit={(body, uploadIds) => closing(writes.add({ body, ...(writing.anchor ? { anchor: writing.anchor } : {}), ...withFiles(uploadIds) }))} />
+                        <Composer projectId={projectId} label={t('newLabel')} submitText={t('comment')} filesOf={filesOf} onCancel={stop} onSubmit={(body, uploadIds) => closing(writes.add({ body, ...(writing.anchor ? { anchor: writing.anchor } : {}), ...withFiles(uploadIds) }))} />
                     </div>
                 ) : (
                     <div className="flex flex-wrap gap-tight">

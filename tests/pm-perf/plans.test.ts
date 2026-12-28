@@ -56,6 +56,7 @@ import { ChecklistRepository } from '@/app-layer/repositories/pm/ChecklistReposi
 import { FirstStepsRepository } from '@/app-layer/repositories/pm/FirstStepsRepository';
 import { DashboardRepository } from '@/app-layer/repositories/pm/DashboardRepository';
 import { PmMemberRepository } from '@/app-layer/repositories/pm/PmMemberRepository';
+import { ProjectHoldingsRepository } from '@/app-layer/repositories/pm/ProjectHoldingsRepository';
 import { ProjectRepository, withTeam } from '@/app-layer/repositories/pm/ProjectRepository';
 import { ReviewRepository } from '@/app-layer/repositories/pm/ReviewRepository';
 import { TimeEntryRepository } from '@/app-layer/repositories/pm/TimeEntryRepository';
@@ -78,6 +79,7 @@ import { getWorkItemCalendar } from '@/app-layer/usecases/pm/work-item-calendar'
 import { getWorkItemTimeline } from '@/app-layer/usecases/pm/work-item-timeline';
 import { getWorkload, getWorkloadCell } from '@/app-layer/usecases/pm/workload';
 import { resolveWorkingCalendars } from '@/app-layer/usecases/pm/working-calendar';
+import { firmKey } from '@/lib/pm/firms/firm';
 import { addDays, dateOnlyValue, weekStartOf } from '@/lib/pm/time/week';
 import { sortValuesOf, type SortCursor } from '@/lib/pm/pagination';
 import type { ListSort } from '@/lib/pm/work-items/list-sorts';
@@ -119,6 +121,8 @@ interface PerfWorld {
     /** The big project's team's Todo. */
     stateId: string;
     heavyUserId: string;
+    /** The firm the most items wait on (8.4h). */
+    firmId: string;
     /** The big project's first item, a parent of four sub-items. */
     itemId: string;
     /** A sub-item of a sub-item of `itemId`. */
@@ -352,6 +356,7 @@ const RUNNERS: Record<string, Runner> = {
     'detail: the ancestry (one statement)': async (db, c) => WorkItemRepository.ancestry(db, c, await visibleProjects(c, db), w.leafId),
     'milestone delete: its items': (db, c) => WorkItemRepository.idsInMilestoneIncludingDeleted(db, c, w.milestoneId, 5_001),
     'list: workspace, waiting on a person': (db, c) => list({ waitingOnId: w.heavyUserId, stateCategory: open })(db, c),
+    'list: workspace, waiting on a firm': (db, c) => list({ waitingOnId: firmKey(w.firmId), stateCategory: open })(db, c),
     "list: workspace, an agent's items": async (db, c) => list({ delegate: (await WorkItemRepository.delegateIdsInUse(db, c, await visibleProjects(c, db), 1))[0], stateCategory: open })(db, c),
     'list: the agents in use': async (db, c) => WorkItemRepository.delegateIdsInUse(db, c, await visibleProjects(c, db), MODULE_AGENTS_MAX),
     'my work: an agent asks you': async (db, c) => {
@@ -393,6 +398,7 @@ const RUNNERS: Record<string, Runner> = {
         return WorkItemRepository.timelineContextRows(db, c, v, rows.slice(0, TIMELINE_CONTEXT_LIMIT).map((r) => r.id), TIMELINE_CONTEXT_LIMIT);
     },
     'timeline: what an item pushes': (db, c) => WorkItemRelationRepository.liveBlocksReach(db, c, w.blockingId, w.blockedIds),
+    'schedule change: the versions it rests on (100 ids)': (db, c) => WorkItemRepository.versionsOf(db, c, w.namedItemIds),
     // A17: a month grid around today (42 days), as the calendar view first reads it.
     'calendar: workspace, a month grid': async (db, c) => {
         const v = await visibleProjects(c, db);
@@ -694,6 +700,22 @@ const RUNNERS: Record<string, Runner> = {
         await PmInboxRepository.projectsOfSubjects(db, c, w.namedItemIds.map((id) => ({ kind: 'workItem', id })));
         await WorkItemRepository.projectIdsOf(db, c, w.namedItemIds);
     },
+    'private projects: what a change of who sees one ends': async (db, c) => {
+        const held = await ProjectHoldingsRepository.heldIn(db, c, w.bigProjectId);
+        if (held.length === 0) throw new Error('pm-perf: nobody is named in the big project');
+        await ProjectHoldingsRepository.around(db, c, w.bigProjectId, new Date());
+    },
+    'a guest: whom their project names': async (db, c) => {
+        if ((await PmMemberRepository.namedIn(db, c, [w.bigProjectId])).length === 0) throw new Error('pm-perf: nobody is named in the big project');
+    },
+    'job: the clean-up of a project people lost': async (db, c) => {
+        const named = await ProjectHoldingsRepository.namedOnItemsOf(db, c, w.bigProjectId);
+        const page = await ProjectHoldingsRepository.itemsHeldBy(db, c, w.bigProjectId, named, { after: null }, 1_000);
+        if (page.length < 25) throw new Error('pm-perf: the big project has no page of items that name somebody');
+        await ProjectHoldingsRepository.itemsHeldBy(db, c, w.bigProjectId, named, { among: page.slice(0, 25) }, 25);
+        await ProjectHoldingsRepository.heldOn(db, c, page.slice(0, 25));
+        await ProjectHoldingsRepository.heldBesideItems(db, c, w.bigProjectId);
+    },
     "job: the digest's unread notices": (db, c) => PmInboxRepository.unreadSince(db, c, { userIds: w.memberIds, types: ['PM_WORK_ITEM_COMMENTED'], since: daysAgo(1), until: new Date(), take: 500 }),
     'job: the notice purge page': (db, c) => PmInboxRepository.purgeExpired(db, c, { doneBefore: daysAgo(80), readBefore: daysAgo(85) }, 500),
     // ── What the knowledge index has (6.5b2) ─────────────────────────────
@@ -757,6 +779,7 @@ async function loadWorld(tenantId: string, heavyUserId: string): Promise<PerfWor
     });
     const milestone = await prisma.milestone.findFirstOrThrow({ where: { tenantId, projectId: small.id }, orderBy: { sortKey: 'asc' }, select: { id: true } });
     const [timed] = await prisma.timeEntry.groupBy({ by: ['workItemId'], where: { tenantId, workItemId: { not: null } }, _count: { _all: true }, orderBy: [{ _count: { workItemId: 'desc' } }, { workItemId: 'asc' }], take: 1 });
+    const [waitedOn] = await prisma.workItem.groupBy({ by: ['waitingOnFirmId'], where: { tenantId, waitingOnFirmId: { not: null } }, _count: { _all: true }, orderBy: [{ _count: { waitingOnFirmId: 'desc' } }, { waitingOnFirmId: 'asc' }], take: 1 });
     const cycle = await prisma.cycle.findFirstOrThrow({ where: { tenantId, teamId: big.teamId, completedAt: null }, orderBy: { number: 'asc' }, select: { id: true } });
     return {
         projectId: small.id,
@@ -764,6 +787,7 @@ async function loadWorld(tenantId: string, heavyUserId: string): Promise<PerfWor
         labelId: label.id,
         stateId: state.id,
         heavyUserId,
+        firmId: waitedOn!.waitingOnFirmId!,
         itemId: (await item(1)).id,
         leafId: (await item(6)).id,
         deletionId: deleted.deletionId!,
