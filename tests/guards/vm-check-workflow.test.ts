@@ -175,12 +175,13 @@ describe('the scripts it runs', () => {
         // access-review-dates, automation-rules, migrate-role and
         // posture-provider-names.
         // +audit-job-writes (#2851): the AuditLog JOB-rows-per-week read.
+        // +audit-web-writes (#6923): the two kinds of a person's rows, by size.
         // +knowledge-index: the evidence PDFs in the knowledge index.
         // +backup-sizes and +continuous-backup: sizes, and the slot's state.
         // +evidence-gap-prevalence: one row of counts over the evidence dates.
         // +workspace-purge: what deleted workspaces still hold.
         // +pm-without-subscription: one row of counts over the module's grants.
-        expect(psql).toHaveLength(11);
+        expect(psql).toHaveLength(12);
         expect(psql.filter((l) => !l.includes("PGOPTIONS='-c default_transaction_read_only=on'"))).toEqual([]);
         // bcrypt's probe, and posture-provider-names' digest step — the second
         // reads the query's rows on stdin and runs no query of its own.
@@ -273,11 +274,11 @@ describe('the scripts it runs', () => {
         // and posture-provider-names. #5741 and #5742 each added one and each
         // moved this literal from 2 to 3, so merging them had to move it again —
         // which is exactly the kind of count two green branches get wrong.
-        // +audit-job-writes (#2851). +knowledge-index (one heredoc, two statements).
+        // +audit-job-writes (#2851). +audit-web-writes (#6923). +knowledge-index (one heredoc, two statements).
         // +backup-sizes, +continuous-backup, +evidence-gap-prevalence.
         // +workspace-purge (one heredoc, two statements).
         // +pm-without-subscription.
-        expect(queries).toHaveLength(11);
+        expect(queries).toHaveLength(12);
         expect(queries.filter((q) => !/^\s*SELECT\b/.test(q))).toEqual([]);
         expect(queries.filter((q) => /\b(INSERT|UPDATE|DELETE|ALTER|DROP|CREATE|TRUNCATE|GRANT|COPY|SET)\b/i.test(q))).toEqual([]);
     });
@@ -351,6 +352,19 @@ describe('the scripts it runs', () => {
         // The row under those counts holds two yes-or-no answers, and nothing groups it.
         expect(statements[0].match(/\bAS (subscribed|in_use)\b/g)).toHaveLength(2);
         expect(statements[0]).not.toMatch(/GROUP BY|"(name|slug|seats)"/);
+    });
+
+    it('the audit-web-writes query returns a size for each period, never how much people did', () => {
+        const rows = queries.filter((q) => q.includes('automatic_rows_naming_a_person'));
+        expect(rows).toHaveLength(1);
+        const statements = rows[0].split(/;\s*$/m).map((q) => q.trim()).filter(Boolean);
+        expect(statements).toHaveLength(1);
+        const outer = statements[0].split(/^FROM\b/m)[0].replace(/^SELECT /, '').split(/,\n {2}/);
+        expect(outer.map((c) => c.trim().split(/\s+/).pop())).toEqual(['period', 'entries_of_people', 'automatic_rows_naming_a_person', 'automatic_rows_naming_nobody']);
+        const size = /^CASE WHEN (\w+) = 0 THEN 'none' WHEN \1 < 10 THEN 'under 10' WHEN \1 < 100 THEN 'under 100' ELSE '100 or more' END AS \w+$/;
+        expect(outer.slice(1).filter((c) => !size.test(c.trim()))).toEqual([]);
+        // What it reads of a row, beside the two JSON keys that tell the kinds apart.
+        expect([...new Set(statements[0].match(/"\w+"/g))].sort()).toEqual(['"AuditLog"', '"action"', '"actorType"', '"createdAt"', '"detailsJson"', '"metadataJson"', '"userId"']);
     });
 
     it('remote.sh writes no file on the VM', () => {
