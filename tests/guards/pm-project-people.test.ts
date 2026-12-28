@@ -48,6 +48,7 @@ const CHOOSES_NOBODY: Readonly<Record<string, string>> = {
 /** Who says there is no project, as `file#function: how many times`. */
 const ABOUT_NO_PROJECT: Readonly<Record<string, string>> = {
     'usecases/pm/agent-reads.ts#getAgentWorkSetup: 1': "the workspace's people, by name",
+    'usecases/pm/ai-use.ts#tellOfAiUse: 1': "the workspace's month of AI, to those who look after the module's settings (8.1c)",
     'usecases/pm/api-v1.ts#listApiMembers: 1': "the workspace's people, by name",
     'usecases/pm/work-item-views.ts#listPmMembers: 1': "the workspace's people where no project is asked for (8.4d's pickers ask for one)",
     'usecases/pm/bells.ts#ringTimesheetSubmitted: 2': "a person's week, over all their projects",
@@ -125,6 +126,7 @@ const READS_WHO_IS_IN: Readonly<Record<string, string>> = {
     'repositories/pm/WebhookRepository.ts#<top level>': SHOWN,
     'repositories/pm/WorkItemRepository.ts#tombstoneProject': "a purged project's row is written back as it was",
     'src/app/api/t/[tenantSlug]/pm/projects/[projectId]/access/route.ts#<top level>': 'the request of the act (8.4d)',
+    'usecases/pm/ai-use.ts#getAiUse': SHOWN,
     'usecases/pm/checklist.ts#<top level>': SHOWN,
     'usecases/pm/checklist.ts#listChecklistProjects': SHOWN,
     'usecases/pm/initiative.ts#getInitiative': SHOWN,

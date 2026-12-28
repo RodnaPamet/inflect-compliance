@@ -50,6 +50,7 @@ on:
                     - calendar-observations
                     - managed-agents-workspace-header
                     - audit-job-writes
+                    - audit-web-writes
                     - parser-window
                     - disk
                     - images
@@ -57,7 +58,9 @@ on:
                     - image-prune
                     - knowledge-index
                     - evidence-gap-prevalence
+                    - evidence-chain-prevalence
                     - workspace-purge
+                    - pm-without-subscription
                     - audit-domain
                     - firm-leavers
                     - backup-sizes

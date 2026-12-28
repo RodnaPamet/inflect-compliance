@@ -16,6 +16,8 @@ type Ctx = Pick<RequestContext, 'tenantId'>;
 
 /** A project's blocked senders shown in Settings, newest first. */
 export const BLOCKED_SENDER_TAKE = 500;
+/** Waiting deliveries one night asks for again, the oldest first; the next night asks for the rest. */
+export const INBOUND_WAITING_TAKE = 500;
 /** A request's follow-ups shown on the Intake page, in order. */
 export const FOLLOW_UP_TAKE = 200;
 
@@ -69,6 +71,16 @@ export class IntakeEmailRepository {
         });
     }
 
+    /** Deliveries nothing has settled since they came, before `before`: they waited while the module could only be read, or their job was lost. */
+    static async waitingInbound(db: PrismaTx, ctx: Ctx, before: Date): Promise<Array<{ id: string }>> {
+        return db.intakeInboundEmail.findMany({
+            where: { tenantId: ctx.tenantId, status: 'PENDING', createdAt: { lt: before } },
+            orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+            take: INBOUND_WAITING_TAKE,
+            select: { id: true },
+        });
+    }
+
     static async createInbound(
         db: PrismaTx,
         ctx: Ctx,
@@ -102,7 +114,9 @@ export class IntakeEmailRepository {
 
     /**
      * Remove deliveries older than `before` (the purge). A pending one that
-     * old goes too: its attempts ended long ago (Islestone keeps it).
+     * old goes too: its attempts ended long ago, or it waited so long while the
+     * module could only be read that the provider keeps its email no longer
+     * (Islestone keeps it).
      */
     static async purgeInbound(db: PrismaTx, ctx: Ctx, before: Date): Promise<number> {
         const r = await db.intakeInboundEmail.deleteMany({ where: { tenantId: ctx.tenantId, createdAt: { lt: before } } });
