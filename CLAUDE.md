@@ -1337,8 +1337,8 @@ new tenant-membership creation path).
   cursor, never by a delegate or as JavaScript arrays, and no CHECK judges a value,
   because the error would print the row. The batch size is part of the hash
   version. A source gives exactly its kind's cells, and text as `canonicalText`
-  (trimmed, NFC), or the same data would have two hashes; both passes ask it of
-  every line. A line's value is `kinds.ts`'s: the amount, or quantity × price rounded
+  (without marks nobody sees, one kind of space, trimmed, NFC), or the same data
+  would have two hashes and one item two codes; both passes ask it of every line. A line's value is `kinds.ts`'s: the amount, or quantity × price rounded
   per line to 6 decimals; a figure is whole only when its filled-line count equals
   its line count. No log line, error or audit row names a cell, a header or an
   error's own message. Saved mappings are in `EXCLUDED_MODELS`, because the trail

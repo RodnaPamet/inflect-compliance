@@ -66,9 +66,11 @@ async function kill(worker: WorkerProcess, id: string) {
     await until('its connections are gone', async () => (await inUse()) === 0);
     await lapse(id);
 }
+/** How it ended, or nothing when it only goes on failing. */
+const endOf = (worker: WorkerProcess) => Promise.race([worker.ended, pause(60_000)]);
+const WELL = { code: 0, signal: null };
 async function finish(tenantId: string, id: string) {
-    const worker = workers.start(tenantId, id);
-    expect(await worker.ended).toEqual({ code: 0, signal: null });
+    expect(await endOf(workers.start(tenantId, id))).toEqual(WELL);
     expect(await whole(id)).toEqual(undisturbed);
 }
 
@@ -164,7 +166,7 @@ it('goes on when the database lets go of a worker that lives', async () => {
         // The run could not give its turn back either.
         await lapse(id);
     }
-    expect((await worker.ended).code).toBe(0);
+    expect(await endOf(worker)).toEqual(WELL);
     expect(worker.said.join('\n')).toContain('BROKE');
     expect(await whole(id)).toEqual(undisturbed);
 });
@@ -179,7 +181,7 @@ it('takes nothing from a worker that stood still while another finished its impo
     await lapse(id);
     await finish(tenantId, id);
     still.signal('SIGCONT');
-    expect((await still.ended).code).toBe(0);
+    expect(await endOf(still)).toEqual(WELL);
     expect(await whole(id)).toEqual(undisturbed);
 });
 
@@ -195,6 +197,6 @@ it('is one import with two workers at it, of which one or the other dies', async
         await lapse(id);
         pair.push(workers.start(tenantId, id));
     }
-    expect(await Promise.all(pair.map((worker) => worker.ended))).toEqual([{ code: 0, signal: null }, { code: 0, signal: null }]);
+    expect(await Promise.all(pair.map(endOf))).toEqual([WELL, WELL]);
     expect(await whole(id)).toEqual(undisturbed);
 });
