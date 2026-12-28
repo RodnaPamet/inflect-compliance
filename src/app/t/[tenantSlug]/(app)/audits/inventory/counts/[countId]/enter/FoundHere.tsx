@@ -55,7 +55,7 @@ export function FoundHere({ countId, byPlace, places, place: startPlace, code: s
     }
     return (
         <form
-            className="space-y-default rounded-lg border border-border-default p-default"
+            className="space-y-default rounded-lg border border-border-subtle p-default"
             id="count-found"
             noValidate
             onSubmit={(e) => {

@@ -81,6 +81,7 @@ export function CountEnterClient({ tenantSlug, countId, fromPaper }: { tenantSlu
     const [place, setPlace] = useState<string | null>(null);
     const [search, setSearch] = useState('');
     const [shown, setShown] = useState(SHOWN_AT_ONCE);
+    const showMore = () => setShown((now) => now + SHOWN_AT_ONCE);
     const [drafts, setDrafts] = useState<Readonly<Record<string, EntryDraft>>>({});
     const [problems, setProblems] = useState<Readonly<Record<string, DraftProblem>>>({});
     /** Counted in this visit: they stay where they were until another view is chosen, so nothing jumps away under the thumb. */
@@ -390,7 +391,7 @@ export function CountEnterClient({ tenantSlug, countId, fromPaper }: { tenantSlu
                         </ul>
                     )}
                     {visible.length > shown && (
-                        <Button variant="secondary" onClick={() => setShown((now) => now + SHOWN_AT_ONCE)} id="count-show-more">
+                        <Button variant="secondary" onClick={showMore} id="count-show-more">
                             {t('enter.showMore', { count: number(visible.length - shown) })}
                         </Button>
                     )}

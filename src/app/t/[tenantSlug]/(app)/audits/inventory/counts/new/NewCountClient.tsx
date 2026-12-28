@@ -48,7 +48,9 @@ const linesOf = (text: string) => [...new Set(text.split('\n').map((line) => lin
 
 type Problem = 'label' | 'places' | 'placesTooMany' | 'tolerable' | 'asked' | 'sizeReason' | 'redrawReason' | 'list';
 const FIELD: Record<Problem, string> = {
-    list: 'count-list', label: 'count-label', places: 'count-places-typed', placesTooMany: 'count-places', tolerable: 'count-tolerable', asked: 'count-asked', sizeReason: 'count-size-reason', redrawReason: 'count-redraw-reason',
+    list: 'count-list',
+    label: 'count-label', // i18n-allow: an element id
+    places: 'count-places-typed', placesTooMany: 'count-places', tolerable: 'count-tolerable', asked: 'count-asked', sizeReason: 'count-size-reason', redrawReason: 'count-redraw-reason',
 };
 
 /** One of a few ways, each with what it means. */

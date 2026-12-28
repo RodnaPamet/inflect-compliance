@@ -16,11 +16,11 @@ export const countPath = (countId: string) => `${COUNTS_PATH}/${encodeURICompone
 export const sheetPath = (countId: string) => `${countPath(countId)}/sheet`;
 export const placesPath = (datasetId: string) => `/audits/inventory/places?datasetId=${encodeURIComponent(datasetId)}`;
 
-export const countsHref = (tenantSlug: string, auditId?: string) => `/t/${tenantSlug}${COUNTS_PATH}${auditId ? `?audit=${encodeURIComponent(auditId)}` : ''}`;
-export const countHref = (tenantSlug: string, countId: string, tab?: string) => `/t/${tenantSlug}${countPath(countId)}${tab ? `?tab=${tab}` : ''}`;
-export const enterHref = (tenantSlug: string, countId: string, paper = false) => `/t/${tenantSlug}${countPath(countId)}/enter${paper ? '?from=paper' : ''}`;
+export const countsHref = (tenantSlug: string, auditId?: string) => `/t/${tenantSlug}/audits/inventory/counts${auditId ? `?audit=${encodeURIComponent(auditId)}` : ''}`;
+export const countHref = (tenantSlug: string, countId: string, tab?: string) => `/t/${tenantSlug}/audits/inventory/counts/${encodeURIComponent(countId)}${tab ? `?tab=${tab}` : ''}`;
+export const enterHref = (tenantSlug: string, countId: string, paper = false) => `/t/${tenantSlug}/audits/inventory/counts/${encodeURIComponent(countId)}/enter${paper ? '?from=paper' : ''}`;
 export const newCountHref = (tenantSlug: string, auditId?: string, listId?: string) =>
-    `/t/${tenantSlug}${COUNTS_PATH}/new?${new URLSearchParams({ ...(auditId ? { audit: auditId } : {}), ...(listId ? { list: listId } : {}) }).toString()}`;
+    `/t/${tenantSlug}/audits/inventory/counts/new?${new URLSearchParams({ ...(auditId ? { audit: auditId } : {}), ...(listId ? { list: listId } : {}) }).toString()}`;
 
 /** Today where the person is. */
 export function todayHere(): string {

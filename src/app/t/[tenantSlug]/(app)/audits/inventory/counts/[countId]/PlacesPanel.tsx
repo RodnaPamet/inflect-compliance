@@ -120,7 +120,7 @@ function PlaceForm({ count, place, record, onSaved, onClose }: { count: CountVie
                 ))}
             </div>
             <div className="space-y-default">
-                <label htmlFor={id('other-day')} className="flex min-h-11 cursor-pointer items-center gap-compact text-sm text-content-default">
+                <label className="flex min-h-11 cursor-pointer items-center gap-compact text-sm text-content-default">
                     <Checkbox id={id('other-day')} checked={otherDay} onCheckedChange={(on) => (setTouched(true), setOtherDay(on === true))} />
                     {t('place.otherDay')}
                 </label>

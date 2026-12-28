@@ -60,7 +60,7 @@ function PickFromList({ count, onAdded, onClose }: { count: CountView; onAdded: 
     }
     return (
         <form
-            className="space-y-default rounded-lg border border-border-default p-default"
+            className="space-y-default rounded-lg border border-border-subtle p-default"
             id="count-pick"
             noValidate
             onSubmit={(e) => {
@@ -104,6 +104,7 @@ export function LinesPanel({ count, onChanged }: { count: CountView; onChanged: 
     const { t, tInventory, decimal, money, number } = words;
     const [show, setShow] = useState<'ALL' | 'TO_COUNT'>('ALL');
     const [shown, setShown] = useState(SHOWN_AT_ONCE);
+    const showMore = () => setShown((now) => now + SHOWN_AT_ONCE);
     const [picking, setPicking] = useState(false);
     const currency = count.list?.currency ?? null;
     const hasBook = count.list !== null;
@@ -196,7 +197,7 @@ export function LinesPanel({ count, onChanged }: { count: CountView; onChanged: 
                 emptyState={<p className="p-default text-center text-sm text-content-muted">{t(count.progress.all === 0 ? 'lines.none' : 'enter.allDone')}</p>}
             />
             {lines.length > shown && (
-                <Button variant="secondary" size="sm" onClick={() => setShown((now) => now + SHOWN_AT_ONCE)}>
+                <Button variant="secondary" size="sm" onClick={showMore}>
                     {t('enter.showMore', { count: number(lines.length - shown) })}
                 </Button>
             )}

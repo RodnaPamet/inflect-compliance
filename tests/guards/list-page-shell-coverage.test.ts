@@ -291,6 +291,11 @@ const EXEMPTIONS: Record<string, string> = {
         'detail-page section',
     'audits/datasets/[datasetId]/CompletePanel.tsx':
         'detail-page section',
+    // Infleqt Audit 7b — one test count: two tabs of its page.
+    'audits/inventory/counts/[countId]/LinesPanel.tsx':
+        'detail-page section',
+    'audits/inventory/counts/[countId]/DrawPanel.tsx':
+        'detail-page section',
 
     // Epic 66 — frameworks client island that owns the table/cards
     // view toggle. Cards mode is a responsive grid (no clamping

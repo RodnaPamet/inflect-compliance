@@ -44,6 +44,7 @@ export function DrawPanel({ tenantSlug, count }: { tenantSlug: string; count: Co
     const words = useCountWords();
     const { t, tInventory, tData, number, money, decimal, moment } = words;
     const [shown, setShown] = useState(SHOWN_AT_ONCE);
+    const showMore = () => setShown((now) => now + SHOWN_AT_ONCE);
     const { draw, list } = count;
     const currency = list?.currency ?? null;
     const sure = draw?.certainty ?? 95;
@@ -157,7 +158,7 @@ export function DrawPanel({ tenantSlug, count }: { tenantSlug: string; count: Co
                 <Section id="count-hits" title={t('draw.drawnLines')}>
                     <DataTable data-testid="count-hits-table" data={drawnLines.slice(0, shown)} columns={columns} getRowId={(line) => line.id} selectionEnabled={false} resourceName={(plural) => tInventory(plural ? 'resourcePlural' : 'resourceSingular')} />
                     {drawnLines.length > shown && (
-                        <Button variant="secondary" size="sm" onClick={() => setShown((now) => now + SHOWN_AT_ONCE)}>
+                        <Button variant="secondary" size="sm" onClick={showMore}>
                             {t('enter.showMore', { count: number(drawnLines.length - shown) })}
                         </Button>
                     )}
