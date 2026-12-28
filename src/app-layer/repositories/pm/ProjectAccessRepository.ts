@@ -24,6 +24,7 @@ import { Prisma } from '@prisma/client';
 
 import type { PrismaTx } from '@/lib/db-context';
 import type { RequestContext } from '@/app-layer/types';
+import type { PmGuestLevel } from '@/lib/modules/pm/contract/guest-routes';
 import { recordNotice } from '@/lib/pm/live/collector';
 
 import { projectNotices } from './work-item-notices';
@@ -71,7 +72,27 @@ export class ProjectAccessRepository {
         return { privateIds, peopleIn, allIds };
     }
 
-    /** Take a leaving member out of every project, private or not. How many. */
+    /**
+     * Which projects name these people as guests, at one of these levels (8.4f);
+     * private or not. With `among`, of those projects alone. Asked only when one of
+     * them is a guest.
+     */
+    static async guestsIn(db: PrismaTx, tenantId: string, userIds: readonly string[], levels: readonly PmGuestLevel[], among?: readonly string[]): Promise<ReadonlyMap<string, ReadonlySet<string>>> {
+        const rows = await db.projectMember.findMany({
+            where: { tenantId, userId: { in: [...new Set(userIds)] }, guestLevel: { in: [...levels] }, ...(among ? { projectId: { in: [...among] } } : {}) },
+            select: { projectId: true, userId: true },
+        });
+        const projectsOf = new Map<string, Set<string>>();
+        for (const { projectId, userId } of rows) projectsOf.set(userId, (projectsOf.get(userId) ?? new Set()).add(projectId));
+        return projectsOf;
+    }
+
+    /** The ids of the workspace's projects but these, archived and deleted ones too: what is hidden from a guest. */
+    static async idsBut(db: PrismaTx, tenantId: string, projectIds: readonly string[]): Promise<string[]> {
+        return (await db.$queryRaw<Array<{ id: string }>>`SELECT p."id" FROM "pm"."Project" p WHERE p."tenantId" = ${tenantId} AND NOT p."id" = ANY(${[...projectIds]}::text[]) ORDER BY p."id"`).map((p) => p.id);
+    }
+
+    /** Take a leaving member out of every project, private or not, a guest too. How many. */
     static async takeOutOfAll(db: PrismaTx, tenantId: string, userId: string): Promise<number> {
         return (await db.projectMember.deleteMany({ where: { tenantId, userId } })).count;
     }
@@ -118,10 +139,10 @@ export class ProjectAccessRepository {
         recordNotice(db, ctx.tenantId, ...projectNotices([projectId]));
     }
 
-    /** Who is in a project, whoever asks; the caller has asked whether they may know. */
+    /** Who is in a private project, whoever asks; the caller has asked whether they may know. Never its guests, who are in it whether it is private or not. */
     static async peopleOf(db: PrismaTx, ctx: Tenant, projectId: string): Promise<Array<{ userId: string; addedById: string; createdAt: Date }>> {
         return db.projectMember.findMany({
-            where: { tenantId: ctx.tenantId, projectId },
+            where: { tenantId: ctx.tenantId, projectId, guestLevel: null },
             orderBy: [{ createdAt: 'asc' }, { userId: 'asc' }],
             take: PEOPLE_TAKE,
             select: { userId: true, addedById: true, createdAt: true },
@@ -135,9 +156,9 @@ export class ProjectAccessRepository {
         recordNotice(db, ctx.tenantId, ...projectNotices([projectId]));
     }
 
-    /** Take people out of a held project, or everybody. How many. */
+    /** Take people out of a held project, or everybody; its guests stay, for whoever opens or closes a project says nothing of them. How many. */
     static async takeOut(db: PrismaTx, ctx: Tenant, projectId: string, userIds?: readonly string[]): Promise<number> {
-        const { count } = await db.projectMember.deleteMany({ where: { tenantId: ctx.tenantId, projectId, ...(userIds ? { userId: { in: [...userIds] } } : {}) } });
+        const { count } = await db.projectMember.deleteMany({ where: { tenantId: ctx.tenantId, projectId, guestLevel: null, ...(userIds ? { userId: { in: [...userIds] } } : {}) } });
         if (count > 0) recordNotice(db, ctx.tenantId, ...projectNotices([projectId]));
         return count;
     }

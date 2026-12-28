@@ -384,7 +384,8 @@
     "AUDITOR": {"owner": "GRC", "shared": ["AUDIT"]},
     "AI_ADMIN": {"owner": "GRC"},
     "EXTERNAL_AUDITOR": {"owner": "GRC", "shared": ["AUDIT"], "note": "Reaches only /external-audit through its grant; exists in both editions."},
-    "CLIENT": {"owner": "AUDIT", "note": "Reaches only /client; audit edition only."}
+    "CLIENT": {"owner": "AUDIT", "note": "Reaches only /client; audit edition only."},
+    "PROJECT_GUEST": {"owner": "PM", "note": "Reaches only the pages of the projects they are in (contract/guest-routes.ts); no key of its own."}
   },
   "jobs": {
     "a2a-push-delivery": {"owner": "GRC"},
