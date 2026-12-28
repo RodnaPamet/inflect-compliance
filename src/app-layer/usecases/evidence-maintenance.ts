@@ -8,6 +8,7 @@
  * rather than a full RequestContext. They use withTenantDb to ensure
  * RLS enforcement via the app_user role + app.tenant_id session variable.
  */
+import { appendAuditEntry } from '@/lib/audit/audit-writer';
 import { withTenantDb } from '@/lib/db-context';
 import { deleteStoredObject } from '@/lib/storage';
 import { heldFileIds, lockFiles } from '../services/stored-file-release';
@@ -37,7 +38,6 @@ export async function reconcileUnlinkedEvidence(
         });
 
         if (unlinked.length > 0) {
-            const { appendAuditEntry } = require('@/lib/audit/audit-writer');
             for (const ev of unlinked) {
                 await appendAuditEntry({
                     tenantId,
@@ -131,7 +131,6 @@ export async function detectBrokenEvidence(tenantId: string) {
         }
 
         if (broken.length > 0) {
-            const { appendAuditEntry } = require('@/lib/audit/audit-writer');
             for (const b of broken) {
                 await appendAuditEntry({
                     tenantId,
