@@ -320,6 +320,23 @@ describe('DAST workflow scope', () => {
         expect(weekly).toMatch(/category:\s*zap-full/);
         expect(weekly).toMatch(/rules_file_name:\s*'\.zap\/rules\.tsv'/);
     });
+
+    it('the full scan leaves the scripts of the build out of its attack, and nothing else', () => {
+        // ZAP only warns when the hook is not there, and then attacks them all.
+        const hook = '.zap/active-scan-scope.py';
+        const scan = Object.values(loadWorkflow(DAST_WORKFLOWS[1]).jobs ?? {})[0]?.steps?.find((s) => (s.uses ?? '').startsWith('zaproxy/action-'));
+        expect(scan?.with?.cmd_options).toContain(`--hook=/zap/wrk/${hook} `);
+        const leftOut = new RegExp(/^BUILT_SCRIPTS = r"([^"]+)"$/m.exec(read(hook))?.[1] ?? '');
+        const app = 'http://localhost:3006';
+        const attacked = [
+            `${app}/`,
+            `${app}/t/acme-corp/risks?q=/_next/static/chunks/a.js`,
+            `${app}/api/t/acme-corp/risks`,
+            `${app}/_next/static/chunks`,
+            `${app}/_next/static/css/app.css`,
+        ];
+        expect([...attacked, `${app}/_next/static/chunks/app/layout-1a2b.js`].filter((url) => !leftOut.test(url))).toEqual(attacked);
+    });
 });
 
 describe('.zap/rules.tsv allowlist', () => {
