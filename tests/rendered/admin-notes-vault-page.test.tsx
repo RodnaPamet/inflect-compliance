@@ -161,7 +161,9 @@ async function choose(entries: readonly ZipEntry[], name = 'Notes.zip') {
         fireEvent.change(input, { target: { files: [new NodeFile([makeZip(entries)], name)] } });
     });
 }
-const step = (at: string) => waitFor(() => expect(screen.getByTestId('notes-import')).toHaveAttribute('data-step', at));
+// Reading a large vault is real unzipping work, so on a busy machine a step can come later than waitFor's one second.
+const step = (at: string) =>
+    waitFor(() => expect(screen.getByTestId('notes-import')).toHaveAttribute('data-step', at), { timeout: 15_000 });
 const tree = () => within(screen.getByTestId('notes-folder-tree'));
 const box = (name: RegExp) => tree().getByRole('checkbox', { name });
 const press = (name: RegExp | string) => act(async () => void fireEvent.click(screen.getByRole('button', { name })));

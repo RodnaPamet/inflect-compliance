@@ -18,6 +18,8 @@ jest.mock('@/lib/server/module-grants.server', () => ({
 import { makeRequestContext } from '../../helpers/make-context';
 import { strictMock } from '../../helpers/strict-mock';
 import type { RequestContext } from '@/app-layer/types';
+import { getPermissionsForRole, withHeldModules } from '@/lib/permissions';
+import { scopesToPermissions } from '@/lib/auth/api-key-auth';
 import {
     assertErp,
     assertErpCommandId,
@@ -28,6 +30,8 @@ import {
     holdsErpKey,
     isErpPerson,
     isErpRecordId,
+    seesPurchasePrices,
+    seesSalesPrices,
     ERP_PAGE_DEFAULT,
     ERP_PAGE_MAX,
 } from '@/app-layer/usecases/erp/policy';
@@ -110,6 +114,57 @@ describe('a person', () => {
         expect(appendAuditEntry).toHaveBeenCalledWith(
             expect.objectContaining({ detailsJson: expect.objectContaining({ reason: 'ERP_PERSON_REQUIRED' }) }),
         );
+    });
+});
+
+describe('who reads a price', () => {
+    type Stock = 'view' | 'warehouse' | 'purchasing' | 'sales' | 'manage' | 'approve';
+    /** A role holding these stockroom keys, and nothing of the books unless said. */
+    const holding = (stock: Stock[], over: { books?: boolean; readOnly?: boolean } & Partial<RequestContext> = {}) => {
+        const { books, readOnly, ...rest } = over;
+        const base = ctxWith({ view: books ?? false }, rest);
+        const erp_inventory = Object.fromEntries((['view', 'warehouse', 'purchasing', 'sales', 'manage', 'approve'] as Stock[]).map((k) => [k, stock.includes(k)]));
+        const all = { ...base.appPermissions, erp_inventory } as RequestContext['appPermissions'];
+        return { ...base, appPermissions: withHeldModules(all, ['ERP'], readOnly ? ['ERP'] : []), readOnlyModules: readOnly ? ['ERP'] : [] } as RequestContext;
+    };
+    const sees = (ctx: RequestContext) => [seesPurchasePrices(ctx), seesSalesPrices(ctx)];
+
+    it.each<[string, Stock[], [boolean, boolean]]>([
+        ['only reads', ['view'], [true, true]],
+        ['handles goods', ['view', 'warehouse'], [false, false]],
+        ['handles goods and buys', ['view', 'warehouse', 'purchasing'], [true, false]],
+        ['buys', ['view', 'purchasing'], [true, false]],
+        ['sells', ['view', 'sales'], [false, true]],
+        ['handles goods and sells', ['view', 'warehouse', 'sales'], [false, true]],
+        ['approves', ['view', 'warehouse', 'approve'], [true, true]],
+        ['keeps the set-up', ['view', 'warehouse', 'manage'], [true, true]],
+    ])('somebody who %s', (_who, keys, expected) => {
+        expect(sees(holding(keys))).toEqual(expected);
+        // Whoever reads the books reads what was paid and charged there anyway.
+        expect(sees(holding(keys, { books: true }))).toEqual([true, true]);
+    });
+
+    it.each(['OWNER', 'ADMIN', 'EDITOR', 'READER', 'AI_ADMIN', 'AUDITOR'] as const)('the built-in %s reads both, also while ERP is only readable', (role) => {
+        const base = makeRequestContext(role, { membershipRole: role });
+        for (const readOnly of [[], ['ERP' as const]]) {
+            const ctx = { ...base, readOnlyModules: readOnly, appPermissions: withHeldModules(getPermissionsForRole(role), ['ERP'], readOnly) } as RequestContext;
+            expect(sees(ctx)).toEqual([true, true]);
+        }
+    });
+
+    it('while ERP is only readable, a stockroom role still reads none: its keys are off, which is not the same as holding none', () => {
+        expect(sees(holding(['view', 'warehouse'], { readOnly: true }))).toEqual([false, false]);
+        expect(sees(holding(['view', 'purchasing', 'manage'], { readOnly: true }))).toEqual([false, false]);
+        expect(sees(holding(['view', 'warehouse'], { readOnly: true, books: true }))).toEqual([true, true]);
+    });
+
+    it('a key reads as its scopes say', () => {
+        const key = (...scopes: string[]) => sees({ ...makeRequestContext('EDITOR', { apiKeyId: 'k-1' }), appPermissions: scopesToPermissions(scopes) } as RequestContext);
+        expect(key('erp_inventory:read')).toEqual([true, true]);
+        expect(key('erp_inventory:write')).toEqual([true, false]);
+        expect(key('erp_inventory:write', 'erp_accounting:read')).toEqual([true, true]);
+        expect(key('erp_inventory:admin')).toEqual([true, true]);
+        expect(key('*')).toEqual([true, true]);
     });
 });
 

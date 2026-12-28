@@ -113,6 +113,7 @@ import type {
     StockConnectionWire,
     StockItemPageWire,
     StockLinkWire,
+    StockProviderValue,
 } from '@/app/t/[tenantSlug]/(app)/admin/crm/stock/stock-settings-ui';
 import { STOCK_CONNECTIONS_PATH, orderAvailabilityPath, stockConnectionPath, stockItemsPath, stockProductLinkPath } from '@/lib/crm/stock/screens';
 
@@ -352,19 +353,22 @@ const LINKS_URL = `/api/t/acme${stockConnectionPath('c-1', 'links')}`;
 const CONNECTION_URL = `/api/t/acme${stockConnectionPath('c-1')}`;
 const ITEMS_PATH = stockItemsPath('c-1', { search: '', cursor: null });
 
+/** What the server offers a workspace that holds CRM and not ERP. */
+const CRM_ONLY: StockProviderValue[] = ['SYNTHETIC'];
+
 function openSheet(detailOver: Partial<StockConnectionDetailWire> = {}, can: Partial<StockConnectionDetailWire['can']> = {}) {
     const onAll = [IN_USE, STOPPED];
     const opened = { ...IN_USE, ...detailOver };
-    mockSwrStore.set(stockConnectionPath(opened.id), { ...opened, can: { edit: true, resume: false, link: true, ...can } });
+    mockSwrStore.set(stockConnectionPath(opened.id), { providerOffered: true, ...opened, can: { edit: true, resume: false, link: true, ...can } });
     mockSwrStore.set(stockItemsPath(opened.id, { search: '', cursor: null }), ITEMS);
-    render(<StockConnectionsClient initial={onAll} />);
+    render(<StockConnectionsClient initial={onAll} offered={CRM_ONLY} />);
     fireEvent.click(document.getElementById(`crm-stock-open-${opened.id}`)!);
     return screen.getByRole('dialog');
 }
 
 describe('the stock system’s connections', () => {
     it('lists every connection, in use or stopped, with when its deliveries were last read', () => {
-        render(<StockConnectionsClient initial={[IN_USE, STOPPED]} />);
+        render(<StockConnectionsClient initial={[IN_USE, STOPPED]} offered={CRM_ONLY} />);
         const rows = within(document.getElementById('crm-stock-connections')!).getAllByRole('listitem');
         expect(rows).toHaveLength(2);
         expect(rows[0].textContent).toContain('Main stock');
@@ -376,7 +380,7 @@ describe('the stock system’s connections', () => {
     });
 
     it('says there is none yet, and offers adding one', () => {
-        render(<StockConnectionsClient initial={[]} />);
+        render(<StockConnectionsClient initial={[]} offered={CRM_ONLY} />);
         expect(screen.getByText('No stock system yet')).toBeTruthy();
         expect(document.getElementById('crm-stock-add')).toBeTruthy();
     });
@@ -494,7 +498,7 @@ describe('the stock system’s connections', () => {
         expect(mockRereads).toContain(stockConnectionPath('c-1'));
         expect(mockRereads).not.toContain(STOCK_CONNECTIONS_PATH);
 
-        const stopped = { ...IN_USE, disabledAt: AT, disabledByUserId: 'u-ana', version: 4, can: { edit: true, resume: true, link: false } };
+        const stopped = { ...IN_USE, disabledAt: AT, disabledByUserId: 'u-ana', version: 4, providerOffered: true, can: { edit: true, resume: true, link: false } };
         answer('PATCH', CONNECTION_URL, async () => jsonResponse(200, stopped));
         fireEvent.click(within(sheet).getByRole('button', { name: 'Stop using' }));
         await flush();
@@ -518,5 +522,25 @@ describe('the stock system’s connections', () => {
         expect(within(sheet).queryByRole('button', { name: 'Rename' })).toBeNull();
         expect(document.getElementById('crm-stock-items')).toBeNull();
         expect(mockSwrPaths).not.toContain(stockItemsPath('c-2', { search: '', cursor: null }));
+    });
+
+    it('offers ERP’s inventory only where the server does', () => {
+        const { unmount } = render(<StockConnectionsClient initial={[]} offered={CRM_ONLY} />);
+        fireEvent.click(document.getElementById('crm-stock-add')!);
+        expect(document.getElementById('crm-stock-provider-SYNTHETIC')).toBeTruthy();
+        expect(document.getElementById('crm-stock-provider-ERP_INVENTORY')).toBeNull();
+        unmount();
+
+        render(<StockConnectionsClient initial={[]} offered={['SYNTHETIC', 'ERP_INVENTORY']} />);
+        fireEvent.click(document.getElementById('crm-stock-add')!);
+        expect(document.getElementById('crm-stock-provider-ERP_INVENTORY')).toBeTruthy();
+        expect(topDialog().textContent).toContain('ERP inventory');
+    });
+
+    it('says when the workspace cannot read a connection’s stock system now, and not that another is in use', () => {
+        const sheet = openSheet({ ...STOPPED, provider: 'ERP_INVENTORY', providerOffered: false }, { resume: false, link: false });
+        expect(document.getElementById('crm-stock-sheet-not-offered')!.textContent).toContain('cannot read this stock system now');
+        expect(document.getElementById('crm-stock-sheet-resume-held')).toBeNull();
+        expect(within(sheet).queryByRole('button', { name: 'Use again' })).toBeNull();
     });
 });
