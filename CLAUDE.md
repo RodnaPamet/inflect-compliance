@@ -1365,7 +1365,8 @@ new tenant-membership creation path).
   file and compares the hash chain; it never trusts a position. The row limits are
   `limits.ts`'s alone and stand on a memory measurement of the built worker: measure
   again before raising one. Room in the workspace and on the disk is asked before the
-  first line and on every resume (`noRoomFor`). Whoever does fieldwork cancels; the
+  first line and on every resume (`noRoomFor`). A store silent for a minute ends the
+  run, which is tried again. Whoever does fieldwork cancels; the
   lease stays with the stopping run, so nothing starts beside it.
   Its pages (`/audits/datasets`) refuse through one loader, `datasets/load.ts`, and
   offer what the server's `can` says. The form's rules are the pure

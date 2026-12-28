@@ -18,7 +18,8 @@ sends its metrics nowhere yet, so look for them in the logs:
   `STOPPED_REPEATEDLY`. It prints nothing else of a line, and its count begins
   again when a release replaces the worker.
 - Cloud Logging keeps the whole lines, also from before a release. Search for the
-  component. The line has the dataset's id, and for the disk the bytes.
+  component. For the disk the line has the workspace's id and the bytes, for the
+  other the dataset's id.
 
 ## `NO_DISK_ROOM`
 

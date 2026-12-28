@@ -622,7 +622,10 @@ describe('whose turn it is', () => {
         expect(await row(id)).toMatchObject({ restarts: 9, leaseHolder: null });
         openStore();
         await died(id);
+        const logged = jest.spyOn(logger, 'error').mockImplementation(() => undefined);
         expect(await job(A, id)).toEqual({ status: 'FAILED', code: 'STOPPED_REPEATEDLY' });
+        // The component is all that `VM check` prints of it.
+        expect(logged).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ component: 'audit-datasets.stopped', datasetId: id }));
 
         const other = await start(A, await sent(A, file(6)));
         await died(other);
