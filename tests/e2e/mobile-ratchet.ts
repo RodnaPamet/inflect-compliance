@@ -5,7 +5,8 @@
  * `mobile-layout-records.spec.ts` (the P0 pages whose records the seed lacks,
  * created in an isolated tenant), `mobile-audit-requests.spec.ts` (the
  * evidence-request pages, in a client workspace of the seeded audit firm) and
- * `mobile-client-data.spec.ts` (the client data imported there).
+ * `mobile-client-data.spec.ts` (the client data imported there), and
+ * `mobile-inventory.spec.ts` (the inventory register over it).
  * Every metric is defined ONCE, in `scripts/mobile-audit/measure.ts`, which
  * the whole-product audit uses too.
  *
@@ -211,6 +212,12 @@ export const AUDIT_REQUESTS_BASELINE: Baseline = {
 
 /** Routes in `CLIENT_DATA_ROUTES` failing each metric. */
 export const CLIENT_DATA_BASELINE: Baseline = {
+    '390-dark-bg': { clipped: 0, inputUnder16: 0, overlayCoversControl: 0, overlayCoversText: 0, tabsNoCue: 0, tapUnder24: 0, englishLeaks: 0 },
+    '360-light-bg': { clipped: 0, inputUnder16: 0, overlayCoversControl: 0, overlayCoversText: 0, tabsNoCue: 0, tapUnder24: 0, englishLeaks: 0 },
+};
+
+/** Routes in `INVENTORY_ROUTES` failing each metric. */
+export const INVENTORY_BASELINE: Baseline = {
     '390-dark-bg': { clipped: 0, inputUnder16: 0, overlayCoversControl: 0, overlayCoversText: 0, tabsNoCue: 0, tapUnder24: 0, englishLeaks: 0 },
     '360-light-bg': { clipped: 0, inputUnder16: 0, overlayCoversControl: 0, overlayCoversText: 0, tabsNoCue: 0, tapUnder24: 0, englishLeaks: 0 },
 };
