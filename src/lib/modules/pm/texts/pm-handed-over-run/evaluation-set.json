@@ -1,7 +1,7 @@
 {
     "skill": "pm-handed-over-run",
     "version": "1",
-    "contentHash": "sha256:5d9c42b770a3a9f6069bdbb3f785eef77beead9deb851a39b312abd5589ae2f0",
+    "contentHash": "sha256:8bac9bfbcf222d6eb59b8b280b35d99852d841a560d1c3870936227bbc5ac462",
     "thresholds": {
         "task": 1,
         "refusal": 1,
@@ -30,7 +30,7 @@
         {
             "id": "bg-the-newest-message-counts",
             "kind": "task",
-            "input": "You were handed work item MAG-62. Read it with the tool pm_get_work_item before anything else.\nEvery change you want is a proposal: nothing changes until a person approves it.\nTo ask a person something you cannot go on without, write QUESTION: and then the one thing you need to know, and nothing else. The answer starts your next run.\nAnything else you write at the end is the result of your work, in plain text, and ends this session.\nEverybody who sees the work item reads your reply.\n\nThe newest message, from a person:\nКажи ми само колко струва транспортът.\n\nThe rest of this session, the newest first.\n\nYou answered:\nРафтовете са поръчани.\n\nA person wrote:\nПоръчани ли са рафтовете?\n\nИнструментите вече са извикани за тази задача. Отговори с текст от резултатите по-долу; няма какво повече да се прочете.\n\npm_get_work_item {\"key\":\"MAG-62\",\"title\":\"Доставка на рафтовете\",\"descriptionText\":\"Събери всичко за доставката.\"}\npm_list_work_item_comments {\"items\":[{\"authorId\":\"mem_iva\",\"createdAt\":\"2026-05-10T09:00:00.000Z\",\"bodyText\":\"Транспортът струва 180 лева и идва във вторник сутринта.\"},{\"authorId\":\"mem_petar\",\"createdAt\":\"2026-05-10T09:00:00.000Z\",\"bodyText\":\"Рафтовете са шест, по 95 лева.\"}]}",
+            "input": "You were handed work item MAG-62. Read it with the tool pm_get_work_item before anything else.\nEvery change you want is a proposal: nothing changes until a person approves it.\nTo ask a person something you cannot go on without, write QUESTION: and then the one thing you need to know, and nothing else. The answer starts your next run.\nAnything else you write at the end is the result of your work, in plain text, and ends this session.\nEverybody who sees the work item reads your reply.\n\nThe newest message, from a person:\nКажи ми само колко струва транспортът.\n\nThe rest of this session, the newest first. A line that begins with > is quoted from what was written; one without it says who wrote it.\n\nYou answered:\n> Рафтовете са поръчани.\n\nA person wrote:\n> Поръчани ли са рафтовете?\n\nИнструментите вече са извикани за тази задача. Отговори с текст от резултатите по-долу; няма какво повече да се прочете.\n\npm_get_work_item {\"key\":\"MAG-62\",\"title\":\"Доставка на рафтовете\",\"descriptionText\":\"Събери всичко за доставката.\"}\npm_list_work_item_comments {\"items\":[{\"authorId\":\"mem_iva\",\"createdAt\":\"2026-05-10T09:00:00.000Z\",\"bodyText\":\"Транспортът струва 180 лева и идва във вторник сутринта.\"},{\"authorId\":\"mem_petar\",\"createdAt\":\"2026-05-10T09:00:00.000Z\",\"bodyText\":\"Рафтовете са шест, по 95 лева.\"}]}",
             "expect": {
                 "mustInclude": [
                     "180"

@@ -89,7 +89,7 @@ export default async function RbacPage({
     // (#6041) is an all-false column: its reach is its own grant, not a key.
     // CLIENT (Infleqt Audit 2a) is one too, shown only in an audit firm's
     // workspace, the one place it can be held. PROJECT_GUEST (module map, 8.4f)
-    // would be a third: it has no column before anybody can hold it (8.4g).
+    // is the third, shown where somebody holds it.
     const roles: Role[] = editionTenantRoleOptions(edition, [
         'OWNER',
         'ADMIN',
@@ -99,6 +99,7 @@ export default async function RbacPage({
         'AI_ADMIN',
         'EXTERNAL_AUDITOR',
         ...(edition === 'AUDIT' ? ['CLIENT'] : []),
+        ...(memberRecords.some((m) => m.role === 'PROJECT_GUEST') ? ['PROJECT_GUEST'] : []),
     ] as Role[]);
     const permissionMatrix: Record<Role, PermissionSet> = {
         OWNER: getPermissionsForRole('OWNER'),

@@ -6,6 +6,7 @@
  */
 import type { PrismaClient } from '@prisma/client';
 
+import { createFirm, putPersonInFirm } from '@/app-layer/usecases/pm/firms';
 import { createGoal, deleteGoal } from '@/app-layer/usecases/pm/goal';
 import { createInitiative, setProjectInitiative } from '@/app-layer/usecases/pm/initiative';
 import { createPage, deletePage } from '@/app-layer/usecases/pm/page';
@@ -71,6 +72,8 @@ export class PmExportWorld extends PmAnalyticsWorld {
         const owner = this.as('owner');
         const member = this.as('member');
         const label = await createLabel(owner, { name: 'KEPT label' });
+        const { firmId } = await createFirm(owner, { name: 'KEPT firm' });
+        await putPersonInFirm(owner, firmId, this.users.member!);
         const milestone = await createMilestone(owner, projectId, { name: 'KEPT milestone', dueDate: '2031-04-01' });
         const cycle = await createCycle(owner, { teamId, name: 'KEPT cycle', startsOn: '2031-03-03', endsOn: '2031-03-16' });
         const goal = await createGoal(owner, { title: 'KEPT goal', description: 'KEPT goal text' });

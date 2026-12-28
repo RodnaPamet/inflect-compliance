@@ -1022,6 +1022,9 @@ export const ENCRYPTED_FIELDS: Readonly<Record<string, readonly string[]>> = {
     // PM 7.4b — a status report whole: what people wrote in it, and its figures, which
     // name the project's items by title.
     StatusReport: ['contentJson', 'factsJson'],
+    // PM 8.4h — the name of a firm the workspace works with: whose customer or supplier
+    // somebody is. Two firms of one name are told apart by `Firm.nameHash`.
+    Firm: ['firmName'],
 } as const;
 
 /** Set of model names with at least one encrypted field. Fast-path check. */

@@ -55,6 +55,7 @@ import { isAiFeatureEnabled, isAIRiskEnabled } from '@/app-layer/ai/risk-assessm
 import { LIMITS } from '@/app-layer/ai/risk-assessment/rate-limiter';
 import type { AssistantReach } from '@/lib/modules/assistant-access';
 import { assistantReachOf } from '@/lib/server/assistant-access.server';
+import { moduleAnswersADay } from './module-answers';
 import {
     AI_TOGGLE_COLUMN,
     AI_TOGGLE_KEYS,
@@ -136,11 +137,13 @@ export async function readAiFeatureToggles(ctx: RequestContext): Promise<AiToggl
 export interface AssistantSettings extends AssistantReach {
     /** How many AI requests the workspace has a day, for every AI feature and everybody together. */
     readonly dailyLimit: number;
+    /** The number of its own for the texts people ask for inside a module (7.4d), which the same switch covers; null where there are none. */
+    readonly draftsADay: number | null;
 }
 
 /** Who has the assistant here, and what they all share. */
 export async function readAssistantSettings(ctx: RequestContext): Promise<AssistantSettings> {
-    return { ...(await assistantReachOf(ctx)), dailyLimit: LIMITS.TENANT_DAILY_QUOTA };
+    return { ...(await assistantReachOf(ctx)), dailyLimit: LIMITS.TENANT_DAILY_QUOTA, draftsADay: moduleAnswersADay(ctx) };
 }
 
 /**
