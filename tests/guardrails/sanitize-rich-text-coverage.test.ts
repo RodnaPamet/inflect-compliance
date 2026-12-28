@@ -315,6 +315,8 @@ const RICH_TEXT_COVERAGE: Readonly<
     CrmPrivateNote: { usecases: ['src/app-layer/usecases/crm/records.ts'], sanitizer: 'sanitizePlainText' },
     // What a person tells the assistant about themselves (`setMyInstructions`).
     AssistantProfile: { usecases: ['src/app-layer/usecases/assistant-profile.ts'], sanitizer: 'sanitizePlainText' },
+    // Every fact goes through `screenMemoryFacts`, which keeps only its cleaned text.
+    AssistantMemory: { usecases: ['src/app-layer/services/agent-memory-fact-checks.ts'], sanitizer: 'sanitizePlainText' },
     // P09.2a — a campaign revision's subjects and bodies are plain text, each
     // through sanitizePlainText in reviseCrmCampaign before the template check.
     CrmCampaignRevision: { usecases: ['src/app-layer/usecases/crm/campaign-revisions.ts'], sanitizer: 'sanitizePlainText' },

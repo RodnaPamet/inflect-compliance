@@ -871,7 +871,10 @@ const MIN_SECONDARY_TO_PRIMARY_RATIO = 1.55;
 // count; "Save" on the one card a number is being typed into (secondary while
 // nothing is); and "Set aside" in the window that commits it. "Count", the act of
 // the count's own page, is a link; everything else is secondary or ghost.
-const MAX_PRIMARY_COUNT = 346;
+// 2026-12-28 — My assistant, Memory: 346 -> 348. Two earned, each the one commit
+// of its dialog: "Save memory", and "Check" then "Save" of a list. The page's own
+// buttons that open them are secondary.
+const MAX_PRIMARY_COUNT = 348;
 
 const SCANNED_FILES = walk(path.join(ROOT, SCAN_DIR));
 

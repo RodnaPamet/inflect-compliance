@@ -185,6 +185,9 @@ const AI_GUARD_EXEMPT: Readonly<Record<string, string>> = {
     'src/app-layer/usecases/assistant-chats.ts':
         'Calls no model. It stores a finished turn, whose question and answer passed both guards in assistant.ts, for the asker alone. ' +
         'Text goes back to a model only when they go on from a chat, as the history every question carries, which assistant.ts guards.',
+    'src/app-layer/usecases/assistant-memory.ts':
+        'Calls no model. Every fact it keeps passes both guards in `services/agent-memory-fact-checks.ts`, and `assistant-profile.ts` ' +
+        'guards what goes with a question.',
     'src/app-layer/usecases/module-agent-proposals.ts':
         "Imports `ai/guard`'s egress scanner to withhold a proposal that " +
         "seems to carry a secret from the readers of a module's page " +

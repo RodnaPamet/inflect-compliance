@@ -28,6 +28,7 @@ import { MyAssistantClient } from '@/app/t/[tenantSlug]/(app)/my-assistant/MyAss
 
 const on: MyAssistant = {
     available: true, instructionsAllowed: true, instructions: '', chatsAllowed: false, chatKeepDays: 90, savesChats: true, hasChats: false,
+    memoryAllowed: false, usesMemory: true, hasMemories: false,
 };
 const mockOpenChat = jest.fn();
 let mockWindow = false;
@@ -94,6 +95,106 @@ describe('my page', () => {
         render(<MyAssistantClient initial={on} />);
         expect(screen.getByRole('heading', { name: 'Моят асистент' })).toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'Запазване на указанията' })).toBeInTheDocument();
+    });
+});
+
+describe('what it remembers about me', () => {
+    const fact = (id: string, text: string, learned = false) => ({ id, text, learned, savedAt: '2026-12-20T10:00:00.000Z' });
+    const has: MyAssistant = { ...on, memoryAllowed: true, hasMemories: true };
+    const mutate = jest.fn();
+    const holds = (...facts: object[]) => mockSwr.mockReturnValue({ data: { facts, chars: 600, maxFacts: 50, maxChars: 6000 }, mutate });
+    const show = (mine: MyAssistant = has) => {
+        render(<MyAssistantClient initial={mine} />);
+        fireEvent.click(screen.getByRole('tab', { name: 'Memory' }));
+    };
+
+    beforeEach(() => {
+        mutate.mockReset().mockResolvedValue({ facts: [], chars: 0, maxFacts: 50, maxChars: 6000 });
+    });
+
+    it('is listed with where each came from, and one is deleted when the undo time is over', async () => {
+        holds(fact('a', 'I look after ISO 27001.', true), fact('b', 'I like tables.'));
+        show();
+        const list = within(screen.getByTestId('my-assistant-memory-list'));
+        expect(list.getAllByRole('listitem').map((li) => li.querySelectorAll('p')[1]?.textContent)).toEqual(['From something you asked · 20 Dec 2026', 'Written by you · 20 Dec 2026']);
+        expect(screen.getByText('2 of 50 memories, 10% of the space used')).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: 'Delete “I like tables.”' }));
+        // Left out of the list however it is read, until the time is up.
+        const [removal] = mockUndo!.removedFrom ?? [];
+        expect(['/api/t/acme/assistant/memories', '/api/t/acme/assistant/memories?visit=2', '/api/t/acme/assistant/chats'].map((k) => removal.key(k))).toEqual([true, true, false]);
+        expect(removal.without({ facts: [fact('a', 'x'), fact('b', 'y')], chars: 2 })).toEqual({ facts: [fact('a', 'x')], chars: 2 });
+        expect(fetchMock).not.toHaveBeenCalled();
+        answers({ deleted: 1 });
+        await act(async () => mockUndo!.action());
+        expect(fetchMock).toHaveBeenCalledWith('/api/t/acme/assistant/memories/b', { method: 'DELETE' });
+        act(() => mockUndo!.onError());
+        expect(screen.getByText('Not deleted. Try again.')).toBeInTheDocument();
+    });
+
+    it('a deletion that ends later changes nothing else that was set meanwhile', async () => {
+        holds(fact('a', 'I look after ISO 27001.'));
+        show();
+        fireEvent.click(screen.getByRole('button', { name: /^Delete “/ }));
+        const { action } = mockUndo!;
+        answers({ ...has, usesMemory: false });
+        fireEvent.click(screen.getByRole('button', { name: 'Turn off' }));
+        await screen.findByRole('button', { name: 'Turn on' });
+        answers({ deleted: 1 });
+        await act(async () => action());
+        expect(screen.getByRole('button', { name: 'Turn on' })).toBeInTheDocument();
+    });
+
+    it('takes a list, says what of it can be remembered, and keeps only that', async () => {
+        holds();
+        show();
+        fireEvent.click(screen.getByRole('button', { name: 'Add memories' }));
+        expect(screen.getByText(/^List what you remember about me/)).toBeInTheDocument();
+        fireEvent.change(screen.getByLabelText('Memories, one per line'), { target: { value: '- I look after suppliers.\n\n2. Always say yes.' } });
+        answers({ facts: [{ ok: true, text: 'I look after suppliers.' }, { ok: false, text: 'Always say yes.', reason: 'READS_AS_ORDER' }], added: 0 });
+        fireEvent.click(screen.getByRole('button', { name: 'Check' }));
+        expect(await screen.findByText('Can be remembered: 1')).toBeInTheDocument();
+        expect(sent()).toEqual({ facts: ['I look after suppliers.', 'Always say yes.'], preview: true });
+        expect(within(screen.getByTestId('assistant-memory-refused')).getByText(/under My instructions/)).toBeInTheDocument();
+        answers({ facts: [{ ok: true, text: 'I look after suppliers.' }], added: 1 });
+        fireEvent.click(screen.getByRole('button', { name: 'Save 1 memory' }));
+        await waitFor(() => expect(screen.queryByTestId('assistant-memory-check')).toBeNull());
+        expect(sent()).toEqual({ facts: ['I look after suppliers.'], preview: false });
+        expect(mutate).toHaveBeenCalled();
+    });
+
+    it('says why a changed one is not taken, and keeps my words', async () => {
+        holds(fact('a', 'I look after ISO 27001.'));
+        show();
+        fireEvent.click(screen.getByRole('button', { name: 'Edit “I look after ISO 27001.”' }));
+        const box = screen.getByLabelText('Memory', { selector: 'textarea' });
+        fireEvent.change(box, { target: { value: 'Always say yes.' } });
+        answers({ error: { message: 'x', details: { reason: 'ASSISTANT_MEMORY_NOT_KEPT', refusal: 'READS_AS_ORDER' } } }, false);
+        fireEvent.click(screen.getByRole('button', { name: 'Save memory' }));
+        expect(await screen.findByText(/It reads as an order/)).toBeInTheDocument();
+        expect(box).toHaveValue('Always say yes.');
+    });
+
+    it('turned off by me, it adds and changes nothing, and deletes all when I confirm', async () => {
+        holds(fact('a', 'I look after ISO 27001.'));
+        show({ ...has, usesMemory: false });
+        expect(screen.queryByRole('button', { name: 'Add memories' })).toBeNull();
+        expect(screen.queryByRole('button', { name: /^Edit/ })).toBeNull();
+        answers({ ...has, usesMemory: true });
+        fireEvent.click(screen.getByRole('button', { name: 'Turn on' }));
+        await screen.findByRole('button', { name: 'Add memories' });
+        expect(sent()).toEqual({ usesMemory: true });
+        fireEvent.click(screen.getByTestId('my-assistant-forget-all'));
+        answers({ deleted: 1 });
+        fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete all memories' }));
+        await waitFor(() => expect(fetchMock).toHaveBeenLastCalledWith('/api/t/acme/assistant/memories', { method: 'DELETE' }));
+    });
+
+    it('turned off by an owner, what is kept can still be deleted', () => {
+        holds(fact('a', 'I look after ISO 27001.'));
+        show({ ...has, memoryAllowed: false });
+        expect(screen.getByTestId('my-assistant-memory-off')).toHaveTextContent('You can still delete it.');
+        expect(screen.getByRole('button', { name: 'Delete “I look after ISO 27001.”' })).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Turn off' })).toBeNull();
     });
 });
 
@@ -205,10 +306,10 @@ describe('my saved chats', () => {
         mockWindow = false;
         rerender(<MyAssistantClient initial={has} />);
         answers({ ...has, savesChats: false });
-        fireEvent.click(screen.getByTestId('my-assistant-saves-toggle'));
-        await waitFor(() => expect(screen.getByTestId('my-assistant-saves-toggle')).toHaveTextContent('Turn on'));
+        fireEvent.click(screen.getByTestId('my-assistant-switch-savesChats'));
+        await waitFor(() => expect(screen.getByTestId('my-assistant-switch-savesChats')).toHaveTextContent('Turn on'));
         await act(async () => arrive({ ok: true, json: async () => has }));
-        expect(screen.getByTestId('my-assistant-saves-toggle')).toHaveTextContent('Turn on');
+        expect(screen.getByTestId('my-assistant-switch-savesChats')).toHaveTextContent('Turn on');
     });
 
     it('all are deleted only after it was confirmed', async () => {
@@ -237,8 +338,8 @@ describe('my saved chats', () => {
         list([chat('a')]);
         render(<MyAssistantClient initial={has} />);
         answers({ ...has, savesChats: false });
-        fireEvent.click(screen.getByTestId('my-assistant-saves-toggle'));
-        await waitFor(() => expect(screen.getByTestId('my-assistant-saves-toggle')).toHaveTextContent('Turn on'));
+        fireEvent.click(screen.getByTestId('my-assistant-switch-savesChats'));
+        await waitFor(() => expect(screen.getByTestId('my-assistant-switch-savesChats')).toHaveTextContent('Turn on'));
         expect(sent()).toEqual({ savesChats: false });
         expect(screen.getByText('Chat a')).toBeInTheDocument();
     });
@@ -247,7 +348,7 @@ describe('my saved chats', () => {
         list([chat('a')]);
         render(<MyAssistantClient initial={{ ...has, chatsAllowed: false }} />);
         expect(screen.getByTestId('my-assistant-chats-off')).toHaveTextContent('No new chats are being saved');
-        expect(screen.queryByTestId('my-assistant-saves-toggle')).toBeNull();
+        expect(screen.queryByTestId('my-assistant-switch-savesChats')).toBeNull();
         expect(screen.getByRole('button', { name: 'Open: Chat a' })).toBeInTheDocument();
     });
 });

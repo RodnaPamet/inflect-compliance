@@ -52,6 +52,17 @@ export const ASSISTANT_HISTORY_MAX_CHARS = 24_000;
  */
 export const ASSISTANT_INSTRUCTIONS_MAX_CHARS = 2_000;
 
+/** The most facts the assistant remembers about one person, and the longest of them. */
+export const ASSISTANT_MEMORY_MAX_FACTS = 50;
+export const ASSISTANT_MEMORY_FACT_MAX_CHARS = 300;
+/**
+ * The most characters of all of them together. Every fact goes with every
+ * question, so nobody has to guess which ones the assistant had. With the
+ * instructions this is as much as one question or one tool result
+ * (`ASSISTANT_STANDING_TEXT_CEILING`).
+ */
+export const ASSISTANT_MEMORY_MAX_CHARS = 6_000;
+
 /** How long an owner may have saved chats kept, in days after the last turn. The database holds the same list. */
 export const CHAT_KEEP_DAYS = [30, 90, 365] as const;
 export type ChatKeepDays = (typeof CHAT_KEEP_DAYS)[number];

@@ -197,6 +197,22 @@ const UNGATED_DESTRUCTIVE_ROUTES: readonly UngatedRoute[] = [
             'still be able to delete theirs. A key and an agent are refused (assertActingAsPerson).',
     },
     {
+        route: 't/[tenantSlug]/assistant/memories/[memoryId]/route.ts',
+        disposition: 'exempt',
+        reason:
+            "A person deletes what the assistant remembers about THEM, and nobody else's exists for them: the row policy hides every other " +
+            'person\'s, so another id is a delete of nothing. No permission key says "your own", and somebody who lost the assistant must ' +
+            'still be able to delete theirs. A key and an agent are refused (assertActingAsPerson).',
+    },
+    {
+        route: 't/[tenantSlug]/assistant/memories/route.ts',
+        disposition: 'exempt',
+        reason:
+            "A person deletes what the assistant remembers about THEM, and nobody else's exists for them: the row policy hides every other " +
+            'person\'s, so another id is a delete of nothing. No permission key says "your own", and somebody who lost the assistant must ' +
+            'still be able to delete theirs. A key and an agent are refused (assertActingAsPerson).',
+    },
+    {
         route: 't/[tenantSlug]/client/requests/[requestId]/items/[itemId]/route.ts',
         disposition: 'exempt',
         reason:
