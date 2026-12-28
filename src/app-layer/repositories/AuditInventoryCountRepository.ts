@@ -54,8 +54,8 @@ export class AuditInventoryCountRepository {
     }
 
     /** When the draws of the last hour were made, the first one first. */
-    static async drawnSince(db: PrismaTx, ctx: Ctx, since: Date, take: number): Promise<Date[]> {
-        const drawn = await db.auditInventoryCount.findMany({ where: { tenantId: ctx.tenantId, createdAt: { gt: since }, datasetId: { not: null } }, orderBy: { createdAt: 'desc' }, take, select: { createdAt: true } });
+    static async drawnSince(db: PrismaTx, ctx: Ctx, since: Date, most: number): Promise<Date[]> {
+        const drawn = await db.auditInventoryCount.findMany({ where: { tenantId: ctx.tenantId, createdAt: { gt: since }, datasetId: { not: null } }, orderBy: { createdAt: 'desc' }, take: most, select: { createdAt: true } });
         return drawn.map(({ createdAt }) => createdAt).reverse();
     }
 

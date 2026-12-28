@@ -143,8 +143,8 @@ describe('a line', () => {
         expect(first.line.mine).toEqual([
             { id: first.entryId, round: 1, kind: 'COUNTED', quantity: '582', typedAs: '12 * 48 + 6', notClients: '12', damaged: '1.5', spot: null, countedOn: DAY, countedAt: null, cameIn: '3', wentOut: '2', fromPaper: true, remarkCode: null, note: 'Boxes of 48', recordedAt: expect.any(String) },
         ]);
-        const [raw] = await prisma.$queryRaw<{ note: string }[]>`SELECT "stockCountNote" AS "note" FROM "AuditInventoryCountEntry" WHERE "id" = ${first.entryId}`;
-        expect(raw!.note).toMatch(/^v[12]:/);
+        const raw = await prisma.$queryRaw<{ note: string }[]>`SELECT "stockCountNote" AS "note" FROM "AuditInventoryCountEntry" WHERE "id" = ${first.entryId}`;
+        expect(raw).toEqual([{ note: expect.stringMatching(/^v[12]:/) }]);
 
         expect(await refusalDetails(count(ann(), view.id, line, '580', { replacesEntryId: first.entryId }))).toEqual({ reason: 'REMARK_NEEDED', codes: ['TYPING_MISTAKE', 'COUNTED_AGAIN', 'OTHER'] });
         expect(await refusal(count(ann(), view.id, line, '580', { replacesEntryId: first.entryId, remarkCode: 'OTHER' }))).toEqual([400, 'NOTE_NEEDED']);
@@ -403,7 +403,7 @@ describe('a place', () => {
         expect(first.memo).toHaveLength(MEMO_QUESTIONS.length);
         expect(first.memo.filter(({ answer }) => answer)).toEqual([{ question: 'MOVEMENT_STOPPED', answer: 'YES', note: null }, { question: 'EVERY_PLACE_OPEN', answer: 'NO', note: 'The cold room' }]);
         const [raw] = await prisma.$queryRaw<Record<string, string>[]>`SELECT "notBookedYet", "countedByNames", "attendedByNames", "countMemo" FROM "AuditInventoryCountPlace" WHERE "countId" = ${view.id}`;
-        for (const sealed of Object.values(raw!)) expect(sealed).toMatch(/^v[12]:/);
+        expect(Object.values(raw!)).toEqual(Object.values(raw!).map(() => expect.stringMatching(/^v[12]:/)));
 
         expect(await refusal(place(boris(), view.id, { place: 'Main', lastReceiptNo: 'x' }))).toEqual([409, 'COUNT_CHANGED']);
         const sent = RecordInventoryPlaceSchema.parse({ place: 'Main', after: 1, lastReceiptNo: 'PR-0442', correctDay: { countedOn: '2026-01-02', countMoment: 'START_OF_DAY' }, commandKey: randomUUID() });
