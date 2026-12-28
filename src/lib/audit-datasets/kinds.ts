@@ -201,9 +201,20 @@ const AMOUNT = /^-?(?:0|[1-9]\d{0,14})(?:\.\d{0,5}[1-9])?$/;
 // Control characters, U+001E and U+001F among them, which part the cells in the hash.
 const CONTROL = /[\u0000-\u001f\u007f-\u009f]/;
 
-/** Text in its one form: `й` typed as one character and as two is one word, so the same data has one hash. */
+// Marks that show nothing: direction marks, zero-width spaces, a soft hyphen, a byte-order mark.
+const UNSEEN = /[\u00ad\u061c\u180e\u200b\u200e\u200f\u202a-\u202e\u2060-\u206f\ufeff]/g;
+// Blanks that look like a space and are another character.
+const LIKE_A_SPACE = /[\u00a0\u2007\u202f]/g;
+// They join letters in some languages, so a name keeps them. In a code they only hide.
+const JOINER = /[\u200c\u200d]/;
+
+/**
+ * Text in its one form, so the same data has one hash and a code in the stock
+ * list is the same code in the sales: `й` typed as one character and as two is
+ * one word, and a mark that shows nothing is no part of it.
+ */
 export function canonicalText(text: string): string {
-    return text.trim().normalize('NFC');
+    return text.replace(UNSEEN, '').replace(LIKE_A_SPACE, ' ').trim().normalize('NFC');
 }
 
 /**
@@ -298,6 +309,6 @@ function valueProblem(column: ColumnType, value: string): RowRefusalCode | null 
         case 'text':
             if (value === '') return 'VALUE_MISSING';
             if (value.length > column.maxLength!) return 'TEXT_TOO_LONG';
-            return CONTROL.test(value) ? 'TEXT_HAS_CONTROL_CHARACTERS' : null;
+            return CONTROL.test(value) || (column !== COLUMNS.itemName && JOINER.test(value)) ? 'TEXT_HAS_CONTROL_CHARACTERS' : null;
     }
 }

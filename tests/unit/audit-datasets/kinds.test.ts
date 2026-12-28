@@ -113,6 +113,23 @@ describe('what a source must give', () => {
         for (const itemName of [two, ` ${one}`, `${one} `, '   ']) expect([itemName, given({ itemName })]).toEqual([itemName, false]);
         expect(given({ itemCode: '  ' })).toBe(false);
     });
+
+    it.each([
+        ['a right-to-left mark', 'A-1\u200f'], ['a zero-width space inside', 'A\u200b-1'], ['a direction laid over it', '\u202eA-1\u202c'], ['a byte-order mark', '\ufeffA-1'],
+        ['a soft hyphen', 'A\u00ad-1'], ['an isolate', '\u2066A-1\u2069'], ['a mark before a blank at its end', 'A-1 \u200e'],
+    ])('is the same code without %s', (_what, written) => {
+        expect(canonicalText(written)).toBe('A-1');
+        expect(given({ itemCode: written })).toBe(false);
+    });
+
+    it('has one kind of space, and joins letters only in a name', () => {
+        expect(canonicalText('Кран\u00a015\u202fмм')).toBe('Кран 15 мм');
+        const joined = 'می\u200cخواهم';
+        expect(canonicalText(joined)).toBe(joined);
+        const codesOf = (cells: Record<string, string>) => lineProblems('SALES_LINES', line('SALES_LINES', { ...SALE, ...cells }), { start: '2025-01-01', end: '2025-12-31' });
+        expect(codesOf({ itemName: joined })).toEqual([]);
+        expect(codesOf({ itemCode: 'A\u200d1' })).toEqual([{ column: 'itemCode', code: 'TEXT_HAS_CONTROL_CHARACTERS' }]);
+    });
 });
 
 describe('a line’s value', () => {

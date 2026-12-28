@@ -3,9 +3,11 @@
 # the BUILT worker, held to a container's memory and one CPU, imports a generated
 # file while other jobs run beside it.
 #
-#   run.sh <name> <mix|wait> <csv|xlsx> <rows>      then: node sum.mjs $GATE_DIR/<name>
+#   run.sh <name> <mix|wait|people> <csv|xlsx> <rows>   then: node sum.mjs $GATE_DIR/<name>
 #
-# `wait` runs the import alone. Not from 23:45 to 05:30 UTC: imports pause then.
+# `wait` runs the import alone; `people` beside the ordinary reads and writes of
+# two workspaces, from two minutes before it to one after: node people-sum.mjs $GATE_DIR/<name>.
+# Not from 23:45 to 05:30 UTC: imports pause then.
 # Needs root (it makes a cgroup v1 group and removes it), `node scripts/build-worker.mjs`,
 # a Postgres and a Redis of its own: DATABASE_URL, DATABASE_URL_TEST, DIRECT_DATABASE_URL, REDIS_URL.
 #   GATE_DIR       where results and stored files go (about 5 GB while it runs)
@@ -67,6 +69,9 @@ trap tidy EXIT
 node "$HERE/services.mjs" > "$GATE_OUT/services.log" 2>&1 &
 npx tsx "$HERE/prepare.ts" "$KIND" "$ROWS" > "$GATE_OUT/prepare.log" 2>&1 || { cat "$GATE_OUT/prepare.log"; exit 1; }
 DATASET=$(grep -o '"dataset":"[^"]*' "$GATE_OUT/prepare.log" | cut -d'"' -f4)
+if [ "$MODE" = people ]; then
+    env -u REDIS_URL npx tsx "$HERE/people.ts" > "$GATE_OUT/people.log" 2>&1 & sleep 120
+fi
 worker > "$GATE_OUT/worker.log" 2>&1 &
 sleep 1; watch &
 npx tsx "$HERE/beside.ts" "$MODE" > "$GATE_OUT/beside.log" 2>&1 &
@@ -76,5 +81,6 @@ while sleep 2; do
     case "$now" in *READY*|*FAILED*|*REFUSED*|*PARTIAL*) break ;; esac
     grep -q . $MEM/tasks || { echo "THE WORKER IS GONE" >> "$GATE_OUT/import.log"; break; }
 done
+[ "$MODE" != people ] || sleep 60
 df -h "$GATE_DIR" | tail -1 >> "$GATE_OUT/import.log"
 psql "$SQL" -Atc "select pg_size_pretty(pg_database_size(current_database()))" >> "$GATE_OUT/import.log"
