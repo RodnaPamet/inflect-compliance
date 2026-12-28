@@ -361,7 +361,9 @@ function widgetDomId(widget: OrgDashboardWidgetDto): string | undefined {
  * initiatives) and so renders without `DashboardWidget`'s header — but still
  * carries the edit-mode actions and the resize handle (#5270). These four
  * returned a bare `<div>` and dropped `actionsSlot`, so in edit mode they
- * were the only widgets with no way to edit or delete them.
+ * were the only widgets with no way to edit or delete them. The actions stand
+ * over the content, on a surface of their own: on a narrow tile they reach the
+ * widget's title, and would be read through it.
  */
 function BareWidget({
     id,
@@ -381,7 +383,7 @@ function BareWidget({
                 <>
                     <div
                         data-widget-actions
-                        className="absolute right-2 top-2 z-10 flex items-center gap-1"
+                        className="absolute right-2 top-2 z-10 flex items-center gap-1 rounded-md border border-border-subtle bg-bg-default px-1"
                     >
                         {actionsSlot}
                     </div>

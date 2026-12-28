@@ -632,12 +632,17 @@
  "src/components/ui/dashboard-widgets/DashboardGrid.tsx": {
   "classification": "GENERIC",
   "derivation": "audited",
-  "reason": "Generic react-grid-layout wrapper: its public contract is {id, position, size, enabled} plus a renderWidget callback and a layout diff, with a below-md stacked fallback. No copy, no storage, no domain imports. The comment-only coupling was removed by #3046 batch 4 — \"the Inflect-flavoured contract\" (:7) now reads \"this contract\", and the `DashboardGridWidget` docblock no longer names `OrgDashboardWidgetDto` (:73), saying instead that a host's own persisted-widget DTO satisfies the shape structurally. The `Epic 41` references are repo-internal roadmap, not product vocabulary."
+  "reason": "Generic react-grid-layout wrapper: its public contract is {id, position, size, enabled} plus a renderWidget callback and a layout diff, with a below-md stacked fallback; the host names its widgets through `widgetName`, for the controls and announcements of a move without a drag (#6905). Every string resolves through next-intl (`common.dashboardGrid`); no storage, no domain imports. The comment-only coupling was removed by #3046 batch 4 — \"the Inflect-flavoured contract\" (:7) now reads \"this contract\", and the `DashboardGridWidget` docblock no longer names `OrgDashboardWidgetDto` (:73), saying instead that a host's own persisted-widget DTO satisfies the shape structurally. The `Epic 41` references are repo-internal roadmap, not product vocabulary."
  },
  "src/components/ui/dashboard-widgets/DashboardWidget.tsx": {
   "classification": "GENERIC",
   "derivation": "audited",
   "reason": "Generic card shell: optional title/subtitle/actions slots, a presentational resize handle, and an inline SVG icon. Every string is caller-supplied — `aria-label={title ?? undefined}` has no English fallback. Its coupling was comment-only — the brand name at :19 — and #3046 removed it. Deliberately left: the `id` prop's JSDoc still cites the real `#org-*` E2E selector ids, which carry no domain vocabulary and would become inaccurate documentation if generalised."
+ },
+ "src/components/ui/dashboard-widgets/PlacementControls.tsx": {
+  "classification": "GENERIC",
+  "derivation": "audited",
+  "reason": "The controls that move and resize a `DashboardGrid` widget without a drag (#6905): the button that picks it up, and the bar that takes the arrow keys and has a button for every step. The widget's name is a prop and every other string resolves through next-intl (`common.dashboardGrid`). No storage, no domain imports; the grid owns the layout and the writes."
  },
  "src/components/ui/dashboard-widgets/TargetLine.tsx": {
   "classification": "GENERIC",
@@ -653,6 +658,11 @@
   "classification": "GENERIC",
   "derivation": "audited",
   "reason": "45-line re-export barrel. Its doc comment names only chart shapes (kpi/donut/area) and component names — no brand, no compliance vocabulary, no copy."
+ },
+ "src/components/ui/dashboard-widgets/placement.ts": {
+  "classification": "GENERIC",
+  "derivation": "audited",
+  "reason": "Pure layout arithmetic over `react-grid-layout/core`: one step of one item (a column or a row aside, or one cell of its size) by the library's own bounds, collisions and compaction. No copy, no storage, no React, no domain vocabulary."
  },
  "src/components/ui/dashboard-widgets/types.ts": {
   "classification": "GENERIC",

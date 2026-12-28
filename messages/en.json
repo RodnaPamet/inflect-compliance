@@ -455,6 +455,42 @@
       "showingFirst": "Showing the first {cap, number} results.",
       "refine": "Refine your filters to narrow the view and see the rest.",
       "limitReached": "Reading stopped at its limit of {cap, number}."
+    },
+    "dashboardGrid": {
+      "announcements": "Moves on the dashboard",
+      "moveOrResize": "Move or resize {name}",
+      "help": "The arrow keys move it, Shift with an arrow key changes its size, and Escape puts it back.",
+      "putDown": "Put down",
+      "putDownAria": "Put down {name}",
+      "cancel": "Cancel",
+      "cancelAria": "Cancel the move of {name}",
+      "steps": {
+        "left": "Move {name} left",
+        "right": "Move {name} right",
+        "up": "Move {name} up",
+        "down": "Move {name} down",
+        "narrower": "Make {name} narrower",
+        "wider": "Make {name} wider",
+        "shorter": "Make {name} shorter",
+        "taller": "Make {name} taller"
+      },
+      "blocked": {
+        "left": "{name} is as far left as it goes.",
+        "right": "{name} is as far right as it goes.",
+        "up": "{name} is as far up as it goes.",
+        "down": "{name} is as far down as it goes.",
+        "narrower": "{name} is as narrow as it gets.",
+        "wider": "{name} is as wide as it gets here.",
+        "shorter": "{name} is as short as it gets.",
+        "taller": "{name} is as tall as it gets."
+      },
+      "pickedUp": "Picked up {name}.",
+      "moving": "Moving {name}.",
+      "resizing": "Resizing {name}.",
+      "droppedAt": "Put down {name}.",
+      "cancelled": "Move cancelled. {name} is back where it was.",
+      "place": "Column {column} of {columns}, row {row}.",
+      "size": "{width, plural, one {# column} other {# columns}} wide, {height, plural, one {# row} other {# rows}} high."
     }
   },
   "login": {
