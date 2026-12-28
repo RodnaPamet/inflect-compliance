@@ -43,9 +43,9 @@ export async function getStatusReportTextOffer(ctx: RequestContext, id: string):
 /** The door's refusal, with the items a person can go and look at instead of the ids of facts. */
 function inTheirWords(err: unknown, report: StatusReportData): unknown {
     const details = err instanceof AppError ? (err.details as { reason?: string; facts?: string[] } | undefined) : undefined;
-    if (details?.reason !== 'AI_FACT_READS_AS_ORDER') return err;
-    return forbidden('One of the texts this draft would rest on reads like an instruction to the AI, so nothing was asked.', {
-        reason: 'AI_FACT_READS_AS_ORDER',
+    if (!(err instanceof AppError) || (details?.reason !== 'AI_FACT_READS_AS_ORDER' && details?.reason !== 'AI_FACT_HOLDS_SECRET')) return err;
+    return forbidden(err.message, {
+        reason: details.reason,
         items: namesBehind(questionFactsOf(report), details.facts ?? []),
     });
 }

@@ -190,7 +190,7 @@ describe('the PM Cycles page', () => {
         withSWR(<CyclesView title="Cycles" teams={TEAMS} initialCycles={[CURRENT]} affordances={{ manageCycles: true, planItems: true }} />);
         fireEvent.click(screen.getByRole('button', { name: 'Cycle schedule for Core' }));
         const dialog = await screen.findByRole('dialog');
-        fireEvent.click(await within(dialog).findByRole('combobox', { name: /Move them to the next cycle/ }));
+        fireEvent.click(await within(dialog).findByRole('combobox', { name: 'When a cycle ends' }));
         fireEvent.click(await screen.findByRole('option', { name: 'Take them out of cycles' }));
         fireEvent.click(within(dialog).getByRole('button', { name: 'Save schedule' }));
         await waitFor(() => expect(fetchMock).toHaveBeenCalled());

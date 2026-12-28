@@ -68,7 +68,7 @@ it('is written in the workspace\u2019s language where none is given, and is sent
 it('a name somebody chose is text in it, never markup', async () => {
     mockTenant.mockResolvedValue({ name: '<i>Acme</i>', defaultLocale: 'en' });
     const { html } = await sent({ projectName: '<img src=x onerror=alert(1)>', by: '<a href="https://evil.test">Ana</a> {space}', url: 'https://app.example.test/"><script>' });
-    for (const markup of ['<img', '<i>', '<script', '<a href="https://evil']) expect(html).not.toContain(markup);
+    expect(html).not.toMatch(/<img|<i>|<script|<a href="https:\/\/evil/);
     expect(html).toContain('&lt;img src=x onerror=alert(1)&gt;');
 });
 

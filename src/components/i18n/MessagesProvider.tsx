@@ -12,8 +12,6 @@
  *
  * The first render is still in the reader's language: the server renders with the
  * same catalogue, and React keeps that HTML on screen until the chunk is there.
- * The page takes no tap until then, so its head names the chunk (`TextsScript`) and
- * the browser loads it with the other scripts.
  *
  * A page outside a workspace and an organization reads few texts, and is handed
  * those (`texts`, `src/lib/i18n/page-catalogue.ts`): somebody who only signs in, or

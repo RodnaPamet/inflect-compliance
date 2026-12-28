@@ -46,7 +46,7 @@ jest.mock('@/lib/db/rls-middleware', () => ({
 }));
 
 import { createHash } from 'node:crypto';
-import { createPgvectorStore } from '@/app-layer/repositories/vector/pgvector-store';
+import { createPgvectorStore, EXACT_FALLBACK_MAX_ROWS } from '@/app-layer/repositories/vector/pgvector-store';
 import {
     EXACT_SCAN_MAX_ROWS,
     HNSW_SEARCH,
@@ -197,14 +197,17 @@ describe('a filtered search over the shared per-revision index still finds the t
         expect(statements.some((s) => s.sql.includes('set_config'))).toBe(false);
     });
 
-    it('searches a larger tenant through the index, and keeps its answer when it is short of k', async () => {
+    it('searches a larger tenant through the index, and exactly when the index came back short of k', async () => {
         searchTx(EXACT_SCAN_MAX_ROWS + 1, [{ sourceModel: 'M', sourceId: 's', chunkIndex: 0, contentHash: 'h', score: 1 }]);
-        await expect(createPgvectorStore().search(CTX, QUERY)).resolves.toHaveLength(1);
-        expect([statements.some(indexScan), statements.some(exactScan)]).toEqual([true, false]);
+        await createPgvectorStore().search(CTX, QUERY);
+        const order = statements.filter((s) => indexScan(s) || exactScan(s)).map((s) => (indexScan(s) ? 'index' : 'exact'));
+        expect(order).toEqual(['index', 'exact']);
     });
 
-    it('takes the index only past a size no usual workspace reaches (#6883: it loses texts that resemble no others)', () => {
-        expect(EXACT_SCAN_MAX_ROWS).toBeGreaterThanOrEqual(50_000);
+    it('keeps the index’s answer, short or not, for a tenant past the fallback ceiling', async () => {
+        searchTx(EXACT_FALLBACK_MAX_ROWS + 1);
+        await createPgvectorStore().search(CTX, QUERY);
+        expect([statements.some(indexScan), statements.some(exactScan)]).toEqual([true, false]);
     });
 
     it('a search with a time of its own sets it first, in its own transaction, and one without sets none (6.5c)', async () => {
@@ -244,7 +247,8 @@ describe('whose rows a statement reads (Islestone module 6.5a)', () => {
     /** What a statement does: reads the dimension count, counts, or searches by one of the two ways. */
     const does = ({ sql }: Statement) =>
         sql.includes('SELECT e."dimensions"') ? 'dimensions' : sql.includes('count(*)') ? 'count' : sql.includes('ORDER BY (e."embedding" <=>') ? 'exact' : 'index';
-    const BY_SIZE = ['dimensions', 'count', 'index'];
+    // The index comes back empty here, so the search is repeated exactly.
+    const BY_SIZE = ['dimensions', 'count', 'index', 'exact'];
     // A module's rows have no index: read exactly, however many there are.
     const EXACTLY = ['dimensions', 'exact'];
 
