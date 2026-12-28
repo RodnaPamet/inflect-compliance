@@ -18,10 +18,15 @@ jest.mock('@/app-layer/jobs/queue', () => ({ enqueue: (...args: unknown[]) => en
 jest.mock('@/lib/audit-datasets/quiet-hours', () => jest.requireActual('../helpers/dataset-work').hours);
 jest.mock('@/app-layer/services/upload-disk-room', () => jest.requireActual('../helpers/dataset-work').disk);
 // A list of ten lines is long here, so that a long one need not be made.
-const limits = { names: 200_000, byValue: 10_000 };
+const USUAL = { names: 200_000, byValue: 10_000, readMs: 15_000, balances: 200 };
+const limits = { ...USUAL };
 jest.mock('@/lib/audit-inventory/register', () =>
-    Object.defineProperties({ ...jest.requireActual('@/lib/audit-inventory/register') }, { REGISTER_NAMES_WHILE_TYPING_MAX: { get: () => limits.names }, REGISTER_BY_VALUE_MAX: { get: () => limits.byValue } }),
+    Object.defineProperties(
+        { ...jest.requireActual('@/lib/audit-inventory/register') },
+        { REGISTER_NAMES_WHILE_TYPING_MAX: { get: () => limits.names }, REGISTER_BY_VALUE_MAX: { get: () => limits.byValue }, REGISTER_READ_TIMEOUT_MS: { get: () => limits.readMs } },
+    ),
 );
+jest.mock('@/lib/audit-inventory/ledger', () => Object.defineProperties({ ...jest.requireActual('@/lib/audit-inventory/ledger') }, { LEDGER_BALANCES_PER_AUDIT: { get: () => limits.balances } }));
 
 import { prismaTestClient } from '../helpers/db';
 import { resetMachine } from '../helpers/dataset-work';
@@ -31,6 +36,7 @@ import { hashForLookup } from '@/lib/security/encryption';
 import { runInTenantContext } from '@/lib/db-context';
 import { DATASET_KIND_SPECS, toMillionths, type DatasetKind } from '@/lib/audit-datasets/kinds';
 import { REGISTER_PAGE, groupChoice, type RegisterItem } from '@/lib/audit-inventory/register';
+import { DATASET_SUMMARY_TRIES } from '@/lib/audit-datasets/limits';
 import { AuditDatasetRepository, type CanonicalLine } from '@/app-layer/repositories/AuditDatasetRepository';
 import { AuditInventoryReadRepository } from '@/app-layer/repositories/AuditInventoryReadRepository';
 import { loadDataset } from '@/app-layer/services/audit-dataset-loader';
@@ -90,7 +96,8 @@ beforeAll(async () => {
     }
 });
 afterEach(async () => {
-    Object.assign(limits, { names: 200_000, byValue: 10_000 });
+    Object.assign(limits, USUAL);
+    jest.restoreAllMocks();
     resetMachine();
     await clearWork();
     await prisma.audit.updateMany({ where: { tenantId: { in: TENANTS } }, data: { status: 'IN_PROGRESS' } });
@@ -340,6 +347,38 @@ describe('an item', () => {
     });
 });
 
+describe('a code typed in the letters of the other alphabet', () => {
+    it('is found when nothing begins with it as typed, page after page, and that is said', async () => {
+        // The client's own А is Cyrillic; one code has a Latin A.
+        const LINES: Cells[] = Array.from({ length: 60 }, (_, i) => ({ itemCode: `\u0410-${100 + i}`, quantity: '1', unitCost: String(i) }));
+        const id = await ready('STOCK_LIST', [...LINES, { itemCode: 'A-9', quantity: '1', unitCost: '1' }]);
+        expect(await page(id, { q: 'A-9' })).toMatchObject({ items: [{ code: 'A-9' }], lookAlikes: false });
+        for (const order of ['code', 'value']) {
+            const first = await page(id, { q: 'a-1', order });
+            expect(first).toMatchObject({ lookAlikes: true, narrow: false });
+            const second = await page(id, { q: 'a-1', order, after: first.nextAfter! });
+            expect(new Set([...first.items, ...second.items].map(({ code }) => code))).toEqual(new Set(LINES.map(({ itemCode }) => itemCode)));
+            expect(second).toMatchObject({ nextAfter: null, lookAlikes: true });
+        }
+        expect(await page(id, { q: 'A-777' })).toMatchObject({ items: [], lookAlikes: false });
+    });
+});
+
+describe('a read that takes too long', () => {
+    it('is stopped by the database and named', async () => {
+        const id = await ready('STOCK_LIST', [{ itemCode: 'K', quantity: '1', unitCost: '2' }]);
+        limits.readMs = 100;
+        const slow = async (db: Parameters<typeof AuditInventoryReadRepository.items>[0]) => (await db.$queryRaw`SELECT pg_sleep(5)::text`) as never;
+        jest.spyOn(AuditInventoryReadRepository, 'items').mockImplementation(slow);
+        jest.spyOn(AuditInventoryReadRepository, 'facets').mockImplementation(slow);
+        expect(await refusal(page(id))).toEqual([409, 'SEARCH_TOO_SLOW']);
+        expect(await refusal(getInventoryFacets(ctxOf(A), { datasetId: id }))).toEqual([409, 'SEARCH_TOO_SLOW']);
+        // Nothing else that fails is called slow.
+        jest.spyOn(AuditInventoryReadRepository, 'items').mockImplementation(async (db) => (await db.$queryRaw`SELECT 1 / 0`) as never);
+        expect((await refusal(page(id)))?.[1]).not.toBe('SEARCH_TOO_SLOW');
+    });
+});
+
 describe('a long list', () => {
     const LINES: Cells[] = Array.from({ length: 130 }, (_, i) => ({ itemCode: `C${String(i).padStart(3, '0')}`, itemName: i === 7 ? 'C00 kettle' : 'pan', quantity: '1', unitCost: String(1_000 - i) }));
 
@@ -389,6 +428,30 @@ describe('what is missing', () => {
         expect((await readiness()).lists).toEqual([]);
     });
 
+    it('is a summary that failed for good, which is not on its way and can be asked for again', async () => {
+        const id = await sealed('STOCK_LIST', [stock()]);
+        const failed = (summaryTries: number) => prisma.auditDataset.update({ where: { id }, data: { summaryStatus: 'FAILED', summaryFailure: 'UNEXPECTED', summaryTries } });
+        await failed(1);
+        expect((await readiness()).lists[0]!.why).toBe('DATASET_NOT_SUMMARISED');
+        await failed(DATASET_SUMMARY_TRIES);
+        expect((await readiness()).lists[0]).toMatchObject({ why: 'DATASET_SUMMARY_FAILED', readiness: Array(4).fill({ why: 'DATASET_SUMMARY_FAILED' }) });
+        expect(await refusal(page(id))).toEqual([409, 'DATASET_SUMMARY_FAILED']);
+    });
+
+    it('is a column that is there and blank on every row', async () => {
+        const blank = { warehouse: null, lastMovementOn: null };
+        await ready('STOCK_LIST', [stock(blank), stock({ ...blank, itemCode: 'L' })]);
+        await ready('STOCK_MOVEMENTS', [movement({ docNo: null })], { day: '2026-01-31' });
+        expect(await why()).toEqual({ COUNT: null, VALUATION: 'NO_PRICE_TO_COMPARE', SLOW_MOVING: null, CUT_OFF: 'DOCUMENT_NUMBER_MISSING' });
+        expect((await readiness()).lists[0]!.readiness[0]).toEqual({ procedure: 'COUNT', why: null, without: ['NO_PLACE_COLUMN'] });
+        await prisma.auditDataset.deleteMany({ where: { tenantId: A, datasetKind: 'STOCK_MOVEMENTS' } });
+        expect(await why()).toMatchObject({ SLOW_MOVING: 'NO_MOVEMENT_DATES' });
+        // One row that has it is enough.
+        await clearWork();
+        await ready('STOCK_LIST', [stock(blank), stock({ itemCode: 'L', warehouse: 'W', lastMovementOn: '2025-04-01' })]);
+        expect((await readiness()).lists[0]!.readiness.map((r) => [r.procedure, r.why, r.without])).toMatchObject([['COUNT', null, []], ['VALUATION', 'NO_PRICE_TO_COMPARE', []], ['SLOW_MOVING', null, []], ['CUT_OFF', 'NO_MOVEMENTS', []]]);
+    });
+
     it('for each piece of the work, of the list’s own day', async () => {
         await ready('STOCK_LIST', [stock()]);
         expect(await why()).toEqual({ COUNT: null, VALUATION: 'NO_PRICE_TO_COMPARE', SLOW_MOVING: 'NO_MOVEMENT_DATES', CUT_OFF: 'NO_MOVEMENTS' });
@@ -421,7 +484,7 @@ describe('what is missing', () => {
         const id = await ready('STOCK_LIST', LINES);
         await prisma.audit.update({ where: { id: place[A]!.audit }, data: { status: 'COMPLETED' } });
         await removeAuditDatasetLines(ctxOf(A), id);
-        expect(await readiness()).toMatchObject({ can: { record: false, import: false, request: false } });
+        expect(await readiness()).toMatchObject({ closed: true, can: { record: false, import: false, request: false } });
         await prisma.audit.update({ where: { id: place[A]!.audit }, data: { status: 'IN_PROGRESS' } });
 
         const [removed] = (await readiness()).lists;
@@ -440,6 +503,10 @@ describe('what is missing', () => {
         // The same lines are taken again, because the first has none.
         const again = await ready('STOCK_LIST', LINES);
         expect((await readiness()).lists.map(({ id: list, rowsRemoved }) => [list, rowsRemoved?.againId])).toEqual([[again, undefined], [id, again]]);
+        // One balance takes them once: together their total would be added twice.
+        const balance = (datasetIds: string[]) => recordLedgerBalance(ctxOf(A), RecordLedgerBalanceSchema.parse({ auditId: place[A]!.audit, datasetIds, balance: '2', accounts: '302', readFrom: 'TB', commandKey: randomUUID() }));
+        expect(await refusal(balance([id, again]))).toEqual([400, 'LIST_TWICE']);
+        expect(await balance([again])).toMatchObject({ listTotal: '2', difference: '0' });
     });
 });
 
@@ -465,12 +532,34 @@ describe('the balance in the accounts', () => {
         await recordLedgerBalance(ctxOf(A), asked([main, shop], { balance: '2500000' }));
         expect((await balances()).map(({ number, difference }) => [number, difference])).toEqual([[2, '0'], [1, '-12000']]);
 
-        const trail = await prisma.auditLog.findMany({ where: { tenantId: A, action: { startsWith: 'INVENTORY_' } }, orderBy: { createdAt: 'asc' } });
+        const trail = await prisma.auditLog.findMany({ where: { tenantId: A, action: { startsWith: 'INVENTORY_' }, entityId: { in: (await balances()).map(({ id }) => id) } }, orderBy: { createdAt: 'asc' } });
         expect(trail.map(({ action, detailsJson }) => [action, detailsJson])).toEqual([
-            ['INVENTORY_LEDGER_BALANCE_RECORDED', expect.objectContaining({ auditId: place[A]!.audit, number: 1, lists: 2, agrees: false, explained: true })],
+            ['INVENTORY_LEDGER_BALANCE_RECORDED', expect.objectContaining({ auditId: place[A]!.audit, number: 1, lists: 2, agrees: false, rowsWithoutValue: 0, explained: true })],
             ['INVENTORY_LEDGER_BALANCE_RECORDED', expect.objectContaining({ number: 2, agrees: true, explained: false })],
         ]);
         expect(JSON.stringify(trail)).not.toMatch(/2512000|2500000|302, 303|Goods on|Trial balance/);
+    });
+
+    it('agrees to the cent, with the whole difference beside it, and not while rows have no value', async () => {
+        const agrees = async () => (await prisma.auditLog.findFirstOrThrow({ where: { tenantId: A, action: 'INVENTORY_LEDGER_BALANCE_RECORDED' }, orderBy: { createdAt: 'desc' } })).detailsJson;
+        const rounded = await ready('STOCK_LIST', [{ itemCode: 'K', quantity: '3', unitCost: '3.3333' }]);
+        expect(await recordLedgerBalance(ctxOf(A), asked([rounded], { balance: '10.00' }))).toMatchObject({ listTotal: '9.9999', difference: '-0.0001' });
+        expect(await agrees()).toMatchObject({ agrees: true, rowsWithoutValue: 0 });
+        const part = await ready('STOCK_LIST', [{ itemCode: 'K', quantity: '1', unitCost: '5' }, { itemCode: 'L', quantity: '1', unitCost: null }]);
+        await recordLedgerBalance(ctxOf(A), asked([part], { balance: '5' }));
+        expect(await agrees()).toMatchObject({ agrees: false, rowsWithoutValue: 1 });
+    });
+
+    it('is refused when the audit holds as many as it can', async () => {
+        const id = await list('100');
+        limits.balances = 2;
+        const last = asked([id]);
+        await recordLedgerBalance(ctxOf(A), asked([id]));
+        await recordLedgerBalance(ctxOf(A), last);
+        expect(await refusal(recordLedgerBalance(ctxOf(A), asked([id])))).toEqual([409, 'TOO_MANY_BALANCES']);
+        // The last one, sent again, is still answered.
+        expect(await recordLedgerBalance(ctxOf(A), last)).toMatchObject({ number: 2 });
+        expect(await balances()).toHaveLength(2);
     });
 
     it('records the same request once, and refuses another under its key', async () => {
@@ -560,6 +649,15 @@ describe('who reads and who records', () => {
             const ctx = ctxOf(A, role);
             for (const act of [...reads(ctx, place[A]!.audit, id), record(ctx, place[A]!.audit, id)]) expect([role, (await refusal(act()))?.[0]]).toEqual([role, 403]);
         }
+    });
+
+    it('nor does an API key, an agent or a job, whatever its role: a client’s stock is read by a person', async () => {
+        const id = await ready('STOCK_LIST', LINES);
+        for (const who of [{ apiKeyId: 'key' }, { agentId: 'agent' }, { actorType: 'JOB' as const }]) {
+            const ctx = ctxOf(A, Role.OWNER, who);
+            for (const act of [...reads(ctx, place[A]!.audit, id), record(ctx, place[A]!.audit, id)]) expect([who, await refusal(act())]).toEqual([who, [403, 'NOT_A_PERSON']]);
+        }
+        expect(await prisma.auditInventoryLedgerBalance.count({ where: { tenantId: A } })).toBe(0);
     });
 
     it('a reader reads and records nothing; an auditor records', async () => {

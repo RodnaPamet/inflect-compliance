@@ -29,10 +29,16 @@ let answers: Record<string, unknown>;
 let failures: Record<string, unknown>;
 const asked: string[] = [];
 const mutate = jest.fn();
+const intervals: Record<string, number> = {};
+/** As the real one does: while an answer is on its way the one before it stays, unless the caller says it may not. */
 jest.mock('@/lib/hooks/use-tenant-swr', () => ({
-    useTenantSWR: (key: string | null) => {
+    useTenantSWR: (key: string | null, options: { keepPreviousData?: boolean; refreshInterval?: (latest: unknown) => number } = {}) => {
+        const before = jest.requireActual<typeof React>('react').useRef<unknown>(undefined);
         if (key) asked.push(key);
-        return { data: key ? answers[key] : undefined, isLoading: key !== null && !(key in answers) && !(key in failures), error: key ? failures[key] : undefined, mutate };
+        const own = key ? answers[key] : undefined;
+        if (own !== undefined) before.current = own;
+        if (key && options.refreshInterval) intervals[key] = options.refreshInterval(own);
+        return { data: own ?? (options.keepPreviousData === false ? undefined : before.current), isLoading: key !== null && !(key in answers) && !(key in failures), error: key ? failures[key] : undefined, mutate };
     },
 }));
 
@@ -41,7 +47,7 @@ import type { InventoryReadinessView, StockListView } from '@/app-layer/usecases
 import type { LedgerBalanceView } from '@/app-layer/usecases/audit-inventory-ledger';
 import { INVENTORY_ASKS } from '@/lib/audit-inventory/asks';
 import { REGISTER_LOOKS } from '@/lib/audit-inventory/register';
-import { INVENTORY_PROCEDURES } from '@/lib/audit-datasets/column-uses';
+import { INVENTORY_PROCEDURES, type NotEnough } from '@/lib/audit-datasets/column-uses';
 import en from '../../messages/en.json';
 import bg from '../../messages/bg.json';
 
@@ -54,7 +60,7 @@ const list = (over: Partial<StockListView> = {}): StockListView => ({
     id: 'd-1', label: 'Stock at year end', day: '2025-12-31', currency: 'EUR', total: '2500000', lines: 41_200, linesWithoutValue: 0, why: null, contentHash: 'h1', importedAt: '2026-01-10T09:00:00.000Z', rowsRemoved: null, readiness: READY as StockListView['readiness'], ...over,
 });
 const view = (over: Partial<InventoryReadinessView> = {}): InventoryReadinessView => ({
-    audit: { id: 'a-1', title: 'FY2025', status: 'IN_PROGRESS' }, lists: [list()], withoutList: [], can: { record: true, import: true, request: true }, ...over,
+    audit: { id: 'a-1', title: 'FY2025', status: 'IN_PROGRESS' }, closed: false, lists: [list()], withoutList: [], can: { record: true, import: true, request: true }, ...over,
 });
 const balance = (over: Partial<LedgerBalanceView> = {}): LedgerBalanceView => ({
     id: 'b-1', number: 1, day: '2025-12-31', currency: 'EUR', balance: '2512000', accounts: '302, 303', readFrom: 'TB 31.12', note: null, recordedAt: '2026-01-11T10:00:00.000Z', recordedBy: { id: 'u', name: 'Ana' },
@@ -80,7 +86,7 @@ beforeEach(() => {
         [READINESS]: view(),
         [LEDGER]: { balances: [] },
         [FACETS]: { items: 40_800, looks: { COST_MISSING: 12, ZERO_QUANTITY: 0, BELOW_ZERO: 3, SEVERAL_UNITS: 1 }, groups: [{ name: 'Kitchen', items: 40_000 }, { name: null, items: 800 }], cut: false },
-        [FIRST]: { items: ITEMS, nextAfter: 'K-3', narrow: false, namesLeftOut: false },
+        [FIRST]: { items: ITEMS, nextAfter: 'K-3', narrow: false, namesLeftOut: false, lookAlikes: false },
     };
 });
 afterEach(cleanup);
@@ -101,6 +107,10 @@ describe.each(['en', 'bg'] as const)('in %s', (locale) => {
             ['no list', { lists: [], withoutList: INVENTORY_PROCEDURES.map((procedure) => ({ procedure, why: 'NO_STOCK_LIST', without: [] })) }],
             ['importing', { lists: [], withoutList: INVENTORY_PROCEDURES.map((procedure) => ({ procedure, why: 'DATASET_NOT_COMPLETE', without: [] })) }],
             ['adding up', { lists: [list({ why: 'DATASET_NOT_SUMMARISED' })] }],
+            ['could not be added up', { lists: [list({ why: 'DATASET_SUMMARY_FAILED', readiness: INVENTORY_PROCEDURES.map((procedure) => ({ procedure, why: 'DATASET_SUMMARY_FAILED', without: [] })) })] }],
+            ['completed', { audit: { id: 'a-1', title: 'FY2025', status: 'COMPLETED' }, closed: true, can: { record: false, import: false, request: false }, lists: [list({ readiness: lacking })] }],
+            ['cancelled without a list', { audit: { id: 'a-1', title: 'FY2025', status: 'CANCELLED' }, closed: true, can: { record: false, import: false, request: false }, lists: [], withoutList: INVENTORY_PROCEDURES.map((procedure) => ({ procedure, why: 'NO_STOCK_LIST', without: [] })) }],
+            ['enough in part', { lists: [list({ readiness: [{ procedure: 'VALUATION', why: null, without: ['NO_PRICE_TO_COMPARE'] }, { procedure: 'SLOW_MOVING', why: null, without: ['MOVEMENTS_UNDER_A_YEAR'] }] })] }],
             ['no costs', { lists: [list({ total: null, currency: null, readiness: [{ procedure: 'COUNT', why: null, without: ['STOCK_VALUE_MISSING', 'NO_PLACE_COLUMN'] }] })] }],
             ['lacking', { lists: [list({ readiness: lacking, linesWithoutValue: 4 })] }],
             ['rows removed', { lists: [list({ rowsRemoved: { at: '2027-01-01T00:00:00.000Z', file: null, againId: null } })] }],
@@ -126,10 +136,33 @@ describe.each(['en', 'bg'] as const)('in %s', (locale) => {
         const [money, off] = locale === 'en' ? ['2,512,000.00 EUR', '12,000.00 EUR'] : ['2 512 000,00 EUR', '12 000,00 EUR'];
         all(money, 'inventory-ledger');
         all(words().ledger.listLower.replace('{amount}', off), 'inventory-ledger');
-        all('Goods on the way', 'inventory-ledger');
-        // The record before it is folded away and named.
+        // Where it is from, the earlier record and the correction are folded away: the items come first.
+        expect([byId('inventory-balance-from'), byId('inventory-record-balance')]).toEqual([null, null]);
+        fireEvent.click(byId('inventory-balance-details')!);
+        all('Goods on the way', 'inventory-balance-from');
+        all('302, 303', 'inventory-balance-from');
         all('1', 'inventory-earlier-balances');
+        expect(byId('inventory-record-balance')!.textContent).toBe(words().ledger.correct);
         noKeys();
+    });
+
+    it('says that the two agree to the cent, and not while rows have no value', () => {
+        const shown = (over: Partial<LedgerBalanceView>, linesWithoutValue = 0) => {
+            answers[LEDGER] = { balances: [balance({ ...over, lists: [{ datasetId: 'd-1', label: 'Stock at year end', contentHash: 'h1', total: over.listTotal!, linesWithoutValue, deleted: false }] })] };
+            show();
+            const difference = byId('inventory-difference')!;
+            const found = [difference.closest('[data-testid="kpi-stat"]')!.textContent, difference.className.includes('content-success')] as const;
+            noKeys();
+            cleanup();
+            return found;
+        };
+        expect(shown({ listTotal: '10', balance: '10', difference: '0' })).toEqual([expect.stringContaining(words().ledger.agrees), true]);
+        const rounded = shown({ listTotal: '9.9999', balance: '10', difference: '-0.0001' });
+        expect(rounded).toEqual([expect.stringContaining(words().ledger.agreesRounded), true]);
+        expect(rounded[0]).toContain(locale === 'en' ? '0.0001' : '0,0001');
+        const part = shown({ listTotal: '10', balance: '10', difference: '0' }, 3);
+        expect(part).toEqual([expect.stringContaining('3'), false]);
+        expect(part[0]).not.toContain(words().ledger.agrees);
     });
 
     it('shows the items, and says what is missing of one instead of a zero', () => {
@@ -163,6 +196,13 @@ describe.each(['en', 'bg'] as const)('in %s', (locale) => {
         all(words().item.lastSale, 'inventory-item-elsewhere');
         all(words().item.withVat, 'inventory-item-elsewhere');
         all(words().item.elsewhereNothing, 'inventory-item-elsewhere');
+        // The average is called one, so it is not taken for the cost in the client's row.
+        expect(sheet.textContent).toContain(words().item.unitCostHint);
+        noKeys();
+        cleanup();
+        answers['/audits/inventory/item?datasetId=d-1&code=K-1'] = { item: { ...ITEMS[0], quantity: { value: '-4', whole: true }, unitCost: null, lastMovementOn: null, severalNames: false, severalGroups: false }, currency: 'EUR', rows: { columns: [], lines: [], more: false, removed: true }, elsewhere: [] };
+        show({ initialItem: 'K-1' });
+        all(words().item.noUnitCost.QUANTITY_NOT_ABOVE_ZERO, 'inventory-item');
         noKeys();
     });
 
@@ -206,11 +246,134 @@ describe('what the page does', () => {
     it('offers the names of a long list when they were left out, and asks once more for them', () => {
         const path = `${FIRST}&q=kettle`;
         window.history.replaceState(null, '', '/t/acme/audits/inventory?q=kettle');
-        answers[path] = { items: [], nextAfter: null, narrow: false, namesLeftOut: true };
+        answers[path] = { items: [], nextAfter: null, narrow: false, namesLeftOut: true, lookAlikes: false };
         show();
         expect(asked).not.toContain(`${path}&names=1`);
         fireEvent.click(byId('inventory-search-names')!);
         expect(asked).toContain(`${path}&names=1`);
+    });
+
+    describe('while what was asked for next is on its way', () => {
+        const OTHER = [READINESS, '/audits/inventory/facets?datasetId=d-2', '/audits/inventory/items?datasetId=d-2&order=code'] as const;
+        beforeEach(() => {
+            answers[READINESS] = view({ lists: [list(), list({ id: 'd-2', label: 'Shop', contentHash: 'h2', lines: 2 })] });
+        });
+        const other = () => {
+            fireEvent.click(byId('inventory-list')!);
+            fireEvent.click(screen.getByText(/^Shop, /));
+            all('Shop', 'inventory-about-list');
+        };
+
+        it('shows nothing of the list before it: no items, no count, and nothing to go on from', () => {
+            show();
+            expect(byId('inventory-more')).not.toBeNull();
+            other();
+            expect(asked).toEqual(expect.arrayContaining([...OTHER]));
+            expect(document.body.textContent).not.toContain('Kettle');
+            expect(byId('inventory-about-list')!.textContent).not.toMatch(/40.?800/);
+            expect(byId('inventory-more')).toBeNull();
+        });
+
+        it('says that the items could not be counted, rather than the count of another list', () => {
+            failures[OTHER[1]] = Object.assign(new Error('409'), { status: 409, details: { reason: 'SEARCH_TOO_SLOW' } });
+            show();
+            other();
+            all(words().notCounted, 'inventory-about-list');
+            expect(byId('inventory-about-list')!.textContent).not.toMatch(/40.?800/);
+        });
+
+        it('offers no “show more” that would go on from where the old question ended', () => {
+            show();
+            fireEvent.click(screen.getByRole('radio', { name: words().order.value }));
+            expect(asked).toContain('/audits/inventory/items?datasetId=d-1&order=value');
+            expect(byId('inventory-more')).toBeNull();
+        });
+    });
+
+    it('opens an item from its name, which is a button in the table', () => {
+        show();
+        // The table is not drawn as cards in this test, so this is what a laptop shows.
+        const name = screen.getByRole('button', { name: 'Kettle' });
+        expect(name.tagName).toBe('BUTTON');
+        fireEvent.click(name);
+        expect(new URLSearchParams(window.location.search).get('item')).toBe('K-1');
+        expect(asked).toContain('/audits/inventory/item?datasetId=d-1&code=K-1');
+    });
+
+    it('keeps the audit and the list in the address though nobody chose them, so a link opens the same one later', () => {
+        answers[READINESS] = view({ lists: [list(), list({ id: 'd-0', label: 'Older' })] });
+        show({ initialOrder: 'value' });
+        const at = new URLSearchParams(window.location.search);
+        expect([at.get('audit'), at.get('list'), at.get('order')]).toEqual(['a-1', 'd-1', 'value']);
+    });
+
+    it('asks again by itself only for what will come by itself', () => {
+        const every = (why: NotEnough) => {
+            answers[READINESS] = view({ lists: [list({ why })] });
+            show();
+            cleanup();
+            return intervals[READINESS]! > 0;
+        };
+        expect([every('DATASET_NOT_SUMMARISED'), every('DATASET_SUMMARY_FAILED')]).toEqual([true, false]);
+        show();
+        expect(screen.getByText(words().empty.failedTitle)).toBeTruthy();
+        expect(screen.getByRole('link', { name: words().empty.toList }).getAttribute('href')).toBe('/t/acme/audits/datasets/d-1');
+    });
+
+    it('takes the reader from the rows without a value to those items', () => {
+        answers[READINESS] = view({ lists: [list({ linesWithoutValue: 4 })] });
+        show();
+        fireEvent.click(byId('inventory-show-missing')!);
+        expect(asked).toContain(`${FIRST}&look=COST_MISSING`);
+    });
+
+    it('asks the client for prices also where the list’s own arithmetic is enough', () => {
+        answers[READINESS] = view({ lists: [list({ readiness: [{ procedure: 'VALUATION', why: null, without: ['NO_PRICE_TO_COMPARE'] }] })] });
+        show();
+        fireEvent.click(byId('inventory-readiness-open')!);
+        all(words().without.NO_PRICE_TO_COMPARE, 'inventory-ready-VALUATION');
+        expect(byId('inventory-ask-VALUATION')!.getAttribute('href')).toContain('ask=PRICES');
+    });
+
+    it('says of an audit that is over why nothing can be added, and gives no advice that cannot be followed', () => {
+        const over = (status: string) => {
+            answers[READINESS] = view({ audit: { id: 'a-1', title: 'FY2025', status }, closed: true, can: { record: false, import: false, request: false }, lists: [list({ readiness: [{ procedure: 'COUNT', why: 'DATASET_LINES_REMOVED', without: [] }] })] });
+            show();
+            fireEvent.click(byId('inventory-readiness-open')!);
+            const said = [byId('inventory-closed')!.textContent, document.body.textContent!.includes(words().why.DATASET_LINES_REMOVED)];
+            cleanup();
+            return said;
+        };
+        expect(over('COMPLETED')).toEqual([words().closed.COMPLETED, false]);
+        // A cancelled audit is never opened again.
+        expect(over('CANCELLED')).toEqual([words().closed.CANCELLED, false]);
+        answers[READINESS] = view({ closed: true, can: { record: false, import: false, request: false }, lists: [], withoutList: [{ procedure: 'COUNT', why: 'NO_STOCK_LIST', without: [] }] });
+        show();
+        expect(document.body.textContent).toContain(words().empty.withoutListClosed);
+        expect(document.body.textContent).not.toContain(words().empty.withoutListRead);
+    });
+
+    it('tells two lists of one name and day apart: which has no rows, and when each was imported', () => {
+        const removed = { at: '2027-01-01T00:00:00.000Z', file: null, againId: 'd-1' };
+        const names = (lists: StockListView[]) => {
+            answers[READINESS] = view({ lists });
+            show();
+            fireEvent.click(byId('inventory-list')!);
+            const found = screen.getAllByRole('option').map(({ textContent }) => textContent!);
+            cleanup();
+            return found;
+        };
+        const two = names([list(), list({ id: 'd-0', rowsRemoved: removed })]);
+        expect(two.map((name) => name.includes(en.auditDatasets.list.rowsRemoved))).toEqual([false, true]);
+        const same = names([list({ importedAt: '2026-01-12T09:00:00.000Z' }), list({ id: 'd-0' })]);
+        expect(new Set(same).size).toBe(2);
+    });
+
+    it('says when codes were found by letters that look the same', () => {
+        window.history.replaceState(null, '', '/t/acme/audits/inventory?q=A-1');
+        answers[`${FIRST}&q=A-1`] = { items: ITEMS, nextAfter: null, narrow: false, namesLeftOut: false, lookAlikes: true };
+        show();
+        all('A-1', 'inventory-look-alikes');
     });
 
     it('names a search that took too long', () => {
@@ -225,7 +388,7 @@ describe('what the page does', () => {
         show();
         fireEvent.click(byId('inventory-readiness-open')!);
         const url = new URL(byId('inventory-ask-VALUATION')!.getAttribute('href')!, 'https://x');
-        expect([url.pathname, url.searchParams.get('audit'), url.searchParams.get('ask'), url.searchParams.get('back')]).toEqual(['/t/acme/audits/requests/new', 'a-1', 'PRICES', '/t/acme/audits/inventory?audit=a-1']);
+        expect([url.pathname, url.searchParams.get('audit'), url.searchParams.get('ask'), url.searchParams.get('back')]).toEqual(['/t/acme/audits/requests/new', 'a-1', 'PRICES', '/t/acme/audits/inventory?audit=a-1&list=d-1']);
     });
 
     it('says how to have removed rows again: from the file, from the client, or from the list that has them', () => {
@@ -314,5 +477,33 @@ describe('recording a balance', () => {
         expect(dialog.textContent).toContain('1,012,000.00 EUR lower');
         fireEvent.click(byId('inventory-balance-list-d-2')!);
         expect(dialog.textContent).toContain('12,000.00 EUR lower');
+    });
+
+    it('says which of the lists is not whole, and calls an equal total equal so far', async () => {
+        answers[READINESS] = view({ lists: [list({ total: '1500000' }), list({ id: 'd-2', label: 'Shop', contentHash: 'h2', total: '1012000', linesWithoutValue: 1 })] });
+        show();
+        await fill();
+        fireEvent.click(byId('inventory-balance-list-d-2')!);
+        const dialog = screen.getByRole('dialog');
+        const row = byId('inventory-balance-list-d-2')!.closest('label')!;
+        expect(row.textContent).toContain('1 row has no value');
+        expect(row.className).toContain('min-h-11');
+        expect(dialog.textContent).toContain('Equal so far, but 1 row has no value');
+        expect(dialog.textContent).not.toContain(words().ledger.agrees);
+    });
+
+    it('brings what was written before to a correction, and says what to do with a trial balance in leva', () => {
+        answers[LEDGER] = { balances: [balance({ note: 'Goods on the way' })] };
+        show();
+        fireEvent.click(byId('inventory-balance-details')!);
+        fireEvent.click(byId('inventory-record-balance')!);
+        expect([(byId('inventory-balance-accounts') as HTMLInputElement).value, (byId('inventory-balance-note') as HTMLTextAreaElement).value]).toEqual(['302, 303', 'Goods on the way']);
+        expect(screen.getByRole('dialog').textContent).toContain('1.95583');
+        cleanup();
+        answers[READINESS] = view({ lists: [list({ day: '2026-12-31' })] });
+        answers[LEDGER] = { balances: [] };
+        show();
+        fireEvent.click(byId('inventory-record-balance')!);
+        expect(screen.getByRole('dialog').textContent).not.toContain('1.95583');
     });
 });
