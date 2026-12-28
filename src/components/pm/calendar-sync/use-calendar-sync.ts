@@ -5,9 +5,10 @@
  * Islestone's `components/calendar-sync/use-calendar-sync.ts`, sub-phases 3.3b
  * and 3.3c, same licensor; its ADR 0011). Reads through `useTenantSWR` at the
  * routes' own paths; writes through `pmSend`, then the read again. Connecting
- * answers a provider URL the browser navigates to. Disconnecting removes
- * events from the person's calendar, so it goes through the undo toast and is
- * sent when its window closes.
+ * answers a provider URL the browser navigates to, or, where the person has a
+ * calendar connected already, that their work items were added to it. Taking
+ * them out removes events from the person's calendar, so it goes through the
+ * undo toast and is sent when its window closes.
  *
  * Not here: Microsoft 365's organisation-wide consent, which Platform gives
  * and withdraws under Admin → Integrations.
@@ -46,19 +47,25 @@ export function useMyCalendarSync() {
     const connect = useCallback(
         async (provider: CalendarProviderName) => {
             try {
-                const { authorizeUrl } = await pmSend<{ authorizeUrl: string }>('POST', apiUrl(CALENDAR_SYNC_PATHS.connect(provider)));
-                leaveFor(authorizeUrl);
+                const started = await pmSend<{ authorizeUrl?: string }>('POST', apiUrl(CALENDAR_SYNC_PATHS.connect(provider)));
+                if (started.authorizeUrl) {
+                    leaveFor(started.authorizeUrl);
+                    return;
+                }
+                toast.success(tMember('added'));
             } catch (err) {
                 toast.error(refusal(err, tMember('connectFailed')));
             }
+            await mutate();
         },
-        [apiUrl, tMember, toast],
+        [apiUrl, mutate, tMember, toast],
     );
 
     const disconnect = useCallback(
-        (provider: CalendarProviderName) => {
+        (provider: CalendarProviderName, opts: { eventsStay?: boolean } = {}) => {
             triggerUndo({
-                message: tMember('disconnectToast'),
+                // Nothing reaches the calendar of a connection that has ended: its events stay there.
+                message: tMember(opts.eventsStay ? 'forgetToast' : 'disconnectToast'),
                 undoMessage: tMember('undo'),
                 action: () => pmSend('DELETE', apiUrl(CALENDAR_SYNC_PATHS.connection(provider))),
                 onCommit: () => {

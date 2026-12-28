@@ -24,6 +24,8 @@ const d = DB_AVAILABLE ? describe : describe.skip;
 d('calendar push — tenant key, own deadlines, RLS', () => {
     const prisma = prismaTestClient();
     const tenantIds: string[] = [];
+    /** What a connect stores beside the provider, the token and its scopes. */
+    const OWN = { externalCalendarId: 'inflect-cal', feed: 'deadlines' as const };
     const DAY = 86_400_000;
     // Throwaway fixture values written to temporary tenants; never real tokens.
     const fresh = () => ({ accessToken: 'fixture-access', refreshToken: 'fixture-refresh', expiresAt: Math.floor(Date.now() / 1000) + 3600 }); // pragma: allowlist secret
@@ -80,6 +82,13 @@ d('calendar push — tenant key, own deadlines, RLS', () => {
         return { seen, writerFor };
     }
 
+    /** The calendar "Inflect" is at the provider, as the connection has it. */
+    const stillThere = () => ({
+        create: async () => OWN.externalCalendarId,
+        exists: async () => true,
+        deleteIfEmpty: async () => 'not_empty' as const,
+    });
+
     async function storedToken(tenantId: string, userId: string): Promise<string> {
         const rows = (await prisma.$queryRawUnsafe(
             `SELECT "tokenEncrypted" FROM "UserCalendarConnection" WHERE "tenantId" = $1 AND "userId" = $2`,
@@ -114,12 +123,12 @@ d('calendar push — tenant key, own deadlines, RLS', () => {
         await a.task('Mine A', a.me.id, 3);
         await a.task('Colleague A', a.colleague.id, 4);
         await b.task('Mine B', b.me.id, 5);
-        await saveCalendarConnection(a.ctx, { provider: 'google-calendar', token: fresh(), scopesGranted: ['x'] });
-        await saveCalendarConnection(b.ctx, { provider: 'google-calendar', token: fresh(), scopesGranted: ['x'] });
+        await saveCalendarConnection(a.ctx, { provider: 'google-calendar', token: fresh(), scopesGranted: ['x'], ...OWN });
+        await saveCalendarConnection(b.ctx, { provider: 'google-calendar', token: fresh(), scopesGranted: ['x'], ...OWN });
         expect((await storedToken(a.tenant.id, a.me.id)).startsWith('v2:')).toBe(true);
 
         const provider = fakeProvider();
-        const out = await runCalendarPushTenant({ tenantId: a.tenant.id }, { writerFor: provider.writerFor as never });
+        const out = await runCalendarPushTenant({ tenantId: a.tenant.id }, { writerFor: provider.writerFor as never, ownCalendarFor: stillThere });
 
         expect(out.outcomes.pushed).toBe(1);
         // The decrypted access token reached the writer: the DEK resolved.
@@ -150,13 +159,13 @@ d('calendar push — tenant key, own deadlines, RLS', () => {
         await prisma.tenant.update({ where: { id: a.tenant.id }, data: { defaultLocale: 'bg' } });
         await a.task('Ротация на ключове', a.me.id, 2);
         await grantMicrosoftConsent(a.tenant.id, a.me.id);
-        await saveCalendarConnection(a.ctx, { provider: 'outlook-calendar', token: fresh(), scopesGranted: [] });
+        await saveCalendarConnection(a.ctx, { provider: 'outlook-calendar', token: fresh(), scopesGranted: [], ...OWN });
 
         const provider = fakeProvider();
-        await runCalendarPushTenant({ tenantId: a.tenant.id }, { writerFor: provider.writerFor as never });
+        await runCalendarPushTenant({ tenantId: a.tenant.id }, { writerFor: provider.writerFor as never, ownCalendarFor: stillThere });
         expect(provider.seen.titles).toEqual(['Предстояща задача: Ротация на ключове']);
 
-        const again = await runCalendarPushTenant({ tenantId: a.tenant.id }, { writerFor: provider.writerFor as never });
+        const again = await runCalendarPushTenant({ tenantId: a.tenant.id }, { writerFor: provider.writerFor as never, ownCalendarFor: stillThere });
         expect(again.outcomes['nothing-to-do']).toBe(1);
         expect(provider.seen.titles).toHaveLength(1);
     }, 60_000);
@@ -166,7 +175,7 @@ d('calendar push — tenant key, own deadlines, RLS', () => {
         await a.task('Mine', a.me.id, 1);
         const expired = { ...fresh(), expiresAt: Math.floor(Date.now() / 1000) - 60 };
         await grantMicrosoftConsent(a.tenant.id, a.me.id);
-        await saveCalendarConnection(a.ctx, { provider: 'outlook-calendar', token: expired, scopesGranted: [] });
+        await saveCalendarConnection(a.ctx, { provider: 'outlook-calendar', token: expired, scopesGranted: [], ...OWN });
 
         const rotated = { accessToken: 'fixture-access-2', refreshToken: 'fixture-refresh-2', expiresAt: Math.floor(Date.now() / 1000) + 3600 }; // pragma: allowlist secret
         const onDiskWhenUsed: string[] = [];
@@ -180,7 +189,7 @@ d('calendar push — tenant key, own deadlines, RLS', () => {
             async patch() {},
             async remove() {},
         });
-        await runCalendarPushTenant({ tenantId: a.tenant.id }, { writerFor: writerFor as never, refresh: async () => rotated });
+        await runCalendarPushTenant({ tenantId: a.tenant.id }, { writerFor: writerFor as never, ownCalendarFor: stillThere, refresh: async () => rotated });
 
         expect(onDiskWhenUsed).toEqual(['fixture-access-2|fixture-refresh-2|v2:']);
     }, 60_000);
@@ -188,10 +197,10 @@ d('calendar push — tenant key, own deadlines, RLS', () => {
         const a = await workspace('withdrawn');
         await a.task('Mine', a.me.id, 1);
         await grantMicrosoftConsent(a.tenant.id, a.me.id, new Date());
-        await saveCalendarConnection(a.ctx, { provider: 'outlook-calendar', token: fresh(), scopesGranted: [] });
+        await saveCalendarConnection(a.ctx, { provider: 'outlook-calendar', token: fresh(), scopesGranted: [], ...OWN });
 
         const provider = fakeProvider();
-        await runCalendarPushTenant({ tenantId: a.tenant.id }, { writerFor: provider.writerFor as never });
+        await runCalendarPushTenant({ tenantId: a.tenant.id }, { writerFor: provider.writerFor as never, ownCalendarFor: stillThere });
 
         expect(provider.seen.titles).toEqual([]);
         expect(provider.seen.tokens).toEqual([]);

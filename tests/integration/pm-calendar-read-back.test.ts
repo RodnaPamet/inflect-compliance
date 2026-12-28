@@ -16,7 +16,7 @@
  *   - a Viewer's feed: nothing read back, no bell, the event put back;
  *   - deleted events: the item untouched, not pushed again until its due date
  *     changes or "Resync"; Graph's absent event looked up by id; the whole
- *     calendar deleted, its rows dropped, "Recreate";
+ *     calendar "Inflect" deleted, its rows dropped, made again;
  *   - Google's expired sync token (410) resets to a full listing; Graph's
  *     pages followed through safeFetch, and a page link on another origin
  *     refused before any request.
@@ -46,7 +46,8 @@ jest.mock('@/app-layer/automation/webhook-safety', () => ({
 
 import { calendarClientEventId } from '@/app-layer/domain/pm/calendar-sync';
 import type { RequestContext } from '@/app-layer/types';
-import { actOnCalendarConnection, completeCalendarConnect } from '@/app-layer/usecases/pm/calendar-connection';
+import { connectCalendar } from '@/app-layer/usecases/calendar-connection-session';
+import { actOnCalendarConnection, getMyCalendarSync, pmCalendarFeed } from '@/app-layer/usecases/pm/calendar-connection';
 import { readBackRefusalOf } from '@/app-layer/usecases/pm/calendar-read-back';
 import { runCalendarSync } from '@/app-layer/usecases/pm/calendar-sync-run';
 import { setCalendarSyncEnabled } from '@/app-layer/usecases/pm/calendar-sync-settings';
@@ -124,7 +125,10 @@ describeFn("the PM module's calendar read-back, end to end against a fake provid
         fake.personMove(eventOf(connectionId, sourceId, kind).id, { allDayEnd: nextDayOf(to) });
 
     async function connect(who: Who, provider: 'GOOGLE' | 'MICROSOFT') {
-        expect(await completeCalendarConnect(ctxOf(who), { provider, code: `code-${who}`, codeVerifier: 'v'.repeat(43), redirectUri: `${APP}/api/pm-calendar/callback` })).toBe('connected');
+        const token = { accessToken: `at-${who}`, refreshToken: `rt-${who}`, expiresAt: Math.floor(Date.now() / 1000) + 3600 };
+        const platform = provider === 'GOOGLE' ? ('google-calendar' as const) : ('outlook-calendar' as const);
+        const { connectionId } = await connectCalendar(ctxOf(who), { provider: platform, token, scopesGranted: [], feed: 'module' });
+        await pmCalendarFeed.turnOn(ctxOf(who), platform, connectionId);
         const connection = await prisma.calendarConnection.findUniqueOrThrow({ where: { tenantId_userId_provider: { tenantId: T, userId: users[who]!, provider } } });
         expect((await run(connection.id)).outcome).toBe('pushed');
         return connection.id;
@@ -198,6 +202,7 @@ describeFn("the PM module's calendar read-back, end to end against a fake provid
         await prisma.notificationOutbox.deleteMany({ where: { tenantId: T } });
         await prisma.tenantCalendarConsent.deleteMany({ where: { tenantId: T } });
         await prisma.workItem.deleteMany({ where: { tenantId: T } });
+        await prisma.userCalendarConnection.deleteMany({ where: { tenantId: T } });
         await prisma.tenantMembership.deleteMany({ where: { tenantId: T } });
         await prisma.tenant.deleteMany({ where: { id: T } });
         await prisma.organization.deleteMany({ where: { slug: T } });
@@ -385,13 +390,16 @@ describeFn("the PM module's calendar read-back, end to end against a fake provid
             expect(eventOf(ids.vicConnection!, ids.vic!).body).toMatchObject({ start: { date: day(6) } });
         });
 
-        it('the whole Islestone calendar deleted: CALENDAR_REMOVED, its rows dropped, nothing pushed; "Recreate" makes a new one', async () => {
-            const conn = await prisma.calendarConnection.findUniqueOrThrow({ where: { id: ids.meg! } });
-            fake.personDeleteCalendar(conn.externalCalendarId!);
+        it('the whole calendar "Inflect" deleted: said so, its rows dropped, nothing pushed; "Recreate" makes a new one', async () => {
+            const account = () => prisma.userCalendarConnection.findUniqueOrThrow({ where: { tenantId_userId_provider: { tenantId: T, userId: users.MEG!, provider: 'google-calendar' } } });
+            const before = await account();
+            fake.personDeleteCalendar(before.externalCalendarId!);
             expect((await run(ids.meg!)).outcome).toBe('calendar_removed');
-            const removed = await prisma.calendarConnection.findUniqueOrThrow({ where: { id: ids.meg! } });
-            expect(removed).toMatchObject({ state: 'CALENDAR_REMOVED', externalCalendarId: null, syncCursor: null });
-            expect(removed.tokenEncrypted).not.toBeNull();
+            expect((await getMyCalendarSync(ctxOf('MEG'))).connections).toMatchObject([{ state: 'CALENDAR_REMOVED' }]);
+            expect(await prisma.calendarConnection.findUniqueOrThrow({ where: { id: ids.meg! } })).toMatchObject({ externalCalendarId: null, syncCursor: null });
+            const removed = await account();
+            expect(removed).toMatchObject({ externalCalendarId: null, calendarRemovedAt: expect.any(Date), revokedAt: null });
+            expect(removed.tokenEncrypted).not.toBe('');
             expect(await prisma.calendarSyncedEvent.count({ where: { connectionId: ids.meg! } })).toBe(0);
             expect(await prisma.auditLog.count({ where: { tenantId: T, action: 'CALENDAR_REMOVED_AT_PROVIDER', userId: `sys_${T}` } })).toBe(1);
             const mark = fake.requests.length;
@@ -399,12 +407,12 @@ describeFn("the PM module's calendar read-back, end to end against a fake provid
             expect(fake.requests.length).toBe(mark);
 
             await actOnCalendarConnection(ctxOf('MEG'), 'GOOGLE', 'recreate');
-            expect(await prisma.auditLog.count({ where: { tenantId: T, action: 'CALENDAR_RECREATED', userId: users.MEG } })).toBe(1);
+            expect(await prisma.auditLog.count({ where: { tenantId: T, action: 'CALENDAR_CONNECTION_CHANGED', userId: users.MEG } })).toBe(1);
             expect((await run(ids.meg!)).outcome).toBe('pushed');
-            const back = await prisma.calendarConnection.findUniqueOrThrow({ where: { id: ids.meg! } });
-            expect(back.state).toBe('CONNECTED');
-            expect(back.externalCalendarId).not.toBe(conn.externalCalendarId);
-            expect(fake.calendars.get(back.externalCalendarId!)).toEqual({ provider: 'GOOGLE', name: 'Islestone' });
+            expect((await getMyCalendarSync(ctxOf('MEG'))).connections).toMatchObject([{ state: 'CONNECTED' }]);
+            const back = await account();
+            expect(back.externalCalendarId).not.toBe(before.externalCalendarId);
+            expect(fake.calendars.get(back.externalCalendarId!)).toEqual({ provider: 'GOOGLE', name: 'Inflect' });
             expect(fake.liveEvents('GOOGLE').filter((e) => e.calendarId === back.externalCalendarId).length).toBeGreaterThan(3);
         });
     });

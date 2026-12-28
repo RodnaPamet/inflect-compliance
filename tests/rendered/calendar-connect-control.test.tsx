@@ -6,6 +6,10 @@
  * server's read says, Connect follows the returned `authorizeUrl`, a
  * disconnect needs a confirm and handles both of its answers, and a connect's
  * `?calendar=<outcome>` is said once and taken out of the address.
+ *
+ * The connection is one for the whole product (owner decision 825): a module's
+ * items may be in the calendar too, the deadlines are put in or taken out alone,
+ * and a calendar the person deleted is made again.
  */
 
 import React from 'react';
@@ -63,14 +67,16 @@ jest.mock('next-intl', () => {
             (o: unknown, k) => (o && typeof o === 'object' ? (o as Record<string, unknown>)[k] : undefined),
             (en as Record<string, unknown>)[ns],
         );
-    // Enough ICU for these messages: `{name}` and `{n, plural, one {…} other {…}}`
-    // with `#`.
+    // Enough ICU for these messages: `{name}` and
+    // `{n, plural, =0 {…} one {…} other {…}}` with `#` (`=0` where it is there),
+    // whose cases may name a parameter.
     const format = (template: string, params: Record<string, unknown> = {}) => {
+        const inner = '((?:[^{}]|\\{\\w+\\})*)';
         let out = template.replace(
-            /\{(\w+), plural, one \{([^}]*)\} other \{([^}]*)\}\}/g,
-            (_m, p: string, one: string, other: string) => {
+            new RegExp(`\\{(\\w+), plural, (?:=0 \\{${inner}\\} )?one \\{${inner}\\} other \\{${inner}\\}\\}`, 'g'),
+            (_m, p: string, zero: string | undefined, one: string, other: string) => {
                 const n = Number(params[p]);
-                return (n === 1 ? one : other).replace(/#/g, String(n));
+                return (n === 0 && zero !== undefined ? zero : n === 1 ? one : other).replace(/#/g, String(n));
             },
         );
         for (const [p, v] of Object.entries(params)) out = out.replace(new RegExp(`\\{${p}\\}`, 'g'), String(v));
@@ -129,7 +135,8 @@ type Provider = 'google-calendar' | 'outlook-calendar';
 type Connection = {
     id: string; provider: Provider; connectedAt: string; revokedAt: string | null;
     lastPushedAt: string | null; disconnectRequestedAt: string | null; undeletedEventCount: number;
-    state: 'CONNECTED' | 'DISCONNECTING' | 'DISCONNECTED' | 'STOPPED';
+    deadlinesEnabled: boolean; moduleFeeds: string[];
+    state: 'CONNECTED' | 'CALENDAR_REMOVED' | 'DISCONNECTING' | 'DISCONNECTED' | 'STOPPED' | 'MOVED';
 };
 type ProviderView = { provider: Provider; connectable: boolean; refusal: string | null };
 
@@ -154,7 +161,7 @@ const BOTH_OPEN: ProviderView[] = [
 const conn = (provider: Provider, patch: Partial<Connection> = {}): Connection => ({
     id: `c-${provider}`, provider, connectedAt: '2026-11-02T09:00:00.000Z', revokedAt: null,
     lastPushedAt: '2026-11-24T03:00:00.000Z', disconnectRequestedAt: null, undeletedEventCount: 0,
-    state: 'CONNECTED', ...patch,
+    deadlinesEnabled: true, moduleFeeds: [], state: 'CONNECTED', ...patch,
 });
 
 beforeEach(() => {
@@ -208,7 +215,7 @@ describe('opening the panel', () => {
 
         fireEvent.click(button);
         await screen.findByText(copy.intro);
-        for (const k of ['pointOwn', 'pointPrivate', 'pointLanguage', 'pointDisconnect'] as const) {
+        for (const k of ['pointOwn', 'pointCalendar', 'pointPrivate', 'pointLanguage', 'pointDisconnect'] as const) {
             expect(screen.getByText(copy[k])).toBeInTheDocument();
         }
         await waitFor(() => expect(connectionsRequests()).toHaveLength(1));
@@ -306,7 +313,8 @@ describe('connected', () => {
         expect(within(google).getByText(/^Connected on /)).toBeInTheDocument();
         expect(within(google).getByText(/^Last updated on /)).toBeInTheDocument();
         expect(within(google).getByRole('button', { name: 'Disconnect Google Calendar' })).toBeEnabled();
-        expect(within(google).queryByRole('button', { name: /^Connect / })).toBeNull();
+        // Nothing else is in the calendar, so there is nothing to take out alone.
+        expect(within(google).getAllByRole('button')).toHaveLength(1);
     });
 
     it('a connection not yet pushed says when it will be', async () => {
@@ -328,7 +336,86 @@ describe('connected', () => {
     });
 });
 
+describe("a calendar that holds a module's items too", () => {
+    const withItems = (patch: Partial<Connection> = {}) => conn('google-calendar', { moduleFeeds: ['PM_WORK_ITEMS'], ...patch });
+    /** The panel's POST, its answer, and what the next read says. */
+    const answering = (reply: unknown, next: Connection, status = 200) => {
+        override = (_u, init) => {
+            if (init?.method !== 'POST') return undefined;
+            connectionsBody = { connections: [next], providers: BOTH_OPEN };
+            return { ok: status < 400, status, json: async () => reply };
+        };
+    };
+    const sent = () => fetchMock.mock.calls.filter(([, i]) => i?.method === 'POST').map(([u, i]) => [String(u), JSON.parse(String(i!.body))]);
+    const PATH = '/api/t/acme-corp/calendar/connections?provider=google-calendar';
+
+    it('says so, and takes the deadlines out alone', async () => {
+        connectionsBody = { connections: [withItems()], providers: BOTH_OPEN };
+        answering({ removed: 4, remaining: 0 }, withItems({ deadlinesEnabled: false }));
+        await openPanel();
+        const google = await row('google-calendar');
+        expect(within(google).getByText(copy.workItemsToo)).toBeInTheDocument();
+        fireEvent.click(within(google).getByRole('button', { name: 'Remove my deadlines from Google Calendar' }));
+        await waitFor(() => expect(toastCalls).toContainEqual(['success', 'Your deadlines were removed from Google Calendar.']));
+        expect(sent()).toEqual([[PATH, { change: 'deadlines_off' }]]);
+        expect(await within(await row('google-calendar')).findByText(copy.deadlinesNotIn)).toBeInTheDocument();
+    });
+
+    it('says how many are left when a request could not remove them all', async () => {
+        connectionsBody = { connections: [withItems()], providers: BOTH_OPEN };
+        answering({ removed: 25, remaining: 3 }, withItems({ deadlinesEnabled: false }));
+        await openPanel();
+        fireEvent.click(within(await row('google-calendar')).getByRole('button', { name: 'Remove my deadlines from Google Calendar' }));
+        await waitFor(() =>
+            expect(toastCalls).toContainEqual(['info', 'Your deadlines are being removed from Google Calendar: 3 are still there, and Inflect tries again tonight.']),
+        );
+    });
+
+    it('connected for the module alone, it offers the deadlines without signing in again', async () => {
+        connectionsBody = { connections: [withItems({ deadlinesEnabled: false, lastPushedAt: null })], providers: BOTH_OPEN };
+        answering({ removed: 0, remaining: 0 }, withItems());
+        await openPanel();
+        const google = await row('google-calendar');
+        expect(within(google).getByText(copy.deadlinesNotIn)).toBeInTheDocument();
+        expect(within(google).queryByText(copy.notPushedYet)).toBeNull();
+        fireEvent.click(within(google).getByRole('button', { name: 'Add my deadlines to Google Calendar' }));
+        await waitFor(() => expect(sent()).toEqual([[PATH, { change: 'deadlines_on' }]]));
+        expect(leaveForProvider).not.toHaveBeenCalled();
+    });
+
+    it('a disconnect says that both are removed', async () => {
+        connectionsBody = { connections: [withItems()], providers: BOTH_OPEN };
+        await openPanel();
+        fireEvent.click(within(await row('google-calendar')).getByRole('button', { name: 'Disconnect Google Calendar' }));
+        const dialog = await screen.findByRole('dialog', { name: 'Disconnect Google Calendar?' });
+        expect(within(dialog).getAllByText(/your deadlines and your work items from Islestone/).length).toBeGreaterThan(0);
+    });
+
+    it('a deleted calendar says so and is made again; a refusal is said, and the panel reads again', async () => {
+        const removed = withItems({ state: 'CALENDAR_REMOVED' });
+        connectionsBody = { connections: [removed], providers: BOTH_OPEN };
+        answering({}, removed, 409);
+        await openPanel();
+        const google = await row('google-calendar');
+        expect(within(google).getByText(/You deleted the calendar Inflect in Google Calendar/)).toBeInTheDocument();
+        expect(within(google).getByRole('button', { name: 'Disconnect Google Calendar' })).toBeEnabled();
+        const reads = connectionsRequests().length;
+        fireEvent.click(within(google).getByRole('button', { name: 'Make the calendar again in Google Calendar' }));
+        await waitFor(() => expect(toastCalls).toContainEqual(['error', copy.changeError]));
+        expect(sent()).toEqual([[PATH, { change: 'recreate' }]]);
+        await waitFor(() => expect(connectionsRequests().length).toBeGreaterThanOrEqual(reads + 2));
+    });
+});
+
 describe('stopped and disconnecting', () => {
+    it('a connection from before the calendar Inflect asks to be made again', async () => {
+        connectionsBody = { connections: [conn('google-calendar', { state: 'MOVED', revokedAt: '2026-12-28T03:00:00.000Z' })], providers: BOTH_OPEN };
+        await openPanel();
+        const google = await row('google-calendar');
+        expect(within(google).getByText(copy.movedDetail)).toBeInTheDocument();
+        expect(within(google).getByRole('button', { name: 'Connect Google Calendar' })).toBeEnabled();
+    });
+
     it('a connection the provider stopped offers Reconnect and counts what is left behind', async () => {
         connectionsBody = {
             connections: [conn('google-calendar', { state: 'STOPPED', revokedAt: '2026-11-20T00:00:00.000Z', undeletedEventCount: 4 })],
@@ -361,7 +448,7 @@ describe('stopped and disconnecting', () => {
         await openPanel();
         const outlook = await row('outlook-calendar');
         expect(within(outlook).getByText(copy.state.disconnecting)).toBeInTheDocument();
-        expect(within(outlook).getByText(/^Removing the events Inflect added: 3 are still in your calendar\./)).toBeInTheDocument();
+        expect(within(outlook).getByText(/^3 events that Inflect added are still in your calendar\./)).toBeInTheDocument();
         expect(within(outlook).queryByRole('button')).toBeNull();
     });
 
@@ -386,7 +473,7 @@ describe('disconnect', () => {
         await openPanel();
         fireEvent.click(within(await row('google-calendar')).getByRole('button', { name: 'Disconnect Google Calendar' }));
         const dialog = await confirmDialog();
-        expect(within(dialog).getAllByText(/removes the deadlines it added to Google Calendar/).length).toBeGreaterThan(0);
+        expect(within(dialog).getAllByText(/removes the events it added to Google Calendar/).length).toBeGreaterThan(0);
         fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
         await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Disconnect Google Calendar?' })).toBeNull());
         expect(fetchMock.mock.calls.some(([, i]) => i?.method === 'DELETE')).toBe(false);
@@ -428,10 +515,39 @@ describe('disconnect', () => {
         fireEvent.click(within(await screen.findByRole('dialog', { name: 'Disconnect Outlook?' })).getByRole('button', { name: copy.confirmLabel }));
 
         await waitFor(() =>
-            expect(toastCalls).toContainEqual(['info', 'Outlook is disconnecting: 2 events are still being removed, and Inflect tries again tonight.']),
+            expect(toastCalls).toContainEqual(['info', 'Outlook is disconnecting: 2 events are still being removed, and Inflect keeps trying.']),
         );
         const outlook = await row('outlook-calendar');
-        await within(outlook).findByText(/^Removing the events Inflect added: 2 are still in your calendar\./);
+        await within(outlook).findByText(/^2 events that Inflect added are still in your calendar\./);
+    });
+
+    it('200: ended, with events of a module the workspace has no more: says how many stay, and how to remove them', async () => {
+        connectionsBody = { connections: [conn('google-calendar')], providers: BOTH_OPEN };
+        override = (_u, init) => (init?.method === 'DELETE' ? { ok: true, status: 200, json: async () => ({ status: 'disconnected', removed: 1, left: 3 }) } : undefined);
+        await openPanel();
+        fireEvent.click(within(await row('google-calendar')).getByRole('button', { name: 'Disconnect Google Calendar' }));
+        fireEvent.click(within(await confirmDialog()).getByRole('button', { name: copy.confirmLabel }));
+        await waitFor(() =>
+            expect(toastCalls).toContainEqual([
+                'info',
+                'Google Calendar is disconnected. 3 events of your work items are still in the calendar Inflect, because Islestone is not available in this workspace now. Delete that calendar in Google Calendar to remove them.',
+            ]),
+        );
+    });
+
+    it('with every event gone and only the calendar left, no number is said', async () => {
+        const waiting = conn('google-calendar', { state: 'DISCONNECTING', disconnectRequestedAt: new Date().toISOString(), undeletedEventCount: 0 });
+        connectionsBody = { connections: [conn('google-calendar')], providers: BOTH_OPEN };
+        override = (_u, init) => {
+            if (init?.method !== 'DELETE') return undefined;
+            connectionsBody = { connections: [waiting], providers: BOTH_OPEN };
+            return { ok: true, status: 202, json: async () => ({ status: 'disconnecting', removed: 2, remaining: 0 }) };
+        };
+        await openPanel();
+        fireEvent.click(within(await row('google-calendar')).getByRole('button', { name: 'Disconnect Google Calendar' }));
+        fireEvent.click(within(await confirmDialog()).getByRole('button', { name: copy.confirmLabel }));
+        await waitFor(() => expect(toastCalls).toContainEqual(['info', 'Google Calendar is disconnecting: Inflect is still removing its calendar there.']));
+        expect(await within(await row('google-calendar')).findByText('Inflect is still removing what it added to your calendar. It tries again for up to seven days.')).toBeInTheDocument();
     });
 
     it('a failed disconnect keeps the confirm open and says so', async () => {

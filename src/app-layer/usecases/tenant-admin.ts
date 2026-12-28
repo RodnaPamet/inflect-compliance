@@ -56,6 +56,7 @@ import {
     writeCustomRoleInTx,
 } from './custom-roles';
 import { lockTenantOwners } from './tenant-owner-lock';
+import { endConnectionsOfRemovedMemberInTx } from './user-calendar-connection';
 import { runAfterMemberRemoved, runMemberRemovalHooks, type AfterRemovalWork } from './member-removal-hooks';
 import { lockAuditorIndependence } from './auditor-independence';
 import {
@@ -753,6 +754,11 @@ async function deleteMembershipInTx(db: PrismaTx, ctx: RequestContext, membershi
         userId: membership.userId,
         membershipId: membership.id,
     });
+
+    // Their calendar connection ends with it: the events Inflect pushed are taken
+    // out of their calendar by the nightly run, and then the token is destroyed.
+    // After the modules, whose feeds on it say first that theirs are to go.
+    await endConnectionsOfRemovedMemberInTx(db, { tenantId: ctx.tenantId, userId: membership.userId }, new Date());
 
     // Deleting the row takes what was given to it; the audit row says what.
     const ended = await readStandingInTx(db, { tenantId: ctx.tenantId, userId: membership.userId });

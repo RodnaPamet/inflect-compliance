@@ -1,12 +1,12 @@
 /**
- * The caller's own calendar connections (Islestone module A18a; Islestone's
+ * The caller's work items in their own calendars (Islestone module A18a; Islestone's
  * `calendar-sync/connections` route, sub-phase 3.3b, same licensor; its owner
  * decisions 235 and 239), under `pm_work_items.view`, keyed off the caller: GET
- * what may be connected and what is; `DELETE ?provider=…` disconnects (the
- * teardown removes Islestone's events, then the token); `POST ?provider=…` with
- * an action puts deleted events back or makes a deleted calendar again (A18b,
- * decision 232). A 404 while the
- * deployment's `PM_CALENDAR_SYNC` is closed.
+ * what may be connected and what is; `DELETE ?provider=…` takes the work items
+ * out (their events, and the connection with them when nothing else uses it);
+ * `POST ?provider=…` with an action puts deleted events back or makes a deleted
+ * calendar again (A18b, decision 232). A 404 while the deployment's
+ * `PM_CALENDAR_SYNC` is closed.
  */
 import type { NextRequest } from 'next/server';
 

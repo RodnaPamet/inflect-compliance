@@ -65,6 +65,8 @@ function adminDb(status: 'ACTIVE' | 'DEACTIVATED', admins: number) {
     };
     const db = {
         $executeRawUnsafe: jest.fn().mockResolvedValue(0),
+        // A removal ends the person's calendar connection. Nobody here has one.
+        userCalendarConnection: { updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
         tenantMembership: {
             findFirst: jest.fn().mockResolvedValue(row),
             // Nobody here was given restricted access, a line of defence or a module role.

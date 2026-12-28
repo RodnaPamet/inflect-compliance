@@ -16,6 +16,12 @@
  * runs as `app_user` with the tenant bound, so the table's `tenant_isolation`
  * policy holds even if a filter were dropped (do-not-touch §2's two layers).
  *
+ * ═══ ONE CALENDAR'S ROWS ═══
+ *
+ * A store lists the rows of ONE calendar, and writes that calendar's id on what
+ * it records. `null` is the person's first calendar, where the push wrote until
+ * owner decision 856: the run that empties it opens a store of its own.
+ *
  * @module usecases/calendar-mapping-store
  */
 import type { ExistingMapping } from './calendar-event-reconcile';
@@ -34,6 +40,8 @@ const ERROR_MAX = 300;
 export function createPrismaMappingStore(
     run: CalendarTenantRun,
     identity: CalendarConnectionIdentity,
+    /** The calendar whose rows these are; null is the person's first one. */
+    calendarId: string | null,
     now: () => Date = () => new Date(),
 ): MappingStore {
     const owner = { tenantId: identity.tenantId, userId: identity.userId, provider: identity.provider };
@@ -43,7 +51,7 @@ export function createPrismaMappingStore(
         async list(): Promise<ExistingMapping[]> {
             return run((db) =>
                 db.userCalendarEventMapping.findMany({
-                    where: owner,
+                    where: { ...owner, externalCalendarId: calendarId },
                     select: {
                         sourceKey: true,
                         sourceEntityId: true,
@@ -65,6 +73,7 @@ export function createPrismaMappingStore(
                     where: { tenantId_userId_provider_sourceKey_sourceEntityId: one(sourceKey, sourceEntityId) },
                     create: {
                         ...one(sourceKey, sourceEntityId),
+                        externalCalendarId: calendarId,
                         remoteEventId,
                         clientEventId,
                         contentHash,
@@ -72,6 +81,7 @@ export function createPrismaMappingStore(
                         lastPushedAt: at,
                     },
                     update: {
+                        externalCalendarId: calendarId,
                         remoteEventId,
                         // A patch passes '' — it never chose an id. Keep the
                         // one the insert recorded.

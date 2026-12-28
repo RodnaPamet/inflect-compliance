@@ -33,7 +33,7 @@
  */
 import { createHash } from 'node:crypto';
 import { boundedFetch } from '../../bounded-fetch';
-import { createResilientFetch, IntegrationAuthError } from '../../http-resilience';
+import { createResilientFetch, IntegrationAuthError, IntegrationTerminalError } from '../../http-resilience';
 
 /** Attempts inside one call, including the first. */
 export const CALENDAR_HTTP_ATTEMPTS = 2;
@@ -74,6 +74,51 @@ export class CalendarWriteError extends Error {
         this.name = 'CalendarWriteError';
         this.status = status;
     }
+}
+
+/**
+ * The calendar Inflect made in the person's account is gone: a write into it,
+ * or a listing of it, answered 404. The CONNECTION's problem, not one event's:
+ * the sweep stops on it and the connection is marked, and nothing is pushed
+ * until the person asks for the calendar again.
+ */
+export class CalendarGoneError extends Error {
+    constructor() {
+        super('The calendar Inflect made no longer exists at the provider.');
+        this.name = 'CalendarGoneError';
+    }
+}
+
+/** A creation whose result is unknown: terminal inside the call, whatever the failure. */
+export class UnansweredCreateError extends IntegrationTerminalError {
+    constructor(
+        readonly failure: unknown,
+        /** The provider's status, or null when it did not answer. */
+        readonly answered: number | null,
+    ) {
+        super(answered ?? 0, 'calendar create');
+        this.name = 'UnansweredCreateError';
+    }
+}
+
+/**
+ * A transport under which a POST is retried only where the provider said it did
+ * nothing (a throttle, a refused token). One that failed without an answer, or
+ * with a server error, may have created what it was asked to: sent again, there
+ * would be two.
+ */
+export function createOnce(inner: typeof fetch): typeof fetch {
+    return async (input, init) => {
+        if (init?.method !== 'POST') return inner(input, init);
+        let res: Response;
+        try {
+            res = await inner(input, init);
+        } catch (err) {
+            throw new UnansweredCreateError(err, null);
+        }
+        if (res.status >= 500) throw new UnansweredCreateError(new CalendarWriteError('create', res.status), res.status);
+        return res;
+    };
 }
 
 export type CalendarSend = (
@@ -162,6 +207,26 @@ export function recreatedClientEventId(previousRemoteEventId: string): string {
 }
 
 /**
+ * The id an Outlook create carries as its `transactionId` in one calendar.
+ *
+ * Graph knows a `transactionId` in the whole mailbox and may remember one whose
+ * event was deleted since. So the id names the calendar too: an event moved out
+ * of the first calendar, or into a calendar made anew, is a creation Graph has
+ * not seen. (Google's event ids belong to their calendar already.)
+ */
+export function clientEventIdIn(calendarId: string, clientEventId: string): string {
+    return createHash('sha256').update(`calendar:${calendarId.length}:${calendarId}:${clientEventId}`).digest('hex').slice(0, 40);
+}
+
+/** How many derived ids one creation may try before it gives up until the next run. */
+export const MAX_RECREATE_DEPTH = 3;
+
+/** Whether Graph refused a create because it has seen its `transactionId`: by the status and its error CODE, never its message. */
+export function refusedAsDuplicate(status: number, code: string | null): boolean {
+    return status === 409 || (status === 400 && code !== null && /duplicate|transactionid/i.test(code));
+}
+
+/**
  * Read a provider's JSON answer once: its `id` (null when it has none) and the
  * body, for a writer that also reads another field of it (the echoed start of
  * an all-day event, Graph's `createdDateTime`). An unreadable body is `{}`.
@@ -171,6 +236,17 @@ export async function readEventBody(res: Response): Promise<{ id: string | null;
     const body = parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? (parsed as Record<string, unknown>) : {};
     const id = typeof body.id === 'string' && body.id.length > 0 ? body.id : null;
     return { id, body };
+}
+
+/** A provider's error CODE (Graph's `error.code`), never its message; null when absent. Leaves the body readable. */
+export async function readErrorCode(res: Response): Promise<string | null> {
+    try {
+        const body = (await res.clone().json()) as { error?: { code?: unknown } };
+        const code = body.error?.code;
+        return typeof code === 'string' ? code : null;
+    } catch {
+        return null;
+    }
 }
 
 /** Read `{ id }` out of a provider's JSON answer, or refuse. */
