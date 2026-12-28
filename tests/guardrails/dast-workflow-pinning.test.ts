@@ -312,7 +312,7 @@ describe('DAST workflow scope', () => {
                 return users.map((user) => String(scan?.with?.issue_title ?? '').replace(/\$\{\{ matrix\.user\.(\w+) \}\}/g, (_, key: string) => user[key] ?? ''));
             }),
         );
-        expect(titles).toHaveLength(11);
+        expect(titles).toHaveLength(13);
         expect(titles.filter((title) => title === '' || /\)\S/.test(title))).toEqual([]);
         expect(new Set(titles).size).toBe(titles.length);
     });
@@ -350,6 +350,7 @@ describe('DAST workflow scope', () => {
             `${app}/t/acme-corp/risks`,
             `${app}/t/acme-corp/risks?q=/_next/static/chunks/a.js`,
             `${app}/t/acme-corp/policies/cmy6mheuj09ctlf7d6y6qe22w`,
+            `${app}/t/acme-corp/reports/soa?framework=ISO27001`,
             `${app}/api/t/acme-corp/risks`,
             `${app}/_next/static/chunks`,
             `${app}/_next/static/css/app.css`,

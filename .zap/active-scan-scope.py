@@ -6,9 +6,10 @@ was attacked with every rule, one of which opens the address in a browser. They 
 read by the passive rules. The folders above them and the styles stay in the attack, so the part of the
 server that hands out files is attacked too.
 
-Without them that one rule still needed most of an hour for the owner's pages, so three jobs share them.
+Without them that one rule still needed over an hour and a half for the owner's pages, so five jobs share them.
 Each finds all of them and attacks its own part, which the job writes into `.zap/attacks`. What no part
-names is the part of `the rest`, so a page is never left out by all three.
+names is the part of `the rest`, so a page is never left out by all five. The rule presses the buttons,
+fields and boxes of a page one after the other: a page's weight is how many of them it has.
 """
 from pathlib import Path
 
@@ -17,7 +18,9 @@ ATTACKS = Path("/zap/wrk/.zap/attacks")
 BUILT_SCRIPTS = r"^https?://[^/]+/_next/static/chunks/.+$"
 PARTS = {
     "administration": "admin",
-    "registers": "(?:assets|controls|evidence|findings|policies|risks|tasks|vendors)",
+    "registers": "(?:assets|controls|evidence|findings|policies|tasks|vendors)",
+    "reports": "reports",
+    "risks": "risks",
 }
 
 
