@@ -60,6 +60,7 @@ import { ProgressiveBlur } from "./progressive-blur";
 import { Tooltip } from "./tooltip";
 import { Heading } from '@/components/ui/typography';
 import {
+    KeepFieldInView,
     keyboardAvoidanceStyle,
     useKeyboardInset,
 } from "@/lib/hooks/use-keyboard-inset";
@@ -312,6 +313,8 @@ function ModalRoot({
                 onOpenChange={(open) => {
                     if (!open) closeModal();
                 }}
+                // The keyboard is ours alone: see keyboardAvoidanceStyle.
+                repositionInputs={false}
                 {...drawerRootProps}
             >
                 <Drawer.Portal>
@@ -360,8 +363,8 @@ function ModalRoot({
                             // the footer, so `Modal.Footer` stays one recipe
                             // for both surfaces. While the soft keyboard is
                             // open the keyboard style's inline `paddingBottom`
-                            // replaces it — the indicator is under the
-                            // keyboard then, and the lift is the larger one.
+                            // removes it — the indicator is under the
+                            // keyboard then, and the whole sheet is lifted.
                             "pb-[env(safe-area-inset-bottom)]",
                             className,
                         )}
@@ -377,6 +380,7 @@ function ModalRoot({
                             <OverlayDepthProvider>
                                 {children}
                             </OverlayDepthProvider>
+                            <KeepFieldInView keyboard={keyboard} />
                         </div>
                     </Drawer.Content>
                 </Drawer.Portal>
