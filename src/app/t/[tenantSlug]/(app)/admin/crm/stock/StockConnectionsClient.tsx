@@ -21,12 +21,12 @@ import { STOCK_CONNECTIONS_PATH } from '@/lib/crm/stock/screens';
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
 import { AddStockConnectionModal } from './AddStockConnectionModal';
 import { StockConnectionSheet } from './StockConnectionSheet';
-import { stockConnectionInUse, type StockConnectionWire } from './stock-settings-ui';
+import { stockConnectionInUse, type StockConnectionListWire, type StockConnectionWire, type StockProviderValue } from './stock-settings-ui';
 
-export function StockConnectionsClient({ initial }: { initial: StockConnectionWire[] }) {
+export function StockConnectionsClient({ initial, offered }: { initial: StockConnectionWire[]; offered: StockProviderValue[] }) {
     const t = useTranslations('modules');
-    const { data, error, mutate } = useTenantSWR<{ connections: StockConnectionWire[] }>(STOCK_CONNECTIONS_PATH, {
-        fallbackData: { connections: initial },
+    const { data, error, mutate } = useTenantSWR<StockConnectionListWire>(STOCK_CONNECTIONS_PATH, {
+        fallbackData: { connections: initial, offeredProviders: offered },
     });
     const [adding, setAdding] = useState(false);
     const [openId, setOpenId] = useState<string | null>(null);
@@ -106,6 +106,7 @@ export function StockConnectionsClient({ initial }: { initial: StockConnectionWi
             )}
             {adding && (
                 <AddStockConnectionModal
+                    offered={data?.offeredProviders ?? offered}
                     onClose={() => setAdding(false)}
                     onAdded={(added) => {
                         setAdding(false);

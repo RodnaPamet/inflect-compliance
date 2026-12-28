@@ -46,10 +46,10 @@ import { COUNTS_PATH, countHref, countsPath, newCountHref, placesPath, todayHere
 const readLines = (typed: string) => (/^\d{1,6}$/.test(typed.trim()) ? Number(typed.trim()) : null);
 const linesOf = (text: string) => [...new Set(text.split('\n').map((line) => line.trim()).filter(Boolean))];
 
-type Problem = 'label' | 'places' | 'placesTooMany' | 'tolerable' | 'asked' | 'sizeReason' | 'redrawReason' | 'list';
+type Problem = 'name' | 'places' | 'placesTooMany' | 'tolerable' | 'asked' | 'sizeReason' | 'redrawReason' | 'list';
 const FIELD: Record<Problem, string> = {
     list: 'count-list',
-    label: 'count-label', // i18n-allow: an element id
+    name: 'count-label',
     places: 'count-places-typed', placesTooMany: 'count-places', tolerable: 'count-tolerable', asked: 'count-asked', sizeReason: 'count-size-reason', redrawReason: 'count-redraw-reason',
 };
 
@@ -153,7 +153,7 @@ export function NewCountClient({ tenantSlug, initialAuditId, initialListId }: { 
         const typed = linesOf(typedPlaces);
         const lacks = new Set<Problem>([
             ...(why !== null ? (['list'] as const) : []),
-            ...(label.trim() === '' ? (['label'] as const) : []),
+            ...(label.trim() === '' ? (['name'] as const) : []),
             ...(list && chosen.length > COUNT_PLACES_CHOSEN_MAX ? (['placesTooMany'] as const) : []),
             ...(!list && (typed.length > COUNT_PLACES_CHOSEN_MAX || typed.some((place) => place.length > 100)) ? (['places'] as const) : []),
             ...(list && method === 'VALUE' && limit === null ? (['tolerable'] as const) : []),
@@ -260,7 +260,7 @@ export function NewCountClient({ tenantSlug, initialAuditId, initialListId }: { 
                                     {tInventory(`why.${why}`)}
                                 </InlineNotice>
                             )}
-                            <FormField label={t('form.name')} description={t('form.nameHint')} error={need('label')} required className="max-w-xl">
+                            <FormField label={t('form.name')} description={t('form.nameHint')} error={need('name')} required className="max-w-xl">
                                 <Input id="count-label" value={label} maxLength={120} autoComplete="off" onChange={(e) => setLabel(e.target.value)} />
                             </FormField>
                             {!fromList && (

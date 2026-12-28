@@ -130,6 +130,14 @@ describe('command palette — Bulgarian', () => {
         expect(chips?.textContent).not.toContain('Controls');
     });
 
+    it('names its list in Bulgarian, not with the library default "Suggestions"', () => {
+        answer({ ok: true, status: 200, json: async () => ({ hits: [] }) });
+        render(<Shell />);
+        const list = document.querySelector('[data-testid="command-palette-list"]');
+        expect(list?.getAttribute('role')).toBe('listbox');
+        expect(list?.getAttribute('aria-label')).toBe(bg('commandPalette.resultsAria'));
+    });
+
     it('still finds a command by its English name', async () => {
         answer({ ok: true, status: 200, json: async () => ({ hits: [] }) });
         render(<Shell />);

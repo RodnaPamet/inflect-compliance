@@ -42,7 +42,6 @@ export const ASSISTANT_NAV_ROUTES: readonly string[] = Object.freeze([
     '/agents',
     '/assets',
     '/audits',
-    '/audits/inventory', // an audit firm's workspace only (Infleqt Audit 7a)
     '/calendar',
     '/controls',
     '/dashboard',

@@ -5,12 +5,14 @@
  * the authoritative source. Switching provider is stopping one connection and
  * starting another; what the first mirrored stays, under its own source ids.
  *
- * The only provider is SYNTHETIC, answering in process from CRM's fixture
- * tables (`src/lib/crm/stock/synthetic.ts`): each real stock system is a new
- * sub-processor with its own notice window, and ERP's own inventory becomes a
- * read-only provider only once P25 exposes it, both added at
- * `stockAdapterFor`. A connection holds no credential, and CRM writes nothing
- * to the stock system: no reservation, movement, adjustment or valuation.
+ * SYNTHETIC answers in process from CRM's fixture tables
+ * (`src/lib/crm/stock/synthetic.ts`). ERP_INVENTORY (P25.3c) is the workspace's
+ * own ERP stock, offered only while its brake is off and the workspace holds
+ * both modules (`offeredStockProviders`): it cannot be added or used again
+ * otherwise, and one in use then reads nothing. Each real stock system is a new
+ * sub-processor with its own notice window, added at `stockAdapterFor`. A
+ * connection holds no credential, and CRM writes nothing to the stock system:
+ * no reservation, movement, adjustment or valuation.
  *
  * A connection is a stock manager's (`assertCrmStockManager`: a person
  * holding `crm.team_manage`, never a key). Every change names the version
@@ -25,7 +27,8 @@ import { logEvent } from '@/app-layer/events/audit';
 import { badRequest, ConflictError, notFound } from '@/lib/errors/types';
 import { singleLineText } from '@/lib/crm/invoice-reference';
 import { nameKey } from '@/lib/crm/normalize';
-import { CRM_STOCK_PROVIDERS } from '@/lib/crm/stock/contract';
+import { CRM_STOCK_PROVIDERS, type CrmStockProviderName } from '@/lib/crm/stock/contract';
+import { offeredStockProviders } from '@/lib/crm/stock/resolve';
 import type { SyntheticStockBalance, SyntheticStockSource } from '@/lib/crm/stock/synthetic';
 import { assertCrmStockManager, isRecordId } from './policy';
 import { staleVersion } from './records';
@@ -74,9 +77,11 @@ export interface CrmStockConnectionView {
 }
 
 export interface CrmStockConnectionDetail extends CrmStockConnectionView {
+    /** Whether the workspace may read its provider now; when not, every read of it fails and nothing new is mirrored. */
+    providerOffered: boolean;
     can: {
         edit: boolean;
-        /** Whether it can be used again now (no other connection in use). */
+        /** Whether it can be used again now (no other connection in use, and its provider still offered). */
         resume: boolean;
         link: boolean;
     };
@@ -129,16 +134,22 @@ function toView(row: StockConnectionRow, c: { linkCount: number; applied: number
     };
 }
 
-async function detailInTx(db: PrismaTx, ctx: RequestContext, row: StockConnectionRow): Promise<CrmStockConnectionDetail> {
+async function detailInTx(
+    db: PrismaTx,
+    ctx: RequestContext,
+    row: StockConnectionRow,
+    offered: readonly CrmStockProviderName[],
+): Promise<CrmStockConnectionDetail> {
     const [counts, inUse] = await Promise.all([
         countsFor(db, ctx, [row.id]),
         db.crmStockConnection.findFirst({ where: { tenantId: ctx.tenantId, disabledAt: null }, select: { id: true } }),
     ]);
     return {
         ...toView(row, counts.get(row.id)!),
+        providerOffered: offered.includes(row.provider),
         can: {
             edit: true,
-            resume: row.disabledAt !== null && inUse === null,
+            resume: row.disabledAt !== null && inUse === null && offered.includes(row.provider),
             link: row.disabledAt === null,
         },
     };
@@ -251,9 +262,19 @@ async function mapUniqueViolation(ctx: RequestContext, err: unknown): Promise<ne
     throw IN_USE(inUse?.id ?? '-');
 }
 
+const NOT_OFFERED = () =>
+    new ConflictError('This workspace cannot use that stock system now.', { reason: 'CRM_STOCK_PROVIDER_NOT_OFFERED', field: 'provider' });
+
+export interface CrmStockConnectionList {
+    connections: CrmStockConnectionView[];
+    /** The stock systems the workspace may connect now. */
+    offeredProviders: CrmStockProviderName[];
+}
+
 /** The workspace's stock connections, the one in use first, then by name. */
-export async function listCrmStockConnections(ctx: RequestContext): Promise<{ connections: CrmStockConnectionView[] }> {
+export async function listCrmStockConnections(ctx: RequestContext): Promise<CrmStockConnectionList> {
     await assertCrmStockManager(ctx, 'CrmStockConnection');
+    const offeredProviders = await offeredStockProviders(ctx);
     return runInTenantContext(ctx, async (db) => {
         const rows = await db.crmStockConnection.findMany({
             where: { tenantId: ctx.tenantId },
@@ -264,14 +285,15 @@ export async function listCrmStockConnections(ctx: RequestContext): Promise<{ co
         const counts = await countsFor(db, ctx, rows.map((r) => r.id));
         const views = rows.map((r) => toView(r, counts.get(r.id)!));
         views.sort((a, b) => Number(a.disabledAt !== null) - Number(b.disabledAt !== null));
-        return { connections: views };
+        return { connections: views, offeredProviders };
     });
 }
 
 /** One connection, with what the caller may do. */
 export async function getCrmStockConnection(ctx: RequestContext, connectionId: string): Promise<CrmStockConnectionDetail> {
     await assertCrmStockManager(ctx, 'CrmStockConnection', connectionId);
-    return runInTenantContext(ctx, async (db) => detailInTx(db, ctx, await readStockConnection(db, ctx, connectionId)));
+    const offered = await offeredStockProviders(ctx);
+    return runInTenantContext(ctx, async (db) => detailInTx(db, ctx, await readStockConnection(db, ctx, connectionId), offered));
 }
 
 export interface CreateCrmStockConnectionInput {
@@ -286,6 +308,8 @@ export async function createCrmStockConnection(ctx: RequestContext, input: Creat
         throw badRequest('That is not a stock provider.', { reason: 'CRM_STOCK_PROVIDER_INVALID', field: 'provider' });
     }
     const provider = input.provider as CrmStockProvider;
+    const offered = await offeredStockProviders(ctx);
+    if (!offered.includes(provider)) throw NOT_OFFERED();
     const { label, key } = labelField(input.connectionLabel);
     try {
         return await runInTenantContext(ctx, async (db) => {
@@ -312,7 +336,7 @@ export async function createCrmStockConnection(ctx: RequestContext, input: Creat
                 details: 'Stock connection added',
                 detailsJson: { category: 'custom', event: 'crm_stock_connection_created', provider },
             });
-            return detailInTx(db, ctx, row);
+            return detailInTx(db, ctx, row, offered);
         });
     } catch (err) {
         return mapUniqueViolation(ctx, err);
@@ -337,6 +361,7 @@ export async function updateCrmStockConnection(
         throw badRequest('Name the version you read.', { reason: 'CRM_VERSION_INVALID', field: 'expectedVersion' });
     }
     const label = input.connectionLabel !== undefined ? labelField(input.connectionLabel) : null;
+    const offered = await offeredStockProviders(ctx);
     try {
         return await runInTenantContext(ctx, async (db) => {
             const before = await readStockConnection(db, ctx, connectionId);
@@ -358,13 +383,14 @@ export async function updateCrmStockConnection(
                 data.disabledByUserId = ctx.userId as string;
                 changed.push('disabled');
             } else if (input.disabled === false && before.disabledAt !== null) {
+                if (!offered.includes(before.provider)) throw NOT_OFFERED();
                 const inUse = await readStockConnectionInUse(db, ctx.tenantId);
                 if (inUse) throw IN_USE(inUse.id);
                 data.disabledAt = null;
                 data.disabledByUserId = null;
                 changed.push('disabled');
             }
-            if (changed.length === 0) return detailInTx(db, ctx, before);
+            if (changed.length === 0) return detailInTx(db, ctx, before, offered);
             const moved = await db.crmStockConnection.updateMany({
                 where: { id: connectionId, tenantId: ctx.tenantId, version: input.expectedVersion },
                 data: { ...data, version: { increment: 1 } },
@@ -383,7 +409,7 @@ export async function updateCrmStockConnection(
                     disabled: after.disabledAt !== null,
                 },
             });
-            return detailInTx(db, ctx, after);
+            return detailInTx(db, ctx, after, offered);
         });
     } catch (err) {
         return mapUniqueViolation(ctx, err);
