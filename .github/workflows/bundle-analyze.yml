@@ -16,23 +16,31 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: main, ref: main, patch: none }
-          - { name: tip, ref: "", patch: reversed }
-          - { name: tip-patched, ref: "", patch: applied }
+          - { name: who, node: '--require ./scripts/trial/heapwho.cjs' }
+          - { name: not-concatenated, concat: '0' }
+          - { name: not-minified, minify: '0' }
+          - { name: strings-let-go, strings: '1' }
     steps:
       - uses: actions/checkout@v7
-        with:
-          ref: ${{ matrix.ref }}
       - name: Setup Node + Prisma
         uses: ./.github/actions/setup-node-prisma
-      - name: Without the patch
-        if: matrix.patch == 'reversed'
-        run: patch -R -p1 < patches/next+16.5.0.patch
+      - name: Let the string cache go between two compilations
+        if: matrix.strings == '1'
+        run: |
+          python3 - <<'E'
+          p='node_modules/next/dist/build/webpack-build/impl.js'; s=open(p).read()
+          for a in ("debug(`server compiler finished ${Date.now() - start}ms`);","debug(`edge-server compiler finished ${Date.now() - start}ms`);"):
+              assert s.count(a)==1
+              s=s.replace(a,a+" _webpacksources3.stringBufferUtils.exitStringInterningRange(); _webpacksources3.stringBufferUtils.enterStringInterningRange(); inputFileSystem == null ? void 0 : inputFileSystem.purge?.();")
+          open(p,'w').write(s)
+          E
       - name: Build, and what the heap holds after each full collection
         env:
           SKIP_ENV_VALIDATION: '1'
           NEXT_TELEMETRY_DISABLED: '1'
           NODE_ENV: production
+          TRIAL_CONCAT: ${{ matrix.concat }}
+          TRIAL_MINIFY: ${{ matrix.minify }}
           DEBUG: next:build:webpack-build
           DATABASE_URL: postgresql://ci:ci_password@localhost:5432/ci_testdb?schema=public
           DIRECT_DATABASE_URL: postgresql://ci:ci_password@localhost:5432/ci_testdb?schema=public
@@ -40,5 +48,5 @@ jobs:
           (while sleep 10; do echo "[rss] $(date +%T) $(ps -eo rss,comm --sort=-rss | awk 'NR==2{printf "%d MB %s", $1/1024, $2}') avail $(awk '/MemAvailable/{print int($2/1024)}' /proc/meminfo) MB"; done) &
           S=$!
           set +e
-          node --max-old-space-size=8192 --trace-gc node_modules/next/dist/bin/next build --webpack 2>&1 | grep -E --line-buffered 'Mark-Compact|next:build|Compil|Collect|Generating|Finaliz|FATAL|rror'
+          node --max-old-space-size=8192 --trace-gc ${{ matrix.node }} node_modules/next/dist/bin/next build --webpack 2>&1 | grep -E --line-buffered 'Mark-Compact|heapwho|next:build|Compil|Collect|Generating|Finaliz|FATAL|rror'
           echo "build rc ${PIPESTATUS[0]}"; kill $S

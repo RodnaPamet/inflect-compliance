@@ -177,6 +177,7 @@ const defaultOptions = {
         // Re-derive rather than trust: set NEXT_TEST_MODE=1 and sample
         // MemAvailable + the build tree's RSS through a build.
         webpackMemoryOptimizations: true,
+        serverMinification: process.env.TRIAL_MINIFY !== '0',
         // One worker collects page data, not one per core. Those workers start beside
         // the compiler's plateau and are the build's peak: 12,213 of the 12,288 MB CI
         // allows on 2026-12-25.
@@ -489,6 +490,7 @@ module.exports = {
         // (see docs/implementation-notes/2026-12-14-build-memory-no-persistent-cache.md).
         // `next dev` keeps its cache: `options.dev` is true there.
         if (!options.dev) out.cache = false;
+        if (process.env.TRIAL_CONCAT === '0' && options.isServer) out.optimization = { ...out.optimization, concatenateModules: false };
         // MORE SHARED CHUNKS A PAGE, SO THAT LESS IS DOWNLOADED TWICE. Next lets
         // a page's entry start with 25 script files. Half of this product's page
         // entries are at that number, and there webpack stops sharing: each
