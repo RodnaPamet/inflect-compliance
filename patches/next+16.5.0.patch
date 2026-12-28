@@ -119,10 +119,10 @@ index fec8339..9dcdf2b 100644
                      minifySpan.setAttribute('name', name);
                      minifySpan.setAttribute('cache', typeof output === 'undefined' ? 'MISS' : 'HIT');
 diff --git a/node_modules/next/dist/build/webpack/plugins/next-trace-entrypoints-plugin.js b/node_modules/next/dist/build/webpack/plugins/next-trace-entrypoints-plugin.js
-index 6ba5cb7..c95d82d 100644
+index 6ba5cb7..2ce6267 100644
 --- a/node_modules/next/dist/build/webpack/plugins/next-trace-entrypoints-plugin.js
 +++ b/node_modules/next/dist/build/webpack/plugins/next-trace-entrypoints-plugin.js
-@@ -361,6 +361,23 @@ class TraceEntryPointsPlugin {
+@@ -361,12 +361,29 @@ class TraceEntryPointsPlugin {
                      reasons = result.reasons;
                  });
                  await finishModulesSpan.traceChild('collect-traced-files').traceAsyncFn(()=>{
@@ -146,6 +146,13 @@ index 6ba5cb7..c95d82d 100644
                      const parentFilesMap = getFilesMapFromReasons(fileList, reasons, (file)=>{
                          var _reasons_get;
                          // if a file was imported and a loader handled it
+                         // we don't include it in the trace e.g.
+                         // static image imports, CSS imports
+-                        file = _path.default.join(this.tracingRoot, file);
++                        file = pathOf(file);
+                         const depMod = depModMap.get(file);
+                         const isAsset = (_reasons_get = reasons.get(_path.default.relative(this.tracingRoot, file))) == null ? void 0 : _reasons_get.type.includes('asset');
+                         return !isAsset && Array.isArray(depMod == null ? void 0 : depMod.loaders) && depMod.loaders.length > 0;
 @@ -383,9 +400,7 @@ class TraceEntryPointsPlugin {
                              bundled: true
                          });
