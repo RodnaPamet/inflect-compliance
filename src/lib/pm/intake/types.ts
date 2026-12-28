@@ -113,36 +113,6 @@ export interface SimilarRecords {
 
 export const SIMILAR_SHOWN = 5;
 
-export type SuggestedPriority = 'URGENT' | 'HIGH' | 'MEDIUM' | 'LOW';
-
-/** One choice, and what in the request points to it: a sentence an AI model wrote. */
-interface Suggested {
-    id: string;
-    why: string;
-}
-
-/** What an AI model would put into the "Accept" dialog (7.2b). A person reads it, changes it and accepts, or does not. */
-export interface IntakeSuggestion {
-    /** Goes back with what the person decided. */
-    answerId: string;
-    /** The model that wrote it. */
-    model: string;
-    project: Suggested | null;
-    type: Suggested | null;
-    labels: Suggested[];
-    priority: { value: SuggestedPriority; why: string } | null;
-    /** The fields for which something was suggested that is no longer there to choose. */
-    gone: Array<'project' | 'type' | 'labels'>;
-}
-
-/** What of a suggestion stood in the dialog when it opened: an accept is compared with it. */
-export interface SuggestionShown {
-    projectId: string | null;
-    typeId: string | null;
-    labelIds: string[];
-    priority: SuggestedPriority | null;
-}
-
 export interface IntakeRequestPage {
     items: IntakeRequestRow[];
     pageInfo: { nextCursor?: string; hasNextPage: boolean };

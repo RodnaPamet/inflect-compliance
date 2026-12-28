@@ -4,7 +4,7 @@ import { createContext, useContext, useCallback } from 'react';
 import type { Role } from '@prisma/client';
 import type { PermissionSet } from '@/lib/permissions';
 import type { AssistantAccess } from '@/lib/modules/assistant-access';
-import type { GrantedModuleId, HeldModuleFlags } from '@/lib/modules/gate';
+import type { HeldModuleFlags } from '@/lib/modules/gate';
 
 // ─── Tenant context ───
 
@@ -63,13 +63,6 @@ export interface TenantContextValue {
          */
     } & HeldModuleFlags;
     /**
-     * The held modules the workspace may only read (P12.1b): their plan or
-     * trial has run out or is suspended. For what a page SAYS and for what it
-     * does not ask; the keys in `appPermissions` are already narrowed and the
-     * API gate refuses every write. Absent reads as none.
-     */
-    readOnlyModules?: readonly GrantedModuleId[];
-    /**
      * The workspace's product edition (Infleqt Audit 0c), for navigation only.
      * Absent reads as `COMPLIANCE`, the whole product. Read it through
      * `src/lib/edition/use-edition.ts`; the gates are on the server.
@@ -105,14 +98,6 @@ export function TenantProvider({
  */
 export function useModules(): TenantContextValue['modules'] {
     return useTenantContext().modules;
-}
-
-/**
- * Whether the workspace may only read this module now (`readOnlyModules`).
- * `false` outside a tenant.
- */
-export function useModuleIsReadOnly(moduleId: GrantedModuleId): boolean {
-    return useContext(TenantContext)?.readOnlyModules?.includes(moduleId) === true;
 }
 
 /**

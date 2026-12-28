@@ -463,11 +463,8 @@ export function EntityDetailLayout<TKey extends string = string>({
 //
 //   1. Visual consistency. The count sits one step weaker than the
 //      label's tone — `text-xs` (vs `text-sm` on the label) plus
-//      `opacity-90` so the count dims relative to whatever tone the
+//      `opacity-60` so the count dims relative to whatever tone the
 //      label inherited (selected = emphasis, unselected = muted).
-//      No fainter than that: at 60 the muted tone was 2.7:1 to 4.1:1
-//      on the shaded tab bar, and a count is text to be read
-//      (`tests/guardrails/status-text-contrast.test.ts` computes it).
 //      The opacity-on-inherit trick is deliberate: a fixed
 //      `text-content-subtle` would look the same regardless of
 //      selection state, killing the active-tab affordance.
@@ -485,7 +482,7 @@ export function EntityDetailLayout<TKey extends string = string>({
 function TabCount({ value }: { value: number }) {
     return (
         <span
-            className="ml-1 text-xs tabular-nums opacity-90"
+            className="ml-1 text-xs tabular-nums opacity-60"
             data-tab-count
         >
             ({value})

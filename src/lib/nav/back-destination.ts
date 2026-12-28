@@ -17,10 +17,7 @@
  *   2. the referrer — the page you actually came from — unless it would take
  *      you sideways (sibling) or downwards (descendant)
  *   3. the IA-canonical parent, where this workspace is offered it
- *   4. where it is not: the nearest place of the page's own trail that is
- *      offered, then the nearest parent above it that is. A guest of a project
- *      is not offered the workspace's pages, and is offered the project's
- *   5. nothing, in which case the caller renders no link at all, which is
+ *   4. nothing, in which case the caller renders no link at all, which is
  *      the documented contract: better no back link than a descending one.
  */
 import {
@@ -56,8 +53,6 @@ export interface BackDestinationInput {
      * reader somewhere else. Absent, every page is.
      */
     offers?: ((href: string) => boolean) | null;
-    /** The page's own trail, the farthest first: the places above it that it names itself. */
-    trail?: ReadonlyArray<BackDestination>;
 }
 
 export function resolveBackDestination({
@@ -69,7 +64,6 @@ export function resolveBackDestination({
     labelFor,
     labelForKey,
     offers,
-    trail = [],
 }: BackDestinationInput): BackDestination | null {
     if (override) return override;
     if (!tenantSlug) return null;
@@ -103,15 +97,7 @@ export function resolveBackDestination({
     ) {
         return { href: referrer, label: labelFor(referrer) };
     }
-    const offered = (href: string) => offers?.(href) ?? true;
-    if (!canonical) return null;
-    if (!offered(canonical.href)) {
-        const own = trail.filter((place) => offered(place.href)).at(-1);
-        if (own) return own;
-    }
-    // Upwards from the parent; the map holds no circle (`back-affordance-no-cycles`).
-    for (let up: typeof canonical | null = canonical; up; up = resolveCanonicalParent(up.href, tenantSlug)) {
-        if (offered(up.href)) return { href: up.href, label: labelForKey(up.labelKey) };
-    }
-    return null;
+    return canonical && (offers?.(canonical.href) ?? true)
+        ? { href: canonical.href, label: labelForKey(canonical.labelKey) }
+        : null;
 }

@@ -103,8 +103,7 @@ export interface StateTransitionEffects {
  *   - a move into DONE sets `completedAt`, into CANCELLED `cancelledAt`;
  *   - a move out of DONE or CANCELLED clears that timestamp (reopen);
  *   - a move into DONE or CANCELLED names nobody it waits on (A10a; the CHECK
- *     `WorkItem_waiting_on_open_only` refuses a path that forgets). A wait on a
- *     firm (8.4h) the database ends itself (`work_item_firm_wait_ends`).
+ *     `WorkItem_waiting_on_open_only` refuses a path that forgets).
  *
  * Ending a live agent session on a move into a closed category (ADR 0003)
  * arrives with agent sessions in 6.3.

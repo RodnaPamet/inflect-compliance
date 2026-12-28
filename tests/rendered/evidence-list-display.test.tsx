@@ -13,7 +13,6 @@
  * Mounted in Bulgarian, so an English string reaching the DOM is visible.
  */
 import { act, configure, screen, waitFor } from '@testing-library/react';
-import { axe } from 'jest-axe';
 
 jest.setTimeout(180_000);
 configure({ asyncUtilTimeout: 20_000 });
@@ -165,19 +164,6 @@ describe('empty Control and Category cells, and the Title width', () => {
         // The 28ch default cap is lifted once the table holds fixed widths.
         expect(title.className).toContain('max-w-trunc-default');
         expect(title.className).toContain('[table[data-layout=fixed]_&]:max-w-none');
-    });
-});
-
-describe('the list with rows, for a reader of the screen', () => {
-    // The browser scan (tests/e2e/a11y.spec.ts) met an empty list for a long
-    // time, and an empty list draws no table.
-    it('names every control, in the two rows of its header too', async () => {
-        const { container } = mount([evidenceRow({ id: 'ev-one', title: 'One record' })]);
-        await screen.findByText('One record');
-        expect(container.querySelectorAll('thead tr')).toHaveLength(2);
-        const { violations } = await axe(container, { rules: { region: { enabled: false } } });
-        const barred = violations.filter((v) => v.impact === 'critical' || v.impact === 'serious');
-        expect(barred.map((v) => [v.id, v.nodes.map((node) => node.html.slice(0, 90))])).toEqual([]);
     });
 });
 

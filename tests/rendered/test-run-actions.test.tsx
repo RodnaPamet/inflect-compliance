@@ -63,11 +63,9 @@ jest.mock('next/navigation', () => ({
 }));
 
 const mockUseTenantSWR = jest.fn();
-// The reads are played; what waits behind an undo toast is left out of them as in the product.
-jest.mock('@/lib/hooks/use-tenant-swr', () => {
-    const { useWithoutHeldRemovals } = jest.requireActual('@/lib/hooks/pending-removals');
-    return { useTenantSWR: (path: string | null, ...rest: unknown[]) => useWithoutHeldRemovals(path && `/api/t/acme${path}`, mockUseTenantSWR(path, ...rest)) };
-});
+jest.mock('@/lib/hooks/use-tenant-swr', () => ({
+    useTenantSWR: (...args: unknown[]) => mockUseTenantSWR(...args),
+}));
 
 const tenant: { current: Record<string, unknown> } = { current: {} };
 jest.mock('@/lib/tenant-context-provider', () => ({
@@ -182,7 +180,10 @@ describe('test run — removing evidence (#4797)', () => {
         const deletes = () => fetchMock.mock.calls.filter(([, init]) => (init as RequestInit | undefined)?.method === 'DELETE');
         expect(deletes()).toHaveLength(0);
         // The row leaves the list at once.
-        expect(screen.queryByRole('button', { name: 'Unlink evidence' })).toBeNull();
+        expect(runMutate).toHaveBeenCalledWith(
+            expect.objectContaining({ evidence: [] }),
+            { revalidate: false },
+        );
         await act(async () => {
             jest.advanceTimersByTime(5100);
         });

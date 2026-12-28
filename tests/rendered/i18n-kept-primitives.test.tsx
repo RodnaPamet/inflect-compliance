@@ -578,7 +578,7 @@ describe.each<Locale>(['en', 'bg'])('shared primitives render their own copy —
             </TooltipProvider>,
         );
         const trigger = screen.getByTestId('top-chrome-user-menu');
-        expectLocalised(trigger.getAttribute('aria-label'), 'A: account menu for Account');
+        expectLocalised(trigger.getAttribute('aria-label'), 'Account menu for Account');
         fireEvent.click(trigger);
         const menu = await screen.findByRole('menu');
         expectLocalised(menu.getAttribute('aria-label'), 'Account menu');

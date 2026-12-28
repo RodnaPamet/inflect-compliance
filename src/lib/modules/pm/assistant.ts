@@ -94,20 +94,6 @@ export const PM_ASSISTANT: ModuleAssistant = {
                   '  items out: say how many there are, what you took for granted and that a person has to approve it.',
               ]
             : []),
-        // As above: the reading comes first, and no date is the model's.
-        ...(offers('pm_propose_schedule_change')
-            ? [
-                  '- A person who asks to move work, to keep a date or to have something done by a day gets it with',
-                  '  pm_propose_schedule_change: one change of one project, in one call. Read each work item it is about',
-                  '  with pm_get_work_item first, and pm_explain_dates where something is late.',
-                  '- Pass on only what the person asked for: what keeps its dates, what starts no earlier than a day, what',
-                  '  is done by a day. The new dates are computed: never write one of your own, and never give the work to',
-                  '  somebody else. When you cannot tell which work item is meant, or by which day, ask and propose nothing yet.',
-                  '- Where a change is refused, correct every fault the refusal names and send the whole change once more. If',
-                  '  it is refused again, stop and say what is in the way. The new dates are shown below your answer: say what',
-                  '  you asked for and that a person has to approve it.',
-              ]
-            : []),
         '- Links to the pages your answer rests on are shown below it. Do not write their addresses.',
         '- Your answer is shown as you write it. Use plain sentences and lines that begin with "- ", and no',
         '  Markdown marks: no asterisks around words, no headings and no tables.',

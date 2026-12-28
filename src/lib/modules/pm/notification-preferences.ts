@@ -128,26 +128,6 @@ export type PreferenceType = keyof typeof PREFERENCE_RULES;
 
 export const PREFERENCE_TYPES = Object.keys(PREFERENCE_RULES) as [PreferenceType, ...PreferenceType[]];
 
-/**
- * What a guest of a project is told (8.4g): what names them, what they are to do or
- * watch, and files they sent. Reviews, sign-offs, records and reports go to people who
- * hold the key to answer or read them (`may` of each writer), and the rest is about the
- * workspace. A guest gets no daily digest, which speaks of all somebody's work here, so
- * what a member may take daily reaches a guest in the bell alone.
- */
-export const GUEST_PREFERENCE_TYPES: ReadonlySet<PreferenceType> = new Set<PreferenceType>([
-    'PM_WORK_ITEM_ASSIGNED',
-    'PM_WORK_ITEM_WAITING_ON',
-    'PM_WORK_ITEM_MENTIONED',
-    'PM_WORK_ITEM_WATCH_UPDATE',
-    'PM_WORK_ITEM_COMMENTED',
-    'PM_WORK_ITEM_DUE',
-    'PM_PAGE_MENTIONED',
-    'PM_PAGE_COMMENTED',
-    'PM_FILE_QUARANTINED',
-    'PM_FILE_UNCHECKED',
-]);
-
 /** The switch a type's writer waits on, or null when it waits on none. */
 export function switchOfType(type: PreferenceType): ModuleDeploymentSwitch | null {
     const rule: PreferenceRule = PREFERENCE_RULES[type];

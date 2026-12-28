@@ -14,8 +14,7 @@
  *   the question's keys, a model has passed the question's evaluation
  *     → AI and the assistant are on here and this person has it, no stop is in
  *       force, the workspace may use an outside model, there is one
- *     → what the module's plan includes for the month (no limit today, 8.1c), the
- *       modules' own daily number and the person's minute
+ *     → the modules' own daily number and the person's minute
  *     → the facts, read as this person, within the question's limits
  *     → the guard on every text and on what would leave
  *     → the call → no stop came meanwhile → the guard on the answer
@@ -33,7 +32,7 @@ import { randomUUID } from 'node:crypto';
 
 import { assistantStopped } from '@/app-layer/ai/assistant/agents-stopped';
 import { logAiDecision, recordDecisionOutcome, type AiDecisionOutcome } from '@/app-layer/ai/decision-log';
-import { assertNoReviewRequired, guardEgress, guardUntrustedInput, scanEgress, scanInjection, type GuardOutcome } from '@/app-layer/ai/guard';
+import { assertNoReviewRequired, guardEgress, guardUntrustedInput, scanInjection, type GuardOutcome } from '@/app-layer/ai/guard';
 import { enforceFeatureGate } from '@/app-layer/ai/risk-assessment/feature-gate';
 import { checkRateLimit, LIMITS, recordGeneration, type AiBudget } from '@/app-layer/ai/risk-assessment/rate-limiter';
 import { structuredCall, type StructuredCallResult } from '@/app-layer/ai/structured-call';
@@ -43,7 +42,6 @@ import { env } from '@/env';
 import { agentFlueModel, RESIDENCY_SELECT } from '@/lib/agentic/flue/model-selection';
 import { evaluatedQuestion } from '@/lib/agentic/flue/skills/resolve';
 import { inSpan, startModelCallSpan } from '@/lib/agentic/gen-ai-spans';
-import { moduleAiStanding } from '@/lib/agentic/module-ai-use';
 import { runInTenantContext } from '@/lib/db-context';
 import { AppError, ConflictError, forbidden, internal } from '@/lib/errors/types';
 import { moduleOfSkill } from '@/lib/modules/agent-skills';
@@ -58,7 +56,7 @@ import {
     type ModuleQuestion,
     type SentFact,
 } from '@/lib/modules/question-types';
-import { MODULE_QUESTIONS, moduleQuestionNamed, overCeilings } from '@/lib/modules/questions';
+import { moduleQuestionNamed, overCeilings } from '@/lib/modules/questions';
 import { requireAssistantAccess } from '@/lib/server/assistant-access.server';
 import { logger } from '@/lib/observability/logger';
 import { recordAiGeneration } from '@/lib/observability/integration-metrics';
@@ -106,7 +104,7 @@ async function mayAsk<Input>(ctx: RequestContext, question: ModuleQuestion<Input
     if (!isPersonContext(ctx)) throw forbidden('Only a person can ask for this.', { reason: 'AI_PERSON_ONLY' });
     if (!keys.every((key) => holdsDottedKey(ctx.appPermissions, key))) throw forbidden('You may not read what this draft would rest on.', { reason: 'AI_FACTS_NOT_YOURS' });
     const text = evaluatedQuestion(name);
-    if (!text) throw new ConflictError('This draft is not open: the AI model used here has not passed its evaluation.', { reason: 'AI_QUESTION_NOT_EVALUATED' });
+    if (!text) throw new ConflictError('This draft is not open yet: no AI model has passed its evaluation.', { reason: 'AI_QUESTION_NOT_EVALUATED' });
 
     await enforceFeatureGate(ctx, 'assistant');
     await requireAssistantAccess(ctx);
@@ -117,9 +115,6 @@ async function mayAsk<Input>(ctx: RequestContext, question: ModuleQuestion<Input
         throw forbidden('This workspace keeps AI inside the deployment, and the model for this draft is outside it.', { reason: 'LOCAL_ONLY_RESIDENCY' });
     }
     if (!env.ANTHROPIC_API_KEY) throw new ConflictError('No AI model is configured in this deployment.', { reason: 'MODEL_NOT_CONFIGURED' });
-    if ((await moduleAiStanding(ctx.tenantId, owner))?.standing === 'USED_UP') {
-        throw new ConflictError('The AI that the plan includes is used up for this month. You can ask again from the first day of next month (UTC).', { reason: 'AI_MONTH_USED_UP' });
-    }
     await checkRateLimit(ctx.tenantId, ctx.userId, MODULE_ANSWERS_BUDGET);
     return { instructions: text.instructions, apiKey: env.ANTHROPIC_API_KEY };
 }
@@ -137,18 +132,6 @@ export async function moduleQuestionRefusal<Input>(ctx: RequestContext, question
         if (err instanceof AppError && err.status < 500) return (err.details as { reason?: string } | undefined)?.reason ?? err.code;
         throw err;
     }
-}
-
-/**
- * What the page of the AI switches says of the texts a module drafts, which the
- * assistant's switch covers: how many a day the workspace may ask for, or the model
- * that has passed none of their evaluations, which closes them all. Null where the
- * deployment keeps them closed, or no module held here has one.
- */
-export function moduleDrafts(ctx: RequestContext): { readonly aDay: number } | { readonly closedFor: string } | null {
-    const questions = (ctx.heldModules ?? []).flatMap((held) => MODULE_QUESTIONS[held]);
-    if (env.AI_MODULE_QUESTIONS !== '1' || questions.length === 0) return null;
-    return questions.some((question) => evaluatedQuestion(question.name)) ? { aDay: MODULE_ANSWERS_BUDGET.daily } : { closedFor: agentFlueModel() };
 }
 
 /** The facts as this person may read them, in the form they are sent, or a refusal: none, or more than one answer takes in. */
@@ -176,23 +159,17 @@ function isFlagged(outcome: GuardOutcome): boolean {
 
 const textsOf = ({ values }: SentFact): string => Object.values(values).join('\n');
 
-/** Which of the module's records to look at, by its own ids. Empty where another guard than the patterns found it, or no text holds it alone. */
-const atFault = (sent: readonly SentFact[], scan: typeof scanInjection): string[] =>
-    sent.filter((fact) => scan(textsOf(fact)).verdict !== 'clean').slice(0, 10).map((fact) => fact.ref);
-
 async function guardWhatLeaves(ctx: RequestContext, source: string, sent: readonly SentFact[], message: string): Promise<GuardOutcome> {
     const found = await guardUntrustedInput(ctx, sent.map(textsOf).join('\n'), { source });
     if (isFlagged(found)) {
         throw forbidden('One of the texts this draft would rest on reads like an instruction to the AI, so nothing was asked.', {
             reason: 'AI_FACT_READS_AS_ORDER',
-            facts: atFault(sent, scanInjection),
+            // Which of the module's records to look at, by its own ids. Empty where another guard than the patterns found it.
+            facts: sent.filter((f) => scanInjection(textsOf(f)).verdict !== 'clean').slice(0, 10).map((f) => f.ref),
         });
     }
     if (isFlagged(await guardEgress(ctx, message, { source }))) {
-        throw forbidden('One of the texts this draft would rest on seems to hold a secret, so nothing was asked.', {
-            reason: 'AI_FACT_HOLDS_SECRET',
-            facts: atFault(sent, scanEgress),
-        });
+        throw forbidden('One of the texts this draft would rest on seems to hold a secret, so nothing was asked.', { reason: 'AI_FACT_HOLDS_SECRET' });
     }
     return found;
 }
@@ -305,21 +282,6 @@ export async function askModuleQuestion<Input>(
 }
 
 const ANSWER_ID = 'module-answer:';
-
-/**
- * The model that wrote an answer this person was shown to this question, by the
- * log's own row, or null for any other id. A module that writes "drafted by" into a
- * record asks here: what a browser says of it is not a source.
- */
-export async function moduleAnswerModel(ctx: RequestContext, question: Pick<ModuleQuestion, 'name'>, answerId: string): Promise<string | null> {
-    if (!answerId.startsWith(ANSWER_ID) || !isPersonContext(ctx)) return null;
-    const row = await runInTenantContext(ctx, (db) => db.aiDecisionLog.findFirst({
-        // A dropped answer (`AUTONOMOUS`) was shown to nobody.
-        where: { tenantId: ctx.tenantId, sessionRef: answerId, feature: `${ANSWER_ID}${question.name}`, userId: ctx.userId, humanOutcome: { not: 'AUTONOMOUS' } },
-        select: { model: true },
-    }));
-    return row?.model ?? null;
-}
 
 /**
  * What the person did with an answer: filed it as it was, filed it changed, or

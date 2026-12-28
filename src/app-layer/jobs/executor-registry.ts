@@ -1145,7 +1145,7 @@ executorRegistry.register('pm-intake-snooze-wake', async (payload) => {
     const { tenantId } = payload;
     const { runPmIntakeSnoozeWake } = await import('@/lib/modules/pm/jobs');
     const r = await runPmIntakeSnoozeWake({ tenantId });
-    return makeResult('pm-intake-snooze-wake', startedAt, startMs, r.woken, r.woken, 0, { tenantId, woken: r.woken, asked: r.asked });
+    return makeResult('pm-intake-snooze-wake', startedAt, startMs, r.woken, r.woken, 0, { tenantId, woken: r.woken });
 });
 
 executorRegistry.register('pm-intake-purge', async (payload) => {

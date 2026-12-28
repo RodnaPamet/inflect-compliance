@@ -1,7 +1,6 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { editionHome, editionRefusalSlug, orgEditionHome, orgEditionRefusalSlug } from '@/lib/edition/edition';
 import { moduleRefusalFor } from '@/lib/modules/tenant-modules';
-import { MODULE_CLOSED } from '@/lib/modules/closed-home';
 import { explicitPolicyHome, modulePolicyRefusalSlug } from '@/lib/modules/policy';
 import { getToken } from 'next-auth/jwt';
 import { requestIdOrNew } from '@/lib/observability/request-id';
@@ -605,10 +604,8 @@ async function authMiddleware(req: NextRequest): Promise<NextResponse> {
             if (isApiRoute(pathname)) {
                 return NextResponse.json({ error: 'not_found' }, { status: 404 });
             }
-            // 303: the way back is a GET of the workspace's tasks, a Platform page. Why a
-            // module's page sent somebody home goes with them (`moduleClosedHome`).
-            const why = req.nextUrl.searchParams.get('notice') === MODULE_CLOSED ? `?notice=${MODULE_CLOSED}` : '';
-            return NextResponse.redirect(refusedPageGoesTo(`${explicitPolicyHome(outsidePolicyIn)}${why}`), 303);
+            // 303: the way back is a GET of the workspace's tasks, a Platform page.
+            return NextResponse.redirect(refusedPageGoesTo(explicitPolicyHome(outsidePolicyIn)), 303);
         }
 
         // ── 5a-bis. Product edition gate (Infleqt Audit 0b) ──

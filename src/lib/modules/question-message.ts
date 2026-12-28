@@ -36,21 +36,12 @@ export function questionInstructions(body: string): string {
 const FIELD_NAME = /^[a-z][A-Za-z0-9]{0,39}$/;
 
 /**
- * A text without the characters nobody sees. The door sends every text so, and
- * a module that takes something out of its text first does it to this one:
- * a word parted by such a character is not found, and is whole again when sent.
- */
-export function withoutHidden(text: string): string {
-    return text.normalize('NFC').replace(/[\p{Cf}\p{Co}\p{Cs}]/gu, '');
-}
-
-/**
  * A text on one line, with the characters nobody sees taken out: a line break
  * in a title must not look like another field, and a hidden character must not
  * part a word from the same word in a claim.
  */
 function oneLine(value: string): string {
-    return withoutHidden(value).replace(/[\s\p{Cc}\p{Zl}\p{Zp}]+/gu, ' ').trim();
+    return value.normalize('NFC').replace(/[\s\p{Cc}\p{Zl}\p{Zp}]+/gu, ' ').replace(/[\p{Cf}\p{Co}\p{Cs}]/gu, '').trim();
 }
 
 /** The facts as they are sent: every value a text, and what holds none left out. */

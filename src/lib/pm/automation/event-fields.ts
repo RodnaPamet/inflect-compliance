@@ -23,7 +23,7 @@ export const AUTOMATION_EVENT_FIELDS: Readonly<Record<AutomationEventName, reado
     WORK_ITEM_UPDATED: [...WORK_ITEM, 'changed'],
     WORK_ITEM_STATE_CHANGED: [...WORK_ITEM, 'fromStateId', 'toStateId', 'fromCategory', 'toCategory'],
     WORK_ITEM_ASSIGNED: [...WORK_ITEM, 'fromAssigneeId', 'toAssigneeId'],
-    WORK_ITEM_WAITING_ON_CHANGED: [...WORK_ITEM, 'fromUserId', 'toUserId', 'fromFirmId', 'toFirmId'],
+    WORK_ITEM_WAITING_ON_CHANGED: [...WORK_ITEM, 'fromUserId', 'toUserId'],
     WORK_ITEM_LABELS_CHANGED: [...WORK_ITEM, 'added', 'removed'],
     WORK_ITEM_FIELD_CHANGED: [...WORK_ITEM, 'fieldId'],
     WORK_ITEM_CYCLE_CHANGED: [...WORK_ITEM, 'fromCycleId', 'toCycleId'],

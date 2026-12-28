@@ -161,8 +161,7 @@ describeFn("every route of the PM module, as everyone who can reach it", () => {
         await person('elsewhere', WITHOUT, 'OWNER', null);
         const teamId = (await createTeam(ownerCtx(), { name: 'Team' })).id;
         projectId = (await createProject(ownerCtx(), { teamId, name: 'Launch', keyPrefix: 'MX' })).id;
-        // The guest's place, as an accepted invitation leaves it, in a workspace that has guests (8.4g).
-        await prisma.tenantGuestSettings.create({ data: { tenantId: A, guestsOn: true, levels: ['READ'] } });
+        // Written past the use cases: nothing gives anybody the role or a level yet (8.4g).
         await prisma.projectMember.create({ data: { tenantId: A, projectId, userId: users.guest!, addedById: users.owner!, guestLevel: 'READ' } });
     });
 
@@ -248,12 +247,11 @@ describeFn("every route of the PM module, as everyone who can reach it", () => {
         expect(answers.filter((a) => a.status !== 401 && a.status !== 403).map((a) => `${a.cell} -> ${a.status} ${a.reason}`)).toEqual([]);
     });
 
-    it('a guest is let past seventy-odd doors of more than four hundred, and no key opens one more', () => {
+    it('a guest is let past sixty-odd doors of more than four hundred, and no key opens one more', () => {
         const calls = session.filter(isGuestCall);
-        expect(calls.length).toBeGreaterThan(65);
-        // With their own Inbox and their choice of notices (8.4g). Another door is a decision: `contract/guest-routes.ts`.
-        expect(calls.length).toBeLessThan(75);
-        // Nobody is given the module's GUEST by the module: the workspace role brings it, which an accepted invitation alone writes.
+        expect(calls.length).toBeGreaterThan(55);
+        expect(calls.length).toBeLessThan(70);
+        // Nobody is given the module's GUEST by the module: the workspace role brings it, and nothing writes that yet.
         expect(PM_ASSIGNABLE_MODULE_ROLES).not.toContain('GUEST');
     });
 });

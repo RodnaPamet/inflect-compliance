@@ -18,7 +18,6 @@ import useSWRInfinite from 'swr/infinite';
 import { leaveFor } from '@/components/pm/calendar-sync/navigate';
 import { useToast, useToastWithUndo } from '@/components/ui/hooks';
 import { apiGet } from '@/lib/api-client';
-import type { PendingRemoval } from '@/lib/hooks/pending-removals';
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
 import type { ChatChannelData, ChatChannelsView, ChatConnectionData, ChatIdentityData, ChatIdentityPage, ChatSettingsView, MyChatAccount, MyChatAccountsView } from '@/lib/pm/chat/types';
 import { ApiClientError, pmSend } from '@/lib/pm/data/api-client';
@@ -86,21 +85,22 @@ export function useChatWrites() {
             }
         };
 
-        /** A DELETE behind the undo toast. A row that stands in no cached read of its own is hidden by the caller, and `putBack` on undo or a refusal. */
-        const removeWithUndo = (message: string, path: string, { removedFrom, putBack, reread }: { removedFrom?: readonly PendingRemoval[]; putBack?: () => unknown; reread: () => unknown }) =>
+        /** A DELETE behind the undo toast: `show` before it, `putBack` on undo or a refusal, `reread` once it is settled. */
+        const removeWithUndo = (message: string, path: string, { show, putBack, reread }: { show: () => void; putBack: () => unknown; reread: () => unknown }) => {
+            show();
             triggerUndo({
                 message,
                 undoMessage: t('undo'),
-                removedFrom,
                 action: () => pmSend('DELETE', apiUrl(path)),
-                undoAction: () => void putBack?.(),
+                undoAction: () => void putBack(),
                 onCommit: () => void reread(),
                 onError: (err) => {
-                    putBack?.();
+                    putBack();
                     void reread();
                     toast.error(refusal(err, t('failed')));
                 },
             });
+        };
 
         return {
             connectSlack: () => leaveThrough(CHAT_PATHS.connections),
@@ -108,20 +108,19 @@ export function useChatWrites() {
 
             /** "Disconnect": shown as disconnecting at once. */
             disconnect(connection: ChatConnectionData) {
-                const without = (data: ChatSettingsView): ChatSettingsView => ({
-                    ...data,
-                    connections: data.connections.map((c) => (c.id === connection.id ? { ...c, state: 'DISCONNECTING' } : c)),
-                });
+                const setState = (state: ChatConnectionData['state']) =>
+                    mutate<ChatSettingsView>(settingsKey, (data) => data && { ...data, connections: data.connections.map((c) => (c.id === connection.id ? { ...c, state } : c)) }, { revalidate: false });
                 removeWithUndo(t('disconnected', { name: connection.name }), CHAT_PATHS.connection(connection.id), {
-                    removedFrom: [{ key: settingsKey, without }],
+                    show: () => void setState('DISCONNECTING'),
+                    putBack: () => void setState(connection.state),
                     reread: () => mutate(settingsKey),
                 });
             },
 
             /** "Remove" on a member's link, by whoever manages integrations: the row leaves at once. */
             removeLink(linked: ChatIdentityData, setPages: SetLinkedPages) {
-                void setPages((pages) => pages?.map((p) => ({ ...p, identities: p.identities.filter((i) => i.id !== linked.id) })), { revalidate: false });
                 removeWithUndo(t('removedLink', { name: linked.name ?? t('formerMember') }), CHAT_PATHS.account(linked.id), {
+                    show: () => void setPages((pages) => pages?.map((p) => ({ ...p, identities: p.identities.filter((i) => i.id !== linked.id) })), { revalidate: false }),
                     putBack: () => void setPages(),
                     reread: () => Promise.all([setPages(), mutate(settingsKey)]),
                 });
@@ -130,7 +129,8 @@ export function useChatWrites() {
             /** "Remove" on a channel rules post to: the row leaves at once. */
             removeChannel(channel: ChatChannelData) {
                 removeWithUndo(t('removedChannel', { name: `#${channel.name}` }), CHAT_PATHS.channel(channel.id), {
-                    removedFrom: [{ key: channelsKey, without: (data: ChatChannelsView) => ({ ...data, channels: data.channels.filter((c) => c.id !== channel.id) }) }],
+                    show: () => void mutate<ChatChannelsView>(channelsKey, (data) => data && { ...data, channels: data.channels.filter((c) => c.id !== channel.id) }, { revalidate: false }),
+                    putBack: () => void mutate(channelsKey),
                     reread: () => mutate(channelsKey),
                 });
             },
@@ -139,12 +139,11 @@ export function useChatWrites() {
             unlink(account: MyChatAccount) {
                 const own = account.identity;
                 if (!own) return;
-                const without = (data: MyChatAccountsView): MyChatAccountsView => ({
-                    ...data,
-                    accounts: data.accounts.map((a) => (a.connectionId === account.connectionId ? { ...a, identity: null } : a)),
-                });
+                const setIdentity = (identity: MyChatAccount['identity']) =>
+                    mutate<MyChatAccountsView>(mineKey, (data) => data && { ...data, accounts: data.accounts.map((a) => (a.connectionId === account.connectionId ? { ...a, identity } : a)) }, { revalidate: false });
                 removeWithUndo(t('unlinked', { name: account.name }), CHAT_PATHS.account(own.id), {
-                    removedFrom: [{ key: mineKey, without }],
+                    show: () => void setIdentity(null),
+                    putBack: () => void setIdentity(own),
                     reread: () => mutate(mineKey),
                 });
             },

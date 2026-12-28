@@ -12,8 +12,7 @@
  */
 const stripeMock = {
     webhooks: { constructEvent: jest.fn() },
-    // The customer pays for nothing else.
-    subscriptions: { retrieve: jest.fn(), list: jest.fn(async () => ({ data: [] })) },
+    subscriptions: { retrieve: jest.fn() },
 };
 jest.mock('stripe', () => ({ __esModule: true, default: jest.fn(() => stripeMock) }));
 

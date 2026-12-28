@@ -392,7 +392,7 @@ describe('scimPatchGroup edge cases', () => {
         await scimPatchGroup(ctx, 'g1', [{ op: 'replace', path: 'displayName' }]);
 
         expect(mockDb.tenantEntraGroupMapping.updateMany).toHaveBeenCalledWith({
-            where: { tenantId: 't1', aadGroupId: { in: ['oid1', 'OID1'] } },
+            where: { tenantId: 't1', aadGroupId: 'oid1' },
             data: { aadGroupName: 'Leads' },
         });
     });

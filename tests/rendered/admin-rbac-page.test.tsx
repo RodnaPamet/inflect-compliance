@@ -25,21 +25,15 @@ jest.mock('next-intl/server', () => {
                 if (typeof v !== 'string') return key;
                 return v.replace(/\{(\w+)\}/g, (_m, k: string) => String(values?.[k] ?? ''));
             };
-            t.rich = (key: string, values?: Record<string, unknown>) => t(key, values);
+            t.rich = (key: string) => t(key);
             t.has = (key: string) => typeof lookup(bag, key) === 'string';
             return t;
         },
     };
 });
 
-/** The modules the workspace holds, for one test. */
-let mockHeldModules: string[] = [];
 jest.mock('@/app/t/[tenantSlug]/(app)/admin/_lib/admin-page-gate', () => ({
-    gateAdminPage: async () => ({
-        allowed: true,
-        ctx: { tenantId: 't1', role: 'ADMIN', heldModules: mockHeldModules },
-        tenantSlug: 'acme',
-    }),
+    gateAdminPage: async () => ({ allowed: true, ctx: { tenantId: 't1', role: 'ADMIN' }, tenantSlug: 'acme' }),
 }));
 
 const membership = (id: string, over: Record<string, unknown>) => ({
@@ -51,15 +45,12 @@ const membership = (id: string, over: Record<string, unknown>) => ({
     customRole: null,
     ...over,
 });
-/** Members beyond the four below, for one test. */
-let mockAlso: ReturnType<typeof membership>[] = [];
 jest.mock('@/lib/prisma', () => ({
     __esModule: true,
     default: {
         tenant: { findUnique: async () => ({ name: 'Acme' }) },
         tenantMembership: {
             findMany: async () => [
-                ...mockAlso,
                 membership('a', { role: 'OWNER' }),
                 membership('b', { status: 'DEACTIVATED' }),
                 membership('c', { role: 'READER', customRole: { name: 'Auditor lite' } }),
@@ -73,11 +64,7 @@ jest.mock('@/components/layout/PageBreadcrumbs', () => ({ PageBreadcrumbs: () =>
 
 import RbacPage from '@/app/t/[tenantSlug]/(app)/admin/rbac/page';
 
-afterEach(() => {
-    cleanup();
-    mockAlso = [];
-    mockHeldModules = [];
-});
+afterEach(cleanup);
 
 async function renderPage() {
     const el = await RbacPage({ params: Promise.resolve({ tenantSlug: 'acme' }) });
@@ -123,66 +110,4 @@ it('shows a phone one role at a time, and the six-column table from md up, from 
     );
     // It opens on the viewer's own role (ADMIN here).
     expect(within(phone).getByRole('tab', { name: EN.roles.ADMIN })).toHaveAttribute('aria-selected', 'true');
-});
-
-it('gives a guest of a project a column where somebody is one, and it holds nothing (module map, 8.4g)', async () => {
-    const heads = () => within(document.querySelector('table.data-table') as HTMLElement).getAllByRole('columnheader').map((h) => h.textContent);
-    await renderPage();
-    expect(heads()).not.toContain(EN.roles.PROJECT_GUEST);
-    cleanup();
-    mockAlso = [membership('g', { role: 'PROJECT_GUEST' })];
-    await renderPage();
-    const at = heads().indexOf(EN.roles.PROJECT_GUEST!);
-    expect(at).toBeGreaterThan(0);
-    const cells = [...document.querySelectorAll('table.data-table tbody tr')].map((row) => row.children[at]!);
-    expect(cells.length).toBeGreaterThan(20);
-    expect(cells.filter((cell) => cell.querySelector('svg') !== null)).toEqual([]);
-});
-
-describe('a module\'s rows', () => {
-    const domains = () =>
-        [...screen.getByTestId('rbac-by-role').querySelectorAll('[data-testid^="rbac-permission-"]')].map(
-            (row) => row.getAttribute('data-testid')!.slice('rbac-permission-'.length).split('.')[0]!,
-        );
-    const pmDomains = () => domains().filter((d) => d === 'pm' || d.startsWith('pm_'));
-
-    it('stand only where the workspace holds the module', async () => {
-        await renderPage();
-        expect(domains()).toContain('controls');
-        expect(domains()).not.toContain('crm');
-        expect(domains().filter((d) => d.startsWith('erp'))).toEqual([]);
-        cleanup();
-        mockHeldModules = ['CRM'];
-        await renderPage();
-        expect(domains()).toContain('crm');
-        expect(domains().filter((d) => d.startsWith('erp'))).toEqual([]);
-    });
-
-    // Every built-in role read "Not allowed" for all of them, an owner's too,
-    // under the stored names: a role there is given by the module itself.
-    it('are left out for a module with roles of its own, and the page says where those are given', async () => {
-        await renderPage();
-        expect(pmDomains()).toEqual([]);
-        expect(screen.queryByTestId('rbac-module-note-PM')).toBeNull();
-        cleanup();
-        mockHeldModules = ['PM'];
-        await renderPage();
-        expect(pmDomains()).toEqual([]);
-        expect(screen.getByTestId('rbac-module-note-PM')).toHaveTextContent('Members & Roles');
-        expect(screen.queryByTestId('rbac-module-note-CRM')).toBeNull();
-    });
-
-    it('never show a stored name: every domain and action on the page has its words in both languages', async () => {
-        const BG = jest.requireActual('../../messages/bg.json') as typeof EN;
-        mockHeldModules = ['CRM', 'ERP', 'PM'];
-        await renderPage();
-        const rows = [...screen.getByTestId('rbac-by-role').querySelectorAll('[data-testid^="rbac-permission-"]')].map(
-            (row) => row.getAttribute('data-testid')!.slice('rbac-permission-'.length).split('.') as [string, string],
-        );
-        expect(rows.length).toBeGreaterThan(50);
-        for (const words of [EN, BG]) {
-            expect(rows.filter(([domain]) => words.admin.resourceLabels[domain] === undefined)).toEqual([]);
-            expect(rows.filter(([, action]) => words.admin.roles.actions[action] === undefined)).toEqual([]);
-        }
-    });
 });

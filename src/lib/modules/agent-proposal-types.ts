@@ -99,14 +99,6 @@ export interface ModuleProposalAction<Item = unknown, Stored extends Record<stri
      * or when it cannot, and are what the queue scans before it shows anything.
      */
     readonly drawsReview?: true;
-    /**
-     * One fixed sentence the tool adds to its answer when it queued something:
-     * what the caller has to know about a proposal of this kind that waits. The
-     * answer is not scanned for injection, since it holds nothing but the
-     * product's own words (`PROPOSE_RESULT_FIELDS`), so this names no record and
-     * repeats nothing of the item.
-     */
-    readonly whileItWaits?: string;
     /** The module's READ scope an API key needs beside `mcp:propose`. */
     readonly resourceScope: { readonly resource: string; readonly action: 'read' };
     /** The human route the permission mirrors, for the audit trail. */

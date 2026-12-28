@@ -100,6 +100,7 @@ export function useWebhookWrites() {
     return useMemo(() => {
         const listKey = apiUrl(WEBHOOK_PATHS.list);
         const reread = (id?: string) => Promise.all([mutate(listKey), ...(id ? [mutate(apiUrl(WEBHOOK_PATHS.one(id)))] : [])]);
+        const setList = (change: (data: WebhookListResponse | undefined) => WebhookListResponse | undefined) => mutate<WebhookListResponse>(listKey, change, { revalidate: false });
         const withSecret = async (path: string, body?: WebhookBody, id?: string): Promise<WithSecret> => {
             try {
                 const created = await pmSend<WebhookWithSecret>('POST', apiUrl(path), body);
@@ -138,13 +139,19 @@ export function useWebhookWrites() {
                 }
             },
             remove(webhook: WebhookData) {
+                let before: WebhookListResponse | undefined;
+                void setList((data) => {
+                    before = data;
+                    return data && { ...data, webhooks: data.webhooks.filter((w) => w.id !== webhook.id) };
+                });
                 triggerUndo({
                     message: t('deleted', { name: webhook.name }),
                     undoMessage: t('undo'),
-                    removedFrom: [{ key: listKey, without: (data: WebhookListResponse) => ({ ...data, webhooks: data.webhooks.filter((w) => w.id !== webhook.id) }) }],
                     action: () => pmSend('DELETE', apiUrl(WEBHOOK_PATHS.one(webhook.id))),
+                    undoAction: () => void setList(() => before),
+                    onCommit: () => void reread(),
                     onError: (err) => {
-                        void reread();
+                        void setList(() => before).then(() => reread());
                         toast.error(refusal(err, t('failed')));
                     },
                 });

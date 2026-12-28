@@ -212,16 +212,15 @@ export function statusReportEmailOf(dedupeKey: string): { reportId: string; user
 
 /**
  * A status report's draft that waits for its writer, or a filed report, to one
- * person at once (7.4c): its bell's own title and sentence, the sections a model
- * drafted (7.4d) and a link, never a text or a figure of it, and no file: nothing keeps
- * a report's PDF, so there is none whose malware check an email could rely on, as a
- * checklist record's does.
+ * person at once (7.4c): its bell's own title and sentence and a link, never a text
+ * or a figure of it, and no file: nothing keeps a report's PDF, so there is none
+ * whose malware check an email could rely on, as a checklist record's does.
  */
 export async function mailStatusReport(
     db: PrismaTx,
     ctx: RequestContext,
     type: 'PM_STATUS_REPORT_DRAFTED' | 'PM_STATUS_REPORT_FILED',
-    said: { reportId: string; userId: string; label: string; title: string; message: string; path: string; draftedByModel: readonly string[] },
+    said: { reportId: string; userId: string; label: string; title: string; message: string; path: string },
     to: MailContact,
 ): Promise<boolean> {
     return Boolean(
@@ -230,7 +229,7 @@ export async function mailStatusReport(
             type,
             toEmail: to.email,
             entityId: `statusReport:${said.reportId}:${said.userId}`,
-            payload: { module: 'PM', fields: { name: to.name || to.email, label: said.label, title: said.title, message: said.message, link: appLink(said.path), ...(said.draftedByModel.length > 0 ? { draftedByModel: said.draftedByModel.join(' ') } : {}) } },
+            payload: { module: 'PM', fields: { name: to.name || to.email, label: said.label, title: said.title, message: said.message, link: appLink(said.path) } },
             sourceModules: ['PM'],
             requestId: ctx.requestId,
         }),

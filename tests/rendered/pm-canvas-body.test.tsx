@@ -171,14 +171,6 @@ describe("a canvas's body", () => {
         expect(screen.queryByTestId('canvas-editor')).toBeNull();
     });
 
-    it('is its last stored text, saying where the drawing is, while the workspace may only read the module', async () => {
-        mockLive = live({ status: 'moduleReadOnly', ready: false, access: 'read', doc: null, provider: null });
-        await show();
-        expect(await screen.findByTestId('stored')).toHaveAttribute('data-page', 'pg-8');
-        expect(screen.getByRole('status')).toHaveTextContent(copy.status.moduleReadOnly);
-        expect(screen.queryByText(copy.status.forbidden)).toBeNull();
-    });
-
     it('shows no canvas once the server refuses the person', async () => {
         mockLive = live({ status: 'forbidden', provider: null });
         await show();

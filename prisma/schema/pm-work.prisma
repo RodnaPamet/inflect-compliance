@@ -203,8 +203,6 @@ model Project {
   people              ProjectMember[]
   /// 8.4e: the address that shows its roadmap to anyone; at most one.
   publicLinks         PublicLink[]
-  /// 8.4g: the waiting invitations that open it to a guest.
-  guestInvites        ProjectGuestInvite[]
   initiative          Initiative?   @relation(fields: [initiativeId, tenantId], references: [id, tenantId], onDelete: SetNull, onUpdate: NoAction)
 
   @@unique([id, tenantId])
@@ -229,9 +227,8 @@ model Project {
 /// PROJECT_GUEST). Then the row carries a level, READ, COMMENT or CONTRIBUTE, and it
 /// is all the guest has: no row, no project. A trigger holds the two together: a
 /// guest's row has a level and nobody else's has. Text with a CHECK and no enum, so
-/// that a level added later (question 37) is a change of the CHECK. Written since 8.4g
-/// (`ProjectAccessRepository.putGuestIn`); a level that changes is the row deleted and
-/// written again, since nobody may update one.
+/// that a level added later (question 37) is a change of the CHECK. Nothing writes
+/// one before 8.4g.
 model ProjectMember {
   tenantId  String
   projectId String
@@ -389,10 +386,6 @@ model WorkItem {
   /// clears it first. NULL on a closed item (a CHECK; every move into DONE or
   /// CANCELLED clears it through `stateTransitionEffects`).
   waitingOnUserId String?
-  /// 8.4h: the firm it waits on in a person's place: never both (a CHECK). NULL on a closed
-  /// item (a CHECK). The trigger `work_item_firm_wait_ends` clears it on every way into DONE
-  /// or CANCELLED and where a person is named, also for code that does not know the column.
-  waitingOnFirmId String?
   /// A10c: the item's marked answer (Islestone's ADR 0002 §15), one live
   /// comment of this item, by the composite FK to
   /// `PmComment(id, workItemId, tenantId)`, NO ACTION, so the purge's cascade
@@ -432,7 +425,6 @@ model WorkItem {
   type      WorkItemType      @relation(fields: [typeId, tenantId], references: [id, tenantId], onDelete: Restrict)
   assignee  TenantMembership? @relation("PmWorkItemAssignee", fields: [tenantId, assigneeId], references: [tenantId, userId], onDelete: Restrict)
   waitingOn TenantMembership? @relation("PmWorkItemWaitingOn", fields: [tenantId, waitingOnUserId], references: [tenantId, userId], onDelete: Restrict)
-  waitingOnFirm Firm?         @relation("PmWorkItemWaitingOnFirm", fields: [waitingOnFirmId, tenantId], references: [id, tenantId], onDelete: NoAction, onUpdate: NoAction)
   createdBy User              @relation("PmWorkItemCreator", fields: [createdByUserId], references: [id])
   cycle     Cycle?            @relation(fields: [cycleId, teamId, tenantId], references: [id, teamId, tenantId], onDelete: Restrict, onUpdate: NoAction)
   answer    PmComment?        @relation("PmWorkItemAnswer", fields: [answerCommentId, id, tenantId], references: [id, workItemId, tenantId], onDelete: NoAction, onUpdate: NoAction)
@@ -492,8 +484,6 @@ model WorkItem {
   @@index([tenantId, assigneeId, stateCategory, dueDate])
   /// A10a: the filter "Waiting on" and a member's removal.
   @@index([tenantId, waitingOnUserId, stateCategory, dueDate])
-  /// 8.4h: the same filter naming a firm.
-  @@index([tenantId, waitingOnFirmId, stateCategory, dueDate])
   /// A10c: the item a comment answers (the trigger's lookup, the FK).
   @@index([tenantId, answerCommentId])
   @@index([tenantId, parentId, sortKey])

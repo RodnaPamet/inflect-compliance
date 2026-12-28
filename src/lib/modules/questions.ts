@@ -3,7 +3,7 @@
  * per granted module, each the module's own declaration
  * (`src/lib/modules/<m>/questions.ts`, imported here through a seam in
  * `eslint-rules/module-boundaries.js`). `docs/module-questions.md` says how one
- * is added.
+ * is added. No module has one yet.
  *
  * Two read this list. The door (`src/app-layer/usecases/module-answers.ts`) asks
  * nothing that is not on it. The evaluation (`skill-checks.ts`) holds every
@@ -11,7 +11,6 @@
  */
 import { moduleOfSkill } from './agent-skills';
 import type { GrantedModuleId } from './gate';
-import { PM_QUESTIONS } from './pm/questions';
 import { checkGrounds } from './question-grounds';
 import { answerShape, readQuestion } from './question-message';
 import { QUESTION_CEILINGS, type AnyModuleQuestion } from './question-types';
@@ -19,7 +18,7 @@ import { QUESTION_CEILINGS, type AnyModuleQuestion } from './question-types';
 export const MODULE_QUESTIONS: Readonly<Record<GrantedModuleId, readonly AnyModuleQuestion[]>> = {
     CRM: [],
     ERP: [],
-    PM: PM_QUESTIONS,
+    PM: [],
 };
 
 /** The question of this name, if its module declares one. */

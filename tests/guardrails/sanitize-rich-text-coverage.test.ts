@@ -296,8 +296,6 @@ const RICH_TEXT_COVERAGE: Readonly<
     // Islestone module A16 — a goal's and an initiative's description, on create and on change.
     Goal: { usecases: ['src/app-layer/usecases/pm/goal.ts'], sanitizer: 'sanitizePlainText' },
     Initiative: { usecases: ['src/app-layer/usecases/pm/initiative.ts'], sanitizer: 'sanitizePlainText' },
-    // Islestone module 8.4h — a firm's name.
-    Firm: { usecases: ['src/app-layer/usecases/pm/firms.ts'], sanitizer: 'sanitizePlainText' },
     // P04 — a stage change's note (why a closed deal was reopened, or a move
     // corrected) goes through the same `crmText` helper in records.ts.
     CrmStageChange: { usecases: ['src/app-layer/usecases/crm/records.ts'], sanitizer: 'sanitizePlainText' },

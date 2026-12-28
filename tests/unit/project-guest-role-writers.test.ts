@@ -2,24 +2,22 @@
  * in for a Prisma client; the file-level disable is this repo's standard for
  * the shape. */
 /**
- * Who writes the PROJECT_GUEST role: ONE writer, the invitation to a project and its
- * redemption (`usecases/tenant-invites.ts`, module map 8.4g), and nothing else.
+ * Who writes the PROJECT_GUEST role (module map, 8.4f): NOBODY, yet.
  *
- * `Role` is a database enum, so the value landed in two deploys, as AI_ADMIN,
+ * `Role` is a database enum, so the value lands in two deploys, as AI_ADMIN,
  * EXTERNAL_AUDITOR and CLIENT did: a container whose Prisma client predates a
- * value fails every read that meets it. 8.4f brought the value, every reader and the
- * gates; this writer opens a release later. A second one is a reviewed change to
- * `WRITERS`.
+ * value fails every read that meets it. This is the first one: the value, every
+ * reader and the gates, and no writer. The one writer, a project's own invitation,
+ * is 8.4g's, a release later, and is a reviewed change to `WRITERS`.
  *
  * Two halves, as `client-role-writers.test.ts`:
  *
  *   STRUCTURE: every file whose CODE (comments stripped) names the value is listed
- *   with its reason; only `WRITERS` writes it to a membership or an invitation, in any
- *   spelling, in `src`, and no seed, script or migration does; no writers' list
+ *   with its reason; none writes it to a membership or an invitation, in any
+ *   spelling, in `src`, in a seed, in a script or in a migration; no writers' list
  *   carries it; every list that REFUSES does.
  *
- *   BEHAVIOUR: every other writer of a membership's role refuses it, its own makes no
- *   membership of an invitation that opens no project, and a membership
+ *   BEHAVIOUR: every writer of a membership's role refuses it, and a membership
  *   that holds it is never moved into another role. Why both: a guest is a person of
  *   another company, whose whole reach is a list of routes and a level per project,
  *   which no role of the workspace has.
@@ -34,12 +32,8 @@ jest.mock('@/lib/audit', () =>
         appendAuditEntryOrQueue: jest.fn().mockResolvedValue({ recorded: 'chain', auditId: 'a' }),
     }),
 );
-/** The Islestone module's say in an invitation that is redeemed: what it opens. */
-const mockHook = { opens: jest.fn(), hold: jest.fn(), settle: jest.fn() };
-jest.mock('@/lib/modules/guest-invites', () => strictMock('@/lib/modules/guest-invites', jest.requireActual('@/lib/modules/guest-invites'), { loadGuestInvites: async () => mockHook }));
 const prismaMock = {
-    // The redeemer's own account, asked for before any claim.
-    user: { findUnique: jest.fn(async () => ({ id: 'u-1' })) },
+    user: { findUnique: jest.fn() },
     tenant: { findUnique: jest.fn() },
     tenantMembership: { findFirst: jest.fn() },
     tenantInvite: { updateMany: jest.fn(), findUnique: jest.fn(), findMany: jest.fn() },
@@ -64,14 +58,7 @@ import {
 } from '@/lib/roles';
 import { runInTenantContext } from '@/lib/db-context';
 import { PROJECT_GUEST_ROLE_CHANGE_REFUSAL, updateTenantMemberRole } from '@/app-layer/usecases/tenant-admin';
-import {
-    PROJECT_GUEST_INVITE_ACTIVE_MEMBER,
-    PROJECT_GUEST_INVITE_OPENS_NOTHING,
-    PROJECT_GUEST_MEMBERSHIP_STAYS_A_GUEST,
-    PROJECT_GUEST_WAS_DEACTIVATED,
-    createInviteToken,
-    redeemInvite,
-} from '@/app-layer/usecases/tenant-invites';
+import { PROJECT_GUEST_MEMBERSHIP_STAYS_A_GUEST, createInviteToken, redeemInvite } from '@/app-layer/usecases/tenant-invites';
 import { CONFINED_MEMBERSHIP_IS_NO_OWNER, transferTenantOwnership } from '@/app-layer/usecases/tenant-lifecycle';
 import { SubmitDecisionSchema } from '@/app-layer/schemas/access-review.schemas';
 import { closeAccessReview, submitDecision } from '@/app-layer/usecases/access-review';
@@ -94,7 +81,7 @@ const mockRunInTx = runInTenantContext as jest.MockedFunction<any>;
 
 // ─── STRUCTURE ─────────────────────────────────────────────────────
 
-/** Files whose code names PROJECT_GUEST, and why. None of them writes it to a role. */
+/** Files whose code names PROJECT_GUEST, and why. None of them writes it. */
 const NAMING_FILES: Readonly<Record<string, string>> = {
     'src/lib/roles.ts': 'TENANT_ROLES (readers), BUILT_IN_SCOPE_ROLES, CONFINED_ROLES, and its unassignable wording',
     'src/lib/permissions.ts': 'getPermissionsForRole: noPermissions(); a listed request gets its keys from the server',
@@ -104,39 +91,25 @@ const NAMING_FILES: Readonly<Record<string, string>> = {
     'src/lib/modules/layered-admin-section.ts': 'LAYERED_ADMIN_SECTION_REFUSED_ROLES: no module admin section',
     'src/lib/modules/pm/contract/roles.ts': 'defaultPmRole and resolvePmRole: GUEST in the module, always and only',
     'src/lib/auth/entra-role-mapping.ts': 'ROLE_SENIORITY, and NEVER_GROUP_MAPPED_ROLES',
-    'src/lib/auth/workspace-mfa.ts': 'effectiveMfaPolicy: a guest always owes an MFA code; reads only',
     'src/lib/auth/guard.ts': 'isProjectGuestAt: the edge gate (middleware step 5a-guest) reads the role from the claim',
     'src/lib/auth/sign-in-destinations.ts': 'workspaceHome: the front door is the projects list',
     'src/lib/server/external-auditor-frame.server.ts': 'the (app) frame admits it to a listed page and sends it home from every other',
     'src/lib/server/tenant-context.server.ts': 'the frame’s own permissions, those of the page on the list',
     'src/lib/server/module-grants.server.ts': 'a guest keeps no module seat (question 39)',
     'src/app-layer/context.ts': 'getTenantCtx holds it to the list, getLegacyCtx refuses it',
-    'src/app-layer/usecases/tenant-admin.ts': 'the members page refuses a change OUT of it; the module ends the membership of a guest with no project left',
-    'src/app-layer/usecases/module-guests.ts': 'how many guests there are and who still has an invitation; reads only',
-    'src/app-layer/repositories/pm/PmMemberRepository.ts': 'who of the workspace is a guest, for its sight and its emails; reads only',
-    'src/app-layer/repositories/pm/GuestRepository.ts': 'the invitations of guests that wait; reads only',
-    'src/app-layer/repositories/pm/ProjectAccessRepository.ts': 'whether the workspace has a guest at all; reads only',
+    'src/app-layer/usecases/tenant-admin.ts': 'the members page refuses a change OUT of it',
+    'src/app-layer/usecases/tenant-invites.ts': 'an invitation of the workspace refuses to move it',
     'src/app-layer/usecases/access-review.ts': 'a campaign never MODIFIES it (submission and close)',
     'src/app-layer/usecases/audit-evidence-requests.ts': 'an evidence request’s emails leave a guest out; reads only',
     'src/app-layer/notifications/evidence-request.ts': 'mayHearOfEvidenceRequest: a guest hears of none; reads only',
     'src/app-layer/notifications/digest-dispatcher.ts': 'resolveRecipients: the workspace’s digests are never sent to a guest; reads only',
     'src/app-layer/jobs/evidence-request-due-notification.ts': 'the due email leaves a guest out; reads only',
-    'src/lib/auth/ended-guest.ts': 'where a guest’s access ended, for the page that says so; reads only',
-    'src/app/no-tenant/page.tsx': 'its words to somebody who is only a guest',
     'src/app/t/[tenantSlug]/(app)/admin/members/page.tsx': 'a badge tone; no role editor on the row',
-    'src/app/t/[tenantSlug]/(app)/admin/rbac/page.tsx': 'the permission matrix, whose table names every role; its own column',
+    'src/app/t/[tenantSlug]/(app)/admin/rbac/page.tsx': 'the permission matrix, whose table names every role; no column shows it yet',
 };
 
-/** Files that WRITE it to an invitation or a membership. */
-const WRITERS: Readonly<Record<string, string>> = {
-    'src/app-layer/usecases/tenant-invites.ts': 'writeProjectGuestInviteInTx (the invitation to a project) and its redemption; every other invitation refuses to move a guest',
-};
-
-/** And those that write a level: the place in a project, and the one an invitation offers. The module's `usecases/pm/project-guests.ts` and `guest-invitation.ts` call them. */
-const LEVEL_WRITERS: Readonly<Record<string, string>> = {
-    'src/app-layer/repositories/pm/GuestRepository.ts': 'offer: a project of an invitation that waits',
-    'src/app-layer/repositories/pm/ProjectAccessRepository.ts': 'putGuestIn: a guest whose membership stands',
-};
+/** Files that WRITE it to an invitation or a membership: none until 8.4g. */
+const WRITERS: Readonly<Record<string, string>> = {};
 
 const namesGuest = (code: string) => /(['"`])PROJECT_GUEST\1|\.PROJECT_GUEST\b|(?<![\w.$])PROJECT_GUEST\s*:/.test(code);
 
@@ -151,8 +124,7 @@ const WRITES_GUEST: readonly RegExp[] = [
 /** The module's half: a stored GUEST, and a level in a project. */
 const WRITES_THE_MODULES_HALF: readonly RegExp[] = [
     /\brole\s*:\s*(['"`])GUEST\1/,
-    /\bguestLevel\s*:\s*(?:(['"`])(?:READ|COMMENT|CONTRIBUTE)\1|input\b)/,
-    /\b(?:projectMember|projectGuestInvite)\s*\.\s*(?:create|update|upsert)\w*\s*\([^;]*\bguestLevel\b/,
+    /\bguestLevel\s*:\s*(?:(['"`])(?:READ|COMMENT|CONTRIBUTE)\1|input\b|level\b)/,
     /"guestLevel"\s*=/,
 ];
 
@@ -176,7 +148,7 @@ const outsideFiles = [
     return { rel: repoRelative(abs), code: abs.endsWith('.sql') ? sqlCode(text) : codeOf(text) };
 });
 
-describe('STRUCTURE: one writer of PROJECT_GUEST', () => {
+describe('STRUCTURE: no writer of PROJECT_GUEST', () => {
     it('the population is real', () => {
         expect(srcFiles.length).toBeGreaterThan(1000);
         expect(outsideFiles.filter((f) => f.rel.endsWith('/migration.sql')).length).toBeGreaterThan(100);
@@ -188,7 +160,7 @@ describe('STRUCTURE: one writer of PROJECT_GUEST', () => {
         expect(naming.sort()).toEqual([...Object.keys(NAMING_FILES), ...Object.keys(WRITERS)].sort());
     });
 
-    it('no other file of the application writes it to a membership or an invitation, in any spelling', () => {
+    it('no file of the application writes it to a membership or an invitation, in any spelling', () => {
         expect(srcFiles.filter((f) => WRITES_GUEST.some((re) => re.test(f.code))).map((f) => f.rel)).toEqual(Object.keys(WRITERS));
     });
 
@@ -196,10 +168,10 @@ describe('STRUCTURE: one writer of PROJECT_GUEST', () => {
         expect(outsideFiles.filter(writesGuest).map((f) => f.rel)).toEqual([]);
     });
 
-    it('nor does anything store a module’s GUEST, and a level in a project has the two writers', () => {
+    it('nor does anything write the module’s half: a stored GUEST, or a level in a project', () => {
         const writes = [...srcFiles, ...outsideFiles.filter((f) => !f.rel.endsWith('.sql'))].filter((f) => WRITES_THE_MODULES_HALF.some((re) => re.test(f.code)));
-        expect(writes.map((f) => f.rel)).toEqual(Object.keys(LEVEL_WRITERS));
-        for (const sample of ["{ role: 'GUEST' }", "{ guestLevel: 'READ' }", '{ guestLevel: input.level }', `SET "guestLevel" = 'READ'`, 'db.projectMember.create({ data: { userId, guestLevel } })', 'db.projectGuestInvite.update({ data: { guestLevel: next } })']) {
+        expect(writes.map((f) => f.rel)).toEqual([]);
+        for (const sample of ["{ role: 'GUEST' }", "{ guestLevel: 'READ' }", '{ guestLevel: input.level }', `SET "guestLevel" = 'READ'`]) {
             expect({ sample, caught: WRITES_THE_MODULES_HALF.some((re) => re.test(sample)) }).toEqual({ sample, caught: true });
         }
     });
@@ -292,7 +264,7 @@ beforeEach(() => {
     });
 });
 
-describe('BEHAVIOUR: every other writer refuses it', () => {
+describe('BEHAVIOUR: every writer refuses it', () => {
     it('the members page refuses it as a target, for an OWNER, before the database', async () => {
         await expect(updateTenantMemberRole(owner(), { membershipId: 'm-1', role: 'PROJECT_GUEST' })).rejects.toThrow(NOT_HERE);
         expect(mockRunInTx).not.toHaveBeenCalled();
@@ -303,7 +275,7 @@ describe('BEHAVIOUR: every other writer refuses it', () => {
         expect(mockRunInTx).not.toHaveBeenCalled();
     });
 
-    it('its own invitation makes no membership when it opens no project', async () => {
+    it('an invitation row that carries it all the same makes no membership', async () => {
         prismaMock.tenantInvite.updateMany.mockResolvedValue({ count: 1 });
         prismaMock.tenantInvite.findUnique.mockResolvedValue({
             id: 'inv-1',
@@ -314,37 +286,8 @@ describe('BEHAVIOUR: every other writer refuses it', () => {
             clientLevel: null,
             createdAt: new Date(),
         });
-        prismaMock.tenant.findUnique.mockResolvedValue({ id: 'tenant-1', organizationId: null, organization: null });
-        // The write of the membership comes first, because the project's row needs it: the refusal undoes both.
-        const { db, written } = membershipDb('PROJECT_GUEST');
-        db.tenantMembership.findUnique.mockResolvedValue(null);
-        Object.assign(db, { tenant: prismaMock.tenant });
-        written.mockResolvedValue({ id: 'm-1', role: 'PROJECT_GUEST' });
-        const committed = jest.fn();
-        prismaMock.$transaction.mockImplementation(async (fn: (tx: unknown) => unknown) => {
-            const done = await fn(db);
-            committed();
-            return done;
-        });
-        mockHook.settle.mockResolvedValue({ projectIds: [], afterCommit: jest.fn() });
-        const refused = await redeemInvite({ token: 't', userId: 'u-1', userEmail: 'x@example.com' }).then(() => 'joined', (e: any) => e.details?.reason ?? e.message);
-        expect([refused, committed.mock.calls.length]).toEqual([PROJECT_GUEST_INVITE_OPENS_NOTHING, 0]);
-        expect(mockHook.hold.mock.invocationCallOrder[0]!).toBeLessThan(db.tenantMembership.findUnique.mock.invocationCallOrder[0]!);
-    });
-
-    it.each([
-        ['somebody of the workspace', { role: 'READER', status: 'ACTIVE' }, PROJECT_GUEST_INVITE_ACTIVE_MEMBER],
-        ['somebody whose other role has ended', { role: 'EDITOR', status: 'DEACTIVATED' }, PROJECT_GUEST_INVITE_ACTIVE_MEMBER],
-        ['a guest whom an administrator turned off', { role: 'PROJECT_GUEST', status: 'DEACTIVATED' }, PROJECT_GUEST_WAS_DEACTIVATED],
-    ])('nor does it move %s', async (_who, current, reason) => {
-        prismaMock.tenantInvite.updateMany.mockResolvedValue({ count: 1 });
-        prismaMock.tenantInvite.findUnique.mockResolvedValue({ id: 'inv-1', tenantId: 'tenant-1', email: 'x@example.com', role: 'PROJECT_GUEST', invitedById: 'owner-1', clientLevel: null, createdAt: new Date() });
-        prismaMock.tenant.findUnique.mockResolvedValue({ id: 'tenant-1', organizationId: null, organization: null });
-        const { db, written } = membershipDb(current.role, current);
-        prismaMock.$transaction.mockImplementation(async (fn: (tx: unknown) => unknown) => fn(db));
-        expect(await redeemInvite({ token: 't', userId: 'u-1', userEmail: 'x@example.com' }).then(() => 'joined', (e: any) => e.details?.reason ?? e.message)).toBe(reason);
-        expect(written).not.toHaveBeenCalled();
-        expect(mockHook.settle).not.toHaveBeenCalled();
+        await expect(redeemInvite({ token: 't', userId: 'u-1', userEmail: 'x@example.com' })).rejects.toThrow(NOT_HERE);
+        expect(prismaMock.$transaction).not.toHaveBeenCalled();
     });
 
     it('an access review’s MODIFY cannot target it', () => {

@@ -18,7 +18,7 @@
 
 import * as React from "react";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { SWRConfig, useSWRConfig } from "swr";
+import { SWRConfig } from "swr";
 import { TooltipProvider } from "@/components/ui/tooltip";
 
 // ─── sonner shim ────────────────────────────────────────────────────
@@ -103,16 +103,6 @@ function setupRoute(): void {
     });
 }
 
-/** Reads the panel's data again, as a neighbour's write or the window's focus does. */
-let readAgain: () => Promise<unknown>;
-function Neighbour() {
-    const { mutate } = useSWRConfig();
-    React.useEffect(() => {
-        readAgain = () => mutate("/api/t/acme/controls/ctrl-1/traceability");
-    }, [mutate]);
-    return null;
-}
-
 function mountPanel() {
     setupRoute();
     // Fresh per-test SWR cache (the panel reads traceability via useSWR);
@@ -121,7 +111,6 @@ function mountPanel() {
     // 0 keeps the rapid optimistic-write → revalidate cycle deterministic.
     return render(
         <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
-            <Neighbour />
             <TooltipProvider delayDuration={0}>
                 <TraceabilityPanel
                     apiBase="/api/t/acme/"
@@ -195,26 +184,6 @@ describe("TraceabilityPanel — unlink delayed-commit", () => {
             expect(screen.queryByText("Phishing")).not.toBeInTheDocument();
         });
         expect(screen.getByText("Lost device")).toBeInTheDocument();
-    });
-
-    it("the row stays away when the panel is read again, and Undo shows it among what is new (#6731)", async () => {
-        mountPanel();
-        await waitFor(() => {
-            expect(screen.getByText("Phishing")).toBeInTheDocument();
-        });
-        fireEvent.click(screen.getByLabelText("Unlink risk", { selector: "#unlink-risk-risk-7" }));
-
-        const fresh = { id: "trace-link-3", rationale: null, risk: { id: "risk-9", title: "Flood", status: "OPEN", score: 4 } };
-        fetchMock.mockResolvedValue(ok({ ...TRACE_DATA, risks: [...TRACE_DATA.risks, fresh] }));
-        await act(async () => {
-            await readAgain();
-        });
-        expect(screen.getByText("Flood")).toBeInTheDocument();
-        expect(screen.queryByText("Phishing")).not.toBeInTheDocument();
-
-        await act(async () => clickUndo());
-        expect(screen.getByText("Phishing")).toBeInTheDocument();
-        expect(screen.getByText("Flood")).toBeInTheDocument();
     });
 
     it("after 5s the DELETE fires exactly once for the unlinked id", async () => {

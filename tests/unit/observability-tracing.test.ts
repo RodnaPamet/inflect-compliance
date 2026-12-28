@@ -104,7 +104,7 @@ describe('traceUsecase', () => {
         const spans = exporter.getFinishedSpans();
         expect(spans).toHaveLength(1);
         expect(spans[0].status.code).toBe(SpanStatusCode.ERROR);
-        expect(spans[0].status.message).toBe('Error');
+        expect(spans[0].status.message).toBe('DB connection failed');
         expect(spans[0].events.length).toBeGreaterThan(0); // exception event
     });
 

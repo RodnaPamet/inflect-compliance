@@ -427,8 +427,7 @@ describe('the Execution log', () => {
     });
 
     it('asks the server for one rule and one status when the address names them', async () => {
-        mockQuery = 'ended=FAILED&ofRule=rule-1';
-        window.history.replaceState(null, '', `?${mockQuery}`);
+        window.history.replaceState(null, '', '?ended=FAILED&ofRule=rule-1');
         const { calls } = server();
         show(<ExecutionLogView affordances={READ} serverFilters={{ ended: 'FAILED', ofRule: 'rule-1' }} />);
         await screen.findByTestId('pm-automation-executions-table');

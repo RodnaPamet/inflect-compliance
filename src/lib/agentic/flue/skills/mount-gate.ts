@@ -15,7 +15,6 @@
  *   SET_MISMATCH      the record answered a different set from the committed one
  *   (record refusals) UNANSWERED_CASE, UNKNOWN_ANSWER, DUPLICATE_ANSWER,
  *                     BELOW_THRESHOLD — recomputed from the raw answers
- *   OTHER_MODEL       the record passes, for a model that is not the one asked
  *
  * ── WHY SET_MISMATCH EXISTS ─────────────────────────────────────────────────
  *
@@ -26,19 +25,15 @@
  * set must equal the committed set, compared as canonical JSON, and adding a
  * case to a set is a refusal until somebody re-records.
  *
- * ── WHICH MODEL A RECORD COUNTS FOR ─────────────────────────────────────────
+ * ── WHAT IS NOT CHECKED, AND WHY ────────────────────────────────────────────
  *
- * A record names the model revision that passed. Whoever knows which model will
- * read the text hands it in (`forModel`), and a record of another model is then
- * `OTHER_MODEL`: the resolver does so for every document of a module, whose
- * questions and tools stand open on nothing but their record.
- *
- * For the product's own skills and a tenant's nothing is handed in. Their runs
- * choose a model per tenant by residency and per profile by tier
- * (`model-selection.ts`, `tool-runner/client.ts`), those runs exist today, and
- * a refusal would stop them by a changed setting. The start of the application
- * names the product's skills whose record is of another model instead
- * (`records-of-another-model.ts`); `docs/agent-skill-standard.md` says so.
+ * The record names a model revision, and the gate does not require it to be
+ * the model a given run will use. A run's model is chosen per tenant by
+ * residency (`model-selection.ts`), and a record per model would refuse every
+ * skill to every tenant on a model nobody recorded. The record answers "has a
+ * real model shown this text does its job"; the run's own pin answers what this
+ * run was taught. Tying the two together is a decision for later, not a gap
+ * this module hides — `docs/agent-skill-standard.md` says so.
  *
  * PURE except for reading the two files beside the skill.
  */
@@ -51,7 +46,6 @@ import { skillDirectory, SkillLoadError, type LoadedSkill } from './index';
 import {
     checkEvaluationRecord,
     checkEvaluationSet,
-    isRevisionOf,
     readEvaluationSet,
     skillContentHash,
     type EvaluationRefusal,
@@ -67,7 +61,6 @@ export type MountRefusal =
     | 'NOT_EVALUATED'
     | 'NO_RECORD'
     | 'SET_MISMATCH'
-    | 'OTHER_MODEL'
     | EvaluationRefusal
     // A tenant-authored skill's own refusals (#3680, `tenant-skill.ts`).
     | 'NOT_APPROVED'
@@ -99,10 +92,9 @@ export function readEvaluationRecord(skill: LoadedSkill, dir: string = skillDire
 
 /**
  * May a run mount this skill? `dir` is the skill's directory — a test seam;
- * production reads the shipped corpus. With `forModel`, only a record of that
- * model counts (see the header).
+ * production reads the shipped corpus.
  */
-export function checkSkillMountable(skill: LoadedSkill, dir: string = skillDirectory(skill.name), forModel?: string): MountVerdict {
+export function checkSkillMountable(skill: LoadedSkill, dir: string = skillDirectory(skill.name)): MountVerdict {
     let rawSet: unknown | null;
     let rawRecord: unknown | null;
     try {
@@ -126,10 +118,6 @@ export function checkSkillMountable(skill: LoadedSkill, dir: string = skillDirec
     }
     const record = checkEvaluationRecord(rawRecord, skill);
     if (!record.ok) return record;
-    const { revision } = record.record.model;
-    if (forModel !== undefined && !isRevisionOf(revision, forModel)) {
-        return { ok: false, reason: 'OTHER_MODEL', detail: `its record is of ${revision}, and it would be read by ${forModel}; record it with that model` };
-    }
     return {
         ok: true,
         pin: {

@@ -44,14 +44,13 @@ const DOERS = ['OWNER', 'ADMIN', 'MEMBER'];
 const ADMINS = ['OWNER', 'ADMIN'];
 const OWNERS = ['OWNER'];
 
-/** The module roles that hold each key, or one of two, as Islestone's decisions 92, 213, 265, 298, 329, 339, 467 and 616 state them. */
+/** The module roles that hold each key, as Islestone's decisions 92, 213, 265, 298, 329, 339, 467 and 616 state them. */
 export const HOLDERS: Readonly<Record<string, readonly string[]>> = {
     'pm.export': OWNERS,
     'pm.view (asked by the usecase)': EVERYONE,
     'pm.view': EVERYONE,
     'pm_admin.allow_files': OWNERS,
     'pm_admin.manage': ADMINS,
-    'pm_admin.guests': OWNERS,
     'pm_admin.public_links': OWNERS,
     'pm_admin.view': ADMINS,
     'pm_analytics.view': EVERYONE,
@@ -81,7 +80,6 @@ export const HOLDERS: Readonly<Record<string, readonly string[]>> = {
     'pm_time.approve': ADMINS,
     'pm_time.rates': ADMINS,
     'pm_time.track': DOERS,
-    'pm_time.track,pm_time.view': EVERYONE,
     'pm_time.view': EVERYONE,
     'pm_views.create': EVERYONE,
     'pm_views.edit': EVERYONE,
@@ -122,22 +120,12 @@ const ROUTES_BY_KEY: Readonly<Record<string, readonly string[]>> = {
         'POST files/[attachmentId]/allow',
         'POST pages/[pageId]/files/[attachmentId]/allow',
     ],
-    'pm_admin.guests': [
-        'PUT guests',
-    ],
     'pm_admin.public_links': [
         'PUT public-links',
     ],
     'pm_projects.manage_members': [
-        'POST firms',
-        'PATCH firms/[firmId]',
-        'PUT DELETE firms/[firmId]/people/[userId]',
         'POST DELETE pages/[pageId]/public-link',
         'POST DELETE projects/[projectId]/public-link',
-        'POST projects/[projectId]/guest-invites',
-        'DELETE projects/[projectId]/guest-invites/[inviteId]',
-        'PATCH DELETE projects/[projectId]/guests/[userId]',
-        'GET projects/[projectId]/guests/[userId]/ends',
     ],
     'pm_admin.manage': [
         'PUT electrical-design-settings',
@@ -189,11 +177,8 @@ const ROUTES_BY_KEY: Readonly<Record<string, readonly string[]>> = {
         'DELETE working-calendar/holidays/[holidayId]',
     ],
     'pm_admin.view': [
-        'GET ai-use',
         'GET electrical-design-settings',
         'GET file-settings',
-        'GET firms',
-        'GET guests',
         'GET public-links',
         'GET file-usage',
     ],
@@ -315,8 +300,6 @@ const ROUTES_BY_KEY: Readonly<Record<string, readonly string[]>> = {
         'POST intake/requests/[requestId]/reopen',
         'GET intake/requests/[requestId]/similar',
         'POST intake/requests/[requestId]/snooze',
-        'POST intake/requests/[requestId]/suggestion',
-        'POST intake/requests/[requestId]/suggestion/dismiss',
     ],
     'pm_intake.view': [
         'GET intake/forms',
@@ -369,7 +352,7 @@ const ROUTES_BY_KEY: Readonly<Record<string, readonly string[]>> = {
         'GET pages',
         'GET pages/[pageId]',
         'GET pages/[pageId]/attachments',
-        'GET pages/[pageId]/canvas/export',
+        'POST pages/[pageId]/canvas/export',
         'POST pages/[pageId]/collaboration-token',
         'GET pages/[pageId]/comments',
         'GET pages/[pageId]/content',
@@ -422,7 +405,6 @@ const ROUTES_BY_KEY: Readonly<Record<string, readonly string[]>> = {
         'POST projects/[projectId]/status-reports',
         'PUT DELETE status-reports/[reportId]',
         'POST status-reports/[reportId]/correct',
-        'GET POST DELETE status-reports/[reportId]/draft-text',
         'POST status-reports/[reportId]/figures',
         'POST status-reports/[reportId]/file',
         'GET PUT projects/[projectId]/token-budget',
@@ -435,7 +417,6 @@ const ROUTES_BY_KEY: Readonly<Record<string, readonly string[]>> = {
         'GET projects',
         'GET projects/[projectId]',
         'GET projects/[projectId]/access',
-        'GET projects/[projectId]/guests',
         'POST projects/[projectId]/access/preview',
         'GET projects/[projectId]/custom-fields',
         'GET projects/[projectId]/item-templates',
@@ -484,15 +465,12 @@ const ROUTES_BY_KEY: Readonly<Record<string, readonly string[]>> = {
         'PUT projects/[projectId]/billable-rates',
     ],
     'pm_time.track': [
-        'POST time-entries',
+        'GET POST time-entries',
         'PATCH DELETE time-entries/[timeEntryId]',
         'GET POST time-entries/timer',
         'POST time-entries/timer/stop',
         'POST timesheets',
         'POST timesheets/[timesheetId]/withdraw',
-    ],
-    'pm_time.track,pm_time.view': [
-        'GET time-entries',
         'GET timesheets/week',
     ],
     'pm_time.view': [
@@ -690,12 +668,7 @@ export const GUEST_MAY: Readonly<Record<'READ' | 'COMMENT' | 'CONTRIBUTE', reado
         'GET checklist-records/[recordId]/results/[checkId]/attachments',
         'GET files/[attachmentId]',
         'GET files/[attachmentId]/content',
-        'GET inbox',
-        'PATCH inbox/[notificationId]',
-        'POST inbox/mark-all-read',
-        'GET inbox/unread-count',
         'GET members',
-        'GET PUT notification-preferences',
         'GET pages',
         'GET pages/[pageId]',
         'GET pages/[pageId]/attachments',

@@ -218,23 +218,6 @@ describe.each(['en', 'bg'] as const)('in %s', (language) => {
         expect(screen.getAllByTestId('assistant-halt').at(-1)).toHaveTextContent(notice);
     });
 
-    it('names the records the content guard flagged, and says so without a name where there is none (#6809)', async () => {
-        const stopped = (notice: string, flagged?: readonly string[]) =>
-            [{ type: 'halt', outcome: 'halted-guard-review', notice, ...(flagged && { flagged }) }, { type: 'answer', text: notice }, done] as AssistantStreamEvent[];
-        answer(stopped('I stopped: something in WEB-3, WEB-12.', ['WEB-3', 'WEB-12']));
-        const { baseElement } = mount();
-        open();
-        await ask();
-        const said = words().assistant.halted;
-        expect(screen.getByTestId('assistant-halt')).toHaveTextContent(said.guardReviewIn.replace('{records}', 'WEB-3, WEB-12'));
-        expect(baseElement.textContent).not.toContain('I stopped');
-        expect(await axe(baseElement)).toHaveNoViolations();
-
-        answer(stopped('I stopped: something in what I read.'));
-        await ask();
-        expect(screen.getAllByTestId('assistant-halt').at(-1)).toHaveTextContent(said.guardReview);
-    });
-
     it('offers one question about progress or the page where there is something to read, and says what it reads while it does (6.4e)', async () => {
         const w = words().modules.pm.assistant;
         for (const [path, first] of [

@@ -1,6 +1,6 @@
 /**
- * Name the active member a work item waits on, nobody (`{ "userId": null }`), or a firm in a
- * person's place (`{ "firmId": … }`, 8.4h) (PUT; `If-Match` optional, the version increases).
+ * Name the active member a work item waits on, or nobody
+ * (`{ "userId": null }`) (PUT; `If-Match` optional, the version increases).
  * A closed item is refused (409 `ITEM_CLOSED`). (Islestone module A10a;
  * Islestone's route of the same path, same licensor; its owner decisions 103
  * to 105.) The route asks `pm_work_items.edit`; the usecase asks the module

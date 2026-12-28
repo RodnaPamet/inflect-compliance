@@ -133,7 +133,7 @@ The answer is `{ rescheduleId, items: [{ id, version, startDate, dueDate }] }`.
 
 ### A schedule change an agent proposes (7.5b)
 
-An agent, or somebody's assistant, never writes a date. It names what must hold for work items of one project (keep these dates, not before a day, done by a day), and the code computes the rest: `solveSchedule` (`src/app-layer/domain/pm/schedule/solve.ts`, pure) over the timeline's own read, every date the engine's. A person approves the whole change or rejects it. The tool, `pm_propose_schedule_change`, stands behind the skill `pm-schedule-change` and is offered to nobody until a model has passed that skill's evaluation (7.5c); how an outside agent calls it is in [Handing work items to an agent of your own](../pm-external-agents.md). The [module map](../inflect-business/islestone-module.md), "As built (7.5b, …)" and "As built (7.5c, …)", says why it is as it is.
+An agent, or somebody's assistant, never writes a date. It names what must hold for work items of one project (keep these dates, not before a day, done by a day), and the code computes the rest: `solveSchedule` (`src/app-layer/domain/pm/schedule/solve.ts`, pure) over the timeline's own read, every date the engine's. A person approves the whole change or rejects it. No release offers the tool yet; the [module map](../inflect-business/islestone-module.md), "As built (7.5b, …)", says why it is as it is.
 
 | | A person's change on the timeline | A schedule change |
 |---|---|---|

@@ -13,10 +13,7 @@
  *   - an agent's budget holds for a run no module asked for;
  *   - another workspace's runs, and another group's, never count;
  *   - a refusal leaves no run, ends the session and says which budget it was, in
- *     the execution of a rule as well;
- *   - what the plan includes for a month (8.1c) holds nobody today. With a stand-in
- *     amount it stops the next start and no run at work, and those who look after the
- *     module hear once that most of it is used.
+ *     the execution of a rule as well.
  *
  * Runs are admitted and queued, never executed: a run's end is written as the
  * engines write it. What the live ones are counted at is `WorkflowRun.tokenCap`.
@@ -30,8 +27,6 @@ jest.mock('@/env', () => {
         }),
     };
 });
-let mockMode: 'SAAS' | 'SELFHOSTED' = 'SELFHOSTED';
-jest.mock('@/lib/billing/billing-mode', () => ({ getBillingMode: () => mockMode }));
 const mockQueue: Array<{ name: string; data: Record<string, string> }> = [];
 jest.mock('@/app-layer/jobs/queue', () => ({
     ...jest.requireActual('@/app-layer/jobs/queue'),
@@ -49,7 +44,7 @@ import { approveAgentProfileVersion, createAgentProfile, submitAgentProfileVersi
 import { getRegisteredAgent, setAgentMonthlyTokenBudget } from '@/app-layer/usecases/agent-registry';
 import { deliverModuleAgentRunResults } from '@/app-layer/usecases/module-agent-run-results';
 import { readModuleGroupRunUse, readModuleSubjectRunTokens, startModuleAgentRun } from '@/app-layer/usecases/module-agent-runs';
-import { delegateWorkItem, getWorkItemDelegate, listDelegateOptions, promptDelegate } from '@/app-layer/usecases/pm/delegate';
+import { delegateWorkItem, getWorkItemDelegate, promptDelegate } from '@/app-layer/usecases/pm/delegate';
 import { createProject } from '@/app-layer/usecases/pm/project';
 import { getProjectTokenBudget, setProjectTokenBudget } from '@/app-layer/usecases/pm/project-token-budget';
 import { createTeam } from '@/app-layer/usecases/pm/team';
@@ -70,8 +65,6 @@ import { createTenantWithDek } from '@/lib/security/tenant-key-manager';
 import { deleteAuditRowsForTenants, deleteAuditRowsForUsers, deleteOrgAuditRowsForOrganizations } from '../helpers/audit-cleanup';
 import { prismaTestClient } from '../helpers/db';
 import { makeRequestContext } from '../helpers/make-context';
-import { withAiAllowance } from '../helpers/module-ai-allowance';
-import { withModuleOnSale } from '../helpers/module-on-sale';
 import { DB_AVAILABLE } from './db-helper';
 
 const describeFn = DB_AVAILABLE ? describe : describe.skip;
@@ -401,105 +394,6 @@ describeFn('the monthly budgets of an agent and of a project', () => {
             expect(await groupUse('site')).toEqual({ used: 0, held: 0 });
             const item = await newItem();
             expect((await hand(item.id)).run).not.toBeNull();
-        });
-    });
-
-    describe('what the plan includes for a month (8.1c)', () => {
-        /** The organization buys one seat of the module, and max has it. */
-        beforeAll(async () => {
-            await prisma.organizationModuleSubscription.create({ data: { organizationId: orgId, offer: 'PM', provider: 'OPERATOR', status: 'ACTIVE', seats: 1, lastEventAt: new Date() } });
-            await prisma.organizationModuleSeat.create({ data: { organizationId: orgId, module: 'PM', userId: users.max!, state: 'CLAIMED', claimedAt: new Date() } });
-        });
-        beforeEach(() => prisma.notification.deleteMany({ where: { tenantId: A } }));
-        afterEach(() => { mockMode = 'SELFHOSTED'; });
-        afterAll(async () => {
-            await prisma.organizationModuleSeat.deleteMany({ where: { organizationId: orgId } });
-            await prisma.organizationModuleSubscription.deleteMany({ where: { organizationId: orgId } });
-        });
-
-        const told = async () => {
-            const names = new Map(Object.entries(users).map(([name, id]) => [id, name]));
-            const rows = await prisma.notification.findMany({ where: { tenantId: A, dedupeKey: { startsWith: 'MODULE_AI_NEAR_LIMIT:' } } });
-            return rows.map((r) => ({ to: names.get(r.userId)!, type: r.type, title: r.title, message: r.message, linkUrl: r.linkUrl })).sort((a, b) => a.to.localeCompare(b.to));
-        };
-        /** Hand a new item over, and settle the run it starts at `tokens`, as the engine and the job do. */
-        const work = async (tokens: number) => {
-            const item = await newItem();
-            const shown = await hand(item.id);
-            expect(shown.startRefusal).toBeNull();
-            await settle((await newest()).id, tokens);
-            await deliverModuleAgentRunResults({ tenantId: A });
-        };
-
-        it('stops the next start and not the run at work, says why, and begins again with the month', async () => {
-            mockMode = 'SAAS';
-            await withModuleOnSale('PM', () => withAiAllowance('PM', 100_000, async () => {
-                await work(79_999);
-                expect(await told()).toEqual([]);
-                const goesOn = await newItem();
-                await hand(goesOn.id);
-                const atWork = await newest();
-                await settle(atWork.id, 20_001, 'RUNNING');
-
-                // Who would hand it an item is told before, and the start says the same.
-                const offered = async () => (await listDelegateOptions(as('max'))).find((o) => o.id === agents.one);
-                expect(await offered()).toMatchObject({ runsHere: true, monthUsedUp: true });
-                const late = await newItem();
-                expect(await hand(late.id)).toMatchObject({ status: 'ERROR', endReason: 'NOT_STARTED', startRefusal: 'MODULE_ALLOWANCE', run: null });
-                expect(await prisma.workflowRun.findUniqueOrThrow({ where: { id: atWork.id } })).toMatchObject({ status: 'RUNNING' });
-                expect(await session(goesOn.id)).toMatchObject({ status: 'ACTIVE' });
-                // An answer would start it too, so who may answer is told; words for a run at work start nothing now, and a reader alone is told nothing.
-                const answers = async (over: Partial<RequestContext> = {}) => (await getWorkItemDelegate(as('max', over), goesOn.id)).monthUsedUp;
-                const live = await prisma.delegateSession.findFirstOrThrow({ where: { workItemId: goesOn.id, endedAt: null } });
-                const setLive = (data: Prisma.DelegateSessionUncheckedUpdateInput) => prisma.delegateSession.update({ where: { id: live.id }, data });
-                expect(await answers()).toBeUndefined();
-                await setLive({ status: 'AWAITING_INPUT', runRequestId: null });
-                expect(await answers()).toBe(true);
-                expect(await answers({ appPermissions: withModuleRoles(getPermissionsForRole('READER'), { PM: 'VIEWER' }) })).toBeUndefined();
-                await setLive({ status: 'ACTIVE', runRequestId: live.runRequestId });
-                // Nothing is left of the refused start, so the item can be handed over again.
-                expect(await prisma.moduleAgentRun.count({ where: { tenantId: A } })).toBe(2);
-
-                // The amount is reached by one token, and one token less is not.
-                await prisma.workflowRun.update({ where: { id: atWork.id }, data: { costTokens: 20_000 } });
-                expect(await offered()).not.toHaveProperty('monthUsedUp');
-                const last = await newItem();
-                expect((await hand(last.id)).run).not.toBeNull();
-
-                // What was used before the month began is not this month's.
-                await prisma.workflowRun.updateMany({ where: { tenantId: A }, data: { costTokens: 500_000, startedAt: new Date(monthStartUtc(new Date()).getTime() - 1) } });
-                expect((await hand(late.id)).run).not.toBeNull();
-            }));
-        });
-
-        it('is told once a month to the module’s Owners and Admins, with where to look and when it is whole again', async () => {
-            mockMode = 'SAAS';
-            await withModuleOnSale('PM', () => withAiAllowance('PM', 100_000, async () => {
-                await work(80_000);
-                const now = new Date();
-                const first = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1)).toISOString().slice(0, 10);
-                const news = {
-                    type: 'GENERAL',
-                    title: 'Most of the AI for Islestone is used',
-                    message: `Islestone has used 80 percent or more of the AI that the plan includes this month. Once it is used up, no new agent run, draft or suggestion starts until ${first}. Everything else goes on.`,
-                    linkUrl: `/t/${A}/admin/pm/ai-use`,
-                };
-                const both = [{ to: 'adam', ...news }, { to: 'olive', ...news }];
-                expect(await told()).toEqual(both);
-                await work(1_000);
-                expect(await told()).toEqual(both);
-            }));
-        });
-
-        it('holds nobody today, whoever pays for how many seats, nor ever a server its operator runs', async () => {
-            const muchUsed = () => prisma.workflowRun.create({ data: { tenantId: A, workflowKey: 'much', status: 'COMPLETED', costTokens: 2_000_000, agentId: agents.one } }).then((run) =>
-                prisma.moduleAgentRun.create({ data: { id: randomUUID(), tenantId: A, module: 'PM', subjectId: randomUUID(), agentId: agents.one!, asUserId: users.max!, runId: run.id, groupId: projects.site } }));
-            await muchUsed();
-            mockMode = 'SAAS';
-            await withModuleOnSale('PM', () => work(10));
-            mockMode = 'SELFHOSTED';
-            await withModuleOnSale('PM', () => withAiAllowance('PM', 1, () => work(10)));
-            expect(await told()).toEqual([]);
         });
     });
 

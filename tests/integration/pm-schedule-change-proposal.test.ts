@@ -14,10 +14,8 @@
  *      not move, and nobody is told more than that there is such an item.
  *   5. ANOTHER WORKSPACE, and a person without the key, change nothing.
  *
- * The tool stands behind the evaluation record of `pm-schedule-change`, which
- * closes the tool and not the proposals: they are made here as the tool makes them.
- * The tool itself, through its doors, is `pm-schedule-change-tool.test.ts`. The day
- * is fixed: Monday 2027-02-22.
+ * No release offers the tool yet (`offered: false`); one test holds that, and the
+ * rest take the mark out, as 7.5c will. The day is fixed: Monday 2027-02-22.
  */
 import { PrismaClient, type Role } from '@prisma/client';
 import { randomUUID } from 'crypto';
@@ -27,6 +25,12 @@ import { prismaTestClient } from '../helpers/db';
 import { makeRequestContext } from '../helpers/make-context';
 import { DB_AVAILABLE } from './db-helper';
 
+let mockOffered = true;
+jest.mock('@/lib/modules/pm/agent-proposals', () => {
+    const actual = jest.requireActual<typeof import('@/lib/modules/pm/agent-proposals')>('@/lib/modules/pm/agent-proposals');
+    const PM_AGENT_PROPOSALS = actual.PM_AGENT_PROPOSALS.map((a) => (a.offered === false ? Object.defineProperty({ ...a }, 'offered', { enumerable: true, get: () => (mockOffered ? undefined : false) }) : a));
+    return { ...actual, PM_AGENT_PROPOSALS };
+});
 let mockToday = '2027-02-22';
 jest.mock('@/lib/pm/clock', () => {
     const actual = jest.requireActual<typeof import('@/lib/pm/clock')>('@/lib/pm/clock');
@@ -35,7 +39,7 @@ jest.mock('@/lib/pm/clock', () => {
 
 import type { RequestContext } from '@/app-layer/types';
 import { buildProposalDiffs } from '@/app-layer/usecases/agent-proposal-diff';
-import { approveAgentProposal, createAgentProposal, getAgentProposal, listAgentProposals, listQuarantinedAgentProposals, MODULE_PROPOSAL_APPROVER_NEEDS_KEY, rejectAgentProposal } from '@/app-layer/usecases/agent-proposals';
+import { approveAgentProposal, createAgentProposal, getAgentProposal, listAgentProposals, listQuarantinedAgentProposals, MODULE_PROPOSAL_APPROVER_NEEDS_KEY, MODULE_PROPOSALS_NOT_AVAILABLE, rejectAgentProposal } from '@/app-layer/usecases/agent-proposals';
 import { setTypeField } from '@/app-layer/usecases/pm/field-set';
 import { createMilestone } from '@/app-layer/usecases/pm/milestone';
 import { createProject, setProjectArchived } from '@/app-layer/usecases/pm/project';
@@ -144,6 +148,7 @@ describeFn('a change of a project’s dates as one proposal', () => {
     });
 
     beforeEach(() => {
+        mockOffered = true;
         mockToday = '2027-02-22';
     });
 
@@ -169,6 +174,16 @@ describeFn('a change of a project’s dates as one proposal', () => {
     });
 
     describe('proposing', () => {
+        it('nobody may propose one in this release, and one that waits can be decided', async () => {
+            const { projectId, a } = await chain('Not offered');
+            const id = await propose([{ workItem: a.key, notBefore: '2027-03-04' }]);
+            mockOffered = false;
+            const before = await queued();
+            await expect(propose([{ workItem: a.key, notBefore: '2027-03-05' }])).rejects.toMatchObject(refusedAs(MODULE_PROPOSALS_NOT_AVAILABLE, 400));
+            expect(await queued()).toBe(before);
+            expect(await approveAgentProposal(adam(), id)).toMatchObject({ status: 'ACCEPTED', createdEntityId: projectId });
+        });
+
         it('stores the dates the engine gives with what moves because of what, and moves nothing', async () => {
             const { projectId, milestone, a, b, c } = await chain('Portal');
             const was = await plan(projectId);
@@ -311,7 +326,7 @@ describeFn('a change of a project’s dates as one proposal', () => {
 
             const more = await newItem(projectId, 'One more', '2027-06-01', '2027-06-02');
             await blocks(items[9]!, more);
-            await expect(propose(items.map((i) => ({ workItem: i.key, notBefore: '2027-07-01' })))).rejects.toMatchObject({ status: 400, message: expect.stringContaining(`It would move ${moves + 1} work items, and one change moves at most ${moves}: `) });
+            await expect(propose(items.map((i) => ({ workItem: i.key, notBefore: '2027-07-01' })))).rejects.toMatchObject({ status: 400, message: expect.stringContaining(`It would move ${moves + 1} work items, and one change moves at most ${moves}.`) });
         });
 
         it('rejecting changes nothing', async () => {

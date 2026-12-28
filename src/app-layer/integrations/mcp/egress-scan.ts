@@ -45,7 +45,7 @@ import { PEER_INBOUND_TOKEN_PREFIX } from '@/lib/agentic/a2a/credential';
  * tenant key, then the base64 of at least an IV and a tag. Anchored at the
  * start only, so a sealed value with words after it is still caught.
  */
-const SEALED_VALUE = /^(?:v[12]|dk1):[A-Za-z0-9+/]{38}/;
+const SEALED_VALUE = /^(?:v[12]|dk1):[A-Za-z0-9+/]{38,}/;
 
 /**
  * The first internal secret found in an outbound payload, named for the

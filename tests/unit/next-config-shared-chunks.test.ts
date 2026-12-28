@@ -24,7 +24,7 @@ type LayoutGroup = {
     test: (module: { type: string }, context: { chunkGraph: { getModuleChunksIterable: () => Chunk[] } }) => boolean;
 };
 type SplitChunks = { maxInitialRequests: number; minSize: number; cacheGroups?: Record<string, unknown> };
-type WebpackConfig = { context: string; optimization?: { splitChunks?: SplitChunks | false }; output?: { hashDigestLength: number; filename: string } };
+type WebpackConfig = { context: string; optimization?: { splitChunks?: SplitChunks | false } };
 type HookOptions = { dev: boolean; isServer: boolean; nextRuntime?: 'nodejs' | 'edge' };
 type NextConfigModule = { webpack: (config: WebpackConfig, options: HookOptions) => WebpackConfig };
 
@@ -53,16 +53,6 @@ describe('next.config.js webpack hook: shared chunks', () => {
         ['`next dev`', { dev: true, isServer: false }],
     ])('leaves %s as Next made it', (_name, options) => {
         expect(splitChunksOf(options)).toEqual(nextsOwn());
-    });
-
-    it('names the browser files of a production build so that none reads as a card number', () => {
-        // The shortest payment card number has twelve digits. With sixteen, one or two
-        // file names of every build passed for one, and each page names its scripts.
-        const own = () => ({ hashDigestLength: 16, filename: 'static/chunks/[name]-[contenthash].js' });
-        const outputFor = (options: HookOptions) => nextConfig.webpack({ context: repoRoot, output: own() }, options).output;
-        expect(outputFor({ dev: false, isServer: false })).toEqual({ ...own(), hashDigestLength: 11 });
-        expect(outputFor({ dev: false, isServer: true, nextRuntime: 'nodejs' })).toEqual(own());
-        expect(outputFor({ dev: true, isServer: false })).toEqual(own());
     });
 
     it('takes a compilation without shared chunks as it is', () => {

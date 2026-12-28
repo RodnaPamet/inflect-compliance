@@ -13,12 +13,10 @@
  * why the sandwich sits at the tool boundary rather than around the model call.
  */
 import { guardEgress, guardUntrustedInput } from '@/app-layer/ai/guard';
-import { joinTexts, stringEdges } from '@/app-layer/ai/guard/own-texts';
 import type { McpInvocation } from '@/lib/mcp/authorize';
 import { runReadTool } from '@/lib/mcp/tools/registry';
 import { isProposeTool, runProposeTool } from '@/lib/mcp/tools/propose-tools';
 
-import { flaggedRecords } from './flagged-records';
 import { ReviewLatch } from './review-latch';
 
 /**
@@ -103,10 +101,9 @@ export async function runGuardedTool(
     // the provenance banner the funnel appends. Every block is scanned: the
     // banner is ours and will never trip a rule, and reconstructing the joined
     // text is what the model actually receives.
-    // The edges say which words are one record's: the item beside it wrote others.
-    const { text, edges } = joinTexts(result.content.map((block) => ('text' in block ? block.text : '')), stringEdges);
-    const [payload] = result.content;
-    const recordsAtFault = () => flaggedRecords(name, args, payload && 'text' in payload ? payload.text : '');
+    const text = result.content
+        .map((block) => ('text' in block ? block.text : ''))
+        .join('\n');
 
     // NOT on a propose result (#5548, owner decision 2026-11-13). That text is
     // built entirely by `runProposeTool` — counts, proposal ids, the kind and a
@@ -120,7 +117,6 @@ export async function runGuardedTool(
     const injected = proposing
         ? null
         : await guardUntrustedInput(ctx, text, {
-              edges,
               source: `${prefix}-tool-result:${name}:${toolCallId}`,
           });
     // The funnel has already run, and that is fine on both surfaces: a read is
@@ -132,7 +128,7 @@ export async function runGuardedTool(
     // The slice that protects the QUEUE is the egress one above, which runs on
     // the proposed content before the funnel sees it; `createAgentProposal`
     // then guards each item again and can quarantine it on its own.
-    if (injected) review.check(injected, name, 'result', toolCallId, recordsAtFault);
+    if (injected) review.check(injected, name, 'result', toolCallId);
 
     // ── 3. The RESULT, on its way OUT to the model provider ─────────────────
     //
@@ -156,7 +152,7 @@ export async function runGuardedTool(
     const leaking = await guardEgress(ctx, text, {
         source: `${prefix}-tool-result-egress:${name}:${toolCallId}`,
     });
-    review.check(leaking, name, 'result', toolCallId, recordsAtFault);
+    review.check(leaking, name, 'result', toolCallId);
 
     return text;
 }

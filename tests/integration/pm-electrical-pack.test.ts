@@ -261,7 +261,6 @@ describeFn("an electrical design's documentation pack", () => {
             const bytes = fs.readFileSync(path.join(ROOT, 'store', row!.storedFile.storageKey!));
             const text = (await readPdf(bytes)).text.replace(/\s+/g, '');
             expect(['Single-linediagram', 'INV1datasheet.txt', 'roof.png', 'INV1'].filter((x) => !text.includes(x))).toEqual([]);
-            expect(text).not.toMatch(/confidential|compliance/i); // often made for a client (#6818)
             expect(bytes.toString('latin1')).toMatch(/\/Subtype\s*\/Image/);
 
             const list = await listPageAttachments(member(), id);
@@ -365,16 +364,9 @@ describeFn("an electrical design's documentation pack", () => {
                 expect(await given(w.viewer(), one)).toEqual(whole(one));
             });
 
-            it('nor when it does not say what it names and some project is private; to a guest never', async () => {
+            it('nor when it does not say what it names and some project is private', async () => {
                 const canvas = await naming(w.projectId, (await item(w.projectId, 'Label the board')).id);
                 expect(await given(w.viewer(), canvas)).toEqual(whole(canvas));
-                await prisma.tenantGuestSettings.upsert({ where: { tenantId: w.a }, create: { tenantId: w.a, guestsOn: true, levels: ['READ'] }, update: { guestsOn: true, levels: ['READ'] } });
-                await w.addUser('gus', 'PROJECT_GUEST');
-                await prisma.projectMember.create({ data: { tenantId: w.a, projectId: w.projectId, userId: w.users.gus!, addedById: w.users.owner!, guestLevel: 'READ' } });
-                const guest = { ...w.as('gus', 'VIEWER', 'PROJECT_GUEST'), projectGuest: { needs: 'READ' as const } };
-                expect((await listPageAttachments(guest, canvas.id)).attachments).toEqual([]);
-                expect(await refused(readAttachmentFile(guest, canvas.pdf, 'download', filesOfPage(canvas.id)))).toBe(404);
-
                 await prisma.attachment.update({ where: { id: canvas.pdf }, data: { packSourceJson: { savedAt: null, drawn: [], waiting: [] } } });
                 expect(await given(w.viewer(), canvas)).toEqual(NOBODY);
                 await prisma.project.updateMany({ where: { tenantId: w.a }, data: { isPrivate: false } });

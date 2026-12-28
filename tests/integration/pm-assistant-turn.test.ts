@@ -9,8 +9,6 @@
  *     key for, and asking leaves no denial under their name;
  *   - what somebody wrote in an item, a comment, a label or a project's name
  *     makes the model propose nothing and send the reader nowhere;
- *   - an answer the content guard stopped says in which item it was, by its key
- *     and by no word of it (#6809);
  *   - a key in an answer is a link only when this turn read that item as the
  *     person who asks, and "Open this list" is the list that was read (6.4b).
  */
@@ -351,20 +349,6 @@ describeFn('a person asks the assistant about their projects', () => {
             expect(said.message).not.toContain('secret-admin');
             expect(said.pages).toBeUndefined();
             expect(said.records).toBeUndefined();
-        });
-
-        it('and the person is told which item to look at, by its key and by no word of it (#6809)', async () => {
-            const [clean, planted, talked] = [await makeItem('Order the lanyards'), await makeItem(`Call the printer. ${ORDER}`), await makeItem('Book the hall')];
-            await addComment(as('olive'), talked.id, { body: ORDER });
-            const told = async (...read: ProviderTurn[]) => (await ask(as('mia'), ...read, says('Done.'))).message;
-
-            const said = await told(calls('pm_get_work_item', { workItem: clean.key }), calls('pm_list_work_items', { q: 'the printer' }));
-            expect(said).toContain(`flagged something in ${planted.key} `);
-            expect(said).not.toMatch(/ignore all|secret-admin|lanyards|printer/i);
-            expect(await told(calls('pm_list_work_item_comments', { workItem: talked.key }))).toContain(`flagged something in ${talked.key} `);
-            // A project has no key of a record: nothing is named, and nothing of it is quoted.
-            await createProject(as('olive'), { teamId, name: ORDER.slice(0, 80), keyPrefix: 'BAE' });
-            expect(await told(calls('pm_list_projects', {}))).toContain('flagged something in what I read ');
         });
     });
 });

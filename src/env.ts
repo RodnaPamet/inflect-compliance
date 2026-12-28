@@ -1019,12 +1019,6 @@ export const env = createEnv({
         // one answers, no link can be made, and no page speaks of them.
         PM_PUBLIC_LINKS: z.enum(['0', '1']).optional(),
 
-        // Guests of the PM module's projects (Islestone module 8.4g): '1' opens
-        // them, '0' closes them, unset closes them in production and opens them
-        // elsewhere. Closed, nobody can be invited, no invitation of a guest
-        // can be used, and a guest who is there sees no project.
-        PM_PROJECT_GUESTS: z.enum(['0', '1']).optional(),
-
         // The PM module's inbound email (Islestone module A9c; its decisions
         // 120 to 123): '1' opens it, '0' closes it, unset closes it in
         // production and opens it elsewhere. Closed, the webhook answers 200
@@ -1379,7 +1373,6 @@ export const env = createEnv({
         NVD_SYNC_ENABLED: process.env.NVD_SYNC_ENABLED,
         PM_INTAKE_PUBLIC_FORMS: process.env.PM_INTAKE_PUBLIC_FORMS,
         PM_PUBLIC_LINKS: process.env.PM_PUBLIC_LINKS,
-        PM_PROJECT_GUESTS: process.env.PM_PROJECT_GUESTS,
         PM_INTAKE_EMAIL: process.env.PM_INTAKE_EMAIL,
         PM_EMAIL_COMMENTS: process.env.PM_EMAIL_COMMENTS,
         PM_INTAKE_EMAIL_DOMAIN: process.env.PM_INTAKE_EMAIL_DOMAIN,

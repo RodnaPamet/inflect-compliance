@@ -2,8 +2,8 @@
  * Whoever cannot see a project is named in it nowhere as somebody work waits for
  * (Islestone module 8.4d; Islestone's roadmap 8.4, same licensor).
  *
- * A project that becomes private, somebody taken out of one, a guest whose access ended
- * (8.4g), an item moved into another project: people lose sight of records that name them. What they see is settled in the act
+ * A project that becomes private, somebody taken out of one, an item moved into one:
+ * people lose sight of records that name them. What they see is settled in the act
  * itself, since every read asks who is in the project; what is left is work that
  * waits for people who will never see it. {@link takeOutsidersOffItems} takes them
  * off: as assignee, in who an item waits on, in the person fields, as reviewer, as
@@ -26,10 +26,9 @@
  * they hold from then on.
  *
  * A WRITE THAT WAS UNDER WAY as the project was closed (somebody assigned, a closed item
- * opened again) may have read it open and commit after the job has passed. So a run soon
- * after the act leaves the mark, and the next quarter hour goes through the project once
- * more: {@link SETTLED_AFTER_MS} is longer than any transaction of the module may live, an
- * import's too (`tests/unit/pm/access-cleanup-outlives-writes.test.ts`).
+ * opened again) may have read it open and commit after the job has passed. So a run in
+ * the first minute after the act leaves the mark, and the next quarter hour goes through
+ * the project once more: no transaction of the module lives as long as a minute.
  *
  * It tells the workspace's rules, webhooks and watchers nothing, as a member's removal
  * tells them nothing: nobody decided anything about the work.
@@ -73,26 +72,13 @@ const WATCHERS_PER_PAGE = 1_000;
 /** Projects one run of the sweep tidies; the next quarter hour takes the rest. */
 const PROJECTS_PER_SWEEP = 50;
 /** How long after the act a run may be the last: longer than any transaction that began before it. */
-export const SETTLED_AFTER_MS = 180_000;
+const SETTLED_AFTER_MS = 60_000;
 /** People one publish of `access` notices names. */
 const NOTICES_PER_PUBLISH = 1_000;
 
-/**
- * Whether the project shuts out anybody who has a role in the module: it is private, or
- * the workspace has guests (8.4g), who see an open project no more than a private one
- * unless they are in it.
- */
-async function shutsOutSomebody(db: PrismaTx, tenantId: string, projectId: string): Promise<boolean> {
-    return !(await isOpenProject(db, tenantId, projectId)) || ProjectAccessRepository.anyGuest(db, tenantId);
-}
-
-/**
- * Of these people, those who do not see the project. Of a private one, somebody who is no
- * member any more is among them; an open one shuts out its workspace's guests alone.
- */
+/** Of these people, those who do not see the project; one who is no member any more is among them. */
 export async function outsidersAmong(db: PrismaTx, ctx: RequestContext, projectId: string, userIds: readonly string[]): Promise<Set<string>> {
-    const open = await isOpenProject(db, ctx.tenantId, projectId);
-    const viewers = (await PmMemberRepository.viewersAmong(db, ctx, userIds)).filter((v) => !open || v.role === 'GUEST');
+    const viewers = await PmMemberRepository.viewersAmong(db, ctx, userIds);
     const see = await peopleWhoSee(db, ctx.tenantId, projectId, viewers);
     return new Set(viewers.flatMap((v) => (see.has(v.userId) ? [] : [v.userId])));
 }
@@ -100,10 +86,10 @@ export async function outsidersAmong(db: PrismaTx, ctx: RequestContext, projectI
 /**
  * Take off these items, which stand in the project and whose rows the caller holds,
  * everybody who does not see it. One audit entry an item, of ids alone. Answers what
- * was taken off whom. A project that shuts out nobody is asked nothing more.
+ * was taken off whom. An open project is asked nothing more.
  */
 export async function takeOutsidersOffItems(db: PrismaTx, ctx: RequestContext, projectId: string, itemIds: LockedWorkItemIds, now: Date = new Date()): Promise<ItemHolding[]> {
-    if (itemIds.length === 0 || !(await shutsOutSomebody(db, ctx.tenantId, projectId))) return [];
+    if (itemIds.length === 0 || (await isOpenProject(db, ctx.tenantId, projectId))) return [];
     const held = await ProjectHoldingsRepository.heldOn(db, ctx, itemIds);
     const outsiders = await outsidersAmong(db, ctx, projectId, held.map((h) => h.userId));
     const taken = held.filter((h) => outsiders.has(h.userId));
@@ -143,7 +129,7 @@ const FIELD_OF: Partial<Record<HeldAs, string>> = { ASSIGNEE: 'assigneeId', WAIT
 
 /** Of the watchers of these pages, take off those who do not see the project the pages stand in (a moved or restored tree). How many. */
 export async function takeOutsidersOffPages(db: PrismaTx, ctx: RequestContext, projectId: string | null, pageIds: readonly string[]): Promise<number> {
-    if (projectId === null || pageIds.length === 0 || !(await shutsOutSomebody(db, ctx.tenantId, projectId))) return 0;
+    if (projectId === null || pageIds.length === 0 || (await isOpenProject(db, ctx.tenantId, projectId))) return 0;
     const watching = await ProjectHoldingsRepository.watchersOfPages(db, ctx, pageIds);
     const outsiders = await outsidersAmong(db, ctx, projectId, watching.map((w) => w.userId));
     return outsiders.size === 0 ? 0 : PageWatcherRepository.removeMany(db, ctx, { pageIds }, [...outsiders]);
@@ -171,9 +157,9 @@ export async function askAccessCleanup(db: PrismaTx, ctx: Pick<RequestContext, '
     });
 }
 
-/** A project comes back from Recently deleted, or something was moved into one: where it shuts out somebody, whoever lost it meanwhile is still named in it. */
-export async function askCleanupIfClosed(db: PrismaTx, ctx: Pick<RequestContext, 'tenantId'>, projectId: string): Promise<void> {
-    if (await shutsOutSomebody(db, ctx.tenantId, projectId)) await askAccessCleanup(db, ctx, projectId);
+/** A project comes back from Recently deleted: were it private, whoever lost it meanwhile is still named in it. */
+export async function askCleanupIfPrivate(db: PrismaTx, ctx: Pick<RequestContext, 'tenantId'>, projectId: string): Promise<void> {
+    if (!(await isOpenProject(db, ctx.tenantId, projectId))) await askAccessCleanup(db, ctx, projectId);
 }
 
 /** Once this transaction has committed, tell these people's open pages and live connections to ask again what they may see. */
@@ -206,7 +192,7 @@ export async function askCleanupAfterRoleChange(ctx: RequestContext, userIds: re
 export interface AccessCleanupOutcome {
     /** Projects gone through to the end. */
     projects: number;
-    /** Projects that are due again: one that failed, that somebody lost while the run was at it, or whose act is less than three minutes old. */
+    /** Projects that are due again: one that failed, that somebody lost while the run was at it, or whose act is less than a minute old. */
     left: number;
     items: number;
     bells: number;
@@ -238,8 +224,8 @@ export async function cleanUpAfterLostSight(ctx: RequestContext, only: { project
 
 async function cleanUpProject(ctx: RequestContext, project: { id: string; askedAt: Date }, now: Date): Promise<{ items: number; bells: number; done: boolean }> {
     const outsiders = await runInPmReadContext(ctx, async (db) => {
-        // Opened again since, in a workspace with no guest: everybody sees it, and nobody is taken off anything.
-        if (!(await shutsOutSomebody(db, ctx.tenantId, project.id))) return null;
+        // Opened again since: everybody sees it, and nobody is taken off anything.
+        if (await isOpenProject(db, ctx.tenantId, project.id)) return null;
         return {
             named: [...(await outsidersAmong(db, ctx, project.id, await ProjectHoldingsRepository.namedOnItemsOf(db, ctx, project.id)))],
             all: await everyOutsider(db, ctx, project.id),
@@ -258,7 +244,7 @@ async function cleanUpProject(ctx: RequestContext, project: { id: string; askedA
 
 /** Everybody with a role in the module who does not see the project: whose bells may still speak of it. */
 async function everyOutsider(db: PrismaTx, ctx: RequestContext, projectId: string): Promise<string[]> {
-    const everybody = [...(await PmMemberRepository.roster(db, ctx, null)).map(({ user, role }) => ({ userId: user.id, role })), ...(await PmMemberRepository.guests(db, ctx))];
+    const everybody = (await PmMemberRepository.roster(db, ctx, null)).map(({ user, role }) => ({ userId: user.id, role }));
     const see = await peopleWhoSee(db, ctx.tenantId, projectId, everybody);
     return everybody.flatMap((v) => (see.has(v.userId) ? [] : [v.userId]));
 }

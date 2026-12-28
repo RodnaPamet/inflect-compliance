@@ -20,11 +20,7 @@
  *     workspace membership can reach the organisation (`OrganizationLink`
  *     re-mints the session first, or the edge would send them back here);
  *   - workspaces the Microsoft Entra ID group gate refused this sign-in →
- *     which ones, and to ask an administrator there (#4869);
- *   - nothing any more where they were a guest of a project → that this ended, and
- *     to ask whoever invited them; and guests alone, who are sent here also while
- *     nothing of a workspace is open to them, are not told of a "workspace" to
- *     choose but of their projects (module map, 8.4g).
+ *     which ones, and to ask an administrator there (#4869).
  */
 import { auth, signOut } from '@/auth';
 import { redirect } from 'next/navigation';
@@ -33,7 +29,6 @@ import { AppIcon } from '@/components/icons/AppIcon';
 import { Heading } from '@/components/ui/typography';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
-import { workspacesEndedAsGuest } from '@/lib/auth/ended-guest';
 import { readSignInDestinations } from '@/lib/auth/sign-in-destinations';
 import { OrganizationLink } from './OrganizationLink';
 import { RefreshAccessButton } from './RefreshAccessButton';
@@ -69,28 +64,19 @@ export default async function NoTenantPage() {
     const cookieSlugs = new Set((session.user.memberships ?? []).map((m) => m.slug));
     const staleWorkspaces = workspaces.filter((w) => !cookieSlugs.has(w.slug));
 
-    const ended = session.user.id && deactivatedWorkspaces.length === 0 ? [...(await workspacesEndedAsGuest(session.user.id, session.user.email)).values()] : [];
-    const guestEnded = ended.length > 0 ? t('guestEnded', { workspaces: format.list(ended, { type: 'conjunction' }) }) : null;
-    // Said instead of the rest where nothing else is left to them, and beside it otherwise.
-    const onlyGuestEnded = guestEnded !== null && workspaces.length === 0 && organizations.length === 0;
-    const guestAlone = workspaces.length > 0 && workspaces.every((w) => w.role === 'PROJECT_GUEST');
-
     // A person with workspaces reached one that is not theirs: "No access
     // yet" would read as if they could reach nothing (#4923).
-    const title = workspaces.length > 0 ? t('titleOtherWorkspace') : onlyGuestEnded ? t('titleGuestEnded') : t('title');
-    const help = guestAlone
-        ? t('guestOnly')
-        : workspaces.length > 0
-          ? t('otherWorkspaceText')
-          : onlyGuestEnded
-            ? guestEnded
+    const title = workspaces.length > 0 ? t('titleOtherWorkspace') : t('title');
+    const help =
+        workspaces.length > 0
+            ? t('otherWorkspaceText')
             : entraRefusedWorkspaces.length > 0
               ? t('entraRefused', { workspaces: format.list(entraRefusedWorkspaces, { type: 'conjunction' }) })
               : organizations.length > 0
-                ? t('organizationsOnly')
-                : deactivatedWorkspaces.length > 0
-                  ? t('deactivated', { workspaces: format.list(deactivatedWorkspaces, { type: 'conjunction' }) })
-                  : t('helpText');
+              ? t('organizationsOnly')
+              : deactivatedWorkspaces.length > 0
+                ? t('deactivated', { workspaces: format.list(deactivatedWorkspaces, { type: 'conjunction' }) })
+                : t('helpText');
 
     return (
         <main className="min-h-screen bg-bg-page flex items-center justify-center p-4">
@@ -112,7 +98,6 @@ export default async function NoTenantPage() {
                 <p className="text-content-muted mb-6">
                     {help}
                 </p>
-                {guestEnded !== null && !onlyGuestEnded && <p className="text-content-muted mb-6">{guestEnded}</p>}
                 {(workspaces.length > 0 || organizations.length > 0) && (
                     <nav aria-label={t('whereToGo')} className="mb-6 flex flex-col gap-compact text-left">
                         {workspaces.length > 0 && (

@@ -144,7 +144,6 @@ export interface WorkItemDtoLike {
     priority: string;
     assigneeId: string | null;
     waitingOnUserId: string | null;
-    waitingOnFirm: { id: string; name: string } | null;
     parentId: string | null;
     cycleId: string | null;
     milestoneId: string | null;
@@ -176,7 +175,6 @@ export function serializeWorkItemSummary(w: WorkItemDtoLike) {
         priority: w.priority,
         assigneeId: w.assigneeId,
         waitingOnId: w.waitingOnUserId,
-        waitingOnFirm: w.waitingOnFirm && { id: w.waitingOnFirm.id, name: w.waitingOnFirm.name },
         parentId: w.parentId,
         cycleId: w.cycleId,
         milestoneId: w.milestoneId,

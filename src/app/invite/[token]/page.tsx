@@ -16,7 +16,6 @@ import { getTranslations } from 'next-intl/server';
 import { previewInviteByToken } from '@/app-layer/usecases/tenant-invites';
 import { getDateFormatters } from '@/lib/i18n/date-format-server';
 import { Heading } from '@/components/ui/typography';
-import { InlineNotice } from '@/components/ui/inline-notice';
 import { buttonVariants } from '@/components/ui/button-variants';
 import { AppIcon } from '@/components/icons/AppIcon';
 import { InviteSwitchAccountButton } from '../_components/InviteSwitchAccountButton';
@@ -73,9 +72,6 @@ export default async function InvitePage({ params }: InvitePageProps) {
     // the sign-in callback and use it up on the email check (#4853), so the
     // way forward is to sign out first.
     const isWrongAccount = session && !preview.matchesSession;
-    // A guest's invitation whose projects are gone, or are no longer whoever
-    // invited them to give (module map, 8.4g): accepting would only use it up.
-    const opensNothing = preview.projects !== null && preview.projects.length === 0;
 
     // start-signin sets the inflect_invite_token cookie then redirects to /login.
     // After sign-in the signIn callback reads the cookie and calls redeemInvite,
@@ -99,24 +95,11 @@ export default async function InvitePage({ params }: InvitePageProps) {
                         ),
                     })}
                 </p>
-                {preview.projects && preview.projects.length > 0 && (
-                    <p id="invite-guest-projects" className="text-sm text-content-muted text-center mb-6">
-                        {t.rich('guestProjects', {
-                            count: preview.projects.length,
-                            projects: preview.projects.join(', '),
-                            b: (chunks) => <span className="font-medium text-content-default">{chunks}</span>,
-                        })}
-                    </p>
-                )}
                 <p className="text-xs text-content-muted text-center mb-6">
                     {t('expires', { date: expiryLabel })}
                 </p>
 
-                {opensNothing ? (
-                    <InlineNotice variant="warning" icon={null} className="text-center">
-                        {t('refused.PROJECT_GUEST_INVITE_OPENS_NOTHING')}
-                    </InlineNotice>
-                ) : isReady ? (
+                {isReady ? (
                     <InviteAcceptButton token={token} />
                 ) : isWrongAccount ? (
                     <InviteSwitchAccountButton

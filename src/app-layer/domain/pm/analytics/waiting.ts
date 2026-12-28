@@ -4,7 +4,7 @@
  * 317 and 329). Pure.
  *
  *   - **A field wait** is a maximal run of an item's consecutive rows naming
- *     the same person, or the same firm (8.4h), while the item is live and in the
+ *     the same person in `waitingOnUserId` while the item is live and in the
  *     read's scope (its recorded project visible, and the recorded filters).
  *     It starts at the run's first row and ends at the next row naming
  *     someone else or no one, at the item's deletion, when it leaves the
@@ -37,8 +37,6 @@
  */
 import type { WorkflowStateCategory } from '@prisma/client';
 
-import { firmKey } from '@/lib/pm/firms/firm';
-
 import { toTenthsOfDays, type WorkingTimeMeter } from './elapsed';
 import { nearestRank } from './percentiles';
 import { compareFacts, type RecordFact } from './record';
@@ -49,8 +47,6 @@ const OPEN: ReadonlySet<WorkflowStateCategory> = new Set(['UNSTARTED', 'STARTED'
 /** A row of the record as time waiting reads it: the picture, and whom it names in waiting on. */
 export interface WaitFact extends RecordFact {
     waitingOnUserId: string | null;
-    /** The firm it waits on instead (8.4h). */
-    waitingOnFirmId?: string | null;
 }
 
 /**
@@ -70,8 +66,7 @@ export interface WaitSegment {
     last: boolean;
     /** Unstarted or Started (decision 336: Backlog is not open time here). */
     open: boolean;
-    /** Whom the item waits on: a person's id, or a firm's key (`firmKey`). */
-    waitsOn: string | null;
+    waitingOnUserId: string | null;
 }
 
 /** A reviewer's time asked on an open step, from the review rows; `end` null while still asked at `R`. */
@@ -91,8 +86,7 @@ export interface WaitPiece {
 
 export interface Wait {
     workItemId: string;
-    /** A person's id, or a firm's key. */
-    party: string;
+    userId: string;
     /** A reviewer's wait (decision 317), not a waiting-on wait. */
     review: boolean;
     /** In order, contiguous stretches of one team merged. */
@@ -122,7 +116,7 @@ export function segmentsOf(rows: readonly WaitFact[], inScope: (row: WaitFact) =
             end: next ? next.at.getTime() : R,
             last: !next,
             open: OPEN.has(r.stateCategory),
-            waitsOn: r.waitingOnFirmId ? firmKey(r.waitingOnFirmId) : r.waitingOnUserId,
+            waitingOnUserId: r.waitingOnUserId,
         });
     });
     return out;
@@ -135,7 +129,7 @@ export function segmentsOf(rows: readonly WaitFact[], inScope: (row: WaitFact) =
  * span.
  */
 export function relevantSegments(segments: readonly WaitSegment[], windowStart: number, reviewItems: ReadonlySet<string>): WaitSegment[] {
-    return segments.filter((s) => s.waitsOn !== null || (s.open && s.end > windowStart) || reviewItems.has(s.workItemId));
+    return segments.filter((s) => s.waitingOnUserId !== null || (s.open && s.end > windowStart) || reviewItems.has(s.workItemId));
 }
 
 // ─── Waits ────────────────────────────────────────────────────────────────
@@ -164,24 +158,24 @@ function byItemOrdered(segments: readonly WaitSegment[]): Map<string, WaitSegmen
 
 /**
  * The field waits in `segments`: runs of consecutive rows (consecutive
- * `ord`s) naming the same person or firm. A wait of no length that ended is no wait.
+ * `ord`s) naming the same person. A wait of no length that ended is no wait.
  */
 export function fieldWaits(segments: readonly WaitSegment[]): Wait[] {
     const out: Wait[] = [];
     for (const list of byItemOrdered(segments).values()) {
         let current: { wait: Wait; ord: number } | null = null;
         for (const s of list) {
-            if (s.waitsOn === null) {
+            if (s.waitingOnUserId === null) {
                 current = null;
                 continue;
             }
-            if (current && current.wait.party === s.waitsOn && current.ord === s.ord - 1) {
+            if (current && current.wait.userId === s.waitingOnUserId && current.ord === s.ord - 1) {
                 current.wait.pieces.push({ teamId: s.teamId, start: s.start, end: s.end });
                 current.wait.running = s.last;
                 current.ord = s.ord;
                 continue;
             }
-            const wait: Wait = { workItemId: s.workItemId, party: s.waitsOn, review: false, pieces: [{ teamId: s.teamId, start: s.start, end: s.end }], running: s.last };
+            const wait: Wait = { workItemId: s.workItemId, userId: s.waitingOnUserId, review: false, pieces: [{ teamId: s.teamId, start: s.start, end: s.end }], running: s.last };
             out.push(wait);
             current = { wait, ord: s.ord };
         }
@@ -210,7 +204,7 @@ export function reviewWaits(spans: readonly ReviewSpan[], segments: readonly Wai
             if (stillAsked && s.last && b === R) running = true;
         }
         if (pieces.length === 0) continue;
-        out.push({ workItemId: span.workItemId, party: span.userId, review: true, pieces, running });
+        out.push({ workItemId: span.workItemId, userId: span.userId, review: true, pieces, running });
     }
     return finish(out);
 }
@@ -372,11 +366,11 @@ function intersect(a: ReadonlyArray<WaitPiece & { workItemId: string }>, b: Read
 const touches = (w: Wait, win: WaitWindow) => w.pieces.some((p) => p.end > win.start && p.start < win.asOf) || (w.running && win.asOf >= win.start);
 
 /**
- * The figures of `waits` over the window, grouped by `partyOf(party)` (a
+ * The figures of `waits` over the window, grouped by `partyOf(userId)` (a
  * removed member's id maps to one shared key; the usecase decides), and the
  * totals across everyone over `segments` (open item time).
  */
-export function waitingFigures(waits: readonly Wait[], segments: readonly WaitSegment[], win: WaitWindow, meterFor: MeterFor, partyOf: (party: string) => string): WaitingFigures {
+export function waitingFigures(waits: readonly Wait[], segments: readonly WaitSegment[], win: WaitWindow, meterFor: MeterFor, partyOf: (userId: string) => string): WaitingFigures {
     interface Acc {
         waitedMs: number;
         reviewMs: number;
@@ -393,7 +387,7 @@ export function waitingFigures(waits: readonly Wait[], segments: readonly WaitSe
         const endedInWindow = !w.running && end >= win.start && end <= win.asOf;
         // A wait wholly before the window says nothing about it (no party row for it).
         if (!touches(w, win) && !endedInWindow) continue;
-        const key = partyOf(w.party);
+        const key = partyOf(w.userId);
         let a = acc.get(key);
         if (!a) {
             a = { waitedMs: 0, reviewMs: 0, items: new Set(), ended: [], nowItems: new Set(), now: [] };

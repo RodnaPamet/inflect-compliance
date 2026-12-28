@@ -1,8 +1,7 @@
 /**
  * A module's question before it is asked (Islestone module 7.9): the text and
  * the message it is asked with, and its evaluation, by the real loader, scan and
- * gate. The question is the fixture's own; those a module ships have suites of
- * theirs (`tests/unit/agentic/pm-status-report-question.test.ts`, `pm-request-triage-question.test.ts`).
+ * gate. The question is the fixture's own, for no module ships one yet.
  */
 import { scanEgress, scanInjection } from '@/app-layer/ai/guard';
 import { skillContentHash } from '@/lib/agentic/flue/skills/evaluation-record';

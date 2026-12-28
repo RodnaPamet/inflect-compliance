@@ -58,7 +58,7 @@ export function ReviewBadge({ review, compact = false }: { review: ReviewSummary
 }
 
 const DELEGATE_VARIANT = { PENDING: 'neutral', ACTIVE: 'info', AWAITING_INPUT: 'warning' } as const;
-const DOING_VARIANT = { STARTING: 'neutral', WORKING: 'info', WAITING_FOR_APPROVAL: 'warning', HELD_BY_GUARD: 'warning', PAUSED: 'warning', BUSY: 'neutral' } as const satisfies Record<DelegateDoing, string>;
+const DOING_VARIANT = { STARTING: 'neutral', WORKING: 'info', WAITING_FOR_APPROVAL: 'warning', PAUSED: 'warning', BUSY: 'neutral' } as const satisfies Record<DelegateDoing, string>;
 
 /**
  * The agent an item is handed to (6.3b): its name and, while a session is live,

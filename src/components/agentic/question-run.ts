@@ -32,6 +32,14 @@ export const LIVE_QUESTION_STATUSES: ReadonlySet<string> = new Set(['RUNNING', '
 
 export const QUESTION_POLL_MS = 1_500;
 
+/**
+ * An agent writes Markdown, and an answer is shown as text: the marks for bold
+ * and for a heading would stand in it as asterisks and hashes.
+ */
+export function answerAsText(answer: string): string {
+    return answer.replace(/\*\*(?=\S)([^*\n]+)\*\*/g, '$1').replace(/^#{1,6} +/gm, '');
+}
+
 /** `CODE: detail`, the shape every refusal on this path takes. */
 const REFUSAL_SHAPE = /^([A-Za-z][A-Za-z0-9_]*):\s*([\s\S]*)$/;
 

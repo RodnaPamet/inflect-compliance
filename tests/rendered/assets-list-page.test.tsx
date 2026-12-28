@@ -70,14 +70,7 @@ jest.mock('next-intl', () => {
         t.rich = (key: string) => walk(walk(en, ns), key) ?? key;
         return t;
     };
-    // One translator per namespace, as next-intl keeps it from render to
-    // render: a new one each time hides a memo that misses a dependency.
-    const made = new Map<string, ReturnType<typeof make>>();
-    const useTranslations = (ns: string) => {
-        if (!made.has(ns)) made.set(ns, make(ns));
-        return made.get(ns);
-    };
-    return { useTranslations, useLocale: () => 'en', __make: make };
+    return { useTranslations: (ns: string) => make(ns), useLocale: () => 'en', __make: make };
 });
 
 jest.mock('next-intl/server', () => ({
@@ -200,8 +193,6 @@ const DELETED = row({
 let failList: (url: URL) => boolean = () => false;
 /** Per test: the answer to a POST, or null for the default 200 `{}`. */
 let answerPost: (url: URL) => { status: number; body: unknown } | null = () => null;
-/** The people of the workspace, and what the answer waits for. */
-let members: { rows: unknown[]; ready: Promise<void> } = { rows: [], ready: Promise.resolve() };
 
 function installFetch() {
     global.fetch = jest.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -226,9 +217,8 @@ function installFetch() {
                     kpiCounts: { total: 3, active: 2, critical: 0, retired: 1 },
                 };
             }
-        } else if (url.pathname.endsWith('/users/assignable')) {
-            await members.ready;
-            body = members.rows;
+        } else if (url.pathname.includes('/members')) {
+            body = [];
         }
         return {
             ok: status < 400,
@@ -298,7 +288,6 @@ beforeEach(() => {
     window.localStorage.clear();
     failList = () => false;
     answerPost = () => null;
-    members = { rows: [], ready: Promise.resolve() };
     mockToastError.mockReset();
     mockListAssets.mockReset();
     mockListAssets.mockResolvedValue(LIVE_ROWS);
@@ -408,22 +397,6 @@ describe('Assets list — the Deleted assets view', () => {
         expect(screen.queryByText(A.deleted.emptyTitle)).toBeNull();
         expect(screen.getByRole('button', { name: A.deleted.restore })).toBeInTheDocument();
         expect(screen.getByRole('button', { name: A.deleted.purge })).toBeInTheDocument();
-    });
-
-    it('names who deleted a row also when the members come after the rows', async () => {
-        let arrive = () => {};
-        members = {
-            rows: [{ id: 'user-1', name: 'Mira Petrova', email: 'mira@acme.test' }],
-            ready: new Promise((resolve) => {
-                arrive = resolve;
-            }),
-        };
-        await mountAs('ADMIN');
-        await openDeletedView();
-        const row = (await screen.findByText(DELETED.name)).closest('tr') as HTMLElement;
-        expect(row).toHaveTextContent(A.deleted.byUnknown);
-        await act(async () => arrive());
-        await waitFor(() => expect(row).toHaveTextContent('Mira Petrova'));
     });
 
     it('shows a custom ADMIN-based role without admin.manage the rows, but not Restore/Purge', async () => {

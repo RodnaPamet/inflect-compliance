@@ -45,8 +45,6 @@ jest.mock('@/lib/auth/refresh-session-claims', () => ({ refreshSessionClaims: ()
 const activeRows = jest.fn();
 const deactivatedRows = jest.fn();
 const orgRows = jest.fn();
-/** Invitations to a project that the person's address once accepted, where they are nobody now (module map, 8.4g). */
-const spentGuestInvites = jest.fn();
 jest.mock('@/lib/prisma', () => ({
     __esModule: true,
     default: {
@@ -55,7 +53,6 @@ jest.mock('@/lib/prisma', () => ({
                 args.where.status === 'ACTIVE' ? activeRows(args) : deactivatedRows(args),
         },
         orgMembership: { findMany: (args: unknown) => orgRows(args) },
-        tenantInvite: { findMany: (args: unknown) => spentGuestInvites(args) },
     },
 }));
 
@@ -91,11 +88,10 @@ beforeEach(() => {
     activeRows.mockReset().mockResolvedValue([]);
     deactivatedRows.mockReset().mockResolvedValue([]);
     orgRows.mockReset().mockResolvedValue([]);
-    spentGuestInvites.mockReset().mockResolvedValue([]);
 });
 
 describe('directDestination', () => {
-    const w = { id: 'w-1', slug: 'acme', name: 'Acme', role: 'EDITOR' as const };
+    const w = { slug: 'acme', name: 'Acme', role: 'EDITOR' as const };
     const o = { slug: 'group', name: 'Group' };
 
     it('sends one workspace straight to it, with or without organisations', () => {
@@ -224,37 +220,6 @@ describe('/no-tenant', () => {
         expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(en.noTenant.title);
         expect(screen.getByText(en.noTenant.helpText)).toBeInTheDocument();
         expect(screen.queryByRole('navigation')).toBeNull();
-    });
-
-    it('tells a guest whose access ended so, and whom to ask, and not that they have none "yet" (module map, 8.4g)', async () => {
-        spentGuestInvites.mockResolvedValue([{ tenant: { slug: 'acme', name: 'Acme Corp' } }]);
-        const said = en.noTenant.guestEnded.replace('{workspaces}', 'Acme Corp');
-        const { unmount } = render(await NoTenantPage());
-        expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(en.noTenant.titleGuestEnded);
-        expect(screen.getByText(said)).toBeInTheDocument();
-        expect(screen.queryByText(en.noTenant.helpText)).toBeNull();
-        // By the address they are signed in with, and only where they are nobody.
-        expect(spentGuestInvites.mock.calls[0][0].where).toMatchObject({ email: 'ana@example.com', role: { equals: 'PROJECT_GUEST' }, tenant: { memberships: { none: { userId: 'u-1' } } } });
-        unmount();
-        // Beside what else is theirs, never instead of it.
-        activeRows.mockResolvedValue([workspace('beta', 'Beta')]);
-        render(await NoTenantPage());
-        expect(screen.getByText(en.noTenant.otherWorkspaceText)).toBeInTheDocument();
-        expect(screen.getByText(said)).toBeInTheDocument();
-    });
-
-    it('speaks of projects to somebody who is only a guest, and asks for no ended invitation of a deactivated member', async () => {
-        activeRows.mockResolvedValue([workspace('acme', 'Acme', 'PROJECT_GUEST')]);
-        const { unmount } = render(await NoTenantPage());
-        expect(screen.getByText(en.noTenant.guestOnly)).toBeInTheDocument();
-        expect(screen.queryByText(en.noTenant.otherWorkspaceText)).toBeNull();
-        unmount();
-        activeRows.mockResolvedValue([]);
-        deactivatedRows.mockResolvedValue([{ tenant: { name: 'Acme Corp' } }]);
-        spentGuestInvites.mockClear();
-        render(await NoTenantPage());
-        expect(screen.getByText(en.noTenant.deactivated.replace('{workspaces}', 'Acme Corp'))).toBeInTheDocument();
-        expect(spentGuestInvites).not.toHaveBeenCalled();
     });
 
     it('draws its lock with the icon set, not an emoji', async () => {

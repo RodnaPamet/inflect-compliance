@@ -5,8 +5,9 @@
  * In a workspace that holds the module an agent may propose a new work item, a
  * change of one, who it is assigned to and a comment on it and, each while the
  * module's skill for it has a passing evaluation record, a whole plan of one
- * project (7.1b), an answer to a question (7.8b) and a change of a project's
- * dates (7.5c). Each joins the ONE review queue; nothing is written until a
+ * project (7.1b) and an answer to a question (7.8b). A change of a project's
+ * dates (7.5b) is read and decided here, and offered to no agent before the
+ * release after. Each joins the ONE review queue; nothing is written until a
  * person approves it, and approving runs the module's own write as that person,
  * with the key the write asks of anybody (`pm_work_items.create`, `.edit`,
  * `.assign`, `.comment`). A change
@@ -410,33 +411,25 @@ const scheduleChanges = () => import('@/app-layer/usecases/pm/schedule-change');
 const scheduleChangeAction: ModuleProposalAction<ScheduleChangeRequestItem, ScheduleChange, ScheduleChangeShownTo> = {
     action: 'schedule_change',
     toolName: 'pm_propose_schedule_change',
-    behindSkill: 'pm-schedule-change',
-    // The assistant mounts no skill, so what has to be read first is said here too.
+    // Its readers ship first: 7.5c takes this out, names the skill it then stands behind and lists the tool.
+    offered: false,
     description:
-        'Propose a SCHEDULE CHANGE of ONE project for human approval (NOT changed). First ' +
-        'read with pm_get_work_item the items it is about: their dates, their status and what ' +
-        'they wait for. pm_explain_dates, if you have it, says why one is late. Send one ' +
+        'Propose a SCHEDULE CHANGE of ONE project for human approval (NOT changed). Send one ' +
         `item: constraints (1 to ${SCHEDULE_CHANGE_LIMITS.items}): [{ workItem, fixed, notBefore, finishBy }]. workItem is an ` +
         'id or a key such as ENG-12, named once, and every one is of the same project. ' +
         'Give it fixed: true (it keeps the dates it has), or notBefore and finishBy, one or ' +
-        'both (YYYY-MM-DD). Give NO new date of an item, not even one you worked out, and ' +
-        'name NO people: the new dates are computed from the constraints, what waits for ' +
-        'what and the teams’ calendars, and nobody is reassigned. What waits for a moved ' +
-        'item moves with it, and what an item to be done by a day waits for is moved ' +
-        'earlier as far as that needs, so name only what a person asked for, and as fixed ' +
-        'only what must not move. A constraint on an item with sub-items holds for each of ' +
-        'those. Work that has started and work of other projects stays, and at most ' +
-        `${SCHEDULE_CHANGE_LIMITS.moves} items move. Constraints that cannot all be met are shown to the reviewer with ` +
-        'the nearest day there is. A refusal names every item at fault, the constraint and ' +
-        'why: correct those and send the whole change again. It is approved or rejected as ' +
-        'a whole. Returns the pending proposal id.',
+        'both (YYYY-MM-DD). Give NO new date of an item and name NO people: the new dates ' +
+        'are computed from the constraints, what waits for what and the teams’ calendars, ' +
+        'and nobody is reassigned. What waits for a moved item moves with it, and what an ' +
+        'item to be done by a day waits for is moved earlier as far as that needs, so name ' +
+        'only what a person asked for, and as fixed only what must not move. A constraint ' +
+        'on an item with sub-items holds for each of those. Work that has started and work of ' +
+        `other projects stays, and at most ${SCHEDULE_CHANGE_LIMITS.moves} items move. Constraints that cannot all be met are ` +
+        'shown to the reviewer with the nearest day there is. A refusal names everything ' +
+        'at fault. It is approved or rejected as a whole. Returns the pending proposal id.',
     itemNoun: 'schedule change',
     permissionKey: 'pm_work_items.edit',
     drawsReview: true,
-    whileItWaits:
-        'No date has changed. The proposal grows old when somebody edits a work item it moves or rests on, ' +
-        'be it only the title, and can then no longer be approved. If you are told so, or asked again, read the ' +
-        'items anew, propose the change anew, and say that the earlier proposal is to be rejected.',
     resourceScope: READ_WORK_ITEMS,
     mirrors: 'POST /api/t/:slug/pm/work-items/bulk/dates',
     itemSchema: ScheduleChangeRequest,
