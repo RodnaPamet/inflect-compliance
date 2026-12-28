@@ -20,7 +20,9 @@ name: DAST (ZAP Baseline)
 #   - BLOCKING since 2026-08-29 (fail_action: true, no continue-on-error).
 #     The 30-day tuning window closed on 2026-07-24 and the .zap/rules.tsv
 #     allowlist has been stable at 0 un-allowlisted alerts across all four
-#     roles since. Two independent gates now fail the job:
+#     roles since. (None of those scans was signed in, #6879: the step "The
+#     scanner sends the sign-in" now asks the scanner itself first.) Two
+#     independent gates now fail the job:
 #       1. `fail_action: true` — any alert NOT in .zap/rules.tsv.
 #       2. the "Fail on HIGH+" step — any High/Critical alert, INCLUDING
 #          one an allowlist entry marked IGNORE. A HIGH is fixed, never
@@ -240,11 +242,19 @@ jobs:
           echo "/api/auth/me as $LOGIN_EMAIL → HTTP $code"
           if [ "$code" != "200" ]; then echo "::error::Session cookie did not authenticate /api/auth/me (HTTP $code)"; exit 1; fi
           # Hand the cookie to ZAP via its header-injection env vars.
+          # The site is a host name alone: ZAP adds the header where the request's host
+          # name contains it, and with a port in it signed no request in at all.
           {
             echo "ZAP_AUTH_HEADER=Cookie"
-            echo "ZAP_AUTH_HEADER_SITE=localhost:3006"
+            echo "ZAP_AUTH_HEADER_SITE=localhost"
             echo "ZAP_AUTH_HEADER_VALUE=next-auth.session-token=$SESSION"
           } >> "$GITHUB_ENV"
+
+      # ── The scanner signs in ──
+      # Asks ZAP itself, on a port of its own: a scan that is not signed in sees
+      # the sign-in page alone, finds nothing there, and goes green.
+      - name: The scanner sends the sign-in
+        run: node .zap/assert-scanner-signs-in.mjs http://localhost:3006/
 
       # ── ZAP Baseline (passive) scan ──
       # The action runs ZAP in a container, spiders the target, runs the

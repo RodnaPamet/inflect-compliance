@@ -12,7 +12,7 @@ Files, pages, search, notifications, intake, time and the timeline have guides o
 - **A project** belongs to one team for life. Its key prefix (`WEB`) is never used again by another, and an old prefix keeps working after a change.
 - **A work item** belongs to one project. Its key is the prefix and a number without gaps (`WEB-12`); a key left behind by a move still opens it. Its title is plain text; its description is encrypted. A sub-item is a work item with a parent, at most five levels deep.
 - **Types and labels** are the workspace's; a label may be one team's.
-- **Assignee** is one accountable person, never an agent. **Waiting on** names the person whose answer is needed, beside the assignee. **Watchers** hear of changes. An agent acts on an item as its delegate ([ADR 0003](adr/0003-assignee-and-delegate.md), [docs/pm-external-agents.md](../pm-external-agents.md)).
+- **Assignee** is one accountable person, never an agent. **Waiting on** names the person whose answer is needed, beside the assignee, or (8.4h) the [firm](guests.md#firms), where the next step is somebody's there and nobody here knows whose. It is one field: naming the one ends the other, and closing the item or opening a review round ends either. A firm is written `firm:<id>` wherever one value stands for both: a filter, a lane, a picker. **Watchers** hear of changes. An agent acts on an item as its delegate ([ADR 0003](adr/0003-assignee-and-delegate.md), [docs/pm-external-agents.md](../pm-external-agents.md)).
 - **Relations**: blocks, relates to and duplicates. A circle of blocks is refused. A duplicate moves to its team's cancelled state.
 
 ## Who may

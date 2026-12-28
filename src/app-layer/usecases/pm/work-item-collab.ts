@@ -44,10 +44,11 @@ import { mayReadPages } from '@/app-layer/policies/pm/page';
 import { commentAffordances, commentDeleteBasis, isMarkedAnswer, mayEditComment } from '@/app-layer/policies/pm/comment';
 import { mayRemoveCommentFile } from '@/app-layer/policies/pm/file';
 import { visibleProjects, type ProjectVisibility } from '@/app-layer/policies/pm/project-visibility';
-import { assertCanCommentOnWorkItems, assertCanEditWorkItems, assertCanReadWorkItems, mayDelegateWorkItems, mayEditWorkItems } from '@/app-layer/policies/pm/work-item';
+import { assertCanCommentOnWorkItems, assertCanEditWorkItems, assertCanReadWorkItems, mayCommentOnWorkItems, mayDelegateWorkItems, mayEditWorkItems } from '@/app-layer/policies/pm/work-item';
 import { AutomationRuleRepository } from '@/app-layer/repositories/pm/AutomationRuleRepository';
 import { AttachmentSearchVectorRepository } from '@/app-layer/repositories/pm/AttachmentSearchVectorRepository';
 import { FileRepository, onItem } from '@/app-layer/repositories/pm/FileRepository';
+import { FirmRepository } from '@/app-layer/repositories/pm/FirmRepository';
 import { MentionRepository } from '@/app-layer/repositories/pm/MentionRepository';
 import { ACTIVITY_ORDER, WorkItemActivityRepository } from '@/app-layer/repositories/pm/WorkItemActivityRepository';
 import { COMMENT_ORDER, CommentRepository, WorkItemLinkRepository, WorkItemWatcherRepository } from '@/app-layer/repositories/pm/WorkItemCollabRepository';
@@ -66,7 +67,7 @@ import type { AskedAgent, WritingAgent } from '@/lib/pm/delegate/types';
 import { agentIdsOf } from '@/lib/pm/mention-token';
 import { clampLimit, computeKeysetPage, decodeCursor, InvalidCursorError } from '@/lib/pm/pagination';
 import { isRefId } from '@/lib/pm/ref-id';
-import type { ActivityAutomation } from '@/lib/pm/work-items/types';
+import type { ActivityAutomation, ActivityFirmWait } from '@/lib/pm/work-items/types';
 import { sanitizePlainText, sanitizeUrlText } from '@/lib/security/sanitize';
 import { isTenantSystemUserId } from '@/lib/tenant-system-user';
 
@@ -77,6 +78,7 @@ import { ringWatchers } from './bells';
 import { askedAgentsOf, writingAgentsOf } from './comment-agents';
 import { askAgentInTx, cleanPrompt, followAsk, type AgentAsked } from './delegate-ask';
 import { answerShownInTx } from './field-set';
+import { offeredIn } from './guest-offers';
 import { itemTextFromInput, itemTextFromStored, NO_AGENTS, tokenAllowance, type AgentAllowance, type ItemText, type ItemTextInput } from './item-text';
 import { recordMentionsInTx, writesAsPerson } from './mention';
 import { loadReadablePage } from './page';
@@ -107,6 +109,8 @@ export async function listComments(ctx: RequestContext, workItemId: string, quer
         // so the panel never restates the rule.
         const mayMark = page.items.length > 0 && mayEditWorkItems(ctx) && !item.project.archivedAt && (await answerShownInTx(db, ctx, item));
         const answer = { answerCommentId: item.answerCommentId, mayMark };
+        // A guest whose level has been lowered since keeps what they wrote, and changes it no more (8.4g).
+        const mayChange = !ctx.projectGuest || mayCommentOnWorkItems(await offeredIn(db, ctx, item.projectId));
         const mentions = await MentionRepository.listForComments(db, ctx, page.items.map((c) => c.id));
         const attachments = await commentAttachmentsInTx(db, ctx, onItem(item.id), page.items, (c) => mayRemoveCommentFile(ctx, c, item));
         const asked = await askedAgentsOf(db, ctx, page.items.map((c) => c.id));
@@ -124,7 +128,7 @@ export async function listComments(ctx: RequestContext, workItemId: string, quer
                     byAgent: wrote.get(c.id) ?? null,
                     drafted: drafted.get(c.id) ?? null,
                     attachments: attachments.get(c.id) ?? [],
-                    affordances: commentAffordances(ctx, c, answer),
+                    affordances: mayChange ? commentAffordances(ctx, c, answer) : { ...commentAffordances(ctx, c, answer), edit: false, delete: false },
                 };
             }),
         };
@@ -553,6 +557,24 @@ async function agentsBehind(
 }
 
 /**
+ * What an entry says about waiting on a firm (8.4h), by the entry's id: the log holds the
+ * firms' ids, and their names are read here. Not for a guest, who would be told of firms
+ * that nobody they see is from.
+ */
+async function firmWaitsOf(db: PrismaTx, ctx: RequestContext, entries: ReadonlyArray<{ kind: 'change' | 'comment'; id: string; metadataJson?: unknown }>): Promise<Map<string, ActivityFirmWait>> {
+    if (ctx.projectGuest) return new Map();
+    const id = (v: unknown) => (typeof v === 'string' ? v : null);
+    const waits = entries.flatMap((e) => {
+        const meta = e.kind === 'change' && typeof e.metadataJson === 'object' && e.metadataJson !== null ? (e.metadataJson as Record<string, unknown>) : {};
+        const [from, to] = [id(meta.fromFirmId), id(meta.toFirmId)];
+        return from || to ? [{ id: e.id, from, to, toPerson: id(meta.toUserId) !== null }] : [];
+    });
+    const names = await FirmRepository.namesOf(db, ctx, waits.flatMap((w) => [w.from, w.to].filter((f) => f !== null)));
+    const nameOf = (firmId: string | null) => (firmId === null ? null : (names.get(firmId) ?? null));
+    return new Map(waits.map((w) => [w.id, { from: nameOf(w.from), to: nameOf(w.to), toPerson: w.toPerson }]));
+}
+
+/**
  * An item's Activity: its audit entries and its live comments, merged newest
  * first, one keyset page over `(createdAt, id)`. The item is checked first,
  * so an unknown, deleted or invisible id is a 404 rather than an empty list.
@@ -587,6 +609,7 @@ export async function getWorkItemActivity(ctx: RequestContext, workItemId: strin
         const page = computeKeysetPage(merged, limit, ACTIVITY_ORDER);
         const automations = await automationsBehind(db, ctx, v, page.items);
         const agents = await agentsBehind(db, ctx, page.items);
+        const firmWaits = await firmWaitsOf(db, ctx, page.items);
         // An agent has no name but the server's; read only where a comment on the page names one.
         const asked = await askedAgentsOf(db, ctx, page.items.flatMap((e) => (e.kind === 'comment' && agentIdsOf(e.comment.body).length > 0 ? [e.id] : [])));
         return {
@@ -594,7 +617,8 @@ export async function getWorkItemActivity(ctx: RequestContext, workItemId: strin
             items: page.items.map((e) => {
                 const automation = automations.get(e.id);
                 const byAgent = agents.get(e.id);
-                const named = { ...(automation ? { automation } : {}), ...(byAgent ? { byAgent } : {}) };
+                const firmWait = firmWaits.get(e.id);
+                const named = { ...(automation ? { automation } : {}), ...(byAgent ? { byAgent } : {}), ...(firmWait ? { firmWait } : {}) };
                 if (e.kind === 'comment') return { ...e, comment: { ...e.comment, askedAgent: asked.get(e.id) ?? null }, ...named };
                 const { metadataJson: _stamp, ...shown } = e; // The stamp stays here: the answer carries the rule it names.
                 void _stamp;

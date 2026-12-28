@@ -22,7 +22,7 @@ const t = words('en');
 
 const KNOWN: Record<string, string> = { p1: 'Bridge', s1: 'Done', u1: 'Ana', l1: 'Site team', la: 'urgent', lb: 'later', g1: 'Launch', m1: 'Handover', c1: 'Week 3', tm: 'Civil', ty: 'Task', r2: 'Next one', w1: 'Site log', a1: 'Helper' };
 const nameOf = (id: string): string | undefined => KNOWN[id];
-const NAMES: RuleNames = { project: nameOf, team: nameOf, type: nameOf, state: nameOf, label: nameOf, cycle: nameOf, milestone: nameOf, goal: nameOf, person: nameOf, list: nameOf, rule: nameOf, webhook: nameOf, chatChannel: (id) => (id === 'c1' ? '#site' : undefined), agent: nameOf };
+const NAMES: RuleNames = { project: nameOf, team: nameOf, type: nameOf, state: nameOf, label: nameOf, cycle: nameOf, milestone: nameOf, goal: nameOf, person: nameOf, firm: nameOf, list: nameOf, rule: nameOf, webhook: nameOf, chatChannel: (id) => (id === 'c1' ? '#site' : undefined), agent: nameOf };
 
 describe('the trigger and its filter', () => {
     it('names the event, and an unknown one as it is', () => {
@@ -42,6 +42,14 @@ describe('the trigger and its filter', () => {
         };
         expect(filterWords(t, filter, NAMES)).toEqual(['To state is Done', 'To category is one of Done, Cancelled', 'Project is not something no longer there', 'Round number is more than 2']);
         expect(filterWords(words('bg'), filter, NAMES).at(1)).toBe('Към категория е едно от Готови, Отменени');
+    });
+
+    it('names the firm an item began or stopped to wait on (8.4h)', () => {
+        const filter = { logic: 'AND', conditions: [{ field: 'toFirmId', operator: 'eq', value: 'f1' }] };
+        const names: RuleNames = { ...NAMES, firm: (id) => (id === 'f1' ? 'Acme' : undefined) };
+        expect(fieldKind('fromFirmId')).toEqual(fieldKind('toFirmId'));
+        expect([filterWords(t, filter, names), filterWords(words('bg'), filter, names)]).toEqual([['To firm is Acme'], ['Към фирма е Acme']]);
+        expect(filterWords(t, { ...filter, conditions: [{ field: 'fromFirmId', operator: 'eq', value: 'gone' }] }, names)).toEqual(['From firm is something no longer there']);
     });
 
     it('counts a group it cannot read out, and says when a filter cannot be read', () => {

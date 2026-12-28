@@ -91,6 +91,7 @@ import { runInPmContext } from '@/lib/pm/db-context';
 import { noticeReaches } from '@/lib/pm/live/notice-filter';
 import { CHANGE_NOTICE_KINDS } from '@/lib/pm/live/notice-schema';
 import { projectChecklistRecordsPageContext, recordPageContext } from '@/lib/pm/server/checklist-pages.server';
+import { inboxPageContext, notificationPreferencesPageContext } from '@/lib/pm/server/inbox-pages.server';
 import { milestonePageContext, milestonesPageContext } from '@/lib/pm/server/milestone-pages.server';
 import { pagePageContext, pageTreePageContext } from '@/lib/pm/server/page-pages.server';
 import { statusReportsPageContext } from '@/lib/pm/server/status-report-pages.server';
@@ -206,6 +207,7 @@ describeFn('the canary: a project nobody asking may see', () => {
             if (route.startsWith('checklist-records/')) all.attachmentId = ids.evidenceId!;
             if (route === 'checklist-records/[recordId]/pdf') all.recordId = ids.finishedRecordId!;
             if (route === 'pages/[pageId]/electrical-pdf') all.pageId = ids.sketchId!;
+            if (route.startsWith('projects/[projectId]/guests/')) all.userId = w.users.guest;
             const params = Object.fromEntries(names.map((n) => [n, all[n] ?? `nothing-named-${n}`]));
             const at = route.replaceAll(PARAM, (_m, n: string) => params[n]!);
             const queries = QUERIES[route]?.(project, w.shared, word) ?? [''];
@@ -348,13 +350,17 @@ describeFn('the canary: a project nobody asking may see', () => {
             'projects/[projectKey]/status/reports/[reportId]': [`projects/${prefix}/status/reports/${reportId}`, () => statusReportsPageContext(slug, prefix, reportId)],
             'pages/[pageId]': [`pages/${pageId}`, () => pagePageContext(slug, pageId!, 'All')],
             'checklists/records/[recordId]': [`checklists/records/${recordId}`, () => recordPageContext(slug, recordId!)],
+            inbox: ['inbox', () => inboxPageContext(slug, undefined)],
+            'inbox/notification-preferences': ['inbox/notification-preferences', () => notificationPreferencesPageContext(slug)],
         };
+        /** About the reader themselves: these name no project, and what the Inbox lists is one of the reads above. */
+        const ofThemselves = ['inbox', 'inbox/notification-preferences'];
         expect(Object.keys(drawn).sort()).toEqual(Object.keys(PM_GUEST_PAGES).sort());
         for (const [page, [at, read]] of Object.entries(drawn)) {
             mockPath = `/t/${slug}/pm/${at}`;
             // The caller's own context stays on the server.
             const given = JSON.stringify(await read(), (name, value: unknown) => (name === 'ctx' ? undefined : value));
-            expect({ page, marked: said(given, at).marked, workspace: WORDS_OF_THE_WORKSPACE(w).filter((word) => given.includes(word)), plain: said(given, at).plain }).toEqual({ page, marked: [], workspace: [], plain: true });
+            expect({ page, marked: said(given, at).marked, workspace: WORDS_OF_THE_WORKSPACE(w).filter((word) => given.includes(word)), plain: said(given, at).plain }).toEqual({ page, marked: [], workspace: [], plain: !ofThemselves.includes(page) });
         }
         // A page that is not theirs has no context at all: they are sent to their projects.
         mockPath = `/t/${slug}/pm/goals`;
@@ -574,9 +580,10 @@ describeFn('the canary: a project nobody asking may see', () => {
                 // Whoever is in it is told by the bell, as they are of the open one.
                 for (const [from, to] of [['owner', 'insider'], ['insider', 'owner']] as const) await addComment(w.as(from), ids.workItemId!, { body: w.telling(`${word} for one of its people`, w.users[to]) } as never);
             }
-            // The open project's plan, held back by the content check: its payload still names what its agent had read.
-            const { id: _id, ...plan } = await prisma.agentProposal.findUniqueOrThrow({ where: { id: w.shared.planProposalId! } });
-            await prisma.agentProposal.create({ data: { ...plan, status: 'QUARANTINED' } as never });
+            // The open project's plan and its new dates, held back by the content check: the payload still names what its agent had read.
+            for (const { id: _id, ...row } of await prisma.agentProposal.findMany({ where: { id: { in: [w.shared.planProposalId!, w.shared.scheduleChangeProposalId!] } } })) {
+                await prisma.agentProposal.create({ data: { ...row, status: 'QUARANTINED' } as never });
+            }
             // What the job does to the bells of whoever lost the project (row 7); the rest of it is not run (`PmCanaryWorld.makePrivate`).
             await finishBellsOfProject(w.as('owner'), w.marked.projectId!, [w.users.admin, w.users.member, w.users.viewer]);
         });
@@ -603,8 +610,8 @@ describeFn('the canary: a project nobody asking may see', () => {
 
         it('count without it, and leave it to whoever is in it to decide', async () => {
             const waiting = async (who: CanaryPerson) => countAgentProposalsAwaitingReview(asAdmin(who));
-            // Of each project a new item and a plan (the job's rows), a comment and a risk; and the open one's own plan.
-            expect([await waiting('owner'), await waiting('insider'), await waiting('admin'), await waiting('member')]).toEqual([9, 9, 5, 5]);
+            // Of each project a new item and a plan (the job's rows), a comment and a risk; and the open one's own plan and new dates.
+            expect([await waiting('owner'), await waiting('insider'), await waiting('admin'), await waiting('member')]).toEqual([10, 10, 6, 6]);
 
             const { commentProposalId, riskProposalId, runId } = w.marked as Record<string, string>;
             for (const who of ['admin', 'member'] as const) {
@@ -623,10 +630,13 @@ describeFn('the canary: a project nobody asking may see', () => {
             expect(await prisma.agentProposal.findUniqueOrThrow({ where: { id: commentProposalId! }, select: { status: true } })).toEqual({ status: 'REJECTED' });
         });
 
-        it('a plan of an open project does not name what its agent read in it', async () => {
+        it.each([
+            ['a plan', 'planProposalId'],
+            ['a change of dates', 'scheduleChangeProposalId'],
+        ] as const)('%s of an open project does not name what its agent read in this one', async (_what, proposal) => {
             const lines = async (who: CanaryPerson) => {
                 const ctx = asAdmin(who);
-                return JSON.stringify([...(await buildProposalDiffs(ctx, [await getAgentProposal(ctx, w.shared.planProposalId!)]))]);
+                return JSON.stringify([...(await buildProposalDiffs(ctx, [await getAgentProposal(ctx, w.shared[proposal]!)]))]);
             };
             for (const who of ['admin', 'member'] as const) expect(said(await lines(who), '')).toEqual({ marked: [], plain: true });
             for (const who of ['owner', 'insider'] as const) expect(said(await lines(who), '').marked.length).toBeGreaterThan(0);
